@@ -19,6 +19,7 @@ type RetainedClassifierInput = Parameters<
   typeof classifyRetainedReasonFixture
 >[0];
 export type VerifiableJourneyBlock = {
+  protocolFees: SDK.ProtocolFees;
   header: SDK.Header;
   headerHash: string;
   payloadEnvelopeCbor: Uint8Array;

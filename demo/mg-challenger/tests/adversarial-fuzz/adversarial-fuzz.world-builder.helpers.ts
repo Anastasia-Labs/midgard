@@ -210,7 +210,6 @@ export const applyTxLedgerChanges = async (
 
 export const buildPredecessorBlock = async (input: {
   readonly ctx: AdversarialBuildContext;
-  readonly expectedNetworkId: bigint;
   readonly predecessorRoot: string;
   readonly endTime: bigint;
 }): Promise<BuiltHeaderBlock> => {
@@ -282,9 +281,6 @@ export const buildPredecessorBlock = async (input: {
     startTime: input.ctx.genesisEndTime,
     endTime: input.endTime,
     blockSlot: input.ctx.blockSlotFor(input.endTime),
-    expectedNetworkId: input.expectedNetworkId,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: 0n,
     prevHeaderHash: input.ctx.genesisHeaderHash,
     operatorVkey: input.ctx.operatorVkey,

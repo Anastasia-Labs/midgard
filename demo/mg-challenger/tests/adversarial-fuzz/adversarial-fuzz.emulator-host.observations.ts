@@ -65,6 +65,7 @@ export type StateQueueSnapshot = Readonly<{
   readonly daBindingsByHeaderHash: ReadonlyMap<string, CachedDaBinding>;
   readonly headerDataByHash: ReadonlyMap<string, SDK.Header>;
   readonly confirmationsByHash: ReadonlyMap<string, number>;
+  readonly protocolFees: SDK.ProtocolFees;
   readonly tip: ReturnType<typeof syntheticEmulatorPoint>;
   readonly requiredDepth: number;
 }>;
@@ -181,6 +182,10 @@ export const captureStateQueueSnapshot = async ({
   return {
     stateQueueObservation,
     daBindingsByHeaderHash,
+    protocolFees: await SDK.readProtocolFees(
+      operatorLucid,
+      contracts.protocolParams.policyId,
+    ),
     headerDataByHash,
     confirmationsByHash,
     tip,
@@ -213,6 +218,7 @@ export const selectHeaderObservation = async (
     chainPoint: { slot: BigInt(tip.slot), blockHash: tip.blockHash },
     confirmationDepth:
       snapshot.confirmationsByHash.get(targetHeaderHash) ?? requiredDepth,
+    protocolFees: snapshot.protocolFees,
     headerHash: targetHeaderHash,
     header: targetHeaderData,
   };

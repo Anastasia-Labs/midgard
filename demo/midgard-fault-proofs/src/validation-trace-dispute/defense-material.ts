@@ -26,6 +26,7 @@ import { Effect } from "effect";
 
 import { ledgerBeforeStep } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import {
   acceptedLedgerMutation,
@@ -164,6 +165,7 @@ export const buildPortableValidationTraceDefenseMaterial = async ({
   });
   const replay = {
     header: evidence.header,
+    protocolFees: replayFees(evidence),
     event,
     ledger,
     l1SlotConfig,

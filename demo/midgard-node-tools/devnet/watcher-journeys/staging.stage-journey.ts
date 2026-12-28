@@ -58,8 +58,13 @@ export async function stageJourney(
   }: JourneyFixtureStage,
   task: FaultPreparation,
 ): Promise<StagedJourney> {
-  const decodeRetained = (block: JourneyBlock) =>
-    decodeJourneyRetainedBlock(block, ledgerAt);
+  const decodeRetained = async (block: JourneyBlock) => {
+    const { minFeeA, minFeeB } = await SDK.readProtocolFees(
+      deployment.operatorLucid,
+      contracts.protocolParams.policyId,
+    );
+    return decodeJourneyRetainedBlock(block, ledgerAt, { minFeeA, minFeeB });
+  };
   const { deployment, provider } = context;
   const { contracts, chain } = deployment;
   const fingerprint = deploymentManifestHubOraclePolicyId(deployment.manifest);
@@ -587,10 +592,8 @@ export async function stageJourney(
         successorPredecessorPath,
         successorPredecessor,
       );
-      const successorRetainedPredecessor = await decodeJourneyRetainedBlock(
-        successorPredecessor,
-        ledgerAt,
-      );
+      const successorRetainedPredecessor =
+        await decodeRetained(successorPredecessor);
       const successorActor = await blockActor(successorLucid);
       await successorActor.onboardOperator();
       const buildSuccessor = journeyBlockBuilder(async () => {

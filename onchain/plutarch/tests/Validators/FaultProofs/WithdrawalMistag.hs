@@ -161,9 +161,6 @@ step01Cases =
           , I 2_000
           , I 10
           , I 0
-          , I 44
-          , I 155_381
-          , I 0
           , B (hash28 0x00)
           , B (hash28 0x01)
           , I 1

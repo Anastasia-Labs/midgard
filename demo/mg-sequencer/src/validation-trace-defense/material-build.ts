@@ -34,6 +34,7 @@ export type DefenseMaterialJob = Readonly<{
   /** The header of the block's landed queue node, which hashes to
    * `headerHash`. */
   header: SDKCore.Header;
+  protocolFees: SDKCore.ProtocolFees;
   parentHeaderHash: string;
   parentUtxosRoot: string;
   /**
@@ -78,6 +79,7 @@ export const buildPortableDefenseOutcome = async (
         confirmationDepth: 1,
         headerHash: job.headerHash,
         header: job.header,
+        protocolFees: job.protocolFees,
       },
       payloadEnvelopeCbor,
       daProvenance: {

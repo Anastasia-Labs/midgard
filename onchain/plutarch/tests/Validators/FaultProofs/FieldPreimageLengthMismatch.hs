@@ -96,7 +96,7 @@ step03Params thread = [B (symbolBytes roles.proofPolicy), toData roles.proofAddr
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accOut = boundSourceState (acceptedSubject txMismatch.tfTxId) txMismatch.tfNormalSource
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txMismatch txPhasRoot none accOut
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txMismatch txPhasRoot none accOut
@@ -204,11 +204,11 @@ step02ForcedCases =
       (fRootOodHigh, fMemOodHigh) = forcedMembership forcedKey (forcedLeaf txHonest (Just (lenReason 9)))
       (fRootOodNeg, fMemOodNeg) = forcedMembership forcedKey (forcedLeaf txHonest (Just (lenReason (-1))))
       (fRootWR, fMemWR) = forcedMembership forcedKey (forcedLeaf txHonest (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrOodHigh = headerDataFor emptyRoot 0 fRootOodHigh 1 10 44 155_381
-      hdrOodNeg = headerDataFor emptyRoot 0 fRootOodNeg 1 10 44 155_381
-      hdrWR = headerDataFor emptyRoot 0 fRootWR 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrOodHigh = headerDataFor emptyRoot 0 fRootOodHigh 1 10
+      hdrOodNeg = headerDataFor emptyRoot 0 fRootOodNeg 1 10
+      hdrWR = headerDataFor emptyRoot 0 fRootWR 1 10
       cBody0 = bodyClaim 0 (head txHonest.tfFields)
       mkTx hdr out =
         let nm = threadNameFor cat4 hdr

@@ -128,6 +128,7 @@ export const registeredContracts = async (harness: Harness) => {
   );
   const central = await Effect.runPromise(
     buildFaultProofContracts({
+      protocolParamsPolicyId: "ac".repeat(28),
       ...params(),
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       disputeBondLovelace: 10_000_000_000n,

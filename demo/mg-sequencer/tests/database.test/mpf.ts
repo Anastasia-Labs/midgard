@@ -181,9 +181,6 @@ export const registerMpfTests = () => {
                 startTime: BigInt(index * 2_000),
                 endTime: BigInt(index * 2_000 + 1_000),
                 blockSlot: BigInt(index),
-                expectedNetworkId: 0n,
-                minFeeA: 0n,
-                minFeeB: 0n,
                 totalFees: 0n,
                 prevHeaderHash:
                   index === 0

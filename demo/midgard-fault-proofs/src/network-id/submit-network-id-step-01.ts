@@ -234,7 +234,6 @@ export const buildNetworkIdStep01 = async ({
   const state: NetworkIdStep02State = {
     bad_tx_id: prepared.badTxId,
     committed_tx_network_id: txInclusion.nativeTx.body.network_id,
-    expected_network_id: contracts.expectedNetworkId,
     fault: prepared.fault,
     forced_source_key: null,
   };

@@ -225,7 +225,7 @@ step01Cases cat4 =
 
     tfBase = mkTxFixture baseBody
     txPhasRoot = singleLeafRoot tfBase.tfTxId tfBase.tfNormalSource
-    hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 1_500 44 155_381
+    hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 1_500
     accName = threadNameFor cat4 hdrAcc
     accExpected = sourceBoundD (acceptedSubject tfBase.tfTxId) hdrAcc tfBase.tfCompactNormal
 
@@ -238,7 +238,7 @@ step01Cases cat4 =
 
     tfBadCode = mkTxFixture baseBody {bValidityCode = 1}
     badCodePhasRoot = singleLeafRoot tfBadCode.tfTxId tfBadCode.tfNormalSource
-    hdrBadCode = headerDataFor badCodePhasRoot 1 emptyRoot 0 1_500 44 155_381
+    hdrBadCode = headerDataFor badCodePhasRoot 1 emptyRoot 0 1_500
     (accInvalidCodeTx, accInvalidCodeIncl) = acceptedBlockTx cat4 hdrBadCode tfBadCode badCodePhasRoot none (sourceBoundD (acceptedSubject tfBadCode.tfTxId) hdrBadCode tfBadCode.tfCompactNormal)
 
     -- Forced leaves
@@ -246,14 +246,14 @@ step01Cases cat4 =
     srcKey0 = serialise key0
     leafValid = forcedLeaf tfBase Nothing
     (fRootValid, fMemValid) = forcedMembership key0 leafValid
-    hdrForcedValid = headerDataFor emptyRoot 0 fRootValid 1 1_500 44 155_381
+    hdrForcedValid = headerDataFor emptyRoot 0 fRootValid 1 1_500
     fNameValid = threadNameFor cat4 hdrForcedValid
     fExpValid = sourceBoundD (forcedSubject tfBase.tfTxId srcKey0 Nothing) hdrForcedValid tfBase.tfCompactForced
     (forcedValidTx, forcedValidSrc) = forcedContinueTx cat4 hdrForcedValid fMemValid none fExpValid
 
     leafRej = forcedLeaf tfBase (Just rSihMismatch)
     (fRootRej, fMemRej) = forcedMembership key0 leafRej
-    hdrForcedRej = headerDataFor emptyRoot 0 fRootRej 1 1_500 44 155_381
+    hdrForcedRej = headerDataFor emptyRoot 0 fRootRej 1 1_500
     fExpRej = sourceBoundD (forcedSubject tfBase.tfTxId srcKey0 (Just rSihMismatch)) hdrForcedRej tfBase.tfCompactForced
     (forcedRejTx, forcedRejSrc) = forcedContinueTx cat4 hdrForcedRej fMemRej none fExpRej
 
@@ -261,7 +261,7 @@ step01Cases cat4 =
     forcedWrongNextSrc = forcedSourceArg 0 0 hdrForcedValid fMemValid
     (forcedForgedCompactTx, forcedForgedCompactSrc) = forcedContinueTx cat4 hdrForcedValid fMemValid none (sourceBoundD (forcedSubject tfBase.tfTxId srcKey0 Nothing) hdrForcedValid tfBase.tfCompactNormal)
 
-    hdrBadRoot = headerDataFor emptyRoot 0 (bytes 32 0xaa) 1 1_500 44 155_381
+    hdrBadRoot = headerDataFor emptyRoot 0 (bytes 32 0xaa) 1 1_500
     (forcedBadRootTx, forcedBadRootSrc) = forcedContinueTx cat4 hdrBadRoot fMemValid none (sourceBoundD (forcedSubject tfBase.tfTxId srcKey0 Nothing) hdrBadRoot tfBase.tfCompactForced)
 
     -- Header commits forced_transactions_root with count=1 while forced_transaction_count=2
@@ -273,7 +273,7 @@ step01Cases cat4 =
     forcedWrongHeaderTx = forcedValidTx
     forcedWrongHeaderSrc = forcedSourceArg 0 0 hdrBadCount fMemValid
 
-    hdrSwapped = headerDataFor emptyRoot 0 (singleLeafRoot (serialise leafValid) (serialise key0)) 1 1_500 44 155_381
+    hdrSwapped = headerDataFor emptyRoot 0 (singleLeafRoot (serialise leafValid) (serialise key0)) 1 1_500
     fMemBadSwap = Constr 0 [B (singleLeafRoot (serialise leafValid) (serialise key0)), key0, leafValid, List []]
     (forcedSwappedTx, forcedSwappedSrc) = forcedContinueTx cat4 hdrSwapped fMemBadSwap none fExpValid
 

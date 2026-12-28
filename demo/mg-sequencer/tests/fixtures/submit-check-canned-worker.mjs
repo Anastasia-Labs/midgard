@@ -2,9 +2,9 @@
 // is accepted with tx id 32 × 0x11, full hash 32 × 0x22 and the body itself
 // as the canonical bytes, and `fee` is the number of bodies in the batch it
 // came in. A body spelling "hang" in ASCII makes the worker spin forever.
-// It loads, taking batches and saying so, after `config.cannedLoadDelayMs`
+// It loads, taking batches and saying so, after `delay`
 // (default 0), as a slow import would; never when that is negative.
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
 
 const HANG = Buffer.from("hang");
 
@@ -32,7 +32,7 @@ const answer = ({ batch, bodies }) => {
   parentPort.postMessage({ batch, results }, transfer);
 };
 
-const loadDelayMs = workerData.config.cannedLoadDelayMs ?? 0;
+const loadDelayMs = Number(new URL(import.meta.url).searchParams.get("delay"));
 if (loadDelayMs >= 0)
   setTimeout(() => {
     parentPort.on("message", answer);

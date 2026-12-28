@@ -170,7 +170,7 @@ resolvedOutputNonCanonicalStep01 env = plam $ \step01PreStateHash threadPolicy h
         ( \ss ->
             pfieldsN 2 ss.ssExtraArgs $ \case
               [sourceKindD, inputIndexD] -> \_ ->
-                pendInput # ss.ssSubject # pnetworkOrderContext ss.ssView.body ss.ssHeaderFields # sourceKindD # inputIndexD
+                pendInput # ss.ssSubject # pnetworkOrderContext env ss.ssView.body # sourceKindD # inputIndexD
               _ -> \_ -> perror
         )
         ctx

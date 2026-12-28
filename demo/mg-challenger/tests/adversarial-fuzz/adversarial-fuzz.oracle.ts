@@ -94,6 +94,9 @@ export type IndependentOracleInput = Readonly<{
 }>;
 
 type StepReplayCtx = Readonly<{
+  readonly expectedNetworkId: bigint;
+  readonly minFeeA: bigint;
+  readonly minFeeB: bigint;
   readonly header: SDK.Header;
   readonly l1SlotConfig: L1SlotConfig;
   readonly maps: VerifiedDaViewMaps;
@@ -187,9 +190,9 @@ const replayTxVerdict = async (
         ledgerWitnessEntries: [],
         resolvedLedgerOutputs: rc.ledger.outputs,
         blockTimeMs: Number(rc.header.endTime),
-        expectedNetworkId: rc.header.expectedNetworkId,
-        minFeeA: rc.header.minFeeA,
-        minFeeB: rc.header.minFeeB,
+        expectedNetworkId: rc.expectedNetworkId,
+        minFeeA: rc.minFeeA,
+        minFeeB: rc.minFeeB,
         blockSlot: rc.header.blockSlot,
         l1SlotConfig: rc.l1SlotConfig,
         sourceKind,
@@ -392,6 +395,9 @@ export const verifyBlockWithIndependentOracle = async (
     return oracleFail("predecessor_ledger_root_mismatch", "ledger");
   }
   const rc: StepReplayCtx = {
+    expectedNetworkId: input.expectedNetworkId,
+    minFeeA: input.minFeeA,
+    minFeeB: input.minFeeB,
     header,
     l1SlotConfig: input.l1SlotConfig,
     maps,

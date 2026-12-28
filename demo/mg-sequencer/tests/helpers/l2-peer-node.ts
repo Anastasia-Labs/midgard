@@ -56,7 +56,6 @@ import {
   PendingPool,
   PendingPoolLive,
 } from "../../src/services/pending-pool.js";
-import { submittedTxRules } from "../../src/services/submit-check-pool.acquire-submit-check-pool.js";
 import { createSubmitCheckPool } from "../../src/services/submit-check-pool.js";
 import { provideDatabaseLayers, resetApplicationTables } from "../utils.js";
 import { testDriverRecompute, testWrite } from "./driver-recompute.js";
@@ -74,6 +73,8 @@ import {
 } from "./l2-peer-libp2p-server.js";
 import { fetchLocalUtxos } from "./local-l2-transfer.js";
 import { knownTxs } from "./pending-pool.js";
+import { feeContracts, feeUtxo } from "./protocol-fees.js";
+import { submittedTxRules } from "./protocol-fees.js";
 
 export {
   buildTransfer,
@@ -139,13 +140,29 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
     PendingPoolLive,
     mempoolLedgerCacheLayer,
     Layer.succeed(ValidationPool, inlineValidationPool),
-    Layer.succeed(Lucid, {
-      api: options.lucid,
-      ...options.l1,
-    } as unknown as Lucid),
+    Layer.effect(
+      Lucid,
+      Effect.map(
+        NodeConfig,
+        (config) =>
+          ({
+            api: options.contracts
+              ? options.lucid
+              : {
+                  ...options.lucid,
+                  utxoByUnit: feeUtxo({
+                    minFeeA: config.MIN_FEE_A,
+                    minFeeB: config.MIN_FEE_B,
+                  }),
+                },
+            ...options.l1,
+          }) as unknown as Lucid,
+      ),
+    ),
     Layer.succeed(
       MidgardContracts,
       (options.contracts ?? {
+        ...feeContracts,
         hubOracle: { policyId: PEER_TEST_DEPLOYMENT },
       }) as MidgardContracts,
     ),

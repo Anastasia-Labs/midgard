@@ -434,14 +434,6 @@ export const verifyHeaderStage = async (input: {
       header.startTime !== input.predecessorHeader.endTime,
       "header_start_time_mismatch",
     ],
-    [
-      header.expectedNetworkId !== input.expectedNetworkId,
-      "header_network_id_mismatch",
-    ],
-    [
-      header.minFeeA !== input.minFeeA || header.minFeeB !== input.minFeeB,
-      "header_fee_params_mismatch",
-    ],
     [header.totalEventCount <= 0n, "header_empty_block"],
     [header.blockSlot < 0n, "header_negative_block_slot"],
   ];

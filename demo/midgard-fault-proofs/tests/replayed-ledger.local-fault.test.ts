@@ -84,6 +84,7 @@ const scene = async (scenario: "passing" | "failing") => {
     onRefusal: (refusal) => refusals.push(refusal),
   });
   const source: ReplayedLedgerSource = {
+    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
     headerAt: async (hash) => (hash === headerHash ? header : undefined),
     payloadAt: async (hash) =>
       hash === headerHash

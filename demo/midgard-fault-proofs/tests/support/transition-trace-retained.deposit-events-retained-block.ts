@@ -204,6 +204,7 @@ export const depositEventsRetainedBlock = async (input: {
   const sealed = await sealDepositBlock({ ...base.block, ...entries, header });
   return {
     ...sealed,
+    protocolFees: base.protocolFees,
     postLedgerEntries: [...ledger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),
       output: Buffer.from(output, "hex"),

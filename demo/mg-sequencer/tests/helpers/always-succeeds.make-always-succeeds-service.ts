@@ -488,6 +488,8 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
     return {
       referenceScriptAuth,
       hubOracle,
+      protocolParams: stateQueueAuthenticated,
+      protocolParamsUpdater: stateQueueYield,
       daParamsGovernor,
       daVerifier,
       daBondPool,

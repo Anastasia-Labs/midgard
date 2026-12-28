@@ -99,9 +99,6 @@ describe("state-queue header validation boundary", () => {
         11n,
         {
           blockSlot: 0n,
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
           totalFees: 0n,
         },
       );

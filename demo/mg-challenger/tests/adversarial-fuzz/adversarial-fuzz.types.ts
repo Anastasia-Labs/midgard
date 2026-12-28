@@ -138,6 +138,7 @@ export type HonestChainBlock = Readonly<{
 }>;
 
 export type AdversarialBuiltBlocks = Readonly<{
+  readonly protocolFees?: SDK.ProtocolFees;
   readonly predecessor: BuiltHeaderBlock;
   readonly predecessorLedger: readonly CanonicalLedgerEntry[];
   /** Canonical post-candidate ledger entries sorted by outRef (populated by `assembleAdversarialBlocks`). */

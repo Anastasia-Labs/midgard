@@ -69,6 +69,7 @@ describe("fault-proof contract builder", () => {
 
     const contracts = await Effect.runPromise(
       buildFaultProofContracts({
+        protocolParamsPolicyId: "ac".repeat(28),
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace: 10_000_000_000n,
         eventHistoryBounds: {
@@ -720,6 +721,7 @@ describe("fault-proof contract builder", () => {
 
     const contracts = await Effect.runPromise(
       buildValidationTraceDisputeFaultProofContracts({
+        protocolParamsPolicyId: "ac".repeat(28),
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace: 10_000_000_000n,
         blueprint,
@@ -1119,6 +1121,7 @@ describe("fault-proof contract builder", () => {
         spendingScriptHash(expectedDisputeBondCbor),
         10_000_000_000n,
         contracts.computationThread.policyId,
+        "ac".repeat(28),
       ],
     );
     const expectedCbor = applyExpectedScriptParams(

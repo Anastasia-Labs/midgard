@@ -11,8 +11,13 @@ import {
   type FraudProofL1Source,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import { type Emulator, generateEmulatorAccount } from "@lucid-evolution/lucid";
+import {
+  Data,
+  type Emulator,
+  generateEmulatorAccount,
+} from "@lucid-evolution/lucid";
 import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
 import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
 import { vi } from "vitest";
@@ -249,6 +254,24 @@ export const createAdversarialFuzzHost = async (
             ...env.minters,
           };
           const built = await scenario.build(ctx);
+          // Seed this isolated scenario's fee schedule on the restored NFT.
+          if (built.protocolFees) {
+            const unit = SDK.protocolParamsUnit(
+              deployment.contracts.protocolParams.policyId,
+            );
+            const output = Object.values(emulator.ledger).find(
+              ({ utxo }) => utxo.assets[unit] === 1n,
+            )!.utxo;
+            const params = Data.from(output.datum!, SDK.MidgardProtocolParams);
+            output.datum = Data.to(
+              {
+                ...params,
+                min_fee_a: built.protocolFees.minFeeA,
+                min_fee_b: built.protocolFees.minFeeB,
+              },
+              SDK.MidgardProtocolParams,
+            );
+          }
           mutationSummary = built.mutationSummary;
           const honestBlocks = built.honestBlocks ?? [];
           const commitChain: readonly BuiltHeaderBlock[] = [

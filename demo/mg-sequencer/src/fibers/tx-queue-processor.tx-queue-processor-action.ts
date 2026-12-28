@@ -23,10 +23,6 @@ import { DatabaseError } from "../database/utils/common.js";
 import { l1SlotNow } from "../l1-heads.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import {
-  admissionCertRulesKey,
-  admissionRulesKey,
-} from "../mpf/admission-validation-cert.js";
-import {
   candidateOfEncodedMaterial,
   encodeAcceptedMaterial,
 } from "../mpf/commit-material.js";
@@ -218,14 +214,6 @@ export const txQueueProcessorAction: Effect.Effect<
         );
 
         const { reservations } = yield* readPendingWithdrawals(globals);
-        const certRulesKey = admissionCertRulesKey(
-          admissionRulesKey({
-            expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-            minFeeA: nodeConfig.MIN_FEE_A,
-            minFeeB: nodeConfig.MIN_FEE_B,
-          }),
-          l1SlotConfig,
-        );
         const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
           Effect.gen(function* () {
             const cachedState = yield* ledgerCache.currentState;
@@ -268,7 +256,7 @@ export const txQueueProcessorAction: Effect.Effect<
             pending,
             submitSource: pending.submitSource,
             tx: processedTxFromValidatedTx(validated),
-            material: encodeAcceptedMaterial(pending, validated, certRulesKey),
+            material: encodeAcceptedMaterial(pending, validated, l1SlotConfig),
           };
         });
         const persistAccepted = MempoolAcceptDB.acceptTxs(accepted);

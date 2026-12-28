@@ -63,7 +63,7 @@ forcedKeyBytes = serialise forcedKey
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 42 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 42
       contRed s = Constr 1 [Constr 0 [s]]
       accCase label tf range =
         let (tx, incl) = acceptedBlockTx cat4 hdrAcc tf txPhasRoot none (state2 (acceptedSubject tf.tfTxId) 42 range)
@@ -76,10 +76,10 @@ step01Cases =
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txClosed (Just excludesReason))
       (fRootBodyNet, fMemBodyNet) = forcedMembership forcedKey (forcedLeaf txNet1Closed (Just netMismatchReason))
       (fRootOutNet, fMemOutNet) = forcedMembership forcedKey (forcedLeaf txClosed (Just netMismatchReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 42 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 42 44 155_381
-      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 42 44 155_381
-      hdrFOutNet = headerDataFor emptyRoot 0 fRootOutNet 1 42 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 42
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 42
+      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 42
+      hdrFOutNet = headerDataFor emptyRoot 0 fRootOutNet 1 42
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (state2 (forcedSubject txInverted.tfTxId forcedKeyBytes Nothing) 42 invalidR)
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (state2 (forcedSubject txClosed.tfTxId forcedKeyBytes (Just excludesReason)) 42 (closedR 10 10))
       (txFBodyNet, srcFBodyNet) = forcedContinueTx cat4 hdrFBodyNet fMemBodyNet none (state2 (forcedSubject txNet1Closed.tfTxId forcedKeyBytes (Just netMismatchReason)) 42 (closedR 10 10))

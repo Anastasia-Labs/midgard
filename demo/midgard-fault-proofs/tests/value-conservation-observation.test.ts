@@ -43,6 +43,9 @@ it("derives the conservation cursor and datum from one snapshot while the pendin
   vi.spyOn(deployment, "bindFraudProofWorkflowDeployment").mockResolvedValue({
     network: "Preprod",
     definition: { computationThread: { steps: [] } },
+    contractEntries: {
+      protocolParamsMint: { scriptHash: "99".repeat(28) },
+    },
     resolvedContracts: {
       contracts: {
         valueNotPreserved: chain,

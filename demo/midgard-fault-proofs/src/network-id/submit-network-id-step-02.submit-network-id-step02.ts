@@ -133,7 +133,6 @@ export const buildNetworkIdStep02 = async ({
   if (
     state.bad_tx_id !== prepared.badTxId ||
     state.committed_tx_network_id !== preparedCommittedNetworkId ||
-    state.expected_network_id !== prepared.expectedNetworkId ||
     !sameFault(state.fault, prepared.fault)
   ) {
     throw networkIdSubmitError(
@@ -164,7 +163,7 @@ export const buildNetworkIdStep02 = async ({
     if (
       !unsafeSkipLocalViolationCheckForTest &&
       (state.committed_tx_network_id === 255n ||
-        state.committed_tx_network_id === state.expected_network_id)
+        state.committed_tx_network_id === prepared.expectedNetworkId)
     ) {
       throw networkIdSubmitError(
         "live step-02 state does not describe an explicit transaction network mismatch",

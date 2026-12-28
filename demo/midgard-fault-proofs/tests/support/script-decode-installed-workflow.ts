@@ -294,6 +294,10 @@ export const installScriptDecodeApplication = async ({
   setBinding(binding);
   const l1 = createFraudProofFamilyRawL1ObservationPort({
     authority: recorder.authority,
+    protocolParams: {
+      lucid: harness.proverLucid,
+      policyId: contracts.protocolParams.policyId,
+    },
     releaseFinality,
     releaseEconomics,
     definition: binding.definition as never,

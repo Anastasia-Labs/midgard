@@ -127,7 +127,7 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
   it.each([
     { scheme: "celestia", expected: 20, fees: true },
     { scheme: "committee", expected: 16, fees: false },
-    { scheme: "committee", expected: 15, fees: true },
+    { scheme: "committee", expected: 16, fees: true },
   ])(
     "fits $expected linked $scheme commitments at one slot within signed PV11 limits",
     async ({ scheme, expected, fees }) => {
@@ -183,9 +183,6 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
           startTime: index === 0 ? genesisTime : endTime,
           endTime,
           blockSlot: commitBlockSlot(lucid, endTime),
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
           totalFees: fees ? BigInt(index + 1) * 100_000n : 0n,
           prevHeaderHash: hashes.at(-1) ?? GENESIS_HEADER_HASH,
           operatorVkey: operator,
@@ -335,9 +332,6 @@ describe("state-queue commit binds the commit time (R1-R3)", () => {
       startTime: genesisTime,
       endTime: genesisTime + 1_000n,
       blockSlot: commitBlockSlot(lucid, blockTime),
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
       totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,

@@ -19,7 +19,6 @@ import {
   InputExistenceLedgerState,
 } from "../src/fraud-proof/input-existence.js";
 import { forcedVerdictSubject } from "../src/fraud-proof/proof-thread-substrate.js";
-import type { Header } from "../src/ledger-state.js";
 import type { RejectionReason } from "../src/rejection-reason.js";
 
 const compact: InputExistenceCompact = {
@@ -40,34 +39,6 @@ const compact: InputExistenceCompact = {
   witness_set_hash: "0c".repeat(32),
   validity_code: null,
 };
-const header: Header = {
-  prevUtxosRoot: "11".repeat(32),
-  utxosRoot: "12".repeat(32),
-  withdrawalsRoot: "13".repeat(32),
-  forcedTransactionsRoot: "14".repeat(32),
-  transactionsRoot: "15".repeat(32),
-  depositsRoot: "16".repeat(32),
-  transitionTraceRoot: "17".repeat(32),
-  eventToStepRoot: "18".repeat(32),
-  validationTracesRoot: "19".repeat(32),
-  withdrawalCount: 0n,
-  forcedTransactionCount: 0n,
-  l2TransactionCount: 1n,
-  depositCount: 0n,
-  totalEventCount: 1n,
-  transitionStepCount: 1n,
-  validationTraceCount: 1n,
-  startTime: 0n,
-  endTime: 1n,
-  blockSlot: 0n,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
-  totalFees: 0n,
-  prevHeaderHash: "20".repeat(28),
-  operatorVkey: "21".repeat(28),
-  protocolVersion: 1n,
-};
 
 // Explicit Plutus Data bytes, paired with input-existence-v1/first-fault.test.ak.
 // Distinct positional values catch field-order changes; this is not a source proof.
@@ -83,7 +54,7 @@ const ledger: InputExistenceLedgerState = {
     rejection_reason: null,
   },
   compact,
-  network_order_context: networkOrderContext(compact, header),
+  network_order_context: networkOrderContext(compact),
   source_kind: 1n,
   input_index: 7n,
   selected_input: { tx_id: "dd".repeat(32), output_index: 9n },
@@ -96,21 +67,16 @@ describe("source-derived network context and Aiken wire layout", () => {
     { network: 0n, mismatch: false },
     { network: 255n, mismatch: false },
   ])(
-    "derives body network $network against the header",
+    "derives body network $network against the deployment network",
     ({ network, mismatch }) => {
       expect(
-        networkOrderContext(
-          { ...compact, body: { ...compact.body, network_id: network } },
-          header,
-        ),
+        networkOrderContext({
+          ...compact,
+          body: { ...compact.body, network_id: network },
+        }),
       ).toEqual({ body_network_mismatch: mismatch });
     },
   );
-  it("uses the supplied authenticated header projection", () => {
-    expect(
-      networkOrderContext(compact, { ...header, expectedNetworkId: 1n }),
-    ).toEqual({ body_network_mismatch: false });
-  });
   it.each([
     { mismatch: false, cbor: "d8799fd87980ff" },
     { mismatch: true, cbor: "d8799fd87a80ff" },

@@ -121,8 +121,7 @@ beforeEach(async () => {
     protocolInfo: {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       network: "Preprod",
-      minFeeA: 0n,
-      minFeeB: 0n,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       maxSubmitTxCborBytes: 16_384,
     },
     http: { host: "127.0.0.1", port: 0 },

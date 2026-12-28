@@ -51,6 +51,7 @@ data SubjectSource s = SubjectSource
   -- ^ canonical @VerdictSubjectV1@ opened by this step
   , ssTxId :: Term s PByteString
   -- ^ 32-byte transaction id
+  , ssReferenceInputs :: Term s (PBuiltinList PData)
   , ssView :: TxCompactView s
   -- ^ verified compact view of the transaction
   , ssExtraArgs :: Term s (PBuiltinList PData)
@@ -96,6 +97,7 @@ psubjectStep01 env requireNoPriorState step02HashData threadPolicy hub buildStat
                                 { ssHeaderFields = ntx.header
                                 , ssSubject = subject
                                 , ssTxId = ntx.txId
+                                , ssReferenceInputs = pasList # ntx.move.field txReferenceInputs
                                 , ssView = ntx.view
                                 , ssExtraArgs = extraArgs
                                 }
@@ -113,6 +115,7 @@ psubjectStep01 env requireNoPriorState step02HashData threadPolicy hub buildStat
                                     { ssHeaderFields = pconstrFields header
                                     , ssSubject = subject
                                     , ssTxId = pasByteStr # pat 3 (pconstrFields subject)
+                                    , ssReferenceInputs = pasList # move.field txReferenceInputs
                                     , ssView = view
                                     , ssExtraArgs = extraArgs
                                     }

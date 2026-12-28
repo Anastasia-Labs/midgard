@@ -15,6 +15,7 @@ import {
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_PROTOCOL_INFO_API_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
@@ -67,8 +68,7 @@ const MAX_SUBMIT_BODY_BYTES =
 export type MgNodeProtocolInfoConfig = Readonly<{
   hubOraclePolicyId: string;
   network: Network;
-  minFeeA: bigint;
-  minFeeB: bigint;
+  protocolFees: () => Promise<import("@al-ft/midgard-sdk/core").ProtocolFees>;
   maxSubmitTxCborBytes: number;
 }>;
 
@@ -187,7 +187,8 @@ const sendRaw = (
 };
 
 const encodeProtocolInfoJson = (
-  cfg: MgNodeProtocolInfoConfig,
+  cfg: MgNodeProtocolInfoConfig &
+    import("@al-ft/midgard-sdk/core").ProtocolFees,
   l1SlotConfig: L1SlotConfig,
 ) => ({
   apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
@@ -235,9 +236,8 @@ export const createMgNodeHttpServer = (
       ? undefined
       : (options.edgePreCheck ??
         createDefaultEdgeStatelessPreCheck({
-          expectedNetworkId: protocolInfo.network === "Mainnet" ? 1n : 0n,
-          minFeeA: protocolInfo.minFeeA,
-          minFeeB: protocolInfo.minFeeB,
+          expectedNetworkId: EXPECTED_NETWORK_ID,
+          protocolFees: protocolInfo.protocolFees,
           maxSubmitTxCborBytes: protocolInfo.maxSubmitTxCborBytes,
           l1SlotConfig: options.l1SlotConfig,
         }));
@@ -245,7 +245,7 @@ export const createMgNodeHttpServer = (
     projection,
     softOverlay,
     ledgerStore,
-    expectedNetworkId: protocolInfo.network === "Mainnet" ? 1n : 0n,
+    expectedNetworkId: EXPECTED_NETWORK_ID,
     l1SlotConfig: options.l1SlotConfig,
     maxConcurrency: options.maxEvaluateConcurrency,
     evaluateCekVerdict: options.evaluateCekVerdict,
@@ -352,7 +352,10 @@ export const createMgNodeHttpServer = (
       sendJson(
         res,
         200,
-        encodeProtocolInfoJson(protocolInfo, options.l1SlotConfig),
+        encodeProtocolInfoJson(
+          { ...protocolInfo, ...(await protocolInfo.protocolFees()) },
+          options.l1SlotConfig,
+        ),
       );
       return;
     }

@@ -26,7 +26,7 @@ module Midgard.FaultProof.NativeScriptDecoding (
   nativeScriptDecodingStep04,
 ) where
 
-import Midgard.Env (Env, defaultProfile)
+import Midgard.Env (Env)
 import Midgard.FaultProof.Common (phash28)
 import Midgard.FaultProof.FieldOpening (
   Anchor (..),
@@ -163,8 +163,8 @@ at most one MPF proof runs per transaction. Also supports Phase-7 compound
 faults on Phase 8..12 forced rejections (emitting a 17-field state carrying
 @[subject, body_network_mismatch]@ after the 15 canonical scan fields).
 -}
-nativeScriptDecodingStep02 :: Term s (PData :--> PData :--> PData :--> PUnit)
-nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
+nativeScriptDecodingStep02 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
+nativeScriptDecodingStep02 env = plam $ \step03OpenHashD threadPolicy ctx ->
   indexedStep
     threadPolicy
     [txRedeemers]
@@ -242,7 +242,7 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                 plet
                   ( plam $ \hdrD forcedD ->
                       popenForcedSubjectV1 move.thread.name hdrD forcedD $ \subject view ->
-                        pcon (PPair subject (pboolData (pnetworkOrderContext view.body (pconstrFields hdrD))))
+                        pcon (PPair subject (pboolData (pnetworkOrderContext env view.body)))
                   )
                   $ \openForced ->
                     pcaseInt
@@ -294,7 +294,7 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                             pguard (phash28 hdrD #== pnodeKey 4 move.thread.name) $
                               plet
                                 ( plam $ \subj mismatchD ->
-                                    plet (psubjectEventStepIndexV1 defaultProfile hdrD subj evMembD (pasMap # move.field txRedeemers)) $ \stepIdx ->
+                                    plet (psubjectEventStepIndexV1 env hdrD subj evMembD (pasMap # move.field txRedeemers)) $ \stepIdx ->
                                       move.nextHash #== move.thread.ownHash
                                         #&& move.nextState #== pconstrOf 3 [subj, pI stepIdx, mismatchD]
                                 )
@@ -322,7 +322,7 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                                 pfieldsN 4 args $ \case
                                   [hdrD, stepMembD, chosenKindD, chosenCurD] -> \_ ->
                                     pguard (phash28 hdrD #== pnodeKey 4 move.thread.name) $
-                                      psubjectSelectedEventPreStateV1 defaultProfile hdrD subject (pasInt # stepIdxD) stepMembD (pasMap # move.field txRedeemers) $ \preSt ->
+                                      psubjectSelectedEventPreStateV1 env hdrD subject (pasInt # stepIdxD) stepMembD (pasMap # move.field txRedeemers) $ \preSt ->
                                         move.nextHash #== pasByteStr # step03OpenHashD
                                           #&& move.nextState #== (buildScanState # subject # preSt.preRoot # mismatchD # chosenKindD # chosenCurD)
                                   _ -> \_ -> perror

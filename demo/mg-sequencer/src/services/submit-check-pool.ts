@@ -10,7 +10,6 @@ import type { SubmissionCheckConfig } from "../commands/http/submission-check.js
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
 import type {
   SubmitCheckBatch,
-  SubmitCheckWorkerInit,
   SubmitCheckWorkerMessage,
 } from "../workers/utils/submit-check-protocol.js";
 import {
@@ -35,7 +34,9 @@ export type SubmitCheckPoolOptions = {
   readonly size: number;
   readonly maxQueued: number;
   readonly maxQueuedBytes: number;
-  readonly config: SubmissionCheckConfig;
+  readonly config:
+    | SubmissionCheckConfig
+    | (() => Promise<SubmissionCheckConfig>);
   readonly entry?: URL;
   readonly batchTimeoutMs?: number;
   readonly startTimeoutMs?: number;
@@ -86,13 +87,12 @@ export const createSubmitCheckPool = ({
   size,
   maxQueued,
   maxQueuedBytes,
-  config,
+  config: readConfig,
   entry = submitCheckWorkerEntry(),
   batchTimeoutMs = DEFAULT_BATCH_TIMEOUT_MS,
   startTimeoutMs = DEFAULT_START_TIMEOUT_MS,
   onWorkerStopped,
 }: SubmitCheckPoolOptions): SubmitCheckPool => {
-  const workerData: SubmitCheckWorkerInit = { config };
   const slots: Slot[] = Array.from({ length: size }, (_, index) => ({
     index,
     worker: null,
@@ -121,9 +121,13 @@ export const createSubmitCheckPool = ({
     if (pending.length >= FLUSH_AT_ONCE_BODIES) {
       // After the current task, so no outcome settles inside `check`.
       flushQueued = true;
-      queueMicrotask(flush);
+      queueMicrotask(() => {
+        void flush();
+      });
     } else if (flushTimer === null)
-      flushTimer = setTimeout(flush, FLUSH_DELAY_MS);
+      flushTimer = setTimeout(() => {
+        void flush();
+      }, FLUSH_DELAY_MS);
   };
 
   const stop = (slot: Slot, worker: Worker, detail: string) => {
@@ -164,7 +168,6 @@ export const createSubmitCheckPool = ({
 
   const spawn = (slot: Slot) => {
     const worker = new Worker(entry, {
-      workerData,
       execArgv: [...BUNDLED_WORKER_EXEC_ARGV],
     });
     worker.unref();
@@ -220,6 +223,7 @@ export const createSubmitCheckPool = ({
     worker: Worker,
     raw: boolean,
     items: readonly Posted[],
+    config: SubmissionCheckConfig,
   ) => {
     const batch = nextBatch++;
     const timer = setTimeout(
@@ -240,11 +244,16 @@ export const createSubmitCheckPool = ({
     slot.batches.set(batch, { items, bytes, timer });
     slot.inFlightBodies += items.length;
     slot.inFlightBytes += bytes;
-    const message: SubmitCheckBatch = { batch, raw, bodies };
+    const message: SubmitCheckBatch = { batch, raw, bodies, config };
     worker.postMessage(message, bodies);
   };
 
-  const dispatch = (live: readonly Slot[], raw: boolean, items: Posted[]) => {
+  const dispatch = (
+    config: SubmissionCheckConfig,
+    live: readonly Slot[],
+    raw: boolean,
+    items: Posted[],
+  ) => {
     if (items.length === 0) return;
     let totalBytes = 0;
     for (const item of items) totalBytes += item.buffer.byteLength;
@@ -258,18 +267,30 @@ export const createSubmitCheckPool = ({
     let start = 0;
     targets.forEach((slot, index) => {
       const end = Math.round(((index + 1) * items.length) / targets.length);
-      send(slot, slot.worker!, raw, items.slice(start, end));
+      send(slot, slot.worker!, raw, items.slice(start, end), config);
       start = end;
     });
   };
 
-  const flush = () => {
+  const flush = async () => {
     flushQueued = false;
     if (flushTimer !== null) clearTimeout(flushTimer);
     flushTimer = null;
     const items = pending;
     pending = [];
     if (items.length === 0) return;
+    let config: SubmissionCheckConfig;
+    try {
+      config =
+        typeof readConfig === "function" ? await readConfig() : readConfig;
+    } catch {
+      for (const item of items)
+        item.settle({
+          kind: "unavailable",
+          detail: "protocol parameters unavailable",
+        });
+      return;
+    }
     const live = slots.filter((slot) => slot.worker !== null && slot.ready);
     const unavail: SubmitCheckOutcome = {
       kind: "unavailable",
@@ -284,11 +305,13 @@ export const createSubmitCheckPool = ({
       return;
     }
     dispatch(
+      config,
       live,
       false,
       items.filter((item) => !item.raw),
     );
     dispatch(
+      config,
       live,
       true,
       items.filter((item) => item.raw),

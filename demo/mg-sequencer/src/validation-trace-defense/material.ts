@@ -34,7 +34,12 @@ import {
   validationTraceDefenseFromPortable,
   type ValidationTraceDefenseMaterial,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
-import { liveUtxosIn, postgresDialect } from "@al-ft/midgard-l1-follower";
+import {
+  liveUtxosIn,
+  postgresDialect,
+  protocolParamsDatumIn,
+} from "@al-ft/midgard-l1-follower";
+import { decodeProtocolFees } from "@al-ft/midgard-sdk/core";
 import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "@al-ft/midgard-sdk/core";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
@@ -82,7 +87,11 @@ const unavailable = (
 /** The header in block `headerHash`'s live state-queue node, the one live
  * output holding the node token the queue's policy names by that hash, from
  * the follower's L1 outputs; null when no single output holds it. */
-const landedHeader = (stateQueuePolicyId: string, headerHash: string) =>
+const landedHeader = (
+  stateQueuePolicyId: string,
+  protocolParamsPolicyId: string,
+  headerHash: string,
+) =>
   inFollowerSnapshot(async (tx) => {
     const read = await liveUtxosIn(tx, postgresDialect, {
       by: "unit",
@@ -101,7 +110,18 @@ const landedHeader = (stateQueuePolicyId: string, headerHash: string) =>
       postgresDialect,
       only.outRef,
     );
-    return node?.header ?? null;
+    return node == null
+      ? null
+      : {
+          header: node.header,
+          protocolFees: decodeProtocolFees(
+            await protocolParamsDatumIn(
+              tx,
+              postgresDialect,
+              protocolParamsPolicyId,
+            ),
+          ),
+        };
   });
 
 /**
@@ -209,6 +229,7 @@ export const validationTraceDefenseOutcome = (
     ledgers: DefenseLedgers;
     /** The state queue's policy, which names a block's node token. */
     stateQueuePolicyId: string;
+    protocolParamsPolicyId: string;
     caseDatum: SDK.Case;
     point: DefenseObservationPoint;
     l1SlotConfig: L1SlotConfig;
@@ -226,7 +247,11 @@ export const validationTraceDefenseOutcome = (
         `no retained DA payload of block ${target.headerHash}`,
       );
     const header = yield* Effect.either(
-      landedHeader(input.stateQueuePolicyId, target.headerHash),
+      landedHeader(
+        input.stateQueuePolicyId,
+        input.protocolParamsPolicyId,
+        target.headerHash,
+      ),
     );
     if (header._tag === "Left")
       return unavailable(
@@ -252,7 +277,7 @@ export const validationTraceDefenseOutcome = (
         payloadEnvelopeCbor: stored.value,
         point: input.point,
         headerHash: target.headerHash,
-        header: header.right,
+        ...header.right,
         parentHeaderHash: target.parentHeaderHash,
         parentUtxosRoot: target.parentUtxosRoot,
         eventKey: caseDatum.event_key,

@@ -194,6 +194,10 @@ export const installValidationTraceApplication = async ({
     const { headerHash } = block.evidence;
     const l1 = createFraudProofFamilyRawL1ObservationPort({
       authority: recorder.authority,
+      protocolParams: {
+        lucid: h.proverLucid,
+        policyId: h.contracts.protocolParams.policyId,
+      },
       releaseFinality,
       releaseEconomics,
       definition: definitionFor(headerHash) as never,

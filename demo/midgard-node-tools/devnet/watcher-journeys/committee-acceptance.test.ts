@@ -1,5 +1,6 @@
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
 import { splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as canonical,
@@ -274,7 +275,7 @@ const stagedDeposit = async (opened: Opened): Promise<StagedHistoryEvent> => {
           id: { transactionId: "34".repeat(32), outputIndex: 0n },
           info: {
             l2_address: ownerAddress(opened.owner),
-            l2_network_id: opened.predecessor.header.expectedNetworkId,
+            l2_network_id: EXPECTED_NETWORK_ID,
             l2_datum: null,
           },
         },

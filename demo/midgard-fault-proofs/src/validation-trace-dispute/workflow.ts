@@ -179,6 +179,8 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
   const deployment = Object.freeze<ValidationTraceDisputeDeployment>({
     network: binding.network,
     blueprint: binding.blueprint,
+    protocolParamsPolicyId:
+      binding.contractEntries.protocolParamsMint.scriptHash,
     init: {
       contracts: {
         steps: [chain.opener],
@@ -236,6 +238,10 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
         }),
   });
   const l1 = createFraudProofFamilyL1ObservationPort({
+    protocolParams: {
+      lucid: config.lucid,
+      policyId: binding.contractEntries.protocolParamsMint.scriptHash,
+    },
     l1: config.l1Source,
     releaseFinality: binding.releaseFinality,
     releaseEconomics: binding.releaseEconomics,

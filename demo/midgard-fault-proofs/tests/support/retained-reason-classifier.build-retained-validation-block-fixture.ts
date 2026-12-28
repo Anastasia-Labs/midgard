@@ -88,8 +88,6 @@ export const buildRetainedValidationBlockFixture = async ({
     ...base.header,
     endTime: BigInt(blockEndTimeMs),
     blockSlot,
-    minFeeA,
-    minFeeB,
     prevUtxosRoot: priorLedgerRoot,
     ...(prevHeaderHash === undefined ? {} : { prevHeaderHash }),
     // The header pins the validation-trace pair to the empty tree.
@@ -123,6 +121,7 @@ export const buildRetainedValidationBlockFixture = async ({
     block,
     header,
     headerHash,
+    protocolFees: { minFeeA, minFeeB },
     payloadEnvelopeCbor,
     view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };

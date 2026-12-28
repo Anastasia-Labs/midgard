@@ -96,6 +96,7 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
           daReader: reader,
           follower: {
             epoch: () => 0,
+            protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
             headerAt: async (headerHash) =>
               headerHash === block.headerHash ? block.header : undefined,
             ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),

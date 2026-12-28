@@ -68,6 +68,7 @@ const servedBuild = async (
       point: { slot: 1, hash: "00".repeat(32) },
       headerHash: block.evidence.headerHash,
       header: block.evidence.header,
+      protocolFees: block.evidence.observation.protocolFees!,
       parentHeaderHash: block.evidence.header.prevHeaderHash,
       parentUtxosRoot: block.evidence.header.prevUtxosRoot,
       ledgerPort: channel.port2,

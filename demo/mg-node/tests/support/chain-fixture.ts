@@ -59,6 +59,7 @@ export class MutableTestChainSource {
     return {
       epoch: () => this.currentEpoch,
       readCanonicalState: async () => this.canonical,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (hash) => this.blocks.get(hash)?.header,
       payloadAt: async (hash) => this.blocks.get(hash)?.payloadEnvelopeCbor,
       materialFor: async ({ headerHash }) => {

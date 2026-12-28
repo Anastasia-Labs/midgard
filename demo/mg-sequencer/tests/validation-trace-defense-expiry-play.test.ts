@@ -355,6 +355,7 @@ describe("validation-trace defender expiry reference resolution and playExpiry",
         cache: new Map(),
         ledgers: { retainedLedger: () => Effect.die("unused") },
         stateQueuePolicyId: "aa".repeat(28),
+        protocolParamsPolicyId: "ee".repeat(28),
         lucid,
       }),
     );

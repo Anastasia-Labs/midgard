@@ -92,6 +92,7 @@ const scene = async () => {
     verifiedHead: memoryVerifiedHead(),
     follower: {
       epoch: () => 0,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (hash) =>
         hash === block.headerHash ? block.header : undefined,
       // The head's block is inside the window: its predecessor is kept.

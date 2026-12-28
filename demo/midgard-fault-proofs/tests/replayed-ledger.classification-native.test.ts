@@ -179,6 +179,7 @@ const scene = async (
     async () => undefined,
   );
   const source: ReplayedLedgerSource = {
+    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
     headerAt: async (hash) =>
       [block, predecessor].find((item) => item.headerHash === hash)?.header,
     payloadAt,

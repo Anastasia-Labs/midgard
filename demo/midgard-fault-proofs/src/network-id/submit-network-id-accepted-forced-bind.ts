@@ -180,7 +180,6 @@ export const buildNetworkIdAcceptedForcedBind = async ({
   const state: NetworkIdStep02State = {
     bad_tx_id: prepared.badTxId,
     committed_tx_network_id: prepared.committedNetworkId,
-    expected_network_id: prepared.expectedNetworkId,
     fault: prepared.fault,
     forced_source_key: prepared.subject.source_key,
   };

@@ -50,6 +50,7 @@ export const buildValidationTraceDisputeChain = ({
   l1SlotConfig,
   disputeBondLovelace,
   caseConfigInitializationNonce,
+  protocolParamsPolicyId,
 }: {
   readonly blueprint: FaultProofBlueprint;
   readonly network: Network;
@@ -62,6 +63,7 @@ export const buildValidationTraceDisputeChain = ({
   readonly l1SlotConfig: L1SlotConfig;
   readonly disputeBondLovelace: bigint;
   readonly caseConfigInitializationNonce: OutRefLike;
+  readonly protocolParamsPolicyId: string;
 }): Effect.Effect<
   ValidationTraceDisputeFaultProofContracts["validationTraceDispute"],
   Error
@@ -1178,6 +1180,7 @@ export const buildValidationTraceDisputeChain = ({
             disputeBond.spendingScriptHash,
             disputeBondLovelace,
             computationThread.policyId,
+            protocolParamsPolicyId,
           ]),
         ),
     );

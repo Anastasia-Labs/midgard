@@ -368,12 +368,12 @@ pmergePrefix env sq inputsArr burns indices size lower signatories finish =
                                   pnonEmpty h1 $ \utxosData h2 ->
                                     pnonEmpty h2 $ \withdrawalsData h3 ->
                                       pnonEmpty h3 $ \forcedData h4 ->
-                                        -- Header fields 17 (end_time), 22 (total_fees)
-                                        -- and 24 (operator_vkey).
+                                        -- Header fields 17 (end_time), 19 (total_fees)
+                                        -- and 21 (operator_vkey).
                                         pnonEmpty (pdropStatic 13 h4) $ \endTimeData h18 ->
-                                          pnonEmpty (pdropStatic 4 h18) $ \feesData h23 ->
+                                          pnonEmpty (pdropStatic 1 h18) $ \feesData h20 ->
                                             plet (pasInt # feesData) $ \fees ->
-                                              plet (pasByteStr # pat 1 h23) $ \producer ->
+                                              plet (pasByteStr # pat 1 h20) $ \producer ->
                                                 plet (pasInt # blockTime + pconstant env.blockMaturityDurationV1) $ \maturity ->
                                                   pguard
                                                     ( maturity + pconstant producerMergePriorityDurationV1 #<= lower

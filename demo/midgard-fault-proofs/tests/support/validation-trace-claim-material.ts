@@ -72,6 +72,7 @@ export const rejectedReplayInputOf = async (
   const { event, ledger } = await eventAndLedger(block);
   return await plutusReplayInput({
     header: block.evidence.header,
+    protocolFees: block.evidence.observation.protocolFees!,
     event,
     ledger,
     l1SlotConfig,

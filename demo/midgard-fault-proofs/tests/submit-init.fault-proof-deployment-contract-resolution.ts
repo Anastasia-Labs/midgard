@@ -49,6 +49,7 @@ const caseConfigInitializationNonce = {
 const buildAllFaultProofContracts = (blueprint: FaultProofBlueprint) =>
   Effect.runPromise(
     buildFaultProofContracts({
+      protocolParamsPolicyId: "ac".repeat(28),
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       disputeBondLovelace: 10_000_000_000n,
       caseConfigInitializationNonce,
@@ -469,7 +470,6 @@ describe("fault-proof deployment contract resolution", () => {
         },
         utxosByOutRef: async () => [],
       };
-
       await expect(
         buildAndSubmit(buildInit, {
           lucid: fakeLucid as never,

@@ -76,9 +76,9 @@ describe("validation-trace dispute claim material", () => {
       deriveMidgardValidationInitialStateV1({
         endTimeMs: header.endTime,
         blockSlot: header.blockSlot,
-        expectedNetworkId: header.expectedNetworkId,
-        minFeeA: header.minFeeA,
-        minFeeB: header.minFeeB,
+        expectedNetworkId: 0n,
+        minFeeA: fixture.evidence.observation.protocolFees!.minFeeA,
+        minFeeB: fixture.evidence.observation.protocolFees!.minFeeB,
         eventKeyCbor: Buffer.from(
           Data.to(fixture.eventKey, SDK.EventKey),
           "hex",

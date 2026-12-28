@@ -153,7 +153,7 @@ step01Tests ledger =
 
       tf = mkTxFixture baseBody {bOutputs = [scriptedOutputBytes sigNativeItem]}
       txPhasRoot = singleLeafRoot tf.tfTxId tf.tfNormalSource
-      accHeader = headerDataFor txPhasRoot 1 (blake "") 0 1_500 0 0
+      accHeader = headerDataFor txPhasRoot 1 (blake "") 0 1_500
       accName = threadNameFor cat4 accHeader
       accOut0 = orsdBoundData (acceptedSubject tf.tfTxId) 0 resultPending
       (accTx, accIncl) = acceptedBlockTx cat4 accHeader tf txPhasRoot none accOut0
@@ -166,7 +166,7 @@ step01Tests ledger =
       mkForcedCase label expect reason idx accCls =
         let leaf = forcedLeaf tf (Just reason)
             (fPhas, memb) = forcedMembership keyD leaf
-            fHeader = headerDataFor (blake "") 0 fPhas 1 1_500 0 0
+            fHeader = headerDataFor (blake "") 0 fPhas 1 1_500
             outSt = orsdBoundData (forcedSubject tf.tfTxId srcKey (Just reason)) idx accCls
             (tx, src) = forcedContinueTx cat4 fHeader memb none outSt
          in spend ps label expect tx (Constr 1 [Constr 0 [src, I idx]])
@@ -203,7 +203,7 @@ step02Tests ledger =
 
       outs = [plainOutputBytes, scriptedOutputBytes sigNativeItem]
       tf = mkTxFixture baseBody {bOutputs = outs}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500 0 0
+      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
       name = threadNameFor cat4 hdr
       f2 = tf.tfFields !! 2
       openN = bodyOpening tf.tfCompactNormal (inlineC f2)
@@ -290,7 +290,7 @@ step03Tests ledger =
 
       scrOut = scriptedOutputBytes sigNativeItem
       tf = mkTxFixture baseBody {bOutputs = [scrOut]}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500 0 0
+      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
       name = threadNameFor cat4 hdr
       accSubj = acceptedSubject tf.tfTxId
       bnd = orsdBoundData accSubj 0 resultPending
@@ -376,7 +376,7 @@ step04Tests ledger =
         , scriptedOutputBytes allNestedNativeItem
         ]
       tf = mkTxFixture baseBody {bOutputs = outs}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500 0 0
+      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
       name = threadNameFor cat4 hdr
       f2 = tf.tfFields !! 2
       openN = bodyOpening tf.tfCompactNormal (inlineC f2)
@@ -478,7 +478,7 @@ step05Tests ledger =
       ps = psFor threadCs
 
       tf = mkTxFixture baseBody {bOutputs = [scriptedOutputBytes sigNativeItem]}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500 0 0
+      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
       name = threadNameFor cat4 hdr
       accSubj = acceptedSubject tf.tfTxId
 
@@ -564,7 +564,7 @@ step06Tests ledger =
       ps = psFor roles.threadPolicy
 
       tf = mkTxFixture baseBody {bOutputs = [scriptedOutputBytes emptyNativeItem]}
-      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500 0 0
+      hdr = headerDataFor (blake "") 0 (blake "") 0 1_500
       name = threadNameFor cat4 hdr
       accSubj = acceptedSubject tf.tfTxId
       comm = boundedItemCommM 2 0 emptyNativeItem

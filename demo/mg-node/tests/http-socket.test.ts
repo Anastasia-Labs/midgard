@@ -38,7 +38,7 @@ const socketIn = () => {
 const serverWithoutState = () => {
   const server = createMgNodeHttpServer({
     syncHealth: createSyncHealth(),
-    protocolInfo: { minFeeA: 0n, minFeeB: 0n },
+    protocolInfo: { protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }) },
     edgePreCheck: false,
   } as unknown as ServerOptions);
   servers.push(server);

@@ -297,7 +297,7 @@ entAddr = "\x60" <> hash28 0x44
 -- | Build HeaderV1 with custom prev_utxos_root, transition_trace_root, event_to_step_root, counts.
 headerWithRoots :: ByteString -> ByteString -> Integer -> ByteString -> Integer -> ByteString -> ByteString -> Integer -> Integer -> Data
 headerWithRoots prevUtxos txPhas txCnt forPhas forCnt traceRoot eventRoot evCnt trCnt =
-  case headerDataFor txPhas txCnt forPhas forCnt 100 0 0 of
+  case headerDataFor txPhas txCnt forPhas forCnt 100 of
     Constr 0 fs ->
       let upd i v xs = take i xs <> [v] <> drop (i + 1) xs
           fs' =

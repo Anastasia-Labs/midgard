@@ -43,6 +43,7 @@ describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {
     };
     const follower: WatcherFollowerReplaySource = {
       epoch: () => 0,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (headerHash) =>
         chain.blocks.find((block) => block.headerHash === headerHash)?.header,
       ledgerWindow: async () => window,

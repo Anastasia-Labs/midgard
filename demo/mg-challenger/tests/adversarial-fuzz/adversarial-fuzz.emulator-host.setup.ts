@@ -319,6 +319,11 @@ export const createScenarioReplayedLedger = async ({
         },
       });
       const derive = keeper.ledgerAt({
+        protocolFees: () =>
+          SDK.readProtocolFees(
+            deployment.operatorLucid,
+            deployment.contracts.protocolParams.policyId,
+          ),
         headerAt: async (headerHash) => headerByHash.get(headerHash),
         payloadAt: (headerHash) => retained.payloadAt(headerHash),
         materialFor: (block) =>

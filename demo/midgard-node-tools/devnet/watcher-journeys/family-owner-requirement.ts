@@ -153,7 +153,7 @@ export const familyOwnerRequirement = (
         shape,
         quote: input.quote,
         key: journeyOwnerKey(input.ledgerOwnerSeedPhrase),
-        header: tail.header,
+        protocolFees: tail.protocolFees,
         topUpAddress,
       });
       return {

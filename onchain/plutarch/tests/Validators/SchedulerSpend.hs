@@ -198,7 +198,7 @@ header end =
   Constr 0 $
     fmap (bData . bytes 32) [1 .. 9]
       <> fmap I [1, 0, 1, 0, 1, 1, 0]
-      <> [I (end - 1000), I end, I 77, I 0, I 44, I 155_381, I 0, bData (hash28 0xd3), bData opB, I 1]
+      <> [I (end - 1000), I end, I 77, I 0, bData (hash28 0xd3), bData opB, I 1]
 
 -- | A committed block, last in the queue.
 stateQueueBlock :: Integer -> TxOut

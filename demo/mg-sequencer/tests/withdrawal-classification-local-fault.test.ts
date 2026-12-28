@@ -262,6 +262,7 @@ describe("a withdrawal classifier runtime fault", { timeout: 120_000 }, () => {
       onRefusal: (refusal) => refusals.push(refusal),
     });
     const ledgerAt = ledger.ledgerAt({
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (headerHash) =>
         headerHash === payload.headerHash ? header : undefined,
       payloadAt: async (headerHash) =>

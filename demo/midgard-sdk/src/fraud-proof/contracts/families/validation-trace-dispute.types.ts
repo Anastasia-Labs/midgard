@@ -254,4 +254,5 @@ export type BuildValidationTraceDisputeFaultProofContractsParams =
      * the configuration token.
      */
     readonly caseConfigInitializationNonce: OutRefLike;
+    readonly protocolParamsPolicyId: string;
   };

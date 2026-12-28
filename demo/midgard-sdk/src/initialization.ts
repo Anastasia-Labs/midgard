@@ -6,7 +6,6 @@ import {
   LucidEvolution,
   scriptHashToCredential,
   toUnit,
-  TxBuilder,
   UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -53,6 +52,10 @@ import {
 } from "./ledger-state.js";
 import { encodeLinkedListNodeView, LinkedListNodeView } from "./linked-list.js";
 import {
+  appendProtocolParamsInitialization,
+  type InitialProtocolParams,
+} from "./protocol-parameters.js";
+import {
   REGISTERED_OPERATORS_ROOT_ASSET_NAME,
   RegisteredOperatorMintRedeemer,
 } from "./registered-operators.js";
@@ -77,6 +80,7 @@ export type AtomicProtocolInitReferenceScripts = {
   readonly depositHistory: UTxO;
   readonly withdrawalHistory: UTxO;
   readonly hubOracleMinting: UTxO;
+  readonly protocolParamsMinting: UTxO;
   /** Committee-only; omitted when `midgardValidators.daScheme === "celestia-v1"`. */
   readonly daParamsGovernorMinting?: UTxO;
   readonly schedulerMinting: UTxO;
@@ -91,28 +95,19 @@ export type AtomicProtocolInitReferenceScripts = {
   readonly validationCaseConfigMinting: UTxO;
 };
 
+export { appendProtocolParamsInitialization, type InitialProtocolParams };
+
 export type InitializationParams = {
+  protocolParams: InitialProtocolParams;
   midgardValidators: MidgardValidators;
   fraudProofCatalogueMerkleRoot: string;
   /** Committee-only; omitted when `midgardValidators.daScheme === "celestia-v1"`. */
   daParams?: DaParamsDatumType;
   oneShotNonceUTxO: UTxO;
-  validityRange: {
-    readonly validFrom: bigint;
-    readonly validTo: bigint;
-  };
-  /**
-   * The published minting scripts init reads. Fault-proof and protocol scripts
-   * deploy as reference scripts and are never attached inline.
-   */
+  validityRange: { readonly validFrom: bigint; readonly validTo: bigint };
+  /** Published minting reference scripts init reads (never attached inline). */
   referenceScripts: AtomicProtocolInitReferenceScripts;
-  /**
-   * The DA bond pool's initial lovelace, at least the pool floor. Defaults to
-   * the floor plus one bond (`da_bond_pool_floor_lovelace +
-   * da_bond_lovelace` of the selected deployment profile, which the pool's
-   * compiled `ParametersV1` must equal), so the pool backs the first
-   * attestation straight after init.
-   */
+  /** Initial DA bond pool lovelace (>= pool floor; defaults to floor + 1 bond). */
   daBondPoolLovelace?: bigint;
 };
 
@@ -480,7 +475,13 @@ export const incompleteInitializationTxProgram = (
       referenceScript: params.referenceScripts.validationCaseConfigMinting,
     });
 
+    appendProtocolParamsInitialization(
+      tx,
+      midgardValidators,
+      params.protocolParams,
+    );
     return tx.readFrom([
+      params.referenceScripts.protocolParamsMinting,
       ...(committeeInit === undefined
         ? []
         : [committeeInit.daParamsGovernorMinting]),

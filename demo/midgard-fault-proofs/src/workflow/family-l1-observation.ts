@@ -1,4 +1,5 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
+import { readProtocolFees } from "@al-ft/midgard-sdk/core";
 import type {
   AuthenticatedStateQueueHeaderObservation,
   EvidenceProvenance,
@@ -127,21 +128,38 @@ export const observeFraudProofWorkflowHeader = async <
  * The provider never supplies a trusted stage or terminal: both are derived
  * locally after the snapshot and complete unit histories are admitted.
  */
+type ProtocolParamsSource = {
+  readonly lucid: Parameters<typeof readProtocolFees>[0];
+  readonly policyId: string;
+};
 export const createFraudProofFamilyRawL1ObservationPort = <
   Category extends FraudProofCatalogueCategoryName,
 >({
   authority,
+  protocolParams,
   releaseFinality,
   releaseEconomics,
   definition,
 }: {
   readonly authority: FraudProofRawL1SnapshotAuthority;
+  readonly protocolParams?: ProtocolParamsSource;
   readonly releaseFinality: VerifiedFraudProofReleaseFinalityPolicy;
   readonly releaseEconomics: VerifiedFraudProofReleaseEconomicsPolicy;
   readonly definition: FraudProofRawL1FamilyDefinition & {
     readonly category: Category;
   };
 }): FraudProofFamilyL1ObservationPort<Category> => {
+  const withFees = async (
+    observation: Promise<AuthenticatedStateQueueHeaderObservation>,
+  ) => {
+    const header = await observation;
+    if (!protocolParams) return header;
+    const { minFeeA, minFeeB } = await readProtocolFees(
+      protocolParams.lucid,
+      protocolParams.policyId,
+    );
+    return { ...header, protocolFees: { minFeeA, minFeeB } };
+  };
   const request = fraudProofRawL1SnapshotRequestForFamily({
     definition,
     releaseFinality,
@@ -207,15 +225,19 @@ export const createFraudProofFamilyRawL1ObservationPort = <
       );
     },
     observeHeader: async ({ headerHash }) =>
-      await deriveAuthenticatedStateQueueHeaderObservationFromRawL1({
-        snapshot: await ledger(headerHash),
-        definition,
-      }),
+      withFees(
+        deriveAuthenticatedStateQueueHeaderObservationFromRawL1({
+          snapshot: await ledger(headerHash),
+          definition,
+        }),
+      ),
     observeRetainedHeader: async ({ headerHash }) =>
-      await deriveRetainedStateQueueHeaderObservationFromRawL1({
-        snapshot: await ledger(headerHash),
-        definition,
-      }),
+      withFees(
+        deriveRetainedStateQueueHeaderObservationFromRawL1({
+          snapshot: await ledger(headerHash),
+          definition,
+        }),
+      ),
     observeBoundary: async ({ headerHash }) =>
       (await ledger(headerHash)).cursor.point,
     observeOwnThreads: async ({ headerHash }) =>
@@ -242,18 +264,21 @@ export const createFraudProofFamilyL1ObservationPort = <
   Category extends FraudProofCatalogueCategoryName,
 >({
   l1,
+  protocolParams,
   releaseFinality,
   releaseEconomics,
   definition,
 }: {
   readonly l1: FraudProofL1Source;
+  readonly protocolParams: ProtocolParamsSource;
   readonly releaseFinality: VerifiedFraudProofReleaseFinalityPolicy;
   readonly releaseEconomics: VerifiedFraudProofReleaseEconomicsPolicy;
   readonly definition: FraudProofRawL1FamilyDefinition & {
     readonly category: Category;
   };
-}): FraudProofFamilyL1ObservationPort<Category> =>
-  createFraudProofFamilyRawL1ObservationPort({
+}): FraudProofFamilyL1ObservationPort<Category> => {
+  return createFraudProofFamilyRawL1ObservationPort({
+    protocolParams,
     authority: l1.snapshotAuthority({
       releaseFinality,
       observationDepth: "inclusion",
@@ -262,6 +287,7 @@ export const createFraudProofFamilyL1ObservationPort = <
     releaseEconomics,
     definition,
   });
+};
 
 const sameTerminal = (
   left: FraudProofWorkflowTerminal,

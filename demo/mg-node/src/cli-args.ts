@@ -23,8 +23,6 @@ export type MgNodeCliOptions = Readonly<{
   l1Origin?: string;
   celestiaRpcUrl?: string;
   celestiaAuthToken?: string;
-  minFeeA?: string;
-  minFeeB?: string;
   maxSubmitTxCborBytes?: number;
   dataDir: string;
   httpHost: string;
@@ -73,8 +71,6 @@ Options:
   --l1-origin <slot.hash>     Override deployment L1 origin (or L1_ORIGIN / manifest.l1Origin)
   --celestia-rpc-url <url>    Celestia light/bridge RPC URL (celestia-v1; or CELESTIA_RPC_URL)
   --celestia-auth-token <tok> Celestia bearer token (or CELESTIA_AUTH_TOKEN / CELESTIA_AUTH_TOKEN_FILE)
-  --min-fee-a <lovelace>      L2 min fee linear coefficient (or MIN_FEE_A)
-  --min-fee-b <lovelace>      L2 min fee constant coefficient (or MIN_FEE_B)
   --max-submit-tx-cbor-bytes <n>  Largest transaction the operator accepts (default: the consensus limit)
   --data-dir <path>           State directory including relay identity (default: ./mg-node-data)
   --http-host <host>          HTTP listen host (default: 127.0.0.1)
@@ -119,8 +115,6 @@ export const parseMgNodeCliArgs = (
   let l1Origin: string | undefined;
   let celestiaRpcUrl: string | undefined;
   let celestiaAuthToken: string | undefined;
-  let minFeeA: string | undefined;
-  let minFeeB: string | undefined;
   let maxSubmitTxCborBytes: number | undefined;
   let dataDir = "./mg-node-data";
   let httpHost = "127.0.0.1";
@@ -200,12 +194,6 @@ export const parseMgNodeCliArgs = (
       i += 1;
     } else if (arg === "--celestia-auth-token") {
       celestiaAuthToken = nextValue(i, arg);
-      i += 1;
-    } else if (arg === "--min-fee-a") {
-      minFeeA = nextValue(i, arg);
-      i += 1;
-    } else if (arg === "--min-fee-b") {
-      minFeeB = nextValue(i, arg);
       i += 1;
     } else if (arg === "--max-submit-tx-cbor-bytes") {
       maxSubmitTxCborBytes = Number(nextValue(i, arg));
@@ -350,8 +338,6 @@ export const parseMgNodeCliArgs = (
     ...(l1Origin === undefined ? {} : { l1Origin }),
     ...(celestiaRpcUrl === undefined ? {} : { celestiaRpcUrl }),
     ...(celestiaAuthToken === undefined ? {} : { celestiaAuthToken }),
-    ...(minFeeA === undefined ? {} : { minFeeA }),
-    ...(minFeeB === undefined ? {} : { minFeeB }),
     ...(maxSubmitTxCborBytes === undefined ? {} : { maxSubmitTxCborBytes }),
     dataDir,
     httpHost,

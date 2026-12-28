@@ -23,12 +23,16 @@ module Midgard.Lib.ProtocolParams (
   protocolParamsName,
   ponlyOutputWithProtocolParamsNft,
   pfindInputWithProtocolParamsNft,
+  pfindProtocolParamsDatum,
+  pfindProtocolParamsFees,
   psortedKeys28Len,
   pcheckProtocolParamsDatum,
 ) where
 
-import Midgard.Lib.Context (pinput, poutput, pquantityIn)
+import Midgard.Lib.Context (pinlineDatum, pinput, poutput, pquantityIn)
 import Midgard.Lib.Data (
+  pats,
+  pconstrFields,
   pcaseInt,
   pcaseList,
   pconstr,
@@ -78,8 +82,8 @@ ponlyOutputWithProtocolParamsNft = phoistAcyclic $ plam $ \policy outputs ->
         )
           # outputs
 
-{- | The resolved output of the spent input holding the
-@MIDGARD_PROTOCOL_PARAMS@ NFT in quantity 1. Fails when no spent input holds
+{- | The resolved output of the input holding the
+@MIDGARD_PROTOCOL_PARAMS@ NFT in quantity 1. Fails when no input holds
 it. Because the NFT is minted once (one-shot @init_ref@) and never burned, at
 most one UTxO in the ledger holds it.
 -}
@@ -92,6 +96,33 @@ pfindInputWithProtocolParamsNft = phoistAcyclic $ plam $ \policy ->
           (poutput resolved (\_ value _ _ -> pquantityIn # policy # protocolParamsName # value #== 1))
           resolved
           (self # rest)
+
+{- | The inline datum of the input holding the @MIDGARD_PROTOCOL_PARAMS@ NFT in
+quantity 1, unpacking @TxOut@ once. Fails when no input holds the NFT. Under
+@S7@, the NFT is unique and always carries a validated inline
+@MidgardProtocolParams@ datum.
+-}
+pfindProtocolParamsDatum :: Term s (PByteString :--> PBuiltinList PData :--> PData)
+pfindProtocolParamsDatum = phoistAcyclic $ plam $ \policy ->
+  pfix $ \self -> plam $ \inputs ->
+    pnonEmpty inputs $ \input rest ->
+      pinput input $ \_ resolved ->
+        poutput resolved $ \_ value datum _ ->
+          pif
+            (pquantityIn # policy # protocolParamsName # value #== 1)
+            (pinlineDatum datum)
+            (self # rest)
+
+-- | S7 authenticates the inline datum. Only the active fees are needed.
+pfindProtocolParamsFees ::
+  Term s PByteString ->
+  Term s (PBuiltinList PData) ->
+  (Term s PData -> Term s PData -> Term s a) ->
+  Term s a
+pfindProtocolParamsFees policy refs k =
+  pats [2, 3] (pconstrFields (pfindProtocolParamsDatum # policy # refs)) $ \case
+    [a, b] -> k a b
+    _ -> perror
 
 {- | Strictly ascending unique list of 28-byte key hashes, returning its length
 (@0@ for empty). Fails on non-28-byte, unsorted, or duplicate keys.

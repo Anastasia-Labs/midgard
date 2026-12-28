@@ -107,9 +107,8 @@ export const buildEarlyPhaseP345Scenarios = (
             signers: [world.primaryKey.privateKey],
             ...(mutateBodyScalar ? { networkId: 1n } : {}),
           }),
-          expectedNetworkIdOverride: 0n,
           mutationSummary: mutateBodyScalar
-            ? "accepted L2 tx sets body.networkId=1 while header expects expectedNetworkId=0"
+            ? "accepted L2 tx sets body.networkId=1 while deployment expects network id 0"
             : "accepted L2 tx output 0 address uses mainnet network tag 1 (0x61) while header expects 0",
         };
       },
@@ -144,7 +143,7 @@ export const buildEarlyPhaseP345Scenarios = (
     acceptedL2(
       "minFee",
       "fee-below-minimum",
-      "minFee Dir A: value-balanced tx pays fee below header minFeeB=200_000",
+      "minFee Dir A: value-balanced tx pays fee below live minFeeB=200_000",
       (rng, world) => {
         const entry = world.pubkeyEntries[0]!;
         const lowFee = rng.bigintBetween(0n, 150_000n);
@@ -157,7 +156,7 @@ export const buildEarlyPhaseP345Scenarios = (
             fee: lowFee,
             signers: [world.primaryKey.privateKey],
           }),
-          mutationSummary: `value-balanced tx pays fee=${lowFee.toString()} below header minFeeB=${world.minFeeB.toString()}`,
+          mutationSummary: `value-balanced tx pays fee=${lowFee.toString()} below live minFeeB=${world.minFeeB.toString()}`,
         };
       },
     ),

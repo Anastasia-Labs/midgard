@@ -60,6 +60,8 @@ module Validators.FaultProofs.SubjectFixture (
   rawRef,
   grammarRef,
   step1Params,
+  protocolPolicy,
+  protocolRef,
   step2FinalParams,
   threadNameFor,
   threadOut,
@@ -361,6 +363,16 @@ blockRef = refAt 0x03 0
 rawRef = refAt 0x46 0
 grammarRef = refAt 0x47 0
 
+protocolPolicy :: ByteString
+protocolPolicy = bytes 28 0x85
+
+protocolRef :: Integer -> Integer -> TxInInfo
+protocolRef a b =
+  let key = B (bytes 28 0x86)
+      datum = Constr 0 [key, Constr 0 [List [key], I 1], I a, I b, none, Constr 0 [key], none]
+      assets = value 3_000_000 [(cs protocolPolicy, tn "MIDGARD_PROTOCOL_PARAMS", 1)]
+   in TxInInfo (refAt 0xfe 0) (TxOut (scriptAddress protocolPolicy) assets (inline datum) Nothing)
+
 step1Params :: CurrencySymbol -> [Data]
 step1Params thread = [B nextHash, B (symbolBytes thread), B hubHash]
 
@@ -462,9 +474,9 @@ grammarCertOut tid fieldIdx items =
         (inline datum)
         Nothing
 
--- | Block 'HeaderV1' with custom tx root, forced root, block slot, and fee schedule.
-headerDataFor :: ByteString -> Integer -> ByteString -> Integer -> Integer -> Integer -> Integer -> Data
-headerDataFor txPhasRoot txCount forcedPhasRoot forcedCount blockSlot minFeeA minFeeB =
+-- | Block 'HeaderV1' with custom tx root, forced root, and block slot.
+headerDataFor :: ByteString -> Integer -> ByteString -> Integer -> Integer -> Data
+headerDataFor txPhasRoot txCount forcedPhasRoot forcedCount blockSlot =
   Constr
     0
     [ B emptyRoot -- 0 prev_utxos_root
@@ -486,13 +498,10 @@ headerDataFor txPhasRoot txCount forcedPhasRoot forcedCount blockSlot minFeeA mi
     , I 1_000 -- 16 start_time
     , I 2_000 -- 17 end_time
     , I blockSlot -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I minFeeA -- 20 min_fee_a
-    , I minFeeB -- 21 min_fee_b
-    , I 0 -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I 0 -- 19 total_fees
+    , B (hash28 0x00) -- 20 prev_header_hash
+    , B (hash28 0x01) -- 21 operator_vkey
+    , I 1 -- 22 protocol_version
     ]
 
 hubRefIn :: TxInInfo

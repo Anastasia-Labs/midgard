@@ -7701,6 +7701,12 @@
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -7735,6 +7741,12 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -10316,12 +10328,6 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
-          }
         }
       ]
     },
@@ -10357,12 +10363,6 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
-          }
         }
       ]
     },
@@ -10394,12 +10394,6 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
-          }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
           }
         }
       ]
@@ -10441,12 +10435,6 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
-          }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
           }
         }
       ]
@@ -28072,6 +28060,12 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -28110,6 +28104,12 @@
         },
         {
           "title": "computation_thread_token_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
@@ -63482,7 +63482,7 @@
     },
     "midgard/fraud_proofs/min_fee/step_02/State": {
       "title": "State",
-      "description": "Everything step-01 read off the block-committed evidence that the fee\n verdict needs.\n\n `bad_tx` is the verified compact structure itself \u2014 the canonical-size\n formula reads its scalar fields (`fee`, validity interval, `network_id`,\n fixed fields) and its `witness_set_hash` is the second half of the \u00a72.5\n anchor: \u00a73's transaction id commits the body alone, so without the\n thread-anchored hash a prover could authenticate an invented witness set\n and carry inflated witness-field preimages to overstate the canonical size\n (see `missing_signature/step_04.State.verified_witness_set_hash` for the\n same argument at another family).\n\n `min_fee_a` / `min_fee_b` are the disputed block header's own fee\n schedule \u2014 the exact values `validation_claim_v1.derive_validation_context_cbor`\n binds into the validation machine's context, read here off the header that\n `pass_native_tx_to_next_step` authenticated against the state queue.",
+      "description": "Everything step-01 read off the authenticated evidence that the fee\n verdict needs.\n\n `bad_tx` is the verified compact structure itself \u2014 the canonical-size\n formula reads its scalar fields (`fee`, validity interval, `network_id`,\n fixed fields) and its `witness_set_hash` is the second half of the \u00a72.5\n anchor: \u00a73's transaction id commits the body alone, so without the\n thread-anchored hash a prover could authenticate an invented witness set\n and carry inflated witness-field preimages to overstate the canonical size\n (see `missing_signature/step_04.State.verified_witness_set_hash` for the\n same argument at another family).\n\n Step 01 reads the active fees from the protocol params reference input.",
       "anyOf": [
         {
           "title": "State",
@@ -68613,7 +68613,7 @@
     },
     "midgard/fraud_proofs/network_id/forced_scan/BoundV1": {
       "title": "BoundV1",
-      "description": "Everything the scan trusts, written once by the forced door from the\n authenticated forced leaf and then carried unchanged through every batch.\n\n Nothing here is ever re-derived by this validator: `bad_tx_id` anchors each\n re-opening of the outputs field, `committed_tx_network_id` and\n `expected_network_id` are the values the terminal step's state must carry,\n and `forced_source_key` is the authenticated forced-root key that fixes the\n wrongful-rejection polarity downstream.",
+      "description": "The authenticated transaction supplies the committed network id. The deployment fixes the expected network id.",
       "anyOf": [
         {
           "title": "BoundV1",
@@ -68628,11 +68628,6 @@
             {
               "title": "committed_tx_network_id",
               "description": "The body's optional network field, read off the verified compact\n structure by the forced door. `255` spells Cardano's absent field.",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "expected_network_id",
-              "description": "The deployment network. A `forced_step` parameter, never a redeemer\n value.",
               "$ref": "#/definitions/Int"
             },
             {
@@ -69031,7 +69026,7 @@
     },
     "midgard/fraud_proofs/network_id/step_02/State": {
       "title": "State",
-      "description": "Everything the final step trusts was written from the authenticated\n transactions-root leaf by step-01. `expected_network_id` is a parameter of\n that registered first step, rather than a prover-selected redeemer value.",
+      "description": "The authenticated transaction supplies the committed network id. The deployment fixes the expected network id.",
       "anyOf": [
         {
           "title": "State",
@@ -69044,10 +69039,6 @@
             },
             {
               "title": "committed_tx_network_id",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "expected_network_id",
               "$ref": "#/definitions/Int"
             },
             {
@@ -80373,18 +80364,6 @@
             },
             {
               "title": "block_slot",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "expected_network_id",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "min_fee_a",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "min_fee_b",
               "$ref": "#/definitions/Int"
             },
             {

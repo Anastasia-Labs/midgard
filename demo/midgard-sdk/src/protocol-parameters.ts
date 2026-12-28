@@ -1,8 +1,25 @@
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-import { Network } from "@lucid-evolution/lucid";
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import {
+  Constr,
+  Data,
+  fromText,
+  type LucidEvolution,
+  Network,
+  toUnit,
+  type TxBuilder,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 
-import { PosixTimeDuration } from "./common.js";
+import {
+  CredentialSchema,
+  type MidgardValidators,
+  PosixTimeDuration,
+  PubKeyHashSchema,
+  ScriptHashSchema,
+} from "./common.js";
+import { protocolTreasuryScriptHash } from "./fraud-proof/validation-dispute.dispute-bond-schema.js";
 
 export const SHIFT_DURATION_MS = BigInt(
   SELECTED_DEPLOYMENT_PROFILE.timing.operator_shift_ms,
@@ -55,4 +72,102 @@ export const getProtocolParameters = (network: Network): ProtocolParameters => {
       economics.inactivitySlashingPenaltyLovelace,
     ),
   };
+};
+
+export type ProtocolFees = Readonly<{ minFeeA: bigint; minFeeB: bigint }>;
+
+export const MidgardProtocolParamsSchema = Data.Object({
+  updater_script_hash: ScriptHashSchema,
+  updater_data: Data.Any(),
+  min_fee_a: Data.Integer(),
+  min_fee_b: Data.Integer(),
+  pending_fee_update: Data.Nullable(
+    Data.Object({
+      min_fee_a: Data.Integer(),
+      min_fee_b: Data.Integer(),
+      activates_at: Data.Integer(),
+    }),
+  ),
+  protocol_treasury_credential: CredentialSchema,
+  operator_allow_list: Data.Nullable(Data.Array(PubKeyHashSchema)),
+});
+export type MidgardProtocolParams = Data.Static<
+  typeof MidgardProtocolParamsSchema
+>;
+export const MidgardProtocolParams = asDataType<MidgardProtocolParams>(
+  MidgardProtocolParamsSchema,
+);
+
+export const protocolParamsUnit = (policyId: string) =>
+  toUnit(policyId, fromText("MIDGARD_PROTOCOL_PARAMS"));
+
+export const protocolFeesFromUtxo = (
+  utxo: UTxO,
+  policyId: string,
+): ProtocolFees => {
+  if (utxo.assets[protocolParamsUnit(policyId)] !== 1n || !utxo.datum)
+    throw new Error("Missing protocol params NFT or inline datum");
+  return decodeProtocolFees(utxo.datum);
+};
+export const decodeProtocolFees = (datum: string): ProtocolFees => {
+  const { min_fee_a, min_fee_b } = Data.from(datum, MidgardProtocolParams);
+  return { minFeeA: min_fee_a, minFeeB: min_fee_b };
+};
+
+export const readProtocolFees = async (
+  lucid: Pick<LucidEvolution, "utxoByUnit">,
+  policyId: string,
+) => {
+  const utxo = await lucid.utxoByUnit(protocolParamsUnit(policyId));
+  return { utxo, ...protocolFeesFromUtxo(utxo, policyId) };
+};
+
+export type InitialProtocolParams = ProtocolFees & {
+  owners: readonly string[];
+  threshold: bigint;
+};
+
+export const appendProtocolParamsInitialization = (
+  tx: TxBuilder,
+  contracts: Pick<
+    MidgardValidators,
+    "protocolParams" | "protocolParamsUpdater"
+  >,
+  { owners, threshold, minFeeA, minFeeB }: InitialProtocolParams,
+) => {
+  const keys = [...owners].map((key) => key.toLowerCase()).sort();
+  if (
+    threshold < 1n ||
+    threshold > BigInt(keys.length) ||
+    keys.some((key, i) => !/^[0-9a-f]{56}$/u.test(key) || keys[i - 1] === key)
+  )
+    throw new Error("Invalid protocol params multisig quorum or key hashes");
+  const assets = {
+    [protocolParamsUnit(contracts.protocolParams.policyId)]: 1n,
+  };
+  const datum = Data.to(
+    {
+      updater_script_hash: contracts.protocolParamsUpdater.withdrawalScriptHash,
+      updater_data: new Constr(0, [keys, threshold]),
+      min_fee_a: minFeeA,
+      min_fee_b: minFeeB,
+      pending_fee_update: null,
+      protocol_treasury_credential: {
+        ScriptCredential: [
+          protocolTreasuryScriptHash(
+            SELECTED_DEPLOYMENT_PROFILE.protocol_treasury_native_script,
+          ),
+        ],
+      },
+      operator_allow_list: null,
+    },
+    MidgardProtocolParams,
+  );
+  return tx
+    .mintAssets(assets, Data.void())
+    .pay.ToContract(
+      contracts.protocolParams.spendingScriptAddress,
+      { kind: "inline", value: datum },
+      assets,
+    );
 };

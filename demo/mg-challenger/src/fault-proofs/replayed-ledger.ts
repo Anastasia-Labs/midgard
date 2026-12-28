@@ -177,6 +177,7 @@ export const createWatcherReplayedLedger = (
   });
   const localFaults = replayLocalFaultHolds(input.nowMs);
   const l1Source = {
+    protocolFees: follower.protocolFees,
     headerAt: follower.headerAt,
     materialFor: follower.materialFor,
     l1SlotConfig: input.l1SlotConfig,

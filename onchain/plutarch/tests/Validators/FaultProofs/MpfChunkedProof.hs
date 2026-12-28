@@ -58,7 +58,7 @@ targetValHash = blake targetValBytes
 txPhasRoot = singleLeafRoot targetKey targetValBytes
 
 hdrData :: Data
-hdrData = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+hdrData = headerDataFor txPhasRoot 1 emptyRoot 0 10
 
 hdrHash :: ByteString
 hdrHash = blake224 (serialise hdrData)

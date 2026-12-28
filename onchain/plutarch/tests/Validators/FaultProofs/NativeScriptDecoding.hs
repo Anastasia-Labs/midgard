@@ -316,13 +316,10 @@ claimHeaderAndProofs forcedCountedRoot forcedCount evKey phaseTag priorRoot =
           , I 1_000 -- 16 start_time
           , I 2_000 -- 17 end_time
           , I 1_500 -- 18 block_slot
-          , I 0 -- 19 expected_network_id
-          , I 0 -- 20 min_fee_a
-          , I 0 -- 21 min_fee_b
-          , I 0 -- 22 total_fees
-          , B (hash28 0x00) -- 23 prev_header_hash
-          , B (hash28 0x01) -- 24 operator_vkey
-          , I 1 -- 25 protocol_version
+          , I 0 -- 19 total_fees
+          , B (hash28 0x00) -- 20 prev_header_hash
+          , B (hash28 0x01) -- 21 operator_vkey
+          , I 1 -- 22 protocol_version
           ]
       evMemb = Constr 0 [Constr eventToStepRootDomain [], B evCounted, B evPhas, I 1, evKey, evVal, List []]
       stepMemb = Constr 0 [Constr transitionTraceRootDomain [], B stepCounted, B stepPhas, I 1, I 0, stepVal, List []]
@@ -347,7 +344,7 @@ step01Tests ledger =
 
       tf = mkTxFixture baseBody
       txPhasRoot = singleLeafRoot tf.tfTxId tf.tfNormalSource
-      accHeader = headerDataFor txPhasRoot 1 emptyRoot 0 1_500 0 0
+      accHeader = headerDataFor txPhasRoot 1 emptyRoot 0 1_500
       accName = threadNameFor cat4 accHeader
       boundAccSt = Constr 0 [acceptedSubject tf.tfTxId]
       (accTx, accIncl) = acceptedBlockTx cat4 accHeader tf txPhasRoot none boundAccSt
@@ -371,7 +368,7 @@ step01Tests ledger =
       -- Reject invalid validity scalar on normal leaf
       tfInvalid = mkTxFixture baseBody {bValidityCode = 1}
       invRoot = singleLeafRoot tfInvalid.tfTxId tfInvalid.tfNormalSource
-      invHdr = headerDataFor invRoot 1 emptyRoot 0 1_500 0 0
+      invHdr = headerDataFor invRoot 1 emptyRoot 0 1_500
       (invTx, invIncl) = acceptedBlockTx cat4 invHdr tfInvalid invRoot none (Constr 0 [acceptedSubject tfInvalid.tfTxId])
 
       normContinueRed edit tx =
@@ -464,7 +461,7 @@ step02Tests ledger =
          in spend ps label expect tx red
 
       -- Wrong header for NFT
-      badName = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 9_999 0 0)
+      badName = threadNameFor cat4 (headerDataFor emptyRoot 0 emptyRoot 0 9_999)
 
       -- Resumable depth-64 self-loop fixtures (OpenForced -> StageEvent -> FinishStep)
       chunkIdxs64 = [I 0, I 1, I 2, I 3]
@@ -652,7 +649,7 @@ step03OpenSubjectTests ledger =
       ref0 = inputItem (bytes 32 0x22) 3
       tf = mkTxFixture baseBody {bInputs = [in0], bRefInputs = [ref0]}
       priorRoot = bytes 32 0x55
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500
       name = threadNameFor cat4 hdr
 
       spendOpenN = bodyOpening tf.tfCompactNormal (inlineC (tf.tfFields !! 0))
@@ -736,7 +733,7 @@ step03BindDescriptorTests ledger =
       outIdx = 2
       opKey = inputItem (bytes 32 0x11) outIdx
       tf = mkTxFixture baseBody {bInputs = [opKey]}
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500
       name = threadNameFor cat4 hdr
 
       -- Case 1: Native tag-0 valid script -> initializes machine and advances to AdvanceOrClose
@@ -854,7 +851,7 @@ step03AdvanceOrCloseTests ledger =
       outIdx = 2
       opKey = inputItem (bytes 32 0x11) outIdx
       tf = mkTxFixture baseBody {bInputs = [opKey]}
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500
       name = threadNameFor cat4 hdr
       priorRoot = bytes 32 0x55
 
@@ -1017,7 +1014,7 @@ step04Tests ledger =
       ps = psFor roles.threadPolicy
 
       tf = mkTxFixture baseBody
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500
       name = threadNameFor cat4 hdr
       proven dir src rcls refCls =
         scanStateD dir src tf.tfTxId (if src == 1 then bytes 32 0x44 else "") rcls (bytes 32 0x55) outpointSourceSpend 0 "" languageUnbound (-1) (-1) "" "" refCls

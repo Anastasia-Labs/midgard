@@ -6,6 +6,7 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   LucidEvolution,
   type Network,
+  paymentCredentialOf,
   type TxBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -311,6 +312,8 @@ export const buildAtomicProtocolInitTxProgram = (
     DA_THRESHOLD?: bigint | null;
     DA_COSIGNER_SEED_PHRASE?: string;
     DA_OWNERS_HEX?: string;
+    MIN_FEE_A: bigint;
+    MIN_FEE_B: bigint;
   },
   fraudProofCatalogueMerkleRoot: string,
   validTo: bigint | undefined,
@@ -338,6 +341,14 @@ export const buildAtomicProtocolInitTxProgram = (
         : yield* deriveOperatorDaParams(nodeConfig);
     return yield* SDKDeployment.incompleteInitializationTxProgram(lucid, {
       midgardValidators: contracts,
+      protocolParams: {
+        owners: daParams?.owners ?? [
+          paymentCredentialOf(nonceUtxo.address).hash,
+        ],
+        threshold: daParams?.update_threshold ?? 1n,
+        minFeeA: nodeConfig.MIN_FEE_A,
+        minFeeB: nodeConfig.MIN_FEE_B,
+      },
       fraudProofCatalogueMerkleRoot,
       ...(daParams === undefined ? {} : { daParams }),
       oneShotNonceUTxO: nonceUtxo,

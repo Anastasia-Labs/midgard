@@ -160,7 +160,7 @@ headerData h =
     [bData canonicalRoot, bData h.hUtxos, bData h.hWithdrawals, bData h.hForced]
       <> replicate 5 (bData emptyRoot)
       <> fmap I [0, 0, 1, 0, 1, 1, 1]
-      <> [I 1_000, I h.hEnd, I 0, I 0, I 0, I 0, I h.hFees, bData confirmedHash, bData h.hOperator, I 1]
+      <> [I 1_000, I h.hEnd, I 0, I h.hFees, bData confirmedHash, bData h.hOperator, I 1]
 
 data NodeSpec = NodeSpec
   { key :: BuiltinByteString

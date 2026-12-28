@@ -37,6 +37,7 @@ const hash28 = (fill: string) => fill.repeat(28);
 const sampleContracts = (withCommittee: boolean) => ({
   hubOracleMint: { scriptHash: hash28("01") },
   stateQueueSpend: { scriptHash: hash28("02") },
+  protocolParamsMint: { scriptHash: hash28("13") },
   stateQueueMint: { scriptHash: hash28("03") },
   correctionLockSpend: { scriptHash: hash28("04") },
   fraudProofSpend: { scriptHash: hash28("05") },
@@ -238,8 +239,7 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       http: { host: "127.0.0.1", port: 0 },
@@ -301,8 +301,7 @@ describe("mg-node ?head=final fail-closed guard and persisted restart hydration"
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       http: { host: "127.0.0.1", port: 0 },

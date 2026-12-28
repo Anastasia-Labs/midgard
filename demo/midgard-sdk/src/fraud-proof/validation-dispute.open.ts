@@ -260,6 +260,7 @@ export const appendValidationSourceVerification = (
       readonly disputeBond: SpendingValidator;
     };
     readonly computationThreadPolicyId: string;
+    readonly protocolParams: UTxO;
     readonly sourceReferenceScript: UTxO;
     readonly caseReferenceScript: UTxO;
     /** The case configuration UTxO, read by the case mint. */
@@ -379,6 +380,7 @@ export const appendValidationSourceVerification = (
         CaseRedeemer,
       )) satisfies BuildTxWithRedeemer)
     .readFrom([
+      params.protocolParams,
       params.sourceReferenceScript,
       params.caseReferenceScript,
       params.caseConfig,

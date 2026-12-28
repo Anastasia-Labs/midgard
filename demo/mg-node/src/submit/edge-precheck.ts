@@ -53,8 +53,7 @@ export type EdgeStatelessPreCheck = Readonly<{
 
 export type EdgeStatelessPreCheckConfig = Readonly<{
   expectedNetworkId: bigint;
-  minFeeA: bigint;
-  minFeeB: bigint;
+  protocolFees: () => Promise<import("@al-ft/midgard-sdk/core").ProtocolFees>;
   maxSubmitTxCborBytes: number;
   l1SlotConfig: L1SlotConfig;
   nowMs?: () => number;
@@ -167,6 +166,7 @@ export const createDefaultEdgeStatelessPreCheck = (
     txBytes: Uint8Array,
     currentMs: number,
     pastSlot: number,
+    fees: import("@al-ft/midgard-sdk/core").ProtocolFees,
   ): EdgePreCheckTxVerdict => {
     const boundsError = checkBounds(txBytes);
     if (boundsError !== undefined) return boundsError;
@@ -217,8 +217,8 @@ export const createDefaultEdgeStatelessPreCheck = (
         decoded,
         {
           expectedNetworkId: config.expectedNetworkId,
-          minFeeA: config.minFeeA,
-          minFeeB: config.minFeeB,
+          minFeeA: fees.minFeeA,
+          minFeeB: fees.minFeeB,
         },
         { skipConsensusCheck: true },
       );
@@ -250,6 +250,7 @@ export const createDefaultEdgeStatelessPreCheck = (
 
   return wrapBatchStatelessPreCheck(async (txs) => {
     if (txs.length === 0) return [];
+    const fees = await config.protocolFees();
     const currentMs = nowMs();
     const pastSlot = wallSlotAt(
       config.l1SlotConfig,
@@ -274,8 +275,8 @@ export const createDefaultEdgeStatelessPreCheck = (
           nativeInputs,
           {
             expectedNetworkId: config.expectedNetworkId,
-            minFeeA: config.minFeeA,
-            minFeeB: config.minFeeB,
+            minFeeA: fees.minFeeA,
+            minFeeB: fees.minFeeB,
             includeOutrefs: false,
           },
         );
@@ -327,6 +328,6 @@ export const createDefaultEdgeStatelessPreCheck = (
         }));
       }
     }
-    return txs.map((tx) => checkOneJs(tx, currentMs, pastSlot));
+    return txs.map((tx) => checkOneJs(tx, currentMs, pastSlot, fees));
   });
 };

@@ -22,5 +22,8 @@ export const readCheckpointJourneyLedgerBlock = async (
     session = openJourneySession(runDirectory);
     sessions.set(runDirectory, session);
   }
-  return decodeJourneyRetainedBlock(block, (await session).ledgerAt);
+  return decodeJourneyRetainedBlock(block, (await session).ledgerAt, {
+    minFeeA: 0n,
+    minFeeB: 0n,
+  });
 };

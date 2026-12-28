@@ -331,8 +331,10 @@ export const startMgNodeWorkerRuntime = async (
       protocolInfo: {
         hubOraclePolicyId: cfg.deployment.hubOracleMint,
         network: cfg.network,
-        minFeeA: BigInt(cfg.minFeeA ?? 44),
-        minFeeB: BigInt(cfg.minFeeB ?? 155_381),
+        protocolFees: () =>
+          followerEvents!.protocolFees(
+            cfg.observationAuthority.protocolScriptHashes.protocolParamsMint,
+          ),
         maxSubmitTxCborBytes:
           cfg.maxSubmitTxCborBytes ??
           MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,

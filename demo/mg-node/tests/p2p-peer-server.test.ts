@@ -86,8 +86,7 @@ describe("mg-node libp2p peer server (#1004)", () => {
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       p2p: {

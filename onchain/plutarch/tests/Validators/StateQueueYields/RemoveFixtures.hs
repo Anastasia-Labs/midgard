@@ -186,14 +186,14 @@ emptyRoot =
   toBuiltin . either error id . Base16.decode $
     "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"
 
--- | A `HeaderV1` of 26 fields of their kinds, with the given operator (field 24).
+-- | A `HeaderV1` of 23 fields of their kinds, with the given operator (field 21).
 headerData :: BuiltinByteString -> Data
 headerData op =
   Constr 0 $
     [bData (bytes 32 0xaa), bData (bytes 32 0xab), bData emptyRoot, bData emptyRoot]
       <> replicate 5 (bData emptyRoot)
       <> fmap I [0, 0, 1, 0, 1, 1, 1]
-      <> [I 1_000, I 2_000, I 0, I 0, I 0, I 0, I 0, bData confirmedHash, bData op, I 1]
+      <> [I 1_000, I 2_000, I 0, I 0, bData confirmedHash, bData op, I 1]
 
 -- | A `StateQueueNode` with the given operator, challenge and fraud marker.
 nodeData :: BuiltinByteString -> Data -> Data -> Data

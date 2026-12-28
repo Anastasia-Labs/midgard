@@ -58,6 +58,9 @@ const fixture = () => {
     hubOraclePolicyId: "44".repeat(28),
     network: "Preprod",
     definition: { category, headerHash },
+    contractEntries: {
+      protocolParamsMint: { scriptHash: "99".repeat(28) },
+    },
     fieldPreimageCertificate: null,
     releaseFinality: {},
     releaseEconomics: {},

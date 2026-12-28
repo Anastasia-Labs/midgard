@@ -8,6 +8,7 @@ import {
   type MidgardVersionedScript,
   protectMidgardAddress,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import {
   buildFixtureTransaction,
   type FixtureTransactionInput,
@@ -94,7 +95,7 @@ export const buildJourneyOwnerMintTransaction = (
       }),
     ],
     fee: input.fee,
-    networkId: input.predecessor.header.expectedNetworkId,
+    networkId: EXPECTED_NETWORK_ID,
     requiredSigners: [owner],
     mintPolicyItems: [
       encodeCbor([
@@ -130,7 +131,7 @@ const forcedTransactionOf = (
   },
   spent: OwnedOutput,
 ) =>
-  buildAtJourneyMinFee(input.predecessor.header, (fee) => {
+  buildAtJourneyMinFee(input.predecessor.protocolFees, (fee) => {
     const built = buildJourneyOwnerMintTransaction({
       predecessor: input.predecessor,
       ledgerOwnerSeedPhrase: input.ledgerOwnerSeedPhrase,

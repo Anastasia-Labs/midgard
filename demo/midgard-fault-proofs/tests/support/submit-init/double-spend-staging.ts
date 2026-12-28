@@ -172,8 +172,6 @@ export const stageDoubleSpendStep04 = async ({
           operatorVkey: funderPaymentCredential.hash,
           startTime: canonical.genesisEndTime,
         }),
-    minFeeA: 0n,
-    minFeeB: headerMinimumFee,
     endTime:
       BigInt(headerStartTime) + BigInt(EMULATOR_HEADER_CLOCK_HEADROOM_MS),
   };
@@ -192,6 +190,7 @@ export const stageDoubleSpendStep04 = async ({
             nonceUtxo,
             catalogue,
             header: requestedHeader,
+            fees: { minFeeA: 0n, minFeeB: headerMinimumFee },
           })
         : (() => {
             throw new Error("The setup omitted its actual nonce");

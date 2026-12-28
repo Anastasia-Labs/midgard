@@ -126,7 +126,7 @@ const stack = async (initial: readonly OwnedOutput[]) => {
         shape: "withdrawal",
         quote,
         key,
-        header: tail.header,
+        protocolFees: tail.protocolFees,
         topUpAddress: ownerAddress,
       }),
     fundingPorts: async (lovelace) => ({

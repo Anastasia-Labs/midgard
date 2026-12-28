@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { midgardAddressFromText } from "@al-ft/midgard-core/codec";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { readProtocolFees } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import { credentialToAddress } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -261,7 +262,14 @@ export const withdrawalOwnerTopUpBeforeFamily = async (
       const head = await readHead();
       return head === undefined
         ? undefined
-        : decodeJourneyRetainedBlock(head.block, session.ledgerAt);
+        : decodeJourneyRetainedBlock(
+            head.block,
+            session.ledgerAt,
+            await readProtocolFees(
+              deployment.operatorLucid,
+              deployment.contracts.protocolParams.policyId,
+            ),
+          );
     },
     requirement: (tail) => requirement(tail, midgardAddressFromText(address)),
     topUp: async (requirement) => {

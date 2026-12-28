@@ -280,7 +280,7 @@ acceptedStep01Branch64Row ::
 acceptedStep01Branch64Row fam scen title cat4 seed tf outSt wrapSource =
   let neighs = mkBranch64Neighbors seed
       txPhasRoot = mkBranch64Root tf.tfTxId tf.tfNormalSource neighs
-      hdr = headerDataFor txPhasRoot 1 emptyRoot 0 1_500 44 155_381
+      hdr = headerDataFor txPhasRoot 1 emptyRoot 0 1_500
       name = threadNameFor cat4 hdr
       chunkIns = mpfChunkRefIns neighs
       refs = hubRefInM : blockRefInM hdr : chunkIns
@@ -340,7 +340,7 @@ forcedStep01Branch64Row fam dir scen title cat4 seed tf keyD mReason mkOutSt wra
       srcKey = serialise keyD
       fPhasRoot = mkBranch64Root srcKey (serialise leaf) neighs
       memb = Constr 0 [B fPhasRoot, keyD, leaf, branch64InlineProof neighs]
-      hdr = headerDataFor emptyRoot 0 fPhasRoot 1 1_500 44 155_381
+      hdr = headerDataFor emptyRoot 0 fPhasRoot 1 1_500
       name = threadNameFor cat4 hdr
       outSt = mkOutSt hdr
       tx0 =
@@ -1285,7 +1285,7 @@ scriptIntegrityHashMismatchRows =
     tfBig = mkTxFixture baseBody {bInputs = inputs819, bScriptIntegrityHash = nonEmptySih}
     accBig = acceptedSubject tfBig.tfTxId
     neigh350 = mkBranch64Neighbors 350
-    hdr350 = headerDataFor (mkBranch64Root tfBig.tfTxId tfBig.tfNormalSource neigh350) 1 emptyRoot 0 1_500 44 155_381
+    hdr350 = headerDataFor (mkBranch64Root tfBig.tfTxId tfBig.tfNormalSource neigh350) 1 emptyRoot 0 1_500
     bBig = boundV1D accBig tfBig.tfCompactNormal rootA
     biBig = Constr 0 [bBig, idxV3]
     (refsInp819, carInp819) = tier3FieldRefs tfBig 0
@@ -1568,9 +1568,6 @@ executionSourceScriptDecodingRows =
         , I 1_000
         , I 2_000
         , I 10
-        , I 0
-        , I 44
-        , I 155_381
         , I 0
         , B (hash28 0x00)
         , B (hash28 0x01)

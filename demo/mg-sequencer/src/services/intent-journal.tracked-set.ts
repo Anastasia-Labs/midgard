@@ -93,6 +93,7 @@ export const nodeSeededAddresses = (
 /** The protocol validators always present on every deployment. */
 const REQUIRED_PROTOCOL_SPENDING_VALIDATORS = [
   "hubOracle",
+  "protocolParams",
   "correctionLock",
   "stateQueue",
   "scheduler",

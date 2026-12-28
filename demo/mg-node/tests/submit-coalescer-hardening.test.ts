@@ -134,8 +134,7 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       submitRouter: router,

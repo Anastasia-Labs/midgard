@@ -290,6 +290,9 @@ const runWorkflowWithStructuredCarriage = async ({
       blueprintJson: JSON.stringify(h.realBlueprint),
       deploymentInfo,
       network: "Custom",
+      contractEntries: {
+        protocolParamsMint: { scriptHash: contracts.protocolParams.policyId },
+      },
       resolvedContracts: {
         hubOraclePolicyId: contracts.hubOracle.policyId,
         contracts: contracts.fraudProofContracts,

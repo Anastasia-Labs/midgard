@@ -171,6 +171,10 @@ export const bindManifestBoundFamilyWorkflow = async <
     ),
   );
   const observed = createFraudProofFamilyL1ObservationPort({
+    protocolParams: {
+      lucid: config.lucid,
+      policyId: binding.contractEntries.protocolParamsMint.scriptHash,
+    },
     l1: config.l1Source,
     releaseFinality: binding.releaseFinality,
     releaseEconomics: binding.releaseEconomics,

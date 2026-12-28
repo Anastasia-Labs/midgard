@@ -91,9 +91,7 @@ export type AssembleBlockOptions = Readonly<{
   readonly startTimeOverride?: bigint;
   readonly endTimeOverride?: bigint;
   readonly blockSlotOverride?: bigint;
-  readonly minFeeAOverride?: bigint;
-  readonly minFeeBOverride?: bigint;
-  readonly expectedNetworkIdOverride?: bigint;
+  readonly protocolFees?: SDK.ProtocolFees;
   readonly mutateAssembled?: (assembled: {
     readonly view: SDKDa.DaBlockView;
     readonly header: SDK.Header;
@@ -142,7 +140,6 @@ export const assembleAdversarialBlocks = async (
     options.predecessorOverride ??
     (await buildPredecessorBlock({
       ctx,
-      expectedNetworkId: world.expectedNetworkId,
       predecessorRoot,
       endTime: predecessorEndTime,
     }));
@@ -368,10 +365,6 @@ export const assembleAdversarialBlocks = async (
     startTime: predecessorEndTime,
     endTime: candidateEndTime,
     blockSlot: options.blockSlotOverride ?? ctx.blockSlotFor(candidateEndTime),
-    expectedNetworkId:
-      options.expectedNetworkIdOverride ?? world.expectedNetworkId,
-    minFeeA: options.minFeeAOverride ?? world.minFeeA,
-    minFeeB: options.minFeeBOverride ?? world.minFeeB,
     totalFees: runningFees,
     prevHeaderHash: predecessor.headerHash,
     operatorVkey: ctx.operatorVkey,
@@ -403,6 +396,10 @@ export const assembleAdversarialBlocks = async (
   }
   return {
     predecessor,
+    protocolFees: options.protocolFees ?? {
+      minFeeA: world.minFeeA,
+      minFeeB: world.minFeeB,
+    },
     predecessorLedger: world.predecessorLedger,
     candidateLedger: ledger.entries(),
     candidate: {

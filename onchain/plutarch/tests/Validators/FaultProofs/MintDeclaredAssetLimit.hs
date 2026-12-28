@@ -190,7 +190,7 @@ decisionD subj idx crossing = Constr 0 [subj, I idx, boolD crossing]
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accSt idx = authBoundD (acceptedSubject txCross.tfTxId) idx
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txCross txPhasRoot none (accSt 1)
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txCross txPhasRoot none (accSt 1)
@@ -199,10 +199,10 @@ step01Cases =
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txTwo (Just (mintLimitReason 1)))
       (fRootNeg, fMemNeg) = forcedMembership forcedKey (forcedLeaf txTwo (Just (mintLimitReason (-1))))
       (fRootWR, fMemWR) = forcedMembership forcedKey (forcedLeaf txTwo (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrFNeg = headerDataFor emptyRoot 0 fRootNeg 1 10 44 155_381
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrFNeg = headerDataFor emptyRoot 0 fRootNeg 1 10
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (authBoundD (forcedSubject txCross.tfTxId forcedKeyBytes Nothing) 1)
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (authBoundD (forcedSubject txTwo.tfTxId forcedKeyBytes (Just (mintLimitReason 1))) 1)
       (txFNeg, srcFNeg) = forcedContinueTx cat4 hdrFNeg fMemNeg none (authBoundD (forcedSubject txTwo.tfTxId forcedKeyBytes (Just (mintLimitReason (-1)))) (-1))

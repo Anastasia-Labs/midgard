@@ -1,4 +1,5 @@
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
+import { buildProtocolParamsValidators } from "@al-ft/midgard-sdk/deployment";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import { Network } from "@lucid-evolution/lucid";
@@ -57,6 +58,14 @@ export const withRealStateQueueAndOperatorContracts = (
       normalizedOneShotOutRef,
     );
 
+    const blueprint = yield* loadRealBlueprint();
+    const protocol = yield* Effect.try(() =>
+      buildProtocolParamsValidators(
+        blueprint,
+        network,
+        normalizedOneShotOutRef,
+      ),
+    );
     const daContracts =
       deploymentParameters.daScheme === "celestia-v1"
         ? ({
@@ -146,6 +155,7 @@ export const withRealStateQueueAndOperatorContracts = (
         hubOracle: realHubOracle,
         fraudProofCatalogue: realFraudProofCatalogue,
         referenceScriptAuth: deploymentParameters.referenceScriptAuth,
+        protocolParams: protocol.protocolParams,
       },
       realComputationThread,
       realFraudProof,
@@ -182,11 +192,10 @@ export const withRealStateQueueAndOperatorContracts = (
       },
     );
 
-    const historyBlueprint = yield* loadRealBlueprint();
     const eventHistory = yield* Effect.try({
       try: () =>
         SDK.buildEventHistoryDeployments({
-          blueprint: historyBlueprint,
+          blueprint,
           network,
           hubOraclePolicyId: realHubOracle.policyId,
           initializationNonce: hubOracleOneShotOutRef,
@@ -268,6 +277,7 @@ export const withRealStateQueueAndOperatorContracts = (
 
     return {
       daScheme,
+      ...protocol,
       referenceScriptAuth: deploymentParameters.referenceScriptAuth,
       hubOracle: realHubOracle,
       ...(committeeContracts === undefined

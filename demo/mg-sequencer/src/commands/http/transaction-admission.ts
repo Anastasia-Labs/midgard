@@ -238,7 +238,7 @@ export const checkSubmittedTransaction = (
       byteLength: validation.byteLength,
       source: "native",
       material: encodeCommitMaterial(
-        deriveCommitMaterial(candidate, decoded.nativeTx),
+        deriveCommitMaterial(candidate, decoded.nativeTx, rules),
       ),
     },
   };

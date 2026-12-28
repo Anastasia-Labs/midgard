@@ -138,13 +138,10 @@ mkTraceHeader txRoot txCnt forcedRoot forcedCnt tracePhas eventPhas stepCnt =
     , I 1_000 -- 16 start_time
     , I 2_000 -- 17 end_time
     , I 10 -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I 44 -- 20 min_fee_a
-    , I 155_381 -- 21 min_fee_b
-    , I 0 -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I 0 -- 19 total_fees
+    , B (hash28 0x00) -- 20 prev_header_hash
+    , B (hash28 0x01) -- 21 operator_vkey
+    , I 1 -- 22 protocol_version
     ]
 
 -- | Canonical @LedgerOutputCommitmentV1@ descriptor with an arbitrary address.

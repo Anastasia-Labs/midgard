@@ -13,6 +13,7 @@ import {
   type MintingValidator as SdkMintingValidator,
   parseFaultProofBlueprint,
 } from "@al-ft/midgard-sdk/core";
+import { buildProtocolParamsValidators } from "@al-ft/midgard-sdk/deployment";
 import {
   buildCanonicalDecodabilityFaultProofContracts,
   buildCommittedFieldShapeFaultProofContracts,
@@ -308,6 +309,7 @@ export const buildMinimalFaultProofContracts = async (
   const withHubOracle = {
     ...base,
     hubOracle: hubOracleAuth,
+    ...buildProtocolParamsValidators(parsedBlueprint, network, nonceUtxo),
     ...(realTxOrder
       ? buildTxOrderValidators({
           blueprint: parsedBlueprint,
@@ -376,6 +378,7 @@ export const buildMinimalFaultProofContracts = async (
       readonly blueprint: ReturnType<typeof parseFaultProofBlueprint>;
       readonly network: typeof network;
       readonly hubOraclePolicyId: string;
+      readonly protocolParamsPolicyId: string;
       readonly fraudProofCataloguePolicyId: string;
       readonly referenceScriptAuthPolicyId: string;
       readonly eventHistoryBounds: {
@@ -397,6 +400,7 @@ export const buildMinimalFaultProofContracts = async (
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace,
         caseConfigInitializationNonce: nonceUtxo,
+        protocolParamsPolicyId: withHubOracle.protocolParams.policyId,
         blueprint: parsedBlueprint,
         network,
         hubOraclePolicyId: hubOracle.policyId,
@@ -728,6 +732,7 @@ export const buildMinimalFaultProofContracts = async (
           computationThread: shared.computationThread as S["computationThread"],
           fraudProof: shared.fraudProof as S["fraudProof"],
           hubOraclePolicyId: hubOracle.policyId,
+          protocolParamsPolicyId: withHubOracle.protocolParams.policyId,
           stateQueuePolicyId,
           fieldPreimageCertificatePolicyId,
         };

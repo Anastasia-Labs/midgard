@@ -271,6 +271,12 @@ key hashes.
   authorized by the active governance quorum and maintains reader
   compatibility for the positional prefix fields.
 
+**Dropped on this fact.**
+
+| Reader | Dropped check | Where |
+| ------ | ------------- | ----- |
+| `pfindProtocolParamsDatum` / `pfindProtocolParamsFees` (`min_fee/step_01`, `validation_trace/source_v1`) | output address, Ada-only value, reference script absence, and full 7-field `MidgardProtocolParams` datum validation; readers locate the reference input by `(protocol_params_policy_id, "MIDGARD_PROTOCOL_PARAMS", 1)` and take fields 2 (`min_fee_a`) and 3 (`min_fee_b`) by position. | `Midgard.Lib.ProtocolParams`, `Midgard.FaultProof.MinFee`, `Midgard.FaultProof.ValidationTrace.GameValidators` |
+
 ## Trusted parameters
 
 Not a cross-validator fact, but the same kind of removal:

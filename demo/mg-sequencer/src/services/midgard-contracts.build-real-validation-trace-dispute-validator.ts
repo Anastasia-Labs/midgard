@@ -51,7 +51,10 @@ export const buildRealFaultProofContracts = (
   network: Network,
   contracts: Pick<
     SDKCore.MidgardValidators,
-    "hubOracle" | "fraudProofCatalogue" | "referenceScriptAuth"
+    | "hubOracle"
+    | "protocolParams"
+    | "fraudProofCatalogue"
+    | "referenceScriptAuth"
   >,
   computationThread: SDKCore.MintingValidator,
   fraudProof: SDKCore.AuthenticatedValidator,
@@ -74,6 +77,7 @@ export const buildRealFaultProofContracts = (
       blueprint,
       network,
       hubOraclePolicyId: contracts.hubOracle.policyId,
+      protocolParamsPolicyId: contracts.protocolParams.policyId,
       fraudProofCataloguePolicyId: contracts.fraudProofCatalogue.policyId,
       referenceScriptAuthPolicyId: contracts.referenceScriptAuth.policyId,
     });

@@ -1,3 +1,4 @@
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 /**
  * One block's replay for the replayed ledger (`replayed-ledger.ts`): its
  * authenticated header, and the replay of its DA contents over its parent's
@@ -57,9 +58,8 @@ export const replayBlock = async (input: {
     replayBlockEvents({
       header,
       parent: input.parent,
-      expectedNetworkId: header.expectedNetworkId,
-      minFeeA: header.minFeeA,
-      minFeeB: header.minFeeB,
+      expectedNetworkId: EXPECTED_NETWORK_ID,
+      ...(await source.protocolFees()),
       blockSlot: header.blockSlot,
       l1SlotConfig: source.l1SlotConfig,
       view: block.view,

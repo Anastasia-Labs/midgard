@@ -840,9 +840,6 @@ phase6Tests =
           , I t0
           , I 7
           , I 0
-          , I 44
-          , I 155_381
-          , I 0
           , B (hash28 0x0a)
           , B (hash28 0x0c)
           , I 1

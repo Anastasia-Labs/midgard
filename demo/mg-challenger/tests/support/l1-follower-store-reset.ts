@@ -47,6 +47,7 @@ export const AUTHORITY: WatcherObservationAuthority = {
   protocolScriptHashes: {
     hubOracleMint: D.hubOracleMint,
     stateQueueSpend: D.stateQueueSpend,
+    protocolParamsMint: "ed".repeat(28),
     stateQueueMint: D.stateQueueMint,
     correctionLockSpend: D.correctionLockSpend,
     fraudProofSpend: D.fraudProofSpend,

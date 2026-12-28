@@ -1,3 +1,4 @@
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 /** Honest re-execution of one committed normal transaction from DA replay, for
  * the validation-trace dispute (category 00000006). The challenger commits its
  * own trace, so nothing here reads a trace from the DA payload. */
@@ -30,6 +31,7 @@ import { Effect } from "effect";
 import { resolvableOutRefs } from "../block-replay.ledger.js";
 import { readingLedger } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import { type Ledger, ledgerTrie } from "../ledger-store/index.js";
 import type { SourceEventRecord } from "../transition-trace/reconstruct.js";
@@ -141,12 +143,14 @@ export type PlutusReplayVerdict =
  */
 export const plutusReplayInput = async ({
   header,
+  protocolFees,
   event,
   ledger,
   l1SlotConfig,
   verdict,
 }: {
   readonly header: SDK.Header;
+  readonly protocolFees: SDK.ProtocolFees;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
   readonly l1SlotConfig: L1SlotConfig;
@@ -175,9 +179,9 @@ export const plutusReplayInput = async ({
         expectedRejectionCode: null,
       }),
   blockTimeMs: Number(header.endTime),
-  expectedNetworkId: header.expectedNetworkId,
-  minFeeA: header.minFeeA,
-  minFeeB: header.minFeeB,
+  expectedNetworkId: EXPECTED_NETWORK_ID,
+  minFeeA: protocolFees.minFeeA,
+  minFeeB: protocolFees.minFeeB,
   blockSlot: header.blockSlot,
   l1SlotConfig,
 });
@@ -274,6 +278,7 @@ export const replayPlutusExecution = async ({
 }): Promise<PlutusExecutionReplay> => {
   const input = await plutusReplayInput({
     header: evidence.header,
+    protocolFees: replayFees(evidence),
     event,
     ledger,
     l1SlotConfig,

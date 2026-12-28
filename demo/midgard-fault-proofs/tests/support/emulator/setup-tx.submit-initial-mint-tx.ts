@@ -19,6 +19,11 @@ import {
   scriptRewardAddress,
 } from "@al-ft/midgard-sdk/core";
 import { appendValidationCaseConfigInitialization } from "@al-ft/midgard-sdk/da";
+/**
+ * Transaction 1: mint the hub oracle, scheduler, state-queue root, operator
+ * roots, and fraud-proof catalogue in one authored output order.
+ */
+import { appendProtocolParamsInitialization } from "@al-ft/midgard-sdk/deployment";
 import { type NodeWithDatum } from "@al-ft/midgard-sdk/operators";
 import { StateQueueRedeemer } from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -39,16 +44,13 @@ import {
   type SetupUnits,
 } from "./setup-tx.setup-units.js";
 
-/**
- * Transaction 1: mint the hub oracle, scheduler, state-queue root, operator
- * roots, and fraud-proof catalogue in one authored output order.
- */
 export const submitInitialMintTx = async ({
   lucid,
   contracts,
   nonceUtxo,
   catalogue,
   header,
+  fees,
   units,
 }: {
   readonly lucid: SetupLucid;
@@ -56,11 +58,12 @@ export const submitInitialMintTx = async ({
   readonly nonceUtxo: UTxO;
   readonly catalogue: FraudProofCatalogueDeploymentInfo;
   readonly header: Header;
+  readonly fees: { minFeeA: bigint; minFeeB: bigint };
   readonly units: SetupUnits;
 }): Promise<void> => {
   const initialReferences =
     contracts.operatorLifecycleReferenceScripts?.initial;
-  if (initialReferences === undefined || initialReferences.length !== 7) {
+  if (initialReferences === undefined || initialReferences.length !== 8) {
     throw new Error(
       "initial setup reference scripts must be published before genesis minting",
     );
@@ -214,6 +217,11 @@ export const submitInitialMintTx = async ({
       },
       { [units.fraudProofCatalogue]: 1n },
     );
+  builder = appendProtocolParamsInitialization(builder, contracts, {
+    ...fees,
+    owners: [header.operatorVkey],
+    threshold: 1n,
+  });
   if (contracts.validationTraceDispute !== undefined) {
     const rewardAddresses = new Set(
       Object.values(contracts.validationTraceDispute.yields).map(

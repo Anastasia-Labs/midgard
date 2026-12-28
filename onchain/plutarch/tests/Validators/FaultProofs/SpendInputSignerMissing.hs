@@ -114,7 +114,7 @@ chunkCredLocal = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunk
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accSt idx = pendingState (acceptedSubject txBase.tfTxId) idx txBase.tfWitnessSetHash
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txBase txPhasRoot none (accSt 0)
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txBase txPhasRoot none (accSt 0)
@@ -122,9 +122,9 @@ step01Cases =
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txBase Nothing)
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txBase (Just (spendReason 1)))
       (fRootWR, fMemWR) = forcedMembership forcedKey (forcedLeaf txBase (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (pendingState (forcedSubject txBase.tfTxId forcedKeyBytes Nothing) 0 txBase.tfWitnessSetHash)
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (pendingState (forcedSubject txBase.tfTxId forcedKeyBytes (Just (spendReason 1))) 1 txBase.tfWitnessSetHash)
       (txFRBadIdx, _) = forcedContinueTx cat4 hdrFR fMemR none (pendingState (forcedSubject txBase.tfTxId forcedKeyBytes (Just (spendReason 1))) 0 txBase.tfWitnessSetHash)
@@ -178,9 +178,6 @@ step01PreStateCases =
           , I 2_000
           , I 10
           , I 0
-          , I 44
-          , I 155_381
-          , I 0
           , B (hash28 0x00)
           , B (hash28 0x01)
           , I 1
@@ -201,7 +198,7 @@ step01PreStateCases =
       mkRed i o h e s = Constr 1 [Constr 0 [I i, I o, h, e, s]]
       goodTx = mkTx inSt outSt
       wrongRootTx = mkTx inSt (boundState accSub 0 postRoot txBase.tfWitnessSetHash)
-      wrongHeader = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+      wrongHeader = headerDataFor emptyRoot 0 emptyRoot 0 10
       -- Depth-64 Branch MPF 2-hop self-loop (StageEvent -> FinishStep via mpf_chunked_verify)
       d64StepIdx = 42 :: Integer
       evVal64 = Constr 0 [I d64StepIdx, Constr 2 []]
@@ -232,9 +229,6 @@ step01PreStateCases =
           , I 1_000
           , I 2_000
           , I 10
-          , I 0
-          , I 44
-          , I 155_381
           , I 0
           , B (hash28 0x00)
           , B (hash28 0x01)
@@ -288,9 +282,6 @@ step01PreStateCases =
           , I 1_000
           , I 2_000
           , I 10
-          , I 0
-          , I 44
-          , I 155_381
           , I 0
           , B (hash28 0x00)
           , B (hash28 0x01)

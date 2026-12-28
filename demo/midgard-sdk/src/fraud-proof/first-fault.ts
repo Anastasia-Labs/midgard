@@ -1,8 +1,8 @@
 /** Traversal precedence for canonical, resolution and direct-purpose faults. */
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { Header } from "../ledger-state.js";
 import type { RejectionReason } from "../rejection-reason.js";
 import type { NativeTxBodyCompact } from "./native.js";
 import {
@@ -138,14 +138,13 @@ const requireContext = (
   return context;
 };
 
-/** Both projections must already be authenticated under the same source/header. */
+/** The transaction is authenticated by its source. The network is fixed at compilation. */
 export const networkOrderContext = (
   compact: Readonly<{ body: NativeTxBodyCompact }>,
-  header: Header,
 ): NetworkOrderContext => ({
   body_network_mismatch:
     compact.body.network_id !== 255n &&
-    compact.body.network_id !== header.expectedNetworkId,
+    compact.body.network_id !== EXPECTED_NETWORK_ID,
 });
 
 const reasonArm = (reason: RejectionReason): string => {

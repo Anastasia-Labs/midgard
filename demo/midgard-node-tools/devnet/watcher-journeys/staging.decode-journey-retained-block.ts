@@ -17,6 +17,7 @@ import type { StackShiftCoverInput } from "./journey-timing.stack-limit.js";
 
 export type JourneyRetainedBlock = JourneyBlock &
   JourneyLedger & {
+    protocolFees: import("@al-ft/midgard-sdk/core").ProtocolFees;
     view: SDK.DaBlockView;
   };
 
@@ -68,9 +69,11 @@ export type StagingCheckpoint = {
 export const decodeJourneyRetainedBlock = async (
   block: JourneyBlock,
   ledgerAt: LedgerAt,
+  protocolFees: import("@al-ft/midgard-sdk/core").ProtocolFees,
 ): Promise<JourneyRetainedBlock> => {
   return {
     ...block,
+    protocolFees,
     view: await SDK.decodeDaBlockView(block.payloadEnvelopeCbor),
     ...(await journeyLedger(
       await ledgerAfter({

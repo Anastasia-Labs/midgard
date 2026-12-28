@@ -66,7 +66,7 @@ const releaseFinalityAuthority = {
 type Fixture = Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>;
 type Block = Pick<
   Fixture["block"],
-  "header" | "headerHash" | "payloadEnvelopeCbor"
+  "header" | "headerHash" | "payloadEnvelopeCbor" | "protocolFees"
 >;
 
 const entries = (values: readonly DaBlockEntry[]) =>
@@ -100,7 +100,12 @@ const recommit = async (
     eventToStep,
     header,
   });
-  return { header, headerHash, payloadEnvelopeCbor };
+  return {
+    header,
+    headerHash,
+    payloadEnvelopeCbor,
+    protocolFees: fixtureBlock.protocolFees,
+  };
 };
 
 const eventToStepValue = (value: SDK.EventToStepValue) =>
@@ -465,9 +470,10 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     const fixture = await buildRetainedPlutusIdentityFixture({
       verdict: "accepted",
     });
-    // Same valid Plutus transaction and ledger effect; only the authenticated
-    // header now requires a one-lovelace minimum fee that the zero-fee tx lacks.
-    const block = await recommit(fixture.block, () => ({}), { minFeeB: 1n });
+    const block = {
+      ...fixture.block,
+      protocolFees: { minFeeA: 0n, minFeeB: 1n },
+    };
     const { decision, classifier } = await classify({
       fixture,
       block,

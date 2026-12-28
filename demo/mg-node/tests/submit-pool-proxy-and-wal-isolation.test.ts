@@ -233,8 +233,7 @@ describe("mg-node trusted-proxy client IP resolution", () => {
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 44n,
-        minFeeB: 155_381n,
+        protocolFees: async () => ({ minFeeA: 44n, minFeeB: 155_381n }),
         maxSubmitTxCborBytes: 16_384,
       },
       submitRouter,
@@ -313,8 +312,7 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 44n,
-        minFeeB: 155_381n,
+        protocolFees: async () => ({ minFeeA: 44n, minFeeB: 155_381n }),
         maxSubmitTxCborBytes: 16_384,
       },
       submitRouter,

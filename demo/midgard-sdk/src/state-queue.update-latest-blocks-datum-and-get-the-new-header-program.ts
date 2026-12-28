@@ -57,10 +57,7 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderProgram = (
   withdrawalsRoot: MerkleRoot,
   transitionCommitments: HeaderTransitionCommitments,
   endTime: POSIXTime,
-  validationContext: Pick<
-    Header,
-    "blockSlot" | "expectedNetworkId" | "minFeeA" | "minFeeB" | "totalFees"
-  >,
+  validationContext: Pick<Header, "blockSlot" | "totalFees">,
 ): Effect.Effect<
   { nodeDatum: LinkedListNodeView; header: Header },
   | DataCoercionError

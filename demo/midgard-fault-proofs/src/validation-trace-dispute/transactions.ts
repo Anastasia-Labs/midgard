@@ -123,6 +123,7 @@ export type ValidationTraceOneStepReferences = Readonly<{
 
 /** The deployment the open step builds against. */
 export type ValidationTraceDisputeDeployment = Readonly<{
+  protocolParamsPolicyId: string;
   network: Network;
   blueprint: unknown;
   /** Init's contracts; the first step is the dispute opener. */
@@ -408,6 +409,9 @@ export const captureValidationTraceVerifySource = async ({
     },
     computationThreadPolicyId:
       deployment.init.contracts.computationThread.policyId,
+    protocolParams: (
+      await SDK.readProtocolFees(lucid, deployment.protocolParamsPolicyId)
+    ).utxo,
     sourceReferenceScript: references.source,
     caseReferenceScript: references.case,
     caseConfig,

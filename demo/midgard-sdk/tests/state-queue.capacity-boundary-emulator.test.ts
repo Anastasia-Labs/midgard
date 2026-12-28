@@ -35,8 +35,8 @@ import {
 } from "./state-queue.submit-commit-header-tx.js";
 import { submitSetupTx } from "./state-queue.submit-setup-tx.js";
 
-describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulator)", () => {
-  it("accepts l2_transaction_count = 150_000 and 180_000 combined events, and rejects 150_001 on-chain", async () => {
+describe("state-queue V1 L2 transaction counts (Plutus V3 emulator)", () => {
+  it("accepts l2_transaction_count = 150_000 and 180_000 combined events, and accepts 150_001 on-chain", async () => {
     const realBlueprint = readBlueprint(realBlueprintPath);
     const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
     const funder = generateEmulatorAccount({ lovelace: 60_000_000_000n });
@@ -64,7 +64,7 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
     const genesisTime = initValidTo - 1n;
     const transactionsRoot = await buildTransactionsRoot();
 
-    const maxL2Header: HeaderType = {
+    const targetL2Header: HeaderType = {
       prevUtxosRoot: EMPTY_MERKLE_TREE_ROOT,
       utxosRoot: EMPTY_MERKLE_TREE_ROOT,
       withdrawalsRoot: EMPTY_MERKLE_TREE_ROOT,
@@ -81,16 +81,13 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
       startTime: genesisTime,
       endTime: genesisTime + 1_000n,
       blockSlot: commitBlockSlot(lucid, genesisTime + 1_000n),
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
       totalFees: 0n,
       prevHeaderHash: GENESIS_HEADER_HASH,
       operatorVkey: operator,
       protocolVersion: 1n,
     };
-    const maxL2HeaderHash = await Effect.runPromise(
-      hashBlockHeader(maxL2Header),
+    const targetL2HeaderHash = await Effect.runPromise(
+      hashBlockHeader(targetL2Header),
     );
     const nonceUtxo = (await lucid.wallet().getUtxos())[0];
     if (nonceUtxo === undefined) {
@@ -106,7 +103,7 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
       stateQueueGenesisTime: genesisTime,
       initValidFrom,
       initValidTo,
-      fraudulentHeaderHash: maxL2HeaderHash,
+      fraudulentHeaderHash: targetL2HeaderHash,
     });
     const stateQueueRoot = await Effect.runPromise(
       utxoToStateQueueUTxO(setup.stateQueueRoot, contracts.stateQueue.policyId),
@@ -117,7 +114,7 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
       lucid,
       contracts,
       anchor: stateQueueRoot,
-      header: maxL2Header,
+      header: targetL2Header,
       scheduler: setup.scheduler,
       correctionLock: setup.correctionLock,
       commitYield: setup.commitYield,
@@ -130,13 +127,13 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
     expect(committedFirstHeader.totalEventCount).toBe(150_000n);
     expect(committedFirstHeader.transitionStepCount).toBe(150_000n);
 
-    // 150_001 L2 transactions must fail real Plutus V3 UPLC evaluation on-chain.
-    const nextEndTime = maxL2Header.endTime + 1_000n;
-    const overMaxL2Header: HeaderType = {
-      ...maxL2Header,
-      prevUtxosRoot: maxL2Header.utxosRoot,
-      prevHeaderHash: maxL2HeaderHash,
-      startTime: maxL2Header.endTime,
+    // The sequencer capacity target is not an on-chain limit.
+    const nextEndTime = targetL2Header.endTime + 1_000n;
+    const aboveTargetL2Header: HeaderType = {
+      ...targetL2Header,
+      prevUtxosRoot: targetL2Header.utxosRoot,
+      prevHeaderHash: targetL2HeaderHash,
+      startTime: targetL2Header.endTime,
       endTime: nextEndTime,
       blockSlot: commitBlockSlot(lucid, nextEndTime),
       l2TransactionCount: 150_001n,
@@ -148,19 +145,19 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
         lucid,
         contracts,
         anchor: firstCommit.block,
-        header: overMaxL2Header,
+        header: aboveTargetL2Header,
         scheduler: setup.scheduler,
         correctionLock: setup.correctionLock,
         commitYield: setup.commitYield,
         activeOperatorRefInput: setup.activeOperatorRefInput,
       }),
-    ).rejects.toThrow(/failed script execution/u);
+    ).resolves.toBeDefined();
 
-    // Control on the exact same anchor and slot: combined maximum
+    // Control on the exact same anchor and slot: combined load
     // (150_000 L2 + 10_000 withdrawal + 10_000 forced + 10_000 deposit = 180_000)
     // passes real Plutus V3 UPLC evaluation and lands cleanly.
-    const maxCombinedHeader: HeaderType = {
-      ...overMaxL2Header,
+    const combinedHeader: HeaderType = {
+      ...aboveTargetL2Header,
       withdrawalsRoot: h32(0x77),
       forcedTransactionsRoot: h32(0x88),
       depositsRoot: h32(0x99),
@@ -176,7 +173,7 @@ describe("state-queue V1 150k L2 transaction capacity boundary (Plutus V3 emulat
       lucid,
       contracts,
       anchor: firstCommit.block,
-      header: maxCombinedHeader,
+      header: combinedHeader,
       scheduler: setup.scheduler,
       correctionLock: setup.correctionLock,
       commitYield: setup.commitYield,

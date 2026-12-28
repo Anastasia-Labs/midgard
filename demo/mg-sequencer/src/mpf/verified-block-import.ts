@@ -311,9 +311,6 @@ export const verifyAndImportBlock = (
     }
     if (
       input.header.protocolVersion !== 1n ||
-      input.header.expectedNetworkId !== input.expectedNetworkId ||
-      input.header.minFeeA !== input.minFeeA ||
-      input.header.minFeeB !== input.minFeeB ||
       input.header.blockSlot !== input.blockSlot
     )
       return yield* fail(

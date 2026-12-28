@@ -98,6 +98,7 @@ export const testChainSource = (
 ): ReplicaChainSource => ({
   epoch,
   readCanonicalState: async () => getState(),
+  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
   headerAt: async (hash) => blocks.get(hash)?.header,
   payloadAt: async (hash) => blocks.get(hash)?.payloadEnvelopeCbor,
   materialFor: async ({ headerHash }) => blocks.get(headerHash)!.material,

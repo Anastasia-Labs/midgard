@@ -286,9 +286,6 @@ export const buildCelestiaCommitFixtureArgs = async (params: {
       (BigInt(validTo) - BigInt(PREPROD_SLOTS.zeroTime)) /
         BigInt(PREPROD_SLOTS.slotLength) -
       1n,
-    expectedNetworkId: 0n,
-    minFeeA: 44n,
-    minFeeB: 155381n,
     totalFees: 0n,
     prevHeaderHash: rootDatum.data.headerHash,
     operatorVkey: operatorKeyHash,

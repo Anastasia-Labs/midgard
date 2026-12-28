@@ -6,6 +6,9 @@
 export const DEPLOYMENT_MANIFEST_BASE_CONTRACT_NAMES = Object.freeze([
   "referenceScriptAuthMint",
   "hubOracleMint",
+  "protocolParamsSpend",
+  "protocolParamsMint",
+  "protocolParamsUpdaterWithdraw",
   "daParamsGovernorSpend",
   "daParamsGovernorMint",
   "daBondPoolSpend",

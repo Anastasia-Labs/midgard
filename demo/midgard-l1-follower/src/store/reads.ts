@@ -439,3 +439,18 @@ export const blockAtOrBeforeSlotIn = async (
 /** The cursor row: the tip, its generation and the retained window. */
 export const tipIn = (tx: SqlTx, dialect: Dialect): Promise<Cursor | null> =>
   readCursor(tx, dialect);
+
+export const protocolParamsDatumIn = async (
+  tx: SqlTx,
+  dialect: Dialect,
+  policyId: string,
+) => {
+  const result = await liveUtxosIn(tx, dialect, {
+    by: "unit",
+    policyId: Buffer.from(policyId, "hex"),
+    assetName: Buffer.from("MIDGARD_PROTOCOL_PARAMS"),
+  });
+  const datum = result.kind === "ok" ? result.utxos[0]?.output.datum : null;
+  if (!datum) throw new Error("Follower has no live protocol parameters");
+  return datum.toString("hex");
+};

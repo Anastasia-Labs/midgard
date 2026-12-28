@@ -483,9 +483,6 @@ headerV1D txsRoot txCount =
     , I 1_000
     , I 2_000
     , I 10
-    , I 0
-    , I 44
-    , I 155_381
     , I 200_000
     , B (bs 28 0x00)
     , B proverKey

@@ -54,6 +54,7 @@ const source = (
   payloads: readonly ForeignBlock[],
   asked: string[] = [],
 ): ReplayedLedgerSource => ({
+  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
   headerAt: async (headerHash) =>
     payloads.find((payload) => payload.headerHash === headerHash)?.header,
   payloadAt: async (headerHash) => {
@@ -144,6 +145,7 @@ describe("the watcher's replayed ledger", { timeout: 60_000 }, () => {
     const none: string[] = [];
     const headerOnly: ReplayedLedgerSource = {
       ...source([], none),
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: live.headerAt,
     };
     expect(

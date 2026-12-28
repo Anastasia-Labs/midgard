@@ -283,6 +283,7 @@ export const makeSyntheticDefensePort = (input: {
   activeOperatorsPolicyId: "88".repeat(28),
   hubOraclePolicyId: "99".repeat(28),
   stateQueuePolicyId: "aa".repeat(28),
+  protocolParamsPolicyId: "ee".repeat(28),
   l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
   references: Effect.succeed(input.references),
   lease: { ttlMs: 60_000, renewIntervalMs: 10_000 },

@@ -1,9 +1,9 @@
 import { setImmediate } from "node:timers/promises";
 
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { NATIVE_MPF_OWNER_DEFAULT_CAPS } from "@al-ft/midgard-mpf-native";
-import type { Header } from "@al-ft/midgard-sdk/core";
 import {
   type NativeBlockEventInput,
   type NativeBlockEventVerdict,
@@ -16,6 +16,7 @@ import { MIDGARD_COINS_PER_UTXO_BYTE } from "@al-ft/midgard-validation/value-acc
 
 import { blockFault } from "../block-replay.faults.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import type { TakeTransactionFields } from "../evidence/fraud-proof-evidence.js";
 import { type LedgerMutation, LedgerValue } from "../ledger-store/ledger.js";
 import type { BlockReplayMaterial } from "../replayed-ledger.js";
@@ -114,12 +115,15 @@ export const resolveInputs = async (
   return { preState, end: index };
 };
 
-const strictReplayParams = (header: Header, l1SlotConfig: L1SlotConfig) => ({
-  expectedNetworkId: header.expectedNetworkId,
-  minFeeA: header.minFeeA,
-  minFeeB: header.minFeeB,
+const strictReplayParams = (
+  evidence: CanonicalBlockEvidence,
+  l1SlotConfig: L1SlotConfig,
+) => ({
+  expectedNetworkId: EXPECTED_NETWORK_ID,
+  minFeeA: replayFees(evidence).minFeeA,
+  minFeeB: replayFees(evidence).minFeeB,
   coinsPerUtxoByte: MIDGARD_COINS_PER_UTXO_BYTE,
-  nowCardanoSlotNo: header.blockSlot,
+  nowCardanoSlotNo: evidence.header.blockSlot,
   l1SlotConfig,
   enforceScriptBudget: true,
   skipConsensusCheck: false,
@@ -314,16 +318,13 @@ const applyBatch = async (
   preState: NativeUtxoEntry[],
   material: BlockReplayMaterial | undefined,
 ) => {
-  const {
-    evidence: { header },
-    l1SlotConfig,
-  } = input;
+  const { evidence, l1SlotConfig } = input;
   let lastYield = performance.now();
   if (!input.current()) return undefined;
   const result = await replayBlockNativeAsync(
     steps,
     preState,
-    strictReplayParams(header, l1SlotConfig),
+    strictReplayParams(evidence, l1SlotConfig),
   );
   if (result.netDeletedOutRefs.length || result.netUpsertedUtxos.length)
     return undefined;

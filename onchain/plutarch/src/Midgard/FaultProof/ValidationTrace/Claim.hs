@@ -173,13 +173,13 @@ pclaimEventKey :: Term s PData -> Term s PData
 pclaimEventKey claim = pat 4 (pconstrFields (pat 2 (pconstrFields claim)))
 
 {- | @validation_claim_v1.derive_validation_context_cbor@.
-Reads @HeaderV1@ fields 17..21 (@end_time@, @block_slot@, @expected_network_id@,
-@min_fee_a@, @min_fee_b@) directly as raw @I@ @Data@ and puts @block_slot@ last.
+The header provides end time and slot. The deployment fixes the network and
+source verification reads the current fee coefficients.
 -}
-pderiveValidationContextCbor :: Term s (PData :--> PByteString)
-pderiveValidationContextCbor = phoistAcyclic $ plam $ \header ->
-  pats [17, 18, 19, 20, 21] (pconstrFields header) $ \case
-    [endTimeD, blockSlotD, netIdD, minFeeAD, minFeeBD] ->
+pderiveValidationContextCbor :: Term s (PData :--> PData :--> PData :--> PData :--> PByteString)
+pderiveValidationContextCbor = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD header ->
+  pats [17, 18] (pconstrFields header) $ \case
+    [endTimeD, blockSlotD] ->
       pserialiseData
         # ( plistData
               # ( pconsBuiltin
@@ -209,9 +209,9 @@ Encodes the three definite-length source byte strings once and reuses them for
 both the proof commitment and the first field-scan witness (whose five constant
 integers @(0, 0, 0, -1, 0)@ are the 5-byte literal @firstFieldScanIntsCbor@).
 -}
-pderiveInitialState :: Term s (PData :--> PData :--> PData :--> PByteString :--> PData)
-pderiveInitialState = phoistAcyclic $ plam $ \header eventKey source preUtxosRoot ->
-  plet (pderiveValidationContextCbor # header) $ \contextCbor ->
+pderiveInitialState :: Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PByteString :--> PData)
+pderiveInitialState = phoistAcyclic $ plam $ \netIdD minFeeAD minFeeBD header eventKey source preUtxosRoot ->
+  plet (pderiveValidationContextCbor # netIdD # minFeeAD # minFeeBD # header) $ \contextCbor ->
     pconstr source $ \srcTag srcFs ->
       pnonEmpty (pconstrFields (pat 5 (pconstrFields (pat 0 srcFs)))) $ \txIdD afterTxId ->
         pfieldsN 3 (pconstrFields (pat 0 afterTxId)) $ \case
@@ -285,7 +285,7 @@ pcommittedClaimStructureIsValid = phoistAcyclic $ plam $ \header witness ->
   pfieldsN 3 (pconstrFields witness) $ \case
     [versionD, tsmD, etsD] -> \_ ->
       pasInt # versionD #== pconstant claimVersion
-        #&& pats [6, 7, 13, 14, 25] (pconstrFields header)
+        #&& pats [6, 7, 13, 14, 22] (pconstrFields header)
           ( \case
               [traceRootD, etsRootD, totalEventCountD, stepCountD, protoVerD] ->
                 pasInt # protoVerD #== pconstant protocolVersionV1

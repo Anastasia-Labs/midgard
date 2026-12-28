@@ -195,6 +195,7 @@ export const createFollowerReplicaChainSource = (
   return Object.freeze({
     epoch: input.replaySource.epoch,
     readCanonicalState,
+    protocolFees: input.replaySource.protocolFees,
     headerAt: input.replaySource.headerAt,
     payloadAt: fetchPayload,
     materialFor: input.replaySource.materialFor,

@@ -492,13 +492,10 @@ headerD h =
     , I 0 -- 16: start_time
     , I h.hdrEndTime -- 17: end_time
     , I h.hdrBlockSlot -- 18: block_slot
-    , I h.hdrExpectedNetworkId -- 19: expected_network_id
-    , I h.hdrMinFeeA -- 20: min_fee_a
-    , I h.hdrMinFeeB -- 21: min_fee_b
-    , I 0 -- 22: total_fees
-    , B (h28 0) -- 23: prev_header_hash
-    , B (h28 0) -- 24: operator_vkey
-    , I h.hdrProtocolVersion -- 25: protocol_version
+    , I 0 -- 19: total_fees
+    , B (h28 0) -- 20: prev_header_hash
+    , B (h28 0) -- 21: operator_vkey
+    , I h.hdrProtocolVersion -- 22: protocol_version
     ]
 
 headerSpecA :: HeaderSpec

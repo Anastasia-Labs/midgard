@@ -84,6 +84,7 @@ describe("validation-trace defender expiry for award and resolution holders", ()
     });
     const tracked = new Set(
       protocolPaymentCredentials({
+        protocolParams: dummyProtocol("ee"),
         hubOracle: dummyProtocol("01"),
         correctionLock: dummyProtocol("02"),
         stateQueue: dummyProtocol("03"),

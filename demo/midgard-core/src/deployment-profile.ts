@@ -13,6 +13,11 @@ import {
 
 export * from "./generated-deployment-profiles.js";
 
+export const EXPECTED_NETWORK_ID =
+  (SELECTED_DEPLOYMENT_PROFILE as DeploymentProfile).network === "Mainnet"
+    ? 1n
+    : 0n;
+
 export type DeploymentProfileName = keyof typeof DEPLOYMENT_PROFILES;
 export type DeploymentProfile =
   (typeof DEPLOYMENT_PROFILES)[DeploymentProfileName];

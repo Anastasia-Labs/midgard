@@ -22,7 +22,11 @@ import { buildRetainedValidationBlockFixture } from "./retained-reason-classifie
  */
 export const retainedTransactionFixture = async (input: {
   canonicalTransactionCbor: Buffer;
-  predecessor: { header: SDK.Header; headerHash: string };
+  predecessor: {
+    protocolFees?: SDK.ProtocolFees;
+    header: SDK.Header;
+    headerHash: string;
+  };
   ledgerEntries: readonly { outRef: Buffer; output: Buffer }[];
   operatorVkey: string;
   endTime: bigint;
@@ -71,9 +75,9 @@ export const retainedTransactionFixture = async (input: {
       ledgerWitnessEntries: input.ledgerEntries,
       priorUtxosRoot: prior.utxosRoot,
       blockTimeMs: Number(input.endTime),
-      expectedNetworkId: prior.expectedNetworkId,
-      minFeeA: input.minFeeA ?? prior.minFeeA,
-      minFeeB: input.minFeeB ?? prior.minFeeB,
+      expectedNetworkId: 0n,
+      minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
+      minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,
       blockSlot: input.blockSlot,
     }),
   );
@@ -118,8 +122,8 @@ export const retainedTransactionFixture = async (input: {
     blockEndTimeMs: Number(input.endTime),
     blockSlot: input.blockSlot,
     operatorVkey: input.operatorVkey,
-    minFeeA: input.minFeeA ?? prior.minFeeA,
-    minFeeB: input.minFeeB ?? prior.minFeeB,
+    minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
+    minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,
     postLedgerEntries: [...postLedger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),
       output,

@@ -140,6 +140,7 @@ const makePort = Effect.gen(function* () {
     activeOperatorsPolicyId: contracts.activeOperators.policyId,
     hubOraclePolicyId: contracts.hubOracle.policyId,
     stateQueuePolicyId: contracts.stateQueue.policyId,
+    protocolParamsPolicyId: contracts.protocolParams.policyId,
     ourVkh,
     baseAddress: lucidService.operatorMainAddress,
     pocketAddress: defensePocketAddress(nodeConfig),

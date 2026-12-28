@@ -170,6 +170,7 @@ export const buildMgNodeConfigFromManifest = (
   );
 
   const protocolScriptHashes = {
+    protocolParamsMint: requireHash(contracts, "protocolParamsMint"),
     hubOracleMint,
     stateQueueSpend,
     stateQueueMint,
@@ -262,8 +263,6 @@ export const buildMgNodeConfigFromManifest = (
 
   const timing = raw.deploymentProfile?.timing;
   const geometry = raw.availabilityChallenge?.responseGeometry;
-  const minFeeA = overrides.minFeeA ?? env.MIN_FEE_A;
-  const minFeeB = overrides.minFeeB ?? env.MIN_FEE_B;
 
   return {
     deployment: {
@@ -347,8 +346,6 @@ export const buildMgNodeConfigFromManifest = (
           },
         }
       : {}),
-    ...(minFeeA === undefined ? {} : { minFeeA }),
-    ...(minFeeB === undefined ? {} : { minFeeB }),
     ...(overrides.maxSubmitTxCborBytes === undefined
       ? {}
       : { maxSubmitTxCborBytes: overrides.maxSubmitTxCborBytes }),

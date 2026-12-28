@@ -8,6 +8,7 @@ import {
   FraudProofL1UnavailableError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { computeFraudProofRawL1PointId } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import { protocolParamsDatumIn } from "@al-ft/midgard-l1-follower";
 import {
   type FactStore,
   protocolInitIn,
@@ -107,6 +108,7 @@ export type ReplicaBlockMaterial = BlockReplayMaterial &
   Readonly<{ commitTxHash?: string }>;
 
 export type WatcherFollowerReplaySource = Readonly<{
+  readonly protocolFees: () => Promise<SDK.ProtocolFees>;
   epoch(): number;
   /** The header as its authenticated admission carries it, or `undefined`
    * once the follower holds no node row of it. */
@@ -227,6 +229,16 @@ export const createWatcherFollowerReplaySource = (
   });
   return {
     epoch: () => generation,
+    protocolFees: () =>
+      input.store
+        .transaction("read", (tx) =>
+          protocolParamsDatumIn(
+            tx,
+            input.store.dialect,
+            input.observationAuthority.protocolScriptHashes.protocolParamsMint,
+          ),
+        )
+        .then(SDK.decodeProtocolFees),
     headerAt: (headerHash) => watcherAdmittedHeader(input.store, headerHash),
     ledgerWindow,
     confirmed: async (observation) => {

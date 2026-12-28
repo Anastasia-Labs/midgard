@@ -108,7 +108,6 @@ export const prepareExecutionSourceScriptDecodingReplay = async ({
       compact_cbor: compactCbor,
       network_order_context: SDKFraudProof.networkOrderContext(
         forcedTxFromCoreCompact(compact),
-        current.header,
       ),
       event_pre_root: step.pre_utxos_root,
     };

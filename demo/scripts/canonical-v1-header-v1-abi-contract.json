@@ -4,10 +4,10 @@
   "name": "Header",
   "constructor": {
     "tag": 0,
-    "arity": 26
+    "arity": 23
   },
   "kind": "Plutus V3 constructor ABI",
-  "wireRepresentation": "constructor tag 0 with 26 ordered fields in the canonical HeaderV1 Data encoding",
+  "wireRepresentation": "constructor tag 0 with 23 ordered fields in the canonical HeaderV1 Data encoding",
   "versionPolicy": "protocol_version is the final field and is exactly 1 for the V1 protocol",
   "exactFields": [
     "prev_utxos_root",
@@ -29,17 +29,14 @@
     "start_time",
     "end_time",
     "block_slot",
-    "expected_network_id",
-    "min_fee_a",
-    "min_fee_b",
     "total_fees",
     "prev_header_hash",
     "operator_vkey",
     "protocol_version"
   ],
   "constructorTags": [0],
-  "constructorArity": 26,
-  "arrayArityNotApplicable": "HeaderV1 is a constructor; its 26 fields are ordered constructor fields, not an array payload.",
+  "constructorArity": 23,
+  "arrayArityNotApplicable": "HeaderV1 is a constructor; its 23 fields are ordered constructor fields, not an array payload.",
   "blueprintDefinition": "midgard/ledger_state/HeaderV1",
   "groups": [
     {
@@ -55,7 +52,7 @@
     {
       "name": "metadata",
       "start": 16,
-      "count": 10
+      "count": 7
     }
   ],
   "fields": [
@@ -213,30 +210,6 @@
     },
     {
       "index": 19,
-      "name": "expected_network_id",
-      "sdkName": "expectedNetworkId",
-      "group": "metadata",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 20,
-      "name": "min_fee_a",
-      "sdkName": "minFeeA",
-      "group": "metadata",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 21,
-      "name": "min_fee_b",
-      "sdkName": "minFeeB",
-      "group": "metadata",
-      "type": "integer",
-      "aikenRef": "Int"
-    },
-    {
-      "index": 22,
       "name": "total_fees",
       "sdkName": "totalFees",
       "group": "metadata",
@@ -244,7 +217,7 @@
       "aikenRef": "Int"
     },
     {
-      "index": 23,
+      "index": 20,
       "name": "prev_header_hash",
       "sdkName": "prevHeaderHash",
       "group": "metadata",
@@ -252,7 +225,7 @@
       "aikenRef": "midgard/ledger_state/HeaderHash"
     },
     {
-      "index": 24,
+      "index": 21,
       "name": "operator_vkey",
       "sdkName": "operatorVkey",
       "group": "metadata",
@@ -260,7 +233,7 @@
       "aikenRef": "aiken/crypto/VerificationKeyHash"
     },
     {
-      "index": 25,
+      "index": 22,
       "name": "protocol_version",
       "sdkName": "protocolVersion",
       "group": "metadata",

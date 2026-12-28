@@ -496,7 +496,7 @@ pvalidateControlFaultProof proofD assetName =
                 -- TraceBoundaryFault { side, trace_proof }
                 ( pfieldsN 2 fFs $ \case
                     [sideD, tpD] -> \_ ->
-                      pats [0, 1, 6, 14, 22] (pconstrFields headerD) $ \case
+                      pats [0, 1, 6, 14, 19] (pconstrFields headerD) $ \case
                         [prevUtxosD, utxosD, traceRootD, stepCntD, totalFeesD] ->
                           plet (pasInt # stepCntD) $ \stepCnt ->
                             pguard (0 #< stepCnt #&& pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # stepCnt) $

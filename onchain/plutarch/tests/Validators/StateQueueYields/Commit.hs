@@ -27,7 +27,7 @@ tests ledger =
     "state_queue_yields.commit"
     [ differentialPort ledger "state_queue_yields.commit.withdraw" cases
     , differentialPort ledger "state_queue_yields.commit.else" purposeCases
-    , differential ledger "state_queue_yields.commit.withdraw (mainnet)" (compiled (stateQueueYieldsCommit mainnet)) mainnetNetworkCases
+    , differential ledger "state_queue_yields.commit.withdraw (mainnet)" (compiled (stateQueueYieldsCommit mainnet)) mainnetCases
     ]
 
 -- Identities ------------------------------------------------------------------
@@ -136,9 +136,6 @@ data H = H
   , startTime :: Integer
   , endTime :: Integer
   , blockSlot :: Integer
-  , networkId :: Integer
-  , minFeeA :: Integer
-  , minFeeB :: Integer
   , totalFees :: Integer
   , prevHeaderHash :: ByteString
   , operatorVkey :: ByteString
@@ -172,9 +169,6 @@ headerData h =
         , h.startTime
         , h.endTime
         , h.blockSlot
-        , h.networkId
-        , h.minFeeA
-        , h.minFeeB
         , h.totalFees
         ]
       <> [B h.prevHeaderHash, B h.operatorVkey, I h.protocolVersion]
@@ -208,9 +202,6 @@ blockHeader op prevHash prevUtxos utxos start end =
     , startTime = start
     , endTime = end
     , blockSlot = slotEndingAt end
-    , networkId = 0
-    , minFeeA = 0
-    , minFeeB = 0
     , totalFees = 0
     , prevHeaderHash = prevHash
     , operatorVkey = op
@@ -503,10 +494,6 @@ acceptCases =
   , commitCase "event-only catch-up block" Accept (commitTx rootAnchor [catchUpHeader] 3_000)
   , commitCase "L2 block with fees" Accept (commitTx rootAnchor [l2Header 500_000] 2_000)
   , commitCase "forced-only block with fees" Accept (rootWith forcedOnly)
-  , commitCase
-      "fee coefficients at the largest bounded value"
-      Accept
-      (rootWith (\h -> h {minFeeA = wordBound - 1, minFeeB = wordBound - 1}))
   , commitCase "total fees just below the bound" Accept (commitTx rootAnchor [l2Header (wordBound - 1)] 2_000)
   , commitCase "L2 count at the V1 maximum" Accept (commitTx rootAnchor [l2Count' 150_000] 2_000)
   , commitCase "every event count at its V1 maximum" Accept (rootWith maxCounts)
@@ -806,6 +793,7 @@ blockCases =
   , -- Kept: written by this transaction (see the validator).
     commitCase "new block node with an extra field" Reject (editNode (\d -> case d of Constr 0 fs -> Constr 0 (fs <> [I 0]); other -> other))
   , commitCase "new block time of the wrong kind" Reject (editNode (setField 1 (B "2000")))
+  , commitCase "old 26-field header" Reject (editHeader (\d -> case d of Constr 0 fs -> Constr 0 (take 19 fs <> [I 0, I 44, I 155_381] <> drop 19 fs); other -> other))
   , commitCase "new header with an extra field" Reject (editHeader (\d -> case d of Constr 0 fs -> Constr 0 (fs <> [I 0]); other -> other))
   , commitCase "new header of constructor 1" Reject (editHeader (\d -> case d of Constr 0 fs -> Constr 1 fs; other -> other))
   , commitCase "new header ledger root of the wrong kind" Reject (editHeader (setField 1 (I 0)))
@@ -845,10 +833,6 @@ headerCases :: [Case]
 headerCases =
   [ commitCase "protocol version 2 (root anchor)" Reject (rootWith (\h -> h {protocolVersion = 2}))
   , commitCase "protocol version 2 (node anchor)" Reject (nodeWith (\h -> h {protocolVersion = 2}))
-  , commitCase "network id 1 rejected on preprod (expected 0)" Reject (rootWith (\h -> h {networkId = 1}))
-  , commitCase "network id 2" Reject (rootWith (\h -> h {networkId = 2}))
-  , commitCase "min_fee_a negative" Reject (rootWith (\h -> h {minFeeA = -1}))
-  , commitCase "min_fee_b negative" Reject (rootWith (\h -> h {minFeeB = -1}))
   , commitCase "total fees negative" Reject (commitTx rootAnchor [l2Header (-1)] 2_000)
   , commitCase "fees on a deposit-only block" Reject (rootWith (\h -> h {totalFees = 1}))
   , commitCase "fees on a withdrawal-only block" Reject (rootWith (\h -> h {depositsRoot = emptyRoot, depositCount = 0, withdrawalsRoot = oneRoot, withdrawalCount = 1, totalFees = 1}))
@@ -875,18 +859,14 @@ headerCases =
       (rootWith (\h -> h {depositsRoot = emptyRoot, traceRoot = emptyRoot, eventToStepRoot = emptyRoot, depositCount = 0, totalEventCount = 0, stepCount = 0}))
   , commitCase "ledger root of 33 bytes" Reject (rootWith (\h -> h {utxosRoot = newUtxo <> "\0"}))
   , commitCase "ledger root of 31 bytes" Reject (rootWith (\h -> h {utxosRoot = BS.drop 1 newUtxo}))
-  , commitCase "min_fee_a at the bound" Reject (rootWith (\h -> h {minFeeA = wordBound}))
-  , commitCase "min_fee_b at the bound" Reject (rootWith (\h -> h {minFeeB = wordBound}))
   , commitCase "total fees at the bound" Reject (commitTx rootAnchor [l2Header wordBound] 2_000)
   ]
   where
     maxCounts' f h = let m = f (maxCounts h) in m {totalEventCount = m.withdrawalCount + m.forcedCount + m.l2Count + m.depositCount, stepCount = m.withdrawalCount + m.forcedCount + m.l2Count + m.depositCount}
 
-mainnetNetworkCases :: [Case]
-mainnetNetworkCases =
-  [ commitCase "mainnet: network id 1 accepted" Accept (rootWith (\h -> h {networkId = 1}))
-  , commitCase "mainnet: network id 0 rejected" Reject honestRoot
-  , commitCase "mainnet: network id 2 rejected" Reject (rootWith (\h -> h {networkId = 2}))
+mainnetCases :: [Case]
+mainnetCases =
+  [ commitCase "mainnet accepts the same network-independent header" Accept honestRoot
   ]
 
 timeCases :: [Case]

@@ -104,6 +104,7 @@ const survey = async (
       cache,
       ledgers: withLedgers,
       stateQueuePolicyId,
+      protocolParamsPolicyId: scene.h.contracts.protocolParams.policyId,
     }),
   );
 };

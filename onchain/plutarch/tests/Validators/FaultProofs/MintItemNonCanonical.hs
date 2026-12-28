@@ -161,7 +161,7 @@ step1P thread = [B nextHash, B step04Hash, B (symbolBytes thread), B hubHash]
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accSt idx = boundItemD (acceptedSubject txTwo.tfTxId) idx none
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txTwo txPhasRoot none (accSt 1)
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txTwo txPhasRoot none (accSt 1)
@@ -169,9 +169,9 @@ step01Cases =
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txTwo Nothing)
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txTwo (Just (mintMalformedReason 1)))
       (fRootWR, fMemWR) = forcedMembership forcedKey (forcedLeaf txTwo (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (boundItemD (forcedSubject txTwo.tfTxId forcedKeyBytes Nothing) 1 none)
       -- Forced rejection with MintItemMalformed routes to step_04 with unreachable state!
       nameFR = threadNameFor cat4 hdrFR
@@ -185,7 +185,7 @@ step01Cases =
       srcFR = forcedSourceArg 0 0 hdrFR fMemR
       (txFWR, srcFWR) = forcedContinueTx cat4 hdrFWR fMemWR none (unreachableStateD (forcedSubject txTwo.tfTxId forcedKeyBytes (Just wrongReason)))
       (fRootVNP, fMemVNP) = forcedMembership forcedKey (forcedLeaf txTwo (Just (Constr 46 [])))
-      hdrFVNP = headerDataFor emptyRoot 0 fRootVNP 1 10 44 155_381
+      hdrFVNP = headerDataFor emptyRoot 0 fRootVNP 1 10
       subFVNP = forcedSubject txTwo.tfTxId forcedKeyBytes (Just (Constr 46 []))
       (txFVNP, srcFVNP) = forcedContinueTx cat4 hdrFVNP fMemVNP none (boundItemD subFVNP 1 none)
       (txFVNPneg, srcFVNPneg) = forcedContinueTx cat4 hdrFVNP fMemVNP none (boundItemD subFVNP (-1) none)

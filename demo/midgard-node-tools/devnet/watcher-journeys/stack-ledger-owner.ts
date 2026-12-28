@@ -9,6 +9,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
+import { readProtocolFees } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -388,7 +389,11 @@ export const stackLedgerOwnerFunding = async (
     onStage,
   });
   const readTail = async () =>
-    decodeJourneyRetainedBlock(await da.readAttestedTail(), session.ledgerAt);
+    decodeJourneyRetainedBlock(
+      await da.readAttestedTail(),
+      session.ledgerAt,
+      await readProtocolFees(operatorLucid, contracts.protocolParams.policyId),
+    );
   const ports: StackLedgerOwnerFundingPorts = {
     ourLedgerHoldsOutput: () =>
       ourLedgerHoldsLedgerOwnerOutput(ourLedger, owner),

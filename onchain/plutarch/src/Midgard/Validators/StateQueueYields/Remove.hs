@@ -147,8 +147,8 @@ pfraudulent env sqD hubD lockD activeD retiredD fraudD mAvailability tx =
                                               premove sq anchorRef (pindexFrom0 (pasInt # outputIndex) outputs) inputs (pasMap # mintD) $
                                                 \anchorTag anchorName _ removedKey removedNode removedLink ->
                                                   pcheck $
-                                                    -- `removed.header.operator_vkey`, header field 24.
-                                                    pasByteStr # pat 24 (pconstrFields (pat 0 (pconstrFields removedNode))) #== operator
+                                                    -- `removed.header.operator_vkey`, header field 21.
+                                                    pasByteStr # pat 21 (pconstrFields (pat 0 (pconstrFields removedNode))) #== operator
                                                       #&& ppreservesChallenge # mAvailability # outputs # removedNode
                                                       #&& pcaseInt
                                                         removalTag

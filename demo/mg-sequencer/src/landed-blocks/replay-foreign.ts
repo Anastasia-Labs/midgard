@@ -29,6 +29,7 @@
 import { outRefToCbor } from "@al-ft/lucid-midgard";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import { reconstructMidgardTransaction } from "@al-ft/midgard-core/consensus-validation";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import {
   attributeWithdrawalClassificationFault,
   readLedgerOutput,
@@ -39,6 +40,7 @@ import {
   type EventProjectionConfig,
   eventsAt,
 } from "@al-ft/midgard-l1-follower/events";
+import { readProtocolFees } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data as LucidData } from "@lucid-evolution/lucid";
@@ -69,6 +71,7 @@ import {
 import { NodeConfig } from "../services/config.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import { Lucid } from "../services/lucid.js";
+import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import type { ReplayInput, ReplayOutcome } from "./replay.js";
 import {
   bindRetainedForeignPayloads,
@@ -390,6 +393,10 @@ export const foreignBlockReplayer = (deps: {
         memberships,
         absent,
       );
+      const { protocolParams } = yield* MidgardContracts;
+      const { minFeeA, minFeeB } = yield* Effect.tryPromise(() =>
+        readProtocolFees(lucid.api, protocolParams.policyId),
+      );
       const imported = yield* verifyAndImportBlock({
         ...material,
         header,
@@ -398,9 +405,9 @@ export const foreignBlockReplayer = (deps: {
         parent: input.parent,
         view: block,
         ...(verifiedRoots === undefined ? {} : { verifiedRoots }),
-        expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
-        minFeeA: config.MIN_FEE_A,
-        minFeeB: config.MIN_FEE_B,
+        expectedNetworkId: EXPECTED_NETWORK_ID,
+        minFeeA,
+        minFeeB,
         // Validity is judged at the block's time: its node's block_time.
         blockTimeMs: Number(input.blockTime),
         blockSlot: BigInt(

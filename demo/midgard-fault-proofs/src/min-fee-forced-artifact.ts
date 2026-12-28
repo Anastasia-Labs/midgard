@@ -22,6 +22,8 @@ export type MinFeeForcedArtifact = WorkflowJsonObject &
   Readonly<{
     schemaVersion: typeof MIN_FEE_FORCED_ARTIFACT;
     headerHash: string;
+    minFeeA: string;
+    minFeeB: string;
     forcedSourceCbor: string;
     fullTransactionCbor: string;
     detectionId: string;
@@ -37,7 +39,11 @@ export const admitMinFeeForcedArtifact = async (
   const artifact = value as Record<string, unknown>;
   if (
     Object.keys(artifact).sort().join(",") !==
-      "detectionId,forcedIndex,forcedSourceCbor,fullTransactionCbor,headerHash,schemaVersion" ||
+      "detectionId,forcedIndex,forcedSourceCbor,fullTransactionCbor,headerHash,minFeeA,minFeeB,schemaVersion" ||
+    typeof artifact.minFeeA !== "string" ||
+    !/^(0|[1-9][0-9]*)$/u.test(artifact.minFeeA) ||
+    typeof artifact.minFeeB !== "string" ||
+    !/^(0|[1-9][0-9]*)$/u.test(artifact.minFeeB) ||
     artifact.schemaVersion !== MIN_FEE_FORCED_ARTIFACT
   )
     throw new Error("minFee: artifact shape changed");
@@ -102,6 +108,12 @@ export const admitMinFeeForcedArtifact = async (
     throw new Error("minFee: artifact membership changed");
   const detection = detectMinFeeForcedReplay({
     headerHash: artifact.headerHash,
+    observation: {
+      protocolFees: {
+        minFeeA: BigInt(artifact.minFeeA),
+        minFeeB: BigInt(artifact.minFeeB),
+      },
+    },
     header,
     reconstruction: {
       forcedTransactions: [
@@ -153,6 +165,8 @@ export const prepareMinFeeForcedArtifact = async ({
     detectionId: prepared.detectionId,
     forcedIndex: prepared.forcedIndex,
     headerHash: prepared.headerHash,
+    minFeeA: prepared.evidence.state.min_fee_a.toString(),
+    minFeeB: prepared.evidence.state.min_fee_b.toString(),
     forcedSourceCbor: Data.to(
       prepared.forcedSource as never,
       SDKFraudProof.MinFeeForcedSourcePayloadSchema as never,

@@ -77,6 +77,7 @@ export type Scene = {
   readonly chain: FaultProofEmulatorHarness["contracts"]["fraudProofContracts"]["validationTraceDispute"];
   readonly hubOracle: UTxO;
   readonly caseConfig: UTxO;
+  readonly protocolParams: UTxO;
   readonly references: {
     readonly opener: UTxO;
     readonly source: UTxO;
@@ -353,6 +354,12 @@ export const setUpScene = async (
     chain,
     hubOracle: setup.hubOracle,
     caseConfig,
+    protocolParams: (
+      await SDK.readProtocolFees(
+        h.proverLucid,
+        h.contracts.protocolParams.policyId,
+      )
+    ).utxo,
     references: {
       opener: publishedReference(h, chain.opener.spendingScriptHash),
       source: publishedReference(h, chain.source.spendingScriptHash),
@@ -428,6 +435,7 @@ export const verifySource = (
         disputeBond: chain.disputeBond,
       },
       computationThreadPolicyId: h.contracts.computationThread.policyId,
+      protocolParams: scene.protocolParams,
       sourceReferenceScript: scene.references.source,
       caseReferenceScript: scene.references.case,
       caseConfig: scene.caseConfig,

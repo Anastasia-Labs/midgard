@@ -72,7 +72,7 @@ pnormalizeRangeData = phoistAcyclic $ plam $ \lower exclUpper ->
     )
 
 -- | Reject Phase-2 body @NetworkIdMismatch@ on Direction B before discarding
--- @header.expected_network_id@; all other Direction-B reasons have
+-- the compiled network id; all other Direction-B reasons have
 -- @bodyMismatch@-independent phases and are checked against @FirstFault@ in @step_02@.
 pbindInvalidRangeSubject :: Term s (PData :--> PBool :--> PData)
 pbindInvalidRangeSubject = phoistAcyclic $ plam $ \subject bodyNetMismatch ->
@@ -106,7 +106,7 @@ invalidRangeStep01 env = plam $ \step02Hash threadPolicy hub ctx ->
         ( \src ->
             mkState
               # src.ssSubject
-              # pnetworkOrderContext src.ssView.body src.ssHeaderFields
+              # pnetworkOrderContext env src.ssView.body
               # pat 18 src.ssHeaderFields
               # src.ssView.body.validityIntervalStart
               # src.ssView.body.validityIntervalEnd

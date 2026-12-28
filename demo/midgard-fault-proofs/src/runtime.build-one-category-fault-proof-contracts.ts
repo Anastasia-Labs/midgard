@@ -97,6 +97,8 @@ const requireCaseConfigInitializationNonce = (
   return nonce;
 };
 
+import { requireDeploymentScriptHash } from "./inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
+
 export const buildOneCategoryFaultProofContracts = async ({
   blueprint,
   network,
@@ -162,6 +164,10 @@ export const buildOneCategoryFaultProofContracts = async ({
     case "validationTraceDispute":
       return await Effect.runPromise(
         buildValidationTraceDisputeFaultProofContracts({
+          protocolParamsPolicyId: requireDeploymentScriptHash(
+            deploymentInfo,
+            "protocolParamsMint",
+          ),
           ...params,
           l1SlotConfig: requireL1SlotConfig(l1SlotConfig),
           disputeBondLovelace: requireDisputeBondLovelace(disputeBondLovelace),
@@ -227,7 +233,15 @@ export const buildOneCategoryFaultProofContracts = async ({
         buildCommittedFieldShapeFaultProofContracts(params),
       );
     case "minFee":
-      return await Effect.runPromise(buildMinFeeFaultProofContracts(params));
+      return await Effect.runPromise(
+        buildMinFeeFaultProofContracts({
+          ...params,
+          protocolParamsPolicyId: requireDeploymentScriptHash(
+            deploymentInfo,
+            "protocolParamsMint",
+          ),
+        }),
+      );
     case "withdrawalMistag":
       return await Effect.runPromise(
         buildWithdrawalMistagFaultProofContracts(params),

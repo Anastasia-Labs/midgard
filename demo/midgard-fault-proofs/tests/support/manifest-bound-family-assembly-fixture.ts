@@ -120,6 +120,7 @@ export const fixture = (category: FamilyCategory) => {
     contractEntries: {
       hubOracleMint: { scriptHash: "88".repeat(28) },
       stateQueueMint: { scriptHash: "33".repeat(28) },
+      protocolParamsMint: { scriptHash: "99".repeat(28) },
     },
     resolvedContracts: {
       contracts: {

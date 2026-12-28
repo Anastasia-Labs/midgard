@@ -50,6 +50,7 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
   const block = { ...fixture.block.block, header };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   fixture.block = {
+    protocolFees: fixture.block.protocolFees,
     block,
     header,
     headerHash,
@@ -72,6 +73,7 @@ const scene = async (claimedRoot: (predecessorRoot: string) => string) => {
     [headerHash, header],
   ]);
   const ledgerAt = ledger.ledgerAt({
+    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
     headerAt: async (hash) => headers.get(hash),
     payloadAt: async (hash) =>
       hash === headerHash

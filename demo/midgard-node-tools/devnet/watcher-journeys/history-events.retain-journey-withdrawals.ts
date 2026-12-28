@@ -154,6 +154,7 @@ export const buildJourneyFabricatedDeposit = async (
         },
       };
   const block = await depositEventsRetainedBlock({
+    ...input.predecessor.protocolFees,
     l1SlotConfig: input.l1SlotConfig,
     operatorVkey: input.operatorVkey,
     startTime: input.predecessor.header.endTime,
@@ -204,8 +205,8 @@ export const retainJourneyWithdrawals = async (
       endTime: input.endTime,
       prevHeaderHash: input.predecessor.headerHash,
       prevUtxosRoot: input.predecessor.header.utxosRoot,
-      minFeeA: input.predecessor.header.minFeeA,
-      minFeeB: input.predecessor.header.minFeeB,
+      minFeeA: input.predecessor.protocolFees.minFeeA,
+      minFeeB: input.predecessor.protocolFees.minFeeB,
     });
   let base = await ledgerBlock();
   if (base.header.utxosRoot !== input.predecessor.header.utxosRoot)
@@ -299,7 +300,6 @@ export const retainJourneyWithdrawals = async (
     ...eventCounts,
     operatorVkey: input.operatorVkey,
     blockSlot: input.blockSlot,
-    expectedNetworkId: input.predecessor.header.expectedNetworkId,
     withdrawalsRoot: withdrawalRoot.root,
     eventToStepRoot: mappingRoot.root,
     transitionTraceRoot: transitionRoot.root,
@@ -319,6 +319,7 @@ export const retainJourneyWithdrawals = async (
     {
       header,
       headerHash,
+      protocolFees: input.predecessor.protocolFees,
       block,
       payloadEnvelopeCbor,
       view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),

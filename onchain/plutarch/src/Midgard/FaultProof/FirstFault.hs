@@ -68,6 +68,7 @@ module Midgard.FaultProof.FirstFault (
 ) where
 
 import Data.ByteString qualified as BS
+import Midgard.Env (Env (..))
 import Midgard.FaultProof.Substrate (pcanonicalSubject)
 import Midgard.Lib.Data (pat, pcaseInt, pconstr, pfieldsN, pguard, pinvert, pisBare, pnonEmpty, (#&&), (#/=), (#||))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
@@ -157,12 +158,12 @@ inputAbsenceSubcheck = 0
 -- Reasons -----------------------------------------------------------------------
 
 {- | @network_order_context_v1@'s @body_network_mismatch@: the body's network
-id (@NativeTxBodyCompact@) against @expected_network_id@ of the header,
+id (@NativeTxBodyCompact@) against the compiled network id,
 whose fields are given by position.
 -}
-pnetworkOrderContext :: NativeTxBodyCompact s -> Term s (PBuiltinList PData) -> Term s PBool
-pnetworkOrderContext body header =
-  plet body.networkId $ \network -> network #/= 255 #&& network #/= pasInt # pat 19 header
+pnetworkOrderContext :: Env -> NativeTxBodyCompact s -> Term s PBool
+pnetworkOrderContext env body =
+  plet body.networkId $ \network -> network #/= 255 #&& network #/= pconstant env.expectedNetworkId
 
 {- | The phase of each reason by constructor index. 13 marks
 @NetworkIdMismatch@ (2 or 8 by the context) and 14 @PlutusScriptUndecodable@

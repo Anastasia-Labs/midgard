@@ -5,6 +5,7 @@ import {
   encodeMidgardTxOutput,
   type MidgardTxOutput,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -184,11 +185,7 @@ export const ownedOutputWithdrawalBody = (input: {
   };
 };
 
-/** The header fields a pass-through prices and signs against. */
-type PassThroughHeader = Pick<
-  SDK.Header,
-  "minFeeA" | "minFeeB" | "expectedNetworkId"
->;
+type PassThroughHeader = SDK.ProtocolFees;
 
 /**
  * The owner's signed transaction spending `entry` into one output at its
@@ -198,7 +195,7 @@ type PassThroughHeader = Pick<
  */
 export const signOwnerPassThrough = (
   input: Readonly<{
-    header: PassThroughHeader;
+    protocolFees: PassThroughHeader;
     key: CML.PrivateKey;
     entry: OwnedOutput;
     referenceInputs: readonly Buffer[];
@@ -206,7 +203,7 @@ export const signOwnerPassThrough = (
 ) => {
   const output = decodeMidgardTxOutput(input.entry.output);
   return buildAtJourneyMinFee(
-    input.header,
+    input.protocolFees,
     (fee) => {
       const outputs = [
         encodeMidgardTxOutput({
@@ -221,7 +218,7 @@ export const signOwnerPassThrough = (
             referenceInputs: [...input.referenceInputs],
             outputs,
             fee,
-            networkId: input.header.expectedNetworkId,
+            networkId: EXPECTED_NETWORK_ID,
           },
           input.key,
         ),
@@ -240,7 +237,7 @@ export const signOwnerPassThrough = (
 export const withdrawnRetainedSpend =
   (
     input: Readonly<{
-      header: PassThroughHeader;
+      protocolFees: PassThroughHeader;
       key: CML.PrivateKey;
       withdrawn: Buffer;
       readsWithdrawn: boolean;
@@ -300,7 +297,7 @@ export const buildJourneyWithdrawnTransaction = async (
   const unspent = selectOwnerOutput(
     retained,
     withdrawnRetainedSpend({
-      header: input.predecessor.header,
+      protocolFees: input.predecessor.protocolFees,
       key,
       withdrawn,
       readsWithdrawn: input.category === "withdrawnReferenceInput",
@@ -327,7 +324,7 @@ export const buildJourneyWithdrawnTransaction = async (
       "Withdrawn-input journey requires an honestly valid staged withdrawal",
     );
   const transaction = signOwnerPassThrough({
-    header: input.predecessor.header,
+    protocolFees: input.predecessor.protocolFees,
     key,
     entry:
       !input.honest && input.category === "withdrawnInput"
@@ -422,6 +419,7 @@ export const buildJourneyWithdrawnTransaction = async (
       ...transactions,
       header,
       headerHash,
+      protocolFees: input.predecessor.protocolFees,
       block,
       payloadEnvelopeCbor,
       view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),

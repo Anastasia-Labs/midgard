@@ -50,6 +50,11 @@ const cannedWorker = pathToFileURL(
   path.resolve("tests/fixtures/submit-check-canned-worker.mjs"),
 );
 
+const delayedWorker = (delay: number) =>
+  new URL(
+    "data:text/javascript,import " +
+      JSON.stringify(cannedWorker.href + "?delay=" + delay.toString()),
+  );
 const pools: SubmitCheckPool[] = [];
 afterEach(async () => {
   for (const pool of pools.splice(0)) await pool.close();
@@ -360,9 +365,8 @@ describe("submit check pool", () => {
     // once waits for it and is checked.
     const pool = startPool({
       size: 1,
-      entry: cannedWorker,
+      entry: delayedWorker(900),
       batchTimeoutMs: 300,
-      config: { ...config, cannedLoadDelayMs: 900 } as SubmissionCheckConfig,
     });
     expect(pool.stats()).toMatchObject({ liveWorkers: 1, readyWorkers: 0 });
     const outcome = await check(pool, Buffer.from([7]));
@@ -374,9 +378,8 @@ describe("submit check pool", () => {
     const stopped: string[] = [];
     const pool = startPool({
       size: 1,
-      entry: cannedWorker,
+      entry: delayedWorker(-1),
       startTimeoutMs: 300,
-      config: { ...config, cannedLoadDelayMs: -1 } as SubmissionCheckConfig,
       onWorkerStopped: (_, detail) => stopped.push(detail),
     });
     expect(await check(pool, Buffer.from([7]))).toEqual({
@@ -392,8 +395,7 @@ describe("submit check pool", () => {
   it("tells a caller once a worker has loaded, or that none loaded in time", async () => {
     const loading = startPool({
       size: 1,
-      entry: cannedWorker,
-      config: { ...config, cannedLoadDelayMs: 300 } as SubmissionCheckConfig,
+      entry: delayedWorker(300),
     });
     expect(loading.stats().readyWorkers).toBe(0);
     expect(await loading.whenReady(10_000)).toBe(true);
@@ -402,8 +404,7 @@ describe("submit check pool", () => {
 
     const stuck = startPool({
       size: 1,
-      entry: cannedWorker,
-      config: { ...config, cannedLoadDelayMs: -1 } as SubmissionCheckConfig,
+      entry: delayedWorker(-1),
     });
     expect(await stuck.whenReady(200)).toBe(false);
     const waiting = stuck.whenReady(10_000);

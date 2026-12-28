@@ -186,6 +186,10 @@ export const atomicProtocolInitReferenceScriptsFromPublications = (
           "da-bond-pool minting",
         ),
       }),
+  protocolParamsMinting: requireReferenceScriptPublication(
+    publications,
+    "protocol-params minting",
+  ),
   hubOracleMinting: requireReferenceScriptPublication(
     publications,
     "hub-oracle minting",

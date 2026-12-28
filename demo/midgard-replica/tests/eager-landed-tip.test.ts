@@ -455,6 +455,7 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
     const bootstrapSource: ReplicaChainSource = {
       epoch: () => 0,
       readCanonicalState: async () => canonical,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async () => undefined,
       payloadAt: async (hash) => {
         requested.push(hash);

@@ -23,6 +23,7 @@ import {
   normalizeNativeTxValidityRange,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { isCommittedInvalidNormalLeaf } from "../evidence/committed-normal-leaf-validity.js";
 import { detectInvalidRangeForcedReplay } from "../invalid-range/replay.js";
@@ -143,8 +144,8 @@ export const detectMinFees = async (
     const { minimumFee } = minimumFeeFromProofSource({
       sourceKind: "normal",
       source: deriveMidgardNativeTxProofSource(transaction.nativeTx),
-      minFeeA: evidence.header.minFeeA,
-      minFeeB: evidence.header.minFeeB,
+      minFeeA: replayFees(evidence).minFeeA,
+      minFeeB: replayFees(evidence).minFeeB,
     });
     return fee < minimumFee
       ? [

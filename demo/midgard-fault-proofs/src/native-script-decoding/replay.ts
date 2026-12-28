@@ -114,7 +114,6 @@ export const prepareNativeScriptDecodingReplay = async ({
     } else {
       const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
         Buffer.from(forced!.value.submitted_source.compact_cbor, "hex"),
-        current.header,
       );
       if (
         !nativeScriptDecodingCompoundFaultAdmitted(reason, bodyNetworkMismatch)
@@ -287,7 +286,6 @@ export const detectNativeScriptDecodingReplay = async ({
         } else {
           const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
             Buffer.from(forced.value.submitted_source.compact_cbor, "hex"),
-            block.reconstruction.header,
           );
           if (
             nativeScriptDecodingCompoundFaultAdmitted(

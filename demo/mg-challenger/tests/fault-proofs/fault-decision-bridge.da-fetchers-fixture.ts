@@ -98,6 +98,7 @@ export const replayKeeper = async (
     verifiedHead: memoryVerifiedHead(),
     follower: {
       epoch: () => 0,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (headerHash) =>
         shown().find((block) => block.headerHash === headerHash)?.header,
       ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),

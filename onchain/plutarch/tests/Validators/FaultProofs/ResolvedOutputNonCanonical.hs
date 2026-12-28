@@ -232,7 +232,7 @@ contEdit targetH mk edit tx =
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accSub = acceptedSubject txBase.tfTxId
       pendD sub sk idx = Constr 0 [sub, I sk, I idx]
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txBase txPhasRoot none (pendD accSub 0 0)
@@ -247,15 +247,15 @@ step01Cases =
       (fRootP12, fMemP12) = forcedMembership forcedKey (forcedLeaf txBase (Just (Constr 46 [])))
       (fRootOutNet, fMemOutNet) = forcedMembership forcedKey (forcedLeaf txBase (Just (Constr 5 [])))
       (fRootBodyNet, fMemBodyNet) = forcedMembership forcedKey (forcedLeaf txBaseNet1 (Just (Constr 5 [])))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrFOut = headerDataFor emptyRoot 0 fRootOut 1 10 44 155_381
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10 44 155_381
-      hdrFSameSub2 = headerDataFor emptyRoot 0 fRootSameSub2 1 10 44 155_381
-      hdrFSigner = headerDataFor emptyRoot 0 fRootSigner 1 10 44 155_381
-      hdrFP12 = headerDataFor emptyRoot 0 fRootP12 1 10 44 155_381
-      hdrFOutNet = headerDataFor emptyRoot 0 fRootOutNet 1 10 44 155_381
-      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrFOut = headerDataFor emptyRoot 0 fRootOut 1 10
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10
+      hdrFSameSub2 = headerDataFor emptyRoot 0 fRootSameSub2 1 10
+      hdrFSigner = headerDataFor emptyRoot 0 fRootSigner 1 10
+      hdrFP12 = headerDataFor emptyRoot 0 fRootP12 1 10
+      hdrFOutNet = headerDataFor emptyRoot 0 fRootOutNet 1 10
+      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 10
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (pendD (forcedSubject txBase.tfTxId forcedKeyBytes Nothing) 1 0)
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (pendD (forcedSubject txBase.tfTxId forcedKeyBytes (Just (roncReason 0 1))) 0 1)
       (txFOut, srcFOut) = forcedContinueTx cat4 hdrFOut fMemOut none (pendD (forcedSubject txBase.tfTxId forcedKeyBytes (Just (roncReason 5 (-3)))) 5 (-3))
@@ -309,7 +309,7 @@ step01PreStateCases =
           [ B emptyRoot, B emptyRoot, B emptyRoot, B emptyRoot, B emptyRoot, B emptyRoot
           , B stCounted, B evCounted, B emptyRoot
           , I 0, I 0, I 0, I 0, I 1, I 1, I 0
-          , I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
+          , I 1_000, I 2_000, I 10, I 0
           , B (hash28 0x00), B (hash28 0x01), I 1
           ]
       evMem = Constr 0 [Constr 5 [], B evCounted, B evPhas, I 1, evKey, evVal, List []]

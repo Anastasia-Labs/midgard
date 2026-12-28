@@ -218,8 +218,7 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /s
       protocolInfo: {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       http: { host: "127.0.0.1", port: 0 },

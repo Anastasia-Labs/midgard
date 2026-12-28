@@ -71,9 +71,13 @@ forcedKeyBytes = serialise forcedKey
 state2 :: Data -> TxFixture -> ByteString -> Integer -> Integer -> Data
 state2 subject tf tid a b = Constr 0 [subject, tf.tfForcedCompactData, B tid, I a, I b]
 
+feeParams :: CurrencySymbol -> [Data]
+feeParams policy = step1Params policy <> [B protocolPolicy]
+
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 minFeeA (exactFeeB + 1)
+  let withFees b tx = tx {referenceInputs = tx.referenceInputs <> [protocolRef minFeeA b]}
+      hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accSt = state2 (acceptedSubject txFee.tfTxId) txFee txFee.tfTxId minFeeA (exactFeeB + 1)
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txFee txPhasRoot none accSt
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txFee txPhasRoot none accSt
@@ -83,12 +87,12 @@ step01Cases =
       (fRootP12, fMemP12) = forcedMembership forcedKey (forcedLeaf txFee (Just phase12Reason))
       (fRootP0, fMemP0) = forcedMembership forcedKey (forcedLeaf txFee (Just phase0Reason))
       (fRootBodyNet, fMemBodyNet) = forcedMembership forcedKey (forcedLeaf txFeeNet1 (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 minFeeA (exactFeeB + 1)
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 minFeeA exactFeeB
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10 minFeeA (exactFeeB + 1)
-      hdrFP12 = headerDataFor emptyRoot 0 fRootP12 1 10 minFeeA (exactFeeB + 1)
-      hdrFP0 = headerDataFor emptyRoot 0 fRootP0 1 10 minFeeA (exactFeeB + 1)
-      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 10 minFeeA (exactFeeB + 1)
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10
+      hdrFP12 = headerDataFor emptyRoot 0 fRootP12 1 10
+      hdrFP0 = headerDataFor emptyRoot 0 fRootP0 1 10
+      hdrFBodyNet = headerDataFor emptyRoot 0 fRootBodyNet 1 10
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (state2 (forcedSubject txFee.tfTxId forcedKeyBytes Nothing) txFee txFee.tfTxId minFeeA (exactFeeB + 1))
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (state2 (forcedSubject txFee.tfTxId forcedKeyBytes (Just feeReason)) txFee txFee.tfTxId minFeeA exactFeeB)
       (txFWR, srcFWR) = forcedContinueTx cat4 hdrFWR fMemWR none (state2 (forcedSubject txFee.tfTxId forcedKeyBytes (Just wrongReason)) txFee txFee.tfTxId minFeeA (exactFeeB + 1))
@@ -99,18 +103,20 @@ step01Cases =
       nameAcc = threadNameFor cat4 hdrAcc
       txWrongFeeB = txDirect {outputs = [nextOut nextHash nameAcc (stepDatum (some (state2 (acceptedSubject txFee.tfTxId) txFee txFee.tfTxId minFeeA exactFeeB)))]}
       continueSkeleton =
-        continueCases "continue" (step1Params threadCs) threadCs nameAcc txDirect (acceptedContinueRed txFee txPhasRoot contRed)
-   in [ spend (step1Params threadCs) "AcceptedSource: direct phas" Accept txDirect (contRed (acceptedSourceArg inclDirect))
-      , spend (step1Params threadCs) "AcceptedSource: published-chunk" Accept txChunk (contRed (acceptedSourceArg inclChunk))
-      , spend (step1Params threadCs) "AcceptedSource: mismatched min_fee_b rejected" Reject txWrongFeeB (contRed (acceptedSourceArg inclDirect))
-      , spend (step1Params threadCs) "ForcedSource: valid leaf" Accept txFV (contRed srcFV)
-      , spend (step1Params threadCs) "ForcedSource: rejected leaf with FeeBelowMinimum" Accept txFR (contRed srcFR)
-      , spend (step1Params threadCs) "ForcedSource: compound fault Phase 8 output NetworkIdMismatch accepted" Accept txFWR (contRed srcFWR)
-      , spend (step1Params threadCs) "ForcedSource: compound fault Phase 12 ValueNotPreserved accepted" Accept txFP12 (contRed srcFP12)
-      , spend (step1Params threadCs) "ForcedSource: Phase 0 FieldPreimageLengthMismatch rejected" Reject txFP0 (contRed srcFP0)
-      , spend (step1Params threadCs) "ForcedSource: Phase 2 body NetworkIdMismatch rejected" Reject txFBodyNet (contRed srcFBodyNet)
+        continueCases "continue" (feeParams threadCs) threadCs nameAcc (withFees (exactFeeB + 1) txDirect) (acceptedContinueRed txFee txPhasRoot contRed)
+   in [ spend (feeParams threadCs) "AcceptedSource: direct phas" Accept (withFees (exactFeeB + 1) txDirect) (contRed (acceptedSourceArg inclDirect))
+      , spend (feeParams threadCs) "missing fee reference" Reject txDirect (contRed (acceptedSourceArg inclDirect))
+      , spend (feeParams threadCs) "same header with changed fees" Accept (withFees exactFeeB txWrongFeeB) (contRed (acceptedSourceArg inclDirect))
+      , spend (feeParams threadCs) "AcceptedSource: published-chunk" Accept (withFees (exactFeeB + 1) txChunk) (contRed (acceptedSourceArg inclChunk))
+      , spend (feeParams threadCs) "AcceptedSource: mismatched min_fee_b rejected" Reject (withFees (exactFeeB + 1) txWrongFeeB) (contRed (acceptedSourceArg inclDirect))
+      , spend (feeParams threadCs) "ForcedSource: valid leaf" Accept (withFees (exactFeeB + 1) txFV) (contRed srcFV)
+      , spend (feeParams threadCs) "ForcedSource: rejected leaf with FeeBelowMinimum" Accept (withFees exactFeeB txFR) (contRed srcFR)
+      , spend (feeParams threadCs) "ForcedSource: compound fault Phase 8 output NetworkIdMismatch accepted" Accept (withFees (exactFeeB + 1) txFWR) (contRed srcFWR)
+      , spend (feeParams threadCs) "ForcedSource: compound fault Phase 12 ValueNotPreserved accepted" Accept (withFees (exactFeeB + 1) txFP12) (contRed srcFP12)
+      , spend (feeParams threadCs) "ForcedSource: Phase 0 FieldPreimageLengthMismatch rejected" Reject (withFees (exactFeeB + 1) txFP0) (contRed srcFP0)
+      , spend (feeParams threadCs) "ForcedSource: Phase 2 body NetworkIdMismatch rejected" Reject (withFees (exactFeeB + 1) txFBodyNet) (contRed srcFBodyNet)
       ]
-        <> cancelCases step1Params nameAcc none
+        <> cancelCases feeParams nameAcc none
         <> continueSkeleton
 
 -- | Build a 9-fields-at-32-KB-simultaneously Tier-3 certified @min_fee/step_02@
@@ -250,7 +256,7 @@ tests ledger =
   testGroup
     "min_fee"
     [ differentialPort ledger "fraud_proofs/min_fee/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/min_fee/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort ledger "fraud_proofs/min_fee/step_01.main.else" (purposeCases (feeParams threadCs))
     , differentialPort ledger "fraud_proofs/min_fee/step_02.main.spend" step02Cases
     , differentialPort ledger "fraud_proofs/min_fee/step_02.main.else" (purposeCases (step2FinalParams roles))
     , tier3BudgetTest

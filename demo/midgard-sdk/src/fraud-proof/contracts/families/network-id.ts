@@ -16,14 +16,6 @@ import {
   type FraudProofChain,
 } from "../types.js";
 
-/**
- * The network ids the catalogue's network-id fault proof can be parameterized
- * with: 0 for testnets and 1 for mainnet. `step_01`/`forced_step` do not
- * re-check `expected_network_id` against this domain: deployment
- * parameterization is trusted on chain, so the check lives here.
- */
-export const SUPPORTED_NETWORK_IDS: ReadonlySet<bigint> = new Set([0n, 1n]);
-
 export const NETWORK_ID_FAULT_PROOF_TITLES = {
   step01: deployedTitle("fraudProofNetworkId"),
   forcedStep: deployedTitle("fraudProofNetworkIdForcedStep"),
@@ -72,14 +64,6 @@ export const buildNetworkIdChain = ({
       ],
       "Failed to build network-id step 02",
     );
-    const expectedNetworkId = network === "Mainnet" ? 1n : 0n;
-    if (!SUPPORTED_NETWORK_IDS.has(expectedNetworkId)) {
-      return yield* Effect.fail(
-        new Error(
-          `Network-id fault proof cannot be deployed for network id ${expectedNetworkId.toString()}`,
-        ),
-      );
-    }
     // The forced door hands a rejected leaf to the resumable outputs scan,
     // which hands it to step 02, and an accepted leaf straight to step 02:
     // the parameterization chain is therefore step 02 -> forced scan ->
@@ -101,7 +85,6 @@ export const buildNetworkIdChain = ({
         forcedScan.spendingScriptHash,
         step02.spendingScriptHash,
         computationThread.policyId,
-        expectedNetworkId,
       ],
       "Failed to build network-id forced step",
     );
@@ -113,7 +96,6 @@ export const buildNetworkIdChain = ({
         forcedStep.spendingScriptHash,
         computationThread.policyId,
         hubOraclePolicyId,
-        expectedNetworkId,
       ],
       "Failed to build network-id step 01",
     );

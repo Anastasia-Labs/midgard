@@ -15,6 +15,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Short qualified as SBS
 import Data.Maybe (isJust)
+import Midgard.Env (preprodTesting)
 import Midgard.FaultProof.FirstFault
 import Midgard.FaultProof.Substrate (psubjectIsCanonical)
 import Midgard.Lib.Data (pat, pcaseInt, pconstr, pconstrFields, pconstrOf, pguard, pisBare, pisEmpty)
@@ -406,14 +407,13 @@ pleafAdmitsLaterFaultOf a =
 
 networkCases :: [ProbeCase]
 networkCases =
-  [ ProbeCase "an untagged body" [compact 255, header 0] (Returns (ctxD False))
-  , ProbeCase "the expected network" [compact 1, header 1] (Returns (ctxD False))
-  , ProbeCase "another network" [compact 0, header 1] (Returns (ctxD True))
-  , ProbeCase "255 expected, 1 in the body" [compact 1, header 255] (Returns (ctxD True))
+  [ ProbeCase "an untagged body" [compact 255] (Returns (ctxD False))
+  , ProbeCase "the expected network" [compact 0] (Returns (ctxD False))
+  , ProbeCase "another network" [compact 1] (Returns (ctxD True))
+  , ProbeCase "another network nibble" [compact 2] (Returns (ctxD True))
   ]
   where
     compact n = Constr 0 [Constr 0 ([B "", B "", B "", I 0, I 0, I 0, B "", B "", B "", B "", B ""] <> [I n]), B "", Constr 1 []]
-    header n = Constr 0 (replicate 9 (B "") <> [I 0 | _ <- [9 .. 18 :: Int]] <> [I n, I 0, I 0, I 0, B "", B "", I 1])
 
 phaseCases :: [ProbeCase]
 phaseCases =
@@ -698,7 +698,7 @@ sizes =
       , ("resolution_subcheck_of_reason_v1", compiled $ plam $ \r -> presolutionSubcheckOfReason r)
       , ("purpose_coordinate_of_reason_v1 (to a sum)", compiled $ plam $ \r -> ppurposeCoordinateOfReason r (-1) (\c -> c.pcKind * 65_536 + c.pcIndex))
       , ("value_position_of_reason_v1 (to a sum)", compiled $ plam $ \r -> pvaluePositionOfReason r (-1) (\p -> p.vfKind + p.vfIndex + p.vfAsset))
-      , ("network_order_context_v1", compiled $ plam $ \n header -> pnetworkOrderContext (NativeTxBodyCompact perror perror perror perror perror perror perror perror perror perror perror n) header)
+      , ("network_order_context_v1", compiled $ plam $ \n -> pnetworkOrderContext preprodTesting (NativeTxBodyCompact perror perror perror perror perror perror perror perror perror perror perror n))
       , ("subject_is_canonical_v1", compiled psubjectIsCanonical)
       ]
 
@@ -725,7 +725,7 @@ tests ledger =
   testGroup
     "first_fault_v1"
     [ sizes
-    , run "network_order_context" (plam $ \a -> pconstrOf 0 [pboolD (pnetworkOrderContext (bodyOf (pat 0 a)) (pconstrFields (pat 1 a)))]) networkCases
+    , run "network_order_context" (plam $ \a -> pconstrOf 0 [pboolD (pnetworkOrderContext preprodTesting (bodyOf (pat 0 a)))]) networkCases
     , run "phase_of_reason" (plam $ \a -> pintD (pphaseOfReason # pat 0 a # pcontextOf (pat 1 a))) phaseCases
     , run
         "resolution_coordinate_of_reason"

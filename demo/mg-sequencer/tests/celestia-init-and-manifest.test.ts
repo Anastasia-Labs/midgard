@@ -89,6 +89,8 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
         lucid,
         contracts,
         {
+          MIN_FEE_A: 0n,
+          MIN_FEE_B: 0n,
           HUB_ORACLE_ONE_SHOT_TX_HASH: nonceUtxo.txHash,
           HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonceUtxo.outputIndex,
           L1_OPERATOR_SEED_PHRASE: OP_SEED,

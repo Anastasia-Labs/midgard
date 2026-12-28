@@ -53,7 +53,6 @@ export const headerOn = async (
     prevHeaderHash: parent,
     operatorVkey: operator,
     blockSlot,
-    expectedNetworkId: 0n,
   };
   return {
     header,

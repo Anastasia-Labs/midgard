@@ -100,6 +100,10 @@ const standInFamilyDeployment = (
   const bound = {
     ...workflow.binding,
     network: "Preprod",
+    contractEntries: {
+      protocolParamsMint: { scriptHash: "99".repeat(28) },
+      ...(workflow.binding as { contractEntries?: object }).contractEntries,
+    },
     fieldPreimageCertificate: {
       policyId: certificatePolicyId,
       mintingScript: script,

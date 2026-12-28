@@ -808,7 +808,7 @@ directScriptDerivationMatrix =
     tfBase = SF.mkTxFixture SF.baseBody
     nS1A = mkBranch64Neighbors 0x44
     txPhas64 = mkBranch64Root tfBase.tfTxId tfBase.tfNormalSource nS1A
-    hdrS1A = SF.headerDataFor txPhas64 1 SF.emptyRoot 0 1_500 44 155_381
+    hdrS1A = SF.headerDataFor txPhas64 1 SF.emptyRoot 0 1_500
     tNameS1A = SF.threadNameFor cat4 hdrS1A
     outS1A = Constr 0 [SF.acceptedSubject tfBase.tfTxId, hdrS1A, B tfBase.tfCompactNormal]
     (mpfRefsS1A, mpfIdxsS1A, mpfRedS1A, mpfRunS1A) = mkChunkedMpfBundle 0x70 txPhas64 tfBase.tfTxId tfBase.tfNormalSource nS1A
@@ -849,7 +849,7 @@ directScriptDerivationMatrix =
     nS1B = mkBranch64Neighbors 0x45
     fPhas64 = mkBranch64Root (serialise fKey) (serialise fLeaf) nS1B
     fMem64 = Constr 0 [B fPhas64, fKey, fLeaf, List (mkBranchSteps nS1B)]
-    hdrS1B = SF.headerDataFor SF.emptyRoot 0 fPhas64 1 1_500 44 155_381
+    hdrS1B = SF.headerDataFor SF.emptyRoot 0 fPhas64 1 1_500
     tNameS1B = SF.threadNameFor cat4 hdrS1B
     outS1B = Constr 0 [SF.forcedSubject tfBase.tfTxId (serialise fKey) (Just (Constr 31 [I 0, I 0])), hdrS1B, B tfBase.tfCompactForced]
     txS1B0 =
@@ -880,7 +880,7 @@ directScriptDerivationMatrix =
         , B SF.emptyRoot
         , B SF.emptyRoot
         , I 0, I 0, I 1, I 0, I 1, I 1, I 0
-        , I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
+        , I 1_000, I 2_000, I 10, I 0
         , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
         ]
     tNameBp = SF.threadNameFor cat4 hdrBp
@@ -1563,7 +1563,7 @@ valueNotPreservedMatrix =
           fPhas64 = mkBranch64Root (serialise ordKey) (serialise leaf) ns
           fMem64 = Constr 0 [B fPhas64, ordKey, leaf, List (mkBranchSteps ns)]
           hdr =
-            case SF.headerDataFor SF.emptyRoot 0 fPhas64 1 100 0 0 of
+            case SF.headerDataFor SF.emptyRoot 0 fPhas64 1 100 of
               Constr 0 fs ->
                 let upd i v xs = take i xs <> [v] <> drop (i + 1) xs
                  in Constr 0 (upd 6 (B (bytes 32 0x71)) . upd 7 (B (bytes 32 0x72)) . upd 13 (I 1) . upd 14 (I 1) $ fs)
@@ -2168,7 +2168,7 @@ mkFabricatedHeader isWdr phas =
         [ B SF.emptyRoot, B SF.emptyRoot, B wRoot, B SF.emptyRoot, B SF.emptyRoot, B dRoot
         , B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot
         , I (if isWdr then 1 else 0), I 0, I 0, I (if isWdr then 0 else 1)
-        , I 1, I 1, I 0, I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
+        , I 1, I 1, I 0, I 1_000, I 2_000, I 10, I 0
         , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
         ]
 
@@ -2377,7 +2377,7 @@ withdrawalMistagMatrix =
         [ B SF.emptyRoot, B SF.emptyRoot, B wRoot64, B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot
         , B trRootDummy, B evRootDummy, B SF.emptyRoot
         , I 1, I 0, I 0, I 0, I 1, I 1, I 0
-        , I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
+        , I 1_000, I 2_000, I 10, I 0
         , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
         ]
     hhS1 = SF.blake224 (serialise hdrS1)
@@ -2556,7 +2556,7 @@ doubleWithdrawMatrix =
         0
         [ B (bytes 32 0x31), B (bytes 32 0x31), B wRoot64
         , B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31)
-        , I 64, I 0, I 1, I 0, I 65, I 65, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 7, I 0, I 44, I 155_381, I 0
+        , I 64, I 0, I 1, I 0, I 65, I 65, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 7, I 0
         , B (SF.hash28 0x0a), B (SF.hash28 0x0c), I 1
         ]
     hh = SF.blake224 (serialise hdr)
@@ -2654,7 +2654,7 @@ mkWithdrawnFamilyMatrix famLabel famSlug fieldIdx seedBase =
         0
         [ B (bytes 32 0x31), B (bytes 32 0x31), B wdrRoot64, B (bytes 32 0x31), B txCounted64
         , B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31)
-        , I 64, I 0, I 64, I 0, I 128, I 128, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 7, I 0, I 44, I 155_381, I 0
+        , I 64, I 0, I 64, I 0, I 128, I 128, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 7, I 0
         , B (SF.hash28 0x0a), B (SF.hash28 0x0c), I 1
         ]
     hh = SF.blake224 (serialise hdr)

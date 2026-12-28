@@ -163,6 +163,7 @@ const setup = async (
       },
     });
     return ledger.ledgerAt({
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (hash) => headers.get(hash),
       payloadAt: retained.payloadAt,
       materialFor: async ({ header }) => ({
@@ -324,6 +325,7 @@ describe("a retained payload against its node's availability commitment", () => 
         },
       });
       const replayed = await ledger.ledgerAt({
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         headerAt: async (hash) =>
           hash === b.headerHash ? b.header : undefined,
         payloadAt: retained.payloadAt,

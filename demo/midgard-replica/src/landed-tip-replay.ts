@@ -1,3 +1,4 @@
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { isDaError } from "@al-ft/midgard-da";
 import {
@@ -61,6 +62,7 @@ export type ReplicaCanonicalChainState = Readonly<{
 
 /** Keyless L1 + DA source consumed by `createEagerLandedTipDriver`. */
 export type ReplicaChainSource = Readonly<{
+  readonly protocolFees: () => Promise<SDK.ProtocolFees>;
   /** Monotonic L1 rewind generation counter for atomic fencing. */
   epoch(): number;
   /** Reads the canonical confirmed root and queued headers at L1 tip, or `undefined` before init. */
@@ -273,9 +275,8 @@ export const replayCanonicalBlock = async (
     replayBlockEvents({
       header: block.header,
       parent: parentLedger,
-      expectedNetworkId: block.header.expectedNetworkId,
-      minFeeA: block.header.minFeeA,
-      minFeeB: block.header.minFeeB,
+      expectedNetworkId: EXPECTED_NETWORK_ID,
+      ...(await source.protocolFees()),
       blockSlot: block.header.blockSlot,
       l1SlotConfig: source.l1SlotConfig,
       view,

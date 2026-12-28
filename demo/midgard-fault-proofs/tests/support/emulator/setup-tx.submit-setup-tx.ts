@@ -41,6 +41,7 @@ export const submitSetupTx = async ({
   contracts,
   nonceUtxo,
   catalogue,
+  fees = { minFeeA: 0n, minFeeB: 0n },
   header: requestedHeader,
   blockTime,
   beforeHeaderCommit,
@@ -56,6 +57,7 @@ export const submitSetupTx = async ({
   readonly header: Header;
   /** Commit at this block_time instead of endTime (a catch-up commit). */
   readonly blockTime?: bigint;
+  readonly fees?: { minFeeA: bigint; minFeeB: bigint };
   /** Run actual event admission after hub creation, before committing this header. */
   readonly beforeHeaderCommit?: (hubOracle: UTxO) => Promise<void>;
 }): Promise<{
@@ -89,6 +91,7 @@ export const submitSetupTx = async ({
     nonceUtxo,
     catalogue,
     header,
+    fees,
     units,
   });
   const minAdaYieldReferenceScripts =

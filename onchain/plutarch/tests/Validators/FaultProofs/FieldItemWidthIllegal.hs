@@ -76,7 +76,7 @@ step3Params thread = [B (symbolBytes roles.proofPolicy), toData roles.proofAddre
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       accSt f i = boundCoord (acceptedSubject txEmptyMint.tfTxId) f i (txCompactViewData txEmptyMint True)
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txEmptyMint txPhasRoot none (accSt 5 0)
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txEmptyMint txPhasRoot none (accSt 5 0)
@@ -85,10 +85,10 @@ step01Cases =
       (fRootUnsup, fMemUnsup) = forcedMembership forcedKey (forcedLeaf txLegal (Just (fiwiReason 6 0)))
       (fRootNeg, fMemNeg) = forcedMembership forcedKey (forcedLeaf txLegal (Just (fiwiReason 2 (-1))))
       (fRootOther, fMemOther) = forcedMembership forcedKey (forcedLeaf txEmptyMint (Just (lenReason 7)))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFUnsup = headerDataFor emptyRoot 0 fRootUnsup 1 10 44 155_381
-      hdrFNeg = headerDataFor emptyRoot 0 fRootNeg 1 10 44 155_381
-      hdrFOther = headerDataFor emptyRoot 0 fRootOther 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10
+      hdrFUnsup = headerDataFor emptyRoot 0 fRootUnsup 1 10
+      hdrFNeg = headerDataFor emptyRoot 0 fRootNeg 1 10
+      hdrFOther = headerDataFor emptyRoot 0 fRootOther 1 10
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (boundCoord (forcedSubject txEmptyMint.tfTxId forcedKeyBytes Nothing) 5 0 (txCompactViewData txEmptyMint False))
       (txFUnsup, srcFUnsup) = forcedContinueTx cat4 hdrFUnsup fMemUnsup none (boundCoord (forcedSubject txLegal.tfTxId forcedKeyBytes (Just (fiwiReason 6 0))) 6 0 (txCompactViewData txLegal False))
       (txFNeg, srcFNeg) = forcedContinueTx cat4 hdrFNeg fMemNeg none (boundCoord (forcedSubject txLegal.tfTxId forcedKeyBytes (Just (fiwiReason 2 (-1)))) 2 (-1) (txCompactViewData txLegal False))

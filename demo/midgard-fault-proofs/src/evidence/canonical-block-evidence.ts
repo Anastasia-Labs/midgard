@@ -222,3 +222,9 @@ export const blockTransactionsFromCanonicalEvidence = (
   assertSecurityGradeEvidence(evidence.provenance.l1);
   return evidence.transactions;
 };
+
+export const replayFees = ({ observation }: CanonicalBlockEvidence) => {
+  if (observation.protocolFees === undefined)
+    throw new Error("Replay requires the live protocol parameters");
+  return observation.protocolFees;
+};

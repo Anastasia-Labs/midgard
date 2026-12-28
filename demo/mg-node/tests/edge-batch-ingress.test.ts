@@ -192,8 +192,7 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 44n,
-        minFeeB: 155_381n,
+        protocolFees: async () => ({ minFeeA: 44n, minFeeB: 155_381n }),
         maxSubmitTxCborBytes: 2_048,
       },
       submitRouter: router,
@@ -309,8 +308,7 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       submitRouter: router,

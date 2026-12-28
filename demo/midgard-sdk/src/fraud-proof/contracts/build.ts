@@ -83,6 +83,7 @@ export const buildFaultProofContracts = (
     readonly disputeBondLovelace: bigint;
     /** The hub oracle nonce: the case configuration policy's one-shot. */
     readonly caseConfigInitializationNonce: OutRefLike;
+    readonly protocolParamsPolicyId: string;
   },
 ): Effect.Effect<FaultProofContracts, Error> =>
   Effect.gen(function* () {

@@ -108,6 +108,7 @@ describe("the replayed ledger's root mismatch alarm", () => {
     const genesisRoot = state.utxoRoot;
     const w = await watcher({
       epoch: () => 0,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async () => undefined,
       ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
       confirmed: async () => ({ state, current: () => true }),
@@ -226,6 +227,7 @@ describe("the replayed ledger's root mismatch alarm", () => {
     });
     const w = await watcher({
       epoch: () => 0,
+      protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
       headerAt: async (hash) => (hash === headerHash ? header : undefined),
       ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
       confirmed: async () => ({

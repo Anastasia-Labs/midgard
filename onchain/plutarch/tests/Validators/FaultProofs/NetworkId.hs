@@ -117,21 +117,21 @@ forcedScanHash = terminalHash
 
 -- State constructors ----------------------------------------------------------
 
-step02StateD :: ByteString -> Integer -> Integer -> Data -> Data -> Data
-step02StateD tid commNet expNet fault fkOpt =
-  Constr 0 [B tid, I commNet, I expNet, fault, fkOpt]
+step02StateD :: ByteString -> Integer -> Data -> Data -> Data
+step02StateD tid commNet fault fkOpt =
+  Constr 0 [B tid, I commNet, fault, fkOpt]
 
-boundV1D :: TxFixture -> Integer -> Data
-boundV1D tf expNet = Constr 0 [B tf.tfTxId, I tf.tfSpec.bNetworkId, I expNet, B forcedKeyBytes]
+boundV1D :: TxFixture -> Data
+boundV1D tf = Constr 0 [B tf.tfTxId, I tf.tfSpec.bNetworkId, B forcedKeyBytes]
 
-readyD :: TxFixture -> Integer -> Data
-readyD tf expNet = Constr 0 [boundV1D tf expNet]
+readyD :: TxFixture -> Data
+readyD tf = Constr 0 [boundV1D tf]
 
-grammarD :: TxFixture -> Integer -> ByteString -> Data
-grammarD tf expNet cpHash = Constr 1 [boundV1D tf expNet, B cpHash]
+grammarD :: TxFixture -> ByteString -> Data
+grammarD tf cpHash = Constr 1 [boundV1D tf, B cpHash]
 
-scanningD :: TxFixture -> Integer -> ByteString -> Data
-scanningD tf expNet cpHash = Constr 2 [boundV1D tf expNet, B cpHash]
+scanningD :: TxFixture -> ByteString -> Data
+scanningD tf cpHash = Constr 2 [boundV1D tf, B cpHash]
 
 -- Tier-3 certified preimage helpers -------------------------------------------
 
@@ -169,18 +169,18 @@ certifiedSetup tf =
 -- Step 01 cases ---------------------------------------------------------------
 
 step01Params :: CurrencySymbol -> [Data]
-step01Params thread = [B nextHash, B forcedStepHash, B (symbolBytes thread), B hubHash, I 0]
+step01Params thread = [B nextHash, B forcedStepHash, B (symbolBytes thread), B hubHash]
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10
       nameAcc = threadNameFor cat4 hdrAcc
-      outTx = step02StateD txNet1.tfTxId 1 0 faultTx none
-      outOut = step02StateD txNet0.tfTxId 0 0 (faultOut 0) none
+      outTx = step02StateD txNet1.tfTxId 1 faultTx none
+      outOut = step02StateD txNet0.tfTxId 0 (faultOut 0) none
       (txAccTx, inclTx) = acceptedBlockTx cat4 hdrAcc txNet1 txPhasRoot none outTx
       (txAccTxChk, inclTxChk) = acceptedChunkedBlockTx cat4 hdrAcc txNet1 txPhasRoot none outTx
       (txAccOut, inclOut) = acceptedBlockTx cat4 hdrAcc txNet0 txPhasRoot none outOut
-      (txInv, inclInv) = acceptedBlockTx cat4 hdrAcc txInvalid txPhasRoot none (step02StateD txInvalid.tfTxId 1 0 faultTx none)
+      (txInv, inclInv) = acceptedBlockTx cat4 hdrAcc txInvalid txPhasRoot none (step02StateD txInvalid.tfTxId 1 faultTx none)
       redAcc incl fault = Constr 1 [Constr 0 [some incl, none, fault]]
       redFrc inclOpt fault = Constr 1 [Constr 0 [inclOpt, some (Constr 0 [I 0, I 0]), fault]]
       mkDispatchTx inSt handoff =
@@ -232,13 +232,13 @@ step01Cases =
 -- Forced step cases -----------------------------------------------------------
 
 forcedStepParams :: CurrencySymbol -> [Data]
-forcedStepParams thread = [B forcedScanHash, B nextHash, B (symbolBytes thread), I 0]
+forcedStepParams thread = [B forcedScanHash, B nextHash, B (symbolBytes thread)]
 
 forcedStepCases :: [Case]
 forcedStepCases =
   let mkForcedCase tf mReason handoff dest outSt =
         let (fRoot, fMem) = forcedMembership forcedKey (forcedLeaf tf mReason)
-            hdr = headerDataFor emptyRoot 0 fRoot 1 10 44 155_381
+            hdr = headerDataFor emptyRoot 0 fRoot 1 10
             name = threadNameFor cat4 hdr
             tx =
               emptyTx
@@ -248,33 +248,33 @@ forcedStepCases =
                 }
             red i o = Constr 1 [Constr 0 [I i, I o, hdr, fMem]]
          in (name, handoff, tx, red)
-      (name0, h0, txRej0, redRej0) = mkForcedCase txNet0 (Just netMismatchReason) faultForced forcedScanHash (readyD txNet0 0)
-      (_, _, txRej255, redRej255) = mkForcedCase txNet255 (Just netMismatchReason) faultForced forcedScanHash (readyD txNet255 0)
-      (_, _, txRejHonest, redRejHonest) = mkForcedCase txNet1 (Just netMismatchReason) faultForced forcedScanHash (readyD txNet1 0)
-      (_, _, txRejWrongR, redRejWrongR) = mkForcedCase txNet0 (Just wrongReason) faultForced forcedScanHash (readyD txNet0 0)
-      (_, _, txRejValidLeaf, redRejValidLeaf) = mkForcedCase txNet0 Nothing faultForced forcedScanHash (readyD txNet0 0)
+      (name0, h0, txRej0, redRej0) = mkForcedCase txNet0 (Just netMismatchReason) faultForced forcedScanHash (readyD txNet0)
+      (_, _, txRej255, redRej255) = mkForcedCase txNet255 (Just netMismatchReason) faultForced forcedScanHash (readyD txNet255)
+      (_, _, txRejHonest, redRejHonest) = mkForcedCase txNet1 (Just netMismatchReason) faultForced forcedScanHash (readyD txNet1)
+      (_, _, txRejWrongR, redRejWrongR) = mkForcedCase txNet0 (Just wrongReason) faultForced forcedScanHash (readyD txNet0)
+      (_, _, txRejValidLeaf, redRejValidLeaf) = mkForcedCase txNet0 Nothing faultForced forcedScanHash (readyD txNet0)
       (_, _, txAccTx, redAccTx) =
-        mkForcedCase txNet1 Nothing faultTx nextHash (step02StateD txNet1.tfTxId 1 0 faultTx (some (B forcedKeyBytes)))
+        mkForcedCase txNet1 Nothing faultTx nextHash (step02StateD txNet1.tfTxId 1 faultTx (some (B forcedKeyBytes)))
       (_, _, txAccOut, redAccOut) =
-        mkForcedCase txNet0 Nothing (faultOut 0) nextHash (step02StateD txNet0.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes)))
+        mkForcedCase txNet0 Nothing (faultOut 0) nextHash (step02StateD txNet0.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes)))
       (_, _, txAccRejLeaf, redAccRejLeaf) =
-        mkForcedCase txNet1 (Just netMismatchReason) faultTx nextHash (step02StateD txNet1.tfTxId 1 0 faultTx (some (B forcedKeyBytes)))
+        mkForcedCase txNet1 (Just netMismatchReason) faultTx nextHash (step02StateD txNet1.tfTxId 1 faultTx (some (B forcedKeyBytes)))
       (_, _, txCompBodyFee, redCompBodyFee) =
-        mkForcedCase txNet1 (Just wrongReason) faultTx nextHash (step02StateD txNet1.tfTxId 1 0 faultTx (some (B forcedKeyBytes)))
+        mkForcedCase txNet1 (Just wrongReason) faultTx nextHash (step02StateD txNet1.tfTxId 1 faultTx (some (B forcedKeyBytes)))
       (_, _, txCompBodyP12, redCompBodyP12) =
-        mkForcedCase txNet1 (Just valueNotPresReason) faultTx nextHash (step02StateD txNet1.tfTxId 1 0 faultTx (some (B forcedKeyBytes)))
+        mkForcedCase txNet1 (Just valueNotPresReason) faultTx nextHash (step02StateD txNet1.tfTxId 1 faultTx (some (B forcedKeyBytes)))
       (_, _, txCompBodyP0, redCompBodyP0) =
-        mkForcedCase txNet1 (Just phase0Reason) faultTx nextHash (step02StateD txNet1.tfTxId 1 0 faultTx (some (B forcedKeyBytes)))
+        mkForcedCase txNet1 (Just phase0Reason) faultTx nextHash (step02StateD txNet1.tfTxId 1 faultTx (some (B forcedKeyBytes)))
       (_, _, txCompOutP12, redCompOutP12) =
-        mkForcedCase txForeignOut (Just valueNotPresReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes)))
+        mkForcedCase txForeignOut (Just valueNotPresReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes)))
       (_, _, txCompOutUnused, redCompOutUnused) =
-        mkForcedCase txForeignOut (Just unusedRedReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes)))
+        mkForcedCase txForeignOut (Just unusedRedReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes)))
       (_, _, txCompOutNonCanon, redCompOutNonCanon) =
-        mkForcedCase txForeignOut (Just outputNonCanonReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes)))
+        mkForcedCase txForeignOut (Just outputNonCanonReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes)))
       (_, _, txCompOutNet, redCompOutNet) =
-        mkForcedCase txForeignOut (Just netMismatchReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes)))
+        mkForcedCase txForeignOut (Just netMismatchReason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes)))
       (_, _, txCompOutP7, redCompOutP7) =
-        mkForcedCase txForeignOut (Just phase7Reason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes)))
+        mkForcedCase txForeignOut (Just phase7Reason) (faultOut 0) nextHash (step02StateD txForeignOut.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes)))
       contRed edit tx =
         let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress forcedScanHash) tx)
          in redRej0 i o
@@ -305,7 +305,7 @@ forcedScanParams thread = [B nextHash, B (symbolBytes thread), B fpPolicy]
 
 forcedScanCases :: [Case]
 forcedScanCases =
-  let name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1 10 44 155_381)
+  let name = threadNameFor cat4 (headerDataFor emptyRoot 0 (bytes 32 0x70) 1 10)
       mkLoopTx inSt outSt refs =
         emptyTx
           { inputs = [threadIn name (stepDatum (some inSt))]
@@ -329,10 +329,10 @@ forcedScanCases =
       off1 = hdrLen2 + toInteger (BS.length (encItem (outNet False 0)))
       wcStart2 = walkCheckpoint txTwoGood.tfTxId 2 total2 2 0 hdrLen2
       wcMid2 = walkCheckpoint txTwoGood.tfTxId 2 total2 2 1 off1
-      stReady2 = readyD txTwoGood 0
-      stScan0 = scanningD txTwoGood 0 (walkDigest wcStart2)
-      stScan1 = scanningD txTwoGood 0 (walkDigest wcMid2)
-      stDone2 = step02StateD txTwoGood.tfTxId 0 0 faultForced (some (B forcedKeyBytes))
+      stReady2 = readyD txTwoGood
+      stScan0 = scanningD txTwoGood (walkDigest wcStart2)
+      stScan1 = scanningD txTwoGood (walkDigest wcMid2)
+      stDone2 = step02StateD txTwoGood.tfTxId 0 faultForced (some (B forcedKeyBytes))
 
       txOpen2 = mkLoopTx stReady2 stScan0 []
       txAdvMid = mkLoopTx stScan0 stScan1 []
@@ -342,8 +342,8 @@ forcedScanCases =
       open2Bad = bodyOpening txTwoBad.tfCompactForced (Constr 0 [B (txTwoBad.tfFields !! 2)])
       total2Bad = toInteger (BS.length (txTwoBad.tfFields !! 2))
       wcStartBad = walkCheckpoint txTwoBad.tfTxId 2 total2Bad 2 0 hdrLen2
-      stScanBad = scanningD txTwoBad 0 (walkDigest wcStartBad)
-      stDoneBad = step02StateD txTwoBad.tfTxId 0 0 faultForced (some (B forcedKeyBytes))
+      stScanBad = scanningD txTwoBad (walkDigest wcStartBad)
+      stDoneBad = step02StateD txTwoBad.tfTxId 0 faultForced (some (B forcedKeyBytes))
       txAdvBad = mkExitTx stScanBad stDoneBad []
 
       mkScanStart tf count =
@@ -352,8 +352,8 @@ forcedScanCases =
             hLen = toInteger (BS.length (arrayHeader count))
             wc = walkCheckpoint tf.tfTxId 2 tot (toInteger count) 0 hLen
             op = bodyOpening tf.tfCompactForced (Constr 0 [B fBytes])
-            stS = scanningD tf 0 (walkDigest wc)
-            stD = step02StateD tf.tfTxId 0 0 faultForced (some (B forcedKeyBytes))
+            stS = scanningD tf (walkDigest wc)
+            stD = step02StateD tf.tfTxId 0 faultForced (some (B forcedKeyBytes))
          in (op, wc, mkExitTx stS stD [])
       (openNc2, wcNc2, txAdvNc2) = mkScanStart txNonCanonSecond 2
       (openNcFirst, wcNcFirst, txAdvNcFirst) = mkScanStart txNonCanonBeforeForeign 2
@@ -373,11 +373,11 @@ forcedScanCases =
       wcStart3 = walkCheckpoint txTier3.tfTxId 2 total3 360 0 hdrLen3
       wcAfter64 = walkCheckpoint txTier3.tfTxId 2 total3 360 64 (hdrLen3 + 64 * itemW3)
 
-      txOpen3Reject = mkLoopTx (readyD txTier3 0) (scanningD txTier3 0 (walkDigest wcStart3)) refs3
-      txStartGram = mkLoopTx (readyD txTier3 0) (grammarD txTier3 0 (grammarDigest gc128)) refs3
-      txResGram = mkLoopTx (grammarD txTier3 0 (grammarDigest gc128)) (grammarD txTier3 0 (grammarDigest gc256)) refs3
-      txFinGram = mkLoopTx (grammarD txTier3 0 (grammarDigest gc360)) (scanningD txTier3 0 (walkDigest wcStart3)) refs3
-      txAdvTier3 = mkLoopTx (scanningD txTier3 0 (walkDigest wcStart3)) (scanningD txTier3 0 (walkDigest wcAfter64)) refs3
+      txOpen3Reject = mkLoopTx (readyD txTier3) (scanningD txTier3 (walkDigest wcStart3)) refs3
+      txStartGram = mkLoopTx (readyD txTier3) (grammarD txTier3 (grammarDigest gc128)) refs3
+      txResGram = mkLoopTx (grammarD txTier3 (grammarDigest gc128)) (grammarD txTier3 (grammarDigest gc256)) refs3
+      txFinGram = mkLoopTx (grammarD txTier3 (grammarDigest gc360)) (scanningD txTier3 (walkDigest wcStart3)) refs3
+      txAdvTier3 = mkLoopTx (scanningD txTier3 (walkDigest wcStart3)) (scanningD txTier3 (walkDigest wcAfter64)) refs3
 
       redOpen op i o = Constr 1 [Constr 0 [I i, I o, op]]
       redStartG op b i o = Constr 1 [Constr 1 [I i, I o, op, I b]]
@@ -418,28 +418,28 @@ step02Params r = [B (symbolBytes r.proofPolicy), toData r.proofAddress, B (symbo
 
 step02Cases :: [Case]
 step02Cases =
-  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381)
+  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0 10)
       mkRed opOpt gramOpt i o m = Constr 1 [Constr 0 [I i, I o, I m, opOpt, gramOpt]]
       run label expect st refs opOpt gramOpt =
         let tx = finalizeBaseTx name (some st) refs
          in spend (step02Params roles) label expect tx (mkRed opOpt gramOpt (inputAt tx) (outputAtAddr roles.proofAddress tx) (redeemerAt tx (Minting roles.proofPolicy)))
 
-      stTxBad = step02StateD txNet1.tfTxId 1 0 faultTx none
-      stTxGood = step02StateD txNet0.tfTxId 0 0 faultTx none
-      stTxAbsent = step02StateD txNet255.tfTxId 255 0 faultTx none
-      stOutBad = step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) none
-      stOutProtBad = step02StateD txProtForeignOut.tfTxId 0 0 (faultOut 0) none
-      stOutNib2 = step02StateD txNibble2.tfTxId 0 0 (faultOut 0) none
-      stOutProt7 = step02StateD txProtNibble7.tfTxId 0 0 (faultOut 0) none
-      stOutGood = step02StateD txNet0.tfTxId 0 0 (faultOut 0) none
-      stOutOob = step02StateD txForeignOut.tfTxId 0 0 (faultOut 5) none
-      stFrcOutBad = step02StateD txForeignOut.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes))
-      stFrcOutGood = step02StateD txNet0.tfTxId 0 0 (faultOut 0) (some (B forcedKeyBytes))
-      stFrcRejOk = step02StateD txNet0.tfTxId 0 0 faultForced (some (B forcedKeyBytes))
-      stFrcRejNoKey = step02StateD txNet0.tfTxId 0 0 faultForced none
-      stOutBadTail = step02StateD txForeignBadTail.tfTxId 0 0 (faultOut 0) none
-      stOutTrunc = step02StateD txTruncatedOut.tfTxId 0 0 (faultOut 0) none
-      stOutMulti = step02StateD txMultiAssetForeign.tfTxId 0 0 (faultOut 0) none
+      stTxBad = step02StateD txNet1.tfTxId 1 faultTx none
+      stTxGood = step02StateD txNet0.tfTxId 0 faultTx none
+      stTxAbsent = step02StateD txNet255.tfTxId 255 faultTx none
+      stOutBad = step02StateD txForeignOut.tfTxId 0 (faultOut 0) none
+      stOutProtBad = step02StateD txProtForeignOut.tfTxId 0 (faultOut 0) none
+      stOutNib2 = step02StateD txNibble2.tfTxId 0 (faultOut 0) none
+      stOutProt7 = step02StateD txProtNibble7.tfTxId 0 (faultOut 0) none
+      stOutGood = step02StateD txNet0.tfTxId 0 (faultOut 0) none
+      stOutOob = step02StateD txForeignOut.tfTxId 0 (faultOut 5) none
+      stFrcOutBad = step02StateD txForeignOut.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes))
+      stFrcOutGood = step02StateD txNet0.tfTxId 0 (faultOut 0) (some (B forcedKeyBytes))
+      stFrcRejOk = step02StateD txNet0.tfTxId 0 faultForced (some (B forcedKeyBytes))
+      stFrcRejNoKey = step02StateD txNet0.tfTxId 0 faultForced none
+      stOutBadTail = step02StateD txForeignBadTail.tfTxId 0 (faultOut 0) none
+      stOutTrunc = step02StateD txTruncatedOut.tfTxId 0 (faultOut 0) none
+      stOutMulti = step02StateD txMultiAssetForeign.tfTxId 0 (faultOut 0) none
 
       openNormal tf = bodyOpening tf.tfCompactNormal (Constr 0 [B (tf.tfFields !! 2)])
       openForced tf = bodyOpening tf.tfCompactForced (Constr 0 [B (tf.tfFields !! 2)])

@@ -26,6 +26,7 @@ export const passingTrace = async (scene: Scene) => {
   const { event, ledger } = await eventAndLedger(block);
   const replay = {
     header: block.evidence.header,
+    protocolFees: block.evidence.observation.protocolFees!,
     event,
     ledger,
     l1SlotConfig,

@@ -319,9 +319,6 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           BigInt(blockEndTimeMs),
           {
             blockSlot: BigInt(lucid.api.unixTimeToSlot(blockTimeMs)),
-            expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-            minFeeA: nodeConfig.MIN_FEE_A,
-            minFeeB: nodeConfig.MIN_FEE_B,
             totalFees,
           },
         );

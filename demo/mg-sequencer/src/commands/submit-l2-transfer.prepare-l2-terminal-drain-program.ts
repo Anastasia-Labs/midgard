@@ -1,3 +1,4 @@
+import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -79,19 +80,24 @@ export const prepareL2TerminalDrainProgram = ({
         ),
       );
     const built = yield* Effect.tryPromise({
-      try: () =>
-        buildTerminalDrainTx({
+      try: async () => {
+        const provider = await MidgardNodeProvider.create({
+          endpoint: nodeEndpoint,
+        });
+        const { minFeeA, minFeeB } = await provider.getProtocolParameters();
+        return buildTerminalDrainTx({
           senderAddress,
           destinationAddress,
           signer: wallet.paymentKey,
           availableUtxos,
           network: nodeConfig.NETWORK,
           networkId,
-          minFeeA: nodeConfig.MIN_FEE_A,
-          minFeeB: nodeConfig.MIN_FEE_B,
+          minFeeA,
+          minFeeB,
           ...(feeCap === undefined ? {} : { feeCap }),
           ...(maxFeeIterations === undefined ? {} : { maxFeeIterations }),
-        }),
+        });
+      },
       catch: (cause) =>
         toError(cause, "Failed to build terminal drain transaction"),
     });

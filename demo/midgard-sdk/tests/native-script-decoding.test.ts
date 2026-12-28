@@ -154,9 +154,6 @@ describe("native-script-decoding step arguments", () => {
       startTime: 10n,
       endTime: 20n,
       blockSlot: 0n,
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
       totalFees: 0n,
       prevHeaderHash: h28Y,
       operatorVkey: h28Y,
@@ -198,7 +195,7 @@ describe("native-script-decoding step arguments", () => {
       chosen_outpoint_cursor: 3n,
     };
     expect(Data.to(args, NativeScriptDecodingStep02Args)).toBe(
-      `d8799f0000d8799f5820${h32C}5820${h32D}5820${emptyRoot}5820${emptyRoot}5820${emptyRoot}5820${emptyRoot}5820${transitionTraceRoot}5820${eventToStepRoot}5820${emptyRoot}000000000101000a140000000000581c${h28Y}581c${h28Y}01ffd8799fd87e805820${eventToStepRoot}5820${eventToStepPhasRoot}01d87b9f5820${h32C}ffd8799f00d87b80ff80ffd8799fd87d805820${transitionTraceRoot}5820${transitionStepPhasRoot}0100d8799f0100d87b9f5820${h32C}ffd87b805820${h32C}5820${h32D}0000ff80ffd87a800003ff`,
+      `d8799f0000d8799f5820${h32C}5820${h32D}5820${emptyRoot}5820${emptyRoot}5820${emptyRoot}5820${emptyRoot}5820${transitionTraceRoot}5820${eventToStepRoot}5820${emptyRoot}000000000101000a140000581c${h28Y}581c${h28Y}01ffd8799fd87e805820${eventToStepRoot}5820${eventToStepPhasRoot}01d87b9f5820${h32C}ffd8799f00d87b80ff80ffd8799fd87d805820${transitionTraceRoot}5820${transitionStepPhasRoot}0100d8799f0100d87b9f5820${h32C}ffd87b805820${h32C}5820${h32D}0000ff80ffd87a800003ff`,
     );
   });
 

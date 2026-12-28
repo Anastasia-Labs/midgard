@@ -144,6 +144,7 @@ export const surveyValidationTraceDefense = (
     ledgers: DefenseLedgers;
     /** The state queue's policy, which names a block's node token. */
     stateQueuePolicyId: string;
+    protocolParamsPolicyId: string;
     /** Optional Lucid client for out-ref confirmation of untracked resolution hops. */
     lucid?: LucidEvolution | undefined;
     /** The worker material is built in; the node's own by default. */
@@ -210,6 +211,7 @@ export const surveyValidationTraceDefense = (
           lineage: chain.slice(0, onChain.index),
           ledgers: input.ledgers,
           stateQueuePolicyId: input.stateQueuePolicyId,
+          protocolParamsPolicyId: input.protocolParamsPolicyId,
           caseDatum: found.datum,
           point: facts.point,
           l1SlotConfig: input.l1SlotConfig,

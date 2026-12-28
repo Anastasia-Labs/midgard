@@ -153,7 +153,6 @@ pcommit env sqPolicy hubPolicy lockScript aoPolicy schedPolicy dvScript slotConf
                                                     , zeroSlot
                                                     , slotLength
                                                     , minted = ptokens # own # (pasMap # mintD)
-                                                    , expectedNetworkId = env.expectedNetworkId
                                                     }
                                                   (pasList # inputsD)
                                                   (pasList # outputsD)
@@ -173,7 +172,6 @@ data Commit s = Commit
   , zeroSlot :: Term s PInteger
   , slotLength :: Term s PInteger
   , minted :: Term s (PBuiltinList (PBuiltinPair PData PData))
-  , expectedNetworkId :: Integer
   }
 
 {- | The anchor, its continuation and the chain of new blocks
@@ -324,7 +322,7 @@ pblocks c credentialTag credentialHash =
                                                     pguard (pasByteStr # pat 0 afterProofHash #== commitment) $
                                                       pheader headerD $ \h ->
                                                         plet (pasInt # blockTimeD) $ \blockTime ->
-                                                          pguard (pheaderIsValid c.expectedNetworkId h) $
+                                                          pguard (pheaderIsValid h) $
                                                             pguard (h.prevHeaderHash #== prevHash) $
                                                               pguard (h.prevUtxosRoot #== prevUtxos) $
                                                                 pguard (h.startTime #== prevEnd) $
@@ -376,13 +374,10 @@ pcontinuationTime h blockTime prevSlot =
 {- | @header_v1_is_valid@, @total_event_count > 0@ and
 @commit_block_header_width_is_bounded_v1@.
 -}
-pheaderIsValid :: Integer -> Header s -> Term s PBool
-pheaderIsValid expectedNetId h =
+pheaderIsValid :: Header s -> Term s PBool
+pheaderIsValid h =
   plet (h.withdrawalCount + h.forcedCount + h.l2Count + h.depositCount) $ \events ->
     h.protocolVersion #== 1
-      #&& h.networkId #== pconstant expectedNetId
-      #&& pinWord # h.minFeeA
-      #&& pinWord # h.minFeeB
       #&& pinWord # h.totalFees
       #&& pif (h.totalFees #== 0) (pconstant True) (pif (0 #< h.l2Count) (pconstant True) (0 #< h.forcedCount))
       #&& prootMatchesCount # h.withdrawalsRoot # h.withdrawalCount
@@ -587,28 +582,25 @@ data Header s = Header
   , startTime :: Term s PInteger
   , endTime :: Term s PInteger
   , blockSlot :: Term s PInteger
-  , networkId :: Term s PInteger
-  , minFeeA :: Term s PInteger
-  , minFeeB :: Term s PInteger
   , totalFees :: Term s PInteger
   , prevHeaderHash :: Term s PByteString
   , operatorVkey :: Term s PByteString
   , protocolVersion :: Term s PInteger
   }
 
-{- | Aiken's cast of a @HeaderV1@: constructor 0, exactly 26 fields, each of
+{- | Validate a @HeaderV1@: constructor 0, exactly 23 fields, each of
 its kind. Every field is converted once, which is what checks its kind.
 -}
 pheader :: Term s PData -> (Header s -> Term s b) -> Term s b
 pheader d k =
   pconstr d $ \tag fields ->
     pguard (tag #== 0) $
-      pfieldsN 26 fields $ \fs afterHeader ->
+      pfieldsN 23 fields $ \fs afterHeader ->
         pnoMore afterHeader $
-          pletAll [pasByteStr # (fs !! i) | i <- [0 .. 8] <> [23, 24]] $ \case
+          pletAll [pasByteStr # (fs !! i) | i <- [0 .. 8] <> [20, 21]] $ \case
             [r0, r1, r2, r3, r4, r5, r6, r7, r8, prevHash, vkey] ->
-              pletAll [pasInt # (fs !! i) | i <- [9 .. 22] <> [25]] $ \case
-                [c9, c10, c11, c12, c13, c14, c15, start, end, slot, network, feeA, feeB, fees, version] ->
+              pletAll [pasInt # (fs !! i) | i <- [9 .. 19] <> [22]] $ \case
+                [c9, c10, c11, c12, c13, c14, c15, start, end, slot, fees, version] ->
                   k
                     Header
                       { prevUtxosRoot = r0
@@ -630,9 +622,6 @@ pheader d k =
                       , startTime = start
                       , endTime = end
                       , blockSlot = slot
-                      , networkId = network
-                      , minFeeA = feeA
-                      , minFeeB = feeB
                       , totalFees = fees
                       , prevHeaderHash = prevHash
                       , operatorVkey = vkey

@@ -134,6 +134,7 @@ export const replayedLedgerChainSource = (
 ): ReplayedLedgerSource => {
   const byHash = new Map(blocks.map((block) => [block.headerHash, block]));
   return {
+    protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
     headerAt: async (headerHash) => byHash.get(headerHash)?.header,
     payloadAt: async (headerHash) => {
       options.asked?.push(headerHash);

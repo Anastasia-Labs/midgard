@@ -152,6 +152,7 @@ export const publishDepositFlowReferenceScripts = async ({
     init: {
       depositHistory: requireRef("deposit minting"),
       withdrawalHistory: requireRef("withdrawal minting"),
+      protocolParamsMinting: requireRef("protocol-params minting"),
       daParamsGovernorMinting: requireRef("da-params-governor minting"),
       hubOracleMinting: requireRef("hub-oracle minting"),
       schedulerMinting: requireRef("scheduler minting"),

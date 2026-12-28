@@ -31,13 +31,13 @@ import { DEFAULT_HTTP_RATE_LIMITS } from "../../src/services/http-rate-limits.js
 import { Lucid } from "../../src/services/lucid.js";
 import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool } from "../../src/services/pending-pool.js";
-import { submittedTxRules } from "../../src/services/submit-check-pool.acquire-submit-check-pool.js";
 import {
   createSubmitCheckPool,
   type SubmitCheckPool,
 } from "../../src/services/submit-check-pool.js";
 import { ValidationPool } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { makeCardanoSignedMapOutputTxBytes } from "../helpers/cardano-native-fixtures.js";
+import { submittedTxRules } from "../helpers/protocol-fees.js";
 
 type SubmitHttpResult = {
   readonly status: number;

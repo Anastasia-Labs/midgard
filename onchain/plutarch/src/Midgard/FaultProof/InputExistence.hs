@@ -19,7 +19,7 @@ module Midgard.FaultProof.InputExistence (
   inputExistenceStep04,
 ) where
 
-import Midgard.Env (Env)
+import Midgard.Env (Env (..))
 import Midgard.FaultProof.FieldOpening (Anchor (BodyAnchor), popenedFieldView)
 import Midgard.FaultProof.FirstFault (
   FaultPosition (ResolutionFault),
@@ -271,8 +271,7 @@ inputExistenceStep03 env = plam $ \step04HashData threadPolicy ctx ->
             [subject, header, compact, sourceKindD, inputIdxD, selectedInputD, claimedInputD, stepIdxD] -> \_ ->
               psubjectSelectedEventPreStateV1 env header subject (pasInt # stepIdxD) transitionMembership (pasMap # move.field txRedeemers) $ \preState ->
                 plet (pasInt # pat 11 (pconstrFields (pat 0 (pconstrFields compact)))) $ \bodyNetId ->
-                  plet (pasInt # pat 19 (pconstrFields header)) $ \expectedNetId ->
-                    plet (pconstrOf 0 [pboolData (bodyNetId #/= 255 #&& bodyNetId #/= expectedNetId)]) $ \netOrderCtx ->
+                  plet (pconstrOf 0 [pboolData (bodyNetId #/= 255 #&& bodyNetId #/= pconstant env.expectedNetworkId)]) $ \netOrderCtx ->
                       move.nextHash #== pasByteStr # step04HashData
                         #&& move.nextState
                         #== pconstrOf

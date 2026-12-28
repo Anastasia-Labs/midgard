@@ -185,6 +185,7 @@ export const validationTraceDefenseTick = (port: ValidationTraceDefensePort) =>
       cache: port.cache,
       ledgers: port.ledgers,
       stateQueuePolicyId: port.stateQueuePolicyId,
+      protocolParamsPolicyId: port.protocolParamsPolicyId,
       lucid: port.lucid,
       materialWorker: port.materialWorker,
     });

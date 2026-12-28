@@ -1,3 +1,4 @@
+import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
@@ -236,8 +237,12 @@ export const buildL2TransferForSenderProgram = ({
     }
 
     const built = yield* Effect.tryPromise({
-      try: () =>
-        buildTransferTxWithMinFee({
+      try: async () => {
+        const provider = await MidgardNodeProvider.create({
+          endpoint: config.readEndpoint ?? config.nodeEndpoint,
+        });
+        const { minFeeA, minFeeB } = await provider.getProtocolParameters();
+        return buildTransferTxWithMinFee({
           senderAddress,
           destinationAddress: config.l2Address,
           signer: sender.paymentKey,
@@ -245,9 +250,10 @@ export const buildL2TransferForSenderProgram = ({
           requestedAssets,
           network: nodeConfig.NETWORK,
           networkId: config.networkId,
-          minFeeA: nodeConfig.MIN_FEE_A,
-          minFeeB: nodeConfig.MIN_FEE_B,
-        }),
+          minFeeA,
+          minFeeB,
+        });
+      },
       catch: (cause) =>
         toError(cause, "Failed to build Midgard-native transfer"),
     });

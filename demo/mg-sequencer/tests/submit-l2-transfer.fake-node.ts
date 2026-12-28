@@ -11,6 +11,7 @@ import { walletFromSeed } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import type { NodeUtxo } from "../src/commands/command-utils.js";
+import { encodeProtocolInfo } from "../src/commands/protocol-info.js";
 import {
   mkNodeUtxo,
   OTHER_TEST_SEED,
@@ -22,6 +23,23 @@ export type Route = "utxos" | "tx-status" | "submit";
 /** The transaction a request names: the submitted one or the queried one. */
 export type Handler = (txId: string) => Promise<Response>;
 
+const defaultProtocolInfoResponse = () =>
+  new Response(
+    JSON.stringify(
+      encodeProtocolInfo({
+        nodeConfig: {
+          NETWORK: "Preprod",
+          MIN_FEE_A: 0n,
+          MIN_FEE_B: 0n,
+          MAX_SUBMIT_TX_CBOR_BYTES: 16_384,
+        },
+        currentSlot: 0,
+        hubOraclePolicyId: "aa".repeat(28),
+      }),
+    ),
+    { status: 200 },
+  );
+
 /** One fake node: each route answers from its own queue of handlers. */
 export const fakeNode = (handlers: {
   readonly [route in Route]?: Handler[];
@@ -31,7 +49,9 @@ export const fakeNode = (handlers: {
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(String(input));
-      const route = url.pathname.slice(1) as Route;
+      const path = url.pathname.slice(1);
+      if (path === "protocol-info") return defaultProtocolInfoResponse();
+      const route = path as Route;
       let txId = url.searchParams.get("tx_hash") ?? "";
       let body: string | undefined;
       if (route === "submit") {

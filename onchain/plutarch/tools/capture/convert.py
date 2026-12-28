@@ -113,6 +113,11 @@ def redeemer(r, applications):
     origins = {a["blueprint"] for a in r["applications"]}
     assert origins <= {"real", "always-succeeds"}, f"script {r['scriptHash']} is from blueprint {origins}"
     real = [a for a in r["applications"] if a["blueprint"] == "real"]
+    # A multi-purpose script can have both mint and spend applications.
+    if len(real) > 1:
+        purpose = {"reward": "withdraw"}.get(r["purpose"], r["purpose"])
+        real = [a for a in real if a["title"].endswith("." + purpose)]
+        assert real, f"no matching {purpose} title for {r['scriptHash']}"
     assert len(real) <= 1, f"{len(real)} real titles for one script"
     out = {
         "purpose": r["purpose"],

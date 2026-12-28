@@ -180,6 +180,7 @@ export type CanonicalBlockFixture = {
   readonly view: SDKDa.DaBlockView;
   readonly payloadEnvelopeCbor: Buffer;
   readonly header: SDK.Header;
+  readonly protocolFees: SDK.ProtocolFees;
   readonly headerHash: string;
   readonly transactionsRootMode: CanonicalTransactionsRootMode;
   readonly payloadSourceTransactionsRoot: string;
@@ -345,9 +346,6 @@ export const buildCanonicalBlockFixture = async ({
     startTime,
     endTime,
     blockSlot: fixtureBlockSlot(endTime),
-    expectedNetworkId: 0n,
-    minFeeA,
-    minFeeB,
     totalFees: totalFees ?? transitionSteps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash,
     operatorVkey: h28(91),
@@ -368,6 +366,7 @@ export const buildCanonicalBlockFixture = async ({
     payloadEnvelopeCbor,
     header,
     headerHash,
+    protocolFees: { minFeeA, minFeeB },
     transactionsRootMode,
     payloadSourceTransactionsRoot: payloadSourceTransactionsRoot.root,
     transactions,
@@ -406,7 +405,8 @@ export const buildCanonicalL2BlockFixture = async (
 };
 
 export const authenticatedHeaderObservation = <
-  Fixture extends Pick<CanonicalBlockFixture, "header" | "headerHash">,
+  Fixture extends Pick<CanonicalBlockFixture, "header" | "headerHash"> &
+    Partial<Pick<CanonicalBlockFixture, "protocolFees">>,
 >(
   fixture: Fixture,
   overrides: Partial<SDKFraudProof.AuthenticatedStateQueueHeaderObservation> = {},
@@ -422,5 +422,6 @@ export const authenticatedHeaderObservation = <
   confirmationDepth: 30,
   headerHash: fixture.headerHash,
   header: fixture.header,
+  protocolFees: fixture.protocolFees ?? { minFeeA: 0n, minFeeB: 0n },
   ...overrides,
 });

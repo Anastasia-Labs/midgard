@@ -18,7 +18,7 @@ module Midgard.FaultProof.NetworkId (
   networkIdStep02,
 ) where
 
-import Midgard.Env (Env)
+import Midgard.Env (Env (..))
 import Midgard.FaultProof.FieldOpening (
   Anchor (BodyAnchor),
   outputsFieldIndex,
@@ -92,10 +92,10 @@ networkGrammarBatch = 128
 {- | @network_id/step_01.main@.
 Parameters, in blueprint order: @step_02_validator_script_hash@,
 @forced_step_validator_script_hash@, @computation_thread_token_policy_id@,
-@hub_oracle@, @expected_network_id@.
+@hub_oracle@.
 -}
-networkIdStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-networkIdStep01 env = plam $ \step02HashData forcedStepHashData threadPolicy hub expectedNetIdData ctx ->
+networkIdStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+networkIdStep01 env = plam $ \step02HashData forcedStepHashData threadPolicy hub ctx ->
   classicStep
     threadPolicy
     [txReferenceInputs]
@@ -141,7 +141,6 @@ networkIdStep01 env = plam $ \step02HashData forcedStepHashData threadPolicy hub
                                       0
                                       [ pforgetData (pdata ntx.txId)
                                       , pforgetData (pdata ntx.view.body.networkId)
-                                      , expectedNetIdData
                                       , faultCanon
                                       , pconstant (Constr 1 [])
                                       ]
@@ -167,11 +166,10 @@ networkIdStep01 env = plam $ \step02HashData forcedStepHashData threadPolicy hub
 
 {- | @network_id/forced_step.main@.
 Parameters, in blueprint order: @forced_scan_validator_script_hash@,
-@step_02_validator_script_hash@, @computation_thread_token_policy_id@,
-@expected_network_id@.
+@step_02_validator_script_hash@, @computation_thread_token_policy_id@.
 -}
-networkIdForcedStep :: Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-networkIdForcedStep = plam $ \forcedScanHashData step02HashData threadPolicy expectedNetIdData ctx ->
+networkIdForcedStep :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
+networkIdForcedStep env = plam $ \forcedScanHashData step02HashData threadPolicy ctx ->
   indexedStep
     threadPolicy
     []
@@ -193,10 +191,10 @@ networkIdForcedStep = plam $ \forcedScanHashData step02HashData threadPolicy exp
                                     pguard
                                       ( rTag #== pconstant networkIdMismatchReasonTag
                                           #&& pisEmpty rFs
-                                          #&& (committedNetId #== pconstant nativeNetworkIdNone #|| committedNetId #== pasInt # expectedNetIdData)
+                                          #&& (committedNetId #== pconstant nativeNetworkIdNone #|| committedNetId #== pconstant env.expectedNetworkId)
                                       )
                                       $ move.nextHash #== pasByteStr # forcedScanHashData
-                                        #&& move.nextState #== pconstrOf 0 [pconstrOf 0 [txIdD, pforgetData (pdata committedNetId), expectedNetIdData, srcKeyD]]
+                                        #&& move.nextState #== pconstrOf 0 [pconstrOf 0 [txIdD, pforgetData (pdata committedNetId), srcKeyD]]
                         )
                         ( pguard (hTag #== 0 #|| hTag #== 1) $
                             pguard
@@ -226,7 +224,6 @@ networkIdForcedStep = plam $ \forcedScanHashData step02HashData threadPolicy exp
                                   0
                                   [ txIdD
                                   , pforgetData (pdata committedNetId)
-                                  , expectedNetIdData
                                   , handoff
                                   , pconstrOf 0 [srcKeyD]
                                   ]
@@ -242,8 +239,8 @@ networkIdForcedStep = plam $ \forcedScanHashData step02HashData threadPolicy exp
 Parameters, in blueprint order: @step_02_validator_script_hash@,
 @computation_thread_token_policy_id@, @field_preimage_certificate_policy_id@.
 -}
-networkIdForcedScan :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-networkIdForcedScan = plam $ \step02HashData threadPolicy certPolicyData ctx ->
+networkIdForcedScan :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
+networkIdForcedScan env = plam $ \step02HashData threadPolicy certPolicyData ctx ->
   indexedStep
     threadPolicy
     [txReferenceInputs]
@@ -251,8 +248,8 @@ networkIdForcedScan = plam $ \step02HashData threadPolicy certPolicyData ctx ->
         pnonEmpty args $ \openingD afterOpening ->
           pconstr state $ \stTag stFs ->
             pnonEmpty stFs $ \bound afterBound ->
-              pfieldsN 4 (pconstrFields bound) $ \case
-                [badTxIdD, committedNetIdD, expectedNetIdD, forcedSourceKeyD] -> \_ ->
+              pfieldsN 3 (pconstrFields bound) $ \case
+                [badTxIdD, committedNetIdD, forcedSourceKeyD] -> \_ ->
                   plet (pasByteStr # badTxIdD) $ \badTxId ->
                     plet (pasList # move.field txReferenceInputs) $ \refs ->
                       plet (pasByteStr # certPolicyData) $ \certPolicy ->
@@ -356,7 +353,7 @@ networkIdForcedScan = plam $ \step02HashData threadPolicy certPolicyData ctx ->
                                                                   refs
                                                                   certPolicy
                                                                   $ \view resumed ->
-                                                                    plet (pasInt # expectedNetIdD) $ \expectedNetId ->
+                                                                    plet (pconstant env.expectedNetworkId) $ \expectedNetId ->
                                                                       pwalkFold
                                                                         view
                                                                         resumed
@@ -381,7 +378,6 @@ networkIdForcedScan = plam $ \step02HashData threadPolicy certPolicyData ctx ->
                                                                                     0
                                                                                     [ badTxIdD
                                                                                     , committedNetIdD
-                                                                                    , expectedNetIdD
                                                                                     , pconstant (Constr 2 [])
                                                                                     , pconstrOf 0 [forcedSourceKeyD]
                                                                                     ]
@@ -390,7 +386,7 @@ networkIdForcedScan = plam $ \step02HashData threadPolicy certPolicyData ctx ->
                                                           _ -> \_ -> error "pfieldsN 2 binds two fields"
                                                     ]
                                                 )
-                _ -> \_ -> error "pfieldsN 4 binds four fields"
+                _ -> \_ -> error "pfieldsN 3 binds three fields"
     )
     ctx
 
@@ -401,8 +397,8 @@ Parameters, in blueprint order: @fraud_proof_token_policy_id@,
 @fraud_proof_token_address@, @computation_thread_token_policy_id@,
 @field_preimage_certificate_policy_id@, @field_grammar_certificate_policy_id@.
 -}
-networkIdStep02 :: Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-networkIdStep02 = plam $ \proofPolicy proofAddress threadPolicy fpCertPolicyData gramCertPolicyData ctx ->
+networkIdStep02 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+networkIdStep02 env = plam $ \proofPolicy proofAddress threadPolicy fpCertPolicyData gramCertPolicyData ctx ->
   finalStep
     Final {proofPolicy, proofAddress, threadPolicy}
     [txReferenceInputs]
@@ -413,15 +409,15 @@ networkIdStep02 = plam $ \proofPolicy proofAddress threadPolicy fpCertPolicyData
               #&& pconstr finish.thread.state
                 ( \oTag oFs ->
                     pguard (oTag #== 0) $
-                      pfieldsN 5 (pconstrFields (pat 0 oFs)) $ \case
-                        [badTxIdD, committedNetIdD, expectedNetIdD, faultD, forcedKeyOptD] -> \_ ->
+                      pfieldsN 4 (pconstrFields (pat 0 oFs)) $ \case
+                        [badTxIdD, committedNetIdD, faultD, forcedKeyOptD] -> \_ ->
                           pconstr faultD $ \fTag fFs ->
                             pcaseInt
                               fTag
                               [ -- 0: TransactionNetwork
                                 pguard (pisNone # outputsOpeningOpt #&& pisNone # gramRefIdxOpt) $
                                   plet (pasInt # committedNetIdD) $ \committed ->
-                                    committed #/= pconstant nativeNetworkIdNone #&& committed #/= pasInt # expectedNetIdD
+                                    committed #/= pconstant nativeNetworkIdNone #&& committed #/= pconstant env.expectedNetworkId
                               , -- 1: OutputNetwork { output_index }
                                 pconstr outputsOpeningOpt $ \ooTag ooFs ->
                                   pguard (ooTag #== 0) $
@@ -439,12 +435,12 @@ networkIdStep02 = plam $ \proofPolicy proofAddress threadPolicy fpCertPolicyData
                                         )
                                         $ \outputCbor ->
                                           pdecodeMidgardTxOutputAddressCbor outputCbor $ \addr ->
-                                            addr.networkId #/= pasInt # expectedNetIdD
+                                            addr.networkId #/= pconstant env.expectedNetworkId
                               , -- 2: ForcedNetworkIdMismatch
                                 pguard (pisNone # outputsOpeningOpt #&& pisNone # gramRefIdxOpt) $
                                   pconstr forcedKeyOptD $ \fkTag _ -> fkTag #== 0
                               ]
-                        _ -> \_ -> error "pfieldsN 5 binds five fields"
+                        _ -> \_ -> error "pfieldsN 4 binds four fields"
                 )
           _ -> \_ -> error "pfieldsN 4 binds four fields"
     )

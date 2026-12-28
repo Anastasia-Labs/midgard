@@ -10,6 +10,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { CanonicalBlockEvidence } from "./evidence/canonical-block-evidence.js";
+import { replayFees } from "./evidence/canonical-block-evidence.js";
 import { forcedTxFromCoreCompact } from "./step-support.js";
 import { buildForcedTransactionLeafMembershipProof } from "./transition-trace/witnesses.build-source-membership-proof.js";
 import { forcedTransactionSubject } from "./workflow/detection-subject.js";
@@ -42,8 +43,8 @@ export const detectMinFeeForcedReplay = (block: CanonicalBlockEvidence) => {
       const boundary = minimumFeeFromProofSource({
         sourceKind: "forced",
         source: material.proofSource,
-        minFeeA: block.header.minFeeA,
-        minFeeB: block.header.minFeeB,
+        minFeeA: replayFees(block).minFeeA,
+        minFeeB: replayFees(block).minFeeB,
       });
       if (material.canonical.body.fee < boundary.minimumFee) return [];
       const state: MinFeeStep02State = {
@@ -54,8 +55,8 @@ export const detectMinFeeForcedReplay = (block: CanonicalBlockEvidence) => {
         }),
         bad_tx: forcedTxFromCoreCompact(material.compact),
         bad_tx_id: transaction.value.tx_id,
-        min_fee_a: block.header.minFeeA,
-        min_fee_b: block.header.minFeeB,
+        min_fee_a: replayFees(block).minFeeA,
+        min_fee_b: replayFees(block).minFeeB,
       };
       const witness = deriveMidgardNativeTxWitnessSetCompact(
         material.canonical.witnessSet,

@@ -47,8 +47,8 @@ export const buildJourneyRepeatedDeposit = async (
     endTime: input.endTime,
     prevHeaderHash: input.predecessor.headerHash,
     prevUtxosRoot: input.predecessor.header.utxosRoot,
-    minFeeA: input.predecessor.header.minFeeA,
-    minFeeB: input.predecessor.header.minFeeB,
+    minFeeA: input.predecessor.protocolFees.minFeeA,
+    minFeeB: input.predecessor.protocolFees.minFeeB,
   });
   const eventKey: SDK.EventKey = {
     DepositEventKey: { deposit_id: Data.from(entry[0], SDK.OutputReference) },
@@ -107,7 +107,6 @@ export const buildJourneyRepeatedDeposit = async (
     ...eventCounts,
     operatorVkey: input.operatorVkey,
     blockSlot: input.blockSlot,
-    expectedNetworkId: input.predecessor.header.expectedNetworkId,
     depositsRoot: depositRoot.root,
     eventToStepRoot: eventRoot.root,
     transitionTraceRoot: traceRoot.root,
@@ -125,6 +124,7 @@ export const buildJourneyRepeatedDeposit = async (
     {
       header,
       headerHash,
+      protocolFees: input.predecessor.protocolFees,
       block,
       payloadEnvelopeCbor,
       view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),

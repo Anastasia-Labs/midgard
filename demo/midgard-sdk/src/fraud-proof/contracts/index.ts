@@ -226,7 +226,6 @@ export {
   type BuildNetworkIdFaultProofContractsParams,
   NETWORK_ID_FAULT_PROOF_TITLES,
   type NetworkIdFaultProofContracts,
-  SUPPORTED_NETWORK_IDS,
 } from "./families/network-id.js";
 export {
   buildNoReferenceInputFaultProofContracts,

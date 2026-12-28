@@ -8,13 +8,9 @@ import type {
   SubmissionRefusalReason,
 } from "../../commands/http/submission-check.js";
 
-/** The worker's `workerData`. */
-export type SubmitCheckWorkerInit = {
-  readonly config: SubmissionCheckConfig;
-};
-
 /** One message to a worker: bodies posted together. */
 export type SubmitCheckBatch = {
+  readonly config: SubmissionCheckConfig;
   readonly batch: number;
   /**
    * Whether each body is a bare transaction (a peer's), checked by

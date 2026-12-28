@@ -338,7 +338,6 @@ export const buildNativeScriptDecodingStep02 = async ({
       } else {
         const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
           Buffer.from(leaf.submitted_source.compact_cbor, "hex"),
-          reconstruction.header,
         );
         if (
           !nativeScriptDecodingCompoundFaultAdmitted(

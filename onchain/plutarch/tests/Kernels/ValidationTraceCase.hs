@@ -257,12 +257,12 @@ claimProbes ledger =
     , probe
         ledger
         "validation_trace_claim_v1.derive_validation_context_cbor.mint"
-        (plam $ \a -> bsOut (pderiveValidationContextCbor # pat 0 a))
+        (plam $ \a -> bsOut (pderiveValidationContextCbor # pat 1 a # pat 2 a # pat 3 a # pat 0 a))
         deriveContextCases
     , probe
         ledger
         "validation_trace_claim_v1.derive_initial_state.mint"
-        (plam $ \a -> pderiveInitialState # pat 0 a # pat 1 a # pat 2 a # str 3 a)
+        (plam $ \a -> pderiveInitialState # pat 4 a # pat 5 a # pat 6 a # pat 0 a # pat 1 a # pat 2 a # str 3 a)
         deriveInitialStateCases
     , probe
         ledger
@@ -333,13 +333,16 @@ claimEventKeyCases =
       , ProbeCase "DepositEventKey" [withKey ekD] (Returns ekD)
       ]
 
+contextArgs :: HeaderSpec -> [Data]
+contextArgs h = [I h.hdrExpectedNetworkId, I h.hdrMinFeeA, I h.hdrMinFeeB]
+
 deriveContextCases :: [ProbeCase]
 deriveContextCases =
-  [ ProbeCase "cost: header_a golden" [headerD headerSpecA] (Returns (B goldenContextHeaderA))
-  , ProbeCase "cost: header_b golden" [headerD headerSpecB] (Returns (B goldenContextHeaderB))
+  [ ProbeCase "cost: header_a golden" (headerD headerSpecA : contextArgs headerSpecA) (Returns (B goldenContextHeaderA))
+  , ProbeCase "cost: header_b golden" (headerD headerSpecB : contextArgs headerSpecB) (Returns (B goldenContextHeaderB))
   , ProbeCase
       "zero scalars"
-      [headerD headerSpecA {hdrEndTime = 0, hdrBlockSlot = 0, hdrExpectedNetworkId = 0, hdrMinFeeA = 0, hdrMinFeeB = 0}]
+      [headerD headerSpecA {hdrEndTime = 0, hdrBlockSlot = 0}, I 0, I 0, I 0]
       (Returns (B (deriveValidationContextCborModel headerSpecA {hdrEndTime = 0, hdrBlockSlot = 0, hdrExpectedNetworkId = 0, hdrMinFeeA = 0, hdrMinFeeB = 0})))
   ]
 
@@ -349,12 +352,12 @@ deriveInitialStateCases =
         let ek = eventKeyL2 txId
             src = normalValidationSourceD (rootMembershipD transactionsV1RootDomain "" "" 1 (B txId) (l2TxSourceD txId c w l) [])
             expected = machineStateD (deriveInitialStateModel hdrSpec ek False txId c w l preRoot)
-         in ProbeCase label [headerD hdrSpec, ek, src, B preRoot] (Returns expected)
+         in ProbeCase label ([headerD hdrSpec, ek, src, B preRoot] <> contextArgs hdrSpec) (Returns expected)
       forcedCase label hdrSpec preRoot =
         let ek = eventKeyForced forcedSpendOrderRef
             src = forcedValidationSourceD (rootMembershipD forcedTransactionsV1RootDomain "" "" 1 forcedSpendOrderRef (forcedInclusionTxD forcedSpendTxId forcedSpendCompact forcedSpendWitnessSet forcedSpendLengths (Constr 0 [])) [])
             expected = machineStateD (deriveInitialStateModel hdrSpec ek True forcedSpendTxId forcedSpendCompact forcedSpendWitnessSet forcedSpendLengths preRoot)
-         in ProbeCase label [headerD hdrSpec, ek, src, B preRoot] (Returns expected)
+         in ProbeCase label ([headerD hdrSpec, ek, src, B preRoot] <> contextArgs hdrSpec) (Returns expected)
    in [ normalCase "cost: minimal_spend_a golden" headerSpecA minimalSpendTxId minimalSpendCompact minimalSpendWitnessSet minimalSpendLengths goldenMinimalSpendA_PreRoot
       , normalCase "minimal_spend_b golden" headerSpecB minimalSpendTxId minimalSpendCompact minimalSpendWitnessSet minimalSpendLengths goldenMinimalSpendB_PreRoot
       , normalCase "cost: multi_redeemer_a golden" headerSpecA multiRedeemerTxId multiRedeemerCompact multiRedeemerWitnessSet multiRedeemerLengths goldenMultiRedeemerA_PreRoot

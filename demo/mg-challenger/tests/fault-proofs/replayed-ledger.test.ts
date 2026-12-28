@@ -93,6 +93,7 @@ const followerOver = (
   blocks: readonly ReplayedLedgerChainBlock[] = [],
 ): WatcherFollowerReplaySource => ({
   epoch: () => 0,
+  protocolFees: async () => ({ minFeeA: 0n, minFeeB: 0n }),
   headerAt: async (headerHash) =>
     blocks.find((block) => block.headerHash === headerHash)?.header,
   ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),

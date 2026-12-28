@@ -63,7 +63,6 @@ export const inputExistenceStates = (prepared: PreparedInputExistence) =>
       compact: prepared.compact,
       network_order_context: SDKFraudProof.networkOrderContext(
         prepared.compact,
-        prepared.source.header,
       ),
       source_kind: BigInt(prepared.field),
       input_index: prepared.inputIndex,

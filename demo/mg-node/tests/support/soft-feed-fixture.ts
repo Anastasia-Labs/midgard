@@ -87,8 +87,7 @@ export const waitFor = async (
 export const SOFT_FEED_PROTOCOL_INFO = {
   hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
   network: "Preprod" as const,
-  minFeeA: 44n,
-  minFeeB: 155_381n,
+  protocolFees: async () => ({ minFeeA: 44n, minFeeB: 155_381n }),
   maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
 };
 

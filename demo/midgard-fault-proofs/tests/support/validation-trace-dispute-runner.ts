@@ -52,6 +52,7 @@ export const runnerDeployment = (
   return {
     network,
     blueprint: h.realBlueprint,
+    protocolParamsPolicyId: h.contracts.protocolParams.policyId,
     init: {
       contracts: {
         steps: [h.contracts.fraudProofs.validationTraceDispute],

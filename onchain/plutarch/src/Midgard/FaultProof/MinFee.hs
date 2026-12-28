@@ -8,6 +8,7 @@ module Midgard.FaultProof.MinFee (
   minFeeStep02,
 ) where
 
+import Midgard.Lib.ProtocolParams (pfindProtocolParamsFees)
 import Midgard.Env (Env)
 import Midgard.FaultProof.FieldOpening (
   addressWitnessesFieldIndex,
@@ -100,17 +101,17 @@ pbindMinFeeSubject = phoistAcyclic $ plam $ \subject bodyNetMismatch ->
     subject
 
 {- | @min_fee/step_01@. Parameters, in blueprint order:
-@step_02_validator_script_hash@, @computation_thread_token_policy_id@, @hub_oracle@.
+@step_02_validator_script_hash@, @computation_thread_token_policy_id@, @hub_oracle@,
+@protocol_params_policy_id@.
 
 On @ForcedSource@, reuses the already-verified 'TxCompactView' returned by
 'popenForcedSubjectV1' instead of decoding @compact_cbor@ a second time.
 -}
-minFeeStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-minFeeStep01 env = plam $ \step02Hash threadPolicy hub ctx ->
+minFeeStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+minFeeStep01 env = plam $ \step02Hash threadPolicy hub protocolPolicyD ctx ->
   plet
-    ( plam $ \subject bodyNetMismatch bodyData wsHash txId headerFields ->
-        pats [20, 21] headerFields $ \case
-          [minFeeAD, minFeeBD] ->
+    ( plam $ \subject bodyNetMismatch bodyData wsHash txId refs ->
+        pfindProtocolParamsFees (pasByteStr # protocolPolicyD) refs $ \minFeeAD minFeeBD ->
             pconstrOf
               0
               [ pbindMinFeeSubject # subject # bodyNetMismatch
@@ -119,7 +120,6 @@ minFeeStep01 env = plam $ \step02Hash threadPolicy hub ctx ->
               , minFeeAD
               , minFeeBD
               ]
-          _ -> perror
     )
     $ \mkState ->
       psubjectStep01
@@ -131,11 +131,11 @@ minFeeStep01 env = plam $ \step02Hash threadPolicy hub ctx ->
         ( \src ->
             mkState
               # src.ssSubject
-              # pnetworkOrderContext src.ssView.body src.ssHeaderFields
+              # pnetworkOrderContext env src.ssView.body
               # pbodyCompactData src.ssView.body
               # src.ssView.witnessSetHash
               # src.ssTxId
-              # src.ssHeaderFields
+              # src.ssReferenceInputs
         )
         ctx
 

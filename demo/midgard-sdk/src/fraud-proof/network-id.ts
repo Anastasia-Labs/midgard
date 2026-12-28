@@ -70,7 +70,6 @@ export const NetworkIdForcedStepSpendRedeemerSchema =
 export const NetworkIdStep02StateSchema = Data.Object({
   bad_tx_id: H32Schema,
   committed_tx_network_id: Data.Integer(),
-  expected_network_id: Data.Integer(),
   fault: NetworkIdFaultSchema,
   forced_source_key: Data.Nullable(Data.Bytes()),
 });
@@ -142,7 +141,6 @@ export const isAnyNetworkIdMismatch = ({
 export const NetworkIdForcedScanBoundSchema = Data.Object({
   bad_tx_id: H32Schema,
   committed_tx_network_id: Data.Integer(),
-  expected_network_id: Data.Integer(),
   forced_source_key: Data.Bytes(),
 });
 
