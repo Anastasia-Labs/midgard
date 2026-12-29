@@ -3,8 +3,8 @@
 //
 // Every rule has fixtures under fixtures/ with `// ruleid:` and `// ok:`
 // cases, and ../eslint-plugin-midgard.test.mjs fails a rule without them.
-// The rules and their blind spots are documented in
-// docs/agents/lint-rules.md.
+// Each rule file's header says what the rule cannot see;
+// docs/agents/lint-rules.md says how to change the baseline.
 
 import applyParamsThroughBlueprint from "./rules/apply-params-through-blueprint.mjs";
 import depthThroughHeads from "./rules/depth-through-heads.mjs";

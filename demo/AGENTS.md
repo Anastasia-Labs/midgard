@@ -5,26 +5,27 @@ repository root.
 
 ## Package Boundaries
 
-- Import workspace packages by name (`@al-ft/midgard-core/hex`,
-  `da-committee-node/config`), never through `../<package>/src` or `dist`;
-  add a workspace dependency and an `exports` entry for a missing subpath.
-  Blind spot: `no-restricted-imports` sees only static `import`/`export`
-  declarations, so a dynamic `import()`, a `require()` or a path handed to a
-  subprocess passes the lint. [eslint: no-restricted-imports]
-- Follow declared exports and package build prerequisites when running compiled
-  entrypoints or subprocesses; source-based checks do not verify built
-  artifacts. [review]
+- Import workspace packages by name (`@al-ft/midgard-core/hex`), never through
+  `../<package>/src` or `dist`. A missing subpath needs a workspace dependency
+  and an `exports` entry.
+- The operator binary (`demo/mg-sequencer/src/index.ts`) registers only
+  commands that operate a node. Test, demo, benchmark and acceptance commands
+  belong in `demo/midgard-node-tools`, which has its own binary.
+- `mg-sequencer/<subpath>` exports are source, not built modules: keep
+  consumers reading the source when you change that boundary.
+- A message that crosses a process (worker payload, lease owner, native
+  protocol) has one constructor and one parser, in the shared module both sides
+  import, for example `@al-ft/midgard-core/commit-lease-owner`.
+- A source test does not verify a compiled entrypoint, worker or subprocess.
+  When you change one, run `node scripts/contrib.mjs boundary --package <name>`
+  or a test that starts the built program.
 
 ## When Relevant
 
-- Focused tests, build freshness, artifact generation, handoffs or diagnostics:
-  read `docs/agents/contrib.md` before assembling commands or temporary scripts.
-- L1 transaction construction, evaluation, or submission: read
-  `docs/agents/transaction-finalization.md` before changing or running that flow.
-- Operator runtime or CLI placement: read `demo/mg-sequencer/AGENTS.md` before
-  changing the node or adding operational commands.
-- Live acceptance, deployment, or recovery diagnosis: use
-  `.agents/skills/midgard-e2e-acceptance/SKILL.md` before operating services.
-- Devnet setup or configuration: read `demo/midgard-node-tools/devnet/AGENTS.md`.
-- A `midgard/*` lint failure or a baseline change: read
-  `docs/agents/lint-rules.md`.
+- Focused tests, builds, generated files and worktrees: `docs/agents/contrib.md`.
+- Building, evaluating or submitting an L1 transaction:
+  `docs/agents/transaction-finalization.md`.
+- A `midgard/*` lint failure or a baseline change: `docs/agents/lint-rules.md`.
+- Starting or configuring a local devnet: the `running-the-devnet` skill.
+- Live Preprod acceptance, deployment or recovery: the
+  `midgard-e2e-acceptance` skill.
