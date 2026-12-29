@@ -4,7 +4,6 @@ import Data.ByteString qualified as BS
 import Data.Text (Text)
 import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Capture (capturedCases)
 import Testing.Differential (Case, Expect (..), Ledger, differentialPort)
 import Validators.FaultProofs.StepCases
 
@@ -329,7 +328,6 @@ tests ledger =
             <> finalizeCases terminal
             <> positional
             <> constructors
-            <> capturedCases (title <> ".spend")
         )
     , differentialPort ledger (title <> ".else") (purposeCases (blueprintOrder roles))
     ]

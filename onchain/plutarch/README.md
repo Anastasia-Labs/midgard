@@ -26,7 +26,7 @@ proofs, and L1-completability details.
 - `app/Main.hs`: `midgard-export`, emits CIP-57 `plutus.json` (`--profile <name>`,
   `--schema <path>`) and pure-Plutarch pins (`--print-pins`).
 - `tests/`: standalone Plutarch test suite (`Testing/`, `Validators/`,
-  `Kernels/`, `Captured.hs` + `tests/fixtures/captured/`).
+  `Kernels/`, `AdversarialMatrix/`).
 - `docs/ledger-invariants.md`: ledger invariants (`L1`–`L18`) with upstream
   cardano-ledger sources.
 - `docs/cross-validator-facts.md`: state-token (`S1`–`S6`) and co-execution
