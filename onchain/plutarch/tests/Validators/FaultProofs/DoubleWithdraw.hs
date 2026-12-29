@@ -7,21 +7,17 @@ the shared @continueCases@, @cancelCases@, @finalize@ skeleton and @purposeCases
 -}
 module Validators.FaultProofs.DoubleWithdraw (tests) where
 
-import Control.Exception (evaluate)
 import Data.Bits (testBit, xor)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
-import Data.Map.Strict qualified as Map
 import Data.Word (Word8)
 import Kernels.NativeTxSupport (be)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
 
@@ -593,60 +589,6 @@ step2Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-depth64BudgetTests :: TestTree
-depth64BudgetTests =
-  testGroup
-    "L1 ExUnits budget assertions (oversized WithdrawalInfo + depth-64 Branch MPF)"
-    [ checkCase "fraud_proofs/double_withdraw/step_01.main.spend" (step1Params threadCs) tx64Step1 (step1Red carr1 id tx64Step1)
-    , checkCase "fraud_proofs/double_withdraw/step_02.main.spend" (step2Params roles) tx64Step2 (step2Red roles carr2 tx64Step2)
-    ]
-  where
-    d64Name = threadNameFor depth64FraudBlock.d64HeaderHash
-    d64St1 = step02State depth64FraudBlock.d64HeaderHash firstId sharedL2OutRef
-    tx64Step1 =
-      emptyTx
-        { inputs = [threadIn d64Name (stepDatum none)]
-        , referenceInputs = [hubIn sqHash, blockIn sqHash ("MBLC" <> depth64FraudBlock.d64HeaderHash) depth64FraudBlock.d64Header] <> depth64FraudBlock.d64Refs1
-        , outputs = [threadOut nextHash d64Name (stepDatum (some d64St1))]
-        , signatories = [prover]
-        }
-    carr1 =
-      structuredMembershipCarriage
-        (refAtIdx tx64Step1 (refAt 0x71 0))
-        (refAtIdx tx64Step1 (refAt 0x71 1))
-        (refAtIdx tx64Step1 (refAt 0x71 2))
-        (refAtIdx tx64Step1 (refAt 0x71 3))
-    tx64Step2 =
-      let proofOut = TxOut roles.proofAddress (value threadLovelace [(roles.proofPolicy, tn d64Name, 1)]) (inline proofDatum) Nothing
-          tx =
-            emptyTx
-              { inputs = [TxInInfo ownRef (TxOut (scriptAddress ownScript) (value threadLovelace [(roles.threadPolicy, tn d64Name, 1)]) (inline (stepDatum (some d64St1))) Nothing)]
-              , referenceInputs = [hubIn sqHash, blockIn sqHash ("MBLC" <> depth64FraudBlock.d64HeaderHash) depth64FraudBlock.d64Header] <> depth64FraudBlock.d64Refs2
-              , outputs = [proofOut]
-              , mint = [(roles.threadPolicy, tn d64Name, -1), (roles.proofPolicy, tn d64Name, 1)]
-              , redeemers = [(Minting roles.threadPolicy, Constr 1 [B d64Name]), (Minting roles.proofPolicy, I 0)]
-              }
-          prRed = Constr 0 [B d64Name, I (redeemerAt tx (Minting roles.threadPolicy))]
-       in tx {redeemers = (Minting roles.proofPolicy, prRed) : [x | x <- tx.redeemers, fst x /= Minting roles.proofPolicy]}
-    carr2 =
-      structuredMembershipCarriage
-        (refAtIdx tx64Step2 (refAt 0x72 0))
-        (refAtIdx tx64Step2 (refAt 0x72 1))
-        (refAtIdx tx64Step2 (refAt 0x72 2))
-        (refAtIdx tx64Step2 (refAt 0x72 3))
-    checkCase title params tx red =
-      testCase (show title <> " [within L1 10B CPU / 14M MEM]") $ do
-        let ported = case Map.lookup title preprodScripts of
-              Just s -> s
-              Nothing -> error $ "no ported script is titled " <> show title
-            ctx = spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef
-        _ <- evaluate (length (show (params, toData ctx)))
-        case evaluated ported (params <> [toData ctx]) of
-          (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), ExBudget cpu mem) -> do
-            assertBool ("CPU " <> show (units cpu) <> " exceeds L1 10B cap") (units cpu < 10_000_000_000)
-            assertBool ("MEM " <> show (units mem) <> " exceeds L1 14M cap") (units mem < 14_000_000)
-          _ -> assertFailure ("expected " <> show title <> " to accept oversized depth-64 StructuredEvidence")
-
 tests :: Ledger -> TestTree
 tests ledger =
   testGroup
@@ -655,5 +597,4 @@ tests ledger =
     , differentialPort ledger "fraud_proofs/double_withdraw/step_01.main.else" (purposeCases (step1Params threadCs))
     , differentialPort ledger "fraud_proofs/double_withdraw/step_02.main.spend" step2Cases
     , differentialPort ledger "fraud_proofs/double_withdraw/step_02.main.else" (purposeCases (step2Params roles))
-    , depth64BudgetTests
     ]

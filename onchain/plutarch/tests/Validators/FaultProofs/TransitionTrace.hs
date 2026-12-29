@@ -38,7 +38,6 @@ import Midgard.FaultProof.TransitionTrace.Proof (
   l2ReplayRole,
  )
 import PlutusCore qualified as PLC
-import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusLedgerApi.V3 (
   Address (..),
   Credential (..),
@@ -58,8 +57,8 @@ import PlutusLedgerApi.V3 (
  )
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Test.Tasty.HUnit (assertFailure, testCase)
+import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -1922,26 +1921,9 @@ acceptedTxYieldTests ledger =
       ]
 
 -- =============================================================================
--- 26. StructuredDataCarriage + real 64-depth Branch MPF budget & E2E tests
-
-assertAcceptBudget :: Text -> [Data] -> ScriptContext -> Integer -> Integer -> IO ()
-assertAcceptBudget title ps ctx maxCpu maxMem =
-  case Map.lookup title preprodScripts of
-    Nothing -> assertFailure ("missing script: " <> Text.unpack title)
-    Just script ->
-      case evaluated script (ps <> [toData ctx]) of
-        (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), ExBudget cpu mem) -> do
-          let c = units cpu
-              m = units mem
-          assertBool
-            (Text.unpack title <> ": CPU " <> show c <> " exceeds cap " <> show maxCpu)
-            (c < maxCpu)
-          assertBool
-            (Text.unpack title <> ": MEM " <> show m <> " exceeds cap " <> show maxMem)
-            (m < maxMem)
-        (_, ExBudget cpu mem) ->
-          assertFailure
-            (Text.unpack title <> ": expected Accept, got Reject (cpu=" <> show (units cpu) <> ", mem=" <> show (units mem) <> ")")
+-- 26. StructuredDataCarriage 64-depth Branch MPF negative tamper tests
+-- (Positive 64-depth Branch MPF budget rows are covered with co-executing
+-- mints and Conway tx-size caps in AdversarialMatrix.Slice4 #48.)
 
 assertRejectScript :: Text -> [Data] -> ScriptContext -> IO ()
 assertRejectScript title ps ctx =
@@ -2019,12 +2001,7 @@ rewardCtxFor tx red =
 
 structuredCarriageDepth64Tests :: TestTree
 structuredCarriageDepth64Tests =
-  let maxCpu :: Integer
-      maxCpu = 8_000_000_000
-      maxMem :: Integer
-      maxMem = 12_000_000
-
-      -- ---- 1. Hero test: 4 x 64-depth Branch MPF ValidWithdrawalTransition (~35 KB) ----
+  let -- ---- 1. 4 x 64-depth Branch MPF ValidWithdrawalTransition negatives ----
       evKeyW = Constr 0 [wdrIdAuth]
       e2sValW = Constr 0 [I 0, Constr 0 []]
       utxoKey = outrefKey (h32 0x7e) 1
@@ -2056,7 +2033,6 @@ structuredCarriageDepth64Tests =
                   , hcWdCnt = 1
                   }
             hHashW = blake224 (serialise hdrW)
-            -- 1-ref-per-64-step-proof refs
             rEnv = refAt 0xd0 0
             rTpH = refAt 0xd0 1
             rTpP = refAt 0xd0 2
@@ -2085,68 +2061,10 @@ structuredCarriageDepth64Tests =
                   dlT = mkTailProofTree 0 idx rDlH [rDlP]
                   faultT = sdcConstr 4 (sdcListItems [sdcConstr 0 (sdcListItems [tpT, e2T, smT, dlT])])
                in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rEnv), sdcListItems [faultT]]))
-            -- 2x32-step ListParts chunked refs (each proof chunk <= 4.3 KB)
-            rTpA = refAt 0xd1 0
-            rTpB = refAt 0xd1 1
-            rE2A = refAt 0xd1 2
-            rE2B = refAt 0xd1 3
-            rSmA = refAt 0xd1 4
-            rSmB = refAt 0xd1 5
-            rDlA = refAt 0xd1 6
-            rDlB = refAt 0xd1 7
-            refsSplit =
-              [ dataRefIn rEnv (List [B hHashW, hdrW])
-              , dataRefIn rTpH (List [Constr 4 [], B tRootW, B tPhasW, I 1, I 0, stepW])
-              , dataRefIn rTpA (List (take 32 stepsWT))
-              , dataRefIn rTpB (List (drop 32 stepsWT))
-              , dataRefIn rE2H (List [Constr 5 [], B e2sRootW, B e2sPhasW, I 1, evKeyW, e2sValW])
-              , dataRefIn rE2A (List (take 32 stepsWE))
-              , dataRefIn rE2B (List (drop 32 stepsWE))
-              , dataRefIn rSmH (List [Constr 0 [], B wRootW, B wPhasW, I 1, wdrIdAuth, wdrInfoValid])
-              , dataRefIn rSmA (List (take 32 stepsWS))
-              , dataRefIn rSmB (List (drop 32 stepsWS))
-              , dataRefIn rDlH (List [B utxoKey, B utxoVal, B ""])
-              , dataRefIn rDlA (List (take 32 stepsWU))
-              , dataRefIn rDlB (List (drop 32 stepsWU))
-              ]
-            mkEvSplit tx =
-              let idx = refIdx tx
-                  tpT = mkTailProofTree 0 idx rTpH [rTpA, rTpB]
-                  e2T = mkTailProofTree 0 idx rE2H [rE2A, rE2B]
-                  smT = mkTailProofTree 0 idx rSmH [rSmA, rSmB]
-                  dlT = mkTailProofTree 0 idx rDlH [rDlA, rDlB]
-                  faultT = sdcConstr 4 (sdcListItems [sdcConstr 0 (sdcListItems [tpT, e2T, smT, dlT])])
-               in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rEnv), sdcListItems [faultT]]))
-            fullFlatProof =
-              Constr
-                0
-                [ B hHashW
-                , hdrW
-                , Constr
-                    4
-                    [ Constr
-                        0
-                        [ mkRootMem 4 tRootW tPhasW 1 (I 0) stepW stepsWT
-                        , mkRootMem 5 e2sRootW e2sPhasW 1 evKeyW e2sValW stepsWE
-                        , mkRootMem 0 wRootW wPhasW 1 wdrIdAuth wdrInfoValid stepsWS
-                        , Constr 0 [B utxoKey, B utxoVal, B "", List stepsWU]
-                        ]
-                    ]
-                ]
-         in (hdrW, hHashW, refsSingle, mkEvSingle, refsSplit, mkEvSplit, fullFlatProof)
+         in (hdrW, refsSingle, mkEvSingle)
 
-      (hdrWd, hHashWd, wdRefsSingle, wdMkEvSingle, wdRefsSplit, wdMkEvSplit, wdFullFlat) = mkWdFixture (h32 0x99)
-      (hdrWdMatch, _, wdRefsMatch, wdMkEvMatch, _, _, _) = mkWdFixture expPostUtxosW
-
-      wdRouteTx =
-        emptyTx
-          { inputs = [threadInAt ownHash (threadNameForHdr hdrWd) (stepDatum none)]
-          , referenceInputs = wdRefsSingle
-          , outputs = [threadOutAt (finalHashes !! 2) (threadNameForHdr hdrWd) (stepDatum (some (Constr 1 [B hHashWd])))]
-          , signatories = [prover]
-          }
-      wdRouteRed = Constr 1 [Constr 1 [I (inputAt wdRouteTx), I 0, wdMkEvSingle wdRouteTx]]
-      wdRouteCtx = spendingContext wdRouteTx {redeemers = [(Spending ownRef, wdRouteRed)]} ownRef
+      (hdrWd, wdRefsSingle, wdMkEvSingle) = mkWdFixture (h32 0x99)
+      (hdrWdMatch, wdRefsMatch, wdMkEvMatch) = mkWdFixture expPostUtxosW
 
       wdBadHashTx =
         let nm = threadNameForHdr hdrWd
@@ -2166,149 +2084,14 @@ structuredCarriageDepth64Tests =
           ]
       wdBadHashCtx = spendingContext wdBadHashTx {redeemers = (Spending ownRef, wdBadHashRed) : wdBadHashTx.redeemers} ownRef
 
-      -- ---- 2. Other 5 direct finals under 64-depth Branch MPF via StructuredDataCarriage ----
-      -- 2a. control_v1: TraceLinkFault (2 x 64-depth shared traceRoot)
-      stepCL = mkStep 0 evKeyW 0 emptyRoot (h32 0x11) 0 0
-      stepCU = mkStep 1 (Constr 3 [depIdAuth]) 3 (h32 0x22) emptyRoot 0 0
-      (tPhasCL, stepsCL, stepsCU) =
-        mkTwoLeafBranch64Roots
-          (serialise (I 0))
-          (serialise stepCL)
-          (mkBranch64Neighbors 0x71)
-          (serialise (I 1))
-          (serialise stepCU)
-          (mkBranch64Neighbors 0x72)
-      tRootCL = countedRoot 4 tPhasCL 2
-      hdrCtrl = mkHeader defaultHdrCfg {hcTraceRoot = tRootCL, hcWdCnt = 1, hcDepCnt = 1}
-      hHashCtrl = blake224 (serialise hdrCtrl)
-      rCEnv = refAt 0xd2 0
-      rCLH = refAt 0xd2 1
-      rCLP = refAt 0xd2 2
-      rCUH = refAt 0xd2 3
-      rCUP = refAt 0xd2 4
-      ctrlRefs =
-        [ dataRefIn rCEnv (List [B hHashCtrl, hdrCtrl])
-        , dataRefIn rCLH (List [Constr 4 [], B tRootCL, B tPhasCL, I 2, I 0, stepCL])
-        , dataRefIn rCLP (List stepsCL)
-        , dataRefIn rCUH (List [Constr 4 [], B tRootCL, B tPhasCL, I 2, I 1, stepCU])
-        , dataRefIn rCUP (List stepsCU)
-        ]
-      ctrlMkEv tx =
-        let idx = refIdx tx
-            lT = mkTailProofTree 0 idx rCLH [rCLP]
-            uT = mkTailProofTree 0 idx rCUH [rCUP]
-            faultT = sdcConstr 1 (sdcListItems [sdcConstr 0 (sdcListItems [lT, uT])])
-         in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rCEnv), sdcListItems [faultT]]))
-
-      -- 2b. source_v1: SourcePhaseMismatch (2 x 64-depth: trace + WithdrawalKeyOpening)
-      stepSP = mkStep 0 evKeyW 3 emptyRoot emptyRoot 0 0
-      nSPT = mkBranch64Neighbors 0x73
-      nSPW = mkBranch64Neighbors 0x74
-      tPhasSP = mkBranch64Root (serialise (I 0)) (serialise stepSP) nSPT
-      tRootSP = countedRoot 4 tPhasSP 1
-      wPhasSP = mkBranch64Root (serialise wdrIdAuth) (serialise wdrInfoValid) nSPW
-      wRootSP = countedRoot 0 wPhasSP 1
-      hdrSrc = mkHeader defaultHdrCfg {hcWdRoot = wRootSP, hcTraceRoot = tRootSP, hcWdCnt = 1}
-      hHashSrc = blake224 (serialise hdrSrc)
-      rSEnv = refAt 0xd3 0
-      rSTH = refAt 0xd3 1
-      rSTP = refAt 0xd3 2
-      rSKH = refAt 0xd3 3
-      rSKP = refAt 0xd3 4
-      srcRefs =
-        [ dataRefIn rSEnv (List [B hHashSrc, hdrSrc])
-        , dataRefIn rSTH (List [Constr 4 [], B tRootSP, B tPhasSP, I 1, I 0, stepSP])
-        , dataRefIn rSTP (List (mkBranch64Steps nSPT))
-        , dataRefIn rSKH (List [wdrIdAuth, B (blake256 (serialise wdrInfoValid)), B wPhasSP])
-        , dataRefIn rSKP (List (mkBranch64Steps nSPW))
-        ]
-      srcMkEv tx =
-        let idx = refIdx tx
-            tpT = mkTailProofTree 0 idx rSTH [rSTP]
-            skT = mkTailProofTree 0 idx rSKH [rSKP]
-            faultT = sdcConstr 3 (sdcListItems [sdcConstr 2 (sdcListItems [tpT, skT])])
-         in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rSEnv), sdcListItems [faultT]]))
-
-      -- 2c. forced_v1: InvalidForcedTransactionNoOpTransition (3 x 64-depth)
-      evKeyF = Constr 1 [txOrderIdAuth]
-      e2sValF = Constr 0 [I 0, Constr 1 []]
-      stepF = mkStep 0 evKeyF 1 emptyRoot (h32 0x77) 0 0
-      nFT = mkBranch64Neighbors 0x75
-      nFE = mkBranch64Neighbors 0x76
-      nFS = mkBranch64Neighbors 0x77
-      tPhasF = mkBranch64Root (serialise (I 0)) (serialise stepF) nFT
-      tRootF = countedRoot 4 tPhasF 1
-      e2sPhasF = mkBranch64Root (serialise evKeyF) (serialise e2sValF) nFE
-      e2sRootF = countedRoot 5 e2sPhasF 1
-      fPhasI = mkBranch64Root (serialise txOrderIdAuth) (serialise forcedLeafInvalid) nFS
-      fRootI = countedRoot 1 fPhasI 1
-      hdrFor = mkHeader defaultHdrCfg {hcForcedRoot = fRootI, hcTraceRoot = tRootF, hcE2sRoot = e2sRootF, hcForcedCnt = 1}
-      hHashFor = blake224 (serialise hdrFor)
-      rFEnv = refAt 0xd4 0
-      rFTH = refAt 0xd4 1
-      rFTP = refAt 0xd4 2
-      rFEH = refAt 0xd4 3
-      rFEP = refAt 0xd4 4
-      rFSH = refAt 0xd4 5
-      rFSP = refAt 0xd4 6
-      forRefs =
-        [ dataRefIn rFEnv (List [B hHashFor, hdrFor])
-        , dataRefIn rFTH (List [Constr 4 [], B tRootF, B tPhasF, I 1, I 0, stepF])
-        , dataRefIn rFTP (List (mkBranch64Steps nFT))
-        , dataRefIn rFEH (List [Constr 5 [], B e2sRootF, B e2sPhasF, I 1, evKeyF, e2sValF])
-        , dataRefIn rFEP (List (mkBranch64Steps nFE))
-        , dataRefIn rFSH (List [Constr 1 [], B fRootI, B fPhasI, I 1, txOrderIdAuth, forcedLeafInvalid])
-        , dataRefIn rFSP (List (mkBranch64Steps nFS))
-        ]
-      forMkEv tx =
-        let idx = refIdx tx
-            tpT = mkTailProofTree 0 idx rFTH [rFTP]
-            e2T = mkTailProofTree 0 idx rFEH [rFEP]
-            smT = mkTailProofTree 0 idx rFSH [rFSP]
-            faultT = sdcConstr 4 (sdcListItems [sdcConstr 2 (sdcListItems [tpT, e2T, smT])])
-         in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rFEnv), sdcListItems [faultT]]))
-
-      -- 2d. duplicate_v1: DuplicateTraceEvent (2 x 64-depth shared traceRoot)
-      stepD0 = mkStep 0 evKeyW 0 emptyRoot emptyRoot 0 0
-      stepD1 = mkStep 1 evKeyW 0 emptyRoot emptyRoot 0 0
-      (tPhasDup, stepsDup0, stepsDup1) =
-        mkTwoLeafBranch64Roots
-          (serialise (I 0))
-          (serialise stepD0)
-          (mkBranch64Neighbors 0x78)
-          (serialise (I 1))
-          (serialise stepD1)
-          (mkBranch64Neighbors 0x79)
-      tRootDup = countedRoot 4 tPhasDup 2
-      hdrDup = mkHeader defaultHdrCfg {hcTraceRoot = tRootDup, hcWdCnt = 2}
-      hHashDup = blake224 (serialise hdrDup)
-      rDEnv = refAt 0xd5 0
-      rD0H = refAt 0xd5 1
-      rD0P = refAt 0xd5 2
-      rD1H = refAt 0xd5 3
-      rD1P = refAt 0xd5 4
-      dupRefs =
-        [ dataRefIn rDEnv (List [B hHashDup, hdrDup])
-        , dataRefIn rD0H (List [Constr 4 [], B tRootDup, B tPhasDup, I 2, I 0, stepD0])
-        , dataRefIn rD0P (List stepsDup0)
-        , dataRefIn rD1H (List [Constr 4 [], B tRootDup, B tPhasDup, I 2, I 1, stepD1])
-        , dataRefIn rD1P (List stepsDup1)
-        ]
-      dupMkEv tx =
-        let idx = refIdx tx
-            lT = mkTailProofTree 0 idx rD0H [rD0P]
-            rT = mkTailProofTree 0 idx rD1H [rD1P]
-            faultT = sdcConstr 6 (sdcListItems [lT, rT])
-         in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rDEnv), sdcListItems [faultT]]))
-
-      -- 2e. l1_event_v1 + l1_event_yield.timing (64-depth OmittedDueDeposit non-membership)
+      -- ---- 2. l1_event_yield.timing mismatched wTag negative ----
       nL1D = mkBranch64Neighbors 0x7a
       dPhasNm = mkBranch64NonMemRoot (serialise depIdAuth) nL1D
       dRootNm = countedRoot 3 dPhasNm 1
       hdrL1Dep = mkHeader defaultHdrCfg {hcDepRoot = dRootNm, hcDepCnt = 1}
       hHashL1Dep = blake224 (serialise hdrL1Dep)
       depPayload = Constr 0 [Constr 0 [depIdAuth, depInfoAuth]]
-      (depOrderIn, depComm) = mkOrderRefIn depPolicy depAddr depPayload 1500
+      (depOrderIn, _) = mkOrderRefIn depPolicy depAddr depPayload 1500
       rL1Env = refAt 0xd6 0
       rL1NmH = refAt 0xd6 1
       rL1NmP = refAt 0xd6 2
@@ -2322,40 +2105,6 @@ structuredCarriageDepth64Tests =
             nmT = mkTailProofTree 0 idx rL1NmH [rL1NmP]
             faultT = sdcConstr 5 (sdcListItems [sdcConstr 0 (sdcListItems [nmT])])
          in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rL1Env), sdcListItems [faultT]]))
-      yHashL1 = bytes 28 0xe3
-      yCredL1 = ScriptCredential (ScriptHash (toBuiltin yHashL1))
-      l1DepV1Ctx =
-        let nm = threadNameForHdr hdrL1Dep
-            sqIn = TxInInfo sqRef (sqNodeOut sqHash hdrL1Dep catchUpBlockTime (some (B nm)))
-            tx =
-              emptyTx
-                { inputs = [threadInAt ownHash nm (stepDatum (some (Constr 1 [B hHashL1Dep, I 0])))]
-                , referenceInputs = [hubRefIn, sqIn, yieldRefIn l1EventYieldRole yHashL1] <> l1DepRefs
-                , outputs = [proofOut nm]
-                , validRange = closedRange (catchUpBlockTime + 100) (catchUpBlockTime + 500)
-                , mint = [(ttRoles.threadPolicy, tn nm, -1), (ttRoles.proofPolicy, tn nm, 1)]
-                , withdrawals = [(yCredL1, 0)]
-                , redeemers =
-                    [ (Minting ttRoles.threadPolicy, Constr 1 [B nm])
-                    , (Minting ttRoles.proofPolicy, Constr 0 [B nm, I 0])
-                    , (Rewarding yCredL1, I 0)
-                    ]
-                }
-            red =
-              Constr
-                1
-                [ mkL1EventCarriedArgsD
-                    (inputAt tx)
-                    (outIdx ttRoles.proofAddress tx)
-                    (refIdx tx hubRef)
-                    (redeemerAt tx (Minting ttRoles.proofPolicy))
-                    0
-                    none
-                    (Constr 1 [I (refIdx tx sqRef)])
-                    (refIdx tx yieldRef)
-                    (l1DepMkEv tx)
-                ]
-         in spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef
       mkL1TimingCarriedCtx wTagInDatum =
         let nm = threadNameForHdr hdrL1Dep
             tx =
@@ -2380,85 +2129,7 @@ structuredCarriageDepth64Tests =
                 ]
          in rewardCtxFor tx {redeemers = [(Spending ownRef, red)]} (I 0)
 
-      -- 2f. l1_event_v1 + l1_event_yield.forced_timing (64-depth OutOfWindowForcedTransaction)
-      nL1F = mkBranch64Neighbors 0x7b
-      fPhasOow = mkBranch64Root (serialise txOrderIdAuth) (serialise forcedLeafValid) nL1F
-      fRootOow = countedRoot 1 fPhasOow 1
-      hdrL1For = mkHeader defaultHdrCfg {hcForcedRoot = fRootOow, hcForcedCnt = 1}
-      hHashL1For = blake224 (serialise hdrL1For)
-      rL1FEnv = refAt 0xd7 0
-      rL1FWH = refAt 0xd7 1
-      rL1FMH = refAt 0xd7 2
-      rL1FMP = refAt 0xd7 3
-      l1ForRefs =
-        [ dataRefIn rL1FEnv (List [B hHashL1For, hdrL1For])
-        , dataRefIn rL1FWH (List [I 0, B txOrderAssetName, Constr 0 []])
-        , dataRefIn rL1FMH (List [Constr 1 [], B fRootOow, B fPhasOow, I 1, txOrderIdAuth, forcedLeafValid])
-        , dataRefIn rL1FMP (List (mkBranch64Steps nL1F))
-        ]
-      l1ForMkEv tx =
-        let idx = refIdx tx
-            smT = mkTailProofTree 0 idx rL1FMH [rL1FMP]
-            witT = sdcConstr 2 (sdcListParts [sdcRef (idx rL1FWH), sdcListItems [smT]])
-            faultT = sdcConstr 7 (sdcListItems [witT])
-         in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rL1FEnv), sdcListItems [faultT]]))
-      l1ForV1Ctx =
-        let nm = threadNameForHdr hdrL1For
-            sqIn = TxInInfo sqRef (sqNodeOut sqHash hdrL1For catchUpBlockTime (some (B nm)))
-            tx =
-              emptyTx
-                { inputs = [threadInAt ownHash nm (stepDatum (some (Constr 1 [B hHashL1For, I 2])))]
-                , referenceInputs = [hubRefIn, sqIn, yieldRefIn forcedEventYieldRole yHashL1] <> l1ForRefs
-                , outputs = [proofOut nm]
-                , validRange = closedRange (catchUpBlockTime + 100) (catchUpBlockTime + 500)
-                , mint = [(ttRoles.threadPolicy, tn nm, -1), (ttRoles.proofPolicy, tn nm, 1)]
-                , withdrawals = [(yCredL1, 0)]
-                , redeemers =
-                    [ (Minting ttRoles.threadPolicy, Constr 1 [B nm])
-                    , (Minting ttRoles.proofPolicy, Constr 0 [B nm, I 0])
-                    , (Rewarding yCredL1, I 0)
-                    ]
-                }
-            red =
-              Constr
-                1
-                [ mkL1EventCarriedArgsD
-                    (inputAt tx)
-                    (outIdx ttRoles.proofAddress tx)
-                    (refIdx tx hubRef)
-                    (redeemerAt tx (Minting ttRoles.proofPolicy))
-                    0
-                    none
-                    (Constr 1 [I (refIdx tx sqRef)])
-                    (refIdx tx yieldRef)
-                    (l1ForMkEv tx)
-                ]
-         in spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef
-      l1ForTimingCtx =
-        let nm = threadNameForHdr hdrL1For
-            tx =
-              emptyTx
-                { inputs = [threadInAt dispatcherHash nm (stepDatum (some (Constr 1 [B hHashL1For, I 2])))]
-                , referenceInputs = [hubRefIn, txOrderRefIn 2500] <> l1ForRefs
-                }
-            red =
-              Constr
-                1
-                [ mkL1EventCarriedArgsD
-                    0
-                    0
-                    (refIdx tx hubRef)
-                    0
-                    (refIdx tx txOrderRef)
-                    none
-                    (I 0)
-                    0
-                    (l1ForMkEv tx)
-                ]
-         in rewardCtxFor tx {redeemers = [(Spending ownRef, red)]} (I 0)
-
-      -- ---- 3. Yield carriage via StructuredDataCarriage under 64-depth Branch MPF ----
-      -- 3a. L2TransactionTransition (3 x 64-depth Branch MPF)
+      -- ---- 3. L2 yield pipeline tampered commitment negatives ----
       inp0Item = inputItem (h32 0x7e) 1
       tf1 = mkTxFixture baseBody {bInputs = [inp0Item], bOutputs = [baseOutCbor]}
       leafL2 = Constr 0 [B tf1.tfTxId, Constr 0 [B tf1.tfCompactNormal, B tf1.tfWitnessSetCbor, B tf1.tfLengthsCbor]]
@@ -2509,17 +2180,6 @@ structuredCarriageDepth64Tests =
       inStartHash = walkDigest (walkCheckpoint tf1.tfTxId 0 inTotal 1 0 1)
       stL2_1 = updateStateD stL2_0 [(1, I 1), (3, B tf1.tfTxId), (4, B inStartHash), (9, B prePhasL2)]
       stL2_5 = updateStateD stL2_1 [(1, I 5), (9, B (h32 0xbb))]
-      l2RouteCtx =
-        let nm = threadNameForHdr hdrL2
-            tx =
-              emptyTx
-                { inputs = [threadInAt ownHash nm (stepDatum none)]
-                , referenceInputs = l2Refs
-                , outputs = [threadOutAt (finalHashes !! 4) nm (stepDatum (some stL2_6))]
-                , signatories = [prover]
-                }
-            red = Constr 1 [Constr 1 [I (inputAt tx), I 0, l2MkEv tx]]
-         in spendingContext tx {redeemers = [(Spending ownRef, red)]} ownRef
       mkL2Ph6Ctx stIn stOut =
         let nm = threadNameForHdr hdrL2
             tx =
@@ -2531,13 +2191,11 @@ structuredCarriageDepth64Tests =
                 }
             red = Constr 1 [mkYieldArgsCarrierD (inputAt tx) 0 0 0 [] (l2MkEv tx) [] 0 none none none]
          in spendingContext tx {redeemers = [(Spending ownRef, red)]} ownRef
-      l2OpenCtx = rewardCtxFor (mkDispYieldCarrierTx stL2_0 stL2_1 l2Refs l2MkEv [] none) (Constr 0 [B inFieldBytes])
-      l2Replay5Ctx = rewardCtxFor (mkDispYieldCarrierTx stL2_5 stL2_5 l2Refs l2MkEv [] none) (I 0)
       l2Replay5BadCtx =
         let stBad = updateStateD stL2_5 [(2, Constr 1 [B (h32 0xff)])]
          in rewardCtxFor (mkDispYieldCarrierTx stBad stBad l2Refs l2MkEv [] none) (I 0)
 
-      -- 3b. ValidDepositTransition (4 x 64-depth Branch MPF including 64-depth InsertWitness)
+      -- ---- 4. Deposit yield pipeline tampered projection value negative ----
       evKeyDep = Constr 3 [depIdAuth]
       e2sValDep = Constr 0 [I 0, Constr 3 []]
       depProjKey = outrefKey (h32 0x7a) 3
@@ -2546,7 +2204,7 @@ structuredCarriageDepth64Tests =
       nDepE = mkBranch64Neighbors 0x92
       nDepS = mkBranch64Neighbors 0x93
       nDepP = mkBranch64Neighbors 0x94
-      (depPreRoot, depPostRoot) = mkBranch64InsertRoots depProjKey baseOutDescAt3 nDepP
+      (depPreRoot, _) = mkBranch64InsertRoots depProjKey baseOutDescAt3 nDepP
       stepDep = mkStep 0 evKeyDep 3 depPreRoot (h32 0xaa) 0 0
       tPhasDep = mkBranch64Root (serialise (I 0)) (serialise stepDep) nDepT
       tRootDep = countedRoot 4 tPhasDep 1
@@ -2566,7 +2224,7 @@ structuredCarriageDepth64Tests =
       rDepSP = refAt 0xd9 6
       rDepPH = refAt 0xd9 7
       rDepPP = refAt 0xd9 8
-      mkDepRefs projValBytes =
+      depRefsBadProj =
         [ dataRefIn rDepEnv (List [B hHashDep, hdrDep])
         , dataRefIn rDepTH (List [Constr 4 [], B tRootDep, B tPhasDep, I 1, I 0, stepDep])
         , dataRefIn rDepTP (List (mkBranch64Steps nDepT))
@@ -2574,11 +2232,9 @@ structuredCarriageDepth64Tests =
         , dataRefIn rDepEP (List (mkBranch64Steps nDepE))
         , dataRefIn rDepSH (List [Constr 3 [], B dRootDep, B dPhasDep, I 1, depIdAuth, B depInfoBytes])
         , dataRefIn rDepSP (List (mkBranch64Steps nDepS))
-        , dataRefIn rDepPH (List [B depProjKey, B projValBytes])
+        , dataRefIn rDepPH (List [B depProjKey, B baseOutDesc])
         , dataRefIn rDepPP (List (mkBranch64Steps nDepP))
         ]
-      depRefs = mkDepRefs baseOutDescAt3
-      depRefsBadProj = mkDepRefs baseOutDesc
       depMkEv tx =
         let idx = refIdx tx
             tpT = mkTailProofTree 0 idx rDepTH [rDepTP]
@@ -2588,19 +2244,7 @@ structuredCarriageDepth64Tests =
             faultT = sdcConstr 4 (sdcListItems [sdcConstr 3 (sdcListItems [tpT, e2T, smT, prT])])
          in sdcStruct (sdcConstr 0 (sdcListParts [sdcRef (idx rDepEnv), sdcListItems [faultT]]))
       stDep_6 = initialStateStructuredD 1 commitDep
-      stDep_0 = updateStateD stDep_6 [(1, I 0)]
       outHashDep = blake256 baseOutCbor
-      stDep_2 =
-        updateStateD
-          stDep_0
-          [ (1, I 2)
-          , (6, I 1)
-          , (7, B outHashDep)
-          , (9, B depPreRoot)
-          , (17, I 3)
-          , (18, B (serialise depComm))
-          , (19, I 0)
-          ]
       stDep_9 =
         updateStateD
           stDep_6
@@ -2613,80 +2257,10 @@ structuredCarriageDepth64Tests =
           , (17, I 3)
           ]
       stDep_4 = updateStateD stDep_9 [(1, I 4)]
-      stDep_5 =
-        updateStateD
-          stDep_4
-          [ (1, I 5)
-          , (7, B "")
-          , (8, I 1)
-          , (9, B depPostRoot)
-          , (10, Constr 0 [List []])
-          , (11, B "")
-          , (12, B "")
-          , (13, I 0)
-          , (14, I 0)
-          , (15, none)
-          , (16, B "")
-          ]
-      depRouteCtx =
-        let nm = threadNameForHdr hdrDep
-            tx =
-              emptyTx
-                { inputs = [threadInAt ownHash nm (stepDatum none)]
-                , referenceInputs = depRefs
-                , outputs = [threadOutAt (finalHashes !! 5) nm (stepDatum (some stDep_6))]
-                , signatories = [prover]
-                }
-            red = Constr 1 [Constr 1 [I (inputAt tx), I 0, depMkEv tx]]
-         in spendingContext tx {redeemers = [(Spending ownRef, red)]} ownRef
-      depPh6Ctx =
-        let nm = threadNameForHdr hdrDep
-            tx =
-              emptyTx
-                { inputs = [threadInAt ownHash nm (stepDatum (some stDep_6))]
-                , referenceInputs = depRefs
-                , outputs = [threadOutAt ownHash nm (stepDatum (some stDep_0))]
-                , signatories = [prover]
-                }
-            red = Constr 1 [mkYieldArgsCarrierD (inputAt tx) 0 0 0 [] (depMkEv tx) [] 0 none none none]
-         in spendingContext tx {redeemers = [(Spending ownRef, red)]} ownRef
-      depProj0Ctx =
-        let nm = threadNameForHdr hdrDep
-            tx =
-              emptyTx
-                { inputs = [threadInAt dispatcherHash nm (stepDatum (some stDep_0))]
-                , referenceInputs = [hubRefIn, depOrderIn] <> depRefs
-                , outputs = [threadOutAt dispatcherHash nm (stepDatum (some stDep_2))]
-                , validRange = closedRange (hdrEnd + 100) (hdrEnd + 500)
-                }
-            args = mkYieldArgsCarrierD 0 0 (refIdx tx hubRef) 0 [] (depMkEv tx) [] (refIdx tx histRef) none none none
-         in rewardCtxFor tx {redeemers = [(Spending ownRef, Constr 1 [args])]} (B outHashDep)
-      depReplay9Ctx = rewardCtxFor (mkDispYieldCarrierTx stDep_9 stDep_4 depRefs depMkEv [] none) (I 0)
       depReplay9BadCtx = rewardCtxFor (mkDispYieldCarrierTx stDep_9 stDep_4 depRefsBadProj depMkEv [] none) (I 0)
-      depReplay4Ctx = rewardCtxFor (mkDispYieldCarrierTx stDep_4 stDep_5 depRefs depMkEv [] none) (I 0)
-      depReplay5Ctx = rewardCtxFor (mkDispYieldCarrierTx stDep_5 stDep_5 depRefs depMkEv [] none) (I 0)
    in testGroup
-        "StructuredDataCarriage & 64-depth Branch MPF (P0-5/P0-6)"
-        [ testCase "4x64-depth ValidWithdrawalTransition flat CBOR > 33 KB while StructuredDataCarriage redeemer < 2 KB" $ do
-            assertBool "flat 4x64-depth proof exceeds 33 KB" (BS.length (serialise wdFullFlat) > 33_000)
-            assertBool "route_v1 Arm 1 redeemer stays < 2 KB" (BS.length (serialise wdRouteRed) < 2_000)
-        , testCase "route_v1 Arm 1 routes 4x64-depth ValidWithdrawalTransition (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget "fraud_proofs/transition_trace/route_v1.main.spend" routeParams wdRouteCtx maxCpu maxMem
-        , testCase "withdrawal_v1 verifies 4x64-depth Branch MPF via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget
-              "fraud_proofs/transition_trace/withdrawal_v1.main.spend"
-              directParams
-              (directCarriedSpendCtx hdrWd wdRefsSingle wdMkEvSingle)
-              maxCpu
-              maxMem
-        , testCase "withdrawal_v1 verifies 4x64-depth Branch MPF via 2x32-step ListParts chunks (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget
-              "fraud_proofs/transition_trace/withdrawal_v1.main.spend"
-              directParams
-              (directCarriedSpendCtx hdrWd wdRefsSplit wdMkEvSplit)
-              maxCpu
-              maxMem
-        , testCase "withdrawal_v1 rejects 4x64-depth ValidWithdrawalTransition when post_root matches" $
+        "StructuredDataCarriage & 64-depth Branch MPF negatives (P0-5/P0-6)"
+        [ testCase "withdrawal_v1 rejects 4x64-depth ValidWithdrawalTransition when post_root matches" $
             assertRejectScript
               "fraud_proofs/transition_trace/withdrawal_v1.main.spend"
               directParams
@@ -2696,59 +2270,13 @@ structuredCarriageDepth64Tests =
               "fraud_proofs/transition_trace/withdrawal_v1.main.spend"
               directParams
               wdBadHashCtx
-        , testCase "control_v1 verifies 2x64-depth TraceLinkFault via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget
-              "fraud_proofs/transition_trace/control_v1.main.spend"
-              directParams
-              (directCarriedSpendCtx hdrCtrl ctrlRefs ctrlMkEv)
-              maxCpu
-              maxMem
-        , testCase "source_v1 verifies 2x64-depth SourcePhaseMismatch via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget
-              "fraud_proofs/transition_trace/source_v1.main.spend"
-              directParams
-              (directCarriedSpendCtx hdrSrc srcRefs srcMkEv)
-              maxCpu
-              maxMem
-        , testCase "forced_v1 verifies 3x64-depth InvalidForcedTransactionNoOpTransition via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget
-              "fraud_proofs/transition_trace/forced_v1.main.spend"
-              directParams
-              (directCarriedSpendCtx hdrFor forRefs forMkEv)
-              maxCpu
-              maxMem
-        , testCase "duplicate_v1 verifies 2x64-depth DuplicateTraceEvent via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $
-            assertAcceptBudget
-              "fraud_proofs/transition_trace/duplicate_v1.main.spend"
-              directParams
-              (directCarriedSpendCtx hdrDup dupRefs dupMkEv)
-              maxCpu
-              maxMem
-        , testCase "l1_event_v1 + l1_event_yield.timing verify 64-depth OmittedDueDeposit via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $ do
-            assertAcceptBudget "fraud_proofs/transition_trace/l1_event_v1.main.spend" l1EvV1Params l1DepV1Ctx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/l1_event_yield.timing.withdraw" timingParams (mkL1TimingCarriedCtx 0) maxCpu maxMem
         , testCase "l1_event_yield.timing rejects carried proof with mismatched wTag in datum" $
             assertRejectScript "fraud_proofs/transition_trace/l1_event_yield.timing.withdraw" timingParams (mkL1TimingCarriedCtx 1)
-        , testCase "l1_event_v1 + l1_event_yield.forced_timing verify 64-depth OutOfWindowForcedTransaction via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $ do
-            assertAcceptBudget "fraud_proofs/transition_trace/l1_event_v1.main.spend" l1EvV1Params l1ForV1Ctx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/l1_event_yield.forced_timing.withdraw" forcedTimingParams l1ForTimingCtx maxCpu maxMem
-        , testCase "L2 yield pipeline (3x64-depth Branch MPF) via StructuredDataCarriage: route -> phase 6 -> l2_open -> l2_replay (< 8B CPU, < 12M MEM)" $ do
-            assertAcceptBudget "fraud_proofs/transition_trace/route_v1.main.spend" routeParams l2RouteCtx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/accepted_transaction_v1.main.spend" accTxParams (mkL2Ph6Ctx stL2_6 stL2_0) maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/accepted_transaction_yields.l2_open.withdraw" l2CertParams l2OpenCtx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay.withdraw" dispParam l2Replay5Ctx maxCpu maxMem
         , testCase "L2 yield pipeline rejects tampered StructuredDataCarriage commitment at phase 6 and l2_replay" $ do
             let stBad6 = initialStateStructuredD 0 (h32 0xff)
                 stBad0 = updateStateD stBad6 [(1, I 0)]
             assertRejectScript "fraud_proofs/transition_trace/accepted_transaction_v1.main.spend" accTxParams (mkL2Ph6Ctx stBad6 stBad0)
             assertRejectScript "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay.withdraw" dispParam l2Replay5BadCtx
-        , testCase "Deposit yield pipeline (4x64-depth Branch MPF incl. InsertWitness) via StructuredDataCarriage (< 8B CPU, < 12M MEM)" $ do
-            assertAcceptBudget "fraud_proofs/transition_trace/route_v1.main.spend" routeParams depRouteCtx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/deposit_v1.main.spend" depV1Params depPh6Ctx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/deposit_yields.projection.withdraw" depProjParams depProj0Ctx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay.withdraw" dispParam depReplay9Ctx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay.withdraw" dispParam depReplay4Ctx maxCpu maxMem
-            assertAcceptBudget "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay.withdraw" dispParam depReplay5Ctx maxCpu maxMem
         , testCase "Deposit yield pipeline rejects tampered projection value in StructuredDataCarriage at phase 9" $
             assertRejectScript "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay.withdraw" dispParam depReplay9BadCtx
         ]

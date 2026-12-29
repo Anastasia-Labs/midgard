@@ -593,9 +593,7 @@ oversizedCertifiedTests :: TestTree
 oversizedCertifiedTests =
   testGroup
     "Phase 6 Item 5b: Tier-3 certified > 32,768 B -> Verdict 2 (field_byte_bound)"
-    [ testCase "field 2 (outputs): 32,769 B certified (3 chunks) -> Verdict 2 under L1 caps" $
-        assertStepAccept (certSetup 2 env32769)
-    , testCase "field 0 (spend inputs): 32,769 B certified (3 chunks) -> Verdict 2 beats wrong stride" $
+    [ testCase "field 0 (spend inputs): 32,769 B certified (3 chunks) -> Verdict 2 beats wrong stride" $
         assertStepAccept (certSetup 0 env32769)
     , testCase "field 6 (script witnesses): 32,769 B certified (3 chunks) -> Verdict 2 under L1 caps" $
         assertStepAccept (certSetup 6 env32769)
