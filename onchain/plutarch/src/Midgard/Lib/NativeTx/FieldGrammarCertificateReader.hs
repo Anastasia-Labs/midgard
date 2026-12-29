@@ -9,7 +9,6 @@ a token of the policy always sits over a datum the validator computed, a
 @Complete@ or @InProgress@ of seven fields).
 -}
 module Midgard.Lib.NativeTx.FieldGrammarCertificateReader (
-  fieldGrammarWaypointBytes,
   CertifiedFieldGrammar,
   pbindCertifiedFieldGrammar,
   pcertifiedFieldGrammarAt,

@@ -66,7 +66,6 @@ module Midgard.Lib.LedgerOutput.Scan (
   stagePolicyHeader,
   stageAsset,
   stageOptionalField,
-  stageDatumPayload,
   stageReferenceScriptPayload,
   stageTerminal,
   initialControlCbor,

@@ -26,11 +26,7 @@ module Midgard.FaultProof.ValidationTrace.Case (
   threadReserveLovelace,
   threadFloorLovelace,
   caseFloorLovelace,
-  caseRedeemerVerifySource,
-  caseRedeemerDefend,
   caseRedeemerThreadClose,
-  caseRedeemerCaseClose,
-  caseRedeemerBurnThreadToken,
   outcomeConvicted,
   outcomeDefenderWon,
   outcomeNoValidClaim,
@@ -131,13 +127,9 @@ threadFloorLovelace env = env.fraudProofOutputLovelace + threadReserveLovelace e
 caseFloorLovelace :: Env -> Integer
 caseFloorLovelace env = env.fraudProofOutputLovelace + env.maxDisputeMoveFeeLovelace
 
-caseRedeemerVerifySource, caseRedeemerDefend, caseRedeemerThreadClose :: Integer
-caseRedeemerCaseClose, caseRedeemerBurnThreadToken :: Integer
-caseRedeemerVerifySource = 0
-caseRedeemerDefend = 1
+caseRedeemerThreadClose, caseRedeemerCaseClose :: Integer
 caseRedeemerThreadClose = 2
 caseRedeemerCaseClose = 3
-caseRedeemerBurnThreadToken = 4
 
 outcomeConvicted, outcomeDefenderWon, outcomeNoValidClaim :: Integer
 outcomeConvicted = 0

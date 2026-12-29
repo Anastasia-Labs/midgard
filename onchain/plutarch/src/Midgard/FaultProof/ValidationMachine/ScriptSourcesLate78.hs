@@ -37,7 +37,6 @@ Optimization notes:
 -}
 module Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78 (
   -- * Rejection reason & auxiliary witness tags
-  reasonObserverOrderInvalid,
   reasonScriptSourceMissing,
   reasonRedeemerMissing,
   reasonUnusedScriptWitness,
@@ -53,7 +52,6 @@ module Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78 (
   pdiscoveryCommonBound,
 
   -- * Stage 7 verifiers
-  pscriptSourcesStageSevenWithObserverCommitment,
   pscriptSourcesStageSeven,
   pverifyScriptSourcesStageSevenObserverSemanticsV1,
   pverifyScriptSourcesStageSevenObserverItemFactsV1,

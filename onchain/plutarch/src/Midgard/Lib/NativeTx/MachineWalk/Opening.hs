@@ -12,7 +12,6 @@ decoder's other range checks, so the bytes are the encoding of the checkpoint
 and their digest is its digest.
 -}
 module Midgard.Lib.NativeTx.MachineWalk.Opening (
-  fieldWalkCheckpointBytes,
   checkpointDomain,
   FieldWalkCheckpoint (..),
   FieldGrammarCheckpoint (..),

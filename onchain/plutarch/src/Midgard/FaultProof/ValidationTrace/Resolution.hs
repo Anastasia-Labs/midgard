@@ -11,12 +11,6 @@ Both 'pprepareSelected' and 'pcontinueWinning' route through
 enforced on every validation-trace step script.
 -}
 module Midgard.FaultProof.ValidationTrace.Resolution (
-  -- * Constants
-  resolutionVersion,
-  preparedResolutionVersion,
-  winningResolutionVersion,
-  resolverCount,
-
   -- * One-step resolution (@validation_resolution_v1@)
   phashOneStepEvidence,
   presolverIndex,
@@ -41,7 +35,6 @@ module Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueAction,
   pprepareSelected,
   prepareSelectedValidator,
-  pcontinueWinningState,
   pcontinueWinning,
   semanticWinningValidator,
   semanticWinningActionValidator,
@@ -102,11 +95,10 @@ import PlutusLedgerApi.V3 (Data (Constr, I))
 
 -- Constants -------------------------------------------------------------------
 
-resolutionVersion, preparedResolutionVersion, winningResolutionVersion, resolverCount :: Integer
+resolutionVersion, preparedResolutionVersion, winningResolutionVersion :: Integer
 resolutionVersion = 1
 preparedResolutionVersion = 1
 winningResolutionVersion = 1
-resolverCount = 13
 
 oneStepEvidenceDomain :: ByteString
 oneStepEvidenceDomain = "MidgardValidationOneStepEvidenceV1"

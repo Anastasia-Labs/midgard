@@ -24,17 +24,11 @@ Also provides O(1)-prefix in-place field updaters ('pupdateContextStage',
 module Midgard.FaultProof.ValidationMachine.WitnessCekContext (
   -- * Domains & constants
   cekRedeemerContextDomain,
-  cekFinalContextDomain,
-  cekContextPartsDomain,
-  cekTxInfoAssemblyDomain,
   pemptyDataSummaryV1,
-  pemptyObserverItemsV1,
 
   -- * Summary helpers
   pdataSequenceSummaryIsWellFormed,
-  poptionalDataSummaryIsWellFormed,
   pencodeDataSequenceSummaryV1,
-  pencodeDataSummaryV1,
 
   -- * CekContextControlV1 (@witness.ak:3092-3172, 3367-3579@)
   pencodeCekContextControlV1,
@@ -46,7 +40,6 @@ module Midgard.FaultProof.ValidationMachine.WitnessCekContext (
   pupdateContextStageAndHash,
 
   -- * CekRedeemerContextControlV1 (@witness.ak:3214-3277@)
-  pencodeCekRedeemerContextControlV1,
   pencodeCekRedeemerContextPrefix,
   phashCekRedeemerContextControlV1,
   pcekRedeemerContextControlIsWellFormed,

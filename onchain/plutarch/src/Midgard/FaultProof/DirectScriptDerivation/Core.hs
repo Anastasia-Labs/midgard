@@ -43,9 +43,7 @@ module Midgard.FaultProof.DirectScriptDerivation.Core (
   pcursorInitialRedeemersV1,
 
   -- * Source index & purpose-workers lookup
-  psourceIndexLookupV1,
   ppurposeWorkersLookupV1,
-  ppurposeWorkersPresentLookupV1,
 
   -- * Redeemer scan & all-purposes scan boundaries
   predeemerInitialScanV1,
@@ -388,32 +386,10 @@ ppurposeWorkersLookupV1 selectionD sourceOptD proof k =
     psourceIndexLookupV1 sourceIndexD scriptHash sourceOptD proof $ \canonOpt mSrc ->
       k (pconstrOf 0 [selectionD, canonOpt]) mSrc
 
-{- | Present-source specialization of 'ppurposeWorkersLookupV1' (for @LookupScan@
-where @None@ is refused and @pdoesNotHave@ is never needed).
--}
-ppurposeWorkersPresentLookupV1 ::
-  Term s PData ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  (Term s PData -> Term s PData -> Term s r) ->
-  Term s r
-ppurposeWorkersPresentLookupV1 selectionD sourceOptD proof k =
-  pvalidateSelectionForLookup selectionD $ \sourceIndexD scriptHash ->
-    pguard (plengthBS # scriptHash #== 28) $
-      pconstr sourceOptD $ \sTag sFields ->
-        pguard (sTag #== 0) $
-          pnonEmpty sFields $ \srcD _ ->
-            pguard
-              ( pasByteStr # pat 4 (pconstrFields srcD) #== scriptHash
-                  #&& phas # (pasByteStr # pat 0 (pconstrFields sourceIndexD)) # scriptHash # (pserialiseData # srcD) # proof
-              )
-              (k (pconstrOf 0 [selectionD, pconstrOf 0 [srcD]]) srcD)
-
 -- Redeemer scan & all-purposes scan boundaries --------------------------------
 
 {- | @redeemer_scan.initial_scan_v1@ for a @SourceSelectionV1@ whose @selection@
-and present redeemer-bearing @source@ have already been checked by
-'ppurposeWorkersPresentLookupV1' and the caller's language-tag guard.
+and present redeemer-bearing @source@ have already been checked by the caller.
 -}
 predeemerInitialScanV1 ::
   Term s PData ->

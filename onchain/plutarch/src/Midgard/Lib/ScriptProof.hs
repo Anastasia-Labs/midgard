@@ -20,9 +20,6 @@ and @output_leaf_hash@ are reached by no fraud-proof script and are not here.
 -}
 module Midgard.Lib.ScriptProof (
   -- * Languages
-  languageTagNative,
-  languageTagPlutusV3,
-  languageTagMidgardV1,
   planguageTag,
 
   -- * Out-refs (@fraud_proofs/native_tx/components@)

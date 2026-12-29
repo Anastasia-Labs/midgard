@@ -25,7 +25,6 @@ module Midgard.FaultProof.Step (
   finalStep,
   finalizer,
   Move (..),
-  threadStep,
   classicStep,
   indexedStep,
 ) where

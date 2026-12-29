@@ -26,13 +26,6 @@ module Midgard.FaultProof.ReceivePurposeLanguage (
   -- * Constants
   receivePurposePlutusV3ForbiddenReasonTag,
 
-  -- * Rule helpers
-  pcontradictionV1,
-  presolveV1,
-  plookupV1,
-  plookupScanV1,
-  pconvictsV1,
-
   -- * Validators
   receivePurposeLanguageFamilyEntry,
   receivePurposeLanguageLookup,
@@ -43,8 +36,6 @@ import Midgard.FaultProof.DirectScriptDerivation.Claim (pclaimedContext)
 import Midgard.FaultProof.DirectScriptDerivation.Core (
   plutusV3LanguageTag,
   pvalidSelectionCoordinateV1,
-  ppurposeWorkersLookupV1,
-  ppurposeWorkersPresentLookupV1,
   predeemerInitialScanV1,
   purposeReceive,
  )
@@ -121,13 +112,6 @@ receivePurposeLanguageFamilyEntry = plam $ \receiveStartHashD terminalHashD thre
     )
     ctx
 
--- | @receive_purpose_language/lookup.context_of_v1(selection)@.
-pcontextOfSelection :: Term s PData -> Term s PData
-pcontextOfSelection selectionD =
-  pats [0, 1] (pconstrFields selectionD) $ \case
-    [boundD, sourceIndexD] -> pclaimedContext (pconstrOf 0 [boundD, sourceIndexD])
-    _ -> perror
-
 -- | @receive_purpose_language/lookup.resolve_v1(selection)@.
 presolveV1 :: Term s PData -> Term s PData
 presolveV1 selectionD =
@@ -140,32 +124,6 @@ presolveV1 selectionD =
           , pconstrOf 1 [coordD] -- ImpossiblePurpose { coordinate }
           ]
     _ -> perror
-
--- | @receive_purpose_language/lookup.lookup_v1(selection, source, proof)@.
-plookupV1 :: Term s PData -> Term s PData -> Term s (PBuiltinList PData) -> Term s PData
-plookupV1 selectionD sourceOptD proof =
-  ppurposeWorkersLookupV1 selectionD sourceOptD proof $ \authenticated mSrc ->
-    let claim = case mSrc of
-          Nothing -> pconstrOf 2 [authenticated] -- SourceAbsent
-          Just srcD ->
-            pguard (pasInt # pat 3 (pconstrFields srcD) #/= pconstant plutusV3LanguageTag) $
-              pconstrOf 4 [authenticated] -- SourcePresent
-     in pconstrOf 0 [pcontextOfSelection selectionD, claim]
-
--- | @receive_purpose_language/lookup.lookup_scan_v1(selection, source, proof, opening, refs, certPolicy)@.
-plookupScanV1 ::
-  Term s PData ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s PByteString ->
-  Term s PData
-plookupScanV1 selectionD sourceOptD proof opening refs certPolicy =
-  ppurposeWorkersPresentLookupV1 selectionD sourceOptD proof $ \authenticated srcD ->
-    pguard (pasInt # pat 3 (pconstrFields srcD) #== pconstant plutusV3LanguageTag) $
-      predeemerInitialScanV1 authenticated selectionD opening refs certPolicy $ \scanState ->
-        pconstrOf 0 [pcontextOfSelection selectionD, scanState]
 
 {- | @fraud_proofs/receive_purpose_language/lookup.main@.
 

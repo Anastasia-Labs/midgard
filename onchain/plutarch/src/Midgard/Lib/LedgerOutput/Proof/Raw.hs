@@ -25,14 +25,11 @@ both integer and byte-string atoms. 'popen' decodes the canonical 17-item
 -}
 module Midgard.Lib.LedgerOutput.Proof.Raw (
   -- * Constants
-  itemCount,
   spanWindowIndex,
-  firstFactIndex,
 
   -- * Frame type and accessors
   PFrame (..),
   pfromFrameData,
-  ptoFrameData,
   pencodeItem,
   pencode,
   popen,
@@ -47,9 +44,6 @@ module Midgard.Lib.LedgerOutput.Proof.Raw (
   preplace,
 
   -- * Role table (@midgard/ledger_output_proof_roles@)
-  spanAttestationRole,
-  scalarIntegerAttestationRole,
-  scalarBytesAttestationRole,
   pstageRole,
   pdescriptorRole,
   pstageAttestationRoles,
@@ -84,8 +78,7 @@ import PlutusCore.Data qualified as PD
 
 -- Constants --------------------------------------------------------------------
 
-itemCount, spanWindowIndex, firstFactIndex :: Integer
-itemCount = 17
+spanWindowIndex, firstFactIndex :: Integer
 spanWindowIndex = 12
 firstFactIndex = 13
 
@@ -100,10 +93,6 @@ newtype PFrame (s :: S) = PFrame (Term s (PBuiltinList PData))
 -- | Zero-copy conversion from a @ListData@ of 17 frame items.
 pfromFrameData :: Term s PData -> Term s PFrame
 pfromFrameData d = pcon (PFrame (pasList # d))
-
--- | Zero-copy conversion to a @ListData@ of 17 frame items.
-ptoFrameData :: Term s PFrame -> Term s PData
-ptoFrameData f = plistData # pto f
 
 pchooseDataB :: Term s (PData :--> a :--> a :--> a :--> a :--> a :--> a)
 pchooseDataB = pforce (punsafeBuiltin PLC.ChooseData)

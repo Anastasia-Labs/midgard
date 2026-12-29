@@ -24,8 +24,6 @@ module Midgard.Lib.ScriptDecode.DataStep (
   pdataTick,
 
   -- * Summaries without checks
-  pprependItem,
-  pprependPair,
   psummaryOf,
 ) where
 

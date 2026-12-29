@@ -33,9 +33,6 @@ Not ported, as no fraud-proof script reaches them:
 -}
 module Midgard.Lib.NativeTx.FieldAccess.Doors (
   -- * Constants
-  hash28ItemBytes,
-  hash28Stride,
-  addressWitnessStride,
   emptyFieldCommitment,
 
   -- * §5.1 and §5.3
@@ -82,15 +79,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeCoerce)
 
 -- Constants ---------------------------------------------------------------------
-
--- | @hash28_item_bytes@ and @hash28_stride@ (fields 3 and 4).
-hash28ItemBytes, hash28Stride :: Integer
-hash28ItemBytes = 28
-hash28Stride = 30
-
--- | @address_witness_stride@ (field 7).
-addressWitnessStride :: Integer
-addressWitnessStride = 103
 
 -- | @empty_field_commitment@: @blake2b_256@ of @80@, what every empty field commits to.
 emptyFieldCommitment :: ByteString

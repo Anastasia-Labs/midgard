@@ -17,7 +17,6 @@ module Midgard.Lib.Hub (
   lockName,
   phasLock,
   puniqueLockInput,
-  pnoLockInput,
   preferencesIdle,
 ) where
 

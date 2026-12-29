@@ -11,7 +11,6 @@ Checks window coverage directly via 'Raw.pspanWindow' without allocating an
 intermediate @Option<LedgerOutputSpanWindowV1>@ wrapper.
 -}
 module Midgard.Lib.LedgerOutput.Proof.Span (
-  pdemandedSpan,
   pattach,
 ) where
 

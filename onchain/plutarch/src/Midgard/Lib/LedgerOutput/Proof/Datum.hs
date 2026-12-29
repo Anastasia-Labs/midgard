@@ -48,8 +48,7 @@ module Midgard.Lib.LedgerOutput.Proof.Datum (
   pintegerScalarClaimIsExact,
   pbytesScalarClaimIsExact,
 
-  -- * Frame reader & span selection
-  pframeDatumControl,
+  -- * Span selection
   pnextSourceSpan,
 
   -- * Scalar attach & advance transitions

@@ -22,10 +22,8 @@ module Midgard.Lib.ScriptDecode.BulkOnce (
   PStop,
   ponce,
 
-  -- * Its decoders by kind (the fold decoders share the first two)
-  pintegerOnce,
+  -- * Its decoders by kind
   pvalueOnce,
-  pbyteStringOnce,
   pfillerEnd,
   pzigzag,
 ) where

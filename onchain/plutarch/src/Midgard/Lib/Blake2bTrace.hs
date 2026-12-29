@@ -34,13 +34,8 @@ module Midgard.Lib.Blake2bTrace (
   -- * Constants
   version,
   stageReady,
-  stageRound,
-  stageFinish,
   stageTerminal,
   blockBytes,
-  roundCount,
-  digestBytes224,
-  digestBytes256,
 
   -- * The control
   PBlake2bControl (..),

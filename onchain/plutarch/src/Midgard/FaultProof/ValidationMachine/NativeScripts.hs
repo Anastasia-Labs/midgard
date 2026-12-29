@@ -21,9 +21,6 @@ module Midgard.FaultProof.ValidationMachine.NativeScripts (
   -- * Auxiliary witness tag (@validation_machine/machine_types@)
   auxNativeExecutionDescriptorWitness,
 
-  -- * Re-exported @native-scripts.ak:25-38@
-  pscriptIntegrityControlAndStage,
-
   -- * NativeScripts verifiers (@native-scripts.ak:221-566@)
   pnativeScriptsSuccessorRaw,
   pverifyNativeScripts,
@@ -44,7 +41,6 @@ import Midgard.FaultProof.ValidationMachine.WitnessCore (
   pencodeScriptIntegrityWitnessRaw,
   pnativeScriptsControlFromWitness,
   pnativeScriptsControlIsWellFormed,
-  pscriptIntegrityControlAndStage,
  )
 import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pencodePhaseANativeScriptsScanWitness,

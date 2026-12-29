@@ -30,7 +30,6 @@ module Midgard.FaultProof.ValidationMachine.ScriptSourcesMiddleStages (
   reasonOutputReferenceScriptNodeLimit,
   reasonOutputReferenceScriptDepthLimit,
   reasonProtectedOutputSignerMissing,
-  reasonMintDeclaredAssetLimit,
   auxResolvedInputReplayWitness,
   auxLedgerOutputProofBeginWitness,
   auxLedgerOutputProofStepWitness,
@@ -46,22 +45,17 @@ module Midgard.FaultProof.ValidationMachine.ScriptSourcesMiddleStages (
 
   -- * Stage 3 (@script-sources-middle-stages.ak:55-280@)
   pscriptSourcesReplayItemFromFields,
-  pscriptSourcesReplayItem,
   pscriptSourcesStageThree,
 
   -- * Stage 4 (@script-sources-middle-stages.ak:282-394@)
-  pscriptSourcesStageFourWithSuccessor,
   pscriptSourcesStageFour,
 
   -- * Stage 5 begin (@script-sources-middle-stages.ak:444-482@)
   pscriptSourcesOutputProofBegin,
 
   -- * Stage 6 (@script-sources-middle-stages.ak:710-1046@)
-  pmintFoldChunkWindow,
   pscriptSourcesBeginMintPolicyFromPayload,
-  pscriptSourcesBeginMintPolicyWithSuccessor,
   pscriptSourcesFoldMintAssetFromFold,
-  pscriptSourcesFoldMintAssetWithSuccessor,
   pscriptSourcesStageSix,
 ) where
 
