@@ -27,6 +27,7 @@ module Midgard.Lib.ScriptDecode.FoldStep (
 ) where
 
 import Midgard.Lib.Data (pats, pcaseInt, pconstr, pconstrFields, pconstrOf, pguard, pinvert, pnonEmpty, (#&&), (#/=), (#||))
+import Midgard.Lib.ScriptDecode.Bulk (listCloseUnits, unitsPerTick)
 import Midgard.Lib.ScriptDecode.BulkFold (PRunFolder, pcompileFoldRun, pnoRunFolder)
 import Midgard.Lib.ScriptDecode.BulkSummary (
   pbytesEntry,
@@ -48,17 +49,10 @@ import Midgard.Lib.ScriptDecode.ValueStep (pclimb, pvalueOf)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
 
--- | @FValueItem@, @FValueRun@ (not exported by "Midgard.Lib.ScriptDecode.Exec").
-frameValueItem, frameValueRun :: Integer
-frameValueItem = 11
-frameValueRun = 20
-
--- | @units_per_tick@, @fold_pair_units@, @fold_item_units@, @list_close_units@.
-unitsPerTick, foldPairUnits, foldItemUnits, listCloseUnits :: Integer
-unitsPerTick = 512
+-- | @fold_pair_units@, @fold_item_units@.
+foldPairUnits, foldItemUnits :: Integer
 foldPairUnits = 12
 foldItemUnits = 8
-listCloseUnits = 32
 
 {- | What the loop carries: whether it holds the compiled run folder for the
 current @NextList@'s element type, and that folder.

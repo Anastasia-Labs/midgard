@@ -5,10 +5,10 @@
 module Midgard.Validators.Mpf.ChunkedVerify (mpfChunkedVerify) where
 
 import Midgard.Lib.Context (pindexFrom0, pinlineDatum, txReferenceInputs)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pdropList, pguard, pisEmpty, pnoMore, pnonEmpty)
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pdropList, pguard, pisEmpty, pnoMore, pnonEmpty, (#&&))
 import Midgard.Lib.Mpf (Collapse (When), pcombine, plibraryRoot, pnullHash, psuffix, pwalk, pwithdrawOnly)
 import Plutarch.Builtin.Crypto (pblake2b_256)
-import Plutarch.Prelude
+import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | @mpf_chunked_verify.verify@: the redeemer is @ChunkedProofClaim { mode,
 merkle_root, key_bytes, value_hash, ordered_chunk_reference_input_indices }@.
@@ -53,7 +53,7 @@ mpfChunkedVerify = plam $ \ctx ->
                               -- One to sixteen steps.
                               pcaseList steps perror $ \_ _ ->
                                 pnoMore (pdropList # 16 # steps) $
-                                  plet (pif absent (pisEmpty later) (pconstant False)) $ \lastOfAbsence ->
+                                  plet (absent #&& pisEmpty later) $ \lastOfAbsence ->
                                     pwalk (When lastOfAbsence) path (\odd' q' -> self # later # odd' # q')
                                       # odd
                                       # q

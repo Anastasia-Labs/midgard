@@ -67,12 +67,10 @@ invalidSignatureStep02 = plam $ \threadPolicy proofPolicy proofAddress certPolic
                                     plet (pasInt # badWitIndexD) $ \witIdx ->
                                       plet (0 #<= witIdx #&& witIdx #< pfieldItemCount view) $ \inRange ->
                                         plet
-                                          ( pif
-                                              inRange
-                                              ( pdecodeMidgardAddressWitnessCbor (pfieldItemAt view witIdx) $ \w ->
-                                                  pverifyEd25519 # w.verificationKey # txId # w.signature
-                                              )
-                                              (pconstant False)
+                                          ( inRange
+                                              #&& pdecodeMidgardAddressWitnessCbor
+                                                (pfieldItemAt view witIdx)
+                                                (\w -> pverifyEd25519 # w.verificationKey # txId # w.signature)
                                           )
                                           $ \sigValid ->
                                             pguard (psubjectIsCanonical # subject) $

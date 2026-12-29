@@ -55,7 +55,6 @@ module Midgard.FaultProof.ValidationMachine.CanonicalDecode (
   pverifyCanonicalDecode,
 ) where
 
-import Data.ByteString (ByteString)
 import Midgard.FaultProof.ValidationMachine.FieldDoor (
   MachineFieldDoor (..),
   MachineFieldItem (..),
@@ -70,6 +69,8 @@ import Midgard.FaultProof.ValidationMachine.FieldDoor (
   ptransactionFieldPreimageLength,
  )
 import Midgard.FaultProof.ValidationMachine.Shared (
+  forcedProofPrefix,
+  nativeProofPrefix,
   pcanonicalDefiniteBytesAt,
   pencodeCompactBindingWitness,
   prejectedSuccessorIsExact,
@@ -121,12 +122,6 @@ reasonFieldItemWidthIllegal = 1
 auxNoAuxiliaryWitness, auxTransactionFieldItemWitness :: Integer
 auxNoAuxiliaryWitness = 0
 auxTransactionFieldItemWitness = 28
-
-nativeProofPrefix :: ByteString
-nativeProofPrefix = "MidgardNativeTxProofSourceV1\x01\x83"
-
-forcedProofPrefix :: ByteString
-forcedProofPrefix = "MidgardForcedTxProofSourceV1\x01\x83"
 
 -- Bool <-> Data helpers -------------------------------------------------------
 
@@ -404,13 +399,12 @@ to Aiken @canonical-decode.ak:184@.
 pcanonicalItemOrderIsValid :: MachineFieldItem s -> Term s PBool
 pcanonicalItemOrderIsValid item =
   plet item.mfiFieldIndex $ \fi ->
-    pif
-      (item.mfiItemIndex #== 0 #|| (fi #/= 0 #&& fi #/= 1 #&& fi #/= 7))
-      (pconstant True)
-      ( plet (pmachineFieldItemBytes item) $ \current ->
-          plet (item.mfiView.fvRead # (item.mfiItemOffset - pfieldStride fi) # item.mfiItemLength) $ \previous ->
-            pfixedPayloadFollowsV1 # fi # previous # current
-      )
+    (item.mfiItemIndex #== 0 #|| (fi #/= 0 #&& fi #/= 1 #&& fi #/= 7))
+      #|| plet (pmachineFieldItemBytes item)
+        ( \current ->
+            plet (item.mfiView.fvRead # (item.mfiItemOffset - pfieldStride fi) # item.mfiItemLength) $ \previous ->
+              pfixedPayloadFollowsV1 # fi # previous # current
+        )
 
 -- Empty-field verifier (@canonical-decode.ak:108-157, 522-531@) ---------------
 

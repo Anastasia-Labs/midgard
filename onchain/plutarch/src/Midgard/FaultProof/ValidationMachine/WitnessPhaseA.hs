@@ -79,7 +79,11 @@ module Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.FaultProof.ValidationMachine.Shared (pdefiniteBytes)
+import Midgard.FaultProof.ValidationMachine.Shared (
+  emptyResolutionScheduleHash,
+  pdefiniteBytes,
+  pserInt,
+ )
 import Midgard.FaultProof.ValidationMachine.SharedExt (
   maxAggregateFieldPreimageBytes,
   maxTxSizeDerivedCollectionItemCount,
@@ -123,13 +127,8 @@ import Midgard.Lib.ValidationMerkle (
  )
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusTx.Builtins qualified as Builtins
 
 -- Shared helpers --------------------------------------------------------------
-
--- | Serialise one integer as Plutus Data CBOR.
-pserInt :: Term s (PInteger :--> PByteString)
-pserInt = phoistAcyclic $ plam $ \n -> pserialiseData # pforgetData (pdata n)
 
 -- | Serialise a non-empty batch (>= 2) of integers as concatenated CBOR ints.
 pserInts :: [Term s PInteger] -> Term s PByteString
@@ -1298,11 +1297,6 @@ pphaseAScriptPreconditionsControlIsBound pre witness c observerCommitment =
 
 resolutionScheduleDomain :: ByteString
 resolutionScheduleDomain = "MidgardInputResolutionScheduleV1"
-
--- | @validation_machine/witness.empty_resolution_schedule_hash@.
-emptyResolutionScheduleHash :: ByteString
-emptyResolutionScheduleHash =
-  Builtins.fromBuiltin (Builtins.blake2b_256 (Builtins.toBuiltin resolutionScheduleDomain))
 
 pemptyResolutionScheduleHash :: Term s PByteString
 pemptyResolutionScheduleHash = pconstant emptyResolutionScheduleHash

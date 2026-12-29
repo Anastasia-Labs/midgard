@@ -66,6 +66,7 @@ import Midgard.Lib.Data (
   pdropStatic,
   pguard,
   pguardNot,
+  pinvert,
   pisEmpty,
   pmapData,
   pnilPairs,
@@ -212,7 +213,7 @@ pobserve env hubOracle kind retentionAddress duration tx redeemer =
                                                                   ( \totalAda hasTokens totalTokens ->
                                                                       plet (pasByteStr # pat 2 after18) $ \reserveObserver ->
                                                                         pif
-                                                                          (totalAda #== 0 #&& pif hasTokens (pconstant False) (pconstant True))
+                                                                          (totalAda #== 0 #&& pinvert hasTokens)
                                                                           -- Nothing is owed: the reserve observer must not
                                                                           -- withdraw zero, which is what spending a
                                                                           -- reserve input requires.

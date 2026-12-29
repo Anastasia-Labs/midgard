@@ -53,6 +53,7 @@ module Midgard.Lib.ScriptDecode.Exec (
   pconstrD,
   pmkPair,
   pcountSetBits,
+  pzigzag,
 
   -- * Frame constructor indices, @Frame@
   frameDelay,
@@ -65,10 +66,17 @@ module Midgard.Lib.ScriptDecode.Exec (
   frameCaseBranches,
   frameTermChild,
   frameConstant,
+  frameValueList,
+  frameValueItem,
+  frameValuePairFirst,
+  frameValuePairSecond,
   frameAssetOuter,
   frameAssetInner,
   framePairEntry,
   frameDataRoot,
+  frameDataList,
+  frameDataMap,
+  frameValueRun,
 
   -- * Refusal classes
   classCborTrailingBytes,
@@ -81,7 +89,9 @@ module Midgard.Lib.ScriptDecode.Exec (
   classWordOverflow,
   classUnknownConstantType,
   classConstantTypeTooLarge,
+  classBlsConstant,
   classInvalidUtf8,
+  classInvalidData,
   classNonCanonicalValue,
 ) where
 
@@ -116,12 +126,14 @@ classUnknownTermTag = 6
 classConstrCaseBeforeV110 = 7
 classUnavailableBuiltin = 8
 
-classConstrFieldsOverLimit, classWordOverflow, classUnknownConstantType, classConstantTypeTooLarge, classInvalidUtf8, classNonCanonicalValue :: Integer
+classConstrFieldsOverLimit, classWordOverflow, classUnknownConstantType, classConstantTypeTooLarge, classBlsConstant, classInvalidUtf8, classInvalidData, classNonCanonicalValue :: Integer
 classConstrFieldsOverLimit = 9
 classWordOverflow = 10
 classUnknownConstantType = 12
 classConstantTypeTooLarge = 13
+classBlsConstant = 14
 classInvalidUtf8 = 15
+classInvalidData = 16
 classNonCanonicalValue = 17
 
 -- Frames ----------------------------------------------------------------------
@@ -135,14 +147,23 @@ frameApplyArgument = 4
 frameCaseScrutinee = 5
 frameConstrFields = 6
 
-frameCaseBranches, frameTermChild, frameConstant, frameAssetOuter, frameAssetInner, framePairEntry, frameDataRoot :: Integer
+frameCaseBranches, frameTermChild, frameConstant, frameValueList, frameValueItem, frameValuePairFirst, frameValuePairSecond :: Integer
 frameCaseBranches = 7
 frameTermChild = 8
 frameConstant = 9
+frameValueList = 10
+frameValueItem = 11
+frameValuePairFirst = 12
+frameValuePairSecond = 13
+
+frameAssetOuter, frameAssetInner, framePairEntry, frameDataRoot, frameDataList, frameDataMap, frameValueRun :: Integer
 frameAssetOuter = 14
 frameAssetInner = 15
 framePairEntry = 16
 frameDataRoot = 17
+frameDataList = 18
+frameDataMap = 19
+frameValueRun = 20
 
 -- Data ------------------------------------------------------------------------
 
@@ -173,6 +194,10 @@ pmkPair = punsafeBuiltin PLC.MkPairData
 
 pcountSetBits :: Term s (PByteString :--> PInteger)
 pcountSetBits = punsafeBuiltin PLC.CountSetBits
+
+-- | @zigzag@: decodes a Flat zigzag-encoded natural into a signed integer.
+pzigzag :: Term s PInteger -> Term s PInteger
+pzigzag z = plet (pdiv # z # 2) $ \half -> pif (pmod # z # 2 #== 0) half (negate half - 1)
 
 -- Environment -----------------------------------------------------------------
 

@@ -370,7 +370,7 @@ pisBoolResult val b = val #== pbooleanResult # b
 -- | Decode a committed Boolean constant (must be @true_result@ or @false_result@).
 pexpectBoolConstant :: Term s (PData :--> PBool)
 pexpectBoolConstant = phoistAcyclic $ plam $ \v ->
-  pif (v #== pconstant trueResultData) (pconstant True) (pguard (v #== pconstant falseResultData) (pconstant False))
+  v #== pconstant trueResultData #|| pguard (v #== pconstant falseResultData) (pconstant False)
 
 -- | @bytes_memory_v1(string, length)@.
 pbytesMemFor :: Term s PBool -> Term s PInteger -> Term s PInteger
@@ -1258,7 +1258,7 @@ pverifyStagedFailure = phoistAcyclic $ plam $ \tag args mat refInputs ->
                   [inp, _, _] -> pmemoryPast # pconstant maxWriteBitsInputWords # inp
                   _ -> perror
               )
-              (pif (tag #== 81) (panyMemoryPast # 1 # args) (pconstant False))
+              (tag #== 81 #&& panyMemoryPast # 1 # args)
 
 pmalformedSignature :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> PBuiltinList PData :--> PBool)
 pmalformedSignature = phoistAcyclic $ plam $ \tag args mat refInputs ->

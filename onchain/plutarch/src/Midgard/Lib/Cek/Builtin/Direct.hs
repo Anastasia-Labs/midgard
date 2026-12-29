@@ -399,7 +399,7 @@ presultIsStringWith strictMismatch = phoistAcyclic $ plam $ \result expected ->
                 (pasByteStr # typeCborD #== pconstant stringType)
                 ( plet (pasByteStr # (pdecodeConstantPayload # (pasByteStr # payloadCborD))) $ \pb ->
                     if strictMismatch
-                      then pif (pb #== expected) (pconstant True) (pevaluated (pdecodeUtf8 # pb) (pconstant False))
+                      then pb #== expected #|| pevaluated (pdecodeUtf8 # pb) (pconstant False)
                       else pb #== expected
                 )
                 (if strictMismatch then pdecodeConstantWitness w (\_ _ -> pconstant False) else pconstant False)
@@ -468,7 +468,7 @@ presultIsValueWith strictMismatch = phoistAcyclic $ plam $ \result value ->
                   (pasByteStr # typeCborD #== pconstant valueType)
                   ( plet (pdecodeConstantPayload # (pasByteStr # payloadCborD)) $ \p ->
                       if strictMismatch
-                        then pif (p #== expected) (pconstant True) (pguard (pvalueDataIsCanonical # p) (pconstant False))
+                        then p #== expected #|| pguard (pvalueDataIsCanonical # p) (pconstant False)
                         else p #== expected
                   )
                   (if strictMismatch then pdecodeConstantWitness w (\_ _ -> pconstant False) else pconstant False)
@@ -1007,10 +1007,7 @@ pverifyDirectScalarSemanticsWith strictMismatch = phoistAcyclic $ plam $ \tag ar
           $ pif
             (26 #<= tag #&& tag #<= 28)
             (pverifyControl # tag # arguments # result)
-            $ pif
-              (71 #<= tag #&& tag #<= 86)
-              (pverifyV3BytesWith strictMismatch # tag # arguments # result)
-              (pconstant False)
+            (71 #<= tag #&& tag #<= 86 #&& pverifyV3BytesWith strictMismatch # tag # arguments # result)
 
 pverifyDirectScalarSemantics :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> PBool)
 pverifyDirectScalarSemantics = pverifyDirectScalarSemanticsWith True
@@ -1038,10 +1035,7 @@ pverifyDirectStructuredSemanticsWith strictMismatch = phoistAcyclic $ plam $ \ta
             $ pif
               (61 #<= tag #&& tag #<= 67)
               (pverifyBlsG2With strictMismatch # tag # arguments # result)
-              $ pif
-                (tag #== 68 #|| tag #== 69)
-                (pverifyBlsExpression # tag # arguments # result)
-                (pconstant False)
+              ((tag #== 68 #|| tag #== 69) #&& pverifyBlsExpression # tag # arguments # result)
 
 pverifyDirectStructuredSemantics :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> PBool)
 pverifyDirectStructuredSemantics = pverifyDirectStructuredSemanticsWith True

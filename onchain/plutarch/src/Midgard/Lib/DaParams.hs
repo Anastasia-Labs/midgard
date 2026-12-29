@@ -7,7 +7,7 @@ module Midgard.Lib.DaParams (
 ) where
 
 import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, poutput, pquantityIn, psignedBy)
-import Midgard.Lib.Data (pcaseList, pconstrFields, pguard)
+import Midgard.Lib.Data (pcaseList, pconstrFields, pguard, (#||))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | @get_da_params@: the fields of the params datum in the reference input at
@@ -32,9 +32,8 @@ who signed counts twice.
 -}
 pquorum :: Term s (PBuiltinList PData :--> PBuiltinList PData :--> PInteger :--> PBool)
 pquorum = phoistAcyclic $ pfix $ \self -> plam $ \owners signers needed ->
-  pif
-    (needed #<= 0)
-    (pconstant True)
-    ( pcaseList owners (pconstant False) $ \owner rest ->
-        self # rest # signers # pif (psignedBy # (pasByteStr # owner) # signers) (needed - 1) needed
-    )
+  needed #<= 0
+    #|| pcaseList owners (pconstant False)
+      ( \owner rest ->
+          self # rest # signers # pif (psignedBy # (pasByteStr # owner) # signers) (needed - 1) needed
+      )

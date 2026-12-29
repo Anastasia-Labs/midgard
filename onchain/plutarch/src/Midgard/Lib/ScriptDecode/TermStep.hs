@@ -100,10 +100,6 @@ pread env position width = preadBits width env.window position
 pint :: Term s PInteger -> Term s PInteger
 pint = id
 
--- | @zigzag@.
-pzigzag :: Term s PInteger -> Term s PInteger
-pzigzag z = plet (pdiv # z # 2) $ \half -> pif (pmod # z # 2 #== 0) half (negate half - 1)
-
 -- The tick --------------------------------------------------------------------
 
 -- | @tick_term_class@.

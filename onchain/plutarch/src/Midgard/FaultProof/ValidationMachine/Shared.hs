@@ -23,6 +23,10 @@ module Midgard.FaultProof.ValidationMachine.Shared (
   -- * Canonical definite-bytes CBOR helpers
   pdefiniteBytes,
   pcanonicalDefiniteBytesAt,
+  pserInt,
+  setAt,
+  nativeProofPrefix,
+  forcedProofPrefix,
 
   -- * Validation context (@validation_machine/shared@)
   ValidationContext (..),
@@ -74,6 +78,18 @@ reasonFeeBelowMinimum = 6
 -- | @encode_definite_bytes@: minimal definite-length CBOR byte-string head + bytes.
 pdefiniteBytes :: Term s (PByteString :--> PByteString)
 pdefiniteBytes = phoistAcyclic $ plam $ \bytes -> pbytesHead # (plengthBS # bytes) <> bytes
+
+-- | Serialise one integer as Plutus Data CBOR.
+pserInt :: Term s (PInteger :--> PByteString)
+pserInt = phoistAcyclic $ plam $ \n -> pserialiseData # pforgetData (pdata n)
+
+-- | Replace element at zero-based index @idx@ in a Haskell list.
+setAt :: Int -> a -> [a] -> [a]
+setAt idx v xs = take idx xs <> [v] <> drop (idx + 1) xs
+
+nativeProofPrefix, forcedProofPrefix :: ByteString
+nativeProofPrefix = "MidgardNativeTxProofSourceV1\x01\x83"
+forcedProofPrefix = "MidgardForcedTxProofSourceV1\x01\x83"
 
 {- | Decode one canonical minimal definite-length CBOR byte string starting at
 @offset@, returning @PPair nextOffset payload@. Matches @encode_definite_bytes@

@@ -57,7 +57,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   pisWinningResolution,
   pprepareSemanticResolution,
   pwithVtSpendUnpacked,
-  semanticWinningActionValidator,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.Lib.Context (
   pindexFrom0,
@@ -159,16 +159,7 @@ Parameters in blueprint order: @award_script_hash@,
 -}
 vtCanonicalDecodeEmptySemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtCanonicalDecodeEmptySemanticV1 env =
-  semanticWinningActionValidator env phaseCanonicalDecode $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> pverifyCanonicalDecodeEmptySemanticsV1 # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+  semanticWinningNoAuxValidator env phaseCanonicalDecode pverifyCanonicalDecodeEmptySemanticsV1
 
 -- 3. canonical_decode_item_semantic_v1.main -----------------------------------
 

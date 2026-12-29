@@ -69,6 +69,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
   semanticWinningActionValidator,
   semanticWinningActionValidator3,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.FaultProof.ValidationTrace.Yields (
   assetFoldRole,
@@ -95,7 +96,7 @@ import Midgard.Lib.Data (
   pnonEmpty,
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr, List))
+import PlutusLedgerApi.V3 (Data (List))
 
 -- Shared builders -------------------------------------------------------------
 
@@ -103,17 +104,7 @@ vamNoAuxValidator ::
   Env ->
   (forall s. Term s (PData :--> PData :--> PBool)) ->
   Term s (PData :--> PData :--> PData :--> PUnit)
-vamNoAuxValidator env verifyFn =
-  semanticWinningActionValidator env phaseValueAndMint $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> verifyFn # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+vamNoAuxValidator env = semanticWinningNoAuxValidator env phaseValueAndMint
 
 prequireAssetFoldYield :: Term s (PBuiltinList PData) -> Term s PByteString -> Term s PData -> Term s r -> Term s r
 prequireAssetFoldYield tx authPolicy yieldIdxD body =

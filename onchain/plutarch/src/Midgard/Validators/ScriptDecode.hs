@@ -467,7 +467,7 @@ pchains stakers ownId ownIndex = pfix $ \self -> plam $ \redeemers ->
 pmember :: Term s (PByteString :--> PBuiltinList PData :--> PBool)
 pmember = phoistAcyclic $ pfix $ \self -> plam $ \wanted xs ->
   pcaseList xs (pconstant False) $ \x rest ->
-    pif (pasByteStr # x #== wanted) (pconstant True) (self # wanted # rest)
+    pasByteStr # x #== wanted #|| self # wanted # rest
 
 {- | @follow@ with @take_link@: from @position@ 0, the link at each position is
 taken from the head of the chain that holds it, starts where the previous

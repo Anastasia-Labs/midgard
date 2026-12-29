@@ -328,7 +328,7 @@ inputSetUniquenessStep04 = plam $ \proofPolicy proofAddress threadPolicy certPol
                                               ( -- Finalize without opening either field.
                                                 pguard (pforce closes) $
                                                   let inRange f i =
-                                                        0 #<= i #&& pif (f #== 0) (i #< spendCount) (pif (f #== 1) (i #< refCount) (pconstant False))
+                                                        0 #<= i #&& pif (f #== 0) (i #< spendCount) (f #== 1 #&& i #< refCount)
                                                       noDup =
                                                         plet (pasInt # f1D) $ \f1 ->
                                                           plet (pasInt # i1D) $ \i1 ->

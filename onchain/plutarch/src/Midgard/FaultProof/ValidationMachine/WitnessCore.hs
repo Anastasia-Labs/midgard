@@ -62,7 +62,7 @@ module Midgard.FaultProof.ValidationMachine.WitnessCore (
   pscriptIntegrityRawControlAndStage,
 ) where
 
-import Midgard.FaultProof.ValidationMachine.Shared (pdefiniteBytes)
+import Midgard.FaultProof.ValidationMachine.Shared (pdefiniteBytes, pserInt)
 import Midgard.Lib.Cbor.Deserialise (pdecode)
 import Midgard.Lib.Data (
   pats,
@@ -256,10 +256,6 @@ pnativeScriptsControlToData c =
     , pforgetData (pdata c.nscResolutionScheduleHash)
     ]
 
--- | Serialise a single integer as Plutus Data CBOR.
-pserInt :: Term s (PInteger :--> PByteString)
-pserInt = phoistAcyclic $ plam $ \n -> pserialiseData # pforgetData (pdata n)
-
 -- Force the same type checks as decoding and re-boxing each scalar.
 pcheckedIntD, pcheckedBytesD :: Term s PData -> Term s PData
 pcheckedIntD d = pevaluated (pasInt # d) d
@@ -277,6 +273,7 @@ pserialiseFieldList fields =
   plet (pserialiseData # (plistData # fields)) $ \raw ->
     psliceBS # 1 # (plengthBS # raw - 2) # raw
 
+-- | Serialise two consecutive integers as one Data list slice (strips @9f..ff@).
 pserInt2 :: Term s (PInteger :--> PInteger :--> PByteString)
 pserInt2 = phoistAcyclic $ plam $ \a b ->
   pserialiseFields [pforgetData (pdata a), pforgetData (pdata b)]

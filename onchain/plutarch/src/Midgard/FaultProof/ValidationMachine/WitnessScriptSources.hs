@@ -1057,7 +1057,7 @@ pobserverScanWf = phoistAcyclic $ plam $ \st scanD ->
               #&& 0 #<= seen
               #&& seen #<= tot
               #&& pif (seen #== 0) (prev #== pconstant "") (plengthBS # prev #== 28)
-              #&& pif (st #== 7) (pconstant True) (tot #== 0 #&& seen #== 0 #&& prev #== pconstant "")
+              #&& (st #== 7 #|| (tot #== 0 #&& seen #== 0 #&& prev #== pconstant ""))
     _ -> \_ -> perror
 
 preceiveScanWf :: Term s (PInteger :--> PInteger :--> PInteger :--> PData :--> PBool)
@@ -1087,10 +1087,8 @@ preceiveScanWf = phoistAcyclic $ plam $ \st outCur outCnt scanD ->
                         ( pif
                             (st #< 7)
                             (rc #== 0 #&& prev #== pconstant "" #&& cand #== pconstant "")
-                            ( pif
-                                (st #== 7)
-                                (pconstant True)
-                                (sc #== 0 #&& pisEmpty sp #&& rc #== 0 #&& prev #== pconstant "" #&& cand #== pconstant "")
+                            ( st #== 7
+                                #|| (sc #== 0 #&& pisEmpty sp #&& rc #== 0 #&& prev #== pconstant "" #&& cand #== pconstant "")
                             )
                         )
     _ -> \_ -> perror
@@ -1337,16 +1335,16 @@ pscriptSourcesControlIsBound = phoistAcyclic $ plam $ \pre witness ctrlD ->
                                     #&& outTot #<= pconstant maxTxSizeDerivedCollectionItemCount
                                     #&& pif
                                       (st #== 0)
-                                      ( pif
-                                          (pend #== pconstant "")
-                                          (pconstant True)
-                                          ( plet (pinlineSourceHashControlFromCbor # pend) $ \pendingD ->
-                                              pats [1, 2] (pconstrFields pendingD) $ \case
-                                                [pSrcIdxD, pInlCntD] ->
-                                                  pasInt # pSrcIdxD #== srcCnt
-                                                    #&& (inlCnt #== 0 #|| pasInt # pInlCntD #== inlCnt)
-                                                _ -> perror
-                                          )
+                                      ( pend #== pconstant ""
+                                          #|| plet
+                                            (pinlineSourceHashControlFromCbor # pend)
+                                            ( \pendingD ->
+                                                pats [1, 2] (pconstrFields pendingD) $ \case
+                                                  [pSrcIdxD, pInlCntD] ->
+                                                    pasInt # pSrcIdxD #== srcCnt
+                                                      #&& (inlCnt #== 0 #|| pasInt # pInlCntD #== inlCnt)
+                                                  _ -> perror
+                                            )
                                       )
                                       ( pif
                                           (st #== 1)
@@ -1371,9 +1369,9 @@ pscriptSourcesControlIsBound = phoistAcyclic $ plam $ \pre witness ctrlD ->
                                       ( pif
                                           (st #== 4)
                                           (outCur #== 0)
-                                          (pif (st #== 5 #|| st #== 7) (pconstant True) (outCur #== outCnt))
+                                          (st #== 5 #|| st #== 7 #|| outCur #== outCnt)
                                       )
-                                    #&& pif (st #== 4) (pconstant True) (outTot #== outCnt)
+                                    #&& (st #== 4 #|| outTot #== outCnt)
                                     #&& preceiveScanWf # st # outCur # outCnt # recvScanD
                                     #&& pobserverScanWf # st # obsScanD
                                     #&& pmintFoldWf # st # mintFoldD

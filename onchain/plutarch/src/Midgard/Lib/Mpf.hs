@@ -45,7 +45,7 @@ import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Context (pscriptContext)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pinvert, pisEmpty, pnonEmpty, preplicateByte, (#&&))
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pguardNot, pinvert, pisEmpty, pnonEmpty, preplicateByte, (#&&))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&))
@@ -235,7 +235,7 @@ psparse16 = phoistAcyclic $ plam $ \nibble node otherNibble other ->
          in pif (differ m3 b3) (eight $ \e -> root e pnullHash4 pnullHash2 pnullHash) $
               pif (differ m2 b2) (four $ \f -> root pnullHash8 f pnullHash2 pnullHash) $
                 pif (differ m1 b1) (root pnullHash8 pnullHash4 pair pnullHash) $
-                  pif (differ m0 b0) (root pnullHash8 pnullHash4 pnullHash2 other) perror
+                  pguard (differ m0 b0) (root pnullHash8 pnullHash4 pnullHash2 other)
 
 -- The walk ----------------------------------------------------------------------
 
@@ -270,7 +270,7 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
           let collapsing collapsed kept = case collapse of
                 Never -> kept
                 Always -> pif (pisEmpty rest) collapsed kept
-                When condition -> pif (pif condition (pisEmpty rest) (pconstant False)) collapsed kept
+                When condition -> pif (condition #&& pisEmpty rest) collapsed kept
               -- The step's node from the nibbles it skips, which only a kept
               -- node hashes, and the position of the nibble it branches on.
               -- Reading that nibble fails past the path's end, which is
@@ -302,7 +302,7 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
                                         collapsing
                                           ( pguard (0 #<= otherNibble) $
                                               pguard (otherNibble #< 16) $
-                                                pif (otherNibble #== nibble) perror $
+                                                pguardNot (otherNibble #== nibble) $
                                                   pblake2b_256 # (prefix <> pconsByte # otherNibble # otherPrefix <> otherRoot)
                                           )
                                           (pcombine prefix (psparse16 # nibble # below # otherNibble # pcombine otherPrefix otherRoot))
@@ -314,7 +314,7 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
                                   pguard (plengthBS # value #== 32) $
                                     plet (pnibbleAt key bodd bq) $ \otherNibble ->
                                       collapsing
-                                        ( pif (otherNibble #== nibble) perror $
+                                        ( pguardNot (otherNibble #== nibble) $
                                             pguard (pnibblesAgreeCursor path key skip odd q bodd bq) $
                                               pcombine (psuffix key odd q) value
                                         )

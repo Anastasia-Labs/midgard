@@ -90,6 +90,7 @@ import Midgard.Lib.Data (
   pconstrOf,
   pfieldsN,
   pguard,
+  pinvert,
   (#&&),
   (#/=),
   (#||),
@@ -201,7 +202,7 @@ pverdictRejectionValid verdictTag rejHash =
       (pinvertBsEq rejHash pnoRejectionCodeHash)
       (rejHash #== pnoRejectionCodeHash)
   where
-    pinvertBsEq a b = pif (a #== b) (pconstant False) (pconstant True)
+    pinvertBsEq a b = pinvert (a #== b)
 
 -- | @validation_trace_v1.machine_state_is_well_formed@.
 pmachineStateIsWellFormed :: Term s (PData :--> PBool)

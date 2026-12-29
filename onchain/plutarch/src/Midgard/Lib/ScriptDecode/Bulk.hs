@@ -24,6 +24,17 @@ never reads; @pdescend@ moves out of "Midgard.Lib.ScriptDecode.ListStep",
 taking its reset part as an argument, when the value class needs it.
 -}
 module Midgard.Lib.ScriptDecode.Bulk (
+  -- * Constants
+  unitsPerTick,
+  pairUnits,
+  listCloseUnits,
+  stringUnits,
+  currencyUnits,
+  tokenUnits,
+  maxStringBytes,
+  maxKeyBytes,
+  quantityBound,
+
   -- * Decoders
   PDec,
   PShape (..),
@@ -32,41 +43,74 @@ module Midgard.Lib.ScriptDecode.Bulk (
   pscanRun,
   pstoppedDec,
 
-  -- * Values no bits encode
+  -- * Values no bits encode & descent
   pnoBits,
   pfixedValue,
+  pdescend,
+  pnodeValue,
 
   -- * Summaries
   emptyListSummary,
   emptyPairSummary,
 
-  -- * Bits
+  -- * Bits & keys
   preadBit,
+  pbit,
   pfillerEnd,
+  pkey,
 ) where
 
-import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
-import Midgard.Lib.Data (pats, pcaseInt, pconstr, pconstrOf, pnonEmpty, punpair, (#&&), (#/=), (#||))
+import Midgard.Lib.Data (pats, pcaseInt, pcaseList, pconstr, pconstrOf, pnonEmpty, punpair, (#&&), (#/=), (#||))
 import Midgard.Lib.ScriptDecode.BytesStep (putf8Push)
-import Midgard.Lib.ScriptDecode.Exec (pI, pB, paligned, pindexByte, pmkPair, pnextSetBit)
-import Midgard.Lib.ScriptDecode.Summary (pbytesMemory, pcborUint, pintegerMemory)
-import Plutarch.Builtin.Crypto (pblake2b_256)
+import Midgard.Lib.ScriptDecode.Exec (
+  Env (..),
+  Ex (..),
+  K (..),
+  classBlsConstant,
+  frameAssetOuter,
+  frameValueList,
+  frameValuePairFirst,
+  frameValuePairSecond,
+  frameValueRun,
+  pI,
+  paligned,
+  pbool,
+  pfalse,
+  pindexByte,
+  pmkPair,
+  pnextSetBit,
+  prefuse,
+ )
+import Midgard.Lib.ScriptDecode.Machine (
+  controlAssetOuterBit,
+  controlFiller,
+  controlListBit,
+  controlNat,
+  controlValue,
+ )
+import Midgard.Lib.ScriptDecode.Summary (
+  emptyListSummary,
+  emptyPairSummary,
+  pbytesMemory,
+  pintegerMemory,
+  ppairSummary,
+  unitSummary,
+ )
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
 import PlutusCore.Data qualified as PD
-import PlutusTx.Builtins qualified as Builtins
 
 -- Constants -------------------------------------------------------------------
 
--- | @units_per_tick@, @element_units@, @pair_units@ and the leaf charges.
-unitsPerTick, elementUnits, pairUnits, stringUnits, currencyUnits, tokenUnits :: Integer
+-- | @units_per_tick@, @element_units@, @pair_units@, @list_close_units@ and the leaf charges.
+unitsPerTick, elementUnits, pairUnits, listCloseUnits, stringUnits, currencyUnits, tokenUnits :: Integer
 unitsPerTick = 512
 elementUnits = 2
 pairUnits = 3
+listCloseUnits = 32
 stringUnits = 10
 currencyUnits = 16
 tokenUnits = 16
@@ -81,37 +125,15 @@ maxLeaves = 4
 quantityBound :: Integer
 quantityBound = 2 ^ (128 :: Integer)
 
-bytes :: [Integer] -> ByteString
-bytes = BS.pack . fmap fromInteger
-
-blake :: ByteString -> ByteString
-blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
-dataNodeDomain, listNodeDomain, pairNodeDomain :: ByteString
-dataNodeDomain = "MidgardCekDataNodeV1"
-listNodeDomain = "MidgardCekDataListNodeV1"
-pairNodeDomain = "MidgardCekDataPairNodeV1"
-
--- | @empty_data_list_root_v1@ and @empty_data_pair_root_v1@.
-emptyListRoot, emptyPairRoot :: ByteString
-emptyListRoot = blake (listNodeDomain <> bytes [0x80])
-emptyPairRoot = blake (pairNodeDomain <> bytes [0x80])
-
--- | @empty_data_list_summary_v1@ and @empty_data_pair_summary_v1@.
-emptyListSummary, emptyPairSummary :: PD.Data
-emptyListSummary = PD.Constr 0 [PD.B emptyListRoot, PD.I 0, PD.I 0, PD.I 0]
-emptyPairSummary = PD.Constr 0 [PD.B emptyPairRoot, PD.I 0, PD.I 0, PD.I 0]
-
--- | The unit's summary: @small_constr_data_summary_v1(0, empty list)@.
-unitSummary :: PD.Data
-unitSummary =
-  PD.Constr 0 [PD.B (blake (dataNodeDomain <> bytes [0x86, 0x00, 0x00, 0x00, 0x58, 0x20] <> emptyListRoot <> bytes [0x03, 0x04])), PD.I 3, PD.I 4]
-
 -- Builtins --------------------------------------------------------------------
 
 -- | The bit at an index counted from the last bit of the bytes.
 preadBit :: Term s (PByteString :--> PInteger :--> PBool)
 preadBit = punsafeBuiltin PLC.ReadBit
+
+-- | The bit at @position@ of the Flat bytes.
+pbit :: Env s -> Term s PInteger -> Term s PBool
+pbit env position = preadBit # env.window # (env.flatBits + 7 - position)
 
 pnilData :: Term s (PBuiltinList PData)
 pnilData = pcon PNil
@@ -412,7 +434,7 @@ order, at least one token a currency, each quantity a non-zero integer of
 pvalueDec :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> PDec)
 pvalueDec = phoistAcyclic $ plam $ \window flatBits flatLength top origin _ units ok stop ->
   let bit p = preadBit # window # (top - p)
-   in plet (pkey # window # flatLength # stop) $ \key ->
+   in plet (pkey True # window # flatLength # stop) $ \key ->
       ( pfix $ \currencies -> plam $ \previous first position units total ->
           pif (flatBits #<= position) (stop # pnilData) $
             pif
@@ -456,28 +478,34 @@ pvalueDec = phoistAcyclic $ plam $ \window flatBits flatLength top origin _ unit
         # units
         # 0
 
-{- | @v_key@ with @v_chunks@, checked: a Value key from bit @position@, at
-most 32 bytes over its chunks, a unit a chunk past the first; @k@ gets the
-key, the position after it and the units left.
+{- | @v_key@ with @v_chunks@: a Value key from bit @position@, its chunks
+charged a unit each past the first and, with @check@, at most 32 bytes; @k@
+gets the key, the position after it and the units left.
 -}
-pkey :: Term s (PByteString :--> PInteger :--> PStop :--> PInteger :--> PInteger :--> (PByteString :--> PInteger :--> PInteger :--> PData) :--> PData)
-pkey = phoistAcyclic $ plam $ \window flatLength stop position units k ->
+pkey :: Bool -> Term s (PByteString :--> PInteger :--> PStop :--> PInteger :--> PInteger :--> (PByteString :--> PInteger :--> PInteger :--> PData) :--> PData)
+pkey True = phoistAcyclic $ plam $ \window flatLength stop position units k ->
   plet (pfillerEnd # window # flatLength # position) $ \index ->
     pif (index #< 0) (stop # pnilData) $
-      ( pfix $ \self -> plam $ \i acc units charge ->
+      ( pfix $ \self -> plam $ \i acc left ->
           pif (flatLength #<= i) (stop # pnilData) $
             plet (pindexByte # window # i) $ \n ->
-              pif (n #== 0) (k # acc # (8 * i + 8) # units) $
-                plet (units - charge) $ \units ->
-                  pif
-                    (units #< 0 #|| pconstant maxKeyBytes #< plengthBS # acc + n)
-                    (stop # pnilData)
-                    (self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window) # units # 1)
+              pif (n #== 0) (k # acc # (8 * i + 8) # left) $
+                plet (pif (i #== index) left (left - 1)) $ \left' ->
+                  pif (left' #< 0 #|| pconstant maxKeyBytes #< plengthBS # acc + n) (stop # pnilData) $
+                    self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window) # left'
       )
         # index
         # pconstant ""
         # units
-        # 0
+pkey False = phoistAcyclic $ plam $ \window flatLength _ position units k ->
+  plet (pfillerEnd # window # flatLength # position) $ \index ->
+    ( pfix $ \self -> plam $ \i acc ->
+        plet (pindexByte # window # i) $ \n ->
+          pif (n #== 0) (k # acc # (8 * i + 8) # units) $
+            self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window)
+    )
+      # index
+      # pconstant ""
 
 {- | @natural@ for a quantity: at most 20 groups from byte-aligned bit
 @position@ (every call follows 'pkey', which ends at @8 * i + 8@); @k@ gets
@@ -612,52 +640,77 @@ pfixedValue = phoistAcyclic $ pfix $ \self -> plam $ \ty ->
               pmkPair # (ppairSummary # sa # sb) # pI (pasInt # ma + pasInt # mb)
         _ -> perror
 
-{- | @pair_summary_v1(a, b)@: the small constructor 0 over the list @[a, b]@,
-through @pair_entry_v1@ and @last_root@. The sizes are below @2^64@, so
-@serialise_data@ of each is its CBOR head.
+-- | @descend@ with @descend_list@ over a given @fixedValue@, @moveTo@ and @node@.
+pdescend ::
+  Term s (PData :--> PBuiltinPair PData PData) ->
+  Term s (PInteger :--> PBuiltinList PData :--> PData :--> PData) ->
+  Term s (PInteger :--> PBuiltinList PData :--> PData :--> PData) ->
+  Term s (PInteger :--> PBuiltinList PData :--> PData :--> PBuiltinList PData :--> PData)
+pdescend fixedValue moveTo node =
+  pfix $ \self -> plam $ \c m ty path ->
+    pconstr ty $ \tag tyFields ->
+      let push frame = pconsBuiltin # frame # m
+          list = pnonEmpty tyFields $ \e _ ->
+            pcaseList path (node # c # m # ty) $ \step rest ->
+              pconstr step $ \stepTag stepFields ->
+                pif
+                  (stepTag #== 0)
+                  ( pats [0, 1, 2, 3] stepFields $ \case
+                      [count, memory, units, atD] ->
+                        plet (pconsBuiltin # pconstrOf frameValueList [e, pbool (tag #== 11), count, memory] # pif (0 #< pasInt # count) (push (pconstrOf frameValueRun [pI c, count, units])) m) $ \held ->
+                          plet (pasInt # atD) $ \at ->
+                            pcaseList rest (moveTo # at # held # pconstrOf controlListBit [e]) (\_ _ -> self # (at + 1) # held # e # rest)
+                      _ -> perror
+                  )
+                  (node # c # m # ty)
+       in pif (tag #== 5 #|| tag #== 11) list $
+            pif
+              (tag #== 6)
+              ( pats [0, 1] tyFields $ \case
+                  [a, b] ->
+                    pif (pnoBits # a) (punpair (fixedValue # a) $ \s memory -> self # c # push (pconstrOf frameValuePairSecond [s, memory]) # b # path) $
+                      pif (pnoBits # b) (self # c # push (pconstrOf frameValuePairFirst [b]) # a # path) $
+                        pcaseList path (node # c # m # ty) $ \step rest ->
+                          pconstr step $ \stepTag _ ->
+                            pif (stepTag #== 1) (self # c # push (pconstrOf frameValuePairFirst [b]) # a # rest) (node # c # m # ty)
+                  _ -> perror
+              )
+              (node # c # m # ty)
+
+{- | @node_value@: one node of a value of @ty@ at @cursor@ over @mem@.
+@onUnit@ and @onBool@ supply the unit (tag 3) and bool (tag 4) leaves, which
+differ between the list class (where neither can stop a scan) and the value class.
 -}
-ppairSummary :: Term s (PData :--> PData :--> PData)
-ppairSummary = phoistAcyclic $ plam $ \a b ->
-  pats [0, 1, 2] (pconstrFieldsOf a) $ \case
-    [rootA, cborA, dataA] ->
-      pats [0, 1, 2] (pconstrFieldsOf b) $ \case
-        [rootB, cborB, dataB] ->
-          plet (pasInt # cborA) $ \ca ->
-            plet (pasInt # dataA) $ \da ->
-              plet (pasInt # cborB) $ \cb ->
-                plet (pasInt # dataB) $ \db ->
-                  plet (ca + cb) $ \payload ->
-                    plet (da + db) $ \memory ->
-                      plet (pcborUint # cb <> pcborUint # db) $ \sizesB ->
-                        let lastB =
-                              pblake2b_256
-                                # ( pconstant (listNodeDomain <> bytes [0x87, 0x58, 0x20])
-                                      <> pasByteStr # rootB
-                                      <> sizesB
-                                      <> pconstant (bytes [0x58, 0x20] <> emptyListRoot <> bytes [0x01])
-                                      <> sizesB
-                                  )
-                            fields =
-                              pblake2b_256
-                                # ( pconstant (listNodeDomain <> bytes [0x87, 0x58, 0x20])
-                                      <> pasByteStr # rootA
-                                      <> pcborUint # ca
-                                      <> pcborUint # da
-                                      <> pconstant (bytes [0x58, 0x20])
-                                      <> lastB
-                                      <> pconstant (bytes [0x02])
-                                      <> pcborUint # payload
-                                      <> pcborUint # memory
-                                  )
-                         in plet (4 + payload) $ \cbor ->
-                              plet (4 + memory) $ \dataMemory ->
-                                pconstrOf
-                                  0
-                                  [ pB (pblake2b_256 # (pconstant (dataNodeDomain <> bytes [0x86, 0x00, 0x00, 0x02, 0x58, 0x20]) <> fields <> pcborUint # cbor <> pcborUint # dataMemory))
-                                  , pI cbor
-                                  , pI dataMemory
-                                  ]
-        _ -> perror
-    _ -> perror
-  where
-    pconstrFieldsOf d = pconstr d (\_ fs -> fs)
+pnodeValue ::
+  Env s ->
+  K p s ->
+  Ex p s ->
+  Term s (PInteger :--> PBuiltinList PData :--> PData :--> PData) ->
+  (Term s PInteger -> Term s (PBuiltinList PData) -> Term s PData) ->
+  (Term s PInteger -> Term s (PBuiltinList PData) -> Term s PData) ->
+  Term s (PInteger :--> PBuiltinList PData :--> PData :--> PData)
+pnodeValue env k ex moveTo onUnit onBool = plam $ \c m ty ->
+  pconstr ty $ \tag tyFields ->
+    let push frame = pconsBuiltin # frame # m
+        refuse cls = prefuse env k ex {cursor = c, mem = m} cls c
+     in plet (pdelay (refuse classBlsConstant)) $ \bls ->
+          plet (pdelay (pnonEmpty tyFields $ \e _ -> moveTo # c # push (pconstrOf frameValueList [e, pbool (tag #== 11), pI 0, pI 0]) # pconstrOf controlListBit [e])) $ \list ->
+            pif (12 #< tag) (pforce bls) $
+              pcaseInt
+                tag
+                [ moveTo # c # m # pconstrOf controlNat [pconstant (PD.Constr 1 []), pI c, pI 0, pI 0, pI 1, pfalse]
+                , moveTo # c # m # pconstant (PD.Constr controlFiller [PD.Constr 0 []])
+                , moveTo # c # m # pconstant (PD.Constr controlFiller [PD.Constr 1 []])
+                , onUnit c m
+                , onBool c m
+                , pforce list
+                , pats [0, 1] tyFields $ \case
+                    [a, b] -> moveTo # c # push (pconstrOf frameValuePairFirst [b]) # pconstrOf controlValue [a]
+                    _ -> perror
+                , moveTo # c # m # pconstant (PD.Constr controlFiller [PD.Constr 4 []])
+                , pforce bls
+                , pforce bls
+                , pforce bls
+                , pforce list
+                , moveTo # c # push (pconstant (PD.Constr frameAssetOuter [PD.I 0, PD.Constr 1 [], PD.Constr 0 [], PD.I 0])) # pconstant (PD.Constr controlAssetOuterBit [])
+                ]

@@ -21,7 +21,7 @@ module Midgard.FaultProof.MintAuthorization.Engine (
 
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
-import Midgard.Lib.Data (pcaseList, (#&&))
+import Midgard.Lib.Data (pcaseList, (#&&), (#||))
 import Midgard.Lib.NativeScript.Scan (
   PNativeFrameResultV1 (..),
   PNativeScriptFrameV1,
@@ -71,7 +71,7 @@ deriving via DeriveAsSOPStruct PEvalFrameStack instance PlutusType PEvalFrameSta
 plistHasBS :: Term s (PBuiltinList PByteString :--> PByteString :--> PBool)
 plistHasBS = pfix $ \self -> plam $ \items target ->
   pcaseList items (pconstant False) $ \hd tl ->
-    pif (hd #== target) (pconstant True) (self # tl # target)
+    hd #== target #|| self # tl # target
 
 {- | @evaluate_native_script_v1(payload, signer_hashes, validity_interval_start,
 validity_interval_end)@. Total over prover-supplied bytes, driving the frozen

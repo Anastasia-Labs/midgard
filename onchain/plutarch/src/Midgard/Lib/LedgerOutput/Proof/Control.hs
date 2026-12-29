@@ -202,10 +202,7 @@ pencodeOpt enc optD =
 pfactWf :: Term s PInteger -> Term s PData -> Term s PBool
 pfactWf st optD =
   pconstr optD $ \tag fs ->
-    pif
-      (tag #== 1)
-      (pconstant True)
-      (st #== pconstant stageTerminal #&& plengthBS # (pasByteStr # pat 0 fs) #== 32)
+    tag #== 1 #|| (st #== pconstant stageTerminal #&& plengthBS # (pasByteStr # pat 0 fs) #== 32)
 
 -- | @ledger_output_proof_v1.control_is_well_formed(control)@.
 pcontrolIsWellFormed :: Term s (PProofControl :--> PBool)

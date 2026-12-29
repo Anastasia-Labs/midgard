@@ -48,7 +48,6 @@ module Midgard.FaultProof.ValidationMachine.Cek (
 ) where
 
 import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
 import Midgard.FaultProof.ValidationMachine.Shared (
   pdefiniteBytes,
   prejectedSuccessorIsExact,
@@ -63,16 +62,15 @@ import Midgard.FaultProof.ValidationMachine.WitnessCore (
   pnativeScriptsControlIsWellFormed,
  )
 import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
-  emptyResolutionScheduleHash,
   pserInt,
  )
 import Midgard.FaultProof.ValidationMachine.WitnessPostResolve (
   CekWitnessControl (..),
+  initialValueAndMintTail,
   pcekControlIsFinishV1,
   pcekWitnessControlV1,
  )
 import Midgard.FaultProof.ValidationTrace.Core (
-  noRejectionCodeHash,
   pconstrTag,
   phaseCek,
   phaseValueAndMint,
@@ -127,22 +125,6 @@ reasonReceivePurposePlutusV3Forbidden = 40
 reasonPlutusExecutionFailed = 41
 
 -- Pre-encoded witness & stage-0 context helpers -------------------------------
-
--- | Compile-time constant tail of @encode_value_and_mint_witness_v1@ after @native_control@.
-initialValueAndMintTail :: ByteString
-initialValueAndMintTail =
-  let initAccCbor = "\x84\x00\x58\x20" <> noRejectionCodeHash <> "\x00\x00"
-   in "\x00"
-        <> "\x58\x20"
-        <> emptyResolutionScheduleHash
-        <> "\x00\x00"
-        <> "\x58\x20"
-        <> noRejectionCodeHash
-        <> "\x58\x20"
-        <> emptyResolutionScheduleHash
-        <> "\x00\x00\x00"
-        <> BS.pack [0x58, fromIntegral (BS.length initAccCbor)]
-        <> initAccCbor
 
 -- | @encode_value_and_mint_witness_v1@ using pre-encoded @native_control_cbor@.
 pencodeValueAndMintWitnessRaw :: Term s PByteString -> Term s PByteString

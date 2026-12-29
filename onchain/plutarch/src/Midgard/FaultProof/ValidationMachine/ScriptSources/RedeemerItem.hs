@@ -171,7 +171,7 @@ popenedDescriptorWf totLen expTag expPtr purpTag ptrIdx dataOff dataLen =
       #&& dataOff + dataLen #< totLen
       #&& 0 #< tailLen
       #&& tailLen #<= pconstant maxTailSpan
-      #&& pif (expTag #== (-1)) (pconstant True) (purpTag #== expTag #&& ptrIdx #== expPtr)
+      #&& (expTag #== (-1) #|| (purpTag #== expTag #&& ptrIdx #== expPtr))
 
 -- | Common prefix checks shared by 'pstageDataOuterFieldsAreWellFormedV1' and 'pouterFieldsAreWellFormed'.
 pexpectedIsValid :: Term s PInteger -> Term s PInteger -> Term s PBool
@@ -304,10 +304,7 @@ pcontrolIsWellFormed = phoistAcyclic $ plam $ \ctrlD ->
       #&& pconstr
         c.cfTrav
         ( \tTag tFields ->
-            pif
-              (tTag #== 1)
-              (pconstant True)
-              (Traverse.pcontrolIsWellFormed # Traverse.pfromTraverseData (pat 0 tFields))
+            tTag #== 1 #|| Traverse.pcontrolIsWellFormed # Traverse.pfromTraverseData (pat 0 tFields)
         )
 
 -- | Shared initial-control parameter validation.

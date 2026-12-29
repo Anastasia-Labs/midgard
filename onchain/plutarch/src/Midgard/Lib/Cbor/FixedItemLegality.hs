@@ -27,7 +27,7 @@ maxSerializedOutputPreimageBytes = 16_384
 
 -- | A field index from 0 to 8 selects its branch; any other gives @False@.
 pbyField :: Term s PInteger -> [Term s PBool] -> Term s PBool
-pbyField f branches = pif (0 #<= f #&& f #<= 8) (pcaseInt f branches) (pconstant False)
+pbyField f branches = 0 #<= f #&& f #<= 8 #&& pcaseInt f branches
 
 {- | @item_width_is_legal_v1(field_index, item_width)@: inputs and reference
 inputs 38 bytes, observers and signers 28, witnesses 101, an output at most

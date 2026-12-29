@@ -21,7 +21,7 @@ module Midgard.Lib.ScriptDecode.BulkSummary (
   unitSummary,
   trueSummary,
   emptyBytesEntry,
-  emptyPairsRoot,
+  emptyPairRoot,
   psummaryOf,
   pwithEntry,
   pprependRoot,
@@ -46,10 +46,30 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
-import Midgard.Lib.Data (pats, pcaseInt, pconsByte, pconstr, pconstrFields, pconstrOf, pnonEmpty, (#&&), (#||))
-import Midgard.Lib.ScriptDecode.Bulk (emptyListSummary, emptyPairSummary)
-import Midgard.Lib.ScriptDecode.Exec (pB, pI)
-import Midgard.Lib.ScriptDecode.Summary (pbytesMemory, phashBlobChunk)
+import Midgard.Lib.Data (pats, pcaseInt, pconstr, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.ScriptDecode.Exec (pI)
+import Midgard.Lib.ScriptDecode.Summary (
+  blobChunkDomain,
+  cborSmall,
+  dataNodeDomain,
+  emptyListRoot,
+  emptyPairRoot,
+  listNodeHead,
+  pairNodeDomain,
+  pbytesMemory,
+  pcborNat,
+  pconsCborNat,
+  phashBlobChunk,
+  pheaderLength,
+  plastRoot,
+  ppairEntry,
+  ppairEntryOf,
+  ppairSummary,
+  psized,
+  psummaryOf,
+  pwithEntry,
+  unitSummary,
+ )
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
@@ -63,57 +83,27 @@ bytes = BS.pack . fmap fromInteger
 blake :: ByteString -> ByteString
 blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
 
--- | @cbor.serialise(n)@ of a small natural, at compile time.
-cborSmall :: Integer -> ByteString
-cborSmall n
-  | n < 24 = bytes [n]
-  | otherwise = bytes [24, n]
-
-dataNode, listNode, pairNode, blobChunk :: ByteString
-dataNode = "MidgardCekDataNodeV1"
-listNode = "MidgardCekDataListNodeV1"
-pairNode = "MidgardCekDataPairNodeV1"
-blobChunk = "MidgardCekBlobChunkV1"
-
--- | @list_node_head@, @pair_node_head@, @list_data_head@, @bytes_data_head@,
--- @integer_data_head@, @map_data_head@, @pair_node_list_head@.
-listNodeHead, pairNodeHead, listDataHead, bytesDataHead, integerDataHead, mapDataHead, pairNodeListHead :: ByteString
-listNodeHead = listNode <> bytes [0x87, 0x58, 0x20]
-pairNodeHead = dataNode <> bytes [0x86, 0x00, 0x00, 0x02, 0x58, 0x20]
-listDataHead = dataNode <> bytes [0x85, 0x03]
-bytesDataHead = dataNode <> bytes [0x85, 0x05, 0x58, 0x20]
-integerDataHead = dataNode <> bytes [0x84, 0x04, 0x58, 0x20]
-mapDataHead = dataNode <> bytes [0x85, 0x02]
-pairNodeListHead = pairNode <> bytes [0x8a, 0x58, 0x20]
-
-rootOf :: PD.Data -> ByteString
-rootOf = \case
-  PD.Constr 0 (PD.B r : _) -> r
-  _ -> error "a summary without a root"
-
--- | @empty_data_list_root_v1@ and @empty_data_pair_root_v1@.
-emptyListRoot, emptyPairsRoot :: ByteString
-emptyListRoot = rootOf emptyListSummary
-emptyPairsRoot = rootOf emptyPairSummary
-
--- | @last_item_tail@: a one-item list node's empty tail and length 1.
-lastItemTail :: ByteString
-lastItemTail = bytes [0x58, 0x20] <> emptyListRoot <> bytes [0x01]
+-- | @list_data_head@, @bytes_data_head@, @integer_data_head@, @map_data_head@, @pair_node_list_head@.
+listDataHead, bytesDataHead, integerDataHead, mapDataHead, pairNodeListHead :: ByteString
+listDataHead = dataNodeDomain <> bytes [0x85, 0x03]
+bytesDataHead = dataNodeDomain <> bytes [0x85, 0x05, 0x58, 0x20]
+integerDataHead = dataNodeDomain <> bytes [0x84, 0x04, 0x58, 0x20]
+mapDataHead = dataNodeDomain <> bytes [0x85, 0x02]
+pairNodeListHead = pairNodeDomain <> bytes [0x8a, 0x58, 0x20]
 
 -- | A summary with the root of the data node of this preimage (after the domain).
 summary :: ByteString -> Integer -> Integer -> PD.Data
-summary preimage cbor memory = PD.Constr 0 [PD.B (blake (dataNode <> preimage <> cborSmall cbor <> cborSmall memory)), PD.I cbor, PD.I memory]
+summary preimage cbor memory = PD.Constr 0 [PD.B (blake (dataNodeDomain <> preimage <> cborSmall cbor <> cborSmall memory)), PD.I cbor, PD.I memory]
 
--- | @small_constr_data_summary_v1(c, empty_data_list_summary_v1())@ for @c@ 0 and 1.
-unitSummary, trueSummary :: PD.Data
-unitSummary = summary (bytes [0x86, 0x00, 0x00, 0x00, 0x58, 0x20] <> emptyListRoot) 3 4
+-- | @small_constr_data_summary_v1(1, empty_data_list_summary_v1())@.
+trueSummary :: PD.Data
 trueSummary = summary (bytes [0x86, 0x00, 0x01, 0x00, 0x58, 0x20] <> emptyListRoot) 3 4
 
 -- | @empty_list_value@, @empty_value_value@, @empty_bytes_value@.
 emptyListValue, emptyValueValue, emptyBytesValue :: PD.Data
 emptyListValue = summary (bytes [0x85, 0x03, 0x00, 0x58, 0x20] <> emptyListRoot) 1 4
-emptyValueValue = summary (bytes [0x85, 0x02, 0x00, 0x58, 0x20] <> emptyPairsRoot) 1 4
-emptyBytesValue = summary (bytes [0x85, 0x05, 0x58, 0x20] <> blake (blobChunk <> bytes [0x40]) <> bytes [0x00]) 1 5
+emptyValueValue = summary (bytes [0x85, 0x02, 0x00, 0x58, 0x20] <> emptyPairRoot) 1 4
+emptyBytesValue = summary (bytes [0x85, 0x05, 0x58, 0x20] <> blake (blobChunkDomain <> bytes [0x40]) <> bytes [0x00]) 1 5
 
 -- | @entry_of_v1@ at compile time.
 entry :: PD.Data -> ByteString
@@ -126,69 +116,10 @@ emptyBytesEntry = entry emptyBytesValue
 
 -- Entries ---------------------------------------------------------------------
 
-{- | @serialise_data(i_data(n))@ of a natural, prepended to @rest@: one byte
-below 24 without a separate append, else the builtin (one-third the memory
-of a second branch and faster in CPU from 256 up).
--}
-pconsCborNat :: Term s (PInteger :--> PByteString :--> PByteString)
-pconsCborNat = phoistAcyclic $ plam $ \n rest ->
-  pif (n #< 24) (pconsByte # n # rest) (pserialiseData # pI n <> rest)
-
--- | @serialise_data(i_data(n))@ of a natural.
-pcborNat :: Term s (PInteger :--> PByteString)
-pcborNat = phoistAcyclic $ plam $ \n ->
-  pif (n #< 24) (pconsByte # n # pconstant "") (pserialiseData # pI n)
-
--- | A summary's entry (@entry_of_v1@), CBOR length and Data memory.
-pwithEntry :: Term s (PData :--> (PByteString :--> PInteger :--> PInteger :--> r) :--> r)
-pwithEntry = phoistAcyclic $ plam $ \s k ->
-  pats [0, 1, 2] (pconstrFields s) $ \case
-    [root, cborD, dataD] ->
-      plet (pasInt # cborD) $ \c ->
-        plet (pasInt # dataD) $ \d ->
-          k # (pasByteStr # root <> pconsCborNat # c # (pcborNat # d)) # c # d
-    _ -> perror
-
--- | @summary_of_v1(entry, cbor, data)@.
-psummaryOf :: Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s PData
-psummaryOf e c d = pconstrOf 0 [pB (psliceBS # 0 # 32 # e), pI c, pI d]
-
-{- | @blake2b_256(prefix ++ sizes) ++ sizes@, @sizes@ the serialised CBOR
-length and Data memory: the entry of a data node whose preimage, after the
-domain, is @prefix@ then its sizes.
--}
-psized :: Term s (PByteString :--> PInteger :--> PInteger :--> PByteString)
-psized = phoistAcyclic $ plam $ \prefix c d ->
-  plet (pconsCborNat # c # (pcborNat # d)) $ \sizes -> pblake2b_256 # (prefix <> sizes) <> sizes
-
 -- | @prepend_root(head, tail, length, payload, data)@.
 pprependRoot :: Term s (PByteString :--> PByteString :--> PInteger :--> PInteger :--> PInteger :--> PByteString)
 pprependRoot = phoistAcyclic $ plam $ \h tl len payload d ->
   pblake2b_256 # (pconstant listNodeHead <> h <> pconstant (bytes [0x58, 0x20]) <> tl <> pconsCborNat # len # (pconsCborNat # payload # (pcborNat # d)))
-
--- | @last_root(head)@: the root of the one-item sequence of the value with this entry.
-plastRoot :: Term s (PByteString :--> PByteString)
-plastRoot = phoistAcyclic $ plam $ \h ->
-  pblake2b_256 # (pconstant listNodeHead <> h <> pconstant lastItemTail <> psliceBS # 32 # 64 # h)
-
--- | @pair_entry_of(items, payload, data)@.
-ppairEntryOf :: Term s (PByteString :--> PInteger :--> PInteger :--> PByteString)
-ppairEntryOf = phoistAcyclic $ plam $ \items payload d ->
-  psized # (pconstant pairNodeHead <> pblake2b_256 # (items <> pconsCborNat # payload # (pcborNat # d))) # (4 + payload) # (4 + d)
-
--- | @pair_entry_v1(a, b, payload, data)@.
-ppairEntry :: Term s (PByteString :--> PByteString :--> PInteger :--> PInteger :--> PByteString)
-ppairEntry = phoistAcyclic $ plam $ \a b payload d ->
-  ppairEntryOf # (pconstant listNodeHead <> a <> pconstant (bytes [0x58, 0x20]) <> plastRoot # b <> pconstant (bytes [0x02])) # payload # d
-
--- | @pair_summary_v1(a, b)@.
-ppairSummary :: Term s (PData :--> PData :--> PData)
-ppairSummary = phoistAcyclic $ plam $ \a b ->
-  pwithEntry # a #$ plam $ \ea ca da ->
-    pwithEntry # b #$ plam $ \eb cb db ->
-      plet (ca + cb) $ \payload ->
-        plet (da + db) $ \d ->
-          psummaryOf (ppairEntry # ea # eb # payload # d) (4 + payload) (4 + d)
 
 -- | @list_entry(root, length, cbor, data)@.
 plistEntry :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> PByteString)
@@ -251,8 +182,7 @@ pprependPairRoot = phoistAcyclic $ plam $ \key value tl len payload d ->
 
 -- | @map_cbor_length(length, payload)@.
 pmapCborLength :: Term s (PInteger :--> PInteger :--> PInteger)
-pmapCborLength = phoistAcyclic $ plam $ \len payload ->
-  payload + pif (len #< 24) 1 (pif (len #<= 255) 2 (pif (len #<= 65535) 3 5))
+pmapCborLength = phoistAcyclic $ plam $ \len payload -> payload + pheaderLength len
 
 -- | @map_entry(root, length, cbor, data)@.
 pmapEntry :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> PByteString)

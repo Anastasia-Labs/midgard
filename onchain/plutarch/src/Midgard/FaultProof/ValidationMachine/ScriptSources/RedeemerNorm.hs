@@ -75,6 +75,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   ppreparedResolutionIsWellFormed,
  )
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
+import Midgard.FaultProof.ValidationMachine.Shared (pdefiniteBytes)
 import Midgard.Lib.Data (
   pat,
   pats,
@@ -95,7 +96,7 @@ import Midgard.Lib.Data (
   (#&&),
   (#||),
  )
-import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesHead)
+import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact.Source (ptxProofCommitmentV1)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ScriptProof (predeemerItemLeafHash)
@@ -150,7 +151,7 @@ zeroHash32 = BS.replicate 32 0
 -- Internal helpers ------------------------------------------------------------
 
 pencodeDefiniteBytes :: Term s PByteString -> Term s PByteString
-pencodeDefiniteBytes bs = pbytesHead # (plengthBS # bs) <> bs
+pencodeDefiniteBytes bs = pdefiniteBytes # bs
 
 plistHasLen :: Integer -> Term s (PBuiltinList PData) -> Term s PBool
 plistHasLen n xs = pnonEmpty (pdropStatic (n - 1) xs) (\_ rest -> pisEmpty rest)
@@ -169,7 +170,7 @@ plistSliceHas first last' target xs =
               ( pif
                   (last' #< idx)
                   (pconstant False)
-                  (pif (pasByteStr # h #== target) (pconstant True) (self # (idx + 1) # rest))
+                  (pasByteStr # h #== target #|| self # (idx + 1) # rest)
               )
         )
   )

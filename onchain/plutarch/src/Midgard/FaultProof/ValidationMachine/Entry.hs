@@ -44,6 +44,8 @@ module Midgard.FaultProof.ValidationMachine.Entry (
 import Data.ByteString (ByteString)
 import Midgard.Env (Env)
 import Midgard.FaultProof.ValidationMachine.Shared (
+  forcedProofPrefix,
+  nativeProofPrefix,
   ValidationContext (..),
   emptyResolutionScheduleHash,
   pcanonicalDefiniteBytesAt,
@@ -62,7 +64,7 @@ import Midgard.FaultProof.ValidationTrace.Core (
  )
 import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
-  semanticWinningActionValidator,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.Lib.Data (
   pats,
@@ -88,12 +90,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusLedgerApi.V3 (Data (Constr))
 
 -- Constants -------------------------------------------------------------------
-
-nativeProofPrefix :: ByteString
-nativeProofPrefix = "MidgardNativeTxProofSourceV1\x01\x83"
-
-forcedProofPrefix :: ByteString
-forcedProofPrefix = "MidgardForcedTxProofSourceV1\x01\x83"
 
 -- | Trailing 7 constant fields of @encode_input_sets_scan_witness@ emitted by
 -- @verify_static_rules@: @spend_seen=0, reference_seen=0, last_key="",
@@ -221,27 +217,6 @@ pverifyStaticRules = phoistAcyclic $ plam $ \pre witness ->
 
 -- Validators (P083 + P084) ----------------------------------------------------
 
-{- | Shared builder for @NoAuxiliaryWitness@ semantic winning validators
-(@compact_binding_semantic_v1.main@ and @static_ledger_rules_semantic_v1.main@).
-Parameters in blueprint order: @award_script_hash@, @computation_thread_policy_id@.
--}
-noAuxSemanticValidator ::
-  Env ->
-  Integer ->
-  (forall s. Term s (PData :--> PData :--> PBool)) ->
-  Term s (PData :--> PData :--> PData :--> PUnit)
-noAuxSemanticValidator env expectedPhase verifyFn =
-  semanticWinningActionValidator env expectedPhase $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> verifyFn # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
-
 {- | @fraud_proofs/validation_trace/compact_binding_v1.main@.
 Parameters: @semantic_resolver_script_hashes@, @computation_thread_policy_id@.
 -}
@@ -252,7 +227,7 @@ compactBindingValidator env = prepareSelectedValidator env phaseCompactBinding
 Parameters: @award_script_hash@, @computation_thread_policy_id@.
 -}
 compactBindingSemanticValidator :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-compactBindingSemanticValidator env = noAuxSemanticValidator env phaseCompactBinding pverifyCompactBinding
+compactBindingSemanticValidator env = semanticWinningNoAuxValidator env phaseCompactBinding pverifyCompactBinding
 
 {- | @fraud_proofs/validation_trace/static_ledger_rules_v1.main@.
 Parameters: @semantic_resolver_script_hashes@, @computation_thread_policy_id@.
@@ -264,4 +239,4 @@ staticLedgerRulesValidator env = prepareSelectedValidator env phaseStaticLedgerR
 Parameters: @award_script_hash@, @computation_thread_policy_id@.
 -}
 staticLedgerRulesSemanticValidator :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-staticLedgerRulesSemanticValidator env = noAuxSemanticValidator env phaseStaticLedgerRules pverifyStaticRules
+staticLedgerRulesSemanticValidator env = semanticWinningNoAuxValidator env phaseStaticLedgerRules pverifyStaticRules

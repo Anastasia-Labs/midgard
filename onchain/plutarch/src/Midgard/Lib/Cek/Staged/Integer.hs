@@ -512,7 +512,7 @@ psubtractSigned = phoistAcyclic $ plam $ \l r ->
       pif
         (pisEmpty rMag)
         l
-        (paddSigned # l # pcon (PPair (pif rNeg (pconstant False) (pconstant True)) rMag))
+        (paddSigned # l # pcon (PPair (pinvert rNeg) rMag))
 
 -- | @cek_staged_integer_v1.product_columns_v1(left, right)@.
 pproductColumns :: Term s (PBuiltinList PInteger :--> PBuiltinList PInteger :--> PBuiltinList PInteger)
@@ -570,7 +570,7 @@ pintegerCborFromMagnitude = phoistAcyclic $ plam $ \sl ->
     PPair neg mag ->
       pif
         neg
-        ( pguard (pif (pisEmpty mag) (pconstant False) (pconstant True)) $
+        ( pguard (pinvert (pisEmpty mag)) $
             pencodeCanonicalIntegerCbor # pcon (PPair (pconstant True) (pfromLimbs # (psubLimbs # mag # (pconsBuiltin # 1 # pcon PNil))))
         )
         (pencodeCanonicalIntegerCbor # pcon (PPair (pconstant False) (pfromLimbs # mag)))
@@ -709,7 +709,7 @@ pintegerCborPiecesFromMagnitude = phoistAcyclic $ plam $ \sl ->
     PPair neg mag ->
       pif
         neg
-        ( pguard (pif (pisEmpty mag) (pconstant False) (pconstant True)) $
+        ( pguard (pinvert (pisEmpty mag)) $
             pencodeIntegerCborPieces # pcon (PPair (pconstant True) (pfromLimbs # (psubLimbs # mag # (pconsBuiltin # 1 # pcon PNil))))
         )
         (pencodeIntegerCborPieces # pcon (PPair (pconstant False) (pfromLimbs # mag)))

@@ -1383,7 +1383,7 @@ psigned :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PBool
 psigned wanted signatories =
   ( pfix $ \self -> plam $ \remaining ->
       pcaseList remaining (pconstant False) $ \signatory rest ->
-        pif (pasByteStr # signatory #== wanted) (pconstant True) (self # rest)
+        pasByteStr # signatory #== wanted #|| self # rest
   )
     # signatories
 

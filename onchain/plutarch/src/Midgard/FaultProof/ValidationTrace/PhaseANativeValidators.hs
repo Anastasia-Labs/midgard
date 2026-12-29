@@ -87,6 +87,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
   semanticWinningActionValidator,
   semanticWinningActionValidator3,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.FaultProof.ValidationTrace.Yields (
   phaseAForeignRole,
@@ -215,16 +216,7 @@ vtPhaseANativeScriptsV1 env = prepareSelectedValidator env phasePhaseANativeScri
 -- | @fraud_proofs/validation_trace/phase_a_native_scripts_advance_semantic_v1.main@.
 vtPhaseANativeScriptsAdvanceSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtPhaseANativeScriptsAdvanceSemanticV1 env =
-  semanticWinningActionValidator env phasePhaseANativeScripts $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> pverifyPhaseANativeAdvanceSemanticsV1 # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+  semanticWinningNoAuxValidator env phasePhaseANativeScripts pverifyPhaseANativeAdvanceSemanticsV1
 
 -- | @fraud_proofs/validation_trace/phase_a_native_scripts_frame_semantic_v1.main@.
 vtPhaseANativeScriptsFrameSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)

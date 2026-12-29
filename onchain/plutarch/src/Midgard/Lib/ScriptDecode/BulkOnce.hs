@@ -21,20 +21,26 @@ module Midgard.Lib.ScriptDecode.BulkOnce (
   POk,
   PStop,
   ponce,
-
-  -- * Its decoders by kind
   pvalueOnce,
-  pfillerEnd,
-  pzigzag,
+  pnatural20,
 ) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Midgard.Lib.Data (pconstrOf, (#/=), (#||))
-import Midgard.Lib.ScriptDecode.Bulk (pfillerEnd, preadBit)
+import Midgard.Lib.ScriptDecode.Bulk (
+  currencyUnits,
+  maxStringBytes,
+  pfillerEnd,
+  pkey,
+  preadBit,
+  quantityBound,
+  stringUnits,
+  tokenUnits,
+ )
 import Midgard.Lib.ScriptDecode.BulkSummary
 import Midgard.Lib.ScriptDecode.BytesStep (putf8Push)
-import Midgard.Lib.ScriptDecode.Exec (pI, paligned, pindexByte)
+import Midgard.Lib.ScriptDecode.Exec (pI, paligned, pindexByte, pzigzag)
 import Midgard.Lib.ScriptDecode.Summary (pbytesMemory, pintegerMemory)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -52,23 +58,11 @@ type PDecoder = PInteger :--> PInteger :--> PInteger :--> POk :--> PStop :--> PD
 bytes :: [Integer] -> ByteString
 bytes = BS.pack . fmap fromInteger
 
--- | @string_units@, @currency_units@, @token_units@, @max_string_bytes@, @max_key_bytes@.
-stringUnits, currencyUnits, tokenUnits, maxStringBytes, maxKeyBytes :: Integer
-stringUnits = 10
-currencyUnits = 16
-tokenUnits = 16
-maxStringBytes = 4095
-maxKeyBytes = 32
-
--- | A quantity's natural zigzags into @min_quantity..max_quantity@ when it is below this.
-quantityBound :: Integer
-quantityBound = 2 ^ (128 :: Integer)
-
 pnilD :: Term s (PBuiltinList PData)
 pnilD = pcon PNil
 
 pemptyPairs :: Term s PByteString
-pemptyPairs = pconstant emptyPairsRoot
+pemptyPairs = pconstant emptyPairRoot
 
 {- | @compile_once_v1(window, flat_bits, kind)@ compiled and run: the value of a
 summarised shape from @origin@ at bit @position@ with @units@.
@@ -225,30 +219,38 @@ ponce = phoistAcyclic $ plam $ \window flatBits ->
 
 -- Integers --------------------------------------------------------------------
 
--- | @zigzag@ (a copy of the one in "Midgard.Lib.ScriptDecode.TermStep", which does not export it).
-pzigzag :: Term s PInteger -> Term s PInteger
-pzigzag z = plet (pdiv # z # 2) $ \half -> pif (pmod # z # 2 #== 0) half (negate half - 1)
-
-{- | @natural@: a Flat natural of at most 20 groups from bit @position@; @k@
-gets the position after it, its group count and its value. A copy of
-@pquantity@ of "Midgard.Lib.ScriptDecode.Bulk", which does not export it.
+{- | A Flat natural of at most 20 groups from bit @position@: calls @onFail@ on
+truncation or >20 groups, else @onDone after groups acc@.
 -}
-pnaturalAt :: Term s (PByteString :--> PInteger :--> PInteger :--> PStop :--> (PInteger :--> PInteger :--> PInteger :--> PData) :--> PData)
-pnaturalAt = phoistAcyclic $ plam $ \window flatBits position stop k ->
+pnatural20 ::
+  Term s PByteString ->
+  Term s PInteger ->
+  Term s PInteger ->
+  Term s PData ->
+  (Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PData) ->
+  Term s PData
+pnatural20 window flatBits position onFail onDone =
   plet (paligned # window # position # 20) $ \aligned ->
     ( pfix $ \self -> plam $ \group acc scale ->
         plet (position + 8 * group + 8) $ \after ->
-          pif (flatBits #< after) (stop # pnilD) $
+          pif (flatBits #< after) onFail $
             plet (pindexByte # aligned # group) $ \v ->
               plet (acc + pmod # v # 128 * scale) $ \acc' ->
                 pif
                   (128 #<= v)
-                  (pif (group #== 19) (stop # pnilD) (self # (group + 1) # acc' # (128 * scale)))
-                  (k # after # (group + 1) # acc')
+                  (pif (group #== 19) onFail (self # (group + 1) # acc' # (128 * scale)))
+                  (onDone after (group + 1) acc')
     )
       # 0
       # 0
       # 1
+
+{- | @natural@: a Flat natural of at most 20 groups from bit @position@; @k@
+gets the position after it, its group count and its value.
+-}
+pnaturalAt :: Term s (PByteString :--> PInteger :--> PInteger :--> PStop :--> (PInteger :--> PInteger :--> PInteger :--> PData) :--> PData)
+pnaturalAt = phoistAcyclic $ plam $ \window flatBits position stop k ->
+  pnatural20 window flatBits position (stop # pnilD) (\after groups acc -> k # after # groups # acc)
 
 -- | @integer_decoder(window, flat_bits, True)@ from the origin.
 pintegerOnce :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> POk :--> PStop :--> PData)
@@ -300,36 +302,6 @@ pbyteStringOnce = phoistAcyclic $ plam $ \window flatLength string origin units 
         )
 
 -- Values ----------------------------------------------------------------------
-
-{- | @v_key@ with @v_chunks@: a Value key from bit @position@, its chunks
-charged a unit each past the first and, with @check@, at most 32 bytes; @k@
-gets the key, the position after it and the units left. A copy of @pkey@ of
-"Midgard.Lib.ScriptDecode.Bulk" (which does not export it), taking @check@.
--}
-pkey :: Bool -> Term s (PByteString :--> PInteger :--> PStop :--> PInteger :--> PInteger :--> (PByteString :--> PInteger :--> PInteger :--> PData) :--> PData)
-pkey True = phoistAcyclic $ plam $ \window flatLength stop position units k ->
-  plet (pfillerEnd # window # flatLength # position) $ \index ->
-    pif (index #< 0) (stop # pnilD) $
-      ( pfix $ \self -> plam $ \i acc left ->
-          pif (flatLength #<= i) (stop # pnilD) $
-            plet (pindexByte # window # i) $ \n ->
-              pif (n #== 0) (k # acc # (8 * i + 8) # left) $
-                plet (pif (i #== index) left (left - 1)) $ \left' ->
-                  pif (left' #< 0 #|| pconstant maxKeyBytes #< plengthBS # acc + n) (stop # pnilD) $
-                    self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window) # left'
-      )
-        # index
-        # pconstant ""
-        # units
-pkey False = phoistAcyclic $ plam $ \window flatLength _ position units k ->
-  plet (pfillerEnd # window # flatLength # position) $ \index ->
-    ( pfix $ \self -> plam $ \i acc ->
-        plet (pindexByte # window # i) $ \n ->
-          pif (n #== 0) (k # acc # (8 * i + 8) # units) $
-            self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window)
-    )
-      # index
-      # pconstant ""
 
 {- | @value_constant(window, flat_bits, origin, units, check, ok, stop)@: a
 non-empty Value from its first cons bit, with its summary. Without @check@

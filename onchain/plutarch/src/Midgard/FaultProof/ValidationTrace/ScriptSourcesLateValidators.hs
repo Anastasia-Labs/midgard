@@ -84,7 +84,6 @@ import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerItem (
   pdescriptorAuxiliary,
  )
 import Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
-  auxNoAuxiliaryWitness,
   auxTransactionFieldChunkWitness,
  )
 import Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78 (
@@ -118,6 +117,7 @@ import Midgard.FaultProof.ValidationTrace.Core (phaseScriptSources)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   semanticWinningActionValidator,
   semanticWinningActionValidator3,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.FaultProof.ValidationTrace.Yields (
   observerBoundRole,
@@ -144,7 +144,7 @@ import Midgard.Lib.Data (
   (#&&),
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr, I))
+import PlutusLedgerApi.V3 (Data (I))
 
 -- Constants --------------------------------------------------------------------
 
@@ -158,17 +158,7 @@ noAuxValidator ::
   Env ->
   (forall s. Term s (PData :--> PData :--> PBool)) ->
   Term s (PData :--> PData :--> PData :--> PUnit)
-noAuxValidator env verifyFn =
-  semanticWinningActionValidator env phaseScriptSources $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr auxNoAuxiliaryWitness []))
-          (\pre -> verifyFn # pre # transition)
-      _ -> \_ -> perror
+noAuxValidator env = semanticWinningNoAuxValidator env phaseScriptSources
 
 -- | 2-param @ScriptPurposeScanWitness@ validator (stage 7 receive & stage 8 purpose).
 purposeScanValidator ::

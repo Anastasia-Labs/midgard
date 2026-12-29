@@ -337,17 +337,15 @@ pverifyScriptIntegrity = phoistAcyclic $ plam $ \pre witness auxiliary ->
     [workWitnessD, claimedSuccD] -> \_ ->
       plet (pasByteStr # workWitnessD) $ \workWitness ->
         pscriptIntegrityRawControlAndStage workWitness $ \_ control stage rest ->
-          pif
-            (0 #<= stage #&& stage #<= 3)
-            ( pcaseInt
-                stage
-                [ pverifyAuthFrom pre workWitness claimedSuccD auxiliary control stage
-                , pverifyCompactFrom pre workWitness claimedSuccD auxiliary control stage
-                , pverifyWitnessSetFrom pre workWitness claimedSuccD auxiliary control stage rest
-                , pverifyFinalizeFrom pre workWitness claimedSuccD auxiliary control stage rest
-                ]
-            )
-            (pconstant False)
+          0 #<= stage
+            #&& stage #<= 3
+            #&& pcaseInt
+              stage
+              [ pverifyAuthFrom pre workWitness claimedSuccD auxiliary control stage
+              , pverifyCompactFrom pre workWitness claimedSuccD auxiliary control stage
+              , pverifyWitnessSetFrom pre workWitness claimedSuccD auxiliary control stage rest
+              , pverifyFinalizeFrom pre workWitness claimedSuccD auxiliary control stage rest
+              ]
     _ -> \_ -> error "pfieldsN 2 binds two fields"
 
 -- One-step semantic entries (@one-step.ak:113-123, 147-189@) ------------------

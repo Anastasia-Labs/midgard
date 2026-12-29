@@ -36,7 +36,7 @@ import Midgard.Lib.Context (
   poutput,
   psignedBy,
  )
-import Midgard.Lib.Data (pat, pcaseList, pconstr, pconstrFields, pguard, pisEmpty, pnoMore, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Data (pat, pcaseList, pconstr, pconstrFields, pguard, pisEmpty, pnoMore, pnonEmpty, punpair, (#&&), (#||))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | What a step knows of the thread it spends once 'pthreadInput' has passed.
@@ -124,7 +124,7 @@ pnoOtherHolder = phoistAcyclic $ plam $ \policy name skip inputs ->
                         #&& ( pfix $ \goTok -> plam $ \ts ->
                                 pcaseList ts (pconstant False) $ \token restTok ->
                                   punpair token $ \tokenName _ ->
-                                    pif (pasByteStr # tokenName #== name) (pconstant True) (goTok # restTok)
+                                    pasByteStr # tokenName #== name #|| goTok # restTok
                             )
                           # (pasMap # tokens)
                     )
