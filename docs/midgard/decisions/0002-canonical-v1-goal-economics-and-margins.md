@@ -1,8 +1,7 @@
 # 0002 — Canonical V1 Goal economics and margin decision record
 
 - **Status:** ACCEPTED. CG5 may bind these values into the release identity
-  after the named consumers pass. Amended 2026-08-31: §2.4 superseded by
-  §2.4a (claim registry removed; concurrent fraud proofs permitted).
+  after the named consumers pass.
 - **Owner/approver:** repository owner (Philip DiSarro).
 - **Consumers:** Q53, Q54, Q61, Q63, W04, W12, W31, C74, C80, W46 (production
   hardware floor, §5.2), and the pooled DA committee
@@ -136,11 +135,6 @@ The mainnet full/partial allocations are therefore
 acceptance allocations are `900_000_000 = 400_000_000 + 500_000_000` and
 `800_000_000 = 400_000_000 + 400_000_000` lovelace.
 
-### 2.4 Superseded claim-registry requirement
-
-The owner reversed the singleton claim-registry requirement on 2026-08-31.
-§2.4a is the governing rule; Git preserves the retired registry design.
-
 ### 2.4a Concurrent fraud proofs are permitted; the bond is the reward boundary (ACCEPTED 2026-08-31)
 
 Duplicate fraud-proof activity against the same fault is **permitted, not
@@ -157,16 +151,16 @@ reaches `OperatorAlreadySlashed` or a no-bond arm and pays none (§2.3, §2.5).
 Extra fraud-proof tokens for the same header are therefore harmless but
 unrewarded — they authorize removal of a block that is already removed.
 
-Consequently the claim registry is removed from the protocol. Its
+The protocol has no claim registry. Its former
 `MIDGARD_CLAIM_REGISTRY` hub-policy token, its validator, its Merkle root, and
 the `OpenClaim`/`CloseClaim`/`CancelClaim` couplings in computation-thread
 `Init`/`Success`/`BurnForCancellation` no longer exist. The hub one-shot policy
 now mints exactly two assets, `MIDGARD_HUB_ORACLE` and
 `MIDGARD_CORRECTION_LOCK`.
 
-Rationale for the reversal:
+Why there is no registry:
 
-- The second idempotency boundary §2.4 claimed was not independent of the
+- The second idempotency boundary a registry adds is not independent of the
   first in any way that changed an outcome. It suppressed duplicate _tokens_,
   never duplicate _rewards_ — those were already impossible.
 - The registry made `Init` a globally serialized, permissioned step while the

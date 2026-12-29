@@ -50,15 +50,10 @@ The normative design is [#685](https://github.com/Anastasia-Labs/midgard/issues/
 
 ## Considered options
 
-- **Keep the per-block bond and add a time-based reclaim.** Superseded by this
-  decision. This was the ReclaimBond plan (`da-bond-reclaim-plan.md`), accepted on
-  2026-09-22 and never implemented. It releases an honest block's bond after a DA
-  window. But it keeps one bond per block in flight, and it keeps funding with the
-  shared credential. It had itself superseded an earlier plan to release the bond
-  when the block binds terminally (`da-bond-release-plan.md`). Both plans are
-  historical working notes and were never in this repository.
-- **One bond per committee member.** Superseded by this decision, never
-  implemented. The bond would be posted at registration like the
+- **Keep the per-block bond and add a time-based reclaim.** Rejected. It
+  releases an honest block's bond after a DA window, but it keeps one bond per
+  block in flight, and it keeps funding with the shared credential.
+- **One bond per committee member.** The bond would be posted at registration like the
   [operator bond](../../../CONTEXT.md). Governance would seat only bonded keys,
   and a lost challenge would slash every signer. Rejected: slashing had to remove
   members without stranding attestations already in progress. That forced a
@@ -133,7 +128,7 @@ or fixes a gap the spec left open.
 - **P2, node reference scripts (#693).** Every state-queue node is created, and
   continued, without a reference script. A node carrying one would make fraud
   unprovable.
-- **P3 & P4, state-queue node lovelace freedom (superseded).** State-queue nodes
+- **P3 & P4, state-queue node lovelace freedom.** State-queue nodes
   carry no on-chain lovelace floor and no anchor lovelace retention rule:
   operators fund committed nodes at Cardano's natural ledger min-UTxO, and any
   subsequent commit link, availability challenge open, or fraud-record spend may

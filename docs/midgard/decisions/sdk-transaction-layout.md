@@ -33,8 +33,7 @@ watcher's reserved collateral.
 
 ## Consequences
 
-The former `createTxLayoutRedeemerFactory` proposal is superseded; it is not an
-SDK export or pending delivery requirement. Add selectors only for real callers,
+Add selectors only for real callers,
 using the public Lucid context and explicit cardinality checks. Changes to the
 pinned Lucid version require checking callback timing and final layout behavior,
 including local UPLC evaluation and missing/ambiguous selector failures.

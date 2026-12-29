@@ -104,17 +104,10 @@ cascade, and one re-measurement campaign.
 - `docs/spec/midgard-tx.md` becomes the implementation-normative format
   authority (the first document of the `docs/spec/` layer; authority rule in
   `docs/spec/README.md`).
-- Superseded counted-scheme evidence is not a current acceptance
-  surface; useful rationale belongs in ADRs and obsolete records are removed.
+- Counted-scheme evidence is not a current acceptance surface.
 - Necessity-artifact dispositions (dissolve / re-derive / stand) are recorded
   on [#560](https://github.com/Anastasia-Labs/midgard/issues/560); the
   consolidated re-measurement list rides the #563 phase plan at the single
   declared [execution basis](../../spec/protocol-decisions.md#execution-basis).
 - The datum canonicity predicate re-pins to `serialiseData`'s image,
   restoring L1 parity ([#564](https://github.com/Anastasia-Labs/midgard/issues/564)).
-
-## Superseded
-
-This record supersedes the counted bounded-collection commitment direction
-wherever prior documents, artifacts, or evidence rows assume it. Superseded records are removed once any current executable
-binding and lasting rationale have been retained; Git preserves their history.

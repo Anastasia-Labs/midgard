@@ -43,8 +43,11 @@ by the installed proof family. The phase order is withdrawals, forced
 transactions, normal transactions, then deposits; same-block deposit spending
 is invalid. See [transition commitments](../../../demo/mg-sequencer/docs/TRANSITION_TRACE_COMMITMENTS.md).
 
-Challenge execution is a durable workflow through confirmed removal/correction,
+Challenge execution is a workflow through confirmed removal/correction,
 including restart, contention, descendant handling, and deadline escalation.
+Its progress is derived from the ledger and the mempool on every pass. The
+transactions in flight and the wallet coins they hold live in process memory
+only: after a restart the chain is the record.
 The bond-consuming slash transaction pays the configured prover reward to the
 prover named in the proof token and requires that prover's signature. The
 residual bond goes to the transaction fee; removing another header after the

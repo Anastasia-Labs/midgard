@@ -19,9 +19,8 @@ and state reset. Remove obsolete decoders, aliases, fallback branches, and
 removal-only fixtures. A missing or unsupported schema discriminator fails at
 the boundary; it is never inferred from a record's shape.
 
-Version values belong in wire, storage, and manifest identities. Source naming
-follows the [naming policy](../../agents/naming-and-versioning.md), which
-supersedes the consolidation plan's requirement to suffix every exported type.
+Version values belong in wire, storage, and manifest identities, not in the
+names of exported types, functions or files.
 Nested records do not need redundant version fields when their authenticated
 outer envelope fixes their interpretation. Semantic constructor tags, sentinels,
 Cardano/Plutus versions, and dependency versions retain their meanings.
