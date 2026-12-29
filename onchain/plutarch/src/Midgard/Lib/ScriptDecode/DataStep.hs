@@ -230,6 +230,32 @@ psummaryOf = phoistAcyclic $ plam $ \c seqS ->
 pdataTick :: Tick NoPart s
 pdataTick env k ex idx fields = pif (idx #== pconstant controlData) (ptickData env k ex fields) (k.finish ex)
 
+-- | Hoisted @trail_from@ helper: skips Flat chunks after a finished root item,
+-- then returns @CValueReturn@. Keeping this hoisted avoids allocating a @trail@
+-- closure on the ~99% of ticks that never pop @FDataRoot@.
+ptrailStep ::
+  Term
+    s
+    ( PByteString
+        :--> PInteger
+        :--> PInteger
+        :--> PInteger
+        :--> PInteger
+        :--> PData
+        :--> (PInteger :--> PData :--> PData)
+        :--> (PData :--> PData)
+        :--> PData
+    )
+ptrailStep = phoistAcyclic $ plam $ \flat flatLen baseBits curCursor p summary finishAt nextCtl ->
+  pchunksEnd
+    # flat
+    # flatLen
+    # p
+    # pconstant skimChunksPerTick
+    # plam (\q -> finishAt # (8 * q + 8) # pconstrOf controlValueReturn [summary, pat 2 (pconstrFields summary)])
+    # plam (\q -> nextCtl # (pcdata # q # 0 # pconstrOf modeTrail [summary]))
+    # plam (\cls bit -> finishAt # curCursor # pconstrOf controlRefused [pI cls, pI (baseBits + bit)])
+
 -- | The closures a tick shares between its modes.
 data Shared s = Shared
   { skim :: Term s PData
@@ -240,8 +266,6 @@ data Shared s = Shared
   -- ^ The next tick from the tick's state with these frames and this control.
   , deliver :: Term s (PInteger :--> PInteger :--> PData :--> PData)
   -- ^ @deliver(ex, source, summary)@.
-  , closeList :: Term s (PInteger :--> PInteger :--> PData :--> PData :--> PData)
-  -- ^ @close_list(ex, origin, source, summary, break_after)@.
   , flat :: Term s PByteString
   , flatLen :: Term s PInteger
   }
@@ -254,77 +278,120 @@ pjumpFrom sh e control = sh.jump # e.mem # e.revealed # e.hashed # control
 ppushThen :: Shared s -> Ex NoPart s -> Term s PData -> Term s PData -> Term s PData
 ppushThen sh e frame control = sh.jump # (pconsBuiltin # frame # e.mem) # e.revealed # e.hashed # control
 
+-- | @close_list(ex, origin, source, summary, break_after)@ inlined at its two
+-- cold call sites (empty @DItem@ list and finished @DFold@ list) so normal ticks
+-- allocate no @closeList@ closure.
+pcloseList :: Shared s -> Term s PInteger -> Term s PInteger -> Term s PData -> Term s PData -> Term s PData
+pcloseList sh p l summary breakD =
+  pif
+    (pboolOf breakD)
+    (ptakeByte # sh.flat # sh.flatLen # p # l # plam (\b q r -> pif (b #== pconstant cborBreak) (sh.deliver # q # r # summary) sh.skim) # sh.stop)
+    (sh.deliver # p # l # summary)
+
 {- | @tick_data@. Every read of this tick starts at the control's source, so
 the @origin@ of @skim@ and @data_stop@ is always that source.
+
+Fast-paths @DFold@ (@remaining > 0@) before unpacking @sourceD@ or allocating
+any per-tick closures, and keeps @trail@ and @closeList@ out of the per-tick
+preamble while preserving O(1) @pcaseInt@ dispatch for the remaining modes.
 -}
 ptickData :: Env s -> K NoPart s -> Ex NoPart s -> Term s (PBuiltinList PData) -> Term s PData
 ptickData env k ex fields =
   pats [0, 1] fields $ \case
     [sourceD, modeD] ->
-      pats [0, 1] (pconstrFields sourceD) $ \case
-        [posD, leftD] ->
-          plet (pasInt # posD) $ \pos ->
-            plet (pasInt # leftD) $ \left ->
-              plet (pdelay (k.go ex.cursor (pconstrOf controlData [sourceD, pconstant (PD.Constr modeSkim [])]))) $ \skimD ->
-                plet (plam $ \cls bit -> pif (cls #== 0) (pforce skimD) (k.refuse cls bit)) $ \stop ->
-                  plet (plam $ \m r h control -> k.next ex {mem = m, revealed = r, hashed = h, control}) $ \jump ->
-                    -- `trail_from` from a state with these frames: the
-                    -- Flat chunks after the item, then its value.
-                    plet
-                      ( plam $ \m r h p summary ->
-                          let at e = ex {mem = m, revealed = r, hashed = h, cursor = e}
-                           in pchunksEnd
-                                # env.window
-                                # env.flatLength
-                                # p
-                                # pconstant skimChunksPerTick
-                                # plam (\q -> k.finish (at (8 * q + 8)) {control = pconstrOf controlValueReturn [summary, pat 2 (pconstrFields summary)]})
-                                # plam (\q -> jump # m # r # h # (pcdata # q # 0 # pconstrOf modeTrail [summary]))
-                                # plam (\cls bit -> k.finish (at ex.cursor) {control = pconstrOf controlRefused [pI cls, pI (env.baseBits + bit)]})
-                      )
-                      $ \trail ->
-                        let sh0 = Shared {skim = pforce skimD, stop, jump, deliver = perror, closeList = perror, flat = env.window, flatLen = env.flatLength}
-                         in plet (pdeliver sh0 k ex trail) $ \deliver ->
-                              let sh1 = sh0 {deliver}
-                               in plet
-                                    ( plam $ \p l summary breakD ->
-                                        pif
-                                          (pboolOf breakD)
-                                          (ptakeByte # sh1.flat # sh1.flatLen # p # l # plam (\b q r -> pif (b #== pconstant cborBreak) (deliver # q # r # summary) sh1.skim) # stop)
-                                          (deliver # p # l # summary)
-                                    )
-                                    $ \closeList ->
-                                      let sh = sh1 {closeList}
-                                       in pconstr modeD $ \m mf ->
-                                            plet (pdelay (pstrings sh k ex pos left m mf)) $ \stringsD ->
-                                              pcaseInt
-                                                m
-                                                [ pdataItem sh k ex pos left
-                                                , pforce stringsD
-                                                , pforce stringsD
-                                                , pdataFold sh k ex sourceD mf
-                                                , pchunksEnd
-                                                    # sh.flat
-                                                    # sh.flatLen
-                                                    # (pos + left)
-                                                    # pconstant skimChunksPerTick
-                                                    # plam (\q -> k.refuse (pconstant classInvalidData) (8 * q + 8))
-                                                    # plam (\q -> k.go ex.cursor (pcdata # q # 0 # pconstant (PD.Constr modeSkim [])))
-                                                    # stop
-                                                , trail # ex.mem # ex.revealed # ex.hashed # pos # pat 0 mf
-                                                ]
-        _ -> perror
+      pconstr modeD $ \m mf ->
+        pif
+          (m #== pconstant modeFold #&& 0 #< pasInt # pat 1 (pconstrFields (pat 0 mf)))
+          ( pats [0, 1] mf $ \case
+              [foldD, nextD] ->
+                pats [0, 1, 2] (pconstrFields foldD) $ \case
+                  [pairsD, remainingD, sequenceD] ->
+                    ppop ex (k.finish ex) $ \frame popped ->
+                      plet (pconstrFields frame) $ \entry ->
+                        -- C4: the fold pops only entries its container pushed:
+                        -- pair entries under a map, items under a list.
+                        k.next
+                          popped
+                            { control =
+                                pconstrOf
+                                  controlData
+                                  [ sourceD
+                                  , pconstrOf
+                                      modeFold
+                                      [ pconstrOf
+                                          0
+                                          [ pairsD
+                                          , pI (pasInt # remainingD - 1)
+                                          , pif
+                                              (pboolOf pairsD)
+                                              (pats [0, 1] entry $ \case [key, value] -> pprependPair # key # value # sequenceD; _ -> perror)
+                                              (pprependItem # pat 0 entry # sequenceD)
+                                          ]
+                                      , nextD
+                                      ]
+                                  ]
+                            }
+                  _ -> perror
+              _ -> perror
+          )
+          $ pats [0, 1] (pconstrFields sourceD)
+          $ \case
+            [posD, leftD] ->
+              plet (pasInt # posD) $ \pos ->
+                plet (pasInt # leftD) $ \left ->
+                  plet (pdelay (k.go ex.cursor (pconstrOf controlData [sourceD, pconstant (PD.Constr modeSkim [])]))) $ \skimD ->
+                    plet (plam $ \cls bit -> pif (cls #== 0) (pforce skimD) (k.refuse cls bit)) $ \stop ->
+                      plet (plam $ \m' r h control -> k.next ex {mem = m', revealed = r, hashed = h, control}) $ \jump ->
+                        let sh0 = Shared {skim = pforce skimD, stop, jump, deliver = perror, flat = env.window, flatLen = env.flatLength}
+                         in plet (pdeliver sh0 env k ex) $ \deliver ->
+                              let sh = sh0 {deliver}
+                               in pif
+                                    (m #== pconstant modeItem)
+                                    (pdataItem sh k ex pos left)
+                                    $ pif
+                                      (m #<= 2)
+                                      (pstrings sh k ex pos left m mf)
+                                      $ pcaseInt
+                                        (m - pconstant modeFold)
+                                        [ pdataFoldFinish sh pos left mf
+                                        , pchunksEnd
+                                            # sh.flat
+                                            # sh.flatLen
+                                            # (pos + left)
+                                            # pconstant skimChunksPerTick
+                                            # plam (\q -> k.refuse (pconstant classInvalidData) (8 * q + 8))
+                                            # plam (\q -> k.go ex.cursor (pcdata # q # 0 # pconstant (PD.Constr modeSkim [])))
+                                            # stop
+                                        , ptrailStep
+                                            # env.window
+                                            # env.flatLength
+                                            # env.baseBits
+                                            # ex.cursor
+                                            # pos
+                                            # pat 0 mf
+                                            # plam (\c' ctl -> k.finish ex {cursor = c', control = ctl})
+                                            # plam (k.go ex.cursor)
+                                        ]
+            _ -> perror
     _ -> perror
 
 -- | @deliver@: a finished item to the frame below it.
-pdeliver :: Shared s -> K NoPart s -> Ex NoPart s -> Term s (PBuiltinList PData :--> PBuiltinList (PBuiltinPair PData PData) :--> PByteString :--> PInteger :--> PData :--> PData) -> Term s (PInteger :--> PInteger :--> PData :--> PData)
-pdeliver sh k ex trail =
+pdeliver :: Shared s -> Env s -> K NoPart s -> Ex NoPart s -> Term s (PInteger :--> PInteger :--> PData :--> PData)
+pdeliver sh env k ex =
   plam $ \p l summary ->
     ppop ex (k.finish ex) $ \frame popped ->
       pconstr frame $ \tag ff ->
         pcaseInt
           (tag - pconstant frameDataRoot)
-          [ trail # popped.mem # popped.revealed # popped.hashed # (p + l) # summary
+          [ ptrailStep
+              # env.window
+              # env.flatLength
+              # env.baseBits
+              # ex.cursor
+              # (p + l)
+              # summary
+              # plam (\c' ctl -> k.finish popped {cursor = c', control = ctl})
+              # (sh.jump # popped.mem # popped.revealed # popped.hashed)
           , pats [0, 1, 2, 3] ff $ \case
               [remainingD, countD, constructorD, breakD] ->
                 plet (pasInt # countD + 1) $ \count ->
@@ -405,54 +472,20 @@ pstrings sh k ex pos left m mf =
                 )
     _ -> perror
 
-{- | @DFold@: one entry of the container folded a tick, popped from the
-frames its container pushed; then the container's summary.
--}
-pdataFold :: Shared s -> K NoPart s -> Ex NoPart s -> Term s PData -> Term s (PBuiltinList PData) -> Term s PData
-pdataFold sh k ex sourceD mf =
+-- | @DFold@ when @remaining == 0@: emit the container's summary using already-unpacked @pos@ and @left@.
+pdataFoldFinish :: Shared s -> Term s PInteger -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PData
+pdataFoldFinish sh pos left mf =
   pats [0, 1] mf $ \case
     [foldD, nextD] ->
-      pats [0, 1, 2] (pconstrFields foldD) $ \case
-        [pairsD, remainingD, sequenceD] ->
-          plet (pasInt # remainingD) $ \remaining ->
-            pif
-              (0 #< remaining)
-              ( ppop ex (k.finish ex) $ \frame popped ->
-                  plet (pconstrFields frame) $ \entry ->
-                    -- C4: the fold pops only entries its container pushed:
-                    -- pair entries under a map, items under a list.
-                    pjumpFrom
-                      sh
-                      popped
-                      ( pconstrOf
-                          controlData
-                          [ sourceD
-                          , pconstrOf
-                              modeFold
-                              [ pconstrOf
-                                  0
-                                  [ pairsD
-                                  , pI (remaining - 1)
-                                  , pif
-                                      (pboolOf pairsD)
-                                      (pats [0, 1] entry $ \case [key, value] -> pprependPair # key # value # sequenceD; _ -> perror)
-                                      (pprependItem # pat 0 entry # sequenceD)
-                                  ]
-                              , nextD
-                              ]
-                          ]
-                      )
-              )
-              ( pats [0, 1] (pconstrFields sourceD) $ \case
-                  [posD, leftD] ->
-                    pconstr nextD $ \nextTag nextFields ->
-                      pif
-                        (nextTag #== 0)
-                        (pats [0, 1] nextFields $ \case [constructorD, breakD] -> sh.closeList # (pasInt # posD) # (pasInt # leftD) # (psummaryOf # (pasInt # constructorD) # sequenceD) # breakD; _ -> perror)
-                        (sh.deliver # (pasInt # posD) # (pasInt # leftD) # (psummaryOf # (-2) # sequenceD))
-                  _ -> perror
-              )
-        _ -> perror
+      plet (pat 2 (pconstrFields foldD)) $ \sequenceD ->
+        pconstr nextD $ \nextTag nextFields ->
+          pif
+            (nextTag #== 0)
+            ( pats [0, 1] nextFields $ \case
+                [constructorD, breakD] -> pcloseList sh pos left (psummaryOf # (pasInt # constructorD) # sequenceD) breakD
+                _ -> perror
+            )
+            (sh.deliver # pos # left # (psummaryOf # (-2) # sequenceD))
     _ -> perror
 
 -- | @DItem@: the next item's head, or a break.
@@ -467,7 +500,7 @@ pdataItem sh k ex pos left =
       plam $ \p l argument constructor breakD ->
         pif
           (argument #== 0)
-          (sh.closeList # p # l # (psummaryOf # constructor # pemptyDataListSummary) # breakD)
+          (pcloseList sh p l (psummaryOf # constructor # pemptyDataListSummary) breakD)
           (ppushThen sh ex (pconstrOf frameDataList [pI argument, pconstant (PD.I 0), pI constructor, breakD]) (pcdata # p # l # pitem))
     dataHead = plam $ \major additional argument p l ->
       plet openList $ \openListT ->

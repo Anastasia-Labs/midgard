@@ -99,18 +99,24 @@ pconstFold pairs remaining sequence next =
 -- | @run_list@'s dispatch.
 plistTick :: Tick ListPart s
 plistTick env k ex idx fields =
-  plet (pdelay (k.finish ex)) $ \none ->
-    pcaseInt idx $
-      replicate 10 (pforce none)
-        <> [ plistBit env k ex fields
-           , passetBit env k ex frameAssetOuter 2 [0, 2, 3] $ \case
-              [count, invalid, total] -> (count, pconstrOf 2 [invalid, total])
-              _ -> (perror, perror)
-           , passetBit env k ex frameAssetInner 3 [0, 1, 3] $ \case
-              [currency, count, invalid] -> (count, pconstrOf 1 [currency, count, invalid])
-              _ -> (perror, perror)
-           ]
-        <> replicate 7 (pforce none)
+  pif
+    (idx #== pconstant controlListBit)
+    (plistBit env k ex fields)
+    ( pif
+        (idx #== pconstant controlAssetOuterBit)
+        ( passetBit env k ex frameAssetOuter 2 [0, 2, 3] $ \case
+            [count, invalid, total] -> (count, pconstrOf 2 [invalid, total])
+            _ -> (perror, perror)
+        )
+        ( pif
+            (idx #== pconstant controlAssetInnerBit)
+            ( passetBit env k ex frameAssetInner 3 [0, 1, 3] $ \case
+                [currency, count, invalid] -> (count, pconstrOf 1 [currency, count, invalid])
+                _ -> (perror, perror)
+            )
+            (k.finish ex)
+        )
+    )
 
 {- | @tick_asset_outer_bit@ and @tick_asset_inner_bit@: a set bit starts the
 next key (of @BytesPurpose@ @purpose@), a clear one folds the entries under

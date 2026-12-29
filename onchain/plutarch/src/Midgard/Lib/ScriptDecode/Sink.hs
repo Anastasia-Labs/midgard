@@ -107,15 +107,16 @@ psinkRoot = phoistAcyclic $ plam $ \sink ->
       pats [0, 1, 2] (pconstrFields frontier) $ \case
         [countD, _, peaksD] ->
           plet (pasByteStr # pendingD) $ \pending ->
-            plet (pasInt # countD) $ \count ->
-              plet (pasList # peaksD) $ \peaks ->
-                pnonEmpty
-                  ( pif
-                      (0 #< plengthBS # pending #|| count #== 0)
-                      (pmergePeak # peaks # 0 # (phashBlobChunk # pending) # (plengthBS # pending))
-                      peaks
-                  )
-                  (\right left -> paggregate # right # left)
+            plet (plengthBS # pending) $ \plen ->
+              plet (pasInt # countD) $ \count ->
+                plet (pasList # peaksD) $ \peaks ->
+                  pnonEmpty
+                    ( pif
+                        (0 #< plen #|| count #== 0)
+                        (pmergePeak # peaks # 0 # (phashBlobChunk # pending) # plen)
+                        peaks
+                    )
+                    (\right left -> paggregate # right # left)
         _ -> perror
     _ -> perror
 

@@ -46,7 +46,6 @@ import Midgard.Lib.ScriptDecode.FoldStep (pfoldStep, pisFoldControl)
 import Midgard.Lib.ScriptDecode.ListStep (pisListControl, plistStep)
 import Midgard.Lib.ScriptDecode.Machine (
   controlDone,
-  controlRefused,
   emptyStackRoot,
   languageMidgardV1,
   languagePlutusV3,
@@ -309,11 +308,7 @@ precordOf scriptHash rest record =
                     [classD, offsetD] ->
                       pisRecord 1 [pisBytes scriptHash, pisInt language, pisInt (pasInt # classD), pisInt (pasInt # offsetD)] record
                     _ -> perror
-               in pcaseInt
-                    control
-                    [ if i == controlDone then done else if i == controlRefused then refusedRecord else perror
-                    | i <- [0 .. max controlDone controlRefused]
-                    ]
+               in pcaseInt (control - pconstant controlDone) [done, refusedRecord]
           _ -> perror
     _ -> perror
   where
@@ -437,20 +432,16 @@ pchains stakers ownId ownIndex = pfix $ \self -> plam $ \redeemers ->
     punpair entry $ \purpose redeemer ->
       pconstr purpose $ \purposeTag purposeFields ->
         -- `Withdraw(credential)` is constructor 2 of `ScriptPurpose`.
+        -- L17: a `Withdraw` entry in `txInfoRedeemers` is always `ScriptCredential`.
+        -- A `stakers` list naming a script twice gives Aiken's `foldr` two
+        -- copies of its chain, which fail on any link, and this port one:
+        -- the list is a deployment parameter that names each staker once.
         pif
           (purposeTag #== 2)
-          ( pconstr (pat 0 purposeFields) $ \credentialTag credentialFields ->
-              pif
-                (credentialTag #== 1)
-                -- A `stakers` list naming a script twice gives Aiken's `foldr` two
-                -- copies of its chain, which fail on any link, and this port one:
-                -- the list is a deployment parameter that names each staker once.
-                ( pif
-                    (pmember # (pasByteStr # pat 0 credentialFields) # stakers)
-                    (pconsBuiltin # plinksOf redeemer # (self # rest))
-                    (self # rest)
-                )
-                (self # rest)
+          ( pif
+              (pmember # (pasByteStr # pat 0 (pconstrFields (pat 0 purposeFields))) # stakers)
+              (pconsBuiltin # plinksOf redeemer # (self # rest))
+              (self # rest)
           )
           (self # rest)
   where
