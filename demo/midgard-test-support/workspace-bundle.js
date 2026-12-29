@@ -42,8 +42,30 @@ export { MAX_BUNDLES, pruneWorkspaceBundles };
  */
 
 const BUNDLE_SCHEMA = "midgard-test-bundle/v1";
-const hashTree = (hash, directory, hashed) => {
+// Package-root runtime, generated, docs, benchmark, and output directories are
+// never bundled workspace source. Scoped to top-level package entries so a
+// nested `src/db/` or `src/cardano/` is still hashed; any file esbuild reads is
+// also checked against `hashed` below, so an unexpected import fails loudly.
+const PACKAGE_ROOT_IGNORED_DIRECTORIES = new Set([
+  "run",
+  "logs",
+  "docs",
+  "bench",
+  "coverage",
+  "tmp",
+  "temp",
+  "db",
+  "grafana",
+  "cardano",
+  "vendor",
+  "bundles",
+  "corpus",
+  "deploymentInfo",
+]);
+
+const hashTree = (hash, directory, hashed, sourceRoot) => {
   const walk = (current) => {
+    if (current === sourceRoot) return;
     const entries = readdirSync(current, { withFileTypes: true }).sort(
       (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
     );
@@ -54,6 +76,8 @@ const hashTree = (hash, directory, hashed) => {
       if (
         entry.name === "node_modules" ||
         entry.name === "dist" ||
+        (current === directory &&
+          PACKAGE_ROOT_IGNORED_DIRECTORIES.has(entry.name)) ||
         entry.name.startsWith(".") ||
         (crate && entry.name === "target")
       )
@@ -126,7 +150,7 @@ const bundleKey = ({ analysis, options, packages, sourceTransforms }) => {
   hash.update(readFileSync(join(demoDirectory, "pnpm-lock.yaml")));
   const hashed = new Set();
   for (const name of [...analysis.bundleable].sort())
-    hashTree(hash, packages.get(name).directory, hashed);
+    hashTree(hash, packages.get(name).directory, hashed, analysis.sourceRoot);
   return { key: hash.digest("hex").slice(0, 32), hashed };
 };
 

@@ -16,12 +16,21 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { workspaceBundleProjects } from "../vitest.js";
+import {
+  curatedEmulatorPlugin,
+  curatedEmulatorSourceTransform,
+  preprodPublicPlugin,
+  preprodPublicSourceTransform,
+  preprodRehearsalPlugin,
+  preprodRehearsalSourceTransform,
+  workspaceBundleProjects,
+} from "../vitest.js";
 import {
   buildWorkspaceBundle,
   MAX_BUNDLES,
   pruneWorkspaceBundles,
 } from "../workspace-bundle.js";
+import { analyzeSuite } from "../workspace-bundle-analysis.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -359,4 +368,83 @@ test("a project's transforming plugins and its source transforms must pair up by
     ),
     [{ plugins: [plugin], test }],
   );
+});
+
+test("hashTree excludes non-source runtime directories and the package's own sourceRoot tests/", async (t) => {
+  const directory = scratch(t);
+  const { pkg, request } = fixture(directory);
+  const ownTests = join(pkg, "tests");
+  mkdirSync(ownTests, { recursive: true });
+  writeFileSync(join(ownTests, "sample.test.ts"), "export const v = 1;\n");
+
+  const ownRequest = {
+    ...request,
+    analysis: {
+      ...request.analysis,
+      sourceRoot: ownTests,
+    },
+  };
+  const first = await buildWorkspaceBundle(ownRequest);
+
+  // Editing or adding test files in sourceRoot never busts the bundle cache.
+  writeFileSync(join(ownTests, "sample.test.ts"), "export const v = 2;\n");
+  writeFileSync(
+    join(ownTests, "added.test.ts"),
+    "export const added = true;\n",
+  );
+  assert.equal((await buildWorkspaceBundle(ownRequest)).key, first.key);
+
+  // Runtime, docs, bench, coverage, logs, and temp directories never change the key.
+  for (const ignored of ["run", "logs", "docs", "bench", "coverage", "tmp"]) {
+    mkdirSync(join(pkg, ignored), { recursive: true });
+    writeFileSync(join(pkg, ignored, "artifact.dat"), "runtime payload\n");
+  }
+  assert.equal((await buildWorkspaceBundle(ownRequest)).key, first.key);
+});
+
+test("analyzeSuite limits analysis.bundleable to packages reachable in the closure", () => {
+  const packageDirectory = fileURLToPath(
+    new URL("../../midgard-core", import.meta.url),
+  );
+  const analysis = analyzeSuite({
+    packageDirectory,
+    testFiles: [join(packageDirectory, "tests/asset-specs.test.ts")],
+  });
+  assert.ok(analysis.bundleable.includes("@al-ft/midgard-core"));
+  assert.equal(
+    analysis.bundleable.includes("da-committee-node"),
+    false,
+    "unrelated workspace packages stay outside the bundle hash closure",
+  );
+});
+
+test("all emulator profile plugins pair cleanly with their exported source transforms", (t) => {
+  const previous = process.env.MIDGARD_TEST_WORKSPACE_BUNDLE;
+  process.env.MIDGARD_TEST_WORKSPACE_BUNDLE = "1";
+  t.after(() => {
+    if (previous === undefined)
+      delete process.env.MIDGARD_TEST_WORKSPACE_BUNDLE;
+    else process.env.MIDGARD_TEST_WORKSPACE_BUNDLE = previous;
+  });
+  const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
+  const testConfig = { name: "profile", include: ["./no-such-directory/**"] };
+  const pairs = [
+    [curatedEmulatorPlugin, curatedEmulatorSourceTransform],
+    [preprodPublicPlugin, preprodPublicSourceTransform],
+    [preprodRehearsalPlugin, preprodRehearsalSourceTransform],
+  ];
+  const names = new Set();
+  for (const [pluginFactory, sourceTransform] of pairs) {
+    const plugin = pluginFactory();
+    assert.equal(plugin.name, sourceTransform.name);
+    names.add(plugin.name);
+    assert.deepEqual(
+      workspaceBundleProjects(
+        { plugins: [plugin], test: testConfig },
+        { packageDirectory, sourceTransforms: [sourceTransform] },
+      ),
+      [{ plugins: [plugin], test: testConfig }],
+    );
+  }
+  assert.equal(names.size, pairs.length);
 });

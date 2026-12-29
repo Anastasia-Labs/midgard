@@ -110,9 +110,42 @@ export const rebuildBlueprint = async ({
     );
 };
 
-export default async function setup() {
+/**
+ * Vitest runs `globalSetup` once per project in a multi-project config, each
+ * through its own module runner in the same process. Deduplicate verification
+ * per process keyed by `(root, blueprint override)` so multi-project runs do
+ * not re-hash `onchain/plutarch` repeatedly.
+ */
+const ONCE = Symbol.for("@al-ft/midgard-test-support/blueprint-stamp-setup");
+
+const verifyBlueprintStamp = async () => {
   const decision = blueprintStampDecision();
   if (decision.action === "refuse") throw new Error(decision.message);
   if (decision.action === "rebuild")
     await rebuildBlueprint({ reason: decision.reason });
+};
+
+export default function setup(project) {
+  const scope = project?.vitest;
+  if (scope === undefined || scope === null || typeof scope !== "object") {
+    return verifyBlueprintStamp();
+  }
+  const override = process.env.MIDGARD_REAL_BLUEPRINT_PATH;
+  const key = JSON.stringify([
+    repositoryRoot,
+    override === undefined ? null : resolve(override),
+  ]);
+  const byVitest = (globalThis[ONCE] ??= new WeakMap());
+  let runs = byVitest.get(scope);
+  if (runs === undefined) {
+    runs = new Map();
+    byVitest.set(scope, runs);
+  }
+  let pending = runs.get(key);
+  if (pending === undefined) {
+    pending = verifyBlueprintStamp();
+    runs.set(key, pending);
+    project.onTestsRerun?.(() => verifyBlueprintStamp());
+  }
+  return pending;
 }

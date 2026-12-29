@@ -71,6 +71,8 @@
     "src",
     "vitest.js",
     "vitest.d.ts",
+    "forks-pool.js",
+    "cml-memory-reserve.js",
     "workspace-bundle.js",
     "workspace-bundle-analysis.js",
     "workspace-bundle-files.js",

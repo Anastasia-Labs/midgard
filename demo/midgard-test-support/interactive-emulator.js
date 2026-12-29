@@ -30,6 +30,15 @@ const profilesModule = resolve(
 );
 
 /**
+ * Per-process deduplication for profile blueprint setups, keyed by profile,
+ * output directory, and prebuilt enforcement mode so multi-project Vitest
+ * configs validate each distinct profile once per run.
+ */
+const ONCE = Symbol.for(
+  "@al-ft/midgard-test-support/emulator-profile-blueprint",
+);
+
+/**
  * One emulator-only profile's separately stamped blueprint, built under
  * `onchain/plutarch/build/<directory>/plutus.json`, and the Vitest pieces that
  * select it: a plugin that selects the matching TypeScript profile inside the
@@ -97,10 +106,10 @@ export const emulatorProfileBlueprint = (profileName, directory) => {
   const fresh = () => staleness() === undefined;
 
   /** Cached separately: never changes the live-testing blueprint or selected source profile. */
-  const setup = async () => {
+  const runSetup = async (requirePrebuilt) => {
     // A stamp alone cannot prove generated constants agree with their producer.
     await generateProfiles("preprod-testing", true);
-    if (prebuiltBlueprintsRequired()) {
+    if (requirePrebuilt) {
       const reason = staleness();
       if (reason !== undefined)
         throw new Error(
@@ -152,6 +161,28 @@ export const emulatorProfileBlueprint = (profileName, directory) => {
           );
       },
     );
+  };
+
+  const setup = (project) => {
+    const requirePrebuilt = prebuiltBlueprintsRequired();
+    const scope = project?.vitest;
+    if (scope === undefined || scope === null || typeof scope !== "object") {
+      return runSetup(requirePrebuilt);
+    }
+    const key = JSON.stringify([root, profileName, directory, requirePrebuilt]);
+    const byVitest = (globalThis[ONCE] ??= new WeakMap());
+    let runs = byVitest.get(scope);
+    if (runs === undefined) {
+      runs = new Map();
+      byVitest.set(scope, runs);
+    }
+    let pending = runs.get(key);
+    if (pending === undefined) {
+      pending = runSetup(requirePrebuilt);
+      runs.set(key, pending);
+      project.onTestsRerun?.(() => runSetup(prebuiltBlueprintsRequired()));
+    }
+    return pending;
   };
 
   return {

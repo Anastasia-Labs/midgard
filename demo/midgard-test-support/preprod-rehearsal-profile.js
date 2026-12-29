@@ -6,7 +6,9 @@ import { emulatorProfileBlueprint } from "./interactive-emulator.js";
  * configuration, which needs only the compiled profile. The checkout's
  * selected profile and default blueprint never change.
  */
-export const preprodRehearsalPlugin = emulatorProfileBlueprint(
+const preprodRehearsal = emulatorProfileBlueprint(
   "preprod-rehearsal",
   "preprod-rehearsal",
-).plugin;
+);
+export const preprodRehearsalPlugin = preprodRehearsal.plugin;
+export const preprodRehearsalSourceTransform = preprodRehearsal.sourceTransform;

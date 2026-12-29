@@ -10,10 +10,11 @@ import {
   blueprintSourceHash,
   buildRecordPath,
 } from "../../scripts/lib/blueprint-stamp.mjs";
-import {
+import setupBlueprintStamp, {
   blueprintStampDecision,
   rebuildBlueprint,
 } from "../blueprint-stamp-setup.js";
+import { emulatorProfileBlueprint } from "../interactive-emulator.js";
 
 // A tree with everything the stamp reads, plus a second blueprint outside
 // onchain/plutarch standing in for an explicitly named artifact.
@@ -244,4 +245,117 @@ test("a lock left by a run that exited is broken, and a live holder is waited on
   holdLock(spawnSync(process.execPath, ["-e", ""]).pid);
   await rebuildBlueprint(options);
   assert.deepEqual(calls, ["probe-profile"]);
+});
+
+test("blueprint-stamp setup deduplicates per Vitest instance, revalidates on rerun/restart, and bypasses direct calls", async (t) => {
+  const previous = process.env.MIDGARD_REAL_BLUEPRINT_PATH;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MIDGARD_REAL_BLUEPRINT_PATH;
+    else process.env.MIDGARD_REAL_BLUEPRINT_PATH = previous;
+  });
+
+  // Use a fresh copy of the real tree's source hash so repositoryRoot validates cleanly.
+  const dir = mkdtempSync(join(tmpdir(), "midgard-stamp-once-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const named = join(dir, "plutus.json");
+  writeFileSync(named, '{"validators":[]}\n');
+  writeFileSync(
+    buildRecordPath(named),
+    JSON.stringify({
+      profile: { name: "preprod-emulator-testing" },
+      blueprintHash: blueprintHash(named),
+      sourceHash: blueprintSourceHash(),
+    }),
+  );
+
+  process.env.MIDGARD_REAL_BLUEPRINT_PATH = named;
+  const rerunHandlers = [];
+  const vitestRun1 = {};
+  const projectA = {
+    vitest: vitestRun1,
+    onTestsRerun(handler) {
+      rerunHandlers.push(handler);
+    },
+  };
+  const projectB = {
+    vitest: vitestRun1,
+    onTestsRerun(handler) {
+      rerunHandlers.push(handler);
+    },
+  };
+  await setupBlueprintStamp(projectA);
+
+  // Corrupt the named blueprint; a second project in the SAME Vitest run reuses the check.
+  writeFileSync(named, '{"validators":[1]}\n');
+  await setupBlueprintStamp(projectB);
+
+  // Direct non-Vitest call (no project.vitest) bypasses memoization and catches corruption.
+  await assert.rejects(setupBlueprintStamp(), /modified after its build/u);
+
+  // A new Vitest instance (e.g. config restart) does NOT reuse vitestRun1's memoized result.
+  await assert.rejects(
+    setupBlueprintStamp({ vitest: {} }),
+    /modified after its build/u,
+  );
+
+  // Watch-mode rerun callback directly re-validates without waiting for setup() to be re-invoked.
+  assert.equal(rerunHandlers.length, 1);
+  await assert.rejects(rerunHandlers[0](), /modified after its build/u);
+
+  // A distinct blueprint path in the same Vitest run is NOT deduplicated against the first one.
+  const other = join(dir, "other.json");
+  process.env.MIDGARD_REAL_BLUEPRINT_PATH = other;
+  await assert.rejects(setupBlueprintStamp(projectA), /no blueprint at/u);
+});
+
+test("emulatorProfileBlueprint setup deduplicates per Vitest instance and bypasses direct calls", async (t) => {
+  const previous = process.env.MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS;
+  t.after(() => {
+    if (previous === undefined)
+      delete process.env.MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS;
+    else process.env.MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS = previous;
+  });
+
+  process.env.MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS = "1";
+  const missingA = emulatorProfileBlueprint(
+    "preprod-emulator-testing",
+    "nonexistent-profile-dir-a",
+  );
+  const missingB = emulatorProfileBlueprint(
+    "preprod-emulator-testing",
+    "nonexistent-profile-dir-b",
+  );
+  const rerunHandlers = [];
+  const vitestRun1 = {};
+  const project = {
+    vitest: vitestRun1,
+    onTestsRerun(handler) {
+      rerunHandlers.push(handler);
+    },
+  };
+
+  // Same profile/directory in one Vitest run returns the identical in-process promise.
+  const first = missingA.setup(project);
+  const second = missingA.setup({ vitest: vitestRun1 });
+  assert.equal(first, second);
+  await assert.rejects(first, /nonexistent profile dir a/u);
+
+  // Direct call (no project) never reuses the cached promise.
+  const direct = missingA.setup();
+  assert.notEqual(direct, first);
+  await assert.rejects(direct, /nonexistent profile dir a/u);
+
+  // A distinct directory validates separately rather than sharing missingA's promise.
+  const other = missingB.setup(project);
+  assert.notEqual(other, first);
+  await assert.rejects(other, /nonexistent profile dir b/u);
+
+  // A fresh Vitest instance (config restart) starts a fresh validation.
+  const restarted = missingA.setup({ vitest: {} });
+  assert.notEqual(restarted, first);
+  await assert.rejects(restarted, /nonexistent profile dir a/u);
+
+  // Watch-mode rerun callback re-runs validation immediately.
+  assert.equal(rerunHandlers.length, 2);
+  await assert.rejects(rerunHandlers[0](), /nonexistent profile dir a/u);
 });
