@@ -208,7 +208,7 @@ pmergeToConfirmedState env sq feePolicy inputs outputs mint redeemers signatorie
                                             $ pcontinuedRoot sq outputs outIndex rootAddress
                                             $ \continued outLink ->
                                               pconstr witness $ \witnessTag witnessFields ->
-                                                plet
+                                                pmatch
                                                   ( pcaseInt
                                                       witnessTag
                                                       [ -- Exactly `Some(MmrAppendWitness { carry_peaks, tail_bag })`.
@@ -217,13 +217,13 @@ pmergeToConfirmedState env sq feePolicy inputs outputs mint redeemers signatorie
                                                             pconstr appendWitness $ \appendTag appendFields ->
                                                               pguard (appendTag #== 0) $
                                                                 pnonEmpty appendFields $ \peaksData afterPeaks ->
-                                                                  pnonEmpty afterPeaks $ \_ afterTailBag ->
-                                                                    pnoMore afterTailBag (pasList # peaksData)
+                                                                  pnonEmpty afterPeaks $ \tailBagData afterTailBag ->
+                                                                    pnoMore afterTailBag (pcon (PPair (pasList # peaksData) tailBagData))
                                                       , -- Exactly `None`.
-                                                        pnoMore witnessFields pnilData
+                                                        pnoMore witnessFields (pcon (PPair pnilData witness))
                                                       ]
                                                   )
-                                                  $ \startPeaks ->
+                                                  $ \(PPair startPeaks tailBagData) ->
                                                     plet (pasInt # stateCount) $ \startCount ->
                                                       plet (plowerBound range) $ \lower ->
                                                         let finish key previous utxos endTime link count peaks totals =
@@ -235,13 +235,12 @@ pmergeToConfirmedState env sq feePolicy inputs outputs mint redeemers signatorie
                                                                       (count #== startCount)
                                                                       (pguard (witnessTag #== 1) (pasByteStr # stateMmr))
                                                                       ( pguard (witnessTag #== 0) $
-                                                                          pnonEmpty (pdropStatic 1 (pconstrFields (pat 0 witnessFields))) $ \tailBagData _ ->
-                                                                            plet (pasByteStr # tailBagData) $ \tailBag ->
-                                                                              pguard
-                                                                                ( plengthBS # tailBag #== 32
-                                                                                    #&& pfoldPeaks # startPeaks # tailBag #== pasByteStr # stateMmr
-                                                                                )
-                                                                                (pfoldPeaks # peaks # tailBag)
+                                                                          plet (pasByteStr # tailBagData) $ \tailBag ->
+                                                                            pguard
+                                                                              ( plengthBS # tailBag #== 32
+                                                                                  #&& pfoldPeaks # startPeaks # tailBag #== pasByteStr # stateMmr
+                                                                              )
+                                                                              (pfoldPeaks # peaks # tailBag)
                                                                       )
                                                                   )
                                                                   $ \mmrRoot ->
@@ -383,9 +382,7 @@ pmergePrefix env sq inputsArr burns indices size lower signatories finish =
                                                     $ \withdrawals ->
                                                       plet (pasByteStr # forcedData) $ \forced ->
                                                         plet
-                                                          ( pinvert (withdrawals #== emptyMerkleTreeRoot)
-                                                              #|| pinvert (forced #== emptyMerkleTreeRoot)
-                                                          )
+                                                          (pinvert (withdrawals #== emptyMerkleTreeRoot #&& forced #== emptyMerkleTreeRoot))
                                                           $ \needsEntry ->
                                                             plet (pif needsEntry (count + 1) count) $ \count' ->
                                                               plet

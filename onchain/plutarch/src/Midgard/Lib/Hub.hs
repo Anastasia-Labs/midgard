@@ -21,7 +21,7 @@ module Midgard.Lib.Hub (
   preferencesIdle,
 ) where
 
-import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, pisOnlyAsset, pnoReferenceScript, poutput, pquantityIn, pscriptHashOf, pscriptUnstaked)
+import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, pisOnlyAsset, pnoReferenceScript, poutput, pquantity, pquantityIn, pscriptHashOf, pscriptUnstaked, ptokens)
 import Midgard.Lib.Data (pat, pcaseList, pconstr, pconstrFields, pguard, pisEmpty, pnonEmpty, (#&&))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -100,24 +100,25 @@ preferencesIdle = phoistAcyclic $ plam $ \hub lock refs ->
         pinput ref $ \_ out ->
           pnonEmpty (pconstrFields out) $ \address afterAddress ->
             pnonEmpty afterAddress $ \value afterValue ->
-              pif
-                (pquantityIn # hub # lockName # value #== 1)
-                ( pif
-                    found
-                    (pconstant False)
-                    ( pnonEmpty afterValue $ \datum afterDatum ->
-                        pscriptUnstaked # lock # address
-                          -- L3: the Ada entry is first, so the rest is the value
-                          -- without lovelace (docs/ledger-invariants.md).
-                          #&& pnonEmpty (pasMap # value) (\_ assets -> pisOnlyAsset # hub # lockName # assets)
-                          #&& pnoReferenceScript (pat 0 afterDatum)
-                          -- `decode_datum(output) == Idle`: the cast then the
-                          -- comparison accept exactly `Constr 0 []`.
-                          #&& pconstr (pinlineDatum datum) (\tag lockFields -> tag #== 0 #&& pisEmpty lockFields)
-                          #&& self # pconstant True # rest
-                    )
-                )
-                (self # found # rest)
+              -- L3: the Ada entry is first, so the rest is the value without
+              -- lovelace (docs/ledger-invariants.md).
+              pnonEmpty (pasMap # value) $ \_ assets ->
+                pif
+                  (pquantity # lockName # (ptokens # hub # assets) #== 1)
+                  ( pif
+                      found
+                      (pconstant False)
+                      ( pnonEmpty afterValue $ \datum afterDatum ->
+                          pscriptUnstaked # lock # address
+                            #&& pisOnlyAsset # hub # lockName # assets
+                            #&& pnoReferenceScript (pat 0 afterDatum)
+                            -- `decode_datum(output) == Idle`: the cast then the
+                            -- comparison accept exactly `Constr 0 []`.
+                            #&& pconstr (pinlineDatum datum) (\tag lockFields -> tag #== 0 #&& pisEmpty lockFields)
+                            #&& self # pconstant True # rest
+                      )
+                  )
+                  (self # found # rest)
   )
     # pconstant False
     # refs
