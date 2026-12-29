@@ -16,6 +16,13 @@ module Midgard.Lib.NativeTx.Compact (
   pverifyTxCompactCborV1Of,
   pdecodeNativeTxWitnessSetCompact,
   pcanonicalUintEndFrom,
+
+  -- * Shared with "Midgard.Lib.NativeTx.Compact.Source"
+  pdecodeEnvelope,
+  normalHead,
+  normalCode,
+  forcedHead,
+  pbigEndian,
 ) where
 
 import Data.ByteString (ByteString)
@@ -122,6 +129,27 @@ normalCode compact bodyEnd = pcon (PJust (pbyteAt compact (bodyEnd + 34)))
 forcedHead :: ByteString
 forcedHead = "\x83\x01\x8c\x58\x20"
 
+{- | The checks of an envelope without its tx-id: the body at 2, the
+envelope's first five bytes, the end, the witness-set hash's head. Arguments:
+the first five bytes and the end, each given the compact bytes or the offset
+after the body. The continuation takes the bound bytes, the body and the
+offset after it.
+-}
+pdecodeEnvelope ::
+  (Term s PByteString -> Term s PInteger -> Term s PByteString) ->
+  (Term s PInteger -> Term s PInteger) ->
+  Term s PByteString ->
+  (Term s PByteString -> NativeTxBodyCompact s -> Term s PInteger -> Term s r) ->
+  Term s r
+pdecodeEnvelope envelopeHead envelopeEnd compactTerm k =
+  plet compactTerm $ \compact ->
+    pdecodeNativeTxBodyCompactCborAt2 compact $ \body bodyEnd ->
+      pguard (psliceBS # 0 # 5 # compact #== envelopeHead compact bodyEnd)
+        -- The witness-set hash, the normal source's one-byte code, the end.
+        $ pguard (plengthBS # compact #== envelopeEnd bodyEnd)
+        $ pguard (pbytesAre compact bodyEnd hash32Head)
+        $ k compact body bodyEnd
+
 {- | The checks both envelopes share. Arguments: the envelope's first five
 bytes, the offset the bytes end at and the validity code, each given the
 compact bytes or the offset after the body.
@@ -135,21 +163,16 @@ pverifyEnvelope ::
   (TxCompactView s -> Term s r) ->
   Term s r
 pverifyEnvelope envelopeHead envelopeEnd validityCode txId compactTerm k =
-  plet compactTerm $ \compact ->
-    pdecodeNativeTxBodyCompactCborAt2 compact $ \body bodyEnd ->
-      pguard (psliceBS # 0 # 5 # compact #== envelopeHead compact bodyEnd)
-        -- The witness-set hash, the normal source's one-byte code, the end.
-        $ pguard (plengthBS # compact #== envelopeEnd bodyEnd)
-        $ pguard (pbytesAre compact bodyEnd hash32Head)
-        -- Byte 1 is the version, 1, which is `serialise(1)`: the tx-id
-        -- preimage is the domain followed by bytes 1 to the end of the body.
-        $ pguard (pblake2b_256 # (pconstant nativeTxBodyV1Domain <> (psliceBS # 1 # (bodyEnd - 1) # compact)) #== txId)
-        $ k
-          TxCompactView
-            { body
-            , witnessSetHash = psliceBS # (bodyEnd + 2) # 32 # compact
-            , validityCode = validityCode compact bodyEnd
-            }
+  pdecodeEnvelope envelopeHead envelopeEnd compactTerm $ \compact body bodyEnd ->
+    -- Byte 1 is the version, 1, which is `serialise(1)`: the tx-id
+    -- preimage is the domain followed by bytes 1 to the end of the body.
+    pguard (pblake2b_256 # (pconstant nativeTxBodyV1Domain <> (psliceBS # 1 # (bodyEnd - 1) # compact)) #== txId) $
+      k
+        TxCompactView
+          { body
+          , witnessSetHash = psliceBS # (bodyEnd + 2) # 32 # compact
+          , validityCode = validityCode compact bodyEnd
+          }
 
 {- | @decode_native_tx_body_compact_cbor_at(cbor, 2)@, the one offset either
 envelope puts the body at, and the offset after it. The array head @8c@ and
@@ -168,39 +191,40 @@ pdecodeNativeTxBodyCompactCborAt2 compact k =
   pguard (pbytesAre compact 37 hash32Head) $
     pguard (pbytesAre compact 71 hash32Head) $
       plet (pcanonicalUintEndAfter # compact # 105 # pbyteAt compact 105) $ \afterFee ->
-        plet (pvalidityBoundEnd # compact # (pvalidityBoundEnd # compact # afterFee)) $ \hashes ->
-          -- The five hashes after the bounds: observers, signers, mint, script
-          -- integrity, auxiliary data.
-          pguard (pbytesAre compact hashes hash32Head) $
-            pguard (pbytesAre compact (hashes + 34) hash32Head) $
-              pguard (pbytesAre compact (hashes + 68) hash32Head) $
-                pguard (pbytesAre compact (hashes + 102) hash32Head) $
-                  pguard (pbytesAre compact (hashes + 136) hash32Head) $
-                    plet (hashes + 170) $ \networkAt ->
-                      plet (pbyteAt compact networkAt) $ \network ->
-                        plet
-                          ( pif
-                              (network #<= 1)
-                              (networkAt + 1)
-                              (pguard (network #== 24) (pguard (pbyteAt compact (networkAt + 1) #== 255) (networkAt + 2)))
-                          )
-                          $ \end ->
-                            k
-                              NativeTxBodyCompact
-                                { spendInputsHash = psliceBS # 5 # 32 # compact
-                                , referenceInputsHash = psliceBS # 39 # 32 # compact
-                                , outputsHash = psliceBS # 73 # 32 # compact
-                                , fee = pcanonicalUintValueAt # compact # 105
-                                , validityIntervalStart = pvalidityBoundValueAt compact afterFee
-                                , validityIntervalEnd = pvalidityBoundValueAt compact (pvalidityBoundEnd # compact # afterFee)
-                                , requiredObserversHash = psliceBS # (hashes + 2) # 32 # compact
-                                , requiredSignersHash = psliceBS # (hashes + 36) # 32 # compact
-                                , mintHash = psliceBS # (hashes + 70) # 32 # compact
-                                , scriptIntegrityHash = psliceBS # (hashes + 104) # 32 # compact
-                                , auxiliaryDataHash = psliceBS # (hashes + 138) # 32 # compact
-                                , networkId = pif (network #<= 1) network 255
-                                }
-                              end
+        plet (pvalidityBoundEnd # compact # afterFee) $ \afterStart ->
+          plet (pvalidityBoundEnd # compact # afterStart) $ \hashes ->
+            -- The five hashes after the bounds: observers, signers, mint, script
+            -- integrity, auxiliary data.
+            pguard (pbytesAre compact hashes hash32Head) $
+              pguard (pbytesAre compact (hashes + 34) hash32Head) $
+                pguard (pbytesAre compact (hashes + 68) hash32Head) $
+                  pguard (pbytesAre compact (hashes + 102) hash32Head) $
+                    pguard (pbytesAre compact (hashes + 136) hash32Head) $
+                      plet (hashes + 170) $ \networkAt ->
+                        plet (pbyteAt compact networkAt) $ \network ->
+                          plet
+                            ( pif
+                                (network #<= 1)
+                                (networkAt + 1)
+                                (pguard (network #== 24) (pguard (pbyteAt compact (networkAt + 1) #== 255) (networkAt + 2)))
+                            )
+                            $ \end ->
+                              k
+                                NativeTxBodyCompact
+                                  { spendInputsHash = psliceBS # 5 # 32 # compact
+                                  , referenceInputsHash = psliceBS # 39 # 32 # compact
+                                  , outputsHash = psliceBS # 73 # 32 # compact
+                                  , fee = pcanonicalUintValueAt # compact # 105
+                                  , validityIntervalStart = pvalidityBoundValueAt compact afterFee
+                                  , validityIntervalEnd = pvalidityBoundValueAt compact afterStart
+                                  , requiredObserversHash = psliceBS # (hashes + 2) # 32 # compact
+                                  , requiredSignersHash = psliceBS # (hashes + 36) # 32 # compact
+                                  , mintHash = psliceBS # (hashes + 70) # 32 # compact
+                                  , scriptIntegrityHash = psliceBS # (hashes + 104) # 32 # compact
+                                  , auxiliaryDataHash = psliceBS # (hashes + 138) # 32 # compact
+                                  , networkId = pif (network #<= 1) network 255
+                                  }
+                                end
 
 {- | A validity bound's end: @20@ (@-1@) is one byte, anything else is a
 canonical unsigned integer.

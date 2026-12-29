@@ -26,7 +26,7 @@ import Midgard.Lib.Context (
  )
 import Midgard.Lib.Hub (hubName, lockName, phasLock, puniqueLockInput)
 import Midgard.Lib.Interval (pclosedBounds)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pguard, pisEmpty, pnoMore, pnonEmpty, psameOptionShared, punpair, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pguard, pinvert, pisEmpty, pnoMore, pnonEmpty, psameOptionShared, punpair, (#&&))
 import Midgard.Lib.LinkedList (pauthenticateElement, pdeinit, pinit, pnodeInfo, pnodeKey)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -322,7 +322,7 @@ precordCompletedFraud env sqPolicy fraudPolicy ownRef tx fields =
                                       #&& pnoReferenceScript inScript
                                       #&& pnoReferenceScript outScript
                                       #&& inAddress #== outAddress
-                                      #&& pisEmpty (ptokens # sqPolicy # mint)
+                                      #&& pinvert (phasPolicy # sqPolicy # mint)
                                   )
                                   $ pguard
                                     ( pclosedBounds env.maxValidityRangeLength range $ \lower upper ->

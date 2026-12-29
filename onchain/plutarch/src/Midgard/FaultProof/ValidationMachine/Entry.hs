@@ -78,7 +78,7 @@ import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..))
 import Midgard.Lib.NativeTx.Compact.Source (
   pdecodeNativeTxFieldPreimageLengthsV1,
-  pledgerTxSizeV1,
+  pledgerTxSizeFromCompactV1,
   pminFeeLovelaceV1,
   pverifyTxProofSourceV1,
  )
@@ -189,11 +189,10 @@ pverifyStaticRules = phoistAcyclic $ plam $ \pre witness ->
                                             (netId #/= 255 #&& netId #/= ctx.vcExpectedNetworkId)
                                             (prejectedSuccessorIsExact # pre # claimedSuccD # pconstant (Constr reasonNetworkIdMismatch []))
                                             ( plet view.body.fee $ \fee ->
-                                                let boundBody = view.body {networkId = netId, fee = fee}
-                                                 in pif
-                                                      (fee #< pminFeeLovelaceV1 ctx.vcMinFeeA ctx.vcMinFeeB (pledgerTxSizeV1 boundBody fieldLengths))
-                                                      (prejectedSuccessorIsExact # pre # claimedSuccD # pconstant (Constr reasonFeeBelowMinimum []))
-                                                      ( pats [7, 9] (pconstrFields claimedSuccD) $ \case
+                                                pif
+                                                  (fee #< pminFeeLovelaceV1 ctx.vcMinFeeA ctx.vcMinFeeB (pledgerTxSizeFromCompactV1 srcKind compact fieldLengths))
+                                                  (prejectedSuccessorIsExact # pre # claimedSuccD # pconstant (Constr reasonFeeBelowMinimum []))
+                                                  ( pats [7, 9] (pconstrFields claimedSuccD) $ \case
                                                           [postPhaseD, postWorkRootD] ->
                                                             pconstrTag postPhaseD #== pconstant phaseInputSets
                                                               #&& plet

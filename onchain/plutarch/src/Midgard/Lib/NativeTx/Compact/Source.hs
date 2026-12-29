@@ -54,23 +54,28 @@ module Midgard.Lib.NativeTx.Compact.Source (
   -- * Size and fee
   pdefiniteBytesEncodedSize,
   pledgerTxSizeV1,
+  pledgerTxSizeFromCompactV1,
   pminFeeLovelaceV1,
 ) where
 
 import Data.ByteString (ByteString)
 import Midgard.Lib.Data (pcaseInt, pconsByte, pguard, (#&&))
-import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesAre, pbytesHead)
+import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesHead)
 import Midgard.Lib.NativeTx.Compact (
   NativeTxBodyCompact (..),
   NativeTxWitnessSetCompact (..),
   TxCompactView (..),
   ValidationSourceKind (..),
+  forcedHead,
+  normalCode,
+  normalHead,
+  pbigEndian,
   pcanonicalUintEndFrom,
+  pdecodeEnvelope,
   pdecodeNativeTxWitnessSetCompact,
   pverifyTxCompactCborV1,
   pverifyTxCompactCborV1Of,
  )
-import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
@@ -279,7 +284,7 @@ under @58 20@, a validity code of 0 or 1, the end. No tx-id is checked.
 -}
 pdecodeNativeTxCompactV1 :: Term s PByteString -> (NativeTxCompact s -> Term s r) -> Term s r
 pdecodeNativeTxCompactV1 compactTerm k =
-  decodeEnvelope normalHead (+ 35) compactTerm $ \compact body bodyEnd ->
+  pdecodeEnvelope normalHead (+ 35) compactTerm $ \compact body bodyEnd ->
     k NativeTxCompact {body, witnessSetHash = witnessSetHashAt compact bodyEnd, validityCode = pbyteAt compact (bodyEnd + 34)}
 
 {- | @decode_forced_tx_compact_v1@: @83 01@, the body, the witness-set hash
@@ -291,14 +296,14 @@ pdecodeForcedTxCompactV1 = pdecodeTxCompactViewV1Of Forced
 -- | @decode_tx_compact_view_v1@ for a source kind fixed when the script is built.
 pdecodeTxCompactViewV1Of :: ValidationSourceKind -> Term s PByteString -> (TxCompactView s -> Term s r) -> Term s r
 pdecodeTxCompactViewV1Of = \case
-  Normal -> \compactTerm k -> decodeEnvelope normalHead (+ 35) compactTerm $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (normalCode compact bodyEnd))
-  Forced -> \compactTerm k -> decodeEnvelope (\_ _ -> pconstant forcedHead) (+ 34) compactTerm $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (pcon PNothing))
+  Normal -> \compactTerm k -> pdecodeEnvelope normalHead (+ 35) compactTerm $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (normalCode compact bodyEnd))
+  Forced -> \compactTerm k -> pdecodeEnvelope (\_ _ -> pconstant forcedHead) (+ 34) compactTerm $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (pcon PNothing))
 
 -- | @decode_tx_compact_view_v1(validation_source_kind_v1(kind), cbor)@.
 pdecodeTxCompactViewV1 :: Term s PInteger -> Term s PByteString -> (TxCompactView s -> Term s r) -> Term s r
 pdecodeTxCompactViewV1 kindTerm compactTerm k =
   plet kindTerm $ \kind ->
-    decodeEnvelope
+    pdecodeEnvelope
       (\compact bodyEnd -> pcaseInt kind [normalHead compact bodyEnd, pconstant forcedHead])
       (\bodyEnd -> bodyEnd + 35 - kind)
       compactTerm
@@ -309,122 +314,6 @@ viewOf compact body bodyEnd validityCode = TxCompactView {body, witnessSetHash =
 
 witnessSetHashAt :: Term s PByteString -> Term s PInteger -> Term s PByteString
 witnessSetHashAt compact bodyEnd = psliceBS # (bodyEnd + 2) # 32 # compact
-
-{- | The checks of an envelope without its tx-id: the body at 2, the
-envelope's first five bytes, the end, the witness-set hash's head. Arguments:
-the first five bytes and the end, each given the compact bytes or the offset
-after the body. The continuation takes the bound bytes, the body and the
-offset after it.
-
-Twin of the private @pverifyEnvelope@ of \"Midgard.Lib.NativeTx.Compact\"
-without its tx-id check.
--}
-decodeEnvelope ::
-  (Term s PByteString -> Term s PInteger -> Term s PByteString) ->
-  (Term s PInteger -> Term s PInteger) ->
-  Term s PByteString ->
-  (Term s PByteString -> NativeTxBodyCompact s -> Term s PInteger -> Term s r) ->
-  Term s r
-decodeEnvelope envelopeHead envelopeEnd compactTerm k =
-  plet compactTerm $ \compact ->
-    pdecodeNativeTxBodyCompactCborAt2 compact $ \body bodyEnd ->
-      pguard (psliceBS # 0 # 5 # compact #== envelopeHead compact bodyEnd) $
-        pguard (plengthBS # compact #== envelopeEnd bodyEnd) $
-          pguard (pbytesAre compact bodyEnd hash32Head) $
-            k compact body bodyEnd
-
-{- | The first five bytes of a normal source, once its validity code is known
-to be 0 or 1. Twin of the private @normalHead@ of \"Midgard.Lib.NativeTx.Compact\".
--}
-normalHead :: Term s PByteString -> Term s PInteger -> Term s PByteString
-normalHead compact bodyEnd = pguard (pbyteAt compact (bodyEnd + 34) #<= 1) (pconstant "\x84\x01\x8c\x58\x20")
-
--- | The validity code of a normal source.
-normalCode :: Term s PByteString -> Term s PInteger -> Term s (PMaybe PInteger)
-normalCode compact bodyEnd = pcon (PJust (pbyteAt compact (bodyEnd + 34)))
-
--- | The first five bytes of a forced source.
-forcedHead :: ByteString
-forcedHead = "\x83\x01\x8c\x58\x20"
-
-{- | @decode_native_tx_body_compact_cbor_at(cbor, 2)@ and the offset after the
-body. The array head @8c@ and the first hash's head at bytes 2 to 4 are
-checked by the caller with the envelope's head.
-
-Twin of the private @pdecodeNativeTxBodyCompactCborAt2@ of
-\"Midgard.Lib.NativeTx.Compact\", reading the fee and a bound's head through
-the exported 'pcanonicalUintEndFrom'.
--}
-pdecodeNativeTxBodyCompactCborAt2 ::
-  Term s PByteString ->
-  (NativeTxBodyCompact s -> Term s PInteger -> Term s r) ->
-  Term s r
-pdecodeNativeTxBodyCompactCborAt2 compact k =
-  pguard (pbytesAre compact 37 hash32Head) $
-    pguard (pbytesAre compact 71 hash32Head) $
-      plet (pcanonicalUintEndFrom # compact # 105) $ \afterFee ->
-        plet (pvalidityBoundEnd # compact # afterFee) $ \afterStart ->
-          plet (pvalidityBoundEnd # compact # afterStart) $ \hashes ->
-            pguard (pbytesAre compact hashes hash32Head) $
-              pguard (pbytesAre compact (hashes + 34) hash32Head) $
-                pguard (pbytesAre compact (hashes + 68) hash32Head) $
-                  pguard (pbytesAre compact (hashes + 102) hash32Head) $
-                    pguard (pbytesAre compact (hashes + 136) hash32Head) $
-                      plet (hashes + 170) $ \networkAt ->
-                        plet (pbyteAt compact networkAt) $ \network ->
-                          plet
-                            ( pif
-                                (network #<= 1)
-                                (networkAt + 1)
-                                (pguard (network #== 24) (pguard (pbyteAt compact (networkAt + 1) #== 255) (networkAt + 2)))
-                            )
-                            $ \end ->
-                              k
-                                NativeTxBodyCompact
-                                  { spendInputsHash = psliceBS # 5 # 32 # compact
-                                  , referenceInputsHash = psliceBS # 39 # 32 # compact
-                                  , outputsHash = psliceBS # 73 # 32 # compact
-                                  , fee = pcanonicalUintValueAt # compact # 105
-                                  , validityIntervalStart = pvalidityBoundValueAt compact afterFee
-                                  , validityIntervalEnd = pvalidityBoundValueAt compact afterStart
-                                  , requiredObserversHash = psliceBS # (hashes + 2) # 32 # compact
-                                  , requiredSignersHash = psliceBS # (hashes + 36) # 32 # compact
-                                  , mintHash = psliceBS # (hashes + 70) # 32 # compact
-                                  , scriptIntegrityHash = psliceBS # (hashes + 104) # 32 # compact
-                                  , auxiliaryDataHash = psliceBS # (hashes + 138) # 32 # compact
-                                  , networkId = pif (network #<= 1) network 255
-                                  }
-                                end
-
--- | A validity bound's end: @20@ (@-1@) is one byte, anything else a canonical unsigned integer.
-pvalidityBoundEnd :: Term s (PByteString :--> PInteger :--> PInteger)
-pvalidityBoundEnd = phoistAcyclic $ plam $ \bytes offset ->
-  pif (pbyteAt bytes offset #== 32) (offset + 1) (pcanonicalUintEndFrom # bytes # offset)
-
--- | The value of a validity bound the decoder has accepted.
-pvalidityBoundValueAt :: Term s PByteString -> Term s PInteger -> Term s PInteger
-pvalidityBoundValueAt bytes offset =
-  pif (pbyteAt bytes offset #== 32) (-1) (pcanonicalUintValueAt # bytes # offset)
-
-{- | The value of a canonical unsigned integer the decoder has accepted at an
-offset. It checks nothing, so it is read only from a decoded record.
-
-Twin of the private @pcanonicalUintValueAt@ of \"Midgard.Lib.NativeTx.Compact\".
--}
-pcanonicalUintValueAt :: Term s (PByteString :--> PInteger :--> PInteger)
-pcanonicalUintValueAt = phoistAcyclic $ plam $ \bytes offset ->
-  plet (pbyteAt bytes offset) $ \tag ->
-    pif (tag #< 24) tag $
-      pcaseInt
-        (tag - 24)
-        [ pbyteAt bytes (offset + 1)
-        , pbigEndian bytes (offset + 1) 2
-        , pbigEndian bytes (offset + 1) 4
-        , pbigEndian bytes (offset + 1) 8
-        ]
-
-pbigEndian :: Term s PByteString -> Term s PInteger -> Integer -> Term s PInteger
-pbigEndian bytes at n = pbyteStringToInteger # pmostSignificantFirst # (psliceBS # at # pconstant n # bytes)
 
 -- Proof sources -----------------------------------------------------------------
 
@@ -540,6 +429,28 @@ pledgerTxSizeV1 b l =
     + pdefiniteBytesEncodedSize # l.requiredSigners
     + pdefiniteBytesEncodedSize # l.mint
     + pintegerCborLength # b.networkId
+    + pdefiniteBytesEncodedSize # l.addressWitnesses
+    + pdefiniteBytesEncodedSize # l.scriptWitnesses
+    + pdefiniteBytesEncodedSize # l.redeemers
+
+{- | 'pledgerTxSizeV1' for a body already verified from @compact@ under
+@srcKind@ (0 normal, 1 forced): the four canonical body integers (@fee@,
+both validity bounds, and @networkId@) occupy exactly
+@length compact - 310 + srcKind@ bytes, so @73@ plus their CBOR lengths is
+@length compact - 237 + srcKind@, avoiding decoding validity bounds and
+calling 'pintegerCborLength'.
+-}
+pledgerTxSizeFromCompactV1 :: Term s PInteger -> Term s PByteString -> NativeTxFieldPreimageLengthsV1 s -> Term s PInteger
+pledgerTxSizeFromCompactV1 srcKind compact l =
+  plengthBS # compact
+    - 237
+    + srcKind
+    + pdefiniteBytesEncodedSize # l.spendInputs
+    + pdefiniteBytesEncodedSize # l.referenceInputs
+    + pdefiniteBytesEncodedSize # l.outputs
+    + pdefiniteBytesEncodedSize # l.requiredObservers
+    + pdefiniteBytesEncodedSize # l.requiredSigners
+    + pdefiniteBytesEncodedSize # l.mint
     + pdefiniteBytesEncodedSize # l.addressWitnesses
     + pdefiniteBytesEncodedSize # l.scriptWitnesses
     + pdefiniteBytesEncodedSize # l.redeemers
