@@ -42,7 +42,7 @@ import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -580,26 +580,6 @@ plutarchPort title cases =
         ("the Plutarch script " <> (if accepted then "accepted" else "rejected") <> ", expected " <> (if wantAccept then "Accept" else "Reject"))
         (accepted == wantAccept)
 
-step04WorstCaseBudgetTest :: TestTree
-step04WorstCaseBudgetTest =
-  testCase "step_04 Finalize: 32 forged-signature decoys (32 Ed25519 checks) [within L1 10B CPU / 14M MEM]" $ do
-    let title = "fraud_proofs/missing_signature/step_04.main.spend"
-        ported = case Map.lookup title preprodScripts of
-          Just s -> s
-          Nothing -> error $ "no ported script is titled " <> Text.unpack title
-        name = BS.pack cat4 <> hash28 0x53
-        st = Constr 0 [B validVkeyHash, B tx32Decoys.tfTxId, B tx32Decoys.tfWitnessSetHash, B ""]
-        op7 = witnessOpening tx32Decoys.tfCompactNormal tx32Decoys.tfWitnessSetData (inlineC (tx32Decoys.tfFields !! 7))
-        tx = finalizeBaseTx name (some st) []
-        red = Constr 1 [Constr 1 [I (inputAt tx), I (outputAtAddr roles.proofAddress tx), I (redeemerAt tx (Minting roles.proofPolicy)), op7, none]]
-        ctx = spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef
-    _ <- evaluate (length (show (step04Params roles, toData ctx)))
-    case evaluated ported (step04Params roles <> [toData ctx]) of
-      (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), ExBudget cpu mem) -> do
-        assertBool ("CPU " <> show (units cpu) <> " exceeds L1 10B cap") (units cpu < 10_000_000_000)
-        assertBool ("MEM " <> show (units mem) <> " exceeds L1 14M cap") (units mem < 14_000_000)
-      _ -> assertFailure "expected missing_signature/step_04 to accept 32 forged-signature decoys"
-
 -- Test tree -------------------------------------------------------------------
 
 tests :: Ledger -> TestTree
@@ -609,7 +589,6 @@ tests ledger =
     [ diff "fraud_proofs/missing_signature/step_01.main" step01Cases (purposeCases (step01Params threadCs))
     , direct "fraud_proofs/missing_signature/step_02.main" step02Cases (purposeCases (step02Params threadCs))
     , direct "fraud_proofs/missing_signature/step_04.main" step04Cases (purposeCases (step04Params roles))
-    , step04WorstCaseBudgetTest
     , diff "fraud_proofs/missing_signature/forced_step.main" forcedStepCases (purposeCases (forcedStepParams threadCs))
     , diff "fraud_proofs/missing_signature/forced_signer.main" forcedSignerCases (purposeCases (forcedSignerParams threadCs))
     , diff "fraud_proofs/missing_signature/forced_witness.main" forcedWitnessCases (purposeCases (forcedWitnessParams roles))

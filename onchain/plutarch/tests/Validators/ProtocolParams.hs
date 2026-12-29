@@ -207,19 +207,23 @@ mintingDatum label verdict d = mintCase label verdict mintTx {outputs = [paramsO
 mintCases :: [Case]
 mintCases =
   [ mintCase "mints singleton protocol params NFT with valid datum" Accept mintTx
-  , mintingDatum "maximum slot fields" Accept $
-      withSlots (slotConfig (safeIntBound - 1) (safeIntBound - 1) (safeIntBound - 1)) defaultDatum
-  , mintingDatum "negative zero_time" Reject (withSlots (slotConfig (-1) 0 1) defaultDatum)
-  , mintingDatum "zero_time overflow" Reject (withSlots (slotConfig safeIntBound 0 1) defaultDatum)
-  , mintingDatum "negative zero_slot" Reject (withSlots (slotConfig 0 (-1) 1) defaultDatum)
-  , mintingDatum "zero_slot overflow" Reject (withSlots (slotConfig 0 safeIntBound 1) defaultDatum)
-  , mintingDatum "negative slot_length" Reject (withSlots (slotConfig 0 0 (-1)) defaultDatum)
-  , mintingDatum "zero slot_length" Reject (withSlots (slotConfig 0 0 0) defaultDatum)
-  , mintingDatum "slot_length overflow" Reject (withSlots (slotConfig 0 0 safeIntBound) defaultDatum)
-  , mintingDatum "wrong slot constructor" Reject (withSlots (Constr 1 [I 0, I 0, I 1]) defaultDatum)
-  , mintingDatum "missing slot field" Reject (withSlots (Constr 0 [I 0, I 0]) defaultDatum)
-  , mintingDatum "extra slot field" Reject (withSlots (Constr 0 [I 0, I 0, I 1, I 0]) defaultDatum)
-  , mintCase
+  ]
+    <> [ mintingDatum label verdict (withSlots cfg defaultDatum)
+       | (label, verdict, cfg) <-
+           [ ("maximum slot fields", Accept, slotConfig (safeIntBound - 1) (safeIntBound - 1) (safeIntBound - 1))
+           , ("negative zero_time", Reject, slotConfig (-1) 0 1)
+           , ("zero_time overflow", Reject, slotConfig safeIntBound 0 1)
+           , ("negative zero_slot", Reject, slotConfig 0 (-1) 1)
+           , ("zero_slot overflow", Reject, slotConfig 0 safeIntBound 1)
+           , ("negative slot_length", Reject, slotConfig 0 0 (-1))
+           , ("zero slot_length", Reject, slotConfig 0 0 0)
+           , ("slot_length overflow", Reject, slotConfig 0 0 safeIntBound)
+           , ("wrong slot constructor", Reject, Constr 1 [I 0, I 0, I 1])
+           , ("missing slot field", Reject, Constr 0 [I 0, I 0])
+           , ("extra slot field", Reject, Constr 0 [I 0, I 0, I 1, I 0])
+           ]
+       ]
+    <> [ mintCase
       "mints staked, second output, extra policy minted, permissionless allowlist, key treasury, pending fee"
       Accept
       mintTx
@@ -294,7 +298,7 @@ mintCases =
         , datums = [(datumHash, Datum (dataToBuiltinData defaultDatum))]
         }
   , mintCase
-      "two outputs hold the params NFT"
+      "two outputs hold the params NFT (synthetic non-conserving context)"
       Reject
       mintTx {outputs = [paramsOut defaultDatum, paramsOut defaultDatum]}
   , mintingDatum "datum of constructor 1" Reject $
@@ -333,35 +337,19 @@ mintCases =
       "min_fee_b at 2^64"
       Reject
       (datumWith updaterHash (multisigConfig [1] 1) 1 word64Bound noneD (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update negative min_fee_a"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (someD (scheduledFee (-1) 0 100)) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update min_fee_b at 2^64"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (someD (scheduledFee 0 word64Bound 100)) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update negative activates_at"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (someD (scheduledFee 1 2_000 (-1))) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update activates_at at 2^64"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (someD (scheduledFee 1 2_000 word64Bound)) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update scheduled constructor 1"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (someD (Constr 1 [I 1, I 2, I 3])) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update extra field in None"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (Constr 1 [I 0]) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
-      "pending_fee_update option tag 2"
-      Reject
-      (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 (Constr 2 []) (scriptCredD treasuryScriptHash) noneD)
-  , mintingDatum
+  ]
+    <> [ mintingDatum label Reject (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 pending (scriptCredD treasuryScriptHash) noneD)
+       | (label, pending) <-
+           [ ("pending_fee_update negative min_fee_a", someD (scheduledFee (-1) 0 100))
+           , ("pending_fee_update min_fee_b at 2^64", someD (scheduledFee 0 word64Bound 100))
+           , ("pending_fee_update negative activates_at", someD (scheduledFee 1 2_000 (-1)))
+           , ("pending_fee_update activates_at at 2^64", someD (scheduledFee 1 2_000 word64Bound))
+           , ("pending_fee_update scheduled constructor 1", someD (Constr 1 [I 1, I 2, I 3]))
+           , ("pending_fee_update extra field in None", Constr 1 [I 0])
+           , ("pending_fee_update option tag 2", Constr 2 [])
+           ]
+       ]
+    <> [ mintingDatum
       "treasury credential tag 2"
       Reject
       (datumWith updaterHash (multisigConfig [1] 1) 1 2_000 noneD (Constr 2 [B (fromBuiltin treasuryScriptHash)]) noneD)
@@ -651,35 +639,22 @@ updaterCases =
       Reject
       (updaterTx defaultDatum defaultDatum updateRedeemer)
         { outputs = [TxOut ppAddress (value 2_000_000 [(ppCs, paramsName, 1), (otherCs, TokenName "x", 1)]) (inline defaultDatum) Nothing] }
-  , updaterCase
-      "UpdateParameters: rejects empty owners when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (multisigConfig [] 0) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
-      "UpdateParameters: rejects threshold == 0 when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (multisigConfig [1, 2] 0) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
-      "UpdateParameters: rejects threshold > len(owners) when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (multisigConfig [1, 2] 3) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
-      "UpdateParameters: rejects unsorted owners when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (multisigConfig [2, 1] 1) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
-      "UpdateParameters: rejects duplicate owner when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (multisigConfig [1, 1] 1) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
-      "UpdateParameters: rejects 27-byte owner when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (Constr 0 [List [B (BS.replicate 27 1)], I 1]) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
-      "UpdateParameters: rejects non-MultisigConfig updater_data when staying on multisig updater"
-      Reject
-      (updaterTx defaultDatum (datumWith updaterHash (Constr 1 [I 1]) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
-  , updaterCase
+  ]
+    <> [ updaterCase
+           ("UpdateParameters: rejects " <> label <> " when staying on multisig updater")
+           Reject
+           (updaterTx defaultDatum (datumWith updaterHash badCfg 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)
+       | (label, badCfg) <-
+           [ ("empty owners", multisigConfig [] 0)
+           , ("threshold == 0", multisigConfig [1, 2] 0)
+           , ("threshold > len(owners)", multisigConfig [1, 2] 3)
+           , ("unsorted owners", multisigConfig [2, 1] 1)
+           , ("duplicate owner", multisigConfig [1, 1] 1)
+           , ("27-byte owner", Constr 0 [List [B (BS.replicate 27 1)], I 1])
+           , ("non-MultisigConfig updater_data", Constr 1 [I 1])
+           ]
+       ]
+    <> [ updaterCase
       "UpdateParameters: rejects upgrading updater_script_hash to 27 bytes"
       Reject
       (updaterTx defaultDatum (datumWith (bytes 27 0x63) (I 0) 1 2_000 noneD (scriptCredD treasuryScriptHash) noneD) updateRedeemer)

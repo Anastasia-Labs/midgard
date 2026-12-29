@@ -826,11 +826,12 @@ headerCases =
   , commitCase "sum of event counts just under uint64 bound" Accept (rootWith (maxCounts' (\h -> h {withdrawalCount = wordBound - 3, forcedCount = 1, depositCount = 1})))
   , commitCase "sum of event counts at uint64 bound rejected" Reject (rootWith (maxCounts' (\h -> h {withdrawalCount = wordBound - 2, forcedCount = 1, depositCount = 1})))
   , commitCase "transition-trace root empty" Reject (rootWith (\h -> h {traceRoot = emptyRoot}))
+  , commitCase "event-to-step root empty" Reject (rootWith (\h -> h {eventToStepRoot = emptyRoot}))
   , commitCase "event-to-step root of 31 bytes" Reject (rootWith (\h -> h {eventToStepRoot = bytes 31 0xd5}))
   , commitCase
       "no event"
       Reject
-      (rootWith (\h -> h {depositsRoot = emptyRoot, traceRoot = emptyRoot, eventToStepRoot = emptyRoot, depositCount = 0}))
+      (rootWith (\h -> h {depositsRoot = emptyRoot, depositCount = 0}))
   , commitCase "ledger root of 33 bytes" Reject (rootWith (\h -> h {utxosRoot = newUtxo <> "\0"}))
   , commitCase "ledger root of 31 bytes" Reject (rootWith (\h -> h {utxosRoot = BS.drop 1 newUtxo}))
   , commitCase "total fees at the bound" Reject (commitTx rootAnchor [l2Header wordBound] 2_000)

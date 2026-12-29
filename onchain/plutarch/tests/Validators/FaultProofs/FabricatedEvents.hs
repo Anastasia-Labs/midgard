@@ -6,15 +6,12 @@
 -}
 module Validators.FaultProofs.FabricatedEvents (tests) where
 
-import Data.Bits (testBit)
 import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
 import Data.List (elemIndex)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
-import Data.Word (Word8)
 import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.FabricatedEvents (fabricatedDepositCategoryId, fabricatedWithdrawalCategoryId)
 import PlutusLedgerApi.V3
@@ -967,65 +964,15 @@ familyTests ledger isWithdrawal =
         , differentialPort ledger (titlePrefix <> "step_04.main.else") (purposeCases s04Ps)
         ]
 
--- | Split a ByteString into chunks of at most @k@ bytes.
-splitBy :: Int -> ByteString -> [ByteString]
-splitBy k bs
-  | BS.null bs = []
-  | otherwise = let (h, t) = BS.splitAt k bs in h : splitBy k t
-
--- | Deterministic 64-depth Branch MPF neighbors (each 128 B = 4 x 32 B non-null).
-mkBranch64Neighbors :: Word8 -> [ByteString]
-mkBranch64Neighbors seed =
-  [ mconcat [BS.replicate 32 (fromIntegral ((fromIntegral seed + i * 7 + j * 13) `mod` 251 + 1)) | j <- [0 .. 3 :: Int]]
-  | i <- [0 .. 63 :: Int]
-  ]
-
--- | Fold 64 Branch steps (skip = 0) from bottom leaf hash up to the 32-byte MPF root.
-foldBranch64 :: ByteString -> ByteString -> [ByteString] -> ByteString
-foldBranch64 path bottomHash neighs64 =
-  foldr step bottomHash (zip [0 .. 63 :: Int] neighs64)
-  where
-    comb a b = blake256 (a <> b)
-    nibbleAt i =
-      let b = fromIntegral (BS.index path (i `div` 2)) :: Int
-       in if even i then b `div` 16 else b `mod` 16
-    side bit x sib = if bit then comb sib x else comb x sib
-    merkle16 nib node n128 =
-      let s8 = BS.take 32 n128
-          s4 = BS.take 32 (BS.drop 32 n128)
-          s2 = BS.take 32 (BS.drop 64 n128)
-          s1 = BS.drop 96 n128
-          pair = side (testBit nib 0) node s1
-          four = side (testBit nib 1) pair s2
-          eight = side (testBit nib 2) four s4
-       in side (testBit nib 3) eight s8
-    step (i, n128) below = comb "" (merkle16 (nibbleAt i) below n128)
-
-mkBranch64Root :: ByteString -> ByteString -> [ByteString] -> ByteString
-mkBranch64Root keyBytes valBytes neighs64 =
-  let path = blake256 keyBytes
-      bottomHash = blake256 ("\xff" <> blake256 valBytes)
-   in foldBranch64 path bottomHash neighs64
-
-mkBranch64StepChunks :: [ByteString] -> [Data]
-mkBranch64StepChunks neighs64 =
-  let steps = [Constr 0 [I 0, B n] | n <- neighs64]
-      groupsOf _ [] = []
-      groupsOf k xs = let (h, t) = splitAt k xs in h : groupsOf k t
-   in [Constr 0 [List g] | g <- groupsOf 16 steps]
-
-chunkedVerifyCred :: Credential
-chunkedVerifyCred = ScriptCredential (ScriptHash (Builtins.toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
-
-rawRefIn :: TxOutRef -> Data -> TxInInfo
-rawRefIn ref d = TxInInfo ref (TxOut retAddr (adaValue 2_000_000) (inline d) Nothing)
-
 -- P0-3 & P0-4 security hardening tests ----------------------------------------
+-- (Positive 16,385 B / 15,000 B + 64-depth Branch MPF Arm 1 budget rows are
+-- covered with co-executing mpf_chunked_verify and Conway tx-size caps in
+-- AdversarialMatrix.Slice4 #49/#50.)
 
 hardeningTests :: TestTree
 hardeningTests =
   testGroup
-    "P0-3 & P0-4: WithdrawalInfo canonical shape & Arm 1 oversized/64-depth MPF"
+    "P0-3 & P0-4: WithdrawalInfo canonical shape & Arm 1 non-canonical CBOR rejections"
     [ testCase "P0-3 (i): Constr 1 [body, bad_sig, Constr 0 []] withdrawal forgery -> empty hash & step_03 convicts" $ do
         let forged = Constr 1 [wdrBodyAuth, wdrSigForged, Constr 0 []]
         assertWdrStep01Hash forged ""
@@ -1048,77 +995,9 @@ hardeningTests =
     , testCase "P0-3 (iii): I 0 non-Constr withdrawal leaf -> empty hash (total, no crash) & step_03 convicts" $ do
         assertWdrStep01Hash (I 0) ""
         assertWdrStep03ConvictsEmptyHash
-    , testCase "P0-4 (iv): 16,385 B oversized fabricated deposit + 64-depth Branch MPF via Arm 1 (mpf_chunked_verify + step_01)" $ do
-        let bigDeposit = BS.pack (take 16_385 (cycle [0xde, 0xad, 0xbe, 0xef, 0x42]))
-            keyD = depIdAuth
-            keyBytes = serialise keyD
-            valHash = blake256 bigDeposit
-            neighs64 = mkBranch64Neighbors 0x21
-            phasRoot = mkBranch64Root keyBytes bigDeposit neighs64
-            hdr = mkEventHeader False phasRoot 1
-            hHash = blake224 (serialise hdr)
-            tName = fabricatedDepositCategoryId <> hHash
-            valChunks = splitBy 4000 bigDeposit
-            valChunkRefs = [(refAt 0x60 i, B c) | (i, c) <- zip [0 ..] valChunks]
-            mpfChunks = mkBranch64StepChunks neighs64
-            mpfChunkRefs = [(refAt 0x70 i, ch) | (i, ch) <- zip [0 ..] mpfChunks]
-            baseRefs =
-              [hubRefIn, TxInInfo sqRef (sqNodeOut sqHash hdr hdrEnd none)]
-                <> [rawRefIn r d | (r, d) <- valChunkRefs <> mpfChunkRefs]
-            outSt = Constr 0 [B sqHash, B hHash, I hdrStart, I hdrEnd, I hdrEnd, keyD, B ""]
-            tx0 =
-              emptyTx
-                { inputs = [threadIn tName (stepDatum none)]
-                , referenceInputs = baseRefs
-                , outputs = [nextOut tName (stepDatum (some outSt))]
-                , signatories = [prover]
-                , validRange = closedRange (hdrEnd + 1) (hdrEnd + 2)
-                , withdrawals = [(chunkedVerifyCred, 0)]
-                }
-            mpfIdxs = [I (refIdx tx0 r) | (r, _) <- mpfChunkRefs]
-            valIdxs = [I (refIdx tx0 r) | (r, _) <- valChunkRefs]
-            claim = Constr 0 [Constr 0 [], B phasRoot, B keyBytes, B valHash, List mpfIdxs]
-            tx = tx0 {redeemers = [(Rewarding chunkedVerifyCred, claim)]}
-            red =
-              Constr
-                1
-                [ Constr
-                    1
-                    [ I (inputAt tx)
-                    , I (outIdx (scriptAddress nextHash) tx)
-                    , I (refIdx tx hubRef)
-                    , I (refIdx tx sqRef)
-                    , keyD
-                    , Constr 1 [List valIdxs]
-                    , Constr 0 [B phasRoot, Constr 1 [Constr 0 [List mpfIdxs]]]
-                    ]
-                ]
-        assertBool ("Arm 1 redeemer " <> show (BS.length (serialise red)) <> " B < 2,000 B") (BS.length (serialise red) < 2000)
-        assertAcceptBudget "mpf_chunked_verify.verify.withdraw" [] (rewardingContext tx chunkedVerifyCred)
-        assertAcceptBudget
-          "fraud_proofs/fabricated_deposit/step_01.main.spend"
-          [B nextHash, B (symBytes roles.threadPolicy), B hubHash]
-          (spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef)
-    , testCase "P0-4 (v): fabricated_withdrawal Arm 1 (16,385 B oversized, 15,000 B RefInlineData + 512 nodes, invalid CBOR, non-canonical CBOR, canonical + 64-depth MPF, negatives)" $ do
-        -- 16,385 B (> 16,384 B L1 cap) oversized withdrawal + 64-depth Branch MPF -> ""
-        let bigWdr = BS.pack (take 16_385 (cycle [0xca, 0xfe, 0xba, 0xbe, 0x11]))
-        runWdrArm1Chunked bigWdr "" True
-        -- Valid 512-node / ~15 KB canonical WithdrawalInfo via RefInlineData (Constr 2 [I refIdx]) + 64-depth MPF -> normal content hash
-        let bigDatumLeaf = Constr 0 [wdrBodyAuth, wdrSigAuth, Constr 0 []]
-            bigInlineBody =
-              Constr
-                0
-                [ Constr 0 [B (bytes 32 0x33), I 0]
-                , B (bytes 28 0x44)
-                , Map [(B "", Map [(B "", I 2_000_000)])]
-                , toData (scriptAddress (bytes 28 0x55))
-                , Constr 2 [List (B (BS.replicate 14_000 0xaa) : replicate 512 (I 7))]
-                ]
-            bigInlineWdr = Constr 0 [bigInlineBody, wdrSigAuth, Constr 0 []]
-        runWdrArm1RefInline bigInlineWdr (wdrContentHash bigInlineWdr) True
-        runWdrArm1RefInline bigDatumLeaf (wdrContentHash bigDatumLeaf) True
-        -- Valid canonical WithdrawalInfo + 64-depth Branch MPF -> normal content hash
-        runWdrArm1Chunked (serialise wdrInfoAuth) (wdrContentHash wdrInfoAuth) True
+    , testCase "P0-4 (v): fabricated_withdrawal Arm 1 canonical accept & invalid/non-canonical CBOR rejections" $ do
+        -- Canonical WithdrawalInfo via Arm 1 InlineValueBytes -> normal content hash
+        runWdrArm1Inline (serialise wdrInfoAuth) (wdrContentHash wdrInfoAuth) True
         -- Invalid CBOR (InlineValueBytes + InlineProof) -> ""
         runWdrArm1Inline "\xff\xff" "" True
         -- Non-canonical definite-list CBOR of WithdrawalInfo (d8 79 83 ...) -> ""
@@ -1195,105 +1074,6 @@ hardeningTests =
         "fraud_proofs/fabricated_withdrawal/step_03.main.spend"
         ps
         (spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef)
-
-    runWdrArm1Chunked rawBytes expectedHash shouldAccept = do
-      let keyD = wdrIdAuth
-          keyBytes = serialise keyD
-          valHash = blake256 rawBytes
-          neighs64 = mkBranch64Neighbors 0x37
-          phasRoot = mkBranch64Root keyBytes rawBytes neighs64
-          hdr = mkEventHeader True phasRoot 1
-          hHash = blake224 (serialise hdr)
-          tName = fabricatedWithdrawalCategoryId <> hHash
-          valChunks = splitBy 4000 rawBytes
-          valChunkRefs = [(refAt 0x62 i, B c) | (i, c) <- zip [0 ..] valChunks]
-          mpfChunks = mkBranch64StepChunks neighs64
-          mpfChunkRefs = [(refAt 0x72 i, ch) | (i, ch) <- zip [0 ..] mpfChunks]
-          baseRefs =
-            [hubRefIn, TxInInfo sqRef (sqNodeOut sqHash hdr hdrEnd none)]
-              <> [rawRefIn r d | (r, d) <- valChunkRefs <> mpfChunkRefs]
-          outSt = Constr 0 [B sqHash, B hHash, I hdrStart, I hdrEnd, I hdrEnd, keyD, B expectedHash]
-          tx0 =
-            emptyTx
-              { inputs = [threadIn tName (stepDatum none)]
-              , referenceInputs = baseRefs
-              , outputs = [nextOut tName (stepDatum (some outSt))]
-              , signatories = [prover]
-              , validRange = closedRange (hdrEnd + 1) (hdrEnd + 2)
-              , withdrawals = [(chunkedVerifyCred, 0)]
-              }
-          mpfIdxs = [I (refIdx tx0 r) | (r, _) <- mpfChunkRefs]
-          valIdxs = [I (refIdx tx0 r) | (r, _) <- valChunkRefs]
-          claim = Constr 0 [Constr 0 [], B phasRoot, B keyBytes, B valHash, List mpfIdxs]
-          tx = tx0 {redeemers = [(Rewarding chunkedVerifyCred, claim)]}
-          red =
-            Constr
-              1
-              [ Constr
-                  1
-                  [ I (inputAt tx)
-                  , I (outIdx (scriptAddress nextHash) tx)
-                  , I (refIdx tx hubRef)
-                  , I (refIdx tx sqRef)
-                  , keyD
-                  , Constr 1 [List valIdxs]
-                  , Constr 0 [B phasRoot, Constr 1 [Constr 0 [List mpfIdxs]]]
-                  ]
-              ]
-          ctx = spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef
-      assertAcceptBudget "mpf_chunked_verify.verify.withdraw" [] (rewardingContext tx chunkedVerifyCred)
-      if shouldAccept
-        then assertAcceptBudget "fraud_proofs/fabricated_withdrawal/step_01.main.spend" wdrStep01Params ctx
-        else assertRejectScript "fraud_proofs/fabricated_withdrawal/step_01.main.spend" wdrStep01Params ctx
-
-    runWdrArm1RefInline valData expectedHash shouldAccept = do
-      let keyD = wdrIdAuth
-          keyBytes = serialise keyD
-          rawBytes = serialise valData
-          valHash = blake256 rawBytes
-          neighs64 = mkBranch64Neighbors 0x39
-          phasRoot = mkBranch64Root keyBytes rawBytes neighs64
-          hdr = mkEventHeader True phasRoot 1
-          hHash = blake224 (serialise hdr)
-          tName = fabricatedWithdrawalCategoryId <> hHash
-          dataRef = refAt 0x65 0
-          mpfChunks = mkBranch64StepChunks neighs64
-          mpfChunkRefs = [(refAt 0x75 i, ch) | (i, ch) <- zip [0 ..] mpfChunks]
-          baseRefs =
-            [hubRefIn, TxInInfo sqRef (sqNodeOut sqHash hdr hdrEnd none), rawRefIn dataRef valData]
-              <> [rawRefIn r d | (r, d) <- mpfChunkRefs]
-          outSt = Constr 0 [B sqHash, B hHash, I hdrStart, I hdrEnd, I hdrEnd, keyD, B expectedHash]
-          tx0 =
-            emptyTx
-              { inputs = [threadIn tName (stepDatum none)]
-              , referenceInputs = baseRefs
-              , outputs = [nextOut tName (stepDatum (some outSt))]
-              , signatories = [prover]
-              , validRange = closedRange (hdrEnd + 1) (hdrEnd + 2)
-              , withdrawals = [(chunkedVerifyCred, 0)]
-              }
-          mpfIdxs = [I (refIdx tx0 r) | (r, _) <- mpfChunkRefs]
-          claim = Constr 0 [Constr 0 [], B phasRoot, B keyBytes, B valHash, List mpfIdxs]
-          tx = tx0 {redeemers = [(Rewarding chunkedVerifyCred, claim)]}
-          red =
-            Constr
-              1
-              [ Constr
-                  1
-                  [ I (inputAt tx)
-                  , I (outIdx (scriptAddress nextHash) tx)
-                  , I (refIdx tx hubRef)
-                  , I (refIdx tx sqRef)
-                  , keyD
-                  , Constr 2 [I (refIdx tx0 dataRef)]
-                  , Constr 0 [B phasRoot, Constr 1 [Constr 0 [List mpfIdxs]]]
-                  ]
-              ]
-          ctx = spendingContext tx {redeemers = (Spending ownRef, red) : tx.redeemers} ownRef
-      assertAcceptBudget "mpf_chunked_verify.verify.withdraw" [] (rewardingContext tx chunkedVerifyCred)
-      if shouldAccept
-        then assertAcceptBudget "fraud_proofs/fabricated_withdrawal/step_01.main.spend" wdrStep01Params ctx
-        else assertRejectScript "fraud_proofs/fabricated_withdrawal/step_01.main.spend" wdrStep01Params ctx
 
     runWdrArm1Inline rawBytes expectedHash shouldAccept = do
       let keyD = wdrIdAuth

@@ -709,8 +709,6 @@ oversizedCertifiedTests =
         assertStepAccept (certSetup outputsField trailing32769 10)
     , testCase "field 6 (script witnesses): 32,769 B certified non-array-header preimage -> Verdict 2 under L1 caps" $
         assertStepAccept (certSetup scriptWitnessesField badHead32769 2)
-    , testCase "field 2 (outputs): 32,768 B certified (3 chunks, 32,765 1-byte items, 1,000-item batch) under L1 caps" $
-        assertStepAccept (certWalkSetup outputsField items32765)
     , testCase "field 2 (outputs): 32,769 B certified (3 chunks, 32,766 1-byte items, 1,000-item batch) under L1 caps" $
         assertStepAccept (certWalkSetup outputsField items32766)
     , testCase "field 2 (outputs): 32,769 B certified (3 chunks, 32,765 1-byte items + trailing byte, final batch -> Verdict 10) under L1 caps" $

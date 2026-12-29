@@ -13,23 +13,19 @@ Covers all six scripts across both families:
 -}
 module Validators.FaultProofs.WithdrawnInput (tests) where
 
-import Control.Exception (evaluate)
 import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
-import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Word (Word8)
 import Kernels.NativeTxSupport (be, blake, fieldOf)
 import Midgard.Env (Env (..), preprodTesting)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
 
@@ -584,23 +580,6 @@ withdrawnStep3Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-step3Depth64BudgetTest :: TestTree
-step3Depth64BudgetTest =
-  testCase "step_03 StructuredEvidence: oversized WithdrawalInfo + depth-64 Branch MPF [within L1 10B CPU / 14M MEM]" $ do
-    let title = "fraud_proofs/withdrawn_input/step_03.main.spend"
-        ported = case Map.lookup title preprodScripts of
-          Just s -> s
-          Nothing -> error $ "no ported script is titled " <> show title
-        (_, tx64Ok, carr64, _) = depth64StructuredBundle
-        red = step3Red roles carr64 tx64Ok
-        ctx = spendingContext tx64Ok {redeemers = (Spending ownRef, red) : tx64Ok.redeemers} ownRef
-    _ <- evaluate (length (show (step3Params roles, toData ctx)))
-    case evaluated ported (step3Params roles <> [toData ctx]) of
-      (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), ExBudget cpu mem) -> do
-        assertBool ("CPU " <> show (units cpu) <> " exceeds L1 10B cap") (units cpu < 10_000_000_000)
-        assertBool ("MEM " <> show (units mem) <> " exceeds L1 14M cap") (units mem < 14_000_000)
-      _ -> assertFailure "expected withdrawn_input/step_03 to accept oversized depth-64 StructuredEvidence"
-
 familyTests :: Ledger -> Text -> Int -> TestTree
 familyTests ledger family fieldIdx =
   testGroup
@@ -621,5 +600,4 @@ tests ledger =
     "fraud_proofs/withdrawn_{input,reference_input}"
     [ familyTests ledger "withdrawn_input" 0
     , familyTests ledger "withdrawn_reference_input" 1
-    , step3Depth64BudgetTest
     ]

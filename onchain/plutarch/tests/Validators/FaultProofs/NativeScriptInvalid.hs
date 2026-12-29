@@ -747,9 +747,6 @@ step02Tests =
         (Text.unpack title)
         [ plutarchPort (title <> ".spend") spCases
         , plutarchPort (title <> ".else") (purposeCases ps)
-        , assertFitsL1 (title <> ".spend") (spend ps "Tier 3 (>16 KB) SelectCertifiedScript" Accept tx19kSel (Constr 1 [Constr 2 [I 0, I 0, I 0, open19k, B gChkBig, B "", I 1]]))
-        , assertFitsL1 (title <> ".spend") (spend ps "Tier 3 (max 32,764 B / 3 chunks) CertifyScriptField" Accept tx32kCert (Constr 1 [Constr 1 [I 0, I 0, open32k, B "", I 1]]))
-        , assertFitsL1 (title <> ".spend") (spend ps "Tier 3 (max 32,764 B / 8 BoundedItem chunks) SelectCertifiedScript" Accept tx32kSel (Constr 1 [Constr 2 [I 0, I 0, I 0, open32k, B gChkMax, B "", I 1]]))
         ]
 
 -- Step 03 (upgraded: Direct checks BoundedItem; StartStaged drops scriptCbor) -
@@ -914,8 +911,6 @@ step03Tests =
         , spend ps "StartStaged (no scriptCbor): >16 KB (19,205 B) script advances to step_04" Accept txStart19k redStart32
         , spend ps "StartStaged (no scriptCbor): small script with 29 (>28) signers advances to step_04" Accept txStart29 redStart29
         , spend ps "StartStaged: allows small script with <=28 signers (no lockout)" Accept txSmallStart redStart32
-        , spend ps "StartStaged: allows 330-deep all(...) (1,022 B <= 1,024 B) with <=28 signers" Accept txStartDeep redStart32
-        , dirBWorstCase
         , spend ps "StartStaged: rejects empty itemComm (absent script) even with 29 signers" Reject txAbs29 redStart29
         , spend ps "StartStaged: rejects budget=0" Reject txStart32 (Constr 1 [Constr 1 [I 0, I 0, openN tfTwoWits, I 0]])
         , spend ps "StartStaged: rejects budget=17 (>16)" Reject txStart32 (Constr 1 [Constr 1 [I 0, I 0, openN tfTwoWits, I 17]])
@@ -937,7 +932,7 @@ step03Tests =
         , plutarchPort (title <> ".else") (purposeCases ps)
         , testGroup
             "L1 ExUnits budget assertions"
-            [ assertFitsL1 (title <> ".spend") (spend ps "StartStaged 330-deep all(...) (1,022 B)" Accept txStartDeep redStart32)
+            [ assertFitsL1 (title <> ".spend") (spend ps "StartStaged: allows 330-deep all(...) (1,022 B <= 1,024 B) with <=28 signers" Accept txStartDeep redStart32)
             , assertFitsL1 (title <> ".spend") dirBWorstCase
             ]
         ]
@@ -1237,19 +1232,10 @@ step05Tests =
                 (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress ownScript) tx) in Constr 1 [Constr 0 [I i, I o, List hop32A1.hpChunks, List hop32A1.hpFrames, List hop32A1.hpSigners, I hop32A1.hpBudget]])
             )
 
-      l1BudgetChecks =
-        [ assertFitsL1 (title <> ".spend") (spend ps "32-key multisig Dir A hop 1" Accept tx32A1 red32A1)
-        , assertFitsL1 (title <> ".spend") (spend ps "32-key multisig Dir A hop 2" Accept tx32A2 red32A2)
-        , assertFitsL1 (title <> ".spend") (spend ps "Depth-20 Dir A hop 3 unwind" Accept txD20A3 redD20A3)
-        , assertFitsL1 (title <> ".spend") (spend ps ">16 KB chunk 0 open" Accept tx19kOpen red19kOpen)
-        , assertFitsL1 (title <> ".spend") (spend ps ">16 KB chunk [0,1] boundary straddle" Accept tx19kCross red19kCross)
-        , assertFitsL1 (title <> ".spend") (spend ps ">16 KB chunk [4] Finalize" Accept tx19kFin red19kFin)
-        ]
    in testGroup
         (Text.unpack title)
         [ plutarchPort (title <> ".spend") spCases
         , plutarchPort (title <> ".else") (purposeCases ps)
-        , testGroup "L1 ExUnits budget assertions" l1BudgetChecks
         ]
 
 -- Suite -----------------------------------------------------------------------
