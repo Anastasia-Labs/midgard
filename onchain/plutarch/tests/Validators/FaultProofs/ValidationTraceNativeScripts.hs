@@ -480,11 +480,27 @@ paAdvanceCases =
           , pnPurpKind = 1
           , pnPurpIdx = 0
           }
-      preS2ExecW = encodePhaseANativeModel preS2Exec
-      postExecW = encodeNativeControlModel preNc {ncExecutionCursor = 1}
-      preExecSt = mkState baseTx phasePhaseANativeScripts 42 preS2ExecW
-      postExecSt = mkState baseTx phaseNativeScripts 43 postExecW
-      trS2Exec = (preExecSt, postExecSt, transitionD preS2ExecW (stateD postExecSt))
+      -- The full model encoder must agree even when the cursor grows in width.
+      execTransition nc nextCursor =
+        let raw = encodeNativeControlModel nc
+            preW = encodePhaseANativeModel preS2Exec {pnResSched = blake2b256 raw, pnContCbor = raw}
+            postW = encodeNativeControlModel nc {ncExecutionCursor = nextCursor}
+            pre = mkState baseTx phasePhaseANativeScripts 42 preW
+            post = mkState baseTx phaseNativeScripts 43 postW
+         in (pre, post, transitionD preW (stateD post))
+      trS2Exec = execTransition preNc 1
+      -- A power-of-two count needs just one peak, even for a large cursor.
+      boundaryCase cursor height =
+        let nc =
+              preNc
+                { ncExecutionCursor = cursor
+                , ncExecutionCount = 2 ^ height
+                , ncExecutionPeaks = [(height, h32 0x71)]
+                , ncPurposeCount = 2 ^ height
+                , ncPurposePeaks = [(height, h32 0x41)]
+                , ncLanguageBitmap = 3
+                }
+         in mkSem2Case ("execution cursor " <> show cursor <> " -> " <> show (cursor + 1)) Accept (execTransition nc (cursor + 1)) noAuxD [] []
 
       -- Stage 2 rejections: trailing bytes (witness & exec), false verdict (witness & exec)
       trWitMalformed = mkPaReject baseTx 21 preS2Mid {pnCursor = len0 - 1} (Constr reasonWitnessNativeScriptMalformed [I 0])
@@ -499,6 +515,10 @@ paAdvanceCases =
       , mkSem2Case "stage 2 witness-mode mid script -> resets to stage 0" Accept trS2Mid noAuxD [] []
       , mkSem2Case "stage 2 witness-mode last script -> PhaseAScriptPreconditions" Accept trS2Last noAuxD [] []
       , mkSem2Case "stage 2 execution-mode valid -> NativeScripts cursor+1" Accept trS2Exec noAuxD [] []
+      , boundaryCase 23 5
+      , boundaryCase 255 8
+      , boundaryCase 65_535 16
+      , mkSem2Case "unchanged execution cursor refused" Reject (execTransition preNc 0) noAuxD [] []
       , mkSem2Case "stage 2 witness-mode trailing bytes -> WitnessNativeScriptMalformed" Accept trWitMalformed noAuxD [] []
       , mkSem2Case "stage 2 execution-mode trailing bytes -> ExecutionNativeScriptMalformed" Accept trExecMalformed noAuxD [] []
       , mkSem2Case "stage 2 witness-mode false -> WitnessNativeScriptFalse" Accept trWitFalse noAuxD [] []

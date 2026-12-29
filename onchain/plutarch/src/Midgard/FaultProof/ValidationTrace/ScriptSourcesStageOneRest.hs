@@ -57,7 +57,7 @@ import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
   penvelopeCommitmentV1,
   penvelopeStateIsBoundV1,
   pexecutionAttestationIsBoundToEnvelopeV1,
-  pexecutionAttestationSettlementIsExactV1,
+  pexecutionAttestationSettlementIsExactV1Fast,
   pitemAuxiliaryHashWithCbor,
   pverifyRawEnvelopeV1,
   scriptSourcesCarrier,
@@ -66,12 +66,10 @@ import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
   phaseScriptSources,
-  pstructuralTransitionIsValid,
  )
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   phashOneStepEvidence,
-  ppreparedResolutionIsWellFormed,
   pwithVtSpendUnpacked,
  )
 import Midgard.Lib.Context (pindexFrom0, pscriptHashOf)
@@ -288,9 +286,8 @@ vtSsS1RedeemerEnvelopeV1 env = plam $ \depIdD travNormD outerNormD execHashesD s
                         outputScriptHash #== travNorm
                           #&& plengthBS # inputScriptHash #== 28
                           #&& pconstrTag (pat 7 (pconstrFields preStateD)) #== pconstant phaseScriptSources
+                          -- S5: script_sources_v1 checked the resolution and this transition.
                           #&& phashOneStepEvidence transD auxD #== pasByteStr # evHashD
-                          #&& ppreparedResolutionIsWellFormed # baseD
-                          #&& pstructuralTransitionIsValid # preStateD # transD
                           #&& plet (pasByteStr # expNextHD)
                             ( \expNextH ->
                                 pmatch (pverifyRawEnvelopeV1 # preStateD # transD # auxD # expNextH # actFam) $ \case
@@ -367,7 +364,7 @@ vtSsS1RedeemerExecutionSettlementV1 env = plam $ \depIdD expTravNormD expOuterNo
     pfieldsN 3 (pconstrFields action) $ \case
       [inIdxD, outIdxD, envD] -> \_ ->
         k (pasInt # inIdxD) (pasInt # outIdxD) $ \inputScriptHash stateD outputScriptHash outputState ->
-          pexecutionAttestationSettlementIsExactV1
+          pexecutionAttestationSettlementIsExactV1Fast
             stateD
             envD
             (pasByteStr # depIdD)

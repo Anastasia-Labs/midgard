@@ -32,6 +32,7 @@ module Midgard.FaultProof.ValidationMachine.ScriptIntegrity (
 
   -- * One-step semantic entries (@validation_machine/one_step@ K086 slice)
   pverifyCanonicalDecodeOneStepV1,
+  pverifyScriptIntegrityStageSemanticsFast,
   pverifyScriptIntegrityAuthenticationSemanticsV1,
   pverifyScriptIntegrityCompactSemanticsV1,
   pverifyScriptIntegrityWitnessSetSemanticsV1,
@@ -371,7 +372,17 @@ pverifyScriptIntegrityStageSemantics ::
 pverifyScriptIntegrityStageSemantics stageFn = plam $ \pre witness ->
   pconstrTag (pat 7 (pconstrFields pre)) #== pconstant phaseScriptIntegrity
     #&& pstructuralTransitionIsValid # pre # witness
-    #&& stageFn # pre # witness # pconstant (Constr auxNoAuxiliaryWitness [])
+    #&& pverifyScriptIntegrityStageSemanticsFast stageFn pre witness
+
+-- | S5: preparation checked structure on the evidence that the winner
+-- reopens. The winner also checks the phase in pcontinueWinningState.
+pverifyScriptIntegrityStageSemanticsFast ::
+  Term s (PData :--> PData :--> PData :--> PBool) ->
+  Term s PData ->
+  Term s PData ->
+  Term s PBool
+pverifyScriptIntegrityStageSemanticsFast stageFn pre witness =
+  stageFn # pre # witness # pconstant (Constr auxNoAuxiliaryWitness [])
 
 -- | @validation_machine/one_step.verify_script_integrity_authentication_semantics_v1@.
 pverifyScriptIntegrityAuthenticationSemanticsV1 :: Term s (PData :--> PData :--> PBool)

@@ -69,6 +69,7 @@ import Midgard.FaultProof.ValidationMachine.FieldDoor (
   popenMachineFieldItemByCommitment,
   popenMachineVariableFieldItemByCommitment,
  )
+import Midgard.FaultProof.ValidationMachine.NativeScripts (pnativeScriptsSuccessorRaw)
 import Midgard.FaultProof.ValidationMachine.Shared (prejectedSuccessorIsExact)
 import Midgard.FaultProof.ValidationMachine.SharedExt (
   maxAggregateFieldPreimageBytes,
@@ -79,7 +80,6 @@ import Midgard.FaultProof.ValidationMachine.SharedExt (
  )
 import Midgard.FaultProof.ValidationMachine.WitnessCore (
   NativeScriptsControl (..),
-  pencodeNativeScriptsControlV1,
   pnativeScriptsControlFromWitness,
  )
 import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
@@ -89,12 +89,12 @@ import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pphaseANativeControlFromWitness,
   pphaseANativeControlIsBound,
   pphaseANativeControlIsBoundCarried,
+  pphaseANativeContinuationIsBound,
   pphaseANativePayloadControlIsBound,
   presetPhaseANativeControl,
  )
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
-  phaseNativeScripts,
   phasePhaseANativeScripts,
   phasePhaseAScriptPreconditions,
   phashWorkWitness,
@@ -176,14 +176,17 @@ pnativeReason :: Integer -> Integer -> PhaseANativeScriptsControl s -> Term s PD
 pnativeReason execTag witTag c =
   pif
     (pinvert (c.pnscContinuationCbor #== pconstant ""))
-    (pconstrOf execTag [pforgetData (pdata c.pnscPurposeKind), pforgetData (pdata c.pnscPurposeIndex)])
-    (pconstrOf witTag [pforgetData (pdata c.pnscScriptSeen)])
+    (pexecutionReason c execTag)
+    (pwitnessReason c witTag)
 
-pmalformedReason, pnodeLimitReason, pdepthLimitReason, pfalseReason :: PhaseANativeScriptsControl s -> Term s PData
+pexecutionReason, pwitnessReason :: PhaseANativeScriptsControl s -> Integer -> Term s PData
+pexecutionReason c tag = pconstrOf tag [pforgetData (pdata c.pnscPurposeKind), pforgetData (pdata c.pnscPurposeIndex)]
+pwitnessReason c tag = pconstrOf tag [pforgetData (pdata c.pnscScriptSeen)]
+
+pmalformedReason, pnodeLimitReason, pdepthLimitReason :: PhaseANativeScriptsControl s -> Term s PData
 pmalformedReason = pnativeReason reasonExecutionNativeScriptMalformed reasonWitnessNativeScriptMalformed
 pnodeLimitReason = pnativeReason reasonExecutionNativeScriptNodeLimit reasonWitnessNativeScriptNodeLimit
 pdepthLimitReason = pnativeReason reasonExecutionNativeScriptDepthLimit reasonWitnessNativeScriptDepthLimit
-pfalseReason = pnativeReason reasonExecutionNativeScriptFalse reasonWitnessNativeScriptFalse
 
 pphaseANativeSuccessorIsExact ::
   Term s PData ->
@@ -249,42 +252,22 @@ pphaseANativeToPreconditionsIsExact pre post c =
             (pconstant "")
     _ -> perror
 
-pphaseANativeCompleteScriptIsExact ::
+-- | Completing a witness script either advances the scan or starts
+-- preconditions. Foreign scripts can only complete in this mode.
+pcompleteWitnessScript ::
   Term s PData ->
   Term s PData ->
   PhaseANativeScriptsControl s ->
   Term s PInteger ->
   Term s PInteger ->
-  Term s PInteger ->
   Term s PBool
-pphaseANativeCompleteScriptIsExact pre post c scriptCnt scriptSeen containsNonNat =
-  pif
-    (pinvert (c.pnscContinuationCbor #== pconstant ""))
-    ( pnativeScriptsControlFromWitness c.pnscContinuationCbor $ \natCtrl ->
-        scriptCnt #== 1
-          #&& scriptSeen #== 1
-          #&& containsNonNat #== 0
-          #&& pats
-            [7, 9]
-            (pconstrFields post)
-            ( \case
-                [postPhaseD, postWorkRootD] ->
-                  pconstrTag postPhaseD #== pconstant phaseNativeScripts
-                    #&& pasByteStr # postWorkRootD
-                    #== phashWorkWitness
-                      # pconstant phaseNativeScripts
-                      # (pasInt # pat 8 (pconstrFields pre) + 1)
-                      # pencodeNativeScriptsControlV1
-                        natCtrl {nscExecutionCursor = natCtrl.nscExecutionCursor + 1}
-                _ -> perror
-            )
-    )
-    ( let nextCtrl = presetPhaseANativeControl c scriptCnt scriptSeen containsNonNat
-       in pif
-            (scriptSeen #== scriptCnt)
-            (pphaseANativeToPreconditionsIsExact pre post nextCtrl)
-            (pphaseANativeSuccessorIsExact pre post nextCtrl)
-    )
+pcompleteWitnessScript pre post c scriptCnt containsNonNat =
+  let scriptSeen = c.pnscScriptSeen + 1
+      nextCtrl = presetPhaseANativeControl c scriptCnt scriptSeen containsNonNat
+   in pif
+        (scriptSeen #== scriptCnt)
+        (pphaseANativeToPreconditionsIsExact pre post nextCtrl)
+        (pphaseANativeSuccessorIsExact pre post nextCtrl)
 
 -- Witness unpacking helper ----------------------------------------------------
 
@@ -385,7 +368,8 @@ pverifyPhaseANativeItemDispatchV1 ::
 pverifyPhaseANativeItemDispatchV1 pre witness fieldIdx itemIdx =
   pwithWitness witness $ \_ _ c ->
     pwithSource pre c $ \_ ws _ ->
-      pphaseANativeControlIsBound pre witness c ws
+      -- Stage zero excludes a continuation, so there is no inner control to verify.
+      pphaseANativeControlIsBoundCarried pre witness c ws
         #&& c.pnscStage #== 0
         #&& c.pnscScriptCount #/= 0
         #&& fieldIdx #== 6
@@ -467,7 +451,8 @@ pverifyPhaseANativeItemForeignPayloadV1 pre witness door grammarPolicy route car
                           PNothing -> pconstant False
                           PJust hdr -> pmatch hdr $ \(PVersionedScriptHeaderV1 hLang _ _) ->
                             hLang #/= 0
-                              #&& pphaseANativeCompleteScriptIsExact pre claimedSucc c activeCnt (c.pnscScriptSeen + 1) 1
+                              -- C5: the item dispatcher requires stage zero on this transition.
+                              #&& pcompleteWitnessScript pre claimedSucc c activeCnt 1
                       )
 
 -- Advance / finalize / item / frame bodies ------------------------------------
@@ -475,24 +460,36 @@ pverifyPhaseANativeItemForeignPayloadV1 pre witness door grammarPolicy route car
 padvanceOrFinalizeScan :: Term s PData -> Term s PData -> Term s PData -> PhaseANativeScriptsControl s -> Term s PBool
 padvanceOrFinalizeScan pre witness claimedSucc c =
   pwithSource pre c $ \_ ws _ ->
-    pphaseANativeControlIsBound pre witness c ws
+    pphaseANativeControlIsBoundCarried pre witness c ws
       #&& pif
         (c.pnscStage #== 2)
         ( c.pnscStackRoot #== pconstant ""
             #&& c.pnscStackDepth #== 0
             #&& pif
-              (c.pnscCursor #/= c.pnscItemLength)
-              (prejectedSuccessorIsExact # pre # claimedSucc # pmalformedReason c)
-              ( pif
-                  (c.pnscResult #== 0)
-                  (prejectedSuccessorIsExact # pre # claimedSucc # pfalseReason c)
-                  (pphaseANativeCompleteScriptIsExact pre claimedSucc c c.pnscScriptCount (c.pnscScriptSeen + 1) c.pnscContainsNonNativeScript)
+              (c.pnscContinuationCbor #== pconstant "")
+              ( finish
+                  (pwitnessReason c reasonWitnessNativeScriptMalformed)
+                  (pwitnessReason c reasonWitnessNativeScriptFalse)
+                  (pcompleteWitnessScript pre claimedSucc c c.pnscScriptCount c.pnscContainsNonNativeScript)
+              )
+              ( pnativeScriptsControlFromWitness c.pnscContinuationCbor $ \natCtrl ->
+                  pphaseANativeContinuationIsBound c natCtrl
+                    #&& finish
+                      (pexecutionReason c reasonExecutionNativeScriptMalformed)
+                      (pexecutionReason c reasonExecutionNativeScriptFalse)
+                      (pnativeScriptsSuccessorRaw (pasInt # pat 8 (pconstrFields pre)) c.pnscContinuationCbor claimedSucc natCtrl natCtrl.nscLanguageBitmap)
               )
         )
         ( c.pnscStage #== 0
             #&& c.pnscScriptCount #== 0
             #&& pphaseANativeToPreconditionsIsExact pre claimedSucc c
         )
+  where
+    finish malformed falseResult success =
+      pif
+        (c.pnscCursor #/= c.pnscItemLength)
+        (prejectedSuccessorIsExact # pre # claimedSucc # malformed)
+        (pif (c.pnscResult #== 0) (prejectedSuccessorIsExact # pre # claimedSucc # falseResult) success)
 
 pitemScan ::
   Term s PData ->
@@ -510,7 +507,7 @@ pitemScan pre witness claimedSucc c door fieldIdx itemIdx carriage =
       plet (pmachineFieldItemCount item) $ \itemCnt ->
         plet (pmachineFieldItemLength item) $ \itemLen ->
           plet (pif (c.pnscScriptCount #== (-1)) itemCnt c.pnscScriptCount) $ \activeCnt ->
-            pphaseANativeControlIsBound pre witness c ws
+            pphaseANativeControlIsBoundCarried pre witness c ws
               #&& c.pnscStage #== 0
               #&& c.pnscScriptCount #/= 0
               #&& (c.pnscScriptCount #== (-1) #|| c.pnscScriptCount #== itemCnt)
@@ -543,7 +540,7 @@ pitemScan pre witness claimedSucc c door fieldIdx itemIdx carriage =
                               , pnscCursor = hOff
                               }
                         )
-                        (pphaseANativeCompleteScriptIsExact pre claimedSucc c activeCnt (c.pnscScriptSeen + 1) 1)
+                        (pcompleteWitnessScript pre claimedSucc c activeCnt 1)
                 )
 
 pframeScan :: Term s PData -> Term s PData -> Term s PData -> PhaseANativeScriptsControl s -> Term s PData -> Term s PBool

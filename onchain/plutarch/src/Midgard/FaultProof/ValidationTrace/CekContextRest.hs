@@ -103,7 +103,6 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   phashOneStepEvidence,
   pisWinningResolution,
-  ppreparedResolutionIsWellFormed,
   pwithVtContextStep,
   pwithVtSpendUnpacked,
  )
@@ -494,8 +493,8 @@ vtCekContextStepSemanticV1 env = plam $ \controlHashD threadPolicyD ctx ->
                       pats [2, 5, 7] (pconstrFields preStateD) $ \case
                         [txIdD, srcKindD, phaseD] ->
                           pguard
-                            ( ppreparedResolutionIsWellFormed # preparedD
-                                #&& pconstrTag phaseD #== pconstant phaseCek
+                            -- S5: cek_v1 wrote a well-formed prepared resolution.
+                            ( pconstrTag phaseD #== pconstant phaseCek
                                 #&& phashOneStepEvidence transD auxD #== pasByteStr # evidenceHashD
                                 #&& pcekWitnessIsWellFormedV1Fast preStateD transD cek
                                 #&& pcekControlIsContextStepV1 cek

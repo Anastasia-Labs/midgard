@@ -467,7 +467,7 @@ envelopeV1Tests ledger =
       (base9, env9, _, red9) = mkBindCase 9 aux2 succ9 zero32 17
 
       baseBadEv = Constr 0 [I 1, Constr 0 [I 1, preSt, B (h32 0x42), B (h32 0x43)], B (h32 0xee)]
-      envBadEv = mkEnvD 0 baseBadEv "" 2 (canonicalAuxHashModel aux2) (canonicalActionHashModel aux2 2) curPendH expNextH 0 2 ownH travNormH outerNormH (execList21 !! 2) settleH
+      expectedEnvelope base = mkEnvD 0 base "" 2 (canonicalAuxHashModel aux2) (canonicalActionHashModel aux2 2) curPendH expNextH 0 2 ownH travNormH outerNormH (execList21 !! 2) settleH
       baseBadPhase = Constr 0 [I 1, Constr 0 [I 1, preStWrongPhase, B (h32 0x42), B (h32 0x43)], B (oneStepEvHash trans2 aux2)]
       transBadWork = oneStepWitD wit29 (machineStateD txComm ctxHash 0 8 11 (h32 0xee) 0 zero32)
       baseBadWork = Constr 0 [I 1, Constr 0 [I 1, preSt, B (h32 0x42), B (h32 0x43)], B (oneStepEvHash transBadWork aux2)]
@@ -483,9 +483,9 @@ envelopeV1Tests ledger =
             [ spendCase ps "accepts family 2 (open_header) BindEnvelope" Accept (mkTx base2 travNormH env2 red2)
             , spendCase ps "accepts family 8 (finish_data) leaf fold + drop extension" Accept (mkTx base8 travNormH env8 red8)
             , spendCase ps "accepts family 9 (invalid) RedeemerMalformed successor" Accept (mkTx base9 travNormH env9 red9)
-            , spendCase ps "rejects wrong evidence_hash" Reject (mkTx baseBadEv travNormH envBadEv red2)
-            , spendCase ps "rejects non-ScriptSources phase" Reject (mkTx baseBadPhase travNormH env2 red2)
-            , spendCase ps "rejects verify_raw_envelope None (bad successor work_root)" Reject (mkTx baseBadWork travNormH env2 redBadWork)
+            , spendCase ps "rejects wrong evidence_hash" Reject (mkTx baseBadEv travNormH (expectedEnvelope baseBadEv) red2)
+            , spendCase ps "rejects non-ScriptSources phase" Reject (mkTx baseBadPhase travNormH (expectedEnvelope baseBadPhase) red2)
+            , spendCase ps "rejects verify_raw_envelope None (bad successor work_root)" Reject (mkTx baseBadWork travNormH (expectedEnvelope baseBadWork) redBadWork)
             , spendCase ps "rejects wrong output script hash" Reject (mkTx base2 otherH env2 red2)
             , spendCase ps "rejects mismatched output state" Reject (mkTx base2 travNormH (I 0) red2)
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just base2))) travNormH (Just (stepDatumD proverVkh (Just env2))) red2 2_000_000 800_000 1_200_000 [] [])

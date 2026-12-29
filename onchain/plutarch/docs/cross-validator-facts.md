@@ -208,6 +208,61 @@ policy sits at a step script, and the state in its step datum is `None` as
 | ------ | ----------- | ----- |
 | `canonical_decodability/step_01`, `committed_field_shape/step_01`, a resumed walk | none dropped; the port departs from Aiken on cursors no batch writes: a negative offset fails where Aiken's clamping slice reads from byte 0, and from 2^63 the port ends in a verdict step 2 refuses where Aiken's slice fails. A batch writes an offset of 1, 2 or 3 or a position inside the preimage, and items owed above zero. | `lib/midgard/fraud-proofs/canonical-decodability/rule.ak`, `item_head_verdict_in` |
 
+### S5 on validation-trace dispute threads
+
+After `source_v1` the dispute uses a **case-policy** thread token. In the
+configured deployment, `case_v1` (`CaseValidators.vtCaseV1`, Defend) mints
+one token named by `pthreadTokenName caseId defVkh` into the configured
+`game_v1` with the exact `popenThread` datum. VerifySource places the case
+and bond tokens at their own scripts. Close and expiry burn tokens.
+`pcontinueValidationTraceBody` authenticates the spent token with
+`pthreadInput` (including same-name exclusion), preserves it and the expiry
+header, and gives the next script hash and inline state to the current
+step for comparison. Game enters `boundary_v1` with `penterResolution`.
+Boundary routes the nonterminal `pprepareResolution` result by phase.
+Timeout, terminal padding and expiry cannot enter a semantic resolver.
+
+The SDK's `VALIDATION_TRACE_SEMANTIC_RESOLVER_GROUPS` assigns the following
+readers only to their respective prepare steps. Each uses
+`Resolution.prepareSelectedValidator`, checking the phase, selected output
+hash and exact output of `pprepareSemanticResolution`. This checks
+`presolutionStateIsWellFormed` (including distinct 32-byte high hashes),
+the challenger successor hash and `pstructuralTransitionIsValid`. It writes
+the prepared version, that resolution and a 32-byte `phashOneStepEvidence`
+over the serialized pair of transition and auxiliary. These are all the
+conditions of `ppreparedResolutionIsWellFormed`. Reopening the evidence
+against this digest binds the very transition checked at preparation.
+
+| Prepare step | Reader and omitted checks |
+| --- | --- |
+| `script_integrity_v1` | `script_integrity_{authentication,compact,witness_set,finalize}_semantic_v1` omit structural validation. `pcontinueWinningState` checks the evidence with no auxiliary and the ScriptIntegrity phase, so the stage predicate also omits its second phase check. |
+| `cek_v1` | `cek_{execution_selection,context_step,core_step}_semantic_v1` omit prepared well-formedness. Each still checks the CEK phase and evidence digest before accepting its own semantic result. |
+| `script_sources_v1` | `script_sources_stage_one_redeemer_envelope_v1` (resolver 82) omits prepared well-formedness and structural validation. It checks the ScriptSources phase and reopens both evidence fields. |
+
+`script_sources_stage_one_redeemer_execution_settlement_v1` also omits the
+prepared base cast and well-formedness check. The envelope step writes the
+exact base and its `pcarrierIdentity` (hash of serialized base under the
+resolution domain). Traversal and outer normalization preserve the envelope.
+The source authenticator's `pexecutionOutput` commits the carrier, carrier
+identity and envelope commitment via `pbaseProvenanceIdentityV1`. Every
+executor requires that exact attestation at settlement via
+`pexecutionOutputIsExact`. The redeemer supplies the envelope again, so
+settlement **still** checks the ScriptSources carrier, recomputes the
+identity and commitment in `penvelopeStateIsBoundV1`, and compares provenance
+in `pexecutionAttestationIsBoundToEnvelopeV1`. This also excludes an
+attestation from the shared CEK normalization path.
+
+**Limit on transaction sources.** `vtSourceV1` authenticates the initial
+source, but `CaseThread.prevealChallengerMidpoint` replaces the agreed low
+hash when the two trace openings agree. It checks membership, without
+replaying the prefix. `pprepareResolution` checks the opened state's shape
+and hash. Structural validation preserves transaction fields across this
+one edge only. Consequently S5 does not establish that an arbitrary midpoint
+inherited the initial transaction ID and proof commitment or passed
+CompactBinding. Matching `ptxProofCommitmentV1` to that midpoint alone cannot
+replace source verification in InputSets, Signatures, PhaseANativeScripts,
+PhaseAScriptPreconditions, ResolveInputs or ScriptSourcesLate78.
+
 ## S6: availability-challenge tokens (`DACH`, `DACT`, and `DT`)
 
 Tokens: `(availability_challenge policy, "DACH" ‖ suffix)` (challenge record),
@@ -484,6 +539,30 @@ across all six ported classes.
 
 Kept: the stack-root opening, the class predicate, `from` and `to`, the
 staged-bytes hash and every refusal class of the decoder.
+
+### C5: a Phase A foreign item yield completes a witness script
+
+The SDK applies the item dispatcher's script hash to the foreign yield.
+`itemYieldValidator` uses `puniquePhaseADispatch` to select the unique
+spent input at that hash and its spend redeemer. `pcontinueAction` requires
+Continue, excluding expiry. The spending validator must run (L17) and
+`pverifyPhaseANativeItemDispatchV1` reads the same transition at action
+field 2. It requires stage zero. Both forms of the control check require
+a positive stage for nonempty continuation bytes. Thus stage zero needs
+no inner decode or second emptiness check, and the foreign yield can call
+`pcompleteWitnessScript` directly. The aggregate scanner's item branch
+checks stage zero itself.
+
+The advance step separately supports execution mode. For nonempty bytes
+it verifies the continuation even on script rejection. The carried check
+requires one script, zero seen and no non-native script. On success
+`pphaseANativeContinuationIsBound` establishes exact canonical control
+bytes, a 32-byte schedule hash and cursor below count. The last three
+fields encode as the two serialized integers followed by `58 20` and the
+hash. `pnativeScriptsSuccessorRaw` subtracts the length of the **old**
+integer pair plus 34, preserves the preceding bytes and serializes the
+incremented cursor with the same bitmap and hash. This gives the full
+encoder's bytes even when the new integer has a different width.
 
 ## S8: event history list nodes (`deposit` / `withdrawal`)
 

@@ -25,6 +25,7 @@ module Midgard.FaultProof.ValidationMachine.NativeScripts (
   pscriptIntegrityControlAndStage,
 
   -- * NativeScripts verifiers (@native-scripts.ak:221-566@)
+  pnativeScriptsSuccessorRaw,
   pverifyNativeScripts,
   pverifyNativeScriptsTerminalSemanticsV1,
   pverifyNativeScriptsNativeDescriptor,

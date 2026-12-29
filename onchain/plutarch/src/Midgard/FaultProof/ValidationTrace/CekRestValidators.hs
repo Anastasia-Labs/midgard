@@ -52,7 +52,6 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   phashOneStepEvidence,
   pisWinningResolution,
-  ppreparedResolutionIsWellFormed,
   prepareSelectedValidator,
   pwithVtSpendUnpacked,
   semanticWinningActionValidator,
@@ -154,8 +153,8 @@ vtCekExecutionSelectionSemanticV1 env = plam $ \awardHashD threadPolicyD refAuth
                         pats [1, 2] (pconstrFields state) $ \case
                           [resD, evHashD] ->
                             plet (pat 1 (pconstrFields resD)) $ \preState ->
-                              ppreparedResolutionIsWellFormed # state
-                                #&& pconstrTag (pat 7 (pconstrFields preState)) #== pconstant phaseCek
+                              -- S5: cek_v1 wrote a well-formed prepared resolution.
+                              pconstrTag (pat 7 (pconstrFields preState)) #== pconstant phaseCek
                                 #&& phashOneStepEvidence transition auxiliary #== pasByteStr # evHashD
                                 #&& pcekWitnessIsWellFormedV1Fast preState transition cek
                                 #&& pcekControlIsExecutionSelectionV1 cek
@@ -309,8 +308,8 @@ vtCekCoreStepSemanticV1 env = plam $ \armHashesD threadPolicyD ctx ->
                           plet (pconstrOf 12 [stepD]) $ \auxiliary ->
                             pcekWitnessControlV1 transition $ \cek ->
                               pguard
-                                ( ppreparedResolutionIsWellFormed # prepared
-                                    #&& pconstrTag (pat 7 (pconstrFields preState)) #== pconstant phaseCek
+                                -- S5: cek_v1 wrote a well-formed prepared resolution.
+                                ( pconstrTag (pat 7 (pconstrFields preState)) #== pconstant phaseCek
                                     #&& phashOneStepEvidence transition auxiliary #== pasByteStr # evHashD
                                     #&& pcekWitnessIsWellFormedV1Fast preState transition cek
                                     #&& pcekControlIsCoreStepV1 cek

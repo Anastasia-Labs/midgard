@@ -64,6 +64,7 @@ module Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pphaseANativeControlToData,
   pphaseANativeControlIsBound,
   pphaseANativeControlIsBoundCarried,
+  pphaseANativeContinuationIsBound,
   pphaseANativePayloadControlIsBound,
   presetPhaseANativeControl,
   presetPhaseANativeControlData,
@@ -941,28 +942,15 @@ pphaseANativeControlBoundCore validateContinuation pre witness c wsCompact =
       #&& 0 #<= c.pnscScriptSeen
       #&& pif
         isLate
-        ( if validateContinuation
-            then
-              pnativeScriptsControlFromWitness c.pnscContinuationCbor $ \natCtrl ->
-                c.pnscResolutionScheduleHash #== pblake2b_256 # c.pnscContinuationCbor
-                  #&& 0 #< c.pnscStage
+        ( let late =
+                0 #< c.pnscStage
                   #&& c.pnscScriptCount #== 1
                   #&& c.pnscScriptSeen #== 0
                   #&& c.pnscContainsNonNativeScript #== 0
-                  #&& pnativeScriptsControlIsWellFormed natCtrl
-                  #&& c.pnscContinuationCbor #== pencodeNativeScriptsControlV1 natCtrl
-                  #&& natCtrl.nscCompactCbor #== c.pnscCompactCbor
-                  #&& natCtrl.nscWitnessSetCompactCbor #== c.pnscWitnessSetCompactCbor
-                  #&& natCtrl.nscFieldPreimageLengthsCbor #== c.pnscFieldPreimageLengthsCbor
-                  #&& natCtrl.nscContextCbor #== c.pnscContextCbor
-                  #&& natCtrl.nscExecutionCursor #< natCtrl.nscExecutionCount
-                  #&& natCtrl.nscSignerCount #== c.pnscSignerCount
-                  #&& natCtrl.nscSignerFrontierCommitment #== pfrontierCommitment # c.pnscSignerCount # c.pnscSignerPeaks
-            else
-              0 #< c.pnscStage
-                #&& c.pnscScriptCount #== 1
-                #&& c.pnscScriptSeen #== 0
-                #&& c.pnscContainsNonNativeScript #== 0
+           in if validateContinuation
+                then pnativeScriptsControlFromWitness c.pnscContinuationCbor $ \natCtrl ->
+                  late #&& pphaseANativeContinuationIsBound c natCtrl
+                else late
         )
         (pcountSeenValid (wsCompact.scriptTxWitsHash #== pconstant emptyFieldCommitment) c.pnscScriptCount c.pnscScriptSeen)
       #&& (c.pnscContainsNonNativeScript #== 0 #|| c.pnscContainsNonNativeScript #== 1)
@@ -981,8 +969,7 @@ pphaseANativeControlBoundCore validateContinuation pre witness c wsCompact =
       #&& c.pnscResult #<= 1
       #&& pif
         (c.pnscStage #== 0)
-        ( pinvert isLate
-            #&& c.pnscItemLength #== 0
+        ( c.pnscItemLength #== 0
             #&& c.pnscItemCommitment #== pconstant ""
             #&& c.pnscCursor #== 0
             #&& c.pnscStackRoot #== pconstant ""
@@ -1024,6 +1011,21 @@ pphaseANativeControlBoundCore validateContinuation pre witness c wsCompact =
                 c.pnscPurposeKind
                 c.pnscPurposeIndex
           )
+
+-- | Check the inner continuation, leaving the decoded control available
+-- to the advance step for its canonical successor.
+pphaseANativeContinuationIsBound :: PhaseANativeScriptsControl s -> NativeScriptsControl s -> Term s PBool
+pphaseANativeContinuationIsBound c natCtrl =
+  c.pnscResolutionScheduleHash #== pblake2b_256 # c.pnscContinuationCbor
+    #&& pnativeScriptsControlIsWellFormed natCtrl
+    #&& c.pnscContinuationCbor #== pencodeNativeScriptsControlV1 natCtrl
+    #&& natCtrl.nscCompactCbor #== c.pnscCompactCbor
+    #&& natCtrl.nscWitnessSetCompactCbor #== c.pnscWitnessSetCompactCbor
+    #&& natCtrl.nscFieldPreimageLengthsCbor #== c.pnscFieldPreimageLengthsCbor
+    #&& natCtrl.nscContextCbor #== c.pnscContextCbor
+    #&& natCtrl.nscExecutionCursor #< natCtrl.nscExecutionCount
+    #&& natCtrl.nscSignerCount #== c.pnscSignerCount
+    #&& natCtrl.nscSignerFrontierCommitment #== pfrontierCommitment # c.pnscSignerCount # c.pnscSignerPeaks
 
 -- | @validation_machine/witness.phase_a_native_control_is_bound@.
 pphaseANativeControlIsBound ::

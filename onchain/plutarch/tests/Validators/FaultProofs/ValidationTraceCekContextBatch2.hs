@@ -1224,38 +1224,44 @@ stepSemanticCases =
       auxD = Constr 0 []
       evHash = hashOneStepEvidenceModel transD auxD
       prepD = preparedResD preD (h32 0xa1) (h32 0xa2) evHash
-      cekD =
+      controlData ctxBytes activeHash =
         Constr
           0
           [ nativeControlD nc
-          , B ctxCbor
+          , B ctxBytes
           , I 0
           , I 0
           , I 0
-          , B ""
+          , B activeHash
           , B (h28 0x20)
           , I 0
           , I 0
           , I (-1)
           , I (-1)
           ]
-      outD = contextBoundD prepD cekD (blake2b256 (serialiseDataBS auxD)) fx.fxTxId 0
+      cekD = controlData ctxCbor ""
+      outputFor prep ctrl = contextBoundD prep ctrl (blake2b256 (serialiseDataBS auxD)) fx.fxTxId 0
+      boundOutput prep = outputFor prep cekD
+      outD = boundOutput prepD
       red = verifyContextRedeemerD 0 0 transD auxD
       prepWrongPhase = preparedResD (stateWithBudgetsD (preSpec {stPhase = 10}) 1_000 500) (h32 0xa1) (h32 0xa2) evHash
       prepBadEv = preparedResD preD (h32 0xa1) (h32 0xa2) (h32 0xee)
       prepEqWinner = preparedResD preD (h32 0xa1) (h32 0xa1) evHash
-      workCore = encodeCekWitnessModel (cek {ckActiveHash = h32 0x44, ckCtxCtrl = ""})
-      transCore = transitionD workCore postD
-      prepCore = preparedResD (stateWithBudgetsD (preSpec {stWorkRoot = hashWorkWitness 11 5 workCore}) 1_000 500) (h32 0xa1) (h32 0xa2) (hashOneStepEvidenceModel transCore auxD)
-      workEmptyCtx = encodeCekWitnessModel (cek {ckCtxCtrl = ""})
-      transEmptyCtx = transitionD workEmptyCtx postD
-      prepEmptyCtx = preparedResD (stateWithBudgetsD (preSpec {stWorkRoot = hashWorkWitness 11 5 workEmptyCtx}) 1_000 500) (h32 0xa1) (h32 0xa2) (hashOneStepEvidenceModel transEmptyCtx auxD)
+      changedControl ctxBytes activeHash =
+        let work = encodeCekWitnessModel cek {ckActiveHash = activeHash, ckCtxCtrl = ctxBytes}
+            trans = transitionD work postD
+            pre = stateWithBudgetsD (preSpec {stWorkRoot = hashWorkWitness 11 5 work}) 1_000 500
+            prep = preparedResD pre (h32 0xa1) (h32 0xa2) (hashOneStepEvidenceModel trans auxD)
+         in mkSpendCtx nextScriptH prep (outputFor prep (controlData ctxBytes activeHash)) (verifyContextRedeemerD 0 0 trans auxD)
    in [ c "accept valid CEK context step semantic entry" (mkSpendCtx nextScriptH prepD outD red) Accept
-      , c "reject pre_state phase /= Cek" (mkSpendCtx nextScriptH prepWrongPhase outD red) Reject
-      , c "reject bad evidence_hash" (mkSpendCtx nextScriptH prepBadEv outD red) Reject
-      , c "reject ill-formed prepared (opHash == chalHash)" (mkSpendCtx nextScriptH prepEqWinner outD red) Reject
-      , c "reject core step (active_state_hash /= empty)" (mkSpendCtx nextScriptH prepCore outD (verifyContextRedeemerD 0 0 transCore auxD)) Reject
-      , c "reject empty context_control_cbor" (mkSpendCtx nextScriptH prepEmptyCtx outD (verifyContextRedeemerD 0 0 transEmptyCtx auxD)) Reject
+      , c "reject pre_state phase /= Cek" (mkSpendCtx nextScriptH prepWrongPhase (boundOutput prepWrongPhase) red) Reject
+      , c "reject bad evidence_hash" (mkSpendCtx nextScriptH prepBadEv (boundOutput prepBadEv) red) Reject
+      , c
+          "equal high hashes in a synthetic prepared resolution"
+          (mkSpendCtx nextScriptH prepEqWinner (boundOutput prepEqWinner) red)
+          (ProvenRedundant "S5: cek_v1 checks distinct high hashes before writing the prepared resolution")
+      , c "reject nonempty active_state_hash" (changedControl ctxCbor (h32 0x44)) Reject
+      , c "reject empty context_control_cbor" (changedControl "" "") Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH prepD outD red) Reject
       , c "reject wrong output state" (mkSpendCtx nextScriptH prepD (contextBoundD prepD cekD (h32 0xee) fx.fxTxId 0) red) Reject
       ]
