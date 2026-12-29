@@ -252,3 +252,24 @@ export type TxOrderMaterial = {
    */
   readonly carriage: readonly TxOrderFieldCarriage[];
 };
+
+export const txOrderDatumForMint = (
+  material: TxOrderMaterial,
+  id: TxOrderDatum["event"]["id"],
+  inclusionTime: bigint,
+  witness: string,
+  refund: Pick<SubmitTxOrderConfig, "refundAddress" | "refundDatum">,
+): TxOrderDatum => ({
+  event: {
+    id,
+    tx: {
+      tx_id: material.transactionId,
+      transaction_commitment: material.transactionCommitment,
+      submitted_source: material.submitted_source,
+    },
+  },
+  inclusion_time: inclusionTime,
+  witness,
+  refund_address: refund.refundAddress,
+  refund_datum: refund.refundDatum ?? "NoDatum",
+});

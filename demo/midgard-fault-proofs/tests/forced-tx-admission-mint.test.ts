@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
 import {
   encodeCbor,
   encodeMidgardForcedTxCanonical,
   encodeMidgardMintPolicyItem,
+  encodeMidgardTxOutput,
   materializeMidgardForcedTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
+  SCRIPT_BUDGET_BASIS,
 } from "@al-ft/midgard-core";
+import { MidgardForcedTxOrderMintCapacityExceeded } from "@al-ft/midgard-core/consensus-validation";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -21,6 +23,7 @@ import {
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { getCompiledScript } from "./support/emulator/blueprints.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -65,11 +68,9 @@ type Row = {
 
 const golden = JSON.parse(
   readFileSync(
-    fileURLToPath(
-      new URL(
-        "../../midgard-core/tests/fixtures/forced-tx-admission-v1.generated.json",
-        import.meta.url,
-      ),
+    new URL(
+      "../../midgard-core/tests/fixtures/forced-tx-admission-v1.generated.json",
+      import.meta.url,
     ),
     "utf8",
   ),
@@ -241,16 +242,23 @@ describe("forced-tx admission at the real tx-order mint", () => {
     ).utxo;
   }, 300_000);
 
-  /**
-   * Publish the row's carriage and build its order; the build evaluates the
-   * mint. `lowerBound`, given the upper bound the SDK chose, replaces the
-   * SDK's L1 lower bound (null leaves it open), as a modified builder would.
-   */
+  // A supplied lowerBound replaces the SDK bound, with null leaving it open.
   const mintOrder = async (
     bytes: Buffer,
     lowerBound?: (validTo: number) => number | null,
   ) => {
-    const carriage = await publishForcedOrderCarriage(h, lucid, bytes);
+    // For adversarial rows bypass only the SDK preflight. The reference
+    // script on the emulator and the policy attached by Lucid stay real.
+    const contracts = { ...h.contracts };
+    if (!screen.enabled) {
+      const mintingScriptCBOR = getCompiledScript(
+        h.alwaysBlueprint,
+        "midgard.tx_order_mint.else",
+      );
+      contracts.txOrder = { ...contracts.txOrder, mintingScriptCBOR };
+    }
+    const harness = { ...h, contracts };
+    const carriage = await publishForcedOrderCarriage(harness, lucid, bytes);
     const [nonce] = (await lucid.wallet().getUtxos())
       .filter(
         (utxo) => utxo.datum === undefined && utxo.datumHash === undefined,
@@ -268,7 +276,7 @@ describe("forced-tx admission at the real tx-order mint", () => {
     const built = await Effect.runPromise(
       SDKUsers.buildUnsignedTxOrderTxWithMetadataProgram(
         lowerBound === undefined ? lucid : withLowerBound(lucid, lowerBound),
-        h.contracts,
+        contracts,
         {
           nonceInput: nonce,
           submittedTxCbor: bytes.toString("hex"),
@@ -283,6 +291,7 @@ describe("forced-tx admission at the real tx-order mint", () => {
     ).finally(() => clock.mockRestore());
     const signed = await built.tx.sign.withWallet().complete();
     await lucid.awaitTx(await signed.submit());
+    return carriage.mintBudget;
   };
 
   it.each([false, true])(
@@ -299,19 +308,17 @@ describe("forced-tx admission at the real tx-order mint", () => {
     );
   }, 300_000);
 
+  const orderCount = async () =>
+    (await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)).length;
+
   it.each(ADMITTED)(
     "%s mints",
     async (name) => {
       const admitted = row(name);
       expect(admitted.expected).toBeNull();
-      screen.enabled = true;
-      const before = (
-        await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)
-      ).length;
+      const before = await orderCount();
       await mintOrder(submittedBytes(admitted));
-      expect(
-        (await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)).length,
-      ).toBe(before + 1);
+      expect(await orderCount()).toBe(before + 1);
     },
     300_000,
   );
@@ -321,8 +328,6 @@ describe("forced-tx admission at the real tx-order mint", () => {
     async (name) => {
       const refused = row(name);
       expect(refused.expected).not.toBeNull();
-      // The SDK refuses it before signing, at the same check.
-      screen.enabled = true;
       expect(() =>
         SDKUsers.deriveTxOrderMaterial({
           submittedTxCbor: submittedBytes(refused),
@@ -358,22 +363,16 @@ describe("forced-tx admission at the real tx-order mint", () => {
   // more spans 600,999 ms. The millisecond boundary itself (600,000 admitted,
   // 600,001 refused) is pinned by the utils Aiken tests.
   it("mints an order whose L1 range is the deployment's event range", async () => {
-    screen.enabled = true;
     elapseOneEventRange();
-    const before = (
-      await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)
-    ).length;
+    const before = await orderCount();
     await mintOrder(
       submittedBytes(row("base")),
       (validTo) => validTo - MAX_EVENT_RANGE_MS,
     );
-    expect(
-      (await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)).length,
-    ).toBe(before + 1);
+    expect(await orderCount()).toBe(before + 1);
   }, 300_000);
 
   it("refuses an order whose L1 range is one slot longer than the event range", async () => {
-    screen.enabled = true;
     const slot = 1_000;
     elapseOneEventRange();
     await expectOnchainRefusal(
@@ -400,90 +399,102 @@ describe("forced-tx admission at the real tx-order mint", () => {
     );
   }, 300_000);
 
-  it("mints an order at the SDK's mint-policy capacity limit", async () => {
-    // The base row with field 5 widened to the most single-asset policies the
-    // SDK's capacity check admits: the real mint must fit it.
-    const withPolicies = (count: number): Buffer =>
-      submittedBytes({
-        ...row("base"),
-        fields: row("base").fields.map((field, index) =>
-          index === 5
-            ? encodeCbor(
-                Array.from({ length: count }, (_, policy) =>
-                  encodeMidgardMintPolicyItem({
-                    policyId: Buffer.concat([
-                      Buffer.alloc(26, 0x44),
-                      Buffer.from([policy >> 8, policy & 0xff]),
-                    ]),
-                    assets: [{ assetName: Buffer.alloc(0), quantity: 1n }],
-                  }),
-                ),
-              ).toString("hex")
-            : field,
-        ),
-      });
-    const limit = 121;
-    expect(() =>
-      SDKUsers.deriveTxOrderMaterial({
-        submittedTxCbor: withPolicies(limit),
-        owner: Buffer.alloc(28),
-      }),
-    ).not.toThrow();
-    expect(() =>
-      SDKUsers.deriveTxOrderMaterial({
-        submittedTxCbor: withPolicies(limit + 1),
-        owner: Buffer.alloc(28),
-      }),
-    ).toThrow("Forced transaction exceeds the tx-order mint's capacity:");
-    screen.enabled = true;
-    const before = (
-      await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)
-    ).length;
-    await mintOrder(withPolicies(limit));
-    expect(
-      (await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)).length,
-    ).toBe(before + 1);
-  }, 300_000);
-
-  it("mints the measured frontier with maximal signed quantity, name and pair widths", async () => {
-    const withAssets = (count: number): Buffer => {
-      const item = encodeMidgardMintPolicyItem({
-        policyId: Buffer.alloc(28, 0x44),
-        assets: Array.from({ length: count }, (_, index) => ({
-          assetName: Buffer.concat([
-            Buffer.alloc(30, 0x44),
+  const withField = (position: number, items: Buffer[]) =>
+    submittedBytes({
+      ...row("base"),
+      fields: row("base").fields.map((field, index) =>
+        index === position ? encodeCbor(items).toString("hex") : field,
+      ),
+    });
+  const policies = (count: number) =>
+    withField(
+      5,
+      Array.from({ length: count }, (_, index) =>
+        encodeMidgardMintPolicyItem({
+          policyId: Buffer.concat([
+            Buffer.alloc(26, 0x44),
             Buffer.from([index >> 8, index & 0xff]),
           ]),
-          quantity: -0x10000000000000000n,
+          assets: [{ assetName: Buffer.alloc(0), quantity: 1n }],
+        }),
+      ),
+    );
+  const maximalAssets = (quantity: bigint) =>
+    withField(5, [
+      encodeMidgardMintPolicyItem({
+        policyId: Buffer.alloc(28, 0x44),
+        assets: Array.from({ length: 250 }, (_, index) => ({
+          assetName: Buffer.concat([
+            Buffer.alloc(31, 0x44),
+            Buffer.from([index]),
+          ]),
+          quantity,
         })),
-      });
-      return submittedBytes({
-        ...row("base"),
-        fields: row("base").fields.map((field, index) =>
-          index === 5 ? encodeCbor([item]).toString("hex") : field,
-        ),
-      });
+      }),
+    ]);
+  const bigValue = () => {
+    const assets = new Map<string, bigint>();
+    for (let i = 0; i < 992; i++)
+      assets.set(i.toString(16).padStart(4, "0"), 30n);
+    const output = {
+      address: Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x11)]),
+      value: {
+        lovelace: 65_536n,
+        assets: new Map([["44".repeat(28), assets]]),
+      },
     };
-    const limit = 236;
-    expect(() =>
-      SDKUsers.deriveTxOrderMaterial({
-        submittedTxCbor: withAssets(limit),
-        owner: Buffer.alloc(28),
+    return withField(2, [
+      encodeMidgardTxOutput(output),
+      encodeMidgardTxOutput({
+        ...output,
+        datum: { kind: "inline", cbor: Buffer.from([0]) },
       }),
-    ).not.toThrow();
-    expect(() =>
-      SDKUsers.deriveTxOrderMaterial({
-        submittedTxCbor: withAssets(limit + 1),
-        owner: Buffer.alloc(28),
-      }),
-    ).toThrow("Forced transaction exceeds the tx-order mint's capacity:");
-    screen.enabled = true;
-    const before = (
-      await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)
-    ).length;
-    await mintOrder(withAssets(limit));
-    expect(
-      (await lucid.utxosAt(h.contracts.txOrder.spendingScriptAddress)).length,
-    ).toBe(before + 1);
-  }, 300_000);
+    ]);
+  };
+
+  it.each([
+    ["two 5,000-byte values with one datum", bigValue],
+    ["dense policies", () => policies(200)],
+    ["maximal positive quantities", () => maximalAssets(0xffffffffffffffffn)],
+    ["maximal negative quantities", () => maximalAssets(-0x10000000000000000n)],
+  ] as const)(
+    "admits and mints %s",
+    async (_name, build) => {
+      const bytes = build();
+      const before = await orderCount();
+      const cost = await mintOrder(bytes);
+      expect(cost.mem).toBeLessThanOrEqual(SCRIPT_BUDGET_BASIS.mem);
+      expect(cost.cpu).toBeLessThanOrEqual(SCRIPT_BUDGET_BASIS.cpu);
+      expect(await orderCount()).toBe(before + 1);
+    },
+    300_000,
+  );
+
+  it("refuses an oversized mint before signing", async () => {
+    const bytes = policies(500);
+    const measured = vi.fn();
+    await expect(
+      publishForcedOrderCarriage(h, lucid, bytes, measured),
+    ).rejects.toThrow(MidgardForcedTxOrderMintCapacityExceeded);
+    expect(measured).not.toHaveBeenCalled();
+
+    // The order builder must also refuse before looking for the missing chunks.
+    const error = await Effect.runPromise(
+      Effect.flip(
+        SDKUsers.unsignedTxOrderTxProgram(lucid, h.contracts, {
+          nonceInput: (await lucid.wallet().getUtxos())[0]!,
+          submittedTxCbor: bytes.toString("hex"),
+          refundAddress: Effect.runSync(
+            SDK.addressDataFromBech32(await lucid.wallet().address()),
+          ),
+          fieldPreimageCertificatePolicyId:
+            h.contracts.fieldPreimageCertificate.policyId,
+          now: () => h.emulator.now(),
+        }),
+      ),
+    );
+    expect(error.cause).toBeInstanceOf(
+      MidgardForcedTxOrderMintCapacityExceeded,
+    );
+  });
 });
