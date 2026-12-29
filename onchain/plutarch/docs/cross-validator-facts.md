@@ -485,6 +485,59 @@ across all six ported classes.
 Kept: the stack-root opening, the class predicate, `from` and `to`, the
 staged-bytes hash and every refusal class of the decoder.
 
+## S8: event history list nodes (`deposit` / `withdrawal`)
+
+Token: `(history policy, "")` for the list root, or `(history policy, key)`
+with 32-byte `key` for a filler or order node.
+
+**Fact.** Every UTxO holding a token `(policy, name, 1)` under a kind's event
+history policy (`deposit` or `withdrawal`) sits at the list's enterprise
+address `Script(policy)` with no stake credential and no reference script; its
+datum is an inline four-field `Link { position, next, protected_until, payload }`
+(constructor 0) with `0 <= protected_until <= max_protection_time`, `position`
+equal to `Root` (`name == ""`, `payload == RootContent`) or `Key(name)`
+(`len(name) == 32`, `payload` is `Filler` or `Order`), and `next` equal to
+`None` or `Some(successor)` with `len(successor) == 32` and
+`position == Root || name < successor`.
+
+**Proof.** `Midgard.Validators.UserEvents.History`,
+`Midgard.Validators.UserEvents.HistoryRetirement`, and C2:
+
+- Supply. Every mint or burn of `policy` requires `history.withdraw` (C2).
+  `Initialize` spends the one-shot `nonce` with zero own inputs, mints strictly
+  `[("", 1)]`, and writes the root through `pwrittenLink` (`scriptUnstaked own`,
+  `pnoReferenceScript`, exact 4-field inline `Link { Root, None, protected_until,
+  RootContent }` with `0 <= protected_until <= max_protection_time`).
+  `InsertFiller` / `InsertOrder` mints strictly `[(key, 1)]` (`len(key) == 32`)
+  into a `pwrittenLink` node with `Key(key)`, `Filler` or `Order` payload,
+  valid `protected_until`, and `next == pred.next` preserving `key < nextKey`.
+  `ReclaimFiller` and `RetireOrders` (`HistoryRetirement.premove`) only burn
+  (`-1`).
+- Every move. By C2, any spend of a UTxO holding a token of `policy` runs
+  `history.withdraw`. Every continuing or promoted node is written either by
+  `History.pwrittenLink` / `pcontinued` (`scriptUnstaked own`,
+  `pnoReferenceScript`, exact 4-field inline `Link`, valid `protected_until`,
+  order-preserving `next`) or by `HistoryRetirement.premove` (`contAddress ==
+  listAddress`, `pnoReferenceScript contReference`, `contValue == value`, exact
+  4-field inline `Link` with `finalNext` preserving `pred.name < finalNext` by
+  transitivity along the removed chain and `0 <= pred.prot <= lower <= upper <=
+  protected_until <= max_protection_time`).
+- No other path. No token of `policy` can be minted or moved outside these
+  arms (C2).
+
+**Dropped on this fact.**
+
+| Reader | Dropped check | Where |
+| ------ | ------------- | ----- |
+| `user_events/history.history` (`pspentNode`) | `scriptUnstaked own address`, `pnoReferenceScript`, `0 <= prot <= maxProtectionTime`, `len(name) == 32`, `len(successor) == 32`, `name < successor` on spent authenticated nodes | `History.hs` (`pspentNode`) |
+| `user_events/history_retirement.retirement_observer` (`premove`) | `address == listAddress` (`equalsData`) and `pnoReferenceScript` on spent authenticated predecessors and removed nodes (kept on every continued predecessor output) | `HistoryRetirement.hs` (`premove`) |
+| `user_events/history_data.retention` (`preclaim`, `pabsent`) | `address == listAddress` (`equalsData`, plus hub fields 17/18), `pnoReferenceScript`, `protected_until` bounds, `contentTag` role checks (`RootContent` / `contentTag /= 0`), `len(key/successor) == 32`, `key < successor` on referenced authenticated nodes | `HistoryData.hs` (`preclaim`, `pabsent`) |
+
+Kept: the token authentication (`singleToken` / `phasPolicySingleton` /
+`pstripNft` / `pisSingleToken`) on every spent or referenced node, `len(target)
+== 32` in `HistoryData.hs`, and all checks on every newly written or continued
+output.
+
 ## Unreachable Aiken validators
 
 - **`fraud_proofs/validation_trace/cek_context_finalize_observe.main` (7 B

@@ -22,10 +22,14 @@ continued predecessor nodes and the reserve output, is checked exactly.
 module Midgard.Validators.UserEvents.HistoryRetirement (
   historyRetirementObserver,
 
-  -- * Shared with the retention validator
+  -- * Shared with the retention validator and tx-order spend validator
   maxProtectionTime,
   phubFields,
   phasZeroWithdrawal,
+  pclimb,
+  pfoldPeaks,
+  pleafHash,
+  pbagStep,
 ) where
 
 import Data.ByteString (ByteString)
@@ -46,7 +50,6 @@ import Midgard.Lib.Context (
   pscriptContext,
   pscriptHashOf,
   ptokensPresent,
-  pzeroWithdrawalOf,
  )
 import Midgard.Lib.Data (
   (#&&),
@@ -151,7 +154,7 @@ pobserve env hubOracle kind retentionAddress duration tx redeemer =
                                       plet (pasByteStr # pif (kindTag #== 0) depositPolicy withdrawalPolicy) $ \policy ->
                                         plet (pif (kindTag #== 0) depositAddress withdrawalAddress) $ \listAddress ->
                                           -- The list's own observer (`history.withdraw`) runs.
-                                          pguard (pzeroWithdrawalOf # policy # withdrawals) $
+                                          pguard (phasZeroWithdrawal # policy # withdrawals) $
                                             pconstr (pat 0 afterHubIndex) $ \actionTag action ->
                                               pats [0, 1, 2, 3] action $ \case
                                                 [confirmedIndex, segments, items, lastField] ->
@@ -214,7 +217,7 @@ pobserve env hubOracle kind retentionAddress duration tx redeemer =
                                                                           -- withdraw zero, which is what spending a
                                                                           -- reserve input requires.
                                                                           (pguardNot (phasZeroWithdrawal # reserveObserver # withdrawals) (pconstant ()))
-                                                                          ( pguard (pzeroWithdrawalOf # reserveObserver # withdrawals) $
+                                                                          ( pguard (phasZeroWithdrawal # reserveObserver # withdrawals) $
                                                                               -- `DirectWithdrawal { hub_ref_input_index,
                                                                               --   authorized_deficit, .. }` (constructor 0).
                                                                               pconstr (prewardingRedeemer # reserveObserver # (pasMap # pat 1 afterRange)) $ \tag fields ->
@@ -295,27 +298,28 @@ premove env inputs outputsArr policy listAddress range duration mint segmentsD k
                     pcaseList indices (done # expectedNext # spent # count # burns # removed) $ \indexD rest ->
                       plet (pasInt # indexD) $ \index ->
                         pinput (pforce (punsafeBuiltin PLC.IndexArray) # inputsArr # index) $ \_ output ->
-                          poutput output $ \address value datum referenceScript ->
-                            pguard (address #== listAddress #&& pnoReferenceScript referenceScript) $
-                              -- Link { position, next, protected_until, payload }
-                              pnonEmpty (pconstrFields (pinlineDatum datum)) $ \position afterPosition ->
-                                pconstr position $ \positionTag positionFields ->
-                                  -- `Key(key)`, constructor 1.
-                                  pguard (positionTag #== 1) $
-                                    plet (pasByteStr # pat 0 positionFields) $ \key ->
-                                      -- The previous link is `Some(key)`.
-                                      pguard (pconstr expectedNext (\tag fields -> tag #== 0 #&& pasByteStr # pat 0 fields #== key)) $
-                                        pnonEmpty afterPosition $ \next afterNext ->
-                                          pnonEmpty afterNext $ \protectedD afterProtected ->
-                                            pguard (pasInt # protectedD #<= lower) $
-                                              self
-                                                # rest
-                                                # next
-                                                # (pconsBuiltin # index # spent)
-                                                # (count + 1)
-                                                # (premoveBurn # key # burns)
-                                                # plam (\later -> removed # pcon (PRCons value key (pat 0 afterProtected) later))
-                                                # done
+                          -- S8: removed node's NFT is authenticated in pdeposits/pwithdrawals,
+                          -- guaranteeing listAddress and no reference script.
+                          poutput output $ \_ value datum _ ->
+                            -- Link { position, next, protected_until, payload }
+                            pnonEmpty (pconstrFields (pinlineDatum datum)) $ \position afterPosition ->
+                              pconstr position $ \positionTag positionFields ->
+                                -- `Key(key)`, constructor 1.
+                                pguard (positionTag #== 1) $
+                                  plet (pasByteStr # pat 0 positionFields) $ \key ->
+                                    -- The previous link is `Some(key)`.
+                                    pguard (pconstr expectedNext (\tag fields -> tag #== 0 #&& pasByteStr # pat 0 fields #== key)) $
+                                      pnonEmpty afterPosition $ \next afterNext ->
+                                        pnonEmpty afterNext $ \protectedD afterProtected ->
+                                          pguard (pasInt # protectedD #<= lower) $
+                                            self
+                                              # rest
+                                              # next
+                                              # (pconsBuiltin # index # spent)
+                                              # (count + 1)
+                                              # (premoveBurn # key # burns)
+                                              # plam (\later -> removed # pcon (PRCons value key (pat 0 afterProtected) later))
+                                              # done
                   walk ::
                     Term
                       s
@@ -329,23 +333,21 @@ premove env inputs outputsArr policy listAddress range duration mint segmentsD k
                   walk = pfix $ \self -> plam $ \remaining spent count burns removed ->
                     pcaseList
                       remaining
-                      ( pguard (pisEmpty burns) $
-                          pcountInputs
-                            # policy
-                            # inputs
-                            # 0
-                            # 0
-                            # plam
-                              ( \total matching ->
-                                  pguard
-                                    ( matching #== count
-                                        -- The spent indices are distinct: setting them in a
-                                        -- zero mask of at least one bit per input sets
-                                        -- `count` bits.
-                                        #&& pcountSetBits # (pwriteBits # pmask total # spent # pconstant True) #== count
-                                    )
-                                    $ k (removed # pcon PRNil)
-                              )
+                      ( pguard
+                          ( pisEmpty burns
+                              #&& pcountInputs # policy # inputs #== count
+                              -- The spent indices are distinct: setting them in a
+                              -- zero mask of at least one bit per input sets
+                              -- `count` bits.
+                              #&& pcountSetBits
+                                # ( pwriteBits
+                                      # pmask (pforce (punsafeBuiltin PLC.LengthOfArray) # inputsArr)
+                                      # spent
+                                      # pconstant True
+                                  )
+                                #== count
+                          )
+                          $ k (removed # pcon PRNil)
                       )
                       $ \segment rest ->
                         -- RemovalSegment { predecessor_input_index,
@@ -357,15 +359,16 @@ premove env inputs outputsArr policy listAddress range duration mint segmentsD k
                               pnonEmpty removedIndices $ \_ _ ->
                                 plet (pasInt # predInD) $ \predIn ->
                                   pinput (pforce (punsafeBuiltin PLC.IndexArray) # inputsArr # predIn) $ \_ predOutput ->
-                                    poutput predOutput $ \address value datum referenceScript ->
-                                      pguard (address #== listAddress #&& pnoReferenceScript referenceScript) $
-                                        pats [0, 1, 2, 3] (pconstrFields (pinlineDatum datum)) $ \case
-                                          [position, next, protectedD, payload] ->
-                                            pguard
-                                              ( pasInt # protectedD #<= lower
-                                                  #&& phasPolicySingleton # policy # ptokenName position # (pasMap # value)
-                                              )
-                                              $ chain
+                                    -- S8: phasPolicySingleton authenticates the predecessor's NFT,
+                                    -- guaranteeing listAddress and no reference script.
+                                    poutput predOutput $ \_ value datum _ ->
+                                      pats [0, 1, 2, 3] (pconstrFields (pinlineDatum datum)) $ \case
+                                        [position, next, protectedD, payload] ->
+                                          pguard
+                                            ( pasInt # protectedD #<= lower
+                                                #&& phasPolicySingleton # policy # ptokenName position # (pasMap # value)
+                                            )
+                                            $ chain
                                                 # removedIndices
                                                 # next
                                                 # (pconsBuiltin # predIn # spent)
@@ -394,7 +397,7 @@ premove env inputs outputsArr policy listAddress range duration mint segmentsD k
                                                           )
                                                           $ self # rest # spent' # count' # burns' # removed'
                                                   )
-                                          _ -> perror
+                                        _ -> perror
                           _ -> perror
                in walk # segments # pconstant [] # 0 # (ptokensPresent # policy # mint) # plam id
 
@@ -444,20 +447,21 @@ phasPolicySingleton = phoistAcyclic $ pfix $ \self -> plam $ \policy name entrie
         (pisSingleToken # name # 1 # (pasMap # tokens))
         (self # policy # name # rest)
 
-{- | The number of inputs and of those whose payment credential is
-@Script(policy)@ (@count_tx_inputs_data@).
+{- | The number of inputs whose payment credential is @Script(policy)@
+(@count_tx_inputs_data@; total input count is read via @LengthOfArray@).
 -}
-pcountInputs :: Term s (PByteString :--> PBuiltinList PData :--> PInteger :--> PInteger :--> (PInteger :--> PInteger :--> PUnit) :--> PUnit)
-pcountInputs = phoistAcyclic $ pfix $ \self -> plam $ \policy inputs total matching k ->
-  pcaseList inputs (k # total # matching) $ \input rest ->
-    pinput input $ \_ output ->
-      pconstr (pat 0 (pconstrFields (pat 0 (pconstrFields output)))) $ \tag fields ->
-        self
-          # policy
-          # rest
-          # (total + 1)
-          # pif (pasByteStr # pat 0 fields #== policy #&& tag #== 1) (matching + 1) matching
-          # k
+pcountInputs :: Term s (PByteString :--> PBuiltinList PData :--> PInteger)
+pcountInputs = phoistAcyclic $ plam $ \policy inputs ->
+  ( pfix $ \self -> plam $ \xs matching ->
+      pcaseList xs matching $ \input rest ->
+        pinput input $ \_ output ->
+          pconstr (pat 0 (pconstrFields (pat 0 (pconstrFields output)))) $ \tag fields ->
+            self
+              # rest
+              # pif (pasByteStr # pat 0 fields #== policy #&& tag #== 1) (matching + 1) matching
+  )
+    # inputs
+    # 0
 
 -- | The zero mask of @remove_batch_data@: 40 bytes, or a bit per input.
 pmask :: Term s PInteger -> Term s PByteString
@@ -765,11 +769,10 @@ pverifyBlocks = phoistAcyclic $ plam $ \mmrRoot ->
               plet (pasByteStr # withdrawalsD) $ \withdrawalsRoot ->
                 plet (pasByteStr # phasD) $ \phasRoot ->
                   pguard
-                    ( plengthBS # withdrawalsRoot #== 32
-                        #&& pfoldPeaks
-                          # (pasList # prefixD)
-                          # pbagStep (pclimb # pleafHash withdrawalsRoot (pasByteStr # forcedD) # (pasInt # bitsD) # (pasList # siblingsD)) (pasByteStr # tailD)
-                          #== mmrRoot
+                    ( pfoldPeaks
+                        # (pasList # prefixD)
+                        # pbagStep (pclimb # pleafHash withdrawalsRoot (pasByteStr # forcedD) # (pasInt # bitsD) # (pasList # siblingsD)) (pasByteStr # tailD)
+                        #== mmrRoot
                         #&& plengthBS # phasRoot #== 32
                         #&& 0 #< pasInt # countD
                         #&& withdrawalsRoot #== pblake2b_256 # (pconstant withdrawalsDomainPrefix #<> (phasRoot #<> (pserialiseData # countD)))
