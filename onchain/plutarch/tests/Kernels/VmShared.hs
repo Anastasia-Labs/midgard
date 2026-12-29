@@ -15,7 +15,6 @@
 module Kernels.VmShared (tests) where
 
 import Data.ByteString qualified as BS
-import Data.Text (Text)
 import Kernels.NativeTxSupport (
   boolD,
   bs,
@@ -26,6 +25,7 @@ import Kernels.NativeTxSupport (
   pbytesD,
   pint,
  )
+import Kernels.ProbeInputs (RefCase (..), probeWithInputs)
 import Kernels.VmSharedModel
 import Midgard.FaultProof.ValidationMachine.FieldDoor (MachineFieldDoor (..))
 import Midgard.FaultProof.ValidationMachine.ScriptIntegrity (
@@ -94,41 +94,11 @@ import Midgard.FaultProof.ValidationTrace.Core (
  )
 import Midgard.Lib.Data (pat, pconstrFields, pconstrOf)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..))
-import Midgard.Scripts (compiled)
 import Plutarch.Prelude
-import PlutusLedgerApi.V3 (Data (..), TxInInfo)
+import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Ledger)
-import Testing.Probe (Port (..), ProbeCase (..), Want (..), probe, probeWith)
-import Testing.Tx qualified as Tx
-
--- Local probe-with-reference-inputs harness -----------------------------------
-
-data RefCase = RefCase
-  { rcName :: String
-  , rcArgs :: [Data]
-  , rcRefs :: [TxInInfo]
-  , rcWant :: Want
-  }
-
-probeRefs ::
-  Ledger ->
-  Text ->
-  (forall s. Term s (PBuiltinList PData :--> PBuiltinList PData :--> PData)) ->
-  [RefCase] ->
-  TestTree
-probeRefs ledger title port cases =
-  probeWith
-    ledger
-    title
-    Port
-      { opening = \ctx k ->
-          plet (pconstrFields ctx) $ \parts ->
-            plet (pasList # pat 1 (pconstrFields (pat 0 parts))) $ \references ->
-              k (pconstrFields (pat 1 parts)) (\arguments -> port # arguments # references)
-      , alone = Just (compiled $ plam $ \arguments references -> port # (pasList # arguments) # (pasList # references))
-      }
-    [(ProbeCase c.rcName c.rcArgs c.rcWant, \tx -> tx {Tx.referenceInputs = c.rcRefs}) | c <- cases]
+import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Plutarch probe adapters -----------------------------------------------------
 
@@ -1037,7 +1007,7 @@ oneStepTests ledger =
       doorPort f = plam $ \args refs -> f (MachineFieldDoor refs) args
    in testGroup
         "validation_machine/one_step (K086 slice)"
-        [ probeRefs
+        [ probeWithInputs
             ledger
             "vm_script_integrity_v1.verify_canonical_decode_one_step_v1.mint"
             ( doorPort $ \mkDoor args ->

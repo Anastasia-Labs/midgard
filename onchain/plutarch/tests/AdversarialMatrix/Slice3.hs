@@ -29,17 +29,21 @@ module AdversarialMatrix.Slice3 (tests) where
 import AdversarialMatrix.Common (
   ScriptRun (..),
   blake256,
+  chunkCred,
+  chunkPurpose,
+  fieldOffsets,
+  grammarCpAt,
   mkBranch64Neighbors,
   mkBranch64Root,
-  mkBranch64StepChunks,
+  mpfChunkRefInsAt,
   runMatrixCase,
+  walkCpAt,
  )
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Word (Word8)
 import Kernels.NativeTxSupport (
-  arrayHeader,
   be,
   blake,
   bs,
@@ -47,14 +51,11 @@ import Kernels.NativeTxSupport (
   certifiedC,
   encItem,
   fieldOf,
-  grammarCheckpoint,
   grammarDigest,
   inlineC,
   split,
-  walkCheckpoint,
   walkDigest,
  )
-import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.MintDeclaredAssetLimit qualified as MDAL
 import Midgard.FaultProof.MintItemNonCanonical qualified as MINC
 import Midgard.FaultProof.OutputReferenceScriptDecoding qualified as ORSD
@@ -166,11 +167,8 @@ import Validators.FaultProofs.SubjectFixture (
 
 -- Shared L1 execution & carriage helpers --------------------------------------
 
-chunkCred :: Credential
-chunkCred = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
-
 chunkPurp :: ScriptPurpose
-chunkPurp = Rewarding chunkCred
+chunkPurp = chunkPurpose
 
 catalogueHash :: ByteString
 catalogueHash = hash28 0xca
@@ -257,10 +255,7 @@ mpfChunkHolder = Address (ScriptCredential (ScriptHash (toBuiltin (hash28 0x90))
 
 -- | Four 16-step @MpfProofChunk@ reference inputs at @refAt 0x60 0..3@.
 mpfChunkRefIns :: [ByteString] -> [TxInInfo]
-mpfChunkRefIns neighs =
-  [ TxInInfo (refAt 0x60 i) (TxOut mpfChunkHolder (adaValue 2_000_000) (inline d) Nothing)
-  | (i, d) <- zip [0 ..] (mkBranch64StepChunks neighs)
-  ]
+mpfChunkRefIns = snd . mpfChunkRefInsAt mpfChunkHolder 0x60
 
 -- | Depth-64 inline Branch MPF proof steps list.
 branch64InlineProof :: [ByteString] -> Data
@@ -377,24 +372,6 @@ tier3FieldRefs tf fi =
           , List (B . blake <$> parts)
           ]
    in (certIn 1 datum : chunks, certifiedC 0 [1 .. toInteger (length chunks)])
-
--- | Independent field offset scan matching §5.1 / §10.3.
-fieldOffsets :: [ByteString] -> [Integer]
-fieldOffsets items =
-  let hdrLen = toInteger (BS.length (arrayHeader (length items)))
-   in scanl (\acc item -> acc + toInteger (BS.length (encItem item))) hdrLen items
-
-grammarCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
-grammarCpAt tid fi items idx =
-  let raw = fieldOf items
-      offs = fieldOffsets items
-   in grammarCheckpoint tid fi (blake raw) (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
-
-walkCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
-walkCpAt tid fi items idx =
-  let raw = fieldOf items
-      offs = fieldOffsets items
-   in walkCheckpoint tid fi (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
 
 itemPayloadExtent :: [ByteString] -> Int -> (Integer, Integer)
 itemPayloadExtent items idx =

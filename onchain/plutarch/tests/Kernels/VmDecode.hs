@@ -16,7 +16,6 @@ module Kernels.VmDecode (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Text (Text)
 import Kernels.NativeTxSupport (
   Source (..),
   boolD,
@@ -38,6 +37,7 @@ import Kernels.NativeTxSupport (
   witnessHash,
   zero32,
  )
+import Kernels.ProbeInputs (RefCase (..), probeWithInputs)
 import Kernels.VmDecodeModel
 import Midgard.FaultProof.ValidationMachine.CanonicalDecode (
   CanonicalDecodeControl (..),
@@ -107,41 +107,11 @@ import Midgard.Lib.NativeTx.Compact (
  )
 import Midgard.Lib.NativeTx.Compact.Source (NativeTxFieldPreimageLengthsV1 (..))
 import Midgard.Lib.NativeTx.FieldAccess.Doors (emptyFieldCommitment)
-import Midgard.Scripts (compiled)
 import Plutarch.Prelude
-import PlutusLedgerApi.V3 (Data (..), TxInInfo)
+import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Ledger)
-import Testing.Probe (Port (..), ProbeCase (..), Want (..), probe, probeWith)
-import Testing.Tx qualified as Tx
-
--- Local probe-with-reference-inputs harness -----------------------------------
-
-data RefCase = RefCase
-  { rcName :: String
-  , rcArgs :: [Data]
-  , rcRefs :: [TxInInfo]
-  , rcWant :: Want
-  }
-
-probeRefs ::
-  Ledger ->
-  Text ->
-  (forall s. Term s (PBuiltinList PData :--> PBuiltinList PData :--> PData)) ->
-  [RefCase] ->
-  TestTree
-probeRefs ledger title port cases =
-  probeWith
-    ledger
-    title
-    Port
-      { opening = \ctx k ->
-          plet (pconstrFields ctx) $ \parts ->
-            plet (pasList # pat 1 (pconstrFields (pat 0 parts))) $ \references ->
-              k (pconstrFields (pat 1 parts)) (\arguments -> port # arguments # references)
-      , alone = Just (compiled $ plam $ \arguments references -> port # (pasList # arguments) # (pasList # references))
-      }
-    [(ProbeCase c.rcName c.rcArgs c.rcWant, \tx -> tx {Tx.referenceInputs = c.rcRefs}) | c <- cases]
+import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Plutarch probe adapters -----------------------------------------------------
 
@@ -406,7 +376,7 @@ fieldDoorTests ledger =
       doorPort f = plam $ \args refs -> f (MachineFieldDoor refs) args
    in testGroup
         "validation_machine_field_door_v1"
-        [ probeRefs
+        [ probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_field_item.mint"
             ( doorPort $ \mkDoor args ->
@@ -423,7 +393,7 @@ fieldDoorTests ledger =
             , RefCase "reject: trailing miscounted variable field" [vBad, wBad, I 2, I 0, inlineC f2Trailing.fBytes, B fpH] [] Fails
             , RefCase "cost: inline field 2 item 2" [vSmall, wSmall, I 2, I 2, inlineC f2.fBytes, B fpH] [] (Returns (itemSum f2 2 2))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_variable_field_item.mint"
             ( doorPort $ \mkDoor args ->
@@ -439,7 +409,7 @@ fieldDoorTests ledger =
             , RefCase "reject: CertifiedFieldItem without grammar token" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertNoTok] Fails
             , RefCase "cost: CertifiedFieldItem on 40-item field 2 item 35" [vMany, wMany, I 2, I 35, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 35))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_variable_field_item_by_commitment.mint"
             ( doorPort $ \mkDoor args ->
@@ -451,7 +421,7 @@ fieldDoorTests ledger =
             , RefCase "reject: CertifiedFieldItem on fixed field 0" [B sSmall.txId, B (commitmentOf sSmall 0), I 0, I 0, inlineC f0.fBytes, certRouteD 0, B fpH, B grammarH] [gCertF0] Fails
             , RefCase "cost: CertifiedFieldItem by commitment item 17" [B sMany.txId, B (commitmentOf sMany 2), I 2, I 17, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 17))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_certified_field_item.mint"
             ( doorPort $ \mkDoor args ->
@@ -464,7 +434,7 @@ fieldDoorTests ledger =
             , RefCase "reject: wrong grammar policy" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, I 0, B fpH, B otherH] [gCertMany] Fails
             , RefCase "cost: certified field 2 item 39" [vMany, wMany, I 2, I 39, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 39))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_certified_field_payload_by_commitment.mint"
             ( doorPort $ \mkDoor args ->
@@ -478,7 +448,7 @@ fieldDoorTests ledger =
             , RefCase "reject: field 9 out of range" [B sMany.txId, B (commitmentOf sMany 2), I 9, I 0, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] Fails
             , RefCase "cost: certified payload field 2 item 32" [B sMany.txId, B (commitmentOf sMany 2), I 2, I 32, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] (Returns (payloadResultD 40 (f2Many.fItems !! 32)))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.machine_field_count.mint"
             ( doorPort $ \mkDoor args ->
@@ -491,7 +461,7 @@ fieldDoorTests ledger =
             , RefCase "reject: trailing miscounted field" [vBad, wBad, I 2, inlineC f2Trailing.fBytes, B fpH] [] Fails
             , RefCase "cost: field 2 count" [vSmall, wSmall, I 2, inlineC f2.fBytes, B fpH] [] (Returns (I 3))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.machine_field_item_chunk.mint"
             ( doorPort $ \mkDoor args ->
@@ -506,7 +476,7 @@ fieldDoorTests ledger =
             , RefCase "reject: negative chunk -1" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH, I (-1)] [] Fails
             , RefCase "cost: 4500B item chunk 1" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH, I 1] [] (Returns (B (BS.drop 4095 (head f2BigChunked.fItems))))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.machine_field_item_commitment.mint"
             ( doorPort $ \mkDoor args ->
@@ -519,7 +489,7 @@ fieldDoorTests ledger =
             , RefCase "2-chunk 4500B field 2 item 0" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 2 0 (head f2BigChunked.fItems))))
             , RefCase "cost: 2-chunk 4500B commitment" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 2 0 (head f2BigChunked.fItems))))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_fixed_field_item.mint"
             ( doorPort $ \mkDoor args ->
@@ -534,7 +504,7 @@ fieldDoorTests ledger =
             , RefCase "reject: item index out of range" [vSmall, wSmall, I 0, I 3, inlineC f0.fBytes, B fpH] [] Fails
             , RefCase "cost: fixed field 7 item 0" [vSmall, wSmall, I 7, I 0, inlineC f7.fBytes, B fpH] [] (Returns (fixedSum f7 0))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_field_door_v1.open_machine_fixed_field_tail_item.mint"
             ( doorPort $ \mkDoor args ->
@@ -892,7 +862,7 @@ canonicalDecodeTests ledger =
             , ProbeCase "reject: wrong pre.ctx_hash" [stateD (mkState fxStd phaseCanonicalDecode 0 (h32 0x01) verdictPending noRejectionCodeHash) {stCtxHash = h32 0x99}, transitionD wF0I0 postF0I1] Fails
             , ProbeCase "cost: normal field 0 source bind" [preF0I0, transitionD wF0I0 postF0I1] (Returns srcF0)
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_canonical_decode_v1.observe_canonical_decode_item_v1.mint"
             ( doorPort $ \mkDoor args ->
@@ -906,7 +876,7 @@ canonicalDecodeTests ledger =
             , RefCase "reject: wrong field preimage" [preF0I0, transitionD wF0I0 postF0I1, inlineC f1.fBytes, B fpH] [] Fails
             , RefCase "cost: observe field 0 item 1" [preF0I1, transitionD wF0I1 postF0I2, inlineC f0.fBytes, B fpH] [] (Returns (observationD 3 38 True))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_canonical_decode_v1.observe_canonical_decode_item_routed_v1.mint"
             ( doorPort $ \mkDoor args ->
@@ -947,7 +917,7 @@ canonicalDecodeTests ledger =
             , ProbeCase "wrong rejection phase (advancing instead of rejecting) -> False" [preF8BadLen, transitionD wF8BadLen postF8LastCB, srcF8BadLen, proofD 1 True (fTotal f8)] (Returns (boolD False))
             , ProbeCase "cost: last item field 8 -> CompactBinding" [preF8Last, transitionD wF8Last postF8LastCB, srcF8, proofD 1 True (fTotal f8)] (Returns (boolD True))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_canonical_decode_v1.verify_canonical_decode_item_from_source_v1.mint"
             ( doorPort $ \mkDoor args ->
@@ -975,7 +945,7 @@ canonicalDecodeTests ledger =
             , ProbeCase "wrong cursor (item_index=1) -> False" [preF5Empty, transitionD (encodeFieldScanW fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 5 1 0 (-1) 0) postF6Start] (Returns (boolD False))
             , ProbeCase "cost: empty field 5 -> field 6" [preF5Empty, transitionD wF5Empty postF6Start] (Returns (boolD True))
             ]
-        , probeRefs
+        , probeWithInputs
             ledger
             "vm_canonical_decode_v1.verify_canonical_decode.mint"
             ( doorPort $ \mkDoor args ->

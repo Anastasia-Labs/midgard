@@ -3,7 +3,7 @@
 
 module Kernels.MpfProof (tests) where
 
-import Data.Bits (shiftR, testBit, (.&.))
+import Data.Bits (shiftR, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as B16
@@ -63,6 +63,7 @@ import Test.Tasty.HUnit (testCase, (@?=))
 import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue)
+import Validators.Mpf.Phas qualified as Phas
 
 tests :: Ledger -> TestTree
 tests ledger =
@@ -251,7 +252,7 @@ pmaybeListData m = pmatch m $ \case
   PJust xs -> pconstrOf 0 [plistData # xs]
   PNothing -> pconstant (Constr 1 [])
 
--- Independent Haskell MPF model -----------------------------------------------
+-- Shared MPF model aliases (from Validators.Mpf.Phas) -------------------------
 
 hex :: ByteString -> ByteString
 hex s = case B16.decode s of
@@ -262,7 +263,7 @@ bs :: Int -> Word8 -> ByteString
 bs = BS.replicate
 
 blake256 :: ByteString -> ByteString
-blake256 = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
+blake256 = Phas.blake
 
 serialised :: Data -> ByteString
 serialised = Builtins.fromBuiltin . Builtins.serialiseData . dataToBuiltinData
@@ -276,28 +277,25 @@ optD Nothing = Constr 1 []
 optD (Just x) = Constr 0 [x]
 
 combineM :: ByteString -> ByteString -> ByteString
-combineM a b = blake256 (a <> b)
+combineM = Phas.combine
 
 nullHashM, nullHash2M, nullHash4M, nullHash8M :: ByteString
-nullHashM = bs 32 0
+nullHashM = Phas.nullHash
 nullHash2M = combineM nullHashM nullHashM
 nullHash4M = combineM nullHash2M nullHash2M
 nullHash8M = combineM nullHash4M nullHash4M
 
 nibbleM :: ByteString -> Int -> Int
-nibbleM b i =
-  let w = fromIntegral (BS.index b (i `div` 2)) :: Int
-   in if even i then w `div` 16 else w `mod` 16
+nibbleM = Phas.nibbleAt
 
 nibblesM :: ByteString -> Int -> Int -> ByteString
-nibblesM b from to
-  | from >= to = BS.empty
-  | otherwise = BS.pack [fromIntegral (nibbleM b i) | i <- [from .. to - 1]]
+nibblesM = Phas.nibblesOf
+
+sparse16M :: Int -> ByteString -> Int -> ByteString -> ByteString
+sparse16M = Phas.sparse16
 
 suffixM :: ByteString -> Int -> ByteString
-suffixM path cur
-  | even cur = BS.cons 0xff (BS.drop (cur `div` 2) path)
-  | otherwise = BS.cons 0x10 (BS.cons (fromIntegral (nibbleM path cur)) (BS.drop ((cur + 1) `div` 2) path))
+suffixM = Phas.suffixOf
 
 withNibbleChanged :: ByteString -> Int -> ByteString
 withNibbleChanged b pos =
@@ -310,78 +308,34 @@ withNibbleChanged b pos =
    in BS.take off b <> BS.singleton rep <> BS.drop (off + 1) b
 
 merkleTreeM :: [ByteString] -> ByteString
-merkleTreeM [h] = h
-merkleTreeM hs = merkleTreeM (pairUp hs)
-  where
-    pairUp (x : y : rest) = combineM x y : pairUp rest
-    pairUp _ = []
-
-merkle16M :: Int -> ByteString -> ByteString -> ByteString -> ByteString -> ByteString -> ByteString
-merkle16M nib node s8 s4 s2 s1 =
-  let p = if testBit nib 0 then combineM s1 node else combineM node s1
-      f = if testBit nib 1 then combineM s2 p else combineM p s2
-      e = if testBit nib 2 then combineM s4 f else combineM f s4
-   in if testBit nib 3 then combineM s8 e else combineM e s8
-
-sparse16M :: Int -> ByteString -> Int -> ByteString -> ByteString
-sparse16M me meH oth othH =
-  let slots = [if i == me then meH else if i == oth then othH else nullHashM | i <- [0 .. 15]]
-   in merkleTreeM slots
+merkleTreeM = Phas.merkleRoot
 
 -- | MPF proof step constructors as Plutus Data.
 branchD :: Integer -> ByteString -> Data
-branchD skip nbs = Constr 0 [I skip, B nbs]
+branchD skip nbs = Phas.stepData (Phas.Branch skip nbs)
 
 neighborD :: Integer -> ByteString -> ByteString -> Data
 neighborD nib pref root = Constr 0 [I nib, B pref, B root]
 
 forkD :: Integer -> Integer -> ByteString -> ByteString -> Data
-forkD skip nib pref root = Constr 1 [I skip, neighborD nib pref root]
+forkD skip nib pref root = Phas.stepData (Phas.Fork skip nib pref root)
 
 leafD :: Integer -> ByteString -> ByteString -> Data
-leafD skip k v = Constr 2 [I skip, B k, B v]
+leafD skip k v = Phas.stepData (Phas.Leaf skip k v)
+
+dataToStep :: Data -> Phas.Step
+dataToStep = \case
+  Constr 0 [I skip, B nbs] -> Phas.Branch skip nbs
+  Constr 1 [I skip, Constr 0 [I nib, B pref, B root]] -> Phas.Fork skip nib pref root
+  Constr 2 [I skip, B k, B v] -> Phas.Leaf skip k v
+  _ -> error "dataToStep: bad step"
 
 -- | Independent model of including & excluding roots for well-formed steps.
 includingRootM :: ByteString -> ByteString -> Int -> [Data] -> ByteString
-includingRootM path vh cur [] = combineM (suffixM path cur) vh
-includingRootM path vh cur (step : rest) = case step of
-  Constr 0 [I skip, B nbs] ->
-    let nc = cur + 1 + fromIntegral skip
-        below = includingRootM path vh nc rest
-     in combineM
-          (nibblesM path cur (nc - 1))
-          (merkle16M (nibbleM path (nc - 1)) below (BS.take 32 nbs) (BS.take 32 (BS.drop 32 nbs)) (BS.take 32 (BS.drop 64 nbs)) (BS.take 32 (BS.drop 96 nbs)))
-  Constr 1 [I skip, Constr 0 [I nib, B pref, B root]] ->
-    let nc = cur + 1 + fromIntegral skip
-        below = includingRootM path vh nc rest
-     in combineM (nibblesM path cur (nc - 1)) (sparse16M (nibbleM path (nc - 1)) below (fromIntegral nib) (combineM pref root))
-  Constr 2 [I skip, B k, B v] ->
-    let nc = cur + 1 + fromIntegral skip
-        below = includingRootM path vh nc rest
-     in combineM (nibblesM path cur (nc - 1)) (sparse16M (nibbleM path (nc - 1)) below (nibbleM k (nc - 1)) (combineM (suffixM k nc) v))
-  _ -> error "includingRootM: bad step"
+includingRootM path vh cur = Phas.including path vh cur . fmap dataToStep
 
 excludingRootM :: ByteString -> Int -> [Data] -> ByteString
-excludingRootM _ _ [] = nullHashM
-excludingRootM path cur [Constr 1 [I skip, Constr 0 [I nib, B pref, B root]]] =
-  combineM (nibblesM path cur (cur + fromIntegral skip) <> BS.cons (fromIntegral nib) pref) root
-excludingRootM _ cur [Constr 2 [_, B k, B v]] = combineM (suffixM k cur) v
-excludingRootM path cur (step : rest) = case step of
-  Constr 0 [I skip, B nbs] ->
-    let nc = cur + 1 + fromIntegral skip
-        below = excludingRootM path nc rest
-     in combineM
-          (nibblesM path cur (nc - 1))
-          (merkle16M (nibbleM path (nc - 1)) below (BS.take 32 nbs) (BS.take 32 (BS.drop 32 nbs)) (BS.take 32 (BS.drop 64 nbs)) (BS.take 32 (BS.drop 96 nbs)))
-  Constr 1 [I skip, Constr 0 [I nib, B pref, B root]] ->
-    let nc = cur + 1 + fromIntegral skip
-        below = excludingRootM path nc rest
-     in combineM (nibblesM path cur (nc - 1)) (sparse16M (nibbleM path (nc - 1)) below (fromIntegral nib) (combineM pref root))
-  Constr 2 [I skip, B k, B v] ->
-    let nc = cur + 1 + fromIntegral skip
-        below = excludingRootM path nc rest
-     in combineM (nibblesM path cur (nc - 1)) (sparse16M (nibbleM path (nc - 1)) below (nibbleM k (nc - 1)) (combineM (suffixM k nc) v))
-  _ -> error "excludingRootM: bad step"
+excludingRootM path cur = Phas.excluding path cur . fmap dataToStep
 
 -- Branch opening fixture (mirror of mpf-branch-opening-fixture.ak) ------------
 
@@ -454,44 +408,32 @@ absValFix = "\x0a\x0b\x0c"
 singletonRoot :: ByteString
 singletonRoot = leafAt (blake256 keyFix) 0 valFix
 
--- Fruits vector from mpf-proof-v1.test.ak:663-687
+-- Fruits & prefix vectors (shared with Validators.Mpf.Phas)
 fruitsRoot, fruitsAbsentKey :: ByteString
-fruitsRoot = hex "657ba71331b58ff290847f747f81ab44e5f6716c9c0a1b7936ab3db9b3e5a425"
+fruitsRoot = Phas.trieRoot (Phas.fruitTrie (drop 1 Phas.fruits))
 fruitsAbsentKey = "apple[uid: 58]"
 
 fruitsAbsenceProof :: [Data]
-fruitsAbsenceProof =
-  [ branchD 0 (hex "670cd8fe3049bf2f9c5cbcd01f747da8ac8feafac5c531858ec6bae229170e32f69f145e31d2dc69b65adb5fc2c9d9e87c48210d874d2a2d613793ca90ed906e25069a7a1fd46757d09286b9ee4f67753a06fc706f938d01b200791fd9518f4279519b8cdfbd053e5a86cf28a781debae71638cd77f85aad4b88869373d9dcfd")
-  , leafD 0 (hex "5cddcd30a0a388cf6feb3fd6e112c96e9daf23e3a9c8a334e7044650471aaa9e") (hex "f429821ddf89c9df3c7fbb5aa6fadb6c246d75ceede53173ce59d70dde375d14")
-  , leafD 0 (hex "5e7ccfedd44c90423b191ecca1eb21dfbac865d561bace8c0f3e94ae7edf4440") (hex "7c3715aba2db74d565a6ce6cc72f20d9cb4652ddb29efe6268be15b105e40911")
-  ]
+fruitsAbsenceProof = Phas.stepData <$> Phas.appleProof
 
--- Prefix vectors from mpf-prefix-fixture.ak
 forkVecBefore, forkVecAfter, forkVecKey, forkVecVal, droppedForkPrefixRoot :: ByteString
-forkVecBefore = hex "a3cb6c7cc11c8ab91629b7fa17089818c9751c5a9a0f256b0449acc17a6fb5b7"
-forkVecAfter = hex "aae9218b732ed0dd511191290953ea78b87bf1d3a9e53fa0d2753fe678c9ba9b"
-forkVecKey = hex "abababababababababababababababababababababababababababab001f"
-forkVecVal = "\x01"
+forkVecBefore = Phas.forkVector.vbefore
+forkVecAfter = Phas.forkVector.vafter
+forkVecKey = Phas.forkVector.vkey
+forkVecVal = Phas.forkVector.vvalue
 droppedForkPrefixRoot = hex "c8aa9e6b96398745d8c5ec972fc6a0f3baaf7cbe154b9fcd5ae642d8ffa82f36"
 
 forkVecProof :: [Data]
-forkVecProof =
-  [ branchD 0 (hex "bd3871c02105e5ec24751ba8fb1a5e6d285cdcc8399993a0ca82b26f5ae179d65fed1c2681e29bbb4baed7e7d2a0f618637b48308f351ef786980f3dcdf001205318b031fecedfbfb987a7db1e2fcbb1c1d1c82dbf31e099558ddab0e96e3d38c73adabe2c5d1f9741c04a9dc2e856e29ecb6b96346905f7fb7b266b7865c857")
-  , branchD 0 (hex "42a0d1b9e50273451d2a93f195a000843d6a0c114672d0b5fadbf8fce300fb90b6be92c2f492c9bce1b8ecac7b530487537b2f448a80be834ad7a21df127a5468fe7d543b2434538a0c6d78fae96ed7f767ed36752ce7c1f54242d57eeaaf059cec5360efb71d228292cdf2b52f551f199b32bda593c4a4745a9b94aa17f8c9a")
-  , forkD 1 8 BS.empty (hex "2f425ececd6ad91ad57238470324c4623ff0bcd1b51f6393ce0105874e651ccb")
-  ]
+forkVecProof = Phas.stepData <$> Phas.forkVector.vproof
 
 leafVecBefore, leafVecAfter, leafVecKey, leafVecVal :: ByteString
-leafVecBefore = hex "fd518b514bd5dc0c85159d10ceecac77613825d793b5025290291b458fcbd41f"
-leafVecAfter = hex "3e090fbdb93ef5cbeb10616c4f7238e36149d89d9974620230c304e36f7a517b"
-leafVecKey = hex "abcd"
-leafVecVal = "\x01"
+leafVecBefore = Phas.leafVector.vbefore
+leafVecAfter = Phas.leafVector.vafter
+leafVecKey = Phas.leafVector.vkey
+leafVecVal = Phas.leafVector.vvalue
 
 leafVecProof :: [Data]
-leafVecProof =
-  [ leafD 1 (hex "9706e52f00c679e548b5155af5026f5af4130d7a15c990a791fff8d652c464f5") (bs 32 0x11)
-  , branchD 0 (bs 128 0x22)
-  ]
+leafVecProof = Phas.stepData <$> Phas.leafVector.vproof
 
 -- Terminal neighbour fixtures from mpf-terminal-neighbour.test.ak
 kA, kB, kC, kD, vA, vB, vC, vD :: ByteString

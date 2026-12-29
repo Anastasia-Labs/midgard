@@ -23,13 +23,17 @@ module AdversarialMatrix.Slice2 (tests) where
 import AdversarialMatrix.Common (
   ScriptRun (..),
   blake256,
+  chunkCred,
+  chunkPurpose,
+  forced64Membership,
   mkBranch64Neighbors,
+  mkBranch64NonMemRoot,
   mkBranch64Root,
-  mkBranch64StepChunks,
+  mpfChunkRefInsAt,
   runMatrixCase,
   serialise,
+  tier3FieldRefsAt,
  )
-import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, sortOn)
@@ -40,11 +44,9 @@ import Kernels.NativeTxSupport (
   arrayHeader,
   be,
   certifiedC,
-  split,
   walkCheckpoint,
   walkDigest,
  )
-import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.InputExistence (inputNotFoundReasonTag)
 import Midgard.FaultProof.InputSetUniqueness (checkpointDomain, duplicateInputReasonTag)
 import Midgard.FaultProof.MissingSignature (requiredSignerUnsignedReasonTag)
@@ -64,12 +66,10 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Tx (
   Tx (..),
-  adaValue,
   emptyTx,
   mintingContext,
   rewardingContext,
   spendingContext,
-  value,
  )
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
@@ -83,7 +83,6 @@ import Validators.FaultProofs.ScriptDecodingModel (
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
-  inline,
   none,
   ownRef,
   refAt,
@@ -101,84 +100,25 @@ catalogueHash = hash28 0x79
 forcedStepHash :: ByteString
 forcedStepHash = hash28 0x56
 
-chunkCred :: Credential
-chunkCred = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
-
-chunkPurpose :: ScriptPurpose
-chunkPurpose = Rewarding chunkCred
-
-nibbleAt :: ByteString -> Int -> Int
-nibbleAt bs idx =
-  let b = fromIntegral (BS.index bs (idx `div` 2))
-   in if even idx then b `div` 16 else b `mod` 16
-
 -- | Depth-64 all-Branch MPF NonMembership root (empty leaf = 32 zero bytes).
 mkBranch64AbsentRoot :: ByteString -> [ByteString] -> ByteString
-mkBranch64AbsentRoot keyBytes neighs =
-  let path = blake256 keyBytes
-      nullH = BS.replicate 32 0
-      stepAt cur (idx, n128) =
-        let nib = nibbleAt path idx
-            s8 = BS.take 32 n128
-            s4 = BS.take 32 (BS.drop 32 n128)
-            s2 = BS.take 32 (BS.drop 64 n128)
-            s1 = BS.take 32 (BS.drop 96 n128)
-            side b n s = if b then blake256 (s <> n) else blake256 (n <> s)
-            pair = side (testBit nib 0) cur s1
-            four = side (testBit nib 1) pair s2
-            eight = side (testBit nib 2) four s4
-         in blake256 (side (testBit nib 3) eight s8)
-   in foldl stepAt nullH (reverse (zip [0 .. 63] neighs))
+mkBranch64AbsentRoot = mkBranch64NonMemRoot
 
 -- | Four 16-step @MpfProofChunk@ reference inputs + sorted index getter.
 mpfChunkRefIns :: Word8 -> [ByteString] -> ([TxInInfo], Tx -> [Data])
 mpfChunkRefIns tag neighs =
-  let datums = mkBranch64StepChunks neighs
-      refs = [refAt tag (toInteger i) | i <- [0 .. length datums - 1]]
-      ins =
-        [ TxInInfo r (TxOut (scriptAddress (hash28 0x67)) (adaValue 2_000_000) (inline d) Nothing)
-        | (r, d) <- zip refs datums
-        ]
+  let (refs, ins) = mpfChunkRefInsAt (scriptAddress (hash28 0x67)) tag neighs
    in (ins, \tx -> I . refAtIdx tx <$> refs)
 
 -- | Depth-64 all-Branch inline forced-leaf membership.
 forcedMembership64 :: Int -> Data -> Data -> (ByteString, Data)
-forcedMembership64 seed keyD leafD =
-  let neighs = mkBranch64Neighbors seed
-      root = mkBranch64Root (serialise keyD) (serialise leafD) neighs
-      steps = [Constr 0 [I 0, B n] | n <- neighs]
-   in (root, Constr 0 [B root, keyD, leafD, List steps])
+forcedMembership64 = forced64Membership
 
 -- | Tier-3 @FieldPreimageCertificate@ + chunk ref-inputs + sorted @Certified@ carriage getter.
 tier3FieldRefs :: Word8 -> Word8 -> ByteString -> ByteString -> Integer -> ByteString -> ([TxInInfo], Tx -> Data)
 tier3FieldRefs certTag chunkTag pol txId fieldIdx preimage =
-  let parts = split preimage
-      cRef = refAt certTag fieldIdx
-      chRefs = [refAt chunkTag (toInteger i) | i <- [0 .. length parts - 1]]
-      certDat =
-        Constr
-          0
-          [ B (hash28 0x66)
-          , B txId
-          , I fieldIdx
-          , B (blake256 preimage)
-          , I (toInteger (BS.length preimage))
-          , List (B . blake256 <$> parts)
-          ]
-      certIn =
-        TxInInfo
-          cRef
-          ( TxOut
-              (scriptAddress pol)
-              (value 2_000_000 [(cs pol, tn "MIDGARD_FIELD_PREIMAGE_CERT", 1)])
-              (inline certDat)
-              Nothing
-          )
-      chIns =
-        [ TxInInfo r (TxOut (scriptAddress (hash28 0x66)) (adaValue 2_000_000) (inline (B c)) Nothing)
-        | (r, c) <- zip chRefs parts
-        ]
-   in (certIn : chIns, \tx -> certifiedC (refAtIdx tx cRef) (refAtIdx tx <$> chRefs))
+  let (cRef, chRefs, ins) = tier3FieldRefsAt (refAt certTag fieldIdx) chunkTag pol (scriptAddress (hash28 0x66)) txId fieldIdx preimage
+   in (ins, \tx -> certifiedC (refAtIdx tx cRef) (refAtIdx tx <$> chRefs))
 
 -- | Single-script continuing spend run.
 mkSpendRun :: Text -> [Data] -> Tx -> (Tx -> Data) -> (Tx, [ScriptRun])

@@ -8,331 +8,38 @@ and @DataTraverseControlV1@) pinned against every golden in
 -}
 module Kernels.CekData3 (tests) where
 
-import Data.Bits (rotateR, shiftL, shiftR, testBit, xor, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Base16 qualified as Base16
 import Data.Maybe (fromJust)
-import Data.Word (Word64)
 import Kernels.Cbor.Batch (probes)
-import Kernels.Cbor.Model (minimalHead, serialise)
+import Kernels.Cbor.Model (serialise)
+import Kernels.CekDataModel
 import Midgard.Lib.CekData.Frame qualified as DF
 import Midgard.Lib.CekData.Traverse qualified as DT
-import Midgard.Lib.Data (pat, pconstrOf)
+import Midgard.Lib.Data (pat)
 import Midgard.Lib.ScriptDecode.Exec (pB)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List))
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
--- Shared helpers ------------------------------------------------------------------
+-- Local aliases onto Kernels.CekDataModel -----------------------------------------
 
-hx :: ByteString -> ByteString
-hx s = case Base16.decode s of
-  Right b -> b
-  Left err -> error ("bad hex: " <> err)
-
-blake256 :: ByteString -> ByteString
-blake256 = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
-boolData :: Bool -> Data
-boolData b = Constr (if b then 1 else 0) []
-
-optionData :: Maybe Data -> Data
-optionData = maybe (Constr 1 []) (\d -> Constr 0 [d])
-
-u32Max, u64Max, wordMod :: Integer
-u32Max = 4_294_967_295
-u64Max = 18_446_744_073_709_551_615
-wordMod = 18_446_744_073_709_551_616
-
-cborBytes :: ByteString -> ByteString
-cborBytes bs = minimalHead 2 (toInteger (BS.length bs)) <> bs
-
-cborUint :: Integer -> ByteString
-cborUint = minimalHead 0
-
-sliceLen :: ByteString -> Integer -> Integer -> ByteString
-sliceLen bs off n = BS.take (fromInteger n) (BS.drop (fromInteger off) bs)
-
-bytesMemoryM :: Integer -> Integer
-bytesMemoryM n = if n == 0 then 1 else (n - 1) `div` 8 + 1
-
-intMemoryM :: Integer -> Integer
-intMemoryM n = go (abs n)
-  where
-    go m = if m < wordMod then 1 else 1 + go (m `div` wordMod)
-
--- Plutarch probe adapters ---------------------------------------------------------
-
-boolD :: Term s PBool -> Term s PData
-boolD b = pif b (pconstant (Constr 1 [])) (pconstant (Constr 0 []))
-
-maybeD :: (Term s a -> Term s PData) -> Term s (PMaybe a) -> Term s PData
-maybeD f m = pmatch m $ \case
-  PJust x -> pconstrOf 0 [f x]
-  PNothing -> pconstant (Constr 1 [])
-
-intArg :: Integer -> Term s (PBuiltinList PData) -> Term s PInteger
-intArg i xs = pasInt # pat i xs
-
-strArg :: Integer -> Term s (PBuiltinList PData) -> Term s PByteString
-strArg i xs = pasByteStr # pat i xs
-
-listArg :: Integer -> Term s (PBuiltinList PData) -> Term s (PBuiltinList PData)
-listArg i xs = pasList # pat i xs
-
--- =================================================================================
--- Independent Haskell model: Blake2b-256 + SourceBlob + Bytes + Integer + Frame
--- =================================================================================
-
-ivWords :: [Word64]
-ivWords =
-  [ 0x6a09e667f3bcc908
-  , 0xbb67ae8584caa73b
-  , 0x3c6ef372fe94f82b
-  , 0xa54ff53a5f1d36f1
-  , 0x510e527fade682d1
-  , 0x9b05688c2b3e6c1f
-  , 0x1f83d9abfb41bd6b
-  , 0x5be0cd19137e2179
-  ]
-
-sigmaM :: [[Int]]
-sigmaM =
-  [ [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-  , [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3]
-  , [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4]
-  , [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8]
-  , [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13]
-  , [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9]
-  , [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11]
-  , [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10]
-  , [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5]
-  , [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0]
-  ]
-
-putLE64 :: Word64 -> ByteString
-putLE64 w = BS.pack [fromIntegral ((w `shiftR` (8 * i)) .&. 0xff) | i <- [0 .. 7]]
-
-getLE64 :: ByteString -> Int -> Word64
-getLE64 bs idx = foldr (\i acc -> (acc `shiftL` 8) + fromIntegral (BS.index bs (idx * 8 + i))) 0 [0 .. 7]
-
-wordsToBS :: [Word64] -> ByteString
-wordsToBS = mconcat . fmap putLE64
-
-bsToWords :: ByteString -> [Word64]
-bsToWords bs = [getLE64 bs i | i <- [0 .. BS.length bs `div` 8 - 1]]
-
-initChaining256 :: ByteString
-initChaining256 =
-  let p0 = fromInteger ((16_842_752 + 32) `mod` wordMod) :: Word64
-   in wordsToBS ((head ivWords `xor` p0) : tail ivWords)
-
-initWorkingM :: ByteString -> Integer -> Bool -> ByteString
-initWorkingM cv compressed isFinal =
-  let low = fromInteger (compressed `mod` wordMod) :: Word64
-      high = fromInteger ((compressed `div` wordMod) `mod` wordMod) :: Word64
-      ws = bsToWords cv <> ivWords
-      upd i f xs = take i xs <> [f (xs !! i)] <> drop (i + 1) xs
-   in wordsToBS . (if isFinal then upd 14 (`xor` maxBound) else id) . upd 13 (`xor` high) . upd 12 (`xor` low) $ ws
-
-gMixM :: [Word64] -> Int -> Int -> Int -> Int -> Word64 -> Word64 -> [Word64]
-gMixM vs a b c d x y =
-  let va1 = (vs !! a) + (vs !! b) + x
-      vd1 = rotateR ((vs !! d) `xor` va1) 32
-      vc1 = (vs !! c) + vd1
-      vb1 = rotateR ((vs !! b) `xor` vc1) 24
-      va2 = va1 + vb1 + y
-      vd2 = rotateR (vd1 `xor` va2) 16
-      vc2 = vc1 + vd2
-      vb2 = rotateR (vb1 `xor` vc2) 63
-      set i v xs = take i xs <> [v] <> drop (i + 1) xs
-   in set d vd2 (set c vc2 (set b vb2 (set a va2 vs)))
-
-applyRoundM :: ByteString -> ByteString -> Integer -> ByteString
-applyRoundM wv blk rnd =
-  let row = sigmaM !! fromInteger (rnd `mod` 10)
-      ms = bsToWords blk
-      m i = ms !! (row !! i)
-      v0 = bsToWords wv
-      v1 = gMixM v0 0 4 8 12 (m 0) (m 1)
-      v2 = gMixM v1 1 5 9 13 (m 2) (m 3)
-      v3 = gMixM v2 2 6 10 14 (m 4) (m 5)
-      v4 = gMixM v3 3 7 11 15 (m 6) (m 7)
-      v5 = gMixM v4 0 5 10 15 (m 8) (m 9)
-      v6 = gMixM v5 1 6 11 12 (m 10) (m 11)
-      v7 = gMixM v6 2 7 8 13 (m 12) (m 13)
-      v8 = gMixM v7 3 4 9 14 (m 14) (m 15)
-   in wordsToBS v8
-
-foldChainingM :: ByteString -> ByteString -> ByteString
-foldChainingM cv wv =
-  let hs = bsToWords cv
-      vs = bsToWords wv
-   in wordsToBS [hs !! i `xor` vs !! i `xor` vs !! (i + 8) | i <- [0 .. 7]]
-
-data BlobPeak = BlobPeak {bpHeight :: Integer, bpRoot :: ByteString, bpByteLength :: Integer}
-  deriving stock (Eq, Show)
-
-data BlobFrontier = BlobFrontier {bfCount :: Integer, bfByteLength :: Integer, bfPeaks :: [BlobPeak]}
-  deriving stock (Eq, Show)
-
-blobFrontierD :: BlobFrontier -> Data
-blobFrontierD f = Constr 0 [I f.bfCount, I f.bfByteLength, List [Constr 0 [I p.bpHeight, B p.bpRoot, I p.bpByteLength] | p <- f.bfPeaks]]
-
-blobFrontierDataM :: BlobFrontier -> Data
-blobFrontierDataM f = List [I 1, I f.bfCount, I f.bfByteLength, List [List [I p.bpHeight, B p.bpRoot, I p.bpByteLength] | p <- f.bfPeaks]]
-
-encodeBlobFrontierM :: BlobFrontier -> ByteString
-encodeBlobFrontierM f =
-  "\x84\x01"
-    <> cborUint f.bfCount
-    <> cborUint f.bfByteLength
-    <> minimalHead 4 (toInteger (length f.bfPeaks))
-    <> mconcat ["\x83" <> cborUint p.bpHeight <> cborBytes p.bpRoot <> cborUint p.bpByteLength | p <- f.bfPeaks]
-
-blobBranchM :: ByteString -> ByteString -> Integer -> ByteString
-blobBranchM l r bl = blake256 ("MidgardCekBlobBranchV1\x83" <> cborBytes l <> cborBytes r <> cborUint bl)
-
-mergeBlobPeakM :: [BlobPeak] -> Integer -> ByteString -> Integer -> [BlobPeak]
-mergeBlobPeakM [] h r bl = [BlobPeak h r bl]
-mergeBlobPeakM (p : rest) h r bl
-  | p.bpHeight == h = let c = p.bpByteLength + bl in mergeBlobPeakM rest (h + 1) (blobBranchM p.bpRoot r c) c
-  | otherwise = BlobPeak h r bl : p : rest
-
-finalizeBlobFrontierM :: BlobFrontier -> Maybe ByteString
-finalizeBlobFrontierM f = case f.bfPeaks of
-  [] -> Nothing
-  p0 : rest -> Just (fst (foldl (\(aggR, aggBl) p -> let c = p.bpByteLength + aggBl in (blobBranchM p.bpRoot aggR c, c)) (p0.bpRoot, p0.bpByteLength) rest))
-
-data HashControl = HashControl
-  { hcStage :: Integer
-  , hcCursor :: Integer
-  , hcTotalLength :: Integer
-  , hcChainingValue :: ByteString
-  , hcActiveBlock :: ByteString
-  , hcActiveBlockLength :: Integer
-  , hcWorkingValue :: ByteString
-  , hcRound :: Integer
-  }
-  deriving stock (Eq, Show)
-
-hashControlD :: HashControl -> Data
-hashControlD c = Constr 0 [I 1, I c.hcStage, I c.hcCursor, I c.hcTotalLength, B c.hcChainingValue, B c.hcActiveBlock, I c.hcActiveBlockLength, B c.hcWorkingValue, I c.hcRound]
-
-hashControlDataM :: HashControl -> Data
-hashControlDataM c = List [I 1, I c.hcStage, I c.hcCursor, I c.hcTotalLength, B c.hcChainingValue, B c.hcActiveBlock, I c.hcActiveBlockLength, B c.hcWorkingValue, I c.hcRound]
-
-encodeHashControlM :: HashControl -> ByteString
-encodeHashControlM c =
-  "\x89\x01"
-    <> serialise (I c.hcStage)
-    <> serialise (I c.hcCursor)
-    <> serialise (I c.hcTotalLength)
-    <> serialise (B c.hcChainingValue)
-    <> serialise (B c.hcActiveBlock)
-    <> serialise (I c.hcActiveBlockLength)
-    <> serialise (B c.hcWorkingValue)
-    <> serialise (I c.hcRound)
-
-hashInitialM :: Integer -> HashControl
-hashInitialM tot = HashControl 0 0 tot initChaining256 "" 0 "" 0
-
-hashStepM :: HashControl -> Maybe ByteString -> Maybe HashControl
-hashStepM c mb
-  | c.hcStage == 0 = case mb of
-      Just blk | toInteger (BS.length blk) == expectedLen ->
-        let padded = blk <> BS.replicate (fromInteger (128 - expectedLen)) 0
-            compressed = c.hcCursor + expectedLen
-         in Just (HashControl 1 c.hcCursor c.hcTotalLength c.hcChainingValue padded expectedLen (initWorkingM c.hcChainingValue compressed (compressed == c.hcTotalLength)) 0)
-      _ -> Nothing
-  | c.hcStage == 1 && mb == Nothing =
-      let r' = c.hcRound + 1 in Just c {hcStage = if r' == 12 then 2 else 1, hcWorkingValue = applyRoundM c.hcWorkingValue c.hcActiveBlock c.hcRound, hcRound = r'}
-  | c.hcStage == 2 && mb == Nothing =
-      let cur' = c.hcCursor + c.hcActiveBlockLength
-       in Just (HashControl (if cur' == c.hcTotalLength then 3 else 0) cur' c.hcTotalLength (foldChainingM c.hcChainingValue c.hcWorkingValue) "" 0 "" 0)
-  | otherwise = Nothing
-  where
-    expectedLen = min 128 (c.hcTotalLength - c.hcCursor)
-
-data SourceBlob = SourceBlob
-  { sbStage :: Integer
-  , sbStart :: Integer
-  , sbLength :: Integer
-  , sbFrontier :: BlobFrontier
-  , sbHash :: Maybe HashControl
-  }
-  deriving stock (Eq, Show)
-
-sourceBlobD :: SourceBlob -> Data
-sourceBlobD c = Constr 0 [I 1, I c.sbStage, I c.sbStart, I c.sbLength, blobFrontierD c.sbFrontier, optionData (hashControlD <$> c.sbHash)]
-
-sourceBlobDataM :: SourceBlob -> Data
-sourceBlobDataM c = List [I 1, I c.sbStage, I c.sbStart, I c.sbLength, blobFrontierDataM c.sbFrontier, optionData (hashControlDataM <$> c.sbHash)]
+type SourceBlob = SourceBlobControl
 
 encodeSourceBlobM :: SourceBlob -> ByteString
-encodeSourceBlobM c =
-  "\x86\x01"
-    <> serialise (I c.sbStage)
-    <> serialise (I c.sbStart)
-    <> serialise (I c.sbLength)
-    <> encodeBlobFrontierM c.sbFrontier
-    <> case c.sbHash of
-      Nothing -> "\xd8\x7a\x80"
-      Just hc -> "\xd8\x79\x9f" <> encodeHashControlM hc <> "\xff"
-
-chunkPrefixM :: Integer -> ByteString
-chunkPrefixM cl = "MidgardCekBlobChunkV1" <> minimalHead 2 cl
-
-sbInitialM :: Integer -> Integer -> SourceBlob
-sbInitialM start sl =
-  let firstChunk = min sl 4095
-      prefLen = toInteger (BS.length (chunkPrefixM firstChunk))
-   in SourceBlob 0 start sl (BlobFrontier 0 0 []) (Just (hashInitialM (prefLen + firstChunk)))
+encodeSourceBlobM = sbEncodeControlCheckedM
 
 sbSpanM :: SourceBlob -> Maybe (Integer, Integer)
-sbSpanM c = case (c.sbStage, c.sbHash) of
-  (0, Just hc) | hc.hcStage == 0 ->
-    let cl = if c.sbLength == 0 then 0 else min 4095 (c.sbLength - c.sbFrontier.bfByteLength)
-        prefLen = toInteger (BS.length (chunkPrefixM cl))
-        blkLen = min 128 (hc.hcTotalLength - hc.hcCursor)
-        prefStart = min hc.hcCursor prefLen
-        prefEnd = min (hc.hcCursor + blkLen) prefLen
-     in Just (c.sbStart + c.sbFrontier.bfByteLength + max 0 (hc.hcCursor - prefLen), blkLen - (prefEnd - prefStart))
-  _ -> Nothing
+sbSpanM = sbPrevalidatedSpanRawM
 
 sbStepM :: SourceBlob -> Maybe ByteString -> Maybe SourceBlob
-sbStepM c srcOpt
-  | c.sbStage /= 0 = Nothing
-  | otherwise = case c.sbHash of
-      Just hc
-        | hc.hcStage == 3 && srcOpt == Nothing ->
-            let cl = if c.sbLength == 0 then 0 else min 4095 (c.sbLength - c.sbFrontier.bfByteLength)
-                nf = BlobFrontier (c.sbFrontier.bfCount + 1) (c.sbFrontier.bfByteLength + cl) (mergeBlobPeakM c.sbFrontier.bfPeaks 0 (BS.take 32 hc.hcChainingValue) cl)
-                chunkCount = if c.sbLength == 0 then 1 else (c.sbLength + 4094) `div` 4095
-                isTerm = nf.bfCount == chunkCount
-                nextHash = if isTerm then Nothing else let ncl = min 4095 (c.sbLength - nf.bfByteLength) in Just (hashInitialM (toInteger (BS.length (chunkPrefixM ncl)) + ncl))
-             in Just (SourceBlob (if isTerm then 1 else 0) c.sbStart c.sbLength nf nextHash)
-        | hc.hcStage == 0 -> case srcOpt of
-            Just sb ->
-              let cl = if c.sbLength == 0 then 0 else min 4095 (c.sbLength - c.sbFrontier.bfByteLength)
-                  pref = chunkPrefixM cl
-                  prefLen = toInteger (BS.length pref)
-                  blkLen = min 128 (hc.hcTotalLength - hc.hcCursor)
-                  prefStart = min hc.hcCursor prefLen
-                  prefEnd = min (hc.hcCursor + blkLen) prefLen
-                  prefTake = prefEnd - prefStart
-               in if toInteger (BS.length sb) /= blkLen - prefTake
-                    then Nothing
-                    else (\hc' -> c {sbHash = Just hc'}) <$> hashStepM hc (Just (sliceLen pref prefStart prefTake <> sb))
-            Nothing -> Nothing
-        | srcOpt == Nothing -> (\hc' -> c {sbHash = Just hc'}) <$> hashStepM hc Nothing
-        | otherwise -> Nothing
-      Nothing -> Nothing
+sbStepM = sbStepRawM
+
+finalizeBlobFrontierM :: BlobFrontier -> Maybe ByteString
+finalizeBlobFrontierM = finalizeBlobFrontierCheckedM
 
 -- Bytes & Integer sub-control models ----------------------------------------------
 
@@ -491,27 +198,6 @@ encodeIntCtrlM c =
       Nothing -> "\xd8\x7a\x80"
       Just bc -> "\xd8\x79\x9f" <> encodeSourceBlobM bc <> "\xff"
 
-readCanonArgM :: ByteString -> Int -> Maybe (Integer, Integer, Int)
-readCanonArgM bs off
-  | off < 0 || off >= BS.length bs = Nothing
-  | add < 24 = Just (maj, add, off + 1)
-  | otherwise = do
-      (bc, minVal) <- case add of
-        24 -> Just (1, 24)
-        25 -> Just (2, 256)
-        26 -> Just (4, 65_536)
-        27 -> Just (8, 4_294_967_296)
-        _ -> Nothing
-      if off + 1 + bc > BS.length bs
-        then Nothing
-        else
-          let val = BS.foldl' (\acc b -> acc * 256 + toInteger b) 0 (BS.take bc (BS.drop (off + 1) bs))
-           in if val >= minVal then Just (maj, val, off + 1 + bc) else Nothing
-  where
-    ini = toInteger (BS.index bs off)
-    maj = ini `div` 32
-    add = ini `mod` 32
-
 intSpanM :: IntCtrl -> Integer -> Maybe (Integer, Integer)
 intSpanM c srcEnd
   | c.icStage == 3 = let a = c.icStart + c.icSrcLen in if a < srcEnd then Just (a, min 66 (srcEnd - a)) else Nothing
@@ -598,116 +284,20 @@ intFinalizeM c
       let nr = blake256 ("MidgardCekDataNodeV1\x84\x04" <> cborBytes r <> cborUint c.icSrcLen <> cborUint c.icMemory)
       Just (DataSummary nr c.icSrcLen c.icMemory)
 
--- DataSummary + DataFrame model ---------------------------------------------------
-
-data DataSummary = DataSummary {dsRoot :: ByteString, dsCborLen :: Integer, dsMemory :: Integer}
-  deriving stock (Eq, Show)
-
-summaryD :: DataSummary -> Data
-summaryD s = Constr 0 [B s.dsRoot, I s.dsCborLen, I s.dsMemory]
+-- DataSummary + DataFrame helpers -------------------------------------------------
 
 summaryDataM :: DataSummary -> Data
-summaryDataM s = List [B s.dsRoot, I s.dsCborLen, I s.dsMemory]
+summaryDataM s = List [B s.dsRoot, I s.dsCborLength, I s.dsMemory]
 
 encodeOptSummaryM :: Maybe DataSummary -> ByteString
 encodeOptSummaryM Nothing = "\xd8\x7a\x80"
-encodeOptSummaryM (Just s) = "\xd8\x79\x9f\x83" <> cborBytes s.dsRoot <> cborUint s.dsCborLen <> cborUint s.dsMemory <> "\xff"
-
-data DataSeq = DataSeq {dqRoot :: ByteString, dqLen :: Integer, dqPay :: Integer, dqMem :: Integer}
-  deriving stock (Eq, Show)
-
-emptyListSeqM, emptyPairSeqM :: DataSeq
-emptyListSeqM = DataSeq (blake256 "MidgardCekDataListNodeV1\x80") 0 0 0
-emptyPairSeqM = DataSeq (blake256 "MidgardCekDataPairNodeV1\x80") 0 0 0
-
-vmBranch :: ByteString -> ByteString -> ByteString
-vmBranch l r = blake256 ("MidgardValidationMerkleBranchV1" <> l <> r)
-
-vmRoot :: [ByteString] -> ByteString
-vmRoot [leaf] = leaf
-vmRoot ls = let (l, r) = splitAt (length ls `div` 2) ls in vmBranch (vmRoot l) (vmRoot r)
-
-vmPathOf :: [ByteString] -> Int -> [ByteString]
-vmPathOf ls index = go 31 ls index
-  where
-    go h rest at
-      | not (testBit (length ls) h) = go (h - 1) rest at
-      | at < size = within (take size rest) at
-      | otherwise = go (h - 1) (drop size rest) (at - size)
-      where
-        size = 1 `shiftL` h
-    within [_] _ = []
-    within tree at
-      | at < half = within l at <> [vmRoot r]
-      | otherwise = within r (at - half) <> [vmRoot l]
-      where
-        half = length tree `div` 2
-        (l, r) = splitAt half tree
+encodeOptSummaryM (Just s) = "\xd8\x79\x9f\x83" <> cborBytes s.dsRoot <> cborUint s.dsCborLength <> cborUint s.dsMemory <> "\xff"
 
 childLeafHashM :: Integer -> DataSummary -> ByteString
-childLeafHashM idx s = blake256 ("MidgardCekDataFrameChildV1\x84" <> cborUint idx <> cborBytes s.dsRoot <> cborUint s.dsCborLen <> cborUint s.dsMemory)
-
-appendVmLeafM :: Integer -> [(Integer, ByteString)] -> ByteString -> [(Integer, ByteString)]
-appendVmLeafM = go 0
-  where
-    go h remC ps carry
-      | remC `mod` 2 == 0 = (h, carry) : ps
-      | otherwise = case ps of
-          (_, ph) : rest -> go (h + 1) (remC `div` 2) rest (vmBranch ph carry)
-          [] -> error "bad peaks"
-
-data DataFrame = DataFrame
-  { dfKind :: Integer
-  , dfCtor :: Integer
-  , dfCtorRoot :: ByteString
-  , dfCtorLen :: Integer
-  , dfCtorMem :: Integer
-  , dfTail :: ByteString
-  , dfExpCh :: Integer
-  , dfCount :: Integer
-  , dfPeaks :: [(Integer, ByteString)]
-  , dfCursor :: Integer
-  , dfSeq :: DataSeq
-  }
-  deriving stock (Eq, Show)
-
-frameD :: DataFrame -> Data
-frameD f =
-  Constr
-    0
-    [ I f.dfKind
-    , I f.dfCtor
-    , B f.dfCtorRoot
-    , I f.dfCtorLen
-    , I f.dfCtorMem
-    , B f.dfTail
-    , I f.dfExpCh
-    , I f.dfCount
-    , List [Constr 0 [I h, B r] | (h, r) <- f.dfPeaks]
-    , I f.dfCursor
-    , Constr 0 [B f.dfSeq.dqRoot, I f.dfSeq.dqLen, I f.dfSeq.dqPay, I f.dfSeq.dqMem]
-    ]
+childLeafHashM = childLeafHashUncheckedM
 
 hashFrameM :: DataFrame -> ByteString
-hashFrameM f =
-  blake256 $
-    "MidgardCekDataFrameV1\x8b"
-      <> cborUint f.dfKind
-      <> cborUint f.dfCtor
-      <> cborBytes f.dfCtorRoot
-      <> cborUint f.dfCtorLen
-      <> cborUint f.dfCtorMem
-      <> cborBytes f.dfTail
-      <> cborUint f.dfExpCh
-      <> cborUint f.dfCount
-      <> minimalHead 4 (toInteger (length f.dfPeaks))
-      <> mconcat ["\x82" <> cborUint h <> cborBytes r | (h, r) <- f.dfPeaks]
-      <> cborUint f.dfCursor
-      <> "\x84"
-      <> cborBytes f.dfSeq.dqRoot
-      <> cborUint f.dfSeq.dqLen
-      <> cborUint f.dfSeq.dqPay
-      <> cborUint f.dfSeq.dqMem
+hashFrameM = hashFrameUncheckedM
 
 initSmallFrameM :: Integer -> ByteString -> DataFrame
 initSmallFrameM c tl = DataFrame 0 c "" 0 0 tl 0 0 [] 0 emptyListSeqM
@@ -723,47 +313,22 @@ initMapFrameM tl expCh = DataFrame 3 0 "" 0 0 tl expCh 0 [] 0 emptyPairSeqM
 
 appendFrameChildM :: DataFrame -> DataSummary -> DataFrame
 appendFrameChildM f s =
-  f {dfCount = f.dfCount + 1, dfPeaks = appendVmLeafM f.dfCount f.dfPeaks (childLeafHashM f.dfCount s)}
+  f {dfChildCount = f.dfChildCount + 1, dfChildPeaks = appendVmLeafM f.dfChildCount f.dfChildPeaks (childLeafHashM f.dfChildCount s)}
 
 foldFrameListM :: DataFrame -> DataSummary -> DataFrame
 foldFrameListM f h =
-  let t = f.dfSeq
-      n = t.dqLen + 1
-      p = h.dsCborLen + t.dqPay
-      m = h.dsMemory + t.dqMem
-      r = blake256 ("MidgardCekDataListNodeV1\x87" <> cborBytes h.dsRoot <> cborUint h.dsCborLen <> cborUint h.dsMemory <> cborBytes t.dqRoot <> cborUint n <> cborUint p <> cborUint m)
-   in f {dfCursor = f.dfCursor + 1, dfSeq = DataSeq r n p m}
+  f {dfFoldCursor = f.dfFoldCursor + 1, dfSequence = prependListM h f.dfSequence}
 
 foldFrameMapM :: DataFrame -> DataSummary -> DataSummary -> DataFrame
 foldFrameMapM f k v =
-  let t = f.dfSeq
-      n = t.dqLen + 1
-      p = k.dsCborLen + v.dsCborLen + t.dqPay
-      m = k.dsMemory + v.dsMemory + t.dqMem
-      r = blake256 ("MidgardCekDataPairNodeV1\x8a" <> cborBytes k.dsRoot <> cborUint k.dsCborLen <> cborUint k.dsMemory <> cborBytes v.dsRoot <> cborUint v.dsCborLen <> cborUint v.dsMemory <> cborBytes t.dqRoot <> cborUint n <> cborUint p <> cborUint m)
-   in f {dfCursor = f.dfCursor + 1, dfSeq = DataSeq r n p m}
+  f {dfFoldCursor = f.dfFoldCursor + 1, dfSequence = prependPairM k v f.dfSequence}
 
 finalizeFrameM :: DataFrame -> DataSummary
-finalizeFrameM f =
-  let q = f.dfSeq
-      listCL = if q.dqLen == 0 then 1 else 2 + q.dqPay
-      m = 4 + q.dqMem
-   in case f.dfKind of
-        0 ->
-          let cl = (if f.dfCtor <= 6 then 2 else 3) + listCL
-              r = blake256 ("MidgardCekDataNodeV1\x86\x00" <> cborUint f.dfCtor <> cborUint q.dqLen <> cborBytes q.dqRoot <> cborUint cl <> cborUint m)
-           in DataSummary r cl m
-        1 ->
-          let cl = 3 + f.dfCtorLen + listCL
-              r = blake256 ("MidgardCekDataNodeV1\x88\x01" <> cborBytes f.dfCtorRoot <> cborUint f.dfCtorLen <> cborUint f.dfCtorMem <> cborUint q.dqLen <> cborBytes q.dqRoot <> cborUint cl <> cborUint m)
-           in DataSummary r cl m
-        2 ->
-          let r = blake256 ("MidgardCekDataNodeV1\x85\x03" <> cborUint q.dqLen <> cborBytes q.dqRoot <> cborUint listCL <> cborUint m)
-           in DataSummary r listCL m
-        _ ->
-          let cl = toInteger (BS.length (minimalHead 5 q.dqLen)) + q.dqPay
-              r = blake256 ("MidgardCekDataNodeV1\x85\x02" <> cborUint q.dqLen <> cborBytes q.dqRoot <> cborUint cl <> cborUint m)
-           in DataSummary r cl m
+finalizeFrameM f = case f.dfKind of
+  0 -> smallConstrSummaryM f.dfConstructor f.dfSequence
+  1 -> largeConstrSummaryM f.dfCtorRoot f.dfCtorLen f.dfCtorMem f.dfSequence
+  2 -> listSummaryM f.dfSequence
+  _ -> mapSummaryM f.dfSequence
 
 -- Traverse control model ----------------------------------------------------------
 
@@ -984,7 +549,7 @@ tests _ =
             encodeTravCtrlM goldenActiveBytesCtrl @?= goldenActiveBytesCbor
         , testCase "65-byte chunked bignum scalar 2^512 golden" $ do
             let s = fromJust (intFinalizeM icBignum65Term)
-            s.dsCborLen @?= 71
+            s.dsCborLength @?= 71
             s.dsMemory @?= 13
             s.dsRoot @?= hx "cab3184095fef7e4d8b95617d827cbda628b6d97fe3d6c22a1bc0df010769667"
         , testCase "128B indefinite bytes delegated span == 109 <= 132" $ do

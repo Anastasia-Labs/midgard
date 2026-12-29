@@ -24,24 +24,43 @@ module AdversarialMatrix.Common (
   blake256,
   mkBranch64Neighbors,
   mkBranch64Root,
+  mkBranch64NonMemRoot,
   mkBranch64StepChunks,
+  forced64Membership,
+  nibbleAt,
+  merkle16,
+  chunkCred,
+  chunkPurpose,
+  fieldOffsets,
+  grammarCpAt,
+  walkCpAt,
+  mmrSiblings,
+  chunkProofAtN,
+  mpfChunkRefInsAt,
+  tier3FieldRefsAt,
   splitBy,
 ) where
 
-import Data.Bits (testBit)
+import Data.Bits (testBit, xor)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
+import Data.Word (Word8)
+import Kernels.LoProof1Model (boundedItemCommitmentM, hashChunkM)
+import Kernels.NativeTxSupport (arrayHeader, encItem, fieldOf, grammarCheckpoint, split, walkCheckpoint)
+import Midgard.Env (Env (..), preprodTesting)
+import Midgard.Lib.NativeTx.FieldAccess (fieldPreimageCertificateAssetName)
 import Plutarch.Script (Script)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 import Testing.Differential (evaluated, preprodScripts, units)
-import Testing.Tx (Tx (..))
+import Testing.Tx (Tx (..), adaValue, value)
 import Text.Printf (printf)
+import Validators.FaultProofs.StepCases (inline, refAt)
 
 -- | Cardano L1 Conway per-transaction execution and size limits.
 l1MaxCpu, l1MaxMem, l1MaxTxBytes :: Integer
@@ -195,3 +214,123 @@ mkBranch64StepChunks neighs =
       chunks [] = []
       chunks xs = let (h, t) = splitAt 16 xs in Constr 0 [List h] : chunks t
    in chunks steps
+
+-- | Non-membership root for 64 all-Branch steps ending at @nullHash@ (32 zero bytes).
+mkBranch64NonMemRoot :: ByteString -> [ByteString] -> ByteString
+mkBranch64NonMemRoot keyBytes neighs =
+  let path = blake256 keyBytes
+      stepAt cur (idx, n128) =
+        let nib = nibbleAt path idx
+            sibs = [BS.take 32 (BS.drop (32 * k) n128) | k <- [0 .. 3]]
+         in blake256 (merkle16 sibs nib cur)
+   in foldl stepAt (BS.replicate 32 0) (reverse (zip [0 .. 63 :: Int] neighs))
+
+-- | Depth-64 all-Branch inline forced-leaf membership witness.
+forced64Membership :: Int -> Data -> Data -> (ByteString, Data)
+forced64Membership seed keyD leafD =
+  let neighs = mkBranch64Neighbors seed
+      fRoot = mkBranch64Root (serialise keyD) (serialise leafD) neighs
+      steps = List [Constr 0 [I 0, B n] | n <- neighs]
+   in (fRoot, Constr 0 [B fRoot, keyD, leafD, steps])
+
+chunkCred :: Credential
+chunkCred = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
+
+chunkPurpose :: ScriptPurpose
+chunkPurpose = Rewarding chunkCred
+
+-- | Build 4 @MpfProofChunk@ reference inputs at @refAt tag 0..3@ held at @holder@.
+mpfChunkRefInsAt :: Address -> Word8 -> [ByteString] -> ([TxOutRef], [TxInInfo])
+mpfChunkRefInsAt holder tag neighs =
+  let chunks = mkBranch64StepChunks neighs
+      refs = [refAt tag (toInteger i) | i <- [0 .. length chunks - 1]]
+      ins = zipWith (\r d -> TxInInfo r (TxOut holder (adaValue 2_000_000) (inline d) Nothing)) refs chunks
+   in (refs, ins)
+
+-- | Build Tier-3 @FieldPreimageCertificate@ + chunk reference inputs.
+tier3FieldRefsAt ::
+  TxOutRef ->
+  Word8 ->
+  ByteString ->
+  Address ->
+  ByteString ->
+  Integer ->
+  ByteString ->
+  (TxOutRef, [TxOutRef], [TxInInfo])
+tier3FieldRefsAt cRef chunkTag fpPol chunkHolder tid fIdx preimage =
+  let parts = split preimage
+      chRefs = [refAt chunkTag (toInteger i) | i <- [0 .. length parts - 1]]
+      certDat =
+        Constr
+          0
+          [ B (BS.replicate 28 0x66)
+          , B tid
+          , I fIdx
+          , B (blake256 preimage)
+          , I (toInteger (BS.length preimage))
+          , List (B . blake256 <$> parts)
+          ]
+      certAddr = Address (ScriptCredential (ScriptHash (toBuiltin fpPol))) Nothing
+      certIn =
+        TxInInfo
+          cRef
+          ( TxOut
+              certAddr
+              (value 2_000_000 [(CurrencySymbol (toBuiltin fpPol), TokenName (toBuiltin fieldPreimageCertificateAssetName), 1)])
+              (inline certDat)
+              Nothing
+          )
+      chIns = zipWith (\r c -> TxInInfo r (TxOut chunkHolder (adaValue 2_000_000) (inline (B c)) Nothing)) chRefs parts
+   in (cRef, chRefs, certIn : chIns)
+
+-- | Independent field offset scan and checkpoint helpers matching §5.1 / §10.3.
+fieldOffsets :: [ByteString] -> [Integer]
+fieldOffsets items =
+  let hdrLen = toInteger (BS.length (arrayHeader (length items)))
+   in scanl (\acc item -> acc + toInteger (BS.length (encItem item))) hdrLen items
+
+grammarCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
+grammarCpAt tid fi items idx =
+  let raw = fieldOf items
+      offs = fieldOffsets items
+   in grammarCheckpoint tid fi (blake256 raw) (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
+
+walkCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
+walkCpAt tid fi items idx =
+  let raw = fieldOf items
+      offs = fieldOffsets items
+   in walkCheckpoint tid fi (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
+
+-- | General Validation-Merkle MMR siblings for @leafIdx@ among @leaves@.
+mmrSiblings :: [ByteString] -> Int -> [ByteString]
+mmrSiblings leaves0 idx0 = go leaves0 idx0
+  where
+    hashBr l r = blake256 ("MidgardValidationMerkleBranchV1" <> l <> r)
+    pairUp (a : b : rest) = hashBr a b : pairUp rest
+    pairUp _ = []
+    go xs idx =
+      let n = length xs
+       in if odd n && idx == n - 1
+            then []
+            else
+              let sib = xs !! (idx `xor` 1)
+                  evenPart = if odd n then take (n - 1) xs else xs
+               in sib : go (pairUp evenPart) (idx `div` 2)
+
+-- | General @ChunkProofV1@ supporting any number of 4,095 B chunks (e.g. 8 chunks = 32 KB).
+chunkProofAtN :: Integer -> Integer -> ByteString -> Int -> Data
+chunkProofAtN fieldIdx itemIdx raw idx =
+  let (_, peaks, chunks) = boundedItemCommitmentM fieldIdx itemIdx raw
+      leaves = [hashChunkM fieldIdx itemIdx (toInteger i) c | (i, c) <- zip [0 :: Int ..] chunks]
+      sibs = mmrSiblings leaves idx
+   in Constr
+        0
+        [ I 1
+        , I fieldIdx
+        , I itemIdx
+        , I (toInteger (BS.length raw))
+        , I (toInteger idx)
+        , B (chunks !! idx)
+        , List [Constr 0 [I h, B d] | (h, d) <- peaks]
+        , List (B <$> sibs)
+        ]
