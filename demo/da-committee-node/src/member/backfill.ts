@@ -12,7 +12,7 @@ import type {
   ManifestHistory,
 } from "./backfill.state.js";
 import type { CheckPool } from "./check-pool.js";
-import { blockSlotOf, hex } from "./committee-member.options.js";
+import { hex } from "./committee-member.options.js";
 
 export type { BackfillOptions };
 
@@ -130,6 +130,7 @@ export class Backfill {
     if (fetch === undefined) {
       fetch = {
         headerHash: Buffer.from(key, "hex"),
+        createdSlot: row.createdSlot,
         key,
         daCommitment: row.daCommitment,
         replace: false,
@@ -223,8 +224,7 @@ export class Backfill {
       }
       return;
     }
-    const blockSlot = blockSlotOf(result.manifest.header);
-    if (blockSlot === undefined || [...fetch.lies.values()].includes(digest)) {
+    if ([...fetch.lies.values()].includes(digest)) {
       return;
     }
     const { blobs } = result.manifest;
@@ -232,7 +232,6 @@ export class Backfill {
       peer,
       digest,
       header: Buffer.from(result.manifest.header),
-      blockSlot,
       blobs,
       lengths: new Map(blobs.map((ref) => [hex(ref.blobId), ref.byteLength])),
       missing: new Set(blobs.map((ref) => hex(ref.blobId))),
@@ -408,7 +407,7 @@ export class Backfill {
         headerHash: fetch.headerHash,
         header: attempt.header,
         commitment: made.cbor,
-        blockSlot: attempt.blockSlot,
+        blockSlot: BigInt(fetch.createdSlot),
         blobs: attempt.blobs,
       },
       { kind: "landed" },

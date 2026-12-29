@@ -17,6 +17,7 @@ export {
   userNamespaceV0,
   validateUserNamespace,
 } from "./engine/celestia-commitment.js";
+export { committeeAttestationMessageFromCbor } from "./engine/committee-commitment.js";
 export { DaError, isDaError } from "./errors.js";
 export type { CelestiaRpcPort, CommitteeL1ReadPort } from "./ports.js";
 export { createDaReadSnapshot } from "./snapshot.js";

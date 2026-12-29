@@ -19,8 +19,6 @@ import {
 import { makePayloadFixture } from "./helpers.js";
 
 const ENTRIES_PER_BLOB = 4;
-/** A header hash is the blake2b-224 of the header's bytes; the state-queue
- * hasher refuses a header of another protocol version. */
 const HEADER_HASH_BYTES = 28;
 
 import type { FixtureBody as Body } from "./helpers.da-blocks.js";
@@ -111,9 +109,6 @@ describe("checks the blob and block checks leave out", () => {
         forcedTransactionCount: 1n,
         l2TransactionCount: 1n,
         depositCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
-        validationTraceCount: 1n,
       },
     ],
     [
@@ -123,12 +118,8 @@ describe("checks the blob and block checks leave out", () => {
         forcedTransactionCount: BigInt(limits.maxForcedTransactionCount + 1),
         l2TransactionCount: BigInt(limits.maxL2TransactionCount + 1),
         depositCount: BigInt(limits.maxDepositCount + 1),
-        totalEventCount: BigInt(limits.maxTotalEventCount + 1),
-        transitionStepCount: BigInt(limits.maxTransitionStepCount + 1),
-        validationTraceCount: BigInt(limits.maxValidationTraceCount + 1),
       },
     ],
-    ["another protocol version", { protocolVersion: 2n }],
   ])("passes %s", async (_, fields) => {
     const { payload } = await makePayloadFixture(3);
     const block = await blockOverPayload(payload, ENTRIES_PER_BLOB);

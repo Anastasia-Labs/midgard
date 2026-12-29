@@ -32,7 +32,6 @@ export type HistoryEventBlockInput = {
   predecessor: HistoryPredecessor;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
 };
 
 /** An event resolved by the shared authenticated history reader. */
@@ -154,11 +153,11 @@ export const buildJourneyFabricatedDeposit = async (
         },
       };
   const block = await depositEventsRetainedBlock({
+    ...input.predecessor.protocolFees,
     l1SlotConfig: input.l1SlotConfig,
     operatorVkey: input.operatorVkey,
     startTime: input.predecessor.header.endTime,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
     prevHeaderHash: input.predecessor.headerHash,
     prevUtxosRoot: input.predecessor.header.utxosRoot,
     priorLedger: journeyLedgerPairs(input.predecessor.ledgerEntries),
@@ -204,8 +203,8 @@ export const retainJourneyWithdrawals = async (
       endTime: input.endTime,
       prevHeaderHash: input.predecessor.headerHash,
       prevUtxosRoot: input.predecessor.header.utxosRoot,
-      minFeeA: input.predecessor.header.minFeeA,
-      minFeeB: input.predecessor.header.minFeeB,
+      minFeeA: input.predecessor.protocolFees.minFeeA,
+      minFeeB: input.predecessor.protocolFees.minFeeB,
     });
   let base = await ledgerBlock();
   if (base.header.utxosRoot !== input.predecessor.header.utxosRoot)
@@ -289,8 +288,6 @@ export const retainJourneyWithdrawals = async (
   ]);
   const eventCounts = {
     withdrawalCount: BigInt(claims.length),
-    totalEventCount: BigInt(claims.length),
-    transitionStepCount: BigInt(claims.length),
   };
   // The header keeps the base header's pinned validation-trace pair; only the
   // body declares its validation-trace members.
@@ -298,8 +295,6 @@ export const retainJourneyWithdrawals = async (
     ...base.header,
     ...eventCounts,
     operatorVkey: input.operatorVkey,
-    blockSlot: input.blockSlot,
-    expectedNetworkId: input.predecessor.header.expectedNetworkId,
     withdrawalsRoot: withdrawalRoot.root,
     eventToStepRoot: mappingRoot.root,
     transitionTraceRoot: transitionRoot.root,
@@ -319,6 +314,7 @@ export const retainJourneyWithdrawals = async (
     {
       header,
       headerHash,
+      protocolFees: input.predecessor.protocolFees,
       block,
       payloadEnvelopeCbor,
       view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),

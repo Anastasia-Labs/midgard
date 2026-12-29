@@ -46,25 +46,16 @@ export const journalFixture = (
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
   };
   const blockHeader: SDK.Header = {
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
     prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     ...expectedRoots,
     ...expectedCounts,
     startTime: 1n,
     endTime: 2n,
-    blockSlot: 0n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: 0n,
     prevHeaderHash: "11".repeat(28),
     operatorVkey: "22".repeat(28),
-    protocolVersion: 1n,
   };
   return {
     headerHash,

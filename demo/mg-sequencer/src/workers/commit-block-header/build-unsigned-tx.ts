@@ -285,9 +285,9 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
         minimumMonotonicEndTime,
         resolvedEndTime: txValidToMs,
       } = commitValidityWindow;
-      // The block time is the commit's inclusive validity upper bound; the
-      // header names it as its slot, and every validity verdict in the block
-      // is taken at that slot.
+      // The block time is the commit's inclusive validity upper bound, stored
+      // on the state-queue node; every validity verdict in the block is taken
+      // at the slot derived from it via live l1_slot_config.
       const { validFromMs: txValidFromMs, inclusiveUpperBoundMs: blockTimeMs } =
         resolveCommitValidityInterval({
           lucid: lucid.api,
@@ -318,10 +318,6 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           transitionCommitments,
           BigInt(blockEndTimeMs),
           {
-            blockSlot: BigInt(lucid.api.unixTimeToSlot(blockTimeMs)),
-            expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-            minFeeA: nodeConfig.MIN_FEE_A,
-            minFeeB: nodeConfig.MIN_FEE_B,
             totalFees,
           },
         );

@@ -6,6 +6,7 @@ import type { DaBlobClientBlock } from "@al-ft/midgard-da/blob-client";
 
 export const packSealBlock = ({
   header,
+  blockTimeMs,
   transactions,
   entries,
 }: DaBlobClientBlock) => {
@@ -30,6 +31,7 @@ export const packSealBlock = ({
   }
   return {
     header,
+    blockTimeMs,
     txCount: transactions.length,
     kinds: entries.map(({ kind }) => kind),
     ends,
@@ -41,6 +43,7 @@ export type PackedSealBlock = ReturnType<typeof packSealBlock>;
 
 export const unpackSealBlock = ({
   header,
+  blockTimeMs,
   txCount,
   kinds,
   ends,
@@ -65,5 +68,5 @@ export const unpackSealBlock = ({
       ? { kind, key, value, tx: field() }
       : { kind, key, value };
   });
-  return { header, transactions, entries };
+  return { header, blockTimeMs, transactions, entries };
 };

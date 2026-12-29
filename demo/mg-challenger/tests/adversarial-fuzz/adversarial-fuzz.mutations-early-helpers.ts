@@ -34,8 +34,6 @@ type AcceptedL2BuildResult = Readonly<{
   readonly mutationSummary: string;
   readonly startTimeOverride?: bigint;
   readonly endTimeOverride?: bigint;
-  readonly expectedNetworkIdOverride?: bigint;
-  readonly minFeeBOverride?: bigint;
 }>;
 
 export const createEarlyScenarioFactory = (
@@ -100,12 +98,6 @@ export const createEarlyScenarioFactory = (
           ...(built.endTimeOverride === undefined
             ? {}
             : { endTimeOverride: built.endTimeOverride }),
-          ...(built.expectedNetworkIdOverride === undefined
-            ? {}
-            : { expectedNetworkIdOverride: built.expectedNetworkIdOverride }),
-          ...(built.minFeeBOverride === undefined
-            ? {}
-            : { minFeeBOverride: built.minFeeBOverride }),
         });
       },
     };

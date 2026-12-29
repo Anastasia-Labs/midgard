@@ -7048,6 +7048,12 @@
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -7082,6 +7088,12 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -7701,6 +7713,12 @@
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -7735,6 +7753,12 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -10316,12 +10340,6 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
-          }
         }
       ]
     },
@@ -10357,12 +10375,6 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
-          }
         }
       ]
     },
@@ -10394,12 +10406,6 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
-          }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
           }
         }
       ]
@@ -10441,12 +10447,6 @@
           "title": "hub_oracle",
           "schema": {
             "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
-          }
-        },
-        {
-          "title": "expected_network_id",
-          "schema": {
-            "$ref": "#/definitions/Int"
           }
         }
       ]
@@ -18442,9 +18442,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -18477,9 +18477,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -28072,6 +28072,12 @@
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
+        },
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
         }
       ]
     },
@@ -28110,6 +28116,12 @@
         },
         {
           "title": "computation_thread_token_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "protocol_params_policy_id",
           "schema": {
             "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
@@ -31376,6 +31388,103 @@
       }
     },
     {
+      "title": "protocol_params.protocol_params.else",
+      "redeemer": {
+        "schema": {}
+      },
+      "parameters": [
+        {
+          "title": "init_ref",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params.protocol_params.mint",
+      "redeemer": {
+        "title": "_redeemer",
+        "schema": {
+          "$ref": "#/definitions/Data"
+        }
+      },
+      "parameters": [
+        {
+          "title": "init_ref",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params.protocol_params.spend",
+      "datum": {
+        "title": "datum",
+        "schema": {
+          "$ref": "#/definitions/midgard~1protocol_params~1MidgardProtocolParams"
+        }
+      },
+      "redeemer": {
+        "title": "_redeemer",
+        "schema": {
+          "$ref": "#/definitions/Data"
+        }
+      },
+      "parameters": [
+        {
+          "title": "init_ref",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params_updater.multisig.else",
+      "redeemer": {
+        "schema": {}
+      },
+      "parameters": [
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "min_fee_update_delay_ms",
+          "schema": {
+            "$ref": "#/definitions/Int"
+          }
+        }
+      ]
+    },
+    {
+      "title": "protocol_params_updater.multisig.withdraw",
+      "redeemer": {
+        "title": "redeemer",
+        "schema": {
+          "$ref": "#/definitions/midgard~1protocol_params~1ProtocolParamsUpdaterRedeemer"
+        }
+      },
+      "parameters": [
+        {
+          "title": "protocol_params_policy_id",
+          "schema": {
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
+          }
+        },
+        {
+          "title": "min_fee_update_delay_ms",
+          "schema": {
+            "$ref": "#/definitions/Int"
+          }
+        }
+      ]
+    },
+    {
       "title": "reserve.spend.else",
       "redeemer": {
         "schema": {}
@@ -31897,9 +32006,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -31950,9 +32059,9 @@
           }
         },
         {
-          "title": "l1_slot_config",
+          "title": "protocol_params_policy_id",
           "schema": {
-            "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            "$ref": "#/definitions/cardano~1assets~1PolicyId"
           }
         }
       ]
@@ -62200,8 +62309,12 @@
               "$ref": "#/definitions/Int"
             },
             {
-              "title": "header",
-              "$ref": "#/definitions/midgard~1ledger_state~1HeaderV1"
+              "title": "hub_ref_input_index",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "state_queue_node_ref_input_index",
+              "$ref": "#/definitions/Int"
             },
             {
               "title": "membership",
@@ -63385,7 +63498,7 @@
     },
     "midgard/fraud_proofs/min_fee/step_02/State": {
       "title": "State",
-      "description": "Everything step-01 read off the block-committed evidence that the fee\n verdict needs.\n\n `bad_tx` is the verified compact structure itself \u2014 the canonical-size\n formula reads its scalar fields (`fee`, validity interval, `network_id`,\n fixed fields) and its `witness_set_hash` is the second half of the \u00a72.5\n anchor: \u00a73's transaction id commits the body alone, so without the\n thread-anchored hash a prover could authenticate an invented witness set\n and carry inflated witness-field preimages to overstate the canonical size\n (see `missing_signature/step_04.State.verified_witness_set_hash` for the\n same argument at another family).\n\n `min_fee_a` / `min_fee_b` are the disputed block header's own fee\n schedule \u2014 the exact values `validation_claim_v1.derive_validation_context_cbor`\n binds into the validation machine's context, read here off the header that\n `pass_native_tx_to_next_step` authenticated against the state queue.",
+      "description": "Everything step-01 read off the authenticated evidence that the fee\n verdict needs.\n\n `bad_tx` is the verified compact structure itself \u2014 the canonical-size\n formula reads its scalar fields (`fee`, validity interval, `network_id`,\n fixed fields) and its `witness_set_hash` is the second half of the \u00a72.5\n anchor: \u00a73's transaction id commits the body alone, so without the\n thread-anchored hash a prover could authenticate an invented witness set\n and carry inflated witness-field preimages to overstate the canonical size\n (see `missing_signature/step_04.State.verified_witness_set_hash` for the\n same argument at another family).\n\n Step 01 reads the active fees from the protocol params reference input.",
       "anyOf": [
         {
           "title": "State",
@@ -68516,7 +68629,7 @@
     },
     "midgard/fraud_proofs/network_id/forced_scan/BoundV1": {
       "title": "BoundV1",
-      "description": "Everything the scan trusts, written once by the forced door from the\n authenticated forced leaf and then carried unchanged through every batch.\n\n Nothing here is ever re-derived by this validator: `bad_tx_id` anchors each\n re-opening of the outputs field, `committed_tx_network_id` and\n `expected_network_id` are the values the terminal step's state must carry,\n and `forced_source_key` is the authenticated forced-root key that fixes the\n wrongful-rejection polarity downstream.",
+      "description": "The authenticated transaction supplies the committed network id. The deployment fixes the expected network id.",
       "anyOf": [
         {
           "title": "BoundV1",
@@ -68531,11 +68644,6 @@
             {
               "title": "committed_tx_network_id",
               "description": "The body's optional network field, read off the verified compact\n structure by the forced door. `255` spells Cardano's absent field.",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "expected_network_id",
-              "description": "The deployment network. A `forced_step` parameter, never a redeemer\n value.",
               "$ref": "#/definitions/Int"
             },
             {
@@ -68934,7 +69042,7 @@
     },
     "midgard/fraud_proofs/network_id/step_02/State": {
       "title": "State",
-      "description": "Everything the final step trusts was written from the authenticated\n transactions-root leaf by step-01. `expected_network_id` is a parameter of\n that registered first step, rather than a prover-selected redeemer value.",
+      "description": "The authenticated transaction supplies the committed network id. The deployment fixes the expected network id.",
       "anyOf": [
         {
           "title": "State",
@@ -68947,10 +69055,6 @@
             },
             {
               "title": "committed_tx_network_id",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "expected_network_id",
               "$ref": "#/definitions/Int"
             },
             {
@@ -75806,56 +75910,6 @@
         }
       ]
     },
-    "midgard/fraud_proofs/transition_trace/proof/CountFaultWitness": {
-      "title": "CountFaultWitness",
-      "anyOf": [
-        {
-          "title": "HeaderTotalCountMismatch",
-          "dataType": "constructor",
-          "index": 0,
-          "fields": []
-        },
-        {
-          "title": "HeaderTransitionStepCountMismatch",
-          "dataType": "constructor",
-          "index": 1,
-          "fields": []
-        },
-        {
-          "title": "SourceRootCountMismatch",
-          "dataType": "constructor",
-          "index": 2,
-          "fields": [
-            {
-              "title": "proof",
-              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
-            }
-          ]
-        },
-        {
-          "title": "EventToStepRootCountMismatch",
-          "dataType": "constructor",
-          "index": 3,
-          "fields": [
-            {
-              "title": "proof",
-              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
-            }
-          ]
-        },
-        {
-          "title": "TransitionTraceRootCountMismatch",
-          "dataType": "constructor",
-          "index": 4,
-          "fields": [
-            {
-              "title": "proof",
-              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
-            }
-          ]
-        }
-      ]
-    },
     "midgard/fraud_proofs/transition_trace/proof/InvalidOneStepTransitionWitness": {
       "title": "InvalidOneStepTransitionWitness",
       "anyOf": [
@@ -76514,8 +76568,8 @@
           "index": 8,
           "fields": [
             {
-              "title": "witness",
-              "$ref": "#/definitions/midgard~1fraud_proofs~1transition_trace~1proof~1CountFaultWitness"
+              "title": "proof",
+              "$ref": "#/definitions/midgard~1transition_trace~1RootCountProof"
             }
           ]
         },
@@ -78078,10 +78132,6 @@
             {
               "title": "trace_root",
               "$ref": "#/definitions/ByteArray"
-            },
-            {
-              "title": "trace_count",
-              "$ref": "#/definitions/Int"
             }
           ]
         }
@@ -78198,16 +78248,12 @@
               "$ref": "#/definitions/midgard~1ledger_state~1EventToStepRoot"
             },
             {
-              "title": "total_event_count",
+              "title": "event_count",
               "$ref": "#/definitions/Int"
             },
             {
               "title": "transition_trace_root",
               "$ref": "#/definitions/midgard~1ledger_state~1TransitionTraceRoot"
-            },
-            {
-              "title": "transition_step_count",
-              "$ref": "#/definitions/Int"
             }
           ]
         }
@@ -80235,10 +80281,6 @@
               "$ref": "#/definitions/midgard~1ledger_state~1EventToStepRoot"
             },
             {
-              "title": "validation_traces_root",
-              "$ref": "#/definitions/midgard~1ledger_state~1ValidationTracesRoot"
-            },
-            {
               "title": "withdrawal_count",
               "$ref": "#/definitions/Int"
             },
@@ -80255,40 +80297,12 @@
               "$ref": "#/definitions/Int"
             },
             {
-              "title": "total_event_count",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "transition_step_count",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "validation_trace_count",
-              "$ref": "#/definitions/Int"
-            },
-            {
               "title": "start_time",
               "$ref": "#/definitions/midgard~1common~1types~1PosixTime"
             },
             {
               "title": "end_time",
               "$ref": "#/definitions/midgard~1common~1types~1PosixTime"
-            },
-            {
-              "title": "block_slot",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "expected_network_id",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "min_fee_a",
-              "$ref": "#/definitions/Int"
-            },
-            {
-              "title": "min_fee_b",
-              "$ref": "#/definitions/Int"
             },
             {
               "title": "total_fees",
@@ -80301,10 +80315,6 @@
             {
               "title": "operator_vkey",
               "$ref": "#/definitions/aiken~1crypto~1VerificationKeyHash"
-            },
-            {
-              "title": "protocol_version",
-              "$ref": "#/definitions/Int"
             }
           ]
         }
@@ -80519,10 +80529,6 @@
           ]
         }
       ]
-    },
-    "midgard/ledger_state/ValidationTracesRoot": {
-      "title": "ValidationTracesRoot",
-      "dataType": "bytes"
     },
     "midgard/ledger_state/WithdrawalBody": {
       "title": "WithdrawalBody",
@@ -82696,7 +82702,7 @@
     },
     "midgard/script_context_v1/L1SlotConfigV1": {
       "title": "L1SlotConfigV1",
-      "description": "The deployment's L1 slot-to-time mapping, fixed at deploy time as a\n parameter of the validator that builds the transaction info. The fields are\n those of Lucid's `SlotConfig`: the Shelley-era anchor slot `zero_slot`, its\n POSIX time `zero_time` in milliseconds, and the slot length in milliseconds.",
+      "description": "Live L1 slot mapping. The anchor time and positive slot length are in milliseconds.",
       "anyOf": [
         {
           "title": "L1SlotConfigV1",
@@ -83710,12 +83716,6 @@
           "title": "EventToStepRootDomain",
           "dataType": "constructor",
           "index": 5,
-          "fields": []
-        },
-        {
-          "title": "ValidationTracesRootDomain",
-          "dataType": "constructor",
-          "index": 6,
           "fields": []
         }
       ]
@@ -86150,6 +86150,160 @@
           "dataType": "constructor",
           "index": 1,
           "fields": []
+        }
+      ]
+    },
+    "Option<List<aiken/crypto/VerificationKeyHash>>": {
+      "title": "Option",
+      "anyOf": [
+        {
+          "title": "Some",
+          "description": "An optional value.",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/List<aiken~1crypto~1VerificationKeyHash>"
+            }
+          ]
+        },
+        {
+          "title": "None",
+          "description": "Nothing.",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "Option<midgard/protocol_params/ScheduledFeeUpdate>": {
+      "title": "Option",
+      "anyOf": [
+        {
+          "title": "Some",
+          "description": "An optional value.",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/midgard~1protocol_params~1ScheduledFeeUpdate"
+            }
+          ]
+        },
+        {
+          "title": "None",
+          "description": "Nothing.",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "midgard/protocol_params/MidgardProtocolParams": {
+      "title": "MidgardProtocolParams",
+      "anyOf": [
+        {
+          "title": "MidgardProtocolParams",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "updater_script_hash",
+              "description": "28-byte script hash of the active rewarding validator governing protocol_params spends.",
+              "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+            },
+            {
+              "title": "updater_data",
+              "description": "Opaque configuration owned by the active rewarding validator (initially MultisigConfig).",
+              "$ref": "#/definitions/Data"
+            },
+            {
+              "title": "min_fee_a",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "min_fee_b",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "pending_fee_update",
+              "$ref": "#/definitions/Option<midgard~1protocol_params~1ScheduledFeeUpdate>"
+            },
+            {
+              "title": "l1_slot_config",
+              "$ref": "#/definitions/midgard~1script_context_v1~1L1SlotConfigV1"
+            },
+            {
+              "title": "protocol_treasury_credential",
+              "$ref": "#/definitions/cardano~1address~1Credential"
+            },
+            {
+              "title": "operator_allow_list",
+              "description": "None for permissionless operator registration, or Some(sorted unique 28-byte PKHs).",
+              "$ref": "#/definitions/Option<List<aiken~1crypto~1VerificationKeyHash>>"
+            }
+          ]
+        }
+      ]
+    },
+    "midgard/protocol_params/MultisigConfig": {
+      "title": "MultisigConfig",
+      "anyOf": [
+        {
+          "title": "MultisigConfig",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "owners",
+              "$ref": "#/definitions/List<aiken~1crypto~1VerificationKeyHash>"
+            },
+            {
+              "title": "threshold",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "midgard/protocol_params/ProtocolParamsUpdaterRedeemer": {
+      "title": "ProtocolParamsUpdaterRedeemer",
+      "anyOf": [
+        {
+          "title": "UpdateParameters",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "FullUpgrade",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "midgard/protocol_params/ScheduledFeeUpdate": {
+      "title": "ScheduledFeeUpdate",
+      "anyOf": [
+        {
+          "title": "ScheduledFeeUpdate",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "min_fee_a",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "min_fee_b",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "activates_at",
+              "$ref": "#/definitions/Int"
+            }
+          ]
         }
       ]
     }

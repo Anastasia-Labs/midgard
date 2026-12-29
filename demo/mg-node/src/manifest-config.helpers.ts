@@ -52,8 +52,6 @@ export type MgNodeConfigFile = Readonly<{
     ledgerRetentionMs: string | number;
     maturityMs: string | number;
   }>;
-  minFeeA?: string | number;
-  minFeeB?: string | number;
   maxSubmitTxCborBytes?: number;
   da?: DeploymentManifestDa;
   celestiaRpcUrl?: string;
@@ -94,8 +92,6 @@ export type MgNodeManifestOverrides = Readonly<{
   l1Origin?: string;
   celestiaRpcUrl?: string;
   celestiaAuthToken?: string;
-  minFeeA?: string;
-  minFeeB?: string;
   maxSubmitTxCborBytes?: number;
   env?: NodeJS.ProcessEnv;
 }>;

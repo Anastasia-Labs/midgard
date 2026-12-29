@@ -6,7 +6,6 @@
  * capped backoff and never a verdict, until it re-executes to an outcome.
  * Evaluator failures are injected at the validation package, per
  * transaction. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { ScriptEvaluationIndeterminateError } from "@al-ft/midgard-validation/phase-b";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -52,8 +51,6 @@ vi.mock("@al-ft/midgard-validation", async (importOriginal) => {
     },
   };
 });
-
-const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
 
 type Block = Readonly<{
   evidence: CanonicalBlockEvidence;
@@ -105,10 +102,7 @@ const clockedReplayer = (capacity?: number) => {
     clock,
     alerts,
     holds,
-    replayer: createValidationTraceDisputeCompleteCanonicalReplay(
-      l1SlotConfig,
-      { holds },
-    ),
+    replayer: createValidationTraceDisputeCompleteCanonicalReplay({ holds }),
   };
 };
 type Replayer = ReturnType<typeof clockedReplayer>["replayer"];

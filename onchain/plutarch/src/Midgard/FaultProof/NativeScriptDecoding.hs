@@ -26,7 +26,7 @@ module Midgard.FaultProof.NativeScriptDecoding (
   nativeScriptDecodingStep04,
 ) where
 
-import Midgard.Env (Env, defaultProfile)
+import Midgard.Env (Env)
 import Midgard.FaultProof.Common (phash28)
 import Midgard.FaultProof.FieldOpening (
   Anchor (..),
@@ -163,8 +163,8 @@ at most one MPF proof runs per transaction. Also supports Phase-7 compound
 faults on Phase 8..12 forced rejections (emitting a 17-field state carrying
 @[subject, body_network_mismatch]@ after the 15 canonical scan fields).
 -}
-nativeScriptDecodingStep02 :: Term s (PData :--> PData :--> PData :--> PUnit)
-nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
+nativeScriptDecodingStep02 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
+nativeScriptDecodingStep02 env = plam $ \step03OpenHashD threadPolicy ctx ->
   indexedStep
     threadPolicy
     [txRedeemers]
@@ -242,7 +242,7 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                 plet
                   ( plam $ \hdrD forcedD ->
                       popenForcedSubjectV1 move.thread.name hdrD forcedD $ \subject view ->
-                        pcon (PPair subject (pboolData (pnetworkOrderContext view.body (pconstrFields hdrD))))
+                        pcon (PPair subject (pboolData (pnetworkOrderContext env view.body)))
                   )
                   $ \openForced ->
                     pcaseInt
@@ -250,34 +250,34 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                       [ -- 0: 1-hop inline fast path (BoundAccepted or PendingForced)
                         pfieldsN 6 args $ \case
                           [hdrD, evMembD, stepMembD, forcedMembOptD, chosenKindD, chosenCurD] -> \_ ->
-                            plet
-                              ( pconstr bound $ \bTag bFs ->
-                                  pcaseInt
-                                    bTag
-                                    [ -- 0: BoundAccepted { subject }
-                                      plet (pat 0 bFs) $ \subject ->
-                                        pguard
-                                          ( phash28 hdrD #== pnodeKey 4 move.thread.name
-                                              #&& psubjectIsCanonical # subject
-                                              #&& pisNone # forcedMembOptD
-                                          )
-                                          $ pats [2, 3] (pconstrFields subject)
-                                          $ \case
-                                            [srcKindD, txIdD] ->
-                                              pguard (pasInt # srcKindD #== pconstant sourceKindAccepted) $
-                                                peventPreStateV1 hdrD (pconstrOf 2 [txIdD]) evMembD stepMembD $ \preSt ->
-                                                  buildScanState # subject # preSt.preRoot # pconstant (Constr 0 []) # chosenKindD # chosenCurD
-                                            _ -> perror
-                                    , -- 1: PendingForced
-                                      pexpectSome forcedMembOptD $ \forced ->
-                                        plet (pat 1 (pconstrFields forced)) $ \forcedKeyD ->
-                                          peventPreStateV1 hdrD (pconstrOf 1 [forcedKeyD]) evMembD stepMembD $ \preSt ->
-                                            pmatch (openForced # hdrD # forced) $ \(PPair subject mismatchD) ->
-                                              buildScanState # subject # preSt.preRoot # mismatchD # chosenKindD # chosenCurD
-                                    ]
-                              )
-                              $ \expectedState ->
-                                move.nextHash #== pasByteStr # step03OpenHashD #&& move.nextState #== expectedState
+                            plet (plam $ \evKey -> peventPreStateV1 hdrD evKey evMembD stepMembD (.preRoot)) $ \preRootOf ->
+                              plet
+                                ( pconstr bound $ \bTag bFs ->
+                                    pcaseInt
+                                      bTag
+                                      [ -- 0: BoundAccepted { subject }
+                                        plet (pat 0 bFs) $ \subject ->
+                                          pguard
+                                            ( phash28 hdrD #== pnodeKey 4 move.thread.name
+                                                #&& psubjectIsCanonical # subject
+                                                #&& pisNone # forcedMembOptD
+                                            )
+                                            $ pats [2, 3] (pconstrFields subject)
+                                            $ \case
+                                              [srcKindD, txIdD] ->
+                                                pguard (pasInt # srcKindD #== pconstant sourceKindAccepted) $
+                                                  buildScanState # subject # (preRootOf # pconstrOf 2 [txIdD]) # pconstant (Constr 0 []) # chosenKindD # chosenCurD
+                                              _ -> perror
+                                      , -- 1: PendingForced
+                                        pexpectSome forcedMembOptD $ \forced ->
+                                          plet (pat 1 (pconstrFields forced)) $ \forcedKeyD ->
+                                            plet (preRootOf # pconstrOf 1 [forcedKeyD]) $ \preRoot ->
+                                              pmatch (openForced # hdrD # forced) $ \(PPair subject mismatchD) ->
+                                                buildScanState # subject # preRoot # mismatchD # chosenKindD # chosenCurD
+                                      ]
+                                )
+                                $ \expectedState ->
+                                  move.nextHash #== pasByteStr # step03OpenHashD #&& move.nextState #== expectedState
                           _ -> \_ -> perror
                       , -- 1: OpenForced { input_index, output_index, header, forced_membership }
                         pconstr bound $ \bTag _ ->
@@ -294,7 +294,7 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                             pguard (phash28 hdrD #== pnodeKey 4 move.thread.name) $
                               plet
                                 ( plam $ \subj mismatchD ->
-                                    plet (psubjectEventStepIndexV1 defaultProfile hdrD subj evMembD (pasMap # move.field txRedeemers)) $ \stepIdx ->
+                                    plet (psubjectEventStepIndexV1 env hdrD subj evMembD (pasMap # move.field txRedeemers)) $ \stepIdx ->
                                       move.nextHash #== move.thread.ownHash
                                         #&& move.nextState #== pconstrOf 3 [subj, pI stepIdx, mismatchD]
                                 )
@@ -322,7 +322,7 @@ nativeScriptDecodingStep02 = plam $ \step03OpenHashD threadPolicy ctx ->
                                 pfieldsN 4 args $ \case
                                   [hdrD, stepMembD, chosenKindD, chosenCurD] -> \_ ->
                                     pguard (phash28 hdrD #== pnodeKey 4 move.thread.name) $
-                                      psubjectSelectedEventPreStateV1 defaultProfile hdrD subject (pasInt # stepIdxD) stepMembD (pasMap # move.field txRedeemers) $ \preSt ->
+                                      psubjectSelectedEventPreStateV1 env hdrD subject (pasInt # stepIdxD) stepMembD (pasMap # move.field txRedeemers) $ \preSt ->
                                         move.nextHash #== pasByteStr # step03OpenHashD
                                           #&& move.nextState #== (buildScanState # subject # preSt.preRoot # mismatchD # chosenKindD # chosenCurD)
                                   _ -> \_ -> perror

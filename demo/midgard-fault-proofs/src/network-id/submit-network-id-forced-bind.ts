@@ -135,7 +135,6 @@ export const buildNetworkIdForcedBind = async ({
       bound: {
         bad_tx_id: prepared.badTxId,
         committed_tx_network_id: prepared.evidence.committedNetworkId,
-        expected_network_id: prepared.expectedNetworkId,
         forced_source_key: prepared.subject.source_key,
       },
     },

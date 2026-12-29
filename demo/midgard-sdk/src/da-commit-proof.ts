@@ -55,7 +55,6 @@ export { MAX_COMMIT_BLOCKS };
 /** One withdrawal supplies a proof for each consecutive new state queue node. */
 export const DaVerifierRedeemersSchema = Data.Array(DaVerifierRedeemerSchema, {
   minItems: 1,
-  maxItems: MAX_COMMIT_BLOCKS,
 });
 export type DaVerifierRedeemers = Data.Static<typeof DaVerifierRedeemersSchema>;
 export const DaVerifierRedeemers = asDataType<DaVerifierRedeemers>(

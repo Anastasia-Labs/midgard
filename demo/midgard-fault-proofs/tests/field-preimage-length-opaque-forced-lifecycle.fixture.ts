@@ -22,10 +22,8 @@ export const opaqueForcedLifecycleDaFixture: NonNullable<
     ...raw.header,
     prevHeaderHash: admission.prevHeaderHash,
     operatorVkey: admission.operatorVkey,
-    protocolVersion: admission.protocolVersion,
     startTime: admission.startTime,
     endTime: admission.endTime,
-    blockSlot: admission.blockSlot,
   };
   const block = { ...raw.block, header };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);

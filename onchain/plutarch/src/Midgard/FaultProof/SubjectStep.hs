@@ -9,18 +9,20 @@ transaction leaf (@ForcedSource@, constructor 1, via @continue@ +
 module Midgard.FaultProof.SubjectStep (
   SubjectSource (..),
   psubjectStep01,
+  psubjectStep01WithBlockTime,
   pbindOpenedOptionalReason,
   pboolData,
   pfromBoolData,
 ) where
 
 import Midgard.Env (Env)
-import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
+import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue, nativeTxContinueWith, pchallengedBlockPayload)
 import Midgard.FaultProof.Step (Move (..), classicStep)
 import Midgard.FaultProof.Substrate.Proof (
   directionWrongfulRejection,
   popenAcceptedSubjectV1Of,
   popenForcedSubjectV1,
+  popenForcedSubjectFromHeader,
   popenedRejectionReasonV1,
  )
 import Midgard.FaultProof.Thread (Thread (..))
@@ -47,10 +49,12 @@ import PlutusLedgerApi.V3 (Data (Constr))
 data SubjectSource s = SubjectSource
   { ssHeaderFields :: Term s (PBuiltinList PData)
   -- ^ fields of the challenged @HeaderV1@
+  , ssBlockTimeD :: Term s PData
   , ssSubject :: Term s PData
   -- ^ canonical @VerdictSubjectV1@ opened by this step
   , ssTxId :: Term s PByteString
   -- ^ 32-byte transaction id
+  , ssReferenceInputs :: Term s (PBuiltinList PData)
   , ssView :: TxCompactView s
   -- ^ verified compact view of the transaction
   , ssExtraArgs :: Term s (PBuiltinList PData)
@@ -73,53 +77,98 @@ psubjectStep01 ::
   (SubjectSource s -> Term s PData) ->
   Term s PData ->
   Term s PUnit
-psubjectStep01 env requireNoPriorState step02HashData threadPolicy hub buildState ctx =
+psubjectStep01 = subjectStep False
+
+-- | Invalid range needs the queue node even for forced transactions.
+psubjectStep01WithBlockTime ::
+  Env ->
+  Bool ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  (SubjectSource s -> Term s PData) ->
+  Term s PData ->
+  Term s PUnit
+psubjectStep01WithBlockTime = subjectStep True
+
+subjectStep ::
+  Bool ->
+  Env ->
+  Bool ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  (SubjectSource s -> Term s PData) ->
+  Term s PData ->
+  Term s PUnit
+subjectStep withTime env requireNoPriorState step02HashData threadPolicy hub buildState ctx =
   plet (pasByteStr # step02HashData) $ \step02Hash ->
     plet (plam $ \nextHash nextState expected -> nextHash #== step02Hash #&& nextState #== expected) $ \finish ->
-      classicStep
-        threadPolicy
-        [txReferenceInputs]
-        ( \args continue ->
-            pnonEmpty (pconstrFields args) $ \source extraArgs ->
-              pconstr source $ \srcTag srcFields ->
-                pcaseInt
-                  srcTag
-                  [ -- 0: AcceptedSource { inclusion }
-                    nativeTxContinue env hub (pat 0 srcFields) continue $ \ntx ->
-                      guardPrior ntx.move $
-                        plet (popenAcceptedSubjectV1Of ntx.txId ntx.view) $ \subject ->
-                          finish
-                            # ntx.move.nextHash
-                            # ntx.move.nextState
-                            # buildState
-                              SubjectSource
-                                { ssHeaderFields = ntx.header
-                                , ssSubject = subject
-                                , ssTxId = ntx.txId
-                                , ssView = ntx.view
-                                , ssExtraArgs = extraArgs
-                                }
-                  , -- 1: ForcedSource { input_index, output_index, header, membership }
-                    pfieldsN 4 srcFields $ \case
-                      [inputIndex, outputIndex, header, membership] -> \_ ->
-                        continue (pasInt # inputIndex) (pasInt # outputIndex) $ \move ->
-                          guardPrior move $
-                            popenForcedSubjectV1 move.thread.name header membership $ \subject view ->
-                              finish
-                                # move.nextHash
-                                # move.nextState
-                                # buildState
-                                  SubjectSource
-                                    { ssHeaderFields = pconstrFields header
-                                    , ssSubject = subject
-                                    , ssTxId = pasByteStr # pat 3 (pconstrFields subject)
-                                    , ssView = view
-                                    , ssExtraArgs = extraArgs
-                                    }
-                      _ -> error "pfieldsN 4 binds four fields"
-                  ]
-        )
-        ctx
+      let runWith openBlock =
+            classicStep
+              threadPolicy
+              [txReferenceInputs]
+              ( \args continue ->
+                  pnonEmpty (pconstrFields args) $ \source extraArgs ->
+                    pconstr source $ \srcTag srcFields ->
+                      pcaseInt
+                        srcTag
+                        [ -- 0: AcceptedSource { inclusion }
+                          (if withTime then nativeTxContinueWith openBlock env else nativeTxContinue env hub) (pat 0 srcFields) continue $ \ntx ->
+                            guardPrior ntx.move $
+                              plet (popenAcceptedSubjectV1Of ntx.txId ntx.view) $ \subject ->
+                                finish
+                                  # ntx.move.nextHash
+                                  # ntx.move.nextState
+                                  # buildState
+                                    SubjectSource
+                                      { ssHeaderFields = ntx.header
+                                      , ssBlockTimeD = ntx.blockTimeD
+                                      , ssSubject = subject
+                                      , ssTxId = ntx.txId
+                                      , ssReferenceInputs = pasList # ntx.move.field txReferenceInputs
+                                      , ssView = ntx.view
+                                      , ssExtraArgs = extraArgs
+                                      }
+                        , -- ForcedSource uses a queue reference in the timed family.
+                          pnonEmpty srcFields $ \inputIndex afterInput ->
+                            pnonEmpty afterInput $ \outputIndex fields ->
+                              continue (pasInt # inputIndex) (pasInt # outputIndex) $ \move ->
+                                guardPrior move $
+                                  let refs = pasList # move.field txReferenceInputs
+                                      opened header blockTimeD subject view =
+                                        finish
+                                          # move.nextHash
+                                          # move.nextState
+                                          # buildState
+                                            SubjectSource
+                                              { ssHeaderFields = pconstrFields header
+                                              , ssBlockTimeD = blockTimeD
+                                              , ssSubject = subject
+                                              , ssTxId = pasByteStr # pat 3 (pconstrFields subject)
+                                              , ssReferenceInputs = refs
+                                              , ssView = view
+                                              , ssExtraArgs = extraArgs
+                                              }
+                                   in if withTime
+                                        then pfieldsN 3 fields $ \case
+                                          [hubIdx, nodeIdx, membership] -> \_ ->
+                                            openBlock refs (pasInt # hubIdx) (pasInt # nodeIdx) move.thread.name $ \header time ->
+                                              popenForcedSubjectFromHeader header membership (opened header time)
+                                          _ -> const perror
+                                        else pnonEmpty fields $ \header more ->
+                                          popenForcedSubjectV1 move.thread.name header (pat 0 more) (opened header perror)
+                        ]
+              )
+              ctx
+       in if withTime
+            then
+              plet (pasByteStr # hub) $ \hubBytes ->
+                plet (plam $ \refs hubIdx nodeIdx name -> pchallengedBlockPayload hubBytes refs hubIdx nodeIdx name) $ \loadPayload ->
+                  runWith $ \refs hubIdx nodeIdx name k ->
+                    pnonEmpty (pconstrFields (loadPayload # refs # hubIdx # nodeIdx # name)) $ \header more ->
+                      k header (pat 0 more)
+            else runWith (\_ _ _ _ _ -> perror)
   where
     guardPrior move
       | requireNoPriorState = pguard (pisNone # move.thread.state)

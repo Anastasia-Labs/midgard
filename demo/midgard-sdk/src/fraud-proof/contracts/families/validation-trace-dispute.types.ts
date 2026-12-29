@@ -1,4 +1,3 @@
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { type OutRefLike } from "@al-ft/midgard-core/out-ref";
 
 import {
@@ -237,11 +236,6 @@ export type BuildValidationTraceDisputeFaultProofContractsParams =
   BuildFaultProofContractsParams & {
     readonly referenceScriptAuthPolicyId: string;
     /**
-     * The deployment's L1 slot mapping, applied to the txInfo stage and
-     * recorded in the deployment manifest.
-     */
-    readonly l1SlotConfig: L1SlotConfig;
-    /**
      * The validation-dispute bond VerifySource locks at `dispute_bond_v1`, in
      * lovelace: `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE` on
      * `committee-v1`, or `MIDGARD_DISPUTE_BOND_LOVELACE` on `celestia-v1`.
@@ -254,4 +248,5 @@ export type BuildValidationTraceDisputeFaultProofContractsParams =
      * the configuration token.
      */
     readonly caseConfigInitializationNonce: OutRefLike;
+    readonly protocolParamsPolicyId: string;
   };

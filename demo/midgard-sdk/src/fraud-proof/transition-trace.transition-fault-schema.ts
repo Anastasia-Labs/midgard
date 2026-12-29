@@ -193,41 +193,6 @@ export const OutOfWindowSourceEventWitness =
     OutOfWindowSourceEventWitnessSchema,
   );
 
-export const CountFaultWitnessSchema = Data.Enum([
-  Data.Literal("HeaderTotalCountMismatch"),
-  Data.Literal("HeaderTransitionStepCountMismatch"),
-  Data.Object({
-    SourceRootCountMismatch: Data.Object({ proof: RootCountProofSchema }),
-  }),
-  Data.Object({
-    EventToStepRootCountMismatch: Data.Object({ proof: RootCountProofSchema }),
-  }),
-  Data.Object({
-    TransitionTraceRootCountMismatch: Data.Object({
-      proof: RootCountProofSchema,
-    }),
-  }),
-]);
-
-export type CountFaultWitness =
-  | "HeaderTotalCountMismatch"
-  | "HeaderTransitionStepCountMismatch"
-  | { readonly SourceRootCountMismatch: { readonly proof: RootCountProof } }
-  | {
-      readonly EventToStepRootCountMismatch: {
-        readonly proof: RootCountProof;
-      };
-    }
-  | {
-      readonly TransitionTraceRootCountMismatch: {
-        readonly proof: RootCountProof;
-      };
-    };
-
-export const CountFaultWitness = asDataType<CountFaultWitness>(
-  CountFaultWitnessSchema,
-);
-
 const TypedL2TransactionSourceMembershipProofSchema = rootMembershipProofSchema(
   Data.Bytes(),
   L2TransactionSourceSchema,
@@ -320,7 +285,7 @@ export const TransitionFaultSchema = Data.Enum([
     }),
   }),
   Data.Object({
-    CountFault: Data.Object({ witness: CountFaultWitnessSchema }),
+    CountFault: Data.Object({ proof: RootCountProofSchema }),
   }),
   Data.Object({
     StepFeeFault: Data.Object({ witness: StepFeeFaultWitnessSchema }),
@@ -367,7 +332,7 @@ export type TransitionFault =
         readonly witness: OutOfWindowSourceEventWitness;
       };
     }
-  | { readonly CountFault: { readonly witness: CountFaultWitness } }
+  | { readonly CountFault: { readonly proof: RootCountProof } }
   | { readonly StepFeeFault: { readonly witness: StepFeeFaultWitness } };
 
 export const TransitionFault = asDataType<TransitionFault>(

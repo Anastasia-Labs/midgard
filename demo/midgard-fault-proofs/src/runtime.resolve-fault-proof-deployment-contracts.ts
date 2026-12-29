@@ -12,7 +12,6 @@ import {
   parseContractDeploymentCaseConfigInitializationNonce,
   parseContractDeploymentDisputeBondLovelace,
   parseContractDeploymentInfo,
-  parseContractDeploymentL1SlotConfig,
   parseContractDeploymentReferenceScriptAuthPolicyId,
 } from "./inspect-contracts.js";
 import { buildOneCategoryFaultProofContracts } from "./runtime.build-one-category-fault-proof-contracts.js";
@@ -115,7 +114,6 @@ export const resolveFaultProofDeploymentContracts = async ({
     categoryName,
     ...(categoryName === "validationTraceDispute"
       ? {
-          l1SlotConfig: parseContractDeploymentL1SlotConfig(deploymentInfo),
           disputeBondLovelace:
             parseContractDeploymentDisputeBondLovelace(deploymentInfo),
           caseConfigInitializationNonce:

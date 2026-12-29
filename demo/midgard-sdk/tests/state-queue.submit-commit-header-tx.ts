@@ -75,6 +75,7 @@ export const buildCompletedCommitHeaderTx = async ({
         anchorUTxO: anchor,
         newHeader: header,
         schedulerRefInput: scheduler,
+        protocolParamsPolicyId: contracts.hubOracle.policyId,
         correctionLockRefInput: {
           utxo: correctionLock,
           datum: "Idle",

@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { type Header, parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { type DaBlockView } from "@al-ft/midgard-sdk/da";
 import {
@@ -128,8 +127,8 @@ export const registeredContracts = async (harness: Harness) => {
   );
   const central = await Effect.runPromise(
     buildFaultProofContracts({
+      protocolParamsPolicyId: "ac".repeat(28),
       ...params(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       disputeBondLovelace: 10_000_000_000n,
       caseConfigInitializationNonce: harness.nonceUtxo,
     }),

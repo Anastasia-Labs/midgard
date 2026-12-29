@@ -170,27 +170,18 @@ export const registerMpfTests = () => {
                 depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
                 transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
                 eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-                validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
                 withdrawalCount: 0n,
                 forcedTransactionCount: 0n,
                 l2TransactionCount: 0n,
                 depositCount: 0n,
-                totalEventCount: 0n,
-                transitionStepCount: 0n,
-                validationTraceCount: 0n,
                 startTime: BigInt(index * 2_000),
                 endTime: BigInt(index * 2_000 + 1_000),
-                blockSlot: BigInt(index),
-                expectedNetworkId: 0n,
-                minFeeA: 0n,
-                minFeeB: 0n,
                 totalFees: 0n,
                 prevHeaderHash:
                   index === 0
                     ? "00".repeat(28)
                     : headers[index - 1]!.toString("hex"),
                 operatorVkey: "11".repeat(28),
-                protocolVersion: 1n,
               };
               headerValues.push(header);
               headers.push(
@@ -243,8 +234,6 @@ export const registerMpfTests = () => {
                       forcedTransactionCount: 0n,
                       l2TransactionCount: 0n,
                       depositCount: 0n,
-                      totalEventCount: 0n,
-                      transitionStepCount: 0n,
                     },
                   },
                   blockEndTime: new Date(index * 2_000 + 1_000),

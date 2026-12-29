@@ -1,3 +1,4 @@
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { SqlClient } from "@effect/sql";
 import { type Command } from "commander";
 import { Effect } from "effect";
@@ -11,6 +12,7 @@ import {
 import {
   DEFAULT_WALLET_SEED_ENV,
   defaultMidgardNodeEndpoint,
+  fetchNodeProtocolFees,
   fetchNodeTxStatus,
   fetchNodeUtxosByAddress,
   type ResolvedWalletSeedPhrase,
@@ -149,14 +151,14 @@ export const registerStressWalletTerminalDrainCommand = (
               | Services.NodeConfig
               | Services.ContractDeploymentIdentity
             >(async (runShared) => {
-              const fees = await runShared(
-                Effect.gen(function* () {
-                  const config = yield* Services.NodeConfig;
-                  return {
-                    minFeeA: config.MIN_FEE_A,
-                    minFeeB: config.MIN_FEE_B,
-                  };
-                }),
+              await ledgerEd25519SignatureReady();
+              const readEndpoint =
+                options.readEndpoint ??
+                process.env.MIDGARD_READ_URL ??
+                options.endpoint;
+              const fees = await fetchNodeProtocolFees(
+                readEndpoint,
+                requestTimeoutMs,
               );
               return StressWalletsCommand.terminalDrainStressWallets(
                 {
@@ -219,12 +221,10 @@ export const registerStressWalletTerminalDrainCommand = (
                         return yield* SubmitL2Transfer.prepareL2TerminalDrainProgram(
                           {
                             destinationAddress: treasuryAddress,
-                            nodeEndpoint:
-                              options.readEndpoint ??
-                              process.env.MIDGARD_READ_URL ??
-                              options.endpoint,
+                            nodeEndpoint: readEndpoint,
                             requestTimeoutMs,
                             networkId: parsedNetwork === "Mainnet" ? 1n : 0n,
+                            protocolFees: fees,
                             feeCap:
                               StressWalletsCommand.parseStressWalletNonNegativeLovelace(
                                 options.feeCapLovelace,

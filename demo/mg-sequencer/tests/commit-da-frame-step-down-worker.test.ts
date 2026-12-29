@@ -39,6 +39,7 @@ import {
 } from "./helpers/commit-da-frame-worker-fixture.js";
 import { emptySql } from "./helpers/empty-sql.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
+import { feeContracts, feeUtxo } from "./helpers/protocol-fees.js";
 
 // The worker reads its candidates and the native owner, its base ledger
 // with it, through these seams; the block build itself is faked below.
@@ -254,7 +255,6 @@ const runWorker = async (
         txRoot: "44".repeat(32),
         transitionTraceRoot: "55".repeat(32),
         eventToStepRoot: "66".repeat(32),
-        transitionStepCount: txs.length,
         ledgerDelta: { spent: [], produced: [] },
         rejectedMempoolTxHashes: [],
         includedDepositEventIds: [],
@@ -267,17 +267,19 @@ const runWorker = async (
       };
     })) as unknown as typeof processMpfs);
   const notices: unknown[] = [];
-  // The ingestion barriers are faked, so the provider is never read.
   const output = (await Effect.runPromise(
     captureCommitWorkerFailure(
       runCommitBlockHeaderWorkerProgram(
         workerInput,
         (message) => Effect.sync(() => notices.push(message)),
-        () => Effect.succeed({} as Lucid),
+        () =>
+          Effect.succeed({
+            api: { utxoByUnit: feeUtxo({ minFeeA: 0n, minFeeB: 0n }) },
+          } as unknown as Lucid),
       ),
     ).pipe(
       Effect.provideService(NodeConfig, nodeConfig),
-      Effect.provideService(MidgardContracts, {} as never),
+      Effect.provideService(MidgardContracts, feeContracts),
       Effect.provideService(ContractDeploymentIdentity, deploymentIdentity),
       Effect.provideService(FollowerWriteFixture, true),
       Effect.provideService(SqlClient.SqlClient, emptySql),

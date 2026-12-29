@@ -2,6 +2,7 @@ import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import {
   buildCanonicalBlockFixture,
   outRefCbor,
@@ -49,7 +50,7 @@ it("withdraws the split's own output even when a smaller owned output sorts firs
       spendInputs: [deposit.key],
       outputs: [ownedOutput(5_000_000n), ownedOutput(5_000_000n)],
       fee: 0n,
-      networkId: before.header.expectedNetworkId,
+      networkId: EXPECTED_NETWORK_ID,
     },
     key,
   );
@@ -57,7 +58,6 @@ it("withdraws the split's own output even when a smaller owned output sorts firs
     predecessor: before,
     operatorVkey: "82".repeat(28),
     endTime: before.header.endTime + 40_000n,
-    blockSlot: before.header.blockSlot + 40n,
     transactions: [split],
   });
   expect(block.replays.map((replay) => replay.trace.verdict)).toEqual([

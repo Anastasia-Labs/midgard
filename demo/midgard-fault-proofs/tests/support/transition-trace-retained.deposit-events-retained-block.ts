@@ -24,10 +24,7 @@ import {
   countedEntriesRoot,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
-import {
-  EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG,
-  fixtureBlockSlotUnder,
-} from "./emulator/header-fixtures.js";
+import { EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG } from "./emulator/header-fixtures.js";
 import { fixtureLedgerAfter, fixtureLedgerEntries } from "./fixture-ledger.js";
 
 /** The block's bytes, its header hash and its view. */
@@ -72,7 +69,6 @@ export const depositEventsRetainedBlock = async (input: {
   operatorVkey: string;
   startTime: bigint;
   endTime: bigint;
-  blockSlot: bigint;
   prevHeaderHash: string;
   prevUtxosRoot: string;
   /** Defaults to the fixture ledger recorded for `prevUtxosRoot`. */
@@ -180,14 +176,7 @@ export const depositEventsRetainedBlock = async (input: {
   const header = {
     ...base.header,
     depositCount: BigInt(events.length),
-    totalEventCount: BigInt(events.length),
-    transitionStepCount: BigInt(events.length),
     operatorVkey: input.operatorVkey,
-    blockSlot: fixtureBlockSlotUnder(
-      input.l1SlotConfig,
-      input.endTime,
-      input.blockSlot,
-    ),
     depositsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.deposits,
       entries.deposits,
@@ -204,6 +193,7 @@ export const depositEventsRetainedBlock = async (input: {
   const sealed = await sealDepositBlock({ ...base.block, ...entries, header });
   return {
     ...sealed,
+    protocolFees: base.protocolFees,
     postLedgerEntries: [...ledger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),
       output: Buffer.from(output, "hex"),
@@ -226,7 +216,6 @@ export const transitionTraceDepositRetainedFixture = async (
       operatorVkey,
       startTime: BigInt(now),
       endTime: BigInt(now + 60_000),
-      blockSlot: 9n,
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       priorLedger: [],
@@ -238,7 +227,6 @@ export const transitionTraceDepositRetainedFixture = async (
     operatorVkey,
     startTime: predecessor.header.endTime,
     endTime: BigInt(now + 120_000),
-    blockSlot: 10n,
     prevHeaderHash: predecessor.headerHash,
     prevUtxosRoot: predecessor.header.utxosRoot,
     priorLedger: fixtureLedgerAfter(predecessor.header),

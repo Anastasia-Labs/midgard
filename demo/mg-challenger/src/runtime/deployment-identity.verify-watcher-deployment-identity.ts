@@ -194,6 +194,7 @@ export const verifyWatcherDeploymentIdentity = (input: {
     hubOracleMint: policy.appliedScriptHashes.hubOracleMint!,
     stateQueueSpend: policy.appliedScriptHashes.stateQueueSpend!,
     stateQueueMint: policy.appliedScriptHashes.stateQueueMint!,
+    protocolParamsMint: policy.appliedScriptHashes.protocolParamsMint!,
     correctionLockSpend: policy.appliedScriptHashes.correctionLockSpend!,
     fraudProofSpend: policy.appliedScriptHashes.fraudProofSpend!,
     fraudProofMint: policy.appliedScriptHashes.fraudProofMint!,

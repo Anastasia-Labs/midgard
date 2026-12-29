@@ -305,12 +305,11 @@ export const admitNativeInclusionTwoStepArtifact = (
       throw new Error("invalid-range forced artifact membership root changed");
     invalidRangeEvidence = prepareInvalidRangeEvidence({
       subject,
-      blockSlot: source.header.blockSlot,
+      blockSlot: BigInt(artifact.blockSlot!),
       txBody: forcedTxFromCoreCompact(compact).body,
     });
     if (
       !invalidRangeEvidenceCloses(invalidRangeEvidence) ||
-      artifact.blockSlot !== source.header.blockSlot.toString() ||
       artifact.violationReason !== leaf.verdict.ForcedTxInvalid.reason ||
       artifact.detectionId !==
         `invalid-range:forced:${artifact.position.toString()}:${artifact.nativeTxId}:${leaf.verdict.ForcedTxInvalid.reason}`

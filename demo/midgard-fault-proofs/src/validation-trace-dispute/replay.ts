@@ -1,7 +1,8 @@
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 /** Honest re-execution of one committed normal transaction from DA replay, for
  * the validation-trace dispute (category 00000006). The challenger commits its
  * own trace, so nothing here reads a trace from the DA payload. */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   applyValidationLedgerMutations,
@@ -30,6 +31,7 @@ import { Effect } from "effect";
 import { resolvableOutRefs } from "../block-replay.ledger.js";
 import { readingLedger } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import { ledgerEntryLeaf } from "../ledger-at.js";
 import { type Ledger, ledgerTrie } from "../ledger-store/index.js";
 import type { SourceEventRecord } from "../transition-trace/reconstruct.js";
@@ -134,22 +136,22 @@ export type PlutusReplayVerdict =
  * The replay input for `event` over its event pre-state ledger, expecting
  * `verdict`: the entries the transaction resolves, read from `ledger`, and
  * input resolution proven against it. The claim derives the trace context
- * from the header, so the context's time element is `header.end_time`;
- * validity is decided by `header.block_slot`. A rejected event leaves the
+ * from the block's authenticated `block_time` and live `l1_slot_config`, so
+ * validity is decided by the derived block slot. A rejected event leaves the
  * ledger unchanged; an accepted one makes its mutation. A ledger no longer
  * readable is this process's own fault (`ReplayLocalFault`).
  */
 export const plutusReplayInput = async ({
   header,
+  protocolFees,
   event,
   ledger,
-  l1SlotConfig,
   verdict,
 }: {
   readonly header: SDK.Header;
+  readonly protocolFees: SDK.ProtocolParams;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly verdict: PlutusReplayVerdict;
 }): Promise<ValidationMachineReplayInput> => ({
   eventKeyCbor: Buffer.from(Data.to(event.eventKey, SDK.EventKey), "hex"),
@@ -175,11 +177,12 @@ export const plutusReplayInput = async ({
         expectedRejectionCode: null,
       }),
   blockTimeMs: Number(header.endTime),
-  expectedNetworkId: header.expectedNetworkId,
-  minFeeA: header.minFeeA,
-  minFeeB: header.minFeeB,
-  blockSlot: header.blockSlot,
-  l1SlotConfig,
+  expectedNetworkId: EXPECTED_NETWORK_ID,
+  minFeeA: protocolFees.minFeeA,
+  minFeeB: protocolFees.minFeeB,
+  // An accepted L2 transaction pins the commit time to the header end.
+  blockSlot: blockSlotFromTime(protocolFees.l1SlotConfig, header.endTime),
+  l1SlotConfig: protocolFees.l1SlotConfig,
 });
 
 /** The verdict replay of a replay input's event: no trace is built. */
@@ -265,18 +268,16 @@ export const replayPlutusExecution = async ({
   evidence,
   event,
   ledger,
-  l1SlotConfig,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
-  readonly l1SlotConfig: L1SlotConfig;
 }): Promise<PlutusExecutionReplay> => {
   const input = await plutusReplayInput({
     header: evidence.header,
+    protocolFees: replayFees(evidence),
     event,
     ledger,
-    l1SlotConfig,
     verdict: { verdict: "rejected" },
   });
   const verdict = await replayPlutusVerdict(input);

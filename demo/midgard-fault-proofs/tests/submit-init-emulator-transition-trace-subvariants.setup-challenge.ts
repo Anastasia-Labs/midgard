@@ -1,4 +1,5 @@
 import { outRefLabel } from "@al-ft/midgard-core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -71,7 +72,7 @@ export const withdrawalInfo = (
  * needs for it.
  */
 export const withUnrelatedWithdrawal = async (header: SDK.Header) => {
-  if (header.totalEventCount !== 0n)
+  if (headerEventCount(header) !== 0n)
     throw new Error("withUnrelatedWithdrawal expects a header with no events");
   const eventKey: SDK.EventKey = {
     WithdrawalEventKey: { withdrawal_id: transitionTraceOutRef("94") },
@@ -133,8 +134,6 @@ export const withUnrelatedWithdrawal = async (header: SDK.Header) => {
       transitionTraceRoot: traceRoot.root,
       eventToStepRoot: mappingRoot.root,
       withdrawalCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
     },
     withdrawals,
     transitionTrace,

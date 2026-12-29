@@ -4,6 +4,7 @@ import {
   decodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { proofThreadDirectionOfForcedLeaf } from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -147,7 +148,7 @@ export const inputExistenceWrongfulRejection = <ViolationId extends string>({
       transition.step_index !== transitionMembership.key ||
       transition.step_index !== eventMembership.value.step_index ||
       transition.step_index < 0n ||
-      transition.step_index >= block.header.transitionStepCount ||
+      transition.step_index >= headerEventCount(block.header) ||
       Data.to(transition.event_key, SDK.EventKey) !==
         Data.to(eventKey, SDK.EventKey)
     )

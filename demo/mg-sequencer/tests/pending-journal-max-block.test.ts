@@ -37,8 +37,6 @@ it.effect(
             expectedCounts: {
               ...input.metadata.expectedCounts,
               l2TransactionCount: BigInt(MAX_TXS),
-              totalEventCount: BigInt(MAX_TXS),
-              transitionStepCount: BigInt(MAX_TXS),
             },
           },
           mempoolTxs,

@@ -152,8 +152,6 @@ const buildWithdrawalFeeBlock = async ({
     eventToStepRoot: mappingRoot.root,
     withdrawalCount: 1n,
     l2TransactionCount: 1n,
-    totalEventCount: 2n,
-    transitionStepCount: 2n,
     totalFees: postFees,
   };
   const reconstruction = await reconstruct({
@@ -238,8 +236,6 @@ const buildL2TxFeeBlock = async ({
     transitionTraceRoot: traceRoot.root,
     eventToStepRoot: mappingRoot.root,
     l2TransactionCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     totalFees: claimedPostFees,
   };
   const reconstruction = await reconstruct({
@@ -307,8 +303,6 @@ const buildForcedTxFeeBlock = async ({
     transitionTraceRoot: traceRoot.root,
     eventToStepRoot: mappingRoot.root,
     forcedTransactionCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     totalFees: claimedPostFees,
   };
   const reconstruction = await reconstruct({

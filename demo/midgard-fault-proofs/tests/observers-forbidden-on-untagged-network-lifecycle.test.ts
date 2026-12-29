@@ -365,7 +365,7 @@ describe("observersForbiddenOnUntaggedNetwork registered-chain lifecycle", () =>
         coverage.seamMutated(seam);
       };
       await door("forced_leaf_header", finding, {
-        header: { ...header, validationTracesRoot: "ff".repeat(32) },
+        header: { ...header, eventToStepRoot: "ff".repeat(32) },
       });
       await door("forced_leaf_membership", finding, {
         membership: { ...leaf.membership, phas_root: "ee".repeat(32) },

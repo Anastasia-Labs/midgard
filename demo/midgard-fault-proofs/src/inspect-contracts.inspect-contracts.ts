@@ -22,7 +22,6 @@ import {
   optionalDeploymentScriptHash,
   parseContractDeploymentCaseConfigInitializationNonce,
   parseContractDeploymentDisputeBondLovelace,
-  parseContractDeploymentL1SlotConfig,
   parseContractDeploymentReferenceScriptAuthPolicyId,
   requireDeploymentScriptHash,
 } from "./inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
@@ -106,32 +105,27 @@ export const inspectContracts = ({
     const deployedFraudProofCatalogue =
       parsedDeploymentInfo.fraudProofCatalogueMint?.fraudProofCatalogue;
 
-    const eventHistoryBounds = contractDeploymentHistoryBounds(
-      parsedDeploymentInfo,
-      "fabricatedDeposit",
-    );
-    const withdrawalBounds = contractDeploymentHistoryBounds(
-      parsedDeploymentInfo,
-      "fabricatedWithdrawal",
-    );
-    const transitionBounds = contractDeploymentHistoryBounds(
-      parsedDeploymentInfo,
-      "transitionTrace",
-    );
+    const [eventHistoryBounds, withdrawalBounds, transitionBounds] = (
+      ["fabricatedDeposit", "fabricatedWithdrawal", "transitionTrace"] as const
+    ).map((k) => contractDeploymentHistoryBounds(parsedDeploymentInfo, k)) as [
+      ReturnType<typeof contractDeploymentHistoryBounds>,
+      ReturnType<typeof contractDeploymentHistoryBounds>,
+      ReturnType<typeof contractDeploymentHistoryBounds>,
+    ];
+    const boundsKey = (b: typeof eventHistoryBounds) =>
+      `${b.inlineLimitBytes}:${b.maxPayloadBytes}:${b.maxPayloadNodes}`;
     if (
-      eventHistoryBounds.inlineLimitBytes !==
-        transitionBounds.inlineLimitBytes ||
-      eventHistoryBounds.maxPayloadBytes !== transitionBounds.maxPayloadBytes ||
-      eventHistoryBounds.maxPayloadNodes !== transitionBounds.maxPayloadNodes ||
-      eventHistoryBounds.inlineLimitBytes !==
-        withdrawalBounds.inlineLimitBytes ||
-      eventHistoryBounds.maxPayloadBytes !== withdrawalBounds.maxPayloadBytes ||
-      eventHistoryBounds.maxPayloadNodes !== withdrawalBounds.maxPayloadNodes
+      boundsKey(eventHistoryBounds) !== boundsKey(transitionBounds) ||
+      boundsKey(eventHistoryBounds) !== boundsKey(withdrawalBounds)
     )
       throw new Error(
         "Full catalogue construction requires matching event history payload bounds across proof families",
       );
     const contracts = yield* buildFaultProofContracts({
+      protocolParamsPolicyId: requireDeploymentScriptHash(
+        parsedDeploymentInfo,
+        "protocolParamsMint",
+      ),
       eventHistoryBounds,
       blueprint: parsedBlueprint,
       network,
@@ -142,7 +136,6 @@ export const inspectContracts = ({
           deploymentInfo,
           "V1 fraud-proof min-ada step-02",
         ),
-      l1SlotConfig: parseContractDeploymentL1SlotConfig(deploymentInfo),
       disputeBondLovelace:
         parseContractDeploymentDisputeBondLovelace(deploymentInfo),
       caseConfigInitializationNonce:

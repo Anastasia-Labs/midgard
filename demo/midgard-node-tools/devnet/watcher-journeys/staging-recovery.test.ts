@@ -5,6 +5,7 @@ import { join } from "node:path";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
   CML,
+  Data,
   Emulator,
   generateEmulatorAccount,
   Lucid,
@@ -70,6 +71,35 @@ const openStage = async (funded = false) => {
     funded,
   });
   const policyId = "ab".repeat(28);
+  const protocolParamsPolicyId = "bc".repeat(28);
+  const protocolParamsUnit = SDK.protocolParamsUnit(protocolParamsPolicyId);
+  const protocolParamsUtxo: UTxO = {
+    txHash: "44".repeat(32),
+    outputIndex: 0,
+    address: account.address,
+    assets: { lovelace: 2_000_000n, [protocolParamsUnit]: 1n },
+    datum: Data.to(
+      {
+        updater_script_hash: "00".repeat(28),
+        updater_data: Data.castTo(
+          { owners: [operatorVkey], threshold: 1n },
+          SDK.MultisigConfig,
+        ),
+        min_fee_a: 0n,
+        min_fee_b: 0n,
+        pending_fee_update: null,
+        l1_slot_config: { zero_time: 0n, zero_slot: 0n, slot_length: 1_000n },
+        protocol_treasury_credential: { ScriptCredential: ["00".repeat(28)] },
+        operator_allow_list: null,
+      },
+      SDK.MidgardProtocolParams,
+    ),
+  };
+  const originalUtxoByUnit = lucid.utxoByUnit.bind(lucid);
+  lucid.utxoByUnit = (requestedUnit) =>
+    requestedUnit === protocolParamsUnit
+      ? Promise.resolve(protocolParamsUtxo)
+      : originalUtxoByUnit(requestedUnit);
   const commitTxHash = "22".repeat(32);
   const { unit, queueOutput } = stateQueueOutputs({
     policyId,
@@ -175,6 +205,10 @@ const openStage = async (funded = false) => {
       },
       contracts: {
         stateQueue: { policyId, spendingScriptAddress: account.address },
+        protocolParams: {
+          policyId: protocolParamsPolicyId,
+          spendingScriptAddress: account.address,
+        },
       },
     },
   } as unknown as JourneyFixtureStage["context"];

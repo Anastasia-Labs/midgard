@@ -1,7 +1,7 @@
 # Midgard Plutarch on-chain contracts: technical reference
 
-Status: **canonical pure-Plutarch deployment** (**593** active blueprint
-validators / **1,196** handlers). All deployment profiles, verifier hash pins,
+Status: **canonical pure-Plutarch deployment** (**595** active blueprint
+validators / **1,201** handlers). All deployment profiles, verifier hash pins,
 CIP-57 blueprint exports (`blueprint-schema.json`), off-chain SDK/challenger
 wiring, and Haskell test suites (`midgard-tests`) run 100% standalone on
 Plutarch with zero Aiken dependency.
@@ -100,8 +100,8 @@ Consequences applied across the port:
   1.14.0 fork pin; protocol-version-11 Van Rossem builtins). The Nix flake has
   not been built since the toolchain update; `cabal` is the verified build
   path.
-- **Plutarch blueprint & CIP-57 schema:** `midgard-export` compiles all 593
-  active validators (`1,196` handlers) and attaches CIP-57 metadata from
+- **Plutarch blueprint & CIP-57 schema:** `midgard-export` compiles all 595
+  active validators (`1,201` handlers) and attaches CIP-57 metadata from
   [blueprint-schema.json](blueprint-schema.json). `pnpm --dir demo deployment:build preprod-testing`
   writes `onchain/plutarch/plutus.json` (gitignored) alongside its
   `.deployment.json` stamp.
@@ -240,7 +240,8 @@ redesign.
 | `da_params_governor` (mint, spend) | The stored params datum is constructor 0 with exactly five fields. | Write-time check behind `S1`; readers and off-chain decoders rely on this exact shape. |
 | `state_queue.mint` `InitV1` (`Midgard.Lib.LinkedList.pinit`) | The new root's datum is exactly `Element { Root { genesis state }, None }`. | Write-time invariant; every later reader reads the root by position. |
 | `state_queue.spend` `RecordCompletedFraud` | The continued node is exactly the spent node with `proven_fraud: Some(proof)`: constructor, five fields, same link. | Prevents mutating header, time, commitment, challenge, or link while recording fraud. |
-| `state_queue_yields.commit` | Each new block is `Node { StateQueueNode }` with five fields, `None` challenge and fraud marker, and a `HeaderV1` of constructor 0 with 26 fields of their kinds; the continued anchor is an `Element` of two fields. | The header is hashed into the block's name and read positionally by merge and fault proofs. |
+| `da_verifier.committee` | Each committee signature covers the serialized commitment followed by the inclusive commit upper bound as a Plutus integer. | An event-only header can be committed after its end time. The signed time bounds how long members retain unlanded data. |
+| `state_queue_yields.commit` | Each new block is `Node { StateQueueNode }` with five fields, `None` challenge and fraud marker, and a `HeaderV1` of constructor 0 with 17 fields. The four source counts sum to the count of both trace maps. The node time is the last millisecond of a nonnegative slot under field 5 of the live protocol parameters (S7); the continued anchor is an `Element` of two fields. | The header is hashed into the block's name and read positionally by merge and fault proofs. |
 | `state_queue_yields.merge` | The continued root is `Element { Root { state }, link }` with exact fields. | Write-time invariant for confirmed state root. |
 | `state_queue_yields.{commit,merge,remove_fraudulent,remove_unavailable}` | The state queue's mint redeemer of their arm: exact fields and nested approaches/witnesses/credits (field 0 checked by `state_queue.mint` under `C3`). | Strict off-chain replica/follower decoders (`authenticated-state-queue-observation.correction-lock-witness.ts:85-88`, `projection.departed-headers.ts:113-120`); a deviant redeemer would break queue observation and released-header walks. |
 | `state_queue_yields.{remove_fraudulent,remove_unavailable}` | The continued anchor is `Element` with exactly two fields, unchanged data, and `Some(bytes)` or `None` link. | Write-time invariant under the queue token. |
@@ -284,14 +285,14 @@ byte-aligned before `B nonce` with the exact `\x00\x01` tail expected by
 `TxOrder.pwitnessHash`). `midgard-export --print-pins` emits all four pins as
 JSON for `config/deployments/plutarch-pins.json`.
 
-`midgard-export` merges `blueprint-schema.json` (1,196 validators, 1,814
+`midgard-export` merges `blueprint-schema.json` (1,201 validators, 1,826
 definitions) with the compiled scripts to emit a complete CIP-57 `plutus.json`
 (`preamble`, `definitions`, and `validators[]` with `title`, `datum`,
 `redeemer`, `parameters`, `compiledCode`, `hash`, and `size`).
 
 ## Completion & benchmark summary
 
-All **593** active Midgard validators (**1,196** handlers) are registered in
+All **595** active Midgard validators (**1,201** handlers) are registered in
 `Midgard.Scripts`, exported with CIP-57 schemas by `midgard-export`, and
 verified standalone by `midgard-tests` (`blueprintCompleteness` verifies a 1:1
 bijection with `blueprint-schema.json`, `< 15,872 B` on every validator, and

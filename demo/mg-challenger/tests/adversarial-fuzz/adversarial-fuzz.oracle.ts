@@ -1,6 +1,7 @@
 import * as CoreCodec from "@al-ft/midgard-core/codec";
 import { findLedgerSignatureVerifierUnavailable } from "@al-ft/midgard-core/ed25519-ledger-signature";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -94,6 +95,9 @@ export type IndependentOracleInput = Readonly<{
 }>;
 
 type StepReplayCtx = Readonly<{
+  readonly expectedNetworkId: bigint;
+  readonly minFeeA: bigint;
+  readonly minFeeB: bigint;
   readonly header: SDK.Header;
   readonly l1SlotConfig: L1SlotConfig;
   readonly maps: VerifiedDaViewMaps;
@@ -187,10 +191,10 @@ const replayTxVerdict = async (
         ledgerWitnessEntries: [],
         resolvedLedgerOutputs: rc.ledger.outputs,
         blockTimeMs: Number(rc.header.endTime),
-        expectedNetworkId: rc.header.expectedNetworkId,
-        minFeeA: rc.header.minFeeA,
-        minFeeB: rc.header.minFeeB,
-        blockSlot: rc.header.blockSlot,
+        expectedNetworkId: rc.expectedNetworkId,
+        minFeeA: rc.minFeeA,
+        minFeeB: rc.minFeeB,
+        blockSlot: blockSlotFromTime(rc.l1SlotConfig, rc.header.endTime),
         l1SlotConfig: rc.l1SlotConfig,
         sourceKind,
       }),
@@ -392,6 +396,9 @@ export const verifyBlockWithIndependentOracle = async (
     return oracleFail("predecessor_ledger_root_mismatch", "ledger");
   }
   const rc: StepReplayCtx = {
+    expectedNetworkId: input.expectedNetworkId,
+    minFeeA: input.minFeeA,
+    minFeeB: input.minFeeB,
     header,
     l1SlotConfig: input.l1SlotConfig,
     maps,
@@ -400,7 +407,7 @@ export const verifyBlockWithIndependentOracle = async (
     dueD,
     ledger,
   };
-  const totalSteps = Number(header.totalEventCount);
+  const totalSteps = Number(SDK.headerEventCount(header));
   const seenEventKeys = new Set<string>();
   let lastPhaseRank = -1;
   let runningFees = 0n;

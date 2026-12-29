@@ -226,8 +226,6 @@ export const buildStrictRetainedDaPairFixture = async ({
     forcedTransactionCount: withForcedTwin ? 1n : 0n,
     l2TransactionCount: 1n,
     depositCount: 0n,
-    totalEventCount: withForcedTwin ? 2n : 1n,
-    transitionStepCount: withForcedTwin ? 2n : 1n,
   };
   const header: SDK.Header = {
     prevUtxosRoot: utxoRoot.root,
@@ -239,18 +237,11 @@ export const buildStrictRetainedDaPairFixture = async ({
     transitionTraceRoot: roots.transitionTrace,
     eventToStepRoot: roots.eventToStep,
     ...counts,
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
     startTime: 0n,
     endTime: 1n,
-    blockSlot: 0n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: steps.at(-1)?.post_fees_collected ?? 0n,
     prevHeaderHash: hash28(0xe0),
     operatorVkey: hash28(0xe1),
-    protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const block: DaBlock = {

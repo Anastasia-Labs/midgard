@@ -106,7 +106,10 @@ const headerOver = async (
 ) => {
   const { header, blobs } = await blockOverPayload(payload, entriesPerBlob);
   return (blockSlot: bigint, over: readonly Buffer[] = blobs): TestBlock =>
-    blockOf(encodeHeader({ ...header, blockSlot }), over);
+    blockOf(
+      encodeHeader({ ...header, endTime: blockSlot * 1000n + 999n }),
+      over,
+    );
 };
 
 /** `headerOver` the one blob of a fixture of `transactions`. */

@@ -167,7 +167,6 @@ export const prepareDirectScriptMaterial = async ({
     compact_cbor: compactCbor,
     network_order_context: SDKFraudProof.networkOrderContext(
       forcedTxFromCoreCompact(material.compact),
-      current.header,
     ),
     event_pre_root: step.pre_utxos_root,
   };

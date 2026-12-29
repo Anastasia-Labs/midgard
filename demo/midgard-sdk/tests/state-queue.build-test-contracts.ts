@@ -10,16 +10,14 @@ import {
   MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { type LucidDataSchema } from "@al-ft/midgard-core/lucid-data";
 import { h32 } from "@al-ft/midgard-test-support/hex";
-import { CML, Constr, Data, type LucidEvolution } from "@lucid-evolution/lucid";
+import { CML, Constr, Data } from "@lucid-evolution/lucid";
 
 import {
   buildCelestiaDaVerifierValidator,
   buildFeeAccountsValidator,
   EMPTY_MERKLE_TREE_ROOT,
-  l1SlotConfigParameterData,
   parseFaultProofBlueprint,
   RESERVE_SCRIPT_TITLES,
 } from "../src/index.js";
@@ -34,27 +32,9 @@ import {
   type StateQueueTestContracts,
 } from "./state-queue.state-queue-operator-funding-inputs.js";
 
-/** The emulator Lucid's slot mapping, which the commit yield must be built with. */
-export const emulatorL1SlotConfig = (lucid: LucidEvolution): L1SlotConfig => {
-  const slotConfig = lucid.config().slotConfig;
-  if (slotConfig === undefined)
-    throw new Error("The emulator Lucid instance has no slot configuration");
-  return slotConfig;
-};
-
-/**
- * The header `block_slot` the commit rule requires of a block committed at
- * `blockTime`: the L1 slot whose last millisecond is `blockTime`.
- */
-export const commitBlockSlot = (
-  lucid: LucidEvolution,
-  blockTime: bigint,
-): bigint => BigInt(lucid.unixTimeToSlot(Number(blockTime)));
-
 export const buildTestContracts = async (
   realBlueprint: Blueprint,
   alwaysBlueprint: Blueprint,
-  l1SlotConfig: L1SlotConfig,
   authority: string | StateQueueTestContracts["daVerifier"],
 ): Promise<StateQueueTestContracts> => {
   const hubOracleScript = alwaysScript(alwaysBlueprint, "hub_oracle", "mint");
@@ -116,7 +96,7 @@ export const buildTestContracts = async (
         base.activeOperators.policyId,
         base.scheduler.policyId,
         base.daVerifier.withdrawalScriptHash,
-        l1SlotConfigParameterData(l1SlotConfig),
+        base.hubOracle.policyId,
       ],
     ),
   );
@@ -261,9 +241,5 @@ export const buildTransactionsRoot = async (): Promise<string> => {
 export const TWO_TRANSACTION_HEADER_COMMITMENTS = {
   transitionTraceRoot: h32(0x55),
   eventToStepRoot: h32(0x66),
-  validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
   l2TransactionCount: 2n,
-  totalEventCount: 2n,
-  transitionStepCount: 2n,
-  validationTraceCount: 0n,
 } as const;

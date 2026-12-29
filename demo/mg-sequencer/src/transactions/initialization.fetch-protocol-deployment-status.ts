@@ -6,6 +6,7 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   LucidEvolution,
   type Network,
+  paymentCredentialOf,
   type TxBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -23,6 +24,7 @@ import {
   defaultDeploymentRunStatePath,
   loadDeploymentRunState,
 } from "../e2e/run-state.parse-deployment-run-state.js";
+import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { NodeConfig } from "../services/config.js";
 import { type IntentJournal, openPlan } from "../services/intent-journal.js";
 import { Lucid } from "../services/lucid.js";
@@ -311,6 +313,8 @@ export const buildAtomicProtocolInitTxProgram = (
     DA_THRESHOLD?: bigint | null;
     DA_COSIGNER_SEED_PHRASE?: string;
     DA_OWNERS_HEX?: string;
+    MIN_FEE_A: bigint;
+    MIN_FEE_B: bigint;
   },
   fraudProofCatalogueMerkleRoot: string,
   validTo: bigint | undefined,
@@ -338,6 +342,15 @@ export const buildAtomicProtocolInitTxProgram = (
         : yield* deriveOperatorDaParams(nodeConfig);
     return yield* SDKDeployment.incompleteInitializationTxProgram(lucid, {
       midgardValidators: contracts,
+      protocolParams: {
+        l1SlotConfig: canonicalSlotConfigForLucid(lucid),
+        owners: daParams?.owners ?? [
+          paymentCredentialOf(nonceUtxo.address).hash,
+        ],
+        threshold: daParams?.update_threshold ?? 1n,
+        minFeeA: nodeConfig.MIN_FEE_A,
+        minFeeB: nodeConfig.MIN_FEE_B,
+      },
       fraudProofCatalogueMerkleRoot,
       ...(daParams === undefined ? {} : { daParams }),
       oneShotNonceUTxO: nonceUtxo,

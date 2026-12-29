@@ -12,7 +12,7 @@ import type { MidgardValidationSourceV1 } from "../../src/index.js";
 
 type CodecModule = typeof codecModule;
 
-export type ValidationInitialStateHeaderV1 = {
+export type ValidationInitialStateContextV1 = {
   readonly label: string;
   readonly endTimeMs: string;
   readonly blockSlot: string;
@@ -50,7 +50,7 @@ export type ValidationInitialStateVectorV1 = {
   readonly provisional: boolean;
   readonly transaction: string;
   readonly source: ValidationInitialStateSourceKindV1;
-  readonly header: string;
+  readonly context: string;
   readonly eventKeyCbor: string;
   readonly preUtxosRoot: string;
   readonly stateCbor: string;
@@ -62,7 +62,7 @@ export type ValidationInitialStateGoldenV1 = {
   readonly version: number;
   readonly generator: string;
   readonly profileId: string;
-  readonly headers: readonly ValidationInitialStateHeaderV1[];
+  readonly contexts: readonly ValidationInitialStateContextV1[];
   readonly transactions: readonly ValidationInitialStateTransactionV1[];
   readonly vectors: readonly ValidationInitialStateVectorV1[];
 };

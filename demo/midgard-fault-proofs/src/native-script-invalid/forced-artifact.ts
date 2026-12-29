@@ -77,7 +77,6 @@ export const admitNativeScriptInvalidForcedArtifact = async (
   const direction = proofThreadDirectionOfForcedLeaf(source.membership.value);
   if (
     (direction !== 0n && direction !== 1n) ||
-    header.protocolVersion !== 1n ||
     membership.domain !== SDK.ROOT_DOMAINS.forcedTransactionsV1 ||
     membership.root !== header.forcedTransactionsRoot ||
     membership.count !== header.forcedTransactionCount ||

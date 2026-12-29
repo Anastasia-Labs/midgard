@@ -4,7 +4,6 @@ import {
   deriveMidgardNativeTxProofSourceFromCanonicalCbor,
 } from "@al-ft/midgard-core";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
 import { authenticatedHeaderObservation } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import { captureRetainedPlutusIdentityOrigins } from "@al-ft/midgard-fault-proofs/test-support/retained-reason-classifier";
@@ -221,7 +220,6 @@ export const classifyFullCatalogueTransactionFixture = async (input: {
   } as unknown as LucidEvolution;
   const replayer = createCatalogueCompleteCanonicalReplay({
     lucid,
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     network: "Preprod",
     hubOraclePolicyId,
     minimumConfirmationDepth: policy.confirmationDepth,

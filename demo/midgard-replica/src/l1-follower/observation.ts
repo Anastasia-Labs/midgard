@@ -63,6 +63,7 @@ export type WatcherObservationAuthority = Readonly<{
     hubOracleMint: string;
     stateQueueSpend: string;
     stateQueueMint: string;
+    protocolParamsMint: string;
     correctionLockSpend: string;
     fraudProofSpend: string;
     fraudProofMint: string;

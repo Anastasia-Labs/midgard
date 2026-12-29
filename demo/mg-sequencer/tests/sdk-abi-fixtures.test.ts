@@ -504,14 +504,9 @@ describe("SDK canonical ABI fixtures", () => {
         depositsRoot: h32,
         startTime: 1n,
         endTime: 2n,
-        blockSlot: 0n,
-        expectedNetworkId: 0n,
-        minFeeA: 0n,
-        minFeeB: 0n,
         totalFees: 0n,
         prevHeaderHash: h28,
         operatorVkey: h28,
-        protocolVersion: 1n,
       },
       SDK.Header,
     );
@@ -573,18 +568,11 @@ describe("SDK canonical ABI fixtures", () => {
       transitionTraceRoot: traceProof.root,
       eventToStepRoot: "88".repeat(32),
       withdrawalCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
       startTime: 1n,
       endTime: 2n,
-      blockSlot: 0n,
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
       totalFees: 0n,
       prevHeaderHash: h28,
       operatorVkey: h28,
-      protocolVersion: 1n,
     };
     const transitionFaultProof = SDKFraudProof.makeTransitionFaultProof({
       challengedHeaderHash: h28,
@@ -645,11 +633,7 @@ describe("SDK canonical ABI fixtures", () => {
 
     const differentRoot = "aa".repeat(32);
     const differentDigest28 = "bb".repeat(28);
-    // Keyed by header field, so adding a header field without deciding whether
-    // it is committed fails to compile. `null` means "cannot be varied": the
-    // protocol version is pinned by the encoder and is covered by the refusal
-    // assertion below.
-    const mutations: Record<keyof SDK.Header, SDK.Header | null> = {
+    const mutations: Record<keyof SDK.Header, SDK.Header> = {
       prevUtxosRoot: { ...headerFixture, prevUtxosRoot: differentRoot },
       utxosRoot: { ...headerFixture, utxosRoot: differentRoot },
       withdrawalsRoot: { ...headerFixture, withdrawalsRoot: differentRoot },
@@ -664,10 +648,6 @@ describe("SDK canonical ABI fixtures", () => {
         transitionTraceRoot: differentRoot,
       },
       eventToStepRoot: { ...headerFixture, eventToStepRoot: differentRoot },
-      validationTracesRoot: {
-        ...headerFixture,
-        validationTracesRoot: differentRoot,
-      },
       withdrawalCount: {
         ...headerFixture,
         withdrawalCount: headerFixture.withdrawalCount + 1n,
@@ -684,63 +664,31 @@ describe("SDK canonical ABI fixtures", () => {
         ...headerFixture,
         depositCount: headerFixture.depositCount + 1n,
       },
-      totalEventCount: {
-        ...headerFixture,
-        totalEventCount: headerFixture.totalEventCount + 1n,
-      },
-      transitionStepCount: {
-        ...headerFixture,
-        transitionStepCount: headerFixture.transitionStepCount + 1n,
-      },
-      validationTraceCount: {
-        ...headerFixture,
-        validationTraceCount: headerFixture.validationTraceCount + 1n,
-      },
       startTime: { ...headerFixture, startTime: headerFixture.startTime + 1n },
       endTime: { ...headerFixture, endTime: headerFixture.endTime + 1n },
-      blockSlot: { ...headerFixture, blockSlot: headerFixture.blockSlot + 1n },
-      expectedNetworkId: {
-        ...headerFixture,
-        expectedNetworkId: headerFixture.expectedNetworkId === 0n ? 1n : 0n,
-      },
-      minFeeA: { ...headerFixture, minFeeA: headerFixture.minFeeA + 1n },
-      minFeeB: { ...headerFixture, minFeeB: headerFixture.minFeeB + 1n },
       totalFees: { ...headerFixture, totalFees: headerFixture.totalFees + 1n },
       prevHeaderHash: {
         ...headerFixture,
         prevHeaderHash: differentDigest28,
       },
       operatorVkey: { ...headerFixture, operatorVkey: differentDigest28 },
-      protocolVersion: null,
     };
     expect(Object.keys(mutations).sort()).toEqual(
       Object.keys(headerFixture).sort(),
     );
 
     const mutatedHashes = await Promise.all(
-      Object.entries(mutations)
-        .filter((entry): entry is [string, SDK.Header] => entry[1] !== null)
-        .map(async ([field, mutation]) => {
-          const hash = await Effect.runPromise(SDK.hashBlockHeader(mutation));
-          expect(hash, `header field ${field} is not committed`).not.toBe(
-            baselineHash,
-          );
-          return hash;
-        }),
+      Object.entries(mutations).map(async ([field, mutation]) => {
+        const hash = await Effect.runPromise(SDK.hashBlockHeader(mutation));
+        expect(hash, `header field ${field} is not committed`).not.toBe(
+          baselineHash,
+        );
+        return hash;
+      }),
     );
     // Every field must move the digest to its own value, so two fields cannot
     // share one commitment slot.
     expect(new Set(mutatedHashes).size).toBe(mutatedHashes.length);
-
-    // Reject pair: the encoder refuses a header that claims a protocol version
-    // other than the one this ABI describes, so an unrecognised version can
-    // never be hashed into a block commitment.
-    expect(() =>
-      SDK.hashBlockHeader({
-        ...headerFixture,
-        protocolVersion: headerFixture.protocolVersion + 1n,
-      }),
-    ).toThrow(/protocol version/i);
   });
 
   it("validates transition commitment count and root invariants", async () => {
@@ -755,8 +703,6 @@ describe("SDK canonical ABI fixtures", () => {
           forcedTransactionCount: 0n,
           l2TransactionCount: 0n,
           depositCount: 0n,
-          validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-          validationTraceCount: 0n,
         }),
       ),
     ).resolves.toEqual(SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS);
@@ -772,8 +718,6 @@ describe("SDK canonical ABI fixtures", () => {
           forcedTransactionCount: 0n,
           l2TransactionCount: 0n,
           depositCount: 1n,
-          validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-          validationTraceCount: 0n,
         }),
       ),
     );
@@ -797,14 +741,10 @@ describe("SDK canonical ABI fixtures", () => {
           forcedTransactionCount: 0n,
           l2TransactionCount: 0n,
           depositCount: 1n,
-          validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-          validationTraceCount: 0n,
         }),
       ),
     ).resolves.toMatchObject({
       depositCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
     });
 
     const zeroCountForNonEmptyRoot = await Effect.runPromise(
@@ -818,8 +758,6 @@ describe("SDK canonical ABI fixtures", () => {
           forcedTransactionCount: 0n,
           l2TransactionCount: 0n,
           depositCount: 0n,
-          validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-          validationTraceCount: 0n,
         }),
       ),
     );

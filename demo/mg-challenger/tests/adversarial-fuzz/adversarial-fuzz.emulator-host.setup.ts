@@ -251,6 +251,7 @@ export const createScenarioReplayedLedger = async ({
   ];
   for (const block of allBlocks) {
     await daBackend.publish({
+      blockTimeMs: 999,
       headerHash: block.headerHash,
       payloadEnvelopeCbor: Buffer.from(block.payloadEnvelopeCbor),
     });
@@ -319,11 +320,15 @@ export const createScenarioReplayedLedger = async ({
         },
       });
       const derive = keeper.ledgerAt({
+        protocolFees: () =>
+          SDK.readProtocolParams(
+            deployment.operatorLucid,
+            deployment.contracts.protocolParams.policyId,
+          ),
         headerAt: async (headerHash) => headerByHash.get(headerHash),
         payloadAt: (headerHash) => retained.payloadAt(headerHash),
         materialFor: (block) =>
           buildEmulatorBlockReplayMaterial(deployment, block),
-        l1SlotConfig: deployment.manifest.l1SlotConfig,
       });
       return async (headerHash) => {
         const ledger = await derive(headerHash);

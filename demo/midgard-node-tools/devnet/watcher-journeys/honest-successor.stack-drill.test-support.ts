@@ -29,6 +29,7 @@ import {
   policyId,
   schedulerPolicyId,
   serve,
+  testProtocolInfoBody,
 } from "./honest-successor.test-support.js";
 import {
   type ReplayedPredecessor,
@@ -66,13 +67,15 @@ export const stackDrill = async (options: { startSlot?: number } = {}) => {
   const nodeEndpoint = await serve((url) =>
     url.pathname === "/readyz"
       ? { status: 503, body: node.readyz }
-      : url.pathname === "/tx-status"
-        ? (node.txStatusRefusal ?? {
-            // Our node answers an unknown transaction with 404 and its status.
-            status: node.status["status"] === "not_found" ? 404 : 200,
-            body: { txId: url.searchParams.get("tx_hash"), ...node.status },
-          })
-        : { status: 404, body: {} },
+      : url.pathname === "/protocol-info"
+        ? { status: 200, body: testProtocolInfoBody() }
+        : url.pathname === "/tx-status"
+          ? (node.txStatusRefusal ?? {
+              // Our node answers an unknown transaction with 404 and its status.
+              status: node.status["status"] === "not_found" ? 404 : 200,
+              body: { txId: url.searchParams.get("tx_hash"), ...node.status },
+            })
+          : { status: 404, body: {} },
   );
   const indexed: IndexedOutput[] = [
     { block: predecessor, slot: 5 },

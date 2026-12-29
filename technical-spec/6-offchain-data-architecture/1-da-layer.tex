@@ -123,7 +123,11 @@ terminal accumulator.
 Let $C$ be the canonical Plutus Data serialization of the commitment,
 $D$ the ASCII bytes of \code{MidgardDaAvailabilityAttestationV1} and
 $H$ the Blake2b-256 hash function. The queue node's
-\code{da\_commitment} is $H(C)$. Each member signs $H(D \mathbin{\|} C)$
+\code{da\_commitment} is $H(C)$. The gossip proposal pairs the proposed commit time
+with the manifest. Let $T$ be the Plutus Data serialization of that time
+as an integer in milliseconds. The verifier obtains it from the inclusive
+upper bound of the commit transaction.
+Each member signs $H(D \mathbin{\|} C \mathbin{\|} T)$
 with Ed25519, where $\mathbin{\|}$ denotes byte concatenation.
 The gossip attestation is the CBOR array
 \code{[header\_hash, signer\_index, signature]} with a 64-byte signature.

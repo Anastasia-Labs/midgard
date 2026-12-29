@@ -3,6 +3,7 @@ import {
   encodeCbor,
   encodeMidgardTxOutput,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import {
   buildFixtureTransaction,
   type FixtureTransactionInput,
@@ -95,17 +96,7 @@ export type JourneyTransactionInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
 };
-
-/**
- * The family's fee schedule: the minFee family's fault and control are priced
- * at a 1-lovelace constant so its fault breaks only the fee rule.
- */
-const familyMinFeeB = (
-  input: JourneyOwnerTransactionInput,
-  family: JourneyTransactionCategory | undefined,
-) => (family === "minFee" ? 1n : input.predecessor.header.minFeeB);
 
 /**
  * The owner's signed transaction spending `spent` into one output carrying its
@@ -118,7 +109,6 @@ const journeyTransactionOf = (
   input: JourneyOwnerTransactionInput,
   spent: OwnedOutput,
   category: JourneyTransactionCategory | undefined,
-  minFeeB: bigint,
 ) => {
   const key = journeyOwnerKey(input.ledgerOwnerSeedPhrase);
   const output = decodeMidgardTxOutput(spent.output);
@@ -131,7 +121,7 @@ const journeyTransactionOf = (
     spendInputs: [spent.outRef],
     outputs: [encodeMidgardTxOutput(paying(fee))],
     fee,
-    networkId: input.predecessor.header.expectedNetworkId,
+    networkId: EXPECTED_NETWORK_ID,
     ...(category === undefined
       ? {}
       : mutations[category]({
@@ -165,7 +155,7 @@ const journeyTransactionOf = (
   return category === "minFee"
     ? sign(0n)
     : buildAtJourneyMinFee(
-        { minFeeA: input.predecessor.header.minFeeA, minFeeB },
+        input.predecessor.protocolFees,
         sign,
         output.value.lovelace,
       );
@@ -182,12 +172,11 @@ export const journeyTransactionSpend =
     family: JourneyTransactionCategory | undefined,
   ): OwnerSpend =>
   (entry) => {
-    const minFeeB = familyMinFeeB(input, family);
     return [
-      ...journeyTransactionOf(input, entry, undefined, minFeeB).outputs,
+      ...journeyTransactionOf(input, entry, undefined).outputs,
       ...(family === undefined
         ? []
-        : journeyTransactionOf(input, entry, family, minFeeB).outputs),
+        : journeyTransactionOf(input, entry, family).outputs),
     ];
   };
 
@@ -203,7 +192,6 @@ const buildJourneyTransaction = async (
   },
 ) => {
   const { family } = input;
-  const minFeeB = familyMinFeeB(input, family);
   const spent = selectOwnerOutput(
     journeyOwnerEntries(input),
     journeyTransactionSpend(input, family),
@@ -213,7 +201,6 @@ const buildJourneyTransaction = async (
     input,
     spent,
     input.faulty ? family : undefined,
-    minFeeB,
   );
   const block = await retainedTransactionFixture({
     canonicalTransactionCbor: transaction.canonicalCbor,
@@ -221,8 +208,6 @@ const buildJourneyTransaction = async (
     ledgerEntries: input.predecessor.ledgerEntries,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
-    minFeeB,
   });
   if (!input.faulty && block.replay.trace.verdict !== "accepted")
     throw new Error("Journey recovery transaction failed honest validation");

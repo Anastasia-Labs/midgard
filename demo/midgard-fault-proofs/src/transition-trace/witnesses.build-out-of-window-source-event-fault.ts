@@ -1,3 +1,4 @@
+import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import { transitionTraceError } from "./errors.js";
@@ -104,8 +105,8 @@ export const buildDuplicateTraceEventFault = async ({
   });
 
 export const buildCountFault = (
-  witness: SDK.CountFaultWitness,
-): SDK.TransitionFault => SDK.countFault(witness);
+  proof: SDKCore.RootCountProof,
+): SDK.TransitionFault => SDK.countFault(proof);
 
 export const buildTransitionFaultProof = ({
   reconstruction,

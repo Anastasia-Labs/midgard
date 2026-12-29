@@ -158,7 +158,6 @@ const submit = (
       txRoot: header.transactionsRoot,
       transitionTraceRoot: header.transitionTraceRoot,
       eventToStepRoot: header.eventToStepRoot,
-      transitionStepCount: txs.length + (deposit ? 1 : 0),
       ledgerDelta: { spent: [], produced: [] },
       selectedBaseUtxosRoot: header.prevUtxosRoot,
       nativeMpfReplay: {},

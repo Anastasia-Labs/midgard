@@ -88,6 +88,7 @@ export const openPublishedLifecycle = async (
       init: {
         depositHistory: reference("depositMint"),
         withdrawalHistory: reference("withdrawalMint"),
+        protocolParamsMinting: reference("protocolParamsMint"),
         daParamsGovernorMinting: reference("daParamsGovernorMint"),
         hubOracleMinting: reference("hubOracleMint"),
         schedulerMinting: reference("schedulerMint"),

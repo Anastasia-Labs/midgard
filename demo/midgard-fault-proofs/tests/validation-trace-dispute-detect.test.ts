@@ -1,3 +1,4 @@
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 /** The validation-trace dispute's detector re-executes each accepted normal
  * transaction with redeemers from DA replay. A committed block whose
  * transaction's PlutusV3 script fails is one fault routed to
@@ -5,7 +6,6 @@
  * transaction (rule R-DESC), a failing script stamped `TxIsInvalid`, a
  * redeemer transaction rejected for a missing signer and a key spend with no
  * redeemers are none. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -21,9 +21,7 @@ import {
 } from "./helpers/plutus-execution-block-fixture.js";
 import { claimMaterialOf } from "./support/validation-trace-claim-material.js";
 
-const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
-const replayer =
-  createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig);
+const replayer = createValidationTraceDisputeCompleteCanonicalReplay();
 
 const detect = async (scenario: PlutusExecutionScenario) => {
   const fixture = await plutusExecutionBlockFixture(scenario);
@@ -42,15 +40,17 @@ const detect = async (scenario: PlutusExecutionScenario) => {
 const honestVerdict = async (scenario: PlutusExecutionScenario) => {
   const fixture = await plutusExecutionBlockFixture(scenario);
   const header = fixture.evidence.header;
+  const { minFeeA, minFeeB, l1SlotConfig } =
+    fixture.evidence.observation.protocolFees!;
   return await Effect.runPromise(
     replayValidationVerdictEvent({
       canonicalTransactionCbor: fixture.tx.canonicalCbor,
       ledgerWitnessEntries: fixture.predecessorEntries,
       blockTimeMs: Number(header.endTime),
-      expectedNetworkId: header.expectedNetworkId,
-      minFeeA: header.minFeeA,
-      minFeeB: header.minFeeB,
-      blockSlot: header.blockSlot,
+      expectedNetworkId: 0n,
+      minFeeA,
+      minFeeB,
+      blockSlot: blockSlotFromTime(l1SlotConfig, header.endTime),
       l1SlotConfig,
       sourceKind: "normal",
     }),

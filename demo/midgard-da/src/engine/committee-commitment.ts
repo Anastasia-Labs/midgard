@@ -1,3 +1,4 @@
+import { encodeCborUnsigned } from "@al-ft/midgard-core/codec/cbor";
 import {
   buildDaCommitmentV1,
   type DaCommitmentV1Build,
@@ -101,15 +102,23 @@ export const committeeCommitmentHash = (
   committeeCommitmentHashFromCbor(encodeCommitteeCommitmentCbor(commitment));
 
 /** Domain-tagged blake2b-256 message signed by Ed25519 committee members from canonical CBOR. */
-const committeeAttestationMessageFromCbor = (commitmentCbor: Buffer): Buffer =>
-  hashDomain(ATTESTATION_DOMAIN, commitmentCbor);
+export const committeeAttestationMessageFromCbor = (
+  commitmentCbor: Buffer,
+  blockTimeMs: bigint,
+): Buffer =>
+  hashDomain(
+    ATTESTATION_DOMAIN,
+    Buffer.concat([commitmentCbor, encodeCborUnsigned(blockTimeMs)]),
+  );
 
 /** Domain-tagged blake2b-256 message signed by Ed25519 committee members (`attestation_message_v1`). */
 export const committeeAttestationMessage = (
   commitment: DaAvailabilityCommitmentData,
+  blockTimeMs: bigint,
 ): Buffer =>
   committeeAttestationMessageFromCbor(
     encodeCommitteeCommitmentCbor(commitment),
+    blockTimeMs,
   );
 
 /** Terminal commitment hash for a `Published` availability challenge (`published_terminal_commitment_v1`). */
@@ -155,12 +164,13 @@ type RejectedCommitteeWitness = {
 
 /**
  * Verify Ed25519 committee signature witnesses against `committeeVkeysHex` over
- * `attestation_message_v1(commitment)` and pack valid unique witnesses in
+ * `attestation_message_v1(commitment, blockTimeMs)` and pack valid unique witnesses in
  * strictly ascending `signer_index` order (65 bytes each).
  */
 export const verifyAndPackCommitteeWitnesses = async (input: {
   readonly commitment: DaAvailabilityCommitmentData;
   readonly commitmentCbor?: Buffer;
+  readonly blockTimeMs: bigint;
   readonly committeeVkeysHex: string;
   readonly witnesses: readonly Buffer[];
 }): Promise<{
@@ -177,10 +187,10 @@ export const verifyAndPackCommitteeWitnesses = async (input: {
     );
   }
   const committeeSize = committeeBuf.length / 32;
-  const message =
-    input.commitmentCbor !== undefined
-      ? committeeAttestationMessageFromCbor(input.commitmentCbor)
-      : committeeAttestationMessage(input.commitment);
+  const message = committeeAttestationMessageFromCbor(
+    input.commitmentCbor ?? encodeCommitteeCommitmentCbor(input.commitment),
+    input.blockTimeMs,
+  );
   const acceptedByIndex = new Map<number, Buffer>();
   const rejected: RejectedCommitteeWitness[] = [];
 

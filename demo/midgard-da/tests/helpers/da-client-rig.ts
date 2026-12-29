@@ -71,31 +71,47 @@ export const transaction = (byteLength: number): DaBlobClientTransaction => ({
 export const block = (
   transactions: readonly DaBlobClientTransaction[],
   entries: readonly DaEntry[] = [],
-): DaBlobClientBlock => ({ header: randomBytes(64), transactions, entries });
+): DaBlobClientBlock => ({
+  blockTimeMs: 999,
+  header: randomBytes(64),
+  transactions,
+  entries,
+});
 
 export const headerHashOf = (sealed: DaBlobClientBlock): Buffer =>
   computeHash28(sealed.header);
 
-/** Sealed rows in memory. A header is stored once; `landed` holds the hex
- * header hashes the test has marked landed. */
+/** Sealed rows in memory. Re-sealing the same manifest updates `blockTimeMs`;
+ * `landed` holds the hex header hashes the test has marked landed. */
 export const memorySealedBlocks = () => {
   const rows = new Map<string, Buffer>();
+  const blockTimes = new Map<string, number>();
   const landed = new Set<string>();
   const puts: string[] = [];
   const store: DaSealedBlockStore = {
     get: (headerHash) => Promise.resolve(rows.get(hex(headerHash))),
-    put: (headerHash, manifest) => {
+    put: (headerHash, manifest, blockTimeMs) => {
       const key = hex(headerHash);
-      if (rows.has(key)) {
-        return Promise.reject(new Error(`header ${key} is already sealed`));
+      const copy = Buffer.from(manifest);
+      const existing = rows.get(key);
+      if (existing !== undefined && !existing.equals(copy)) {
+        return Promise.reject(
+          new Error(`header ${key} is already sealed with another manifest`),
+        );
       }
-      rows.set(key, Buffer.from(manifest));
+      rows.set(key, copy);
+      blockTimes.set(key, blockTimeMs);
       puts.push(key);
       return Promise.resolve();
     },
     unlanded: () =>
       Promise.resolve(
-        [...rows].filter(([key]) => !landed.has(key)).map(([, row]) => row),
+        [...rows]
+          .filter(([key]) => !landed.has(key))
+          .map(([key, manifest]) => ({
+            manifest,
+            blockTimeMs: blockTimes.get(key) ?? 999,
+          })),
       ),
     named: (blobIds) => {
       const names = new Set(
@@ -106,7 +122,7 @@ export const memorySealedBlocks = () => {
       return Promise.resolve(blobIds.filter((id) => names.has(hex(id))));
     },
   };
-  return { store, rows, landed, puts };
+  return { store, rows, blockTimes, landed, puts };
 };
 
 export type MemorySealedBlocks = ReturnType<typeof memorySealedBlocks>;
@@ -339,7 +355,10 @@ export const daClientRig = () => {
 
     /** Checks a proof against the committee: the commitment of the sealed
      * blobs, and `threshold` valid witnesses in signer order. */
-    const checkProof = async (proof: DaBlobClientProof) => {
+    const checkProof = async (
+      proof: DaBlobClientProof,
+      blockTimeMs = BigInt(sealed.blockTimes.get(proof.headerHash) ?? 999),
+    ) => {
       const blobs = await sealedBlobs(Buffer.from(proof.headerHash, "hex"));
       const commitment = buildCommitteeCommitment({
         deploymentIdentity: DEPLOYMENT_IDENTITY,
@@ -360,6 +379,7 @@ export const daClientRig = () => {
           Buffer.from(proof.packedWitnesses.subarray(at * 65, at * 65 + 65)),
       );
       const checked = await verifyAndPackCommitteeWitnesses({
+        blockTimeMs,
         commitment,
         committeeVkeysHex: context.committeeVkeysHex,
         witnesses,

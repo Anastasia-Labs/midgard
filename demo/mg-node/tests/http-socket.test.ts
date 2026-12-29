@@ -11,6 +11,7 @@ import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { parseMgNodeCliArgs } from "../src/cli-args.js";
@@ -38,7 +39,13 @@ const socketIn = () => {
 const serverWithoutState = () => {
   const server = createMgNodeHttpServer({
     syncHealth: createSyncHealth(),
-    protocolInfo: { minFeeA: 0n, minFeeB: 0n },
+    protocolInfo: {
+      protocolParams: async () => ({
+        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+        minFeeA: 0n,
+        minFeeB: 0n,
+      }),
+    },
     edgePreCheck: false,
   } as unknown as ServerOptions);
   servers.push(server);

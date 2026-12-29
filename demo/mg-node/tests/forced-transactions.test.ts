@@ -177,7 +177,6 @@ it("serves a forced transaction as any other once a block applies it, and its re
     dataDir: directory,
     source: chain.source(),
     archive: true,
-    l1SlotConfig: chain.source().l1SlotConfig,
     l1Events: createFollowerL1EventsReader({
       store: follower,
       network: "Preprod",
@@ -187,8 +186,7 @@ it("serves a forced transaction as any other once a block applies it, and its re
     protocolInfo: {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       network: "Preprod",
-      minFeeA: 0n,
-      minFeeB: 0n,
+      protocolParams: chain.source().protocolFees,
       maxSubmitTxCborBytes: 16_384,
     },
     http: { host: "127.0.0.1", port: 0 },

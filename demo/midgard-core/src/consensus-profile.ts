@@ -282,8 +282,6 @@ export const MIDGARD_CONSENSUS_LIMITS = Object.freeze({
   maxForcedTransactionCount: 10_000,
   maxDepositCount: 10_000,
   maxTotalEventCount: 180_000,
-  maxTransitionStepCount: 180_000,
-  maxValidationTraceCount: 160_000,
   maxLedgerOperationCount: 600_000,
   maxValidationMachineStepCount: 0xffff_ffff,
   maxValidationBisectionRounds: MAX_VALIDATION_BISECTION_ROUNDS,

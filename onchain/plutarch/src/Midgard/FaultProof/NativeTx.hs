@@ -23,6 +23,10 @@ module Midgard.FaultProof.NativeTx (
   NativeTxMove (..),
   nativeTxStep,
   nativeTxContinue,
+  nativeTxContinueWith,
+  pblockHeader,
+  pchallengedBlock,
+  pchallengedBlockPayload,
   pcountedRoot,
   transactionsV1RootDomain,
   pexcludesNonMembership,
@@ -50,6 +54,7 @@ transaction's id (@native_tx_id@, bound), the leaf value
 -}
 data NativeTxMove s = NativeTxMove
   { move :: Move s
+  , blockTimeD :: Term s PData
   , header :: Term s (PBuiltinList PData)
   , txId :: Term s PByteString
   , source :: Term s PByteString
@@ -77,7 +82,20 @@ nativeTxContinue ::
   (Term s PInteger -> Term s PInteger -> (Move s -> Term s PBool) -> Term s PBool) ->
   (NativeTxMove s -> Term s PBool) ->
   Term s PBool
-nativeTxContinue env hub carriage continue family =
+nativeTxContinue env hub = nativeTxContinueWith (pchallengedBlock (pasByteStr # hub)) env
+
+{- | Like 'nativeTxContinue', with a caller-supplied block-node opener so a
+validator whose other arms also open the challenged block can share one
+compiled closure across arms without penalizing single-arm validators.
+-}
+nativeTxContinueWith ::
+  (Term s (PBuiltinList PData) -> Term s PInteger -> Term s PInteger -> Term s PByteString -> (Term s PData -> Term s PData -> Term s PBool) -> Term s PBool) ->
+  Env ->
+  Term s PData ->
+  (Term s PInteger -> Term s PInteger -> (Move s -> Term s PBool) -> Term s PBool) ->
+  (NativeTxMove s -> Term s PBool) ->
+  Term s PBool
+nativeTxContinueWith openBlock env carriage continue family =
   pconstr carriage $ \route carriageFields ->
     pats [0, 1, 2, 3, 4, 5, 6, 7] (pconstrFields (pat 0 carriageFields)) $ \case
       [inputIndex, outputIndex, hubIndex, nodeIndex, txIdData, sourceData, rootData, opening] ->
@@ -94,8 +112,8 @@ nativeTxContinue env hub carriage continue family =
                           , pchunkMembership env root txId source opening redeemers
                           ]
                    in pverifiedSource txId source $ \view ->
-                        pblockHeader (pasByteStr # hub) refs (pasInt # hubIndex) (pasInt # nodeIndex) move.thread.name root $ \header ->
-                          membership #&& family NativeTxMove {move, header, txId, source, view}
+                        pblockHeaderWith openBlock refs (pasInt # hubIndex) (pasInt # nodeIndex) move.thread.name root $ \header blockTimeD ->
+                          membership #&& family NativeTxMove {move, header, blockTimeD, txId, source, view}
       _ -> perror
 
 -- The source ------------------------------------------------------------------
@@ -154,18 +172,53 @@ pblockHeader ::
   Term s PInteger ->
   Term s PByteString ->
   Term s PByteString ->
-  (Term s (PBuiltinList PData) -> Term s PBool) ->
-  Term s PBool
-pblockHeader hub refs hubIndex nodeIndex name root k =
+  (Term s (PBuiltinList PData) -> Term s PData -> Term s r) ->
+  Term s r
+pblockHeader hub = pblockHeaderWith (pchallengedBlock hub)
+
+pblockHeaderWith ::
+  (Term s (PBuiltinList PData) -> Term s PInteger -> Term s PInteger -> Term s PByteString -> (Term s PData -> Term s PData -> Term s r) -> Term s r) ->
+  Term s (PBuiltinList PData) ->
+  Term s PInteger ->
+  Term s PInteger ->
+  Term s PByteString ->
+  Term s PByteString ->
+  (Term s (PBuiltinList PData) -> Term s PData -> Term s r) ->
+  Term s r
+pblockHeaderWith openBlock refs hubIndex nodeIndex name root k =
+  openBlock refs hubIndex nodeIndex name $ \headerD blockTimeD ->
+    plet (pconstrFields headerD) $ \header ->
+      pats [4, 10] header $ \case
+        [committedRoot, count] ->
+          pguard (pcountedRoot transactionsV1RootDomain # root # (pasInt # count) #== pasByteStr # committedRoot) (k header blockTimeD)
+        _ -> perror
+
+-- | Authenticated @StateQueueNode@ payload for the challenged block.
+pchallengedBlockPayload ::
+  Term s PByteString ->
+  Term s (PBuiltinList PData) ->
+  Term s PInteger ->
+  Term s PInteger ->
+  Term s PByteString ->
+  Term s PData
+pchallengedBlockPayload hub refs hubIndex nodeIndex name =
   plet (phubStateQueue hub refs hubIndex) $ \stateQueue ->
     pinput (pindexFrom0 nodeIndex refs) $ \_ node ->
       pnodeInfo stateQueue (pconstant "MBLC") 4 node $ \_ _ blockName payload _ _ ->
-        pguard (pnodeKey 4 blockName #== pnodeKey 4 name) $
-          plet (pconstrFields (pat 0 (pconstrFields payload))) $ \header ->
-            pats [4, 11] header $ \case
-              [committedRoot, count] ->
-                pguard (pcountedRoot transactionsV1RootDomain # root # (pasInt # count) #== pasByteStr # committedRoot) (k header)
-              _ -> perror
+        pguard (pnodeKey 4 blockName #== pnodeKey 4 name) payload
+
+-- | Both values come from the same authenticated queue node.
+pchallengedBlock ::
+  Term s PByteString ->
+  Term s (PBuiltinList PData) ->
+  Term s PInteger ->
+  Term s PInteger ->
+  Term s PByteString ->
+  (Term s PData -> Term s PData -> Term s r) ->
+  Term s r
+pchallengedBlock hub refs hubIndex nodeIndex name k =
+  pnonEmpty (pconstrFields (pchallengedBlockPayload hub refs hubIndex nodeIndex name)) $ \header more ->
+    k header (pat 0 more)
 
 {- | @commit_counted_root(domain, root, count)@ for the @RootDomain@ of the
 given constructor index: the empty root for an empty tree, otherwise

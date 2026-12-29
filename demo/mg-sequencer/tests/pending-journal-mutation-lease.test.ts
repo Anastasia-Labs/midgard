@@ -325,8 +325,6 @@ const appendFixture = () => {
       expectedCounts: {
         ...template.metadata.expectedCounts,
         l2TransactionCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
       },
     },
     mempoolTxs: [

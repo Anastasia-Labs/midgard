@@ -83,9 +83,6 @@ describe("Cardano capability production retained-DA boundary", () => {
         forcedTransactionCount: 1n,
         l2TransactionCount: 1n,
         depositCount: 0n,
-        totalEventCount: 2n,
-        transitionStepCount: 2n,
-        validationTraceCount: 0n,
       });
       expect(reconstruction.roots).toEqual({
         withdrawalsRoot: fixture.header.withdrawalsRoot,
@@ -94,7 +91,6 @@ describe("Cardano capability production retained-DA boundary", () => {
         depositsRoot: fixture.header.depositsRoot,
         transitionTraceRoot: fixture.header.transitionTraceRoot,
         eventToStepRoot: fixture.header.eventToStepRoot,
-        validationTracesRoot: fixture.header.validationTracesRoot,
       });
       expect({
         sourceEventCount: reconstruction.sourceEvents.length,

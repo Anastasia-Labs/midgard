@@ -49,7 +49,6 @@ import {
   fixtureLeaseCoordinator,
   FixtureRetainedDaSource,
 } from "./script-decode-installed-host.js";
-import { l1SlotConfig } from "./validation-trace-claim-material.js";
 import { installedSceneSignedDeployment } from "./validation-trace-dispute-installed-manifest.js";
 import {
   type InstalledScene,
@@ -187,13 +186,17 @@ export const installValidationTraceApplication = async ({
   ];
   const classifier = await createHeaderClassifier({
     hubOraclePolicyId,
-    replayer: createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig),
+    replayer: createValidationTraceDisputeCompleteCanonicalReplay(),
     releaseFinalityAuthority,
   });
   const classify = async (block: Block) => {
     const { headerHash } = block.evidence;
     const l1 = createFraudProofFamilyRawL1ObservationPort({
       authority: recorder.authority,
+      protocolParams: {
+        lucid: h.proverLucid,
+        policyId: h.contracts.protocolParams.policyId,
+      },
       releaseFinality,
       releaseEconomics,
       definition: definitionFor(headerHash) as never,

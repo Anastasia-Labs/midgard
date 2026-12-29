@@ -126,7 +126,6 @@ export const buildNativeScriptDecodingStep02Staged = async ({
     });
     const bodyNetworkMismatch = nativeScriptDecodingBodyNetworkMismatch(
       Buffer.from(leaf.submitted_source.compact_cbor, "hex"),
-      header,
     );
     const stagedBindState: NativeScriptDecodingStagedBindState = {
       OpenedForced: {

@@ -38,7 +38,6 @@ import { reconstructDaPayload } from "../../../src/transition-trace/reconstruct.
 import { buildInvalidForcedTransactionNoOpWitness } from "../../../src/transition-trace/witnesses.build-omitted-due-l1-event-fault.js";
 import { buildTransitionFaultProof } from "../../../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
 import {
-  fixtureBlockSlot,
   h32,
   makeHeader,
   transitionTraceDaEntry,
@@ -289,7 +288,6 @@ const buildForcedTransitionTraceFixture = async ({
       ? {}
       : {
           endTime: BigInt(now + headerDurationMs),
-          blockSlot: fixtureBlockSlot(BigInt(now + headerDurationMs)),
         }),
     utxosRoot: finalUtxosRoot.root,
     forcedTransactionsRoot: forcedRoot.root,
@@ -299,11 +297,7 @@ const buildForcedTransitionTraceFixture = async ({
     forcedTransactionCount: 1n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
   };
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const block: DaBlock = {

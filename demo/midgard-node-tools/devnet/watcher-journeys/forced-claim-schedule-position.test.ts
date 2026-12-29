@@ -82,7 +82,6 @@ const classifyClaim = async (inputIndex: bigint) => {
     ledgerEntries: predecessor.ledgerEntries,
     operatorVkey: "82".repeat(28),
     endTime: predecessor.header.endTime + 40_000n,
-    blockSlot: predecessor.header.blockSlot + 40n,
     source: {
       kind: "forced",
       orderKey,

@@ -430,6 +430,7 @@ describe("full-stack celestia-v1 container overlays, watcher isolation, and runt
       manifest,
     );
     const published = await publisher.publish({
+      blockTimeMs: 999,
       headerHash,
       payloadEnvelopeCbor: envelope,
     });

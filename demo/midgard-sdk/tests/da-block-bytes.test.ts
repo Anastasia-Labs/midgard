@@ -53,24 +53,15 @@ const header = (counts: Partial<Header> = {}): Header => ({
   depositsRoot: EMPTY_MERKLE_TREE_ROOT,
   transitionTraceRoot: EMPTY_MERKLE_TREE_ROOT,
   eventToStepRoot: EMPTY_MERKLE_TREE_ROOT,
-  validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
   withdrawalCount: 0n,
   forcedTransactionCount: 0n,
   l2TransactionCount: 0n,
   depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
   startTime: 1_000n,
   endTime: 1_999n,
-  blockSlot: 1n,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
   totalFees: 0n,
   prevHeaderHash: "06".repeat(28),
   operatorVkey: "07".repeat(28),
-  protocolVersion: 1n,
   ...counts,
 });
 
@@ -105,8 +96,6 @@ const everyKind: DaBlock = {
     forcedTransactionCount: 2n,
     l2TransactionCount: BigInt(transactions.length),
     depositCount: 3n,
-    totalEventCount: 6n + BigInt(transactions.length),
-    transitionStepCount: 4n,
   }),
   transactions,
   withdrawals: entries(0x10, 1),
@@ -175,7 +164,7 @@ describe("a block's DA bytes", () => {
 
   it("decode back to a block of deposits only", async () => {
     const deposits: DaBlock = {
-      header: header({ depositCount: 2n, totalEventCount: 2n }),
+      header: header({ depositCount: 2n }),
       deposits: entries(0x40, 2),
     };
     const { block } = await blockOf(

@@ -7,10 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { replayPlutusExecution } from "../src/validation-trace-dispute/replay.js";
 import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
-import {
-  eventAndLedger,
-  l1SlotConfig,
-} from "./support/validation-trace-claim-material.js";
+import { eventAndLedger } from "./support/validation-trace-claim-material.js";
 
 const unrelated = {
   outRef: encodeMidgardSpendInputItem({
@@ -36,7 +33,6 @@ describe("validation-trace dispute replay: an undecodable native script_ref else
         evidence: block.evidence,
         event,
         ledger: preState,
-        l1SlotConfig,
       });
     const expected = await replay(ledger);
     expect(expected.kind).toBe("fails");

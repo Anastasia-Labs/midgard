@@ -3,6 +3,7 @@ import {
   decodeMidgardForcedTxFullFromCanonicalCbor,
   deriveMidgardForcedTxProofSource,
 } from "@al-ft/midgard-core/codec/forced";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import {
   encodeHeaderCbor,
   forcedLeafMembershipV1,
@@ -67,9 +68,8 @@ export const conservationForcedSource = ({
     fee: tx.body.fee,
     event_key: { ForcedTransactionEventKey: { tx_order_id: membership.key } },
     event_root: header.eventToStepRoot,
-    event_count: header.totalEventCount,
+    event_count: headerEventCount(header),
     trace_root: header.transitionTraceRoot,
-    trace_count: header.transitionStepCount,
   };
   const claimCbor = Data.to(claim, ConservationClaim);
   const actions: readonly ConservationSubmissionAction[] = [
@@ -122,9 +122,8 @@ export const conservationAcceptedSource = ({
     fee,
     event_key: { L2TransactionEventKey: { tx_id: transactionId } },
     event_root: header.eventToStepRoot,
-    event_count: header.totalEventCount,
+    event_count: headerEventCount(header),
     trace_root: header.transitionTraceRoot,
-    trace_count: header.transitionStepCount,
   };
   const claimCbor = Data.to(claim, ConservationClaim);
   const actions: readonly ConservationSubmissionAction[] = [

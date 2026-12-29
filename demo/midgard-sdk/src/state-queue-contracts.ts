@@ -1,5 +1,4 @@
 import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { Constr, Data, Network } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -17,7 +16,6 @@ import {
   makeWithdrawalValidator,
   tryBuild,
 } from "./fraud-proof/contracts/blueprint.js";
-import { l1SlotConfigParameterData } from "./fraud-proof/contracts/cek-context.js";
 
 const POLICY_ID_HEX_REGEX = /^[0-9a-f]{56}$/u;
 
@@ -109,12 +107,7 @@ export type BuildStateQueueValidatorParams = {
   readonly availabilityChallengePolicyId: string | null;
   readonly referenceScriptAuthPolicyId: string;
   readonly feeAccountsPolicyId: string;
-  /**
-   * The deployment's L1 slot mapping (the manifest's `l1SlotConfig`). It is
-   * the commit yield's last parameter: the commit rule binds the header's
-   * `block_slot` to the node's `block_time` through it.
-   */
-  readonly l1SlotConfig: L1SlotConfig;
+  readonly protocolParamsPolicyId: string;
 };
 
 /** Build the authenticated state queue and every associated yield from one deployment. */
@@ -150,10 +143,6 @@ export const buildStateQueueValidator = (
           applyBlueprintParams(blueprint, title, parameters),
         ),
       );
-    const l1SlotConfig = yield* tryBuild(
-      "Failed to encode the L1 slot config for the state-queue commit yield",
-      () => l1SlotConfigParameterData(params.l1SlotConfig),
-    );
     return {
       ...minting,
       ...makeSpendingValidator(network, spendingScriptCBOR),
@@ -165,7 +154,7 @@ export const buildStateQueueValidator = (
           params.activeOperatorsPolicyId,
           params.schedulerPolicyId,
           params.daVerifierScriptHash,
-          l1SlotConfig,
+          params.protocolParamsPolicyId,
         ]),
         unavailableTimeout: yield* buildYield(
           STATE_QUEUE_SCRIPT_TITLES.unavailableTimeoutYield,

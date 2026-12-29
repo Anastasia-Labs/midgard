@@ -43,7 +43,6 @@ import {
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { l1SlotConfig } from "./support/validation-trace-claim-material.js";
 import { sceneCaseHistory } from "./support/validation-trace-dispute-case-history.js";
 import {
   type Defender,
@@ -155,7 +154,6 @@ describe("validation-trace dispute defender moves", () => {
         ),
         eventKey: scene.passing.eventKey,
         stepCount,
-        l1SlotConfig,
       });
       if (material.kind !== "defend") throw new Error(material.kind);
       const txHash = await defendWith(scene, opened.caseUtxo, operator, {

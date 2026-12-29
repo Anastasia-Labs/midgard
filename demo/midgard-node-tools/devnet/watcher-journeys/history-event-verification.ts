@@ -1,4 +1,3 @@
-import { parseContractDeploymentL1SlotConfig } from "@al-ft/midgard-fault-proofs/inspect-contracts";
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
 import { authenticatedHeaderObservation } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import { unsafeCreateTransitionTraceEventAuthorityFromRawForTest } from "@al-ft/midgard-fault-proofs/test-support/transition-trace-l1-events";
@@ -109,7 +108,6 @@ export const classifyLocalHistoryEventFixture = async (input: {
     input.replayer ??
     createCatalogueCompleteCanonicalReplay({
       lucid: deployment.operatorLucid,
-      l1SlotConfig: parseContractDeploymentL1SlotConfig(deployment.manifest),
       network: journeyNetwork().network,
       hubOraclePolicyId,
       minimumConfirmationDepth: policy.confirmationDepth,

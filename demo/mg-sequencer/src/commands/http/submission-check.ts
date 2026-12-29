@@ -31,8 +31,7 @@ export type SubmissionCheck =
  */
 export type SubmissionCheckConfig = {
   readonly maxSubmitTxCborBytes: number;
-  /** Network, fee rule and L1 slot mapping (`submittedTxRules`), read on
-   * the main thread: a worker holds no Lucid. */
+  /** Network, live fees and L1 slot mapping for this batch. */
   readonly rules: SubmittedTxRules;
 };
 

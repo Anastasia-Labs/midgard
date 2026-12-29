@@ -160,7 +160,6 @@ export const normalFixture = async (
       "depositsRoot",
       "transitionTraceRoot",
       "eventToStepRoot",
-      "validationTracesRoot",
     ].map((key) => [key, SDK.EMPTY_MERKLE_TREE_ROOT]),
   ) as Parameters<typeof headerFor>[0];
   const txFee = tx.tx.body.fee;

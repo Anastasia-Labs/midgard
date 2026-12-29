@@ -29,6 +29,7 @@ import {
   buildValidationTraceHop,
   type ValidationTraceHop,
   validationTraceHop,
+  validationTraceHopReferences,
 } from "../../src/validation-trace-dispute/one-step-builders.js";
 import type { DrivenCekContextStage } from "../../src/validation-trace-dispute/one-step-context.js";
 import {
@@ -203,15 +204,22 @@ export const contextStepDrive = ({
     ).reference!;
     expect(before.holder).toBe(holder);
     const built = hop(before, plan);
+    const references = await validationTraceHopReferences(
+      lucid,
+      deployment.protocolParamsPolicyId,
+      holder,
+      built,
+    );
     const window = validationTraceMoveWindow(lucid);
     return {
       build: async () =>
         await completeValidationTraceMove({
           lucid,
           stage: "resolve",
-          referenced: [reference],
+          referenced: [reference, ...references],
           build: (fee) =>
             buildValidationTraceHop({
+              references,
               lucid,
               thread: before.utxo,
               unit: b.unit,

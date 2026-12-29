@@ -1,4 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   hashBlockHeader,
   ROOT_DOMAINS,
@@ -27,7 +26,6 @@ export const buildRetainedValidationBlockFixture = async ({
   priorLedgerRoot,
   blockEndTimeMs,
   blockStartTimeMs = blockEndTimeMs - 60_000,
-  blockSlot = 100n,
   minFeeA = 0n,
   minFeeB = 0n,
   operatorVkey = "b1".repeat(28),
@@ -87,14 +85,9 @@ export const buildRetainedValidationBlockFixture = async ({
   const header = {
     ...base.header,
     endTime: BigInt(blockEndTimeMs),
-    blockSlot,
-    minFeeA,
-    minFeeB,
     prevUtxosRoot: priorLedgerRoot,
     ...(prevHeaderHash === undefined ? {} : { prevHeaderHash }),
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
     transitionTraceRoot: transitionRoot.root,
     ...(postLedger === undefined ? {} : { utxosRoot: postLedger.root }),
   };
@@ -123,6 +116,7 @@ export const buildRetainedValidationBlockFixture = async ({
     block,
     header,
     headerHash,
+    protocolFees: { minFeeA, minFeeB },
     payloadEnvelopeCbor,
     view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
   };

@@ -22,6 +22,7 @@ export const registerInvalidRangeBlueprintIsolationTest = () => {
 
     const contracts = await Effect.runPromise(
       buildInvalidRangeFaultProofContracts({
+        protocolParamsPolicyId: "ac".repeat(28),
         blueprint,
         network: "Preprod",
         hubOraclePolicyId: h28b,

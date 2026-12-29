@@ -304,6 +304,7 @@ library
     Midgard.Lib.NativeTx.Preimages
     Midgard.Lib.NativeTx.SerialisedData
     Midgard.Lib.OperatorDirectory
+    Midgard.Lib.ProtocolParams
     Midgard.Lib.ScriptContext
     Midgard.Lib.ScriptDecode.Bulk
     Midgard.Lib.ScriptDecode.BulkFold
@@ -357,6 +358,8 @@ library
     Midgard.Validators.OperatorDirectory.ActiveOperators
     Midgard.Validators.OperatorDirectory.RegisteredOperators
     Midgard.Validators.OperatorDirectory.RetiredOperators
+    Midgard.Validators.ProtocolParams
+    Midgard.Validators.ProtocolParamsUpdater
     Midgard.Validators.Reserve
     Midgard.Validators.Scheduler
     Midgard.Validators.SchedulerSpend
@@ -590,6 +593,7 @@ test-suite midgard-tests
     Validators.OperatorDirectory.ActiveOperators
     Validators.OperatorDirectory.RegisteredOperators
     Validators.OperatorDirectory.RetiredOperators
+    Validators.ProtocolParams
     Validators.Reserve
     Validators.Scheduler
     Validators.SchedulerSpend
@@ -631,4 +635,6 @@ test-suite midgard-tests
     , mtl
     , serialise
     , tasty
+    , crypton
+    , memory
     , tasty-hunit

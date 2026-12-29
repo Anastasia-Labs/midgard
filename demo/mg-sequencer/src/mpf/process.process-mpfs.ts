@@ -128,8 +128,6 @@ export const processMpfs = (
     eventToStepRoot: string;
     transitionTraceMembers: readonly RetainedTransitionTraceMember[];
     eventToStepMembers: readonly RetainedEventToStepMember[];
-    transitionStepCount: number;
-    totalEventCount: number;
     totalFees: bigint;
     ledgerDelta: LedgerDelta;
     processedMempoolTxs: readonly Tx.EntryWithTimeStamp[];
@@ -939,8 +937,7 @@ export const processMpfs = (
         depositSourceEvents,
       ],
       config.maxLedgerOps ?? MIDGARD_CONSENSUS_LIMITS.maxLedgerOperationCount,
-      config.maxTransitionSteps ??
-        MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
+      config.maxTransitionSteps ?? MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
     );
     const fit =
       config.normalDaBudget === undefined
@@ -1197,8 +1194,6 @@ export const processMpfs = (
       eventToStepRoot: transitionTraceBuild.eventToStepRoot,
       transitionTraceMembers: transitionTraceBuild.transitionTraceMembers,
       eventToStepMembers: transitionTraceBuild.eventToStepMembers,
-      transitionStepCount: transitionTraceBuild.transitionStepCount,
-      totalEventCount: transitionTraceBuild.totalEventCount,
       totalFees: transitionTraceBuild.totalFees,
       ledgerDelta: yield* Fiber.join(ledgerDeltaFiber),
       processedMempoolTxs,

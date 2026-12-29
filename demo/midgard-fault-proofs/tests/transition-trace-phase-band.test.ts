@@ -30,18 +30,11 @@ const counts = (
   l2TransactionCount: bigint,
   depositCount: bigint,
 ) => {
-  const total =
-    withdrawalCount +
-    forcedTransactionCount +
-    l2TransactionCount +
-    depositCount;
   return {
     withdrawalCount,
     forcedTransactionCount,
     l2TransactionCount,
     depositCount,
-    totalEventCount: total,
-    transitionStepCount: total,
   };
 };
 
@@ -82,7 +75,7 @@ describe("transition-trace phase bands (twin of proof.ak phase_for_step_index)",
       phaseForStepIndex({ ...counts(1n, 0n, 0n, 0n), depositCount: -1n }, 0n),
     ).toBeUndefined();
     expect(
-      phaseForStepIndex({ ...counts(1n, 0n, 0n, 0n), totalEventCount: 3n }, 1n),
+      phaseForStepIndex({ ...counts(1n, 0n, 0n, 0n) }, 1n),
     ).toBeUndefined();
   });
 

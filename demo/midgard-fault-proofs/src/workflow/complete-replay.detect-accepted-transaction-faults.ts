@@ -23,6 +23,10 @@ import {
   normalizeNativeTxValidityRange,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import {
+  replayBlockSlot,
+  replayFees,
+} from "../evidence/canonical-block-evidence.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { isCommittedInvalidNormalLeaf } from "../evidence/committed-normal-leaf-validity.js";
 import { detectInvalidRangeForcedReplay } from "../invalid-range/replay.js";
@@ -54,7 +58,7 @@ export const detectInvalidRanges = async (
       transaction.nativeTxCompact.body,
     );
     const reason = invalidRangeViolationReason({
-      blockSlot: evidence.header.blockSlot,
+      blockSlot: replayBlockSlot(evidence),
       normalizedRange,
     });
     return reason === null
@@ -143,8 +147,8 @@ export const detectMinFees = async (
     const { minimumFee } = minimumFeeFromProofSource({
       sourceKind: "normal",
       source: deriveMidgardNativeTxProofSource(transaction.nativeTx),
-      minFeeA: evidence.header.minFeeA,
-      minFeeB: evidence.header.minFeeB,
+      minFeeA: replayFees(evidence).minFeeA,
+      minFeeB: replayFees(evidence).minFeeB,
     });
     return fee < minimumFee
       ? [

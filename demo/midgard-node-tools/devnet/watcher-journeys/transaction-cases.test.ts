@@ -34,6 +34,7 @@ import {
   VALUE_NOT_PRESERVED_COMPLETE_CANONICAL_REPLAY,
   ZERO_INPUT_COMPLETE_CANONICAL_REPLAY,
 } from "@al-ft/midgard-fault-proofs/workflow/complete-replay";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import {
   CML,
   generateEmulatorAccount,
@@ -145,7 +146,6 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
         operatorVkey: staged.current.header.operatorVkey,
         startTime: staged.predecessor.header.endTime,
         endTime: staged.current.header.endTime,
-        blockSlot: staged.current.header.blockSlot,
         prevHeaderHash: staged.predecessor.headerHash,
         prevUtxosRoot: staged.predecessor.header.utxosRoot,
         priorLedger: journeyLedgerPairs(
@@ -169,7 +169,6 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
         ledgerOwnerSeedPhrase: accounts.operator.seedPhrase,
         operatorVkey: staged.current.header.operatorVkey,
         endTime: predecessor.header.endTime + 40_000n,
-        blockSlot: predecessor.header.blockSlot + 40n,
       };
     });
 
@@ -398,10 +397,9 @@ it.each([0n, 44n])(
       ledgerOwnerSeedPhrase: account.seedPhrase,
       operatorVkey: "82".repeat(28),
       endTime: predecessor.header.endTime + 40_000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
     });
     expect(block.replay.trace.verdict).toBe("accepted");
-    expect(block.header.totalEventCount).toBe(1n);
+    expect(headerEventCount(block.header)).toBe(1n);
     expect(block.view.transaction_preimages).toHaveLength(1);
   },
 );
@@ -436,7 +434,6 @@ describe("transaction fault fixtures on a predecessor with a Preprod stack's fee
       ledgerOwnerSeedPhrase: account.seedPhrase,
       operatorVkey: "82".repeat(28),
       endTime: predecessor.header.endTime + 40_000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
     };
   });
 

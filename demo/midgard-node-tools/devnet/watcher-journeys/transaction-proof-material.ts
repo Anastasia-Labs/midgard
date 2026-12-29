@@ -4,6 +4,11 @@ import {
   deriveMidgardNativeTxCompact,
   encodeMidgardNativeTxCompact,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import {
+  blockSlotFromTime,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
 import { prepareCanonicalDecodability } from "@al-ft/midgard-fault-proofs/canonical-decodability";
 import { prepareCommittedFieldShapeFromCanonicalTx } from "@al-ft/midgard-fault-proofs/committed-field-shape";
 import { canonicalBlockEvidenceFromVerifiedPayload } from "@al-ft/midgard-fault-proofs/evidence";
@@ -61,6 +66,7 @@ export const prepareJourneyTransactionProof = async (input: {
     | Exclude<JourneyTransactionSourceCategory, "daHashPreimage">;
   block: {
     header: SDKCore.Header;
+    protocolFees: SDKCore.ProtocolFees;
     headerHash: string;
     payloadEnvelopeCbor: Uint8Array;
     view: SDKDa.DaBlockView;
@@ -174,25 +180,25 @@ export const prepareJourneyTransactionProof = async (input: {
     case "invalidRange":
       return prepareInvalidRangeFromTransactions({
         ...common,
-        blockSlot: block.header.blockSlot,
+        blockSlot: blockSlotFromTime(
+          NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          block.header.endTime,
+        ),
       });
     case "invalidSignature":
       return prepareInvalidSignatureFromTransactions(common);
     case "minFee":
       return prepareMinFeeFromTransactions({
         ...common,
-        minFeeA: block.header.minFeeA,
-        minFeeB: block.header.minFeeB,
+        minFeeA: block.protocolFees.minFeeA,
+        minFeeB: block.protocolFees.minFeeB,
       });
     case "minAda":
       return prepareMinAdaForcedPlan({ block: evidence });
     case "networkId": {
-      const expectedNetworkId = block.header.expectedNetworkId;
-      if (expectedNetworkId !== 0n && expectedNetworkId !== 1n)
-        throw new Error("Network proof needs tagged predecessor network");
       return prepareNetworkIdFromCanonicalEvidence({
         evidence,
-        expectedNetworkId,
+        expectedNetworkId: EXPECTED_NETWORK_ID,
       });
     }
     case "l2TxMistag":

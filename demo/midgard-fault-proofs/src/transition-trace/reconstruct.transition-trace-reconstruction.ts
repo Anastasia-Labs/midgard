@@ -16,7 +16,6 @@ export type PayloadRootSet = {
   readonly depositsRoot: string;
   readonly transitionTraceRoot: string;
   readonly eventToStepRoot: string;
-  readonly validationTracesRoot: string;
 };
 
 export type PayloadCountSet = {
@@ -24,9 +23,6 @@ export type PayloadCountSet = {
   readonly forcedTransactionCount: bigint;
   readonly l2TransactionCount: bigint;
   readonly depositCount: bigint;
-  readonly totalEventCount: bigint;
-  readonly transitionStepCount: bigint;
-  readonly validationTraceCount: bigint;
 };
 
 export type DecodedRootEntry<K, V> = {

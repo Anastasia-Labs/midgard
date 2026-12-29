@@ -43,7 +43,10 @@ export type SetupContracts = MidgardValidators & {
     readonly contracts: ValidationCaseConfigSource;
     readonly referenceScript: UTxO;
   };
-  readonly daCommitProofFactory?: (headerHash: string) => Promise<{
+  readonly daCommitProofFactory?: (
+    headerHash: string,
+    blockTime: bigint,
+  ) => Promise<{
     readonly daCommitProof: DaCommitProof;
     readonly daVerifierExtraRefInputs?: readonly UTxO[];
     readonly daVerifierScriptRef?: UTxO;

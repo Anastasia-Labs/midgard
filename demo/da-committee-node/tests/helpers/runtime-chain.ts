@@ -164,9 +164,7 @@ export const startRuntimeChain = async (
   // `await` on it that comes later.
   let slotTimeRead: Promise<unknown> = Promise.resolve();
   const slotTime = () =>
-    (slotTimeRead = Promise.resolve({ slotLength })) as Promise<{
-      slotLength: number;
-    }>;
+    (slotTimeRead = Promise.resolve({ zeroSlot: 0, zeroTime: 0, slotLength }));
   /** DA parameter reads that returned; each wakes `until` once the
    * verdict it gave is set. */
   let paramsReads = 0;

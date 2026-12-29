@@ -241,6 +241,8 @@ export type AuthenticatedStateQueueHeaderObservation =
     /** 28-byte lowercase hex header hash, as committed on L1. */
     readonly headerHash: string;
     readonly header: Header;
+    readonly blockTime?: bigint;
+    readonly protocolFees?: import("../protocol-parameters.js").ProtocolParams;
   };
 
 const HEX = /^[0-9a-f]*$/u;
@@ -360,6 +362,12 @@ export const admitAuthenticatedStateQueueHeaderObservation = async ({
     ...base,
     headerHash,
     header: observation.header,
+    ...(observation.blockTime === undefined
+      ? {}
+      : { blockTime: observation.blockTime }),
+    ...(observation.protocolFees === undefined
+      ? {}
+      : { protocolFees: observation.protocolFees }),
   });
 };
 

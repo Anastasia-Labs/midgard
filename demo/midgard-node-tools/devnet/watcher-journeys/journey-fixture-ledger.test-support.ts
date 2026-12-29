@@ -32,7 +32,9 @@ export const depositEventsRetainedBlock: (
 
 export const fixtureJourneyLedgerAt =
   (
-    blocks: readonly (VerifiableJourneyBlock & { ledger?: Ledger })[],
+    blocks: readonly (Omit<VerifiableJourneyBlock, "protocolFees"> & {
+      ledger?: Ledger;
+    })[],
   ): LedgerAt =>
   async (headerHash) => {
     const block = blocks.find(

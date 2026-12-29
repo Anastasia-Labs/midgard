@@ -149,31 +149,22 @@ step01Cases =
           , B emptyRoot
           , B trRoot -- 6 transition_trace_root
           , B evRoot -- 7 event_to_step_root
-          , B emptyRoot
-          , I 1 -- 9 withdrawal_count
+          , I 1 -- 8 withdrawal_count
           , I 0
           , I 0
-          , I 0
-          , I 1 -- 13 total_event_count
-          , I 1 -- 14 transition_step_count
           , I 0
           , I 1_000
           , I 2_000
-          , I 10
-          , I 0
-          , I 44
-          , I 155_381
           , I 0
           , B (hash28 0x00)
           , B (hash28 0x01)
-          , I 1
           ]
       hh = blake224 (serialise hdr)
       name = BS.pack cat4 <> hh
       badCatName = BS.pack [0, 0, 0, 0x04] <> hh
       wMem = Constr 0 [Constr 0 [], B wRoot, B wPhas, I 1, wOutRef, infoGood, List []]
       payloadD = Constr 0 [wMem]
-      outSt = Constr 0 [B hh, wOutRef, B (blake (serialise infoGood)), boolD True, B evRoot, I 1, B trRoot, I 1]
+      outSt = Constr 0 [B hh, wOutRef, B (blake (serialise infoGood)), boolD True, B evRoot, I 1, B trRoot]
       params = step1Params threadCs
       mkTx tName refs outS =
         emptyTx
@@ -189,7 +180,7 @@ step01Cases =
       structRefIn = TxInInfo structRef (TxOut (scriptAddress nextHash) (adaValue 2_000_000) (inline payloadD) Nothing)
       structTx = mkTx name (baseRefs <> [structRefIn]) outSt
       badCatTx = mkTx badCatName baseRefs outSt
-      wrongStateTx = mkTx name baseRefs (Constr 0 [B hh, wOutRef, B (blake (serialise infoGood)), boolD False, B evRoot, I 1, B trRoot, I 1])
+      wrongStateTx = mkTx name baseRefs (Constr 0 [B hh, wOutRef, B (blake (serialise infoGood)), boolD False, B evRoot, I 1, B trRoot])
       continueSkeleton =
         continueCases
           "continue"
@@ -224,7 +215,7 @@ step02Cases =
             trRoot = countedRoot 4 trPhas 1
             evMem = Constr 0 [Constr 5 [], B evRoot, B evPhas, I 1, evKey, evVal, List []]
             trMem = Constr 0 [Constr 4 [], B trRoot, B trPhas, I 1, I 0, trVal, List []]
-            inSt = Constr 0 [B hh, wOutRef, B (blake (serialise infoGood)), boolD True, B evRoot, I 1, B trRoot, I 1]
+            inSt = Constr 0 [B hh, wOutRef, B (blake (serialise infoGood)), boolD True, B evRoot, I 1, B trRoot]
          in (inSt, evMem, trMem)
       (inStGood, evMemGood, trMemGood) = mkTrace 0
       (inStDeposit, evMemDep, trMemDep) = mkTrace 3

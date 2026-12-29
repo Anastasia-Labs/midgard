@@ -239,6 +239,55 @@ rewritten.
 | `availability_challenge_yields.settle` (`Settle.hs`) | canonical re-validation of `record.commitment` and walk of all tranche descriptors on every tranche settlement; reads descriptor `t_next` directly by index (`pindex # tNext # descriptors`) | `lib/midgard/availability-challenge-validation.ak:538` |
 | `availability_challenge_yields.close`, `.timeout` (`Lib/AvailabilityClosing.hs`) | canonical walk of `record.commitment.descriptors` to recompute tranche count; computes `count = (payload + tranche - 1) / tranche` in O(1) from the validated geometry | `lib/midgard/availability-challenge-validation.ak:661`, `:919` |
 
+## S7: the upgradable protocol params NFT (`MIDGARD_PROTOCOL_PARAMS`)
+
+Token: `(protocol_params script hash, "MIDGARD_PROTOCOL_PARAMS")`.
+
+**Fact.** At most one UTxO holds this token; it holds exactly one. Under the
+initial `protocol_params_updater.multisig` rewarding validator (prior to any
+`FullUpgrade`), it sits at `Script(protocol_params)` with Ada and the NFT
+only, no reference script, and an inline `MidgardProtocolParams` datum
+(constructor 0, exact 8 fields) whose `updater_script_hash` is 28 bytes,
+`min_fee_a`/`min_fee_b` and any `ScheduledFeeUpdate` fields lie in `[0, 2^64)`,
+field 5 is `L1SlotConfigV1` (constructor 0, three JS-safe integers in
+`[0, 2^53)`: `zero_time`, `zero_slot`, and positive `slot_length`), field 6 is
+a valid 28-byte `protocol_treasury_credential`, and the last field
+`operator_allow_list` is `None` or a strictly ascending unique list of 28-byte
+key hashes.
+
+**Proof.** `Midgard.Validators.ProtocolParams`,
+`Midgard.Validators.ProtocolParamsUpdater`, `Midgard.Lib.ProtocolParams`:
+
+- Supply. `protocol_params.mint` requires spending `init_ref` and minting
+  strictly `[("MIDGARD_PROTOCOL_PARAMS", 1)]` under its own policy (no burn
+  arm), into the unique output holding the token at `Script(own_policy)` with
+  Ada + NFT only, no reference script, and `pcheckProtocolParamsDatum`.
+- Spend delegation. `protocol_params.spend` requires the spent input to hold
+  the NFT (quantity 1) and delegates via `pwithdrawalOf` to field 0
+  (`updater_script_hash`) of its inline datum (L8, L15, L17).
+- Updates. `protocol_params_updater.multisig.withdraw` requires multisig quorum
+  and `updater_script_hash == ownHash` on both arms (`UpdateParameters` and
+  `FullUpgrade`; there is no permissionless activation crank). `UpdateParameters`
+  validates output custody, canonical datum shape, and timelocked fee rules
+  (`min_fee_update_delay_ms = maturity + shift buffer`). Any future upgraded
+  rewarding validator or `FullUpgrade` spending validator is authorized by the
+  active governance quorum and maintains reader compatibility for the positional
+  prefix fields.
+
+**Dropped on this fact.**
+
+| Reader | Dropped check | Where |
+| ------ | ------------- | ----- |
+| `pfindProtocolParamsDatum` and its fee, slot and combined projections | Readers authenticate the NFT in reference inputs once, then take fees at positions 2 and 3 and the slot configuration at 5 as needed. They can omit output address, value shape, reference script and full datum checks. | `min_fee/step_01`, `state_queue_yields.commit`, `invalid_range/step_01`, `validation_trace/source_v1`, `validation_trace/cek_context_tx_info` |
+
+**Upgrade boundary.** Commit and adjudication both read the live
+`MidgardProtocolParams` UTxO. Fee updates are multisig-only and timelocked by
+challenge maturity plus a shift buffer so outstanding blocks can merge before
+governance activates the new schedule; incompatible `l1_slot_config` changes
+likewise require governance to coordinate draining outstanding blocks and
+disputes before activating. The multisig enforces authorization, timelock, and
+field bounds only.
+
 ## Trusted parameters
 
 Not a cross-validator fact, but the same kind of removal:

@@ -158,7 +158,7 @@ depositFamily =
     { categoryId = fabricatedDepositCategoryId
     , rootDomain = depositsRootDomain
     , headerRootField = 5
-    , headerCountField = 12
+    , headerCountField = 11
     , hubPolicyField = 7
     , hubAddrField = 17
     , orderKindTag = 0
@@ -174,7 +174,7 @@ withdrawalFamily =
     { categoryId = fabricatedWithdrawalCategoryId
     , rootDomain = withdrawalsRootDomain
     , headerRootField = 2
-    , headerCountField = 9
+    , headerCountField = 8
     , hubPolicyField = 8
     , hubAddrField = 18
     , orderKindTag = 1
@@ -283,7 +283,7 @@ fabricatedEventStep01 fam env =
                                       #&& pnonEmpty (pconstrFields sqPayload)
                                         ( \headerData afterHeader ->
                                             plet (pat 0 afterHeader) $ \blockTimeD ->
-                                              pats [fam.headerRootField, fam.headerCountField, 16, 17] (pconstrFields headerData) $ \case
+                                              pats [fam.headerRootField, fam.headerCountField, 12, 13] (pconstrFields headerData) $ \case
                                                 [rootD, countD, startTimeD, endTimeD] ->
                                                   pclosedBounds env.maxValidityRangeLength (move.field txValidRange) $ \lower upper ->
                                                     pcapturePermitted env # (pasInt # endTimeD) # (pasInt # blockTimeD) # lower # upper

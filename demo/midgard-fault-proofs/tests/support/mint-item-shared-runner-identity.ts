@@ -199,6 +199,9 @@ export const mintItemSharedRunnerIdentity = async () => {
     deploymentInfo: buildRemovalDeploymentInfo(h.contracts, h.catalogue, {
       removalReferenceScripts: removalReferences.published,
     }),
+    contractEntries: {
+      protocolParamsMint: { scriptHash: h.contracts.protocolParams.policyId },
+    },
     definition: { category, headerHash },
     resolvedContracts: { category: registered.category },
     catalogue: {

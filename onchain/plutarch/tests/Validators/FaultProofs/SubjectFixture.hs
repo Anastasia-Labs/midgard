@@ -60,6 +60,10 @@ module Validators.FaultProofs.SubjectFixture (
   rawRef,
   grammarRef,
   step1Params,
+  protocolPolicy,
+  protocolRef,
+  protocolRefWithSlots,
+  timedForcedContinueTx,
   step2FinalParams,
   threadNameFor,
   threadOut,
@@ -361,6 +365,19 @@ blockRef = refAt 0x03 0
 rawRef = refAt 0x46 0
 grammarRef = refAt 0x47 0
 
+protocolPolicy :: ByteString
+protocolPolicy = bytes 28 0x85
+
+protocolRef :: Integer -> Integer -> TxInInfo
+protocolRef a b = protocolRefWithSlots a b (Constr 0 [I 1_699_999_999_001, I 86_400, I 1_000])
+
+protocolRefWithSlots :: Integer -> Integer -> Data -> TxInInfo
+protocolRefWithSlots a b slots =
+  let key = B (bytes 28 0x86)
+      datum = Constr 0 [key, Constr 0 [List [key], I 1], I a, I b, none, slots, Constr 0 [key], none]
+      assets = value 3_000_000 [(cs protocolPolicy, tn "MIDGARD_PROTOCOL_PARAMS", 1)]
+   in TxInInfo (refAt 0xfe 0) (TxOut (scriptAddress protocolPolicy) assets (inline datum) Nothing)
+
 step1Params :: CurrencySymbol -> [Data]
 step1Params thread = [B nextHash, B (symbolBytes thread), B hubHash]
 
@@ -462,9 +479,9 @@ grammarCertOut tid fieldIdx items =
         (inline datum)
         Nothing
 
--- | Block 'HeaderV1' with custom tx root, forced root, block slot, and fee schedule.
-headerDataFor :: ByteString -> Integer -> ByteString -> Integer -> Integer -> Integer -> Integer -> Data
-headerDataFor txPhasRoot txCount forcedPhasRoot forcedCount blockSlot minFeeA minFeeB =
+-- | Block 'HeaderV1' with custom tx root, forced root, and source counts.
+headerDataFor :: ByteString -> Integer -> ByteString -> Integer -> Data
+headerDataFor txPhasRoot txCount forcedPhasRoot forcedCount =
   Constr
     0
     [ B emptyRoot -- 0 prev_utxos_root
@@ -475,24 +492,15 @@ headerDataFor txPhasRoot txCount forcedPhasRoot forcedCount blockSlot minFeeA mi
     , B emptyRoot -- 5 deposits_root
     , B emptyRoot -- 6 transition_trace_root
     , B emptyRoot -- 7 event_to_step_root
-    , B emptyRoot -- 8 validation_traces_root
-    , I 0 -- 9 withdrawal_count
-    , I forcedCount -- 10 forced_transaction_count
-    , I txCount -- 11 l2_transaction_count
-    , I 0 -- 12 deposit_count
-    , I (txCount + forcedCount) -- 13 total_event_count
-    , I 0 -- 14 transition_step_count
-    , I 0 -- 15 validation_trace_count
-    , I 1_000 -- 16 start_time
-    , I 2_000 -- 17 end_time
-    , I blockSlot -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I minFeeA -- 20 min_fee_a
-    , I minFeeB -- 21 min_fee_b
-    , I 0 -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I 0 -- 8 withdrawal_count
+    , I forcedCount -- 9 forced_transaction_count
+    , I txCount -- 10 l2_transaction_count
+    , I 0 -- 11 deposit_count
+    , I 1_000 -- 12 start_time
+    , I 2_000 -- 13 end_time
+    , I 0 -- 14 total_fees
+    , B (hash28 0x00) -- 15 prev_header_hash
+    , B (hash28 0x01) -- 16 operator_vkey
     ]
 
 hubRefIn :: TxInInfo
@@ -587,6 +595,12 @@ acceptedChunkedBlockTx cat4 header tf txPhasRoot inputState outState =
    in (tx, inclusion)
 
 -- | L1 tx + @ForcedSource@ for step-01.
+timedForcedContinueTx :: [Word8] -> Data -> Data -> Data -> Data -> (Tx, Data)
+timedForcedContinueTx cat4 header membership inputState outState =
+  let (tx, _) = forcedContinueTx cat4 header membership inputState outState
+      src = Constr 1 [I (inputAt tx), I (outputAtAddr (scriptAddress nextHash) tx), I 0, I 1, membership]
+   in (tx {referenceInputs = [hubRefIn, blockRefIn header]}, src)
+
 forcedContinueTx :: [Word8] -> Data -> Data -> Data -> Data -> (Tx, Data)
 forcedContinueTx cat4 header membership inputState outState =
   let name = threadNameFor cat4 header

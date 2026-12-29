@@ -1,4 +1,3 @@
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -40,9 +39,9 @@ export const buildRealStateQueueValidator = (
     | "scheduler"
     | "fraudProof"
     | "daVerifier"
+    | "protocolParams"
   >,
   referenceScriptAuthPolicyId: string,
-  l1SlotConfig: L1SlotConfig,
   availabilityChallengePolicyId: string | null,
   feeAccountsPolicyId: string,
 ): Effect.Effect<SDK.StateQueueValidator, Error> =>
@@ -61,7 +60,7 @@ export const buildRealStateQueueValidator = (
       availabilityChallengePolicyId,
       referenceScriptAuthPolicyId,
       feeAccountsPolicyId,
-      l1SlotConfig,
+      protocolParamsPolicyId: contracts.protocolParams.policyId,
     });
   });
 

@@ -5,7 +5,6 @@
  * and kind, logged once, and listed in `/v1/status`, and `/metrics` serves
  * both to Prometheus.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -68,7 +67,6 @@ const watcher = async (follower: WatcherFollowerReplaySource) => {
   const keeper = createWatcherReplayedLedger({
     verifiedHead: memoryVerifiedHead(),
     follower,
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     availabilityAuthority,
     store: createLedgerStore(createMemoryLedgerStorage()),
     refusals,
@@ -108,6 +106,11 @@ describe("the replayed ledger's root mismatch alarm", () => {
     const genesisRoot = state.utxoRoot;
     const w = await watcher({
       epoch: () => 0,
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: async () => undefined,
       ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
       confirmed: async () => ({ state, current: () => true }),
@@ -226,6 +229,11 @@ describe("the replayed ledger's root mismatch alarm", () => {
     });
     const w = await watcher({
       epoch: () => 0,
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: async (hash) => (hash === headerHash ? header : undefined),
       ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
       confirmed: async () => ({

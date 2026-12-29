@@ -3,7 +3,6 @@
  * public DA peers fail every fetch, the watcher's replayed ledger over a
  * chain of blocks, and a source serving some of them.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -98,6 +97,11 @@ export const replayKeeper = async (
     verifiedHead: memoryVerifiedHead(),
     follower: {
       epoch: () => 0,
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: async (headerHash) =>
         shown().find((block) => block.headerHash === headerHash)?.header,
       ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
@@ -119,7 +123,6 @@ export const replayKeeper = async (
       checkpointDurable: () => undefined,
       close: () => undefined,
     },
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     store,
     availabilityAuthority: testAvailabilityAuthority,
   });

@@ -50,10 +50,7 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderLocal = (
   withdrawalsRoot: string,
   transitionCommitments: SDK.HeaderTransitionCommitments,
   endTime: bigint,
-  validationContext: Pick<
-    SDK.Header,
-    "blockSlot" | "expectedNetworkId" | "minFeeA" | "minFeeB" | "totalFees"
-  >,
+  validationContext: Pick<SDK.Header, "totalFees">,
 ): Effect.Effect<
   {
     readonly nodeDatum: SDK.LinkedListNodeView;

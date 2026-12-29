@@ -263,7 +263,6 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
     const source = createFollowerReplicaChainSource({
       store: follower.store,
       replaySource,
-      l1SlotConfig: cfg.l1SlotConfig,
       releaseDepth: cfg.releaseDepth,
       securityParameter: cfg.automaticRecoveryMaxDepth,
       ...(daReader === undefined ? {} : { daReader }),

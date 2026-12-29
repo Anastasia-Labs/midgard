@@ -69,9 +69,6 @@ describe("complete foreign block import", () => {
       header: {
         ...first.header,
         forcedTransactionCount: 2n,
-        totalEventCount: 2n,
-        transitionStepCount: 2n,
-        validationTraceCount: 2n,
       },
       forcedTransactions: [
         ...first.block.forcedTransactions!,
@@ -151,7 +148,6 @@ describe("complete foreign block import", () => {
     "depositsRoot",
     "transitionTraceRoot",
     "eventToStepRoot",
-    "validationTracesRoot",
   ] as const)("refuses changed header root %s", async (field) => {
     const honest = await fixture();
     const payload = await rehash({
@@ -165,9 +161,6 @@ describe("complete foreign block import", () => {
     "forcedTransactionCount",
     "l2TransactionCount",
     "depositCount",
-    "totalEventCount",
-    "transitionStepCount",
-    "validationTraceCount",
   ] as const)("refuses changed header count %s", async (field) => {
     const honest = await fixture();
     const payload = await rehash({

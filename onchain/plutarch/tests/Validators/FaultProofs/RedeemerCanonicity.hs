@@ -218,7 +218,7 @@ step01Cases :: [Case]
 step01Cases =
   let params = step1Params threadCs
       txPhasRoot = singleLeafRoot txBasic.tfTxId txBasic.tfNormalSource
-      accHeader = headerDataFor txPhasRoot 1 emptyRoot 0 1_500 44 155_381
+      accHeader = headerDataFor txPhasRoot 1 emptyRoot 0
       accName = threadNameFor cat4 accHeader
       mkAccCase label expect idx outState chunked =
         let (tx, incl) =
@@ -233,7 +233,7 @@ step01Cases =
       mkForCase label expect tf mReason idxD outState target =
         let leaf = forcedLeaf tf mReason
             (fPhasRoot, mem) = forcedMembership forcedKeyData leaf
-            hdr = headerDataFor emptyRoot 0 fPhasRoot 1 1_500 44 155_381
+            hdr = headerDataFor emptyRoot 0 fPhasRoot 1
             (tx0, src) = forcedContinueTx cat4 hdr mem none outState
             tx =
               if target == nextHash
@@ -246,7 +246,7 @@ step01Cases =
       (baseForTx, baseForSrc) =
         let leaf = forcedLeaf txBasic (Just (malformedReason 0))
             (fPhasRoot, mem) = forcedMembership forcedKeyData leaf
-            hdr = headerDataFor emptyRoot 0 fPhasRoot 1 1_500 44 155_381
+            hdr = headerDataFor emptyRoot 0 fPhasRoot 1
          in forcedContinueTx cat4 hdr mem none (forOut txBasic (Just (malformedReason 0)) 0)
       continueSkeleton =
         continueCases

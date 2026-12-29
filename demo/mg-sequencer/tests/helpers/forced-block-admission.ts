@@ -100,8 +100,6 @@ export const expectForcedBlockAdmission = async (
     startTime: BigInt(time.getTime() - 1),
     endTime: BigInt(time.getTime()),
     forcedTransactionCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
   };
   const headerBytes = Buffer.from(Data.to(header, SDK.Header), "hex");
   const verify = async (copy: Buffer) =>

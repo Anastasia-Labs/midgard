@@ -305,6 +305,7 @@ export const attestationMessageForData = (commitmentData) =>
     concatBytes(
       utf8(ATTESTATION_MESSAGE_DOMAIN_V1),
       serialiseData(commitmentData),
+      serialiseData(999n),
     ),
   );
 

@@ -81,7 +81,6 @@ export const admitNetworkIdAcceptedForcedArtifact = (
   if (
     Data.to(source as never, NetworkIdForcedSourceSchema as never) !==
       sourceCbor ||
-    header.protocolVersion !== 1n ||
     membership.domain !== ROOT_DOMAINS.forcedTransactionsV1 ||
     membership.count <= 0n ||
     membership.count !== header.forcedTransactionCount ||

@@ -13,7 +13,11 @@ import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
 import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 
-import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
+import {
+  admissionCertRulesKey,
+  admissionRulesKey,
+  type AdmittedTxValidationCert,
+} from "./admission-validation-cert.js";
 import {
   decodeCheckedCandidate,
   encodeCheckedCandidate,
@@ -24,6 +28,8 @@ export type CommitMaterial = {
   readonly rootValue: Buffer;
   /** Its Phase A candidate, encoded by `encodeCheckedCandidate`. */
   readonly candidate: Buffer;
+  /** Rules actually checked by Phase A, before any fee activation in the queue. */
+  readonly phaseARulesKey: string;
   /** The UTxO-trie leaf value of each produced output, by output index. */
   readonly leaves: readonly Buffer[];
 };
@@ -39,9 +45,11 @@ const outputDescriptor = createCanonicalMidgardLedgerDescriptorResolver();
 export const deriveCommitMaterial = (
   candidate: PhaseAValidatedTx,
   nativeTx: MidgardNativeTxFull,
+  rules: Parameters<typeof admissionRulesKey>[0],
 ): CommitMaterial => ({
   rootValue: encodeValidatedTransactionRootValue(nativeTx),
   candidate: encodeCheckedCandidate(candidate),
+  phaseARulesKey: admissionRulesKey(rules),
   leaves: candidate.graph.produced.map((row) =>
     outputDescriptor({
       outRef: row[LedgerColumns.OUTREF],
@@ -51,12 +59,17 @@ export const deriveCommitMaterial = (
 });
 
 /**
- * `[u32 length][rootValue][u32 length][candidate]`,
+ * `[u32 length][rootValue][u32 length][candidate][u32 length][phaseARulesKey]`,
  * then each leaf as `[u32 length][bytes]` to the end. Lengths are
  * little-endian.
  */
 export const encodeCommitMaterial = (material: CommitMaterial): Buffer => {
-  const parts = [material.rootValue, material.candidate, ...material.leaves];
+  const parts = [
+    material.rootValue,
+    material.candidate,
+    Buffer.from(material.phaseARulesKey),
+    ...material.leaves,
+  ];
   const out = Buffer.allocUnsafe(
     parts.reduce((size, part) => size + 4 + part.length, 0),
   );
@@ -77,10 +90,11 @@ export const decodeCommitMaterial = (bytes: Buffer): CommitMaterial => {
     parts.push(bytes.subarray(at + 4, end));
     at = end;
   }
-  const [rootValue, candidate, ...leaves] = parts;
+  const [rootValue, candidate, phaseARulesKey, ...leaves] = parts;
   return {
     rootValue: rootValue!,
     candidate: candidate!,
+    phaseARulesKey: phaseARulesKey!.toString(),
     leaves,
   };
 };
@@ -114,15 +128,17 @@ type CachedMaterial = Omit<AcceptedCommitMaterial, "spentOutRefHexes"> & {
 export const encodeAcceptedMaterial = (
   pending: { readonly material: Buffer; readonly txFullHash: Buffer },
   accepted: PhaseAValidatedTx,
-  rulesKey: string,
+  l1SlotConfig: Parameters<typeof admissionCertRulesKey>[1],
 ): Buffer => {
-  const { rootValue, leaves } = decodeCommitMaterial(pending.material);
+  const { rootValue, phaseARulesKey, leaves } = decodeCommitMaterial(
+    pending.material,
+  );
   const { validityIntervalStart, validityIntervalEnd, fee } = accepted.ledgerTx;
   return serialize({
     rootValue,
     leaves,
     txFullHash: pending.txFullHash,
-    rulesKey,
+    rulesKey: admissionCertRulesKey(phaseARulesKey, l1SlotConfig),
     validityIntervalStart,
     validityIntervalEnd,
     fee,

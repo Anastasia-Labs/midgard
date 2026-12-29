@@ -69,7 +69,7 @@ const member = new CommitteeMember({
   commitment: input.commitment,
   builder,
   checkWorkerEntry: new URL(input.checkWorkerEntry),
-  inManifestWindow: () => true,
+  manifestSlot: (time) => time / 1000n,
   daParamsVerdict: () => ({ kind: "match" }),
   onFailure: (error) => {
     throw error;
@@ -110,6 +110,7 @@ const recover = async (landed: readonly Landed[]) => {
           .slice(0, count)
           .map((headerHash, createdSlot) => ({ headerHash, createdSlot })),
       queueRow: async (key) => ({
+        createdSlot: 1,
         kind: "unspent",
         daCommitment: missing.get(key)!,
         final: true,

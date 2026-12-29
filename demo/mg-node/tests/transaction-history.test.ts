@@ -97,12 +97,10 @@ it("lists transactions newest first with their block, for everyone and for one a
     dataDir: directory,
     source: chain.source(),
     archive: true,
-    l1SlotConfig: chain.source().l1SlotConfig,
     protocolInfo: {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       network: "Preprod",
-      minFeeA: 0n,
-      minFeeB: 0n,
+      protocolParams: chain.source().protocolFees,
       maxSubmitTxCborBytes: 16_384,
     },
     http: { host: "127.0.0.1", port: 0 },

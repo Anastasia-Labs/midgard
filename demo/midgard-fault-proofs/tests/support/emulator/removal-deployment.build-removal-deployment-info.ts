@@ -193,6 +193,7 @@ export const buildRemovalDeploymentInfo = (
         ),
       ),
       hubOracleMint: { scriptHash: contracts.hubOracle.policyId },
+      protocolParamsMint: { scriptHash: contracts.protocolParams.policyId },
       fraudProofCatalogueMint: {
         scriptHash: contracts.fraudProofCatalogue.policyId,
         fraudProofCatalogue: catalogue,

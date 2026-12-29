@@ -261,24 +261,15 @@ mkEventHeader isWithdrawal phasRoot cnt =
     , B (if isWithdrawal then emptyRoot else countedRoot 3 phasRoot cnt) -- 5 deposits_root
     , B emptyRoot -- 6 transition_trace_root
     , B emptyRoot -- 7 event_to_step_root
-    , B emptyRoot -- 8 validation_traces_root
-    , I (if isWithdrawal then cnt else 0) -- 9 withdrawal_count
-    , I 0 -- 10 forced_transaction_count
-    , I 0 -- 11 l2_transaction_count
-    , I (if isWithdrawal then 0 else cnt) -- 12 deposit_count
-    , I cnt -- 13 total_event_count
-    , I cnt -- 14 transition_step_count
-    , I 0 -- 15 validation_trace_count
-    , I hdrStart -- 16 start_time
-    , I hdrEnd -- 17 end_time
-    , I 10 -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I 44 -- 20 min_fee_a
-    , I 155_381 -- 21 min_fee_b
-    , I 0 -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I (if isWithdrawal then cnt else 0) -- 8 withdrawal_count
+    , I 0 -- 9 forced_transaction_count
+    , I 0 -- 10 l2_transaction_count
+    , I (if isWithdrawal then 0 else cnt) -- 11 deposit_count
+    , I hdrStart -- 12 start_time
+    , I hdrEnd -- 13 end_time
+    , I 0 -- 14 total_fees
+    , B (hash28 0x00) -- 15 prev_header_hash
+    , B (hash28 0x01) -- 16 operator_vkey
     ]
 
 sqNodeOut :: ByteString -> Data -> Integer -> Data -> TxOut

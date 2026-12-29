@@ -144,9 +144,6 @@ export const buildWidthForcedFixture = async ({
     forcedTransactionCount: 1n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 1n,
   };
   const header = {
     ...makeHeader(operatorVkey, now),
@@ -157,8 +154,6 @@ export const buildWidthForcedFixture = async ({
     eventToStepRoot: eventRoot.root,
     ...counts,
     // The header pins the validation-trace pair to the empty tree.
-    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
   };
   const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const block: DaBlock = {

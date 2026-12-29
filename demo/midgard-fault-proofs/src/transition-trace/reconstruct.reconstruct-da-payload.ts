@@ -123,7 +123,6 @@ export const reconstructOwnedDaPayload = async (
     transitionTrace: transitionTraceRootData,
     eventToStep: eventToStepRootData,
   };
-  // The header pins the validation-trace pair to the empty tree.
   const roots: PayloadRootSet = {
     withdrawalsRoot: rootData.withdrawals.root,
     forcedTransactionsRoot: rootData.forcedTransactions.root,
@@ -131,7 +130,6 @@ export const reconstructOwnedDaPayload = async (
     depositsRoot: rootData.deposits.root,
     transitionTraceRoot: rootData.transitionTrace.root,
     eventToStepRoot: rootData.eventToStep.root,
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const mismatchedRoots = rootMismatches(headerRoots(header), roots);
   if (mismatchedRoots.length > 0) {
@@ -140,12 +138,6 @@ export const reconstructOwnedDaPayload = async (
       `Payload roots do not match committed header: ${mismatchedRoots.join(
         ",",
       )}.`,
-    );
-  }
-  if (header.validationTraceCount !== 0n) {
-    throw transitionTraceError(
-      "countMismatch",
-      "Committed header validation_trace_count must be 0.",
     );
   }
   const counts = headerCounts(header);

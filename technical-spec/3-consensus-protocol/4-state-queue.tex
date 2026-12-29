@@ -113,13 +113,10 @@ Redeemers:
 
             \item Verify the header that \code{header\_node} stores (see \cref{h:block-header}):
             \begin{enumerate}[resume]
-                \item Its \code{protocol\_version} must be \(1\), and its \code{expected\_network\_id} must be \(0\) or \(1\).
-                \item Its \code{min\_fee\_a}, \code{min\_fee\_b}, and \code{total\_fees} must be non-negative and less than \(2^{64}\), \code{total\_fees} must be zero whenever both \code{l2\_transaction\_count} and \code{forced\_transaction\_count} are zero, and its \code{utxos\_root} must be 32 bytes long.
-                \item Its \code{withdrawal\_count}, \code{forced\_transaction\_count}, \code{l2\_transaction\_count}, and \code{deposit\_count} must each be between \(0\) and \(10{,}000\).
-                  Its \code{total\_event\_count} must be their sum and must be positive, and its \code{transition\_step\_count} must equal its \code{total\_event\_count}.
+                \item Its \code{total\_fees} must be non-negative and less than \(2^{64}\), \code{total\_fees} must be zero whenever both \code{l2\_transaction\_count} and \code{forced\_transaction\_count} are zero, and its \code{utxos\_root} must be 32 bytes long.
+                \item Its \code{withdrawal\_count}, \code{forced\_transaction\_count}, \code{l2\_transaction\_count}, and \code{deposit\_count} must be non-negative with a positive sum below \(2^{64}\).
                 \item Each of \code{withdrawals\_root}, \code{forced\_transactions\_root}, \code{transactions\_root}, and \code{deposits\_root} must be the root of an empty Merkle tree if its count is zero, and otherwise a 32-byte value other than that root.
                   \code{transition\_trace\_root} and \code{event\_to\_step\_root} must each be a 32-byte value other than that root.
-                \item Its \code{validation\_traces\_root} must be the root of an empty Merkle tree, and its \code{validation\_trace\_count} must be zero.
             \end{enumerate}
 
             \item Verify the data-availability commitment (see \cref{h:data-availability-commitment}):
@@ -143,7 +140,7 @@ Redeemers:
                 \item For the first appended node, \code{start\_time} must be strictly less than its \code{end\_time}, and its \code{end\_time} must not exceed \code{block\_time}.
                 \item The \code{end\_time} of \code{header\_node} must equal \code{block\_time} unless its \code{l2\_transaction\_count} is zero.
                 \item Each subsequent node requires its predecessor to end at \code{block\_time}. Both its own timestamps equal that time. It contains at least one ordinary L2 transaction and no deposits, withdrawals or forced transactions.
-                \item The \code{block\_slot} of \code{header\_node} must be the L1 slot whose last millisecond is \code{block\_time}, under the deployment's L1 slot configuration.
+                \item The inclusive upper bound equals the node's \code{block\_time}. Under the live protocol parameters this is the last millisecond of a non-negative L1 slot. All nodes in the append share the same time.
             \end{enumerate}
             
             \item Verify active-operator membership:
@@ -154,7 +151,6 @@ Redeemers:
                 \begin{enumerate}[resume]
                   \item Its \code{header\_hash} must be preserved under new node's \code{prev\_header\_hash}.
                   \item Its ledger must be preserved under new node's \code{prev\_utxos\_root}.
-                  \item Its protocol version is not carried over: the new header must use protocol version \(1\) whether \code{previous\_element} is a block, a confirmed state at protocol version \(1\), or the genesis confirmed state at protocol version \(0\).
                 \end{enumerate}
             \item No fraud or unavailability removal may be in progress:
                 \begin{enumerate}[resume]

@@ -36,13 +36,14 @@ export const admitToPool = (
     const config = yield* NodeConfig;
     const candidates = yield* Effect.forEach(txs, (tx) => {
       const txCbor = Buffer.from(tx.txCbor);
+      const rules = {
+        expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
+        minFeeA: config.MIN_FEE_A,
+        minFeeB: config.MIN_FEE_B,
+      };
       const verdict = validatePhaseASingle(
         { txId: tx.txId, txCbor, arrivalSeq: 0n, createdAt: new Date(0) },
-        {
-          expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
-          minFeeA: config.MIN_FEE_A,
-          minFeeB: config.MIN_FEE_B,
-        },
+        rules,
       );
       return "code" in verdict
         ? Effect.dieMessage(
@@ -59,6 +60,7 @@ export const admitToPool = (
               deriveCommitMaterial(
                 verdict,
                 decodeMidgardNativeTxFullFromCanonicalCbor(txCbor),
+                rules,
               ),
             ),
           });

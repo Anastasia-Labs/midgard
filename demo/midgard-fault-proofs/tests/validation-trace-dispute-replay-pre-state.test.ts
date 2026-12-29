@@ -216,6 +216,7 @@ describe("a validation-trace replay over its event pre-state", () => {
     const whole = await wholeEntries(ledger);
     const replay = {
       header: block.evidence.header,
+      protocolFees: block.evidence.observation.protocolFees!,
       event,
       ledger,
       l1SlotConfig,
@@ -244,9 +245,9 @@ describe("a validation-trace replay over its event pre-state", () => {
     const { event, ledger } = await eventAndLedger(block);
     const input = await plutusReplayInput({
       header: block.evidence.header,
+      protocolFees: block.evidence.observation.protocolFees!,
       event,
       ledger,
-      l1SlotConfig,
       verdict: { verdict: "rejected" },
     });
     const trace = await committed(input);
@@ -268,9 +269,9 @@ describe("a validation-trace replay over its event pre-state", () => {
     expect(whole).toHaveLength(4);
     const input = await plutusReplayInput({
       header: block.evidence.header,
+      protocolFees: block.evidence.observation.protocolFees!,
       event,
       ledger,
-      l1SlotConfig,
       verdict: { verdict: "rejected" },
     });
     expect(
@@ -304,9 +305,9 @@ describe("a validation-trace replay over its event pre-state", () => {
     const input = (preState: Ledger) =>
       plutusReplayInput({
         header: block.evidence.header,
+        protocolFees: block.evidence.observation.protocolFees!,
         event,
         ledger: preState,
-        l1SlotConfig,
         verdict: { verdict: "rejected" },
       });
     await expectLocalFault(

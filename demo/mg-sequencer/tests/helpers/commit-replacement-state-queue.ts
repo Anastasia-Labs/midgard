@@ -28,6 +28,7 @@ import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Database } from "../../src/services/database.js";
 import { withDriverView } from "../../src/services/follower-write-gate.driver.js";
 import { Globals } from "../../src/services/globals.globals.js";
+import { MidgardContracts } from "../../src/services/index.js";
 import { readIntentStatus } from "../../src/services/intent-journal.js";
 import { nodeFamilyPredicate } from "../../src/services/l1-follower.intent-predicates.js";
 import { RESUBMIT_REJECTIONS_TO_ABANDON } from "../../src/services/l1-follower.intents.js";
@@ -46,6 +47,7 @@ export const openNodeServices = async (life: Lifecycle) => {
   const operatorAddress = await fixture.operatorLucid.wallet().address();
   const runtime = ManagedRuntime.make(
     Layer.mergeAll(
+      Layer.succeed(MidgardContracts, MidgardContracts.make(contracts)),
       Layer.succeed(NodeConfig, life.production.nodeConfig),
       Layer.succeed(Globals, life.globals),
       Layer.succeed(

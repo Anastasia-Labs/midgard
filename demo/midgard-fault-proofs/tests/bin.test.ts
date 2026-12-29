@@ -22,9 +22,6 @@ const makeEmptyTransitionTraceEnvelope = async () => {
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
   };
   const header: SDK.Header = {
     prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
@@ -35,18 +32,12 @@ const makeEmptyTransitionTraceEnvelope = async () => {
     depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     transitionTraceRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     eventToStepRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     ...counts,
     startTime: 10n,
     endTime: 20n,
-    blockSlot: 0n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: 0n,
     prevHeaderHash: "11".repeat(28),
     operatorVkey: "22".repeat(28),
-    protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   return {
@@ -183,7 +174,12 @@ describe("fault-proof CLI argument parsing", () => {
         SDK.makeTransitionFaultProof({
           challengedHeaderHash: fixture.headerHash,
           header: fixture.header,
-          fault: SDK.countFault("HeaderTotalCountMismatch"),
+          fault: SDK.countFault({
+            domain: SDK.ROOT_DOMAINS.withdrawals,
+            root: fixture.header.withdrawalsRoot,
+            phas_root: SDK.EMPTY_MERKLE_TREE_ROOT,
+            count: 0n,
+          }),
         }),
         SDK.TransitionFaultProof,
       ),

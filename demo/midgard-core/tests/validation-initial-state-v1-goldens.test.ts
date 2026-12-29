@@ -23,14 +23,14 @@ const golden = deriveValidationInitialStateVectorsV1(codec);
 
 const bytes = (hex: string): Buffer => Buffer.from(hex, "hex");
 
-const headerOf = (label: string) => {
-  const header = golden.headers.find((entry) => entry.label === label)!;
+const contextOf = (label: string) => {
+  const context = golden.contexts.find((entry) => entry.label === label)!;
   return {
-    endTimeMs: BigInt(header.endTimeMs),
-    blockSlot: BigInt(header.blockSlot),
-    expectedNetworkId: BigInt(header.expectedNetworkId),
-    minFeeA: BigInt(header.minFeeA),
-    minFeeB: BigInt(header.minFeeB),
+    endTimeMs: BigInt(context.endTimeMs),
+    blockSlot: BigInt(context.blockSlot),
+    expectedNetworkId: BigInt(context.expectedNetworkId),
+    minFeeA: BigInt(context.minFeeA),
+    minFeeB: BigInt(context.minFeeB),
   };
 };
 
@@ -41,7 +41,7 @@ const vectorOf = (label: string) =>
   golden.vectors.find((entry) => entry.label === label)!;
 
 describe("validation-initial-state-v1 golden", () => {
-  it("covers four transactions under two headers, one forced and one at the field-8 bound", () => {
+  it("covers four transactions under two contexts, one forced and one at the field-8 bound", () => {
     expect(golden.vectors).toHaveLength(8);
     expect(
       golden.transactions.map(
@@ -62,7 +62,7 @@ describe("validation-initial-state-v1 golden", () => {
     const transaction = transactionOf("forced_spend");
     const vector = vectorOf("forced_spend_a");
     const state = deriveMidgardValidationInitialStateV1({
-      ...headerOf("a"),
+      ...contextOf("a"),
       eventKeyCbor: bytes(vector.eventKeyCbor),
       source: {
         forced: {
@@ -84,7 +84,7 @@ describe("validation-initial-state-v1 golden", () => {
     const transaction = transactionOf("minimal_spend");
     const vector = vectorOf("minimal_spend_a");
     const state = deriveMidgardValidationInitialStateV1({
-      ...headerOf("a"),
+      ...contextOf("a"),
       eventKeyCbor: bytes(vector.eventKeyCbor),
       source: {
         normal: {
@@ -116,7 +116,7 @@ describe("validation-initial-state-v1 golden", () => {
     ]) {
       expect(() =>
         deriveMidgardValidationInitialStateV1({
-          ...headerOf("a"),
+          ...contextOf("a"),
           eventKeyCbor: bytes(vector.eventKeyCbor),
           source: source as unknown as MidgardValidationSourceV1,
           preUtxosRoot: bytes(vector.preUtxosRoot),
@@ -129,7 +129,7 @@ describe("validation-initial-state-v1 golden", () => {
     for (const vector of golden.vectors) {
       const transaction = transactionOf(vector.transaction);
       const state = deriveMidgardValidationInitialStateV1({
-        ...headerOf(vector.header),
+        ...contextOf(vector.context),
         eventKeyCbor: bytes(vector.eventKeyCbor),
         source: validationSourceOf(
           transaction.source,

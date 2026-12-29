@@ -606,6 +606,8 @@ import Midgard.Validators.Mpf.Phas (phasMembership)
 import Midgard.Validators.OperatorDirectory.ActiveOperators (activeOperatorsMint, activeOperatorsSpend)
 import Midgard.Validators.OperatorDirectory.RegisteredOperators (operatorDirectorySpend, registeredOperatorsMint)
 import Midgard.Validators.OperatorDirectory.RetiredOperators (retiredOperatorsMint)
+import Midgard.Validators.ProtocolParams (protocolParams)
+import Midgard.Validators.ProtocolParamsUpdater (protocolParamsMultisigUpdater)
 import Midgard.Validators.Reserve (reserveObserver, reserveSpend)
 import Midgard.Validators.Scheduler (schedulerMint)
 import Midgard.Validators.SchedulerSpend (schedulerSpend)
@@ -1767,6 +1769,11 @@ scripts env =
   , ("pexcludes.exclusion.withdraw", pexcludesScript)
   , ("phas.membership.else", phasScript)
   , ("phas.membership.withdraw", phasScript)
+  , ("protocol_params.protocol_params.else", protocolParamsScript)
+  , ("protocol_params.protocol_params.mint", protocolParamsScript)
+  , ("protocol_params.protocol_params.spend", protocolParamsScript)
+  , ("protocol_params_updater.multisig.else", protocolParamsMultisigUpdaterScript)
+  , ("protocol_params_updater.multisig.withdraw", protocolParamsMultisigUpdaterScript)
   , ("reserve.spend.else", reserveSpendScript)
   , ("reserve.spend.spend", reserveSpendScript)
   , ("reserve.withdraw.else", reserveObserverScript)
@@ -1892,9 +1899,9 @@ scripts env =
     inputSetUniquenessStep03Script = compiled inputSetUniquenessStep03
     inputSetUniquenessStep04Script = compiled inputSetUniquenessStep04
     networkIdStep01Script = compiled (networkIdStep01 env)
-    networkIdForcedStepScript = compiled networkIdForcedStep
-    networkIdForcedScanScript = compiled networkIdForcedScan
-    networkIdStep02Script = compiled networkIdStep02
+    networkIdForcedStepScript = compiled (networkIdForcedStep env)
+    networkIdForcedScanScript = compiled (networkIdForcedScan env)
+    networkIdStep02Script = compiled (networkIdStep02 env)
     receivePurposeLanguageFamilyEntryScript = compiled receivePurposeLanguageFamilyEntry
     receivePurposeLanguageLookupScript = compiled receivePurposeLanguageLookup
     receivePurposeLanguageTerminalScript = compiled receivePurposeLanguageTerminal
@@ -2290,7 +2297,7 @@ scripts env =
     outputReferenceScriptDecodingStep05Script = compiled outputReferenceScriptDecodingStep05
     outputReferenceScriptDecodingStep06Script = compiled outputReferenceScriptDecodingStep06
     nativeScriptDecodingStep01Script = compiled (nativeScriptDecodingStep01 env)
-    nativeScriptDecodingStep02Script = compiled nativeScriptDecodingStep02
+    nativeScriptDecodingStep02Script = compiled (nativeScriptDecodingStep02 env)
     nativeScriptDecodingStep03OpenSubjectScript = compiled nativeScriptDecodingStep03OpenSubject
     nativeScriptDecodingStep03BindDescriptorScript = compiled nativeScriptDecodingStep03BindDescriptor
     nativeScriptDecodingStep03AdvanceOrCloseScript = compiled nativeScriptDecodingStep03AdvanceOrClose
@@ -2381,6 +2388,8 @@ scripts env =
     operatorDirectorySpendScript = compiled operatorDirectorySpend
     registeredOperatorsMintScript = compiled (registeredOperatorsMint env)
     retiredOperatorsMintScript = compiled (retiredOperatorsMint env)
+    protocolParamsScript = compiled protocolParams
+    protocolParamsMultisigUpdaterScript = compiled protocolParamsMultisigUpdater
     reserveSpendScript = compiled reserveSpend
     reserveObserverScript = compiled reserveObserver
     correctionLockScript = compiled correctionLockSpend

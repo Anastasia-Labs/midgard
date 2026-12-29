@@ -10,8 +10,7 @@ import {
   type DaCommitmentV1Geometry,
 } from "@al-ft/midgard-core/da-commitment";
 import {
-  type DaBlockManifest,
-  decodeDaBlockManifest,
+  decodeDaBlockProposal,
   encodeDaBlockAttestation,
 } from "@al-ft/midgard-core/da-messages";
 import type { libp2pNodes } from "@al-ft/midgard-test-support/libp2p-nodes";
@@ -121,9 +120,12 @@ export const startDaTestMember = async (input: {
   const held = new Map<string, Buffer>();
   const announcers = new Map<string, PeerId[]>();
   const requesting = new Set<string>();
-  const manifests = new Map<string, DaBlockManifest>();
+  const manifests = new Map<string, ReturnType<typeof decodeDaBlockProposal>>();
   const signing = new Set<string>();
-  const signed = new Map<string, Buffer>();
+  const signed = new Map<
+    string,
+    { readonly blockTimeMs: bigint; readonly attestation: Buffer }
+  >();
   const senders = new Map<string, DaBlobHaveSender>();
   const fetchedBytes = new Map<string, number>();
   const announcedBy = new Map<string, string[]>();
@@ -155,7 +157,11 @@ export const startDaTestMember = async (input: {
   const publish = (topic: string, bytes: Uint8Array) =>
     pubsub.publish(topic, bytes).catch(() => undefined);
 
-  const attest = (key: string, manifest: DaBlockManifest, blobs: Buffer[]) => {
+  const attest = (
+    key: string,
+    manifest: ReturnType<typeof decodeDaBlockProposal>,
+    blobs: Buffer[],
+  ) => {
     const { commitment } = buildDaCommitmentV1({
       deploymentIdentity: input.deploymentIdentity,
       headerHash: key,
@@ -167,11 +173,11 @@ export const startDaTestMember = async (input: {
       signerIndex: input.signerIndex,
       signature: sign(
         null,
-        committeeAttestationMessage(commitment),
+        committeeAttestationMessage(commitment, manifest.blockTimeMs),
         input.signingKey,
       ),
     });
-    signed.set(key, attestation);
+    signed.set(key, { blockTimeMs: manifest.blockTimeMs, attestation });
     void publish(topics.attestations, attestation);
     changed();
   };
@@ -274,14 +280,17 @@ export const startDaTestMember = async (input: {
     if (event.detail.topic !== topics.manifests) {
       return;
     }
-    const manifest = decodeDaBlockManifest(event.detail.data);
+    const manifest = decodeDaBlockProposal(event.detail.data);
     const key = hex(computeHash28(manifest.header));
     manifests.set(key, manifest);
-    const attestation = signed.get(key);
-    if (attestation === undefined) {
+    const cached = signed.get(key);
+    if (cached === undefined || cached.blockTimeMs !== manifest.blockTimeMs) {
+      if (cached !== undefined) {
+        signing.delete(key);
+      }
       signWhatIsHeld();
     } else {
-      void publish(topics.attestations, attestation);
+      void publish(topics.attestations, cached.attestation);
     }
     changed();
   });

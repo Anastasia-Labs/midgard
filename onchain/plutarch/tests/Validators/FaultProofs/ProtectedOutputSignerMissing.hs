@@ -77,7 +77,7 @@ step2Params thread = [B scanHash, B terminalHash, B (symbolBytes thread), B fpPo
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       accSt idx = step02State (acceptedSubject txOutputs.tfTxId) idx txOutputs.tfWitnessSetHash
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdrAcc txOutputs txPhasRoot none (accSt 0)
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdrAcc txOutputs txPhasRoot none (accSt 0)
@@ -85,9 +85,9 @@ step01Cases =
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txOutputs Nothing)
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txOutputs (Just (protReason 1)))
       (fRootWR, fMemWR) = forcedMembership forcedKey (forcedLeaf txOutputs (Just wrongReason))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1
+      hdrFWR = headerDataFor emptyRoot 0 fRootWR 1
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none (step02State (forcedSubject txOutputs.tfTxId forcedKeyBytes Nothing) 0 txOutputs.tfWitnessSetHash)
       (txFR, srcFR) = forcedContinueTx cat4 hdrFR fMemR none (step02State (forcedSubject txOutputs.tfTxId forcedKeyBytes (Just (protReason 1))) 1 txOutputs.tfWitnessSetHash)
       (txFRBadIdx, _) = forcedContinueTx cat4 hdrFR fMemR none (step02State (forcedSubject txOutputs.tfTxId forcedKeyBytes (Just (protReason 1))) 0 txOutputs.tfWitnessSetHash)

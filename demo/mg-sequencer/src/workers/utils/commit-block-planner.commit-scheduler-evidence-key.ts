@@ -81,7 +81,7 @@ export const DEFAULT_COMMIT_BATCH_BUDGET_LIMITS: CommitBatchBudgetLimits = {
   maxCanonicalTxBytes:
     MIDGARD_CONSENSUS_LIMITS.maxCanonicalTransactionBytesPerBlock,
   maxLedgerOpCount: MIDGARD_CONSENSUS_LIMITS.maxLedgerOperationCount,
-  maxTransitionStepCount: MIDGARD_CONSENSUS_LIMITS.maxTransitionStepCount,
+  maxTransitionStepCount: MIDGARD_CONSENSUS_LIMITS.maxTotalEventCount,
   maxDaPayloadBytes: maxDaBlockEntryBytes(),
   estimatedLedgerOpsPerTx: 2,
   estimatedTransitionStepsPerTx: 1,

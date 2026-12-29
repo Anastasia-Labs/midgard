@@ -17,7 +17,6 @@
  * (own-view.chain.ts); that state decides the next action. A thread move needs the claim
  * material, which each run reads back as it prepares or validates its
  * artifact. */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { ResolvedProverSigner } from "../runtime.js";
@@ -101,7 +100,6 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
   lucid,
   signer,
   deployment,
-  l1SlotConfig,
   removal,
   releaseDepth,
   caseHistory,
@@ -113,7 +111,6 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
   readonly lucid: LucidEvolution;
   readonly signer: ResolvedProverSigner;
   readonly deployment: ValidationTraceDisputeDeployment;
-  readonly l1SlotConfig: L1SlotConfig;
   /** The convicted block's removal through the shared remove stage. */
   readonly removal: ValidationTraceRemovalConfig;
   /** How deep the ledger holds a transaction of ours once it is final: at
@@ -365,7 +362,6 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
             evidence,
             context: replayContext,
             classification,
-            l1SlotConfig,
             onMaterial: (material) => {
               materials.set(evidence.headerHash, material);
             },

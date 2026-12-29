@@ -387,8 +387,6 @@ data HeaderCfg = HeaderCfg
   , hcForcedCnt :: Integer
   , hcL2Cnt :: Integer
   , hcDepCnt :: Integer
-  , hcTotalCnt :: Integer
-  , hcStepCnt :: Integer
   , hcTotalFees :: Integer
   }
 
@@ -407,8 +405,6 @@ defaultHdrCfg =
     , hcForcedCnt = 0
     , hcL2Cnt = 0
     , hcDepCnt = 0
-    , hcTotalCnt = 0
-    , hcStepCnt = 0
     , hcTotalFees = 0
     }
 
@@ -424,24 +420,15 @@ mkHeader c =
     , B c.hcDepRoot -- 5
     , B c.hcTraceRoot -- 6
     , B c.hcE2sRoot -- 7
-    , B emptyRoot -- 8 validation_traces_root
     , I c.hcWdCnt -- 9
     , I c.hcForcedCnt -- 10
     , I c.hcL2Cnt -- 11
     , I c.hcDepCnt -- 12
-    , I c.hcTotalCnt -- 13
-    , I c.hcStepCnt -- 14
-    , I 0 -- 15 validation_trace_count
     , I hdrStart -- 16
     , I hdrEnd -- 17
-    , I 10 -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I 44 -- 20 min_fee_a
-    , I 155_381 -- 21 min_fee_b
-    , I c.hcTotalFees -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I c.hcTotalFees -- 14 total_fees
+    , B (hash28 0x00) -- 15 prev_header_hash
+    , B (hash28 0x01) -- 16 operator_vkey
     ]
 
 mkStep :: Integer -> Data -> Integer -> ByteString -> ByteString -> Integer -> Integer -> Data

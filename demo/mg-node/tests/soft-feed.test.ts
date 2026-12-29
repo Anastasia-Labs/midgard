@@ -9,7 +9,6 @@ import {
   outRefToCbor,
 } from "@al-ft/lucid-midgard";
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   decodeSoftFeedBatchCbor,
   signAndEncodeSoftFeedBatchCbor,
@@ -105,7 +104,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
     const runtime = await startMgNodeRuntime({
       dataDir,
       source: chain.source(),
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: PROTOCOL_INFO,
       http: { port: 0 },
       p2p: {

@@ -22,6 +22,8 @@ export type MinFeeForcedArtifact = WorkflowJsonObject &
   Readonly<{
     schemaVersion: typeof MIN_FEE_FORCED_ARTIFACT;
     headerHash: string;
+    minFeeA: string;
+    minFeeB: string;
     forcedSourceCbor: string;
     fullTransactionCbor: string;
     detectionId: string;
@@ -37,7 +39,11 @@ export const admitMinFeeForcedArtifact = async (
   const artifact = value as Record<string, unknown>;
   if (
     Object.keys(artifact).sort().join(",") !==
-      "detectionId,forcedIndex,forcedSourceCbor,fullTransactionCbor,headerHash,schemaVersion" ||
+      "detectionId,forcedIndex,forcedSourceCbor,fullTransactionCbor,headerHash,minFeeA,minFeeB,schemaVersion" ||
+    typeof artifact.minFeeA !== "string" ||
+    !/^(0|[1-9][0-9]*)$/u.test(artifact.minFeeA) ||
+    typeof artifact.minFeeB !== "string" ||
+    !/^(0|[1-9][0-9]*)$/u.test(artifact.minFeeB) ||
     artifact.schemaVersion !== MIN_FEE_FORCED_ARTIFACT
   )
     throw new Error("minFee: artifact shape changed");
@@ -73,7 +79,6 @@ export const admitMinFeeForcedArtifact = async (
   const { membership, header } = source;
   if (
     proofThreadDirectionOfForcedLeaf(source.membership.value) !== 1n ||
-    header.protocolVersion !== 1n ||
     membership.domain !== SDK.ROOT_DOMAINS.forcedTransactionsV1 ||
     membership.root !== header.forcedTransactionsRoot ||
     membership.count !== header.forcedTransactionCount ||
@@ -102,7 +107,12 @@ export const admitMinFeeForcedArtifact = async (
     throw new Error("minFee: artifact membership changed");
   const detection = detectMinFeeForcedReplay({
     headerHash: artifact.headerHash,
-    header,
+    observation: {
+      protocolFees: {
+        minFeeA: BigInt(artifact.minFeeA),
+        minFeeB: BigInt(artifact.minFeeB),
+      },
+    },
     reconstruction: {
       forcedTransactions: [
         {
@@ -115,7 +125,7 @@ export const admitMinFeeForcedArtifact = async (
         },
       ],
     },
-  } as unknown as CanonicalBlockEvidence)[0];
+  })[0];
   if (detection === undefined)
     throw new Error("minFee: artifact has no contradiction");
   const detectionId =
@@ -153,6 +163,8 @@ export const prepareMinFeeForcedArtifact = async ({
     detectionId: prepared.detectionId,
     forcedIndex: prepared.forcedIndex,
     headerHash: prepared.headerHash,
+    minFeeA: prepared.evidence.state.min_fee_a.toString(),
+    minFeeB: prepared.evidence.state.min_fee_b.toString(),
     forcedSourceCbor: Data.to(
       prepared.forcedSource as never,
       SDKFraudProof.MinFeeForcedSourcePayloadSchema as never,

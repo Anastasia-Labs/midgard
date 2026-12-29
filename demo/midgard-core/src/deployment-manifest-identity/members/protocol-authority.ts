@@ -16,6 +16,30 @@ export const protocolAuthorityMembers = defineDeploymentFamily("protocol", {
     validatorTitle: "hub_oracle.mint.mint",
     familyPaths: [],
   },
+  protocolParamsSpend: {
+    purpose: "spend",
+    reference: {
+      role: "protocol-params spending",
+      token: "ProtocolParamsSpend",
+    },
+    validatorTitle: "protocol_params.protocol_params.spend",
+    familyPaths: [],
+  },
+  protocolParamsMint: {
+    purpose: "mint",
+    reference: { role: "protocol-params minting", token: "ProtocolParamsMint" },
+    validatorTitle: "protocol_params.protocol_params.mint",
+    familyPaths: [],
+  },
+  protocolParamsUpdaterWithdraw: {
+    purpose: "withdraw",
+    reference: {
+      role: "protocol-params updater withdrawal",
+      token: "ProtocolParamsUpdaterWithdraw",
+    },
+    validatorTitle: "protocol_params_updater.multisig.withdraw",
+    familyPaths: [],
+  },
   daParamsGovernorSpend: {
     purpose: "spend",
     reference: {

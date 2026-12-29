@@ -1,4 +1,3 @@
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 import {
   adaptiveScriptConcurrency,
@@ -9,6 +8,7 @@ import { Effect } from "effect";
 
 import { ledgerBeforeStep } from "../event-ledger.ledger.js";
 import { EventLedgerReplayRefusal } from "../event-ledger.steps.js";
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import {
@@ -128,12 +128,10 @@ type VerdictOutcome =
 export const detectPlutusExecutionFailures = async ({
   evidence,
   context,
-  l1SlotConfig,
   holds = createValidationTraceReplayHolds(),
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly context: CompleteCanonicalReplayContext | undefined;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly holds?: ValidationTraceReplayHolds;
 }): Promise<readonly CanonicalViolationDetection[]> => {
   const predecessor = completeCanonicalReplayPredecessorStoreLedger({
@@ -248,9 +246,9 @@ export const detectPlutusExecutionFailures = async ({
               try {
                 const input = await plutusReplayInput({
                   header: evidence.header,
+                  protocolFees: replayFees(evidence),
                   event: entry.event,
                   ledger: entry.ledger,
-                  l1SlotConfig,
                   verdict: { verdict: "rejected" },
                 });
                 const verdict = await replayPlutusVerdict(input, {

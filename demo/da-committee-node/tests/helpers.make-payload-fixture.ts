@@ -12,10 +12,7 @@ import {
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
 } from "@al-ft/midgard-core/codec";
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_PROTOCOL_VERSION,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import type { Header } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -43,14 +40,9 @@ export const fixtureHeaderBase = (): Omit<
   ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
   startTime: 1n,
   endTime: 2n,
-  blockSlot: 0n,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
   totalFees: 0n,
   prevHeaderHash: SDK.GENESIS_HEADER_HASH,
   operatorVkey: "22".repeat(28),
-  protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
 });
 
 const canonicalTransaction = (fee: bigint) => {
@@ -135,8 +127,6 @@ export const makePayloadFixture = async (
     forcedTransactionCount: 0n,
     l2TransactionCount: BigInt(transactionCount),
     depositCount: 0n,
-    totalEventCount: BigInt(transactionCount),
-    transitionStepCount: BigInt(transactionCount),
   };
   const placeholderHeader: Header = {
     ...fixtureHeaderBase(),
@@ -172,9 +162,6 @@ export const makePayloadFixture = async (
     forcedTransactionCount: counts.forcedTransactionCount,
     l2TransactionCount: counts.l2TransactionCount,
     depositCount: counts.depositCount,
-    totalEventCount: counts.totalEventCount,
-    transitionStepCount: counts.transitionStepCount,
-    validationTraceCount: 0n,
   };
   return {
     payload: { block_body: { ...payloadWithoutHash.block_body, header } },

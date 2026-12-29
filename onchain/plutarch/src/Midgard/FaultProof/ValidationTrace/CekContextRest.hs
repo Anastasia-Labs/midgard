@@ -108,6 +108,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   pwithVtSpendUnpacked,
  )
 import Midgard.Lib.Cek.Machine.Core (startupCpu, startupMemory)
+import Midgard.Lib.ProtocolParams (pfindProtocolParamsSlotConfig)
 import Midgard.Lib.Context (pindexFrom0, txReferenceInputs)
 import Midgard.Lib.Data (
   pat,
@@ -515,8 +516,8 @@ vtCekContextStepSemanticV1 env = plam $ \controlHashD threadPolicyD ctx ->
 
 -- | @fraud_proofs/validation_trace/cek_context_tx_info.main@ (stage 12).
 vtCekContextTxInfo :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-vtCekContextTxInfo env = plam $ \settleHashD threadPolicyD slotCfgD ctx ->
-  pwithVtContextStep env True (pasByteStr # threadPolicyD) ctx $ \_ stagedD auxD outHash outState ->
+vtCekContextTxInfo env = plam $ \settleHashD threadPolicyD paramsD ctx ->
+  pwithVtContextStep env True (pasByteStr # threadPolicyD) ctx $ \tx stagedD auxD outHash outState ->
     pfieldsN 3 (pconstrFields stagedD) $ \case
       [boundD, contextD, nativeD] -> \_ ->
         pguard
@@ -527,5 +528,5 @@ vtCekContextTxInfo env = plam $ \settleHashD threadPolicyD slotCfgD ctx ->
             #&& outState
               #== pcontinueContextVerified
                 stagedD
-                (pnextTxInfo # slotCfgD # pat 4 (pconstrFields boundD) # contextD # nativeD # auxD)
+                (pnextTxInfo # pfindProtocolParamsSlotConfig (pasByteStr # paramsD) (pasList # pat txReferenceInputs tx) # pat 4 (pconstrFields boundD) # contextD # nativeD # auxD)
       _ -> \_ -> error "pfieldsN 3 binds three fields"

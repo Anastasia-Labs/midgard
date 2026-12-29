@@ -1347,11 +1347,6 @@ export const createLiveDaBondPoolJourneyPort = async (
               l1SlotConfig: deployment.manifest.l1SlotConfig,
               operatorVkey: actor.operatorVkey,
               ...interval,
-              blockSlot: BigInt(
-                deployment.operatorLucid.unixTimeToSlot(
-                  Number(interval.endTime),
-                ),
-              ),
               prevHeaderHash: predecessor.headerHash,
               prevUtxosRoot: predecessor.utxosRoot,
               priorLedger: [],

@@ -6,7 +6,6 @@
  * configuration and the hub oracle), read from the follower's facts by
  * their tokens, never from a provider or from a predicted output.
  */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import {
   liveUtxosIn,
@@ -64,13 +63,13 @@ export type ValidationTraceDefensePort = Readonly<{
   /** The state queue's policy: material reads a block's header from its
    * node. */
   stateQueuePolicyId: string;
+  protocolParamsPolicyId: string;
   /** Our operator key hash. */
   ourVkh: string;
   /** The operator wallet's Base address. */
   baseAddress: string;
   /** The operator key's Enterprise address: the defense pocket. */
   pocketAddress: string;
-  l1SlotConfig: L1SlotConfig;
   /** Resolves the published references; they are read once a move needs them. */
   references: Effect.Effect<ValidationTraceDefenseReferences, Error>;
   /** Optional pre-resolved reference scripts for `award` and one-step

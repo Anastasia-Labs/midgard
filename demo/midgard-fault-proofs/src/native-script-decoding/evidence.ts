@@ -32,6 +32,7 @@ import {
   type MidgardNativeScriptScanFrame,
 } from "@al-ft/midgard-core";
 import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core/codec/forced";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Proof } from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -388,11 +389,10 @@ export const nativeScriptDecodingScanAccusationOrNull = (
 /** Twin of `FirstFault.pnetworkOrderContext` over a forced leaf's compact CBOR. */
 export const nativeScriptDecodingBodyNetworkMismatch = (
   compactCbor: Uint8Array,
-  header: SDK.Header,
 ): boolean => {
   const { networkId } =
     decodeMidgardForcedTxCompact(compactCbor).transactionBody;
-  return networkId !== 255n && networkId !== header.expectedNetworkId;
+  return networkId !== 255n && networkId !== EXPECTED_NETWORK_ID;
 };
 
 /**

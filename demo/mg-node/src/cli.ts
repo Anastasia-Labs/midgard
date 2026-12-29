@@ -281,8 +281,6 @@ export const runMgNodeCli = async (
       ...(opts.celestiaAuthToken === undefined
         ? {}
         : { celestiaAuthToken: opts.celestiaAuthToken }),
-      ...(opts.minFeeA === undefined ? {} : { minFeeA: opts.minFeeA }),
-      ...(opts.minFeeB === undefined ? {} : { minFeeB: opts.minFeeB }),
       ...(opts.maxSubmitTxCborBytes === undefined
         ? {}
         : { maxSubmitTxCborBytes: opts.maxSubmitTxCborBytes }),

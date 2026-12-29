@@ -91,9 +91,7 @@ export type AssembleBlockOptions = Readonly<{
   readonly startTimeOverride?: bigint;
   readonly endTimeOverride?: bigint;
   readonly blockSlotOverride?: bigint;
-  readonly minFeeAOverride?: bigint;
-  readonly minFeeBOverride?: bigint;
-  readonly expectedNetworkIdOverride?: bigint;
+  readonly protocolFees?: SDK.ProtocolFees;
   readonly mutateAssembled?: (assembled: {
     readonly view: SDKDa.DaBlockView;
     readonly header: SDK.Header;
@@ -142,7 +140,6 @@ export const assembleAdversarialBlocks = async (
     options.predecessorOverride ??
     (await buildPredecessorBlock({
       ctx,
-      expectedNetworkId: world.expectedNetworkId,
       predecessorRoot,
       endTime: predecessorEndTime,
     }));
@@ -357,25 +354,15 @@ export const assembleAdversarialBlocks = async (
       SDK.ROOT_DOMAINS.eventToStep,
       sortedEventToStep,
     ),
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     withdrawalCount: BigInt(sortedWithdrawals.length),
     forcedTransactionCount: BigInt(sortedForcedLeaves.length),
     l2TransactionCount: BigInt(sortedTxLeaves.length),
     depositCount: BigInt(sortedDeposits.length),
-    totalEventCount: BigInt(orderedEvents.length),
-    transitionStepCount: BigInt(sortedTrace.length),
-    validationTraceCount: 0n,
     startTime: predecessorEndTime,
     endTime: candidateEndTime,
-    blockSlot: options.blockSlotOverride ?? ctx.blockSlotFor(candidateEndTime),
-    expectedNetworkId:
-      options.expectedNetworkIdOverride ?? world.expectedNetworkId,
-    minFeeA: options.minFeeAOverride ?? world.minFeeA,
-    minFeeB: options.minFeeBOverride ?? world.minFeeB,
     totalFees: runningFees,
     prevHeaderHash: predecessor.headerHash,
     operatorVkey: ctx.operatorVkey,
-    protocolVersion: 1n,
   };
   const initialView: SDKDa.DaBlockView = Object.freeze({
     withdrawals: sortedWithdrawals,
@@ -403,6 +390,10 @@ export const assembleAdversarialBlocks = async (
   }
   return {
     predecessor,
+    protocolFees: options.protocolFees ?? {
+      minFeeA: world.minFeeA,
+      minFeeB: world.minFeeB,
+    },
     predecessorLedger: world.predecessorLedger,
     candidateLedger: ledger.entries(),
     candidate: {

@@ -20,6 +20,7 @@ export type JourneyLedger = {
 
 /** An input-only retained block paired with its separately checked replay state. */
 export type JourneyLedgerPredecessor = JourneyLedger & {
+  protocolFees: SDK.ProtocolFees;
   header: SDK.Header;
   headerHash: string;
   payloadEnvelopeCbor: Uint8Array;

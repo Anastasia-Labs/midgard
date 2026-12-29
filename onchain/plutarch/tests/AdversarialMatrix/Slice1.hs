@@ -49,7 +49,6 @@ import Kernels.NativeTxSupport (
   arrayHeader,
   be,
   encItem,
-  fieldOf,
   grammarCheckpoint,
   grammarDigest,
   split,
@@ -143,7 +142,7 @@ accepted64Tx ::
 accepted64Tx cat4 seed tf inState outState =
   let (neighs, cRefs, cIns) = mpfChunkRefs seed
       txRoot = mkBranch64Root tf.tfTxId tf.tfNormalSource neighs
-      hdr = headerDataFor txRoot 1 emptyRoot 0 10 44 155_381
+      hdr = headerDataFor txRoot 1 emptyRoot 0
       name = threadNameFor cat4 hdr
       baseRefs = [hubRefIn, blockRefIn hdr] <> cIns
       tx0 =
@@ -561,13 +560,13 @@ minFeeRows =
       tfBase = mkTxFixture baseBody {bFee = 200_000}
       st1Out = Constr 0 [acceptedSubject tfBase.tfTxId, tfBase.tfForcedCompactData, B tfBase.tfTxId, I 44, I 155_381]
       (txS1, inclS1, _) = accepted64Tx cat4 11 tfBase none st1Out
-      txS1Full = spendTxWith txS1 (Constr 1 [Constr 0 [acceptedSourceArg inclS1]])
+      txS1Full = spendTxWith txS1 {referenceInputs = txS1.referenceInputs <> [protocolRef 44 155_381]} (Constr 1 [Constr 0 [acceptedSourceArg inclS1]])
    in [ runMatrixCase
           "min_fee"
           "DirA"
           "step_01 64-depth Branch MPF + mpf_chunked_verify"
           txS1Full
-          [ spendRun "fraud_proofs/min_fee/step_01.main.spend" (step1Params threadCs) txS1Full
+          [ spendRun "fraud_proofs/min_fee/step_01.main.spend" (step1Params threadCs <> [B protocolPolicy]) txS1Full
           , chunkVerifyRun txS1Full
           ]
       , mkStep2Row "DirA" "step_02 9x32KB Tier-3 O(1) + fraud_proof.mint" (acceptedSubject tid) compactNorm
@@ -587,7 +586,7 @@ networkIdRows =
       (cRefA, chRefsA, t3RefsA) = tier3FieldRefs 0x60 txTier3OutForeign.tfTxId 2 f2For
       gRefA = refAt 0x62 0
       gInA = TxInInfo gRefA (grammarCertOut txTier3OutForeign.tfTxId 2 [out16k1200Net1, out16kPad])
-      st2A = Constr 0 [B txTier3OutForeign.tfTxId, I 0, I 0, Constr 1 [I 0], none]
+      st2A = Constr 0 [B txTier3OutForeign.tfTxId, I 0, Constr 1 [I 0], none]
       nmA = BS.pack cat4 <> hash28 0x51
       txA0 = finalizeBaseTx nmA (some st2A) (gInA : t3RefsA)
       openA = bodyOpening txTier3OutForeign.tfCompactNormal (tier3Carriage txA0 cRefA chRefsA)
@@ -596,9 +595,9 @@ networkIdRows =
       step02Params = [B (symbolBytes roles.proofPolicy), toData roles.proofAddress, B (symbolBytes roles.threadPolicy), B fpPolicy, B grammarPolicy]
       -- Dir B forced_scan helper
       scanParams = [B nextHash, B (symbolBytes threadCs), B fpPolicy]
-      boundD tf = Constr 0 [B tf.tfTxId, I tf.tfSpec.bNetworkId, I 0, B fKeyBs]
+      boundD tf = Constr 0 [B tf.tfTxId, I tf.tfSpec.bNetworkId, B fKeyBs]
       scanningD tf cpHash = Constr 2 [boundD tf, B cpHash]
-      done2D tf = Constr 0 [B tf.tfTxId, I tf.tfSpec.bNetworkId, I 0, Constr 2 [], some (B fKeyBs)]
+      done2D tf = Constr 0 [B tf.tfTxId, I tf.tfSpec.bNetworkId, Constr 2 [], some (B fKeyBs)]
       -- Dir B1: forced_scan Advance(2) over 32,768 B Tier-3 field 2 containing 16,384 B / 1,200-asset output + 16,377 B output -> exits to step_02
       f2B1 = txTier3Out32k.tfFields !! 2
       (cRefB1, chRefsB1, t3RefsB1) = tier3FieldRefs 0x60 txTier3Out32k.tfTxId 2 f2B1
@@ -648,12 +647,12 @@ networkIdRows =
       -- Dir B4: forced_step compound fault (body network mismatch vs ValueNotPreserved) with 64-depth inline MPF
       txNet1 = mkTxFixture baseBody {bNetworkId = 1}
       (fRootNet, fMemNet) = forced64Membership 22 (Constr 0 [B (bytes 32 0x77), I 0]) (forcedLeaf txNet1 (Just (Constr 46 [])))
-      hdrNet = headerDataFor emptyRoot 0 fRootNet 1 10 44 155_381
+      hdrNet = headerDataFor emptyRoot 0 fRootNet 1
       nmNet = threadNameFor cat4 hdrNet
       txB40 =
         emptyTx
           { inputs = [threadIn nmNet (stepDatum (some (Constr 0 [])))]
-          , outputs = [nextOut nextHash nmNet (stepDatum (some (Constr 0 [B txNet1.tfTxId, I 1, I 0, Constr 0 [], some (B fKeyBs)])))]
+          , outputs = [nextOut nextHash nmNet (stepDatum (some (Constr 0 [B txNet1.tfTxId, I 1, Constr 0 [], some (B fKeyBs)])))]
           , signatories = [prover]
           }
       txB4Full = spendTxWith txB40 (Constr 1 [Constr 0 [I (inputAt txB40), I 0, hdrNet, fMemNet]])
@@ -688,7 +687,7 @@ networkIdRows =
           "DirB"
           "forced_step compound fault (body vs Phase 12) 64-depth inline MPF"
           txB4Full
-          [spendRun "fraud_proofs/network_id/forced_step.main.spend" [B terminalHash, B nextHash, B (symbolBytes threadCs), I 0] txB4Full]
+          [spendRun "fraud_proofs/network_id/forced_step.main.spend" [B terminalHash, B nextHash, B (symbolBytes threadCs)] txB4Full]
       ]
 
 -- =============================================================================
@@ -718,7 +717,7 @@ minAdaRows =
       txS1AFull = spendTxWith txS1A (Constr 1 [Constr 0 [none, some inclS1A, Constr 0 [I 0]]])
       fKeyMa = Constr 0 [B (bytes 32 0x74), I 17]
       (fRootMa, fMemMa) = forced64Membership 32 fKeyMa (forcedLeaf txTier3Out32k (Just (Constr 46 [])))
-      hdrMa = headerDataFor emptyRoot 0 fRootMa 1 10 44 155_381
+      hdrMa = headerDataFor emptyRoot 0 fRootMa 1
       (txS1B, _) = forcedContinueTx cat4 hdrMa fMemMa none (mkStep1Out 0 1)
       fSrcMa = Constr 0 [I (inputAt txS1B), I (outputAtAddr (scriptAddress nextHash) txS1B), hdrMa, fMemMa]
       txS1BFull = spendTxWith txS1B (Constr 1 [Constr 0 [some fSrcMa, none, Constr 0 [I 0]]])
@@ -812,19 +811,20 @@ minAdaRows =
 invalidRangeRows :: [TestTree]
 invalidRangeRows =
   let cat4 = [0, 0, 0, 6 :: Word8]
+      paramsRef = protocolRefWithSlots 1 2 (Constr 0 [I 1_699_999_999_001, I 42, I 1_000])
       txClosed = mkTxFixture baseBody {bStart = 10, bEnd = 11}
       -- Dir A step_01: 64-depth all-Branch MPF + mpf_chunked_verify
-      stA = Constr 0 [acceptedSubject txClosed.tfTxId, I 10, Constr 0 [I 10, I 10]]
+      stA = Constr 0 [acceptedSubject txClosed.tfTxId, I 42, Constr 0 [I 10, I 10]]
       (txA0, inclA, _) = accepted64Tx cat4 41 txClosed none stA
-      txAFull = spendTxWith txA0 (Constr 1 [Constr 0 [acceptedSourceArg inclA]])
+      txAFull = spendTxWith txA0 {referenceInputs = txA0.referenceInputs <> [paramsRef]} (Constr 1 [Constr 0 [acceptedSourceArg inclA]])
       -- Dir B step_01: compound fault (Phase 12 ValueNotPreserved) with 64-depth inline MPF
       fKey = Constr 0 [B (bytes 32 0x71), I 4]
       fKeyBs = serialise fKey
       (fRootB, fMemB) = forced64Membership 42 fKey (forcedLeaf txClosed (Just (Constr 46 [])))
-      hdrB = headerDataFor emptyRoot 0 fRootB 1 42 44 155_381
+      hdrB = headerDataFor emptyRoot 0 fRootB 1
       stB = Constr 0 [forcedSubject txClosed.tfTxId fKeyBs (Just (Constr 46 [])), I 42, Constr 0 [I 10, I 10]]
-      (txB0, srcB) = forcedContinueTx cat4 hdrB fMemB none stB
-      txBFull = spendTxWith txB0 (Constr 1 [Constr 0 [srcB]])
+      (txB0, srcB) = timedForcedContinueTx cat4 hdrB fMemB none stB
+      txBFull = spendTxWith txB0 {referenceInputs = txB0.referenceInputs <> [paramsRef]} (Constr 1 [Constr 0 [srcB]])
       -- Dir B step_02 + fraud_proof.mint: compound fault (ExcludesSlot vs Phase 12)
       nm2 = BS.pack cat4 <> hash28 0x44
       tx20 = finalizeBaseTx nm2 (some stB) []
@@ -836,7 +836,7 @@ invalidRangeRows =
           "DirA"
           "step_01 64-depth Branch MPF + mpf_chunked_verify"
           txAFull
-          [ spendRun "fraud_proofs/invalid_range/step_01.main.spend" (step1Params threadCs) txAFull
+          [ spendRun "fraud_proofs/invalid_range/step_01.main.spend" (step1Params threadCs <> [B protocolPolicy]) txAFull
           , chunkVerifyRun txAFull
           ]
       , runMatrixCase
@@ -844,7 +844,7 @@ invalidRangeRows =
           "DirB"
           "step_01 compound fault (Phase 12) 64-depth inline MPF"
           txBFull
-          [spendRun "fraud_proofs/invalid_range/step_01.main.spend" (step1Params threadCs) txBFull]
+          [spendRun "fraud_proofs/invalid_range/step_01.main.spend" (step1Params threadCs <> [B protocolPolicy]) txBFull]
       , runMatrixCase
           "invalid_range"
           "DirB"
@@ -963,10 +963,8 @@ roncRows =
         Constr
           0
           [ B emptyRoot, B emptyRoot, B emptyRoot, B emptyRoot, B emptyRoot, B emptyRoot
-          , B (countedRoot 4 stPhas 1), B (countedRoot 5 evPhas 1), B emptyRoot
-          , I 0, I 0, I 0, I 0, I 1, I 1, I 0
-          , I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
-          , B (hash28 0x00), B (hash28 0x01), I 1
+          , B (countedRoot 4 stPhas 1), B (countedRoot 5 evPhas 1), I 0, I 0, I 1, I 0, I 1_000, I 2_000, I 0
+          , B (hash28 0x00), B (hash28 0x01)
           ]
       nmPre = threadNameFor cat4 hdr
       preParams = [B nextHash, B (symbolBytes threadCs)]
@@ -1099,13 +1097,11 @@ daHashPreimageRows =
         let r31 = B (bytes 32 0x31)
             t0 = 1_700_000_000_000 :: Integer
             rf d = if d == dom then B (countedRoot dom r 1) else r31
-            cf d = if d == dom then 1 else 0
+            cf d = if d == dom || (dom >= 4 && d == 0) then 1 else 0
          in Constr
               0
-              [ r31, r31, rf 0, rf 1, rf 2, rf 3, rf 4, rf 5, r31
-              , I (cf 0), I (cf 1), I (cf 2), I (cf 3), I (cf 5), I (cf 4), I 0
-              , I (t0 - 1000), I t0, I 7, I 0, I 44, I 155_381, I 0
-              , B (hash28 0x0a), B (hash28 0x0c), I 1
+              [ r31, r31, rf 0, rf 1, rf 2, rf 3, rf 4, rf 5, I (cf 0), I (cf 1), I (cf 2), I (cf 3), I (t0 - 1000), I t0, I 0
+              , B (hash28 0x0a), B (hash28 0x0c)
               ]
       key32 = bytes 32 0x99
       -- 7a: Arm 2 streaming Blake2b-256 Start on 32,769 B transactions_root leaf + 64-depth Branch MPF
@@ -1314,7 +1310,7 @@ envelopeWalkRow fam scen title cat4 seed fIdx preimage outTarget outState =
   let (tid, src) = mkCustomFieldNormal fIdx preimage
       (neighs, mpfRefs, mpfIns) = mpfChunkRefs seed
       txRoot = mkBranch64Root tid src neighs
-      hdr = headerDataFor txRoot 1 emptyRoot 0 10 44 155_381
+      hdr = headerDataFor txRoot 1 emptyRoot 0
       nm = threadNameFor cat4 hdr
       (cRef, chRefs, t3Ins) = tier3FieldRefs 0x60 tid fIdx preimage
       tx0 =
@@ -1542,7 +1538,7 @@ fplmRows =
       fKey = Constr 0 [B (bytes 32 0x74), I 36]
       fKeyBs = serialise fKey
       (fRootB, fMemB) = forced64Membership 111 fKey (forcedLeaf txTier3Out32k (Just (Constr 0 [I 2])))
-      hdrB = headerDataFor emptyRoot 0 fRootB 1 10 44 155_381
+      hdrB = headerDataFor emptyRoot 0 fRootB 1
       nmB = threadNameFor cat4 hdrB
       subForB = forcedSubject txTier3Out32k.tfTxId fKeyBs (Just (Constr 0 [I 2]))
       (cRefB, chRefsB, t3InsB) = tier3FieldRefs 0x60 txTier3Out32k.tfTxId 2 pay32768
@@ -1606,7 +1602,7 @@ zeroInputRows =
       fKey = Constr 0 [B (bytes 32 0x70), I 7]
       fKeyBs = serialise fKey
       (fRootB, fMemB) = forced64Membership 122 fKey (forcedLeaf txInputs819 (Just (Constr 2 [])))
-      hdrB = headerDataFor emptyRoot 0 fRootB 1 10 44 155_381
+      hdrB = headerDataFor emptyRoot 0 fRootB 1
       forSubB = forcedSubject txInputs819.tfTxId fKeyBs (Just (Constr 2 []))
       (txB10, srcB1) = forcedContinueTx cat4 hdrB fMemB none (Constr 0 [forSubB])
       txB1Full = spendTxWith txB10 (Constr 1 [Constr 0 [srcB1]])

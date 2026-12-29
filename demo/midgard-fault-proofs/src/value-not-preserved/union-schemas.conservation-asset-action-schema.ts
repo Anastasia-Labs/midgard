@@ -94,7 +94,6 @@ export const ConservationSourceSchema = Data.Object({
   event_root: Data.Bytes(),
   event_count: Data.Integer(),
   trace_root: Data.Bytes(),
-  trace_count: Data.Integer(),
 });
 
 export type ConservationSource = Data.Static<typeof ConservationSourceSchema>;

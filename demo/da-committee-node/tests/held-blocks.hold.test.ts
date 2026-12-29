@@ -204,6 +204,60 @@ describe("one signature per header hash", () => {
     await expectHeldAs(restarted, block, signature);
   });
 
+  it("re-signs an unlanded held block when retried with a new blockTimeMs, but refuses after landing", async () => {
+    const { blocks, block, signature } = await heldBlock();
+    const retrySigner = countingSigner(undefined, 2_500n);
+
+    const resigned = await blocks.resign(
+      {
+        headerHash: block.headerHash,
+        commitment: block.commitment,
+        blockSlot: block.blockSlot + 2n,
+        blockTimeMs: 2_500n,
+      },
+      retrySigner.proof.sign,
+    );
+    expect(resigned.kind).toBe("held");
+    expect(retrySigner.calls).toBe(1);
+    const updatedSig = signatureOf(resigned);
+    expect(updatedSig.equals(signature)).toBe(false);
+    const afterResign = await blocks.lookup(block.headerHash);
+    expect(afterResign?.signedBlockTimeMs).toBe(2_500n);
+    expect(afterResign?.signature?.equals(updatedSig)).toBe(true);
+
+    // Same blockTimeMs returns the cached signature without re-signing.
+    const sameAgain = await blocks.resign(
+      {
+        headerHash: block.headerHash,
+        commitment: block.commitment,
+        blockSlot: block.blockSlot + 2n,
+        blockTimeMs: 2_500n,
+      },
+      retrySigner.proof.sign,
+    );
+    expect(sameAgain.kind).toBe("already_held");
+    expect(signatureOf(sameAgain).equals(updatedSig)).toBe(true);
+    expect(retrySigner.calls).toBe(1);
+
+    // Once landed, re-signing is refused even for a new blockTimeMs.
+    await observer.query(
+      "UPDATE committee_blocks SET landed = true WHERE header_hash = $1",
+      [block.headerHash],
+    );
+    const afterLanding = await blocks.resign(
+      {
+        headerHash: block.headerHash,
+        commitment: block.commitment,
+        blockSlot: block.blockSlot + 5n,
+        blockTimeMs: 5_500n,
+      },
+      retrySigner.proof.sign,
+    );
+    expect(afterLanding.kind).toBe("already_held");
+    expect(signatureOf(afterLanding).equals(updatedSig)).toBe(true);
+    expect(retrySigner.calls).toBe(1);
+  });
+
   it("lets only one of two concurrent holds of a header hash sign, and writes one row", async () => {
     const { store, blocks } = await member();
     const firstBlobs = [testBlob(), testBlob()];
@@ -223,6 +277,7 @@ describe("one signature per header hash", () => {
     let firstCalls = 0;
     const firstProof: HoldProof = {
       kind: "sign",
+      blockTimeMs: 0n,
       sign: async () => {
         firstCalls += 1;
         firstSigning();

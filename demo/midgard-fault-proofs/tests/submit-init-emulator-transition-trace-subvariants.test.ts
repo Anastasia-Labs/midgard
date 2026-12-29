@@ -41,7 +41,6 @@ import {
   network,
   transitionTraceDaEntry,
   transitionTraceOutRef,
-  withCommitSlot,
 } from "./support/submit-init-emulator-shared.js";
 import { submitTransitionTraceProof } from "./support/submit-steps.transition-trace.js";
 
@@ -55,7 +54,7 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
         await alignedHeaderStart(harness, FAMILY_HISTORY_HEADER_LEAD_MS),
       ),
     );
-    const header = withCommitSlot(harness.contracts.l1SlotConfig, block.header);
+    const header = block.header;
     const { lifecycle, event, withdrawalId } = await setupWithdrawalChallenge({
       harness,
       history,
@@ -152,15 +151,13 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
           },
         ],
       );
-      const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+      const header = {
         ...makeHeader(operator, startTime),
         forcedTransactionsRoot: root.root,
         forcedTransactionCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
         transitionTraceRoot: "ab".repeat(32),
         eventToStepRoot: "bc".repeat(32),
-      });
+      };
       const lifecycle = await setupChallenge({
         harness,
         publications,
@@ -352,15 +349,13 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
         })),
       ),
     ]);
-    const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+    const header = {
       ...makeHeader(operator, startTime),
       withdrawalsRoot: withdrawalsRoot.root,
       transitionTraceRoot: traceRoot.root,
       eventToStepRoot: mappingRoot.root,
       withdrawalCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
-    });
+    };
     const { lifecycle, event } = await setupWithdrawalChallenge({
       harness,
       history,
@@ -409,54 +404,6 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
     });
   }, 180_000);
 
-  it("routes a transition-step count mismatch to final 0 and removes the block", async () => {
-    const { harness, publications, transitionTraceReferenceScripts } =
-      await makeHarness({
-        // The production state queue rejects this malformed header before a
-        // fault proof can observe it. Bypass admission only; the registered
-        // transition-trace chain and removal transaction remain real.
-        alwaysStateQueue: true,
-      });
-    const header = withCommitSlot(harness.contracts.l1SlotConfig, {
-      ...makeHeader(
-        await funderPaymentKeyHash(harness.funderLucid),
-        await alignedHeaderStart(harness),
-      ),
-      transitionStepCount: 1n,
-    });
-    const lifecycle = await setupChallenge({
-      harness,
-      publications,
-      transitionTraceReferenceScripts,
-      header,
-    });
-    const proof = SDK.makeTransitionFaultProof({
-      challengedHeaderHash: lifecycle.setup.headerHash,
-      header,
-      fault: SDK.countFault("HeaderTransitionStepCountMismatch"),
-    });
-    expect(transitionTraceFinalIndex(proof)).toBe(0);
-    const proofResult = await submitTransitionTraceProof({
-      lucid: harness.proverLucid,
-      blueprint: harness.realBlueprint,
-      deploymentInfo: lifecycle.deploymentInfo,
-      network,
-      signer: harness.proverSigner,
-      threadOutRef: outRefLabel(
-        await firstThreadUtxo({ harness, init: lifecycle.init }),
-      ),
-      proof,
-      witnessReferenceScripts: harness.witnessReferenceScripts,
-      awaitConfirmation: true,
-    });
-    await removeAndAssertPermanentProof({
-      harness,
-      setup: lifecycle.setup,
-      deploymentInfo: lifecycle.deploymentInfo,
-      proofResult,
-    });
-  }, 180_000);
-
   it("rejects an honest late withdrawal accused as omitted at final 6", async () => {
     const { harness, history, publications, transitionTraceReferenceScripts } =
       await makeHarness();
@@ -466,7 +413,7 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
         await alignedHeaderStart(harness, FAMILY_HISTORY_HEADER_LEAD_MS),
       ),
     );
-    const header = withCommitSlot(harness.contracts.l1SlotConfig, block.header);
+    const header = block.header;
     const { lifecycle, event, withdrawalId } = await setupWithdrawalChallenge({
       harness,
       history,

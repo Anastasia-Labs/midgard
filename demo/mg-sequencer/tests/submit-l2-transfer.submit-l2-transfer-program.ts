@@ -14,6 +14,7 @@ import {
   DEFAULT_WALLET_SEED_ENV,
   resolveWalletSeedPhrase,
 } from "../src/commands/command-utils.js";
+import { encodeProtocolInfo } from "../src/commands/protocol-info.js";
 import {
   FANOUT_NATIVE_TRANSFER_SUBMIT_RETRY_POLICY,
   parseSubmitL2TransferConfig,
@@ -165,48 +166,69 @@ describe("submit-l2-transfer program", () => {
     });
 
     let expectedTxId = "";
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    fetchMock.mockImplementationOnce(
-      async () =>
-        new Response(
-          JSON.stringify({
-            utxos: [
-              {
-                outref: senderUtxo.outrefCbor.toString("hex"),
-                outputCbor: senderUtxo.outputCbor.toString("hex"),
-              },
-            ],
-            nextCursor: null,
-          }),
-          { status: 200 },
-        ),
-    );
-    fetchMock.mockImplementationOnce(
-      async (_input: string, init?: RequestInit) => {
-        expect(init?.headers).toMatchObject({
-          "content-type": "application/vnd.midgard.v1+cbor",
-        });
-        const body =
-          init?.body instanceof Uint8Array
-            ? Buffer.from(init.body)
-            : Buffer.from(await new Response(init?.body).arrayBuffer());
-        const submission = decodeMidgardProofSubmission(body);
-        const built = decodeMidgardNativeTxFullFromCanonicalCbor(
-          submission.transactionCbor,
-        );
-        expectedTxId = computeMidgardNativeTxId(built).toString("hex");
-        return {
-          ok: true,
-          status: 200,
-          text: async () =>
+    const seenRoutes: string[] = [];
+    const fetchMock = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input)).pathname;
+        seenRoutes.push(path);
+        if (path === "/utxos") {
+          return new Response(
             JSON.stringify({
-              txId: expectedTxId,
-              status: "queued",
+              utxos: [
+                {
+                  outref: senderUtxo.outrefCbor.toString("hex"),
+                  outputCbor: senderUtxo.outputCbor.toString("hex"),
+                },
+              ],
+              nextCursor: null,
             }),
-        };
+            { status: 200 },
+          );
+        }
+        if (path === "/protocol-info") {
+          return new Response(
+            JSON.stringify(
+              encodeProtocolInfo({
+                nodeConfig: {
+                  NETWORK: "Preprod",
+                  MIN_FEE_A: 0n,
+                  MIN_FEE_B: 0n,
+                  MAX_SUBMIT_TX_CBOR_BYTES: 16_384,
+                },
+                currentSlot: 0,
+                hubOraclePolicyId: "aa".repeat(28),
+              }),
+            ),
+            { status: 200 },
+          );
+        }
+        if (path === "/submit") {
+          expect(init?.headers).toMatchObject({
+            "content-type": "application/vnd.midgard.v1+cbor",
+          });
+          const body =
+            init?.body instanceof Uint8Array
+              ? Buffer.from(init.body)
+              : Buffer.from(await new Response(init?.body).arrayBuffer());
+          const submission = decodeMidgardProofSubmission(body);
+          const built = decodeMidgardNativeTxFullFromCanonicalCbor(
+            submission.transactionCbor,
+          );
+          expectedTxId = computeMidgardNativeTxId(built).toString("hex");
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                txId: expectedTxId,
+                status: "queued",
+              }),
+          };
+        }
+        throw new Error(`unexpected route ${path}`);
       },
     );
+    vi.stubGlobal("fetch", fetchMock);
 
     const assertWalletAddress = vi.fn();
     const result = await Effect.runPromise(
@@ -226,7 +248,9 @@ describe("submit-l2-transfer program", () => {
       lovelace: 5_000_000n,
     });
     expect(assertWalletAddress).toHaveBeenCalledWith(sender.address);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(seenRoutes).toContain("/utxos");
+    expect(seenRoutes).toContain("/protocol-info");
+    expect(seenRoutes).toContain("/submit");
   });
 
   const runRetryingSubmit = async (

@@ -3,6 +3,7 @@ import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
@@ -53,7 +54,6 @@ type HistoryTransactionInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
   honest?: boolean;
 };
 
@@ -106,6 +106,7 @@ export const retainHistoryTransactions = async (
       canonicalTransactionCbor: transaction.canonicalCbor,
       ledgerEntries: ledger,
       predecessor: {
+        protocolFees: input.predecessor.protocolFees,
         header: { ...input.predecessor.header, utxosRoot: priorRoot },
         headerHash: input.predecessor.headerHash,
       },
@@ -122,8 +123,8 @@ export const retainHistoryTransactions = async (
     endTime: input.endTime,
     prevHeaderHash: input.predecessor.headerHash,
     prevUtxosRoot: input.predecessor.header.utxosRoot,
-    minFeeA: input.predecessor.header.minFeeA,
-    minFeeB: input.predecessor.header.minFeeB,
+    minFeeA: input.predecessor.protocolFees.minFeeA,
+    minFeeB: input.predecessor.protocolFees.minFeeB,
   });
   let runningFees = 0n;
   const transitions: DaBlockEntry[] = retained.map((fixture, index) => {
@@ -160,12 +161,9 @@ export const retainHistoryTransactions = async (
   // the retained traces.
   const header: SDK.Header = {
     ...base.header,
-    expectedNetworkId: input.predecessor.header.expectedNetworkId,
     operatorVkey: input.operatorVkey,
-    blockSlot: input.blockSlot,
     totalFees: runningFees,
     transitionTraceRoot: transition.root,
-    transitionStepCount: BigInt(transitions.length),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const sorted = (entries: DaBlockEntry[]) =>
@@ -180,6 +178,7 @@ export const retainHistoryTransactions = async (
     {
       header,
       headerHash,
+      protocolFees: input.predecessor.protocolFees,
       block,
       payloadEnvelopeCbor,
       view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
@@ -232,7 +231,7 @@ const historyTransactionsOf = (
       0n,
     );
     return buildAtJourneyMinFee(
-      input.predecessor.header,
+      input.predecessor.protocolFees,
       (minimum) => {
         const fee = minimum + surplus;
         const change = available - kept - fee;
@@ -246,7 +245,7 @@ const historyTransactionsOf = (
               spendInputs: [spendInput],
               outputs,
               fee,
-              networkId: input.predecessor.header.expectedNetworkId,
+              networkId: EXPECTED_NETWORK_ID,
               ...rest,
             },
             key,

@@ -3,7 +3,6 @@
  * event replays from exactly the ledger a one-off reconstruction gives it, in
  * any request order, and a step whose post-state root its ledger does not
  * open refuses every later event while the earlier ones still decide. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { describe, expect, it } from "vitest";
 
 import { ledgerBeforeStep } from "../src/event-ledger.ledger.js";
@@ -26,13 +25,10 @@ import {
 } from "./helpers/plutus-execution-events-fixture.js";
 import { entriesOf } from "./support/fixture-ledger.js";
 
-const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
-
 type Block = Awaited<ReturnType<typeof plutusExecutionEventsBlockFixture>>;
 
 const detect = async (block: Block) => {
-  const replayer =
-    createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig);
+  const replayer = createValidationTraceDisputeCompleteCanonicalReplay();
   const decision = await replayer.replay(block.evidence, block.context);
   const detections = requireCompleteCanonicalReplayDecision({
     evidence: block.evidence,
@@ -105,7 +101,6 @@ describe("validation-trace dispute replay: one walk per block", () => {
           evidence: block.evidence,
           context: block.context,
           classification: { ...classification, selected },
-          l1SlotConfig,
         }),
       ).resolves.toMatchObject({ headerHash: block.evidence.headerHash });
   });

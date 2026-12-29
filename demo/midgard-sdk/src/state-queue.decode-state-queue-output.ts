@@ -1,4 +1,3 @@
-import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core/consensus-profile";
 import { Data } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 
@@ -141,10 +140,7 @@ const decodeRoot = (data: Data): ConfirmedState | null => {
 
 const decodeNode = (data: Data): StateQueueNode | null => {
   try {
-    const node = Data.castFrom(data, StateQueueNode);
-    return node.header.protocolVersion === BigInt(MIDGARD_PROTOCOL_VERSION)
-      ? node
-      : null;
+    return Data.castFrom(data, StateQueueNode);
   } catch {
     return null;
   }

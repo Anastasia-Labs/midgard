@@ -37,7 +37,7 @@ canonical full transaction preimages, one validation-trace descriptor for each
 normal and forced transaction, and count fields.
 It carries no UTxO set: the post-state is a function of the predecessor's ledger and the block's events, and is committed by \code{utxos\_root}.
 The validation-trace descriptors are derived data that the header does not commit.
-The payload is accepted by DA committee validators only when the embedded header hashes to \code{header\_hash}, the member arrays are canonical and duplicate-free, the source, transition-trace and event-to-step roots recompute to the header roots, the counts of those arrays match both the payload's count fields and the header, and the header's \code{validation\_traces\_root} and \code{validation\_trace\_count} are the empty root and zero.
+The payload is accepted by DA committee validators only when the embedded header hashes to \code{header\_hash}, the member arrays are canonical and duplicate-free, the source, transition-trace and event-to-step roots recompute to the header roots, the counts of those arrays match both the payload's count fields and the header.
 
 \Cref{fig:block-transition} shows how the block's \code{utxos} are derived from the previous block's \code{utxos} by applying the block's events.
 The events are applied in the following order: withdrawals, forced transactions, L2 transaction requests, and deposits.
@@ -74,7 +74,6 @@ However, only the header hash and header are stored on Cardano L1.
 This is sufficient because the header specifies Merkle Patricia Trie (MPT) root hashes for each of the sets in the block body.
 Each of these root hashes can be verified onchain by streaming over the corresponding set's elements, hashing them, and iteratively calculating the root hash.
 The source roots, \code{transition\_trace\_root} and \code{event\_to\_step\_root} are counted, domain-separated commitments: fraud proofs can open membership, non-membership, and the committed member count for the relevant root.
-The \code{validation\_traces\_root} is always the root of an empty Merkle tree, so it commits no member.
 
 \Cref{fig:block-tx-mpt} shows an example MPT representation of a block's transactions.
 Each normal-transaction leaf stores a pair $(\T{TxId_i}, v_i)$ where
@@ -153,24 +152,15 @@ A block header hash is 28 bytes in size and calculated via the Blake2b-224.
         \T{deposits\_root} : & \T{RootHash} \\
         \T{transition\_trace\_root} : & \T{RootHash} \\
         \T{event\_to\_step\_root} : & \T{RootHash} \\
-        \T{validation\_traces\_root} : & \T{RootHash} \\
         \T{withdrawal\_count} : & \T{Int} \\
         \T{forced\_transaction\_count} : & \T{Int} \\
         \T{l2\_transaction\_count} : & \T{Int} \\
         \T{deposit\_count} : & \T{Int} \\
-        \T{total\_event\_count} : & \T{Int} \\
-        \T{transition\_step\_count} : & \T{Int} \\
-        \T{validation\_trace\_count} : & \T{Int} \\
         \T{start\_time} : & \T{PosixTime} \\
         \T{end\_time} : & \T{PosixTime} \\
-        \T{block\_slot} : & \T{Int} \\
-        \T{expected\_network\_id} : & \T{Int} \\
-        \T{min\_fee\_a} : & \T{Int} \\
-        \T{min\_fee\_b} : & \T{Int} \\
         \T{total\_fees} : & \T{Int} \\
         \T{prev\_header\_hash} : & \T{HeaderHash} \\
         \T{operator\_vkey} : & \T{VerificationKeyHash} \\
-        \T{protocol\_version} : & \T{Int} \\
     \end{array} \right\}
 \end{split}
 \end{equation*}
@@ -182,31 +172,17 @@ These header fields are interpreted as follows:
     \item The source roots are \code{withdrawals\_root}, \code{forced\_transactions\_root}, \code{transactions\_root}, and \code{deposits\_root}.
     \item The \code{transition\_trace\_root} commits to the ordered one-step transition trace keyed by step index.
     \item The \code{event\_to\_step\_root} commits to an authenticated map from source-specific event keys to the step index and phase where the event is applied.
-    \item The \code{validation\_traces\_root} must be the root of an empty Merkle tree and \code{validation\_trace\_count} must be zero: a block header commits no validation-trace descriptor.
-    \item The count fields commit to the cardinality of each source phase, the total trace length, and the empty validation-trace set. The corresponding source-root counts must equal their header count fields, \code{event\_to\_step\_root.count} must equal \code{total\_event\_count}, \code{transition\_trace\_root.count} must equal \code{transition\_step\_count}, and \code{validation\_traces\_root.count} must equal \code{validation\_trace\_count}. They must satisfy:
-    \begin{align*}
-        \T{total\_event\_count} &=
-            \T{withdrawal\_count}
-            + \T{forced\_transaction\_count} \\
-        &\quad
-            + \T{l2\_transaction\_count}
-            + \T{deposit\_count} \\
-        \T{transition\_step\_count} &= \T{total\_event\_count}
-        \\
-        \T{validation\_trace\_count} &= 0
-    \end{align*}
+    \item The four source counts give the cardinalities of their respective maps. Their sum $N$ satisfies $0 < N < 2^{64}$. The transition trace and the event-to-step map each have $N$ members.
     \item The \code{start\_time} and \code{end\_time} fields are the block's event interval bounds (see \cref{h:time-model}).
-    \item The \code{block\_slot} field supplies the transaction-validation slot (it is the L1 slot whose last millisecond is the block's commit time, the \code{block\_time} of its state-queue node; see \cref{h:state-queue-minting-policy}), and \code{expected\_network\_id}, \code{min\_fee\_a}, and \code{min\_fee\_b} bind the validation context used for the block.
+    \item Let $t$ be the authenticated queue node's \code{block\_time}. For the live L1 slot configuration $(t_0,s_0,\ell)$ the validation slot is $s_0 + \lfloor (t-t_0)/\ell \rfloor$. The commit must end at the last millisecond of that slot. The live protocol parameters also supply both fee coefficients.
     \item The \code{total\_fees} field is the sum of transaction fees (in lovelace) collected across all accepted L2 transactions and accepted forced transactions in the block. It must be non-negative, strictly below $2^{64}$, and zero whenever both \code{l2\_transaction\_count} and \code{forced\_transaction\_count} are zero. On merge into confirmed state, any positive \code{total\_fees} is credited to \code{operator\_vkey}'s per-operator \code{fee\_accounts} node.
     \item The \code{prev\_header\_hash} field is a hash of the previous block header. For the genesis block, this field is set to 28 \code{0x00} bytes.
     \item The \code{operator\_vkey} field is the 28-byte \code{VerificationKeyHash} of the cryptographic verification key used for signatures of the operator who committed the block header to the L1 state queue.
-    \item The \code{protocol\_version} is the Midgard protocol version that applies to this block.
 \end{itemize}
 
-For canonical V1, \code{protocol\_version} must equal (1), and every
-\code{TransitionStep.schema\_version} must equal (1). Version comparison is
-exact: an unknown higher or lower version is invalid rather than being treated
-as backward compatible.
+For canonical V1, every \code{TransitionStep.schema\_version} must equal (1).
+Version comparison is exact: an unknown higher or lower version is invalid
+rather than being treated as backward compatible.
 
 The canonical V1 count bounds are (10{,}000) members for each of withdrawals,
 forced transactions, normal L2 transactions, and deposits, with at most
@@ -267,7 +243,7 @@ The base transition step does not include a claimed effect, read-set hash, consu
 Given a source event, the corresponding pre-state root, and the corresponding post-state root, a phase-specific one-step verifier can recompute whether that event transforms the pre-state into the claimed post-state.
 The \code{event\_to\_step\_root} prevents an operator from using a valid-looking trace that omits or duplicates an event from one of the source roots.
 
-The transition trace is dense: for every integer \(i\) with \(0 \leq i < \T{transition\_step\_count}\), there must be exactly one transition trace member whose key and \code{step\_index} are both \(i\).
+The transition trace is dense: for every integer \(i\) with \(0 \leq i < N\), there must be exactly one transition trace member whose key and \code{step\_index} are both \(i\).
 For every event-to-step member, the pointed-to trace step must exist, must have the same event key, and must have the same phase.
 For every trace step, the event-to-step root must contain the trace step's event key with the same step index and phase.
 The phase ranges are derived from the header counts and are ordered as withdrawals, forced transactions, L2 transactions, and deposits.

@@ -46,6 +46,7 @@ import {
   type PreparedZeroInputOutput,
   prepareZeroInputFromTransactions,
 } from "../prepare-zero-input.js";
+import { replayBlockSlot, replayFees } from "./canonical-block-evidence.js";
 import {
   blockTransactionsFromCanonicalEvidence,
   type CanonicalBlockEvidence,
@@ -125,7 +126,7 @@ export const prepareInvalidRangeFromCanonicalEvidence = async ({
   return await prepareInvalidRangeFromTransactions({
     headerHash: admitted.headerHash,
     transactions: admitted.transactions,
-    blockSlot: evidence.header.blockSlot,
+    blockSlot: replayBlockSlot(evidence),
     expectedTransactionsRoot: admitted.expectedTransactionsRoot,
     ...(txId === undefined ? {} : { txId }),
     ...(outputDir === undefined ? {} : { outputDir }),
@@ -163,8 +164,8 @@ export const prepareMinFeeFromCanonicalEvidence = async ({
     headerHash: admitted.headerHash,
     transactions: admitted.transactions,
     expectedTransactionsRoot: admitted.expectedTransactionsRoot,
-    minFeeA: evidence.header.minFeeA,
-    minFeeB: evidence.header.minFeeB,
+    minFeeA: replayFees(evidence).minFeeA,
+    minFeeB: replayFees(evidence).minFeeB,
     ...(txId === undefined ? {} : { txId }),
     ...(categoryId === undefined ? {} : { categoryId }),
     ...(outputDir === undefined ? {} : { outputDir }),

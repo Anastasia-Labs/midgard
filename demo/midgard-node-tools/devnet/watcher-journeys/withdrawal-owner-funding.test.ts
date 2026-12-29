@@ -95,7 +95,7 @@ const runFamilies = async (
           shape,
           quote,
           key,
-          header: tail.header,
+          protocolFees: tail.protocolFees,
           topUpAddress: ownerAddress,
         }),
       topUp: (requirement) => {
@@ -118,7 +118,7 @@ const runFamilies = async (
       shape,
       quote,
       key,
-      header: tail.header,
+      protocolFees: tail.protocolFees,
     });
     // The family's funding precondition: an owned output that funds it.
     const entry = await smallestQualifyingOutput(
@@ -136,7 +136,7 @@ const runFamilies = async (
     }
     const { orderLovelace } = await required(withdrawn);
     const split = signOwnerSplit({
-      header: tail.header,
+      protocolFees: tail.protocolFees,
       key,
       entry: withdrawn,
       orderLovelace,
@@ -145,7 +145,6 @@ const runFamilies = async (
       predecessor: tail,
       operatorVkey: "82".repeat(28),
       endTime: tail.header.endTime + 40_000n,
-      blockSlot: tail.header.blockSlot + 40n,
       transactions: [split],
     });
     expect(block.replays.map((replay) => replay.trace.verdict)).toEqual([
@@ -213,7 +212,7 @@ it("tops up nothing while an owned output already funds the family", async () =>
         shape: "split",
         quote,
         key,
-        header: tail.header,
+        protocolFees: tail.protocolFees,
         topUpAddress: ownerAddress,
       }),
     topUp: () => {
@@ -233,7 +232,7 @@ it("withdraws the smallest owned output that funds the withdrawal", async () => 
     shape: "withdrawal",
     quote,
     key,
-    header: tail.header,
+    protocolFees: tail.protocolFees,
   });
   const entry = await smallestQualifyingOutput(
     ownedHistoryLedgerEntries(tail, owner),
@@ -273,7 +272,7 @@ it.each<WithdrawalFundingShape>(["withdrawal", "split"])(
       shape,
       quote,
       key,
-      header: tail.header,
+      protocolFees: tail.protocolFees,
       topUpAddress: ownerAddress,
     });
     // The output index's Data encoding widens at 24 and 256; the

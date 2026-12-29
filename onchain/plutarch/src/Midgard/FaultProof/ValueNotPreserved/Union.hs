@@ -119,6 +119,7 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening (
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ScriptProof (pencodeMidgardTxInput)
 import Midgard.Lib.TransitionTrace (
+  peventCount,
   eventToStepRootDomain,
   pverifyRootMembershipWithBytesOf,
   transitionTraceRootDomain,
@@ -183,10 +184,10 @@ valueNotPreservedUnionAcceptedSource env = plam $ \eventHashD threadPolicy hubOr
                   PJust code ->
                     code #== 0
                       #&& pats
-                        [6, 7, 13, 14]
+                        [6, 7, 8, 9, 10, 11]
                         ntx.header
                         ( \case
-                            [traceRootD, eventRootD, eventCntD, traceCntD] ->
+                            [traceRootD, eventRootD, wd, fc, l2, dep] ->
                               let txIdD = pB ntx.txId
                                   eventKeyD = pconstrOf 2 [txIdD]
                                in ntx.move.nextHash #== pasByteStr # eventHashD
@@ -198,9 +199,8 @@ valueNotPreservedUnionAcceptedSource env = plam $ \eventHashD threadPolicy hubOr
                                         , pI ntx.view.body.fee
                                         , eventKeyD
                                         , eventRootD
-                                        , eventCntD
+                                        , pI (peventCount wd fc l2 dep)
                                         , traceRootD
-                                        , traceCntD
                                         ]
                             _ -> perror
                         )
@@ -252,9 +252,9 @@ valueNotPreservedUnionForcedSource = plam $ \eventHashD threadPolicy ctx ->
                                     #&& pconstr (pat 0 rOptFs) (\rTag rFs -> rTag #== pconstant valueNotPreservedReasonTag #&& pisEmpty rFs)
                                 )
                             )
-                            $ pats [6, 7, 13, 14] (pconstrFields headerD)
+                            $ pats [6, 7, 8, 9, 10, 11] (pconstrFields headerD)
                             $ \case
-                              [traceRootD, eventRootD, eventCntD, traceCntD] ->
+                              [traceRootD, eventRootD, wd, fc, l2, dep] ->
                                 let eventKeyD = pconstrOf 1 [pat 1 (pconstrFields membershipD)]
                                  in move.nextHash #== pasByteStr # eventHashD
                                       #&& move.nextState
@@ -265,9 +265,8 @@ valueNotPreservedUnionForcedSource = plam $ \eventHashD threadPolicy ctx ->
                                           , pI view.body.fee
                                           , eventKeyD
                                           , eventRootD
-                                          , eventCntD
+                                          , pI (peventCount wd fc l2 dep)
                                           , traceRootD
-                                          , traceCntD
                                           ]
                               _ -> perror
           _ -> \_ -> perror
@@ -289,44 +288,45 @@ valueNotPreservedUnionEvent = plam $ \preStateHashD threadPolicy ctx ->
           [inIdxD, outIdxD, membershipD] -> \_ ->
             continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
               pexpectState move.thread.state $ \stateD ->
-                pfieldsN 8 (pconstrFields stateD) $ \case
-                  [txIdD, claimD, feeD, eventKeyD, eventRootD, eventCntD, traceRootD, traceCntD] -> \_ ->
+                pfieldsN 7 (pconstrFields stateD) $ \case
+                  [txIdD, claimD, feeD, eventKeyD, eventRootD, eventCntD, traceRootD] -> \_ ->
                     pconstr eventKeyD $ \ekTag _ ->
                       -- Only ForcedTransactionEventKey (1) and L2TransactionEventKey (2),
                       -- whose constructor tags equal TransitionPhase (1 and 2).
                       pguard (ekTag #== 1 #|| ekTag #== 2) $
                         pats [4, 5] (pconstrFields membershipD) $ \case
                           [mKeyD, mValD] ->
-                            pverifyRootMembershipWithBytesOf eventToStepRootDomain
-                              # membershipD
-                              # (pasByteStr # eventRootD)
-                              # (pasInt # eventCntD)
-                              # (pserialiseData # mKeyD)
-                              # (pserialiseData # mValD)
-                              #&& mKeyD #== eventKeyD
-                              #&& pfieldsN
-                                2
-                                (pconstrFields mValD)
-                                ( \case
-                                    [stepIdxD, phaseD] -> \_ ->
-                                      plet (pasInt # stepIdxD) $ \stepIdx ->
-                                        pconstr phaseD (\pTag pFs -> pTag #== ekTag #&& pisEmpty pFs)
-                                          #&& 0 #<= stepIdx
-                                          #&& stepIdx #< pasInt # traceCntD
-                                          #&& move.nextHash #== pasByteStr # preStateHashD
-                                          #&& move.nextState
-                                            #== pconstrOf
-                                              0
-                                              [ txIdD
-                                              , claimD
-                                              , feeD
-                                              , eventKeyD
-                                              , traceRootD
-                                              , traceCntD
-                                              , stepIdxD
-                                              ]
-                                    _ -> \_ -> perror
-                                )
+                            plet (pasInt # eventCntD) $ \eventCnt ->
+                              pverifyRootMembershipWithBytesOf eventToStepRootDomain
+                                # membershipD
+                                # (pasByteStr # eventRootD)
+                                # eventCnt
+                                # (pserialiseData # mKeyD)
+                                # (pserialiseData # mValD)
+                                #&& mKeyD #== eventKeyD
+                                #&& pfieldsN
+                                  2
+                                  (pconstrFields mValD)
+                                  ( \case
+                                      [stepIdxD, phaseD] -> \_ ->
+                                        plet (pasInt # stepIdxD) $ \stepIdx ->
+                                          pconstr phaseD (\pTag pFs -> pTag #== ekTag #&& pisEmpty pFs)
+                                            #&& 0 #<= stepIdx
+                                            #&& stepIdx #< eventCnt
+                                            #&& move.nextHash #== pasByteStr # preStateHashD
+                                            #&& move.nextState
+                                              #== pconstrOf
+                                                0
+                                                [ txIdD
+                                                , claimD
+                                                , feeD
+                                                , eventKeyD
+                                                , traceRootD
+                                                , eventCntD
+                                                , stepIdxD
+                                                ]
+                                      _ -> \_ -> perror
+                                  )
                           _ -> perror
                   _ -> \_ -> perror
           _ -> \_ -> perror

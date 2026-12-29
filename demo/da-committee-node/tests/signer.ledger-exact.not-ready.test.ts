@@ -39,6 +39,7 @@ describe("DA attestation witness verification before libsodium initialises", () 
     const signature = signDaAttestation({
       signer,
       signerIndex: 0,
+      blockTimeMs: 999n,
       availabilityCommitment: commitment,
     });
     const brokenWitness = `00${"01".repeat(64)}`;
@@ -47,6 +48,7 @@ describe("DA attestation witness verification before libsodium initialises", () 
       expect(() =>
         verifyDaSignatureWitness({
           publicKeyHex: signer.publicKeyHex,
+          blockTimeMs: 999n,
           availabilityCommitment: commitment,
           witnessHex,
         }),

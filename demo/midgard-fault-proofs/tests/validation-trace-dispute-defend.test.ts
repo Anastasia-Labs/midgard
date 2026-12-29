@@ -16,7 +16,6 @@ import {
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { sparseTrace } from "./support/validation-game-deep-traces.js";
-import { l1SlotConfig } from "./support/validation-trace-claim-material.js";
 import { sceneCaseHistory } from "./support/validation-trace-dispute-case-history.js";
 import {
   type Defender,
@@ -77,7 +76,6 @@ describe("validation-trace dispute Defend", () => {
       predecessor: completeCanonicalReplayPredecessorStoreLedger(scene.passing),
       eventKey: scene.passing.eventKey,
       stepCount,
-      l1SlotConfig,
     });
     if (material.kind !== "defend")
       throw new Error(`expected defense material, got ${material.kind}`);

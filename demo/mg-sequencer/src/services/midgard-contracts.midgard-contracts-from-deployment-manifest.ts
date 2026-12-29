@@ -181,6 +181,8 @@ export const midgardContractsFromDeploymentManifest = (
   return {
     referenceScriptAuth,
     hubOracle,
+    protocolParams: auth("protocolParamsSpend", "protocolParamsMint"),
+    protocolParamsUpdater: withdraw("protocolParamsUpdaterWithdraw"),
     ...committeeContracts,
     daScheme: manifest.da.scheme,
     daVerifier: withdraw("daVerifierWithdraw"),

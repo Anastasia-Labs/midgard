@@ -89,7 +89,7 @@ export const planConservationFold = async ({
     fee: source.fee,
     event_key: source.event_key,
     trace_root: source.trace_root,
-    trace_count: source.trace_count,
+    trace_count: source.event_count,
     step_index: eventMembership.value.step_index,
   };
   append(

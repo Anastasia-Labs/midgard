@@ -1,8 +1,7 @@
-/** Bind the disputed transaction and header fee schedule into step-02 state. */
+/** Bind the disputed transaction and live fee schedule into step-02 state. */
 import {
-  getHeaderFromStateQueueDatum,
-  getLinkedListNodeViewFromUTxO,
   HUB_ORACLE_ASSET_NAME,
+  readProtocolParams,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
@@ -23,7 +22,6 @@ import {
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 
 import {
   requireLinearFaultReferenceScript,
@@ -108,7 +106,8 @@ export const buildMinFeeStep01 = async ({
   });
   requireInitialStepDatum({ threadUtxo, signer });
   requireNativeTxMatchesCompactCbor(txInclusion);
-  const [hubOracleUtxo, stateQueueBlockUtxo] = await Promise.all([
+  const [fees, hubOracleUtxo, stateQueueBlockUtxo] = await Promise.all([
+    readProtocolParams(lucid, contracts.protocolParamsPolicyId),
     requireSingletonUtxo({
       lucid,
       address: credentialToAddress(
@@ -133,13 +132,6 @@ export const buildMinFeeStep01 = async ({
       `state-queue header ${headerHash} does not match thread header ${threadToken.fraudulentHeaderHash}.`,
     );
   }
-  const header = await Effect.runPromise(
-    getHeaderFromStateQueueDatum(
-      await Effect.runPromise(
-        getLinkedListNodeViewFromUTxO(stateQueueBlockUtxo),
-      ),
-    ),
-  );
   const state = {
     subject: acceptedVerdictSubject(txInclusion.nativeTxId),
     bad_tx: {
@@ -147,8 +139,8 @@ export const buildMinFeeStep01 = async ({
       witness_set_hash: txInclusion.nativeTx.witness_set_hash,
     },
     bad_tx_id: txInclusion.nativeTxId,
-    min_fee_a: header.minFeeA,
-    min_fee_b: header.minFeeB,
+    min_fee_a: fees.minFeeA,
+    min_fee_b: fees.minFeeB,
   };
   const step02Datum = Data.to(
     { fraud_prover: signer.paymentKeyHash, data: state },
@@ -173,7 +165,12 @@ export const buildMinFeeStep01 = async ({
     publishedProofChunks: chunks,
     witnessReferenceScripts,
     label: STEP_LABEL,
-    baseReferenceInputs: [hubOracleUtxo, stateQueueBlockUtxo, stepReference],
+    baseReferenceInputs: [
+      fees.utxo,
+      hubOracleUtxo,
+      stateQueueBlockUtxo,
+      stepReference,
+    ],
   });
   let resolved:
     | { readonly inputIndex: bigint; readonly outputIndex: bigint }

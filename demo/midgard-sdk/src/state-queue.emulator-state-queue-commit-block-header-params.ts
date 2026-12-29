@@ -74,6 +74,7 @@ export type EmulatorStateQueueCommitBlockHeaderParams = {
    */
   blockTime?: bigint;
   schedulerRefInput: UTxO;
+  protocolParamsPolicyId: string;
   correctionLockRefInput: CorrectionLockUTxO;
   activeOperatorRefInput: UTxO;
   additionalRefInputs?: readonly UTxO[];

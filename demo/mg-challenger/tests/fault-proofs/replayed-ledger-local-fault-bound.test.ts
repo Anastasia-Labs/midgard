@@ -7,7 +7,6 @@
  * retried. It never ends the watcher: the decision driver keeps running its
  * passes past the bound. An advance that completes releases the hold.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { ReplayLocalFault } from "@al-ft/midgard-fault-proofs/block-replay";
 import {
   createLedgerStore,
@@ -92,6 +91,11 @@ const scene = async () => {
     verifiedHead: memoryVerifiedHead(),
     follower: {
       epoch: () => 0,
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+      }),
       headerAt: async (hash) =>
         hash === block.headerHash ? block.header : undefined,
       // The head's block is inside the window: its predecessor is kept.
@@ -121,7 +125,6 @@ const scene = async () => {
       checkpointDurable: () => undefined,
       close: () => undefined,
     },
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     availabilityAuthority: testAvailabilityAuthority,
     store,
     nowMs: () => state.nowMs,

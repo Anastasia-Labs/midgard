@@ -2,16 +2,15 @@ import { MIDGARD_POSIX_TIME_NONE } from "@al-ft/midgard-core";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
+import { ForcedLeafMembershipV1Schema } from "../transition-trace.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   NativeTxBodyCompact,
   type NativeTxBodyCompact as NativeTxBodyCompactData,
+  NativeTxInclusionCarriageSchema,
 } from "./native.js";
-import {
-  ProofThreadForcedSourcePayloadSchema,
-  ProofThreadSubjectSourceSchema,
-} from "./proof-thread-source.js";
+import { ProofThreadForcedSourcePayloadSchema } from "./proof-thread-source.js";
 import { VerdictSubjectSchema } from "./proof-thread-substrate.js";
 
 export const InvalidRangeStep01DatumSchema = faultProofStepDatumSchema(
@@ -25,7 +24,20 @@ export const InvalidRangeStep01Datum = asDataType<InvalidRangeStep01Datum>(
 );
 
 export const InvalidRangeVerdictSubjectSchema = VerdictSubjectSchema;
-export const InvalidRangeStep01SourceSchema = ProofThreadSubjectSourceSchema;
+export const InvalidRangeStep01SourceSchema = Data.Enum([
+  Data.Object({
+    AcceptedSource: Data.Object({ inclusion: NativeTxInclusionCarriageSchema }),
+  }),
+  Data.Object({
+    ForcedSource: Data.Object({
+      input_index: Data.Integer(),
+      output_index: Data.Integer(),
+      hub_ref_input_index: Data.Integer(),
+      state_queue_node_ref_input_index: Data.Integer(),
+      membership: ForcedLeafMembershipV1Schema,
+    }),
+  }),
+]);
 export const InvalidRangeForcedSourcePayloadSchema =
   ProofThreadForcedSourcePayloadSchema;
 export const InvalidRangeStep01SpendRedeemerSchema =

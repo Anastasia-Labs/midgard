@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   CelestiaDaBackend,
   HttpCelestiaRpcAdapter,
@@ -80,6 +79,7 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
         rpc: new HttpCelestiaRpcAdapter({ url: server.url }),
       });
       const proof = await celestia.publish({
+        blockTimeMs: 999,
         headerHash: block.headerHash,
         payloadEnvelopeCbor: Buffer.from(block.payloadEnvelopeCbor),
       });
@@ -96,6 +96,11 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
           daReader: reader,
           follower: {
             epoch: () => 0,
+            protocolFees: async () => ({
+              minFeeA: 0n,
+              minFeeB: 0n,
+              l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
+            }),
             headerAt: async (headerHash) =>
               headerHash === block.headerHash ? block.header : undefined,
             ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
@@ -125,7 +130,6 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
             checkpointDurable: () => undefined,
             close: () => undefined,
           },
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           store: ledgerStore,
         });
 

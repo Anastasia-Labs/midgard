@@ -42,6 +42,8 @@ const invalidRangeContracts = <Category extends NativeInclusionTwoStepCategory>(
       spendingScriptAddress:
         binding.resolvedContracts.contracts.fraudProof.spendingScriptAddress,
     },
+    protocolParamsPolicyId:
+      binding.contractEntries.protocolParamsMint.scriptHash,
     hubOraclePolicyId: binding.resolvedContracts.hubOraclePolicyId,
     stateQueuePolicyId,
   };

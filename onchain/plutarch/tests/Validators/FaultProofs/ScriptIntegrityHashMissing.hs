@@ -127,7 +127,7 @@ decisionStateD subj sih cNonNat hasRed = Constr 0 [subj, B sih, boolD cNonNat, b
 
 step01Cases :: [Case]
 step01Cases =
-  let hdr = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdr = headerDataFor txPhasRoot 1 emptyRoot 0
       boundAcc = Constr 0 [acceptedSubject txWithPlutus.tfTxId, B txWithPlutus.tfWitnessSetHash]
       (txDirect, inclDirect) = acceptedBlockTx cat4 hdr txWithPlutus txPhasRoot none boundAcc
       (txChunk, inclChunk) = acceptedChunkedBlockTx cat4 hdr txWithPlutus txPhasRoot none boundAcc
@@ -160,9 +160,9 @@ step02Cases =
   let (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txNativeOnly (Just sihMissingReason))
       (fRootWrongR, fMemWrongR) = forcedMembership forcedKey (forcedLeaf txNativeOnly (Just (Constr 5 [])))
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txWithPlutus Nothing)
-      hdrR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
-      hdrWrongR = headerDataFor emptyRoot 0 fRootWrongR 1 10 44 155_381
-      hdrV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
+      hdrR = headerDataFor emptyRoot 0 fRootR 1
+      hdrWrongR = headerDataFor emptyRoot 0 fRootWrongR 1
+      hdrV = headerDataFor emptyRoot 0 fRootV 1
       nameR = threadNameFor cat4 hdrR
       subjAcc = acceptedSubject txWithPlutus.tfTxId
       inAcc = Constr 0 [subjAcc, B txWithPlutus.tfWitnessSetHash]

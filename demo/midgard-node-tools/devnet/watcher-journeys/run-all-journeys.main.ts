@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { buildFixtureTransaction } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import { retainedTransactionFixture } from "@al-ft/midgard-fault-proofs/test-support/retained-transaction";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
@@ -41,7 +42,7 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
         const tx = buildFixtureTransaction({
           spendInputs: [],
           fee: 0n,
-          networkId: input.predecessor.header.expectedNetworkId,
+          networkId: EXPECTED_NETWORK_ID,
         });
         const block = await retainedTransactionFixture({
           canonicalTransactionCbor: tx.canonicalCbor,
@@ -49,7 +50,6 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
           ledgerEntries: input.predecessor.ledgerEntries,
           operatorVkey: input.operatorVkey,
           endTime: input.endTime,
-          blockSlot: input.blockSlot,
           source: {
             kind: "forced",
             orderKey: input.orderKey,
@@ -67,7 +67,7 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
         const tx = buildFixtureTransaction({
           spendInputs: [],
           fee: 0n,
-          networkId: input.predecessor.header.expectedNetworkId,
+          networkId: EXPECTED_NETWORK_ID,
         });
         const block = await retainedTransactionFixture({
           canonicalTransactionCbor: tx.canonicalCbor,
@@ -75,7 +75,6 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
           ledgerEntries: input.predecessor.ledgerEntries,
           operatorVkey: input.operatorVkey,
           endTime: input.endTime,
-          blockSlot: input.blockSlot,
           source: {
             kind: "forced",
             orderKey: input.orderKey,

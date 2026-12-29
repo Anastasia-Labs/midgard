@@ -98,6 +98,8 @@ describe("the node's list inserts on a follower of the real flow's chain", () =>
         lucid,
         contracts,
         {
+          MIN_FEE_A: 0n,
+          MIN_FEE_B: 0n,
           HUB_ORACLE_ONE_SHOT_TX_HASH: nonce.txHash,
           HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonce.outputIndex,
           L1_OPERATOR_SEED_PHRASE: operator.seedPhrase,

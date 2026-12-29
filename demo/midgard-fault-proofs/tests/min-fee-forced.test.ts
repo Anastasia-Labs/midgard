@@ -27,7 +27,7 @@ const fixture = (minimum = 1_000n, reason = "FeeBelowMinimum") => {
   const block = {
     transactions: [],
     headerHash: "04".repeat(28),
-    header: { minFeeA: 0n, minFeeB: minimum },
+    observation: { protocolFees: { minFeeA: 0n, minFeeB: minimum } },
     reconstruction: {
       forcedTransactions: [
         {

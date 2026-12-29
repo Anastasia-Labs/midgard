@@ -312,8 +312,6 @@ export const buildAcceptedTransitionFixture = async ({
         }),
     transitionTraceRoot: trace!.root,
     eventToStepRoot: mapping!.root,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const rootFields = (root: typeof transactions) => ({
@@ -451,8 +449,6 @@ export const buildDepositTransitionFixture = async ({
     transitionTraceRoot: trace.root,
     eventToStepRoot: mapping.root,
     depositCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const fields = (root: typeof source) => ({

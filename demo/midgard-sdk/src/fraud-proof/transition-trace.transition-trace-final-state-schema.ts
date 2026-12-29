@@ -6,6 +6,7 @@ import {
   type AdjacentTraceProof,
   type EventToStepProof,
   type IndexedTraceProof,
+  type RootCountProof,
 } from "../transition-trace.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
@@ -24,7 +25,6 @@ import {
   LedgerInsertWitnessSchema,
 } from "./transition-trace.invalid-one-step-transition-witness-schema.js";
 import {
-  CountFaultWitness,
   InvalidOneStepTransitionWitness,
   OmittedDueL1EventWitness,
   OutOfWindowSourceEventWitness,
@@ -415,8 +415,8 @@ export const outOfWindowSourceEventFault = (
   OutOfWindowSourceEvent: { witness },
 });
 
-export const countFault = (witness: CountFaultWitness): TransitionFault => ({
-  CountFault: { witness },
+export const countFault = (proof: RootCountProof): TransitionFault => ({
+  CountFault: { proof },
 });
 
 export const stepFeeFault = (

@@ -52,8 +52,6 @@ export type TransitionTraceBuildResult = {
   readonly forcedTransactionCount: number;
   readonly l2TransactionCount: number;
   readonly depositCount: number;
-  readonly totalEventCount: number;
-  readonly transitionStepCount: number;
   readonly totalFees: bigint;
   readonly nativePhaseMs?: {
     readonly validation: number;

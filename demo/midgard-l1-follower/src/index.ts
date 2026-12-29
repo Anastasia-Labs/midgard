@@ -254,7 +254,11 @@ export {
   type PostgresInstanceLockIdentity,
   type PostgresInstanceLockTimers,
 } from "./sql/postgres-instance-lock.js";
-export { openSqliteBackend, writerLeasePath } from "./sql/sqlite-backend.js";
+export {
+  openSqliteBackend,
+  sqliteDialect,
+  writerLeasePath,
+} from "./sql/sqlite-backend.js";
 export { openSqliteFactStore } from "./sqlite.js";
 export type { ApplyRejection, BlockApplied } from "./store/apply.js";
 export type {
@@ -316,6 +320,7 @@ export {
   type PointStatus,
   pointStatusIn,
   protocolInitIn,
+  protocolParamsDatumIn,
   type Spender,
   tipIn,
   txByHashIn,

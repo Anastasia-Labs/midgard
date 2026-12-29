@@ -57,25 +57,16 @@ export const registerFinalizationTests = () => {
         forcedTransactionCount: 0n,
         l2TransactionCount: 0n,
         depositCount: 0n,
-        totalEventCount: 0n,
-        transitionStepCount: 0n,
       };
       const header: SDK.Header = {
-        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        validationTraceCount: 0n,
         prevUtxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         ...emptyExpectedRoots,
         ...emptyExpectedCounts,
         startTime: 1n,
         endTime: 2n,
-        blockSlot: 0n,
-        expectedNetworkId: 0n,
-        minFeeA: 0n,
-        minFeeB: 0n,
         totalFees: 0n,
         prevHeaderHash: "11".repeat(28),
         operatorVkey: "22".repeat(28),
-        protocolVersion: 1n,
       };
       return {
         headerHash,
@@ -265,9 +256,6 @@ export const registerFinalizationTests = () => {
             });
             const live = Option.getOrThrow(yield* Journals.retrieveLive());
             expect(live[Journals.Columns.HEADER_HASH]).toEqual(headerHash);
-            expect(
-              live[Journals.Columns.EXPECTED_TOTAL_EVENT_COUNT],
-            ).toStrictEqual(0n);
             expect(live[Journals.Columns.INTENDED_TX_HASH]).toBeNull();
           }),
         ),
@@ -318,9 +306,7 @@ export const registerFinalizationTests = () => {
             );
             const sql = yield* SqlClient.SqlClient;
             yield* sql`UPDATE ${sql(Journals.tableName)}
-            SET ${sql(Journals.Columns.EXPECTED_L2_TRANSACTION_COUNT)} = 1,
-            ${sql(Journals.Columns.EXPECTED_TOTAL_EVENT_COUNT)} = 1,
-            ${sql(Journals.Columns.EXPECTED_TRANSITION_STEP_COUNT)} = 1
+            SET ${sql(Journals.Columns.EXPECTED_L2_TRANSACTION_COUNT)} = 1
             WHERE ${sql(Journals.Columns.HEADER_HASH)} = ${headerHash}`;
 
             const exit = yield* Effect.exit(

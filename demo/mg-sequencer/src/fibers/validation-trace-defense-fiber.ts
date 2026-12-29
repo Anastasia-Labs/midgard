@@ -17,11 +17,7 @@ import { Database, NodeConfig } from "../services/index.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import { defensePocketAddress } from "../services/intent-journal.tracked-set.js";
 import { Lucid } from "../services/lucid.js";
-import { deploymentL1SlotConfig } from "../services/midgard-contracts.load-reference-script-auth-validator.js";
-import {
-  ContractDeploymentIdentity,
-  MidgardContracts,
-} from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   fetchReferenceScriptUtxosProgram,
   referenceScriptByName,
@@ -104,7 +100,6 @@ const makePort = Effect.gen(function* () {
   const lucidService = yield* Lucid;
   const nodeConfig = yield* NodeConfig;
   const contracts = yield* MidgardContracts;
-  const identity = yield* ContractDeploymentIdentity;
   const shared = lucidService.api.config();
   const lucid = yield* Effect.tryPromise({
     try: () =>
@@ -140,10 +135,10 @@ const makePort = Effect.gen(function* () {
     activeOperatorsPolicyId: contracts.activeOperators.policyId,
     hubOraclePolicyId: contracts.hubOracle.policyId,
     stateQueuePolicyId: contracts.stateQueue.policyId,
+    protocolParamsPolicyId: contracts.protocolParams.policyId,
     ourVkh,
     baseAddress: lucidService.operatorMainAddress,
     pocketAddress: defensePocketAddress(nodeConfig),
-    l1SlotConfig: deploymentL1SlotConfig(identity),
     references,
     lease: {
       ttlMs: nodeConfig.STATE_QUEUE_MUTATION_LEASE_TTL_MS,
@@ -169,13 +164,7 @@ export const validationTraceDefenseFiber = (
 ): Effect.Effect<
   void,
   never,
-  | Lucid
-  | MidgardContracts
-  | ContractDeploymentIdentity
-  | Database
-  | Globals
-  | NodeConfig
-  | IntentJournal
+  Lucid | MidgardContracts | Database | Globals | NodeConfig | IntentJournal
 > =>
   Effect.gen(function* () {
     const globals = yield* Globals;

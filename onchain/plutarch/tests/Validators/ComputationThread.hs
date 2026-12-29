@@ -126,9 +126,9 @@ t0 = 1_700_000_000_000
 headerData :: Data
 headerData =
   Constr 0 $
-    replicate 9 (B (bytes 32 0x31))
-      <> fmap I [1, 0, 1, 0, 1, 2, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-      <> [B (hash28 0x0a), B (hash28 0x0c), I 1]
+    replicate 8 (B (bytes 32 0x31))
+      <> fmap I [1, 0, 1, 0, t0 - 1000, t0, 0]
+      <> [B (hash28 0x0a), B (hash28 0x0c)]
 
 -- | A StateQueueNode, without availability challenge or fraud marker.
 nodeData :: Data

@@ -43,6 +43,7 @@ import Midgard.Lib.Data (
   (#&&),
  )
 import Midgard.Lib.Hub (preferencesIdle)
+import Midgard.Lib.ProtocolParams (pfindProtocolParamsSlotConfig)
 import Midgard.Lib.Interval (pclosedUpperBound)
 import Plutarch.Builtin.Crypto (pblake2b_224)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -54,10 +55,6 @@ emptyMerkleTreeRoot :: Term s PByteString
 emptyMerkleTreeRoot = phexByteStr "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"
 
 -- Library constants -----------------------------------------------------------
-
--- | @state_queue.max_commit_blocks@
-maxCommitBlocks :: Term s PInteger
-maxCommitBlocks = 20
 
 -- | @commit_header_int_exclusive_bound_v1@, 2^64.
 headerIntBound :: Term s PInteger
@@ -71,15 +68,14 @@ blockPrefix = pconstant "MBLC"
 Parameters, in blueprint order: @state_queue_policy_id@,
 @hub_oracle_script_hash@, @correction_lock_script_hash@,
 @active_operators_policy_id@, @scheduler_script_hash@,
-@da_verifier_script_hash@, @l1_slot_config@ (@L1SlotConfigV1@, read by
-position).
+@da_verifier_script_hash@, @protocol_params_policy_id@.
 
 The handler's own redeemer (@YieldRedeemerV1@, no fields) is not read (D1).
 -}
 stateQueueYieldsCommit ::
   Env ->
   Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-stateQueueYieldsCommit env = plam $ \sqD hubD lockD aoD schedD dvD slotD ctx ->
+stateQueueYieldsCommit env = plam $ \sqD hubD lockD aoD schedD dvD paramsD ctx ->
   pscriptContext ctx $ \tx _ purpose _ ->
     pcaseInt
       purpose
@@ -93,7 +89,7 @@ stateQueueYieldsCommit env = plam $ \sqD hubD lockD aoD schedD dvD slotD ctx ->
           (pasByteStr # aoD)
           (pasByteStr # schedD)
           (pasByteStr # dvD)
-          slotD
+          (pasByteStr # paramsD)
           tx
       ]
 
@@ -105,10 +101,10 @@ pcommit ::
   Term s PByteString ->
   Term s PByteString ->
   Term s PByteString ->
-  Term s PData ->
+  Term s PByteString ->
   Term s (PBuiltinList PData) ->
   Term s PUnit
-pcommit env sqPolicy hubPolicy lockScript aoPolicy schedPolicy dvScript slotConfig tx =
+pcommit env sqPolicy hubPolicy lockScript aoPolicy schedPolicy dvScript paramsPolicy tx =
   pats [0, 1, 2, 4, 6, 7, 8, 9] tx $ \case
     [inputsD, refsD, outputsD, mintD, withdrawalsD, rangeD, signatoriesD, redeemersD] ->
       plet sqPolicy $ \own ->
@@ -140,24 +136,24 @@ pcommit env sqPolicy hubPolicy lockScript aoPolicy schedPolicy dvScript slotConf
                                   -- L10: rewarding redeemers come after every minting
                                   -- redeemer, so the search goes on from the mint entry.
                                   plet (pasList # (prewardingRedeemer # dvScript # afterMint)) $ \proofs ->
-                                    -- The first block's commit time; an accepted commit
-                                    -- has one, so the range is read here.
+                                    -- The commit time; an accepted commit has at least one
+                                    -- block and every block has block_time == upper, so the
+                                    -- live slot-end check runs once upfront here.
                                     plet (pclosedUpperBound env.maxValidityRangeLength rangeD) $ \upper ->
-                                      pats [0, 1, 2] (pconstrFields slotConfig) $ \case
+                                      pats [0, 1, 2] (pconstrFields (pfindProtocolParamsSlotConfig paramsPolicy refs)) $ \case
                                         [zeroTimeD, zeroSlotD, slotLengthD] ->
-                                          plet (pasInt # zeroTimeD) $ \zeroTime ->
-                                            plet (pasInt # zeroSlotD) $ \zeroSlot ->
-                                              plet (pasInt # slotLengthD) $ \slotLength ->
-                                                pappend
+                                          plet (upper - pasInt # zeroTimeD) $ \delta ->
+                                            plet (pasInt # slotLengthD) $ \slotLength ->
+                                              pguard
+                                                ( 0 #<= pasInt # zeroSlotD + pdiv # delta # slotLength
+                                                    #&& pmod # (delta + 1) # slotLength #== 0
+                                                )
+                                                $ pappend
                                                   Commit
                                                     { own
                                                     , operator
                                                     , upper
-                                                    , zeroTime
-                                                    , zeroSlot
-                                                    , slotLength
                                                     , minted = ptokens # own # (pasMap # mintD)
-                                                    , expectedNetworkId = env.expectedNetworkId
                                                     }
                                                   (pasList # inputsD)
                                                   (pasList # outputsD)
@@ -173,11 +169,7 @@ data Commit s = Commit
   { own :: Term s PByteString
   , operator :: Term s PByteString
   , upper :: Term s PInteger
-  , zeroTime :: Term s PInteger
-  , zeroSlot :: Term s PInteger
-  , slotLength :: Term s PInteger
   , minted :: Term s (PBuiltinList (PBuiltinPair PData PData))
-  , expectedNetworkId :: Integer
   }
 
 {- | The anchor, its continuation and the chain of new blocks
@@ -220,7 +212,6 @@ pappend c inputs outputs newIndex continuedIndex proofs =
                               # prevHash
                               # prevUtxos
                               # prevEnd
-                              # 0
 
 {- | What the first new block must carry over from the anchor's data: the
 header hash, ledger root and end time of the confirmed state (a root anchor)
@@ -251,9 +242,9 @@ pcarried name elementData k =
                 k (pasByteStr # headerHashD) (pasByteStr # utxoRootD) (pasInt # endD)
               _ -> perror
         , -- Node: the previous block's header is field 0 of the node; its
-          -- fields 1 (utxos_root) and 17 (end_time).
+          -- fields 1 (utxos_root) and 13 (end_time).
           pguard (psliceBS # 0 # 4 # name #== blockPrefix) $
-            pats [1, 17] (pconstrFields (pat 0 payload)) $ \case
+            pats [1, 13] (pconstrFields (pat 0 payload)) $ \case
               [utxosRootD, endD] ->
                 k (psliceBS # 4 # (plengthBS # name - 4) # name) (pasByteStr # utxosRootD) (pasInt # endD)
               _ -> perror
@@ -263,7 +254,7 @@ pcarried name elementData k =
 DA proof (@validate_appended_nodes@). Arguments: the remaining outputs, the
 link that must name the next block, the remaining proofs, the asset names of
 the blocks so far, their count, and the previous block's header hash, ledger
-root, end time and slot.
+root and end time.
 -}
 pblocks ::
   Commit s ->
@@ -279,11 +270,10 @@ pblocks ::
         :--> PByteString
         :--> PByteString
         :--> PInteger
-        :--> PInteger
         :--> PUnit
     )
 pblocks c credentialTag credentialHash =
-  pfix $ \self -> plam $ \outputs next proofs names count prevHash prevUtxos prevEnd prevSlot ->
+  pfix $ \self -> plam $ \outputs next proofs names count prevHash prevUtxos prevEnd ->
     pcaseList
       proofs
       ( pguard (0 #< count) $
@@ -291,7 +281,6 @@ pblocks c credentialTag credentialHash =
             pcheck (pmintIsExactly # names # count # c.minted)
       )
       $ \proof rest ->
-        pguard (count #< maxCommitBlocks) $
           pnonEmpty outputs $ \output remaining ->
             pelement c.own output $ \address name elementData link ->
               -- `addr.payment_credential == credential`, by its parts.
@@ -328,8 +317,8 @@ pblocks c credentialTag credentialHash =
                                                   plet (pasByteStr # commitmentD) $ \commitment ->
                                                     pguard (pasByteStr # pat 0 afterProofHash #== commitment) $
                                                       pheader headerD $ \h ->
-                                                        plet (pasInt # blockTimeD) $ \blockTime ->
-                                                          pguard (pheaderIsValid c.expectedNetworkId h) $
+                                                        plet (h.withdrawalCount + h.forcedCount + h.l2Count + h.depositCount) $ \events ->
+                                                          pguard (pheaderIsValid h events) $
                                                             pguard (h.prevHeaderHash #== prevHash) $
                                                               pguard (h.prevUtxosRoot #== prevUtxos) $
                                                                 pguard (h.startTime #== prevEnd) $
@@ -339,12 +328,12 @@ pblocks c credentialTag credentialHash =
                                                                   pguard (h.operatorVkey #== c.operator) $
                                                                     -- Every block's time is the first's,
                                                                     -- which is the commit's upper bound.
-                                                                    pguard (blockTime #== c.upper) $
+                                                                    pguard (pasInt # blockTimeD #== c.upper) $
                                                                       pguard
                                                                         ( pif
                                                                             (count #== 0)
-                                                                            (pfirstBlockTime c h blockTime)
-                                                                            (pcontinuationTime h blockTime prevSlot)
+                                                                            (pfirstBlockTime h c.upper)
+                                                                            (pcontinuationTime h c.upper events)
                                                                         )
                                                                         $ self
                                                                           # remaining
@@ -355,57 +344,42 @@ pblocks c credentialTag credentialHash =
                                                                           # hash
                                                                           # h.utxosRoot
                                                                           # h.endTime
-                                                                          # h.blockSlot
                               _ -> const perror
 
 {- | @commit_bound_header_time_is_valid@ of the first block, less
-@block_time == upper@, which the caller checks.
+@block_time == upper@ and the live slot-end check, which the caller checks once.
 -}
-pfirstBlockTime :: Commit s -> Header s -> Term s PInteger -> Term s PBool
-pfirstBlockTime c h blockTime =
+pfirstBlockTime :: Header s -> Term s PInteger -> Term s PBool
+pfirstBlockTime h blockTime =
   h.startTime #< h.endTime
     #&& h.endTime #<= blockTime
     #&& pif (h.l2Count #== 0) (pconstant True) (h.endTime #== blockTime)
-    #&& c.zeroTime + (h.blockSlot - c.zeroSlot) * c.slotLength + c.slotLength - 1 #== blockTime
 
 {- | A continuation covers @(T, T]@ at the first block's slot and carries only
 normal L2 transactions.
 -}
 pcontinuationTime :: Header s -> Term s PInteger -> Term s PInteger -> Term s PBool
-pcontinuationTime h blockTime prevSlot =
-  h.blockSlot #== prevSlot
-    #&& h.startTime #== blockTime
+pcontinuationTime h blockTime events =
+  h.startTime #== blockTime
     #&& h.endTime #== blockTime
-    #&& h.totalEventCount #== h.l2Count
+    #&& events #== h.l2Count
 
-{- | @header_v1_is_valid@, @total_event_count > 0@ and
-@commit_block_header_width_is_bounded_v1@.
--}
-pheaderIsValid :: Integer -> Header s -> Term s PBool
-pheaderIsValid expectedNetId h =
-  plet (h.withdrawalCount + h.forcedCount + h.l2Count + h.depositCount) $ \events ->
-    h.protocolVersion #== 1
-      #&& h.networkId #== pconstant expectedNetId
-      #&& pinWord # h.minFeeA
-      #&& pinWord # h.minFeeB
-      #&& pinWord # h.totalFees
+pheaderIsValid :: Header s -> Term s PInteger -> Term s PBool
+pheaderIsValid h events =
+    pinWord # h.totalFees
       #&& pif (h.totalFees #== 0) (pconstant True) (pif (0 #< h.l2Count) (pconstant True) (0 #< h.forcedCount))
       #&& prootMatchesCount # h.withdrawalsRoot # h.withdrawalCount
       #&& prootMatchesCount # h.transactionsRoot # h.l2Count
       #&& prootMatchesCount # h.depositsRoot # h.depositCount
       #&& prootMatchesCount # h.forcedRoot # h.forcedCount
-      #&& h.withdrawalCount #<= 10_000
-      #&& h.forcedCount #<= 10_000
-      #&& h.l2Count #<= 150_000
-      #&& h.depositCount #<= 10_000
-      #&& h.totalEventCount #== events
-      #&& h.stepCount #== events
+      -- Every individual count is non-negative by `prootMatchesCount`, so
+      -- bounding their sum below 2^64 bounds all four header count fields to
+      -- uint64 (<= 9 CBOR bytes) without arbitrary throughput ceilings.
+      #&& events #< headerIntBound
       #&& 0 #< events
       -- With a positive count, `root_matches_count_v1` is a non-empty 32-byte root.
       #&& pcountedRoot # h.traceRoot
       #&& pcountedRoot # h.eventToStepRoot
-      #&& h.validationTracesRoot #== emptyMerkleTreeRoot
-      #&& h.validationTraceCount #== 0
       #&& plengthBS # h.utxosRoot #== 32
 
 -- | @0 <= x < 2^64@.
@@ -581,39 +555,30 @@ data Header s = Header
   , depositsRoot :: Term s PByteString
   , traceRoot :: Term s PByteString
   , eventToStepRoot :: Term s PByteString
-  , validationTracesRoot :: Term s PByteString
   , withdrawalCount :: Term s PInteger
   , forcedCount :: Term s PInteger
   , l2Count :: Term s PInteger
   , depositCount :: Term s PInteger
-  , totalEventCount :: Term s PInteger
-  , stepCount :: Term s PInteger
-  , validationTraceCount :: Term s PInteger
   , startTime :: Term s PInteger
   , endTime :: Term s PInteger
-  , blockSlot :: Term s PInteger
-  , networkId :: Term s PInteger
-  , minFeeA :: Term s PInteger
-  , minFeeB :: Term s PInteger
   , totalFees :: Term s PInteger
   , prevHeaderHash :: Term s PByteString
   , operatorVkey :: Term s PByteString
-  , protocolVersion :: Term s PInteger
   }
 
-{- | Aiken's cast of a @HeaderV1@: constructor 0, exactly 26 fields, each of
+{- | Validate a @HeaderV1@: constructor 0, exactly 17 fields, each of
 its kind. Every field is converted once, which is what checks its kind.
 -}
 pheader :: Term s PData -> (Header s -> Term s b) -> Term s b
 pheader d k =
   pconstr d $ \tag fields ->
     pguard (tag #== 0) $
-      pfieldsN 26 fields $ \fs afterHeader ->
+      pfieldsN 17 fields $ \fs afterHeader ->
         pnoMore afterHeader $
-          pletAll [pasByteStr # (fs !! i) | i <- [0 .. 8] <> [23, 24]] $ \case
-            [r0, r1, r2, r3, r4, r5, r6, r7, r8, prevHash, vkey] ->
-              pletAll [pasInt # (fs !! i) | i <- [9 .. 22] <> [25]] $ \case
-                [c9, c10, c11, c12, c13, c14, c15, start, end, slot, network, feeA, feeB, fees, version] ->
+          pletAll [pasByteStr # (fs !! i) | i <- [0 .. 7] <> [15, 16]] $ \case
+            [r0, r1, r2, r3, r4, r5, r6, r7, prevHash, vkey] ->
+              pletAll [pasInt # (fs !! i) | i <- [8 .. 14]] $ \case
+                [wd, fc, l2, dep, start, end, fees] ->
                   k
                     Header
                       { prevUtxosRoot = r0
@@ -624,24 +589,15 @@ pheader d k =
                       , depositsRoot = r5
                       , traceRoot = r6
                       , eventToStepRoot = r7
-                      , validationTracesRoot = r8
-                      , withdrawalCount = c9
-                      , forcedCount = c10
-                      , l2Count = c11
-                      , depositCount = c12
-                      , totalEventCount = c13
-                      , stepCount = c14
-                      , validationTraceCount = c15
+                      , withdrawalCount = wd
+                      , forcedCount = fc
+                      , l2Count = l2
+                      , depositCount = dep
                       , startTime = start
                       , endTime = end
-                      , blockSlot = slot
-                      , networkId = network
-                      , minFeeA = feeA
-                      , minFeeB = feeB
                       , totalFees = fees
                       , prevHeaderHash = prevHash
                       , operatorVkey = vkey
-                      , protocolVersion = version
                       }
                 _ -> perror
             _ -> perror

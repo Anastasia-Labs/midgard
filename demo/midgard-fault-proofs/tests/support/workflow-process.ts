@@ -8,6 +8,7 @@
  * new process: it starts with nothing sent.
  */
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
+import { vi } from "vitest";
 
 import type { FraudProofFamilyWorkflowAdapter } from "../../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import { workflowPreflightTransaction } from "../../src/workflow/transaction-boundary.js";
@@ -110,4 +111,30 @@ export const recordingRecord = <Record extends object>(
         },
       }),
   });
+};
+
+export const createEmulatorLeaseCoordinator = (prefix: string) => {
+  const noop = async () => undefined;
+  const makeLease = (token: string) => ({
+    token,
+    source: "emulator",
+    renew: vi.fn(noop),
+    release: vi.fn(noop),
+    fail: vi.fn(noop),
+  });
+  const leases = new Map<string, ReturnType<typeof makeLease>>();
+  return {
+    leases,
+    acquire: async () => {
+      const lease = makeLease(`${prefix}-${leases.size}`);
+      leases.set(lease.token, lease);
+      return lease;
+    },
+    resume: async ({ token, source }: { token: string; source: string }) => {
+      const lease = leases.get(token);
+      if (lease?.source !== source)
+        throw new Error("Missing durable fixture lease");
+      return lease;
+    },
+  };
 };

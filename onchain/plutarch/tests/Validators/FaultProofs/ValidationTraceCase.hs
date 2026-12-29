@@ -39,6 +39,7 @@ import PlutusTx.AssocMap qualified as AssocMap
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
+import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRef)
 import Validators.FaultProofs.StepCases (inline, none, purposeCases, refAt, some)
 
 -- Shared protocol hashes & tx helpers -----------------------------------------
@@ -273,12 +274,11 @@ mkClaimFixture =
       txCounted = commitCountedRootModel transactionsV1RootDomain txPhasRoot 1
       hdrSpec =
         headerSpecA
-          { hdrTxsRoot = txCounted
+          { hdrExpectedNetworkId = 0
+          , hdrTxsRoot = txCounted
           , hdrL2Count = 1
-          , hdrTotalEventCount = 1
           , hdrTraceRoot = tsCounted
           , hdrEtsRoot = etsCounted
-          , hdrTransitionStepCount = 1
           }
       hdrD = headerD hdrSpec
       hdrHash = BS.take 28 (blake2b256 (serialiseDataBS hdrD))
@@ -652,7 +652,7 @@ disputeCases =
 sourceCases :: [Case]
 sourceCases =
   let (_hdrSpec, hdrD, ek, hdrHash, claimD, _initS, termRejS, chRoot, chTermProof, initHash, termHash) = mkClaimFixture
-      paramsFor cPol thPol = [B cPol, B bondV1H, I bondLovelace, B thPol]
+      paramsFor cPol thPol = [B cPol, B bondV1H, I bondLovelace, B thPol, B protocolPolicy]
       params = paramsFor casePolicyH threadPolicyH
       thRef = refAt 0x18 0
       siblingRef = refAt 0x18 1
@@ -668,7 +668,7 @@ sourceCases =
         let thIn = TxInInfo thRef (TxOut (scrAddr sourceV1H) (value caseFloorLovelace [(cs thPol, tn thName, 1)]) (inline (stepDatumD proverH (some pendingState))) Nothing)
             caseOut = TxOut (scrAddr cPol) (value caseFloorLovelace [(cs thPol, tn thName, 1), (cs cPol, tn cid, 1)]) (inline expectedCase) Nothing
             bondOut = TxOut (scrAddr bondV1H) (value bondLovelace [(cs cPol, tn bMarker, 1)]) (inline (bondDatumD hdrHash proverH cid)) Nothing
-            tx = emptyTx {inputs = [thIn], outputs = [caseOut, bondOut], validRange = closedRange openLo openHi}
+            tx = emptyTx {inputs = [thIn], referenceInputs = [protocolRef 44 155_381], outputs = [caseOut, bondOut], validRange = closedRange openLo openHi}
          in (tx, Constr 1 [Constr 0 [I (inIdxOf tx thRef), I 0, machineStateD termRejS, chTermProof]])
       (validTx, validRed) = mkValidTx casePolicyH threadPolicyH
       -- Reverse policy order (threadPolicy < caseV1Hash)
@@ -695,6 +695,8 @@ sourceCases =
       siblingIn = TxInInfo siblingRef (TxOut (scrAddr disputeV1H) (value 2_000_000 [(cs threadPolicyH, tn thName, 1)]) NoOutputDatum Nothing)
       d2Tx = validTx {inputs = [thInBase, siblingIn]}
    in [ spendCase params "VerifySource valid normal multi-redeemer claim -> CaseV1 + bond" Accept thRef validTx validRed
+      , spendCase params "missing protocol params" Reject thRef validTx {referenceInputs = []} validRed
+      , spendCase params "case bound to stale fees" Reject thRef validTx {referenceInputs = [protocolRef 45 155_381]} validRed
       , spendCase (paramsFor (h28 0x35) (h28 0x25)) "VerifySource with reversed policy order (threadPolicy < caseV1Hash)" Accept thRef revOrderTx revOrderRed
       , spendCase params "Cancel burns thread token" Accept thRef cancelTx0 cancelRed
       , spendCase params "terminal verdict Accepted refused" Reject thRef validTx (Constr 1 [Constr 0 [I (inIdxOf validTx thRef), I 0, machineStateD termAccS, chTermProof]])
@@ -1009,7 +1011,7 @@ tests ledger =
       pBoundary = [List (B . h28 . fromIntegral <$> [0xa0 .. 0xac :: Int]), B awardV1H, B casePolicyH, B expiryV1H]
       pGame = [B boundaryV1H, B timeoutV1H, B casePolicyH, B expiryV1H]
       pDispute = [B sourceV1H, B threadPolicyH, B hubPolicyH]
-      pSource = [B casePolicyH, B bondV1H, I bondLovelace, B threadPolicyH]
+      pSource = [B casePolicyH, B bondV1H, I bondLovelace, B threadPolicyH, B protocolPolicy]
       pAward = [B casePolicyH, B hubPolicyH, B expiryV1H]
       pCase = [B hubPolicyH, B configPolicyH, B threadPolicyH, I bondLovelace]
       t :: Text -> Text

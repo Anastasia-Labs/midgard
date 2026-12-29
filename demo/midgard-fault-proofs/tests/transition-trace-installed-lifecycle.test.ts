@@ -103,7 +103,10 @@ import {
   transitionTraceTimingRetainedFixture,
 } from "./support/transition-trace-retained.js";
 import { publishTransitionTraceYields } from "./support/transition-trace-yields.js";
-import { createTestWorkflowProcess } from "./support/workflow-process.js";
+import {
+  createEmulatorLeaseCoordinator,
+  createTestWorkflowProcess,
+} from "./support/workflow-process.js";
 // Explicit experimental payload bound; Cardano production limits are unchanged.
 const HISTORY_BOUNDS = {
   inlineLimitBytes: 512n,
@@ -463,13 +466,19 @@ describe("transition trace installed retained-history workflow", () => {
           },
           schedulerAddress: contracts.scheduler.spendingScriptAddress,
         };
-        const binding = {
+        const blueprintJson = JSON.stringify(h.realBlueprint);
+        hooks.binding = {
           hubOraclePolicyId: DEPLOYMENT,
           definition,
           blueprint: h.realBlueprint,
-          blueprintJson: JSON.stringify(h.realBlueprint),
+          blueprintJson,
           deploymentInfo,
           network: "Custom",
+          contractEntries: {
+            protocolParamsMint: {
+              scriptHash: contracts.protocolParams.policyId,
+            },
+          },
           resolvedContracts: {
             hubOraclePolicyId: contracts.hubOracle.policyId,
             contracts: contracts.fraudProofContracts,
@@ -500,44 +509,16 @@ describe("transition trace installed retained-history workflow", () => {
             policy: economicsPolicy,
           },
         };
-        hooks.binding = binding;
-        const archive = new Map(
-          [fixture.predecessor, fixture.current].map((item) => [
-            item.headerHash,
-            item,
-          ]),
-        );
-        // Model the separate mutation-lease service across application restarts.
-        const makeLease = (token: string) => ({
-          token,
-          source: "emulator",
-          renew: vi.fn(async () => undefined),
-          release: vi.fn(async () => undefined),
-          fail: vi.fn(async (_reason: string) => undefined),
-        });
-        const leases = new Map<string, ReturnType<typeof makeLease>>();
-        const stateQueueMutationLeaseCoordinator = {
-          acquire: async () => {
-            const lease = makeLease(`transition-lease-${leases.size}`);
-            leases.set(lease.token, lease);
-            return lease;
-          },
-          resume: async ({
-            token,
-            source,
-          }: {
-            token: string;
-            source: string;
-          }) => {
-            const lease = leases.get(token);
-            if (lease === undefined || lease.source !== source)
-              throw new Error("Missing durable fixture lease");
-            return lease;
-          },
-        };
+        const archive = new Map([
+          [fixture.predecessor.headerHash, fixture.predecessor],
+          [fixture.current.headerHash, fixture.current],
+        ]);
+        const stateQueueMutationLeaseCoordinator =
+          createEmulatorLeaseCoordinator("transition-lease");
+        const { leases } = stateQueueMutationLeaseCoordinator;
         const baseConfig = {
           manifest: {},
-          blueprintJson: JSON.stringify(h.realBlueprint),
+          blueprintJson,
           deploymentInfo,
           headerHash: fixture.current.headerHash,
           lucid,

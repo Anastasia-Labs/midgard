@@ -77,7 +77,7 @@ const fundingOwnerOutput = async (
       ownerKey: key,
     }),
     key,
-    header: predecessor.header,
+    protocolFees: predecessor.protocolFees,
   });
   const requirements = new Map<string, bigint>();
   const entry = await smallestQualifyingOutput(
@@ -180,7 +180,7 @@ const createWithdrawnInputJourneyFixture = (
             ...timed,
             transactions: [
               signOwnerSplit({
-                header: timed.predecessor.header,
+                protocolFees: timed.predecessor.protocolFees,
                 key,
                 entry,
                 orderLovelace,
@@ -195,6 +195,7 @@ const createWithdrawnInputJourneyFixture = (
       const predecessor = await decodeJourneyRetainedBlock(
         split,
         input.ledgerAt,
+        input.predecessor.protocolFees,
       );
       const preparation = { ...input, predecessor };
       const body = withdrawnInputSplitBody(

@@ -30,17 +30,19 @@ export type MinFeeFaultProofContracts = {
 };
 
 export type BuildMinFeeFaultProofContractsParams =
-  BuildFaultProofContractsParams;
+  BuildFaultProofContractsParams & { readonly protocolParamsPolicyId: string };
 
 export const buildMinFeeChain = ({
   blueprint,
   network,
   hubOraclePolicyId,
+  protocolParamsPolicyId,
   computationThread,
   fraudProof,
   fraudProofTokenAddressData,
   fieldPreimageCertificatePolicyId,
-}: BuildFaultProofContractsParams & SharedFaultProofContracts): Effect.Effect<
+}: BuildMinFeeFaultProofContractsParams &
+  SharedFaultProofContracts): Effect.Effect<
   MinFeeFaultProofContracts["minFee"],
   Error
 > =>
@@ -64,6 +66,7 @@ export const buildMinFeeChain = ({
         step02.spendingScriptHash,
         computationThread.policyId,
         hubOraclePolicyId,
+        protocolParamsPolicyId,
       ],
       "Failed to build min-fee step 01",
     );

@@ -11,7 +11,6 @@ import {
   type MidgardValidationMachineState,
   type MidgardValidationTraceProof,
 } from "@al-ft/midgard-core";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type { RejectedTx } from "@al-ft/midgard-validation/types";
 import {
@@ -26,6 +25,7 @@ import { Effect } from "effect";
 
 import { ledgerBeforeStep } from "../event-ledger.ledger.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { replayFees } from "../evidence/canonical-block-evidence.js";
 import type { Ledger } from "../ledger-store/index.js";
 import {
   acceptedLedgerMutation,
@@ -133,13 +133,11 @@ export const buildPortableValidationTraceDefenseMaterial = async ({
   predecessor,
   eventKey,
   stepCount,
-  l1SlotConfig,
 }: {
   readonly evidence: CanonicalBlockEvidence;
   readonly predecessor: Ledger | undefined;
   readonly eventKey: SDK.EventKey;
   readonly stepCount: number;
-  readonly l1SlotConfig: L1SlotConfig;
 }): Promise<PortableValidationTraceDefenseMaterial> => {
   const keyCbor = Data.to(eventKey, SDK.EventKey);
   const event = evidence.reconstruction.sourceEvents.find(
@@ -164,9 +162,9 @@ export const buildPortableValidationTraceDefenseMaterial = async ({
   });
   const replay = {
     header: evidence.header,
+    protocolFees: replayFees(evidence),
     event,
     ledger,
-    l1SlotConfig,
   } as const;
   const verdict = await replayPlutusVerdict(
     await plutusReplayInput({ ...replay, verdict: { verdict: "rejected" } }),

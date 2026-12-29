@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { type DaReader, isDaError } from "@al-ft/midgard-da";
 import { isReplayLocalFault } from "@al-ft/midgard-fault-proofs/block-replay";
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
@@ -122,7 +121,6 @@ export const watcherReplayAvailabilityAuthority = (
 export const createWatcherReplayedLedger = (
   input: Readonly<{
     follower: WatcherFollowerReplaySource;
-    l1SlotConfig: L1SlotConfig;
     /** The deployment's ledger store (`openSqliteLedgerStorage`). */
     store: LedgerStore;
     /** The deployment's durable verified confirmed head, kept with the
@@ -177,9 +175,9 @@ export const createWatcherReplayedLedger = (
   });
   const localFaults = replayLocalFaultHolds(input.nowMs);
   const l1Source = {
+    protocolFees: follower.protocolFees,
     headerAt: follower.headerAt,
     materialFor: follower.materialFor,
-    l1SlotConfig: input.l1SlotConfig,
   };
   const source = (
     sources: readonly RetainedDaPayloadSource[],

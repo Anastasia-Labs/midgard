@@ -6,7 +6,7 @@
  * its tx id, full hash, canonical bytes and commit material, so
  * the main thread neither decodes, hashes nor validates it.
  */
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 
@@ -20,7 +20,6 @@ import {
   type SubmitCheckBatch,
   type SubmitCheckBatchResult,
   type SubmitCheckWireResult,
-  type SubmitCheckWorkerInit,
   type SubmitCheckWorkerReady,
 } from "./utils/submit-check-protocol.js";
 
@@ -29,9 +28,8 @@ if (port === null) {
   throw new Error("submit check worker requires a parent port");
 }
 
-const { config } = workerData as SubmitCheckWorkerInit;
-
 const checkOne = (
+  config: SubmitCheckBatch["config"],
   check: typeof checkSubmissionBody,
   body: ArrayBuffer,
   nowMs: number,
@@ -74,12 +72,14 @@ const checkOne = (
   }
 };
 
-port.on("message", ({ batch, raw, bodies }: SubmitCheckBatch) => {
+port.on("message", ({ batch, raw, bodies, config }: SubmitCheckBatch) => {
   const transfer: ArrayBuffer[] = [];
   // This worker's own clock, read once per batch, for the expiry check.
   const nowMs = Date.now();
   const check = raw ? checkTransactionBytes : checkSubmissionBody;
-  const results = bodies.map((body) => checkOne(check, body, nowMs, transfer));
+  const results = bodies.map((body) =>
+    checkOne(config, check, body, nowMs, transfer),
+  );
   const reply: SubmitCheckBatchResult = { batch, results };
   port.postMessage(reply, transfer);
 });

@@ -19,7 +19,8 @@ module Midgard.Lib.TransitionTrace (
   depositsRootDomain,
   transitionTraceRootDomain,
   eventToStepRootDomain,
-  validationTracesRootDomain,
+  peventCount,
+  psum4,
   pdomainTag,
 
   -- * Counted roots
@@ -48,7 +49,7 @@ module Midgard.Lib.TransitionTrace (
 
 import Midgard.FaultProof.Common (transitionStepSchemaVersionV1)
 import Midgard.FaultProof.NativeTx (pcountedRoot, transactionsV1RootDomain)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pinvert, pisEmpty, pnonEmpty, (#&&), (#/=))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pfieldsN, pguard, pinvert, pisEmpty, pnonEmpty, (#&&), (#/=))
 import Midgard.Lib.Mpf (
   emptyMerkleTreeRoot,
   pcombine,
@@ -72,15 +73,25 @@ import PlutusTx.Builtins qualified as Builtins
 -- Root domains ----------------------------------------------------------------
 
 withdrawalsRootDomain, forcedTransactionsV1RootDomain, depositsRootDomain :: Integer
-transitionTraceRootDomain, eventToStepRootDomain, validationTracesRootDomain :: Integer
+transitionTraceRootDomain, eventToStepRootDomain :: Integer
 withdrawalsRootDomain = 0
 forcedTransactionsV1RootDomain = 1
 depositsRootDomain = 3
 transitionTraceRootDomain = 4
 eventToStepRootDomain = 5
-validationTracesRootDomain = 6
 
--- | The constructor index (0..6) of a @RootDomain@ encoded as @Data@.
+-- | Every source event contributes one transition and one event-to-step entry.
+peventCount :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PInteger
+peventCount wd fc l2 dep = pasInt # wd + pasInt # fc + pasInt # l2 + pasInt # dep
+
+-- | Hoisted sum of the four consecutive source-count fields starting at header index 8.
+psum4 :: Term s (PBuiltinList PData :--> PInteger)
+psum4 = phoistAcyclic $ plam $ \xs ->
+  pfieldsN 4 xs $ \case
+    [wd, fc, l2, dep] -> \_ -> peventCount wd fc l2 dep
+    _ -> const perror
+
+-- | The constructor index (0..5) of a @RootDomain@ encoded as @Data@.
 pdomainTag :: Term s PData -> Term s PInteger
 pdomainTag d = pconstr d (\tag _ -> tag)
 
@@ -91,7 +102,7 @@ pemptyMerkleTreeRoot = phoistAcyclic $ pconstant emptyMerkleTreeRoot
 
 {- | Non-empty hash branch of @commit_counted_root(domain, phas_root, count)@:
 @blake2b_256("MidgardRootCountV1" ++ serialise(domain) ++ phas_root ++ serialise(count))@.
-For @domain@ in 0..6, @serialise(Constr domain [])@ is the 3 bytes
+For @domain@ in 0..5, @serialise(Constr domain [])@ is the 3 bytes
 @d8 (0x79 + domain) 80@. Uses @serialiseData (iData count)@ directly, which
 handles all integers (including negative and bignums) in fewer CEK steps and
 far less memory than branching CBOR head assembly.
@@ -105,7 +116,7 @@ pcommitCountedRootHash = phoistAcyclic $ plam $ \domain phasRoot count ->
           <> (pserialiseData # pforgetData (pdata count))
       )
 
--- | @commit_counted_root@ for a runtime @RootDomain@ tag (0..6).
+-- | @commit_counted_root@ for a runtime @RootDomain@ tag (0..5).
 pcommitCountedRoot :: Term s (PInteger :--> PByteString :--> PInteger :--> PByteString)
 pcommitCountedRoot = phoistAcyclic $ plam $ \domain phasRoot count ->
   pif
@@ -119,7 +130,7 @@ pcommitCountedRoot = phoistAcyclic $ plam $ \domain phasRoot count ->
           )
     )
 
--- | @commit_counted_root@ for a compile-time @RootDomain@ tag (0..6).
+-- | @commit_counted_root@ for a compile-time @RootDomain@ tag (0..5).
 pcommitCountedRootOf :: Integer -> Term s (PByteString :--> PInteger :--> PByteString)
 pcommitCountedRootOf = pcountedRoot
 
@@ -131,7 +142,7 @@ pcommitCountedRootHashOf domain = phoistAcyclic $ plam $ \phasRoot count ->
     prefix = "MidgardRootCountV1" <> Builtins.fromBuiltin (Builtins.serialiseData (Builtins.mkConstr domain []))
 
 {- | @counted_root_is_consistent(domain, root, phas_root, count)@ for a runtime
-@RootDomain@ tag (0..6).
+@RootDomain@ tag (0..5).
 -}
 pcountedRootIsConsistent :: Term s (PInteger :--> PByteString :--> PByteString :--> PInteger :--> PBool)
 pcountedRootIsConsistent = phoistAcyclic $ plam $ \domain root phasRoot count ->
@@ -144,7 +155,7 @@ pcountedRootIsConsistent = phoistAcyclic $ plam $ \domain root phasRoot count ->
         #&& root #== pcommitCountedRootHash # domain # phasRoot # count
     )
 
--- | @counted_root_is_consistent@ for a compile-time @RootDomain@ tag (0..6).
+-- | @counted_root_is_consistent@ for a compile-time @RootDomain@ tag (0..5).
 pcountedRootIsConsistentOf :: Integer -> Term s (PByteString :--> PByteString :--> PInteger :--> PBool)
 pcountedRootIsConsistentOf domain = phoistAcyclic $ plam $ \root phasRoot count ->
   pif
@@ -156,7 +167,7 @@ pcountedRootIsConsistentOf domain = phoistAcyclic $ plam $ \root phasRoot count 
         #&& root #== pcommitCountedRootHashOf domain # phasRoot # count
     )
 
--- | @verify_root_count_proof@ for a runtime @RootDomain@ tag (0..6).
+-- | @verify_root_count_proof@ for a runtime @RootDomain@ tag (0..5).
 pverifyRootCountProof :: Term s (PData :--> PInteger :--> PByteString :--> PInteger :--> PBool)
 pverifyRootCountProof = phoistAcyclic $ plam $ \proof expectedDomain expectedRoot expectedCount ->
   pats [0, 1, 2, 3] (pconstrFields proof) $ \case
@@ -167,7 +178,7 @@ pverifyRootCountProof = phoistAcyclic $ plam $ \proof expectedDomain expectedRoo
         #&& pcountedRootIsConsistent # expectedDomain # expectedRoot # (pasByteStr # phasRootData) # expectedCount
     _ -> perror
 
--- | @verify_root_count_proof@ for a compile-time @RootDomain@ tag (0..6).
+-- | @verify_root_count_proof@ for a compile-time @RootDomain@ tag (0..5).
 pverifyRootCountProofOf :: Integer -> Term s (PData :--> PByteString :--> PInteger :--> PBool)
 pverifyRootCountProofOf domain = phoistAcyclic $ plam $ \proof expectedRoot expectedCount ->
   pats [0, 1, 2, 3] (pconstrFields proof) $ \case
@@ -380,7 +391,7 @@ pverifyRootMembershipRaw = phoistAcyclic $ plam $ \root count keyBytes valueByte
       (pif (root #== pemptyMerkleTreeRoot) pnullHash (pguard (plengthBS # root #== 32) root))
       (\target -> pmpfHas # target # keyBytes # valueBytes # proof)
 
-{- | @verify_root_membership_with_bytes@ for a runtime @RootDomain@ tag (0..6).
+{- | @verify_root_membership_with_bytes@ for a runtime @RootDomain@ tag (0..5).
 @witness@ is @RootMembershipProof { domain, root, phas_root, count, key, value, proof }@.
 -}
 pverifyRootMembershipWithBytes ::
@@ -401,7 +412,7 @@ pverifyRootMembershipWithBytes = phoistAcyclic $ plam $ \witness expectedDomain 
           )
     _ -> perror
 
--- | @verify_root_membership_with_bytes@ for a compile-time @RootDomain@ tag (0..6).
+-- | @verify_root_membership_with_bytes@ for a compile-time @RootDomain@ tag (0..5).
 pverifyRootMembershipWithBytesOf ::
   Integer -> Term s (PData :--> PByteString :--> PInteger :--> PByteString :--> PByteString :--> PBool)
 pverifyRootMembershipWithBytesOf domain = phoistAcyclic $ plam $ \witness expectedRoot expectedCount keyBytes valueBytes ->
@@ -420,7 +431,7 @@ pverifyRootMembershipWithBytesOf domain = phoistAcyclic $ plam $ \witness expect
           )
     _ -> perror
 
-{- | @verify_root_non_membership_with_key_bytes@ for a runtime @RootDomain@ tag (0..6).
+{- | @verify_root_non_membership_with_key_bytes@ for a runtime @RootDomain@ tag (0..5).
 @witness@ is @RootNonMembershipProof { domain, root, phas_root, count, key, proof }@.
 -}
 pverifyRootNonMembershipWithKeyBytes ::
@@ -438,7 +449,7 @@ pverifyRootNonMembershipWithKeyBytes = phoistAcyclic $ plam $ \witness expectedD
           )
     _ -> perror
 
--- | @verify_root_non_membership_with_key_bytes@ for a compile-time @RootDomain@ tag (0..6).
+-- | @verify_root_non_membership_with_key_bytes@ for a compile-time @RootDomain@ tag (0..5).
 pverifyRootNonMembershipWithKeyBytesOf ::
   Integer -> Term s (PData :--> PByteString :--> PInteger :--> PByteString :--> PBool)
 pverifyRootNonMembershipWithKeyBytesOf domain = phoistAcyclic $ plam $ \witness expectedRoot expectedCount keyBytes ->

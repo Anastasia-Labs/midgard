@@ -41,7 +41,6 @@ import { verifiedMaximumForkPrefixes } from "./canonical-decodability-emulator.l
 import { buildCatalogueDeploymentInfo } from "./emulator/catalogue.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
-import { withCommitSlot } from "./emulator/header-fixtures.js";
 import {
   captureEmulatorSubmission,
   type CompleteSignedTransactionMeasurement,
@@ -308,13 +307,13 @@ export const runPresentMaxJourney = async ({
     Data.to(0n),
     Data.to(transition, SDK.TransitionStep),
   );
-  const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+  const header = {
     ...base.header,
     forcedTransactionsRoot: forcedMembership.root,
     eventToStepRoot: eventMembership.root,
     transitionTraceRoot: transitionMembership.root,
     utxosRoot: ledgerRoot,
-  });
+  };
   const forcedSource = { header, membership: forcedMembership };
   const fullTransactionCbor =
     encodeMidgardForcedTxCanonical(native).toString("hex");

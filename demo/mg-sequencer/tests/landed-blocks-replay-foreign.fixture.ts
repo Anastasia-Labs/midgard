@@ -49,6 +49,7 @@ import { NodeConfig } from "../src/services/config.make-config.js";
 import type { Database } from "../src/services/database.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
+import { MidgardContracts } from "../src/services/index.js";
 import { Lucid } from "../src/services/lucid.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
@@ -64,6 +65,7 @@ import { type ForeignBlock, rebind, rehash } from "./helpers/foreign-block.js";
 import { EVENTS_CONFIG, listOf } from "./helpers/l1-events-chain.js";
 import { ChainDriver } from "./helpers/l1-events-store.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
+import { feeContracts, feeUtxo } from "./helpers/protocol-fees.js";
 import {
   attested,
   AVAILABILITY,
@@ -168,7 +170,6 @@ export const forcedAndL2Block = async () => {
   };
   const counts = {
     ...countsFromLengths({ forcedTransactions: 1, transactions: 1 }),
-    validationTraceCount: 2n,
   };
   return rebind({
     ...l2.block,
@@ -243,7 +244,6 @@ const emptyHeader = () =>
         "depositsRoot",
         "transitionTraceRoot",
         "eventToStepRoot",
-        "validationTracesRoot",
       ].map((key) => [key, SDK.EMPTY_MERKLE_TREE_ROOT]),
     ) as Parameters<typeof headerFor>[0],
     countsFromLengths({}),
@@ -357,6 +357,7 @@ export const clock = { offsetMs: 0 };
 
 const lucid = {
   api: {
+    utxoByUnit: feeUtxo({ minFeeA: 0n, minFeeB: 0n }),
     slotToUnixTime: (slot: number) => clock.offsetMs + slot * 1_000,
     config: () => ({
       slotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1_000 },
@@ -369,7 +370,12 @@ export const inNode = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    Database | NodeConfig | Lucid | ContractDeploymentIdentity | Globals
+    | Database
+    | NodeConfig
+    | MidgardContracts
+    | Lucid
+    | ContractDeploymentIdentity
+    | Globals
   >,
 ) =>
   Effect.runPromise(
@@ -385,6 +391,7 @@ export const inNode = <A, E>(
         ),
       ).pipe(
         Effect.provideService(Lucid, lucid),
+        Effect.provideService(MidgardContracts, feeContracts),
         Effect.provideService(ContractDeploymentIdentity, identity),
         Effect.provide(Globals.Default),
       ),

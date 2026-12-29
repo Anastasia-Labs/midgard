@@ -14,7 +14,12 @@ import type {
   SqlRow,
   SqlTx,
 } from "@al-ft/midgard-l1-follower";
+import {
+  protocolParamsDatumIn,
+  sqliteDialect,
+} from "@al-ft/midgard-l1-follower";
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
+import { decodeProtocolParams } from "@al-ft/midgard-sdk/core";
 import type { Network } from "@lucid-evolution/lucid";
 
 import {
@@ -203,7 +208,13 @@ export const openReadOnlyFollowerEventsReader = (
     forcedOrderPolicyId: string;
     projection: Pick<MgNodeProjectionReader, "queryWithdrawalProjection">;
   }>,
-): Readonly<{ l1Events: L1EventsReader; close: () => void }> => {
+): Readonly<{
+  l1Events: L1EventsReader;
+  protocolParams: (
+    policyId: string,
+  ) => Promise<ReturnType<typeof decodeProtocolParams>>;
+  close: () => void;
+}> => {
   const db = new DatabaseSync(input.followerPath);
   db.exec(
     "PRAGMA busy_timeout = 5000; PRAGMA query_only = ON; PRAGMA temp_store = MEMORY;",
@@ -285,6 +296,12 @@ export const openReadOnlyFollowerEventsReader = (
     },
   };
   return Object.freeze({
+    protocolParams: (policyId) =>
+      readOnlyStore
+        .transaction("read", (tx) =>
+          protocolParamsDatumIn(tx, sqliteDialect, policyId),
+        )
+        .then(decodeProtocolParams),
     l1Events: createFollowerL1EventsReader({
       store: readOnlyStore,
       network: input.network,

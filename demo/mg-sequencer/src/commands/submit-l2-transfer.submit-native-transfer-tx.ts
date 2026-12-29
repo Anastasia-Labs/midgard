@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
 import { sleep } from "../sleep.js";
 import {
+  fetchNodeProtocolFees,
   networkIdFromName,
   type ResolvedWalletSeedPhrase,
   walletNetworkFromId,
@@ -236,8 +237,12 @@ export const buildL2TransferForSenderProgram = ({
     }
 
     const built = yield* Effect.tryPromise({
-      try: () =>
-        buildTransferTxWithMinFee({
+      try: async () => {
+        const { minFeeA, minFeeB } = await fetchNodeProtocolFees(
+          config.readEndpoint ?? config.nodeEndpoint,
+          config.utxoRequestTimeoutMs,
+        );
+        return buildTransferTxWithMinFee({
           senderAddress,
           destinationAddress: config.l2Address,
           signer: sender.paymentKey,
@@ -245,9 +250,10 @@ export const buildL2TransferForSenderProgram = ({
           requestedAssets,
           network: nodeConfig.NETWORK,
           networkId: config.networkId,
-          minFeeA: nodeConfig.MIN_FEE_A,
-          minFeeB: nodeConfig.MIN_FEE_B,
-        }),
+          minFeeA,
+          minFeeB,
+        });
+      },
       catch: (cause) =>
         toError(cause, "Failed to build Midgard-native transfer"),
     });

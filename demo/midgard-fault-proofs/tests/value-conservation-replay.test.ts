@@ -349,8 +349,6 @@ it.each([true, false])(
         prevUtxosRoot: before.header.utxosRoot,
         utxosRoot: after.header.utxosRoot,
         forcedTransactionCount: BigInt(forced_transactions.length),
-        totalEventCount: 2n,
-        transitionStepCount: 2n,
         forcedTransactionsRoot: await root(
           SDK.ROOT_DOMAINS.forcedTransactionsV1,
           forced_transactions.map(({ key, value }) => [key, value]),
@@ -364,8 +362,6 @@ it.each([true, false])(
           event_to_step,
         ),
         // The header pins the validation-trace pair to the empty tree.
-        validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-        validationTraceCount: 0n,
       };
       const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
         "hex",

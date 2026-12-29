@@ -546,7 +546,6 @@ tests ledger =
             "common_utils.plutarch_pexcludes_raw.mint"
             (ofTransaction $ \info a -> boolOut (pexcludesNonMembership preprodTesting (str 0 a) (str 1 a) (pat 2 a) (pasMap # pat txRedeemers info)))
             (txCases pexcludesCases)
-        , run "ledger_state.protocol_version_v1" (plam $ \_ -> intOut (pconstant protocolVersionV1)) [ProbeCase "the constant" [] (Returns (I 1))]
         , run "ledger_state.transition_step_schema_version_v1" (plam $ \_ -> intOut (pconstant transitionStepSchemaVersionV1)) [ProbeCase "the constant" [] (Returns (I 1))]
         , run "ledger_state.transition_step_v1_is_valid" (plam $ \a -> boolOut (ptransitionStepIsValid (pat 0 a))) stepCases
         , probeWith

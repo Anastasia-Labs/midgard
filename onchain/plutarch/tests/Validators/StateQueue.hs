@@ -113,9 +113,9 @@ genesis t = Constr 0 (genesisFields t)
 header :: Word8 -> Data
 header w =
   Constr 0 $
-    replicate 9 (bData (bytes 32 w))
-      <> fmap I [1, 0, 1, 0, 1, 2, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-      <> [bData (hash28 0x0a), bData (hash28 0x0c), I 1]
+    replicate 8 (bData (bytes 32 w))
+      <> fmap I [1, 0, 1, 0, t0 - 1000, t0, 0]
+      <> [bData (hash28 0x0a), bData (hash28 0x0c)]
 
 -- | A StateQueueNode with the given header, block time, challenge status and fraud marker.
 node :: Data -> Integer -> Data -> Data -> Data

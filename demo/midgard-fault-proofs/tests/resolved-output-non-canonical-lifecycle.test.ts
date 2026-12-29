@@ -365,7 +365,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     });
     coverage.scenario("reason_or_subject_coordinate_mutation");
     await door("forced_leaf_header", {
-      header: { ...block.header, validationTracesRoot: "ff".repeat(32) },
+      header: { ...block.header, eventToStepRoot: "ff".repeat(32) },
     });
     await door("forced_leaf_direction", { direction: 0n });
     // A root that does carry the leaf, but which the header never committed.
@@ -558,7 +558,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       ["pre_state_event", creatorOpenings, eventKeyCheck],
       [
         "pre_state_header",
-        { header: { ...block.header, validationTracesRoot: "ff".repeat(32) } },
+        { header: { ...block.header, eventToStepRoot: "ff".repeat(32) } },
         /serialise_and_hash_28\(header_data\) == bytearray\.drop\(/u,
       ],
     ] as const) {

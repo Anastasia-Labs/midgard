@@ -1,4 +1,3 @@
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { type OutRefLike } from "@al-ft/midgard-core/out-ref";
 import { Data, Network } from "@lucid-evolution/lucid";
@@ -47,9 +46,9 @@ export const buildValidationTraceDisputeChain = ({
   fieldPreimageCertificatePolicyId,
   scriptDecodePolicyId,
   referenceScriptAuthPolicyId,
-  l1SlotConfig,
   disputeBondLovelace,
   caseConfigInitializationNonce,
+  protocolParamsPolicyId,
 }: {
   readonly blueprint: FaultProofBlueprint;
   readonly network: Network;
@@ -59,9 +58,9 @@ export const buildValidationTraceDisputeChain = ({
   readonly fieldPreimageCertificatePolicyId: string;
   readonly scriptDecodePolicyId: string;
   readonly referenceScriptAuthPolicyId: string;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly disputeBondLovelace: bigint;
   readonly caseConfigInitializationNonce: OutRefLike;
+  readonly protocolParamsPolicyId: string;
 }): Effect.Effect<
   ValidationTraceDisputeFaultProofContracts["validationTraceDispute"],
   Error
@@ -138,7 +137,7 @@ export const buildValidationTraceDisputeChain = ({
           award.spendingScriptHash,
           threadPolicyId,
           fieldPreimageCertificatePolicyId,
-          l1SlotConfig,
+          protocolParamsPolicyId,
         ),
     );
     const cekContextItemStages = yield* tryBuild(
@@ -1178,6 +1177,7 @@ export const buildValidationTraceDisputeChain = ({
             disputeBond.spendingScriptHash,
             disputeBondLovelace,
             computationThread.policyId,
+            protocolParamsPolicyId,
           ]),
         ),
     );

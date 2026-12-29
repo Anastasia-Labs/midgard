@@ -1,5 +1,7 @@
 import { maxDaBlockEntryBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
 
@@ -420,8 +422,6 @@ export const buildOnVerifiedCommitBaseProgram = (
     );
     // The slot mapping is plain node-selected data, which keeps candidate
     // construction provider-free.
-    const proofValidationSlotConfig =
-      workerInput.data.forcedValidationSlotConfig;
     const additivePlan = yield* planAdditiveCommitDa({
       streamed,
       window: eventPlan.window,
@@ -468,20 +468,22 @@ export const buildOnVerifiedCommitBaseProgram = (
     // against this fixed commit clock; an underestimate is a visible bound defect.
     const mpfProcessingStartedAtMs = Date.now();
     const txDeltas = yield* readCommitTxDeltas(candidateTxs);
+    const { protocolParams } = yield* MidgardContracts;
+    const { minFeeA, minFeeB, l1SlotConfig } = yield* Effect.tryPromise(() =>
+      readProtocolParams(lucidForEventPlan.api, protocolParams.policyId),
+    );
     const config = {
       maxLedgerOps: nodeConfig.COMMIT_MAX_LEDGER_OP_COUNT,
       maxTransitionSteps: nodeConfig.COMMIT_MAX_TRANSITION_STEP_COUNT,
       baseLedger: commitBase.ledger,
       forcedValidation: {
-        expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-        minFeeA: nodeConfig.MIN_FEE_A,
-        minFeeB: nodeConfig.MIN_FEE_B,
+        expectedNetworkId: EXPECTED_NETWORK_ID,
+        minFeeA,
+        minFeeB,
         bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
         slotForUnixTime: (unixTimeMs) =>
-          BigInt(
-            unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
-          ),
-        l1SlotConfig: proofValidationSlotConfig,
+          BigInt(unixTimeToSlotForConfig(unixTimeMs, l1SlotConfig)),
+        l1SlotConfig,
       },
       onMempoolLedgerReverted:
         notifyParent === undefined
@@ -559,7 +561,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       eventToStepRoot,
       transitionTraceMembers,
       eventToStepMembers,
-      transitionStepCount,
       totalFees,
       ledgerDelta,
       includedDepositEntries,
@@ -644,7 +645,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         eventToStepRoot,
         transitionTraceMembers,
         eventToStepMembers,
-        transitionStepCount,
         totalFees,
         ledgerDelta,
         selectedBaseUtxosRoot: commitBase.root,

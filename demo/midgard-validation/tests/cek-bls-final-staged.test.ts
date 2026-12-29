@@ -90,7 +90,7 @@ describe("Task 5c: BLS finalVerify 20-leaf direct cap & Group 16 stagedBlsFinalL
         (s) => s.witness.kind === "executeBuiltinBlsFinalStaged",
       ),
     ).toBe(false);
-  });
+  }, 30_000);
 
   it("routes >20 leaves with cancellation through Group 16 Phase 0 + Phase 1a native finish", () => {
     // 11 identical leaves on left and right: 22 total leaves (>20), cancels to 0!

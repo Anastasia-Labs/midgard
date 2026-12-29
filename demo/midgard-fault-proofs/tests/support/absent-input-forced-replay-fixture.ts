@@ -189,8 +189,6 @@ export const absentInputForcedReplayFixture =
     const header = {
       ...base.header,
       forcedTransactionCount: count,
-      totalEventCount: count,
-      transitionStepCount: count,
       prevHeaderHash: predecessorFixture.headerHash,
       prevUtxosRoot: predecessorFixture.header.utxosRoot,
       utxosRoot: finalRoot,
@@ -198,8 +196,6 @@ export const absentInputForcedReplayFixture =
       transitionTraceRoot: traceRoot.root,
       eventToStepRoot: eventRoot.root,
       // The header pins the validation-trace pair to the empty tree.
-      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      validationTraceCount: 0n,
     };
     const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
       "hex",

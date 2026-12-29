@@ -33,12 +33,13 @@ export type InvalidRangeFaultProofContracts = {
 };
 
 export type BuildInvalidRangeFaultProofContractsParams =
-  BuildFaultProofContractsParams;
+  BuildFaultProofContractsParams & { readonly protocolParamsPolicyId: string };
 
 export const buildInvalidRangeChain = ({
   blueprint,
   network,
   hubOraclePolicyId,
+  protocolParamsPolicyId,
   computationThread,
   fraudProof,
   fraudProofTokenAddressData,
@@ -46,6 +47,7 @@ export const buildInvalidRangeChain = ({
   readonly blueprint: FaultProofBlueprint;
   readonly network: Network;
   readonly hubOraclePolicyId: string;
+  readonly protocolParamsPolicyId: string;
   readonly computationThread: MintingValidator;
   readonly fraudProof: AuthenticatedValidator;
   readonly fraudProofTokenAddressData: Data;
@@ -80,6 +82,7 @@ export const buildInvalidRangeChain = ({
               invalidRangeStep02.spendingScriptHash,
               computationThread.policyId,
               hubOraclePolicyId,
+              protocolParamsPolicyId,
             ],
           ),
         ),

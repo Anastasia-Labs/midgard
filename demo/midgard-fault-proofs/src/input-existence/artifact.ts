@@ -9,6 +9,7 @@ import {
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import { deriveMidgardNativeTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/native";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
@@ -174,7 +175,6 @@ export const admitInputExistenceArtifact = (
     "input-existence header hash",
   );
   if (
-    header.protocolVersion !== 1n ||
     computeHash28(SDK.encodeHeaderCbor(header)).toString("hex") !== headerHash
   ) {
     throw new Error("input-existence artifact: header changed");
@@ -337,7 +337,7 @@ export const admitInputExistenceArtifact = (
     eventMembership,
     SDK.ROOT_DOMAINS.eventToStep,
     header.eventToStepRoot,
-    header.totalEventCount,
+    headerEventCount(header),
     Data.to(eventMembership.key, SDK.EventKey),
     Data.to(eventMembership.value, SDK.EventToStepValue),
   );
@@ -345,7 +345,7 @@ export const admitInputExistenceArtifact = (
     transitionMembership,
     SDK.ROOT_DOMAINS.transitionTrace,
     header.transitionTraceRoot,
-    header.transitionStepCount,
+    headerEventCount(header),
     Data.to(transitionMembership.key),
     Data.to(transitionMembership.value, SDK.TransitionStep),
   );
@@ -361,7 +361,7 @@ export const admitInputExistenceArtifact = (
     step.step_index !== eventMembership.value.step_index ||
     step.step_index !== transitionMembership.key ||
     step.step_index < 0n ||
-    step.step_index >= header.transitionStepCount
+    step.step_index >= headerEventCount(header)
   ) {
     throw new Error("input-existence artifact: event/transition changed");
   }

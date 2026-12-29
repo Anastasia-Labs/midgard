@@ -24,13 +24,7 @@ import {
   L1_SLOT_MAPPING_PENDING,
 } from "../src/services/startup-waiting.js";
 
-// A manifest-less (derived) contract bundle applies its validation-trace
-// validators with the L1 slot mapping the process's L1 port reads off the
-// ledger; there is no environment knob. A finalized manifest carries its own
-// mapping and never opens L1. A named network refuses a ledger mapping other
-// than its static one, and an L1 that stays unreachable fails the startup
-// step as a transient that outlived its budget, never as a defect.
-
+// A deployment without a manifest reads its initial clock from L1.
 const DEVNET = { zeroTime: 1_789_056_000_000, zeroSlot: 0, slotLength: 1000 };
 
 const deriveContracts = vi.hoisted(() => vi.fn());
@@ -148,16 +142,14 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>) => {
 };
 
 describe("a derived contract bundle's L1 slot mapping", () => {
-  it("takes a Custom network's mapping from the L1 port and applies the scripts with it", async () => {
+  it("records the Custom network clock without applying it to the validators", async () => {
     const port = fakePort(async () => ({ ...DEVNET }));
     const identity = successOf(await start("Custom", port.layer));
     expect(identity.kind).toBe("derived");
-    // The mapping the txInfo stage is applied with is the port's, and the
-    // startup check reads the same one a manifest recording it would give.
     expect(deriveContracts).toHaveBeenCalledOnce();
-    expect(deriveContracts.mock.calls[0]![2]).toMatchObject({
-      l1SlotConfig: DEVNET,
-    });
+    expect(deriveContracts.mock.calls[0]![2]).not.toHaveProperty(
+      "l1SlotConfig",
+    );
     expect(deploymentL1SlotConfig(identity)).toEqual(DEVNET);
     expect(deploymentL1SlotConfig(identity)).toEqual(
       deploymentL1SlotConfig({
@@ -174,10 +166,13 @@ describe("a derived contract bundle's L1 slot mapping", () => {
     const port = fakePort(async () => ({
       ...NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     }));
-    successOf(await start("Preprod", port.layer));
-    expect(deriveContracts.mock.calls[0]![2]).toMatchObject({
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    });
+    const identity = successOf(await start("Preprod", port.layer));
+    expect(deploymentL1SlotConfig(identity)).toEqual(
+      NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    );
+    expect(deriveContracts.mock.calls[0]![2]).not.toHaveProperty(
+      "l1SlotConfig",
+    );
   });
 
   it("refuses a named network whose L1 port reports another mapping, as a named non-transient step", async () => {

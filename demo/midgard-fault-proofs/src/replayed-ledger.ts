@@ -36,7 +36,6 @@
  * attested availability commitment binds yet (`ReplayedLedgerSource.binding`)
  * is not refused that way: its copy is released and the read waits.
  */
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 
@@ -74,7 +73,10 @@ export {
 export type BlockReplayMaterial = Pick<
   BlockReplayContext,
   "replayUserEvent" | "verifyForcedSource" | "blockTimeMs"
->;
+> & {
+  /** Commit-time protocol parameters for this block, when known by the source. */
+  readonly protocolFees?: SDK.ProtocolParams;
+};
 
 /** One block a replay reads: its L1 header and its retained DA contents. */
 export type ReplayedBlock = {
@@ -86,6 +88,7 @@ export type ReplayedBlock = {
 
 /** Where one operation reads blocks and their L1 material. */
 export type ReplayedLedgerSource = {
+  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
   /**
    * The header of the block `headerHash`, from its state-queue node on L1,
    * or `undefined` when the source does not know the block. It must hash to
@@ -101,7 +104,6 @@ export type ReplayedLedgerSource = {
   ) => Promise<SDKDa.DaBlockView | undefined>;
   /** Throws when the facts are not available yet (the caller retries). */
   readonly materialFor: (block: ReplayedBlock) => Promise<BlockReplayMaterial>;
-  readonly l1SlotConfig: L1SlotConfig;
 };
 
 /** The classifier supplies the authenticated DA bytes itself. */
@@ -109,7 +111,7 @@ export type ReplayTarget = Readonly<{
   keeper: ReplayedLedger;
   source: Pick<
     ReplayedLedgerSource,
-    "headerAt" | "materialFor" | "l1SlotConfig"
+    "protocolFees" | "headerAt" | "materialFor"
   >;
   blockTimeMs: number;
   assertCurrent(): void;

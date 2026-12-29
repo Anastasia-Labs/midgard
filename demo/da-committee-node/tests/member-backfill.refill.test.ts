@@ -53,6 +53,7 @@ const recovery = (missing = 1) => {
       },
       queueRow: async (key) => ({
         kind: "unspent",
+        createdSlot: 1,
         daCommitment: Buffer.from(blocks.get(key)!.daCommitment, "hex"),
         final: true,
       }),

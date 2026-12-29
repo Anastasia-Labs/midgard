@@ -22,14 +22,9 @@ const header: SDK.Header = {
   depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   startTime: 0n,
   endTime: 1_000n,
-  blockSlot: 0n,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
   totalFees: 0n,
   prevHeaderHash: "88".repeat(28),
   operatorVkey: "99".repeat(28),
-  protocolVersion: 1n,
 };
 
 const COMMITMENT = "11".repeat(32);

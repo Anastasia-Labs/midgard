@@ -16,12 +16,11 @@ export type PayloadRootSet = {
   readonly depositsRoot: string;
   readonly transitionTraceRoot: string;
   readonly eventToStepRoot: string;
-  readonly validationTracesRoot: string;
 };
 
 /**
  * Six roots are reconstructed from the blobs. Replay checks the post-state
- * root, and the header pins the validation-trace root to the empty tree.
+ * root.
  */
 export const computeDaPayloadRoots = (
   lists: SDKDa.DaBlockView,
@@ -69,7 +68,6 @@ export const computeDaPayloadRoots = (
       depositsRoot,
       transitionTraceRoot,
       eventToStepRoot,
-      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     };
   });
 
@@ -103,23 +101,18 @@ export const countMismatches = (
   header: SDK.Header,
   view: SDKDa.DaBlockView,
 ): readonly string[] => {
-  const total =
-    view.deposits.length +
-    view.withdrawals.length +
-    view.forced_transactions.length +
-    view.transactions.length;
   const counts = {
     depositCount: BigInt(view.deposits.length),
     withdrawalCount: BigInt(view.withdrawals.length),
     forcedTransactionCount: BigInt(view.forced_transactions.length),
     l2TransactionCount: BigInt(view.transactions.length),
-    totalEventCount: BigInt(total),
-    transitionStepCount: BigInt(view.transition_trace.length),
-    validationTraceCount: 0n,
   };
-  return (Object.keys(counts) as (keyof typeof counts)[]).filter(
-    (key) => counts[key] !== header[key],
-  );
+  const mismatches: string[] = (
+    Object.keys(counts) as (keyof typeof counts)[]
+  ).filter((key) => counts[key] !== header[key]);
+  if (BigInt(view.transition_trace.length) !== SDK.headerEventCount(header))
+    mismatches.push("transition_trace");
+  return mismatches;
 };
 
 export const rootMismatches = (
@@ -144,7 +137,4 @@ export const rootMismatches = (
     expected.eventToStepRoot === actual.eventToStepRoot
       ? null
       : "event_to_step_root",
-    expected.validationTracesRoot === actual.validationTracesRoot
-      ? null
-      : "validation_traces_root",
   ].filter((field): field is string => field !== null);

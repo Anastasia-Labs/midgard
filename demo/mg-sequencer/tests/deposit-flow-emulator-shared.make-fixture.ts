@@ -5,7 +5,6 @@ import "./helpers/follower-emulator.chain.js";
 
 import { randomUUID } from "node:crypto";
 
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { createReferenceScriptAuthPolicy } from "@al-ft/midgard-sdk/state-queue";
 import type * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -21,7 +20,6 @@ import {
 import { Effect } from "effect";
 
 import { setSequencerDaPublisherOverride } from "../src/da/da-backend.js";
-import { canonicalSlotConfigForLucid } from "../src/lucid-time.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Database } from "../src/services/database.js";
 import { FollowerWriteFixture } from "../src/services/follower-write-gate.js";
@@ -94,14 +92,7 @@ export const loadContracts = (
     outputIndex: number;
   },
   referenceScriptAuth: SDK.MintingValidator,
-  l1SlotConfig?: L1SlotConfig,
-) =>
-  loadRealMidgardContractsForTest(
-    oneShotOutRef,
-    referenceScriptAuth,
-    undefined,
-    l1SlotConfig,
-  );
+) => loadRealMidgardContractsForTest(oneShotOutRef, referenceScriptAuth);
 
 export const fixtureDeploymentIdentity = (fixture: EmulatorFixture) =>
   ContractDeploymentIdentity.make(
@@ -152,6 +143,7 @@ export const publishDepositFlowReferenceScripts = async ({
     init: {
       depositHistory: requireRef("deposit minting"),
       withdrawalHistory: requireRef("withdrawal minting"),
+      protocolParamsMinting: requireRef("protocol-params minting"),
       daParamsGovernorMinting: requireRef("da-params-governor minting"),
       hubOracleMinting: requireRef("hub-oracle minting"),
       schedulerMinting: requireRef("scheduler minting"),
@@ -230,16 +222,12 @@ const deployFixture = async (): Promise<{
     emulator.now(),
     EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
   );
-  // The commit validator binds blockSlot to POSIX time with its deployment
-  // mapping. Custom emulator clients anchor their slots at creation time,
-  // so derive the scripts with that same immutable Lucid mapping.
   const contracts = await loadContracts(
     {
       txHash: nonceUtxo.txHash,
       outputIndex: nonceUtxo.outputIndex,
     },
     referenceScriptAuth,
-    canonicalSlotConfigForLucid(operatorLucid),
   );
   const operatorKeyHash = await readKeyHash(operatorLucid);
   const referenceScripts = await publishDepositFlowReferenceScripts({

@@ -433,7 +433,7 @@ claimStartTests ledger =
     ]
   where
     params = claimStartParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     spends = [inputItem txIdLow 0, inputItem txIdHigh 1]
@@ -616,7 +616,7 @@ claimSpendStartTests ledger =
     ]
   where
     params = claimSpendStartParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     -- Item 0: txIdHigh#1 (larger bytes, key-locked), Item 1: txIdLow#0 (smaller bytes, script-locked)
@@ -708,7 +708,7 @@ claimSpendScanTests ledger =
     ]
   where
     params = claimSpendScanParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     rawHigh = inputItem txIdHigh 1
@@ -803,7 +803,7 @@ claimMintGrammarTests ledger =
     ]
   where
     params = claimMintGrammarParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     mints = [mintPolicyItem hashA, mintPolicyItem hashB]
@@ -887,7 +887,7 @@ claimMintScanTests ledger =
     ]
   where
     params = claimMintScanParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     mints = [mintPolicyItem hashA, mintPolicyItem hashB]
@@ -1000,7 +1000,7 @@ claimReceiveGrammarTests ledger =
     ]
   where
     params = claimReceiveGrammarParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     outs = [outputItem True True 0 hashA, outputItem False False 0 hashKey]
@@ -1079,7 +1079,7 @@ claimReceiveOutputsTests ledger =
     ]
   where
     params = claimReceiveOutputsParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     -- 3 outputs: 0 = key (no cred), 1 = script hashA (first), 2 = script hashA (repeated)
@@ -1161,7 +1161,7 @@ claimReceiveFinishTests ledger =
     ]
   where
     params = claimReceiveFinishParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     outs = [outputItem True True 0 hashA]
@@ -1234,7 +1234,7 @@ claimReceiveDeclarationTests ledger =
     ]
   where
     params = claimReceiveDeclarationParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     tf = mkTxFixture baseBody
@@ -1321,7 +1321,7 @@ claimedRedeemerGrammarTests ledger =
     ]
   where
     params = claimedRedeemerGrammarParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     reds = [redeemerItem 0 0, redeemerItem 1 0]
@@ -1403,7 +1403,7 @@ claimedRedeemerScanTests ledger =
     ]
   where
     params = claimedRedeemerScanParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     -- 4 pointers: Spend(0,0), Mint(1,0), Observe(3,1), Receive(6,2) with long >19B item
@@ -1490,7 +1490,7 @@ claimAdjudicateTests ledger =
     ]
   where
     params = claimAdjudicateParams threadCs
-    header = headerDataFor emptyRoot 0 emptyRoot 0 10 44 155_381
+    header = headerDataFor emptyRoot 0 emptyRoot 0
     tName = threadNameFor claimCat4 header
 
     reds = [redeemerItem 0 0]

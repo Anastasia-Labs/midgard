@@ -106,7 +106,6 @@ export const createTransactionPort = <
                 referenceScriptUtxo: config.referenceScripts.steps[0],
                 witnessReferenceScripts: config.referenceScripts.witnesses,
               } as const;
-              void common;
               if (config.category === "invalidRange") {
                 if (admitted.artifact.sourceKind === "forced") {
                   if (
@@ -119,6 +118,7 @@ export const createTransactionPort = <
                     );
                   return await buildInvalidRangeStep01Forced({
                     lucid: config.lucid,
+                    stateQueueBlockOutRef: common.stateQueueBlockOutRef,
                     contracts: config.invalidRangeContracts,
                     categoryId: config.categoryId,
                     signer: config.signer,
@@ -198,17 +198,6 @@ export const createTransactionPort = <
         transaction: (
           await workflowStepTransaction(
             await (async () => {
-              const common = {
-                lucid: config.lucid,
-                blueprint: config.blueprint,
-                deploymentInfo: config.deploymentInfo,
-                network: config.network,
-                signer: config.signer,
-                threadOutRef: stringField(input, "threadOutRef"),
-                referenceScriptUtxo: config.referenceScripts.steps[1],
-                witnessReferenceScripts: config.referenceScripts.witnesses,
-              } as const;
-              void common;
               if (config.category === "invalidRange") {
                 if (
                   config.invalidRangeContracts === null ||

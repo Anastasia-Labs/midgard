@@ -16,6 +16,9 @@ const requireCommitteeValidator = <T>(
 export const protocolRecipes = {
   referenceScriptAuthMint: mint((c) => c.referenceScriptAuth),
   hubOracleMint: mint((c) => c.hubOracle),
+  protocolParamsMint: mint((c) => c.protocolParams),
+  protocolParamsSpend: spend((c) => c.protocolParams),
+  protocolParamsUpdaterWithdraw: withdraw((c) => c.protocolParamsUpdater),
   daParamsGovernorSpend: spend((c) =>
     requireCommitteeValidator(c.daParamsGovernor, "daParamsGovernor"),
   ),

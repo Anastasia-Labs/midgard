@@ -541,7 +541,7 @@ step01Tests ledger =
 
       tf = mkTxFixture baseBody {bStart = 100, bEnd = 500}
       txPhasRoot = singleLeafRoot tf.tfTxId tf.tfNormalSource
-      accHdr = headerDataFor txPhasRoot 1 emptyRoot 0 1_500 0 0
+      accHdr = headerDataFor txPhasRoot 1 emptyRoot 0
       accName = threadNameFor cat4 accHdr
       accOut = step02StateD (acceptedSubject tf.tfTxId) tf.tfTxId tf.tfWitnessSetHash 100 500 "" False ""
       (accTx, accIncl) = acceptedBlockTx cat4 accHdr tf txPhasRoot none accOut
@@ -553,20 +553,20 @@ step01Tests ledger =
       reason13 = Constr witnessNativeScriptFalseTag [I 0]
       leaf13 = forcedLeaf tf (Just reason13)
       (fPhas13, fMemb13) = forcedMembership keyD leaf13
-      fHdr13 = headerDataFor emptyRoot 0 fPhas13 1 1_500 0 0
+      fHdr13 = headerDataFor emptyRoot 0 fPhas13 1
       fOut13 = step02StateD (forcedSubject tf.tfTxId srcKey (Just reason13)) tf.tfTxId tf.tfWitnessSetHash 100 500 "" False ""
       (fTx13, fSrc13) = forcedContinueTx cat4 fHdr13 fMemb13 none fOut13
 
       leafValid = forcedLeaf tf Nothing
       (fPhasV, fMembV) = forcedMembership keyD leafValid
-      fHdrV = headerDataFor emptyRoot 0 fPhasV 1 1_500 0 0
+      fHdrV = headerDataFor emptyRoot 0 fPhasV 1
       fOutV = step02StateD (forcedSubject tf.tfTxId srcKey Nothing) tf.tfTxId tf.tfWitnessSetHash 100 500 "" False ""
       (fTxV, fSrcV) = forcedContinueTx cat4 fHdrV fMembV none fOutV
 
       reason10 = Constr 10 [I 0]
       leaf10 = forcedLeaf tf (Just reason10)
       (fPhas10, fMemb10) = forcedMembership keyD leaf10
-      fHdr10 = headerDataFor emptyRoot 0 fPhas10 1 1_500 0 0
+      fHdr10 = headerDataFor emptyRoot 0 fPhas10 1
       fOut10 = step02StateD (forcedSubject tf.tfTxId srcKey (Just reason10)) tf.tfTxId tf.tfWitnessSetHash 100 500 "" False ""
       (fTx10, fSrc10) = forcedContinueTx cat4 fHdr10 fMemb10 none fOut10
 
@@ -605,7 +605,7 @@ step02Tests =
       s1 = wrapNative pay1
       wits = [s0, s1, plutusV3Item]
       tf = mkTxFixture baseBody {bScriptWits = wits, bStart = 100, bEnd = 500}
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0
       name = threadNameFor cat4 hdr
       f6 = tf.tfFields !! 6
       f6Comm = blake f6
@@ -797,7 +797,7 @@ step03Tests =
       -- 29 items -> array header is 2 bytes (`98 1d`), then 103 bytes per item
       wc1_29 = walkCheckpointBytes tf29Wits.tfTxId 7 (toInteger (BS.length f7_29)) 29 1 (2 + 103)
 
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0
       name = threadNameFor cat4 hdr
       openN tf = witnessOpening tf.tfCompactNormal tf.tfWitnessSetData (inlineC (tf.tfFields !! 7))
       openF tf = witnessOpening tf.tfCompactForced tf.tfWitnessSetData (inlineC (tf.tfFields !! 7))
@@ -956,7 +956,7 @@ step04Tests =
           then (validVkeyHash, witnessItem validVkey validSig, otherVkeyHash, witnessItem otherVkey badSig)
           else (otherVkeyHash, witnessItem otherVkey badSig, validVkeyHash, witnessItem validVkey validSig)
       tf = mkTxFixture baseBody {bAddrWits = [w1, w2, w2]}
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0
       name = threadNameFor cat4 hdr
       f7 = tf.tfFields !! 7
       f7Len = toInteger (BS.length f7)
@@ -1026,7 +1026,7 @@ step05Tests =
       ps = psFor roles.threadPolicy
 
       tf = mkTxFixture baseBody
-      hdr = headerDataFor emptyRoot 0 emptyRoot 0 1_500 0 0
+      hdr = headerDataFor emptyRoot 0 emptyRoot 0
       name = threadNameFor cat4 hdr
       accSubj = acceptedSubject tf.tfTxId
       fSubj = forcedSubject tf.tfTxId "\x81" (Just (Constr witnessNativeScriptFalseTag [I 0]))

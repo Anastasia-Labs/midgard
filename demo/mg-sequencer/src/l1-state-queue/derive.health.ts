@@ -5,7 +5,6 @@ import {
   type SqlTx,
   walkLinkedQueue,
 } from "@al-ft/midgard-l1-follower";
-import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-sdk/core";
 
 import {
   STATE_QUEUE_HEALTH_TABLE,
@@ -90,11 +89,7 @@ export const tryIncrementalHealthIn = async (
   }
 
   // Walk just the new suffix with the continued tail as its local root.
-  if (
-    spent.length === 1 &&
-    created.length >= 2 &&
-    created.length <= MAX_COMMIT_BLOCKS + 1
-  ) {
+  if (spent.length === 1 && created.length >= 2) {
     const tail = spent[0]!;
     if (tail.nextKey !== null) return null;
     const suffix = walkLinkedQueue(

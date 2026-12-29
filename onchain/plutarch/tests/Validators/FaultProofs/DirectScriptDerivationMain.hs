@@ -127,24 +127,15 @@ mkTraceHeader txRoot txCnt forcedRoot forcedCnt tracePhas eventPhas stepCnt =
     , B emptyRoot -- 5 deposits_root
     , B (countedRoot 4 tracePhas stepCnt) -- 6 transition_trace_root
     , B (countedRoot 5 eventPhas stepCnt) -- 7 event_to_step_root
-    , B emptyRoot -- 8 validation_traces_root
-    , I 0 -- 9 withdrawal_count
-    , I forcedCnt -- 10 forced_transaction_count
-    , I txCnt -- 11 l2_transaction_count
-    , I 0 -- 12 deposit_count
-    , I stepCnt -- 13 total_event_count
-    , I stepCnt -- 14 transition_step_count
-    , I 0 -- 15 validation_trace_count
-    , I 1_000 -- 16 start_time
-    , I 2_000 -- 17 end_time
-    , I 10 -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I 44 -- 20 min_fee_a
-    , I 155_381 -- 21 min_fee_b
-    , I 0 -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I 0 -- 8 withdrawal_count
+    , I forcedCnt -- 9 forced_transaction_count
+    , I txCnt -- 10 l2_transaction_count
+    , I (stepCnt - forcedCnt - txCnt) -- 11 deposit_count
+    , I 1_000 -- 12 start_time
+    , I 2_000 -- 13 end_time
+    , I 0 -- 14 total_fees
+    , B (hash28 0x00) -- 15 prev_header_hash
+    , B (hash28 0x01) -- 16 operator_vkey
     ]
 
 -- | Canonical @LedgerOutputCommitmentV1@ descriptor with an arbitrary address.

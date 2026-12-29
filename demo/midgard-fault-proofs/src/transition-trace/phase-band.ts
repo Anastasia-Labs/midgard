@@ -8,8 +8,6 @@ type BandCounts = Pick<
   | "forcedTransactionCount"
   | "l2TransactionCount"
   | "depositCount"
-  | "totalEventCount"
-  | "transitionStepCount"
 >;
 
 /**
@@ -29,10 +27,7 @@ export const phaseForStepIndex = (
     header.forcedTransactionCount < 0n ||
     header.l2TransactionCount < 0n ||
     header.depositCount < 0n ||
-    header.totalEventCount < 0n ||
-    header.transitionStepCount < 0n ||
-    stepIndex < 0n ||
-    stepIndex >= header.totalEventCount
+    stepIndex < 0n
   ) {
     return undefined;
   }

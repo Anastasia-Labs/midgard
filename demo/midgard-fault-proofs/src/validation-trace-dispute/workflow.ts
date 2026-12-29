@@ -2,14 +2,10 @@
  * adapter, its raw-L1 observation, recovery and removal built from the
  * deployment the host loaded, and the run over retained DA that replays the
  * challenged block's scripts. */
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 
 import { resolveFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
-import {
-  parseContractDeploymentDisputeBondLovelace,
-  parseContractDeploymentL1SlotConfig,
-} from "../inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
+import { parseContractDeploymentDisputeBondLovelace } from "../inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
@@ -106,7 +102,6 @@ export type ManifestBoundValidationTraceDisputeWorkflow = Readonly<{
   binding: FraudProofWorkflowDeploymentBinding<typeof CATEGORY>;
   l1: FraudProofFamilyL1ObservationPort<typeof CATEGORY>;
   deployment: ValidationTraceDisputeDeployment;
-  l1SlotConfig: L1SlotConfig;
   adapter: FraudProofFamilyWorkflowAdapter;
   terminalVerifier: FraudProofWorkflowTerminalVerifier;
   releaseFinalityAuthority: FraudProofReleaseFinalityAuthority;
@@ -179,6 +174,8 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
   const deployment = Object.freeze<ValidationTraceDisputeDeployment>({
     network: binding.network,
     blueprint: binding.blueprint,
+    protocolParamsPolicyId:
+      binding.contractEntries.protocolParamsMint.scriptHash,
     init: {
       contracts: {
         steps: [chain.opener],
@@ -236,6 +233,10 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
         }),
   });
   const l1 = createFraudProofFamilyL1ObservationPort({
+    protocolParams: {
+      lucid: config.lucid,
+      policyId: binding.contractEntries.protocolParamsMint.scriptHash,
+    },
     l1: config.l1Source,
     releaseFinality: binding.releaseFinality,
     releaseEconomics: binding.releaseEconomics,
@@ -249,9 +250,6 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
   });
   if (l1.publications === undefined)
     throw new Error("validation-trace raw L1 omitted publication observer");
-  const l1SlotConfig = parseContractDeploymentL1SlotConfig(
-    binding.deploymentInfo,
-  );
   const l1For = (headerHash: string) => {
     if (headerHash !== binding.definition.headerHash)
       throw new Error("validation-trace removal names another block");
@@ -261,7 +259,6 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
     lucid: config.lucid,
     signer: config.signer,
     deployment,
-    l1SlotConfig,
     removal: {
       l1For,
       stateQueueMutationLeaseCoordinator:
@@ -298,7 +295,6 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
     binding,
     l1,
     deployment,
-    l1SlotConfig,
     adapter,
     terminalVerifier: createFraudProofFamilyAuthenticatedL1TerminalVerifier(l1),
     releaseFinalityAuthority:
@@ -338,10 +334,9 @@ export const runOrResumeManifestBoundValidationTraceDisputeWorkflow = async ({
         headerHash: workflow.binding.definition.headerHash,
       }),
       sources,
-      replayer: createValidationTraceDisputeCompleteCanonicalReplay(
-        workflow.l1SlotConfig,
-        { holds: RUN_REPLAY_HOLDS },
-      ),
+      replayer: createValidationTraceDisputeCompleteCanonicalReplay({
+        holds: RUN_REPLAY_HOLDS,
+      }),
       ...(workflow.replayContext === undefined
         ? {}
         : { replayContext: workflow.replayContext }),

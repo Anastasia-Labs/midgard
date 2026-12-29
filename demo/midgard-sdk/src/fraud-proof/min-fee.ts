@@ -154,7 +154,7 @@ export const minFeeLovelace = ({
 
 /**
  * Derives the exact full-transaction size through the canonical core codec and
- * applies the header's fee schedule without Number arithmetic.
+ * applies the live protocol fee schedule without Number arithmetic.
  */
 export const minimumFeeFromProofSource = ({
   sourceKind,

@@ -1,3 +1,4 @@
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import {
   FraudProofComputationThreadStepDatum,
   NetworkIdStep02Datum,
@@ -94,7 +95,7 @@ export const createManifestBoundNetworkIdWorkflow = async (
       steps: networkIdContracts.steps,
       forcedStep: networkIdContracts.forcedStep,
       forcedScan: networkIdContracts.forcedScan,
-      expectedNetworkId: binding.network === "Mainnet" ? 1n : 0n,
+      expectedNetworkId: EXPECTED_NETWORK_ID,
       computationThread: {
         policyId: resolved.contracts.computationThread.policyId,
         mintingScript: resolved.contracts.computationThread.mintingScript,

@@ -181,7 +181,6 @@ export const publishWorkflowDeploymentOnChain = async ({
     nonce,
     authPolicy,
     eventHistoryProtectionDurationMs,
-    l1SlotConfig,
   );
   const catalogue = await Effect.runPromise(
     buildFraudProofCatalogueDeploymentInfo(
@@ -289,6 +288,8 @@ export const publishWorkflowDeploymentOnChain = async ({
     }
   }
   const nodeConfig = {
+    MIN_FEE_A: 0n,
+    MIN_FEE_B: 0n,
     HUB_ORACLE_ONE_SHOT_TX_HASH: nonce.txHash,
     HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonce.outputIndex,
     L1_OPERATOR_SEED_PHRASE: operator.seedPhrase,

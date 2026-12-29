@@ -2,7 +2,6 @@
  * Building the full FaultProofContracts set from a blueprint and mapping chains to first steps.
  */
 
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { type OutRefLike } from "@al-ft/midgard-core/out-ref";
 import { Effect } from "effect";
 
@@ -72,8 +71,6 @@ import {
 export const buildFaultProofContracts = (
   params: BuildMinAdaFaultProofContractsParams & {
     readonly eventHistoryBounds: EventHistoryPayloadBounds;
-    /** The deployment's L1 slot mapping (validation-trace txInfo stage). */
-    readonly l1SlotConfig: L1SlotConfig;
     /**
      * The validation-dispute bond VerifySource locks at `dispute_bond_v1`, in
      * lovelace: `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE` on
@@ -83,6 +80,7 @@ export const buildFaultProofContracts = (
     readonly disputeBondLovelace: bigint;
     /** The hub oracle nonce: the case configuration policy's one-shot. */
     readonly caseConfigInitializationNonce: OutRefLike;
+    readonly protocolParamsPolicyId: string;
   },
 ): Effect.Effect<FaultProofContracts, Error> =>
   Effect.gen(function* () {

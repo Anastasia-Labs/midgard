@@ -151,7 +151,12 @@ const followL1 = <R>(
     const log = (line: string) =>
       Runtime.runFork(runtime)(Effect.logInfo(`L1 follower: ${line}`));
     const dbRuntime = yield* Effect.runtime<
-      Database | NodeConfig | Globals | Lucid | ContractDeploymentIdentity
+      | Database
+      | NodeConfig
+      | Globals
+      | Lucid
+      | MidgardContracts
+      | ContractDeploymentIdentity
     >();
     const lucid = (yield* Lucid).api;
     index.projections.bindRuntime({

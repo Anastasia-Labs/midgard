@@ -12,6 +12,7 @@ import {
   type NativeChildRpc,
   startNativeChild,
 } from "@al-ft/midgard-mpf-native";
+import { decodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { expect } from "vitest";
 
@@ -328,7 +329,7 @@ export const startMember = async (
     signerIndex: seat.signerIndex,
     commitment: COMMITMENT,
     builder: seat.builder.rpc,
-    inManifestWindow: () => true,
+    manifestSlot: (time) => time / 1000n,
     daParamsVerdict: () => ({ kind: "match" }),
     onFailure: (error) => {
       failures.push(error);
@@ -438,7 +439,10 @@ export const blockOverPayloadAt = async (
   blockSlot: bigint,
 ): Promise<TestBlock> => {
   const { header, blobs } = await blockOverPayload(payload, entriesPerBlob);
-  return blockOf(encodeHeader({ ...header, blockSlot }), blobs);
+  return blockOf(
+    encodeHeader({ ...header, endTime: blockSlot * 1000n + 999n }),
+    blobs,
+  );
 };
 
 /** The attestations the producer received for a header hash. */
@@ -480,6 +484,7 @@ export const expectValid = (
     const seat = seats.find((s) => s.signerIndex === attestation.signerIndex);
     expect(
       verifyDaSignatureWitness({
+        blockTimeMs: decodeHeaderCbor(block.header).endTime,
         publicKeyHex: seat!.signer.publicKeyHex,
         availabilityCommitment: commitment,
         witnessHex: hex(

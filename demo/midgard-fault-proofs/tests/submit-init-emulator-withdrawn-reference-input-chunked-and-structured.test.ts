@@ -37,10 +37,7 @@ import {
   registerChunkedVerifyRewardAccount,
 } from "./support/emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import {
-  makeHeader,
-  withCommitSlot,
-} from "./support/emulator/header-fixtures.js";
+import { makeHeader } from "./support/emulator/header-fixtures.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { l2TransactionSourceCbor as l2TransactionSourceCborV1 } from "./support/emulator/native-tx.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
@@ -196,13 +193,11 @@ describe("withdrawn-reference-input PublishedChunkInclusion and StructuredEviden
         harness.funderLucid,
         harness.emulator.now() + 120_000,
       ) - 1;
-    const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+    const header = {
       ...makeHeader(funderKeyHash, startTime, countedTransactions.root, 2n),
       withdrawalsRoot: countedWithdrawals.root,
       withdrawalCount: 1n,
-      totalEventCount: 3n,
-      transitionStepCount: 3n,
-    });
+    };
     const prepared = await prepareWithdrawnReferenceInput({
       header,
       blockTxs: [

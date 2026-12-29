@@ -121,7 +121,14 @@ export const classifyWatcherReplayedHeader = async ({
       classifier: await loadClassifier(input.observation.headerHash),
       scratch: replayedLedger?.scratch,
       replayTarget,
-      observation: input.observation,
+      observation:
+        replayTarget === undefined
+          ? input.observation
+          : {
+              ...input.observation,
+              blockTime: BigInt(replayTarget.blockTimeMs),
+              protocolFees: await replayTarget.source.protocolFees(),
+            },
       authenticatedObservationDigest: input.authenticatedObservationDigest,
       ...(predecessorLedgerAt === undefined ? {} : { predecessorLedgerAt }),
       sources: replaySource.sources,

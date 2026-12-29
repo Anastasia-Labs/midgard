@@ -432,10 +432,12 @@ describe("canonical DA availability commitment V1", () => {
     };
     expect(
       Buffer.from(
-        daAvailabilityAttestationMessage(differentDeployment),
+        daAvailabilityAttestationMessage(differentDeployment, 999n),
       ).toString("hex"),
     ).not.toBe(
-      Buffer.from(daAvailabilityAttestationMessage(commitment)).toString("hex"),
+      Buffer.from(daAvailabilityAttestationMessage(commitment, 999n)).toString(
+        "hex",
+      ),
     );
   });
 
@@ -1093,7 +1095,7 @@ describe("canonical DA availability commitment V1", () => {
     const commitment = build(1024);
     expect({
       attestationMessage: Buffer.from(
-        daAvailabilityAttestationMessage(commitment),
+        daAvailabilityAttestationMessage(commitment, 999n),
       ).toString("hex"),
       commitmentHash: daAvailabilityCommitmentHash(commitment),
       terminalAccumulator:
@@ -1102,7 +1104,7 @@ describe("canonical DA availability commitment V1", () => {
       challengeAsset: daAvailabilityChallengeAssetName(OUT_REF),
     }).toEqual({
       attestationMessage:
-        "e112ac3bc387661c6e1f71714cc985628b3cf209e07b9fe157e2b5d4c2eeb04f",
+        "5a628828f5fcff8dc3f63fc5e40619cc7685e828d0818e6e045777afe8a211c5",
       commitmentHash:
         "8fc6cf29efeaea044def3eb5ba3781e15b4b242917001148a3b3cc544f643574",
       terminalAccumulator:
@@ -1155,9 +1157,9 @@ describe("canonical DA availability commitment V1", () => {
         vector.commitmentHashHex,
       );
       expect(
-        Buffer.from(daAvailabilityAttestationMessage(commitment)).toString(
-          "hex",
-        ),
+        Buffer.from(
+          daAvailabilityAttestationMessage(commitment, 999n),
+        ).toString("hex"),
       ).toBe(vector.attestationMessageHex);
       const record: DaAvailabilityChallengeRecord = {
         commitment,

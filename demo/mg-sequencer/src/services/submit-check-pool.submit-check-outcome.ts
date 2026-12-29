@@ -1,5 +1,8 @@
 /** What a submit check worker's answer for one body means to the pool. */
-import type { SubmissionCheck } from "../commands/http/submission-check.js";
+import type {
+  SubmissionCheck,
+  SubmissionCheckConfig,
+} from "../commands/http/submission-check.js";
 import type { CheckedSubmittedTx } from "../commands/http/transaction-admission.js";
 import {
   SUBMIT_CHECK_FULL_HASH_END,
@@ -43,6 +46,19 @@ export type SubmitCheckPoolStats = {
   readonly held: number;
   readonly heldBytes: number;
   readonly restarts: number;
+};
+
+export type SubmitCheckPoolOptions = {
+  readonly size: number;
+  readonly maxQueued: number;
+  readonly maxQueuedBytes: number;
+  readonly config:
+    | SubmissionCheckConfig
+    | (() => Promise<SubmissionCheckConfig>);
+  readonly entry?: URL;
+  readonly batchTimeoutMs?: number;
+  readonly startTimeoutMs?: number;
+  readonly onWorkerStopped?: (workerIndex: number, detail: string) => void;
 };
 
 export type SubmitCheckPool = {

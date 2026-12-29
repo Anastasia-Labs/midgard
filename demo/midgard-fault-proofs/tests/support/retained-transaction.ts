@@ -6,7 +6,11 @@ import {
   encodeMidgardSpendInputItem,
   submittedForcedTransactionFromNative,
 } from "@al-ft/midgard-core";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import {
+  blockSlotFromTime,
+  type L1SlotConfig,
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+} from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { replayValidationMachineEvent } from "@al-ft/midgard-validation/tests/validation-machine-event-replay.trace";
 import { Data } from "@lucid-evolution/lucid";
@@ -22,11 +26,15 @@ import { buildRetainedValidationBlockFixture } from "./retained-reason-classifie
  */
 export const retainedTransactionFixture = async (input: {
   canonicalTransactionCbor: Buffer;
-  predecessor: { header: SDK.Header; headerHash: string };
+  predecessor: {
+    protocolFees?: SDK.ProtocolFees;
+    header: SDK.Header;
+    headerHash: string;
+  };
   ledgerEntries: readonly { outRef: Buffer; output: Buffer }[];
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
+  l1SlotConfig?: L1SlotConfig;
   minFeeA?: bigint;
   minFeeB?: bigint;
   source?: {
@@ -58,9 +66,11 @@ export const retainedTransactionFixture = async (input: {
           submittedForcedTransactionFromNative(nativeTx),
         );
   const prior = input.predecessor.header;
+  const l1SlotConfig =
+    input.l1SlotConfig ?? NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
   const replay = await Effect.runPromise(
     replayValidationMachineEvent({
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+      l1SlotConfig,
       eventKeyCbor: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
       canonicalTransactionCbor,
       ...(input.source === undefined
@@ -71,10 +81,10 @@ export const retainedTransactionFixture = async (input: {
       ledgerWitnessEntries: input.ledgerEntries,
       priorUtxosRoot: prior.utxosRoot,
       blockTimeMs: Number(input.endTime),
-      expectedNetworkId: prior.expectedNetworkId,
-      minFeeA: input.minFeeA ?? prior.minFeeA,
-      minFeeB: input.minFeeB ?? prior.minFeeB,
-      blockSlot: input.blockSlot,
+      expectedNetworkId: 0n,
+      minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
+      minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,
+      blockSlot: blockSlotFromTime(l1SlotConfig, input.endTime),
     }),
   );
   const postLedger = new Map(
@@ -116,10 +126,9 @@ export const retainedTransactionFixture = async (input: {
     prevHeaderHash: input.predecessor.headerHash,
     blockStartTimeMs: Number(prior.endTime),
     blockEndTimeMs: Number(input.endTime),
-    blockSlot: input.blockSlot,
     operatorVkey: input.operatorVkey,
-    minFeeA: input.minFeeA ?? prior.minFeeA,
-    minFeeB: input.minFeeB ?? prior.minFeeB,
+    minFeeA: input.minFeeA ?? input.predecessor.protocolFees?.minFeeA ?? 0n,
+    minFeeB: input.minFeeB ?? input.predecessor.protocolFees?.minFeeB ?? 0n,
     postLedgerEntries: [...postLedger].map(([outRef, output]) => ({
       outRef: Buffer.from(outRef, "hex"),
       output,

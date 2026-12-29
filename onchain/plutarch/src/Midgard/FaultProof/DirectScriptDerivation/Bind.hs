@@ -17,7 +17,7 @@ module Midgard.FaultProof.DirectScriptDerivation.Bind (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Env (Env)
+import Midgard.Env (Env (..))
 import Midgard.FaultProof.SubjectStep (pboolData)
 import Midgard.FaultProof.Substrate.Proof (
   EventPreState (..),
@@ -108,6 +108,6 @@ peventPreRootV1 env selectedD transitionOpeningD redeemers =
     [subjectD, headerD, compactCborD, stepIdxD] -> \_ ->
       psubjectSelectedEventPreStateV1 env headerD subjectD (pasInt # stepIdxD) transitionOpeningD redeemers $ \pre ->
         plet (pdecodeTxCompactNetworkIdV1 # (pasInt # pat 2 (pconstrFields subjectD)) # (pasByteStr # compactCborD)) $ \network ->
-          plet (network #/= 255 #&& network #/= pasInt # pat 19 (pconstrFields headerD)) $ \mismatch ->
+          plet (network #/= 255 #&& network #/= pconstant env.expectedNetworkId) $ \mismatch ->
             pconstrOf 0 [subjectD, compactCborD, pconstrOf 0 [pboolData mismatch], pB pre.preRoot]
     _ -> \_ -> perror

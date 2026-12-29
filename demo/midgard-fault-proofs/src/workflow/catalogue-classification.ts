@@ -1,4 +1,3 @@
-import { l1SlotConfigsEqual } from "@al-ft/midgard-core/l1-slot-config";
 import { hasNativeBatchValidator } from "@al-ft/midgard-validation/native-validator";
 
 import {
@@ -31,7 +30,6 @@ import { type ReplayHistory, replayUserEvents } from "./replay-user-events.js";
 type Catalogue = {
   readonly history: ReplayHistory;
   readonly holds: ValidationTraceReplayHolds;
-  readonly l1SlotConfig: ReplayTarget["source"]["l1SlotConfig"];
   readonly hubOraclePolicyId: string;
 };
 
@@ -57,13 +55,7 @@ const tryPublish = async (
   const { keeper, source } = target;
   const owner = replayOwners.get(keeper);
   const { headerHash, header } = evidence;
-  if (
-    !owner ||
-    header.protocolVersion !== 1n ||
-    !l1SlotConfigsEqual(source.l1SlotConfig, catalogue.l1SlotConfig) ||
-    !hasNativeBatchValidator()
-  )
-    return false;
+  if (!owner || !hasNativeBatchValidator()) return false;
   const { holds, scratch } = owner;
   const admitted = completeCanonicalReplayPredecessorStoreLedger({
     evidence,
@@ -111,13 +103,12 @@ const tryPublish = async (
           return undefined;
         return material;
       };
-      const { history, l1SlotConfig } = catalogue;
+      const { history } = catalogue;
       const input: ReplayInput = {
         evidence,
         trace,
         takeTransactionFields,
         holds: catalogue.holds,
-        l1SlotConfig,
         holdKeys,
         findings,
         current,

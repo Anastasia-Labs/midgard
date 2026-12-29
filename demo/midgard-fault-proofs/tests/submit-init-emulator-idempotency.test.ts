@@ -113,6 +113,7 @@ describe("fraud-proof reward idempotency", () => {
           fixture.contracts.fraudProof.spendingScriptAddress,
       },
       hubOraclePolicyId: fixture.contracts.hubOracle.policyId,
+      protocolParamsPolicyId: fixture.contracts.protocolParams.policyId,
       stateQueuePolicyId: fixture.contracts.stateQueue.policyId,
       fieldPreimageCertificatePolicyId:
         fixture.contracts.fieldPreimageCertificate.policyId,

@@ -1,4 +1,5 @@
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import { isDaError } from "@al-ft/midgard-da";
 import {
   type BlockReplayLedgerChange,
@@ -61,6 +62,7 @@ export type ReplicaCanonicalChainState = Readonly<{
 
 /** Keyless L1 + DA source consumed by `createEagerLandedTipDriver`. */
 export type ReplicaChainSource = Readonly<{
+  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
   /** Monotonic L1 rewind generation counter for atomic fencing. */
   epoch(): number;
   /** Reads the canonical confirmed root and queued headers at L1 tip, or `undefined` before init. */
@@ -71,7 +73,6 @@ export type ReplicaChainSource = Readonly<{
   payloadAt(headerHash: string): Promise<Buffer | undefined>;
   /** Authenticated L1 material for replaying `block`, whose header is the one on L1. */
   materialFor(block: ReplayedBlock): Promise<ReplicaBlockMaterial>;
-  l1SlotConfig: L1SlotConfig;
   /** Optional snapshot peers used when cold-starting past DA retention. */
   snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
 }>;
@@ -129,6 +130,7 @@ export type ReplicaSnapshotBootstrapEvent = Readonly<{
 }>;
 
 export type ReplicaTrackedTip = Readonly<{
+  blockTimeMs?: number;
   headerHash: string;
   prevHeaderHash: string;
   utxosRoot: string;
@@ -269,17 +271,20 @@ export const replayCanonicalBlock = async (
   }
   const parentLedger = await store.at(parentRoot);
   let blockMutations: readonly BlockReplayLedgerChange[] = [];
+  const { protocolFees, ...replayMaterial } = material;
+  const params = protocolFees ?? (await source.protocolFees());
   const exit = await Effect.runPromiseExit(
     replayBlockEvents({
       header: block.header,
       parent: parentLedger,
-      expectedNetworkId: block.header.expectedNetworkId,
-      minFeeA: block.header.minFeeA,
-      minFeeB: block.header.minFeeB,
-      blockSlot: block.header.blockSlot,
-      l1SlotConfig: source.l1SlotConfig,
+      expectedNetworkId: EXPECTED_NETWORK_ID,
+      ...params,
+      blockSlot: blockSlotFromTime(
+        params.l1SlotConfig,
+        BigInt(replayMaterial.blockTimeMs),
+      ),
       view,
-      ...material,
+      ...replayMaterial,
       ...(verifyScripts === "optimistic"
         ? { committedVerdicts: noopOptimisticVerdicts }
         : {}),
@@ -333,7 +338,7 @@ export const replayCanonicalBlock = async (
       headerHash: block.headerHash,
       prevHeaderHash: block.prevHeaderHash,
       header: block.header,
-      blockTimeMs: block.blockTimeMs,
+      blockTimeMs: material.blockTimeMs,
       anchorSlot: block.anchorSlot,
       anchorHeight: block.anchorHeight,
       headLevel: block.headLevel,

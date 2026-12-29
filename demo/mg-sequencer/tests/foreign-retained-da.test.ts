@@ -1,4 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
 import { daBlockEnvelope } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Clock, Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,11 +10,7 @@ import {
 import { Globals } from "../src/services/globals.globals.js";
 import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { normalFixture } from "./foreign-block-import.normal-fixture.js";
-import {
-  type ForeignBlock,
-  rehash,
-  withBuiltValidationTracePair,
-} from "./helpers/foreign-block.js";
+import { type ForeignBlock, rehash } from "./helpers/foreign-block.js";
 import {
   attested,
   AVAILABILITY,
@@ -66,25 +61,14 @@ it("acquires canonical-header-bound bytes from a configured committee without an
   expect(t.requests).toEqual([0]);
 });
 
-it("accepts an honest block with a transaction whose header pins the validation-trace pair to the empty tree", async () => {
+it("accepts an honest block with a normal transaction", async () => {
   const payload = await normalFixture();
-  expect(payload.header.validationTracesRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
-  expect(payload.header.validationTraceCount).toBe(0n);
   expect(payload.view.transactions).toHaveLength(1);
   const bytes = payload.bytes;
   transport(() => bytes);
   const result = await acquire(payload);
   if (result._tag === "Left") throw result.left;
   expect(result.right.payloadBytes).toEqual(bytes);
-});
-
-it("refuses a peer block whose header commits its built validation-trace pair", async () => {
-  const payload = await withBuiltValidationTracePair(await normalFixture());
-  const bytes = payload.bytes;
-  const t = transport(() => bytes);
-  const result = await acquire(payload);
-  expect(result._tag).toBe("Left");
-  expect(t.requests).toEqual([0]);
 });
 
 it("refuses a self-consistent peer envelope whose body differs from canonical commitments", async () => {

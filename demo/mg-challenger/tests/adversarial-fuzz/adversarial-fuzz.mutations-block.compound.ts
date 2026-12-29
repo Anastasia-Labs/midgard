@@ -292,7 +292,7 @@ export const buildCompoundScenarios = (
         ],
         startTimeOverride: startTime,
         endTimeOverride: endTime,
-        minFeeBOverride: useMinFee ? 500_000n : 0n,
+        protocolFees: { minFeeA: 0n, minFeeB: useMinFee ? 500_000n : 0n },
         mutationSummary: `compoundDirA: tx0=${useMinFee ? "minFee" : "invalidRange"}, tx1=missingSignature+minAda, tx2=valueNotPreserved`,
       });
     },

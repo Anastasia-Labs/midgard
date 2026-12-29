@@ -7,6 +7,7 @@ import {
 import { readFile } from "node:fs/promises";
 
 import { verifyLedgerEd25519Signature } from "@al-ft/midgard-core";
+import { committeeAttestationMessageFromCbor } from "@al-ft/midgard-da";
 import {
   daAvailabilityAttestationMessage,
   type DaAvailabilityCommitment,
@@ -108,14 +109,16 @@ export const validateDaCommittee = ({
   };
 };
 
-export const signDaAttestation = ({
+export const signDaAttestationFromCbor = ({
   signer,
   signerIndex,
-  availabilityCommitment,
+  commitmentCbor,
+  blockTimeMs,
 }: {
   readonly signer: DaSigner;
   readonly signerIndex: number;
-  readonly availabilityCommitment: DaAvailabilityCommitment;
+  readonly commitmentCbor: Uint8Array;
+  readonly blockTimeMs: bigint;
 }): string => {
   if (
     !Number.isSafeInteger(signerIndex) ||
@@ -125,7 +128,39 @@ export const signDaAttestation = ({
     throw new Error("signer index must fit in one byte");
   }
   const signature = signer.sign(
-    Buffer.from(daAvailabilityAttestationMessage(availabilityCommitment)),
+    committeeAttestationMessageFromCbor(
+      Buffer.from(commitmentCbor),
+      blockTimeMs,
+    ),
+  );
+  if (signature.length !== 64) {
+    throw new Error("Ed25519 signature was not 64 bytes");
+  }
+  return Buffer.concat([Buffer.from([signerIndex]), signature]).toString("hex");
+};
+
+export const signDaAttestation = ({
+  signer,
+  signerIndex,
+  availabilityCommitment,
+  blockTimeMs,
+}: {
+  readonly signer: DaSigner;
+  readonly signerIndex: number;
+  readonly availabilityCommitment: DaAvailabilityCommitment;
+  readonly blockTimeMs: bigint;
+}): string => {
+  if (
+    !Number.isSafeInteger(signerIndex) ||
+    signerIndex < 0 ||
+    signerIndex > 255
+  ) {
+    throw new Error("signer index must fit in one byte");
+  }
+  const signature = signer.sign(
+    Buffer.from(
+      daAvailabilityAttestationMessage(availabilityCommitment, blockTimeMs),
+    ),
   );
   if (signature.length !== 64) {
     throw new Error("Ed25519 signature was not 64 bytes");
@@ -144,16 +179,20 @@ export const signDaAttestation = ({
 export const verifyDaSignatureWitness = ({
   publicKeyHex,
   availabilityCommitment,
+  blockTimeMs,
   witnessHex,
 }: {
   readonly publicKeyHex: string;
   readonly availabilityCommitment: DaAvailabilityCommitment;
+  readonly blockTimeMs: bigint;
   readonly witnessHex: string;
 }): boolean => {
   const witness = hexToBytes(witnessHex, "signature witness", 65);
   return verifyLedgerEd25519Signature(
     hexToBytes(publicKeyHex, "public key", 32),
-    Buffer.from(daAvailabilityAttestationMessage(availabilityCommitment)),
+    Buffer.from(
+      daAvailabilityAttestationMessage(availabilityCommitment, blockTimeMs),
+    ),
     witness.subarray(1),
   );
 };

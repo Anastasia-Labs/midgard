@@ -222,7 +222,6 @@ export const commitHeader = (
   fields: Partial<SDK.Header> = {},
 ): SDK.Header => ({
   ...createSyntheticStateQueueHeader(),
-  blockSlot: BigInt(state.length),
   prevHeaderHash: state.tailHeaderHash ?? h28("00"),
   ...fields,
 });

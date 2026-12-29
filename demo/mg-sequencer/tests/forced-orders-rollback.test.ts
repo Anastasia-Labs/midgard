@@ -93,8 +93,6 @@ const journal = (txOrderId: Buffer) =>
         expected_forced_transaction_count: 0n,
         expected_l2_transaction_count: 0n,
         expected_deposit_count: 0n,
-        expected_total_event_count: 0n,
-        expected_transition_step_count: 0n,
         consensus_profile_id: "midgard-consensus-v1",
         commit_anchor_hash: anchor.hash,
         commit_anchor_height: anchor.height,

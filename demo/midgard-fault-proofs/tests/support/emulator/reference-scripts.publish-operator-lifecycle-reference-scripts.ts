@@ -148,6 +148,10 @@ export const publishOperatorLifecycleReferenceScripts = async ({
   ];
   for (const entry of [
     {
+      name: "protocol-params minting",
+      script: contracts.protocolParams.mintingScript,
+    },
+    {
       name: "hub-oracle minting",
       script: contracts.hubOracle.mintingScript,
     },

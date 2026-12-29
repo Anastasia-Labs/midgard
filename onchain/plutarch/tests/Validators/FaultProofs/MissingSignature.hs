@@ -184,7 +184,7 @@ step01Params thread = [B nextHash, B forcedStepHash, B (symbolBytes thread), B h
 
 step01Cases :: [Case]
 step01Cases =
-  let hdr = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdr = headerDataFor txPhasRoot 1 emptyRoot 0
       st2 = Constr 0 [B txWithSigners.tfTxId, B txWithSigners.tfWitnessSetHash]
       unwrapCarried (Constr 0 [inner]) = inner
       unwrapCarried x = x
@@ -230,7 +230,7 @@ step01Cases =
       forcedPriorSomeTx = forcedTx {inputs = [threadIn name (stepDatum (some (I 9)))]}
       -- Arm 3: ForcedAcceptedContinue (ForcedTxValid Dir A -> step_02 with [txId, wsHash, 1])
       (fRootValid, fMemValid) = forcedMembership forcedKey (forcedLeaf txWithSigners Nothing)
-      hdrFValid = headerDataFor emptyRoot 0 fRootValid 1 10 44 155_381
+      hdrFValid = headerDataFor emptyRoot 0 fRootValid 1
       nameFValid = threadNameFor cat4 hdrFValid
       st2Forced = Constr 0 [B txWithSigners.tfTxId, B txWithSigners.tfWitnessSetHash, I 1]
       txForcedAcc =
@@ -241,7 +241,7 @@ step01Cases =
           }
       redForcedAcc h m tx = Constr 3 [I (inputAt tx), I 0, h, m]
       (fRootRej, fMemRej) = forcedMembership forcedKey (forcedLeaf txWithSigners (Just (reqSignerReason 0)))
-      hdrFRej = headerDataFor emptyRoot 0 fRootRej 1 10 44 155_381
+      hdrFRej = headerDataFor emptyRoot 0 fRootRej 1
       nameFRej = threadNameFor cat4 hdrFRej
       txForcedRejArm3 =
         emptyTx
@@ -462,9 +462,9 @@ forcedStepCases =
   let (fRootOk, fMemOk) = forcedMembership forcedKey (forcedLeaf txWithSigners (Just (reqSignerReason 0)))
       (fRootWrongR, fMemWrongR) = forcedMembership forcedKey (forcedLeaf txWithSigners (Just (Constr 5 [])))
       (fRootValid, fMemValid) = forcedMembership forcedKey (forcedLeaf txWithSigners Nothing)
-      hdrOk = headerDataFor emptyRoot 0 fRootOk 1 10 44 155_381
-      hdrWrongR = headerDataFor emptyRoot 0 fRootWrongR 1 10 44 155_381
-      hdrValid = headerDataFor emptyRoot 0 fRootValid 1 10 44 155_381
+      hdrOk = headerDataFor emptyRoot 0 fRootOk 1
+      hdrWrongR = headerDataFor emptyRoot 0 fRootWrongR 1
+      hdrValid = headerDataFor emptyRoot 0 fRootValid 1
       nameOk = threadNameFor cat4 hdrOk
       outSt = Constr 0 [B txWithSigners.tfTxId, B txWithSigners.tfWitnessSetHash, B forcedKeyBytes, I 0]
       mkTx hdr mem inMarker =

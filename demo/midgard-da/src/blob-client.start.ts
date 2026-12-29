@@ -14,6 +14,7 @@ import {
   decodeDaBlockAttestation,
   decodeDaBlockManifest,
   encodeDaBlockManifest,
+  encodeDaBlockProposal,
 } from "@al-ft/midgard-core/da-messages";
 import type { Message } from "@libp2p/gossipsub";
 
@@ -47,7 +48,7 @@ import type { CommitteeCommitL1Context } from "./ports.js";
 
 /** A block waiting for its threshold. */
 type Collecting = {
-  readonly manifest: Buffer;
+  readonly proposal: Buffer;
   readonly blobIds: readonly Buffer[];
   readonly collector: DaAttestationCollector;
 };
@@ -98,8 +99,9 @@ export const startDaBlobClient = async (
 
   const books = new DaCutQueue();
   const collecting = new Map<string, Collecting>();
+  const knownBlockTimes = new Map<string, number>();
   const attempts = new Map<string, AbortController>();
-  let restored: { manifest: Buffer; blobIds: Buffer[] }[] = [];
+  let restored: { proposal: Buffer; blobIds: Buffer[] }[] = [];
   let recoveryRounds = 0;
   let uploadedBlobBytes = 0;
   let stopped = false;
@@ -108,13 +110,9 @@ export const startDaBlobClient = async (
   /** Runs `work` after every earlier one: the book and the files change
    * in one order. */
   const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
-    if (stopped) {
-      return Promise.reject(stoppedError());
-    }
+    if (stopped) return Promise.reject(stoppedError());
     const run = queue.then(() => {
-      if (stopped) {
-        throw stoppedError();
-      }
+      if (stopped) throw stoppedError();
       return work();
     });
     queue = run.catch(() => undefined);
@@ -137,15 +135,11 @@ export const startDaBlobClient = async (
   /** A first-hop peer has become ready: publish to it what a recovery
    * round would. Restored manifests go out once, at the first. */
   const onReady = (peer: string) => {
-    for (const block of restored) {
-      void net.publishManifest(block.manifest);
+    for (const block of [...restored, ...collecting.values()]) {
+      void net.publishManifest(block.proposal);
       net.announceTo([peer], block.blobIds);
     }
     restored = [];
-    for (const block of collecting.values()) {
-      void net.publishManifest(block.manifest);
-      net.announceTo([peer], block.blobIds);
-    }
     // A cut in progress has retired one book but has yet to register its
     // collecting block. Wait for the handoff before counting free slots.
     void queue.then(offerWaiting);
@@ -158,16 +152,12 @@ export const startDaBlobClient = async (
   });
 
   const onMessage = (event: CustomEvent<Message>) => {
-    if (event.detail.topic !== attestationsTopic) {
-      return;
-    }
+    if (event.detail.topic !== attestationsTopic) return;
     let attestation;
     try {
       attestation = decodeDaBlockAttestation(event.detail.data);
     } catch (error) {
-      if (error instanceof DaWireError) {
-        return;
-      }
+      if (error instanceof DaWireError) return;
       throw error;
     }
     collecting
@@ -222,8 +212,9 @@ export const startDaBlobClient = async (
     headerHash: Buffer,
     context: CommitteeCommitL1Context,
   ) => {
+    const key = hex(headerHash);
     const stored = await sealedBlocks.get(headerHash);
-    const book = books.take(hex(headerHash));
+    const book = books.take(key);
     let manifest: Buffer;
     let blobs: Buffer[];
     let blobIds: Buffer[];
@@ -266,19 +257,27 @@ export const startDaBlobClient = async (
       blobs,
       geometry: init.responseGeometry,
     });
-    if (stored === undefined) await sealedBlocks.put(headerHash, manifest);
+    if (
+      stored === undefined ||
+      knownBlockTimes.get(key) !== block.blockTimeMs
+    ) {
+      await sealedBlocks.put(headerHash, manifest, block.blockTimeMs);
+      knownBlockTimes.set(key, block.blockTimeMs);
+    }
     for (const id of blobIds) {
       if (!staged.has(hex(id))) continue;
       await blobStore.move(id);
       staged.delete(hex(id));
     }
+    const proposal = encodeDaBlockProposal(manifest, BigInt(block.blockTimeMs));
     const collector = collectDaAttestations({
+      blockTimeMs: BigInt(block.blockTimeMs),
       commitment,
       committeeVkeysHex: context.committeeVkeysHex,
       threshold: context.daThreshold,
     });
-    collecting.set(hex(headerHash), { manifest, blobIds, collector });
-    return { manifest, blobIds, fresh, commitment, collector };
+    collecting.set(key, { proposal, blobIds, collector });
+    return { proposal, blobIds, fresh, commitment, collector };
   };
 
   const seal = async (
@@ -330,11 +329,11 @@ export const startDaBlobClient = async (
       if (sealed.fresh.length > 0) {
         await net.offerAndAnnounce(sealed.fresh);
       }
-      await net.publishManifest(sealed.manifest);
+      await net.publishManifest(sealed.proposal);
       const recover = () => {
         cancelRecovery = timer(() => {
           recoveryRounds += 1;
-          void net.publishManifest(sealed.manifest);
+          void net.publishManifest(sealed.proposal);
           net.announceTo(net.peers, sealed.blobIds);
           recover();
         }, DA_RECOVERY_REPUBLISH_MS);
@@ -397,10 +396,16 @@ export const startDaBlobClient = async (
   };
   await reconcilePending(await blobStore.listPending());
   await blobStore.removePendingStrays();
-  restored = (await sealedBlocks.unlanded()).map((manifest) => ({
-    manifest: Buffer.from(manifest),
-    blobIds: manifestBlobIds(manifest),
-  }));
+  restored = (await sealedBlocks.unlanded()).map(
+    ({ manifest, blockTimeMs }) => {
+      const decoded = decodeDaBlockManifest(manifest);
+      knownBlockTimes.set(hex(computeHash28(decoded.header)), blockTimeMs);
+      return {
+        proposal: encodeDaBlockProposal(manifest, BigInt(blockTimeMs)),
+        blobIds: decoded.blobs.map((ref) => Buffer.from(ref.blobId)),
+      };
+    },
+  );
 
   const stopServing = await Promise.all([
     serveDaBlobById(
@@ -478,14 +483,10 @@ export const startDaBlobClient = async (
       };
     },
     stop: async () => {
-      if (stopped) {
-        return;
-      }
+      if (stopped) return;
       stopped = true;
       listening.abort();
-      for (const attempt of attempts.values()) {
-        attempt.abort(stoppedError());
-      }
+      for (const attempt of attempts.values()) attempt.abort(stoppedError());
       net.stop();
       await connections.stop();
       await Promise.all(stopServing.map((stopOne) => stopOne()));

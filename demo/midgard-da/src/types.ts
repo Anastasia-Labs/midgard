@@ -53,6 +53,7 @@ export type DaFetchOptions = {
 };
 
 export type DaPublishInput = {
+  readonly blockTimeMs: number;
   readonly headerHash: string;
   readonly payloadEnvelopeCbor: Buffer;
 };

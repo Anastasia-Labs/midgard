@@ -2,7 +2,6 @@ import {
   encodeMidgardAddressText,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type {
   ReplicaCanonicalChainState,
   ReplicaChainSource,
@@ -10,6 +9,7 @@ import type {
 import {
   ALICE_ADDR_BYTES,
   type BuiltTestBlock,
+  testSlotConfig,
 } from "@al-ft/midgard-replica/tests/test-block-builder";
 import { CML } from "@lucid-evolution/lucid";
 
@@ -59,6 +59,11 @@ export class MutableTestChainSource {
     return {
       epoch: () => this.currentEpoch,
       readCanonicalState: async () => this.canonical,
+      protocolFees: async () => ({
+        minFeeA: 0n,
+        minFeeB: 0n,
+        l1SlotConfig: testSlotConfig,
+      }),
       headerAt: async (hash) => this.blocks.get(hash)?.header,
       payloadAt: async (hash) => this.blocks.get(hash)?.payloadEnvelopeCbor,
       materialFor: async ({ headerHash }) => {
@@ -68,7 +73,6 @@ export class MutableTestChainSource {
         }
         return { ...block.material, commitTxHash: commitTxHashOf(headerHash) };
       },
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
     };
   }
 }

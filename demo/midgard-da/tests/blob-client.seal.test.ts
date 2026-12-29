@@ -298,7 +298,11 @@ describe("the DA client's seal", () => {
       encodeDaBlockAttestation({
         headerHash: named,
         signerIndex,
-        signature: sign(null, committeeAttestationMessage(commitment), key),
+        signature: sign(
+          null,
+          committeeAttestationMessage(commitment, 999n),
+          key,
+        ),
       });
     const bad = [
       // Member 5's good signature for this block, naming another header.

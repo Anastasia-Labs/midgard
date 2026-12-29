@@ -78,10 +78,12 @@ describe("the committee runtime's block retention", () => {
       await node.land([paramsOutput()]);
       await node.status();
       const collecting = randomLandingBlock(node.chain.tip.point.slot);
-      await producer.manifest(collecting.headerBytes, [
-        named.bytes,
-        ...collecting.blobs,
-      ]);
+      await producer.manifest(
+        collecting.headerBytes,
+        [named.bytes, ...collecting.blobs],
+        undefined,
+        (BigInt(node.chain.tip.point.slot) + 1n) * BigInt(LONG_SLOT_MS) - 1n,
+      );
       await until(() => node.held().lookups.has(hex(collecting.headerHash)));
       await untilStepsRan(node.runtime.member);
       expect(node.runtime.member.isNamed(named.id)).toBe(true);

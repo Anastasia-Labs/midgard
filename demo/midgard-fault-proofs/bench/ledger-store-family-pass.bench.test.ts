@@ -1,3 +1,4 @@
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 /**
  * What one block's family pass reads from its predecessor ledger, and what
  * one artifact family's witness holds, as the predecessor ledger grows. Run
@@ -128,7 +129,7 @@ describe(`ledger store family pass over ${SIZES.join(", ")} predecessor entries`
       installedFamiliesWithoutTransitionTrace().map(({ member }) => member),
     );
     const pass = await sampled(() => replay.replay(evidence, context));
-    const steps = Number(evidence.header.transitionStepCount);
+    const steps = Number(headerEventCount(evidence.header));
     expect(steps).toBe(EVENTS);
     const nodesPerStep = reads.nodes / steps;
     passes.set(size, { nodesPerStep, outputsPerStep: reads.outputs / steps });

@@ -8,6 +8,7 @@ import {
   FraudProofL1UnavailableError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { computeFraudProofRawL1PointId } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import { protocolParamsDatumIn } from "@al-ft/midgard-l1-follower";
 import {
   type FactStore,
   protocolInitIn,
@@ -107,6 +108,7 @@ export type ReplicaBlockMaterial = BlockReplayMaterial &
   Readonly<{ commitTxHash?: string }>;
 
 export type WatcherFollowerReplaySource = Readonly<{
+  readonly protocolFees: () => Promise<SDK.ProtocolParams>;
   epoch(): number;
   /** The header as its authenticated admission carries it, or `undefined`
    * once the follower holds no node row of it. */
@@ -173,7 +175,7 @@ export const createWatcherFollowerReplaySource = (
     const row = (
       await input.store.transaction("read", (tx) =>
         tx.query(
-          `SELECT * FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY from_slot LIMIT 1`,
+          `SELECT * FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY (to_slot IS NULL) DESC, from_slot DESC LIMIT 1`,
           [Buffer.from(hash, "hex")],
         ),
       )
@@ -227,6 +229,16 @@ export const createWatcherFollowerReplaySource = (
   });
   return {
     epoch: () => generation,
+    protocolFees: () =>
+      input.store
+        .transaction("read", (tx) =>
+          protocolParamsDatumIn(
+            tx,
+            input.store.dialect,
+            input.observationAuthority.protocolScriptHashes.protocolParamsMint,
+          ),
+        )
+        .then(SDK.decodeProtocolParams),
     headerAt: (headerHash) => watcherAdmittedHeader(input.store, headerHash),
     ledgerWindow,
     confirmed: async (observation) => {
@@ -358,6 +370,20 @@ export const createWatcherFollowerReplaySource = (
                 throughHeader: header,
               }),
             );
+        const protocolFees = await input.store
+          .transaction("read", (tx) =>
+            protocolParamsDatumIn(
+              tx,
+              input.store.dialect,
+              input.observationAuthority.protocolScriptHashes
+                .protocolParamsMint,
+              {
+                slot: Number(header.observedSlot),
+                hash: Buffer.from(header.observedBlockHash, "hex"),
+              },
+            ),
+          )
+          .then(SDK.decodeProtocolParams);
         await fence.refresh();
         const activeFence = fence;
         const material = watcherReplayMaterial({
@@ -377,7 +403,11 @@ export const createWatcherFollowerReplaySource = (
             return read;
           },
         });
-        return { ...material, commitTxHash: header.observedTransactionHash };
+        return {
+          ...material,
+          protocolFees,
+          commitTxHash: header.observedTransactionHash,
+        };
       } catch (cause) {
         if (before !== generation || (fence !== undefined && !fence.current()))
           throw new FraudProofL1CheckpointChangedError(
@@ -398,7 +428,7 @@ export const createWatcherFollowerReplaySource = (
       const row = (
         await input.store.transaction("read", (tx) =>
           tx.query(
-            `SELECT state_queue_node_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY from_slot DESC LIMIT 1`,
+            `SELECT state_queue_node_cbor FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'node' AND header_hash = ? ORDER BY (to_slot IS NULL) DESC, from_slot DESC LIMIT 1`,
             [Buffer.from(headerHash, "hex")],
           ),
         )

@@ -108,24 +108,15 @@ mkTraceHeader txRoot txCnt forcedRoot forcedCnt tracePhas eventPhas stepCnt =
     , B emptyRoot -- 5 deposits_root
     , B (countedRoot 4 tracePhas stepCnt) -- 6 transition_trace_root
     , B (countedRoot 5 eventPhas stepCnt) -- 7 event_to_step_root
-    , B emptyRoot -- 8 validation_traces_root
-    , I 0 -- 9 withdrawal_count
-    , I forcedCnt -- 10 forced_transaction_count
-    , I txCnt -- 11 l2_transaction_count
-    , I 0 -- 12 deposit_count
-    , I stepCnt -- 13 total_event_count
-    , I stepCnt -- 14 transition_step_count
-    , I 0 -- 15 validation_trace_count
-    , I 1_000 -- 16 start_time
-    , I 2_000 -- 17 end_time
-    , I 10 -- 18 block_slot
-    , I 0 -- 19 expected_network_id
-    , I 44 -- 20 min_fee_a
-    , I 155_381 -- 21 min_fee_b
-    , I 0 -- 22 total_fees
-    , B (hash28 0x00) -- 23 prev_header_hash
-    , B (hash28 0x01) -- 24 operator_vkey
-    , I 1 -- 25 protocol_version
+    , I 0 -- 8 withdrawal_count
+    , I forcedCnt -- 9 forced_transaction_count
+    , I txCnt -- 10 l2_transaction_count
+    , I (stepCnt - forcedCnt - txCnt) -- 11 deposit_count
+    , I 1_000 -- 12 start_time
+    , I 2_000 -- 13 end_time
+    , I 0 -- 14 total_fees
+    , B (hash28 0x00) -- 15 prev_header_hash
+    , B (hash28 0x01) -- 16 operator_vkey
     ]
 
 phasPurposeL, pexcludesPurposeL, chunkPurposeL :: ScriptPurpose
@@ -137,7 +128,7 @@ chunkPurposeL = Rewarding (ScriptCredential (ScriptHash (toBuiltin preprodTestin
 
 step01Cases :: [Case]
 step01Cases =
-  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381
+  let hdrAcc = headerDataFor txPhasRoot 1 emptyRoot 0
       accSt = sourceStateD (acceptedSubject txBase.tfTxId) hdrAcc txBase (Just 0)
       (txDir, inclDir) = acceptedBlockTx cat4 hdrAcc txBase txPhasRoot none accSt
       (txChk, inclChk) = acceptedChunkedBlockTx cat4 hdrAcc txBase txPhasRoot none accSt
@@ -145,8 +136,8 @@ step01Cases =
       (txInv, inclInv) = acceptedBlockTx cat4 hdrAcc txInvalid txPhasRoot none invSt
       (fRootV, fMemV) = forcedMembership forcedKey (forcedLeaf txBase Nothing)
       (fRootR, fMemR) = forcedMembership forcedKey (forcedLeaf txBase (Just (inputNotFoundReason 0 0)))
-      hdrFV = headerDataFor emptyRoot 0 fRootV 1 10 44 155_381
-      hdrFR = headerDataFor emptyRoot 0 fRootR 1 10 44 155_381
+      hdrFV = headerDataFor emptyRoot 0 fRootV 1
+      hdrFR = headerDataFor emptyRoot 0 fRootR 1
       stFV = sourceStateD (forcedSubject txBase.tfTxId forcedKeyBytes Nothing) hdrFV txBase Nothing
       stFR = sourceStateD (forcedSubject txBase.tfTxId forcedKeyBytes (Just (inputNotFoundReason 0 0))) hdrFR txBase Nothing
       (txFV, srcFV) = forcedContinueTx cat4 hdrFV fMemV none stFV
@@ -319,7 +310,7 @@ step04Params r = [B (symbolBytes r.proofPolicy), toData r.proofAddress, B (symbo
 
 step04Cases :: [Case]
 step04Cases =
-  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0 10 44 155_381)
+  let name = threadNameFor cat4 (headerDataFor txPhasRoot 1 emptyRoot 0)
       key0 = inputItem inp0TxId 0
       valBytes = "\xd8\x79\x80"
       valHash = blake valBytes

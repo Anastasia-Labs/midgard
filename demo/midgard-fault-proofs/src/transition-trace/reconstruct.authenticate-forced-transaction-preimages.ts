@@ -133,9 +133,6 @@ export const headerCounts = (header: SDK.Header): PayloadCountSet => ({
   forcedTransactionCount: header.forcedTransactionCount,
   l2TransactionCount: header.l2TransactionCount,
   depositCount: header.depositCount,
-  totalEventCount: header.totalEventCount,
-  transitionStepCount: header.transitionStepCount,
-  validationTraceCount: header.validationTraceCount,
 });
 
 export const headerRoots = (header: SDK.Header): PayloadRootSet => ({
@@ -145,7 +142,6 @@ export const headerRoots = (header: SDK.Header): PayloadRootSet => ({
   depositsRoot: header.depositsRoot,
   transitionTraceRoot: header.transitionTraceRoot,
   eventToStepRoot: header.eventToStepRoot,
-  validationTracesRoot: header.validationTracesRoot,
 });
 
 export const rootMismatches = (
@@ -169,9 +165,6 @@ export const rootMismatches = (
     expected.eventToStepRoot === actual.eventToStepRoot
       ? null
       : "event_to_step_root",
-    expected.validationTracesRoot === actual.validationTracesRoot
-      ? null
-      : "validation_traces_root",
   ].filter((field): field is string => field !== null);
 
 export const ensureUniqueSourceFingerprints = (

@@ -223,7 +223,7 @@ controlTests ledger =
       step0 = mkStep 0 evKey0 0 (h32 0xaa) emptyRoot 0 0
       tPhas = mkSingleLeafPair (serialise (I 0)) (serialise step0)
       tRoot = countedRoot 4 tPhas 1
-      hdrBound = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrBound = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 1}
       tp0 = mkRootMem 4 tRoot tPhas 1 (I 0) step0 []
       faultBound = Constr 0 [Constr 0 [], tp0]
       txBound = directFinalizeTx hdrBound faultBound
@@ -231,27 +231,27 @@ controlTests ledger =
       step0Ok = mkStep 0 evKey0 0 emptyRoot emptyRoot 0 0
       tPhasOk = mkSingleLeafPair (serialise (I 0)) (serialise step0Ok)
       tRootOk = countedRoot 4 tPhasOk 1
-      hdrBoundOk = mkHeader defaultHdrCfg {hcTraceRoot = tRootOk, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrBoundOk = mkHeader defaultHdrCfg {hcTraceRoot = tRootOk, hcWdCnt = 1}
       faultBoundOk = Constr 0 [Constr 0 [], mkRootMem 4 tRootOk tPhasOk 1 (I 0) step0Ok []]
       -- TraceLinkFault (2 steps whose post_utxos != next pre_utxos)
       stepL = mkStep 0 evKey0 0 emptyRoot (h32 0x11) 0 0
       stepU = mkStep 1 (Constr 3 [depIdAuth]) 3 (h32 0x22) emptyRoot 0 0
       (tPhas2, pL, pU) = mkTwoLeafRoots (serialise (I 0)) (serialise stepL) (serialise (I 1)) (serialise stepU)
       tRoot2 = countedRoot 4 tPhas2 2
-      hdrLink = mkHeader defaultHdrCfg {hcTraceRoot = tRoot2, hcWdCnt = 1, hcDepCnt = 1, hcTotalCnt = 2, hcStepCnt = 2}
+      hdrLink = mkHeader defaultHdrCfg {hcTraceRoot = tRoot2, hcWdCnt = 1, hcDepCnt = 1}
       faultLink = Constr 1 [Constr 0 [mkRootMem 4 tRoot2 tPhas2 2 (I 0) stepL pL, mkRootMem 4 tRoot2 tPhas2 2 (I 1) stepU pU]]
-      -- EventToStepMismatch (EventToStepNonMembership on empty event_to_step tree)
-      hdrE2s = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcE2sRoot = emptyRoot, hcWdCnt = 1, hcTotalCnt = 0, hcStepCnt = 1}
-      faultE2s = Constr 2 [tp0, Constr 1 [mkRootNonMem 5 emptyRoot emptyRoot 0 evKey0 []]]
-      -- CountFault (HeaderTotalCountMismatch)
-      hdrCnt = mkHeader defaultHdrCfg {hcWdCnt = 1, hcTotalCnt = 2, hcStepCnt = 2}
-      faultCnt = Constr 8 [Constr 0 []]
-      -- CountFault (HeaderTransitionStepCountMismatch)
-      hdrStepCnt = mkHeader defaultHdrCfg {hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 2}
-      faultStepCnt = Constr 8 [Constr 1 []]
-      -- CountFault (TransitionTraceRootCountMismatch: counted root claims 1, header claims 2)
-      hdrRc = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 1, hcTotalCnt = 2, hcStepCnt = 2}
-      faultRc = Constr 8 [Constr 4 [mkRootCount 4 tRoot tPhas 1]]
+      -- EventToStepMismatch (EventToStepNonMembership on event_to_step tree)
+      neighbors = mkBranch64Neighbors 0x22
+      nmPhas = mkBranch64NonMemRoot (serialise evKey0) neighbors
+      nmRoot = countedRoot 5 nmPhas 1
+      hdrE2s = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcE2sRoot = nmRoot, hcWdCnt = 1}
+      faultE2s = Constr 2 [tp0, Constr 1 [mkRootNonMem 5 nmRoot nmPhas 1 evKey0 (mkBranch64Steps neighbors)]]
+      hdrRc = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 2}
+      faultRc = Constr 8 [mkRootCount 4 tRoot tPhas 1]
+      shortPhas = BS.take 31 tPhas
+      shortRoot = countedRoot 4 shortPhas 1
+      shortHdr = mkHeader defaultHdrCfg {hcTraceRoot = shortRoot, hcWdCnt = 2}
+      shortFault = Constr 8 [mkRootCount 4 shortRoot shortPhas 1]
       -- Wrong fault tag (DuplicateTraceEvent = 6)
       faultWrong = Constr 6 [tp0, tp0]
    in spendGroup
@@ -263,9 +263,10 @@ controlTests ledger =
         , spendWith directParams "TraceBoundaryFault matching start rejected" Reject (directFinalizeTx hdrBoundOk faultBoundOk) directRed
         , spendWith directParams "TraceLinkFault accepted" Accept (directFinalizeTx hdrLink faultLink) directRed
         , spendWith directParams "EventToStepMismatch (non-membership) accepted" Accept (directFinalizeTx hdrE2s faultE2s) directRed
-        , spendWith directParams "CountFault (HeaderTotalCountMismatch) accepted" Accept (directFinalizeTx hdrCnt faultCnt) directRed
-        , spendWith directParams "CountFault (HeaderTransitionStepCountMismatch) accepted" Accept (directFinalizeTx hdrStepCnt faultStepCnt) directRed
-        , spendWith directParams "CountFault (TransitionTraceRootCountMismatch) accepted" Accept (directFinalizeTx hdrRc faultRc) directRed
+        , spendWith directParams "CountFault rejects matching count" Reject (directFinalizeTx hdrBound faultRc) directRed
+        , spendWith directParams "CountFault requires a 32-byte MPF root" Reject (directFinalizeTx shortHdr shortFault) directRed
+        , spendWith directParams "CountFault rejects domain 6" Reject (directFinalizeTx hdrRc (Constr 8 [mkRootCount 6 tRoot tPhas 1])) directRed
+        , spendWith directParams "CountFault (transition trace) accepted" Accept (directFinalizeTx hdrRc faultRc) directRed
         , spendWith directParams "rejects wrong fault variant" Reject (directFinalizeTx hdrBound faultWrong) directRed
         , spendWith directParams "D1: trailing field on Args" (ShapeOnly d1Note) txBound directRedTrailing
         , spendWith directParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling (threadNameForHdr hdrBound) txBound) directRed
@@ -281,7 +282,7 @@ duplicateTests ledger =
       s1 = mkStep 1 evKey0 0 emptyRoot emptyRoot 0 0
       (tPhas, p0, p1) = mkTwoLeafRoots (serialise (I 0)) (serialise s0) (serialise (I 1)) (serialise s1)
       tRoot = countedRoot 4 tPhas 2
-      hdr = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 2, hcTotalCnt = 2, hcStepCnt = 2}
+      hdr = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 2}
       tp0 = mkRootMem 4 tRoot tPhas 2 (I 0) s0 p0
       tp1 = mkRootMem 4 tRoot tPhas 2 (I 1) s1 p1
       txOk = directFinalizeTx hdr (Constr 6 [tp0, tp1])
@@ -306,23 +307,26 @@ sourceTests ledger =
       vh = blake256 (serialise wdrInfoValid)
       wPhas = mkSingleLeafPair (serialise wdrIdAuth) (serialise wdrInfoValid)
       wRoot = countedRoot 0 wPhas 1
-      -- SourceEventMissingTrace (tag 1): source key present in withdrawals_root, absent in empty event_to_step
-      hdrMiss = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcWdCnt = 1, hcE2sRoot = emptyRoot, hcTotalCnt = 0, hcStepCnt = 0}
+      -- SourceEventMissingTrace (tag 1): source key present in withdrawals_root, absent in event_to_step
+      neighbors = mkBranch64Neighbors 0x22
+      nmPhas = mkBranch64NonMemRoot (serialise evKeyW) neighbors
+      nmRoot = countedRoot 5 nmPhas 1
+      hdrMiss = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcWdCnt = 1, hcE2sRoot = nmRoot}
       skOpen = Constr 0 [wdrIdAuth, B vh, B wPhas, List []]
-      e2sNm = mkRootNonMem 5 emptyRoot emptyRoot 0 evKeyW []
+      e2sNm = mkRootNonMem 5 nmRoot nmPhas 1 evKeyW (mkBranch64Steps neighbors)
       faultMiss = Constr 3 [Constr 1 [skOpen, e2sNm]]
       txMiss = directFinalizeTx hdrMiss faultMiss
       -- SourcePhaseMismatch (tag 2): trace says phase Deposit (3) for Withdrawal source key
       stepBadPh = mkStep 0 evKeyW 3 emptyRoot emptyRoot 0 0
       tPhas = mkSingleLeafPair (serialise (I 0)) (serialise stepBadPh)
       tRoot = countedRoot 4 tPhas 1
-      hdrPh = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcTraceRoot = tRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrPh = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcTraceRoot = tRoot, hcWdCnt = 1}
       faultPh = Constr 3 [Constr 2 [mkRootMem 4 tRoot tPhas 1 (I 0) stepBadPh [], skOpen]]
       -- Reject when phase matches
       stepGoodPh = mkStep 0 evKeyW 0 emptyRoot emptyRoot 0 0
       tPhasG = mkSingleLeafPair (serialise (I 0)) (serialise stepGoodPh)
       tRootG = countedRoot 4 tPhasG 1
-      hdrGoodPh = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcTraceRoot = tRootG, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrGoodPh = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcTraceRoot = tRootG, hcWdCnt = 1}
       faultGoodPh = Constr 3 [Constr 2 [mkRootMem 4 tRootG tPhasG 1 (I 0) stepGoodPh [], skOpen]]
    in spendGroup
         ledger
@@ -354,7 +358,7 @@ withdrawalTests ledger =
       tRootV = countedRoot 4 tPhasV 1
       wPhasV = mkSingleLeafPair (serialise wdrIdAuth) (serialise wdrInfoValid)
       wRootV = countedRoot 0 wPhasV 1
-      hdrV = mkHeader defaultHdrCfg {hcPrevUtxos = prePhas, hcWdRoot = wRootV, hcTraceRoot = tRootV, hcE2sRoot = e2sRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrV = mkHeader defaultHdrCfg {hcPrevUtxos = prePhas, hcWdRoot = wRootV, hcTraceRoot = tRootV, hcE2sRoot = e2sRoot, hcWdCnt = 1}
       delWit = Constr 0 [B utxoKey, B utxoVal, B "", List []]
       faultV =
         Constr
@@ -374,7 +378,7 @@ withdrawalTests ledger =
       tRootI = countedRoot 4 tPhasI 1
       wPhasI = mkSingleLeafPair (serialise wdrIdAuth) (serialise wdrInfoInvalid)
       wRootI = countedRoot 0 wPhasI 1
-      hdrI = mkHeader defaultHdrCfg {hcWdRoot = wRootI, hcTraceRoot = tRootI, hcE2sRoot = e2sRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrI = mkHeader defaultHdrCfg {hcWdRoot = wRootI, hcTraceRoot = tRootI, hcE2sRoot = e2sRoot, hcWdCnt = 1}
       faultI =
         Constr
           4
@@ -389,7 +393,7 @@ withdrawalTests ledger =
       stepIFee = mkStep 0 evKeyW 0 emptyRoot emptyRoot 0 100
       tPhasIFee = mkSingleLeafPair (serialise (I 0)) (serialise stepIFee)
       tRootIFee = countedRoot 4 tPhasIFee 1
-      hdrIFee = mkHeader defaultHdrCfg {hcWdRoot = wRootI, hcTraceRoot = tRootIFee, hcE2sRoot = e2sRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrIFee = mkHeader defaultHdrCfg {hcWdRoot = wRootI, hcTraceRoot = tRootIFee, hcE2sRoot = e2sRoot, hcWdCnt = 1}
       faultIFee =
         Constr
           4
@@ -404,7 +408,7 @@ withdrawalTests ledger =
       stepINoOp = mkStep 0 evKeyW 0 emptyRoot emptyRoot 0 0
       tPhasINoOp = mkSingleLeafPair (serialise (I 0)) (serialise stepINoOp)
       tRootINoOp = countedRoot 4 tPhasINoOp 1
-      hdrINoOp = mkHeader defaultHdrCfg {hcWdRoot = wRootI, hcTraceRoot = tRootINoOp, hcE2sRoot = e2sRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrINoOp = mkHeader defaultHdrCfg {hcWdRoot = wRootI, hcTraceRoot = tRootINoOp, hcE2sRoot = e2sRoot, hcWdCnt = 1}
       faultINoOp =
         Constr
           4
@@ -419,7 +423,7 @@ withdrawalTests ledger =
       stepVOk = mkStep 0 evKeyW 0 prePhas emptyRoot 0 0
       tPhasVOk = mkSingleLeafPair (serialise (I 0)) (serialise stepVOk)
       tRootVOk = countedRoot 4 tPhasVOk 1
-      hdrVOk = mkHeader defaultHdrCfg {hcPrevUtxos = prePhas, hcWdRoot = wRootV, hcTraceRoot = tRootVOk, hcE2sRoot = e2sRoot, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrVOk = mkHeader defaultHdrCfg {hcPrevUtxos = prePhas, hcWdRoot = wRootV, hcTraceRoot = tRootVOk, hcE2sRoot = e2sRoot, hcWdCnt = 1}
       faultVOk =
         Constr
           4
@@ -460,7 +464,7 @@ forcedTests ledger =
       tRootF = countedRoot 4 tPhasF 1
       fPhasI = mkSingleLeafPair (serialise txOrderIdAuth) (serialise forcedLeafInvalid)
       fRootI = countedRoot 1 fPhasI 1
-      hdrF = mkHeader defaultHdrCfg {hcForcedRoot = fRootI, hcTraceRoot = tRootF, hcE2sRoot = e2sRootF, hcForcedCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrF = mkHeader defaultHdrCfg {hcForcedRoot = fRootI, hcTraceRoot = tRootF, hcE2sRoot = e2sRootF, hcForcedCnt = 1}
       faultF =
         Constr
           4
@@ -476,7 +480,7 @@ forcedTests ledger =
       stepNf = mkStep 0 (Constr 0 [wdrIdAuth]) 0 emptyRoot emptyRoot 0 100
       tPhasNf = mkSingleLeafPair (serialise (I 0)) (serialise stepNf)
       tRootNf = countedRoot 4 tPhasNf 1
-      hdrNf = mkHeader defaultHdrCfg {hcTraceRoot = tRootNf, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrNf = mkHeader defaultHdrCfg {hcTraceRoot = tRootNf, hcWdCnt = 1}
       faultNf = Constr 9 [Constr 0 [mkRootMem 4 tRootNf tPhasNf 1 (I 0) stepNf []]]
       -- Case C: StepFeeFault (AcceptedL2TxFeeFault: fee = baseBody.bsFee = 200_000, trace claims 0 -> 199_999)
       evKeyL2 = Constr 2 [B tfBase.tfTxId]
@@ -485,7 +489,7 @@ forcedTests ledger =
       tRootL2 = countedRoot 4 tPhasL2 1
       l2Phas = mkSingleLeafPair tfBase.tfTxId (serialise l2LeafValid)
       l2Root = countedRoot 2 l2Phas 1
-      hdrL2 = mkHeader defaultHdrCfg {hcTxsRoot = l2Root, hcTraceRoot = tRootL2, hcL2Cnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrL2 = mkHeader defaultHdrCfg {hcTxsRoot = l2Root, hcTraceRoot = tRootL2, hcL2Cnt = 1}
       faultL2 =
         Constr
           9
@@ -501,7 +505,7 @@ forcedTests ledger =
       tRootFF = countedRoot 4 tPhasFF 1
       fPhasV = mkSingleLeafPair (serialise txOrderIdAuth) (serialise forcedLeafValid)
       fRootV = countedRoot 1 fPhasV 1
-      hdrFF = mkHeader defaultHdrCfg {hcForcedRoot = fRootV, hcTraceRoot = tRootFF, hcForcedCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrFF = mkHeader defaultHdrCfg {hcForcedRoot = fRootV, hcTraceRoot = tRootFF, hcForcedCnt = 1}
       faultFF =
         Constr
           9
@@ -515,7 +519,7 @@ forcedTests ledger =
       stepFFOk = mkStep 0 evKeyF 1 emptyRoot emptyRoot 0 baseBody.bFee
       tPhasFFOk = mkSingleLeafPair (serialise (I 0)) (serialise stepFFOk)
       tRootFFOk = countedRoot 4 tPhasFFOk 1
-      hdrFFOk = mkHeader defaultHdrCfg {hcForcedRoot = fRootV, hcTraceRoot = tRootFFOk, hcForcedCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrFFOk = mkHeader defaultHdrCfg {hcForcedRoot = fRootV, hcTraceRoot = tRootFFOk, hcForcedCnt = 1}
       faultFFOk =
         Constr
           9
@@ -704,7 +708,7 @@ accTxV1Tests ledger =
       tRoot = countedRoot 4 tPhas 1
       l2Phas = mkSingleLeafPair tfBase.tfTxId (serialise l2LeafValid)
       l2Root = countedRoot 2 l2Phas 1
-      hdr = mkHeader defaultHdrCfg {hcTxsRoot = l2Root, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcL2Cnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdr = mkHeader defaultHdrCfg {hcTxsRoot = l2Root, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcL2Cnt = 1}
       name = threadNameForHdr hdr
       hHash = blake224 (serialise hdr)
       faultL2 =
@@ -799,7 +803,7 @@ depositV1Tests ledger =
       depInfoBytes = serialise depInfoAuth
       dPhas = mkSingleLeafPair (serialise depIdAuth) depInfoBytes
       dRoot = countedRoot 3 dPhas 1
-      hdr = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcDepCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdr = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcDepCnt = 1}
       name = threadNameForHdr hdr
       hHash = blake224 (serialise hdr)
       projWit = Constr 0 [B (outrefKey (h32 0x7a) 3), B baseOutDesc, List []]
@@ -982,7 +986,7 @@ l1EventYieldTests ledger =
       depInfoBytes = serialise depInfoAuth
       dPhas = mkSingleLeafPair (serialise depIdAuth) depInfoBytes
       dRoot = countedRoot 3 dPhas 1
-      hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcDepCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcDepCnt = 1}
       prfOowDep = Constr 0 [B (blake224 (serialise hdrDep)), hdrDep, Constr 7 [Constr 0 [mkRootMem 3 dRoot dPhas 1 depIdAuth (B depInfoBytes) []]]]
       -- Forced timing: OmittedDueForcedTransaction (inclusion_time = 1500 in (1000, 2000])
       prfOmitForced = Constr 0 [B hHashEmpty, hdrEmpty, Constr 5 [Constr 2 [I 0, B txOrderAssetName, Constr 0 [], mkRootNonMem 1 emptyRoot emptyRoot 0 txOrderIdAuth []]]]
@@ -998,7 +1002,7 @@ l1EventYieldTests ledger =
       -- OutOfWindowForcedTransaction (inclusion_time = 2500 > hdrEnd, present in forced_transactions_root)
       fPhas = mkSingleLeafPair (serialise txOrderIdAuth) (serialise forcedLeafValid)
       fRoot = countedRoot 1 fPhas 1
-      hdrFor = mkHeader defaultHdrCfg {hcForcedRoot = fRoot, hcForcedCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrFor = mkHeader defaultHdrCfg {hcForcedRoot = fRoot, hcForcedCnt = 1}
       prfOowForced = Constr 0 [B (blake224 (serialise hdrFor)), hdrFor, Constr 7 [Constr 2 [I 0, B txOrderAssetName, Constr 0 [], mkRootMem 1 fRoot fPhas 1 txOrderIdAuth forcedLeafValid []]]]
    in [ yieldGroup
           ledger
@@ -1425,7 +1429,7 @@ outputPipelineYieldTests ledger =
       depInfoBytes = serialise depInfoAuth
       dPhas = mkSingleLeafPair (serialise depIdAuth) depInfoBytes
       dRoot = countedRoot 3 dPhas 1
-      hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcDepCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcDepCnt = 1}
       projWit = Constr 0 [B (outrefKey (h32 0x7a) 3), B baseOutDesc, List []]
       faultD =
         Constr
@@ -1635,7 +1639,7 @@ acceptedTxYieldTests ledger =
       tRoot = countedRoot 4 tPhas 1
       l2Phas = mkSingleLeafPair tf1.tfTxId (serialise leafL2)
       l2Root = countedRoot 2 l2Phas 1
-      hdrL2 = mkHeader defaultHdrCfg {hcPrevUtxos = prePhas, hcTxsRoot = l2Root, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcL2Cnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrL2 = mkHeader defaultHdrCfg {hcPrevUtxos = prePhas, hcTxsRoot = l2Root, hcTraceRoot = tRoot, hcE2sRoot = e2sRoot, hcL2Cnt = 1}
       faultL2 =
         Constr
           4
@@ -1792,7 +1796,7 @@ acceptedTxYieldTests ledger =
       depInfoBytes = serialise depInfoAuth
       dPhasDep = mkSingleLeafPair (serialise depIdAuth) depInfoBytes
       dRootDep = countedRoot 3 dPhasDep 1
-      hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRootDep, hcTraceRoot = tRootDep, hcE2sRoot = e2sRootDep, hcDepCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRootDep, hcTraceRoot = tRootDep, hcE2sRoot = e2sRootDep, hcDepCnt = 1}
       depProjKey = outrefKey (h32 0x7a) 3
       depProjWit = Constr 0 [B depProjKey, B baseOutDescAt3, List []]
       faultDep =
@@ -2035,8 +2039,6 @@ structuredCarriageDepth64Tests =
                   , hcTraceRoot = tRootW
                   , hcE2sRoot = e2sRootW
                   , hcWdCnt = 1
-                  , hcTotalCnt = 1
-                  , hcStepCnt = 1
                   }
             hHashW = blake224 (serialise hdrW)
             -- 1-ref-per-64-step-proof refs
@@ -2162,7 +2164,7 @@ structuredCarriageDepth64Tests =
           (serialise stepCU)
           (mkBranch64Neighbors 0x72)
       tRootCL = countedRoot 4 tPhasCL 2
-      hdrCtrl = mkHeader defaultHdrCfg {hcTraceRoot = tRootCL, hcWdCnt = 1, hcDepCnt = 1, hcTotalCnt = 2, hcStepCnt = 2}
+      hdrCtrl = mkHeader defaultHdrCfg {hcTraceRoot = tRootCL, hcWdCnt = 1, hcDepCnt = 1}
       hHashCtrl = blake224 (serialise hdrCtrl)
       rCEnv = refAt 0xd2 0
       rCLH = refAt 0xd2 1
@@ -2191,7 +2193,7 @@ structuredCarriageDepth64Tests =
       tRootSP = countedRoot 4 tPhasSP 1
       wPhasSP = mkBranch64Root (serialise wdrIdAuth) (serialise wdrInfoValid) nSPW
       wRootSP = countedRoot 0 wPhasSP 1
-      hdrSrc = mkHeader defaultHdrCfg {hcWdRoot = wRootSP, hcTraceRoot = tRootSP, hcWdCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrSrc = mkHeader defaultHdrCfg {hcWdRoot = wRootSP, hcTraceRoot = tRootSP, hcWdCnt = 1}
       hHashSrc = blake224 (serialise hdrSrc)
       rSEnv = refAt 0xd3 0
       rSTH = refAt 0xd3 1
@@ -2225,7 +2227,7 @@ structuredCarriageDepth64Tests =
       e2sRootF = countedRoot 5 e2sPhasF 1
       fPhasI = mkBranch64Root (serialise txOrderIdAuth) (serialise forcedLeafInvalid) nFS
       fRootI = countedRoot 1 fPhasI 1
-      hdrFor = mkHeader defaultHdrCfg {hcForcedRoot = fRootI, hcTraceRoot = tRootF, hcE2sRoot = e2sRootF, hcForcedCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrFor = mkHeader defaultHdrCfg {hcForcedRoot = fRootI, hcTraceRoot = tRootF, hcE2sRoot = e2sRootF, hcForcedCnt = 1}
       hHashFor = blake224 (serialise hdrFor)
       rFEnv = refAt 0xd4 0
       rFTH = refAt 0xd4 1
@@ -2263,7 +2265,7 @@ structuredCarriageDepth64Tests =
           (serialise stepD1)
           (mkBranch64Neighbors 0x79)
       tRootDup = countedRoot 4 tPhasDup 2
-      hdrDup = mkHeader defaultHdrCfg {hcTraceRoot = tRootDup, hcWdCnt = 2, hcTotalCnt = 2, hcStepCnt = 2}
+      hdrDup = mkHeader defaultHdrCfg {hcTraceRoot = tRootDup, hcWdCnt = 2}
       hHashDup = blake224 (serialise hdrDup)
       rDEnv = refAt 0xd5 0
       rD0H = refAt 0xd5 1
@@ -2288,7 +2290,7 @@ structuredCarriageDepth64Tests =
       nL1D = mkBranch64Neighbors 0x7a
       dPhasNm = mkBranch64NonMemRoot (serialise depIdAuth) nL1D
       dRootNm = countedRoot 3 dPhasNm 1
-      hdrL1Dep = mkHeader defaultHdrCfg {hcDepRoot = dRootNm, hcDepCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrL1Dep = mkHeader defaultHdrCfg {hcDepRoot = dRootNm, hcDepCnt = 1}
       hHashL1Dep = blake224 (serialise hdrL1Dep)
       depPayload = Constr 0 [Constr 0 [depIdAuth, depInfoAuth]]
       (depOrderIn, depComm) = mkOrderRefIn depPolicy depAddr depPayload 1500
@@ -2367,7 +2369,7 @@ structuredCarriageDepth64Tests =
       nL1F = mkBranch64Neighbors 0x7b
       fPhasOow = mkBranch64Root (serialise txOrderIdAuth) (serialise forcedLeafValid) nL1F
       fRootOow = countedRoot 1 fPhasOow 1
-      hdrL1For = mkHeader defaultHdrCfg {hcForcedRoot = fRootOow, hcForcedCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrL1For = mkHeader defaultHdrCfg {hcForcedRoot = fRootOow, hcForcedCnt = 1}
       hHashL1For = blake224 (serialise hdrL1For)
       rL1FEnv = refAt 0xd7 0
       rL1FWH = refAt 0xd7 1
@@ -2459,7 +2461,7 @@ structuredCarriageDepth64Tests =
       e2sRootL2 = countedRoot 5 e2sPhasL2 1
       l2Phas = mkBranch64Root tf1.tfTxId l2ValBytes nL2S
       l2Root = countedRoot 2 l2Phas 1
-      hdrL2 = mkHeader defaultHdrCfg {hcPrevUtxos = prePhasL2, hcTxsRoot = l2Root, hcTraceRoot = tRootL2, hcE2sRoot = e2sRootL2, hcL2Cnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrL2 = mkHeader defaultHdrCfg {hcPrevUtxos = prePhasL2, hcTxsRoot = l2Root, hcTraceRoot = tRootL2, hcE2sRoot = e2sRootL2, hcL2Cnt = 1}
       hHashL2 = blake224 (serialise hdrL2)
       commitL2 = yieldStructCommitM hHashL2 hdrL2 4 stepL2 (B tf1.tfTxId) l2ValBytes Nothing
       rL2Env = refAt 0xd8 0
@@ -2537,7 +2539,7 @@ structuredCarriageDepth64Tests =
       e2sRootDep = countedRoot 5 e2sPhasDep 1
       dPhasDep = mkBranch64Root (serialise depIdAuth) depInfoBytes nDepS
       dRootDep = countedRoot 3 dPhasDep 1
-      hdrDep = mkHeader defaultHdrCfg {hcPrevUtxos = depPreRoot, hcDepRoot = dRootDep, hcTraceRoot = tRootDep, hcE2sRoot = e2sRootDep, hcDepCnt = 1, hcTotalCnt = 1, hcStepCnt = 1}
+      hdrDep = mkHeader defaultHdrCfg {hcPrevUtxos = depPreRoot, hcDepRoot = dRootDep, hcTraceRoot = tRootDep, hcE2sRoot = e2sRootDep, hcDepCnt = 1}
       hHashDep = blake224 (serialise hdrDep)
       commitDep = yieldStructCommitM hHashDep hdrDep 3 stepDep depIdAuth depInfoBytes (Just (B depProjKey, baseOutDescAt3))
       rDepEnv = refAt 0xd9 0

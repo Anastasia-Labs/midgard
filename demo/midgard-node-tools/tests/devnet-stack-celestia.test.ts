@@ -128,7 +128,11 @@ describe("local Celestia devnet launcher — mock lifecycle, guardrails & CLI", 
     });
     const { headerHash, envelope: payloadEnvelopeCbor } =
       await testBlockEnvelope();
-    const proof = await publisher.publish({ headerHash, payloadEnvelopeCbor });
+    const proof = await publisher.publish({
+      blockTimeMs: 999,
+      headerHash,
+      payloadEnvelopeCbor,
+    });
     expect(proof.daCommitment).toHaveLength(40);
 
     expect(await stopLocalCelestia(home)).toBe(true);

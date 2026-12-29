@@ -5,6 +5,7 @@ import {
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   signSoftFeedRejections,
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
@@ -87,8 +88,11 @@ export const waitFor = async (
 export const SOFT_FEED_PROTOCOL_INFO = {
   hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
   network: "Preprod" as const,
-  minFeeA: 44n,
-  minFeeB: 155_381n,
+  protocolParams: async () => ({
+    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    minFeeA: 44n,
+    minFeeB: 155_381n,
+  }),
   maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
 };
 

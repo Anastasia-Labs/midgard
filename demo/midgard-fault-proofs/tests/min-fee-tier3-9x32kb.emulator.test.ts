@@ -138,14 +138,13 @@ const setupFullFieldScenario = async ({
     ) - 1;
   const header: SDK.Header = {
     ...makeHeader(operatorVkey, start, block.payloadSourceTransactionsRoot, 1n),
-    minFeeA,
-    minFeeB,
   };
   const setup = await submitSetupTx({
     lucid: harness.funderLucid,
     contracts: harness.contracts,
     nonceUtxo: harness.nonceUtxo,
     catalogue: harness.catalogue,
+    fees: { minFeeA, minFeeB },
     header,
   });
   const prepared = await prepareMinFeeFromTransactions({

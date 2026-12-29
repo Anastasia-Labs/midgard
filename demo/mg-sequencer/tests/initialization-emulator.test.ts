@@ -11,7 +11,6 @@ import {
   CML,
   Data,
   paymentCredentialOf,
-  Script,
   toUnit,
   UTxO,
 } from "@lucid-evolution/lucid";
@@ -33,8 +32,10 @@ import {
   EMULATOR_REQUIRED_BOND_LOVELACE,
   initEmulatorLucid,
   loadContracts,
+  makeFakeInitReferenceScripts,
   signAtomicInitialization,
   TEST_DA_PARAMS,
+  TEST_PROTOCOL_PARAMS,
 } from "./initialization-emulator.init-emulator-lucid.js";
 
 describe("initialization emulator", () => {
@@ -136,46 +137,7 @@ describe("initialization emulator", () => {
     } as unknown as typeof lucid;
 
     // Every minting script is read from a reference script carrying it.
-    const reference = (outputIndex: number, scriptRef: Script): UTxO => ({
-      ...nonceUtxo,
-      outputIndex,
-      assets: { lovelace: 1n },
-      scriptRef,
-    });
-    const referenceScripts: SDKDeployment.AtomicProtocolInitReferenceScripts = {
-      depositHistory: reference(90, contracts.deposit.mintingScript),
-      withdrawalHistory: reference(91, contracts.withdrawal.mintingScript),
-      hubOracleMinting: reference(92, contracts.hubOracle.mintingScript),
-      daParamsGovernorMinting: reference(
-        93,
-        contracts.daParamsGovernor.mintingScript,
-      ),
-      schedulerMinting: reference(94, contracts.scheduler.mintingScript),
-      stateQueueMinting: reference(95, contracts.stateQueue.mintingScript),
-      registeredOperatorsMinting: reference(
-        96,
-        contracts.registeredOperators.mintingScript,
-      ),
-      activeOperatorsMinting: reference(
-        97,
-        contracts.activeOperators.mintingScript,
-      ),
-      retiredOperatorsMinting: reference(
-        98,
-        contracts.retiredOperators.mintingScript,
-      ),
-      fraudProofCatalogueMinting: reference(
-        99,
-        contracts.fraudProofCatalogue.mintingScript,
-      ),
-      daBondPoolMinting: reference(101, contracts.daBondPool.mintingScript),
-      feeAccountsMinting: reference(102, contracts.feeAccounts.mintingScript),
-      validationCaseConfigMinting: reference(
-        100,
-        contracts.fraudProofContracts.validationTraceDispute.caseConfig
-          .mintingScript,
-      ),
-    };
+    const referenceScripts = makeFakeInitReferenceScripts(nonceUtxo, contracts);
     const dateNowSpy = vi
       .spyOn(Date, "now")
       .mockReturnValue(Number(validTo) + 123_456_789);
@@ -186,6 +148,7 @@ describe("initialization emulator", () => {
           midgardValidators: contracts,
           fraudProofCatalogueMerkleRoot: EMPTY_FRAUD_PROOF_CATALOGUE_ROOT,
           daParams: TEST_DA_PARAMS,
+          protocolParams: TEST_PROTOCOL_PARAMS(TEST_DA_PARAMS),
           oneShotNonceUTxO: nonceUtxo,
           validityRange: { validFrom, validTo },
           referenceScripts,
@@ -205,8 +168,11 @@ describe("initialization emulator", () => {
         expect(assets).not.toHaveProperty("lovelace");
       // Ten protocol outputs (including fee-accounts root), two history roots,
       // the DA pool with one bond above its floor to back the first
-      // attestation, then the case configuration token.
-      expect(outputAssets).toHaveLength(14);
+      // attestation, then the case configuration and protocol parameters.
+      expect(outputAssets).toHaveLength(15);
+      expect(outputAssets[14]).toEqual({
+        [SDK.protocolParamsUnit(contracts.protocolParams.policyId)]: 1n,
+      });
       expect(
         outputAssets.slice(10, 12).every((assets) => assets.lovelace > 0n),
       ).toBe(true);
@@ -254,6 +220,7 @@ describe("initialization emulator", () => {
             midgardValidators: contracts,
             fraudProofCatalogueMerkleRoot: EMPTY_FRAUD_PROOF_CATALOGUE_ROOT,
             daParams: TEST_DA_PARAMS,
+            protocolParams: TEST_PROTOCOL_PARAMS(TEST_DA_PARAMS),
             oneShotNonceUTxO: nonceUtxo,
             validityRange: { validFrom, validTo },
             referenceScripts,
@@ -334,6 +301,23 @@ describe("initialization emulator", () => {
     );
 
     expect(txHash).toHaveLength(64);
+    const fees = await SDK.readProtocolParams(
+      lucid,
+      contracts.protocolParams.policyId,
+    );
+    expect(fees.utxo).toMatchObject({
+      txHash,
+      address: contracts.protocolParams.spendingScriptAddress,
+    });
+    expect(
+      Data.from(fees.utxo.datum!, SDK.MidgardProtocolParams),
+    ).toMatchObject({
+      min_fee_a: 0n,
+      min_fee_b: 0n,
+      updater_script_hash: contracts.protocolParamsUpdater.withdrawalScriptHash,
+      pending_fee_update: null,
+      operator_allow_list: null,
+    });
     expect(schedulerUtxos).toHaveLength(1);
     expect(schedulerDatum).toEqual("NoActiveOperators");
     // The init leaves the pool Bonded with one full bond of backing above the

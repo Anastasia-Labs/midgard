@@ -53,7 +53,7 @@ import Midgard.Lib.Data (
  )
 import Midgard.Lib.Mpf (Collapse (When), pcombine, plibraryRoot, pnullHash, psuffix)
 import Midgard.Lib.Mpf.Proof (digestByteCount, pwalkTotal)
-import Midgard.Lib.TransitionTrace (pcountedRootIsConsistent, pdomainTag)
+import Midgard.Lib.TransitionTrace (pcountedRootIsConsistent, pdomainTag, psum4)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -67,26 +67,28 @@ maximumChunkCount = 8
 
 -- Header binding --------------------------------------------------------------
 
-{- | @header_counted_commitment(header, domain)@ in CPS.
-@HeaderV1@ stores the 7 roots at fields 2..8 in @RootDomain@ order (0..6), and
-the 7 counts at fields 9..15 with @total_event_count@ (13, domain 5) before
-@transition_step_count@ (14, domain 4).
--}
+-- | Roots occupy fields 2..7 in domain order. Source counts are six
+-- fields after their roots. The two trace domains share their sum.
 pheaderCountedCommitment ::
   Term s PData ->
-  Term s PData ->
+  Term s PInteger ->
   (Term s PByteString -> Term s PInteger -> Term s r) ->
   Term s r
-pheaderCountedCommitment header domain k =
-  plet (pdomainTag domain) $ \tag ->
-    plet (pcaseInt tag [6, 6, 6, 6, 7, 5, 6]) $ \gap ->
-      pnonEmpty (pdropList # (tag + 2) # pconstrFields header) $ \rootD afterRoot ->
-        k (pasByteStr # rootD) (pasInt # pat 0 (pdropList # gap # afterRoot))
+pheaderCountedCommitment header tag k =
+  pguard (0 #<= tag #&& tag #<= 5) $
+    pnonEmpty (pdropList # (tag + 2) # pconstrFields header) $ \rootD afterRoot ->
+      plet
+        ( pif
+            (tag #< 4)
+            (pasInt # pat 5 afterRoot)
+            (psum4 # pif (tag #== 4) (ptail # afterRoot) afterRoot)
+        )
+        (k (pasByteStr # rootD))
 
 -- | @header_counted_commitment@ encoded as Aiken's 2-tuple @Data@ (@List [B root, I count]@).
 pheaderCountedCommitmentData :: Term s (PData :--> PData :--> PData)
 pheaderCountedCommitmentData = phoistAcyclic $ plam $ \header domain ->
-  pheaderCountedCommitment header domain $ \root count ->
+  pheaderCountedCommitment header (pdomainTag domain) $ \root count ->
     plistData
       # ( pconsBuiltin
             # pforgetData (pdata root)
@@ -99,16 +101,11 @@ pchallengeMatchesHeader = phoistAcyclic $ plam $ \challenge header headerHash do
   pats [1, 2, 5, 6] (pconstrFields challenge) $ \case
     [hdrHashD, chDomainD, expRootD, expCountD] ->
       plet (pdomainTag domain) $ \tag ->
-        plet (pcaseInt tag [6, 6, 6, 6, 7, 5, 6]) $ \gap ->
-          pnonEmpty (pdropList # (tag + 2) # pconstrFields header) $ \countedRootD afterRoot ->
-            pasByteStr # hdrHashD #== headerHash
-              #&& pdomainTag chDomainD #== tag
-              #&& plet
-                (pasInt # pat 0 (pdropList # gap # afterRoot))
-                ( \leafCount ->
-                    pasInt # expCountD #== leafCount
-                      #&& pcountedRootIsConsistent # tag # (pasByteStr # countedRootD) # (pasByteStr # expRootD) # leafCount
-                )
+        pheaderCountedCommitment header tag $ \root count ->
+          pasByteStr # hdrHashD #== headerHash
+            #&& pdomainTag chDomainD #== tag
+            #&& pasInt # expCountD #== count
+            #&& pcountedRootIsConsistent # tag # root # (pasByteStr # expRootD) # count
     _ -> perror
 
 -- Named invariants ------------------------------------------------------------

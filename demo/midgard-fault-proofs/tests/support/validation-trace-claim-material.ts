@@ -60,7 +60,6 @@ export const claimMaterialOf = async (
     evidence: block.evidence,
     event,
     ledger,
-    l1SlotConfig,
   });
 };
 
@@ -72,9 +71,9 @@ export const rejectedReplayInputOf = async (
   const { event, ledger } = await eventAndLedger(block);
   return await plutusReplayInput({
     header: block.evidence.header,
+    protocolFees: block.evidence.observation.protocolFees!,
     event,
     ledger,
-    l1SlotConfig,
     verdict: { verdict: "rejected" },
   });
 };

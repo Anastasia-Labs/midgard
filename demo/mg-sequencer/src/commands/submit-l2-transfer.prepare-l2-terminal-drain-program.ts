@@ -1,9 +1,11 @@
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
 import {
+  fetchNodeProtocolFees,
   networkIdFromName,
   type ResolvedWalletSeedPhrase,
   walletNetworkFromId,
@@ -30,6 +32,7 @@ export const prepareL2TerminalDrainProgram = ({
   networkId,
   feeCap,
   maxFeeIterations,
+  protocolFees,
   resolvedWalletSeedPhrase,
   assertWalletAddress,
 }: {
@@ -39,6 +42,7 @@ export const prepareL2TerminalDrainProgram = ({
   readonly networkId: bigint;
   readonly feeCap?: bigint;
   readonly maxFeeIterations?: number;
+  readonly protocolFees?: SDK.ProtocolFees;
   readonly resolvedWalletSeedPhrase: ResolvedWalletSeedPhrase;
   readonly assertWalletAddress?: (walletAddress: string) => void;
 }): Effect.Effect<PreparedL2TerminalDrain, Error, NodeConfigService> =>
@@ -79,19 +83,23 @@ export const prepareL2TerminalDrainProgram = ({
         ),
       );
     const built = yield* Effect.tryPromise({
-      try: () =>
-        buildTerminalDrainTx({
+      try: async () => {
+        const { minFeeA, minFeeB } =
+          protocolFees ??
+          (await fetchNodeProtocolFees(nodeEndpoint, requestTimeoutMs));
+        return buildTerminalDrainTx({
           senderAddress,
           destinationAddress,
           signer: wallet.paymentKey,
           availableUtxos,
           network: nodeConfig.NETWORK,
           networkId,
-          minFeeA: nodeConfig.MIN_FEE_A,
-          minFeeB: nodeConfig.MIN_FEE_B,
+          minFeeA,
+          minFeeB,
           ...(feeCap === undefined ? {} : { feeCap }),
           ...(maxFeeIterations === undefined ? {} : { maxFeeIterations }),
-        }),
+        });
+      },
       catch: (cause) =>
         toError(cause, "Failed to build terminal drain transaction"),
     });

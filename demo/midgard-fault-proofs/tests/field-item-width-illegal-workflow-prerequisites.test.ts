@@ -121,18 +121,14 @@ const admittedForcedSubjects = async (
   const header: SDK.Header = {
     ...base.header,
     forcedTransactionCount: subjectCount,
-    totalEventCount: subjectCount,
-    transitionStepCount: subjectCount,
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members.
-    validationTraceCount: 0n,
     forcedTransactionsRoot: await root(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       forced.map(({ key, value }): DaBlockEntry => [key, value]),
     ),
     transitionTraceRoot: await root(SDK.ROOT_DOMAINS.transitionTrace, steps),
     eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   forced.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

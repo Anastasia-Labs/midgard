@@ -165,11 +165,11 @@ pwithdrawalLeaf membership k =
     _ -> perror
 
 {- | @verify_committed_withdrawal_membership_v1@ against @header.withdrawals_root@
-(field 2) and @header.withdrawal_count@ (field 9).
+(field 2) and @header.withdrawal_count@ (field 8).
 -}
 pverifyCommittedWithdrawal :: Term s (PBuiltinList PData) -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 pverifyCommittedWithdrawal header membership keyData valueData =
-  pats [2, 9] header $ \case
+  pats [2, 8] header $ \case
     [withdrawalsRoot, withdrawalCount] ->
       pverifyRootMembershipWithBytesOf withdrawalsRootDomain
         # membership

@@ -1,4 +1,6 @@
 import { MIDGARD_VALIDATION_MACHINE_VERSION } from "@al-ft/midgard-core/consensus-profile";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
 import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   buildMidgardValidationTraceTree,
@@ -148,10 +150,15 @@ const buildScriptedDefenderTrace = async (
     .sort((a, b) => Number(a.step_index - b.step_index));
   const commonReplay = {
     blockTimeMs: Number(header.endTime),
-    expectedNetworkId: header.expectedNetworkId,
-    minFeeA: header.minFeeA,
-    minFeeB: header.minFeeB,
-    blockSlot: header.blockSlot,
+    expectedNetworkId: EXPECTED_NETWORK_ID,
+    ...(await SDK.readProtocolParams(
+      deployment.operatorLucid,
+      deployment.contracts.protocolParams.policyId,
+    )),
+    blockSlot: blockSlotFromTime(
+      deployment.manifest.l1SlotConfig,
+      header.endTime,
+    ),
     l1SlotConfig: deployment.manifest.l1SlotConfig,
   };
   const replay = async (cbor: Buffer, sourceKind: "normal" | "forced") => {

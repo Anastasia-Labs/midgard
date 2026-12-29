@@ -84,9 +84,8 @@ export const WithdrawalMistagStep02StateSchema = Data.Object({
   withdrawal_info_hash: H32Schema,
   claimed_valid: Data.Boolean(),
   event_to_step_root: MerkleRootSchema,
-  total_event_count: Data.Integer(),
+  event_count: Data.Integer(),
   transition_trace_root: MerkleRootSchema,
-  transition_step_count: Data.Integer(),
 });
 export const WithdrawalMistagStep02DatumSchema = faultProofStepDatumSchema(
   WithdrawalMistagStep02StateSchema,

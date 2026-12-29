@@ -30,6 +30,7 @@ import {
   MPF_CHUNKED_VERIFY_WITHDRAW_TITLE,
   PEXCLUDES_EXCLUSION_WITHDRAW_TITLE,
 } from "./fraud-proof/native.js";
+import { MIN_FEE_UPDATE_DELAY_MS } from "./protocol-parameters.js";
 import { requireEventHistoryContracts } from "./user-events/history-deployment.js";
 
 export const DA_PARAMS_GOVERNOR_SCRIPT_TITLES = {
@@ -156,6 +157,32 @@ export const buildFraudProofSharedWithdrawalValidators = (
       getUnappliedScript(blueprint, pexcludes),
     ),
   };
+};
+
+export const buildProtocolParamsValidators = (
+  blueprint: FaultProofBlueprint,
+  network: Network,
+  initRef: OutRefLike,
+) => {
+  const params = [outputReferenceParam(initRef)];
+  const protocolParams = buildAuthenticatedBlueprintValidator(
+    blueprint,
+    network,
+    {
+      mint: deployedTitle("protocolParamsMint"),
+      spend: deployedTitle("protocolParamsSpend"),
+    },
+    params,
+    () => params,
+  );
+  const protocolParamsUpdater = makeWithdrawalValidator(
+    applyBlueprintParams(
+      blueprint,
+      deployedTitle("protocolParamsUpdaterWithdraw"),
+      [protocolParams.policyId, MIN_FEE_UPDATE_DELAY_MS],
+    ),
+  );
+  return { protocolParams, protocolParamsUpdater };
 };
 
 // Build order for the DA contracts, fixed by their parameters:

@@ -1,4 +1,5 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
 import { TransitionTraceChallengerError } from "./errors.js";
@@ -178,90 +179,36 @@ export const detectCountFaults = (
     header.forcedTransactionCount +
     header.l2TransactionCount +
     header.depositCount;
-  if (header.totalEventCount !== expectedTotal) {
-    const fault = buildCountFault("HeaderTotalCountMismatch");
-    detections.push(
-      detection({
-        reconstruction,
-        kind: "countFault",
-        invariant: "header_total_event_count",
-        diagnostic: `HeaderV1 total_event_count ${header.totalEventCount.toString()} does not equal source count sum ${expectedTotal.toString()}.`,
-        fault,
-      }),
-    );
-  }
-  if (header.transitionStepCount !== header.totalEventCount) {
-    const fault = buildCountFault("HeaderTransitionStepCountMismatch");
-    detections.push(
-      detection({
-        reconstruction,
-        kind: "countFault",
-        invariant: "header_transition_step_count",
-        diagnostic: `HeaderV1 transition_step_count ${header.transitionStepCount.toString()} does not equal total_event_count ${header.totalEventCount.toString()}.`,
-        fault,
-      }),
-    );
-  }
   const rootCountChecks = [
     {
       invariant: "withdrawals_root_count",
       root: reconstruction.rootData.withdrawals,
       expected: header.withdrawalCount,
-      witness: {
-        SourceRootCountMismatch: {
-          proof: rootCountProof(reconstruction.rootData.withdrawals),
-        },
-      } satisfies SDKFraudProof.CountFaultWitness,
     },
     {
       invariant: "forced_transactions_root_count",
       root: reconstruction.rootData.forcedTransactions,
       expected: header.forcedTransactionCount,
-      witness: {
-        SourceRootCountMismatch: {
-          proof: rootCountProof(reconstruction.rootData.forcedTransactions),
-        },
-      } satisfies SDKFraudProof.CountFaultWitness,
     },
     {
       invariant: "transactions_root_count",
       root: reconstruction.rootData.transactions,
       expected: header.l2TransactionCount,
-      witness: {
-        SourceRootCountMismatch: {
-          proof: rootCountProof(reconstruction.rootData.transactions),
-        },
-      } satisfies SDKFraudProof.CountFaultWitness,
     },
     {
       invariant: "deposits_root_count",
       root: reconstruction.rootData.deposits,
       expected: header.depositCount,
-      witness: {
-        SourceRootCountMismatch: {
-          proof: rootCountProof(reconstruction.rootData.deposits),
-        },
-      } satisfies SDKFraudProof.CountFaultWitness,
     },
     {
       invariant: "event_to_step_root_count",
       root: reconstruction.rootData.eventToStep,
-      expected: header.totalEventCount,
-      witness: {
-        EventToStepRootCountMismatch: {
-          proof: rootCountProof(reconstruction.rootData.eventToStep),
-        },
-      } satisfies SDKFraudProof.CountFaultWitness,
+      expected: expectedTotal,
     },
     {
       invariant: "transition_trace_root_count",
       root: reconstruction.rootData.transitionTrace,
-      expected: header.transitionStepCount,
-      witness: {
-        TransitionTraceRootCountMismatch: {
-          proof: rootCountProof(reconstruction.rootData.transitionTrace),
-        },
-      } satisfies SDKFraudProof.CountFaultWitness,
+      expected: expectedTotal,
     },
   ] as const;
   for (const check of rootCountChecks) {
@@ -272,7 +219,7 @@ export const detectCountFaults = (
           kind: "countFault",
           invariant: check.invariant,
           diagnostic: `${check.invariant} committed count ${check.root.count.toString()} does not match header count ${check.expected.toString()}.`,
-          fault: buildCountFault(check.witness),
+          fault: buildCountFault(rootCountProof(check.root)),
         }),
       );
     }
@@ -310,7 +257,7 @@ export const detectTraceBoundaryFaults = async (
       }),
     );
   }
-  const lastIndex = reconstruction.header.transitionStepCount - 1n;
+  const lastIndex = headerEventCount(reconstruction.header) - 1n;
   const last = reconstruction.transitionTrace[Number(lastIndex)];
   if (
     last !== undefined &&

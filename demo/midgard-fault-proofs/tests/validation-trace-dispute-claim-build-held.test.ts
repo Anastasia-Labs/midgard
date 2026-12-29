@@ -4,7 +4,6 @@
  * deterministically disagrees is refused, not held. Read failures are
  * injected at the event-ledger walk, trace outcomes at the validation
  * package. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { ValidationTraceStopped } from "@al-ft/midgard-validation/validation-machine";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -69,8 +68,6 @@ vi.mock("../src/event-ledger.ledger.js", async (importOriginal) => {
   };
 });
 
-const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
-
 type Block = Awaited<ReturnType<typeof plutusExecutionEventsBlockFixture>>;
 type Fault = Extract<
   CanonicalBlockClassification,
@@ -86,14 +83,12 @@ const prepareClaim = async () =>
     evidence: block.evidence,
     context: block.context,
     classification,
-    l1SlotConfig,
   });
 
 describe("validation-trace claim build: held only when it ends without a result", () => {
   beforeAll(async () => {
     block = await plutusExecutionEventsBlockFixture(["failing"]);
-    const replayer =
-      createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig);
+    const replayer = createValidationTraceDisputeCompleteCanonicalReplay();
     const decided = await classifyCanonicalBlockViolations({
       evidence: block.evidence,
       detections: requireCompleteCanonicalReplayDecision({
@@ -129,7 +124,6 @@ describe("validation-trace claim build: held only when it ends without a result"
           evidence: block.evidence,
           event,
           ledger: await memoryLedger(ledger.entries, ledger.utxosRoot),
-          l1SlotConfig,
         }),
       }),
     );

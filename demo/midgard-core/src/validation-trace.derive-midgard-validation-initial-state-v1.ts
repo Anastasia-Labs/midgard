@@ -30,8 +30,8 @@ import {
 
 const VALIDATION_CONTEXT_VERSION_V1 = 1n;
 
-/** The header values the validation context commits to. */
-type MidgardValidationContextHeaderV1 = {
+/** Block time and slot, the deployment network and the live fee schedule. */
+type MidgardValidationContextInputV1 = {
   /** `header.end_time`; a block with L2 transactions ends at its commit time. */
   readonly endTimeMs: bigint;
   readonly blockSlot: bigint;
@@ -61,7 +61,7 @@ export type MidgardValidationSourceV1 =
       readonly forced?: never;
     };
 
-type MidgardValidationInitialStateInputV1 = MidgardValidationContextHeaderV1 & {
+type MidgardValidationInitialStateInputV1 = MidgardValidationContextInputV1 & {
   readonly eventKeyCbor: Uint8Array;
   readonly source: MidgardValidationSourceV1;
   readonly preUtxosRoot: Uint8Array;
@@ -117,18 +117,18 @@ const deriveSourceV1 = (source: MidgardValidationSourceV1): DerivedSourceV1 => {
  * min_fee_a, min_fee_b, block_slot]`, serialised as Aiken serialises it.
  */
 export const deriveMidgardValidationContextCborV1 = (
-  header: MidgardValidationContextHeaderV1,
+  context: MidgardValidationContextInputV1,
 ): Buffer =>
   Buffer.from(
     aikenSerialisedPlutusDataCbor(
       encodeCbor([
         VALIDATION_CONTEXT_VERSION_V1,
         Buffer.from(MIDGARD_CONSENSUS_PROFILE_ID, "ascii"),
-        asBigInt(header.endTimeMs, "end_time"),
-        asBigInt(header.expectedNetworkId, "expected_network_id"),
-        asBigInt(header.minFeeA, "min_fee_a"),
-        asBigInt(header.minFeeB, "min_fee_b"),
-        asBigInt(header.blockSlot, "block_slot"),
+        asBigInt(context.endTimeMs, "end_time"),
+        asBigInt(context.expectedNetworkId, "expected_network_id"),
+        asBigInt(context.minFeeA, "min_fee_a"),
+        asBigInt(context.minFeeB, "min_fee_b"),
+        asBigInt(context.blockSlot, "block_slot"),
       ]).toString("hex"),
     ),
     "hex",
@@ -136,7 +136,7 @@ export const deriveMidgardValidationContextCborV1 = (
 
 /**
  * The twin of `validation_claim_v1.derive_initial_state`: state 0 of a
- * transaction's validation trace, built from the header context, the event
+ * transaction's validation trace, built from the validation context, the event
  * key, the source variant and the step's pre-state root alone.
  */
 export const deriveMidgardValidationInitialStateV1 = (

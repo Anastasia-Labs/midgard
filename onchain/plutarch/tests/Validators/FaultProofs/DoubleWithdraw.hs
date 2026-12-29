@@ -247,9 +247,9 @@ depth64FraudBlock =
       r31 = B (bytes 32 0x31)
       header =
         [r31, r31, B counted]
-          <> replicate 6 r31
-          <> fmap I [64, 0, 1, 0, 65, 65, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-          <> [B (hash28 0x0a), B (hash28 0x0c), I 1]
+          <> replicate 5 r31
+          <> fmap I [64, 0, 1, 0, t0 - 1000, t0, 0]
+          <> [B (hash28 0x0a), B (hash28 0x0c)]
       mkRefs tag wid val steps =
         let meta = List [Constr 0 [], B counted, B phas, I 64, wid]
             r0 = dataRefIn tag 0 meta
@@ -278,9 +278,9 @@ mkBlock hh (k1, v1) (k2, v2) = BlockFixture header (hash28 hh) m1 m2
     r31 = B (bytes 32 0x31)
     header =
       [r31, r31, B counted]
-        <> replicate 6 r31
-        <> fmap I [2, 0, 1, 0, 3, 3, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-        <> [B (hash28 0x0a), B (hash28 0x0c), I 1]
+        <> replicate 5 r31
+        <> fmap I [2, 0, 1, 0, t0 - 1000, t0, 0]
+        <> [B (hash28 0x0a), B (hash28 0x0c)]
     mkMem k v p = Constr 0 [Constr 0 [], B counted, B phas, I 2, k, v, p]
     m1 = mkMem k1 v1 p1
     m2 = mkMem k2 v2 p2

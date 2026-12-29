@@ -3,6 +3,7 @@ import {
   deriveMidgardNativeTxWitnessSetCompact,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 import {
   forcedVerdictSubject,
   type MinFeeStep02State,
@@ -14,7 +15,24 @@ import { forcedTxFromCoreCompact } from "./step-support.js";
 import { buildForcedTransactionLeafMembershipProof } from "./transition-trace/witnesses.build-source-membership-proof.js";
 import { forcedTransactionSubject } from "./workflow/detection-subject.js";
 
-export const detectMinFeeForcedReplay = (block: CanonicalBlockEvidence) => {
+export type MinFeeForcedReplayInput = Readonly<{
+  headerHash: string;
+  observation: Readonly<{
+    protocolFees?: Readonly<{ minFeeA: bigint; minFeeB: bigint }>;
+  }>;
+  reconstruction: Readonly<{
+    forcedTransactions: readonly Readonly<{
+      key: SDK.OutputReference;
+      value: SDK.ForcedInclusionTxV1;
+      fullTransactionCbor: Uint8Array;
+    }>[];
+  }>;
+}>;
+
+export const detectMinFeeForcedReplay = (block: MinFeeForcedReplayInput) => {
+  const fees = block.observation.protocolFees;
+  if (fees === undefined)
+    throw new Error("Replay requires the live protocol parameters");
   return block.reconstruction.forcedTransactions.flatMap(
     (transaction, forcedIndex) => {
       const verdict = transaction.value.verdict;
@@ -42,8 +60,8 @@ export const detectMinFeeForcedReplay = (block: CanonicalBlockEvidence) => {
       const boundary = minimumFeeFromProofSource({
         sourceKind: "forced",
         source: material.proofSource,
-        minFeeA: block.header.minFeeA,
-        minFeeB: block.header.minFeeB,
+        minFeeA: fees.minFeeA,
+        minFeeB: fees.minFeeB,
       });
       if (material.canonical.body.fee < boundary.minimumFee) return [];
       const state: MinFeeStep02State = {
@@ -54,8 +72,8 @@ export const detectMinFeeForcedReplay = (block: CanonicalBlockEvidence) => {
         }),
         bad_tx: forcedTxFromCoreCompact(material.compact),
         bad_tx_id: transaction.value.tx_id,
-        min_fee_a: block.header.minFeeA,
-        min_fee_b: block.header.minFeeB,
+        min_fee_a: fees.minFeeA,
+        min_fee_b: fees.minFeeB,
       };
       const witness = deriveMidgardNativeTxWitnessSetCompact(
         material.canonical.witnessSet,

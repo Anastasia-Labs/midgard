@@ -179,6 +179,7 @@ export const buildJourneyTransactionSourceFault = async (
   return {
     header,
     headerHash,
+    protocolFees: control.protocolFees,
     payloadEnvelopeCbor,
     view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     control,

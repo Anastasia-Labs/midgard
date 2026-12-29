@@ -21,7 +21,6 @@ export type JourneyValidationTraceInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
-  blockSlot: bigint;
 };
 
 /** The owner's Plutus mint spending `spent`, at its minimum fee. */
@@ -30,7 +29,7 @@ const plutusMintOf = (
   failing: boolean,
   spent: OwnedOutput,
 ) =>
-  buildAtJourneyMinFee(input.predecessor.header, (fee) => {
+  buildAtJourneyMinFee(input.predecessor.protocolFees, (fee) => {
     const built = buildJourneyScriptTransaction({
       predecessor: input.predecessor,
       ledgerOwnerSeedPhrase: input.ledgerOwnerSeedPhrase,
@@ -63,7 +62,6 @@ export const journeyValidationTraceSpend =
 const buildJourneyPlutusMintBlock = async (
   input: JourneyValidationTraceInput & { failing: boolean },
 ) => {
-  const { minFeeB } = input.predecessor.header;
   const { transaction } = plutusMintOf(
     input,
     input.failing,
@@ -79,8 +77,7 @@ const buildJourneyPlutusMintBlock = async (
     ledgerEntries: input.predecessor.ledgerEntries,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
-    minFeeB,
+    ...input.predecessor.protocolFees,
   });
   return checkedJourneyConstruction(block, block.postLedgerEntries);
 };

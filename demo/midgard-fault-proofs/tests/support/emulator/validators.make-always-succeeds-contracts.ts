@@ -69,6 +69,10 @@ export const makeAlwaysSucceedsContracts = (
         alwaysScript(blueprint, "midgard", "hub_oracle", "mint"),
       ),
     },
+    protocolParams: alwaysAuthenticated(blueprint, "state_queue"),
+    protocolParamsUpdater: makeWithdrawalValidator(
+      alwaysScript(blueprint, "midgard", "state_queue", "mint"),
+    ),
     daParamsGovernor: alwaysAuthenticated(blueprint, "state_queue"),
     daVerifier: makeWithdrawalValidator(
       alwaysScript(blueprint, "midgard", "state_queue", "mint"),

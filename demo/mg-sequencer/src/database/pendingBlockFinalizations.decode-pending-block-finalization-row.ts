@@ -243,8 +243,10 @@ export const decodePendingBlockFinalizationRow = (
             start !== end ||
             normalizedRow[Columns.BLOCK_TIME].getTime() !== end ||
             metadata.expectedCounts.l2TransactionCount === 0n ||
-            metadata.expectedCounts.l2TransactionCount !==
-              metadata.expectedCounts.totalEventCount
+            metadata.expectedCounts.withdrawalCount +
+              metadata.expectedCounts.forcedTransactionCount +
+              metadata.expectedCounts.depositCount !==
+              0n
           : end <= start)
       ) {
         throw new Error("persisted header or block window is invalid");

@@ -10,6 +10,7 @@ import {
   traceMidgardLedgerOutputScan,
 } from "@al-ft/midgard-core";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -124,8 +125,7 @@ export const matchingNormalTransitions = async (
     current.sourceEvents.length !== current.transactions.length ||
     current.transactions.length !== current.transitionTrace.length ||
     current.transactions.some((entry) => entry.validity !== "TxIsValid") ||
-    current.header.transitionStepCount !==
-      BigInt(current.transitionTrace.length)
+    headerEventCount(current.header) !== BigInt(current.transitionTrace.length)
   )
     return false;
   if (!(await nativeEventRootsMatch(current, predecessor))) return false;

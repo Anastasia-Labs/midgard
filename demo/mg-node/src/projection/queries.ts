@@ -129,6 +129,7 @@ export class MgNodeProjectionQueries {
     const rows = this.stmts.selectTrackedBlocksAsc.all() as {
       header_hash: Uint8Array;
       parent_hash: Uint8Array;
+      block_time_ms: number;
       utxos_root: Uint8Array;
       head_level: string;
     }[];
@@ -147,6 +148,7 @@ export class MgNodeProjectionQueries {
       chain.push({
         headerHash,
         prevHeaderHash: toBuffer(row.parent_hash).toString("hex"),
+        blockTimeMs: Number(row.block_time_ms),
         utxosRoot: toBuffer(row.utxos_root).toString("hex"),
         headLevel: isReplicaHeadLevel(row.head_level)
           ? row.head_level

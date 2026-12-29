@@ -75,9 +75,8 @@ export const withdrawalMistagStates = (
     withdrawal_info_hash: prepared.withdrawalInfoHash,
     claimed_valid: claimedValid,
     event_to_step_root: prepared.eventToStep.root,
-    total_event_count: prepared.eventToStep.count,
+    event_count: prepared.eventToStep.count,
     transition_trace_root: prepared.transitionStep.root,
-    transition_step_count: prepared.transitionStep.count,
   };
   const step03 = {
     challenged_header_hash: prepared.challengedHeaderHash,

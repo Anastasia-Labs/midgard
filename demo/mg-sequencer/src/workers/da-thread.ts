@@ -114,9 +114,7 @@ const startDaThread = async (port: MessagePort): Promise<void> => {
       members,
       readCommitContext: l1Read.readCommitContext,
       blobStore: new DaBlobStore(daBlobStoreRoot(config)),
-      sealedBlocks: BlockManifestsDB.sealedBlockStore(services, (slot) =>
-        lucid.api.slotToUnixTime(slot),
-      ),
+      sealedBlocks: BlockManifestsDB.sealedBlockStore(services),
     });
     const network = node;
     const reader = new DaBlobRetainedDaSource({

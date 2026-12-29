@@ -1,3 +1,4 @@
+import { parseProtocolInfo } from "@al-ft/lucid-midgard";
 import {
   decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
@@ -115,6 +116,26 @@ export const defaultMidgardNodeEndpoint = (
       env.STRESS_SUBMIT_ENDPOINT ??
       `http://127.0.0.1:${env.PORT?.trim() || DEFAULT_MIDGARD_NODE_PORT}`,
   );
+
+export const fetchNodeProtocolFees = async (
+  nodeEndpoint: string,
+  timeoutMs?: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SDK.ProtocolFees> => {
+  const response = await fetchImpl(
+    `${parseNodeEndpoint(nodeEndpoint)}/protocol-info`,
+    timeoutMs === undefined
+      ? undefined
+      : { signal: AbortSignal.timeout(timeoutMs) },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Failed to read /protocol-info: HTTP ${response.status.toString()}.`,
+    );
+  }
+  const info = parseProtocolInfo(await response.json(), "/protocol-info");
+  return info.protocolFeeParameters;
+};
 
 export const fetchNodeTxStatus = async (
   nodeEndpoint: string,

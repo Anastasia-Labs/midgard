@@ -183,10 +183,7 @@ describe("registered maximum event/transition counted membership", () => {
         const header: SDK.Header = {
           ...small.header,
           l2TransactionCount: MODEL_COUNT,
-          totalEventCount: MODEL_COUNT,
-          transitionStepCount: MODEL_COUNT,
           // The header pins the validation-trace pair to the empty tree.
-          validationTraceCount: 0n,
           transactionsRoot: await counted(
             SDK.ROOT_DOMAINS.transactionsV1,
             sourceProof.transactionsPhasRoot,
@@ -199,7 +196,6 @@ describe("registered maximum event/transition counted membership", () => {
             SDK.ROOT_DOMAINS.transitionTrace,
             traceProof.transactionsPhasRoot,
           ),
-          validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
         };
         const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
           "hex",

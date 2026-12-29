@@ -250,6 +250,8 @@ export const contracts = (context: AssemblyContext): MinFeeContracts => {
         resolved.contracts.fraudProof.spendingScriptAddress,
     },
     hubOraclePolicyId: resolved.hubOraclePolicyId,
+    protocolParamsPolicyId:
+      context.binding.contractEntries.protocolParamsMint.scriptHash,
     stateQueuePolicyId,
     fieldPreimageCertificatePolicyId: context.certificate.policyId,
   });

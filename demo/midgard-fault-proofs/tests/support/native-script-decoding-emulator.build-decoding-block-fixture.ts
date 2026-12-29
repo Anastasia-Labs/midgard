@@ -1,4 +1,3 @@
-import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core";
 import {
   computeMidgardNativeTxId,
   encodeMidgardNativeTxCanonical,
@@ -33,7 +32,6 @@ import {
 } from "../../src/transition-trace/phas.js";
 import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import { encodeData } from "../../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
-import { fixtureBlockSlot } from "./emulator/header-fixtures.js";
 import {
   bufferEntries,
   type DecodingBlockFixture,
@@ -265,22 +263,13 @@ export const buildDecodingBlockFixture = async ({
     forcedTransactionCount: BigInt(forcedTransactions.length),
     l2TransactionCount: BigInt(transactions.length),
     depositCount: 0n,
-    totalEventCount: BigInt(events.length),
-    transitionStepCount: BigInt(events.length),
     // The header pins the validation-trace pair to the empty tree; the body
     // keeps the built members and their count.
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    validationTraceCount: 0n,
     startTime,
     endTime: startTime + 1_000n,
-    blockSlot: fixtureBlockSlot(startTime + 1_000n),
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: runningFees,
     prevHeaderHash,
     operatorVkey,
-    protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const byKey = (left: string, right: string) =>

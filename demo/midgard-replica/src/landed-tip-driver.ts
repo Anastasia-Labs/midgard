@@ -23,6 +23,7 @@ import {
 } from "./landed-tip-replay.js";
 
 type MutableTrackedBlock = {
+  readonly blockTimeMs?: number;
   readonly headerHash: string;
   readonly prevHeaderHash: string;
   readonly utxosRoot: string;
@@ -94,6 +95,7 @@ export const createEagerLandedTipDriver = (
       headerHash: block.headerHash,
       prevHeaderHash: block.prevHeaderHash,
       utxosRoot: block.header.utxosRoot,
+      blockTimeMs: block.blockTimeMs,
       headLevel: block.headLevel,
     });
   };
@@ -327,6 +329,7 @@ export const createEagerLandedTipDriver = (
         const expected = canonical.queue[offset]!;
         if (
           existing.headerHash !== expected.headerHash ||
+          existing.blockTimeMs !== expected.blockTimeMs ||
           existing.prevHeaderHash !== expected.prevHeaderHash ||
           existing.utxosRoot !== expected.header.utxosRoot
         ) {

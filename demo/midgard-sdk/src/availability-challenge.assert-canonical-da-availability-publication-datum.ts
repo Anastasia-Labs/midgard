@@ -214,12 +214,14 @@ export const parseDaAvailabilityPublicationDatumCbor = (
 
 export const daAvailabilityAttestationMessage = (
   commitment: DaAvailabilityCommitment,
+  blockTimeMs: bigint,
 ): Uint8Array => {
   assertCanonicalDaAvailabilityCommitment(commitment);
   return fromHex(
     hashDomainAndData(
       ATTESTATION_COMMITMENT_DOMAIN,
-      Data.to(commitment as never, DaAvailabilityCommitmentSchema as never),
+      Data.to(commitment as never, DaAvailabilityCommitmentSchema as never) +
+        Data.to(blockTimeMs),
     ),
   );
 };

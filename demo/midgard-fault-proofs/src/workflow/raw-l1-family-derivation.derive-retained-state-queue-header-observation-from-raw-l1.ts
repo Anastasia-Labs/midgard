@@ -1,5 +1,6 @@
 import {
   getHeaderFromStateQueueDatum,
+  getStateQueueNodeFromStateQueueDatum,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import {
@@ -48,8 +49,8 @@ export const deriveAuthenticatedStateQueueHeaderObservationFromRawL1 = async ({
   if (topology.target === undefined) {
     throw new StateQueueHeaderNotLiveError();
   }
-  const header = await Effect.runPromise(
-    getHeaderFromStateQueueDatum(topology.target.datum),
+  const { header, block_time } = await Effect.runPromise(
+    getStateQueueNodeFromStateQueueDatum(topology.target.datum),
   );
   // The header was committed where its NFT was minted. Later transactions
   // re-create the live output without changing the header (a DA attestation
@@ -71,6 +72,7 @@ export const deriveAuthenticatedStateQueueHeaderObservationFromRawL1 = async ({
     confirmationDepth: mint.confirmationDepth,
     headerHash: definition.headerHash,
     header,
+    blockTime: block_time,
   };
 };
 
@@ -136,8 +138,8 @@ export const deriveRetainedStateQueueHeaderObservationFromRawL1 = async ({
   );
   if ((await stateQueueHeaderHash(node)) !== definition.headerHash)
     throw new Error("Retained header source differs from selected header");
-  const header = await Effect.runPromise(
-    getHeaderFromStateQueueDatum(node.datum),
+  const { header, block_time } = await Effect.runPromise(
+    getStateQueueNodeFromStateQueueDatum(node.datum),
   );
   return {
     schemaVersion: CANONICAL_EVIDENCE_SOURCE_SCHEMA_VERSION,
@@ -154,6 +156,7 @@ export const deriveRetainedStateQueueHeaderObservationFromRawL1 = async ({
     confirmationDepth: transaction.confirmationDepth,
     headerHash: definition.headerHash,
     header,
+    blockTime: block_time,
   };
 };
 

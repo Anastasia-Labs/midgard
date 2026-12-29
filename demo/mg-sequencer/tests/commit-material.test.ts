@@ -26,10 +26,6 @@ import {
 import * as Ledger from "../src/database/utils/ledger.js";
 import * as Tx from "../src/database/utils/tx.js";
 import {
-  admissionCertRulesKey,
-  admissionRulesKey,
-} from "../src/mpf/admission-validation-cert.js";
-import {
   type CommitMaterial,
   decodeCommitMaterial,
   deriveCommitMaterial,
@@ -189,6 +185,7 @@ const block = (
   }[],
   events: boolean | ForcedTransactionsDB.Entry,
   stream?: CommitStream,
+  minFeeB = RULES.minFeeB,
 ) =>
   run(
     Effect.gen(function* () {
@@ -224,6 +221,7 @@ const block = (
                   decodeMidgardNativeTxFullFromCanonicalCbor(
                     certifiedTx.txCbor,
                   ),
+                  RULES,
                 ),
               );
               return {
@@ -236,7 +234,7 @@ const block = (
                     material,
                   },
                   accepted,
-                  admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
+                  slotConfig,
                 ),
               };
             },
@@ -272,6 +270,7 @@ const block = (
         } as never,
         forcedValidation: {
           ...RULES,
+          minFeeB,
           bucketConcurrency: 1,
           l1SlotConfig: slotConfig,
           slotForUnixTime: (ms: number) =>
@@ -339,6 +338,14 @@ describe("commit material", () => {
     expect(built.included).toEqual([hex(parent.txId), hex(child.txId)]);
   }, 180_000);
 
+  it("rechecks an admitted zero-fee transaction when the live fee floor rises", async () => {
+    const tx = transfer(outRef(3), [10_000_000n]);
+    const rows = [{ tx, carry: "material" as const }];
+    expect((await block(rows, false)).included).toEqual([hex(tx.txId)]);
+    const raised = await block(rows, false, undefined, 1n);
+    expect(raised.included).toEqual([]);
+    expect(raised.rejected).toEqual([hex(tx.txId)]);
+  }, 180_000);
   it("builds the same block when a transaction is rejected at commit", async () => {
     const accepted = transfer(outRef(3), [10_000_000n]);
     // A formerly accepted input is missing from this commit base.
@@ -472,6 +479,7 @@ describe("commit material", () => {
 
 describe("commit material bytes", () => {
   const material: CommitMaterial = {
+    phaseARulesKey: "0:44:155381",
     rootValue: Buffer.from("a1b2", "hex"),
     candidate: Buffer.alloc(40, 9),
     leaves: [Buffer.from("c3", "hex"), Buffer.alloc(0)],

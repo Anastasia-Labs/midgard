@@ -11,6 +11,7 @@ import {
   type LinkedListNodeView,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "./linked-list.js";
+import { protocolParamsUnit } from "./protocol-parameters.js";
 import { StateQueueError } from "./state-queue.js";
 import {
   buildDeterministicCommitTxBuilder,
@@ -146,6 +147,15 @@ const prepareCommit = ({
       network,
       contracts.stateQueue.yields.commit.withdrawalScript,
     );
+    const paramsRef = yield* Effect.tryPromise({
+      try: () =>
+        lucid.utxoByUnit(protocolParamsUnit(contracts.protocolParams.policyId)),
+      catch: (cause) =>
+        new StateQueueError({
+          message: "Failed to fetch protocol parameters",
+          cause,
+        }),
+    });
     // For a shorter append only the new tail loses its successor. Reuse the
     // other serialized outputs and hashes across all sizing attempts.
     return (count: number) =>
@@ -159,6 +169,7 @@ const prepareCommit = ({
           });
         let baseTx = lucid
           .newTx()
+          .readFrom([paramsRef])
           .validFrom(validFrom)
           .validTo(validTo)
           .collectFrom(

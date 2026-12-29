@@ -210,7 +210,6 @@ export const applyTxLedgerChanges = async (
 
 export const buildPredecessorBlock = async (input: {
   readonly ctx: AdversarialBuildContext;
-  readonly expectedNetworkId: bigint;
   readonly predecessorRoot: string;
   readonly endTime: bigint;
 }): Promise<BuiltHeaderBlock> => {
@@ -271,24 +270,15 @@ export const buildPredecessorBlock = async (input: {
       SDK.ROOT_DOMAINS.eventToStep,
       eventToStep,
     ),
-    validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     withdrawalCount: 1n,
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 0n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 0n,
     startTime: input.ctx.genesisEndTime,
     endTime: input.endTime,
-    blockSlot: input.ctx.blockSlotFor(input.endTime),
-    expectedNetworkId: input.expectedNetworkId,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: 0n,
     prevHeaderHash: input.ctx.genesisHeaderHash,
     operatorVkey: input.ctx.operatorVkey,
-    protocolVersion: 1n,
   };
   const view: SDKDa.DaBlockView = Object.freeze({
     withdrawals,

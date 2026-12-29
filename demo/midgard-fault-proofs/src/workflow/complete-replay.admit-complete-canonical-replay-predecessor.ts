@@ -3,6 +3,7 @@ import {
   decodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
 import { MidgardTxCodecError } from "@al-ft/midgard-core/codec/errors";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
 import { ledgerBeforeStep, readingLedger } from "../event-ledger.ledger.js";
@@ -347,47 +348,29 @@ export const detectNetworkIds = (
   evidence: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] => [
   ...detectAcceptedNetworkIds(evidence),
-  ...(evidence.header.expectedNetworkId === 0n ||
-  evidence.header.expectedNetworkId === 1n
-    ? detectNetworkIdAcceptedForced({
-        block: evidence,
-        expectedNetworkId: evidence.header.expectedNetworkId,
-      }).map((detection) => ({
-        ...subjectOf(detection),
-        detectionId: detection.detectionId,
-        headerHash: detection.headerHash,
-        violationId: detection.violationId,
-        position: detection.position,
-        diagnostic: `accepted forced transaction ${detection.transactionId} carries a foreign network at its ${detection.faultClaim.kind} claim`,
-      }))
-    : []),
-  ...detectNetworkIdWrongfulRejectionsForHeader(evidence).map((detection) => ({
+  ...detectNetworkIdAcceptedForced({
+    block: evidence,
+    expectedNetworkId: EXPECTED_NETWORK_ID,
+  }).map((detection) => ({
     ...subjectOf(detection),
     detectionId: detection.detectionId,
     headerHash: detection.headerHash,
     violationId: detection.violationId,
     position: detection.position,
-    diagnostic: `forced transaction ${detection.transactionId} was rejected for NetworkIdMismatch despite every authenticated network id agreeing with the committed expectation`,
+    diagnostic: `accepted forced transaction ${detection.transactionId} carries a foreign network at its ${detection.faultClaim.kind} claim`,
+  })),
+  ...detectNetworkIdWrongfulRejections({
+    block: evidence,
+    expectedNetworkId: EXPECTED_NETWORK_ID,
+  }).map((detection) => ({
+    ...subjectOf(detection),
+    detectionId: detection.detectionId,
+    headerHash: detection.headerHash,
+    violationId: detection.violationId,
+    position: detection.position,
+    diagnostic: `forced transaction ${detection.transactionId} was rejected for NetworkIdMismatch despite every authenticated network id agreeing with the deployment network`,
   })),
 ];
-
-/**
- * The forced direction argues about a rejection typed `NetworkIdMismatch`, and
- * that argument only exists against a committed expectation the ledger can
- * actually carry. A header expecting anything but mainnet/testnet is a
- * different fault, so it contributes no wrongful-rejection detection here.
- */
-const detectNetworkIdWrongfulRejectionsForHeader = (
-  evidence: CanonicalBlockEvidence,
-) => {
-  const expectedNetworkId = evidence.header.expectedNetworkId;
-  return expectedNetworkId === 0n || expectedNetworkId === 1n
-    ? detectNetworkIdWrongfulRejections({
-        block: evidence,
-        expectedNetworkId,
-      })
-    : [];
-};
 
 const detectAcceptedNetworkIds = (
   evidence: CanonicalBlockEvidence,
@@ -401,7 +384,7 @@ const detectAcceptedNetworkIds = (
           evidenceSourceId: evidence.provenance.da.sourceId,
           nativeTxCanonicalCbor: transaction.txCbor,
         },
-        expectedNetworkId: evidence.header.expectedNetworkId,
+        expectedNetworkId: EXPECTED_NETWORK_ID,
       });
     } catch (error) {
       if (error instanceof MidgardTxCodecError) return [];

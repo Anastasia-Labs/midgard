@@ -260,9 +260,9 @@ sampleWithdrawalCount = 3
 headerWith :: ByteString -> Integer -> ByteString -> Integer -> [Data]
 headerWith wRoot wCount txRoot txCount =
   [r31, r31, B wRoot, r31, B txRoot]
-    <> replicate 4 r31
-    <> fmap I [wCount, 0, txCount, 0, wCount + txCount, wCount + txCount, 0, t0 - 1000, t0, 7, 0, 44, 155_381, 0]
-    <> [B (hash28 0x0a), B (hash28 0x0c), I 1]
+    <> replicate 3 r31
+    <> fmap I [wCount, 0, txCount, 0, t0 - 1000, t0, 0]
+    <> [B (hash28 0x0a), B (hash28 0x0c)]
   where
     r31 = B (bytes 32 0x31)
     t0 = 1_700_000_000_000 :: Integer

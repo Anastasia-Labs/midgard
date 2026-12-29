@@ -808,7 +808,7 @@ directScriptDerivationMatrix =
     tfBase = SF.mkTxFixture SF.baseBody
     nS1A = mkBranch64Neighbors 0x44
     txPhas64 = mkBranch64Root tfBase.tfTxId tfBase.tfNormalSource nS1A
-    hdrS1A = SF.headerDataFor txPhas64 1 SF.emptyRoot 0 1_500 44 155_381
+    hdrS1A = SF.headerDataFor txPhas64 1 SF.emptyRoot 0
     tNameS1A = SF.threadNameFor cat4 hdrS1A
     outS1A = Constr 0 [SF.acceptedSubject tfBase.tfTxId, hdrS1A, B tfBase.tfCompactNormal]
     (mpfRefsS1A, mpfIdxsS1A, mpfRedS1A, mpfRunS1A) = mkChunkedMpfBundle 0x70 txPhas64 tfBase.tfTxId tfBase.tfNormalSource nS1A
@@ -849,7 +849,7 @@ directScriptDerivationMatrix =
     nS1B = mkBranch64Neighbors 0x45
     fPhas64 = mkBranch64Root (serialise fKey) (serialise fLeaf) nS1B
     fMem64 = Constr 0 [B fPhas64, fKey, fLeaf, List (mkBranchSteps nS1B)]
-    hdrS1B = SF.headerDataFor SF.emptyRoot 0 fPhas64 1 1_500 44 155_381
+    hdrS1B = SF.headerDataFor SF.emptyRoot 0 fPhas64 1
     tNameS1B = SF.threadNameFor cat4 hdrS1B
     outS1B = Constr 0 [SF.forcedSubject tfBase.tfTxId (serialise fKey) (Just (Constr 31 [I 0, I 0])), hdrS1B, B tfBase.tfCompactForced]
     txS1B0 =
@@ -878,10 +878,8 @@ directScriptDerivationMatrix =
         , B SF.emptyRoot
         , B (SF.countedRoot 4 trPhas64 1)
         , B SF.emptyRoot
-        , B SF.emptyRoot
-        , I 0, I 0, I 1, I 0, I 1, I 1, I 0
-        , I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
-        , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
+        , I 0, I 0, I 1, I 0, I 1_000, I 2_000, I 0
+        , B (SF.hash28 0x00), B (SF.hash28 0x01)
         ]
     tNameBp = SF.threadNameFor cat4 hdrBp
     stBpIn = Constr 0 [SF.acceptedSubject tfBase.tfTxId, hdrBp, B tfBase.tfCompactNormal, I 0]
@@ -1164,10 +1162,8 @@ mintAuthorizationMatrix =
       Constr
         0
         [ B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot
-        , B trCountedM, B evCountedM, B SF.emptyRoot
-        , I 0, I 0, I 1, I 0, I 1, I 1, I 0
-        , I 1_000, I 2_000, I 1_500, I 0, I 0, I 0, I 0
-        , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
+        , B trCountedM, B evCountedM, I 0, I 0, I 1, I 0, I 1_000, I 2_000, I 0
+        , B (SF.hash28 0x00), B (SF.hash28 0x01)
         ]
     tNameM = SF.threadNameFor cat4 hdrM
     rHdrM = refAt 0x60 0
@@ -1563,13 +1559,13 @@ valueNotPreservedMatrix =
           fPhas64 = mkBranch64Root (serialise ordKey) (serialise leaf) ns
           fMem64 = Constr 0 [B fPhas64, ordKey, leaf, List (mkBranchSteps ns)]
           hdr =
-            case SF.headerDataFor SF.emptyRoot 0 fPhas64 1 100 0 0 of
+            case SF.headerDataFor SF.emptyRoot 0 fPhas64 1 of
               Constr 0 fs ->
                 let upd i v xs = take i xs <> [v] <> drop (i + 1) xs
-                 in Constr 0 (upd 6 (B (bytes 32 0x71)) . upd 7 (B (bytes 32 0x72)) . upd 13 (I 1) . upd 14 (I 1) $ fs)
+                 in Constr 0 (upd 6 (B (bytes 32 0x71)) . upd 7 (B (bytes 32 0x72)) $ fs)
               other -> other
           tName = SF.threadNameFor cat4 hdr
-          stOut = Constr 0 [B tfFor.tfTxId, claim, I 200_000, evKeyFor, B (bytes 32 0x72), I 1, B (bytes 32 0x71), I 1]
+          stOut = Constr 0 [B tfFor.tfTxId, claim, I 200_000, evKeyFor, B (bytes 32 0x72), I 1, B (bytes 32 0x71)]
        in stepRun
             tName
             []
@@ -1795,7 +1791,7 @@ transitionTraceMatrix =
     e2sRootWd = TTM.countedRoot 5 e2sPhasWd 1
     wPhasWd = TTM.mkBranch64Root (serialise TTM.wdrIdAuth) (serialise TTM.wdrInfoValid) nWdS
     wRootWd = TTM.countedRoot 0 wPhasWd 1
-    hdrWd = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcPrevUtxos = wdPreRoot, TTM.hcWdRoot = wRootWd, TTM.hcTraceRoot = tRootWd, TTM.hcE2sRoot = e2sRootWd, TTM.hcWdCnt = 1, TTM.hcTotalCnt = 1, TTM.hcStepCnt = 1}
+    hdrWd = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcPrevUtxos = wdPreRoot, TTM.hcWdRoot = wRootWd, TTM.hcTraceRoot = tRootWd, TTM.hcE2sRoot = e2sRootWd, TTM.hcWdCnt = 1}
     hHashWd = TTM.blake224 (serialise hdrWd)
     rWEnv = refAt 0xd1 0
     rWTH = refAt 0xd1 1
@@ -1855,7 +1851,7 @@ transitionTraceMatrix =
     stepCU = TTM.mkStep 1 (Constr 3 [TTM.depIdAuth]) 3 (TTM.h32 0x22) TTM.emptyRoot 0 0
     (tPhasCL, stepsCL, stepsCU) = mkTwoLeafBranch64 (serialise (I 0), serialise stepCL) 0x71 (serialise (I 1), serialise stepCU) 0x72
     tRootCL = TTM.countedRoot 4 tPhasCL 2
-    hdrCtrl = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcTraceRoot = tRootCL, TTM.hcWdCnt = 1, TTM.hcDepCnt = 1, TTM.hcTotalCnt = 2, TTM.hcStepCnt = 2}
+    hdrCtrl = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcTraceRoot = tRootCL, TTM.hcWdCnt = 1, TTM.hcDepCnt = 1}
     hHashCtrl = TTM.blake224 (serialise hdrCtrl)
     ctrlRefs =
       [ TTM.dataRefIn (refAt 0xd2 0) (List [B hHashCtrl, hdrCtrl])
@@ -1880,7 +1876,7 @@ transitionTraceMatrix =
     tRootSP = TTM.countedRoot 4 tPhasSP 1
     wPhasSP = TTM.mkBranch64Root (serialise TTM.wdrIdAuth) (serialise TTM.wdrInfoValid) nSPW
     wRootSP = TTM.countedRoot 0 wPhasSP 1
-    hdrSrc = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcWdRoot = wRootSP, TTM.hcTraceRoot = tRootSP, TTM.hcWdCnt = 1, TTM.hcTotalCnt = 1, TTM.hcStepCnt = 1}
+    hdrSrc = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcWdRoot = wRootSP, TTM.hcTraceRoot = tRootSP, TTM.hcWdCnt = 1}
     hHashSrc = TTM.blake224 (serialise hdrSrc)
     srcRefs =
       [ TTM.dataRefIn (refAt 0xd3 0) (List [B hHashSrc, hdrSrc])
@@ -1910,7 +1906,7 @@ transitionTraceMatrix =
     e2sRootF = TTM.countedRoot 5 e2sPhasF 1
     fPhasI = TTM.mkBranch64Root (serialise TTM.txOrderIdAuth) (serialise TTM.forcedLeafInvalid) nFS
     fRootI = TTM.countedRoot 1 fPhasI 1
-    hdrFor = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcForcedRoot = fRootI, TTM.hcTraceRoot = tRootF, TTM.hcE2sRoot = e2sRootF, TTM.hcForcedCnt = 1, TTM.hcTotalCnt = 1, TTM.hcStepCnt = 1}
+    hdrFor = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcForcedRoot = fRootI, TTM.hcTraceRoot = tRootF, TTM.hcE2sRoot = e2sRootF, TTM.hcForcedCnt = 1}
     hHashFor = TTM.blake224 (serialise hdrFor)
     forRefs =
       [ TTM.dataRefIn (refAt 0xd4 0) (List [B hHashFor, hdrFor])
@@ -1935,7 +1931,7 @@ transitionTraceMatrix =
     stepD1 = TTM.mkStep 1 evKeyW 0 TTM.emptyRoot TTM.emptyRoot 0 0
     (tPhasDup, stepsDup0, stepsDup1) = mkTwoLeafBranch64 (serialise (I 0), serialise stepD0) 0x78 (serialise (I 1), serialise stepD1) 0x79
     tRootDup = TTM.countedRoot 4 tPhasDup 2
-    hdrDup = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcTraceRoot = tRootDup, TTM.hcWdCnt = 2, TTM.hcTotalCnt = 2, TTM.hcStepCnt = 2}
+    hdrDup = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcTraceRoot = tRootDup, TTM.hcWdCnt = 2}
     hHashDup = TTM.blake224 (serialise hdrDup)
     dupRefs =
       [ TTM.dataRefIn (refAt 0xd5 0) (List [B hHashDup, hdrDup])
@@ -1956,7 +1952,7 @@ transitionTraceMatrix =
     nL1D = TTM.mkBranch64Neighbors 0x7a
     dPhasNm = TTM.mkBranch64NonMemRoot (serialise TTM.depIdAuth) nL1D
     dRootNm = TTM.countedRoot 3 dPhasNm 1
-    hdrL1Dep = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcDepRoot = dRootNm, TTM.hcDepCnt = 1, TTM.hcTotalCnt = 1, TTM.hcStepCnt = 1}
+    hdrL1Dep = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcDepRoot = dRootNm, TTM.hcDepCnt = 1}
     hHashL1Dep = TTM.blake224 (serialise hdrL1Dep)
     nmL1Dep = TTM.threadNameForHdr hdrL1Dep
     depPayload = Constr 0 [Constr 0 [TTM.depIdAuth, TTM.depInfoAuth]]
@@ -2011,7 +2007,7 @@ transitionTraceMatrix =
     e2sRootL2 = TTM.countedRoot 5 e2sPhasL2 1
     l2Phas = TTM.mkBranch64Root tfL2.tfTxId l2ValBytes nL2S
     l2Root = TTM.countedRoot 2 l2Phas 1
-    hdrL2 = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcPrevUtxos = prePhasL2, TTM.hcTxsRoot = l2Root, TTM.hcTraceRoot = tRootL2, TTM.hcE2sRoot = e2sRootL2, TTM.hcL2Cnt = 1, TTM.hcTotalCnt = 1, TTM.hcStepCnt = 1}
+    hdrL2 = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcPrevUtxos = prePhasL2, TTM.hcTxsRoot = l2Root, TTM.hcTraceRoot = tRootL2, TTM.hcE2sRoot = e2sRootL2, TTM.hcL2Cnt = 1}
     hHashL2 = TTM.blake224 (serialise hdrL2)
     nmL2 = TTM.threadNameForHdr hdrL2
     commitL2 = TTM.yieldStructCommitM hHashL2 hdrL2 4 stepL2 (B tfL2.tfTxId) l2ValBytes Nothing
@@ -2078,7 +2074,7 @@ transitionTraceMatrix =
     e2sRootDep = TTM.countedRoot 5 e2sPhasDep 1
     dPhasDep = TTM.mkBranch64Root (serialise TTM.depIdAuth) depInfoBytes nDepS
     dRootDep = TTM.countedRoot 3 dPhasDep 1
-    hdrDep = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcPrevUtxos = depPreRoot, TTM.hcDepRoot = dRootDep, TTM.hcTraceRoot = tRootDep, TTM.hcE2sRoot = e2sRootDep, TTM.hcDepCnt = 1, TTM.hcTotalCnt = 1, TTM.hcStepCnt = 1}
+    hdrDep = TTM.mkHeader TTM.defaultHdrCfg {TTM.hcPrevUtxos = depPreRoot, TTM.hcDepRoot = dRootDep, TTM.hcTraceRoot = tRootDep, TTM.hcE2sRoot = e2sRootDep, TTM.hcDepCnt = 1}
     hHashDep = TTM.blake224 (serialise hdrDep)
     nmDep = TTM.threadNameForHdr hdrDep
     commitDep = TTM.yieldStructCommitM hHashDep hdrDep 3 stepDep TTM.depIdAuth depInfoBytes (Just (B depProjKey, baseOutDescAt3))
@@ -2166,10 +2162,9 @@ mkFabricatedHeader isWdr phas =
    in Constr
         0
         [ B SF.emptyRoot, B SF.emptyRoot, B wRoot, B SF.emptyRoot, B SF.emptyRoot, B dRoot
-        , B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot
-        , I (if isWdr then 1 else 0), I 0, I 0, I (if isWdr then 0 else 1)
-        , I 1, I 1, I 0, I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
-        , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
+        , B SF.emptyRoot, B SF.emptyRoot, I (if isWdr then 1 else 0), I 0, I 0, I (if isWdr then 0 else 1)
+        , I 1_000, I 2_000, I 0
+        , B (SF.hash28 0x00), B (SF.hash28 0x01)
         ]
 
 mkFabricatedArm1Chunked ::
@@ -2375,10 +2370,8 @@ withdrawalMistagMatrix =
       Constr
         0
         [ B SF.emptyRoot, B SF.emptyRoot, B wRoot64, B SF.emptyRoot, B SF.emptyRoot, B SF.emptyRoot
-        , B trRootDummy, B evRootDummy, B SF.emptyRoot
-        , I 1, I 0, I 0, I 0, I 1, I 1, I 0
-        , I 1_000, I 2_000, I 10, I 0, I 44, I 155_381, I 0
-        , B (SF.hash28 0x00), B (SF.hash28 0x01), I 1
+        , B trRootDummy, B evRootDummy, I 1, I 0, I 0, I 0, I 1_000, I 2_000, I 0
+        , B (SF.hash28 0x00), B (SF.hash28 0x01)
         ]
     hhS1 = SF.blake224 (serialise hdrS1)
     tNameS1 = BS.pack cat4 <> hhS1
@@ -2392,7 +2385,7 @@ withdrawalMistagMatrix =
       , dataRefIn 0x66 1 info100
       , dataRefIn 0x66 2 (List (mkBranchSteps nS1))
       ]
-    s1Out = Constr 0 [B hhS1, wOutRef, B info100Hash, SF.boolD True, B evRootDummy, I 1, B trRootDummy, I 1]
+    s1Out = Constr 0 [B hhS1, wOutRef, B info100Hash, SF.boolD True, B evRootDummy, I 1, B trRootDummy]
     txS1Base =
       emptyTx
         { inputs = [SF.threadIn tNameS1 (stepDatum none)]
@@ -2417,7 +2410,7 @@ withdrawalMistagMatrix =
     trPhasS2 = mkBranch64Root (serialise (I 0)) (serialise trValS2) nS2T
     evRootS2 = SF.countedRoot 5 evPhasS2 1
     trRootS2 = SF.countedRoot 4 trPhasS2 1
-    s2In = Constr 0 [B hhS1, wOutRef, B info100Hash, SF.boolD True, B evRootS2, I 1, B trRootS2, I 1]
+    s2In = Constr 0 [B hhS1, wOutRef, B info100Hash, SF.boolD True, B evRootS2, I 1, B trRootS2]
     s2Out = Constr 0 [B hhS1, wOutRef, B info100Hash, SF.boolD True, B preRootS2]
     s2Refs =
       [ dataRefIn 0x67 0 info100
@@ -2555,9 +2548,8 @@ doubleWithdrawMatrix =
       Constr
         0
         [ B (bytes 32 0x31), B (bytes 32 0x31), B wRoot64
-        , B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31)
-        , I 64, I 0, I 1, I 0, I 65, I 65, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 7, I 0, I 44, I 155_381, I 0
-        , B (SF.hash28 0x0a), B (SF.hash28 0x0c), I 1
+        , B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), I 64, I 0, I 1, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 0
+        , B (SF.hash28 0x0a), B (SF.hash28 0x0c)
         ]
     hh = SF.blake224 (serialise hdr)
     tName = BS.pack [0, 0, 0, 3] <> hh
@@ -2653,9 +2645,8 @@ mkWithdrawnFamilyMatrix famLabel famSlug fieldIdx seedBase =
       Constr
         0
         [ B (bytes 32 0x31), B (bytes 32 0x31), B wdrRoot64, B (bytes 32 0x31), B txCounted64
-        , B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31)
-        , I 64, I 0, I 64, I 0, I 128, I 128, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 7, I 0, I 44, I 155_381, I 0
-        , B (SF.hash28 0x0a), B (SF.hash28 0x0c), I 1
+        , B (bytes 32 0x31), B (bytes 32 0x31), B (bytes 32 0x31), I 64, I 0, I 64, I 0, I 1_699_999_999_000, I 1_700_000_000_000, I 0
+        , B (SF.hash28 0x0a), B (SF.hash28 0x0c)
         ]
     hh = SF.blake224 (serialise hdr)
     tName = BS.pack [0, 0, 0, if fieldIdx == 0 then 5 else 6] <> hh

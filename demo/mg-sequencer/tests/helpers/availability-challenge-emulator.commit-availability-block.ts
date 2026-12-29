@@ -94,24 +94,11 @@ export const commitAvailabilityBlock = async (
     transitionTraceRoot: h32(0xd5),
     eventToStepRoot: h32(0xd5),
     depositCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     startTime: anchor.endTime,
     endTime: BigInt(validTo - 1),
-    // block_time is validTo - 1, the last millisecond of the slot before
-    // validTo under the deployment's mapping.
-    blockSlot:
-      BigInt(f.l1SlotConfig.zeroSlot) +
-      (BigInt(validTo) - BigInt(f.l1SlotConfig.zeroTime)) /
-        BigInt(f.l1SlotConfig.slotLength) -
-      1n,
-    expectedNetworkId: 0n,
-    minFeeA: 44n,
-    minFeeB: 155381n,
     totalFees: 0n,
     prevHeaderHash: anchor.headerHash,
     operatorVkey: f.responderKey,
-    protocolVersion: 1n,
   };
   const [schedulerRefInput] = await lucid.utxosAtWithUnit(
     contracts.scheduler.spendingScriptAddress,
@@ -157,7 +144,10 @@ export const commitAvailabilityBlock = async (
     }),
   });
   const commitmentHashHex = SDKDa.daAvailabilityCommitmentHash(commitment);
-  const message = SDKDa.daAvailabilityAttestationMessage(commitment);
+  const message = SDKDa.daAvailabilityAttestationMessage(
+    commitment,
+    header.endTime,
+  );
   const packedWitnessesHex = f.committeeKeys
     .map((key, signerIndex) =>
       Buffer.concat([

@@ -168,7 +168,7 @@ export const submitHeaderCommitTx = async ({
   readonly stateQueueRootUtxo: UTxO;
   readonly appointedSchedulerUtxo: UTxO;
   readonly activeOperatorNode: UTxO;
-  /** The commit's inclusive upper bound; `header.blockSlot` must name it. */
+  /** The commit’s inclusive upper bound, recorded in the state-queue node. */
   readonly blockTime?: bigint;
 }): Promise<{
   readonly fraudulentBlockUtxo: UTxO;
@@ -191,7 +191,7 @@ export const submitHeaderCommitTx = async ({
     ReturnType<NonNullable<SetupContracts["daCommitProofFactory"]>>
   > =
     contracts.daCommitProofFactory !== undefined
-      ? await contracts.daCommitProofFactory(computedHeaderHash)
+      ? await contracts.daCommitProofFactory(computedHeaderHash, blockTime)
       : (() => {
           const daCommitment = Buffer.alloc(40, 0x01);
           return {
@@ -225,6 +225,7 @@ export const submitHeaderCommitTx = async ({
         additionalInputs: [commitFeeInput],
         validFrom: commitValidFrom,
         validTo: commitValidTo,
+        protocolParamsPolicyId: contracts.protocolParams.policyId,
         schedulerRefInput: appointedSchedulerUtxo,
         correctionLockRefInput: {
           utxo: correctionLockUtxo,

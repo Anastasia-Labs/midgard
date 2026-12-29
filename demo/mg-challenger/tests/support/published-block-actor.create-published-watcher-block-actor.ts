@@ -397,6 +397,7 @@ export const createPublishedWatcherBlockActor = async ({
           additionalInputs: [await plain()],
           validFrom: BigInt(chain.now() - 60_000),
           validTo: block.header.endTime + 1n,
+          protocolParamsPolicyId: contracts.protocolParams.policyId,
           schedulerRefInput: await one(
             contracts.scheduler.spendingScriptAddress,
             schedulerUnit,
@@ -548,7 +549,10 @@ export const createPublishedWatcherBlockActor = async ({
       signaturesHex: packLocalCommitteeSignatures(
         cachedSigners,
         Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum).committee,
-        SDK.daAvailabilityAttestationMessage(availabilityCommitment),
+        SDK.daAvailabilityAttestationMessage(
+          availabilityCommitment,
+          block.header.endTime,
+        ),
       ),
     });
   };

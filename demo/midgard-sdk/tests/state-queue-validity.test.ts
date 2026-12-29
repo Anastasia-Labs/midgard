@@ -83,20 +83,13 @@ const makeCommitParams = (
     transitionTraceRoot: "d5".repeat(32),
     eventToStepRoot: "d5".repeat(32),
     depositCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
     transactionsRoot: EMPTY_MERKLE_TREE_ROOT,
     depositsRoot: "d5".repeat(32),
     startTime: 0n,
     endTime: BigInt(validTo - 1),
-    blockSlot: 0n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: 0n,
     prevHeaderHash: GENESIS_HEADER_HASH,
     operatorVkey: OPERATOR_KEY_HASH,
-    protocolVersion: 1n,
   };
   const stateQueueValidator = {
     mintingScriptCBOR: "00",
@@ -117,6 +110,7 @@ const makeCommitParams = (
   return {
     lucid,
     contracts: {
+      protocolParams: { policyId: DUMMY_POLICY_ID },
       stateQueue: stateQueueValidator,
       daVerifier: {
         withdrawalScriptCBOR: "00",
@@ -167,10 +161,16 @@ const makeValidityRecordingLucid = () => {
   const validTo = vi.fn((_: number) => {
     throw new Error("stop after recording the validity interval");
   });
-  txBuilder = { validFrom, validTo } as unknown as TxBuilder;
+  txBuilder = {
+    validFrom,
+    validTo,
+    readFrom: () => txBuilder,
+  } as unknown as TxBuilder;
   const newTx = vi.fn(() => txBuilder);
   return {
     lucid: {
+      utxoByUnit: async () =>
+        makeUtxo("69".repeat(32), 1, { lovelace: 1_000_000n }),
       newTx,
       config: () => ({ network: "Preprod" }),
     } as unknown as LucidEvolution,
@@ -225,10 +225,9 @@ describe("production commit validity binding", () => {
     expect(commitHeaderFitsBlockTime({ header, blockTime })).toBe(false);
     expect(commitContinuationFitsBlockTime(continuation)).toBe(true);
     for (const change of [
-      { blockSlot: 1n },
       { operatorVkey: "ab".repeat(28) },
       { prevUtxosRoot: "cd".repeat(32) },
-      { totalEventCount: 2n, depositCount: 1n },
+      { depositCount: 1n },
       { startTime: blockTime - 1n },
       { endTime: blockTime + 1n },
     ]) {

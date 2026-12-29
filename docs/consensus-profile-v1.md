@@ -94,15 +94,15 @@ A challenger reconstructs the predecessor ledger by replay.
 The member builds [`CommitmentV1`](../demo/midgard-core/src/da-commitment.build.ts)
 over the retained payload using the hub oracle policy ID, header hash and
 deployment response geometry. Chunks and tranches can cross blob boundaries.
-The member signs `attestation_message_v1(commitment)` and publishes its
+The member signs `attestation_message_v1(commitment, block_time)` and publishes its
 signature only after the block and signature are durable. The queue node stores
 `commitment_hash_v1(commitment)`. The [committee verifier](../onchain/plutarch/src/Midgard/Validators/DaVerifier.hs)
 checks the commitment, governed signature threshold and bonded pool at commit.
 
 The [L1 header rule](../onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs) enforces
-the protocol version, per-source count bounds, the sum of the event counts,
-and equality of the step and event counts. It requires an empty
-`validation_traces_root` and zero `validation_trace_count`. Transition-trace
+per-source count bounds. The four source counts sum to the number of events,
+which is also the length of the transition trace. The commit checks the
+inclusive upper time against the live L1 slot mapping. Transition-trace
 fault proofs cover discrepancies between committed counts and members,
 source coverage, duplicate trace events, phase agreement and the two directions
 of the event-to-step mapping.
@@ -488,7 +488,7 @@ families, and the profile digest cannot drift from source.
 
 <!-- BEGIN MIDGARD_CONSENSUS_PROFILE_V1_GENERATED: do not edit -->
 
-Profile digest: `83de3ac2c03140e5eaa06a81afa7b1ae40ca2dd26710fa3b09e6aaf3d1e5610c`
+Profile digest: `b7ea6bc9b1800fb67a4ac302d9ed7f9c770b5f61028f549ead7afd76c18593e0`
 
 ```json
 {
@@ -557,11 +557,9 @@ Profile digest: `83de3ac2c03140e5eaa06a81afa7b1ae40ca2dd26710fa3b09e6aaf3d1e5610
     "maxTransactionAggregateFieldBytes": 32768,
     "maxTransactionFieldChunkBytes": 4095,
     "maxTransactionFieldProofOverheadBytes": 7168,
-    "maxTransitionStepCount": 180000,
     "maxTxCanonicalCborBytes": 295041,
     "maxValidationBisectionRounds": 32,
     "maxValidationMachineStepCount": 4294967295,
-    "maxValidationTraceCount": 160000,
     "maxWithdrawalCount": 10000,
     "minSupportedL1MaxTxBytes": 16384,
     "minSupportedL1MaxTxCpuUnits": 10000000000,

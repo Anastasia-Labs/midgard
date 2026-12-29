@@ -1,41 +1,31 @@
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
+import { readProtocolParams } from "@al-ft/midgard-sdk/core";
 import { Effect, Runtime, type Scope } from "effect";
 
 import { submissionCheckConfig } from "../commands/http/submission-check.js";
-import type { SubmittedTxRules } from "../commands/http/transaction-admission.js";
-import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { NodeConfig } from "./config.js";
 import { Lucid } from "./lucid.js";
+import { MidgardContracts } from "./midgard-contracts.make-midgard-contract-runtime.js";
 import {
   createSubmitCheckPool,
   DEFAULT_START_TIMEOUT_MS,
   type SubmitCheckPool,
 } from "./submit-check-pool.js";
 
-/** The rules from this node's config and L1 slot mapping. */
-export const submittedTxRules = Effect.gen(function* () {
-  const nodeConfig = yield* NodeConfig;
-  const lucid = yield* Lucid;
-  return {
-    expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-    minFeeA: nodeConfig.MIN_FEE_A,
-    minFeeB: nodeConfig.MIN_FEE_B,
-    slotConfig: canonicalSlotConfigForLucid(lucid.api),
-  } satisfies SubmittedTxRules;
-});
-
 /**
  * The node's submit check pool for the enclosing scope, sized by
  * `SUBMIT_INGRESS_WORKER_POOL_SIZE`, `SUBMIT_INGRESS_WORKER_QUEUE` and
  * `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES`, checking with the node's rules
- * (`submittedTxRules`, read once here). Worker stops are logged.
+ * (read once per batch). Worker stops are logged.
  */
 export const acquireSubmitCheckPool: Effect.Effect<
   SubmitCheckPool,
   never,
-  NodeConfig | Lucid | Scope.Scope
+  NodeConfig | Lucid | MidgardContracts | Scope.Scope
 > = Effect.gen(function* () {
   const config = yield* NodeConfig;
-  const rules = yield* submittedTxRules;
+  const { api } = yield* Lucid;
+  const contracts = yield* MidgardContracts;
   const runFork = Runtime.runFork(yield* Effect.runtime<never>());
   const pool = yield* Effect.acquireRelease(
     Effect.sync(() =>
@@ -43,7 +33,19 @@ export const acquireSubmitCheckPool: Effect.Effect<
         size: config.SUBMIT_INGRESS_WORKER_POOL_SIZE,
         maxQueued: config.SUBMIT_INGRESS_WORKER_QUEUE,
         maxQueuedBytes: config.SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES,
-        config: submissionCheckConfig(config, rules),
+        config: async () => {
+          const {
+            minFeeA,
+            minFeeB,
+            l1SlotConfig: slotConfig,
+          } = await readProtocolParams(api, contracts.protocolParams.policyId);
+          return submissionCheckConfig(config, {
+            expectedNetworkId: EXPECTED_NETWORK_ID,
+            minFeeA,
+            minFeeB,
+            slotConfig,
+          });
+        },
         onWorkerStopped: (_, detail) => {
           runFork(Effect.logError(`${detail}; replacing it`));
         },

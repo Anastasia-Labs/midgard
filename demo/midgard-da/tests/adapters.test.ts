@@ -56,9 +56,11 @@ describe("cross-check: Lucid-free midgard-da Plutus encoders match midgard-sdk b
     expect(committeeCommitmentHash(daCommitmentData).toString("hex")).toBe(
       SDKDa.daAvailabilityCommitmentHash(sdkCommitment),
     );
-    expect(committeeAttestationMessage(daCommitmentData).toString("hex")).toBe(
+    expect(
+      committeeAttestationMessage(daCommitmentData, 999n).toString("hex"),
+    ).toBe(
       Buffer.from(
-        SDKDa.daAvailabilityAttestationMessage(sdkCommitment),
+        SDKDa.daAvailabilityAttestationMessage(sdkCommitment, 999n),
       ).toString("hex"),
     );
     expect(
@@ -185,6 +187,7 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
 
     const { headerHash, envelopeCbor } = await makeSampleEnvelope(2);
     const proof = await backend.publish({
+      blockTimeMs: 999,
       headerHash,
       payloadEnvelopeCbor: envelopeCbor,
     });
@@ -231,6 +234,7 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
     // Reject oversized envelope before touching network.
     await expect(
       backend.publish({
+        blockTimeMs: 999,
         headerHash,
         payloadEnvelopeCbor: Buffer.alloc(600_000, 1),
       }),
@@ -253,6 +257,7 @@ describe("InMemoryDaBackend + createDaReadSnapshot", () => {
       });
       const { headerHash, envelopeCbor } = await makeSampleEnvelope(4);
       const proof = await backend.publish({
+        blockTimeMs: 999,
         headerHash,
         payloadEnvelopeCbor: envelopeCbor,
       });
@@ -310,6 +315,7 @@ describe("InMemoryDaBackend + createDaReadSnapshot", () => {
       // A block must be a sequence of complete, valid blobs.
       await expect(
         backend.publish({
+          blockTimeMs: 999,
           headerHash,
           payloadEnvelopeCbor: envelopeCbor.subarray(1),
         }),

@@ -35,7 +35,7 @@ describe("the block's shared walk", () => {
     const { header } = fixture.evidence;
     for (const changed of [
       { ...header, prevUtxosRoot: "ee".repeat(32) },
-      { ...header, transitionStepCount: header.transitionStepCount + 1n },
+      { ...header, depositCount: header.depositCount + 1n },
     ])
       await expect(
         ledgerBeforeStep({

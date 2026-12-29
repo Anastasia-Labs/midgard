@@ -42,6 +42,7 @@ export const ensureRuntimeRewardAccountsRegisteredProgram = (
       contracts.chunkedVerify,
       contracts.pexcludes,
       contracts.reserve,
+      contracts.protocolParamsUpdater,
       ...Object.values(contracts.scriptDecode.stakers),
       ...Object.values(
         SDKUsers.requireEventHistoryContracts(contracts),

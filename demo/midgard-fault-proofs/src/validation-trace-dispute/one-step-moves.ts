@@ -31,6 +31,7 @@ import {
 import {
   buildValidationTraceHop,
   validationTraceHop,
+  validationTraceHopReferences,
 } from "./one-step-builders.js";
 import {
   type ValidationTraceCarriedField,
@@ -344,14 +345,21 @@ export const captureValidationTraceResolve = async (
   });
   const to = validationTraceOneStepHolder(deployment, hop.next);
   const reference = from.reference;
+  const references = await validationTraceHopReferences(
+    lucid,
+    deployment.protocolParamsPolicyId,
+    from.holder,
+    hop,
+  );
   signer.selectWallet(lucid);
   const window = validationTraceMoveWindow(lucid);
   const unsigned = await completeValidationTraceMove({
     lucid,
     stage: "resolve",
-    referenced: [reference, ...(hop.reads?.references ?? [])],
+    referenced: [reference, ...references],
     build: (fee) =>
       buildValidationTraceHop({
+        references,
         lucid,
         thread: thread.utxo,
         unit: thread.unit,

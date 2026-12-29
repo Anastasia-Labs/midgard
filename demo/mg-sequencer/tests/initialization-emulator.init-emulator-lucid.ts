@@ -1,9 +1,12 @@
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import { createReferenceScriptAuthPolicy } from "@al-ft/midgard-sdk/state-queue";
 import {
   Emulator,
   type EmulatorAccount,
+  type Script,
   UTxO,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
@@ -44,6 +47,54 @@ export const EMULATOR_PROTOCOL_PARAMETERS = {
 // every non-mainnet profile. Any other value makes the registration mint
 // crash, so this constant is derived from the contract, not chosen.
 export const EMULATOR_REQUIRED_BOND_LOVELACE = 900_000_000n;
+
+export const TEST_PROTOCOL_PARAMS = (
+  da: SDKDa.DaParamsDatum,
+): SDKDeployment.InitialProtocolParams => ({
+  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+  minFeeA: 44n,
+  minFeeB: 155_381n,
+  owners: da.owners,
+  threshold: da.update_threshold,
+});
+
+export const makeFakeInitReferenceScripts = (
+  nonceUtxo: UTxO,
+  contracts: Awaited<ReturnType<typeof loadContracts>>,
+): SDKDeployment.AtomicProtocolInitReferenceScripts => {
+  const ref = (outputIndex: number, scriptRef: Script): UTxO => ({
+    ...nonceUtxo,
+    outputIndex,
+    assets: { lovelace: 1n },
+    scriptRef,
+  });
+  return {
+    depositHistory: ref(90, contracts.deposit.mintingScript),
+    withdrawalHistory: ref(91, contracts.withdrawal.mintingScript),
+    hubOracleMinting: ref(92, contracts.hubOracle.mintingScript),
+    protocolParamsMinting: ref(110, contracts.protocolParams.mintingScript),
+    daParamsGovernorMinting: ref(93, contracts.daParamsGovernor.mintingScript),
+    schedulerMinting: ref(94, contracts.scheduler.mintingScript),
+    stateQueueMinting: ref(95, contracts.stateQueue.mintingScript),
+    registeredOperatorsMinting: ref(
+      96,
+      contracts.registeredOperators.mintingScript,
+    ),
+    activeOperatorsMinting: ref(97, contracts.activeOperators.mintingScript),
+    retiredOperatorsMinting: ref(98, contracts.retiredOperators.mintingScript),
+    fraudProofCatalogueMinting: ref(
+      99,
+      contracts.fraudProofCatalogue.mintingScript,
+    ),
+    daBondPoolMinting: ref(101, contracts.daBondPool.mintingScript),
+    feeAccountsMinting: ref(102, contracts.feeAccounts.mintingScript),
+    validationCaseConfigMinting: ref(
+      100,
+      contracts.fraudProofContracts.validationTraceDispute.caseConfig
+        .mintingScript,
+    ),
+  };
+};
 
 export const EMPTY_FRAUD_PROOF_CATALOGUE_ROOT = "00".repeat(32);
 
@@ -93,6 +144,8 @@ export const buildAtomicInitializationTx = async (
       lucid,
       contracts,
       {
+        MIN_FEE_A: 0n,
+        MIN_FEE_B: 0n,
         HUB_ORACLE_ONE_SHOT_TX_HASH: nonceUtxo.txHash,
         HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonceUtxo.outputIndex,
         L1_OPERATOR_SEED_PHRASE: operatorSeedPhrase,

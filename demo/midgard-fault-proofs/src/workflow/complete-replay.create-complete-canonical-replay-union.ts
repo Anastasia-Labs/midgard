@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
   type FraudProofCatalogueCategoryName,
@@ -401,14 +400,13 @@ export const MINT_ITEM_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY =
   );
 
 /** Complete script re-execution scan for the validation-trace dispute. The
- * deployment's slot mapping places each transaction's validity range in the
+ * live protocol slot mapping places each transaction's validity range in the
  * script context. The replayer keeps its held events across replays, so a
  * held event is retried only after its backoff; each replay is one pass of
  * its holds. `onStuck` alerts once when an event becomes stuck. Replayers
  * given the same `holds` share them, so one built per run keeps the backoff
  * of the runs before it. */
 export const createValidationTraceDisputeCompleteCanonicalReplay = (
-  l1SlotConfig: L1SlotConfig,
   options: Parameters<typeof createValidationTraceReplayHolds>[0] &
     Readonly<{ holds?: ValidationTraceReplayHolds }> = {},
 ): CompleteCanonicalReplay => {
@@ -419,7 +417,6 @@ export const createValidationTraceDisputeCompleteCanonicalReplay = (
       detectPlutusExecutionFailures({
         evidence,
         context,
-        l1SlotConfig,
         holds,
       }),
   );

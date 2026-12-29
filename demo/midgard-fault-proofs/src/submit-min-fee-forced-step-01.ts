@@ -1,6 +1,7 @@
 import {
   forcedLeafMembershipV1,
   type ForcedTransactionSourceMembershipProof,
+  readProtocolParams,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
@@ -84,8 +85,15 @@ export const buildMinFeeStep01Forced = async ({
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,
   });
+  const fees = await readProtocolParams(
+    lucid,
+    contracts.protocolParamsPolicyId,
+  );
   const datum = Data.to(
-    { fraud_prover: signer.paymentKeyHash, data: state },
+    {
+      fraud_prover: signer.paymentKeyHash,
+      data: state,
+    },
     MinFeeStep02Datum,
   );
   const outputMatches = computationThreadOutputPredicate({
@@ -125,6 +133,7 @@ export const buildMinFeeStep01Forced = async ({
     threadUtxo,
     threadUnit: threadToken.unit,
     stepReference,
+    extraReferenceInputs: [fees.utxo],
     stepScript: contracts.steps[0].spendingScript,
     stepRole: "min-fee forced step-01",
     nextAddress: contracts.steps[1].spendingScriptAddress,

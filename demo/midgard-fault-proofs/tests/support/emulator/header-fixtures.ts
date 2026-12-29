@@ -1,4 +1,3 @@
-import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core";
 import {
   DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE,
   deploymentFamilyStepNames,
@@ -7,6 +6,7 @@ import {
   type L1SlotConfig,
   NAMED_NETWORK_L1_SLOT_CONFIGS,
 } from "@al-ft/midgard-core/l1-slot-config";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import {
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   EMPTY_MERKLE_TREE_ROOT,
@@ -110,47 +110,6 @@ export const commitSlotForBlockTime = (
 export const EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG: L1SlotConfig =
   NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
 
-/**
- * The block_slot a fixture header ending at `endTime` commits with on a chain
- * whose slot mapping is `l1SlotConfig` (block_time = endTime). A fixture whose
- * `endTime` is not a slot's last millisecond never commits and keeps
- * `uncommittedSlot`.
- */
-export const fixtureBlockSlotUnder = (
-  l1SlotConfig: L1SlotConfig,
-  endTime: bigint,
-  uncommittedSlot: bigint,
-): bigint => {
-  const elapsed = endTime + 1n - BigInt(l1SlotConfig.zeroTime);
-  return elapsed > 0n && elapsed % BigInt(l1SlotConfig.slotLength) === 0n
-    ? commitSlotForBlockTime(l1SlotConfig, endTime)
-    : uncommittedSlot;
-};
-
-/** `fixtureBlockSlotUnder` on an emulator deployment. */
-export const fixtureBlockSlot = (
-  endTime: bigint,
-  uncommittedSlot = 0n,
-): bigint =>
-  fixtureBlockSlotUnder(
-    EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG,
-    endTime,
-    uncommittedSlot,
-  );
-
-/**
- * `header` as committed at `blockTime` (default endTime): its block_slot is the
- * slot whose last millisecond is that block_time under the deployment's mapping.
- */
-export const withCommitSlot = (
-  l1SlotConfig: L1SlotConfig,
-  header: Header,
-  blockTime: bigint = header.endTime,
-): Header => ({
-  ...header,
-  blockSlot: commitSlotForBlockTime(l1SlotConfig, blockTime),
-});
-
 export const makeHeader = (
   operatorVkey: string,
   now: number,
@@ -171,25 +130,16 @@ export const makeHeader = (
     ...EMPTY_HEADER_TRANSITION_COMMITMENTS,
     l2TransactionCount,
     withdrawalCount,
-    totalEventCount,
-    transitionStepCount: totalEventCount,
     // The header pins the validation-trace pair to the empty root and zero.
-    validationTraceCount: 0n,
     transactionsRoot,
     transitionTraceRoot: eventCommitmentRoot,
     eventToStepRoot: eventCommitmentRoot,
-    validationTracesRoot: EMPTY_MERKLE_TREE_ROOT,
     depositsRoot: EMPTY_MERKLE_TREE_ROOT,
     startTime: BigInt(now),
     endTime: BigInt(now + 1_000),
-    blockSlot: fixtureBlockSlot(BigInt(now + 1_000)),
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
     totalFees: 0n,
     prevHeaderHash: GENESIS_HEADER_HASH,
     operatorVkey,
-    protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
   };
 };
 
@@ -203,7 +153,7 @@ const withPlaceholderEvent = (
   header: Header,
   kind: "deposit" | "withdrawal",
 ): Header => {
-  if (header.totalEventCount !== 0n)
+  if (headerEventCount(header) !== 0n)
     throw new Error("a placeholder event goes on a header with no events");
   return {
     ...header,
@@ -212,8 +162,6 @@ const withPlaceholderEvent = (
       : { withdrawalsRoot: PLACEHOLDER_EVENT_ROOT, withdrawalCount: 1n }),
     transitionTraceRoot: PLACEHOLDER_EVENT_ROOT,
     eventToStepRoot: PLACEHOLDER_EVENT_ROOT,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
   };
 };
 

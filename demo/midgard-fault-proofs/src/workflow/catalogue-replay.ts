@@ -1,4 +1,3 @@
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import type { LucidEvolution, Network } from "@lucid-evolution/lucid";
 
@@ -73,7 +72,7 @@ import { createFabricatedWithdrawalEvidenceAuthority } from "./fabricated-withdr
 
 /**
  * Every installed category, with live event evidence and per-header replay
- * context. The deployment's slot mapping places each re-executed script's
+ * context. The live protocol slot mapping places each re-executed script's
  * validity range; `onReplayStuck` is told once each time a script
  * re-execution keeps failing the same way. With `isolation`, a category
  * whose replay fails in a way a retry would only repeat has its result
@@ -81,7 +80,6 @@ import { createFabricatedWithdrawalEvidenceAuthority } from "./fabricated-withdr
  */
 export const createCatalogueCompleteCanonicalReplay = (input: {
   readonly lucid: LucidEvolution;
-  readonly l1SlotConfig: L1SlotConfig;
   readonly onReplayStuck?: (hold: ValidationTraceReplayHold) => void;
   readonly isolation?: CompleteCanonicalReplayIsolation;
   readonly network: Network;
@@ -111,7 +109,7 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     INVALID_RANGE_COMPLETE_CANONICAL_REPLAY,
     TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY,
     ZERO_INPUT_COMPLETE_CANONICAL_REPLAY,
-    createValidationTraceDisputeCompleteCanonicalReplay(input.l1SlotConfig, {
+    createValidationTraceDisputeCompleteCanonicalReplay({
       holds,
     }),
     DA_HASH_PREIMAGE_COMPLETE_CANONICAL_REPLAY,
@@ -175,7 +173,7 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     )
   )
     throw new Error("Catalogue replay omits or reorders an installed category");
-  const { hubOraclePolicyId, l1SlotConfig } = input;
+  const { hubOraclePolicyId } = input;
   catalogues.set(replay, {
     history: {
       hubOraclePolicyId,
@@ -186,7 +184,6 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
     },
     holds,
     hubOraclePolicyId,
-    l1SlotConfig,
   });
   return replay;
 };

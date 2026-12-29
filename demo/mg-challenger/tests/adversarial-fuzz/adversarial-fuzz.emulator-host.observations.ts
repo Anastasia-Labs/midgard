@@ -63,8 +63,9 @@ export type CachedDaBinding = Readonly<{
 export type StateQueueSnapshot = Readonly<{
   readonly stateQueueObservation: WatcherAuthenticatedStateQueueObservation;
   readonly daBindingsByHeaderHash: ReadonlyMap<string, CachedDaBinding>;
-  readonly headerDataByHash: ReadonlyMap<string, SDK.Header>;
+  readonly nodesByHash: ReadonlyMap<string, SDK.StateQueueNode>;
   readonly confirmationsByHash: ReadonlyMap<string, number>;
+  readonly protocolFees: SDK.ProtocolParams;
   readonly tip: ReturnType<typeof syntheticEmulatorPoint>;
   readonly requiredDepth: number;
 }>;
@@ -99,7 +100,7 @@ export const captureStateQueueSnapshot = async ({
   const tip = syntheticEmulatorPoint(emulator.blockHeight, emulator.slot);
   const requiredDepth = DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth;
   const daBindingsByHeaderHash = new Map<string, CachedDaBinding>();
-  const headerDataByHash = new Map<string, SDK.Header>();
+  const nodesByHash = new Map<string, SDK.StateQueueNode>();
   const confirmationsByHash = new Map<string, number>();
   const finalizedHeaders: WatcherStateQueueHeaderObservation[] = [];
 
@@ -113,7 +114,7 @@ export const captureStateQueueSnapshot = async ({
       daCommitment: stateQueueNode.da_commitment,
       availabilityChallenge: stateQueueNode.availability_challenge,
     });
-    headerDataByHash.set(headerHash, stateQueueNode.header);
+    nodesByHash.set(headerHash, stateQueueNode);
     const status = await emulator.getTransactionStatus(node.utxo.txHash);
     const confirmations =
       status.status === "confirmed" &&
@@ -181,7 +182,11 @@ export const captureStateQueueSnapshot = async ({
   return {
     stateQueueObservation,
     daBindingsByHeaderHash,
-    headerDataByHash,
+    protocolFees: await SDK.readProtocolParams(
+      operatorLucid,
+      contracts.protocolParams.policyId,
+    ),
+    nodesByHash,
     confirmationsByHash,
     tip,
     requiredDepth,
@@ -196,8 +201,8 @@ export const selectHeaderObservation = async (
   const headerIndex = stateQueueObservation.finalizedHeaders.findIndex(
     (entry) => entry.headerHash === targetHeaderHash,
   );
-  const targetHeaderData = snapshot.headerDataByHash.get(targetHeaderHash);
-  if (headerIndex < 0 || targetHeaderData === undefined) {
+  const targetNode = snapshot.nodesByHash.get(targetHeaderHash);
+  if (headerIndex < 0 || targetNode === undefined) {
     throw new Error(
       `Target header ${targetHeaderHash} missing from live emulator state_queue`,
     );
@@ -213,8 +218,10 @@ export const selectHeaderObservation = async (
     chainPoint: { slot: BigInt(tip.slot), blockHash: tip.blockHash },
     confirmationDepth:
       snapshot.confirmationsByHash.get(targetHeaderHash) ?? requiredDepth,
+    protocolFees: snapshot.protocolFees,
     headerHash: targetHeaderHash,
-    header: targetHeaderData,
+    header: targetNode.header,
+    blockTime: targetNode.block_time,
   };
   const authenticatedObservationDigest =
     await authenticatedStateQueueObservationDigest({

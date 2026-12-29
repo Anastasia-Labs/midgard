@@ -51,6 +51,7 @@ const caseConfigPolicy = scriptHash("dispute case config");
 
 /** A deployment whose every validator has a script hash of its own name. */
 const contracts: Parameters<typeof protocolPaymentCredentials>[0] = {
+  protocolParams: spends("protocolParams"),
   hubOracle: spends("hubOracle"),
   daParamsGovernor: spends("daParamsGovernor"),
   daBondPool: spends("daBondPool"),

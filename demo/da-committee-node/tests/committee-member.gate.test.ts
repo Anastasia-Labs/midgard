@@ -107,11 +107,11 @@ describe("committee members on libp2p", () => {
         ONE_BLOB,
       );
       const first = blockOf(
-        encodeHeader({ ...header, blockSlot: 2_002n }),
+        encodeHeader({ ...header, endTime: 2_002n * 1000n + 999n }),
         blobs,
       );
       const second = blockOf(
-        encodeHeader({ ...header, blockSlot: 2_003n }),
+        encodeHeader({ ...header, endTime: 2_003n * 1000n + 999n }),
         blobs,
       );
       const id = hex(daBlobId(blobs[0]!));
@@ -190,7 +190,7 @@ describe("committee members on libp2p", () => {
         deposits: [[deposit![0], LucidData.to(8n)], ...deposits],
       });
       const forged = blockOf(
-        encodeHeader({ ...header, blockSlot: 2_005n }),
+        encodeHeader({ ...header, endTime: 2_005n * 1000n + 999n }),
         await cutBlobs(payloadEntries(changed.block_body), ENTRIES_PER_BLOB),
       );
       const answered = members.map(({ seat }) => seat.builder.answered());

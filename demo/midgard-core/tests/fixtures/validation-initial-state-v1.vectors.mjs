@@ -4,7 +4,7 @@
  *
  * State 0 of a transaction's validation trace is not supplied by anyone: the
  * on-chain claim derives it (`validation_claim_v1.derive_initial_state`) from
- * the block header's context, the event key, the authenticated source triple
+ * the validation context, the event key, the authenticated source triple
  * and the transition step's pre-state root, and the node derives the same state
  * through `deriveMidgardValidationInitialStateV1`. The two must agree byte for
  * byte, or an honest trace would not start where the claim says it starts.
@@ -16,7 +16,7 @@
  * same definitions through `src/` and checks the result against the checked-in
  * fixture.
  *
- * Four transactions × two headers:
+ * Four transactions × two contexts:
  *
  *   * `minimal_spend` — one key-locked input, one output, one signature;
  *   * `multi_redeemer` — two script inputs and a mint, each with its redeemer,
@@ -33,9 +33,9 @@
  * start state is `Normal`. The source kind is never an input of the twin: it
  * follows from which source variant is passed, as in the claim.
  *
- * The two headers differ in every context entry, and within each header the
+ * The two contexts differ in every context entry, and within each context the
  * context entries are pairwise distinct, so a context element read from the
- * wrong header field or written to the wrong position changes the hash.
+ * wrong context field or written to the wrong position changes the hash.
  *
  * This module imports nothing from the package: the codec arrives as the
  * `codec` argument, so it can be loaded by either side without deciding which
@@ -54,7 +54,7 @@ import {
   value,
 } from "./native-tx-field-items-v1.vectors.mjs";
 
-export const VALIDATION_INITIAL_STATE_HEADERS_V1 = [
+export const VALIDATION_INITIAL_STATE_CONTEXTS_V1 = [
   {
     label: "a",
     endTimeMs: 1_700_000_020_000n,
@@ -353,24 +353,24 @@ export const deriveValidationInitialStateVectorsV1 = (codec) => {
       };
     },
   );
-  const headers = VALIDATION_INITIAL_STATE_HEADERS_V1.map(
-    ({ label, ...header }) => ({
+  const contexts = VALIDATION_INITIAL_STATE_CONTEXTS_V1.map(
+    ({ label, ...context }) => ({
       label,
-      endTimeMs: header.endTimeMs.toString(),
-      blockSlot: header.blockSlot.toString(),
-      expectedNetworkId: header.expectedNetworkId.toString(),
-      minFeeA: header.minFeeA.toString(),
-      minFeeB: header.minFeeB.toString(),
-      contextCbor: hex(codec.deriveMidgardValidationContextCborV1(header)),
+      endTimeMs: context.endTimeMs.toString(),
+      blockSlot: context.blockSlot.toString(),
+      expectedNetworkId: context.expectedNetworkId.toString(),
+      minFeeA: context.minFeeA.toString(),
+      minFeeB: context.minFeeB.toString(),
+      contextCbor: hex(codec.deriveMidgardValidationContextCborV1(context)),
     }),
   );
   const vectors = transactions.flatMap((transaction, txIndex) =>
-    VALIDATION_INITIAL_STATE_HEADERS_V1.map(
-      ({ label, ...header }, headerIndex) => {
+    VALIDATION_INITIAL_STATE_CONTEXTS_V1.map(
+      ({ label, ...context }, contextIndex) => {
         const eventKeyCbor = eventKeyOf(transaction);
-        const preUtxosRoot = filler(32, 40 + txIndex * 2 + headerIndex);
+        const preUtxosRoot = filler(32, 40 + txIndex * 2 + contextIndex);
         const state = codec.deriveMidgardValidationInitialStateV1({
-          ...header,
+          ...context,
           eventKeyCbor,
           source: validationSourceOf(
             transaction.source,
@@ -383,7 +383,7 @@ export const deriveValidationInitialStateVectorsV1 = (codec) => {
           provisional: transaction.provisional,
           transaction: transaction.label,
           source: transaction.source,
-          header: label,
+          context: label,
           eventKeyCbor: hex(eventKeyCbor),
           preUtxosRoot: hex(preUtxosRoot),
           stateCbor: hex(codec.encodeMidgardValidationMachineState(state)),
@@ -398,7 +398,7 @@ export const deriveValidationInitialStateVectorsV1 = (codec) => {
     generator:
       "demo/midgard-core/scripts/generate-validation-initial-state-v1-goldens.mjs",
     profileId: codec.MIDGARD_CONSENSUS_PROFILE_ID,
-    headers,
+    contexts,
     transactions,
     vectors,
   };

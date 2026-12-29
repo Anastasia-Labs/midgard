@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { DaChallengeStatus, DaReader } from "@al-ft/midgard-da";
 import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
@@ -68,7 +67,6 @@ export const createFollowerReplicaChainSource = (
   input: Readonly<{
     store: FactStore;
     replaySource: WatcherFollowerReplaySource;
-    l1SlotConfig: L1SlotConfig;
     /** L1 confirmation depth (`cd`) at which a queued block promotes from `landed` to `safe`. */
     releaseDepth: number;
     /** L1 security parameter (`k`, i.e. `automaticRecoveryMaxDepth`): confirmed state promotes to `final` at depth > k. */
@@ -195,10 +193,10 @@ export const createFollowerReplicaChainSource = (
   return Object.freeze({
     epoch: input.replaySource.epoch,
     readCanonicalState,
+    protocolFees: input.replaySource.protocolFees,
     headerAt: input.replaySource.headerAt,
     payloadAt: fetchPayload,
     materialFor: input.replaySource.materialFor,
-    l1SlotConfig: input.l1SlotConfig,
     ...(input.snapshotPeers === undefined
       ? {}
       : { snapshotPeers: input.snapshotPeers }),

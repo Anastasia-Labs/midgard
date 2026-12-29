@@ -59,7 +59,6 @@ export const windowed = (
       ...foreign.header,
       startTime: start,
       endTime: start + span,
-      blockSlot: (start + span) / SLOT_MS,
     },
   });
 

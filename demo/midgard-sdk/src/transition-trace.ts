@@ -38,7 +38,6 @@ export const RootDomainSchema = Data.Enum([
   Data.Literal("DepositsRootDomain"),
   Data.Literal("TransitionTraceRootDomain"),
   Data.Literal("EventToStepRootDomain"),
-  Data.Literal("ValidationTracesRootDomain"),
 ]);
 export type RootDomain = Data.Static<typeof RootDomainSchema>;
 export const RootDomain = asDataType<RootDomain>(RootDomainSchema);
@@ -50,7 +49,6 @@ export const ROOT_DOMAINS = {
   deposits: "DepositsRootDomain",
   transitionTrace: "TransitionTraceRootDomain",
   eventToStep: "EventToStepRootDomain",
-  validationTraces: "ValidationTracesRootDomain",
 } as const satisfies Record<string, RootDomain>;
 
 export type RootCountProof = {

@@ -1,4 +1,5 @@
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
+import { buildProtocolParamsValidators } from "@al-ft/midgard-sdk/deployment";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import { Network } from "@lucid-evolution/lucid";
@@ -57,6 +58,14 @@ export const withRealStateQueueAndOperatorContracts = (
       normalizedOneShotOutRef,
     );
 
+    const blueprint = yield* loadRealBlueprint();
+    const protocol = yield* Effect.try(() =>
+      buildProtocolParamsValidators(
+        blueprint,
+        network,
+        normalizedOneShotOutRef,
+      ),
+    );
     const daContracts =
       deploymentParameters.daScheme === "celestia-v1"
         ? ({
@@ -146,11 +155,11 @@ export const withRealStateQueueAndOperatorContracts = (
         hubOracle: realHubOracle,
         fraudProofCatalogue: realFraudProofCatalogue,
         referenceScriptAuth: deploymentParameters.referenceScriptAuth,
+        protocolParams: protocol.protocolParams,
       },
       realComputationThread,
       realFraudProof,
       deploymentParameters.eventHistoryBounds,
-      deploymentParameters.l1SlotConfig,
       disputeBondLovelace,
       // The case configuration token is minted beside the hub NFT, in the
       // init transaction that spends this nonce.
@@ -182,11 +191,10 @@ export const withRealStateQueueAndOperatorContracts = (
       },
     );
 
-    const historyBlueprint = yield* loadRealBlueprint();
     const eventHistory = yield* Effect.try({
       try: () =>
         SDK.buildEventHistoryDeployments({
-          blueprint: historyBlueprint,
+          blueprint,
           network,
           hubOraclePolicyId: realHubOracle.policyId,
           initializationNonce: hubOracleOneShotOutRef,
@@ -250,9 +258,9 @@ export const withRealStateQueueAndOperatorContracts = (
         scheduler: realScheduler,
         fraudProof: realFraudProof,
         daVerifier: realDaVerifier,
+        protocolParams: protocol.protocolParams,
       },
       deploymentParameters.referenceScriptAuth.policyId,
-      deploymentParameters.l1SlotConfig,
       committeeContracts?.availabilityChallenge.policyId ?? null,
       realFeeAccountsMintPolicy.policyId,
     );
@@ -268,6 +276,7 @@ export const withRealStateQueueAndOperatorContracts = (
 
     return {
       daScheme,
+      ...protocol,
       referenceScriptAuth: deploymentParameters.referenceScriptAuth,
       hubOracle: realHubOracle,
       ...(committeeContracts === undefined

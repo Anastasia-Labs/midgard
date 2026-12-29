@@ -5,6 +5,7 @@ import {
   encodeMidgardTxOutput,
   type MidgardTxOutput,
 } from "@al-ft/midgard-core";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import {
@@ -68,11 +69,7 @@ export type WithdrawalQuote = (
   body: SDKCore.WithdrawalBody,
 ) => Promise<{ orderLovelace: bigint; targetMinimum: bigint }>;
 
-/** The header fields a split prices and signs against. */
-type SplitHeader = Pick<
-  SDKCore.Header,
-  "minFeeA" | "minFeeB" | "expectedNetworkId"
->;
+type SplitHeader = SDKCore.ProtocolFees;
 
 const withLovelace = (
   output: MidgardTxOutput,
@@ -122,7 +119,7 @@ const splitFirstOutRef = (txId: Uint8Array) =>
  */
 const pricedSplit = (
   input: Readonly<{
-    header: SplitHeader;
+    protocolFees: SplitHeader;
     key: CML.PrivateKey;
     entry: OwnedOutput;
     orderLovelace: bigint;
@@ -135,7 +132,7 @@ const pricedSplit = (
     withLovelace(output, input.orderLovelace),
   );
   return buildAtJourneyMinFee(
-    input.header,
+    input.protocolFees,
     (fee) => {
       const change = encodeMidgardTxOutput({
         ...output,
@@ -146,7 +143,7 @@ const pricedSplit = (
           spendInputs: [input.entry.outRef],
           outputs: [first, change],
           fee,
-          networkId: input.header.expectedNetworkId,
+          networkId: EXPECTED_NETWORK_ID,
         },
         input.key,
       );
@@ -164,7 +161,7 @@ const pricedSplit = (
  */
 export const signOwnerSplit = (
   input: Readonly<{
-    header: SplitHeader;
+    protocolFees: SplitHeader;
     key: CML.PrivateKey;
     entry: OwnedOutput;
     orderLovelace: bigint;
@@ -199,7 +196,7 @@ const splitRequirement = async (
   quote: WithdrawalQuote,
   input: Readonly<{
     owner: string;
-    header: SplitHeader;
+    protocolFees: SplitHeader;
     key: CML.PrivateKey;
     entry: OwnedOutput;
   }>,
@@ -225,7 +222,7 @@ const splitRequirement = async (
   }
   const spent = ownerSpendLeastLovelace(
     withdrawnRetainedSpend({
-      header: input.header,
+      protocolFees: input.protocolFees,
       key: input.key,
       withdrawn: splitFirstOutRef(txId),
       readsWithdrawn: true,
@@ -237,7 +234,7 @@ const splitRequirement = async (
   );
   if (spent > change) change = spent;
   const { fee } = pricedSplit({
-    header: input.header,
+    protocolFees: input.protocolFees,
     key: input.key,
     entry: input.entry,
     orderLovelace,
@@ -277,7 +274,7 @@ export const ownerOutputRequirement =
       shape: WithdrawalFundingShape;
       quote: WithdrawalQuote;
       key: CML.PrivateKey;
-      header: SplitHeader;
+      protocolFees: SplitHeader;
     }>,
   ) =>
   async (
@@ -287,7 +284,7 @@ export const ownerOutputRequirement =
     if (input.shape === "split")
       return splitRequirement(input.quote, {
         owner,
-        header: input.header,
+        protocolFees: input.protocolFees,
         key: input.key,
         entry,
       });
@@ -312,7 +309,7 @@ export const withdrawalOwnerRequirement = async (
     shape: WithdrawalFundingShape;
     quote: WithdrawalQuote;
     key: CML.PrivateKey;
-    header: SplitHeader;
+    protocolFees: SplitHeader;
     /** The canonical address bytes a top-up deposit's output carries. */
     topUpAddress: Buffer;
   }>,

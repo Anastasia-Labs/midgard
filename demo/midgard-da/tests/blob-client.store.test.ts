@@ -10,7 +10,10 @@ import {
   encodeDaBlob,
   encodeDaEntryList,
 } from "@al-ft/midgard-core/da-blob";
-import { encodeDaBlockManifest } from "@al-ft/midgard-core/da-messages";
+import {
+  decodeDaBlockProposal,
+  encodeDaBlockManifest,
+} from "@al-ft/midgard-core/da-messages";
 import { describe, expect, it } from "vitest";
 
 import { DaBlobStore } from "../src/blob-store.js";
@@ -48,9 +51,13 @@ describe("the DA client's blob files", () => {
   it("recovers a failed cut without deleting files a backfill is writing", async () => {
     const sealed = memorySealedBlocks();
     const put = sealed.store.put;
-    sealed.store.put = async (key, manifest) => {
-      await put(key, manifest);
-      throw new Error("commit interrupted");
+    let interrupted = false;
+    sealed.store.put = async (key, manifest, time) => {
+      await put(key, manifest, time);
+      if (!interrupted) {
+        interrupted = true;
+        throw new Error("commit interrupted");
+      }
     };
     const net = await readyRig({ sealed });
     const tx = transaction(64);
@@ -230,8 +237,8 @@ describe("the DA client's blob files", () => {
     const cancelled = new AbortController();
     const sealed = memorySealedBlocks();
     const put = sealed.store.put;
-    sealed.store.put = async (key, manifest) => {
-      await put(key, manifest);
+    sealed.store.put = async (key, manifest, time) => {
+      await put(key, manifest, time);
       cancelled.abort();
     };
     const net = await readyRig({ sealed });
@@ -421,70 +428,69 @@ describe("the DA client's blob files", () => {
   it("on start moves the pending files a sealed block names, deletes the rest, publishes each unlanded manifest once, and a seal of a sealed header cuts nothing", async () => {
     const root = await rig.tempDir();
     const files = new DaBlobStore(root);
-    const [a, b, c, d, e] = await Promise.all(
+    const blobs5 = await Promise.all(
       Array.from({ length: 5 }, () =>
         encodeDaBlob(
           encodeDaEntryList([{ kind: "transaction", tx: randomBytes(64) }]),
         ),
       ),
     );
-    for (const blob of [a!, b!, c!, d!, e!]) {
-      await files.writePending(daBlobId(blob), blob);
-    }
+    const [a, b, c, d, e] = blobs5 as [Buffer, Buffer, Buffer, Buffer, Buffer];
+    await Promise.all(blobs5.map((x) => files.writePending(daBlobId(x), x)));
     await files.syncPending();
-    await files.move(daBlobId(b!));
-    await files.move(daBlobId(e!));
+    await Promise.all([b, e].map((x) => files.move(daBlobId(x))));
     writeFileSync(join(root, "pending", "partial.tmp"), "torn");
     const sealed = memorySealedBlocks();
-    const row = (blobs: readonly Buffer[]) => {
+    const row = (xs: readonly Buffer[]) => {
       const header = randomBytes(64);
       const manifest = encodeDaBlockManifest({
         deploymentFingerprint: FINGERPRINT,
         header,
-        blobs: blobs.map((blob) => ({
-          blobId: daBlobId(blob),
-          byteLength: blob.length,
-        })),
+        blobs: xs.map((x) => ({ blobId: daBlobId(x), byteLength: x.length })),
       });
       const key = hex(computeHash28(header));
       sealed.rows.set(key, manifest);
       return { header, manifest, key };
     };
-    // Sealed before the restart: `a` was still in pending/ when it stopped.
-    const unlanded = row([a!, b!]);
-    sealed.landed.add(row([c!]).key);
-    const alsoUnlanded = row([e!]);
-    // `d` no row names: a blob of transactions still pending.
-
+    const unlanded = row([a, b]);
+    sealed.landed.add(row([c]).key);
+    const alsoUnlanded = row([e]);
     const net = await readyRig({ root, sealed });
 
     expect(pendingNames(root)).toEqual([]);
-    for (const blob of [a!, c!]) {
+    for (const blob of [a, c]) {
       const name = hex(daBlobId(blob));
       expect(existsSync(join(root, name.slice(0, 4), name))).toBe(true);
     }
-    for (const blob of [a!, b!, c!, e!]) {
-      expect((await net.blobStore.read(daBlobId(blob)))?.equals(blob)).toBe(
-        true,
-      );
-    }
-    expect(await net.blobStore.read(daBlobId(d!))).toBeUndefined();
     expect(
-      net.publishedOn(TOPICS.manifests).map(({ data }) => hex(data)),
-    ).toEqual([unlanded.manifest, alsoUnlanded.manifest].map(hex));
+      await Promise.all(
+        [a, b, c, e].map((x) => net.blobStore.read(daBlobId(x))),
+      ),
+    ).toEqual([a, b, c, e]);
+    expect(await net.blobStore.read(daBlobId(d))).toBeUndefined();
+    const publishedManifests = () =>
+      net
+        .publishedOn(TOPICS.manifests)
+        .map(({ data }) => decodeDaBlockProposal(data));
+    expect(publishedManifests().map((p) => hex(p.manifestBytes))).toEqual(
+      [unlanded.manifest, alsoUnlanded.manifest].map(hex),
+    );
 
     const proof = await net.client.seal({
       header: unlanded.header,
+      blockTimeMs: 1_999,
       transactions: [transaction(1_000)],
       entries: [],
     });
-
-    const { blobs } = await net.checkProof(proof);
-    expect(blobs.map(hex)).toEqual([a!, b!].map(hex));
+    expect((await net.checkProof(proof)).blobs.map(hex)).toEqual(
+      [a, b].map(hex),
+    );
     expect(net.offered()).toEqual([]);
-    expect(net.sealed.puts).toEqual([]);
-    expect(
-      net.publishedOn(TOPICS.manifests)[2]!.data.equals(unlanded.manifest),
-    ).toBe(true);
+    expect(net.sealed.puts).toEqual([unlanded.key]);
+    expect(net.sealed.blockTimes.get(unlanded.key)).toBe(1_999);
+    expect(publishedManifests()[2]).toMatchObject({ blockTimeMs: 1_999n });
+    expect(hex(publishedManifests()[2]!.manifestBytes)).toBe(
+      hex(unlanded.manifest),
+    );
   });
 });

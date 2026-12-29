@@ -10,7 +10,6 @@ import type { SubmissionCheckConfig } from "../commands/http/submission-check.js
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
 import type {
   SubmitCheckBatch,
-  SubmitCheckWorkerInit,
   SubmitCheckWorkerMessage,
 } from "../workers/utils/submit-check-protocol.js";
 import {
@@ -19,6 +18,7 @@ import {
   type SubmitCheckBatchTicket,
   type SubmitCheckOutcome,
   type SubmitCheckPool,
+  type SubmitCheckPoolOptions,
   type SubmitCheckTicket,
 } from "./submit-check-pool.submit-check-outcome.js";
 import { BUNDLED_WORKER_EXEC_ARGV } from "./validation-pool.bundled-worker-exec-argv.js";
@@ -27,20 +27,10 @@ export type {
   SubmitCheckBatchTicket,
   SubmitCheckOutcome,
   SubmitCheckPool,
+  SubmitCheckPoolOptions,
   SubmitCheckPoolStats,
   SubmitCheckTicket,
 } from "./submit-check-pool.submit-check-outcome.js";
-
-export type SubmitCheckPoolOptions = {
-  readonly size: number;
-  readonly maxQueued: number;
-  readonly maxQueuedBytes: number;
-  readonly config: SubmissionCheckConfig;
-  readonly entry?: URL;
-  readonly batchTimeoutMs?: number;
-  readonly startTimeoutMs?: number;
-  readonly onWorkerStopped?: (workerIndex: number, detail: string) => void;
-};
 
 const FLUSH_AT_ONCE_BODIES = 32;
 const FLUSH_DELAY_MS = 1;
@@ -86,13 +76,12 @@ export const createSubmitCheckPool = ({
   size,
   maxQueued,
   maxQueuedBytes,
-  config,
+  config: readConfig,
   entry = submitCheckWorkerEntry(),
   batchTimeoutMs = DEFAULT_BATCH_TIMEOUT_MS,
   startTimeoutMs = DEFAULT_START_TIMEOUT_MS,
   onWorkerStopped,
 }: SubmitCheckPoolOptions): SubmitCheckPool => {
-  const workerData: SubmitCheckWorkerInit = { config };
   const slots: Slot[] = Array.from({ length: size }, (_, index) => ({
     index,
     worker: null,
@@ -104,6 +93,7 @@ export const createSubmitCheckPool = ({
     failures: 0,
   }));
   let pending: Posted[] = [];
+  const readingConfig = new Set<readonly Posted[]>();
   let flushTimer: NodeJS.Timeout | null = null;
   let flushQueued = false;
   let nextBatch = 0;
@@ -121,9 +111,13 @@ export const createSubmitCheckPool = ({
     if (pending.length >= FLUSH_AT_ONCE_BODIES) {
       // After the current task, so no outcome settles inside `check`.
       flushQueued = true;
-      queueMicrotask(flush);
+      queueMicrotask(() => {
+        void flush();
+      });
     } else if (flushTimer === null)
-      flushTimer = setTimeout(flush, FLUSH_DELAY_MS);
+      flushTimer = setTimeout(() => {
+        void flush();
+      }, FLUSH_DELAY_MS);
   };
 
   const stop = (slot: Slot, worker: Worker, detail: string) => {
@@ -164,7 +158,6 @@ export const createSubmitCheckPool = ({
 
   const spawn = (slot: Slot) => {
     const worker = new Worker(entry, {
-      workerData,
       execArgv: [...BUNDLED_WORKER_EXEC_ARGV],
     });
     worker.unref();
@@ -220,6 +213,7 @@ export const createSubmitCheckPool = ({
     worker: Worker,
     raw: boolean,
     items: readonly Posted[],
+    config: SubmissionCheckConfig,
   ) => {
     const batch = nextBatch++;
     const timer = setTimeout(
@@ -240,11 +234,16 @@ export const createSubmitCheckPool = ({
     slot.batches.set(batch, { items, bytes, timer });
     slot.inFlightBodies += items.length;
     slot.inFlightBytes += bytes;
-    const message: SubmitCheckBatch = { batch, raw, bodies };
+    const message: SubmitCheckBatch = { batch, raw, bodies, config };
     worker.postMessage(message, bodies);
   };
 
-  const dispatch = (live: readonly Slot[], raw: boolean, items: Posted[]) => {
+  const dispatch = (
+    config: SubmissionCheckConfig,
+    live: readonly Slot[],
+    raw: boolean,
+    items: Posted[],
+  ) => {
     if (items.length === 0) return;
     let totalBytes = 0;
     for (const item of items) totalBytes += item.buffer.byteLength;
@@ -258,37 +257,61 @@ export const createSubmitCheckPool = ({
     let start = 0;
     targets.forEach((slot, index) => {
       const end = Math.round(((index + 1) * items.length) / targets.length);
-      send(slot, slot.worker!, raw, items.slice(start, end));
+      send(slot, slot.worker!, raw, items.slice(start, end), config);
       start = end;
     });
   };
 
-  const flush = () => {
+  const flush = async () => {
     flushQueued = false;
     if (flushTimer !== null) clearTimeout(flushTimer);
     flushTimer = null;
     const items = pending;
     pending = [];
     if (items.length === 0) return;
+    if (closed) {
+      for (const item of items) item.settle(CLOSED_OUTCOME);
+      return;
+    }
+    let config: SubmissionCheckConfig;
+    if (typeof readConfig === "function") {
+      readingConfig.add(items);
+      try {
+        config = await readConfig();
+      } catch {
+        readingConfig.delete(items);
+        if (!closed)
+          for (const item of items)
+            item.settle({
+              kind: "unavailable",
+              detail: "protocol parameters unavailable",
+            });
+        return;
+      }
+      readingConfig.delete(items);
+      if (closed) return;
+    } else config = readConfig;
     const live = slots.filter((slot) => slot.worker !== null && slot.ready);
-    const unavail: SubmitCheckOutcome = {
-      kind: "unavailable",
-      detail: "no submit check worker is running",
-    };
     if (live.length === 0) {
       if (slots.some((slot) => slot.worker !== null)) {
         pending = [...items, ...pending];
         return;
       }
+      const unavail: SubmitCheckOutcome = {
+        kind: "unavailable",
+        detail: "no submit check worker is running",
+      };
       for (const item of items) item.settle(unavail);
       return;
     }
     dispatch(
+      config,
       live,
       false,
       items.filter((item) => !item.raw),
     );
     dispatch(
+      config,
       live,
       true,
       items.filter((item) => item.raw),
@@ -459,6 +482,9 @@ export const createSubmitCheckPool = ({
       const items = pending;
       pending = [];
       for (const item of items) item.settle(CLOSED_OUTCOME);
+      for (const batch of readingConfig)
+        for (const item of batch) item.settle(CLOSED_OUTCOME);
+      readingConfig.clear();
       const workers = slots.flatMap((slot) =>
         slot.worker === null ? [] : [slot.worker],
       );

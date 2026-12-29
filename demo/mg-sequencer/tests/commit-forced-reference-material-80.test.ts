@@ -186,7 +186,6 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
           forcedTransactionCount: 1n,
           l2TransactionCount: 0n,
           depositCount: 0n,
-          transitionStepCount: 1n,
         },
       ),
     );
@@ -201,14 +200,6 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
         commitments,
         BigInt(clock),
         {
-          blockSlot: BigInt(
-            Math.floor(
-              (clock - h.slotConfig.zeroTime) / h.slotConfig.slotLength,
-            ) + h.slotConfig.zeroSlot,
-          ),
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
           totalFees: processed.totalFees,
         },
       ),

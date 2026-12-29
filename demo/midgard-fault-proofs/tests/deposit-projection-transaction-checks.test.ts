@@ -46,7 +46,7 @@ describe("deposit projection under transaction-only checks", () => {
     const [, outputCbor] = fixtureLedgerEntries(current.header.utxosRoot)[0]!;
     const output = decodeMidgardTxOutput(Buffer.from(outputCbor, "hex"));
     expect(output.address[0]! & 0x0f).toBe(1);
-    expect(current.header.expectedNetworkId).toBe(0n);
+    expect(current.header).not.toHaveProperty("expectedNetworkId");
     expect(
       outputMeetsMinAda(
         MIDGARD_COINS_PER_UTXO_BYTE,

@@ -15,6 +15,7 @@ export type InvalidRangeContracts = Readonly<{
     readonly mintingScript: Script;
     readonly spendingScriptAddress: string;
   };
+  protocolParamsPolicyId: string;
   hubOraclePolicyId: string;
   stateQueuePolicyId: string;
 }>;

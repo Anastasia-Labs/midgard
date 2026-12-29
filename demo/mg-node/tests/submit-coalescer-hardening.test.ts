@@ -130,12 +130,14 @@ describe("mg-node submit coalescer & unbatched router hardening", () => {
     const server = createMgNodeHttpServer({
       syncHealth: createSyncHealth(),
       projection,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 0n,
-        minFeeB: 0n,
+        protocolParams: async () => ({
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          minFeeA: 0n,
+          minFeeB: 0n,
+        }),
         maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
       },
       submitRouter: router,

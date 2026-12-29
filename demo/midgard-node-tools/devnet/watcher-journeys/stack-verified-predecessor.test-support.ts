@@ -31,7 +31,11 @@ import {
 
 import type { JourneyLedger } from "../../src/full-stack/journey.js";
 import type { JourneyBlock } from "./fixture.js";
-import { headerOn, honestOperator } from "./honest-successor.test-support.js";
+import {
+  headerOn,
+  honestOperator,
+  testProtocolInfoBody,
+} from "./honest-successor.test-support.js";
 import { successorTransfer } from "./honest-successor.transfer.js";
 import type { StackVerifiedPredecessorPorts } from "./stack-verified-predecessor.js";
 import {
@@ -250,6 +254,8 @@ export const verifiedPredecessorDrill = async () => {
   };
   const fetchImpl = ((input: Parameters<typeof fetch>[0]) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname === "/protocol-info")
+      return Promise.resolve(Response.json(testProtocolInfoBody()));
     if (url.pathname !== "/tx-status")
       return Promise.resolve(Response.json({}, { status: 404 }));
     if (node.unavailableStatusReads > 0) {

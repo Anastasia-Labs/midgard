@@ -109,7 +109,7 @@ describe("native script wrongful forced rejection", { timeout: 30_000 }, () => {
           ...f.source,
           header: {
             ...f.source.header,
-            blockSlot: f.source.header.blockSlot + 1n,
+            endTime: f.source.header.endTime + 1n,
           },
         },
       }),

@@ -40,7 +40,6 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
       activeOperatorRefInput: h.setup.activeOperatorRefInput,
     });
     const h2 = makeHeader(
-      h.lucidOp,
       h.operator,
       h.transactionsRoot,
       h.h1Hash,
@@ -112,7 +111,6 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
     h.emulator.awaitSlot(Number(PRODUCER_MERGE_PRIORITY_DURATION_MS / 1_000n));
 
     const h3 = makeHeader(
-      h.lucidOp,
       h.operator,
       h.transactionsRoot,
       h2Hash,
@@ -260,7 +258,6 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
 
     // Commit B2 directly behind Challenged head B1 -> succeeds on real UPLC!
     const h2 = makeHeader(
-      h.lucidOp,
       h.operator,
       h.transactionsRoot,
       h.h1Hash,
@@ -325,7 +322,6 @@ describe("state-queue real UPLC concurrency and correction-lock gating", () => {
         ...base,
         anchor: await h.fetchNode(h.lucidOp, b1Asset),
         header: makeHeader(
-          h.lucidOp,
           h.operator,
           h.transactionsRoot,
           h.h1Hash,

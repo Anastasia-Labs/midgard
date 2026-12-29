@@ -607,7 +607,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     await door("forced_leaf_header", {
       forcedSource: {
         ...forcedSource,
-        header: { ...block.header, validationTracesRoot: "ff".repeat(32) },
+        header: { ...block.header, eventToStepRoot: "ff".repeat(32) },
       },
     });
     await door("forced_leaf_root", {

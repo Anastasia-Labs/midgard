@@ -180,14 +180,10 @@ it("retains the original signed intent through landing and an accepted queue poi
       depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       ...childRoots,
       forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       depositCount: 0n,
       withdrawalCount: 1n,
       forcedTransactionCount: 0n,
       l2TransactionCount: 0n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
-      validationTraceCount: 0n,
     });
     await expectDaCommitteeAcceptsPersistedPayload({
       headerHash: child.headerHash,

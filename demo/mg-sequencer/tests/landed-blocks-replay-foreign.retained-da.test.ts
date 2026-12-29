@@ -1,9 +1,3 @@
-/**
- * A foreign block's fetched DA payload is retained under the empty
- * validation-trace pair its header pins, whatever validation traces its body
- * carries: no reader decodes them.
- */
-import * as SDK from "@al-ft/midgard-sdk/core";
 import { Option } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -51,6 +45,4 @@ it("retains a fetched block with forced and L2 events whose body carries no vali
   const kept = await retained(block);
   if (Option.isNone(kept)) throw new Error("the payload was not retained");
   expect(kept.value).toEqual(block.bytes);
-  expect(header.validationTracesRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
-  expect(header.validationTraceCount).toBe(0n);
 });

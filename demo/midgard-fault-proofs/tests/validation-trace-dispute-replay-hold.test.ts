@@ -5,7 +5,6 @@
  * without a verdict, a trace replay that disagrees, is an unprovable gap.
  * Evaluator failures are injected at the validation package, per
  * transaction; with none, each block replays as it really does. */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { ScriptEvaluationIndeterminateError } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import {
@@ -93,7 +92,6 @@ vi.mock("../src/event-ledger.ledger.js", async (importOriginal) => {
   };
 });
 
-const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
 const DISAGREEMENT = "validation-trace-replay-disagreement";
 
 /** A committed block and its L2 transactions in the order the block
@@ -150,10 +148,9 @@ const clockedReplayer = () => {
   const clock = { now: 0 };
   return {
     clock,
-    replayer: createValidationTraceDisputeCompleteCanonicalReplay(
-      l1SlotConfig,
-      { now: () => clock.now },
-    ),
+    replayer: createValidationTraceDisputeCompleteCanonicalReplay({
+      now: () => clock.now,
+    }),
   };
 };
 type Replayer = ReturnType<typeof clockedReplayer>["replayer"];

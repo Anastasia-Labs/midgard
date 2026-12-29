@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS committee_blocks (
   header bytea NOT NULL CHECK (octet_length(header) > 0),
   commitment bytea NOT NULL CHECK (octet_length(commitment) > 0),
   signature bytea CHECK (octet_length(signature) = ${DA_GOSSIP_SIGNATURE_LENGTH}),
+  signed_block_time_ms bigint CHECK ((signature IS NULL) = (signed_block_time_ms IS NULL) AND (signed_block_time_ms IS NULL OR signed_block_time_ms >= 0)),
   block_slot bigint NOT NULL CHECK (block_slot >= 0),
   landed boolean NOT NULL
 );

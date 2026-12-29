@@ -1,3 +1,5 @@
+import { blockSlotFromTime } from "@al-ft/midgard-core/l1-slot-config";
+import { readProtocolSlotConfig } from "@al-ft/midgard-sdk/core";
 import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
@@ -20,12 +22,7 @@ import {
   WithdrawalsDB,
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
-import { l1SlotNow } from "../l1-heads.js";
-import { canonicalSlotConfigForLucid } from "../lucid-time.js";
-import {
-  admissionCertRulesKey,
-  admissionRulesKey,
-} from "../mpf/admission-validation-cert.js";
+import { l1NowUnixTimeMs } from "../l1-heads.js";
 import {
   candidateOfEncodedMaterial,
   encodeAcceptedMaterial,
@@ -41,6 +38,7 @@ import {
   MempoolLedgerCache,
   ValidationPipelineEpochError,
 } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool, type PendingTx } from "../services/pending-pool.js";
 import {
   decideAdmissionBatch,
@@ -116,7 +114,13 @@ const isImmediateGiveBackCause = (cause: Cause.Cause<unknown>): boolean => {
 export const txQueueProcessorAction: Effect.Effect<
   TxQueueProcessorActionResult,
   DatabaseError | Error,
-  SqlClient | NodeConfig | Globals | Lucid | MempoolLedgerCache | PendingPool
+  | SqlClient
+  | NodeConfig
+  | Globals
+  | Lucid
+  | MempoolLedgerCache
+  | PendingPool
+  | MidgardContracts
 > = Effect.gen(function* () {
   const globals = yield* Globals;
   const { api: lucid } = yield* Lucid;
@@ -142,19 +146,18 @@ export const txQueueProcessorAction: Effect.Effect<
   // Validity intervals are judged at the L1 `slotNow`, read before any tx
   // is taken: while no L1 tip has been read the tick takes nothing and the
   // next tick retries.
-  const nowSlot = yield* Effect.either(l1SlotNow(lucid));
-  if (nowSlot._tag === "Left") {
+  const now = yield* Effect.either(l1NowUnixTimeMs(lucid));
+  if (now._tag === "Left") {
     yield* Effect.logWarning(
-      `tx-queue processor waiting for the L1 slot: ${nowSlot.left.message}`,
+      `tx-queue processor waiting for the L1 slot: ${now.left.message}`,
     );
     return { processed: false, claimedCount: 0, batchSize: 0 };
   }
-  // Script contexts carry the validity range in this mapping; startup has
-  // already matched it against the deployment manifest, so a Lucid without
-  // one is a defect, never a state to wait out.
-  const l1SlotConfig = yield* Effect.try(() =>
-    canonicalSlotConfigForLucid(lucid),
-  ).pipe(Effect.orDie);
+  const { protocolParams } = yield* MidgardContracts;
+  const { l1SlotConfig } = yield* Effect.tryPromise(() =>
+    readProtocolSlotConfig(lucid, protocolParams.policyId),
+  );
+  const nowSlot = blockSlotFromTime(l1SlotConfig, BigInt(now.right));
   const takeStartedAt = Date.now();
   return yield* Effect.acquireUseRelease(
     // Batches are validated against the ledger in the order they are taken:
@@ -218,14 +221,6 @@ export const txQueueProcessorAction: Effect.Effect<
         );
 
         const { reservations } = yield* readPendingWithdrawals(globals);
-        const certRulesKey = admissionCertRulesKey(
-          admissionRulesKey({
-            expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-            minFeeA: nodeConfig.MIN_FEE_A,
-            minFeeB: nodeConfig.MIN_FEE_B,
-          }),
-          l1SlotConfig,
-        );
         const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
           Effect.gen(function* () {
             const cachedState = yield* ledgerCache.currentState;
@@ -235,7 +230,7 @@ export const txQueueProcessorAction: Effect.Effect<
               reservations,
               ledgerState: cachedState,
               phaseBConfig: {
-                nowCardanoSlotNo: BigInt(nowSlot.right),
+                nowCardanoSlotNo: nowSlot,
                 l1SlotConfig,
                 bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
                 enforceScriptBudget: true,
@@ -268,7 +263,7 @@ export const txQueueProcessorAction: Effect.Effect<
             pending,
             submitSource: pending.submitSource,
             tx: processedTxFromValidatedTx(validated),
-            material: encodeAcceptedMaterial(pending, validated, certRulesKey),
+            material: encodeAcceptedMaterial(pending, validated, l1SlotConfig),
           };
         });
         const persistAccepted = MempoolAcceptDB.acceptTxs(accepted);

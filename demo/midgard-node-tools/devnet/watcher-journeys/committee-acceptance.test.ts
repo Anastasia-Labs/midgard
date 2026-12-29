@@ -1,5 +1,6 @@
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
 import { splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
+import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as canonical,
@@ -173,6 +174,8 @@ const openPredecessor = async () => {
         { key: outRefCbor(0x81, 0n), value: ownedOutput(100_000_000n) },
         { key: outRefCbor(0x81, 1n), value: ownedOutput(50_000_000n) },
       ],
+      minFeeA: 44n,
+      minFeeB: 155_381n,
     }),
   );
   return {
@@ -184,7 +187,6 @@ const openPredecessor = async () => {
       ledgerOwnerSeedPhrase: account.seedPhrase,
       operatorVkey: "82".repeat(28),
       endTime: predecessor.header.endTime + 40_000n,
-      blockSlot: predecessor.header.blockSlot + 40n,
     },
   };
 };
@@ -274,7 +276,7 @@ const stagedDeposit = async (opened: Opened): Promise<StagedHistoryEvent> => {
           id: { transactionId: "34".repeat(32), outputIndex: 0n },
           info: {
             l2_address: ownerAddress(opened.owner),
-            l2_network_id: opened.predecessor.header.expectedNetworkId,
+            l2_network_id: EXPECTED_NETWORK_ID,
             l2_datum: null,
           },
         },
@@ -363,7 +365,6 @@ const buildFaultBlock = async (
     predecessor: input.predecessor,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
   };
   switch (category) {
     case "validationTraceDispute":
@@ -379,7 +380,6 @@ const buildFaultBlock = async (
         operatorVkey: input.operatorVkey,
         startTime: input.predecessor.header.endTime,
         endTime: input.endTime,
-        blockSlot: input.blockSlot,
         prevHeaderHash: input.predecessor.headerHash,
         prevUtxosRoot: input.predecessor.header.utxosRoot,
         priorLedger: journeyLedgerPairs(input.predecessor.ledgerEntries),

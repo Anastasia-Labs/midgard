@@ -77,7 +77,7 @@ export const testBlobsOf = (blobs: readonly Buffer[]): TestBlob[] =>
 
 /** The header numbered `nonce`, whose `block_slot` is `nonce`. */
 export const headerAt = (nonce: number): SDK.Header =>
-  simHeader(nonce, "00".repeat(28), 1_600_000_000_000 + nonce);
+  simHeader(nonce, "00".repeat(28), (nonce + 1) * 1000 - 1);
 
 /** A block of `count` random blobs of `size` bytes under the header
  * numbered `nonce`. Backfill checks no blob's contents: the commitment that

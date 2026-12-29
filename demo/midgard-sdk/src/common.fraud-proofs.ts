@@ -133,6 +133,8 @@ export type MidgardValidators = {
   daScheme?: "committee-v1" | "celestia-v1";
   referenceScriptAuth: MintingValidator;
   hubOracle: AuthenticatedValidator;
+  protocolParams: AuthenticatedValidator;
+  protocolParamsUpdater: WithdrawalValidator;
   /** Committee-only DA parameter governor; absent when `daScheme === "celestia-v1"`. */
   daParamsGovernor?: AuthenticatedValidator;
   /** Deployment-parameterized withdraw-zero DA verifier (`committee` or `celestia`). */

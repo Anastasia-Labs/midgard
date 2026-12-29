@@ -472,24 +472,15 @@ headerV1D txsRoot txCount =
     , B emptyMerkleTreeRoot
     , B emptyMerkleTreeRoot
     , B emptyMerkleTreeRoot
-    , B emptyMerkleTreeRoot
     , I 0
     , I 0
-    , I txCount
-    , I 0
-    , I txCount
     , I txCount
     , I 0
     , I 1_000
     , I 2_000
-    , I 10
-    , I 0
-    , I 44
-    , I 155_381
     , I 200_000
     , B (bs 28 0x00)
     , B proverKey
-    , I 1
     ]
 
 stateQueueBlockDatumD :: ByteString -> Integer -> Data
@@ -709,10 +700,10 @@ tests ledger =
               (int 7 a)
               (pasList # pat txReferenceInputs info)
               (\r k v -> pphasMembershipRaw preprodTesting r k v (pat 3 a) (pasMap # pat txRedeemers info))
-              ( \header view ->
+              ( \header _ view ->
                   pconstrOf
                     0
-                    [ pat 11 header
+                    [ pat 10 header
                     , bytesOut view.witnessSetHash
                     , pmatch view.validityCode $ \case
                         PJust c -> pconstrOf 0 [pforgetData (pdata c)]
@@ -735,7 +726,7 @@ tests ledger =
                       []
                       ( \ntx ->
                           ntx.move.nextHash #== str 2 a
-                            #&& ntx.move.nextState #== pconstrOf 0 [pat 11 ntx.header, bytesOut ntx.txId, bytesOut ntx.view.witnessSetHash]
+                            #&& ntx.move.nextState #== pconstrOf 0 [pat 10 ntx.header, bytesOut ntx.txId, bytesOut ntx.view.witnessSetHash]
                       )
                       realSpendCtx
                   )
@@ -756,7 +747,7 @@ tests ledger =
                       []
                       ( \leaf ->
                           leaf.move.nextHash #== str 2 a
-                            #&& leaf.move.nextState #== pconstrOf 0 [pat 11 leaf.header, bytesOut leaf.committedTxId, bytesOut leaf.committedLeafValue]
+                            #&& leaf.move.nextState #== pconstrOf 0 [pat 10 leaf.header, bytesOut leaf.committedTxId, bytesOut leaf.committedLeafValue]
                       )
                       realSpendCtx
                   )

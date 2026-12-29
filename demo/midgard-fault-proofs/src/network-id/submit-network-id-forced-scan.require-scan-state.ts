@@ -74,7 +74,6 @@ export const requireForcedScanContract = (
 const boundFor = (prepared: PreparedNetworkIdWrongfulRejection) => ({
   bad_tx_id: prepared.badTxId,
   committed_tx_network_id: prepared.evidence.committedNetworkId,
-  expected_network_id: prepared.expectedNetworkId,
   forced_source_key: prepared.subject.source_key,
 });
 
@@ -129,7 +128,6 @@ export const requireScanState = ({
   if (
     bound.bad_tx_id !== expectedBound.bad_tx_id ||
     bound.committed_tx_network_id !== expectedBound.committed_tx_network_id ||
-    bound.expected_network_id !== expectedBound.expected_network_id ||
     bound.forced_source_key !== expectedBound.forced_source_key
   ) {
     throw networkIdSubmitError(

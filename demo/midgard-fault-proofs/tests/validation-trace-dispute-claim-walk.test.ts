@@ -28,8 +28,7 @@ const l1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
 type Block = Awaited<ReturnType<typeof plutusExecutionEventsBlockFixture>>;
 
 const detect = async (block: Block) => {
-  const replayer =
-    createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig);
+  const replayer = createValidationTraceDisputeCompleteCanonicalReplay();
   const decision = await replayer.replay(block.evidence, block.context);
   const classification = await classifyCanonicalBlockViolations({
     evidence: block.evidence,
@@ -149,7 +148,6 @@ describe("validation-trace dispute claim: the detector's walk serves the claim",
           evidence: block.evidence,
           context: block.context,
           classification: { ...classification, selected },
-          l1SlotConfig,
         }),
       ).toStrictEqual(
         encodeValidationTraceDisputeArtifact({
@@ -158,7 +156,6 @@ describe("validation-trace dispute claim: the detector's walk serves the claim",
             evidence: block.evidence,
             event,
             ledger: await memoryLedger(oneOff.entries, oneOff.utxosRoot),
-            l1SlotConfig,
           }),
         }),
       );
@@ -176,7 +173,6 @@ describe("validation-trace dispute claim: the detector's walk serves the claim",
           evidence: block.evidence,
           context: undefined,
           classification: { ...classification, selected },
-          l1SlotConfig,
         }),
       ).rejects.toThrow("the block starts from a non-empty ledger");
   });

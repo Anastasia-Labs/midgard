@@ -5,7 +5,6 @@ import {
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   evaluateMidgardCekVerdictAsync,
   evaluateMidgardTxRedeemers,
@@ -42,7 +41,9 @@ export type EvaluateServiceOptions = Readonly<{
   softOverlay?: MgNodeSoftOverlay;
   ledgerStore?: HistoricalLedgerStore;
   expectedNetworkId: bigint;
-  l1SlotConfig: L1SlotConfig;
+  protocolParams: () => Promise<
+    import("@al-ft/midgard-sdk/core").ProtocolParams
+  >;
   maxConcurrency?: number;
   evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
 }>;
@@ -301,7 +302,7 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
             expectedNetworkId: options.expectedNetworkId,
             limits: MIDGARD_CONSENSUS_PROFILE.limits,
             config: {
-              l1SlotConfig: options.l1SlotConfig,
+              l1SlotConfig: (await options.protocolParams()).l1SlotConfig,
               evaluateCekVerdict,
             },
           }),

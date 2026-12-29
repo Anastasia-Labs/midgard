@@ -26,6 +26,7 @@ import {
   DEFAULT_HTTP_RATE_LIMITS,
   type HttpRateLimitPolicy,
 } from "../../src/services/http-rate-limits.js";
+import { MidgardContracts } from "../../src/services/index.js";
 import { Lucid } from "../../src/services/lucid.js";
 import {
   type AdmissionRequest,
@@ -37,6 +38,7 @@ import {
   type SubmitCheckPool,
   type SubmitCheckPoolOptions,
 } from "../../src/services/submit-check-pool.js";
+import { feeContracts, feeUtxo } from "./protocol-fees.js";
 import { makeTestNodeConfig } from "./test-node-config.js";
 
 export const MEDIA = "application/vnd.midgard.v1+cbor";
@@ -78,9 +80,15 @@ export const RULES: SubmittedTxRules = {
 };
 
 /** A Lucid service holding only the rules' L1 slot mapping. */
-export const lucidLayer = Layer.succeed(Lucid, {
-  api: { config: () => ({ slotConfig: RULES.slotConfig }) },
-} as never);
+export const lucidLayer = Layer.merge(
+  Layer.succeed(MidgardContracts, feeContracts),
+  Layer.succeed(Lucid, {
+    api: {
+      utxoByUnit: feeUtxo(RULES),
+      config: () => ({ slotConfig: RULES.slotConfig }),
+    },
+  } as never),
+);
 
 export const configLayer = (policy: HttpRateLimitPolicy) =>
   Layer.succeed(

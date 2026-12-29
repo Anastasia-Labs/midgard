@@ -229,12 +229,14 @@ describe("mg-node trusted-proxy client IP resolution", () => {
     const httpServer = createMgNodeHttpServer({
       syncHealth: createSyncHealth(),
       projection,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 44n,
-        minFeeB: 155_381n,
+        protocolParams: async () => ({
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          minFeeA: 44n,
+          minFeeB: 155_381n,
+        }),
         maxSubmitTxCborBytes: 16_384,
       },
       submitRouter,
@@ -309,12 +311,14 @@ describe("SQLite WAL projection reader under concurrent worker writes", () => {
     const httpServer = createMgNodeHttpServer({
       syncHealth: createSyncHealth(),
       projection: reader,
-      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
       protocolInfo: {
         hubOraclePolicyId: "aa".repeat(28),
         network: "Preprod",
-        minFeeA: 44n,
-        minFeeB: 155_381n,
+        protocolParams: async () => ({
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          minFeeA: 44n,
+          minFeeB: 155_381n,
+        }),
         maxSubmitTxCborBytes: 16_384,
       },
       submitRouter,

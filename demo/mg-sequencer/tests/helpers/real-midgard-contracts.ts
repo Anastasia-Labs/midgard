@@ -1,7 +1,3 @@
-import {
-  type L1SlotConfig,
-  NAMED_NETWORK_L1_SLOT_CONFIGS,
-} from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
@@ -42,13 +38,11 @@ export const loadRealMidgardContractsForTest = async (
   oneShotOutRef: TestOneShotOutRef,
   referenceScriptAuth?: SDK.MintingValidator,
   eventHistoryProtectionDurationMs = 2_000n,
-  l1SlotConfig: L1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   availabilityChallengeParameters = TEST_AVAILABILITY_PARAMETERS,
 ): Promise<SDK.CommitteeMidgardValidators> =>
   SDK.requireCommitteeMidgardValidators(
     await loadRealContractsWithPlaceholder(oneShotOutRef, (placeholder) => ({
       daScheme: "committee-v1",
-      l1SlotConfig,
       referenceScriptAuth:
         referenceScriptAuth ?? placeholder.referenceScriptAuth,
       availabilityChallengeParameters,
@@ -61,13 +55,11 @@ export const loadRealCelestiaMidgardContractsForTest = (
   oneShotOutRef: TestOneShotOutRef,
   referenceScriptAuth?: SDK.MintingValidator,
   eventHistoryProtectionDurationMs = 2_000n,
-  l1SlotConfig: L1SlotConfig = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
   disputeBondLovelace = TEST_AVAILABILITY_PARAMETERS.challenger_bond_lovelace,
   celestiaAuthorityKeyHash = "cc".repeat(28),
 ): Promise<SDK.MidgardValidators> =>
   loadRealContractsWithPlaceholder(oneShotOutRef, (placeholder) => ({
     daScheme: "celestia-v1",
-    l1SlotConfig,
     referenceScriptAuth: referenceScriptAuth ?? placeholder.referenceScriptAuth,
     disputeBondLovelace,
     celestiaAuthorityKeyHash,

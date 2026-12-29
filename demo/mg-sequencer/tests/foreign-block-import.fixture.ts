@@ -77,7 +77,6 @@ export const fixture = async (
       "depositsRoot",
       "transitionTraceRoot",
       "eventToStepRoot",
-      "validationTracesRoot",
     ].map((key) => [key, SDK.EMPTY_MERKLE_TREE_ROOT]),
   ) as Parameters<typeof headerFor>[0];
   const counts = {

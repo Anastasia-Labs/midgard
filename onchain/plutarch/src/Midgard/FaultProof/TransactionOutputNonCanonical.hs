@@ -472,7 +472,7 @@ transactionOutputNonCanonicalStep01 env = plam $ \step02Hash threadPolicy hub ct
     step02Hash
     threadPolicy
     hub
-    (\src -> pbindOutputWithContextV1 # src.ssSubject # pat 0 src.ssExtraArgs # pnetworkOrderContext src.ssView.body src.ssHeaderFields)
+    (\src -> pbindOutputWithContextV1 # src.ssSubject # pat 0 src.ssExtraArgs # pnetworkOrderContext env src.ssView.body)
     ctx
 
 {- | @fraud_proofs/transaction_output_non_canonical/step_02.main@.

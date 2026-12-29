@@ -31,6 +31,7 @@ module Midgard.FaultProof.Substrate.Proof (
   popenAcceptedSubjectV1Of,
   popenAcceptedSubjectV1Data,
   popenForcedSubjectV1,
+  popenForcedSubjectFromHeader,
   popenSubjectV1,
   popenForcedLeafRawV1,
   pencodeVerdictSubjectV1,
@@ -81,6 +82,7 @@ import Midgard.Lib.NativeTx.Codec (pbytesHead)
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
 import Midgard.Lib.NativeTx.Compact.Source (pverifyForcedTxProofSourceV1)
 import Midgard.Lib.TransitionTrace (
+  peventCount,
   eventToStepRootDomain,
   forcedTransactionsV1RootDomain,
   pcommitCountedRootHashOf,
@@ -118,7 +120,7 @@ pemptyRoot = phoistAcyclic $ pconstant emptyMerkleTreeRoot
 
 {- | @forced_leaf_is_member_v1(header, raw_key, raw_value, phas_root, proof)@.
 Reads @forced_transactions_root@ (field 3) and @forced_transaction_count@
-(field 10) from @header@. Checks non-empty counted root under
+(field 9) from @header@. Checks non-empty counted root under
 'forcedTransactionsV1RootDomain' and @mpf.has@.
 -}
 pforcedLeafIsMemberV1 ::
@@ -129,7 +131,7 @@ pforcedLeafIsMemberV1 ::
   Term s (PBuiltinList PData) ->
   Term s PBool
 pforcedLeafIsMemberV1 header rawKey rawValue phasRoot proof =
-  pats [3, 10] (pconstrFields header) $ \case
+  pats [3, 9] (pconstrFields header) $ \case
     [forcedRootD, countD] ->
       plet (pasInt # countD) $ \count ->
         0 #< count
@@ -209,6 +211,15 @@ popenForcedSubjectV1 ::
   Term s r
 popenForcedSubjectV1 threadName header membership k =
   pguard (phash28 header #== pnodeKey 4 threadName) $
+    popenForcedSubjectFromHeader header membership k
+
+-- | The caller has bound the header to the challenged block.
+popenForcedSubjectFromHeader ::
+  Term s PData ->
+  Term s PData ->
+  (Term s PData -> TxCompactView s -> Term s r) ->
+  Term s r
+popenForcedSubjectFromHeader header membership k =
     pats [0, 1, 2, 3] (pconstrFields membership) $ \case
       [phasRootD, keyD, leafD, proofD] ->
         pats [0, 1, 2] (pconstrFields leafD) $ \case
@@ -347,16 +358,16 @@ peventPreStateV1 ::
   (EventPreState s -> Term s r) ->
   Term s r
 peventPreStateV1 header eventKey eventMembership stepMembership k =
-  pats [6, 7, 13, 14] (pconstrFields header) $ \case
-    [traceRootD, eventRootD, totalEventsD, stepCountD] ->
-      pguard (pverifyIndexedTraceProof # stepMembership # (pasByteStr # traceRootD) # (pasInt # stepCountD)) $
+  pats [6, 7, 8, 9, 10, 11] (pconstrFields header) $ \case
+    [traceRootD, eventRootD, wd, fc, l2, dep] -> plet (peventCount wd fc l2 dep) $ \events ->
+      pguard (pverifyIndexedTraceProof # stepMembership # (pasByteStr # traceRootD) # events) $
         pats [4, 5] (pconstrFields eventMembership) $ \case
           [evKeyD, evValD] ->
             pguard
               ( pverifyRootMembershipWithBytesOf eventToStepRootDomain
                   # eventMembership
                   # (pasByteStr # eventRootD)
-                  # (pasInt # totalEventsD)
+                  # events
                   # (pserialiseData # evKeyD)
                   # (pserialiseData # evValD)
               )
@@ -404,8 +415,8 @@ psubjectEventStepIndexV1 ::
   Term s (PBuiltinList (PBuiltinPair PData PData)) ->
   Term s PInteger
 psubjectEventStepIndexV1 env header subject eventMembership redeemers =
-  pats [7, 13, 14] (pconstrFields header) $ \case
-    [eventRootD, totalEventsD, stepCountD] ->
+  pats [7, 8, 9, 10, 11] (pconstrFields header) $ \case
+    [eventRootD, wd, fc, l2, dep] -> plet (peventCount wd fc l2 dep) $ \events ->
       pats [1, 2] (pconstrFields eventMembership) $ \case
         [keyD, valD] ->
           pnonEmpty (pconstrFields valD) $ \stepIdxD afterIdx ->
@@ -417,13 +428,13 @@ psubjectEventStepIndexV1 env header subject eventMembership redeemers =
                       eventToStepRootDomain
                       eventMembership
                       (pasByteStr # eventRootD)
-                      (pasInt # totalEventsD)
+                      events
                       (pserialiseData # keyD)
                       (pserialiseData # valD)
                       redeemers
                     #&& pphaseMatchesEventKey keyD (pat 0 afterIdx)
                     #&& 0 #<= stepIdx
-                    #&& stepIdx #< pasInt # stepCountD
+                    #&& stepIdx #< events
                 )
                 stepIdx
         _ -> perror
@@ -444,8 +455,8 @@ psubjectSelectedEventPreStateV1 ::
   (EventPreState s -> Term s r) ->
   Term s r
 psubjectSelectedEventPreStateV1 env header subject selectedStepIndex stepMembership redeemers k =
-  pats [6, 14] (pconstrFields header) $ \case
-    [traceRootD, stepCountD] ->
+  pats [6, 8, 9, 10, 11] (pconstrFields header) $ \case
+    [traceRootD, wd, fc, l2, dep] -> plet (peventCount wd fc l2 dep) $ \events ->
       pats [1, 2] (pconstrFields stepMembership) $ \case
         [keyD, stepD] ->
           pats [0, 1, 2, 3, 4, 5] (pconstrFields stepD) $ \case
@@ -457,7 +468,7 @@ psubjectSelectedEventPreStateV1 env header subject selectedStepIndex stepMembers
                       transitionTraceRootDomain
                       stepMembership
                       (pasByteStr # traceRootD)
-                      (pasInt # stepCountD)
+                      events
                       (pserialiseData # keyD)
                       (pserialiseData # stepD)
                       redeemers

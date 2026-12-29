@@ -351,10 +351,10 @@ describe("validation-trace defender expiry reference resolution and playExpiry",
       surveyValidationTraceDefense({
         chain,
         ourVkh,
-        l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1000 },
         cache: new Map(),
         ledgers: { retainedLedger: () => Effect.die("unused") },
         stateQueuePolicyId: "aa".repeat(28),
+        protocolParamsPolicyId: "ee".repeat(28),
         lucid,
       }),
     );

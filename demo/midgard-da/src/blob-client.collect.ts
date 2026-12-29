@@ -61,6 +61,7 @@ export type DaAttestationCollector = {
  */
 export const collectDaAttestations = (input: {
   readonly commitment: DaCommitmentV1Build;
+  readonly blockTimeMs: bigint;
   readonly committeeVkeysHex: string;
   readonly threshold: number;
 }): DaAttestationCollector => {
@@ -74,6 +75,7 @@ export const collectDaAttestations = (input: {
   const check = (witness: Buffer) =>
     verifyAndPackCommitteeWitnesses({
       commitment: input.commitment.commitment,
+      blockTimeMs: input.blockTimeMs,
       commitmentCbor: input.commitment.cbor,
       committeeVkeysHex: input.committeeVkeysHex,
       witnesses: [witness],

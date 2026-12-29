@@ -24,7 +24,6 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { firstWalletUtxo } from "../emulator/emulator-context.js";
-import { withCommitSlot } from "../emulator/header-fixtures.js";
 import {
   findStateQueueYieldReferenceScript,
   type OperatorLifecycleReferenceScripts,
@@ -95,7 +94,7 @@ export const submitSuccessorBlockTx = async ({
   readonly activeOperatorNode: UTxO;
   readonly header: Header;
 }> => {
-  const header = withCommitSlot(contracts.l1SlotConfig, requestedHeader);
+  const header = requestedHeader;
   const [anchorBlockUtxo] = await lucid.utxosAtWithUnit(
     contracts.stateQueue.spendingScriptAddress,
     anchorBlockUnit,
@@ -157,6 +156,7 @@ export const submitSuccessorBlockTx = async ({
         additionalInputs: [commitFeeInput],
         validFrom: commitValidFrom,
         validTo: commitValidTo,
+        protocolParamsPolicyId: contracts.protocolParams.policyId,
         schedulerRefInput: scheduler,
         correctionLockRefInput: {
           utxo: correctionLockUtxo,
@@ -177,8 +177,10 @@ export const submitSuccessorBlockTx = async ({
         },
         ...(await (async () => {
           if (contracts.daCommitProofFactory !== undefined) {
-            const proof =
-              await contracts.daCommitProofFactory(successorHeaderHash);
+            const proof = await contracts.daCommitProofFactory(
+              successorHeaderHash,
+              header.endTime,
+            );
             return {
               daCommitProof: proof.daCommitProof,
               ...(proof.daVerifierScriptRef === undefined

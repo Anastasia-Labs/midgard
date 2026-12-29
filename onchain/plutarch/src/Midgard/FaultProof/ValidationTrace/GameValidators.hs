@@ -37,6 +37,7 @@ module Midgard.FaultProof.ValidationTrace.GameValidators (
   vtSourceV1,
 ) where
 
+import Midgard.Lib.ProtocolParams (pblockSlotFromTime, pfindProtocolParamsFeesAndSlotConfig)
 import Midgard.Env (Env (..))
 import Midgard.FaultProof.Thread (Mover (..), Thread (..), pcancels, pthreadInput)
 import Midgard.FaultProof.ValidationTrace.Case (
@@ -121,7 +122,7 @@ import Midgard.Lib.Interval (pclosedBounds, plowerBound)
 import Midgard.Lib.LinkedList (pnodeInfo, pnodeKey)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr))
+import PlutusLedgerApi.V3 (Data (Constr, I))
 
 -- Shared helpers --------------------------------------------------------------
 
@@ -454,10 +455,10 @@ vtDisputeV1 env = plam $ \sourceHashD threadPolicyD hubOracleD ctx ->
 
 Parameters in blueprint order: @case_v1_script_hash@,
 @dispute_bond_validator_script_hash@, @dispute_bond_lovelace@,
-@computation_thread_token_policy_id@.
+@computation_thread_token_policy_id@, @protocol_params_policy_id@.
 -}
-vtSourceV1 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD ctx ->
+vtSourceV1 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD protocolPolicyD ctx ->
   pscriptContext ctx $ \tx redeemer purpose purposeFields ->
     pcaseInt
       purpose
@@ -474,8 +475,8 @@ vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD ct
                     , -- 1: Continue(VerifySource { input_index, output_index, challenger_terminal, challenger_terminal_proof })
                       pfieldsN 4 (pconstrFields (pat 0 rFs)) $ \case
                         [inIdxD, outIdxD, chTermD, chProofD] -> \_ ->
-                          pats [txInputs, txOutputs, txValidRange] tx $ \case
-                            [inputsD, outputsD, validRangeD] ->
+                          pats [txInputs, txReferenceInputs, txOutputs, txValidRange] tx $ \case
+                            [inputsD, refsD, outputsD, validRangeD] ->
                               pconstr optDatum $ \optTag optFs ->
                                 pguard (optTag #== 0) $
                                   pfieldsN 2 (pconstrFields (pat 0 optFs)) $ \case
@@ -484,7 +485,7 @@ vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD ct
                                         pguard (sTag #== 0) $
                                           pthreadInput threadPolicy ownRef (pasList # inputsD) (pasInt # inIdxD) $ \_ openerAda threadName ->
                                             pfieldsN 6 (pconstrFields (pat 0 sFs)) $ \case
-                                              [hdrHashD, hdrD, claimD, chRootD, stepCountD, blockEndD] -> \_ ->
+                                              [hdrHashD, hdrD, claimD, chRootD, stepCountD, blockTimeD] -> \_ ->
                                                 plet (pclaimEventKey claimD) $ \eventKeyD ->
                                                   plet (pat 3 (pconstrFields claimD)) $ \sourceD ->
                                                     pauthenticatedSourceWitnessSet hdrD eventKeyD sourceD perror $ \ws ->
@@ -507,9 +508,14 @@ vtSourceV1 env = plam $ \caseV1HashD bondValHashD bondLovelaceD threadPolicyD ct
                                                                             # pat 4 (pconstrFields (pat 5 (pconstrFields (pat 1 (pconstrFields claimD)))))
                                                                         )
                                                                       $ \preUtxosRoot ->
-                                                                        plet (phashMachineState # (pderiveInitialState # hdrD # eventKeyD # sourceD # preUtxosRoot)) $ \initialHash ->
-                                                                          pclosedBounds env.disputeMaxValidityRangeMilliseconds validRangeD $ \_ sourceTimeUpper ->
-                                                                            pguard (pcaseCanOpen env # sourceTimeUpper # (pasInt # blockEndD)) $
+                                                                        plet (pasInt # blockTimeD) $ \blockTime ->
+                                                                          plet
+                                                                            ( pfindProtocolParamsFeesAndSlotConfig (pasByteStr # protocolPolicyD) (pasList # refsD) $ \a b slotCfgD ->
+                                                                                phashMachineState # (pderiveInitialState # pconstant (I env.expectedNetworkId) # a # b # hdrD # (pblockSlotFromTime # slotCfgD # blockTime) # eventKeyD # sourceD # preUtxosRoot)
+                                                                            )
+                                                                            $ \initialHash ->
+                                                                            pclosedBounds env.disputeMaxValidityRangeMilliseconds validRangeD $ \_ sourceTimeUpper ->
+                                                                              pguard (pcaseCanOpen env # sourceTimeUpper # blockTime) $
                                                                               plet (pcaseNftName # (pasByteStr # hdrHashD) # eventKeyD # ownRef) $ \caseId ->
                                                                                 plet (pasByteStr # caseV1HashD) $ \caseV1Hash ->
                                                                                   plet (pasList # outputsD) $ \outputs ->

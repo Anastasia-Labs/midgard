@@ -48,7 +48,6 @@ import { oneMovePerRun } from "./one-move-per-run.js";
 import { singleLedgerAt } from "./predecessor-ledger.js";
 import { FixtureRetainedDaSource } from "./script-decode-installed-host.js";
 import { validationDisputeWalletMoveReserve } from "./validation-dispute-wallet-move-reserve.js";
-import { l1SlotConfig } from "./validation-trace-claim-material.js";
 import { confirmedValidationTraceStages } from "./validation-trace-confirmed-stages.js";
 import { signedDeployment } from "./validation-trace-dispute-funded-roster.js";
 import { oneStepDeployment } from "./validation-trace-dispute-one-step.js";
@@ -98,8 +97,7 @@ export const classifyFailingHeader = async (scene: Scene) => {
   const decision = await classifyHeader({
     classifier: await createHeaderClassifier({
       hubOraclePolicyId,
-      replayer:
-        createValidationTraceDisputeCompleteCanonicalReplay(l1SlotConfig),
+      replayer: createValidationTraceDisputeCompleteCanonicalReplay(),
       releaseFinalityAuthority,
     }),
     observation,
@@ -230,7 +228,6 @@ export const openFundedDispute = async (
       lucid,
       signer,
       deployment,
-      l1SlotConfig,
       removal: options.removal ?? unobservedRemoval,
       releaseDepth: (releaseDepth?.() ?? 0) + 1,
       caseHistory,

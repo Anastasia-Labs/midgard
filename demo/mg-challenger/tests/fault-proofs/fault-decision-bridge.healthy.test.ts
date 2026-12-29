@@ -27,7 +27,7 @@ describe("healthy header replay", () => {
     let due = false;
     const capture = vi.fn(
       async () => (header: ReturnType<typeof headerFixture>) =>
-        due && header.blockSlot === 1n ? "a newly due event" : "policies",
+        due && header.endTime === 3n ? "a newly due event" : "policies",
     );
     const h = harness({
       current,

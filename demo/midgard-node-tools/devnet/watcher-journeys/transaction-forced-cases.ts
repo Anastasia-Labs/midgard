@@ -43,7 +43,6 @@ export const buildJourneyForcedTransaction = async (
     ledgerEntries: input.predecessor.ledgerEntries,
     operatorVkey: input.operatorVkey,
     endTime: input.endTime,
-    blockSlot: input.blockSlot,
     source: {
       kind: "forced",
       orderKey: input.orderKey,

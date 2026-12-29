@@ -31,7 +31,6 @@ import {
 import { buildCatalogueDeploymentInfo } from "./emulator/catalogue.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
-import { withCommitSlot } from "./emulator/header-fixtures.js";
 import { captureEmulatorSubmission } from "./emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
@@ -266,13 +265,13 @@ export const registerInputExistenceWrongfulRejectionLifecycle = (
           Data.to(0n),
           Data.to(transition, SDK.TransitionStep),
         );
-        const header = withCommitSlot(harness.contracts.l1SlotConfig, {
+        const header = {
           ...base.header,
           forcedTransactionsRoot: forcedMembership.root,
           eventToStepRoot: eventMembership.root,
           transitionTraceRoot: transitionMembership.root,
           utxosRoot: ledgerRoot,
-        });
+        };
         const forcedSource = {
           header,
           membership: forcedMembership,

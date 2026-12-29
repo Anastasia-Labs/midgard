@@ -18,7 +18,6 @@ import { restrictWorkflowWallet } from "../../src/workflow/workflow-wallet.js";
 import { network } from "./emulator/blueprints.js";
 import { emulatorPublicationObserver } from "./install-field-carriage.js";
 import { oneMovePerRun } from "./one-move-per-run.js";
-import { l1SlotConfig } from "./validation-trace-claim-material.js";
 import {
   type ConfirmedValidationTraceStage,
   confirmedValidationTraceStages,
@@ -52,6 +51,7 @@ export const runnerDeployment = (
   return {
     network,
     blueprint: h.realBlueprint,
+    protocolParamsPolicyId: h.contracts.protocolParams.policyId,
     init: {
       contracts: {
         steps: [h.contracts.fraudProofs.validationTraceDispute],
@@ -189,7 +189,6 @@ export const makeRunner = (
       lucid: prover.lucid,
       signer,
       deployment,
-      l1SlotConfig,
       removal: removal ?? unobservedRemoval,
       releaseDepth: (options.releaseDepth ?? 0) + 1,
       caseHistory,

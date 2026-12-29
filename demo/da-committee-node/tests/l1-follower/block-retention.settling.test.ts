@@ -64,7 +64,7 @@ describe("settling", () => {
 
   it("deletes the block of a header removed within its own validity range, before its block_slot reached the boundary", async () => {
     const member = await openRetentionChain();
-    // The commit is valid up to the header's block_slot, a few slots on.
+    // The commit is valid up to the signed proposal’s slot, a few slots on.
     const blockSlot = member.chain.nextSlot() + 6;
     const removed = landingHeader(blockSlot);
     await member.sign(removed);

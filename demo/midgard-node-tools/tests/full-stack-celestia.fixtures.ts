@@ -296,20 +296,11 @@ export async function testBlockEnvelope() {
     forcedTransactionCount: 0n,
     l2TransactionCount: 0n,
     depositCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    validationTraceCount: 0n,
-    validationTracesRoot: root,
     startTime: 10n,
     endTime: 20n,
-    blockSlot: 0n,
-    expectedNetworkId: 0n,
-    minFeeA: 10n,
-    minFeeB: 10n,
     totalFees: 0n,
     prevHeaderHash: h28(90),
     operatorVkey: h28(91),
-    protocolVersion: 1n,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const envelope = await makeBlockPayloadEnvelope(header);

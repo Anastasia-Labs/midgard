@@ -189,8 +189,6 @@ export const makeMinFeeWrongfulRejectionScenario = async (
     ...fixture.header,
     forcedTransactionsRoot: root.root,
     forcedTransactionCount: root.count,
-    minFeeA,
-    minFeeB,
   };
   const seeded = await submitSetupTx({
     lucid: h.funderLucid,
@@ -198,6 +196,7 @@ export const makeMinFeeWrongfulRejectionScenario = async (
     nonceUtxo: h.nonceUtxo,
     catalogue: h.catalogue,
     header: requestedHeader,
+    fees: { minFeeA, minFeeB },
   });
   const header = seeded.header;
   const forcedSource = {
@@ -419,6 +418,8 @@ export const makeMinFeeWrongfulRejectionScenario = async (
   const artifact = {
     schemaVersion: MIN_FEE_FORCED_ARTIFACT,
     headerHash: seeded.headerHash,
+    minFeeA: minFeeA.toString(),
+    minFeeB: minFeeB.toString(),
     detectionId: `min-fee:forced:0:${transactionId}`,
     forcedIndex: 0,
     forcedSourceCbor: Data.to(
@@ -440,6 +441,9 @@ export const makeMinFeeWrongfulRejectionScenario = async (
     const block = {
       headerHash: seeded.headerHash,
       header,
+      observation: {
+        protocolFees: { minFeeA, minFeeB },
+      },
       reconstruction: {
         forcedTransactions: [entry],
         rootData: { forcedTransactions: root },

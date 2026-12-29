@@ -9,6 +9,7 @@ import {
   decodeMidgardForcedTxFullFromCanonicalCbor,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
+import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
@@ -301,7 +302,7 @@ export const walkableReconstruction = (
   const { header } = block.reconstruction;
   if (
     header.prevUtxosRoot !== block.header.prevUtxosRoot ||
-    header.transitionStepCount !== block.header.transitionStepCount
+    headerEventCount(header) !== headerEventCount(block.header)
   )
     fatal("block header differs from its reconstruction's");
   return block.reconstruction;

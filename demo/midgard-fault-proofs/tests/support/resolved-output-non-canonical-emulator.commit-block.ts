@@ -387,8 +387,6 @@ export const commitBlock = async ({
       transitionTraceRoot: events.transitionTraceRoot,
       eventToStepRoot: events.eventToStepRoot,
       forcedTransactionCount: eventCount,
-      totalEventCount: eventCount,
-      transitionStepCount: eventCount,
     };
   }
   const target = await submitSuccessorBlockTx({

@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   type DaBlock,
@@ -66,7 +65,7 @@ const releaseFinalityAuthority = {
 type Fixture = Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>;
 type Block = Pick<
   Fixture["block"],
-  "header" | "headerHash" | "payloadEnvelopeCbor"
+  "header" | "headerHash" | "payloadEnvelopeCbor" | "protocolFees"
 >;
 
 const entries = (values: readonly DaBlockEntry[]) =>
@@ -100,7 +99,12 @@ const recommit = async (
     eventToStep,
     header,
   });
-  return { header, headerHash, payloadEnvelopeCbor };
+  return {
+    header,
+    headerHash,
+    payloadEnvelopeCbor,
+    protocolFees: fixtureBlock.protocolFees,
+  };
 };
 
 const eventToStepValue = (value: SDK.EventToStepValue) =>
@@ -180,7 +184,6 @@ const classify = async ({
           hubOraclePolicyId: DEPLOYMENT,
           replayer: createCatalogueCompleteCanonicalReplay({
             history: { deposit: history, withdrawal: history },
-            l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
             lucid: {
               utxosByOutRef: refuse,
               utxosAtWithUnit: refuse,
@@ -350,8 +353,6 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     // count still equals it, but no counted root embeds the new counts.
     const block = await recommit(fixture.block, () => ({}), {
       depositCount: header.depositCount + 1n,
-      totalEventCount: header.totalEventCount + 1n,
-      transitionStepCount: header.transitionStepCount + 1n,
     });
     const { decision, requested, classifier } = await classify({
       fixture,
@@ -465,9 +466,10 @@ describe("pre-union transition trace structural route", replayBudget, () => {
     const fixture = await buildRetainedPlutusIdentityFixture({
       verdict: "accepted",
     });
-    // Same valid Plutus transaction and ledger effect; only the authenticated
-    // header now requires a one-lovelace minimum fee that the zero-fee tx lacks.
-    const block = await recommit(fixture.block, () => ({}), { minFeeB: 1n });
+    const block = {
+      ...fixture.block,
+      protocolFees: { minFeeA: 0n, minFeeB: 1n },
+    };
     const { decision, classifier } = await classify({
       fixture,
       block,
