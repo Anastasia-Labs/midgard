@@ -86,7 +86,7 @@ module Midgard.Lib.ScriptDecode.Exec (
 ) where
 
 import Data.ByteString qualified as BS
-import Midgard.Lib.Data (pats, pcaseList, pconsPair, pconstr, pconstrFields, pconstrOf, pguard, pnilPairs, pnonEmpty, punpair)
+import Midgard.Lib.Data (pats, pcaseList, pconsPair, pconstr, pconstrFields, pconstrOf, pguard, pnilPairs, punpair)
 import Midgard.Lib.ScriptDecode.Machine (
   controlRefused,
   machineBinders,
@@ -390,21 +390,26 @@ pstackRootOf :: Term s (PBuiltinList PData :--> PByteString :--> PByteString)
 pstackRootOf = phoistAcyclic $ pfix $ \self -> plam $ \frames base ->
   pcaseList frames base $ \frame rest -> ppushRoot # frame # (self # rest # base)
 
-{- | @open_reveals(frames, base)@ as one list: its head pairs the root of the
-whole stack with itself, and the rest pairs each frame with the root below it.
+{- | @open_reveals(frames, base)@ in CPS: passes the opened stack root and the
+list pairing each revealed frame with the root below it, threading the root
+directly as 'PByteString' with no dummy head pair or @unBData@ round-trip.
 -}
-popenReveals :: Term s (PBuiltinList PData :--> PByteString :--> PBuiltinList (PBuiltinPair PData PData))
-popenReveals = phoistAcyclic $ plam $ \frames base ->
-  ( pfix $ \self -> plam $ \fs ->
-      pcaseList fs (single (pB base)) $ \frame rest ->
-        pnonEmpty (self # rest) $ \top opened ->
-          punpair top $ \_ below ->
-            plet (pB (ppushRoot # frame # (pasByteStr # below))) $ \root ->
-              pconsPair # (pmkPair # root # root) # (pconsPair # (pmkPair # frame # below) # opened)
+popenReveals ::
+  Term
+    s
+    ( PBuiltinList PData
+        :--> PByteString
+        :--> (PByteString :--> PBuiltinList (PBuiltinPair PData PData) :--> r)
+        :--> r
+    )
+popenReveals = phoistAcyclic $ plam $ \frames base k ->
+  ( pfix $ \self -> plam $ \fs kont ->
+      pcaseList fs (kont # base # pnilPairs) $ \frame rest ->
+        self # rest #$ plam $ \below opened ->
+          kont # (ppushRoot # frame # below) # (pconsPair # (pmkPair # frame # pB below) # opened)
   )
     # frames
-  where
-    single x = plet x $ \d -> pconsPair # (pmkPair # d # d) # pnilPairs
+    # k
 
 -- | @machine_of(done, stack_root_of(done.mem, done.hashed))@ as @Data@.
 pmachineOf :: Term s (PInteger :--> PInteger :--> PInteger :--> PInteger :--> PData :--> PBuiltinList PData :--> PByteString :--> PData :--> PData)
@@ -430,11 +435,10 @@ prunTicks :: Part p => Tick p s -> (Ex p s -> Term s PData) -> p s -> Env s -> T
 prunTicks tick done initial env machine reveals base fuel =
   pats [machineCursor, machineVersion, machineBinders, machineConstrCaseDepth, machineOpenTerm, machineStackRoot, machineControl] (pconstrFields machine) $ \case
     [cursorD, versionD, bindersD, depthD, openD, rootD, controlD] ->
-      pnonEmpty (popenReveals # reveals # base) $ \top revealed ->
-        punpair top $ \opened _ ->
-          plet (pasByteStr # rootD) $ \root ->
-            pguard (pasByteStr # opened #== root) $
-              pappPart (loop # fuel # (pasInt # cursorD) # (pasInt # versionD) # (pasInt # bindersD) # (pasInt # depthD) # openD # pcon PNil # revealed # root # controlD) initial
+      popenReveals # reveals # base #$ plam $ \opened revealed ->
+        plet (pasByteStr # rootD) $ \root ->
+          pguard (opened #== root) $
+            pappPart (loop # fuel # (pasInt # cursorD) # (pasInt # versionD) # (pasInt # bindersD) # (pasInt # depthD) # openD # pcon PNil # revealed # root # controlD) initial
     _ -> perror
   where
     loop = pfix $ \self -> plam $ \fuel c v b d o m r h ctl -> pabsPart $ \part ->

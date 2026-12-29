@@ -150,51 +150,51 @@ pascend ::
 pascend env c m frame s memoryD memory units climb moveTo =
   let push frame' = pconsBuiltin # frame' # m
    in pconstr frame $ \frameIdx frameFields ->
-        pcaseInt frameIdx $
-          replicate 9 perror
-            <> [ -- FConstant
-                 pnonEmpty frameFields $ \typeHash _ ->
-                   pats [0, 1] (pconstrFields s) $ \case
-                     [root, cborLength] ->
-                       moveTo # c # m # pconstrOf controlReturn [pB (pconstantTerm (pasByteStr # typeHash) (pasByteStr # root) (pasInt # cborLength) memory)]
-                     _ -> perror
-               , -- FValueList
-                 pats [0, 1, 2, 3] frameFields $ \case
-                   [element, array, countD, totalD] ->
-                     plet (pasInt # countD) $ \count ->
-                       plet (pasInt # totalD + memory) $ \total ->
-                         pif
-                           (pconstant listCloseUnits #<= units #&& phave env c 1 #&& pinvert (pbit env c))
-                           ( pwithEntry # s #$ plam $ \e sc sd ->
-                               plistOfOne e sc sd $ \listSummary root ->
-                                 pif
-                                   (count #== 0)
-                                   (climb # (c + 1) # listSummary # pif (pboolOf array) 1 total # (units - pconstant listCloseUnits))
-                                   ( moveTo
-                                       # (c + 1)
-                                       # m
-                                       # pconstrOf
-                                         controlConstFold
-                                         [ pconstrOf 0 [pfalse, countD, pconstrOf 0 [pB root, pI 1, pI sc, pI sd]]
-                                         , pconstrOf 0 [element, array, pI (count + 1), pI total]
-                                         ]
-                                   )
-                           )
-                           ( moveTo
-                               # c
-                               # (pconsBuiltin # pconstrOf frameValueList [element, array, pI (count + 1), pI total] # push (pconstrOf frameValueItem [s]))
-                               # pconstrOf controlListBit [element]
-                           )
-                   _ -> perror
-               , perror
-               , -- FValuePairFirst
-                 pnonEmpty frameFields $ \second _ ->
-                   moveTo # c # push (pconstrOf frameValuePairSecond [s, memoryD]) # pconstrOf controlValue [second]
-               , -- FValuePairSecond
-                 pats [0, 1] frameFields $ \case
-                   [first, firstMemory] -> climb # c # (ppairSummary # first # s) # (pasInt # firstMemory + memory) # (units - pconstant pairUnits)
-                   _ -> perror
-               ]
+        pcaseInt
+          (frameIdx - pconstant frameConstant)
+          [ -- FConstant
+            pnonEmpty frameFields $ \typeHash _ ->
+              pats [0, 1] (pconstrFields s) $ \case
+                [root, cborLength] ->
+                  moveTo # c # m # pconstrOf controlReturn [pB (pconstantTerm (pasByteStr # typeHash) (pasByteStr # root) (pasInt # cborLength) memory)]
+                _ -> perror
+          , -- FValueList
+            pats [0, 1, 2, 3] frameFields $ \case
+              [element, array, countD, totalD] ->
+                plet (pasInt # countD) $ \count ->
+                  plet (pasInt # totalD + memory) $ \total ->
+                    pif
+                      (pconstant listCloseUnits #<= units #&& phave env c 1 #&& pinvert (pbit env c))
+                      ( pwithEntry # s #$ plam $ \e sc sd ->
+                          plistOfOne e sc sd $ \listSummary root ->
+                            pif
+                              (count #== 0)
+                              (climb # (c + 1) # listSummary # pif (pboolOf array) 1 total # (units - pconstant listCloseUnits))
+                              ( moveTo
+                                  # (c + 1)
+                                  # m
+                                  # pconstrOf
+                                    controlConstFold
+                                    [ pconstrOf 0 [pfalse, countD, pconstrOf 0 [pB root, pI 1, pI sc, pI sd]]
+                                    , pconstrOf 0 [element, array, pI (count + 1), pI total]
+                                    ]
+                              )
+                      )
+                      ( moveTo
+                          # c
+                          # (pconsBuiltin # pconstrOf frameValueList [element, array, pI (count + 1), pI total] # push (pconstrOf frameValueItem [s]))
+                          # pconstrOf controlListBit [element]
+                      )
+              _ -> perror
+          , perror
+          , -- FValuePairFirst
+            pnonEmpty frameFields $ \second _ ->
+              moveTo # c # push (pconstrOf frameValuePairSecond [s, memoryD]) # pconstrOf controlValue [second]
+          , -- FValuePairSecond
+            pats [0, 1] frameFields $ \case
+              [first, firstMemory] -> climb # c # (ppairSummary # first # s) # (pasInt # firstMemory + memory) # (units - pconstant pairUnits)
+              _ -> perror
+          ]
 
 termDomain, valueDomain :: ByteString
 termDomain = "MidgardCekTermNodeV1"

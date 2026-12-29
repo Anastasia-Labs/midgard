@@ -309,7 +309,7 @@ gets the key, the position after it and the units left. A copy of @pkey@ of
 "Midgard.Lib.ScriptDecode.Bulk" (which does not export it), taking @check@.
 -}
 pkey :: Bool -> Term s (PByteString :--> PInteger :--> PStop :--> PInteger :--> PInteger :--> (PByteString :--> PInteger :--> PInteger :--> PData) :--> PData)
-pkey check = phoistAcyclic $ plam $ \window flatLength stop position units k ->
+pkey True = phoistAcyclic $ plam $ \window flatLength stop position units k ->
   plet (pfillerEnd # window # flatLength # position) $ \index ->
     pif (index #< 0) (stop # pnilD) $
       ( pfix $ \self -> plam $ \i acc left ->
@@ -317,16 +317,25 @@ pkey check = phoistAcyclic $ plam $ \window flatLength stop position units k ->
             plet (pindexByte # window # i) $ \n ->
               pif (n #== 0) (k # acc # (8 * i + 8) # left) $
                 plet (pif (i #== index) left (left - 1)) $ \left' ->
-                  (if check then pif (left' #< 0 #|| pconstant maxKeyBytes #< plengthBS # acc + n) (stop # pnilD) else id) $
+                  pif (left' #< 0 #|| pconstant maxKeyBytes #< plengthBS # acc + n) (stop # pnilD) $
                     self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window) # left'
       )
         # index
         # pconstant ""
         # units
+pkey False = phoistAcyclic $ plam $ \window flatLength _ position units k ->
+  plet (pfillerEnd # window # flatLength # position) $ \index ->
+    ( pfix $ \self -> plam $ \i acc ->
+        plet (pindexByte # window # i) $ \n ->
+          pif (n #== 0) (k # acc # (8 * i + 8) # units) $
+            self # (i + 1 + n) # (acc <> psliceBS # (i + 1) # n # window)
+    )
+      # index
+      # pconstant ""
 
 {- | @value_constant(window, flat_bits, origin, units, check, ok, stop)@: a
 non-empty Value from its first cons bit, with its summary. Without @check@
-(a Value a scan decoded) it leaves the key bounds, the key order and the
+(a Value a scan decoded, C4) it leaves bounds, unit metering, key order and
 quantities unchecked.
 -}
 pvalueOnce :: Bool -> Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> POk :--> PStop :--> PData)
@@ -334,56 +343,65 @@ pvalueOnce check = phoistAcyclic $ plam $ \window flatBits origin units ok stop 
   plet (flatBits + 7) $ \top ->
     plet (pkey check # window # (pdiv # flatBits # 8) # stop) $ \key ->
       let bit p = preadBit # window # (top - p)
+          guardBound pos cont =
+            if check then pif (flatBits #<= pos) (stop # pnilD) cont else cont
+          spend cost left cont =
+            if check
+              then plet (left - pconstant cost) $ \left' -> pif (left' #< 0) (stop # pnilD) (cont left')
+              else cont left
           ordered first previous next cont =
             if check then pif (first #|| previous #< next) cont (stop # pnilD) else cont
           -- `v_tokens`: `k` gets the root of the entries, their count, the
           -- sums of their CBOR lengths and Data memories, the position after
           -- them and the units left.
           tokens = pfix $ \self -> plam $ \previous first position left k ->
-            pif (flatBits #<= position) (stop # pnilD) $
+            guardBound position $
               pif
                 (bit position)
-                ( plet (left - pconstant tokenUnits) $ \left' ->
-                    pif (left' #< 0) (stop # pnilD) $
-                      key # (position + 1) # left' #$ plam $ \token after left'' ->
-                        ordered first previous token $
-                          pnaturalAt # window # flatBits # after # stop #$ plam $ \after' groups acc ->
-                            plet (left'' - groups) $ \left3 ->
-                              (if check then pif (left3 #< 0 #|| acc #== 0 #|| pconstant quantityBound #<= acc) (stop # pnilD) else id) $
-                                plet (pzigzag acc) $ \n ->
-                                  self # token # pconstant False # after' # left3 #$ plam $ \tl count payload d after'' left4 ->
-                                    pbytesEntry # token #$ plam $ \ke kc kd ->
-                                      pintegerEntry # n # (pintegerMemory # n) #$ plam $ \ve vc vd ->
-                                        plet (count + 1) $ \count' ->
-                                          plet (kc + vc + payload) $ \payload' ->
-                                            plet (kd + vd + d) $ \d' ->
-                                              k # (pprependPairRoot # ke # ve # tl # count' # payload' # d') # count' # payload' # d' # after'' # left4
+                ( spend tokenUnits left $ \left' ->
+                    key # (position + 1) # left' #$ plam $ \token after left'' ->
+                      ordered first previous token $
+                        pnaturalAt # window # flatBits # after # stop #$ plam $ \after' groups acc ->
+                          ( if check
+                              then \cont ->
+                                plet (left'' - groups) $ \left3 ->
+                                  pif (left3 #< 0 #|| acc #== 0 #|| pconstant quantityBound #<= acc) (stop # pnilD) (cont left3)
+                              else ($ left'')
+                          )
+                            $ \left3 ->
+                              plet (pzigzag acc) $ \n ->
+                                self # token # pconstant False # after' # left3 #$ plam $ \tl count payload d after'' left4 ->
+                                  pbytesEntry # token #$ plam $ \ke kc kd ->
+                                    pintegerEntry # n # (pintegerMemory # n) #$ plam $ \ve vc vd ->
+                                      plet (count + 1) $ \count' ->
+                                        plet (kc + vc + payload) $ \payload' ->
+                                          plet (kd + vd + d) $ \d' ->
+                                            k # (pprependPairRoot # ke # ve # tl # count' # payload' # d') # count' # payload' # d' # after'' # left4
                 )
-                (pif first (stop # pnilD) (k # pemptyPairs # 0 # 0 # 0 # (position + 1) # left))
+                ((if check then pif first (stop # pnilD) else id) (k # pemptyPairs # 0 # 0 # 0 # (position + 1) # left))
        in -- `v_currencies`: `k` also gets the token count.
           ( pfix $ \self -> plam $ \previous first position left k ->
-              pif (flatBits #<= position) (stop # pnilD) $
+              guardBound position $
                 pif
                   (bit position)
-                  ( plet (left - pconstant currencyUnits) $ \left' ->
-                      pif (left' #< 0) (stop # pnilD) $
-                        key # (position + 1) # left' #$ plam $ \currency after left'' ->
-                          ordered first previous currency $
-                            tokens # pconstant "" # pconstant True # after # left'' #$ plam $ \tokensRoot count tokensPayload tokensData after' left3 ->
-                              self # currency # pconstant False # after' # left3 #$ plam $ \tl len payload d total after'' left4 ->
-                                pbytesEntry # currency #$ plam $ \ke kc kd ->
-                                  plet (pmapCborLength # count # tokensPayload) $ \vc ->
-                                    plet (len + 1) $ \len' ->
-                                      plet (kc + vc + payload) $ \payload' ->
-                                        plet (kd + 4 + tokensData + d) $ \d' ->
-                                          k
-                                            # (pprependPairRoot # ke # (pmapEntry # tokensRoot # count # vc # tokensData) # tl # len' # payload' # d')
-                                            # len'
-                                            # payload'
-                                            # d'
-                                            # (total + count)
-                                            # after''
-                                            # left4
+                  ( spend currencyUnits left $ \left' ->
+                      key # (position + 1) # left' #$ plam $ \currency after left'' ->
+                        ordered first previous currency $
+                          tokens # pconstant "" # pconstant True # after # left'' #$ plam $ \tokensRoot count tokensPayload tokensData after' left3 ->
+                            self # currency # pconstant False # after' # left3 #$ plam $ \tl len payload d total after'' left4 ->
+                              pbytesEntry # currency #$ plam $ \ke kc kd ->
+                                plet (pmapCborLength # count # tokensPayload) $ \vc ->
+                                  plet (len + 1) $ \len' ->
+                                    plet (kc + vc + payload) $ \payload' ->
+                                      plet (kd + 4 + tokensData + d) $ \d' ->
+                                        k
+                                          # (pprependPairRoot # ke # (pmapEntry # tokensRoot # count # vc # tokensData) # tl # len' # payload' # d')
+                                          # len'
+                                          # payload'
+                                          # d'
+                                          # (total + count)
+                                          # after''
+                                          # left4
                   )
                   (k # pemptyPairs # 0 # 0 # 0 # 0 # (position + 1) # left)
           )
