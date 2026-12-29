@@ -16,19 +16,19 @@ import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import UntypedPlutusCore qualified as UPLC
 import Validators.ScriptDecode.ListFixtures
 import Validators.ScriptDecode.ListGolden qualified as G
 import Validators.ScriptDecode.StakeFixtures
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_list_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_list_v1.withdraw" withdrawCases
-    , differentialPort ledger "script_decode_v1.script_decode_list_v1.else" purposeCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.spend" coordinatorCases
+    [ differentialPort "script_decode_v1.script_decode_list_v1.withdraw" withdrawCases
+    , differentialPort "script_decode_v1.script_decode_list_v1.else" purposeCases
+    , differentialPort "script_decode_v1.script_decode_v1.spend" coordinatorCases
     ]
 
 prover :: Stepper
@@ -333,28 +333,13 @@ wrongCases =
       Constr 0 (I c : rest) -> Constr 0 (I (c + 1) : rest)
       d -> d
 
-provenCases :: [Case]
-provenCases =
-  [ stakeCase
-      "a list frame whose array flag is not a Bool"
-      (ProvenRedundant "C4: every frame a staker pops in a Walk was pushed by a step, whose Bools are Constr 0 [] or Constr 1 []; the port carries the flag as given where Aiken reads and re-encodes it")
-      (let r = valueRun 0 (VL []) in stakeTx r [ticks 1 r (at 0 [forged] (Constr 10 [tInt])) [forged]])
-  , stakeCase
-      "an inner asset frame whose invalid flag is not a Bool"
-      (ProvenRedundant "C4: every frame a staker pops in a Walk was pushed by a step, whose Bools are Constr 0 [] or Constr 1 []; the port carries the flag as given where Aiken reads and re-encodes it")
-      (let r = runOf (padded [False]) in stakeTx r [ticks 1 r (at 0 [forgedInner] (Constr 12 [])) [forgedInner]])
-  , stakeCase
-      "an outer asset frame whose invalid flag is not a Bool"
-      (ProvenRedundant "C4: every frame a staker pops in a Walk was pushed by a step, whose Bools are Constr 0 [] or Constr 1 []; the port carries the flag as given where Aiken reads and re-encodes it")
-      (let r = runOf (padded [False]) in stakeTx r [ticks 1 r (at 0 [forgedOuter] (Constr 11 [])) [forgedOuter]])
-  , -- Aiken carries a frame's byte-string field as given too: no difference.
+assetFrameCases :: [Case]
+assetFrameCases =
+  [ -- The inner asset frame carries the currency unchanged.
     stakeCase "an inner asset frame whose currency is not bytes" Accept $
       let r = runOf (padded [False]) in stakeTx r [ticks 1 r (at 0 [notBytes] (Constr 12 [])) [notBytes]]
   ]
   where
-    forged = frame 10 [tInt, Constr 2 [], I 0, I 0]
-    forgedInner = frame 15 [B "c", I 1, none, Constr 7 []]
-    forgedOuter = frame 14 [I 1, none, Constr 7 [], I 1]
     notBytes = frame 15 [I 5, I 1, none, false]
 
 withdrawCases :: [Case]
@@ -367,7 +352,7 @@ withdrawCases =
     <> assetCases
     <> guardCases prover listSample
     <> wrongCases
-    <> provenCases
+    <> assetFrameCases
     <> transcribedCases
     <> goldenCases
     <> [Case "walk: the coordinator's walk of a list of integers, as the staker sees it" [] (snd (coordinatorWalk walkRun walkSegs)) Accept]

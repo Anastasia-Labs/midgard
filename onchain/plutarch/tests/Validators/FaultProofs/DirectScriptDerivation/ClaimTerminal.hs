@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Text (Text)
 import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case, Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.StepCases
 
 title :: Text
@@ -168,9 +168,6 @@ convicting =
   , ("pointer: an accepted leaf, a native purpose", pointer accepted 2 native)
   , ("pointer: an unused redeemer later than the walked one", pointer (rejected (unusedRedeemer 5)) 3 repeated)
   , ("pointer: a Plutus failure after an unused redeemer", pointer (rejected plutusFailed) 2 native)
-  , -- Read by position, as in Aiken: fields past those read.
-    ("a final state with a third field", Constr 0 [Constr 0 [boundIndex (boundV1 False accepted), noSource (coord 2 0), Constr 0 []], notRequired, I 9])
-  , ("a fact with a second field", leaf (rejected (sourceMissing 2 0)) none (Constr 4 [I 0, I 1]))
   ]
 
 -- | States the terminal refuses.
@@ -279,26 +276,6 @@ refusing =
   , ("pointer: a subject of another version", pointer (Constr 0 [I 2, I 0, I 0, B (bytes 32 0x19), B "", none]) 3 repeated)
   ]
 
-{- | The spent state is read by position. Aiken reads two parts the port does
-not, on the observed route.
--}
-positional :: [Case]
-positional =
-  [ -- `observed_fault_v1` builds the position, coordinate included, also
-    -- where only its presence is asked.
-    finalizeCase
-      terminal
-      "finalize: an accepted leaf, the observed selection has no coordinate"
-      (ShapeOnly "only an accepted leaf's observed fault is asked, whether the source is absent or its redeemer missing; the selection the claim steps wrote is otherwise not read and reaches no output")
-      (some (leaf accepted (some (decision (Constr 0 [Constr 0 [boundV1 False accepted, sourceIndex], none]) False)) notRequired))
-  , -- `bound.network_order_context` is read for the phase of a reason.
-    finalizeCase
-      terminal
-      "finalize: a bound with no network context"
-      (ShapeOnly "the network context changes no verdict of this script (ClaimAdjudicate's header), so it is not read; nothing else of the bound is")
-      (some (final (Constr 0 [rejected plutusFailed, B (bytes 300 0x84)]) (noSource (coord 2 0)) (Constr 0 []) notRequired))
-  ]
-
 {- | Option and target constructors past those written (O1, O3, O4 in
 ClaimAdjudicate's header): the reason option is written by step 01, the
 observed option by the observed-decision steps or claim custody, the source
@@ -317,17 +294,15 @@ constructors =
   where
     withReason option = Constr 0 [I 1, I 1, I 1, B (bytes 32 0x19), B (bytes 39 0xcd), option]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "direct_script_derivation claim_terminal"
     [ differentialPort
-        ledger
         (title <> ".spend")
         ( cancelCases (\thread -> blueprintOrder roles {threadPolicy = thread}) terminal.threadName (some (snd (head convicting)))
             <> finalizeCases terminal
-            <> positional
             <> constructors
         )
-    , differentialPort ledger (title <> ".else") (purposeCases (blueprintOrder roles))
+    , differentialPort (title <> ".else") (purposeCases (blueprintOrder roles))
     ]

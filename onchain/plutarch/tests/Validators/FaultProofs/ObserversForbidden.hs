@@ -10,7 +10,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, purposeCases, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
@@ -115,12 +115,12 @@ step02Cases =
         <> finalizeChecks params name (some (accSt badTx)) [] (\i o p -> mkRed i o p (openNorm badTx))
         <> cancelCases (\r -> step2FinalParams roles {threadPolicy = r}) name (some (accSt badTx))
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "observers_forbidden_on_untagged_network"
-    [ differentialPort ledger "fraud_proofs/observers_forbidden_on_untagged_network/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/observers_forbidden_on_untagged_network/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/observers_forbidden_on_untagged_network/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/observers_forbidden_on_untagged_network/step_02.main.else" (purposeCases (step2FinalParams roles))
+    [ differentialPort "fraud_proofs/observers_forbidden_on_untagged_network/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/observers_forbidden_on_untagged_network/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/observers_forbidden_on_untagged_network/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/observers_forbidden_on_untagged_network/step_02.main.else" (purposeCases (step2FinalParams roles))
     ]

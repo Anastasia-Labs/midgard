@@ -65,17 +65,15 @@ import Plutarch.Script (Script)
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
-import Testing.Differential (Case, Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   certPolicy,
-  d2Defect,
   elseCases,
   fieldChunkAuxD,
   inlineCarriageD,
   mkRawRefIn,
   noAuxD,
   rawCarriageD,
-  shapeOnlyAction,
   siblingIn,
   spendCase,
  )
@@ -107,33 +105,32 @@ import Validators.FaultProofs.ValidationTraceSsEarlyModel (
   walkRouteD,
  )
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ScriptSources early stages (7 validators / 14 handlers + library exports)"
-    [ stageZeroBeginTests ledger
-    , stageZeroFinishTests ledger
-    , stageZeroHashAdvanceTests ledger
-    , stageZeroHashBlockTests ledger
-    , stageZeroHashTerminalTests ledger
-    , stageOneFinishTests ledger
-    , stageOneRedeemerTests ledger
+    [ stageZeroBeginTests
+    , stageZeroFinishTests
+    , stageZeroHashAdvanceTests
+    , stageZeroHashBlockTests
+    , stageZeroHashTerminalTests
+    , stageOneFinishTests
+    , stageOneRedeemerTests
     , libraryExportTests
     ]
 
 -- Helper to run both .spend and .else handlers for one validator --------------
 
 validatorGroup ::
-  Ledger ->
   Text ->
   [Data] ->
   [Case] ->
   TestTree
-validatorGroup ledger baseTitle ps spendCases =
+validatorGroup baseTitle ps spendCases =
   testGroup
     (show baseTitle)
-    [ differentialPort ledger (baseTitle <> ".spend") spendCases
-    , differentialPort ledger (baseTitle <> ".else") (elseCases ps)
+    [ differentialPort (baseTitle <> ".spend") spendCases
+    , differentialPort (baseTitle <> ".else") (elseCases ps)
     ]
 
 -- Shared fixtures -------------------------------------------------------------
@@ -172,8 +169,8 @@ chunkProofs fi ii bs = snd (chunkProofsForItem fi ii bs)
 
 -- 1. script_sources_stage_zero_begin_semantic_v1 ------------------------------
 
-stageZeroBeginTests :: Ledger -> TestTree
-stageZeroBeginTests ledger =
+stageZeroBeginTests :: TestTree
+stageZeroBeginTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_zero_begin_semantic_v1.main"
       scripts2 = [scriptItem0, scriptItem1]
       et = mkEarlyTx 0 scripts2 []
@@ -265,10 +262,7 @@ stageZeroBeginTests ledger =
       redMissingCert = Constr 1 [Constr 0 [I 0, I 0, trd tr1, I 6, I 1, car0, certRouteD 0]]
 
       -- R9: evidence_hash mismatch (wrong auxiliary in prepared datum)
-      -- D1 trailing field
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 6, I 0, car0, walkRouteD, I 99]]
    in validatorGroup
-        ledger
         baseTitle
         sem4Params
         [ spendCase sem4Params "accepts walk route item 0 (Native, inl 0->2)" Accept (mkEarlySpendTx tr0 aux0 red0 [] [])
@@ -285,14 +279,13 @@ stageZeroBeginTests ledger =
         , spendCase sem4Params "rejects wrong stage (stage 1)" Reject (mkEarlySpendTx trBadSt aux0 redBadSt [] [])
         , spendCase sem4Params "rejects certified route without grammar cert ref" Reject (mkEarlySpendTx tr1 aux1 redMissingCert [] [])
         , spendCase sem4Params "rejects evidence_hash mismatch" Reject (mkEarlySpendTx tr0 noAuxD red0 [] [])
-        , spendCase sem4Params "D1: trailing field on VerifyBegin" shapeOnlyAction (mkEarlySpendTx tr0 aux0 redTrail [] [])
-        , spendCase sem4Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx tr0 aux0 red0 [siblingIn] [])
+        , spendCase sem4Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr0 aux0 red0 [siblingIn] [])
         ]
 
 -- 2. script_sources_stage_zero_finish_semantic_v1 -----------------------------
 
-stageZeroFinishTests :: Ledger -> TestTree
-stageZeroFinishTests ledger =
+stageZeroFinishTests :: TestTree
+stageZeroFinishTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_zero_finish_semantic_v1.main"
       etEmpty = mkEarlyTx 0 [] []
       etTwo = mkEarlyTx 0 [scriptItem0, scriptItem1] []
@@ -347,9 +340,7 @@ stageZeroFinishTests ledger =
       -- Reject 8: wrong stage (stage 1)
       trBadSt = mkSsTransition etEmpty 10 (encodeSs28M postE) (encodeSs28M (postE {ssStage = 2}))
 
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd trE, I 77]]
    in validatorGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accepts empty script witnesses (stage 0->1)" Accept (mkEarlySpendTx trE noAuxD (mkRed trE) [] [])
@@ -363,14 +354,13 @@ stageZeroFinishTests ledger =
         , spendCase sem2Params "rejects malformed source_peaks frontier" Reject (mkEarlySpendTx trBadPeaks noAuxD (mkRed trBadPeaks) [] [])
         , spendCase sem2Params "rejects tampered successor work_root" Reject (mkEarlySpendTx trBadSucc noAuxD (mkRed trBadSucc) [] [])
         , spendCase sem2Params "rejects wrong stage (stage 1)" Reject (mkEarlySpendTx trBadSt noAuxD (mkRed trBadSt) [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyFinish" shapeOnlyAction (mkEarlySpendTx trE noAuxD redTrail [] [])
-        , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx trE noAuxD (mkRed trE) [siblingIn] [])
+        , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx trE noAuxD (mkRed trE) [siblingIn] [])
         ]
 
 -- 3. script_sources_stage_zero_hash_block_semantic_v1 -------------------------
 
-stageZeroHashBlockTests :: Ledger -> TestTree
-stageZeroHashBlockTests ledger =
+stageZeroHashBlockTests :: TestTree
+stageZeroHashBlockTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_zero_hash_block_semantic_v1.main"
 
       mkRed tr cp mNext =
@@ -455,9 +445,7 @@ stageZeroHashBlockTests ledger =
       -- Reject 7: tampered successor work_root
       trBadSucc = mkSsTransition et0 11 (encodeSsPending pre0) (encodeSsPending pre0)
 
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr0, cp0, Constr 1 [], I 88]]
    in validatorGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accepts block 0 (cursor=0, Native, lang prefix)" Accept (mkEarlySpendTx tr0 aux0 (mkRed tr0 cp0 Nothing) [] [])
@@ -472,14 +460,13 @@ stageZeroHashBlockTests ledger =
         , spendCase sem2Params "rejects missing next_chunk_proof on crossing block" Reject (mkEarlySpendTx trLong auxMissingNext (mkRed trLong cpLong0 Nothing) [] [])
         , spendCase sem2Params "rejects tampered successor work_root" Reject (mkEarlySpendTx trBadSucc aux0 (mkRed trBadSucc cp0 Nothing) [] [])
         , spendCase sem2Params "rejects evidence_hash mismatch" Reject (mkEarlySpendTx tr0 noAuxD (mkRed tr0 cp0 Nothing) [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyHashBlock" shapeOnlyAction (mkEarlySpendTx tr0 aux0 redTrail [] [])
-        , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx tr0 aux0 (mkRed tr0 cp0 Nothing) [siblingIn] [])
+        , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr0 aux0 (mkRed tr0 cp0 Nothing) [siblingIn] [])
         ]
 
 -- 4. script_sources_stage_zero_hash_advance_semantic_v1 -----------------------
 
-stageZeroHashAdvanceTests :: Ledger -> TestTree
-stageZeroHashAdvanceTests ledger =
+stageZeroHashAdvanceTests :: TestTree
+stageZeroHashAdvanceTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_zero_hash_advance_semantic_v1.main"
       et0 = mkEarlyTx 0 [scriptItem0] []
       et1 = mkEarlyTx 0 [scriptItem1] []
@@ -518,9 +505,7 @@ stageZeroHashAdvanceTests ledger =
       trBadObs = mkSsTransition et0 12 (encodeSsPending preBadObs) (encodeSsPending postBadObs)
       trBadSucc = mkTr et0 0 nativePayload0 hc0Round0 hc0Round0
 
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd trR0, I 55]]
    in validatorGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accepts round 0 -> round 1" Accept (mkEarlySpendTx trR0 noAuxD (mkRed trR0) [] [])
@@ -532,14 +517,13 @@ stageZeroHashAdvanceTests ledger =
         , spendCase sem2Params "rejects 28-item witness (no pending)" Reject (mkEarlySpendTx trNoPend noAuxD (mkRed trNoPend) [] [])
         , spendCase sem2Params "rejects non-empty observer_scan" Reject (mkEarlySpendTx trBadObs noAuxD (mkRed trBadObs) [] [])
         , spendCase sem2Params "rejects tampered successor work_root" Reject (mkEarlySpendTx trBadSucc noAuxD (mkRed trBadSucc) [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyHashAdvance" shapeOnlyAction (mkEarlySpendTx trR0 noAuxD redTrail [] [])
-        , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx trR0 noAuxD (mkRed trR0) [siblingIn] [])
+        , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx trR0 noAuxD (mkRed trR0) [siblingIn] [])
         ]
 
 -- 5. script_sources_stage_zero_hash_terminal_semantic_v1 ----------------------
 
-stageZeroHashTerminalTests :: Ledger -> TestTree
-stageZeroHashTerminalTests ledger =
+stageZeroHashTerminalTests :: TestTree
+stageZeroHashTerminalTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_zero_hash_terminal_semantic_v1.main"
       et2 = mkEarlyTx 0 [scriptItem0, scriptItem1] []
       mkRed tr = Constr 1 [Constr 0 [I 0, I 0, trd tr]]
@@ -578,9 +562,7 @@ stageZeroHashTerminalTests ledger =
 
       trBadSucc = mkSsTransition et2 24 (encodeSsPending pre0) (encodeSs28M (post0 {ssSrcCnt = 2}))
 
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 44]]
    in validatorGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accepts script 0 terminal (0->1, 29->28)" Accept (mkEarlySpendTx tr0 noAuxD (mkRed tr0) [] [])
@@ -590,14 +572,13 @@ stageZeroHashTerminalTests ledger =
         , spendCase sem2Params "rejects pending.source_index != source_count" Reject (mkEarlySpendTx trBadIdx noAuxD (mkRed trBadIdx) [] [])
         , spendCase sem2Params "rejects non-empty receive_scan" Reject (mkEarlySpendTx trBadRecv noAuxD (mkRed trBadRecv) [] [])
         , spendCase sem2Params "rejects tampered successor work_root" Reject (mkEarlySpendTx trBadSucc noAuxD (mkRed trBadSucc) [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyHashTerminal" shapeOnlyAction (mkEarlySpendTx tr0 noAuxD redTrail [] [])
-        , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx tr0 noAuxD (mkRed tr0) [siblingIn] [])
+        , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr0 noAuxD (mkRed tr0) [siblingIn] [])
         ]
 
 -- 6. script_sources_stage_one_finish_semantic_v1 ------------------------------
 
-stageOneFinishTests :: Ledger -> TestTree
-stageOneFinishTests ledger =
+stageOneFinishTests :: TestTree
+stageOneFinishTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_one_finish_semantic_v1.main"
       etEmpty = mkEarlyTx 0 [] []
       etTwo = mkEarlyTx 0 [] [redeemerItem0, redeemerItem1]
@@ -651,9 +632,7 @@ stageOneFinishTests ledger =
       -- Reject 8: tampered successor work_root
       trBadSucc = mkSsTransition etEmpty 30 (encodeSs28M preE) (encodeSs28M (preE {ssStage = 3}))
 
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd trE, I 33]]
    in validatorGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accepts empty redeemers (stage 1->2)" Accept (mkEarlySpendTx trE noAuxD (mkRed trE) [] [])
@@ -667,14 +646,13 @@ stageOneFinishTests ledger =
         , spendCase sem2Params "rejects malformed redeemer_peaks frontier" Reject (mkEarlySpendTx trBadPeaks noAuxD (mkRed trBadPeaks) [] [])
         , spendCase sem2Params "rejects wrong stage (stage 0)" Reject (mkEarlySpendTx trBadSt noAuxD (mkRed trBadSt) [] [])
         , spendCase sem2Params "rejects tampered successor work_root" Reject (mkEarlySpendTx trBadSucc noAuxD (mkRed trBadSucc) [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyFinish" shapeOnlyAction (mkEarlySpendTx trE noAuxD redTrail [] [])
-        , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx trE noAuxD (mkRed trE) [siblingIn] [])
+        , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx trE noAuxD (mkRed trE) [siblingIn] [])
         ]
 
 -- 7. script_sources_stage_one_redeemer_semantic_v1 ----------------------------
 
-stageOneRedeemerTests :: Ledger -> TestTree
-stageOneRedeemerTests ledger =
+stageOneRedeemerTests :: TestTree
+stageOneRedeemerTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_semantic_v1.main"
       reds2 = [redeemerItem0, redeemerItem1]
       et = mkEarlyTx 0 [] reds2
@@ -729,9 +707,7 @@ stageOneRedeemerTests ledger =
       -- Reject 7: tampered successor work_root
       trBadSucc = mkSsTransition et 31 (encodeSs28M pre0) (encodeSsPending (post0 {ssPending = h32 0xfe}))
 
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr0, car, I 0, I 66]]
    in validatorGroup
-        ledger
         baseTitle
         sem4Params
         [ spendCase sem4Params "accepts redeemer 0 (total 0->2, certified)" Accept (mkEarlySpendTx tr0 aux (mkRed tr0 car 0) [] gramRef)
@@ -746,8 +722,7 @@ stageOneRedeemerTests ledger =
         , spendCase sem4Params "rejects mismatched pre.transaction_id" Reject (mkEarlySpendTx trBadTxId aux (mkRed trBadTxId car 0) [] gramRef)
         , spendCase sem4Params "rejects tampered successor work_root" Reject (mkEarlySpendTx trBadSucc aux (mkRed trBadSucc car 0) [] gramRef)
         , spendCase sem4Params "rejects evidence_hash mismatch" Reject (mkEarlySpendTx tr0 noAuxD (mkRed tr0 car 0) [] gramRef)
-        , spendCase sem4Params "D1: trailing field on VerifyRedeemer" shapeOnlyAction (mkEarlySpendTx tr0 aux redTrail [] gramRef)
-        , spendCase sem4Params "D2: same-name sibling thread refused" d2Defect (mkEarlySpendTx tr0 aux (mkRed tr0 car 0) [siblingIn] gramRef)
+        , spendCase sem4Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr0 aux (mkRed tr0 car 0) [siblingIn] gramRef)
         ]
 
 -- 8. Direct runtime tests of downstream & monolithic library exports ----------

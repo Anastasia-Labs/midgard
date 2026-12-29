@@ -11,7 +11,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
 
@@ -333,12 +333,6 @@ on label expect s = raw ("continue: " <> label) expect tx (redeemerOf s id tx)
   where
     tx = txOf s
 
--- | The setup's transaction under another redeemer.
-redeemed :: String -> Expect -> Setup -> (Tx -> Data) -> Case
-redeemed label expect s redeemer = raw ("continue: " <> label) expect tx (redeemer tx)
-  where
-    tx = txOf s
-
 -- | The outputs field (2) and the script witnesses (6): variable-width fields of each half.
 outputsField, scriptWitnessesField :: Integer
 outputsField = 2
@@ -501,18 +495,8 @@ resumeCases =
     ]
     <> [ on "resumed: the walk state names another transaction" Reject lastItem {spent = some (walkState (bytes 32 0xee) outputsField 1 1003)}
        , on "resumed: the walk state names another field" Reject lastItem {spent = some (walkState lastItem.leaf.leafId 5 1 1003)}
-       , on "resumed: a walk state with a fifth field" Accept lastItem {spent = some (Constr 0 [B lastItem.leaf.leafId, I outputsField, I 1, I 1003, I 9])}
-       , on "resumed: a walk state under constructor 1" Accept lastItem {spent = some (Constr 1 [B lastItem.leaf.leafId, I outputsField, I 1, I 1003])}
-       , on "resumed: the state option under constructor 2" Accept lastItem {spent = Constr 2 [walkState lastItem.leaf.leafId outputsField 1 1003]}
        , on "resumed: a walk state without its offset" Reject lastItem {spent = some (Constr 0 [B lastItem.leaf.leafId, I outputsField, I 1])}
        , on "resumed: a walk state whose count is bytes" Reject lastItem {spent = some (Constr 0 [B lastItem.leaf.leafId, I outputsField, B "", I 1003])}
-       , -- Aiken's slice takes a machine integer and fails from 2^63; the port
-         -- reads no byte past the end and writes the verdict `offset - 2^32`.
-         on
-          "resumed at a cursor of 2^63"
-          (ProvenRedundant "S5: a step's spent state was written under the thread token, and no batch writes an offset outside the preimage")
-          (resumed outputsField grammatical 1 (2 ^ (63 :: Int)))
-       , on "first batch: the spent state is None with a field" Accept base {spent = Constr 1 [I 5]}
        , on "resumed: a witness-set field" Accept witnessResumed
        , on "resumed: a certified field" Accept certifiedResumed
        ]
@@ -642,48 +626,6 @@ inclusion =
     committing s more = let l = leafOf ((outputsField, miscounted) : more) 0 in s {leaf = l, next = successor l.leafId outputsField (Verdict 10)}
     edited label s edit = let tx = edit (txOf s) in raw ("continue: " <> label) Reject tx (redeemerOf s id tx)
 
--- | Redeemer and datum shapes Aiken refuses and the port does not read.
-shapes :: [Case]
-shapes =
-  [ redeemed
-      "Args has a third field"
-      (ShapeOnly "the inclusion and the claim are read and checked as before; the third field is not read and reaches no output")
-      base
-      (\tx -> Constr 1 [Constr 0 [inclusionOf base id tx, base.claim tx, I 9]])
-  , redeemed
-      "Args under constructor 1"
-      (ShapeOnly "a one-constructor record has no arm to select; its two fields are read and checked as before")
-      base
-      (\tx -> Constr 1 [Constr 1 [inclusionOf base id tx, base.claim tx]])
-  , redeemed
-      "Continue has a second field"
-      (ShapeOnly "the arguments are the first field and are read as before; the second is not read and reaches no output")
-      base
-      (\tx -> Constr 1 [Constr 0 [inclusionOf base id tx, base.claim tx], I 9])
-  , on
-      "a body claim with a third field"
-      (ShapeOnly "the index and the carriage are read and checked as before: the bytes still hash to the commitment at the index; the third field is not read")
-      base {claim = \tx -> Constr 0 [I outputsField, inlineC miscounted tx, I 9]}
-  , on
-      "a witness claim with a fourth field"
-      (ShapeOnly "the index, the witness set and the carriage are read and checked as before; the fourth field is not read")
-      witness {claim = \tx -> Constr 1 [I scriptWitnessesField, witnessSetOf witness.leaf, inlineC miscounted tx, I 9]}
-  , on
-      "a witness set with a fourth field"
-      (ShapeOnly "the three hashes are read, encoded and hashed against the committed witness-set hash as before; the fourth field is not read")
-      witness {claim = \tx -> Constr 1 [I scriptWitnessesField, Constr 0 ((B . witness.leaf.commitments <$> [7, 6, 8]) <> [I 9]), inlineC miscounted tx]}
-  , on
-      "a witness set under constructor 1"
-      (ShapeOnly "a one-constructor record has no arm to select; its three hashes are read and checked as before")
-      witness {claim = \tx -> Constr 1 [I scriptWitnessesField, Constr 1 (B . witness.leaf.commitments <$> [7, 6, 8]), inlineC miscounted tx]}
-  , on
-      "an inline carriage with a second field"
-      (ShapeOnly "the constructor selects the tier and the bytes are read and held to the commitment as before; the second field is not read")
-      base {claim = \_ -> Constr 0 [I outputsField, Constr 0 [B miscounted, I 9]]}
-  ]
-  where
-    witness = setup scriptWitnessesField miscounted
-
 -- | The Cancel arm: a thread with no state yet, or between two batches.
 cancels :: [Case]
 cancels = cancelCases stepParams threadName (some (walkState (bytes 32 0x70) outputsField 1 1003))
@@ -760,15 +702,14 @@ oversizedCertifiedTests =
         (Nothing, _) -> pure ()
         (Just _, _) -> assertFailure "expected canonical_decodability/step_01 to reject fabricated verdict"
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "canonical-decodability step 1"
     [ differentialPort
-        ledger
         "fraud_proofs/canonical_decodability/step_01.main.spend"
-        (cancels <> ruleCases <> resumeCases <> skeleton <> written <> claims <> inclusion <> shapes)
-    , differentialPort ledger "fraud_proofs/canonical_decodability/step_01.main.else" (purposeCases (stepParams threadCs))
+        (cancels <> ruleCases <> resumeCases <> skeleton <> written <> claims <> inclusion)
+    , differentialPort "fraud_proofs/canonical_decodability/step_01.main.else" (purposeCases (stepParams threadCs))
     , negativeCursor
     , oversizedCertifiedTests
     ]

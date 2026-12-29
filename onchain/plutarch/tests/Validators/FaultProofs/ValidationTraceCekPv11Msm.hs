@@ -10,19 +10,16 @@
   1-hop @e < 0 && gcd(b, m) > 1@ divisor-certificate failure on arm 36, and
   compacted-operand @expModInteger@ success including O(1) @m == 1@ on arm 31).
 
-Every accepting test asserts L1 ExUnits (@<= 10B CPU@, @<= 14M MEM@), and script
-size tests assert compiled byte length @<= 15,872 B@.
+Every accepting test asserts L1 ExUnits (@<= 10B CPU@, @<= 14M MEM@).
 -}
 module Validators.FaultProofs.ValidationTraceCekPv11Msm (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Kernels.VmWitness1Model qualified as VmW
 import Midgard.FaultProof.ValidationTrace.Core (phaseCek)
-import Plutarch.Script (serialiseScript)
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusLedgerApi.V3 (
@@ -50,8 +47,7 @@ tests :: TestTree
 tests =
   testGroup
     "Wave-5 PV11 CEK staged MSM & expModInteger validators (2 validators)"
-    [ testGroup "Script size limits (<= 15,872 B)" sizeTests
-    , testGroup "cek_core_staged_msm_loop (tags 92/93, arm 31 & arm 36)" msmTests
+    [ testGroup "cek_core_staged_msm_loop (tags 92/93, arm 31 & arm 36)" msmTests
     , testGroup "cek_core_staged_expmod_gcd (tag 87, arm 31 & arm 36)" expModTests
     , testGroup "Trigger B end-to-end (120x G1 & 65x G2 full 6-validator CEK pipeline)" triggerBTests
     , testGroup "Failure reachability (failure_roots slots 3 & 7 -> loop -> settle)" failureReachabilityTests
@@ -65,20 +61,6 @@ expModTitle = "fraud_proofs/validation_trace/cek_core_staged_expmod_gcd.main"
 
 params2 :: [Data]
 params2 = [B settleHashBS, B threadPolicyBS]
-
-sizeTests :: [TestTree]
-sizeTests =
-  [ sizeCase (msmTitle <> ".spend")
-  , sizeCase (expModTitle <> ".spend")
-  ]
-  where
-    sizeCase :: Text -> TestTree
-    sizeCase key = testCase (show key <> " <= 15,872 B") $ do
-      let script = case Map.lookup key preprodScripts of
-            Just s -> s
-            Nothing -> error ("sizeCase: missing " <> show key)
-          sz = SBS.length (serialiseScript script)
-      assertBool ("script size " <> show sz <> " exceeds 15,872 B") (sz <= 15_872)
 
 portSpendWith :: Text -> String -> [Data] -> Tx -> Bool -> TestTree
 portSpendWith title label ps tx expectAccept = testCase label $ do

@@ -20,7 +20,6 @@ module Validators.FaultProofs.ValidationTraceSsMiddleModel (
   lopStageRoleName,
   lopDescRoleName,
   lopScalarIntAttestRole,
-  l17Redundant,
   yieldElseCases,
   rewardCase,
 
@@ -213,11 +212,6 @@ lopDescRoleName = \case
 
 lopScalarIntAttestRole :: ByteString
 lopScalarIntAttestRole = "V1VtLopScalarIntegerYield"
-
-l17Redundant :: Expect
-l17Redundant =
-  ProvenRedundant
-    "L17: a Plutus withdrawal always carries a withdraw redeemer (docs/cross-validator-facts.md, The yield's redeemer)"
 
 yieldElseCases :: [Data] -> [Case]
 yieldElseCases ps =

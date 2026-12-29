@@ -10,7 +10,7 @@ import Data.ByteString qualified as BS
 import Kernels.NativeTxSupport (blake)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (bytes, inline, none, ownRef, prover, refAt, wallet)
 import Validators.FaultProofs.SubjectFixture (
@@ -237,11 +237,11 @@ elseCases =
       , Case "else: certifying purpose rejected" chalParams (certifyingContext certTx 0) Reject
       ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "mpf_chunked_proof"
-    [ differentialPort ledger "fraud_proofs/mpf_chunked_proof/challenge.main.mint" mintCases
-    , differentialPort ledger "fraud_proofs/mpf_chunked_proof/challenge.main.spend" spendCases
-    , differentialPort ledger "fraud_proofs/mpf_chunked_proof/challenge.main.else" elseCases
+    [ differentialPort "fraud_proofs/mpf_chunked_proof/challenge.main.mint" mintCases
+    , differentialPort "fraud_proofs/mpf_chunked_proof/challenge.main.spend" spendCases
+    , differentialPort "fraud_proofs/mpf_chunked_proof/challenge.main.else" elseCases
     ]

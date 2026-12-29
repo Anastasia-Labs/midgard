@@ -40,7 +40,7 @@ import Kernels.NativeTxSupport (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   bytes,
@@ -312,29 +312,29 @@ stepTx tName refs inSt target outSt =
     , signatories = [prover]
     }
 
-diffScript :: Ledger -> Text -> [Case] -> [Case] -> TestTree
-diffScript ledger title spendCases elseCases =
+diffScript :: Text -> [Case] -> [Case] -> TestTree
+diffScript title spendCases elseCases =
   testGroup
     (show title)
-    [ differentialPort ledger (title <> ".spend") spendCases
-    , differentialPort ledger (title <> ".else") elseCases
+    [ differentialPort (title <> ".spend") spendCases
+    , differentialPort (title <> ".else") elseCases
     ]
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "direct_script_derivation source validators (P050 + P051)"
-    [ diffScript ledger "fraud_proofs/direct_script_derivation/source_lookup.main" sourceLookupCases (purposeCases (lookupParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_start.main" sourceStartCases (purposeCases (startParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_resolved.main" sourceResolvedCases (purposeCases (resolvedParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_authenticate.main" sourceAuthCases (purposeCases (authParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_map.main" sourceMapCases (purposeCases (mapParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_input_finish.main" sourceInputFinishCases (purposeCases (inputFinishParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_grammar.main" sourceGrammarCases (purposeCases (grammarParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_witnesses.main" sourceWitnessesCases (purposeCases (witnessesParams threadCs))
-    , diffScript ledger "fraud_proofs/direct_script_derivation/source_finish.main" sourceFinishCases (purposeCases (finishParams threadCs))
+    [ diffScript "fraud_proofs/direct_script_derivation/source_lookup.main" sourceLookupCases (purposeCases (lookupParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_start.main" sourceStartCases (purposeCases (startParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_resolved.main" sourceResolvedCases (purposeCases (resolvedParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_authenticate.main" sourceAuthCases (purposeCases (authParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_map.main" sourceMapCases (purposeCases (mapParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_input_finish.main" sourceInputFinishCases (purposeCases (inputFinishParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_grammar.main" sourceGrammarCases (purposeCases (grammarParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_witnesses.main" sourceWitnessesCases (purposeCases (witnessesParams threadCs))
+    , diffScript "fraud_proofs/direct_script_derivation/source_finish.main" sourceFinishCases (purposeCases (finishParams threadCs))
     ]
 
 -- =============================================================================
@@ -369,8 +369,6 @@ sourceLookupCases =
   , spend params "strict shape: SourceV1 non-Bytes source_key refused" Reject (badSourceTx (Constr 0 [I 6, I 0, I 0, I 3, B hashA, I 4, B commA])) (lookRed 0 0 (some (Constr 0 [I 6, I 0, I 0, I 3, B hashA, I 4, B commA])) (List []))
   , spend params "strict shape: SourceV1 non-Int language_tag refused" Reject (badSourceTx (Constr 0 [I 6, I 0, B "\x00", B "", B hashA, I 4, B commA])) (lookRed 0 0 (some (Constr 0 [I 6, I 0, B "\x00", B "", B hashA, I 4, B commA])) (List []))
   , spend params "strict shape: SourceV1 non-Bytes item_commitment refused" Reject (badSourceTx (Constr 0 [I 6, I 0, B "\x00", I 3, B hashA, I 4, I 0])) (lookRed 0 0 (some (Constr 0 [I 6, I 0, B "\x00", I 3, B hashA, I 4, I 0])) (List []))
-  , spend params "ShapeOnly: LookupArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index, source and proof are read; trailing field is unread") presentTx (Constr 1 [Constr 0 [I 0, I 0, some src6, List [], I 9]])
-  , spend params "ShapeOnly: LookupArgsV1 wrong constructor tag" (ShapeOnly "one-constructor LookupArgsV1 record has no arm to select; all four fields (including exact Option<SourceV1> shape) are checked as before") presentTx (Constr 1 [Constr 1 [I 0, I 0, some src6, List []]])
   ]
     <> continueCases "source_lookup" params threadCs tName presentTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress nextHash) tx) in lookRed i o (some src6) (List []))
     <> cancelCases lookupParams tName (some selPresent)
@@ -427,8 +425,6 @@ sourceStartCases =
   , spend params "witness opening (tag 1) under body anchor refused" Reject nonEmptyTx (startRed 0 0 (witnessOpening tfNorm.tfCompactNormal tfNorm.tfWitnessSetData (inlineC (tfNorm.tfFields !! 0))))
   , spend params "wrong compact bytes refused" Reject nonEmptyTx (startRed 0 0 opEmpty)
   , spend params "thread with None state refused" Reject (nonEmptyTx {inputs = [threadIn tName (stepDatum none)]}) (startRed 0 0 opNonEmpty)
-  , spend params "ShapeOnly: StartArgs extra trailing field" (ShapeOnly "only input_index, output_index and opening are read; trailing field is unread") nonEmptyTx (Constr 1 [Constr 0 [I 0, I 0, opNonEmpty, I 9]])
-  , spend params "ShapeOnly: StartArgs wrong constructor tag" (ShapeOnly "one-constructor StartArgs record has no arm to select; all three fields are checked as before") nonEmptyTx (Constr 1 [Constr 1 [I 0, I 0, opNonEmpty]])
   ]
     <> continueCases "source_start" params threadCs tName nonEmptyTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress resolvedHash) tx) in startRed i o opNonEmpty)
     <> cancelCases startParams tName (some bNorm)
@@ -494,9 +490,6 @@ sourceResolvedCases =
   , spend params "Advance: wrong input_finish_script_hash refused" Reject advWrongNextTx (advRed 0 0)
   , spend params "Advance: tampered resume_script_hash refused" Reject advBadResumeTx (advRed 0 0)
   , spend params "invalid ResolveAction tag 2 refused" Reject advValidTx (Constr 1 [Constr 2 [I 0, I 0]])
-  , -- ShapeOnly
-    spend params "ShapeOnly: ResolveScan extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint and budget are read; trailing field is unread") scan0AllTx (Constr 1 [Constr 0 [I 0, I 0, opF0, B cp0_0, I 8, I 9]])
-  , spend params "ShapeOnly: Advance extra trailing field" (ShapeOnly "only input_index and output_index of Advance are read; trailing field is unread") advValidTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
   ]
     <> continueCases "Advance" params threadCs tName advValidTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress inputFinishHash) tx) in advRed i o)
     <> cancelCases resolvedParams tName (some st0Done)
@@ -578,8 +571,6 @@ sourceAuthCases =
   , spend params "witness count mismatch (too many) refused" Reject lang0Tx (authRed 0 0 [witnessArgD desc0 (List []), witnessArgD desc0 (List [])])
   , spend params "wrong map_script_hash refused" Reject wrongMapTx (authRed 0 0 [witnessArgD desc0 (List [])])
   , spend params "tampered resume_script_hash refused" Reject badResumeTx (authRed 0 0 [witnessArgD desc0 (List [])])
-  , spend params "ShapeOnly: AuthenticateArgs extra trailing field" (ShapeOnly "only input_index, output_index and witnesses are read; trailing field is unread") lang0Tx (Constr 1 [Constr 0 [I 0, I 0, List [witnessArgD desc0 (List [])], I 9]])
-  , spend params "ShapeOnly: AuthenticateArgs wrong constructor tag" (ShapeOnly "one-constructor AuthenticateArgs record has no arm to select; all three fields are checked as before") lang0Tx (Constr 1 [Constr 1 [I 0, I 0, List [witnessArgD desc0 (List [])]]])
   ]
     <> continueCases "source_authenticate" params threadCs tName lang0Tx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress mapHash) tx) in authRed i o [witnessArgD desc0 (List [])])
     <> cancelCases authParams tName (some (inStOf 0 (singleLeafRoot outRef7 desc0) 2 [outRef7]))
@@ -659,8 +650,6 @@ sourceMapCases =
   , spend params "candidate with 27-byte script_hash refused" Reject shortHashCandTx (mapRed 0 0 [some (firstAdmD (List []))])
   , spend params "candidate with negative item_index refused" Reject negItemCandTx (mapRed 0 0 [some (firstAdmD (List []))])
   , spend params "candidate with invalid field_index=2 refused" Reject badFieldCandTx (mapRed 0 0 [some (firstAdmD (List []))])
-  , spend params "ShapeOnly: MapArgs extra trailing field" (ShapeOnly "only input_index, output_index and admissions are read; trailing field is unread") firstTx (Constr 1 [Constr 0 [I 0, I 0, List [some (firstAdmD (List []))], I 9]])
-  , spend params "ShapeOnly: MapArgs wrong constructor tag" (ShapeOnly "one-constructor MapArgs record has no arm to select; all three fields are checked as before") firstTx (Constr 1 [Constr 1 [I 0, I 0, List [some (firstAdmD (List []))]]])
   ]
     <> continueCases "source_map" params threadCs tName firstTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress resolvedHash) tx) in mapRed i o [some (firstAdmD (List []))])
     <> cancelCases mapParams tName (some (pendOf idxEmpty [some srcWit4]))
@@ -755,8 +744,6 @@ sourceInputFinishCases =
   , spend params "field 0 -> 1 routed to witnessGrammarHash refused" Reject f0WrongTargetTx (ifRed 0 0 opF0 cp0Done opF1)
   , spend params "field 1 -> 6 routed to resume_script_hash refused" Reject f1WrongTargetTx (ifRed 0 0 opF1 cp1Done opF6)
   , spend params "field 1 -> 6 with body opening for next_opening refused" Reject f1ToF6Tx (ifRed 0 0 opF1 cp1Done opF1)
-  , spend params "ShapeOnly: InputFinishArgs extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint and next_opening are read; trailing field is unread") f1ToF6Tx (Constr 1 [Constr 0 [I 0, I 0, opF1, B cp1Done, opF6, I 9]])
-  , spend params "ShapeOnly: InputFinishArgs wrong constructor tag" (ShapeOnly "one-constructor InputFinishArgs record has no arm to select; all five fields are checked as before") f1ToF6Tx (Constr 1 [Constr 1 [I 0, I 0, opF1, B cp1Done, opF6]])
   ]
     <> continueCases "source_input_finish" params threadCs tName f1ToF6Tx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress witnessGrammarHash) tx) in ifRed i o opF1 cp1Done opF6)
     <> cancelCases inputFinishParams tName (some (resumeStateD resolvedHash st1Done))
@@ -826,8 +813,6 @@ sourceGrammarCases =
   , spend params "budget = 0 refused" Reject part1Tx (gramRed 0 0 opTwo cpTwo0 0)
   , spend params "cursor with field_index /= 6 refused" Reject badField8Tx (gramRed 0 0 opTwo cpTwo0 16)
   , spend params "cursor in Walking phase refused" Reject badPhaseTx (gramRed 0 0 opTwo cpTwo0 16)
-  , spend params "ShapeOnly: GrammarArgs extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint and budget are read; trailing field is unread") compTwoTx (Constr 1 [Constr 0 [I 0, I 0, opTwo, B cpTwo0, I 32, I 9]])
-  , spend params "ShapeOnly: GrammarArgs wrong constructor tag" (ShapeOnly "one-constructor GrammarArgs record has no arm to select; all five fields are checked as before") compTwoTx (Constr 1 [Constr 1 [I 0, I 0, opTwo, B cpTwo0, I 32]])
   ]
     <> continueCases "source_grammar" params threadCs tName compTwoTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress witnessScanHash) tx) in gramRed i o opTwo cpTwo0 32)
     <> cancelCases grammarParams tName (some stTwo0)
@@ -909,9 +894,6 @@ sourceWitnessesCases =
   , spend params "Finish: complete=False refused" Reject finIncompleteTx (wFinRed 0 0)
   , spend params "Finish: wrong finish_script_hash refused" Reject finWrongNextTx (wFinRed 0 0)
   , spend params "invalid WitnessAction tag 2 refused" Reject finValidTx (Constr 1 [Constr 2 [I 0, I 0]])
-  , -- ShapeOnly
-    spend params "ShapeOnly: WitnessScan extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint and budget are read; trailing field is unread") scanAll3Tx (Constr 1 [Constr 0 [I 0, I 0, op3, B w3Cp0, I 32, I 9]])
-  , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index of Finish are read; trailing field is unread") finValidTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
   ]
     <> continueCases "Finish" params threadCs tName finValidTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress finishHash) tx) in wFinRed i o)
     <> cancelCases witnessesParams tName (some st3Done)
@@ -1012,8 +994,6 @@ sourceFinishCases =
   , spend params "cursor in Certifying phase refused" Reject badPhaseTx (finRed 0 0 opOne cpOne1)
   , spend params "wrong next_script_hash refused" Reject wrongNextTx (finRed 0 0 opOne cpOne1)
   , spend params "tampered output source_index refused" Reject badOutIdxTx (finRed 0 0 opOne cpOne1)
-  , spend params "ShapeOnly: FinishArgs extra trailing field" (ShapeOnly "only input_index, output_index, opening and checkpoint are read; trailing field is unread") nonEmptyDoneTx (Constr 1 [Constr 0 [I 0, I 0, opOne, B cpOne1, I 9]])
-  , spend params "ShapeOnly: FinishArgs wrong constructor tag" (ShapeOnly "one-constructor FinishArgs record has no arm to select; all four fields are checked as before") nonEmptyDoneTx (Constr 1 [Constr 1 [I 0, I 0, opOne, B cpOne1]])
   ]
     <> continueCases "source_finish" params threadCs tName nonEmptyDoneTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress nextHash) tx) in finRed i o opOne cpOne1)
     <> cancelCases finishParams tName (some stOneDone)

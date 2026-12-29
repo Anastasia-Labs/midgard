@@ -39,7 +39,6 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 import Testing.Tx (adaValue, value)
 
@@ -579,12 +578,11 @@ recordIn n record = case record of
   Constr _ (B scriptHash : _) -> refIn n [(decodePolicy, scriptHash, 1)] (inlineOf record)
   _ -> error "a record starts with its script hash"
 
-records :: Ledger -> TestTree
-records ledger =
+records :: TestTree
+records =
   testGroup
     "script_decode_v1 records"
     [ probeWithInputs
-        ledger
         "script_decode_records_v1.record_at_v1.mint"
         (plam $ \a refs -> precordAt refs (i 0 a) (b 1 a) (pconstrOf 1 []) (\record -> pconstrOf 0 [record]))
         [ at "a Decoded record" 0 [recordIn 0 (decoded hash28)] (some (decoded hash28))
@@ -666,12 +664,12 @@ records ledger =
     other28 = filled 28 0x2d
     item = "\x82\x03\x58\x40" <> filled 64 0x99
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script proof kernel"
     [ scriptProof
     , inputEncoder
     , languageViews
-    , records ledger
+    , records
     ]

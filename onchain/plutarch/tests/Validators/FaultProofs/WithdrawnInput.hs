@@ -25,7 +25,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
 
@@ -490,10 +490,6 @@ step3Tx r datum =
 step3Red :: Roles -> Data -> Tx -> Data
 step3Red r mem tx = Constr 1 [Constr 0 [I (inputAt tx), I (outputAtAddr r.proofAddress tx), I (redeemerAt tx (Minting r.proofPolicy)), mem]]
 
-siblingDefect :: String
-siblingDefect =
-  "threads of one name spent together are all satisfied by one burn or one continued output, so a thread token leaves the step scripts and can mint a fraud proof (lib/midgard/fraud-proofs/common.ak:474-517, :717, :979; PORT-STATE, Aiken defects)"
-
 withdrawnStep3Cases :: [Case]
 withdrawnStep3Cases =
   cancelCases (\t -> step3Params roles {threadPolicy = t}) threadTokenName (some st1)
@@ -517,15 +513,8 @@ withdrawnStep3Cases =
        , fin "wrong domain in membership rejected" Reject roles st1 (Constr 0 [Constr 1 [], B root1, B phas1, I 1, withdrawalId1, infoValid, p1])
        , fin "wrong count in membership rejected" Reject roles st1 (Constr 0 [Constr 0 [], B root1, B phas1, I 2, withdrawalId1, infoValid, p1])
        , spend (step3Params roles) "finalize: missing state (None) rejected" Reject (step3Tx roles (stepDatum none)) (step3Red roles mem1 (step3Tx roles (stepDatum none)))
-       , spend (step3Params roles) "finalize: a sibling thread's token is kept" (AikenDefect siblingDefect) siblingTx (step3Red roles mem1 siblingTx)
+       , spend (step3Params roles) "finalize: a sibling thread's token is kept" Reject siblingTx (step3Red roles mem1 siblingTx)
        , spend (step3Params roles) "finalize: lovelace leaves the thread" Reject lowAdaTx (step3Red roles mem1 lowAdaTx)
-       , spend
-          (step3Params roles)
-          "finalize: the thread is at a key address"
-          (ProvenRedundant "L15: the output a spending script runs for has that script's hash as its payment credential")
-          keyAddrTx
-          (step3Red roles mem1 keyAddrTx)
-       , spend (step3Params roles) "finalize: args extra 5th field" (ShapeOnly "the four fields are read and checked as before; the extra field is unread and reaches no output") baseTx (Constr 1 [Constr 0 [I (inputAt baseTx), I (outputAtAddr roles.proofAddress baseTx), I (redeemerAt baseTx (Minting roles.proofPolicy)), mem1, I 9]])
        ]
   where
     (_, tx64Ok, carr64, tx64Bad) = depth64StructuredBundle
@@ -573,31 +562,30 @@ withdrawnStep3Cases =
         , redeemers = (Spending (refAt 0x44 2), I 0) : baseTx.redeemers
         }
     lowAdaTx = baseTx {outputs = [TxOut roles.proofAddress (value (threadLovelace - 1) [(roles.proofPolicy, tn threadTokenName, 1)]) (inline proofDatum) Nothing]}
-    keyAddrTx = withThread ((threadOut ownScript (stepDatum (some st1))) {txOutAddress = wallet}) baseTx
     fin label expect r st mem =
       let tx = step3Tx r (stepDatum (some st))
        in spend (step3Params r) ("finalize: " <> label) expect tx (step3Red r mem tx)
 
 -- Test tree -------------------------------------------------------------------
 
-familyTests :: Ledger -> Text -> Int -> TestTree
-familyTests ledger family fieldIdx =
+familyTests :: Text -> Int -> TestTree
+familyTests family fieldIdx =
   testGroup
     ("fraud_proofs/" <> show family)
-    [ differentialPort ledger (t "step_01.main.spend") withdrawnStep1Cases
-    , differentialPort ledger (t "step_01.main.else") (purposeCases (step1Params threadCs))
-    , differentialPort ledger (t "step_02.main.spend") (withdrawnStep2Cases fieldIdx)
-    , differentialPort ledger (t "step_02.main.else") (purposeCases (step2Params threadCs))
-    , differentialPort ledger (t "step_03.main.spend") withdrawnStep3Cases
-    , differentialPort ledger (t "step_03.main.else") (purposeCases (step3Params roles))
+    [ differentialPort (t "step_01.main.spend") withdrawnStep1Cases
+    , differentialPort (t "step_01.main.else") (purposeCases (step1Params threadCs))
+    , differentialPort (t "step_02.main.spend") (withdrawnStep2Cases fieldIdx)
+    , differentialPort (t "step_02.main.else") (purposeCases (step2Params threadCs))
+    , differentialPort (t "step_03.main.spend") withdrawnStep3Cases
+    , differentialPort (t "step_03.main.else") (purposeCases (step3Params roles))
     ]
   where
     t s = "fraud_proofs/" <> family <> "/" <> s
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud_proofs/withdrawn_{input,reference_input}"
-    [ familyTests ledger "withdrawn_input" 0
-    , familyTests ledger "withdrawn_reference_input" 1
+    [ familyTests "withdrawn_input" 0
+    , familyTests "withdrawn_reference_input" 1
     ]

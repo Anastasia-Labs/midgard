@@ -27,7 +27,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), emptyTx)
 
@@ -587,8 +587,8 @@ openAcceptedOfTest =
 
 -- Suite -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "Midgard.FaultProof.Substrate.Proof"
     [ openAcceptedOfTest
@@ -613,12 +613,10 @@ tests ledger =
         (plam $ \a -> bytesOut (psubjectEventPreRootV1 # str 0 a # pat 1 a # pat 2 a # pat 3 a # pat 4 a))
         subjectPreRootCases
     , probeWith
-        ledger
         "proof_thread_substrate_v1_ext.subject_event_step_index_v1.mint"
         (ofTransaction $ \info a -> intOut (psubjectEventStepIndexV1 preprodTesting (pat 0 a) (pat 1 a) (pat 2 a) (pasMap # pat txRedeemers info)))
         (txCases eventStepIndexCases)
     , probeWith
-        ledger
         "proof_thread_substrate_v1_ext.subject_selected_event_pre_state_v1.mint"
         ( ofTransaction $ \info a ->
             psubjectSelectedEventPreStateV1
@@ -639,4 +637,4 @@ tests ledger =
     ]
   where
     run :: Text -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [ProbeCase] -> TestTree
-    run fn = probe ledger (fn <> ".mint")
+    run fn = probe (fn <> ".mint")

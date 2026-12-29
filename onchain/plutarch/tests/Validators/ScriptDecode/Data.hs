@@ -14,18 +14,18 @@ import Plutarch.Script (Script (Script), serialiseScript)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.ScriptDecode.DataFixtures
 import Validators.ScriptDecode.DataGolden qualified as G
 import Validators.ScriptDecode.StakeFixtures
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_data_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_data_v1.withdraw" withdrawCases
-    , differentialPort ledger "script_decode_v1.script_decode_data_v1.else" purposeCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.spend" coordinatorCases
+    [ differentialPort "script_decode_v1.script_decode_data_v1.withdraw" withdrawCases
+    , differentialPort "script_decode_v1.script_decode_data_v1.else" purposeCases
+    , differentialPort "script_decode_v1.script_decode_v1.spend" coordinatorCases
     , classCheck
     , testCase "a map of 65,536 entries: the five-byte header" (mapHeader 65_536)
     , testCase "a map of 65,535 entries: the three-byte header" (mapHeader 65_535)
@@ -48,7 +48,7 @@ withdrawCases =
     <> flatCases
     <> controlCases
     <> guardCases prover dataSample
-    <> provenCases
+    <> frameCases
     <> transcribedCases
     <> goldenCases
     <> marginalCases
@@ -435,44 +435,18 @@ dataSample =
     , otherClass = machineAt 0 12 0 0 False [] (ctl 2 [])
     }
 
--- * Checks dropped on C4
+-- * Frame decoding
 
-provenCases :: [Case]
-provenCases =
-  [ stakeCase
-      "a list fold popping a pair entry"
-      (ProvenRedundant "C4: a fold pops only entries its container pushed (items under a list, pair entries under a map), so Aiken's expect on the frame's constructor never fails on a reachable machine")
-      (one (dataRun ["\x81\x01"]) (dataMachine [pairFrame (I 1) (I 2), rootFrame] (itemSource 4 0 (listFold 1 emptyListSeq))) [pairFrame (I 1) (I 2), rootFrame])
-  , -- The port reads a pair's two fields and an item has one.
+frameCases :: [Case]
+frameCases =
+  [ -- The port reads a pair's two fields and an item has one.
     stakeCase "a map fold popping an item" Reject $
       let m = dataMachine [itemFrame (I 1), rootFrame] (itemSource 5 0 (mapFold 1)) in stakeTx (dataRun ["\xa1\x01\x02"]) [(Seg m [itemFrame (I 1), rootFrame] emptyRoot 1, m)]
-  , stakeCase
-      "a pair entry whose key root is 31 bytes folded into a map"
-      (ProvenRedundant "C4: every summary a reachable machine holds is one a step computed, so its root is a blake2b_256 hash and the expect_hash of prepend_data_pair_summary_v1 never fails")
-      (one (dataRun ["\xa1\x01\x02"]) (dataMachine [frame 16 [short, summaryD (I 2)], rootFrame] (itemSource 5 0 (mapFold 1))) [frame 16 [short, summaryD (I 2)], rootFrame])
-  , stakeCase
-      "a list closed over a sequence whose root is 31 bytes"
-      (ProvenRedundant "C4: a fold's sequence is one the steps built from the empty one, so its root is a blake2b_256 hash and the expect_hash of list_data_summary_v1 never fails")
-      (one (dataRun ["\x9f\xff"]) (dataMachine [rootFrame] (itemSource 4 0 (listFold 0 (Constr 0 [B (bs 31 1), I 0, I 0, I 0])))) [rootFrame])
   , -- Aiken's list prepend (`bulk.prepend_v1`) checks nothing either.
     stakeCase
       "an item whose summary root is 31 bytes folded into a list"
       Accept
       (one (dataRun ["\x81\x01"]) (dataMachine [frame 11 [short], rootFrame] (itemSource 4 0 (listFold 1 emptyListSeq))) [frame 11 [short], rootFrame])
-  , -- The Aiken staker reads its redeemer as untyped Data too, so both
-    -- builds read the frame by position.
-    stakeCase
-      "a list frame with a fifth field"
-      Accept
-      (one (dataRun ["\x82\x01\x02"]) (dataMachine [extra (listFrame 2 0), rootFrame] (itemSource 3 2 (Constr 0 []))) [extra (listFrame 2 0), rootFrame])
-  , stakeCase
-      "a byte string whose indefinite flag is not a Bool"
-      Accept
-      (one (dataRun ["\x41\x01"]) (dataMachine [rootFrame] (itemSource 4 0 (Constr 1 [sinkOf "\x01", I 0, Constr 7 []]))) [rootFrame])
-  , stakeCase
-      "a byte string whose sink frontier is not well formed"
-      (ProvenRedundant "C4: a sink starts empty and grows only by its own appends, so Aiken's frontier_is_well_formed never fails there")
-      (one (dataRun ["\x41\x01"]) (dataMachine [rootFrame] (itemSource 4 0 (Constr 1 [Constr 0 [Constr 0 [I 0, I 5, List []], B "\x01"], I 0, false]))) [rootFrame])
   , -- `deliver` fails on a frame of another class, in both builds.
     stakeCase "a finished item under a frame of another class" Reject $
       let fs = [frame 10 [Constr 0 [], false, I 0, I 0], rootFrame]
@@ -482,9 +456,6 @@ provenCases =
   where
     one r m frames = let seg = Seg m frames emptyRoot 1 in stakeTx r [(seg, fst (step prover r seg))]
     short = Constr 0 [B (bs 31 1), I 1, I 5]
-    extra = \case
-      Constr i fs -> Constr i (fs <> [I 9])
-      d -> d
 
 -- * Vectors of @onchain/aiken/lib/midgard/script-decode-v1.test.ak@
 

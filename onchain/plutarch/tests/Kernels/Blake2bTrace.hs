@@ -25,7 +25,6 @@ import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Testing.Blake2b (applyRoundM, foldChainingM, initChainingM, initWorkingM, wordMod)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 -- Helpers -------------------------------------------------------------------------
@@ -510,8 +509,8 @@ maybeD f m = pmatch m $ \case
 
 -- Test tree -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "blake2b_trace_v1"
     [ modelSanityTests

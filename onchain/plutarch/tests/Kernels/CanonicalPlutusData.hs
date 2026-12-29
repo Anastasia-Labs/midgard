@@ -33,7 +33,6 @@ import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Bytes -------------------------------------------------------------------------
@@ -890,8 +889,8 @@ statesAreTheModel =
     forM_ states $ \(label, r, outcome) ->
       unless (model r == outcome) $ assertFailure (label <> ": " <> show (model r))
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "canonical_plutus_data_stream_v1"
     [ modelIsTheDefinition
@@ -900,4 +899,4 @@ tests ledger =
     , run "run_v1" runPort runCases
     ]
   where
-    run function = probe ledger ("canonical_plutus_data_stream_v1." <> function <> ".mint")
+    run function = probe ("canonical_plutus_data_stream_v1." <> function <> ".mint")

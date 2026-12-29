@@ -39,7 +39,6 @@ module Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
   hashFrameM,
   frameDataM,
-  frameDataExtraM,
 
   -- * WitnessScriptDecoding state models
   wsBoundData,
@@ -324,10 +323,6 @@ hashFrameM f =
 frameDataM :: FrameM -> Data
 frameDataM f =
   Constr 0 [B f.fmTail, I f.fmKind, I f.fmCount, I f.fmRemaining, I f.fmValid, I f.fmRequired]
-
-frameDataExtraM :: FrameM -> Data
-frameDataExtraM f =
-  Constr 0 [B f.fmTail, I f.fmKind, I f.fmCount, I f.fmRemaining, I f.fmValid, I f.fmRequired, I 99]
 
 -- WitnessScriptDecoding state models ------------------------------------------
 

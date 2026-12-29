@@ -25,7 +25,6 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 hexName :: ByteString -> String
@@ -154,8 +153,8 @@ int n xs = pasInt # pat n xs
 intD :: Term s PInteger -> Term s PData
 intD = pforgetData . pdata
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "canonical CBOR kernel"
     [ testCase "the head model gives every golden head" (assertBool "a golden head the model reads otherwise" goldenAgreesWithModel)

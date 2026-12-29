@@ -28,20 +28,19 @@ import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K090-vm-witness Part 2 (31 probes: script_sources)"
-    [ testGroup "Script-Sources (31 probes)" (scriptSourcesTests ledger)
+    [ testGroup "Script-Sources (31 probes)" scriptSourcesTests
     ]
 
 -- Script-sources (31 probes) ---------------------------------------------------
 
-scriptSourcesTests :: Ledger -> [TestTree]
-scriptSourcesTests ledger =
+scriptSourcesTests :: [TestTree]
+scriptSourcesTests =
   let preD = samplePreStateD sampleTxFx 8
       (noRefCD, _, noRefCbor, _, _, _) = noRefFixture
 
@@ -188,15 +187,13 @@ scriptSourcesTests ledger =
 
       ssFromWitnessProbe :: Text -> (forall s. Term s (PByteString :--> PData)) -> [ProbeCase] -> TestTree
       ssFromWitnessProbe name fn cases =
-        probe ledger name (plam $ \args -> fn # (pasByteStr # pat 0 args)) cases
+        probe name (plam $ \args -> fn # (pasByteStr # pat 0 args)) cases
    in [ -- 1. Observer & receive scans (4 probes)
         probe
-          ledger
           "vm_witness_ss_v1.ss_empty_observer.mint"
           (plam $ \_ -> pemptyObserverPurposeScanControlData)
           [ProbeCase "cost: empty observer" [] (Returns (observerD emptyObserverSpec))]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_observer.mint"
           (plam $ \args -> pB (pencodeObserverPurposeScanControlData # pat 0 args))
           [ ProbeCase "empty observer" [observerD emptyObserverSpec] (Returns (B (encodeObserverM emptyObserverSpec)))
@@ -206,12 +203,10 @@ scriptSourcesTests ledger =
           , ProbeCase "seen > 0 with 27B hash refused" [observerD (ObserverSpec 2 1 (BS.replicate 27 1))] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_empty_receive.mint"
           (plam $ \_ -> pemptyReceivePurposeScanControlData)
           [ProbeCase "cost: empty receive" [] (Returns (receiveD emptyReceiveSpec))]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_receive.mint"
           (plam $ \args -> pB (pencodeReceivePurposeScanControlData # pat 0 args))
           [ ProbeCase "empty receive" [receiveD emptyReceiveSpec] (Returns (B (encodeReceiveM emptyReceiveSpec)))
@@ -222,19 +217,16 @@ scriptSourcesTests ledger =
           ]
       , -- 2. Mint fold & script discovery (8 probes)
         probe
-          ledger
           "vm_witness_ss_v1.ss_empty_mint_fold.mint"
           (plam $ \_ -> pemptyMintFoldControlData)
           [ProbeCase "cost: empty mint fold" [] (Returns (mintFoldD emptyMintFoldSpec))]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_mint_fold.mint"
           (plam $ \args -> pB (pencodeMintFoldControlData # pat 0 args))
           [ ProbeCase "empty mint fold" [mintFoldD emptyMintFoldSpec] (Returns (B (encodeMintFoldM emptyMintFoldSpec)))
           , ProbeCase "cost: active mint fold with peaks" [mintFoldD mfAct] (Returns (B (encodeMintFoldM mfAct)))
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_mint_fold_active_empty.mint"
           (plam $ \args -> pbool (pmintFoldActiveStateIsEmptyData # pat 0 args))
           [ ProbeCase "cost: empty active state -> True" [mintFoldD mfDone] (Returns (boolD True))
@@ -242,12 +234,10 @@ scriptSourcesTests ledger =
           , ProbeCase "previous_asset set -> False" [mintFoldD (emptyMintFoldSpec {mfPrevAsset = "x"})] (Returns (boolD False))
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_empty_discovery.mint"
           (plam $ \_ -> pemptyScriptDiscoveryControlData)
           [ProbeCase "cost: empty discovery" [] (Returns (discoveryD emptyDiscoverySpec))]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_bitmap.mint"
           (plam $ \args -> pB (pencodeScriptDiscoveryBitmap # (pasInt # pat 0 args)))
           [ ProbeCase "zero -> empty bytes" [I 0] (Returns (B ""))
@@ -256,7 +246,6 @@ scriptSourcesTests ledger =
           , ProbeCase "2049-byte overflow refused" [I (2 ^ (16384 :: Int))] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_decode_bitmap.mint"
           (plam $ \args -> pI (pdecodeScriptDiscoveryBitmap # (pasByteStr # pat 0 args)))
           [ ProbeCase "empty -> 0" [B ""] (Returns (I 0))
@@ -265,7 +254,6 @@ scriptSourcesTests ledger =
           , ProbeCase "2049 bytes refused" [B (BS.replicate 2049 1)] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_discovery.mint"
           (plam $ \args -> pB (pencodeScriptDiscoveryControlData # pat 0 args))
           [ ProbeCase "empty discovery" [discoveryD emptyDiscoverySpec] (Returns (B (encodeDiscoveryM emptyDiscoverySpec)))
@@ -273,13 +261,11 @@ scriptSourcesTests ledger =
           , ProbeCase "negative bitmap refused" [discoveryD (discPop {dsInlBmp = -1})] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_reset_discovery.mint"
           (plam $ \args -> presetScriptDiscoveryCurrentData # pat 0 args)
           [ProbeCase "cost: preserves cursors/bitmaps/executions and resets current" [discoveryD discPop] (Returns (discoveryD (resetDiscoveryM discPop)))]
       , -- 3. Inline source hash control (2 probes)
         probe
-          ledger
           "vm_witness_ss_v1.ss_encode_inline_hash.mint"
           (plam $ \args -> pB (pencodeInlineSourceHashControlV1Data # pat 0 args))
           [ ProbeCase "cost: valid Plutus V3 inline hash control" [inlineHashD sampleInlineHash] (Returns (B ihCbor))
@@ -290,7 +276,6 @@ scriptSourcesTests ledger =
           , ProbeCase "item_length mismatch refused" [inlineHashD (sampleInlineHash {ihItemLen = 7})] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_decode_inline_hash.mint"
           (plam $ \args -> pinlineSourceHashControlFromCbor # (pasByteStr # pat 0 args))
           [ ProbeCase "cost: canonical inline hash roundtrip" [B ihCbor] (Returns (inlineHashD sampleInlineHash))
@@ -299,7 +284,6 @@ scriptSourcesTests ledger =
           ]
       , -- 4. Script-sources witness encoders (6 probes)
         probe
-          ledger
           "vm_witness_ss_v1.ss_encode_witness.mint"
           ( plam $ \args ->
               pfieldsN 31 (pconstrFields (pat 0 args)) $ \case
@@ -343,7 +327,6 @@ scriptSourcesTests ledger =
           , ProbeCase "negative stage refused" [ssControlD (ssSt0 {ssStage = -1})] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_pending_source.mint"
           (plam $ \args -> pB (pencodeScriptSourcesPendingSourceWitness # pat 0 args # (pasByteStr # pat 1 args)))
           [ ProbeCase "cost: stage 0 pending source" [ssControlD ssSt0, B ihCbor] (Returns (B cborSt0Pend))
@@ -351,14 +334,12 @@ scriptSourcesTests ledger =
           , ProbeCase "stage 1 refused" [ssControlD ssSt1, B ihCbor] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_output_proof.mint"
           (plam $ \args -> pB (pencodeScriptSourcesOutputProofWitness # pat 0 args # LOP.pfromProofControlData (pat 1 args)))
           [ ProbeCase "cost: stage 5 output proof" [ssControlD ssSt5None, noRefCD] (Returns (B cborSt5Proof))
           , ProbeCase "stage 4 refused" [ssControlD ssSt4, noRefCD] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_redeemer_item.mint"
           (plam $ \args -> pB (pencodeScriptSourcesRedeemerItemWitness # pat 0 args # (pasByteStr # pat 1 args)))
           [ ProbeCase "cost: stage 1 redeemer item hash" [ssControlD ssSt1, B (h32 0x55)] (Returns (B cborSt1))
@@ -366,14 +347,12 @@ scriptSourcesTests ledger =
           , ProbeCase "stage 0 refused" [ssControlD ssSt0, B (h32 0x55)] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_encode_discovery_witness.mint"
           (plam $ \args -> pB (pencodeScriptSourcesDiscoveryWitness # pat 0 args # (pasInt # pat 1 args) # pat 2 args))
           [ ProbeCase "cost: stage 10 discovery witness" [ssControlD ssSt10, I 10, discoveryD discSt10] (Returns (B cborSt10))
           , ProbeCase "stage 7 refused" [ssControlD ssSt7, I 7, discoveryD discSt8] Fails
           ]
       , probe
-          ledger
           "vm_witness_ss_v1.ss_exact_control.mint"
           (plam $ \args -> pB (pexactScriptSourcesControl # pat 0 args))
           [ ProbeCase "stage 0 with pending" [ssControlD ssSt0Pend] (Returns (B cborSt0Pend))
@@ -386,7 +365,6 @@ scriptSourcesTests ledger =
           ]
       , -- 5. Script-sources decoders (10 probes)
         probe
-          ledger
           "vm_witness_ss_v1.ss_from_data_items.mint"
           (plam $ \args -> pscriptSourcesControlFromDataItems # (pasList # pat 0 args) # pat 1 args # pat 2 args)
           [ ProbeCase "cost: 28 items + discovery" [List (ssDataItemsM ssSt10), discoveryD discSt10, Constr 1 []] (Returns (ssControlD ssSt10))
@@ -460,7 +438,6 @@ scriptSourcesTests ledger =
           ]
       , -- 6. Script-sources binding (1 probe)
         probe
-          ledger
           "vm_witness_ss_v1.ss_is_bound.mint"
           (plam $ \args -> pbool (pscriptSourcesControlIsBound # pat 0 args # pat 1 args # pat 2 args))
           [ ProbeCase "stage 0 with valid inline source hash -> True" [preD, transitionD cborSt0Pend preD, ssControlD ssSt0Pend] (Returns (boolD True))

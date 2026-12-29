@@ -97,7 +97,6 @@ import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..))
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Plutarch probe adapters -----------------------------------------------------
@@ -125,27 +124,26 @@ pboolArg i args = pconstrTag (pat i args) #== 1
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K086 validation-machine shared-ext, witness-core, and script-integrity kernels"
-    [ sharedExtMinAdaValidityTests ledger
-    , sharedExtSignerTests ledger
-    , sharedExtDiscoveryTests ledger
-    , sharedExtMintCekTests ledger
-    , witnessCoreTests ledger
-    , scriptIntegrityTests ledger
-    , oneStepTests ledger
+    [ sharedExtMinAdaValidityTests
+    , sharedExtSignerTests
+    , sharedExtDiscoveryTests
+    , sharedExtMintCekTests
+    , witnessCoreTests
+    , scriptIntegrityTests
+    , oneStepTests
     ]
 
 -- 1. Min-Ada & validity intervals (4 probes) ----------------------------------
 
-sharedExtMinAdaValidityTests :: Ledger -> TestTree
-sharedExtMinAdaValidityTests ledger =
+sharedExtMinAdaValidityTests :: TestTree
+sharedExtMinAdaValidityTests =
   testGroup
     "validation_machine/shared (min-Ada & validity)"
     [ probe
-        ledger
         "vm_shared_ext_v1.min_ada_lovelace_v1.mint"
         (plam $ \args -> pforgetData (pdata (pminAdaLovelaceV1 # pint 0 args # pint 1 args)))
         [ ProbeCase "zero output bytes" [I 4310, I 0] (Returns (I 689_600))
@@ -154,7 +152,6 @@ sharedExtMinAdaValidityTests ledger =
         , ProbeCase "16384-byte max output" [I 4310, I 16_384] (Returns (I 71_304_640))
         ]
     , probe
-        ledger
         "vm_shared_ext_v1.output_meets_min_ada_v1.mint"
         (plam $ \args -> pbool (poutputMeetsMinAdaV1 # pint 0 args # pint 1 args # pint 2 args))
         [ ProbeCase "exact threshold -> True" [I 4310, I 100, I 1_120_600] (Returns (boolD True))
@@ -163,7 +160,6 @@ sharedExtMinAdaValidityTests ledger =
         , ProbeCase "zero coins/byte and zero lovelace -> True" [I 0, I 200, I 0] (Returns (boolD True))
         ]
     , probe
-        ledger
         "vm_shared_ext_v1.validity_interval_is_malformed.mint"
         (plam $ \args -> pbool (pvalidityIntervalIsMalformed # pint 0 args # pint 1 args))
         [ ProbeCase "both unbounded (-1, -1) -> False" [I (-1), I (-1)] (Returns (boolD False))
@@ -176,7 +172,6 @@ sharedExtMinAdaValidityTests ledger =
         , ProbeCase "unbounded start with zero end (-1, 0) -> False" [I (-1), I 0] (Returns (boolD False))
         ]
     , probe
-        ledger
         "vm_shared_ext_v1.validity_interval_contains_slot.mint"
         (plam $ \args -> pbool (pvalidityIntervalContainsSlot (pbodyFromData (pat 0 args)) (pint 1 args)))
         [ ProbeCase "unbounded (-1, -1) contains 0 -> True" [txBodyCompactD (-1) (-1), I 0] (Returns (boolD True))
@@ -194,8 +189,8 @@ sharedExtMinAdaValidityTests ledger =
 
 -- 2. Signer frontiers & authorization (5 probes) ------------------------------
 
-sharedExtSignerTests :: Ledger -> TestTree
-sharedExtSignerTests ledger =
+sharedExtSignerTests :: TestTree
+sharedExtSignerTests =
   let s0 = h28 0x20
       s1 = h28 0x40
       s2 = h28 0x60
@@ -221,7 +216,6 @@ sharedExtSignerTests ledger =
    in testGroup
         "validation_machine/shared (signers)"
         [ probe
-            ledger
             "vm_shared_ext_v1.signer_frontier_matches.mint"
             (plam $ \args -> pbool (psignerFrontierMatches # pint 0 args # pbytes 1 args # (pasList # pat 2 args)))
             [ ProbeCase "empty frontier -> True" [I 0, B comm0, peaksD []] (Returns (boolD True))
@@ -234,7 +228,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "negative count -> False" [I (-1), B comm0, peaksD []] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.signer_membership_is_valid.mint"
             ( plam $ \args ->
                 pbool
@@ -259,7 +252,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "negative idx -1 -> False" [B s0, I 3, B comm3, peaksD peaks3, I (-1), List []] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.signer_non_membership_is_valid.mint"
             ( plam $ \args ->
                 pbool
@@ -296,7 +288,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "SignerBetweenProof short upper hash -> False" [B mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 sib0 (bs 27 0x40) sib1] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.payment_credential_signer_authorization.mint"
             ( plam $ \args ->
                 ppaymentCredentialSignerAuthorization
@@ -313,7 +304,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "PubKey + NoSignerSetProof -> Malformed" [pubKeyCredD mid01, I 3, B comm3, noSignerProofD] (Returns authMalformedD)
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.input_signer_authorization.mint"
             ( plam $ \args ->
                 pinputSignerAuthorization
@@ -335,8 +325,8 @@ sharedExtSignerTests ledger =
 
 -- 3. Script discovery & redeemer mapping (8 probes) ---------------------------
 
-sharedExtDiscoveryTests :: Ledger -> TestTree
-sharedExtDiscoveryTests ledger =
+sharedExtDiscoveryTests :: TestTree
+sharedExtDiscoveryTests =
   let eLeaf0 = executionLeafHash 0 (h32 0x10) (h32 0x11) ""
       eLeaf1 = executionLeafHash 3 (h32 0x20) (h32 0x21) (h32 0x22)
       eLeaf2 = executionLeafHash 128 (h32 0x30) (h32 0x31) (h32 0x32)
@@ -358,7 +348,6 @@ sharedExtDiscoveryTests ledger =
    in testGroup
         "validation_machine/shared (discovery & redeemers)"
         [ probe
-            ledger
             "vm_shared_ext_v1.script_discovery_bit.mint"
             (plam $ \args -> pforgetData (pdata (pscriptDiscoveryBit # pint 0 args)))
             [ ProbeCase "bit 0 -> 1" [I 0] (Returns (I 1))
@@ -370,7 +359,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "negative -1 -> Fails" [I (-1)] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.script_discovery_bitmap_has.mint"
             (plam $ \args -> pbool (pscriptDiscoveryBitmapHas # pint 0 args # pint 1 args))
             [ ProbeCase "empty bitmap bit 0 -> False" [I 0, I 0] (Returns (boolD False))
@@ -385,7 +373,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "negative index -> Fails" [I 5, I (-1)] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.script_discovery_bitmap_insert.mint"
             (plam $ \args -> pforgetData (pdata (pscriptDiscoveryBitmapInsert # pint 0 args # pint 1 args)))
             [ ProbeCase "insert 0 into 0 -> 1" [I 0, I 0] (Returns (I 1))
@@ -397,7 +384,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "negative index -> Fails" [I 0, I (-1)] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.append_script_execution.mint"
             ( plam $ \args ->
                 pappendScriptExecution
@@ -415,7 +401,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "invalid 1B redeemer leaf -> Fails" [disc0, B (h32 0x10), B (h32 0x11), I 3, B "\x01"] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.current_script_purpose_leaf.mint"
             (plam $ \args -> pbytesD (pcurrentScriptPurposeLeaf # pat 0 args))
             [ ProbeCase "kind 0 spend" [disc0] (Returns (B (purposeLeafHash 0 0 (h28 0x51) "spend-subj")))
@@ -427,7 +412,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "short 27B script hash -> Fails" [discShortHash] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.redeemer_tag_for_purpose_kind_v1.mint"
             ( plam $ \args ->
                 pmatch (predeemerTagForPurposeKindV1 # pint 0 args) $ \case
@@ -443,7 +427,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "kind 99 -> None" [I 99] (Returns (optionD Nothing))
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.redeemer_pointer_matches_purpose_v1.mint"
             (plam $ \args -> pbool (predeemerPointerMatchesPurposeV1 # pint 0 args # pint 1 args # pint 2 args # pint 3 args))
             [ ProbeCase "spend matches (0, 5, 0, 5)" [I 0, I 5, I 0, I 5] (Returns (boolD True))
@@ -456,7 +439,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "negative kind -1 -> False" [I (-1), I 0, I 0, I 0] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.purpose_kind_to_redeemer_tag.mint"
             (plam $ \args -> pforgetData (pdata (ppurposeKindToRedeemerTag # pint 0 args)))
             [ ProbeCase "kind 0 -> 0" [I 0] (Returns (I 0))
@@ -470,8 +452,8 @@ sharedExtDiscoveryTests ledger =
 
 -- 4. Mint leaves & CEK data helpers (5 probes) --------------------------------
 
-sharedExtMintCekTests :: Ledger -> TestTree
-sharedExtMintCekTests ledger =
+sharedExtMintCekTests :: TestTree
+sharedExtMintCekTests =
   let obs1 = h28 0x71
       obs2 = h28 0x72
       seqList1 = prependCekObserverItemModel obs1 True emptyDataListSummaryModel
@@ -485,7 +467,6 @@ sharedExtMintCekTests ledger =
    in testGroup
         "validation_machine/shared (mint & CEK data)"
         [ probe
-            ledger
             "vm_shared_ext_v1.mint_asset_leaf_hash.mint"
             (plam $ \args -> pbytesD (pmintAssetLeafHash # pbytes 0 args # pbytes 1 args # pint 2 args))
             [ ProbeCase "empty asset name + qty 1" [B (h28 0x11), B "", I 1] (Returns (B (mintAssetLeafHashModel (h28 0x11) "" 1)))
@@ -496,7 +477,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "zero quantity -> Fails" [B (h28 0x11), B "TOK", I 0] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.cek_machine_state_hash.mint"
             (plam $ \args -> pbytesD (pcekMachineStateHash # pat 0 args))
             [ ProbeCase "mode 0 initial" [machineStateD 0 0 (h32 0x01) (h32 0x02) (h32 0x03) 0 0 0] (Returns (B (cekMachineStateHashModel 0 0 (h32 0x01) (h32 0x02) (h32 0x03) 0 0 0)))
@@ -506,7 +486,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "short 31B focus root -> Fails" [machineStateD 0 0 (bs 31 0x01) (h32 0x02) (h32 0x03) 0 0 0] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.prepend_cek_observer_item_v1.mint"
             (plam $ \args -> pprependCekObserverItemV1 # pbytes 0 args # pboolArg 1 args # pat 2 args)
             [ ProbeCase "midgard list onto empty" [B obs1, boolD True, dataSeqSummaryD emptyDataListSummaryModel] (Returns (dataSeqSummaryD seqList1))
@@ -517,7 +496,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "long 29B observer hash -> Fails" [B (bs 29 0x71), boolD False, dataSeqSummaryD emptyDataPairSummaryModel] Fails
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.finalize_cek_observer_items_v1.mint"
             (plam $ \args -> pfinalizeCekObserverItemsV1 # pat 0 args # pboolArg 1 args)
             [ ProbeCase "midgard list empty" [dataSeqSummaryD emptyDataListSummaryModel, boolD True] (Returns (dataSummaryD (finalizeCekObserverItemsModel emptyDataListSummaryModel True)))
@@ -526,7 +504,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "cardano map 2 items" [dataSeqSummaryD seqMap2, boolD False] (Returns (dataSummaryD (finalizeCekObserverItemsModel seqMap2 False)))
             ]
         , probe
-            ledger
             "vm_shared_ext_v1.prepend_mint_asset_summary.mint"
             (plam $ \args -> pprependMintAssetSummary # pbytes 0 args # pint 1 args # pat 2 args)
             [ ProbeCase "empty name + qty 1 onto empty" [B "", I 1, dataSeqSummaryD emptyDataPairSummaryModel] (Returns (dataSeqSummaryD mint1))
@@ -537,8 +514,8 @@ sharedExtMintCekTests ledger =
 
 -- 5. WitnessCore & native_scripts K086 slice (11 probes) ----------------------
 
-witnessCoreTests :: Ledger -> TestTree
-witnessCoreTests ledger =
+witnessCoreTests :: TestTree
+witnessCoreTests =
   let fx = mkTxFixture sourceKindNormal [(8, field [bs 40 0x81])] Nothing
       ctrl = mkDefaultControl fx
       ctrlEmpty =
@@ -574,7 +551,6 @@ witnessCoreTests ledger =
    in testGroup
         "validation_machine/witness & native_scripts (K086 slice)"
         [ probe
-            ledger
             "vm_script_integrity_v1.decode_frontier_peaks.mint"
             (plam $ \args -> plistData # (pdecodeFrontierPeaks # pat 0 args))
             [ ProbeCase "empty peaks" [rawPeaksD []] (Returns (peaksD []))
@@ -586,7 +562,6 @@ witnessCoreTests ledger =
             , ProbeCase "wrong field type -> Fails" [List [List [B "", B (h32 0x11)]]] Fails
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.native_scripts_control_from_witness.mint"
             (plam $ \args -> pnativeScriptsControlFromWitness (pbytes 0 args) pnativeScriptsControlToData)
             [ ProbeCase "valid 25-field control" [B ctrlCbor] (Returns (nativeControlD ctrl))
@@ -596,14 +571,12 @@ witnessCoreTests ledger =
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.encode_native_scripts_control_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeNativeScriptsControlV1))
             [ ProbeCase "populated control" [nativeControlD ctrl] (Returns (B ctrlCbor))
             , ProbeCase "empty-peaks control" [nativeControlD ctrlEmpty] (Returns (B (encodeNativeControlModel ctrlEmpty)))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.native_resolved_context_is_well_formed.mint"
             (plam $ \args -> pbool (pnativeResolvedContextDataIsWellFormed # pat 0 args))
             [ ProbeCase "valid (spend=1, resolved=2) -> True" [nativeControlD ctrl] (Returns (boolD True))
@@ -613,7 +586,6 @@ witnessCoreTests ledger =
             , ProbeCase "malformed resolved peaks -> False" [nativeControlD ctrl {ncResolvedItemPeaks = []}] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.native_scripts_control_is_well_formed.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbool . pnativeScriptsControlIsWellFormed))
             [ ProbeCase "valid default control -> True" [nativeControlD ctrl] (Returns (boolD True))
@@ -630,19 +602,16 @@ witnessCoreTests ledger =
             , ProbeCase "bad output_descriptor_peaks -> False" [nativeControlD ctrl {ncOutputDescriptorPeaks = []}] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.encode_script_integrity_witness_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeScriptIntegrityWitnessV1))
             [ ProbeCase "stage 0 witness" [nativeControlD ctrl] (Returns (B w0))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.encode_script_integrity_compact_witness_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeScriptIntegrityCompactWitnessV1))
             [ ProbeCase "stage 1 witness" [nativeControlD ctrl] (Returns (B (encodeScriptIntegrityW1 ctrl)))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.encode_script_integrity_witness_set_witness_v1.mint"
             ( plam $ \args ->
                 pnativeScriptsControlFromData (pat 0 args) $ \c ->
@@ -653,7 +622,6 @@ witnessCoreTests ledger =
             , ProbeCase "short 31B wsh -> Fails" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B (bs 31 0x02)] Fails
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.encode_script_integrity_finalize_witness_v1.mint"
             ( plam $ \args ->
                 pnativeScriptsControlFromData (pat 0 args) $ \c ->
@@ -664,7 +632,6 @@ witnessCoreTests ledger =
             , ProbeCase "short 31B redHash -> Fails" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B (bs 31 0x02)] Fails
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.encode_cek_witness_v1.mint"
             ( plam $ \args ->
                 pnativeScriptsControlFromData (pat 0 args) $ \c ->
@@ -701,7 +668,6 @@ witnessCoreTests ledger =
             , ProbeCase "program_script_hash 27B -> Fails" [nativeControlD ctrl, B "", I 0, I 0, I 0, B "", I 0, I 0, B (bs 27 0x55), I (-1), I (-1)] Fails
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.script_integrity_control_and_stage.mint"
             ( plam $ \args ->
                 pscriptIntegrityControlAndStage (pbytes 0 args) $ \c stg ->
@@ -717,8 +683,8 @@ witnessCoreTests ledger =
 
 -- 6. ScriptIntegrity verifiers (5 probes) -------------------------------------
 
-scriptIntegrityTests :: Ledger -> TestTree
-scriptIntegrityTests ledger =
+scriptIntegrityTests :: TestTree
+scriptIntegrityTests =
   let fxNormal = mkTxFixture sourceKindNormal [(8, field [bs 40 0x81])] Nothing
       fxForced = mkTxFixture sourceKindForced [(8, field [bs 40 0x81])] Nothing
       ctxHash = hashValidationContext defaultCtxCbor
@@ -819,7 +785,6 @@ scriptIntegrityTests ledger =
    in testGroup
         "validation_machine/script_integrity"
         [ probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_authentication.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityAuthentication # pat 0 args # pat 1 args # pat 2 args))
             [ ProbeCase "normal tx stage 0 -> stage 1" [pre0N, transitionD w0N post1N, noAuxD] (Returns (boolD True))
@@ -835,7 +800,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "wrong post work_root -> False" [pre0N, transitionD w0N post2N, noAuxD] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_compact.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityCompact # pat 0 args # pat 1 args # pat 2 args))
             [ ProbeCase "normal tx stage 1 -> stage 2" [pre1N, transitionD w1N post2N, noAuxD] (Returns (boolD True))
@@ -849,7 +813,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "wrong post work_root -> False" [pre1N, transitionD w1N post3N, noAuxD] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_witness_set.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityWitnessSet # pat 0 args # pat 1 args # pat 2 args))
             [ ProbeCase "valid stage 2 -> stage 3" [pre2N, transitionD w2N post3N, noAuxD] (Returns (boolD True))
@@ -865,7 +828,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "2-element witness -> Fails" [pre2N, transitionD w1N post3N, noAuxD] Fails
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_finalize.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityFinalize # pat 0 args # pat 1 args # pat 2 args))
             [ ProbeCase "bitmap 0 (none) match -> Cek" [pre3B0, transitionD w3B0 postCekB0, noAuxD] (Returns (boolD True))
@@ -882,7 +844,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "invalid language_bitmap 4 with wrong stage 2 -> False" [pre3B1, transitionD w3BadBmpWrongStage postCekB1, noAuxD] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrity # pat 0 args # pat 1 args # pat 2 args))
             [ ProbeCase "dispatch stage 0 -> True" [pre0N, transitionD w0N post1N, noAuxD] (Returns (boolD True))
@@ -898,8 +859,8 @@ scriptIntegrityTests ledger =
 
 -- 7. One-step semantic entries (5 probes) -------------------------------------
 
-oneStepTests :: Ledger -> TestTree
-oneStepTests ledger =
+oneStepTests :: TestTree
+oneStepTests =
   let f0 = field ["\x82\x58\x20" <> h32 0x01 <> "\x19\x00\x00", "\x82\x58\x20" <> h32 0x02 <> "\x19\x00\x05"]
       f8 = field [bs 40 0x81]
       fx = mkTxFixture sourceKindNormal [(0, f0), (8, f8)] Nothing
@@ -965,7 +926,6 @@ oneStepTests ledger =
    in testGroup
         "validation_machine/one_step (K086 slice)"
         [ probeWithInputs
-            ledger
             "vm_script_integrity_v1.verify_canonical_decode_one_step_v1.mint"
             ( doorPort $ \mkDoor args ->
                 pbool (pverifyCanonicalDecodeOneStepV1 (mkDoor (pbytes 2 args)) (pat 0 args) (pat 1 args))
@@ -978,7 +938,6 @@ oneStepTests ledger =
             , RefCase "bad semantic post.work_root -> False" [preCdEmpty, evidenceD (transitionD wCdEmpty5 (stateD (mkState phaseCanonicalDecode 6 (h32 0xee) verdictPending noRejectionCodeHash))) noAuxD, B fpH] [] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_authentication_semantics_v1.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityAuthenticationSemanticsV1 # pat 0 args # pat 1 args))
             [ ProbeCase "valid stage 0 one-step -> True" [pre0, transitionD w0 post1] (Returns (boolD True))
@@ -988,7 +947,6 @@ oneStepTests ledger =
             , ProbeCase "wrong stage 1 -> False" [stateD (mkState phaseScriptIntegrity 20 (hashWorkWitness phaseScriptIntegrity 20 w1) verdictPending noRejectionCodeHash), transitionD w1 post1] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_compact_semantics_v1.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityCompactSemanticsV1 # pat 0 args # pat 1 args))
             [ ProbeCase "valid stage 1 one-step -> True" [pre1, transitionD w1 post2] (Returns (boolD True))
@@ -997,7 +955,6 @@ oneStepTests ledger =
             , ProbeCase "wrong stage 0 -> False" [stateD (mkState phaseScriptIntegrity 21 (hashWorkWitness phaseScriptIntegrity 21 w0) verdictPending noRejectionCodeHash), transitionD w0 post2] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_witness_set_semantics_v1.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityWitnessSetSemanticsV1 # pat 0 args # pat 1 args))
             [ ProbeCase "valid stage 2 one-step -> True" [pre2, transitionD w2 post3] (Returns (boolD True))
@@ -1006,7 +963,6 @@ oneStepTests ledger =
             , ProbeCase "bad witness_set_hash -> False" [stateD (mkState phaseScriptIntegrity 22 (hashWorkWitness phaseScriptIntegrity 22 (encodeScriptIntegrityW2 ctrl fx.fxScriptIntegrityHash (h32 0xee))) verdictPending noRejectionCodeHash), transitionD (encodeScriptIntegrityW2 ctrl fx.fxScriptIntegrityHash (h32 0xee)) post3] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_script_integrity_v1.verify_script_integrity_finalize_semantics_v1.mint"
             (plam $ \args -> pbool (pverifyScriptIntegrityFinalizeSemanticsV1 # pat 0 args # pat 1 args))
             [ ProbeCase "valid stage 3 match -> Cek -> True" [pre3, transitionD w3 postCek] (Returns (boolD True))

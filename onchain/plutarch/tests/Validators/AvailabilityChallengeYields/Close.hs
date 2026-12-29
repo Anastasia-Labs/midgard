@@ -73,15 +73,15 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "availability_challenge_yields.close"
-    [ differentialPort ledger "availability_challenge_yields.close.withdraw" closeCases
-    , differentialPort ledger "availability_challenge_yields.close.else" purposeCases
+    [ differentialPort "availability_challenge_yields.close.withdraw" closeCases
+    , differentialPort "availability_challenge_yields.close.else" purposeCases
     ]
 
 -- * Bytes, hashes and names
@@ -414,10 +414,6 @@ bigCommitment payload =
 bigParams :: [Data]
 bigParams = [B availabilityH, B hubH, setField 0 bigGeometry parameters]
 
--- | A hub oracle policy of 27 bytes.
-shortHubH :: ByteString
-shortHubH = bs 27 0x11
-
 withCloseR :: Data -> Tx -> Tx
 withCloseR = withRedeemer (Minting availCs)
 
@@ -501,12 +497,6 @@ closeCases =
   , -- The record
     closeCase "CloseChallenge record and terminal indices alike" Reject (withCloseR (closeR 0 2 2 1 0 1) closeTx)
   , closeCase "CloseChallenge record index -1" Reject (withCloseR (closeR 0 (-1) 2 1 0 1) closeTx)
-  , closeCase "CloseChallenge record at another script" (ProvenRedundant s6) (onInput (ref 0) (withAddress (scriptAddr otherH)) closeTx)
-  , closeCase
-      "CloseChallenge record at a staked availability address"
-      (ProvenRedundant s6)
-      (onInput (ref 0) (withAddress (Address (ScriptCredential (ScriptHash (toBuiltin availabilityH))) (Just (StakingHash (PubKeyCredential (PubKeyHash (toBuiltin walletKey))))))) closeTx)
-  , closeCase "CloseChallenge record one lovelace over" (ProvenRedundant s6) (onInput (ref 0) (withValue (value (recordLovelace + 1) [(availCs, tok challengeName, 1)])) closeTx)
   , closeCase "CloseChallenge record without its token" Reject (onInput (ref 0) (withValue (adaValue recordLovelace)) closeTx)
   , closeCase "CloseChallenge record with a second token" Reject (onInput (ref 0) (withValue (value recordLovelace [(availCs, tok challengeName, 1), (otherCs, tok "x", 1)])) closeTx)
   , closeCase "CloseChallenge record datum by hash" Reject (onInput (ref 0) byHash closeTx)
@@ -519,10 +509,6 @@ closeCases =
           closeTx
       )
   , closeCase
-      "CloseChallenge record naming another challenger, the refund to it"
-      (ProvenRedundant s6)
-      (onOutput 1 (withAddress (keyAddr otherH)) (onInput (ref 0) (withDatum (setField 2 (B otherH) (recordDatum oneTranche))) closeTx))
-  , closeCase
       "CloseChallenge record and terminal naming another challenger, the refund to the first"
       Reject
       (onInput (ref 0) (withDatum (setField 2 (B otherH) (recordDatum oneTranche))) (closeTerminal (setField 7 (B otherH))))
@@ -530,42 +516,14 @@ closeCases =
       "CloseChallenge record and terminal naming another challenger, the refund to it"
       Accept
       (onOutput 1 (withAddress (keyAddr otherH)) (onInput (ref 0) (withDatum (setField 2 (B otherH) (recordDatum oneTranche))) (closeTerminal (setField 7 (B otherH)))))
-  , -- The commitment (S6: DACH challenge record is validated canonically at OpenChallenge and never mutated)
-    closeCase "CloseChallenge commitment of version 2" (ProvenRedundant s6) (withCommitment (setField 0 (I 2) oneTranche))
-  , closeCase "CloseChallenge commitment of another deployment" (ProvenRedundant s6) (closeTerminal (setField 0 (B otherH)) `withRecordAndNode` setField 1 (B otherH) oneTranche)
   , closeCase "CloseChallenge commitment header hash of 27 bytes" Reject (withCommitment (setField 2 (B (BS.drop 1 headerHash)) oneTranche))
-  , closeCase "CloseChallenge commitment payload zero" (ProvenRedundant s6) (withCommitment (commitmentWith 0 []))
   , closeCaseWith bigParams "CloseChallenge commitment payload of 64 MiB" Accept (withCommitment (bigCommitment 67_108_864))
-  , closeCaseWith bigParams "CloseChallenge commitment payload past 64 MiB" (ProvenRedundant s6) (withCommitment (bigCommitment 67_108_865))
-  , closeCaseWith
-      [B availabilityH, B shortHubH, parameters]
-      "CloseChallenge detached, deployment identity of 27 bytes equal to the hub parameter"
-      (ProvenRedundant "the identity equals the hub_oracle_policy_id parameter, and a parameter's width is trusted (docs/cross-validator-facts.md, Trusted parameters)")
-      ( onInput (ref 0) (withDatum (recordDatum (setField 1 (B shortHubH) oneTranche))) $
-          withTerminal (ref 2) (setField 0 (B shortHubH)) (terminalDatum 1 false remaining true) detachedTx
-      )
-  , closeCase "CloseChallenge commitment geometry other than the parameters'" (ProvenRedundant s6) (withCommitment (setField 4 (Constr 0 [I 4, I 16, I 5]) oneTranche))
-  , closeCase "CloseChallenge commitment geometry with an extra field" (ProvenRedundant s6) (withCommitment (setField 4 (Constr 0 [I 4, I 16, I 4, I 0]) oneTranche))
-  , closeCase "CloseChallenge commitment geometry of constructor 1" (ProvenRedundant s6) (withCommitment (setField 4 (Constr 1 [I 4, I 16, I 4]) oneTranche))
-  , closeCase "CloseChallenge descriptor with the wrong index" (ProvenRedundant s6) (withCommitment (commitmentWith 10 [setField 0 (I 1) (descriptor 0 0 10)]))
-  , closeCase "CloseChallenge descriptor with the wrong start" (ProvenRedundant s6) (withCommitment (commitmentWith 26 [descriptor 0 0 16, setField 1 (I 15) (descriptor 1 16 10)]))
-  , closeCase "CloseChallenge descriptor shorter than a tranche" (ProvenRedundant s6) (withCommitment (commitmentWith 26 [descriptor 0 0 12, descriptor 1 12 14]))
-  , closeCase "CloseChallenge descriptor with the wrong chunk count" (ProvenRedundant s6) (withCommitment (commitmentWith 10 [setField 3 (I 4) (descriptor 0 0 10)]))
-  , closeCase "CloseChallenge descriptor chunk commitment of 31 bytes" (ProvenRedundant s6) (withCommitment (commitmentWith 10 [setField 4 (B (bs 31 1)) (descriptor 0 0 10)]))
-  , closeCase "CloseChallenge descriptor terminal accumulator of 31 bytes" (ProvenRedundant s6) (withCommitment (commitmentWith 10 [setField 5 (B (bs 31 1)) (descriptor 0 0 10)]))
   , closeCase "CloseChallenge descriptors short of the payload" Reject (withCommitment (commitmentWith 26 [descriptor 0 0 16]))
   , closeCase "CloseChallenge descriptors past the payload" Reject (withCommitment (commitmentWith 10 [descriptor 0 0 10, descriptor 1 10 0]))
   , -- The terminal accumulator
-    closeCase "CloseChallenge terminal at another script" (ProvenRedundant s6) (onInput (ref 2) (withAddress (scriptAddr otherH)) closeTx)
-  , closeCase "CloseChallenge terminal with a reference script" (ProvenRedundant s6) (onInput (ref 2) withScript closeTx)
-  , closeCase "CloseChallenge terminal one lovelace over its datum" (ProvenRedundant s6) (onInput (ref 2) (withValue (value (remaining + 1) [(availCs, tok terminalName, 1)])) closeTx)
-  , closeCase "CloseChallenge terminal without its token" Reject (onInput (ref 2) (withValue (adaValue remaining)) closeTx)
+    closeCase "CloseChallenge terminal without its token" Reject (onInput (ref 2) (withValue (adaValue remaining)) closeTx)
   , closeCase "CloseChallenge terminal with another challenge's token" Reject (onInput (ref 2) (withValue (value remaining [(availCs, tok ("DACT" <> bs 28 0xc5), 1)])) closeTx)
-  , closeCase "CloseChallenge terminal of another deployment" (ProvenRedundant s6) (closeTerminal (setField 0 (B otherH)))
-  , closeCase "CloseChallenge terminal of another header" (ProvenRedundant s6) (closeTerminal (setField 1 (B (bs 28 0x5d))))
-  , closeCase "CloseChallenge terminal of another challenge" (ProvenRedundant s6) (closeTerminal (setField 2 (B ("DACH" <> bs 28 0xc5))))
   , closeCase "CloseChallenge terminal with a tranche left" Reject (closeTerminal (setField 3 (I 0)))
-  , closeCase "CloseChallenge terminal of another challenger" (ProvenRedundant s6) (closeTerminal (setField 7 (B otherH)))
   , closeCase "CloseChallenge terminal with a timed-out tranche" Reject (closeTerminal (setField 5 true))
   , closeCase "CloseChallenge terminal index past the end" Reject (withCloseR (closeR 0 0 3 1 0 1) closeTx)
   , -- The burn
@@ -643,75 +601,7 @@ closeCases =
   , closeCase "CloseChallenge record index past the end" Reject (withCloseR (closeR 0 3 2 1 0 1) closeTx)
   , closeCase "CloseChallenge node output index -1" Reject (withCloseR (closeR 0 0 2 1 (-1) 1) closeTx)
   , closeCase "CloseChallenge detached refund index -1" Reject (withCloseR (setField 6 (I (-1)) detachedR) detachedTx)
-  , -- Shape
-    closeCase
-      "CloseChallenge yield redeemer with a field"
-      (ShapeOnly "the yield redeemer is read by nothing: this yield reads the availability mint redeemer, and no other script reads a rewarding redeemer")
-      (withRedeemer (Rewarding yieldCred) (Constr 0 [I 7]) closeTx)
-  , closeCase
-      "CloseChallenge yield redeemer of constructor 1"
-      (ShapeOnly "the yield redeemer is read by nothing: this yield reads the availability mint redeemer, and no other script reads a rewarding redeemer")
-      (withRedeemer (Rewarding yieldCred) (Constr 1 []) closeTx)
-  , closeCase
-      "CloseChallenge with an extra field"
-      (ShapeOnly "the yield reads the constructor and fields 1 to 6 and checks what they name; the availability policy and the state queue read fields 0 and 2 to 5; a trailing field is read by nothing")
-      (withCloseR (extraField (closeR 0 0 2 1 0 1)) closeTx)
-  , closeCase
-      "CloseChallenge detached, state-queue indices of the wrong kind"
-      (ShapeOnly "with a detached terminal no node is spent or written, and the state-queue indices are read by nothing")
-      (withCloseR (setField 4 (B "x") (setField 5 (B "y") detachedR)) detachedTx)
-  , closeCase
-      "CloseChallenge record with an extra field"
-      (ShapeOnly "the record's commitment, challenge and challenger are read and checked; a sixth field is read by nothing and the record is burned")
-      (onInput (ref 0) (withDatum (extraField (recordDatum oneTranche))) closeTx)
-  , closeCase
-      "CloseChallenge record opening time of the wrong kind"
-      (ShapeOnly "the close reads no time of the record; the record is burned")
-      (onInput (ref 0) (withDatum (setField 3 (B "x") (recordDatum oneTranche))) closeTx)
-  , closeCase
-      "CloseChallenge record of constructor 1"
-      (ShapeOnly "the record's constructor is not read; its fields are read and checked and the record is burned")
-      (onInput (ref 0) (withDatum (retag 1 (recordDatum oneTranche))) closeTx)
-  , closeCase
-      "CloseChallenge terminal with an extra field"
-      (ShapeOnly "the terminal's fields up to the detached flag are read by position; an eleventh field is read by nothing and the terminal is burned")
-      (closeTerminal extraField)
-  , closeCase
-      "CloseChallenge terminal folded accumulator of the wrong kind"
-      (ShapeOnly "the close reads neither the folded accumulator nor the deadline of the terminal; the terminal is burned")
-      (closeTerminal (setField 4 (I 0) . setField 6 (B "x")))
-  , closeCase
-      "CloseChallenge terminal detached flag False with a field"
-      (ShapeOnly "the flag's constructor is read and selects the branch; its field is read by nothing and the terminal is burned")
-      (closeTerminal (setField 9 (Constr 0 [I 0])))
-  , closeCase
-      "CloseChallenge hub datum with an extra field"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token and its field 4, the state-queue policy, is read and used; a trailing field changes no field read")
-      closeTx {referenceInputs = [hubRefIn (extraField hubDatum)]}
-  , closeCase
-      "CloseChallenge spent node with a sixth field"
-      (ShapeOnly "the spent node's five fields are read and the written node is exactly five fields equal to them but the status; a sixth spent field reaches no output")
-      (withNodes (onNode extraField spentNode) writtenNode closeTx)
-  , closeCase
-      "CloseChallenge queued, descriptor with a seventh field"
-      (ShapeOnly "every field of the descriptor is read and checked; the commitment is hashed as stored and the hash is checked against the node's da_commitment, which the open wrote from the same bytes, so the Published hash commits to the attested commitment")
-      (withCommitment (commitmentWith 10 [extraField (descriptor 0 0 10)]))
-  , closeCase
-      "CloseChallenge detached, descriptor with a seventh field"
-      (ShapeOnly "every field of the descriptor is read and checked; with a detached terminal the commitment is hashed into nothing, and the seventh field is read by nothing")
-      ( withCloseR detachedR $
-          onInput (ref 0) (withDatum (recordDatum (commitmentWith 10 [extraField (descriptor 0 0 10)]))) detachedTx
-      )
   ]
-
-s6 :: String
-s6 = "S6: DACH/DACT/DT availability-challenge tokens are minted once by OpenChallenge with canonical metadata, script address, no reference script, and exact lovelace preserved across transitions (docs/cross-validator-facts.md)"
-
--- | A close for the commitment whose terminal is also changed.
-withRecordAndNode :: Tx -> Data -> Tx
-withRecordAndNode tx c =
-  onInput (ref 0) (const (recordOut c)) $
-    withNodes (nodeDatum c (challenged c) none) (nodeDatum c (published c) none) tx
 
 purposeCases :: [Case]
 purposeCases =

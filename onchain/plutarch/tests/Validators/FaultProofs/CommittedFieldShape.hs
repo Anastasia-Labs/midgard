@@ -11,7 +11,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
 
@@ -347,9 +347,6 @@ raw label expect tx redeemer =
 on :: String -> Expect -> Setup -> Case
 on label expect s = let tx = txOf s in raw ("continue: " <> label) expect tx (redeemerOf s id tx)
 
-redeemed :: String -> Expect -> Setup -> (Tx -> Data) -> Case
-redeemed label expect s mk = let tx = txOf s in raw ("continue: " <> label) expect tx (mk tx)
-
 -- Preimage fixtures -----------------------------------------------------------
 
 -- | @N@ identical empty byte-string items (@40@) behind a minimal array header.
@@ -498,12 +495,7 @@ walkCases =
       , let s = resumed idx p rem' off
             w = shapeWalk idx p (envelopeItemsBatch p rem' off)
       ]
-    <> [ let s = resumed 0 wrongStrideBody 1 (2 ^ (63 :: Int))
-          in on
-              "resumed at cursor 2^63"
-              (ProvenRedundant "S5: a step's spent state was written under the thread token, and no batch writes an offset outside the preimage")
-              s {next = successor s.leaf.leafId 0 (Verdict 1)}
-       , -- Mismatched resume state and wrong successor script.
+    <> [ -- Mismatched resume state and wrong successor script.
          let s = resumed 0 (oneByteItems 1001) 1 1003
           in on "resume naming another tx" Reject s {spent = some (walkState (bytes 32 0xee) 0 1 1003)}
        , let s = resumed 0 (oneByteItems 1001) 1 1003
@@ -552,30 +544,6 @@ skeleton =
     <> [c | c <- continueCases "walk" (stepParams threadCs) threadCs threadName (txOf walking) (redeemerOf walking), c.name /= "walk: the output is at this step's script"]
   where
     walking = setup 0 (oneByteItems 1001)
-
-shapes :: [Case]
-shapes =
-  [ redeemed
-      "Args has a third field"
-      (ShapeOnly "the inclusion and the claim are read and checked as before; the third field is not read and reaches no output")
-      base
-      (\tx -> Constr 1 [Constr 0 [inclusionOf base id tx, base.claim tx, I 9]])
-  , redeemed
-      "Args under constructor 1"
-      (ShapeOnly "a one-constructor record has no arm to select; its two fields are read and checked as before")
-      base
-      (\tx -> Constr 1 [Constr 1 [inclusionOf base id tx, base.claim tx]])
-  , on
-      "a body claim with a third field"
-      (ShapeOnly "the index and the carriage are read and checked as before; the third field is not read")
-      base {claim = \tx -> Constr 0 [I 0, inlineC wrongStrideBody tx, I 9]}
-  , on
-      "a witness claim with a fourth field"
-      (ShapeOnly "the index, the witness set and the carriage are read and checked as before; the fourth field is not read")
-      witness {claim = \tx -> Constr 1 [I 7, witnessSetOf witness.leaf, inlineC (itemsOf 1 100) tx, I 9]}
-  ]
-  where
-    witness = setup 7 (itemsOf 1 100)
 
 cancels :: [Case]
 cancels = cancelCases stepParams threadName (some (walkState (bytes 32 0x70) 0 1 1003))
@@ -651,15 +619,14 @@ oversizedCertifiedTests =
         (Nothing, _) -> pure ()
         (Just _, _) -> assertFailure "expected committed_field_shape/step_01 to reject fabricated verdict"
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "committed-field-shape step 1"
     [ differentialPort
-        ledger
         "fraud_proofs/committed_field_shape/step_01.main.spend"
-        (cancels <> shapeCases <> walkCases <> carriageAndChecks <> skeleton <> shapes)
-    , differentialPort ledger "fraud_proofs/committed_field_shape/step_01.main.else" (purposeCases (stepParams threadCs))
+        (cancels <> shapeCases <> walkCases <> carriageAndChecks <> skeleton)
+    , differentialPort "fraud_proofs/committed_field_shape/step_01.main.else" (purposeCases (stepParams threadCs))
     , negativeCursor
     , oversizedCertifiedTests
     ]

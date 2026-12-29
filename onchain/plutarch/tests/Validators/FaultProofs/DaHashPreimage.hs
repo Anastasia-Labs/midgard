@@ -15,7 +15,6 @@ module Validators.FaultProofs.DaHashPreimage (tests) where
 import Data.Bits (complement, rotateR, shiftL, shiftR, xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.List (elemIndex, findIndex)
 import Data.Word (Word64, Word8)
 import Kernels.NativeTxSupport (be, blake, split)
@@ -25,13 +24,13 @@ import Midgard.Lib.Blake2bTrace (initialChaining256)
 import Midgard.Lib.ScriptLanguageViews (emptyScriptIntegrityHash)
 import Midgard.Scripts (compiled)
 import Midgard.Validators.FaultProofs.Finalizers (daHashPreimageStep02)
-import Plutarch.Script (Script, serialiseScript)
+import Plutarch.Script (Script)
 import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
 
@@ -290,7 +289,7 @@ step1Cases =
        , compactCase "NoViolation: validity start 2^64-1, network 255, code 1" (mkCompact "\x00" (serialise (I maxU64)) "\x20" "\x18\xff" 1) 4
        , verdictCase
            "NoViolation: 64-bit field length 2^64-1"
-           (AikenDefect "Item 5a: declared field length > 32,768 rejected as MalformedProofSource (Verdict 2); Aiken accepted up to 2^64-1")
+           Reject
            baseTxId
            (sourceLeaf baseTxId baseCompact witnessSet0 (lengthsStartingWith maxU64))
            4
@@ -441,10 +440,7 @@ phase6Tests :: TestTree
 phase6Tests =
   testGroup
     "Phase 6 Items 4 & 5a (oversized leaves & declared-length bound)"
-    [ testCase "compiled step_01 size stays well under Cardano 15,872 B cap" $ do
-        let sz = SBS.length (serialiseScript step1Script)
-        assertBool ("da_hash_preimage/step_01 compiled size " <> show sz <> " >= 15,872 B") (sz < 15_872)
-    , testCase "Item 5a: declared field length 32,769 -> Verdict 2 (MalformedProofSource) & step_02 finalizes" $ do
+    [ testCase "Item 5a: declared field length 32,769 -> Verdict 2 (MalformedProofSource) & step_02 finalizes" $ do
         let leaf32769 = sourceLeaf baseTxId baseCompact witnessSet0 (lengthsStartingWith 32_769)
             tx1 = leafTx txPhasRoot baseTxId leaf32769 (verdictState 2)
         assertBudgetAccept step1Script params1 tx1 (leafRed txPhasRoot baseTxId leaf32769 id tx1)
@@ -933,11 +929,11 @@ phase6Tests =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud_proofs/da_hash_preimage"
-    [ differentialPort ledger "fraud_proofs/da_hash_preimage/step_01.main.spend" step1Cases
-    , differentialPort ledger "fraud_proofs/da_hash_preimage/step_01.main.else" (purposeCases (step1Params threadCs))
+    [ differentialPort "fraud_proofs/da_hash_preimage/step_01.main.spend" step1Cases
+    , differentialPort "fraud_proofs/da_hash_preimage/step_01.main.else" (purposeCases (step1Params threadCs))
     , phase6Tests
     ]

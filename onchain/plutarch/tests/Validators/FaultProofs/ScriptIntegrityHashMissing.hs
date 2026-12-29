@@ -32,7 +32,7 @@ import Midgard.FaultProof.ScriptIntegrityHashMissing (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -435,8 +435,8 @@ step04Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_integrity_hash_missing (P047)"
     [ diff "fraud_proofs/script_integrity_hash_missing/step_01.main" step01Cases (purposeCases (step1Params threadCs))
@@ -451,6 +451,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]

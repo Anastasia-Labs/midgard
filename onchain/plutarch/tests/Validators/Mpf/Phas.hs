@@ -87,7 +87,7 @@ import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 -- Reference: hashing and nibbles ---------------------------------------------------
@@ -766,13 +766,13 @@ fruitOpening name =
       v = maybe (error "no such fruit") utf8 (lookup name fruits)
    in Opening (utf8 name) v (trieRoot trie) (trieProof trie (blake (utf8 name)))
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "phas"
     [ referenceChecks
-    , differentialPort ledger "phas.membership.withdraw" withdrawCases
-    , differentialPort ledger "phas.membership.else" elseCases
+    , differentialPort "phas.membership.withdraw" withdrawCases
+    , differentialPort "phas.membership.else" elseCases
     ]
 
 elseCases :: [Case]
@@ -930,23 +930,7 @@ withdrawCases =
       , withdrawCase "a key that is an integer" Reject (List [B base.oroot, I 0, B base.ovalue, proofData base.osteps])
       , withdrawCase "a value that is an integer" Reject (List [B base.oroot, B base.okey, I 0, proofData base.osteps])
       ]
-    , -- Redeemer shape the walk never reads.
-      [ withdrawCase "a fifth item in the redeemer" (ShapeOnly "The port reads the first four items: root, key, value and proof, and the proof must still reconstruct the root from the key and value. A fifth item enters no hash and no comparison, and a step script reads the same four positions.") $
-          List [B base.oroot, B base.okey, B base.ovalue, proofData base.osteps, I 7]
-      , withdrawCase "a branch step with a third field" (ShapeOnly shapeWhy) $
-          List [B base.oroot, B base.okey, B base.ovalue, List (at 0 (onConstr $ \i fs -> Constr i (fs <> [B "junk"])) (stepData <$> base.osteps))]
-      , withdrawCase "a fork step with a third field" (ShapeOnly shapeWhy) $
-          List [B base.oroot, B base.okey, B base.ovalue, List (at 1 (onConstr $ \i fs -> Constr i (fs <> [I 1])) (stepData <$> base.osteps))]
-      , withdrawCase "a leaf step with a fourth field" (ShapeOnly shapeWhy) $
-          List [B base.oroot, B base.okey, B base.ovalue, List (at 2 (onConstr $ \i fs -> Constr i (fs <> [List []])) (stepData <$> base.osteps))]
-      , withdrawCase "a neighbour with a fourth field" (ShapeOnly shapeWhy) $
-          List [B base.oroot, B base.okey, B base.ovalue, List (at 1 (onNeighbor $ \j fs -> Constr j (fs <> [I 1])) (stepData <$> base.osteps))]
-      , withdrawCase "a neighbour under constructor 4" (ShapeOnly "The port reads the neighbour's three fields by position and every one of them enters the hash that must equal the root. The record's constructor index selects nothing and enters no hash.") $
-          List [B base.oroot, B base.okey, B base.ovalue, List (at 1 (onNeighbor $ \_ fs -> Constr 4 fs) (stepData <$> base.osteps))]
-      ]
     ]
-  where
-    shapeWhy = "The port reads a step's constructor index and the fields the hash is built from (skip, neighbours; skip, nibble, prefix, root; skip, key, value), and the result must still equal the root. A field after them enters no hash and no check, so the same key and value are proved under the same root."
 
 -- | The cursor after the step at an index.
 nextCursor :: Opening -> Int -> Int

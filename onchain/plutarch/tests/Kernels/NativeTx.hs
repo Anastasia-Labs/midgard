@@ -24,7 +24,6 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List), TxInInfo)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Fields ------------------------------------------------------------------------
@@ -582,8 +581,8 @@ definiteBytesCases =
       ]
   ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "native_tx_field_access_v1, native_tx_machine_walk_v1"
     [ door "authenticated_field_view" (doorPort AnyField Walked False) (summaryOnly <$> doorCases False (const True) openedD)
@@ -652,22 +651,20 @@ tests ledger =
         )
         bodyResumeCases
     , probe
-        ledger
         "native_tx_components.decode_midgard_tx_input_cbor.mint"
         (plam $ \a -> pdecodeMidgardTxInputCbor (pbytes 0 a) $ \input -> pconstrOf 0 [pbytesD input.inputTxId, pforgetData (pdata input.inputOutputIndex)])
         inputCases
     , probe
-        ledger
         "native_tx_components.decode_definite_bytes_at.mint"
         (plam $ \a -> pdecodeDefiniteBytesAt (pbytes 0 a) (pint 1 a) $ \next payload -> pconstrOf 0 [pforgetData (pdata next), pbytesD payload])
         definiteBytesCases
     ]
   where
     door :: Text -> (forall s. Term s (PBuiltinList PData :--> PBuiltinList PData :--> PData)) -> [RefCase] -> TestTree
-    door function = probeWithInputs ledger ("native_tx_field_access_v1." <> function <> ".mint")
+    door function = probeWithInputs ("native_tx_field_access_v1." <> function <> ".mint")
     walk :: Text -> (forall s. Term s (PBuiltinList PData :--> PBuiltinList PData :--> PData)) -> [RefCase] -> TestTree
-    walk function = probeWithInputs ledger ("native_tx_machine_walk_v1." <> function <> ".mint")
-    access function = probe ledger ("native_tx_field_access_v1." <> function <> ".mint")
+    walk function = probeWithInputs ("native_tx_machine_walk_v1." <> function <> ".mint")
+    access function = probe ("native_tx_field_access_v1." <> function <> ".mint")
     -- `authenticated_field_view` gives the summary alone.
     summaryOnly c = RefCase c.name c.args c.refs $ case c.want of
       Returns (Constr 0 [_, summary]) -> Returns summary

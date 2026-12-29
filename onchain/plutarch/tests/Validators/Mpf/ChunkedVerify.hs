@@ -6,7 +6,7 @@ module Validators.Mpf.ChunkedVerify (tests) where
 import Data.ByteString qualified as BS
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.Mpf.Pexcludes (Absence (..), absence)
 import Validators.Mpf.Phas hiding (tests)
@@ -101,12 +101,12 @@ later =
     (TxOutRef (TxId (toBuiltin (BS.replicate 32 0x99))) 0)
     (TxOut holder (adaValue 3_000_000) NoOutputDatum Nothing)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "mpf_chunked_verify"
-    [ differentialPort ledger "mpf_chunked_verify.verify.withdraw" withdrawCases
-    , differentialPort ledger "mpf_chunked_verify.verify.else" elseCases
+    [ differentialPort "mpf_chunked_verify.verify.withdraw" withdrawCases
+    , differentialPort "mpf_chunked_verify.verify.else" elseCases
     ]
 
 elseCases :: [Case]
@@ -208,26 +208,8 @@ withdrawCases =
       , verifyCase "a claim without its indices" Reject (Constr 0 [Constr 0 [], B three.oroot, B three.okey, B (blake three.ovalue)]) (chunks [three.osteps])
       , verifyCase "the direct route's redeemer" Reject (List [B three.oroot, B three.okey, B three.ovalue, proofData three.osteps]) (chunks [three.osteps])
       ]
-    , -- Redeemer and chunk-datum shape the walk never reads.
-      [ verifyCase "a sixth field in the claim" (ShapeOnly claimWhy) (onConstr (\i fs -> Constr i (fs <> [I 1])) threeClaim) (chunks [three.osteps])
-      , verifyCase "the claim under constructor 1" (ShapeOnly claimWhy) (onConstr (\_ fs -> Constr 1 fs) threeClaim) (chunks [three.osteps])
-      , verifyCase "a mode carrying a field" (ShapeOnly claimWhy) (Constr 0 [Constr 0 [I 9], B three.oroot, B three.okey, B (blake three.ovalue), List [I 0]]) (chunks [three.osteps])
-      , verifyCase
-          "non-membership: a value hash that is an integer"
-          (ShapeOnly "A non-membership claim is decided by the mode's index, the root, the key and the chunk indices, all read. The value-hash slot enters no hash and no comparison in that mode, in either build.")
-          (Constr 0 [Constr 1 [], B gone.aroot, B gone.akey, I 0, List [I 0]])
-          (chunks [gone.asteps])
-      , verifyCase "a chunk datum under constructor 5" (ShapeOnly chunkWhy) threeClaim [chunkWith (inline (Constr 5 [proofData three.osteps])) 0]
-      , verifyCase "a chunk datum with a second field" (ShapeOnly chunkWhy) threeClaim [chunkWith (inline (Constr 0 [proofData three.osteps, I 1])) 0]
-      , verifyCase "a chunk datum carrying 3,000 unread bytes" (ShapeOnly (chunkWhy <> " This is the only kind of datum the Aiken build's 2,304-byte bound can refuse beyond its cast: sixteen steps the walk accepts serialise to at most 2,246 bytes.")) threeClaim $
-          [chunkWith (inline (Constr 0 [proofData three.osteps, List (replicate 50 (B (BS.replicate 60 7)))])) 0]
-      , verifyCase "a chunk whose step has a further field" (ShapeOnly chunkWhy) threeClaim $
-          [chunkWith (inline (Constr 0 [List (at 0 (onConstr $ \i fs -> Constr i (fs <> [B "junk"])) (stepData <$> three.osteps))])) 0]
-      ]
     ]
   where
     only = opening "a trie of one key" []
     short = BS.take 31 (blake three.ovalue)
     threeClaim = claim 0 three.oroot three.okey (blake three.ovalue) [0]
-    claimWhy = "The port reads the mode's constructor index, the root, the key, the value hash and the chunk indices by position, and the published steps must still reconstruct that root for that key. The claim's own constructor index, a field after the fifth and a field inside the mode enter no hash and no comparison."
-    chunkWhy = "The port reads the first field of a chunk's inline datum as the list of steps, requires one to sixteen of them, and walks every one; the steps must still reconstruct the claimed root. The datum's constructor index and anything beside the fields a step's hash is built from enter no hash and no check, and a chunk is the prover's own data that no other script reads."

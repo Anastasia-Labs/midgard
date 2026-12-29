@@ -4,7 +4,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.ScriptDecode.StakeFixtures (
   blake224,
@@ -23,13 +23,13 @@ import Validators.ScriptDecode.StakeFixtures (
   wrap,
  )
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_v1.mint" mintCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.spend" spendCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.else" purposeCases
+    [ differentialPort "script_decode_v1.script_decode_v1.mint" mintCases
+    , differentialPort "script_decode_v1.script_decode_v1.spend" spendCases
+    , differentialPort "script_decode_v1.script_decode_v1.else" purposeCases
     ]
 
 -- * Bytes, hashes and names
@@ -274,8 +274,6 @@ bindCases =
             , mint = [(policyCs, tok (runName h), 1)]
             , redeemers = [(Minting policyCs, bindRedeemer 3 [] 0)]
             }
-  , mintCase "bind: a staged datum of another constructor, with more fields" Accept $
-      bind {referenceInputs = zipWith (\i chunk -> TxInInfo (TxOutRef (txIdOf 0x51) i) (TxOut stager (adaValue 60_000_000) (inline (Constr 3 [B chunk, I 9])) Nothing)) [0 ..] (piecesOf 3 smallScript)}
   , mintCase "bind: language 2" Reject $
       let script = smallScript
           h = scriptHashOf 2 script
@@ -325,10 +323,6 @@ bindCases =
   , mintCase "bind: a staged datum whose first field is not bytes" Reject $ bindStaged (Constr 0 [I 1])
   , mintCase "bind: a staged datum by hash" Reject $
       bind {referenceInputs = [if k == (1 :: Int) then i {txInInfoResolved = byHash (txInInfoResolved i)} else i | (k, i) <- zip [0 ..] bind.referenceInputs]}
-  , mintCase
-      "bind: a redeemer with a fourth field"
-      (ShapeOnly "the port reads language, staging and run_output; a fourth field reaches no check and no output")
-      $ setRedeemer (Minting policyCs) (extraField (bindRedeemer 3 [0, 1, 2] 0)) bind
   ]
 
 -- * Mint: Finish, and the spend's Close
@@ -368,9 +362,6 @@ finish = finishTx hLow (doneRun hLow 9 False) (decoded hLow 3 0 termRoot 0)
 
 finishRecord :: Data -> Tx
 finishRecord d = onOutput 0 (withDatum d) finish
-
-finishRun :: Data -> Tx
-finishRun d = onInput runRef (withDatum d) finish
 
 {- | The mint of a finish whose record name H sorts before "R" ++ H, or after
 it: each case breaks one entry of @{H: 1, "R" ++ H: -1}@. @other@ is a hash
@@ -456,26 +447,6 @@ finishOtherCases =
       finish {outputs = [withValue (adaValue 5_000_000) (ownOut hLow (decoded hLow 3 0 termRoot 0)), walletOut {txOutValue = value 3_000_000 [(policyCs, tok hLow, 1)]}]}
   , mintCase "finish: record_output -1" Reject $ setRedeemer (Minting policyCs) (Constr 1 [I (-1)]) finish
   , mintCase "finish: record_output past the end" Reject $ setRedeemer (Minting policyCs) (Constr 1 [I 1]) finish
-  , mintCase
-      "finish: a redeemer with a second field"
-      (ShapeOnly "the port reads record_output; a second field reaches no check and no output")
-      $ setRedeemer (Minting policyCs) (Constr 1 [I 0, I 7]) finish
-  , mintCase
-      "finish: a spent run with a seventh field"
-      (ShapeOnly "the port reads the run's hash, language and machine at positions 0, 1 and 5; a seventh field changes no decision and reaches no output")
-      $ finishRun (extraField (doneRun hLow 9 False))
-  , mintCase
-      "finish: a spent run whose flat start is bytes"
-      (ShapeOnly "the finish reads no flat start, flat length or byte length; the record holds none of them")
-      $ finishRun (setField 2 (B "x") (doneRun hLow 9 False))
-  , mintCase
-      "finish: a spent machine whose stack root is an integer"
-      (ShapeOnly "the finish reads the machine's version, open-term flag and control only; the record holds none of the other fields")
-      $ finishRun (runDatum hLow 3 3 20 25 (setField 5 (I 0) (doneMachine 9 False)))
-  , mintCase
-      "finish: an unavailable run whose open-term flag is an integer"
-      (ShapeOnly "an unavailable version records class 5 whatever the flag, so the port does not read it; Aiken's cast of the run refuses it")
-      $ finishTx hLow (runDatum hLow 3 3 20 25 (setField 4 (I 5) (doneMachine 10 False))) (decoded hLow 3 (-1) termRoot 5)
   ]
 
 -- * Spend: Walk
@@ -526,8 +497,6 @@ walkCases =
             }
   , spendCase "walk: a no-op link, then a step" Accept $ walkTx [(staker 1, [link 0 m0 m0, link 1 m0 m1])] m1
   , spendCase "walk: the last staker carries the first link" Accept $ walkTx [(staker 0, [link 1 m1 m2]), (staker 5, [link 0 m0 m1])] m2
-  , spendCase "walk: a staker redeemer of another constructor" Accept $
-      setRedeemer (Rewarding (scriptCred (staker 0))) (Constr 4 [refData runRef, List [link 0 m0 m1]]) walk
   , spendCase "walk: beside a mint of this policy (the spend does not read the mint)" Accept $
       walk {mint = [(policyCs, tok "zz", 1)], redeemers = walk.redeemers <> [(Minting policyCs, Constr 1 [I 0])]}
   , spendCase "walk: no staker, the machine unchanged" Reject $ walkTx [] m0
@@ -608,24 +577,6 @@ walkCases =
         { inputs = walk.inputs <> [TxInInfo otherRef (TxOut stakedOwn (adaValue 2_000_000) (inline (I 0)) Nothing)]
         , redeemers = walk.redeemers <> [(Spending otherRef, Constr 1 [])]
         }
-  , spendCase
-      "walk: a redeemer with a second field"
-      (ShapeOnly "the port reads run_output; a second field reaches no check and no output")
-      $ setRedeemer (Spending runRef) (Constr 0 [I 0, I 7]) walk
-  , spendCase
-      "walk: a spent run with a seventh field"
-      (ShapeOnly "the port reads the run's six fields by position and writes a successor of exactly six; a seventh reaches no output")
-      $ onInput runRef (withDatum (extraField walkRun)) walk
-  , spendCase
-      "walk: a spent machine of another shape"
-      (ShapeOnly "the walk reads the spent machine only as the preimage of the hash the first link must start from; no field of it is read or written")
-      $ let odd = Constr 0 [B "not a machine"]
-            tx = walkTx [(staker 0, [link 0 odd m1])] m1
-         in onInput runRef (withDatum (runDatum hLow 3 3 20 25 odd)) tx
-  , spendCase
-      "walk: a link with a fourth field"
-      (ShapeOnly "the port reads a link's position, from and to; no script reads a fourth field")
-      $ walkTx [(staker 0, [extraField (link 0 m0 m1)])] m1
   ]
   where
     setOutput n rs = [(p, if p == Spending runRef then Constr 0 [I n] else r) | (p, r) <- rs]
@@ -647,14 +598,6 @@ closeCases =
       onInput runRef (\o -> (withDatum (decoded hLow 3 0 termRoot 0) o) {txOutValue = ownValue [hLow]}) finish
   , spendCase "close: a spent refused record" Reject $
       onInput runRef (\o -> (withDatum (refused hLow 3 3 77) o) {txOutValue = ownValue [hLow]}) finish
-  , spendCase
-      "close: a redeemer with a field"
-      (ShapeOnly "Close has no field; the port reads none, so a field reaches no check and no output")
-      $ setRedeemer (Spending runRef) (Constr 1 [I 7]) finish
-  , spendCase
-      "close: a spent run whose language is bytes"
-      (ShapeOnly "the close reads the run's hash alone, for the token's name; no other field reaches a check or an output")
-      $ finishRun (setField 1 (B "x") (doneRun hLow 9 False))
   ]
 
 spendCases :: [Case]

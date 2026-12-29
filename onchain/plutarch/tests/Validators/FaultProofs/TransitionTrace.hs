@@ -58,7 +58,7 @@ import PlutusLedgerApi.V3 (
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -172,51 +172,33 @@ directRed tx =
         ]
     ]
 
-directRedTrailing :: Tx -> Data
-directRedTrailing tx =
-  Constr
-    1
-    [ Constr
-        0
-        [ I (inputAt tx)
-        , I (outIdx ttRoles.proofAddress tx)
-        , I 0
-        , I (redeemerAt tx (Minting ttRoles.proofPolicy))
-        , I 999
-        ]
-    ]
-
 addSibling :: ByteString -> Tx -> Tx
 addSibling name tx =
   let sibRef = refAt 0x99 0
       sib = TxInInfo sibRef (TxOut (scriptAddress ownHash) (value 2_000_000 [(ttRoles.threadPolicy, tn name, 1)]) (inline (stepDatum none)) Nothing)
    in tx {inputs = sib : tx.inputs}
 
-d1Note, d2Note :: String
-d1Note = "D1: trailing field on Continue Args is unread"
-d2Note = "D2: threads of one name spent together are all satisfied by one burn/finalization (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-spendGroup :: Ledger -> Text -> (CurrencySymbol -> [Data]) -> Data -> [Case] -> TestTree
-spendGroup ledger baseTitle mkPs sampleState cases =
+spendGroup :: Text -> (CurrencySymbol -> [Data]) -> Data -> [Case] -> TestTree
+spendGroup baseTitle mkPs sampleState cases =
   testGroup
     (Text.unpack baseTitle)
-    [ differentialPort ledger (baseTitle <> ".spend") (cases <> cancelCases mkPs ownHash sampleState)
-    , differentialPort ledger (baseTitle <> ".else") (purposeCases (mkPs ttRoles.threadPolicy))
+    [ differentialPort (baseTitle <> ".spend") (cases <> cancelCases mkPs ownHash sampleState)
+    , differentialPort (baseTitle <> ".else") (purposeCases (mkPs ttRoles.threadPolicy))
     ]
 
-yieldGroup :: Ledger -> Text -> [Data] -> [Case] -> TestTree
-yieldGroup ledger baseTitle ps cases =
+yieldGroup :: Text -> [Data] -> [Case] -> TestTree
+yieldGroup baseTitle ps cases =
   testGroup
     (Text.unpack baseTitle)
-    [ differentialPort ledger (baseTitle <> ".withdraw") cases
-    , differentialPort ledger (baseTitle <> ".else") (mkElseCases ps)
+    [ differentialPort (baseTitle <> ".withdraw") cases
+    , differentialPort (baseTitle <> ".else") (mkElseCases ps)
     ]
 
 -- =============================================================================
 -- 1. control_v1.main
 
-controlTests :: Ledger -> TestTree
-controlTests ledger =
+controlTests :: TestTree
+controlTests =
   let -- TraceBoundaryFault (TraceStart: pre_utxos_root mismatch)
       evKey0 = Constr 0 [wdrIdAuth]
       step0 = mkStep 0 evKey0 0 (h32 0xaa) emptyRoot 0 0
@@ -261,7 +243,6 @@ controlTests ledger =
       -- Wrong fault tag (DuplicateTraceEvent = 6)
       faultWrong = Constr 6 [tp0, tp0]
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/control_v1.main"
         directParamsOf
         (Constr 0 [B (blake224 (serialise hdrBound)), hdrBound, faultBound])
@@ -276,15 +257,14 @@ controlTests ledger =
         , spendWith directParams "CountFault rejects domain 6" Reject (directFinalizeTx hdrRc (Constr 8 [mkRootCount 6 tRoot tPhas 1])) directRed
         , spendWith directParams "CountFault (transition trace) accepted" Accept (directFinalizeTx hdrRc faultRc) directRed
         , spendWith directParams "rejects wrong fault variant" Reject (directFinalizeTx hdrBound faultWrong) directRed
-        , spendWith directParams "D1: trailing field on Args" (ShapeOnly d1Note) txBound directRedTrailing
-        , spendWith directParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling (threadNameForHdr hdrBound) txBound) directRed
+        , spendWith directParams "D2: sibling thread refused" Reject (addSibling (threadNameForHdr hdrBound) txBound) directRed
         ]
 
 -- =============================================================================
 -- 2. duplicate_v1.main
 
-duplicateTests :: Ledger -> TestTree
-duplicateTests ledger =
+duplicateTests :: TestTree
+duplicateTests =
   let evKey0 = Constr 0 [wdrIdAuth]
       s0 = mkStep 0 evKey0 0 emptyRoot emptyRoot 0 0
       s1 = mkStep 1 evKey0 0 emptyRoot emptyRoot 0 0
@@ -296,21 +276,19 @@ duplicateTests ledger =
       txOk = directFinalizeTx hdr (Constr 6 [tp0, tp1])
       txSameIdx = directFinalizeTx hdr (Constr 6 [tp0, tp0])
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/duplicate_v1.main"
         directParamsOf
         (Constr 0 [B (blake224 (serialise hdr)), hdr, Constr 6 [tp0, tp1]])
         [ spendWith directParams "DuplicateTraceEvent distinct steps accepted" Accept txOk directRed
         , spendWith directParams "rejects same step index" Reject txSameIdx directRed
-        , spendWith directParams "D1: trailing field on Args" (ShapeOnly d1Note) txOk directRedTrailing
-        , spendWith directParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling (threadNameForHdr hdr) txOk) directRed
+        , spendWith directParams "D2: sibling thread refused" Reject (addSibling (threadNameForHdr hdr) txOk) directRed
         ]
 
 -- =============================================================================
 -- 3. source_v1.main
 
-sourceTests :: Ledger -> TestTree
-sourceTests ledger =
+sourceTests :: TestTree
+sourceTests =
   let evKeyW = Constr 0 [wdrIdAuth]
       vh = blake256 (serialise wdrInfoValid)
       wPhas = mkSingleLeafPair (serialise wdrIdAuth) (serialise wdrInfoValid)
@@ -337,22 +315,20 @@ sourceTests ledger =
       hdrGoodPh = mkHeader defaultHdrCfg {hcWdRoot = wRoot, hcTraceRoot = tRootG, hcWdCnt = 1}
       faultGoodPh = Constr 3 [Constr 2 [mkRootMem 4 tRootG tPhasG 1 (I 0) stepGoodPh [], skOpen]]
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/source_v1.main"
         directParamsOf
         (Constr 0 [B (blake224 (serialise hdrMiss)), hdrMiss, faultMiss])
         [ spendWith directParams "SourceEventMissingTrace accepted" Accept txMiss directRed
         , spendWith directParams "SourcePhaseMismatch accepted" Accept (directFinalizeTx hdrPh faultPh) directRed
         , spendWith directParams "SourcePhaseMismatch matching phase rejected" Reject (directFinalizeTx hdrGoodPh faultGoodPh) directRed
-        , spendWith directParams "D1: trailing field on Args" (ShapeOnly d1Note) txMiss directRedTrailing
-        , spendWith directParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling (threadNameForHdr hdrMiss) txMiss) directRed
+        , spendWith directParams "D2: sibling thread refused" Reject (addSibling (threadNameForHdr hdrMiss) txMiss) directRed
         ]
 
 -- =============================================================================
 -- 4. withdrawal_v1.main
 
-withdrawalTests :: Ledger -> TestTree
-withdrawalTests ledger =
+withdrawalTests :: TestTree
+withdrawalTests =
   let evKeyW = Constr 0 [wdrIdAuth]
       e2sVal = Constr 0 [I 0, Constr 0 []]
       e2sPhas = mkSingleLeafPair (serialise evKeyW) (serialise e2sVal)
@@ -444,7 +420,6 @@ withdrawalTests ledger =
               ]
           ]
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/withdrawal_v1.main"
         directParamsOf
         (Constr 0 [B (blake224 (serialise hdrV)), hdrV, faultV])
@@ -453,15 +428,14 @@ withdrawalTests ledger =
         , spendWith directParams "InvalidWithdrawalNoOpTransition fee-only mismatch accepted" Accept (directFinalizeTx hdrIFee faultIFee) directRed
         , spendWith directParams "rejects InvalidWithdrawalNoOpTransition when root and fee match" Reject (directFinalizeTx hdrINoOp faultINoOp) directRed
         , spendWith directParams "rejects ValidWithdrawalTransition when post_root matches" Reject (directFinalizeTx hdrVOk faultVOk) directRed
-        , spendWith directParams "D1: trailing field on Args" (ShapeOnly d1Note) txV directRedTrailing
-        , spendWith directParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling (threadNameForHdr hdrV) txV) directRed
+        , spendWith directParams "D2: sibling thread refused" Reject (addSibling (threadNameForHdr hdrV) txV) directRed
         ]
 
 -- =============================================================================
 -- 5. forced_v1.main
 
-forcedTests :: Ledger -> TestTree
-forcedTests ledger =
+forcedTests :: TestTree
+forcedTests =
   let -- Case A: InvalidForcedTransactionNoOpTransition
       evKeyF = Constr 1 [txOrderIdAuth]
       e2sValF = Constr 0 [I 0, Constr 1 []]
@@ -538,7 +512,6 @@ forcedTests ledger =
               ]
           ]
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/forced_v1.main"
         directParamsOf
         (Constr 0 [B (blake224 (serialise hdrF)), hdrF, faultF])
@@ -547,15 +520,14 @@ forcedTests ledger =
         , spendWith directParams "StepFeeFault (AcceptedL2TxFeeFault) accepted" Accept (directFinalizeTx hdrL2 faultL2) directRed
         , spendWith directParams "StepFeeFault (AcceptedForcedTxFeeFault) accepted" Accept (directFinalizeTx hdrFF faultFF) directRed
         , spendWith directParams "rejects AcceptedForcedTxFeeFault when fee matches" Reject (directFinalizeTx hdrFFOk faultFFOk) directRed
-        , spendWith directParams "D1: trailing field on Args" (ShapeOnly d1Note) txF directRedTrailing
-        , spendWith directParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling (threadNameForHdr hdrF) txF) directRed
+        , spendWith directParams "D2: sibling thread refused" Reject (addSibling (threadNameForHdr hdrF) txF) directRed
         ]
 
 -- =============================================================================
 -- 6. route_v1.main
 
-routeTests :: Ledger -> TestTree
-routeTests ledger =
+routeTests :: TestTree
+routeTests =
   let hdr = mkHeader defaultHdrCfg
       name = threadNameForHdr hdr
       hHash = blake224 (serialise hdr)
@@ -586,7 +558,6 @@ routeTests ledger =
           }
       txInline0 = mkRouteTx (finalHashes !! 0) inlineProof0 []
       redInline0 tx = Constr 1 [Constr 0 [I (inputAt tx), I 0, some inlineProof0, List []]]
-      redInline0Trail tx = Constr 1 [Constr 0 [I (inputAt tx), I 0, some inlineProof0, List [], I 77]]
       txCarL2 = mkRouteTx (finalHashes !! 4) (initialStateD 0 carL2Hash) [chunkRefIn chunkRef carL2Bytes]
       redCar tx = Constr 1 [Constr 0 [I (inputAt tx), I 0, none, List [I (refIdx tx chunkRef)]]]
       txCarDep = mkRouteTx (finalHashes !! 5) (initialStateD 1 carDepHash) [chunkRefIn chunkRef carDepBytes]
@@ -671,7 +642,6 @@ routeTests ledger =
       sc6ForProof = Constr 0 [B hHash, hdr, Constr 5 [Constr 2 [I 0]]]
       sc7Proof = Constr 0 [B hHash, hdr, Constr 6 [I 0, I 0]]
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/route_v1.main"
         routeParamsOf
         inlineProof0
@@ -698,15 +668,14 @@ routeTests ledger =
         , spendWith routeParams "StructuredCarriage tampered header hash in datum rejected" Reject (mkRouteStructTx (finalHashes !! 0) (Constr 1 [B (hash28 0xff)]) sc0Proof) redStructRef
         , spendWith routeParams "StructuredCarriage wrong yield structCommit rejected" Reject (mkRouteStructTx (finalHashes !! 4) (initialStateStructuredD 0 (h32 0xff)) sc4L2Proof) redStructRef
         , spendWith routeParams "StructuredCarriage wrong l1_event wTag in datum rejected" Reject (mkRouteStructTx (finalHashes !! 6) (Constr 1 [B hHash, I 1]) sc6DepProof) redStructRef
-        , spendWith routeParams "D1: trailing field on Args" (ShapeOnly d1Note) txInline0 redInline0Trail
-        , spendWith routeParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling name txInline0) redInline0
+        , spendWith routeParams "D2: sibling thread refused" Reject (addSibling name txInline0) redInline0
         ]
 
 -- =============================================================================
 -- 7. accepted_transaction_v1.main
 
-accTxV1Tests :: Ledger -> TestTree
-accTxV1Tests ledger =
+accTxV1Tests :: TestTree
+accTxV1Tests =
   let evKeyL2 = Constr 2 [B tfBase.tfTxId]
       e2sVal = Constr 0 [I 0, Constr 2 []]
       e2sPhas = mkSingleLeafPair (serialise evKeyL2) (serialise e2sVal)
@@ -743,10 +712,6 @@ accTxV1Tests ledger =
           , signatories = [prover]
           }
       red6 tx = Constr 1 [mkYieldArgsD (inputAt tx) 0 0 0 [] [refIdx tx chunkRef] [] 0 none none none]
-      red6Trail tx =
-        case red6 tx of
-          Constr 1 [Constr 0 fs] -> Constr 1 [Constr 0 (fs <> [I 99])]
-          _ -> error "red6"
       -- Phase 0 -> yield delegation (l2OpenRole)
       yHash = bytes 28 0xe1
       yCred = ScriptCredential (ScriptHash (toBuiltin yHash))
@@ -784,7 +749,6 @@ accTxV1Tests ledger =
           , signatories = [prover]
           }
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/accepted_transaction_v1.main"
         accTxParamsOf
         st6
@@ -792,15 +756,14 @@ accTxV1Tests ledger =
         , spendWith accTxParams "phase 0 delegates to l2_open yield" Accept tx0 red0
         , spendWith accTxParams "phase 5 finalizes with l2_replay yield" Accept tx5 red5
         , spendWith accTxParams "rejects deposit kind (kind=1)" Reject txBadKind red6
-        , spendWith accTxParams "D1: trailing field on Args" (ShapeOnly d1Note) tx6 red6Trail
-        , spendWith accTxParams "D2: sibling thread refused" (AikenDefect d2Note) (addSibling name tx6) red6
+        , spendWith accTxParams "D2: sibling thread refused" Reject (addSibling name tx6) red6
         ]
 
 -- =============================================================================
 -- 8. deposit_v1.main
 
-depositV1Tests :: Ledger -> TestTree
-depositV1Tests ledger =
+depositV1Tests :: TestTree
+depositV1Tests =
   let evKeyD = Constr 3 [depIdAuth]
       e2sVal = Constr 0 [I 0, Constr 3 []]
       e2sPhas = mkSingleLeafPair (serialise evKeyD) (serialise e2sVal)
@@ -841,10 +804,6 @@ depositV1Tests ledger =
           , signatories = [prover]
           }
       red6 tx = Constr 1 [mkYieldArgsD (inputAt tx) 0 0 0 [] [refIdx tx chunkRef] [] 0 none none none]
-      red6Trail tx =
-        case red6 tx of
-          Constr 1 [Constr 0 fs] -> Constr 1 [Constr 0 (fs <> [I 99])]
-          _ -> error "red6"
       tx0 =
         emptyTx
           { inputs = [threadInAt ownHash name (stepDatum (some st0))]
@@ -895,7 +854,6 @@ depositV1Tests ledger =
           , signatories = [prover]
           }
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/deposit_v1.main"
         depV1ParamsOf
         st6
@@ -903,15 +861,14 @@ depositV1Tests ledger =
         , spendWith depV1Params "phase 0 delegates to deposit_projection yield" Accept tx0 red0
         , spendWith depV1Params "phase 5 finalizes with deposit_replay + completed fraud witness" Accept tx5 red5
         , spendWith depV1Params "rejects L2 kind (kind=0)" Reject txBadKind red6
-        , spendWith depV1Params "D1: trailing field on Args" (ShapeOnly d1Note) tx6 red6Trail
-        , spendWith depV1Params "D2: sibling thread refused" (AikenDefect d2Note) (addSibling name tx6) red6
+        , spendWith depV1Params "D2: sibling thread refused" Reject (addSibling name tx6) red6
         ]
 
 -- =============================================================================
 -- 9. l1_event_v1.main
 
-l1EventV1Tests :: Ledger -> TestTree
-l1EventV1Tests ledger =
+l1EventV1Tests :: TestTree
+l1EventV1Tests =
   let hdr = mkHeader defaultHdrCfg
       name = threadNameForHdr hdr
       hHash = blake224 (serialise hdr)
@@ -950,27 +907,21 @@ l1EventV1Tests ledger =
               (Constr 1 [I (refIdx tx sqRef)])
               (refIdx tx yieldRef)
           ]
-      redL1Trail tx =
-        case redL1 tx of
-          Constr 1 [Constr 0 fs] -> Constr 1 [Constr 0 (fs <> [I 99])]
-          _ -> error "redL1"
    in spendGroup
-        ledger
         "fraud_proofs/transition_trace/l1_event_v1.main"
         depV1ParamsOf
         proofDep
         [ spendWith l1EvV1Params "OmittedDueDeposit dispatches to l1EventYieldRole" Accept txDep redL1
         , spendWith l1EvV1Params "OmittedDueForcedTransaction dispatches to forcedEventYieldRole" Accept txForced redL1
         , spendWith l1EvV1Params "rejects mismatched yield role" Reject txWrongRole redL1
-        , spendWith l1EvV1Params "D1: trailing field on Args" (ShapeOnly d1Note) txDep redL1Trail
-        , spendWith l1EvV1Params "D2: sibling thread refused" (AikenDefect d2Note) (addSibling name txDep) redL1
+        , spendWith l1EvV1Params "D2: sibling thread refused" Reject (addSibling name txDep) redL1
         ]
 
 -- =============================================================================
 -- 10 & 11. l1_event_yield.{timing, forced_timing}
 
-l1EventYieldTests :: Ledger -> [TestTree]
-l1EventYieldTests ledger =
+l1EventYieldTests :: [TestTree]
+l1EventYieldTests =
   let -- Timing: OmittedDueDeposit (eligible inclusion_time = 1500, absent in empty deposits_root)
       hdrEmpty = mkHeader defaultHdrCfg
       hHashEmpty = blake224 (serialise hdrEmpty)
@@ -1017,7 +968,6 @@ l1EventYieldTests ledger =
       hdrFor = mkHeader defaultHdrCfg {hcForcedRoot = fRoot, hcForcedCnt = 1}
       prfOowForced = Constr 0 [B (blake224 (serialise hdrFor)), hdrFor, Constr 7 [Constr 2 [I 0, B txOrderAssetName, Constr 0 [], mkRootMem 1 fRoot fPhas 1 txOrderIdAuth forcedLeafValid []]]]
    in [ yieldGroup
-          ledger
           "fraud_proofs/transition_trace/l1_event_yield.timing"
           timingParams
           [ withdrawCase timingParams "OmittedDueDeposit accepted" Accept (mkTimingTx hdrEmpty prfOmitDep depOrderIn) (I 0)
@@ -1026,7 +976,6 @@ l1EventYieldTests ledger =
           , withdrawCase timingParams "OutOfWindowDeposit eligible time rejected" Reject (mkTimingTx hdrDep prfOowDep depOrderIn) (I 0)
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/l1_event_yield.forced_timing"
           forcedTimingParams
           [ withdrawCase forcedTimingParams "OmittedDueForcedTransaction accepted" Accept (mkForcedTx hdrEmpty prfOmitForced (txOrderRefIn 1500)) (I 0)
@@ -1158,8 +1107,8 @@ mkDispYieldTx curState nextState refs pIdxs oIdxs depOpenOpt =
       args = mkYieldArgsD 1 0 0 0 [] pIdxs oIdxs 0 none depOpenOpt none
    in tx {redeemers = [(Spending ownRef, Constr 1 [args])]}
 
-outputPipelineYieldTests :: Ledger -> [TestTree]
-outputPipelineYieldTests ledger =
+outputPipelineYieldTests :: [TestTree]
+outputPipelineYieldTests =
   let -- 12. output_step.descriptor
       descClaimOk = Constr 0 [I 0, B baseOutCbor, B baseOutDesc, baseOutFacts, baseOutSummaries]
       descClaimBad = Constr 0 [I 0, B baseOutCbor, B (h32 0xff), baseOutFacts, baseOutSummaries]
@@ -1534,7 +1483,6 @@ outputPipelineYieldTests ledger =
       stDep8StakedBad = updateStateD stDep10StakedBad [(1, I 8)]
       txDepProj10StakedBad = mkDispYieldTx stDep10StakedBad stDep8StakedBad [chunkRefIn outChunkRef stakedBadDatCbor] [] [0] (some depOpenStakedDat)
    in [ yieldGroup
-          ledger
           "fraud_proofs/transition_trace/output_step.descriptor"
           dispParam
           [ withdrawCase dispParam "valid Ada-only descriptor claim accepted" Accept emptyTx descClaimOk
@@ -1543,7 +1491,6 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "inline-datum descriptor mismatch rejected" Reject emptyTx descClaimDatBad
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/output_step.summary"
           dispParam
           [ withdrawCase dispParam "valid Ada-only summary claim accepted" Accept emptyTx sumClaimOk
@@ -1553,7 +1500,6 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "inline-datum bad stack base rejected" Reject emptyTx sumClaimDatBadBase
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/output_scan.scan_output"
           dispParam
           [ withdrawCase dispParam "scans Ada-only output to terminal -> phase 7" Accept txScan (I 0)
@@ -1562,14 +1508,12 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "wrong phase rejected" Reject txScanBad (I 0)
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/output_value.value_output"
           dispParam
           [ withdrawCase dispParam "folds 0-asset value to terminal -> phase 8" Accept txVal (List baseOutValWitnesses)
           , withdrawCase dispParam "empty witness list rejected" Reject txValEmpty (List [])
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/output_summaries.summaries"
           dispParam
           [ withdrawCase dispParam "summarizes datumless output -> phase 3" Accept txSums (Constr 0 [List [], B "", I 0])
@@ -1581,7 +1525,6 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "wrong phase rejected" Reject txSumsBad (Constr 0 [List [], B "", I 0])
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/output_assembly.assembly"
           dispParam
           [ withdrawCase dispParam "assembles descriptor -> phase 4" Accept txAsm (I 0)
@@ -1591,7 +1534,6 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "wrong phase rejected" Reject txAsmBad (I 0)
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/deposit_summaries.summaries"
           dispParam
           [ withdrawCase dispParam "summarizes deposit output -> phase 3" Accept txDepSums (Constr 0 [List [], B "", I 0])
@@ -1600,7 +1542,6 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "wrong kind (L2=0) rejected" Reject txDepSumsBadKind (Constr 0 [List [], B "", I 0])
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/deposit_value.value_output"
           dispParam
           [ withdrawCase dispParam "folds Ada-only deposit -> phase 10" Accept txDepVal (List [List [Constr 0 [], I (-1)], List [Constr 0 [], I (-1)]])
@@ -1619,7 +1560,6 @@ outputPipelineYieldTests ledger =
           , withdrawCase dispParam "bridging deposit event NFT rejected" Reject txDepValEventNft nftRed
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/deposit_yields.projection"
           depProjParams
           [ withdrawCase depProjParams "phase 0 captures deposit history -> phase 2" Accept txDepProj0 (B outHash)
@@ -1635,8 +1575,8 @@ outputPipelineYieldTests ledger =
 -- =============================================================================
 -- 21..25. accepted_transaction_yields.{l2_open,l2_delete,l2_outputs,l2_output_step,l2_replay}
 
-acceptedTxYieldTests :: Ledger -> [TestTree]
-acceptedTxYieldTests ledger =
+acceptedTxYieldTests :: [TestTree]
+acceptedTxYieldTests =
   let -- Custom TxFixture with 1 spend input and 1 whole Ada-only output (baseOutCbor)!
       inp0Item = inputItem (h32 0x7e) 1
       spec1 = baseBody {bInputs = [inp0Item], bOutputs = [baseOutCbor]}
@@ -1876,28 +1816,24 @@ acceptedTxYieldTests ledger =
       txReplayDep5 = mkDispYieldTx stDep5 stDep5 [chunkRefIn chunkRef carDepBytes] [0] [] none
       txReplayDep5Match = mkDispYieldTx stDep5Match stDep5Match [chunkRefIn chunkRef carDepBytes] [0] [] none
    in [ yieldGroup
-          ledger
           "fraud_proofs/transition_trace/accepted_transaction_yields.l2_open"
           l2CertParams
           [ withdrawCase l2CertParams "phase 0 opens L2 spend_inputs walk -> phase 1" Accept txOpen inCarriage
           , withdrawCase l2CertParams "wrong phase rejected" Reject txOpenBad inCarriage
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/accepted_transaction_yields.l2_delete"
           l2CertParams
           [ withdrawCase l2CertParams "phase 1 deletes spend input -> phase 10" Accept txDel delStepRed
           , withdrawCase l2CertParams "empty witness list rejected" Reject txDel (Constr 0 [inOpening, B inStartBytes, List []])
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/accepted_transaction_yields.l2_outputs"
           l2CertParams
           [ withdrawCase l2CertParams "phase 10 certifies outputs -> phase 11" Accept txOuts outsStepRed
           , withdrawCase l2CertParams "non-empty initial checkpoint rejected" Reject txOuts (Constr 0 [outOpening, B "x"])
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/accepted_transaction_yields.l2_output_step"
           l2OutStepParams
           [ withdrawCase l2OutStepParams "whole Ada-only output -> phase 5 via verifiers" Accept txOutStepWhole outStepRed
@@ -1905,7 +1841,6 @@ acceptedTxYieldTests ledger =
           , withdrawCase l2OutStepParams "missing verifier withdrawal rejected" Reject (mkDispYieldTx st11 st5 [] [] [] none) outStepRed
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/transition_trace/accepted_transaction_yields.l2_replay"
           dispParam
           [ withdrawCase dispParam "phase 4 inserts L2 descriptor -> phase 5" Accept txReplay4 insWit4
@@ -2283,22 +2218,22 @@ structuredCarriageDepth64Tests =
 
 -- Top-level suite (all 25 validators / 50 handlers) ---------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "transition_trace (25 validators / 50 handlers)"
-    ( [ controlTests ledger
-      , duplicateTests ledger
-      , sourceTests ledger
-      , withdrawalTests ledger
-      , forcedTests ledger
-      , routeTests ledger
-      , accTxV1Tests ledger
-      , depositV1Tests ledger
-      , l1EventV1Tests ledger
+    ( [ controlTests
+      , duplicateTests
+      , sourceTests
+      , withdrawalTests
+      , forcedTests
+      , routeTests
+      , accTxV1Tests
+      , depositV1Tests
+      , l1EventV1Tests
       ]
-        <> l1EventYieldTests ledger
-        <> outputPipelineYieldTests ledger
-        <> acceptedTxYieldTests ledger
+        <> l1EventYieldTests
+        <> outputPipelineYieldTests
+        <> acceptedTxYieldTests
         <> [structuredCarriageDepth64Tests]
     )

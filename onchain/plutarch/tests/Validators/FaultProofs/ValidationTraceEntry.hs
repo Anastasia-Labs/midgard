@@ -55,7 +55,7 @@ import PlutusLedgerApi.V3 (
  )
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (Tx (..), adaValue, emptyTx, mintingContext, rewardingContext, spendingContext, value)
 
 -- Primitives & CBOR models ----------------------------------------------------
@@ -478,20 +478,20 @@ mkStaticRulesRejectPair fx ctx reasonTag =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "P083 + P084 validation-trace entry validators"
-    [ compactBindingPrepareTests ledger
-    , compactBindingSemanticTests ledger
-    , staticLedgerRulesPrepareTests ledger
-    , staticLedgerRulesSemanticTests ledger
+    [ compactBindingPrepareTests
+    , compactBindingSemanticTests
+    , staticLedgerRulesPrepareTests
+    , staticLedgerRulesSemanticTests
     ]
 
 -- 1. compact_binding_v1.main --------------------------------------------------
 
-compactBindingPrepareTests :: Ledger -> TestTree
-compactBindingPrepareTests ledger =
+compactBindingPrepareTests :: TestTree
+compactBindingPrepareTests =
   let titleSpend = "fraud_proofs/validation_trace/compact_binding_v1.main.spend"
       titleElse = "fraud_proofs/validation_trace/compact_binding_v1.main.else"
       params = [List [B resolverA, B resolverB], B threadPolicy]
@@ -518,7 +518,7 @@ compactBindingPrepareTests ledger =
       (preStatic, postStatic, _, transStatic) = mkStaticRulesAdvancePair fxNormalOk ctxDefault
       resStatic = resolutionStateD (stateD preStatic) opHigh (hashState postStatic)
       prepStatic = preparedStateD resStatic (hashOneStepEvidence transStatic noAuxD)
-      -- Duplicate same-name thread token in second input (D2 AikenDefect)
+      -- Duplicate same-name thread token in second input
       siblingIn = TxInInfo otherRef (mkOut (h28 0xd9) 5_000_000 [(threadPolicy, threadTokenName, 1)] Nothing Nothing)
       -- Helper for non-Spend .else cases
       mintCs = CurrencySymbol (toBuiltin (h28 0x55))
@@ -536,7 +536,6 @@ compactBindingPrepareTests ledger =
    in testGroup
         "compact_binding_v1"
         [ differentialPort
-            ledger
             titleSpend
             [ mkCase "accept: normal CompactBinding -> resolver[0] (single-input fee)" resN prepN resolverA (prepareRedeemerD 0 0 0 transN noAuxD) 5_000_000 4_500_000 500_000 [proverVkh] [] Accept
             , mkCase "accept: forced CompactBinding -> resolver[1] (fee clamped at max move fee)" resF prepF resolverB (prepareRedeemerD 0 0 1 transF noAuxD) 5_000_000 (5_000_000 - preprodTesting.maxDisputeMoveFeeLovelace) (preprodTesting.maxDisputeMoveFeeLovelace + 300_000) [proverVkh] [] Accept
@@ -564,31 +563,7 @@ compactBindingPrepareTests ledger =
                 , expect = Reject
                 }
             , mkCase
-                "shape-only (D1): non-zero PrepareSelected action tag"
-                resN
-                prepN
-                resolverA
-                (Constr 1 [Constr 7 [I 0, I 0, I 0, transN, noAuxD]])
-                5_000_000
-                5_000_000
-                200_000
-                [proverVkh]
-                []
-                (ShapeOnly "single-constructor PrepareSelectedActionV1 read by position (D1); all 5 fields authenticated")
-            , mkCase
-                "shape-only (D1): trailing field on PrepareSelected action"
-                resN
-                prepN
-                resolverA
-                (Constr 1 [Constr 0 [I 0, I 0, I 0, transN, noAuxD, I 99]])
-                5_000_000
-                5_000_000
-                200_000
-                [proverVkh]
-                []
-                (ShapeOnly "trailing redeemer field ignored (D1); off-chain never decodes spend redeemers")
-            , mkCase
-                "D2 AikenDefect: duplicate same-name thread token in second input"
+                "duplicate same-name thread token in second input"
                 resN
                 prepN
                 resolverA
@@ -598,10 +573,9 @@ compactBindingPrepareTests ledger =
                 200_000
                 [proverVkh]
                 [siblingIn]
-                (AikenDefect "D2: continue_validation_trace in Aiken does not forbid a second spent input carrying a same-named thread token; port enforces uniqueness via pthreadInput")
+                Reject
             ]
         , differentialPort
-            ledger
             titleElse
             [ Case "reject: minting purpose (.else)" params elseMintCtx Reject
             , Case "reject: rewarding purpose (.else)" params elseRewardCtx Reject
@@ -610,8 +584,8 @@ compactBindingPrepareTests ledger =
 
 -- 2. compact_binding_semantic_v1.main -----------------------------------------
 
-compactBindingSemanticTests :: Ledger -> TestTree
-compactBindingSemanticTests ledger =
+compactBindingSemanticTests :: TestTree
+compactBindingSemanticTests =
   let titleSpend = "fraud_proofs/validation_trace/compact_binding_semantic_v1.main.spend"
       titleElse = "fraud_proofs/validation_trace/compact_binding_semantic_v1.main.else"
       params = [B awardHash, B threadPolicy]
@@ -680,7 +654,6 @@ compactBindingSemanticTests ledger =
    in testGroup
         "compact_binding_semantic_v1"
         [ differentialPort
-            ledger
             titleSpend
             [ mkCase "accept: normal CompactBinding -> WinningResolution (Anyone, fee deducted)" prepN awardHash winningStateD (semanticRedeemerD 0 0 transN) 5_000_000 4_600_000 400_000 [] Accept
             , mkCase "accept: forced CompactBinding -> WinningResolution" prepF awardHash winningStateD (semanticRedeemerD 0 0 transF) 5_000_000 5_000_000 200_000 [] Accept
@@ -700,29 +673,7 @@ compactBindingSemanticTests ledger =
             , mkCase "reject: wrong output state (WinningResolution version=2)" prepN awardHash (Constr 0 [I 2]) (semanticRedeemerD 0 0 transN) 5_000_000 5_000_000 200_000 [] Reject
             , mkCase "reject: Cancel redeemer refused" prepN awardHash winningStateD cancelRedeemerD 5_000_000 5_000_000 200_000 [] Reject
             , mkCase
-                "shape-only (D1): non-zero VerifyCompactBinding action tag"
-                prepN
-                awardHash
-                winningStateD
-                (Constr 1 [Constr 5 [I 0, I 0, transN]])
-                5_000_000
-                5_000_000
-                200_000
-                []
-                (ShapeOnly "single-constructor VerifyCompactBindingActionV1 read by position (D1); transition authenticated by evidence_hash")
-            , mkCase
-                "shape-only (D1): trailing field on VerifyCompactBinding action"
-                prepN
-                awardHash
-                winningStateD
-                (Constr 1 [Constr 0 [I 0, I 0, transN, B "extra"]])
-                5_000_000
-                5_000_000
-                200_000
-                []
-                (ShapeOnly "trailing redeemer field ignored (D1); off-chain never decodes spend redeemers")
-            , mkCase
-                "D2 AikenDefect: duplicate same-name thread token in second input"
+                "duplicate same-name thread token in second input"
                 prepN
                 awardHash
                 winningStateD
@@ -731,18 +682,17 @@ compactBindingSemanticTests ledger =
                 5_000_000
                 200_000
                 [siblingIn]
-                (AikenDefect "D2: continue_validation_trace in Aiken does not forbid a second spent input carrying a same-named thread token; port enforces uniqueness via pthreadInput")
+                Reject
             ]
         , differentialPort
-            ledger
             titleElse
             [Case "reject: minting purpose (.else)" params elseMintCtx Reject]
         ]
 
 -- 3. static_ledger_rules_v1.main ----------------------------------------------
 
-staticLedgerRulesPrepareTests :: Ledger -> TestTree
-staticLedgerRulesPrepareTests ledger =
+staticLedgerRulesPrepareTests :: TestTree
+staticLedgerRulesPrepareTests =
   let titleSpend = "fraud_proofs/validation_trace/static_ledger_rules_v1.main.spend"
       titleElse = "fraud_proofs/validation_trace/static_ledger_rules_v1.main.else"
       params = [List [B resolverA, B resolverB], B threadPolicy]
@@ -771,7 +721,6 @@ staticLedgerRulesPrepareTests ledger =
    in testGroup
         "static_ledger_rules_v1"
         [ differentialPort
-            ledger
             titleSpend
             [ mkCase "accept: StaticLedgerRules advancing -> InputSets" preAdv postAdv transAdv resolverA (prepareRedeemerD 0 0 0 transAdv noAuxD) [proverVkh] [] Accept
             , mkCase "accept: StaticLedgerRules rejecting -> Terminal Rejected" preRej postRej transRej resolverB (prepareRedeemerD 0 0 1 transRej noAuxD) [proverVkh] [] Accept
@@ -780,18 +729,8 @@ staticLedgerRulesPrepareTests ledger =
             , mkCase "reject: output paid to unselected resolver" preAdv postAdv transAdv resolverB (prepareRedeemerD 0 0 0 transAdv noAuxD) [proverVkh] [] Reject
             , mkCase "reject: Terminal Pending successor refused structurally" preRej (postRej {stVerdict = verdictPending, stRejHash = noRejectionCodeHash}) (transitionD (encodeStaticRulesW fxNetMismatchOnly.fxCompact fxNetMismatchOnly.fxWitnessSet fxNetMismatchOnly.fxLengths ctxDefault) (stateD postRej {stVerdict = verdictPending, stRejHash = noRejectionCodeHash})) resolverA (prepareRedeemerD 0 0 0 (transitionD (encodeStaticRulesW fxNetMismatchOnly.fxCompact fxNetMismatchOnly.fxWitnessSet fxNetMismatchOnly.fxLengths ctxDefault) (stateD postRej {stVerdict = verdictPending, stRejHash = noRejectionCodeHash})) noAuxD) [proverVkh] [] Reject
             , mkCase "reject: Cancel redeemer refused" preAdv postAdv transAdv resolverA cancelRedeemerD [proverVkh] [] Reject
-            , mkCase
-                "shape-only (D1): non-zero PrepareSelected action tag"
-                preAdv
-                postAdv
-                transAdv
-                resolverA
-                (Constr 1 [Constr 3 [I 0, I 0, I 0, transAdv, noAuxD]])
-                [proverVkh]
-                []
-                (ShapeOnly "single-constructor PrepareSelectedActionV1 read by position (D1); all 5 fields authenticated")
             , Case
-                { name = "D2 AikenDefect: duplicate same-name thread token in second input"
+                { name = "duplicate same-name thread token in second input"
                 , params = params
                 , scriptContext =
                     let res = resolutionStateD (stateD preAdv) opHigh (hashState postAdv)
@@ -800,19 +739,18 @@ staticLedgerRulesPrepareTests ledger =
                           (mkSpendTx prepareHash (Just (stepDatumD proverVkh (Just res))) resolverA (Just (stepDatumD proverVkh (Just prep))) (prepareRedeemerD 0 0 0 transAdv noAuxD) 5_000_000 5_000_000 200_000 [proverVkh] [siblingIn])
                           ownRef
                 , expect =
-                    AikenDefect "D2: continue_validation_trace in Aiken does not forbid a second spent input carrying a same-named thread token; port enforces uniqueness via pthreadInput"
+                    Reject
                 }
             ]
         , differentialPort
-            ledger
             titleElse
             [Case "reject: minting purpose (.else)" params elseMintCtx Reject]
         ]
 
 -- 4. static_ledger_rules_semantic_v1.main -------------------------------------
 
-staticLedgerRulesSemanticTests :: Ledger -> TestTree
-staticLedgerRulesSemanticTests ledger =
+staticLedgerRulesSemanticTests :: TestTree
+staticLedgerRulesSemanticTests =
   let titleSpend = "fraud_proofs/validation_trace/static_ledger_rules_semantic_v1.main.spend"
       titleElse = "fraud_proofs/validation_trace/static_ledger_rules_semantic_v1.main.else"
       params = [B awardHash, B threadPolicy]
@@ -928,7 +866,6 @@ staticLedgerRulesSemanticTests ledger =
    in testGroup
         "static_ledger_rules_semantic_v1"
         [ differentialPort
-            ledger
             titleSpend
             [ mkStep "accept: normal tx advances to InputSets (spend=-1, ref=0)" advNormal Accept
             , mkStep "accept: forced tx with untagged network_id=255 advances (spend=0, ref=0)" advForcedUntagged Accept
@@ -970,27 +907,7 @@ staticLedgerRulesSemanticTests ledger =
             , mkCase "reject: wrong WinningResolution version" preN postN (transitionD wPreN (stateD postN)) awardHash (Constr 0 [I 0]) (semanticRedeemerD 0 0 (transitionD wPreN (stateD postN))) [] Reject
             , mkCase "reject: Cancel redeemer refused" preN postN (transitionD wPreN (stateD postN)) awardHash winningStateD cancelRedeemerD [] Reject
             , mkCase
-                "shape-only (D1): non-zero Verify action tag"
-                preN
-                postN
-                (transitionD wPreN (stateD postN))
-                awardHash
-                winningStateD
-                (Constr 1 [Constr 4 [I 0, I 0, transitionD wPreN (stateD postN)]])
-                []
-                (ShapeOnly "single-constructor ActionV1 read by position (D1); transition authenticated by evidence_hash")
-            , mkCase
-                "shape-only (D1): trailing field on Verify action"
-                preN
-                postN
-                (transitionD wPreN (stateD postN))
-                awardHash
-                winningStateD
-                (Constr 1 [Constr 0 [I 0, I 0, transitionD wPreN (stateD postN), I 123]])
-                []
-                (ShapeOnly "trailing redeemer field ignored (D1); off-chain never decodes spend redeemers")
-            , mkCase
-                "D2 AikenDefect: duplicate same-name thread token in second input"
+                "duplicate same-name thread token in second input"
                 preN
                 postN
                 (transitionD wPreN (stateD postN))
@@ -998,10 +915,9 @@ staticLedgerRulesSemanticTests ledger =
                 winningStateD
                 (semanticRedeemerD 0 0 (transitionD wPreN (stateD postN)))
                 [siblingIn]
-                (AikenDefect "D2: continue_validation_trace in Aiken does not forbid a second spent input carrying a same-named thread token; port enforces uniqueness via pthreadInput")
+                Reject
             ]
         , differentialPort
-            ledger
             titleElse
             [Case "reject: minting purpose (.else)" params elseMintCtx Reject]
         ]

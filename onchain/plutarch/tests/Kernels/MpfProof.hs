@@ -60,13 +60,12 @@ import PlutusLedgerApi.V3 (
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue)
 import Validators.Mpf.Phas qualified as Phas
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "Midgard.Lib.Mpf.{Proof,Chunked}"
     [ testCase "protocol constants match mpf-chunked-proof-v1.ak" $ do
@@ -77,85 +76,72 @@ tests ledger =
         maximumChunkCount @?= 8
     , -- mpf_proof_v1 (13 probes)
       probe
-        ledger
         "mpf_proof_v1.fork_neighbor_is_well_formed.mint"
         (plam $ \args -> pargs2 args $ \ncD nbD -> pboolData (pforkNeighborIsWellFormed # (pasInt # ncD) # nbD))
         forkNeighborCases
     , probe
-        ledger
         "mpf_proof_v1.terminal_leaf_neighbor_is_canonical.mint"
         ( plam $ \args -> pargs4 args $ \pD kD cD ncD ->
             pboolData (pterminalLeafNeighborIsCanonical # (pasByteStr # pD) # (pasByteStr # kD) # (pasInt # cD) # (pasInt # ncD))
         )
         terminalLeafCases
     , probe
-        ledger
         "mpf_proof_v1.terminal_branch_keeps_two_children.mint"
         ( plam $ \args -> pargs2 args $ \nbD opD ->
             pboolData (pterminalBranchKeepsTwoChildren # (pasByteStr # nbD) # (pasByteStr # opD))
         )
         terminalBranchCases
     , probe
-        ledger
         "mpf_proof_v1.has.mint"
         ( plam $ \args -> pargs4 args $ \rD kD vD pD ->
             pboolData (phas # (pasByteStr # rD) # (pasByteStr # kD) # (pasByteStr # vD) # (pasList # pD))
         )
         hasCases
     , probe
-        ledger
         "mpf_proof_v1.has_value_hash.mint"
         ( plam $ \args -> pargs4 args $ \rD kD vhD pD ->
             pboolData (phasValueHash # (pasByteStr # rD) # (pasByteStr # kD) # (pasByteStr # vhD) # (pasList # pD))
         )
         hasValueHashCases
     , probe
-        ledger
         "mpf_proof_v1.library_root.mint"
         (plam $ \args -> plet (pasByteStr # pat 0 args) $ \r -> pforgetData (pdata (plibraryRoot r)))
         libraryRootCases
     , probe
-        ledger
         "mpf_proof_v1.committed_root.mint"
         (plam $ \args -> pforgetData (pdata (pcommittedRoot # (pasByteStr # pat 0 args))))
         committedRootCases
     , probe
-        ledger
         "mpf_proof_v1.does_not_have.mint"
         ( plam $ \args -> pargs3 args $ \rD kD pD ->
             pboolData (pdoesNotHave # (pasByteStr # rD) # (pasByteStr # kD) # (pasList # pD))
         )
         doesNotHaveCases
     , probe
-        ledger
         "mpf_proof_v1.insert_root.mint"
         ( plam $ \args -> pargs4 args $ \rD kD vD pD ->
             pmaybeBytesData (pinsertRoot # (pasByteStr # rD) # (pasByteStr # kD) # (pasByteStr # vD) # (pasList # pD))
         )
         insertCases
     , probe
-        ledger
         "mpf_proof_v1.insert_root_paired_fold.mint"
         ( plam $ \args -> pargs4 args $ \rD kD vD pD ->
             pmaybeBytesData (pinsertRootPairedFold # (pasByteStr # rD) # (pasByteStr # kD) # (pasByteStr # vD) # (pasList # pD))
         )
         insertCases
     , probe
-        ledger
         "mpf_proof_v1.update_root_paired_fold.mint"
         ( plam $ \args -> pargs5 args $ \rD kD ovD nvD pD ->
             pmaybeBytesData (pupdateRootPairedFold # (pasByteStr # rD) # (pasByteStr # kD) # (pasByteStr # ovD) # (pasByteStr # nvD) # (pasList # pD))
         )
         updateCases
     , probe
-        ledger
         "mpf_proof_v1.delete_root_paired_fold.mint"
         ( plam $ \args -> pargs5 args $ \rD kD vD pD opD ->
             pmaybeBytesData (pdeleteRootPairedFold # (pasByteStr # rD) # (pasByteStr # kD) # (pasByteStr # vD) # (pasList # pD) # (pasByteStr # opD))
         )
         deleteCases
     , probe
-        ledger
         "mpf_proof_v1.proof_has_at_most_steps.mint"
         ( plam $ \args -> pargs2 args $ \pD mD ->
             pboolData (pproofHasAtMostSteps # (pasList # pD) # (pasInt # mD))
@@ -163,55 +149,46 @@ tests ledger =
         maxStepsCases
     , -- mpf_chunked_proof_v1 (9 probes)
       probe
-        ledger
         "mpf_chunked_proof_v1.header_counted_commitment.mint"
         (plam $ \args -> pargs2 args $ \hD dD -> pheaderCountedCommitmentData # hD # dD)
         headerCountedCommitmentCases
     , probe
-        ledger
         "mpf_chunked_proof_v1.challenge_matches_header.mint"
         ( plam $ \args -> pargs4 args $ \cD hD hhD dD ->
             pboolData (pchallengeMatchesHeader # cD # hD # (pasByteStr # hhD) # dD)
         )
         challengeMatchesHeaderCases
     , probe
-        ledger
         "mpf_chunked_proof_v1.challenge_datum_is_well_formed.mint"
         (plam $ \args -> pboolData (pchallengeDatumIsWellFormed # pat 0 args))
         challengeWellFormedCases
     , probe
-        ledger
         "mpf_chunked_proof_v1.chunk_datum_is_well_formed.mint"
         (plam $ \args -> pboolData (pchunkDatumIsWellFormed # pat 0 args))
         chunkWellFormedCases
     , probe
-        ledger
         "mpf_chunked_proof_v1.chunk_indices_are_well_formed.mint"
         (plam $ \args -> pboolData (pchunkIndicesAreWellFormed # (pasList # pat 0 args)))
         chunkIndicesCases
     , probeWith
-        ledger
         "mpf_chunked_proof_v1.chunk_datum_at.mint"
         ( ofTransaction $ \txFields args ->
             pmaybeData (pchunkDatumAt # (pasList # pat txReferenceInputs txFields) # (pasInt # pat 0 args))
         )
         chunkDatumAtCases
     , probeWith
-        ledger
         "mpf_chunked_proof_v1.concatenate_published_steps.mint"
         ( ofTransaction $ \txFields args ->
             pmaybeListData (pconcatenatePublishedSteps # (pasList # pat txReferenceInputs txFields) # (pasList # pat 0 args))
         )
         concatStepsCases
     , probe
-        ledger
         "mpf_chunked_proof_v1.proof_reaches_challenged_terminal.mint"
         ( plam $ \args -> pargs2 args $ \cD pD ->
             pboolData (pproofReachesChallengedTerminal # cD # (pasList # pD))
         )
         reachesTerminalCases
     , probeWith
-        ledger
         "mpf_chunked_proof_v1.verify_published_proof.mint"
         ( ofTransaction $ \txFields args ->
             pargs2 args $ \cD redD ->

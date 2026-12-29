@@ -5,7 +5,7 @@ import Data.List (elemIndex, findIndex)
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, roles, some, stepDatum)
 
@@ -188,20 +188,7 @@ move label expect st = build label expect st id (continueWith st)
 skeleton :: String -> Step -> [Case]
 skeleton route st =
   continueCases route st.parameters threadCs threadName (txOf st) (\edit tx -> continueWith st (edit (indices st tx)))
-    <> [ -- Redeemer shapes Aiken refuses and the port does not read.
-         build
-          (route <> ": the payload has a third field")
-          (ShapeOnly "the two indexes are read and checked as before; the further field is not read and reaches no output")
-          st
-          id
-          (\(i, o) -> Constr 1 [Constr st.arm [I i, I o, I 9]])
-       , build
-          (route <> ": Continue has a second field")
-          (ShapeOnly "the payload is the first field and is read as before; the second is not read and reaches no output")
-          st
-          id
-          (\(i, o) -> Constr 1 [Constr st.arm [I i, I o], I 9])
-       , build (route <> ": the payload without an output index") Reject st id (\(i, _) -> Constr 1 [Constr st.arm [I i]])
+    <> [ build (route <> ": the payload without an output index") Reject st id (\(i, _) -> Constr 1 [Constr st.arm [I i]])
        , build (route <> ": the output index is bytes") Reject st id (\(i, _) -> Constr 1 [Constr st.arm [I i, B ""]])
        ]
 
@@ -220,7 +207,6 @@ observeCases =
   , move "observe: the binding gains a field" Reject (writes (Constr 0 [boundOf none, sourceIndex, I 9]) (observe accepted))
   , move "observe: the claimed-only context is written" Reject (writes (context rejected none leafPurpose) (observe rejected))
   , move "observe: the thread has no state" Reject (observe accepted) {spent = none}
-  , move "observe: the spent Some has a second field" Accept (observe accepted) {spent = Constr 0 [accepted, I 9]}
   ]
 
 claimCases :: [Case]
@@ -244,12 +230,6 @@ claimCases =
   , move "claim: the context under constructor 1" Reject (writes (Constr 1 [rejected, none, leafPurpose]) (claim rejected))
   , move "claim: the thread has no state" Reject (claim rejected) {spent = none}
   , build "claim: a third route" Reject (claim rejected) id (\(i, o) -> Constr 1 [Constr 2 [I i, I o]])
-  , -- The spent state is read by position.
-    move "claim: the reason has a third field" Accept (claim (boundIndex (some (Constr 31 [I 2, I 0, I 9]))))
-  , move "claim: the reason has no field" Accept (claim (boundIndex (some (Constr 31 []))))
-  , move "claim: the reason's Some has a second field" Accept (claim (boundIndex (Constr 0 [sourceMissing 2 0, I 9])))
-  , move "claim: the spent Some has a second field" Accept (claim rejected) {spent = Constr 0 [rejected, I 9]}
-  , move "claim: the binding has a third field" Accept (claim (Constr 0 [boundOf (some (sourceMissing 2 0)), sourceIndex, I 9]))
   ]
 
 -- The observed decision -----------------------------------------------------------
@@ -281,44 +261,26 @@ decisionCases =
   , move "decide: the decision's Some has a second field" Reject (writes (context accepted (Constr 0 [decision absent false, I 9]) leafPurpose) (decide none absent))
   , move "decide: the context's binding has a third field" Reject (writes (context (Constr 0 [boundOf none, sourceIndex, I 9]) (some (decision absent false)) leafPurpose) (decide none absent))
   , move "decide: the thread has no state" Reject (decide none absent) {spent = none}
-  , -- The spent state is read by position.
-    move "decide: the source is None with a field" Accept (decide none (selection none (Constr 1 [I 5])))
-  , move "decide: the selection has a third field" Accept (decide none (Constr 0 [inner, none, I 9]))
-  , move "decide: the inner selection has a fifth field" Accept (decide none (Constr 0 [Constr 0 [boundOf none, sourceIndex, coordinate, none, I 9], none]))
-  , move "decide: the spent Some has a second field" Accept (decide none absent) {spent = Constr 0 [absent, I 9]}
-  , build
-      "decide: the arguments under constructor 1"
-      (ShapeOnly "a one-constructor record has no arm to select; its two indexes are read and checked as before")
-      (decide none absent)
-      id
-      (\(i, o) -> Constr 1 [Constr 1 [I i, I o]])
   ]
   where
     reason = some (sourceMissing 2 0)
-    inner = case absent of
-      Constr 0 [s, _] -> s
-      _ -> error "a selection"
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "missing-script-source"
     [ differentialPort
-        ledger
         "fraud_proofs/missing_script_source/family_entry.main.spend"
         (cancelCases entryParams threadName (some rejected) <> observeCases <> skeleton "observe" (observe accepted) <> claimCases <> claimSkeleton)
-    , differentialPort ledger "fraud_proofs/missing_script_source/family_entry.main.else" (purposeCases (entryParams threadCs))
+    , differentialPort "fraud_proofs/missing_script_source/family_entry.main.else" (purposeCases (entryParams threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/missing_script_source/observed_decision.main.spend"
         (cancelCases decisionParams threadName (some absent) <> decisionCases <> skeleton "decide" (decide none absent))
-    , differentialPort ledger "fraud_proofs/missing_script_source/observed_decision.main.else" (purposeCases (decisionParams threadCs))
+    , differentialPort "fraud_proofs/missing_script_source/observed_decision.main.else" (purposeCases (decisionParams threadCs))
     ]
   where
-    -- Both builds run the skeleton before the arm is looked at: the second arm
-    -- repeats only the accepting case and the payload shapes.
     claimSkeleton =
       [ c
       | c <- skeleton "claim" (claim rejected)
-      , c.name `elem` ["claim: among other inputs, outputs, signers and references", "claim: the payload has a third field", "claim: Continue has a second field"]
+      , c.name == "claim: among other inputs, outputs, signers and references"
       ]

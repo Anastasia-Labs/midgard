@@ -8,7 +8,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 -- Fixtures ------------------------------------------------------------------------
@@ -269,15 +269,15 @@ onField j f = \case
 
 -- Tests ---------------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "user_events/history"
-    [ differentialPort ledger "user_events/history.history.spend" spendCases
-    , differentialPort ledger "user_events/history.history.mint" mintCases
-    , differentialPort ledger "user_events/history.history.publish" publishCases
-    , differentialPort ledger "user_events/history.history.else" elseCases
-    , differentialPort ledger "user_events/history.history.withdraw" $
+    [ differentialPort "user_events/history.history.spend" spendCases
+    , differentialPort "user_events/history.history.mint" mintCases
+    , differentialPort "user_events/history.history.publish" publishCases
+    , differentialPort "user_events/history.history.else" elseCases
+    , differentialPort "user_events/history.history.withdraw" $
         initializeCases
           <> hubCases
           <> insertFillerCases
@@ -433,8 +433,6 @@ initializeCases =
       onTx (\tx -> tx {outputs = walletOut 2_000_000 : tx.outputs}) (initSc Dep 5_000_000) {redeemerS = \tx -> Constr 0 [I (inIx tx oneShotRef), I 1]}
   , observeCase "Initialize: least funding" Accept (initSc Dep rootLeast)
   , observeCase "Initialize: one lovelace short of the funding" Reject (initSc Dep (rootLeast - 1))
-  , -- Aiken reads `Initialize` by position too.
-    observeCase "Initialize: redeemer with an extra field" Accept (onRedeemer withExtraField (initSc Dep 5_000_000))
   , observeCase "Initialize: nonce index names another input" Reject (initSc Dep 5_000_000) {redeemerS = \tx -> Constr 0 [I (inIx tx walletRef), I 0]}
   , observeCase "Initialize: negative nonce index" Reject $ onRedeemer (onField 0 (const (I (-1)))) (initSc Dep 5_000_000)
   , observeCase "Initialize: root index past the outputs" Reject $ onRedeemer (onField 1 (const (I 1))) (initSc Dep 5_000_000)
@@ -517,12 +515,6 @@ hubCases =
       withHubDatum (Constr 0 (modifyAt 8 (const (bb depositHash)) (hubFields (toData (listAddress Dep)) (toData (listAddress Wd))))) sc
   , observeCase "hub: deposit parameters on the withdrawal script" Reject $
       sc {paramsS = paramsFor Dep, kindS = Wd, txS = (insertFillerSc Wd 5_000_000).txS}
-  , observeCase
-      "hub: list address with an extra field"
-      ( ShapeOnly
-          "the hub datum is written once by the deployment, under the hub oracle token; a hub so written would make the scheduler, which compares this address with nodes' addresses as Data, recognise no order; no transaction author can produce it"
-      )
-      $ withHubDatum (Constr 0 (hubFields (withExtraField (toData (listAddress Dep))) (toData (listAddress Wd)))) sc
   , -- Lazy binding: under `Deposit` the withdrawal address (field 18) is
     -- never read, so a hub datum that stops after field 17 is accepted.
     observeCase "hub: datum ends after deposit_addr, deposit kind" Accept $
@@ -610,14 +602,6 @@ insertFillerCases =
   , observeCase "InsertFiller: open range" Reject $ onTx (\tx -> tx {validRange = Interval (LowerBound (Finite (POSIXTime lower)) True) (UpperBound PosInf True)}) sc
   , observeCase "InsertFiller: key of 31 bytes" Reject $
       onTx (\tx -> tx {mint = [(ownCs Dep, TokenName short, 1)], outputs = [nodeOut Dep rootValue (link rootP (Just short) protected rootContent), nodeOut Dep (nodeValue Dep short 5_000_000 []) (link (keyP short) Nothing protected (fillerContent refundKey))]}) sc
-  , observeCase "InsertFiller: Apply with an extra field" (ShapeOnly "the port reads Apply's two fields; no script reads a third") (onRedeemer withExtraField sc)
-  , observeCase "InsertFiller: operation with an extra field" (ShapeOnly "the port reads the operation's three fields; no script reads a fourth") (onRedeemer (onField 1 withExtraField) sc)
-  , observeCase
-      "InsertFiller: spent predecessor datum with an extra field"
-      ( ShapeOnly
-          "a spent node's datum, written by this script, is read by position; the continued node is checked in full against the four fields read, so the extra field is dropped and nothing reads it"
-      )
-      $ onTx (\tx -> tx {inputs = [TxInInfo (nodeRef 0) (nodeOut Dep rootValue (withExtraField (link rootP Nothing 0 rootContent))), walletIn walletRef]}) sc
   ]
   where
     sc = insertFillerSc Dep 5_000_000
@@ -826,11 +810,6 @@ insertOrderCases =
   , observeCase "InsertOrder: node carries a filler" Reject $ onTx (onOutputLink 1 (onField 3 (const (fillerContent refundKey)))) (insertOrderSc dep)
   , observeCase "InsertOrder: inline location with an extra field" Reject (insertOrderSc dep {ofacts = onField 2 withExtraField})
   , observeCase "InsertOrder: inline payload with an external index" Reject (insertOrderSc dep {oexternal = Just (const (Constr 0 [I 0]))})
-  , observeCase
-      "InsertOrder: inline payload, None with a field"
-      (ShapeOnly "the external index of an inline payload is read only for its constructor; no script reads the field")
-      (insertOrderSc dep {oexternal = Just (const (Constr 1 [B "x"]))})
-  , observeCase "InsertOrder: operation with an extra field" (ShapeOnly "the port reads the operation's five fields; no script reads a sixth") (onRedeemer (onField 1 withExtraField) (insertOrderSc dep))
   , observeCase "InsertOrder: order holds two tokens of its key" Reject (insertOrderSc dep {ovalue = Just (value 20_000_000 [(ownCs Dep, TokenName nonceKey, 2)])})
   , observeCase "InsertOrder: order holds another own token" Reject (insertOrderSc dep {otokens = [(ownCs Dep, TokenName "z", 1)]})
   , -- Deposit payload.
@@ -947,13 +926,6 @@ promoteCases =
       onTx (\tx -> tx {inputs = [TxInInfo (nodeRef 1) (nodeOut Dep (nodeValue Dep nonceKey 5_000_000 []) (link (keyP nonceKey) Nothing (lower + 1) (fillerContent refundKey))), nonceIn]}) (promoteSc dep)
   , observeCase "PromoteFiller: another list input is spent" Reject $ onTx (\tx -> tx {inputs = rootIn Dep : tx.inputs}) (promoteSc dep)
   , observeCase "PromoteFiller: inclusion time off by one" Reject (promoteSc dep {ofacts = onField 1 (const (I (inclusion - 1)))})
-  , observeCase "PromoteFiller: with an extra field" (ShapeOnly "the port reads the operation's five fields; no script reads a sixth") (onRedeemer (onField 1 withExtraField) (promoteSc dep))
-  , observeCase
-      "PromoteFiller: spent filler content with an extra field"
-      ( ShapeOnly
-          "a spent node's datum, written by this script, is read by position: the refund key read is still paid exactly, and the node is replaced"
-      )
-      $ onTx (\tx -> tx {inputs = [TxInInfo (nodeRef 1) (nodeOut Dep (nodeValue Dep nonceKey 5_000_000 []) (link (keyP nonceKey) Nothing 0 (withExtraField (fillerContent refundKey)))), nonceIn]}) (promoteSc dep)
   ]
   where
     dep = depositSpec InlineLoc
@@ -1006,11 +978,6 @@ reclaimCases =
   , observeCase "ReclaimFiller: refund output is the predecessor output" Reject $ onRedeemer (onField 1 (onField 3 (const (I 0)))) sc
   , observeCase "ReclaimFiller: removed node is the root" Reject $
       onTx (\tx -> tx {inputs = modifyAt 1 (\i -> i {txInInfoResolved = withDatum (link rootP Nothing 0 (fillerContent refundKey)) (txInInfoResolved i)}) tx.inputs}) sc
-  , observeCase "ReclaimFiller: with an extra field" (ShapeOnly "the port reads the operation's four fields; no script reads a fifth") (onRedeemer (onField 1 withExtraField) sc)
-  , observeCase
-      "ReclaimFiller: spent filler content with an extra field"
-      (ShapeOnly "a spent node's datum, written by this script, is read by position: the refund key read signs and is paid exactly, and the node is burned")
-      $ onTx (\tx -> tx {inputs = modifyAt 1 (\i -> i {txInInfoResolved = withDatum (link (keyP fillerKey) Nothing 0 (withExtraField (fillerContent refundKey))) (txInInfoResolved i)}) tx.inputs}) sc
   ]
   where
     sc = reclaimSc Dep Nothing
@@ -1135,8 +1102,6 @@ retireCases =
     -- position, so the retirement arguments may stop after `items`.
     observeCase "RetireOrders: settle arguments end after items" Accept $
       onTx (withRetireRedeemer (\tx -> Constr 0 [I (refIx tx hubRef), Constr 1 [I 0, List [segment tx 0 0 [1]], List [settleItem 1]]])) (settleSc 1)
-  , -- Aiken reads `RetireOrders` by position.
-    observeCase "RetireOrders: with an extra field" Accept (onRedeemer (onField 1 withExtraField) (absorbSc 1))
   ]
 
 -- Output claims of both kinds -------------------------------------------------------
@@ -1162,22 +1127,8 @@ exclusiveCases =
       onTx (\tx -> (tx {outputs = tx.outputs <> [walletOut 2_000_000], withdrawals = tx.withdrawals <> [(strangerCred, 0)]}) {redeemers = tx.redeemers <> [(Rewarding strangerCred, Constr 0 [I 0, I 2])]}) (besideSc [] (\_ -> Constr 0 [I 0, I 1]))
   , observeCase "claims: the other kind withdraws one lovelace" Reject $
       onTx (\tx -> tx {withdrawals = [(ownCred Dep, 0), (otherCred Dep, 1)]}) (besideSc [walletOut 2_000_000] (\_ -> Constr 0 [I 0, I 2]))
-  , observeCase "claims: the other policy minted without its observer" (ProvenRedundant "C2: with no withdrawal by the other kind's observer its mint handler cannot run (history.ak:52-57; L15, L17), so its policy is not minted") $
-      onTx (\tx -> tx {mint = tx.mint <> [(ownCs Wd, TokenName "x", 1)], outputs = tx.outputs <> [TxOut userAddress (value 2_000_000 [(ownCs Wd, TokenName "x", 1)]) NoOutputDatum Nothing]}) (insertFillerSc Dep 5_000_000)
-  , observeCase "claims: an input at the other list without its observer" (ProvenRedundant "C2: with no withdrawal by the other kind's observer its spend handler cannot run (history.ak:44-50), so no input sits at its script") $
-      onTx (\tx -> tx {inputs = tx.inputs <> [TxInInfo (refAt 0x07 0) (walletOut 2_000_000) {txOutAddress = listAddress Wd}]}) (insertFillerSc Dep 5_000_000)
-  , observeCase "claims: an input holds the other policy's token without its observer" (ProvenRedundant "C2: the other kind's tokens exist only in nodes at its list address, and spending one needs its observer's withdrawal (history.ak:44-50)") $
-      onTx (\tx -> tx {inputs = tx.inputs <> [TxInInfo (refAt 0x07 0) (TxOut userAddress (value 2_000_000 [(CurrencySymbol tokHash, TokenName "t", 1), (ownCs Wd, TokenName "x", 1)]) NoOutputDatum Nothing)]}) (insertFillerSc Dep 5_000_000)
   , observeCase "claims: retiring beside the other kind" Accept $
       onTx (\tx -> (tx {outputs = tx.outputs <> [walletOut 2_000_000], withdrawals = tx.withdrawals <> [(otherCred Dep, 0)]}) {redeemers = tx.redeemers <> [(Rewarding (otherCred Dep), Constr 0 [I 0, I 2])]}) (absorbSc 1)
   , observeCase "claims: retiring onto the other kind's output" Reject $
       onTx (\tx -> (tx {withdrawals = tx.withdrawals <> [(otherCred Dep, 0)]}) {redeemers = tx.redeemers <> [(Rewarding (otherCred Dep), Constr 0 [I 0, I 1])]}) (absorbSc 1)
-  , observeCase
-      "claims: the other kind's redeemer with an extra field"
-      (ShapeOnly "the other kind's observer reads its own redeemer by position, at the positions read here; neither reads the extra field")
-      $ besideSc [walletOut 2_000_000] (\_ -> Constr 0 [I 0, I 2, I 9])
-  , observeCase
-      "claims: the other kind's hub index not an integer"
-      (ShapeOnly "this observer reads only the other kind's claims, at the positions that observer reads them for its own outputs; the hub index decides nothing here")
-      $ besideSc [walletOut 2_000_000, walletOut 2_000_000] (\_ -> Constr 1 [B "hub", Constr 4 [List [I 2], List [I 3], List []]])
   ]

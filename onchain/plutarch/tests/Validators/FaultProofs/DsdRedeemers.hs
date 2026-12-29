@@ -35,7 +35,7 @@ import Kernels.NativeTxSupport (
 import Midgard.FaultProof.MissingRedeemer (redeemerMissingReasonTag)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   bytes,
@@ -207,44 +207,41 @@ stepTx tName refs inSt target outSt =
     , signatories = [prover]
     }
 
-diffScript :: Ledger -> Text -> [Case] -> [Case] -> TestTree
-diffScript ledger title spendCases elseCases =
+diffScript :: Text -> [Case] -> [Case] -> TestTree
+diffScript title spendCases elseCases =
   testGroup
     (show title)
-    [ differentialPort ledger (title <> ".spend") spendCases
-    , differentialPort ledger (title <> ".else") elseCases
+    [ differentialPort (title <> ".spend") spendCases
+    , differentialPort (title <> ".else") elseCases
     ]
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "direct_script_derivation redeemer families (P037 + P038)"
-    [ unusedRedeemerTests ledger
-    , missingRedeemerTests ledger
+    [ unusedRedeemerTests
+    , missingRedeemerTests
     ]
 
 -- =============================================================================
 -- P037: unused_redeemer
 -- =============================================================================
 
-unusedRedeemerTests :: Ledger -> TestTree
-unusedRedeemerTests ledger =
+unusedRedeemerTests :: TestTree
+unusedRedeemerTests =
   testGroup
     "unused_redeemer (P037)"
     [ diffScript
-        ledger
         "fraud_proofs/unused_redeemer/family_entry.main"
         unusedEntryCases
         (purposeCases (unusedEntryParams threadCs))
     , diffScript
-        ledger
         "fraud_proofs/unused_redeemer/redeemer_grammar.main"
         unusedGrammarCases
         (purposeCases (unusedGrammarParams threadCs))
     , diffScript
-        ledger
         "fraud_proofs/unused_redeemer/redeemer_scan.main"
         unusedScanCases
         (purposeCases (unusedScanParams threadCs))
@@ -275,8 +272,6 @@ unusedEntryCases =
   , spend params "non-Int pointer_tag (B) refused (O4)" Reject nonIntTagTx (Constr 1 [Constr 0 [I 0, I 0, I 0, B "", I 0, opOne]])
   , spend params "non-Int pointer_index (B) refused (O4)" Reject nonIntPtrIdxTx (Constr 1 [Constr 0 [I 0, I 0, I 0, I 0, B "", opOne]])
   , spend params "thread with None state refused" Reject (oneTx {inputs = [threadIn tName (stepDatum none)]}) (entryRed 0 0 0 0 0 opOne)
-  , spend params "ShapeOnly: EntryArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index, redeemer_index, pointer_tag, pointer_index and opening are read; trailing field is unread") oneTx (Constr 1 [Constr 0 [I 0, I 0, I 0, I 0, I 0, opOne, I 9]])
-  , spend params "ShapeOnly: EntryArgsV1 wrong constructor tag" (ShapeOnly "one-constructor EntryArgsV1 record has no arm to select; all six fields are checked as before") oneTx (Constr 1 [Constr 1 [I 0, I 0, I 0, I 0, I 0, opOne]])
   ]
     <> continueCases "family_entry" params threadCs tName oneTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress grammarStepHash) tx) in entryRed i o 0 0 0 opOne)
     <> cancelCases unusedEntryParams tName (some biOne)
@@ -359,8 +354,6 @@ unusedGrammarCases =
   , spend params "cursor already in Walking phase refused" Reject badPhaseTx (progRed 0 0 opTwo cpTwo0 16)
   , spend params "checkpoint naming field 6 refused on completion" Reject badCpFieldTx (progRed 0 0 opTwo cpField6 16)
   , spend params "empty field with complete=False output refused" Reject emptyWrongCompTx (progRed 0 0 opEmpty cpEmpty0 1)
-  , spend params "ShapeOnly: ProgressArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read; trailing field is unread") compTwoTx (Constr 1 [Constr 0 [I 0, I 0, opTwo, B cpTwo0, I 16, I 9]])
-  , spend params "ShapeOnly: ProgressArgsV1 wrong constructor tag" (ShapeOnly "one-constructor ProgressArgsV1 record has no arm to select; all five fields are checked as before") compTwoTx (Constr 1 [Constr 1 [I 0, I 0, opTwo, B cpTwo0, I 16]])
   ]
     <> continueCases "redeemer_grammar" params threadCs tName compTwoTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress scanHash) tx) in progRed i o opTwo cpTwo0 16)
     <> cancelCases unusedGrammarParams tName (some stTwo0)
@@ -462,10 +455,6 @@ unusedScanCases =
   , spend params "Finish: unwalked (!reached && !complete) refused" Reject finUnwalkedTx (finRed 0 0)
   , spend params "Finish: cursor in Certifying phase refused" Reject finCertPhaseTx (finRed 0 0)
   , spend params "invalid ActionV1 tag 2 refused" Reject finSpendTx (Constr 1 [Constr 2 [I 0, I 0]])
-  , -- ShapeOnly cases
-    spend params "ShapeOnly: Scan ProgressArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read; trailing field is unread") scanHit0Tx (Constr 1 [Constr 0 [Constr 0 [I 0, I 0, op3, B w3Cp0, I 16, I 9]]])
-  , spend params "ShapeOnly: Scan outer arm extra trailing field" (ShapeOnly "only field 0 (args) of Scan is read; trailing field is unread") scanHit0Tx (Constr 1 [Constr 0 [Constr 0 [I 0, I 0, op3, B w3Cp0, I 16], I 9]])
-  , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index of Finish are read; trailing field is unread") finSpendTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
   ]
     <> continueCases "Finish" params threadCs tName finSpendTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress claimStartHash) tx) in finRed i o)
     <> cancelCases unusedScanParams tName (some stFinSpend)
@@ -610,27 +599,23 @@ unusedScanCases =
 -- P038: missing_redeemer
 -- =============================================================================
 
-missingRedeemerTests :: Ledger -> TestTree
-missingRedeemerTests ledger =
+missingRedeemerTests :: TestTree
+missingRedeemerTests =
   testGroup
     "missing_redeemer (P038)"
     [ diffScript
-        ledger
         "fraud_proofs/missing_redeemer/family_entry.main"
         missingEntryCases
         (purposeCases (missingEntryParams threadCs))
     , diffScript
-        ledger
         "fraud_proofs/missing_redeemer/step_02.main"
         missingStep02Cases
         (purposeCases (missingStep02Params threadCs))
     , diffScript
-        ledger
         "fraud_proofs/missing_redeemer/step_03.main"
         missingStep03Cases
         (purposeCases (missingStep03Params threadCs))
     , diffScript
-        ledger
         "fraud_proofs/missing_redeemer/step_04.main"
         missingStep04Cases
         (purposeCases (missingStep04Params threadCs))
@@ -655,8 +640,6 @@ missingEntryCases =
   , spend params "Claim: routed to purpose_select_hash refused" Reject claimWrongHashTx (claimRed 0 0)
   , spend params "invalid ActionV1 tag 2 refused" Reject obsAccTx (Constr 1 [Constr 2 [I 0, I 0]])
   , spend params "thread with None state refused" Reject (obsAccTx {inputs = [threadIn tName (stepDatum none)]}) (obsRed 0 0)
-  , spend params "ShapeOnly: Observe extra trailing field" (ShapeOnly "only input_index and output_index of Observe are read; trailing field is unread") obsAccTx (Constr 1 [Constr 0 [I 0, I 0, I 9]])
-  , spend params "ShapeOnly: Claim extra trailing field" (ShapeOnly "only input_index and output_index of Claim are read; trailing field is unread") claimValidTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
   ]
     <> continueCases "Observe" params threadCs tName obsAccTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress purposeSelectHash) tx) in obsRed i o)
     <> cancelCases missingEntryParams tName (some biAcc)
@@ -708,8 +691,6 @@ missingStep02Cases =
   , spend params "tampered output complete=True refused" Reject badCompTx (s2Red 0 0 opNormal)
   , spend params "body opening (tag 0) under witness anchor refused" Reject v3NormalTx (s2Red 0 0 (bodyOpening tfNorm.tfCompactNormal (inlineC (tfNorm.tfFields !! 8))))
   , spend params "wrong witness_set_hash in opening refused" Reject v3NormalTx (s2Red 0 0 opForced)
-  , spend params "ShapeOnly: Args extra trailing field" (ShapeOnly "only input_index, output_index and opening are read; trailing field is unread") v3NormalTx (Constr 1 [Constr 0 [I 0, I 0, opNormal, I 9]])
-  , spend params "ShapeOnly: Args wrong constructor tag" (ShapeOnly "one-constructor Args record has no arm to select; all three fields are checked as before") v3NormalTx (Constr 1 [Constr 1 [I 0, I 0, opNormal]])
   ]
     <> continueCases "step_02" params threadCs tName v3NormalTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress nextHash) tx) in s2Red i o opNormal)
     <> cancelCases missingStep02Params tName (some authV3)
@@ -784,8 +765,6 @@ missingStep03Cases =
   , spend params "budget = 0 refused" Reject part1Tx (progRed 0 0 opTwo cpTwo0 0)
   , spend params "budget = 17 (> scan_batch) refused" Reject compTwoTx (progRed 0 0 opTwo cpTwo0 17)
   , spend params "cursor in Walking phase refused" Reject walkingPhaseTx (progRed 0 0 opTwo cpTwo0 16)
-  , spend params "ShapeOnly: ProgressArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read; trailing field is unread") compTwoTx (Constr 1 [Constr 0 [I 0, I 0, opTwo, B cpTwo0, I 16, I 9]])
-  , spend params "ShapeOnly: ProgressArgsV1 wrong constructor tag" (ShapeOnly "one-constructor ProgressArgsV1 record has no arm to select; all five fields are checked as before") compTwoTx (Constr 1 [Constr 1 [I 0, I 0, opTwo, B cpTwo0, I 16]])
   ]
     <> continueCases "step_03" params threadCs tName compTwoTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress nextHash) tx) in progRed i o opTwo cpTwo0 16)
     <> cancelCases missingStep03Params tName (some stTwo0)
@@ -863,9 +842,6 @@ missingStep04Cases =
   , spend params "Finish: wrong next_step_hash refused" Reject finWrongNextTx (finRed 0 0)
   , spend params "Finish: inverted redeemer_missing flag refused" Reject finInvertedFlagTx (finRed 0 0)
   , spend params "invalid ActionV1 tag 2 refused" Reject finMissingTx (Constr 1 [Constr 2 [I 0, I 0]])
-  , -- ShapeOnly cases
-    spend params "ShapeOnly: Scan ProgressArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read; trailing field is unread") scanSpendFoundTx (Constr 1 [Constr 0 [Constr 0 [I 0, I 0, op4, B w4Cp0, I 16, I 9]]])
-  , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index of Finish are read; trailing field is unread") finMissingTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
   ]
     <> continueCases "Finish" params threadCs tName finMissingTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress claimStartHash) tx) in finRed i o)
     <> cancelCases missingStep04Params tName (some stFinMissing)

@@ -47,7 +47,7 @@ import PlutusLedgerApi.V3 (
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, emptyTx, spendingContext, value)
 
@@ -84,20 +84,20 @@ boxRuns = phoistAcyclic $ pfix $ \self -> plam $ \xs ->
 
 -- Test tree --------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K158 CEK semantic chain, staged blob & staged integer"
-    [ semanticChainProbes ledger
+    [ semanticChainProbes
     , d2SemanticChainTests
-    , stagedBlobProbes ledger
-    , stagedIntegerProbes ledger
+    , stagedBlobProbes
+    , stagedIntegerProbes
     ]
 
 -- 1. CEK semantic chain, core/selection witness & selection yield (12 probes) --
 
-semanticChainProbes :: Ledger -> TestTree
-semanticChainProbes ledger =
+semanticChainProbes :: TestTree
+semanticChainProbes =
   let wit1 = Constr 6 []
       wit1H = blake (serialiseD wit1)
       wit2 = Constr 0 [I 7]
@@ -276,7 +276,6 @@ semanticChainProbes ledger =
    in testGroup
         "cek_semantic_chain_v1"
         [ probe
-            ledger
             "cek_semantic_chain_v1.witness_is_bound.mint"
             (plam $ \a -> pnonEmpty a $ \b rest -> pnonEmpty rest $ \w _ -> boolOut (pwitnessIsBound # b # w))
             [ c "matching witness true" [bound0, wit1] (Returns (boolD True))
@@ -303,7 +302,6 @@ semanticChainProbes ledger =
             , checkDirect coreGroupV2Script "mode 1 arm 41 Constr 2 invalid material fails" [I 1, Constr 41 [I 0, Constr 2 []]] Nothing Fails
             ]
         , probe
-            ledger
             "cek_semantic_chain_v1.core_group.mint"
             (plam $ \a -> intOut (pcoreGroup # intAt 0 a # pat 1 a))
             [ c "mode 0 arm 0 -> 0" [I 0, Constr 0 [I 1]] (Returns (I (coreGroupModel 0 0 Nothing)))
@@ -337,7 +335,6 @@ semanticChainProbes ledger =
             , c "cost: mode 3 arm 38 tag 87" [I 3, Constr 38 [I 87, List []]] (Returns (I 14))
             ]
         , probe
-            ledger
             "cek_semantic_chain_v1.decode_builtin_success.mint"
             (plam $ \a -> pdecodeBuiltinSuccess # intAt 0 a # pat 1 a)
             [ c "arm 30 direct" [I 30, bsRaw30] (Returns bsExp30)
@@ -348,7 +345,6 @@ semanticChainProbes ledger =
             , c "bad ValueWitness tag 4 fails" [I 30, Constr 30 [I 0, List [Constr 4 []], head sampleValWitnesses]] Fails
             ]
         , probe
-            ledger
             "cek_semantic_chain_v1.semantic_group.mint"
             (plam $ \a -> intOut (psemanticGroup # intAt 0 a))
             ( semanticCases semanticGroupModel
@@ -357,12 +353,10 @@ semanticChainProbes ledger =
                    ]
             )
         , probe
-            ledger
             "cek_semantic_chain_v2.semantic_group.mint"
             (plam $ \a -> intOut (psemanticGroupV2 # intAt 0 a))
             (semanticCases semanticGroupV2Model)
         , probe
-            ledger
             "cek_semantic_chain_v1.semantic_item.mint"
             (plam $ \a -> psemanticItem # pat 0 a # pat 1 a)
             [ c "valid arm 31 replaces args and result"
@@ -374,7 +368,6 @@ semanticChainProbes ledger =
                 (Returns (Constr 0 [I 45, List [head sampleValWitnesses], sampleValWitnesses !! 2, I 77]))
             ]
         , probe
-            ledger
             "cek_semantic_chain_v1.map_item.mint"
             (plam $ \a -> pmapItem # pat 0 a # pat 1 a)
             [ c "valid arm 32 replaces args and result"
@@ -398,7 +391,6 @@ semanticChainProbes ledger =
             , checkDirect continueLoopScript "non-advancing end <= cursor fails" [B nextScriptBS, B threadPolicyBS, loopStepMid, loopActionD 0 0 wit1 4, I 2, ownRefD, I 10] (Just (mkContinueLoopTx inScriptHash 3_000_000 2_800_000 200_000 loopStepMid loopStepMid2 [proverPkh] [])) Fails
             ]
         , probe
-            ledger
             "cek_semantic_chain_v1.decode_compute.mint"
             (plam $ \a -> pdecodeCompute # pat 0 a)
             ( [c nm [w] (Returns w) | (nm, w) <- validComputes]
@@ -409,7 +401,6 @@ semanticChainProbes ledger =
                    ]
             )
         , probe
-            ledger
             "cek_semantic_chain_v1.decode_selection_auxiliary.mint"
             (plam $ \a -> pdecodeSelectionAuxiliary # pat 0 a)
             [ c "valid 16-field NativeExecutionScanWitness" [validSelectionAuxD] (Returns validSelectionAuxD)
@@ -423,7 +414,6 @@ semanticChainProbes ledger =
             , c "cost: decode_selection_auxiliary" [validSelectionAuxD] (Returns validSelectionAuxD)
             ]
         , probeWith
-            ledger
             "cek_semantic_chain_v1.unique_selection_dispatch.mint"
             ( ofTransaction $ \tx a ->
                 puniqueSelectionDispatch (bsAt 0 a) (pasList # pat txInputs tx) (pasMap # pat txRedeemers tx) $ \dat act ref ->
@@ -531,8 +521,8 @@ d2SemanticChainTests =
 
 -- 2. Staged blob (branch_root_v1 + 5 remaining functions = 100%) ---------------
 
-stagedBlobProbes :: Ledger -> TestTree
-stagedBlobProbes ledger =
+stagedBlobProbes :: TestTree
+stagedBlobProbes =
   let leftH = blake "\x01"
       rightH = blake "\x02"
       b20000 = patternBytes 20000 22
@@ -567,7 +557,6 @@ stagedBlobProbes ledger =
    in testGroup
         "cek_staged_blob"
         [ probe
-            ledger
             "cek_staged_blob_v1.branch_root_v1.mint"
             (plam $ \a -> bsOut (pbranchRoot # bsAt 0 a # bsAt 1 a # intAt 2 a))
             ( [ c ("len " <> show n) [B leftH, B rightH, I n] (Returns (B (branchRootModel leftH rightH n)))
@@ -576,7 +565,6 @@ stagedBlobProbes ledger =
                 <> [c "cost: len 4096" [B leftH, B rightH, I 4096] (Returns (B (branchRootModel leftH rightH 4096)))]
             )
         , probe
-            ledger
             "cek_staged_blob_v1_ext.flat_root_v1.mint"
             (plam $ \a -> bsOut (pflatRoot # bsAt 0 a))
             ( [ c ("len " <> show n) [B (patternBytes n 5)] (Returns (B (flatRootModel (patternBytes n 5))))
@@ -585,7 +573,6 @@ stagedBlobProbes ledger =
                 <> [c "cost: 16384 bytes" [B (patternBytes 16384 5)] (Returns (B (flatRootModel (patternBytes 16384 5))))]
             )
         , probe
-            ledger
             "cek_staged_blob_v1_ext.flat_root_of_pieces_v1.mint"
             (plam $ \a -> bsOut (pflatRootOfPieces # (punboxBSList # listAt 0 a)))
             [ c "empty pieces" [List []] (Returns (B (flatRootOfPiecesModel [])))
@@ -602,7 +589,6 @@ stagedBlobProbes ledger =
                 (Returns (B (flatRootModel b20000)))
             ]
         , probeWith
-            ledger
             "cek_staged_blob_v1_ext.collect_runs_v1.mint"
             ( ofTransaction $ \tx a ->
                 plistData # (boxRuns # (pcollectRuns # (pasList # pat txReferenceInputs tx) # listAt 0 a))
@@ -645,7 +631,6 @@ stagedBlobProbes ledger =
               )
             ]
         , probe
-            ledger
             "cek_staged_blob_v1_ext.operand_chunks_v1.mint"
             (plam $ \a -> plistData # (pboxBSList # (poperandChunks # (unboxRuns # listAt 0 a) # listAt 1 a)))
             [ c "empty indices" [runsData runsTwo, List []] (Returns (List []))
@@ -653,7 +638,6 @@ stagedBlobProbes ledger =
             , c "out-of-bounds index fails" [runsData runs9216, List [I 1]] Fails
             ]
         , probe
-            ledger
             "cek_staged_blob_v1_ext.bind_operand_v1.mint"
             (plam $ \a -> pbindOperand # (unboxRuns # listAt 0 a) # listAt 1 a)
             [ c "single empty chunk"
@@ -680,8 +664,8 @@ stagedBlobProbes ledger =
 
 -- 3. Staged integer & bulk integer CBOR (25 probes) ----------------------------
 
-stagedIntegerProbes :: Ledger -> TestTree
-stagedIntegerProbes ledger =
+stagedIntegerProbes :: TestTree
+stagedIntegerProbes =
   let cborOf n = encodeCanonicalIntModel (canonicalOfInt n)
       seg byte = "\x58\x40" <> BS.replicate 64 byte
       big1100 = magnitudeInt 1100
@@ -752,7 +736,6 @@ stagedIntegerProbes ledger =
         "cek_staged_integer_v1"
         [ -- 1. parse_canonical_integer_cbor_v1
           probe
-            ledger
             "cek_staged_integer_v1.parse_canonical_integer_cbor_v1.mint"
             (plam $ \a -> pcanonicalToData (pparseCanonicalIntegerCbor # bsAt 0 a))
             ( [c ("parse " <> show (BS.length (cborOf n)) <> "B") [B (cborOf n)] (Returns (canonicalD (canonicalOfInt n))) | n <- acceptedInts]
@@ -761,7 +744,6 @@ stagedIntegerProbes ledger =
             )
         , -- 2. encode_canonical_integer_cbor_v1
           probe
-            ledger
             "cek_staged_integer_v1.encode_canonical_integer_cbor_v1.mint"
             (plam $ \a -> pwithCanonicalData (pat 0 a) $ \ci -> bsOut (pencodeCanonicalIntegerCbor # ci))
             ( [c ("encode " <> show (BS.length (cborOf n)) <> "B") [canonicalD (canonicalOfInt n)] (Returns (B (cborOf n))) | n <- acceptedInts]
@@ -769,7 +751,6 @@ stagedIntegerProbes ledger =
             )
         , -- 3. magnitude_words_v1
           probe
-            ledger
             "cek_staged_integer_v1.magnitude_words_v1.mint"
             (plam $ \a -> pwithCanonicalData (pat 0 a) $ \ci -> intOut (pmagnitudeWords # ci))
             [ c "zero -> 1" [canonicalD (canonicalOfInt 0)] (Returns (I (magnitudeWordsModel (canonicalOfInt 0))))
@@ -789,7 +770,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 4. integer_leaf_from_cbor_v1
           probe
-            ledger
             "cek_staged_integer_v1.integer_leaf_from_cbor_v1.mint"
             (plam $ \a -> pintegerLeafFromCbor # bsAt 0 a # intAt 1 a # intAt 2 a)
             [ c "small leaf" [B (flatRootModel (cborOf 42)), I 2, I 1] (Returns (integerLeafModel (flatRootModel (cborOf 42)) 2 1))
@@ -797,7 +777,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 5. to_limbs_v1
           probe
-            ledger
             "cek_staged_integer_v1.to_limbs_v1.mint"
             (plam $ \a -> plistData # (pboxIntList # (ptoLimbs # bsAt 0 a)))
             ( [ c ("size " <> show sz) [B (if sz == 0 then BS.empty else intToBE (countingInt sz))] (Returns (List (map I (toLimbsModel (if sz == 0 then BS.empty else intToBE (countingInt sz))))))
@@ -807,7 +786,6 @@ stagedIntegerProbes ledger =
             )
         , -- 6. from_limbs_v1
           probe
-            ledger
             "cek_staged_integer_v1.from_limbs_v1.mint"
             (plam $ \a -> bsOut (pfromLimbs # (punboxIntList # listAt 0 a)))
             [ c "empty" [List []] (Returns (B BS.empty))
@@ -817,7 +795,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 7. add_limbs_v1
           probe
-            ledger
             "cek_staged_integer_v1.add_limbs_v1.mint"
             (plam $ \a -> plistData # (pboxIntList # (paddLimbs # (punboxIntList # listAt 0 a) # (punboxIntList # listAt 1 a))))
             [ c "empty + empty" [List [], List []] (Returns (List []))
@@ -827,7 +804,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 8. sub_limbs_v1
           probe
-            ledger
             "cek_staged_integer_v1.sub_limbs_v1.mint"
             (plam $ \a -> plistData # (pboxIntList # (psubLimbs # (punboxIntList # listAt 0 a) # (punboxIntList # listAt 1 a))))
             [ c "equal cancels to empty" [List [I 7], List [I 7]] (Returns (List []))
@@ -836,7 +812,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 9. cmp_magnitude_v1
           probe
-            ledger
             "cek_staged_integer_v1.cmp_magnitude_v1.mint"
             (plam $ \a -> porderingToData (pcmpMagnitude # (punboxIntList # listAt 0 a) # (punboxIntList # listAt 1 a)))
             [ c "0 == 0" [List [], List []] (Returns (ordD EQ))
@@ -848,7 +823,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 10. signed_limbs_v1
           probe
-            ledger
             "cek_staged_integer_v1.signed_limbs_v1.mint"
             (plam $ \a -> pwithCanonicalData (pat 0 a) $ \ci -> psignedToData (psignedLimbs # ci))
             [ c "0" [canonicalD (canonicalOfInt 0)] (Returns (signedD (signedOfInt 0)))
@@ -857,7 +831,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 11. add_signed_v1
           probe
-            ledger
             "cek_staged_integer_v1.add_signed_v1.mint"
             (plam $ \a -> pwithSignedData (pat 0 a) $ \l -> pwithSignedData (pat 1 a) $ \r -> psignedToData (paddSigned # l # r))
             [ c "same sign +" [signedD sPosA, signedD sPosA] (Returns (signedD (addSignedModel sPosA sPosA)))
@@ -867,7 +840,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 12. subtract_signed_v1
           probe
-            ledger
             "cek_staged_integer_v1.subtract_signed_v1.mint"
             (plam $ \a -> pwithSignedData (pat 0 a) $ \l -> pwithSignedData (pat 1 a) $ \r -> psignedToData (psubtractSigned # l # r))
             [ c "subtract zero" [signedD sNegB, signedD (False, [])] (Returns (signedD sNegB))
@@ -876,7 +848,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 13. product_columns_v1
           probe
-            ledger
             "cek_staged_integer_v1.product_columns_v1.mint"
             (plam $ \a -> plistData # (pboxIntList # (pproductColumns # (punboxIntList # listAt 0 a) # (punboxIntList # listAt 1 a))))
             [ c "empty left" [List [], List [I 3]] (Returns (List []))
@@ -886,7 +857,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 14. carry_columns_v1
           probe
-            ledger
             "cek_staged_integer_v1.carry_columns_v1.mint"
             (plam $ \a -> plistData # (pboxIntList # (pcarryColumns # (punboxIntList # listAt 0 a) # intAt 1 a)))
             [ c "empty carry 0" [List [], I 0] (Returns (List []))
@@ -895,7 +865,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 15. mul_limbs_v1
           probe
-            ledger
             "cek_staged_integer_v1.mul_limbs_v1.mint"
             (plam $ \a -> plistData # (pboxIntList # (pmulLimbs # (punboxIntList # listAt 0 a) # (punboxIntList # listAt 1 a))))
             [ c "right empty -> []" [List [I 5], List []] (Returns (List []))
@@ -904,7 +873,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 16. integer_cbor_from_magnitude_v1
           probe
-            ledger
             "cek_staged_integer_v1.integer_cbor_from_magnitude_v1.mint"
             (plam $ \a -> pwithSignedData (pat 0 a) $ \sl -> bsOut (pintegerCborFromMagnitude # sl))
             [ c "zero" [signedD (False, [])] (Returns (B (cborOf 0)))
@@ -914,7 +882,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 17. full_heads_hold
           probe
-            ledger
             "cek_staged_integer_v1.full_heads_hold.mint"
             (plam $ \a -> boolOut (pfullHeadsHold # bsAt 0 a # intAt 1 a))
             [ c "honest 17 full segments true" [B cbor1100, I 17] (Returns (boolD True))
@@ -923,7 +890,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 18. payloads
           probe
-            ledger
             "cek_staged_integer_v1.payloads.mint"
             (plam $ \a -> plistData # (pboxBSList # (ppayloads # bsAt 0 a # intAt 1 a # intAt 2 a # (punboxBSList # listAt 3 a))))
             [ c "17 full segments (2x8 + 1) + tail"
@@ -951,7 +917,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 19. parse_integer_cbor_bulk_v1
           probe
-            ledger
             "cek_staged_integer_v1.parse_integer_cbor_bulk_v1.mint"
             (plam $ \a -> pcanonicalToData (pparseIntegerCborBulk # bsAt 0 a))
             ( [c ("bulk parse " <> show (BS.length (cborOf n)) <> "B") [B (cborOf n)] (Returns (canonicalD (canonicalOfInt n))) | n <- [0, -1, 24, -(bytePower 8), magnitudeInt 64, magnitudeInt 65, magnitudeInt 512, big1100, -big1130, big4097]]
@@ -968,7 +933,6 @@ stagedIntegerProbes ledger =
             )
         , -- 20. encode_integer_cbor_pieces_v1
           probe
-            ledger
             "cek_staged_integer_v1.encode_integer_cbor_pieces_v1.mint"
             (plam $ \a -> pwithCanonicalData (pat 0 a) $ \ci -> plistData # (pboxBSList # (pencodeIntegerCborPieces # ci)))
             [ c "small 42" [canonicalD (canonicalOfInt 42)] (Returns (List (map B (encodeIntPiecesModel (canonicalOfInt 42)))))
@@ -979,7 +943,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 21. encode_integer_cbor_bulk_v1
           probe
-            ledger
             "cek_staged_integer_v1.encode_integer_cbor_bulk_v1.mint"
             (plam $ \a -> pwithCanonicalData (pat 0 a) $ \ci -> bsOut (pencodeIntegerCborBulk # ci))
             [ c "small -1" [canonicalD (canonicalOfInt (-1))] (Returns (B (cborOf (-1))))
@@ -988,7 +951,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 22. integer_cbor_pieces_from_magnitude_v1
           probe
-            ledger
             "cek_staged_integer_v1.integer_cbor_pieces_from_magnitude_v1.mint"
             (plam $ \a -> pwithSignedData (pat 0 a) $ \sl -> plistData # (pboxBSList # (pintegerCborPiecesFromMagnitude # sl)))
             [ c "positive 1025B" [signedD sPosA] (Returns (List (map B (encodeIntPiecesModel (canonicalOfInt (countingInt 1025))))))
@@ -997,7 +959,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 23. integer_cbor_from_magnitude_bulk_v1
           probe
-            ledger
             "cek_staged_integer_v1.integer_cbor_from_magnitude_bulk_v1.mint"
             (plam $ \a -> pwithSignedData (pat 0 a) $ \sl -> bsOut (pintegerCborFromMagnitudeBulk # sl))
             [ c "positive 1025B" [signedD sPosA] (Returns (B (intCborFromMagModel sPosA)))
@@ -1006,7 +967,6 @@ stagedIntegerProbes ledger =
             ]
         , -- 24. compare_canonical_integers_v1
           probe
-            ledger
             "cek_staged_integer_v1.compare_canonical_integers_v1.mint"
             (plam $ \a -> pwithCanonicalData (pat 0 a) $ \l -> pwithCanonicalData (pat 1 a) $ \r -> porderingToData (pcompareCanonicalIntegers # l # r))
             [ c "-1 < 0" [canonicalD (canonicalOfInt (-1)), canonicalD (canonicalOfInt 0)] (Returns (ordD LT))

@@ -49,7 +49,6 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 -- Helpers -------------------------------------------------------------------------
@@ -555,8 +554,8 @@ maybeD m = pmatch m $ \case
 
 -- Test tree -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "script_context_v1"
     [ goldenModelTests

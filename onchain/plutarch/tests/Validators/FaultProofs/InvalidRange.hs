@@ -10,7 +10,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (Tx (..))
 import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCases, none, purposeCases, roles, some)
 import Validators.FaultProofs.SubjectFixture
@@ -179,12 +179,12 @@ step02Cases =
   cancelCases (\thread -> step02Closing.parameters roles {threadPolicy = thread}) step02Closing.threadName (some (snd (head step02Closing.established)))
     <> finalizeCases step02Closing
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "invalid_range"
-    [ differentialPort ledger "fraud_proofs/invalid_range/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/invalid_range/step_01.main.else" (purposeCases (rangeParams threadCs))
-    , differentialPort ledger "fraud_proofs/invalid_range/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/invalid_range/step_02.main.else" (purposeCases (step02Closing.parameters roles))
+    [ differentialPort "fraud_proofs/invalid_range/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/invalid_range/step_01.main.else" (purposeCases (rangeParams threadCs))
+    , differentialPort "fraud_proofs/invalid_range/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/invalid_range/step_02.main.else" (purposeCases (step02Closing.parameters roles))
     ]

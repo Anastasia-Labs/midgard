@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 bytes :: Int -> Word8 -> BuiltinByteString
@@ -175,15 +175,15 @@ updateRedeemer, fullUpgradeRedeemer :: Data
 updateRedeemer = Constr 0 []
 fullUpgradeRedeemer = Constr 1 []
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "protocol_params"
-    [ differentialPort ledger "protocol_params.protocol_params.mint" mintCases
-    , differentialPort ledger "protocol_params.protocol_params.spend" spendCases
-    , differentialPort ledger "protocol_params.protocol_params.else" ppPurposeCases
-    , differentialPort ledger "protocol_params_updater.multisig.withdraw" updaterCases
-    , differentialPort ledger "protocol_params_updater.multisig.else" updaterPurposeCases
+    [ differentialPort "protocol_params.protocol_params.mint" mintCases
+    , differentialPort "protocol_params.protocol_params.spend" spendCases
+    , differentialPort "protocol_params.protocol_params.else" ppPurposeCases
+    , differentialPort "protocol_params_updater.multisig.withdraw" updaterCases
+    , differentialPort "protocol_params_updater.multisig.else" updaterPurposeCases
     ]
 
 -- protocol_params.mint --------------------------------------------------------

@@ -45,10 +45,6 @@ module Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   elseCases,
   yieldElseCases,
   siblingIn,
-  d2Defect,
-  shapeOnlyAction,
-  shapeOnlyFrame,
-  l17Redundant,
 
   -- * Native transaction fixtures & states
   NtTx (..),
@@ -354,26 +350,6 @@ yieldElseCases ps =
 
 siblingIn :: TxInInfo
 siblingIn = TxInInfo otherRef (mkOut ownH 2_000_000 [(threadPolicy, threadTokenName, 1)] Nothing)
-
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly
-    "D1: unread trailing field on single-constructor action changes no decision and reaches no output"
-
-shapeOnlyFrame :: Expect
-shapeOnlyFrame =
-  ShapeOnly
-    "D1: trailing field on NativeScriptFrameV1 is unread and hash_frame_v1 canonically re-encodes only the 6 fields"
-
-l17Redundant :: Expect
-l17Redundant =
-  ProvenRedundant
-    "L17: a withdrawal from a Plutus script always carries a withdraw redeemer (docs/cross-validator-facts.md, The yield's redeemer)"
 
 -- Native transaction fixtures & states ----------------------------------------
 

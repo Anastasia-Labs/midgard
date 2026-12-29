@@ -31,7 +31,6 @@ import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Bytes -------------------------------------------------------------------------
@@ -933,8 +932,8 @@ pmagSummary n =
     plet (pif negative (-1 - n) n) $ \m ->
       punpair (pmagFinish # (pmagPush # pmagNew negative # (pintegerToByteString # pmostSignificantFirst # 0 # m))) const
 
-twins :: Ledger -> TestTree
-twins ledger =
+twins :: TestTree
+twins =
   testGroup
     "twins in Midgard.Lib.ScriptDecode"
     [ run "hash_blob_chunk" (plam $ \a -> pB (phashBlobChunk # str 0 a)) (drop 1 chunkCases)
@@ -955,12 +954,12 @@ twins ledger =
         [ProbeCase (intLabel n) [I n] (Returns (summD (summary (I n)))) | n <- integers <> [2 ^ (8 * 4090 :: Int), -(2 ^ (8 * 8000 :: Int))]]
     ]
   where
-    run function = probe ledger ("cek_data_v1." <> function <> ".mint")
+    run function = probe ("cek_data_v1." <> function <> ".mint")
     intNode fs = pintegerNode # (pasByteStr # pat 0 fs) # (pasInt # pat 1 fs) # (pasInt # pat 2 fs)
     intNodes = [ProbeCase l [nodeD n] (Returns (B (nodeHash n))) | (l, n@IntN {}) <- validNodes]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek_data_v1"
     [ modelChecks
@@ -1006,7 +1005,7 @@ tests ledger =
     , -- Aiken differs: its summary of this value is that of 'overBuiltin'.
       testCase "semantic_data_summary of constructor 2^512 holds the computed CBOR length" $
         plift (psemanticDataSummary # pconstant over) @?= summD (summOf overComputed)
-    , twins ledger
+    , twins
     ]
   where
-    run function = probe ledger ("cek_data_v1." <> function <> ".mint")
+    run function = probe ("cek_data_v1." <> function <> ".mint")

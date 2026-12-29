@@ -40,7 +40,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.FaultProofs.ValidationTraceLoDatumModel (
   DataFrameM (..),
   appendChildM,
@@ -94,15 +94,14 @@ import Validators.FaultProofs.ValidationTraceLoDatumModel (
  )
 
 yieldGroup ::
-  Ledger ->
   Text ->
   [Case] ->
   TestTree
-yieldGroup ledger baseTitle withdrawCases =
+yieldGroup baseTitle withdrawCases =
   testGroup
     (Text.unpack baseTitle)
-    [ differentialPort ledger (baseTitle <> ".withdraw") withdrawCases
-    , differentialPort ledger (baseTitle <> ".else") mkElseCases
+    [ differentialPort (baseTitle <> ".withdraw") withdrawCases
+    , differentialPort (baseTitle <> ".else") mkElseCases
     ]
 
 mkCase ::
@@ -159,8 +158,8 @@ emptyBytesSum = bytesSumM ""
 
 -- 1. P129: fold_map (role 2) ---------------------------------------------------
 
-foldMapTests :: Ledger -> TestTree
-foldMapTests ledger =
+foldMapTests :: TestTree
+foldMapTests =
   let -- Map {1: 2}: initial map frame with 2 children appended (1 key + 1 val)
       f0 = initialMapFrameM "" 2
       f1 = appendChildM f0 intOneSum
@@ -175,7 +174,6 @@ foldMapTests ledger =
       witBadSib = datumWitnessD (Constr 7 [frameD f2, I 0, sumD intOneSum, sumD intTwoSum, List [B keyLeaf], List [B keyLeaf]]) Nothing
       witWithWin = datumWitnessD (Constr 7 [frameD f2, I 0, sumD intOneSum, sumD intTwoSum, List [B valLeaf], List [B keyLeaf]]) (Just "x")
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_fold_map_yield.main"
         [ mkCase "accepts FoldMap pair 0" Accept witOk preCbor nextCbor noClaim 2
         , mkCase "rejects wrong Merkle sibling path" Reject witBadSib preCbor nextCbor noClaim 2
@@ -186,8 +184,8 @@ foldMapTests ledger =
 
 -- 2. P129: finalize_frame (role 3) ---------------------------------------------
 
-finalizeFrameTests :: Ledger -> TestTree
-finalizeFrameTests ledger =
+finalizeFrameTests :: TestTree
+finalizeFrameTests =
   let -- Case A: finalize root large-constructor frame (1 child already folded) -> stageTerminal (7)
       lf0 = initialLargeConstrFrameM largeTagRoot 9 5 ""
       lf1 = appendChildM lf0 intOneSum
@@ -206,7 +204,6 @@ finalizeFrameTests ledger =
       witNest = datumWitnessD (Constr 8 [frameD childConstr, Constr 0 [frameD parent0]]) Nothing
       witUnfolded = datumWitnessD (Constr 8 [frameD lf1, Constr 1 []]) Nothing
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_finalize_frame_yield.main"
         [ mkCase "accepts FinalizeFrame at root -> stageTerminal" Accept witRoot preRoot nextRoot noClaim 3
         , mkCase "accepts FinalizeFrame into parent frame -> stageClose" Accept witNest preNest nextNest noClaim 3
@@ -216,8 +213,8 @@ finalizeFrameTests ledger =
 
 -- 3. P129: head_scalar (role 4) ------------------------------------------------
 
-headScalarTests :: Ledger -> TestTree
-headScalarTests ledger =
+headScalarTests :: TestTree
+headScalarTests =
   let -- Case 1: definite integer (`01` inside largeConstrDatumOut at off=13 of 15, abs=52)
       lf = initialLargeConstrFrameM largeTagRoot 9 5 ""
       lfH = hashFrameM lf
@@ -251,7 +248,6 @@ headScalarTests ledger =
       (_, preMap) = mkLopDatumFrame emptyMapDatumOut 39 1 (travWireD 0 39 1 0 "" Nothing Nothing Nothing) (Just (39, 1, blake256 winMap))
       witMap = datumWitnessD (Constr 1 []) (Just winMap)
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_scalar_yield.main"
         [ mkCase "accepts definite integer head" Accept witInt preInt nextInt noClaim 4
         , mkCase "accepts definite bytes head" Accept witBytes preBytes nextBytes noClaim 4
@@ -264,8 +260,8 @@ headScalarTests ledger =
 
 -- 4. P129: fold_list (role 6) --------------------------------------------------
 
-foldListTests :: Ledger -> TestTree
-foldListTests ledger =
+foldListTests :: TestTree
+foldListTests =
   let lf0 = initialLargeConstrFrameM largeTagRoot 9 5 ""
       lf1 = appendChildM lf0 intOneSum
       lfFolded = foldListChildM lf1 intOneSum
@@ -274,7 +270,6 @@ foldListTests ledger =
       witOk = datumWitnessD (Constr 6 [frameD lf1, I 0, sumD intOneSum, List []]) Nothing
       witWrongChild = datumWitnessD (Constr 6 [frameD lf1, I 0, sumD intTwoSum, List []]) Nothing
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_fold_list_yield.main"
         [ mkCase "accepts FoldList child 0" Accept witOk preCbor nextCbor noClaim 6
         , mkCase "rejects mismatched child summary" Reject witWrongChild preCbor nextCbor noClaim 6
@@ -283,8 +278,8 @@ foldListTests ledger =
 
 -- 5. P129: head_sequence (role 14) ---------------------------------------------
 
-headSequenceTests :: Ledger -> TestTree
-headSequenceTests ledger =
+headSequenceTests :: TestTree
+headSequenceTests =
   let -- Case 1: Constr 0 [] (`d8 79 80`) -> stageFold (6), off=3
       winC0 = BS.drop 39 smallConstrDatumOut
       (_, preC0) = mkLopDatumFrame smallConstrDatumOut 39 3 (travWireD 0 39 3 0 "" Nothing Nothing Nothing) (Just (39, 3, blake256 winC0))
@@ -310,7 +305,6 @@ headSequenceTests ledger =
       (_, preB) = mkLopDatumFrame bytesDatumOut 39 4 (travWireD 0 39 4 0 "" Nothing Nothing Nothing) (Just (39, 4, blake256 winB))
       witB = datumWitnessD (Constr 2 []) (Just winB)
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_sequence_yield.main"
         [ mkCase "accepts Constr 0 [] (tag 121, 0x80 -> stageFold)" Accept witC0 preC0 nextC0 noClaim 14
         , mkCase "accepts Constr 7 [1] (tag 1280, 0x9f -> stageHead)" Accept witC7 preC7 nextC7 noClaim 14
@@ -322,8 +316,8 @@ headSequenceTests ledger =
 
 -- 6. P129: head_map (role 15) --------------------------------------------------
 
-headMapTests :: Ledger -> TestTree
-headMapTests ledger =
+headMapTests :: TestTree
+headMapTests =
   let -- Non-empty map `{1: 2}` (`a1 01 02`) -> stageHead (0), expCh=2
       winM1 = BS.drop 39 mapDatumOut
       (_, preM1) = mkLopDatumFrame mapDatumOut 39 3 (travWireD 0 39 3 0 "" Nothing Nothing Nothing) (Just (39, 3, blake256 winM1))
@@ -339,7 +333,6 @@ headMapTests ledger =
       (_, preL0) = mkLopDatumFrame emptyListDatumOut 39 1 (travWireD 0 39 1 0 "" Nothing Nothing Nothing) (Just (39, 1, blake256 winL0))
       witL0 = datumWitnessD (Constr 3 []) (Just winL0)
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_map_yield.main"
         [ mkCase "accepts non-empty Map {1: 2} -> stageHead" Accept witM1 preM1 nextM1 noClaim 15
         , mkCase "accepts empty Map {} -> stageFold" Accept witM0 preM0 nextM0 noClaim 15
@@ -349,8 +342,8 @@ headMapTests ledger =
 
 -- 7. P129: finish (role 19) ----------------------------------------------------
 
-finishTests :: Ledger -> TestTree
-finishTests ledger =
+finishTests :: TestTree
+finishTests =
   let datSum = smallConstrSumM 0 emptyListSeqM
       datTermW = travWireD 7 39 3 3 "" Nothing Nothing (Just datSum)
       -- Case A: no ref script -> stageTerminal (6)
@@ -369,7 +362,6 @@ finishTests ledger =
       wWithFact = take 13 wPreNoRef <> [Constr 0 [B (BS.replicate 32 0xaa)]] <> drop 14 wPreNoRef
       preWithFact = encodeRawFrameM wWithFact
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_finish_yield.main"
         [ mkCase "accepts terminal datum (no ref script -> stageTerminal)" Accept (Constr 0 []) preNoRef nextNoRef noClaim 19
         , mkCase "accepts terminal datum (with ref script -> stageRefScript)" Accept (Constr 0 []) preRef nextRef noClaim 19
@@ -381,8 +373,8 @@ finishTests ledger =
 
 -- 8. P129: close (role 22) -----------------------------------------------------
 
-closeTests :: Ledger -> TestTree
-closeTests ledger =
+closeTests :: TestTree
+closeTests =
   let lf = appendChildM (initialLargeConstrFrameM largeTagRoot 9 5 "") intOneSum
       lfH = hashFrameM lf
       winA = BS.drop 39 largeConstrDatumOut
@@ -395,7 +387,6 @@ closeTests ledger =
       -- Reject: wrong stage (stageHead instead of stageClose)
       (_, preHead) = mkLopDatumFrame largeConstrDatumOut 39 15 (travWireD 0 39 15 14 lfH Nothing Nothing Nothing) (Just (39, 15, blake256 winA))
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_close_yield.main"
         [ mkCase "accepts 0xff break -> stageFold" Accept witClose preClose nextClose noClaim 22
         , mkCase "rejects non-0xff byte at close cursor" Reject witClose preNotBreak nextClose noClaim 22
@@ -405,8 +396,8 @@ closeTests ledger =
 
 -- 9. P130: attach_integer (role 5) ---------------------------------------------
 
-attachIntegerTests :: Ledger -> TestTree
-attachIntegerTests ledger =
+attachIntegerTests :: TestTree
+attachIntegerTests =
   let -- Case A: attach integer `1` (at off=13, abs=52, len=1) into large constructor parent -> stageClose (5), off=14
       lf0 = initialLargeConstrFrameM largeTagRoot 9 5 ""
       lf1 = appendChildM lf0 intOneSum
@@ -431,7 +422,6 @@ attachIntegerTests ledger =
       -- Reject: mismatched parent frame
       witWrongParent = datumWitnessD (Constr 5 [Constr 0 [frameD lf1]]) Nothing
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_attach_integer_yield.main"
         [ mkCase "accepts AttachInteger into parent frame -> stageClose" Accept witA preA nextA claimA 5
         , mkCase "accepts AttachInteger at root -> stageTerminal" Accept witB preB nextB claimB 5
@@ -442,8 +432,8 @@ attachIntegerTests ledger =
 
 -- 10. P130: advance_integer (role 7) -------------------------------------------
 
-advanceIntegerTests :: Ledger -> TestTree
-advanceIntegerTests ledger =
+advanceIntegerTests :: TestTree
+advanceIntegerTests =
   let -- Case A: syntax step on `01` at abs=52, len=1 -> stageBlob (1), mem=5, initial source blob
       lf0 = initialLargeConstrFrameM largeTagRoot 9 5 ""
       lfH = hashFrameM lf0
@@ -471,7 +461,6 @@ advanceIntegerTests ledger =
       -- Reject: mutated window on syntax step
       witBadWin = datumWitnessD (Constr 0 []) (Just ("\xff" <> BS.drop 1 winA))
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_advance_integer_yield.main"
         [ mkCase "accepts syntax -> blob step on integer 1" Accept witSyn preSyn nextSyn claimSyn 7
         , mkCase "accepts terminal blob -> stageTerminal (window=None)" Accept witNoWin preTerm nextTerm claimBlobTerm 7
@@ -482,8 +471,8 @@ advanceIntegerTests ledger =
 
 -- 11. P130: head_large_constructor (role 16) -----------------------------------
 
-headLargeConstructorTests :: Ledger -> TestTree
-headLargeConstructorTests ledger =
+headLargeConstructorTests :: TestTree
+headLargeConstructorTests =
   let winA = BS.drop 39 largeConstrDatumOut
       (_, preA) = mkLopDatumFrame largeConstrDatumOut 39 15 (travWireD 0 39 15 0 "" Nothing Nothing Nothing) (Just (39, 15, blake256 winA))
       (_, nextIntW) = mkIntScalarCtrl 0 42 9 0 Nothing
@@ -494,7 +483,6 @@ headLargeConstructorTests ledger =
       (_, preSmall) = mkLopDatumFrame smallConstrDatumOut 39 3 (travWireD 0 39 3 0 "" Nothing Nothing Nothing) (Just (39, 3, blake256 winSmall))
       witSmall = datumWitnessD (Constr 4 []) (Just winSmall)
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_head_large_constructor_yield.main"
         [ mkCase "accepts large constructor prefix d86682 + 9B index -> stageLargeConstructor" Accept witA preA nextA noClaim 16
         , mkCase "rejects non-large-constructor head (d87980)" Reject witSmall preSmall nextA noClaim 16
@@ -503,8 +491,8 @@ headLargeConstructorTests ledger =
 
 -- 12. P130: attach_bytes (role 17) ---------------------------------------------
 
-attachBytesTests :: Ledger -> TestTree
-attachBytesTests ledger =
+attachBytesTests :: TestTree
+attachBytesTests =
   let -- Case A: attach `"abc"` at root -> stageTerminal (7)
       abcRoot = blobChunkHashM "abc"
       blobT = mkSourceBlobCtrl 1 0 3 (mkBlobFrontier 1 3 [(0, abcRoot, 3)]) Nothing
@@ -527,7 +515,6 @@ attachBytesTests ledger =
       (bNonTermC, _) = mkBytesScalarCtrl 0 39 4 0 Nothing
       claimBad = scalarClaimD 39 4 0 "" bNonTermC
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_attach_bytes_yield.main"
         [ mkCase "accepts AttachBytes \"abc\" at root -> stageTerminal" Accept witA preA nextA claimA 17
         , mkCase "accepts AttachBytes \"\" into parent list -> stageClose" Accept witB preB nextB claimB 17
@@ -537,8 +524,8 @@ attachBytesTests ledger =
 
 -- 13. P130: advance_bytes (role 18) --------------------------------------------
 
-advanceBytesTests :: Ledger -> TestTree
-advanceBytesTests ledger =
+advanceBytesTests :: TestTree
+advanceBytesTests =
   let -- Case A: syntax step on `"abc"` (`43 616263`) -> stageBlob (1), bytesLen=3
       winB = BS.drop 39 bytesDatumOut
       (bSynC, bSynW) = mkBytesScalarCtrl 0 39 4 0 Nothing
@@ -580,7 +567,6 @@ advanceBytesTests ledger =
       claimMeas = scalarClaimD 39 4 0 "" bMeasC
       witMeas = datumWitnessD (Constr 0 []) (Just winIB)
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_advance_bytes_yield.main"
         [ mkCase "accepts syntax -> blob step on \"abc\"" Accept witSyn preSyn nextSyn claimSyn 18
         , mkCase "accepts empty-span blob step with window=None (span.length==0)" Accept witEmptyOk preEmpty nextEmpty claimEmpty 18
@@ -591,8 +577,8 @@ advanceBytesTests ledger =
 
 -- 14. P130: large_constructor (role 20) ----------------------------------------
 
-largeConstructorTests :: Ledger -> TestTree
-largeConstructorTests ledger =
+largeConstructorTests :: TestTree
+largeConstructorTests =
   let winA = BS.drop 39 largeConstrDatumOut
       -- Case A: syntax step on 9B constructor index `1b 0100000000000000` -> stageBlob (1), mem=5
       (_, intSynW) = mkIntScalarCtrl 0 42 9 0 Nothing
@@ -630,7 +616,6 @@ largeConstructorTests ledger =
       (_, preBadSyn) = mkLopDatumFrame smallConstrDatumOut 39 3 (travWireD 3 39 3 0 "" (Just intBadSynW) Nothing Nothing) (Just (39, 3, blake256 winSmallInt))
       witBadSyn = datumWitnessD (Constr 0 []) (Just winSmallInt)
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_large_constructor_yield.main"
         [ mkCase "accepts syntax -> blob step on 9B constructor index" Accept witWin preSyn nextSyn noClaim 20
         , mkCase "accepts blob ready -> Blake256 round 0 step" Accept witWin nextSyn nextBlobR0 noClaim 20
@@ -642,8 +627,8 @@ largeConstructorTests ledger =
 
 -- 15. P130: large_fields (role 21) ---------------------------------------------
 
-largeFieldsTests :: Ledger -> TestTree
-largeFieldsTests ledger =
+largeFieldsTests :: TestTree
+largeFieldsTests =
   let -- Case A: `0x9f` at off=12 of 15 -> stageHead (0), off=13
       winA = BS.drop 39 largeConstrDatumOut
       blobTermA = mkSourceBlobCtrl 1 42 9 (mkBlobFrontier 1 9 [(0, largeTagRoot, 9)]) Nothing
@@ -665,7 +650,6 @@ largeFieldsTests ledger =
       -- Reject: mutated window byte
       witBadWin = datumWitnessD (Constr 0 []) (Just ("\x00" <> BS.drop 1 winA))
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_datum_large_fields_yield.main"
         [ mkCase "accepts 0x9f indefinite fields -> stageHead" Accept witA preA nextA noClaim 21
         , mkCase "accepts 0x80 empty fields -> stageFold" Accept witB preB nextB noClaim 21
@@ -675,8 +659,8 @@ largeFieldsTests ledger =
 
 -- 16. Scalar attestation: scalar_integer (attestation, no role check) ----------
 
-scalarIntegerTests :: Ledger -> TestTree
-scalarIntegerTests ledger =
+scalarIntegerTests :: TestTree
+scalarIntegerTests =
   let lf0 = initialLargeConstrFrameM largeTagRoot 9 5 ""
       lfH = hashFrameM lf0
       msgInt = "MidgardCekBlobChunkV1" <> cborBytes (hx "01")
@@ -719,7 +703,6 @@ scalarIntegerTests ledger =
           [(ref0, otherDispatcherHash, inlineD, red)]
           (Constr 0 [])
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_scalar_integer_yield.main"
         [ mkCase "accepts exact integer scalar claim (with active Blake2b-256 trace)" Accept (Constr 0 []) preCbor "" claimOk 7
         , mkCase "rejects tampered offset in claimed_scalar" Reject (Constr 0 []) preCbor "" claimBadOff 7
@@ -732,8 +715,8 @@ scalarIntegerTests ledger =
 
 -- 17. Scalar attestation: scalar_bytes (attestation, no role check) ------------
 
-scalarBytesTests :: Ledger -> TestTree
-scalarBytesTests ledger =
+scalarBytesTests :: TestTree
+scalarBytesTests =
   let abcRoot = blobChunkHashM "abc"
       blobTerm = mkSourceBlobCtrl 1 0 3 (mkBlobFrontier 1 3 [(0, abcRoot, 3)]) Nothing
       (bC, bW) = mkBytesScalarCtrl 3 39 4 3 (Just blobTerm)
@@ -744,7 +727,6 @@ scalarBytesTests ledger =
       (_, iW) = mkIntScalarCtrl 0 52 1 0 Nothing
       (_, preInt) = mkLopDatumFrame largeConstrDatumOut 39 15 (travWireD 1 39 15 13 "" (Just iW) Nothing Nothing) Nothing
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_scalar_bytes_yield.main"
         [ mkCase "accepts exact bytes scalar claim (terminal frontier peak)" Accept (Constr 0 []) preCbor "" claimOk 17
         , mkCase "rejects tampered source_start in claimed_scalar" Reject (Constr 0 []) preCbor "" claimBadStart 17
@@ -753,8 +735,8 @@ scalarBytesTests ledger =
 
 -- 18. Span attach: span (role 23) ----------------------------------------------
 
-spanTests :: Ledger -> TestTree
-spanTests ledger =
+spanTests :: TestTree
+spanTests =
   let -- Case A: Stage 2 (datum traversal head) -> records window (39, 15, digest)
       (wPreA, preA) = mkLopDatumFrame largeConstrDatumOut 39 15 (travWireD 0 39 15 0 "" Nothing Nothing Nothing) Nothing
       (_, nextA) = withSpanWindowFrame wPreA 39 15 (BS.drop 39 largeConstrDatumOut)
@@ -783,7 +765,6 @@ spanTests ledger =
       -- Reject: wrong chunk proof (different output bytes)
       witWrongChunk = spanAttachWitnessD (chunkProofAt 2 0 smallRefOutput 0) Nothing
    in yieldGroup
-        ledger
         "fraud_proofs/validation_trace/ledger_output_proof_span_yield.main"
         [ mkCase "accepts Stage 2 (datum head) span attach" Accept witA preA nextA noClaim 23
         , mkCase "accepts Stage 3 (ref script commitment) span attach" Accept witRef preRef nextRef noClaim 23
@@ -796,26 +777,26 @@ spanTests ledger =
 
 -- Top-level group --------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "Ledger-output-proof datum, scalar & span yields (18 validators / 36 handlers)"
-    [ foldMapTests ledger
-    , finalizeFrameTests ledger
-    , headScalarTests ledger
-    , foldListTests ledger
-    , headSequenceTests ledger
-    , headMapTests ledger
-    , finishTests ledger
-    , closeTests ledger
-    , attachIntegerTests ledger
-    , advanceIntegerTests ledger
-    , headLargeConstructorTests ledger
-    , attachBytesTests ledger
-    , advanceBytesTests ledger
-    , largeConstructorTests ledger
-    , largeFieldsTests ledger
-    , scalarIntegerTests ledger
-    , scalarBytesTests ledger
-    , spanTests ledger
+    [ foldMapTests
+    , finalizeFrameTests
+    , headScalarTests
+    , foldListTests
+    , headSequenceTests
+    , headMapTests
+    , finishTests
+    , closeTests
+    , attachIntegerTests
+    , advanceIntegerTests
+    , headLargeConstructorTests
+    , attachBytesTests
+    , advanceBytesTests
+    , largeConstructorTests
+    , largeFieldsTests
+    , scalarIntegerTests
+    , scalarBytesTests
+    , spanTests
     ]

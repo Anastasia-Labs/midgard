@@ -38,8 +38,6 @@ module Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   spendCase,
   elseCases,
   siblingIn,
-  d2Defect,
-  shapeOnlyAction,
 
   -- * CekData / SourceBlob / Integer / Bytes / Frame / Traverse golden models
   initChaining256,
@@ -276,16 +274,6 @@ elseCases ps =
 
 siblingIn :: TxInInfo
 siblingIn = TxInInfo otherRef (mkOut ownH 2_000_000 [(threadPolicy, threadTokenName, 1)] Nothing)
-
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly
-    "D1: unread trailing field on single-constructor Execute action changes no decision and reaches no output"
 
 -- CekData / SourceBlob / Integer / Bytes / Frame / Traverse models ------------
 

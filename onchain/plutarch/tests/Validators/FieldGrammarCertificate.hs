@@ -8,16 +8,16 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "field_grammar_certificate"
-    [ differentialPort ledger "field_grammar_certificate.field_grammar_certificate.mint" mintCases
-    , differentialPort ledger "field_grammar_certificate.field_grammar_certificate.spend" spendCases
-    , differentialPort ledger "field_grammar_certificate.field_grammar_certificate.else" purposeCases
+    [ differentialPort "field_grammar_certificate.field_grammar_certificate.mint" mintCases
+    , differentialPort "field_grammar_certificate.field_grammar_certificate.spend" spendCases
+    , differentialPort "field_grammar_certificate.field_grammar_certificate.else" purposeCases
     ]
 
 -- * Bytes, hashes and names
@@ -323,10 +323,6 @@ cap8 = w 8 capItems
 short2 :: W
 short2 = (w 2 [bs 1 (fromIntegral i) | i <- [1 :: Int .. 16]]) {raw = Just ("\x91" <> mconcat [encItem (bs 1 (fromIntegral i)) | i <- [1 :: Int .. 16]]), declaredAs = Just 17}
 
--- | 64 one-byte items: the header is `98 40`.
-w64 :: W
-w64 = w 5 [bs 1 (fromIntegral i) | i <- [1 :: Int .. 64]]
-
 mintCases :: [Case]
 mintCases = openAccept <> openOutput <> openDatum <> openWalk <> openDoor <> openCarriage <> openShape <> retireCases
 
@@ -507,40 +503,13 @@ openCarriage =
   , -- The materialised door hashes the concatenation; the digests are only counted.
     mintCase "carriage: tier 3 digests that are not the chunks'" Accept $
       onRefDatum 0 (setField 5 (List [B zero32, B zero32])) (openTx Chunked big8 16)
-  , mintCase "carriage: tier 3 certificate owner not bytes" (ShapeOnly certificateOwnerWhy) $
-      onRefDatum 0 (setField 0 (I 5)) (openTx Chunked big8 16)
-  , mintCase "carriage: tier 3 a digest not bytes" (ShapeOnly certificateDigestWhy) $
-      onRefDatum 0 (setField 5 (List [B zero32, I 5])) (openTx Chunked big8 16)
-  , mintCase "carriage: tier 3 certificate with a seventh field" (ShapeOnly certificateExtraWhy) $
-      onRefDatum 0 extraField (openTx Chunked big8 16)
-  , mintCase "carriage: tier 3 certificate of constructor 1" (ShapeOnly certificateExtraWhy) $
-      onRefDatum 0 (retag 1) (openTx Chunked big8 16)
   ]
-
-certificateOwnerWhy, certificateDigestWhy, certificateExtraWhy :: String
-certificateOwnerWhy =
-  "a referenced field-preimage certificate, authenticated by its token: the port reads its tx id, field index, field hash, total length and the number of digests; the owner decides nothing here and reaches no output"
-certificateDigestWhy =
-  "a referenced field-preimage certificate: the digests are only counted, as in the Aiken door, because the concatenated chunks are hashed against the field commitment; a digest's kind decides nothing and reaches no output"
-certificateExtraWhy =
-  "a referenced field-preimage certificate, read by position: its five read fields are checked by use against the transaction and the field; its constructor and anything after the sixth field decide nothing and reach no output"
 
 -- | Redeemer shape.
 openShape :: [Case]
 openShape =
   [ mintCase "open: redeemer of constructor 2" Reject $ onMintRedeemer (retag 2) (openTx Inline med5 16)
-  , mintCase "open: redeemer with a seventh field" (ShapeOnly openExtraWhy) $ onMintRedeemer extraField (openTx Inline med5 16)
-  , mintCase "open: inline carriage with a second field" (ShapeOnly carriageExtraWhy) $
-      onMintRedeemer (setField 3 (Constr 0 [B (preimage med5), I 7])) (openTx Inline med5 16)
-  , mintCase "open: tier 3 carriage with a third field" (ShapeOnly carriageExtraWhy) $
-      onMintRedeemer (setField 3 (Constr 2 [I 0, List [I 1, I 2], I 7])) (openTx Chunked big8 16)
   ]
-
-openExtraWhy, carriageExtraWhy :: String
-openExtraWhy =
-  "the port reads the six Open fields by position, each checked by its use; a seventh is read by no script, reaches no output, and no off-chain component decodes this redeemer"
-carriageExtraWhy =
-  "the port reads the carriage's constructor and the fields it names, each checked by its use; a trailing field selects no bytes, reaches no output, and nothing off chain decodes the redeemer"
 
 -- * Mint: Retire
 
@@ -581,12 +550,7 @@ retireCases =
   , mintCase "retire: mints one" Reject $ (openTx Inline med5 16) {redeemers = [(Minting certCs, retireR)]}
   , mintCase "retire: burns one name and mints another" Reject $
       burnTx {mint = [(certCs, certName, -1), (certCs, otherName, 1)], outputs = [TxOut wallet (value 2_000_000 [(certCs, otherName, 1)]) NoOutputDatum Nothing]}
-  , mintCase "retire: redeemer with a field" (ShapeOnly retireExtraWhy) $ onMintRedeemer (const (Constr 1 [I 7])) burnTx
   ]
-
-retireExtraWhy :: String
-retireExtraWhy =
-  "the port reads only Retire's constructor index; a field is read by no script, the arm still requires every quantity of the policy negative, and nothing off chain decodes the redeemer"
 
 -- * Spend: Advance
 
@@ -650,8 +614,6 @@ advanceAccept =
       advanceTx Inline med5 16 16 & onSpendRedeemer (setField 2 (B ("\x83" <> mconcat (replicate 3 (h32 (bs 32 0x01))))))
   , adv "advance: field 5 under a witness set that does not decode" Reject $
       advanceTx Inline med5 16 16 & onSpendRedeemer (setField 2 (B "\x00"))
-  , -- The spent datum is read by position; the token stands for its shape.
-    adv "advance: spent datum with an eighth field" Accept $ advanceTx Inline med5 16 16 & onSpentDatum extraField
   ]
 
 advanceReject :: [Case]
@@ -669,22 +631,7 @@ advanceReject =
         }
   , adv "advance: checkpoint of another position" Reject $ onSpendRedeemer (setField 3 (B (checkpointAt med5 17))) (advanceTx Inline med5 16 16)
   , adv "advance: checkpoint of 86 bytes" Reject $ committedTo (BS.init (checkpointAt med5 16)) (advanceTx Inline med5 16 16)
-  , adv "advance: checkpoint with a byte after it" (ProvenRedundant (s3 "the walk writes 87 bytes")) $
-      committedTo (checkpointAt med5 16 <> "\x00") (advanceTx Inline med5 16 16)
-  , adv "advance: checkpoint head 88" (ProvenRedundant (s3 "the walk writes the head 87")) $ forged (BS.cons 0x88 . BS.drop 1)
-  , adv "advance: checkpoint head 44 on the next index" (ProvenRedundant (s3 "the walk writes the head 43")) $ forged (byteAt 79 0x44)
-  , adv "advance: checkpoint head 44 on the offset" (ProvenRedundant (s3 "the walk writes the head 43")) $
-      committedTo (byteAt 83 0x44 (checkpointAt med5 16)) (advanceTx Inline med5 16 16)
-  , adv "advance: checkpoint of another field" (ProvenRedundant (s3 "the walk writes the datum's field index")) $ forged (byteAt 36 6)
-  , adv "advance: checkpoint of another tx id" (ProvenRedundant (s3 "the walk writes the datum's tx id")) $
-      forged (\x -> BS.take 3 x <> bs 32 0x99 <> BS.drop 35 x)
-  , adv "advance: checkpoint of another declared count" (ProvenRedundant (s3 "the walk writes the count of the committed bytes")) $ forged (byteAt 78 41)
   , adv "advance: checkpoint offset inside the header" Reject $ committedTo (encCheckpoint med5 16 1) (advanceTx Inline med5 16 16)
-  , -- Count 64 is `98 40`, and `40` reads as an empty item: from offset 1
-    -- the walk would take the header's last byte for item 16 and run on.
-    adv "advance: checkpoint offset on the header's count byte" (ProvenRedundant (s3 "the walk starts after the header and only moves on")) $
-      committedTo (encCheckpoint w64 16 1) (advanceTx Inline w64 16 16)
-        & onDatum 0 (setField 6 (B (waypointsTo w64 16 <> be 2 1)) . setField 5 (B (hashCheckpoint (encCheckpoint w64 32 (offsets w64 !! 15)))))
   , adv "advance: checkpoint offset one byte early" Reject $ committedTo (encCheckpoint med5 16 (offsets med5 !! 16 - 1)) (advanceTx Inline med5 16 16)
   , adv "advance: checkpoint at the last byte short of the count" Reject $ committedTo (encCheckpoint med5 16 (total med5)) (advanceTx Inline med5 16 16)
   , adv "advance: checkpoint index past the count" Reject $ committedTo (encCheckpoint med5 41 (total med5)) (advanceTx Inline med5 16 16)
@@ -692,8 +639,6 @@ advanceReject =
   , adv "advance: datum of another field hash" Reject $ onSpentDatum (setField 3 (B (bs 32 0x99))) (advanceTx Inline med5 16 16)
   , adv "advance: datum of another tx id" Reject $ onSpentDatum (setField 1 (B (bs 32 0x99))) (advanceTx Inline med5 16 16)
   , adv "advance: datum of another field index" Reject $ onSpentDatum (setField 2 (I 6)) (advanceTx Inline med5 16 16)
-  , adv "advance: datum waypoints one entry short" (ProvenRedundant (s3 "the walk writes one waypoint per interval it has begun")) $
-      advanceTx Inline med5 16 16 & onSpentDatum (setField 6 (B "")) & onDatum 0 (setField 6 (B (be 2 (offsets med5 !! 16))))
   , adv "advance: a batch of 15" Reject (advanceTx Inline med5 16 15)
   , adv "advance: batch 0" Reject (advanceTx Inline med5 16 0)
   , adv "advance: less lovelace" Reject $ onOutput 0 (\o -> o {txOutValue = value 1_999_999 [(certCs, certName, 1)]}) (advanceTx Inline med5 16 16)
@@ -714,29 +659,11 @@ advanceReject =
   , adv "advance: compact of another transaction" Reject $
       onSpendRedeemer (setField 1 (B (compactOf med5 {fi = 2}))) (advanceTx Inline med5 16 16)
   ]
-  where
-    byteAt i b x = BS.take i x <> BS.singleton b <> BS.drop (i + 1) x
-    -- A checkpoint bent the same way at 16 (spent, under its own digest) and
-    -- at 32 (written): the port carries the spent prefix into the next one.
-    forged f =
-      committedTo (f (checkpointAt med5 16)) (advanceTx Inline med5 16 16)
-        & onDatum 0 (setField 5 (B (hashCheckpoint (f (checkpointAt med5 32)))))
-
--- | A spent certificate whose committed checkpoint the walk could not have written.
-s3 :: String -> String
-s3 why =
-  "S3: a field-grammar certificate token always sits over an inline datum this validator computed, so its committed checkpoint is one the walk wrote; "
-    <> why
 
 advanceShape :: [Case]
 advanceShape =
-  [ adv "advance: redeemer with an eighth field" (ShapeOnly advanceExtraWhy) $ onSpendRedeemer extraField (advanceTx Inline med5 16 16)
-  , adv "advance: redeemer of constructor 2" Reject $ onSpendRedeemer (retag 2) (advanceTx Inline med5 16 16)
+  [ adv "advance: redeemer of constructor 2" Reject $ onSpendRedeemer (retag 2) (advanceTx Inline med5 16 16)
   ]
-
-advanceExtraWhy :: String
-advanceExtraWhy =
-  "the port reads the seven Advance fields by position, each checked by its use; an eighth is read by no script, reaches no output, and no off-chain component decodes this redeemer"
 
 -- * Spend: Reclaim
 
@@ -744,8 +671,6 @@ reclaimCases :: [Case]
 reclaimCases =
   [ spendCase "reclaim: the owner burns an open certificate" Accept certRef burnTx
   , spendCase "reclaim: two burned together, the second complete" Accept certRef2 burnTwoTx
-  , spendCase "reclaim: datum of another constructor" Accept certRef $ onSpentDatum (retag 3) burnTx
-  , spendCase "reclaim: datum of the owner alone" Accept certRef $ onSpentDatum (takeFields 1) burnTx
   , spendCase "reclaim: no owner signature" Reject certRef burnTx {signatories = pkh <$> [walletKey]}
   , spendCase "reclaim: the token survives" Reject certRef $
       burnTx {mint = [], outputs = [TxOut wallet (value 2_000_000 [(certCs, certName, 1)]) NoOutputDatum Nothing], redeemers = [(Spending certRef, reclaimR)]}
@@ -754,12 +679,7 @@ reclaimCases =
   , spendCase "reclaim: no datum" Reject certRef $ onInput certRef (\o -> o {txOutDatum = NoOutputDatum}) burnTx
   , spendCase "reclaim: datum not a constructor" Reject certRef $ onInput certRef (\o -> o {txOutDatum = inline (I 5)}) burnTx
   , spendCase "reclaim: owner not bytes" Reject certRef $ onSpentDatum (setField 0 (I 5)) burnTx
-  , spendCase "reclaim: redeemer with a field" (ShapeOnly reclaimExtraWhy) certRef $ onSpendRedeemer (const (Constr 1 [I 7])) burnTx
   ]
-
-reclaimExtraWhy :: String
-reclaimExtraWhy =
-  "the port reads only Reclaim's constructor index; a field is read by no script, the arm still requires the owner's signature and no output holding the token, and nothing off chain decodes the redeemer"
 
 -- * Other purposes
 

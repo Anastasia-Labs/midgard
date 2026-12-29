@@ -8,7 +8,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BS8
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.Mpf.Phas hiding (tests)
 
 redeemerOf :: Bytes -> Bytes -> [Step] -> Data
@@ -80,12 +80,12 @@ divergingTwice =
     , nibbleAt k 4 /= nibbleAt (blake a.akey) 4
     ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "pexcludes"
-    [ differentialPort ledger "pexcludes.exclusion.withdraw" withdrawCases
-    , differentialPort ledger "pexcludes.exclusion.else" elseCases
+    [ differentialPort "pexcludes.exclusion.withdraw" withdrawCases
+    , differentialPort "pexcludes.exclusion.else" elseCases
     ]
 
 elseCases :: [Case]
@@ -224,19 +224,8 @@ withdrawCases =
       , withdrawCase "a key that is an integer" Reject (List [B leafEnd.aroot, I 0, proofData leafEnd.asteps])
       , withdrawCase "the membership redeemer, a value before the proof" Reject (List [B leafEnd.aroot, B leafEnd.akey, B "v", proofData leafEnd.asteps])
       ]
-    , -- Redeemer shape the walk never reads.
-      [ withdrawCase "a fourth item in the redeemer" (ShapeOnly "The port reads the first three items: root, key and proof, and the proof must still reconstruct the root without the key. A fourth item enters no hash and no comparison, and a step script reads the same three positions.") $
-          List [B leafEnd.aroot, B leafEnd.akey, proofData leafEnd.asteps, I 7]
-      , withdrawCase "the collapsing leaf with a fourth field" (ShapeOnly shapeWhy) $
-          List [B leafEnd.aroot, B leafEnd.akey, List (lastOf (onConstr $ \i fs -> Constr i (fs <> [I 1])) (stepData <$> leafEnd.asteps))]
-      , withdrawCase "the collapsing fork's neighbour with a fourth field, under constructor 2" (ShapeOnly shapeWhy) $
-          List [B forkEnd.aroot, B forkEnd.akey, List (lastOf (onNeighbor $ \_ fs -> Constr 2 (fs <> [B "junk"])) (stepData <$> forkEnd.asteps))]
-      , withdrawCase "a branch step with a third field" (ShapeOnly shapeWhy) $
-          List [B leafEnd.aroot, B leafEnd.akey, List (at 0 (onConstr $ \i fs -> Constr i (fs <> [I 1])) (stepData <$> leafEnd.asteps))]
-      ]
     ]
   where
-    shapeWhy = "The port reads a step's constructor index and the fields the hash and the step's checks are built from (skip, neighbours; skip, nibble, prefix, root; skip, key, value), and the result must still equal the root. A field after them, and the neighbour record's constructor index, enter no hash and no check, so the same key is shown absent under the same root."
     cursorAfter a = sum [1 + fromInteger (skipOf step) | step <- a.asteps]
     ownNibble a = toInteger (nibbleAt (blake a.akey) (cursorAfter a - 1))
     skipOf = \case

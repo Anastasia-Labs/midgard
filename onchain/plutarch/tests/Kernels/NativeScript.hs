@@ -6,7 +6,6 @@ module Kernels.NativeScript (tests) where
 
 import Kernels.NativeScript.ScanTests qualified as Scan
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 
-tests :: Ledger -> TestTree
-tests _ = testGroup "native-script kernel" [Scan.tests]
+tests :: TestTree
+tests = testGroup "native-script kernel" [Scan.tests]

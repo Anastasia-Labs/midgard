@@ -17,7 +17,6 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- The model --------------------------------------------------------------------
@@ -296,8 +295,8 @@ verifyMembership =
     leaf = eight !! 3
     path = pathOf eight 3
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation_merkle_v1"
     [ run "hash_branch" (plam $ \a -> bytes (phashBranch # str 0 a # str 1 a)) hashBranch
@@ -325,4 +324,4 @@ tests ledger =
         verifyMembership
     ]
   where
-    run function = probe ledger ("validation_merkle_v1." <> function <> ".mint")
+    run function = probe ("validation_merkle_v1." <> function <> ".mint")

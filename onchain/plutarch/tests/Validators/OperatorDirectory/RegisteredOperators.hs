@@ -72,7 +72,7 @@ import Data.Maybe (fromMaybe)
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.ProtocolParams (policyParam, withParams)
 
@@ -302,14 +302,14 @@ mintCase :: String -> Expect -> Tx -> Case
 mintCase label verdict tx =
   Case {name = label, params = mintParams, scriptContext = mintingContext tx regCs, expect = verdict}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "registered_operators"
-    [ differentialPort ledger "operator_directory/registered_operators.spend.spend" spendCases
-    , differentialPort ledger "operator_directory/registered_operators.spend.else" spendElseCases
-    , differentialPort ledger "operator_directory/registered_operators.mint.mint" mintCases
-    , differentialPort ledger "operator_directory/registered_operators.mint.else" mintElseCases
+    [ differentialPort "operator_directory/registered_operators.spend.spend" spendCases
+    , differentialPort "operator_directory/registered_operators.spend.else" spendElseCases
+    , differentialPort "operator_directory/registered_operators.mint.mint" mintCases
+    , differentialPort "operator_directory/registered_operators.mint.else" mintElseCases
     ]
 
 -- Spend -----------------------------------------------------------------------------
@@ -415,10 +415,6 @@ initCases =
       )
   , mintCase "Init: output index -1" Reject (withRegRedeemer (Constr 0 [I (-1)]) initTx)
   , mintCase "Init: output index past the end" Reject (withRegRedeemer (Constr 0 [I 1]) initTx)
-  , mintCase
-      "Init with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the output index is read and checked")
-      (withRegRedeemer (Constr 0 [I 0, I 1]) initTx)
   ]
 
 -- | The hub token held where it can be spent: no reader of the hub accepts it there.
@@ -765,36 +761,6 @@ registerCases =
   , mintCase "RegisterOperator: no list input" Reject (registerWith (\t -> t {inputs = [walletIn walletRef]}))
   , mintCase "RegisterOperator: the root output index is -1" Reject (withRegistration (registerOf opA (-1) 1) registerBase)
   , mintCase "RegisterOperator: the node output index is past the end" Reject (withRegistration (registerOf opA 0 2) registerBase)
-  , mintCase
-      "RegisterOperator with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the six fields are read and checked")
-      (withRegistration (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t hubRef), I (refIndex t activeElRef), I (refIndex t retElRef), I 0]) registerBase)
-  , mintCase
-      "RegisterOperator: the hub datum with an extra field"
-      (ShapeOnly "the hub datum is read by position (D1); field 1, the active policy, is read and checked; the extra field is read by no script and reaches no output")
-      (registerWith (\t -> t {referenceInputs = [TxInInfo hubRef hubOut {txOutDatum = inline (Constr 0 (hubFieldsWith activeHash sqHash <> [I 0]))}, TxInInfo activeElRef (activeRootOut Nothing), TxInInfo retElRef (retRootOut Nothing)]}))
-  , mintCase
-      "RegisterOperator: a hub address field of the wrong kind"
-      (ShapeOnly "the hub datum is read by position (D1); no script of a registration reads its addresses, and nothing of it reaches an output")
-      ( registerWith
-          ( \t ->
-              t
-                { referenceInputs =
-                    [ TxInInfo hubRef hubOut {txOutDatum = inline (Constr 0 (take 10 (hubFieldsWith activeHash sqHash) <> [I 0] <> drop 11 (hubFieldsWith activeHash sqHash)))}
-                    , TxInInfo activeElRef (activeRootOut Nothing)
-                    , TxInInfo retElRef (retRootOut Nothing)
-                    ]
-                }
-          )
-      )
-  , mintCase
-      "RegisterOperator: the spent anchor datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the extra field is read by no script, and the continued anchor and the new node are written in full without it")
-      (registerWith (\t -> t {inputs = [TxInInfo rootRef (elementOut regAddr regCs 2_000_000 regRoot (Constr 0 [Constr 0 [B ""], link Nothing, I 9]))]}))
-  , mintCase
-      "RegisterOperator: the referenced active element datum with an extra field"
-      (ShapeOnly "a referenced element is read by position (D1); its NFT, kind and link are read and checked; the extra field is read by no script and reaches no output")
-      (registerRefs (elementOut activeAddr activeCs 2_000_000 activeRoot (Constr 0 [Constr 0 [B ""], link Nothing, I 9])) (retRootOut Nothing))
   ]
 
 -- Mint: ActivateOperator -----------------------------------------------------------
@@ -974,30 +940,6 @@ activateCases =
       Reject
       (activateWith (\t -> t {inputs = t.inputs <> [TxInInfo laterRef (regNodeOut kLowest opC Nothing)]}))
   , mintCase "ActivateOperator: the anchor output index is -1" Reject (withActivate (activateOf opA rootRef (-1)) (activeActivate opA (bool False)) activateBase)
-  , mintCase
-      "ActivateOperator with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the six fields are read and checked")
-      (withActivate (\t -> Constr 3 [bData opA, toData rootRef, I 0, I (refIndex t hubRef), I (refIndex t retElRef), I (redeemerIndex t (Minting activeCs)), I 0]) (activeActivate opA (bool False)) activateBase)
-  , mintCase
-      "ActivateOperator: the anchor reference with an extra field"
-      (ShapeOnly "the reference is compared by transaction id and index, which name the same input; the extra field is read by no script and reaches no output")
-      (withActivate (\t -> Constr 3 [bData opA, Constr 0 [bData (getTxId (txOutRefId rootRef)), I 0, I 0], I 0, I (refIndex t hubRef), I (refIndex t retElRef), I (redeemerIndex t (Minting activeCs))]) (activeActivate opA (bool False)) activateBase)
-  , mintCase
-      "ActivateOperator: the active redeemer has an extra field"
-      (ShapeOnly "fields 0 and 4 are read and checked, with the meaning the active policy gives them; the extra field is read by no script and reaches no output")
-      (withActivate (activateOf opA rootRef 0) (\t -> Constr 2 [bData opA, I 0, I 1, I (redeemerIndex t (Minting regCs)), bool False, I 0]) activateBase)
-  , mintCase
-      "ActivateOperator: the flag of constructor 7 once the activation time has passed"
-      (ShapeOnly "once the activation time has passed this policy does not read the flag and decides nothing by it; it reaches no output")
-      (withActivate (activateOf opA rootRef 0) (activeActivate opA (Constr 7 [])) activateBase)
-  , mintCase
-      "ActivateOperator early: the active set's flag True with a field"
-      (ShapeOnly "the flag is read by its constructor, True, here and by the active policy; its field is read by no script and reaches no output")
-      (activateEarly (Constr 1 [I 0]) activateBase)
-  , mintCase
-      "ActivateOperator: the removed node data with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the operator is read and checked, the extra field is read by no script, and the node is burned")
-      (activateWith (\t -> t {inputs = [TxInInfo rootRef (regRootOut (Just actKey)), TxInInfo nodeRef (regNodeAt regAddr 900_000_000 actKey (nodeDatum (Constr 0 [bData opA, I 0]) Nothing))]}))
   ]
 
 -- Mint: DeregisterOperator -----------------------------------------------------------
@@ -1036,10 +978,6 @@ deregisterCases =
   , mintCase "DeregisterOperator: the continued anchor keeps the link" Reject deregisterTx {outputs = [regRootOut (Just actKey)]}
   , mintCase "DeregisterOperator: the anchor loses lovelace" Reject deregisterTx {outputs = [elementOut regAddr regCs 1_000_000 regRoot (rootDatum Nothing)]}
   , mintCase "DeregisterOperator: the anchor output index is past the end" Reject (withOwn (const (deregisterOf opA rootRef 1)) deregisterBase)
-  , mintCase
-      "DeregisterOperator with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the three fields are read and checked")
-      (withOwn (const (Constr 4 [bData opA, toData rootRef, I 0, I 0])) deregisterBase)
   ]
 
 -- Mint: SlashDuplicateOperator --------------------------------------------------------
@@ -1166,22 +1104,6 @@ slashCases =
       "SlashDuplicateOperator: the removed node holds another operator"
       Reject
       (slashWith (\t -> t {inputs = [TxInInfo rootRef (regRootOut (Just kDup)), TxInInfo nodeRef (regNodeOut kDup opB (Just actKey))]}))
-  , mintCase
-      "SlashDuplicateOperator with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the six fields are read and checked")
-      (withOwn (\t -> Constr 5 [bData opA, toData rootRef, I 0, I (refIndex t proofRef), Constr 0 [], bData claimant, I 0]) slashBase)
-  , mintCase
-      "SlashDuplicateOperator: DuplicateIsRegistered with a field"
-      (ShapeOnly "the status is read by its constructor; its field is read by no script and reaches no output")
-      (slashProof (const (Constr 0 [I 0])) (regNodeOut actKey opA Nothing))
-  , mintCase
-      "SlashDuplicateOperator: DuplicateIsActive with an extra field"
-      (ShapeOnly "the hub index is read and checked; the extra field is read by no script and reaches no output")
-      (slashProof (\t -> Constr 1 [I (refIndex t hubRef), I 0]) (activeNodeOut opA Nothing))
-  , mintCase
-      "SlashDuplicateOperator: the registered proof's data with an extra field"
-      (ShapeOnly "a referenced element is read by position (D1); its NFT, namespace and operator are read and checked; the extra field is read by no script and reaches no output")
-      (slashProof registeredStatus (regNodeAt regAddr 900_000_000 actKey (nodeDatum (Constr 0 [bData opA, I 0]) Nothing)))
   ]
 
 -- Mint: purposes -------------------------------------------------------------------

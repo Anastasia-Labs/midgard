@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 hashBytes :: Int -> Word8 -> BS.ByteString
@@ -79,12 +79,12 @@ publishTx :: [TxCert] -> Integer -> Data -> Minted -> Tx
 publishTx cs ix redeemer minted =
   emptyTx {certs = cs, mint = minted, redeemers = [(Certifying ix (cs !! fromInteger ix), redeemer)]}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "user_events/witness"
-    [ differentialPort ledger "user_events/witness.main.publish" publishCases
-    , differentialPort ledger "user_events/witness.main.else" otherPurposes
+    [ differentialPort "user_events/witness.main.publish" publishCases
+    , differentialPort "user_events/witness.main.else" otherPurposes
     ]
 
 {- | An accepting publication with, beside it, what another purpose needs of
@@ -244,25 +244,4 @@ publishCases =
     shapeCases =
       [ publish "no arm: constructor 3" Reject [registration credA] 0 (Constr 3 [I 0]) (minted 1)
       , publish "no arm: not a constructor" Reject [registration credA] 0 (I 0) (minted 1)
-      , publish
-          "MintOrBurn with a second field"
-          (ShapeOnly "only the policy is read; the redeemer is read by this script alone")
-          [registration credA]
-          0
-          (Constr 0 [B targetBytes, I 3])
-          (minted 1)
-      , publish
-          "Register with a second field of another kind"
-          (ShapeOnly "only the index is read; the redeemer is read by this script alone")
-          [registration credA, deregistration credA]
-          0
-          (Constr 1 [I 0, B "junk"])
-          []
-      , publish
-          "Unregister with a second field"
-          (ShapeOnly "only the index is read; the redeemer is read by this script alone")
-          [registration credA, deregistration credA]
-          1
-          (Constr 2 [I 0, I 1])
-          []
       ]

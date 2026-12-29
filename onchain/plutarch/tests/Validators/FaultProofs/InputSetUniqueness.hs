@@ -15,7 +15,7 @@ import Midgard.FaultProof.InputSetUniqueness (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -375,40 +375,32 @@ step04Cases =
         <> finalizeChecks (step2FinalParams roles) name (some stDone) [] finRed
         <> cancelCases (\thread -> step2FinalParams roles {threadPolicy = thread}) name (some stDone)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "input_set_uniqueness"
     [ differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_01.main.spend"
         step01Cases
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_01.main.else"
         (purposeCases (step01Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_02.main.spend"
         step02Cases
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_02.main.else"
         (purposeCases (step2FinalParams roles))
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_03.main.spend"
         step03Cases
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_03.main.else"
         (purposeCases (step03Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_04.main.spend"
         step04Cases
     , differentialPort
-        ledger
         "fraud_proofs/input_set_uniqueness/step_04.main.else"
         (purposeCases (step2FinalParams roles))
     ]

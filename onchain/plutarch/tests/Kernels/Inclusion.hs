@@ -31,7 +31,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, emptyTx, value)
 
@@ -633,53 +633,44 @@ verifiedProjectionTest =
 
 -- Suite -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "Midgard.FaultProof.Inclusion & StructuredDataCarriage"
     [ verifiedProjectionTest
     , probeWith
-        ledger
         "inclusion_carriage_v1.delegated_chunk_membership.mint"
         (ofTransaction $ \info a -> boolOut (pdelegatedChunkMembership (str 0 a) (pasMap # pat txRedeemers info) (pat 1 a) (str 2 a) (str 3 a) (str 4 a)))
         (txCases delegatedMembershipCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.delegated_chunk_non_membership.mint"
         (ofTransaction $ \info a -> boolOut (pdelegatedChunkNonMembership (str 0 a) (pasMap # pat txRedeemers info) (pat 1 a) (str 2 a) (str 3 a)))
         (txCases delegatedNonMembershipCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.plutarch_phas_raw.mint"
         (ofTransaction $ \info a -> boolOut (pphasMembershipRaw preprodTesting (str 0 a) (str 1 a) (str 2 a) (pat 3 a) (pasMap # pat txRedeemers info)))
         (txCases phasRawCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.verify_membership_carried.mint"
         (ofTransaction $ \info a -> boolOut (pverifyMembershipCarried preprodTesting (pat 0 a) (str 1 a) (str 2 a) (str 3 a) (pasMap # pat txRedeemers info)))
         (txCases membershipCarriedCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.verify_non_membership_carried.mint"
         (ofTransaction $ \info a -> boolOut (pverifyNonMembershipCarried preprodTesting (pat 0 a) (str 1 a) (str 2 a) (pasMap # pat txRedeemers info)))
         (txCases nonMembershipCarriedCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.verify_carried_counted_membership_v1.mint"
         (ofTransaction $ \info a -> boolOut (pverifyCarriedCountedMembershipV1 preprodTesting (pat 0 a) (pdomainTag (pat 1 a)) (str 2 a) (int 3 a) (str 4 a) (str 5 a) (pasMap # pat txRedeemers info)))
         (txCases carriedCountedCases)
     , probe
-        ledger
         "inclusion_carriage_v1.carriage_compact_cbor_v1.mint"
         (plam $ \a -> bytesOut (pcarriageCompactCborV1 # pat 0 a))
         carriageCompactCases
     , probeWithInputs
-        ledger
         "inclusion_carriage_v1.structured_resolve.mint"
         (plam $ \a refs -> presolve # pat 0 a # refs)
         structuredCases
     , probeWith
-        ledger
         "inclusion_carriage_v1.verify_native_tx_in_state_queue_node.mint"
         ( ofTransaction $ \info a ->
             pverifyNativeTxInStateQueueNode
@@ -705,7 +696,6 @@ tests ledger =
         )
         (txCases verifyNodeCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.pass_native_tx_to_next_step.mint"
         ( ofTransaction $ \info a ->
             let txInfoD = pforgetData (pconstrBuiltin # 0 # info)
@@ -726,7 +716,6 @@ tests ledger =
         )
         (txCases passNativeTxCases)
     , probeWith
-        ledger
         "inclusion_carriage_v1.pass_committed_transactions_leaf_to_next_step.mint"
         ( ofTransaction $ \info a ->
             let txInfoD = pforgetData (pconstrBuiltin # 0 # info)

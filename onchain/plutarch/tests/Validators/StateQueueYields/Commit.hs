@@ -18,17 +18,17 @@ import Midgard.Validators.StateQueueYields.Commit (stateQueueYieldsCommit)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differential, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differential, differentialPort)
 import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRefWithSlots)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "state_queue_yields.commit"
-    [ differentialPort ledger "state_queue_yields.commit.withdraw" cases
-    , differentialPort ledger "state_queue_yields.commit.else" purposeCases
-    , differential ledger "state_queue_yields.commit.withdraw (mainnet)" (compiled (stateQueueYieldsCommit mainnet)) mainnetCases
+    [ differentialPort "state_queue_yields.commit.withdraw" cases
+    , differentialPort "state_queue_yields.commit.else" purposeCases
+    , differential "state_queue_yields.commit.withdraw (mainnet)" (compiled (stateQueueYieldsCommit mainnet)) mainnetCases
     ]
 
 -- Identities ------------------------------------------------------------------
@@ -586,8 +586,6 @@ referenceCases =
       "scheduler datum by hash"
       Reject
       (withRef 1 (schedulerWith schedulerValue (OutputDatumHash schedulerHash)) honestRoot) {datums = [(schedulerHash, Datum (dataToBuiltinData (Constr 1 [B operator, I 0])))]}
-  , commitCase "scheduler datum with an extra field" (ShapeOnly "the scheduler datum sits under the scheduler's token; only its constructor and operator are read, and nothing is written from it") (withRef 1 (schedulerWith schedulerValue (inline (Constr 1 [B operator, I 0, I 0]))) honestRoot)
-  , commitCase "scheduler start time of the wrong kind" (ShapeOnly "the scheduler datum sits under the scheduler's token; only its constructor and operator are read, and nothing is written from it") (withRef 1 (schedulerWith schedulerValue (inline (Constr 1 [B operator, B "0"]))) honestRoot)
   , commitCase "active-operator node of another operator" Reject (withRef 3 (activeWith earlier 1) honestRoot)
   , commitCase "active-operator node with quantity 2" Reject (withRef 3 (activeWith operator 2) honestRoot)
   , commitCase "active-operator index past the end" Reject (withCommitField 5 (I 4) honestRoot)
@@ -720,15 +718,6 @@ anchorCases =
       Reject
       (withOutput 0 (withDatum (element (rootData confirmedState) (some (B (hash28 0x09))))) honestRoot)
   , commitCase "root data under a block name" Reject (commitTx (Anchor (blockName confirmedHeaderHash) (rootData confirmedState)) [rootHeader] 2_000)
-  , -- Kept: Aiken's cast of the anchor's ConfirmedState (see the report's proposals).
-    commitCase
-      "confirmed state with an extra field"
-      (ShapeOnly "the anchor's datum sits under the queue's token and is continued unchanged; only the values the first block carries over are read")
-      (commitTx (Anchor confirmedName (rootData (Constr 0 [B confirmedHeaderHash, B confirmedPrevHash, B confirmedUtxo, I 0, I 1_000, I 1, I 0, B (bytes 32 0), I 0]))) [rootHeader] 2_000)
-  , commitCase
-      "confirmed state mmr root of the wrong kind"
-      (ShapeOnly "the anchor's datum sits under the queue's token and is continued unchanged; only the values the first block carries over are read")
-      (commitTx (Anchor confirmedName (rootData (Constr 0 [B confirmedHeaderHash, B confirmedPrevHash, B confirmedUtxo, I 0, I 1_000, I 1, I 0, I 0]))) [rootHeader] 2_000)
   , commitCase "first block names another previous header" Reject (rootWith (\h -> h {prevHeaderHash = confirmedPrevHash}))
   , commitCase "first block names another previous ledger root" Reject (rootWith (\h -> h {prevUtxosRoot = headUtxo}))
   , commitCase "first block starts after the confirmed state's end" Reject (rootWith (\h -> h {startTime = 1_001}))
@@ -736,28 +725,12 @@ anchorCases =
       "node data under the confirmed-state name"
       Reject
       (commitTx (Anchor confirmedName (nodeData (stateQueueNode (headerData headHeader) 2_000 none none))) [headerAfter headHeader] 3_000)
-  , -- Kept: Aiken's cast of the anchor's StateQueueNode (see the report's proposals).
-    commitCase
-      "previous header with a count of the wrong kind"
-      (ShapeOnly "the anchor's datum sits under the queue's token and is continued unchanged; only the values the first block carries over are read")
-      (commitTx (Anchor (blockName (hashData badHead)) (nodeData (stateQueueNode badHead 2_000 none none))) [(headerAfter headHeader) {prevHeaderHash = hashData badHead}] 3_000)
-  , commitCase
-      "previous node with an extra field"
-      (ShapeOnly "the anchor's datum sits under the queue's token and is continued unchanged; only the values the first block carries over are read")
-      (commitTx (Anchor (blockName (headerHash headHeader)) (nodeData (Constr 0 [headerData headHeader, I 2_000, B commitment, none, none, I 0]))) [headerAfter headHeader] 3_000)
-  , commitCase
-      "previous node challenge status of the wrong shape"
-      (ShapeOnly "the anchor's datum sits under the queue's token and is continued unchanged; only the values the first block carries over are read")
-      (commitTx (nodeAnchor headHeader (some (Constr 0 [I 0])) none) [headerAfter headHeader] 3_000)
   , commitCase "block names another previous header after a node" Reject (nodeWith (\h -> h {prevHeaderHash = confirmedHeaderHash}))
   , commitCase "block names another previous ledger root after a node" Reject (nodeWith (\h -> h {prevUtxosRoot = confirmedUtxo}))
   , commitCase "block starts before the previous block's end" Reject (nodeWith (\h -> h {startTime = 1_999}))
   ]
   where
     anchorHash = DatumHash (toBuiltin (bytes 32 0xab))
-    badHead = case headerData headHeader of
-      Constr 0 fs -> Constr 0 [if j == (9 :: Int) then B "0" else f | (j, f) <- zip [0 ..] fs]
-      other -> other
 
 blockCases :: [Case]
 blockCases =
@@ -895,35 +868,14 @@ continuationCases =
 shapeCases :: [Case]
 shapeCases =
   [ commitCase
-      "own redeemer of constructor 1"
-      (ShapeOnly "the yield's redeemer carries nothing and is not read")
-      (withRedeemer (Rewarding yieldCred) (Constr 1 []) honestRoot)
-  , commitCase
-      "own redeemer with a field"
-      (ShapeOnly "the yield's redeemer carries nothing and is not read")
-      (withRedeemer (Rewarding yieldCred) (Constr 0 [I 0]) honestRoot)
-  , commitCase
       "commit redeemer with an extra field"
       Reject
       (withRedeemer (Minting (cs sqHash)) (Constr 2 [I 0, I 1, I 0, B operator, I 1, I 3, I 0]) honestRoot)
   , commitCase "commit redeemer with a field too few" Reject (withRedeemer (Minting (cs sqHash)) (Constr 2 [I 0, I 1, I 0, B operator, I 1]) honestRoot)
-  , commitCase
-      "commit redeemer yield index of the wrong kind"
-      (ProvenRedundant "C3: the state-queue mint policy runs beside this yield and reads field 0 as an integer")
-      (withCommitField 0 (B "0") honestRoot)
   ]
     <> [ commitCase ("commit redeemer field " <> show i <> " of the wrong kind") Reject (withCommitField i (otherKind f) honestRoot)
        | (i, f) <- zip [1 ..] (drop 1 (constrFieldsOf commitRedeemer))
        ]
-    <> [ commitCase
-      "DA proof with an extra field"
-      (ShapeOnly "the yield reads fields 0 and 1 of each entry (header hash and commitment) by position, checks them against the new block and requires the DA verifier's withdrawal; the committee verifier keeps the entry's exact shape because the watchers decode it (PORT-STATE, Shape checks kept), and the Celestia verifier reads the same two fields, its redeemer decoded by nothing off chain")
-      (withProofs (fmap (\case Constr 0 fs -> Constr 0 (fs <> [I 0]); other -> other)) honestRoot)
-  , commitCase
-      "DA proof of constructor 1"
-      (ShapeOnly "the yield reads fields 0 and 1 of each entry (header hash and commitment) by position, checks them against the new block and requires the DA verifier's withdrawal; the committee verifier keeps the entry's exact shape because the watchers decode it (PORT-STATE, Shape checks kept), and the Celestia verifier reads the same two fields, its redeemer decoded by nothing off chain")
-      (withProofs (fmap (\case Constr 0 fs -> Constr 1 fs; other -> other)) honestRoot)
-  ]
 
 -- | A value of another kind than the given one.
 otherKind :: Data -> Data

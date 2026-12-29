@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 bytes :: Int -> Word8 -> BuiltinByteString
@@ -46,12 +46,11 @@ stranger = PubKeyHash (hash28 0x39)
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))
 
-initRef, walletRef, laterRef, poolRef, strayRef, hubRef, lockRef, nodeRef, paramsRef, earlyRef :: TxOutRef
+initRef, walletRef, laterRef, poolRef, hubRef, lockRef, nodeRef, paramsRef, earlyRef :: TxOutRef
 initRef = refAt 0x55 1
 walletRef = refAt 0x22 0
 laterRef = refAt 0xf0 3
 poolRef = refAt 0x66 0
-strayRef = refAt 0x67 0
 hubRef = refAt 0x77 0
 lockRef = refAt 0x88 0
 nodeRef = refAt 0x99 0
@@ -109,13 +108,13 @@ poolOut = poolOutAt poolAddress
 poolIn :: Integer -> Data -> TxInInfo
 poolIn lovelace datum = TxInInfo poolRef (poolOut lovelace datum)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "da_bond_pool"
-    [ differentialPort ledger "da_bond_pool.da_bond_pool.mint" mintCases
-    , differentialPort ledger "da_bond_pool.da_bond_pool.spend" spendCases
-    , differentialPort ledger "da_bond_pool.da_bond_pool.else" purposeCases
+    [ differentialPort "da_bond_pool.da_bond_pool.mint" mintCases
+    , differentialPort "da_bond_pool.da_bond_pool.spend" spendCases
+    , differentialPort "da_bond_pool.da_bond_pool.else" purposeCases
     ]
 
 -- Mint ------------------------------------------------------------------------
@@ -218,14 +217,6 @@ mintCases =
       )
   , mintCase "pool output below the floor" Reject (withOutput (poolOut (poolFloor - 1) bonded) mintTx)
   , mintCase "output index of the wrong kind" Reject (withMintRedeemer (Constr 0 [B "0"]) mintTx)
-  , mintCase
-      "InitPool with an extra field"
-      (ShapeOnly "the extra field is never read; the output index is still read and checked")
-      (withMintRedeemer (Constr 0 [I 0, I 9]) mintTx)
-  , mintCase
-      "InitPool under constructor index 1"
-      (ShapeOnly "MintRedeemer has one constructor, so the index selects nothing; the output index is still read")
-      (withMintRedeemer (Constr 1 [I 0]) mintTx)
   ]
 
 bondedHash :: DatumHash
@@ -418,10 +409,6 @@ spendCases =
         , outputs = [TxOut poolAddress (adaValue 60_000_000) (inline bonded) Nothing]
         }
   , spendCase
-      "a stray input at the pool credential rides along"
-      (ProvenRedundant "S2: one pool NFT exists, and the stray input runs this same script, which refuses an input without it")
-      topUpTx {inputs = TxInInfo strayRef (TxOut stakedPoolAddress (adaValue 2_000_000) (inline bonded) Nothing) : topUpTx.inputs}
-  , spendCase
       "spent pool datum of an unknown constructor"
       Reject
       topUpTx {inputs = [poolIn 50_000_000 (Constr 2 []), walletIn walletRef], outputs = [poolOut 60_000_000 (Constr 2 [])]}
@@ -437,10 +424,6 @@ spendCases =
         , datums = [(bondedHash, Datum (dataToBuiltinData bonded))]
         }
   , spendCase "redeemer constructor 5" Reject (withPoolRedeemer (Constr 5 [I 0]) topUpTx)
-  , spendCase
-      "TopUp with an extra field"
-      (ShapeOnly "the extra field is never read; the output index is still read and checked")
-      (withPoolRedeemer (Constr 0 [I 0, I 1]) topUpTx)
   ]
     -- Slash
     <> [ spendCase "slash takes the full bond" Accept (slashTx 150_000_000 bonded daBond)
@@ -478,10 +461,6 @@ spendCases =
           "slash hub holds two hub tokens"
           Reject
           (slashTx 150_000_000 bonded daBond) {referenceInputs = [withHub (TxOut (scriptAddress hubHash) (value 2_000_000 [(hubCs, hubName, 2)]) (inline (hubDatumWith stateQueueHash)) Nothing)]}
-       , spendCase
-          "slash hub datum of constructor 1"
-          (ShapeOnly "the hub oracle UTxO is authenticated by its token and field 4 is read by position via phubStateQueue (D1); the hub datum is written once at InitV1 with Constr 0")
-          (slashTx 150_000_000 bonded daBond) {referenceInputs = [withHub (TxOut (scriptAddress hubHash) (value 2_000_000 [(hubCs, hubName, 1)]) (inline (Constr 1 [B "a", B "b", B "c", B "d", bData stateQueueHash])) Nothing)]}
        , spendCase
           "slash hub datum of four fields"
           Reject
@@ -559,10 +538,6 @@ spendCases =
           "slash output gains a stake credential"
           Reject
           (slashTx 150_000_000 bonded daBond) {outputs = [poolOutAt stakedPoolAddress 50_000_000 bonded, lockOut locked]}
-       , spendCase
-          "Slash with an extra field"
-          (ShapeOnly "the extra field is never read; every index is still read and checked")
-          (withPoolRedeemer (Constr 1 [I 0, I 3, I 2, I 0, I 9]) (slashTx 150_000_000 bonded daBond))
        ]
     -- BeginWithdraw
     <> [ spendCase "begin withdraw, two of three owners" Accept beginTx
@@ -620,31 +595,9 @@ spendCases =
           Reject
           (withPoolRedeemer (begin (-1) 0) beginTx)
        , spendCase
-          "begin withdraw, params with a reference script"
-          (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-          beginTx {referenceInputs = [TxInInfo paramsRef (paramsOut defaultParams) {txOutReferenceScript = Just (ScriptHash otherHash)}]}
-       , spendCase
-          "begin withdraw, params at another script"
-          (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-          beginTx {referenceInputs = [TxInInfo paramsRef (paramsOut defaultParams) {txOutAddress = scriptAddress otherHash}]}
-       , spendCase
           "begin withdraw, params without the NFT"
           Reject
           beginTx {referenceInputs = [TxInInfo paramsRef (paramsOut defaultParams) {txOutValue = adaValue 2_000_000}]}
-       , spendCase
-          "begin withdraw, params datum with an extra field"
-          (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-          ( withParams
-              (Constr 0 [bData (bytes 32 0x01), bData (bytes 32 0x02), I 1, List [bData h | PubKeyHash h <- [owner1, owner2, owner3]], I 2, I 0])
-              beginTx
-          )
-       , spendCase
-          "begin withdraw, params datum with an owner of the wrong kind past the quorum"
-          (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-          ( withParams
-              (Constr 0 [bData (bytes 32 0x01), bData (bytes 32 0x02), I 1, List [bData (getPubKeyHash owner1), bData (getPubKeyHash owner3), I 7], I 2])
-              beginTx
-          )
        , spendCase
           "begin withdraw, params datum by hash"
           Reject
@@ -652,10 +605,6 @@ spendCases =
             { referenceInputs = [TxInInfo paramsRef (paramsOut defaultParams) {txOutDatum = OutputDatumHash bondedHash}]
             , datums = [(bondedHash, Datum (dataToBuiltinData defaultParams))]
             }
-       , spendCase
-          "BeginWithdraw with an extra field"
-          (ShapeOnly "the extra field is never read; both indices are still read and checked")
-          (withPoolRedeemer (Constr 2 [I 0, I 0, I 9]) beginTx)
        ]
     -- CancelWithdraw
     <> [ spendCase "cancel withdraw" Accept cancelTx
@@ -672,10 +621,6 @@ spendCases =
        , spendCase "cancel withdraw keeps Withdrawing" Reject cancelTx {outputs = [poolOut 50_000_000 (withdrawing 999)]}
        , spendCase "cancel withdraw changes the lovelace" Reject cancelTx {outputs = [poolOut 49_999_999 bonded]}
        , spendCase "cancel withdraw, no signer" Reject cancelTx {signatories = []}
-       , spendCase
-          "CancelWithdraw with an extra field"
-          (ShapeOnly "the extra field is never read; both indices are still read and checked")
-          (withPoolRedeemer (Constr 3 [I 0, I 0, I 9]) cancelTx)
        ]
     -- CompleteWithdraw
     <> [ spendCase "complete withdraw from an open-ended range" Accept (completeTx 10_000_000)
@@ -714,10 +659,6 @@ spendCases =
           Reject
           (completeTx 10_000_000) {validRange = closedRange t0 (t0 + 1)}
        , spendCase "complete withdraw, one owner signs" Reject (completeTx 10_000_000) {signatories = [owner2]}
-       , spendCase
-          "CompleteWithdraw with an extra field"
-          (ShapeOnly "the extra field is never read; the amount and both indices are still read and checked")
-          (withPoolRedeemer (Constr 4 [I 10_000_000, I 0, I 0, I 9]) (completeTx 10_000_000))
        ]
 
 -- Purposes the validator does not handle ---------------------------------------

@@ -110,7 +110,6 @@ import Midgard.Lib.NativeTx.FieldAccess.Doors (emptyFieldCommitment)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Plutarch probe adapters -----------------------------------------------------
@@ -234,21 +233,21 @@ pmachineItemFromData d k =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K085 validation-machine field-door and canonical-decode kernels"
-    [ fieldSlotSharedTests ledger
-    , fieldDoorTests ledger
-    , stagingTests ledger
-    , witnessControlTests ledger
-    , canonicalDecodeTests ledger
+    [ fieldSlotSharedTests
+    , fieldDoorTests
+    , stagingTests
+    , witnessControlTests
+    , canonicalDecodeTests
     ]
 
 -- 1. Field-slot shared helpers (4 probes) -------------------------------------
 
-fieldSlotSharedTests :: Ledger -> TestTree
-fieldSlotSharedTests ledger =
+fieldSlotSharedTests :: TestTree
+fieldSlotSharedTests =
   let lengthsVals = [121, 81, 338, 61, 31, 1, 34, 310, 43] :: [Integer]
       -- In NativeTxFieldPreimageLengthsV1 record: index 6 = addr (310), index 7 = script (34)
       lengthsD =
@@ -280,7 +279,6 @@ fieldSlotSharedTests ledger =
    in testGroup
         "validation_machine/shared field-slot helpers"
         [ probe
-            ledger
             "vm_field_door_v1.canonical_argument_header_size.mint"
             (plam $ \args -> pforgetData (pdata (pcanonicalArgumentHeaderSize # pint 0 args)))
             ( [ ProbeCase ("boundary " <> show v) [I v] (Returns (I (canonicalArgHeaderSize v)))
@@ -291,7 +289,6 @@ fieldSlotSharedTests ledger =
                    ]
             )
         , probe
-            ledger
             "vm_field_door_v1.transaction_field_preimage_length.mint"
             (plam $ \args -> pforgetData (pdata (ptransactionFieldPreimageLength (plengthsFromData (pat 0 args)) (pint 1 args))))
             ( [ ProbeCase ("field " <> show fi) [lengthsD, I fi] (Returns (I (lengthsVals !! fromInteger fi)))
@@ -303,7 +300,6 @@ fieldSlotSharedTests ledger =
                    ]
             )
         , probe
-            ledger
             "vm_field_door_v1.transaction_field_commitment.mint"
             (plam $ \args -> pbytesD (ptransactionFieldCommitment (pcompactFromData (pat 0 args)) (pwitnessCompactFromData (pat 1 args)) (pint 2 args)))
             ( [ ProbeCase ("field " <> show fi) [compactD, wsD, I fi] (Returns (B (hashes !! fromInteger fi)))
@@ -315,7 +311,6 @@ fieldSlotSharedTests ledger =
                    ]
             )
         , probe
-            ledger
             "vm_field_door_v1.transaction_field_item_encoded_length.mint"
             ( plam $ \args ->
                 pmatch (ptransactionFieldItemEncodedLength # pint 0 args # pint 1 args) $ \case
@@ -337,8 +332,8 @@ fieldSlotSharedTests ledger =
 
 -- 2. Machine field door (10 probes) -------------------------------------------
 
-fieldDoorTests :: Ledger -> TestTree
-fieldDoorTests ledger =
+fieldDoorTests :: TestTree
+fieldDoorTests =
   let fxSmall = mkTxFixture sourceKindNormal [(0, f0), (1, f1), (2, f2), (3, f3), (4, f4), (5, f5), (6, f6), (7, f7), (8, f8)] Nothing
       fxBig = mkTxFixture sourceKindNormal [(2, f2BigChunked), (6, f6LargeTier3)] Nothing
       fxMany = mkTxFixture sourceKindNormal [(2, f2Many)] Nothing
@@ -376,7 +371,6 @@ fieldDoorTests ledger =
    in testGroup
         "validation_machine_field_door_v1"
         [ probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_field_item.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -393,7 +387,6 @@ fieldDoorTests ledger =
             , RefCase "cost: inline field 2 item 2" [vSmall, wSmall, I 2, I 2, inlineC f2.fBytes, B fpH] [] (Returns (itemSum f2 2 2))
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_variable_field_item.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -408,7 +401,6 @@ fieldDoorTests ledger =
             , RefCase "reject: CertifiedFieldItem without grammar token" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertNoTok] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_variable_field_item_by_commitment.mint"
             ( doorPort $ \mkDoor args ->
                 popenMachineVariableFieldItemByCommitment (mkDoor (pbytes 6 args)) (pbytes 7 args) (pat 5 args) (pbytes 0 args) (pbytes 1 args) (pint 2 args) (pint 3 args) (pat 4 args) psummarizeItem
@@ -419,7 +411,6 @@ fieldDoorTests ledger =
             , RefCase "reject: CertifiedFieldItem on fixed field 0" [B sSmall.txId, B (commitmentOf sSmall 0), I 0, I 0, inlineC f0.fBytes, certRouteD 0, B fpH, B grammarH] [gCertF0] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_certified_field_item.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -431,7 +422,6 @@ fieldDoorTests ledger =
             , RefCase "reject: wrong grammar policy" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, I 0, B fpH, B otherH] [gCertMany] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_certified_field_payload_by_commitment.mint"
             ( doorPort $ \mkDoor args ->
                 popenMachineCertifiedFieldPayloadByCommitment (mkDoor (pbytes 6 args)) (pbytes 7 args) (pint 5 args) (pbytes 0 args) (pbytes 1 args) (pint 2 args) (pint 3 args) (pat 4 args) $ \cnt payload ->
@@ -444,7 +434,6 @@ fieldDoorTests ledger =
             , RefCase "reject: field 9 out of range" [B sMany.txId, B (commitmentOf sMany 2), I 9, I 0, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.machine_field_count.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -457,7 +446,6 @@ fieldDoorTests ledger =
             , RefCase "cost: field 2 count" [vSmall, wSmall, I 2, inlineC f2.fBytes, B fpH] [] (Returns (I 3))
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.machine_field_item_chunk.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -471,7 +459,6 @@ fieldDoorTests ledger =
             , RefCase "reject: negative chunk -1" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH, I (-1)] [] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.machine_field_item_commitment.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -483,7 +470,6 @@ fieldDoorTests ledger =
             , RefCase "2-chunk 4500B field 2 item 0" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 2 0 (head f2BigChunked.fItems))))
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_fixed_field_item.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -497,7 +483,6 @@ fieldDoorTests ledger =
             , RefCase "reject: item index out of range" [vSmall, wSmall, I 0, I 3, inlineC f0.fBytes, B fpH] [] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_field_door_v1.open_machine_fixed_field_tail_item.mint"
             ( doorPort $ \mkDoor args ->
                 pverifiedOf (pat 0 args) $ \verified ->
@@ -514,8 +499,8 @@ fieldDoorTests ledger =
 
 -- 3. Staging (`canonical_decode_item_staging_v1`, 8 probes) -------------------
 
-stagingTests :: Ledger -> TestTree
-stagingTests ledger =
+stagingTests :: TestTree
+stagingTests =
   let preOk =
         stateD $
           StateSpec
@@ -565,14 +550,12 @@ stagingTests ledger =
    in testGroup
         "canonical_decode_item_staging_v1"
         [ probe
-            ledger
             "vm_canonical_decode_v1.staging_authenticate.mint"
             (plam $ \args -> pauthenticate # pat 0 args # pat 1 args)
             [ ProbeCase "accept CanonicalDecode phase" [baseOk, trans] (Returns authOk)
             , ProbeCase "reject non-CanonicalDecode phase" [baseBad, trans] Fails
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_authenticated_is_well_formed.mint"
             (plam $ \args -> pbool (pauthenticatedIsWellFormed # pat 0 args))
             [ ProbeCase "valid -> True" [authOk] (Returns (boolD True))
@@ -580,14 +563,12 @@ stagingTests ledger =
             , ProbeCase "bad phase -> False" [authBadPhase] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_prepare.mint"
             (plam $ \args -> pprepare # pat 0 args # pat 1 args)
             [ ProbeCase "prepare valid" [authOk, src] (Returns prepOk)
             , ProbeCase "prepare does not check input" [authBadPhase, src] (Returns (Constr 0 [I 1, authBadPhase, src]))
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_prepared_is_well_formed.mint"
             (plam $ \args -> pbool (ppreparedIsWellFormed # pat 0 args))
             [ ProbeCase "valid -> True" [prepOk] (Returns (boolD True))
@@ -595,13 +576,11 @@ stagingTests ledger =
             , ProbeCase "bad inner authenticated -> False" [prepBadInner] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_observe.mint"
             (plam $ \args -> pobserve # pat 0 args # pat 1 args)
             [ ProbeCase "observe valid" [prepOk, obs] (Returns obsOk)
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_observed_is_well_formed.mint"
             (plam $ \args -> pbool (pobservedIsWellFormed # pat 0 args))
             [ ProbeCase "valid -> True" [obsOk] (Returns (boolD True))
@@ -609,13 +588,11 @@ stagingTests ledger =
             , ProbeCase "bad nested inner -> False" [obsBadInner] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_verify.mint"
             (plam $ \args -> pverify # pat 0 args # pat 1 args)
             [ ProbeCase "verify valid" [obsOk, prf] (Returns verOk)
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.staging_verified_is_well_formed.mint"
             (plam $ \args -> pbool (pverifiedIsWellFormed # pat 0 args))
             [ ProbeCase "valid -> True" [verOk] (Returns (boolD True))
@@ -626,8 +603,8 @@ stagingTests ledger =
 
 -- 4. Witness control (`validation_machine/witness` K085 slice, 2 probes) ------
 
-witnessControlTests :: Ledger -> TestTree
-witnessControlTests ledger =
+witnessControlTests :: TestTree
+witnessControlTests =
   let fx = mkTxFixture sourceKindNormal [(0, f0), (1, f1), (2, f2), (3, f3), (4, f4), (5, f5), (6, f6), (7, f7), (8, f8)] Nothing
       fxForced = mkTxFixture sourceKindForced [(0, f0), (1, f1), (2, f2), (3, f3), (4, f4), (5, f5), (6, f6), (7, f7), (8, f8)] Nothing
       wCan = encodeFieldScanW fx.fxCompactCbor fx.fxWitnessSetCbor fx.fxLengthsCbor defaultCtxCbor 2 1 0 3 41
@@ -657,7 +634,6 @@ witnessControlTests ledger =
    in testGroup
         "validation_machine/witness CanonicalDecode control"
         [ probe
-            ledger
             "vm_canonical_decode_v1.canonical_decode_control_from_witness.mint"
             (plam $ \args -> pcanonicalDecodeControlFromWitness (pbytes 0 args) pcontrolToData)
             [ ProbeCase "canonical 9-element witness" [B wCan] (Returns ctrl)
@@ -668,7 +644,6 @@ witnessControlTests ledger =
             , ProbeCase "reject: wrong element type (int for compact)" [B ("\x89\x00" <> defBytes fx.fxWitnessSetCbor <> defBytes fx.fxLengthsCbor <> defBytes defaultCtxCbor <> "\x00\x00\x00\x20\x00")] Fails
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.canonical_decode_control_is_bound.mint"
             ( plam $ \args ->
                 pcontrolFromData (pat 2 args) $ \c ->
@@ -687,8 +662,8 @@ witnessControlTests ledger =
 
 -- 5. CanonicalDecode verifiers (9 probes) -------------------------------------
 
-canonicalDecodeTests :: Ledger -> TestTree
-canonicalDecodeTests ledger =
+canonicalDecodeTests :: TestTree
+canonicalDecodeTests =
   let priorRoot = h32 0x77
       ctxHash = hashValidationContext defaultCtxCbor
       fxStd = mkTxFixture sourceKindNormal [(0, f0), (1, f1), (2, f2), (3, f3), (4, f4), (5, f5), (6, f6), (7, f7), (8, f8)] Nothing
@@ -811,7 +786,6 @@ canonicalDecodeTests ledger =
    in testGroup
         "validation_machine/canonical_decode"
         [ probe
-            ledger
             "vm_canonical_decode_v1.canonical_item_order_is_valid.mint"
             (plam $ \args -> pmachineItemFromData (pat 0 args) (pbool . pcanonicalItemOrderIsValid))
             [ ProbeCase "item_index 0 always True (field 7)" [wholeItemD f7BadOrder.fBytes 3 103 7 0 3 101] (Returns (boolD True))
@@ -827,7 +801,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "canonical-decode.ak:184 pin: short field-7 item (<35B) descending clamped vkey -> False" [shortItemBad] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.bind_canonical_decode_item_source_v1.mint"
             (plam $ \args -> pbindCanonicalDecodeItemSourceV1 # pat 0 args # pat 1 args)
             [ ProbeCase "normal field 0 item 0" [preF0I0, transitionD wF0I0 postF0I1] (Returns srcF0)
@@ -842,7 +815,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "reject: wrong pre.ctx_hash" [stateD (mkState fxStd phaseCanonicalDecode 0 (h32 0x01) verdictPending noRejectionCodeHash) {stCtxHash = h32 0x99}, transitionD wF0I0 postF0I1] Fails
             ]
         , probeWithInputs
-            ledger
             "vm_canonical_decode_v1.observe_canonical_decode_item_v1.mint"
             ( doorPort $ \mkDoor args ->
                 pobserveCanonicalDecodeItemV1 (mkDoor (pbytes 3 args)) (pat 0 args) (pat 1 args) (pat 2 args)
@@ -856,7 +828,6 @@ canonicalDecodeTests ledger =
             , RefCase "cost: observe field 0 item 1" [preF0I1, transitionD wF0I1 postF0I2, inlineC f0.fBytes, B fpH] [] (Returns (observationD 3 38 True))
             ]
         , probeWithInputs
-            ledger
             "vm_canonical_decode_v1.observe_canonical_decode_item_routed_v1.mint"
             ( doorPort $ \mkDoor args ->
                 pobserveCanonicalDecodeItemRoutedV1 (mkDoor (pbytes 4 args)) (pbytes 5 args) (pat 3 args) (pat 0 args) (pat 1 args) (pat 2 args)
@@ -867,7 +838,6 @@ canonicalDecodeTests ledger =
             , RefCase "reject: CertifiedFieldItem on fixed field 0" [preF0I0, transitionD wF0I0 postF0I1, inlineC f0.fBytes, certRouteD 0, B fpH, B grammarH] [grammarCertIn grammarH 1 (grammarCompleteD fxStd.fxTxId 0 f0)] Fails
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.verify_canonical_decode_item_observation_v1.mint"
             (plam $ \args -> pverifyCanonicalDecodeItemObservationV1 # pat 0 args # pat 1 args # pat 2 args)
             [ ProbeCase "first item valid (header 1 + 40 = 41)" [transitionD wF0I0 postF0I1, srcF0, observationD 3 38 True] (Returns (proofD 3 True 41))
@@ -882,7 +852,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "reject: non-zero chunk_index" [transitionD (encodeFieldScanW fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 0 0 1 (-1) 0) postF0I1, srcF0, observationD 3 38 True] Fails
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.verify_canonical_decode_item_successor_v1.mint"
             (plam $ \args -> pbool (pverifyCanonicalDecodeItemSuccessorV1 # pat 0 args # pat 1 args # pat 2 args # pat 3 args))
             [ ProbeCase "advance to next item in same field -> True" [preF0I0, transitionD wF0I0 postF0I1, srcF0, proofD 3 True 41] (Returns (boolD True))
@@ -894,7 +863,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "wrong rejection phase (advancing instead of rejecting) -> False" [preF8BadLen, transitionD wF8BadLen postF8LastCB, srcF8BadLen, proofD 1 True (fTotal f8)] (Returns (boolD False))
             ]
         , probeWithInputs
-            ledger
             "vm_canonical_decode_v1.verify_canonical_decode_item_from_source_v1.mint"
             ( doorPort $ \mkDoor args ->
                 pbool (pverifyCanonicalDecodeItemFromSourceV1 (mkDoor (pbytes 4 args)) (pat 0 args) (pat 1 args) (pat 2 args) (pat 3 args))
@@ -909,7 +877,6 @@ canonicalDecodeTests ledger =
             , RefCase "inconsistent source (empty commitment) returns False (not fail)" [preF0I0, transitionD wF0I0 postF0I1, srcEmpty, inlineC f0.fBytes, B fpH] [] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_canonical_decode_v1.verify_canonical_decode_empty_semantics_v1.mint"
             (plam $ \args -> pbool (pverifyCanonicalDecodeEmptySemanticsV1 # pat 0 args # pat 1 args))
             [ ProbeCase "empty field 5 len=1 -> field 6 start -> True" [preF5Empty, transitionD wF5Empty postF6Start] (Returns (boolD True))
@@ -920,7 +887,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "wrong cursor (item_index=1) -> False" [preF5Empty, transitionD (encodeFieldScanW fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 5 1 0 (-1) 0) postF6Start] (Returns (boolD False))
             ]
         , probeWithInputs
-            ledger
             "vm_canonical_decode_v1.verify_canonical_decode.mint"
             ( doorPort $ \mkDoor args ->
                 pbool (pverifyCanonicalDecode (mkDoor (pbytes 3 args)) (pat 0 args) (pat 1 args) (pat 2 args))

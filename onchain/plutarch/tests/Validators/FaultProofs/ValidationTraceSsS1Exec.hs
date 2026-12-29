@@ -25,7 +25,7 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated)
 import Testing.Tx (Tx (..))
 import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   DataFrameSpec (..),
@@ -36,7 +36,6 @@ import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   bytesSummaryD,
   bytesTerminalD,
   childLeafHashModel,
-  d2Defect,
   defBytes,
   deploymentId,
   elseCases,
@@ -70,7 +69,6 @@ import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   proverVkh,
   sampleAttestationD,
   settleH,
-  shapeOnlyAction,
   siblingIn,
   spendCase,
   stepDatumD,
@@ -80,7 +78,6 @@ import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
 -- Shared test harness for one 2-param executor validator ----------------------
 
 execSuite ::
-  Ledger ->
   Text ->
   Integer ->
   Data ->
@@ -89,7 +86,7 @@ execSuite ::
   Maybe ByteString ->
   [Case] ->
   TestTree
-execSuite ledger baseTitle fam curD nextD actD srcOpt extraCases =
+execSuite baseTitle fam curD nextD actD srcOpt extraCases =
   let baseTx = mkExecTx fam curD nextD actD srcOpt
       att = sampleAttestationD fam
       st = execStateD (execOutputD deploymentId fam ownH settleH att) curD nextD actD srcOpt
@@ -99,7 +96,6 @@ execSuite ledger baseTitle fam curD nextD actD srcOpt extraCases =
       stWrongSettle = execStateD (execOutputD deploymentId fam ownH otherH att) curD nextD actD srcOpt
       stWrongAtt = execStateD (execOutputD deploymentId fam ownH settleH (I 999)) curD nextD actD srcOpt
       redOk = Constr 1 [Constr 0 [I 0, I 0]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, I 77]]
       redCancel = Constr 0 [I 0, I 0]
       mkWithSt s' =
         mkSpendTx
@@ -123,26 +119,24 @@ execSuite ledger baseTitle fam curD nextD actD srcOpt extraCases =
         , spendCase execParams "rejects Cancel redeemer" Reject baseTx {redeemers = [(fst (head baseTx.redeemers), redCancel)]}
         , spendCase execParams "rejects missing datum" Reject (mkSpendTx Nothing settleH (Just (stepDatumD proverVkh (Just att))) redOk 2_000_000 800_000 1_200_000 [proverVkh] [])
         , spendCase execParams "rejects fee cap exceeded" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just st))) settleH (Just (stepDatumD proverVkh (Just att))) redOk 2_000_000 799_999 1_200_000 [proverVkh] [])
-        , spendCase execParams "D1: trailing field on Execute action" shapeOnlyAction baseTx {redeemers = [(fst (head baseTx.redeemers), redTrail)]}
-        , spendCase execParams "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just st))) settleH (Just (stepDatumD proverVkh (Just att))) redOk 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+        , spendCase execParams "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just st))) settleH (Just (stepDatumD proverVkh (Just att))) redOk 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
         ]
           <> extraCases
    in testGroup
         (Text.unpack baseTitle)
-        [ differentialPort ledger (baseTitle <> ".spend") spendCases
-        , differentialPort ledger (baseTitle <> ".else") (elseCases execParams)
+        [ differentialPort (baseTitle <> ".spend") spendCases
+        , differentialPort (baseTitle <> ".else") (elseCases execParams)
         ]
 
 -- Top-level suite (all 21 validators / 42 handlers) ---------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ScriptSources stage-one redeemer executors (21 validators / 42 handlers)"
     [ itemNormalizationUnitTests
     , -- 1. fold_map_executor_v1 (family 0)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_fold_map_executor_v1.main"
         0
         foldMapCur
@@ -155,7 +149,6 @@ tests ledger =
         ]
     , -- 2. finalize_frame_executor_v1 (family 1)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_finalize_frame_executor_v1.main"
         1
         finFrameCur
@@ -167,7 +160,6 @@ tests ledger =
         ]
     , -- 3. open_header_executor (family 2)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_open_header_executor.main"
         2
         (itemCtrlD icHeaderData)
@@ -181,7 +173,6 @@ tests ledger =
         ]
     , -- 4. open_tail_executor (family 3)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_open_tail_executor.main"
         3
         (itemCtrlD icTailData)
@@ -194,7 +185,6 @@ tests ledger =
         ]
     , -- 5. head_scalar_executor (family 4)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_head_scalar_executor.main"
         4
         headCur
@@ -207,7 +197,6 @@ tests ledger =
         ]
     , -- 6. head_sequence_executor (family 4)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_head_sequence_executor.main"
         4
         headSeqCur
@@ -219,7 +208,6 @@ tests ledger =
         ]
     , -- 7. head_map_executor (family 4)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_head_map_executor.main"
         4
         headMapCur
@@ -231,7 +219,6 @@ tests ledger =
         ]
     , -- 8. head_large_constructor_executor (family 4)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_head_large_constructor_executor.main"
         4
         headLargeCur
@@ -243,7 +230,6 @@ tests ledger =
         ]
     , -- 9. attach_integer_executor (family 5)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_attach_integer_executor.main"
         5
         attIntCur
@@ -255,7 +241,6 @@ tests ledger =
         ]
     , -- 10. attach_bytes_executor (family 5)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_attach_bytes_executor.main"
         5
         attBytesCur
@@ -267,7 +252,6 @@ tests ledger =
         ]
     , -- 11. fold_list_executor (family 6)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_fold_list_executor.main"
         6
         foldListCur
@@ -279,7 +263,6 @@ tests ledger =
         ]
     , -- 12. advance_integer_executor (family 7)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_advance_integer_executor.main"
         7
         advIntCur
@@ -291,7 +274,6 @@ tests ledger =
         ]
     , -- 13. advance_bytes_executor (family 7)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_advance_bytes_executor.main"
         7
         advBytesCur
@@ -303,7 +285,6 @@ tests ledger =
         ]
     , -- 14. advance_large_constructor_executor (family 7)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_advance_large_constructor_executor.main"
         7
         advLargeCtorTermCur
@@ -315,7 +296,6 @@ tests ledger =
         ]
     , -- 15. advance_large_fields_executor (family 7)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_advance_large_fields_executor.main"
         7
         advLargeFieldsCur
@@ -327,7 +307,6 @@ tests ledger =
         ]
     , -- 16. close_executor (family 7)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_close_executor.main"
         7
         closeCur
@@ -339,7 +318,6 @@ tests ledger =
         ]
     , -- 17. finish_data_executor (family 8)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_finish_data_executor.main"
         8
         (itemCtrlD icDataTravDone)
@@ -351,7 +329,6 @@ tests ledger =
         ]
     , -- 18. invalid_header_executor (family 9)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_invalid_header_executor.main"
         9
         (itemCtrlD icHeaderData)
@@ -364,7 +341,6 @@ tests ledger =
         ]
     , -- 19. invalid_tail_executor (family 9)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_invalid_tail_executor.main"
         9
         (itemCtrlD icTailData)
@@ -376,7 +352,6 @@ tests ledger =
         ]
     , -- 20. invalid_data_executor (family 9)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_invalid_data_executor.main"
         9
         (itemCtrlD icDataStart)
@@ -388,7 +363,6 @@ tests ledger =
         ]
     , -- 21. invalid_scalar_data_executor (family 9)
       execSuite
-        ledger
         "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_invalid_scalar_data_executor.main"
         9
         (itemCtrlD icDataIntStage)

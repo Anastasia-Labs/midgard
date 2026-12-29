@@ -34,7 +34,6 @@ import PlutusLedgerApi.V3 (Data (..))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 import UntypedPlutusCore qualified as UPLC
 
@@ -1125,8 +1124,8 @@ directChecks =
           [-1, 2, 255]
     ]
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "native-tx compact sources"
     [ directChecks

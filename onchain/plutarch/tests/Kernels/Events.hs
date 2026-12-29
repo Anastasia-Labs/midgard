@@ -45,7 +45,6 @@ import PlutusLedgerApi.V3 (
  )
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, value)
 
@@ -334,26 +333,25 @@ hCapturePermitted hEnd bTime lo hi =
 
 -- Test suite ------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K055-events (event-history + mint-order)"
-    [ mintOrderTests ledger
-    , horizonTests ledger
-    , orderingTests ledger
-    , nodeRoleTests ledger
-    , fundingTests ledger
-    , orderFactsTests ledger
+    [ mintOrderTests
+    , horizonTests
+    , orderingTests
+    , nodeRoleTests
+    , fundingTests
+    , orderFactsTests
     ]
 
 -- mint_order -----------------------------------------------------------------
 
-mintOrderTests :: Ledger -> TestTree
-mintOrderTests ledger =
+mintOrderTests :: TestTree
+mintOrderTests =
   testGroup
     "mint_order"
     [ probe
-        ledger
         "mint_order_v1.mint_policy_is_valid.mint"
         ( plam $ \args ->
             pfieldsN 4 args $ \case
@@ -373,7 +371,6 @@ mintOrderTests ledger =
         , mpCase "negative asset count rejects" True "" policyBs (-1)
         ]
     , probe
-        ledger
         "mint_order_v1.mint_asset_is_valid.mint"
         ( plam $ \args ->
             pfieldsN 4 args $ \case
@@ -399,12 +396,11 @@ mintOrderTests ledger =
 
 -- horizon --------------------------------------------------------------------
 
-horizonTests :: Ledger -> TestTree
-horizonTests ledger =
+horizonTests :: TestTree
+horizonTests =
   testGroup
     "horizon"
     [ probe
-        ledger
         "event_history_v1.horizon_eligible.mint"
         ( plam $ \args ->
             pfieldsN 3 args $ \case
@@ -422,7 +418,6 @@ horizonTests ledger =
         , elCase "zero start accepts" 1 0 10
         ]
     , probe
-        ledger
         "event_history_v1.horizon_captured_after_coverage.mint"
         ( plam $ \args ->
             pfieldsN 3 args $ \case
@@ -438,7 +433,6 @@ horizonTests ledger =
         , covCase "past merge still allowed" 20 (20 + env.blockMaturityDurationV1) (21 + env.blockMaturityDurationV1)
         ]
     , probe
-        ledger
         "event_history_v1.horizon_capture_permitted.mint"
         ( plam $ \args ->
             pfieldsN 4 args $ \case
@@ -462,12 +456,11 @@ horizonTests ledger =
 
 -- ordering -------------------------------------------------------------------
 
-orderingTests :: Ledger -> TestTree
-orderingTests ledger =
+orderingTests :: TestTree
+orderingTests =
   testGroup
     "ordering"
     [ probeWith
-        ledger
         "event_history_v1.ordering_authenticate.mint"
         ( ofTransaction $ \txFields args ->
             pfieldsN 2 args $ \case
@@ -498,10 +491,9 @@ orderingTests ledger =
 
 -- node_role ------------------------------------------------------------------
 
-nodeRoleTests :: Ledger -> TestTree
-nodeRoleTests ledger =
+nodeRoleTests :: TestTree
+nodeRoleTests =
   probeWith
-    ledger
     "event_history_v1.node_role_authenticated_absence.mint"
     ( ofTransaction $ \txFields args ->
         pfieldsN 3 args $ \case
@@ -532,10 +524,9 @@ nodeRoleTests ledger =
 
 -- funding --------------------------------------------------------------------
 
-fundingTests :: Ledger -> TestTree
-fundingTests ledger =
+fundingTests :: TestTree
+fundingTests =
   probeWith
-    ledger
     "event_history_v1.funding_order_assets.mint"
     ( ofTransaction $ \txFields args ->
         pfieldsN 3 args $ \case
@@ -577,19 +568,17 @@ fundingTests ledger =
 
 -- order_facts ----------------------------------------------------------------
 
-orderFactsTests :: Ledger -> TestTree
-orderFactsTests ledger =
+orderFactsTests :: TestTree
+orderFactsTests =
   testGroup
     "order_facts"
     [ probe
-        ledger
         "event_history_v1.order_facts_payload_id.mint"
         (plam $ \args -> pnonEmpty args $ \p _ -> ppayloadId p)
         [ ProbeCase "cost: DepositPayload id" [depositPayloadD] (Returns (toData nonceRef))
         , ProbeCase "cost: WithdrawalPayload id" [withdrawalPayloadD] (Returns (toData nonceRef))
         ]
     , probe
-        ledger
         "event_history_v1.order_facts_matches_kind.mint"
         ( plam $ \args ->
             pfieldsN 2 args $ \case
@@ -602,7 +591,6 @@ orderFactsTests ledger =
         , ProbeCase "WithdrawalPayload mismatches Deposit" [withdrawalPayloadD, depositKindD] (Returns (hBool False))
         ]
     , probe
-        ledger
         "event_history_v1.order_facts_withdrawal_info_matches.mint"
         ( plam $ \args ->
             pfieldsN 2 args $ \case
@@ -616,7 +604,6 @@ orderFactsTests ledger =
         , ProbeCase "DepositPayload fails" [depositPayloadD, withdrawalInfoFor (withdrawalBodyFor nonceRef 20_000_000) sigA 0] Fails
         ]
     , probeWith
-        ledger
         "event_history_v1.order_facts_capture_payload.mint"
         (ofTransaction (captureTriple pcapturePayloadWith))
         [ ( ProbeCase "cost: inline deposit capture_payload" (capArgs depositKindD nonceRef 1000 15_000 0 Nothing) (Returns (List [depositFactsInlineD, depositPayloadD, toData (txOutValue depositOrderWithAssetOut)]))
@@ -670,7 +657,6 @@ orderFactsTests ledger =
         , invalidRetained "extra field on external payload" (eventDataFor nonceKey (Constr 0 [depositFor nonceRef 0, I 42]) owner)
         ]
     , probeWith
-        ledger
         "event_history_v1.order_facts_capture_open.mint"
         (ofTransaction (captureTriple pcaptureOpenWith))
         [ let origVal = toData (value 7_000_000 [(otherPolicyCs, TokenName "\x01\x02\x03", 27)])
@@ -693,7 +679,6 @@ orderFactsTests ledger =
           )
         ]
     , probeWith
-        ledger
         "event_history_v1.order_facts_capture.mint"
         ( ofTransaction $ \txFields args ->
             pfieldsN 9 args $ \case
@@ -725,7 +710,6 @@ orderFactsTests ledger =
           )
         ]
     , probe
-        ledger
         "event_history_v1.order_facts_opens.mint"
         ( plam $ \args ->
             pfieldsN 3 args $ \case

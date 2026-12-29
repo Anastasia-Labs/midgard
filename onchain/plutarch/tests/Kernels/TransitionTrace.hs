@@ -24,7 +24,7 @@ import PlutusLedgerApi.V3 (Data (B, Constr, I, List), dataToBuiltinData)
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Independent primitives ------------------------------------------------------
@@ -651,8 +651,8 @@ staticDomainTests =
 
 -- Suite -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "Midgard.Lib.TransitionTrace"
     [ staticDomainTests
@@ -691,4 +691,4 @@ tests ledger =
     ]
   where
     run :: Text -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [ProbeCase] -> TestTree
-    run fn = probe ledger (fn <> ".mint")
+    run fn = probe (fn <> ".mint")

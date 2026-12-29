@@ -89,7 +89,6 @@ import Midgard.Lib.NativeTx.Compact (
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Probe Data adapters ---------------------------------------------------------
@@ -132,16 +131,16 @@ pwsCompactFromData d =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K089 validation-machine witness Part 1 (Phase-A, schedule, native handoff, value/mint, CEK)"
-    [ inputSetsTests ledger
-    , signaturesTests ledger
-    , phaseANativeTests ledger
-    , preconditionsTests ledger
-    , scheduleTests ledger
-    , postResolveTests ledger
+    [ inputSetsTests
+    , signaturesTests
+    , phaseANativeTests
+    , preconditionsTests
+    , scheduleTests
+    , postResolveTests
     ]
 
 -- Shared fixture builder ------------------------------------------------------
@@ -164,8 +163,8 @@ mkBaseState fx phase pc w =
 
 -- 1. Input sets (3 probes) ----------------------------------------------------
 
-inputSetsTests :: Ledger -> TestTree
-inputSetsTests ledger =
+inputSetsTests :: TestTree
+inputSetsTests =
   let fxNonEmpty = mkTxFixture sourceKindNormal [(0, field [encodeMidgardTxInputModel (h32 0x01) 0, encodeMidgardTxInputModel (h32 0x02) 5]), (1, field [encodeMidgardTxInputModel (h32 0x03) 1])]
       fxEmpty = mkTxFixture sourceKindForced []
       c = mkInputSetsSpec fxNonEmpty
@@ -210,7 +209,6 @@ inputSetsTests ledger =
    in testGroup
         "witness (1. input sets)"
         [ probe
-            ledger
             "vm_witness_phase_a_v1.encode_input_sets_scan_witness.mint"
             ( plam $ \args ->
                 pbytesD
@@ -239,7 +237,6 @@ inputSetsTests ledger =
             , ProbeCase "short 31B schedule hash -> Fails" (encodeArgs c {isResSched = bs 31 0x77}) Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.input_sets_control_from_witness.mint"
             (plam $ \args -> pinputSetsControlFromWitness (pbytes 0 args) pinputSetsControlToData)
             [ ProbeCase "roundtrip normal" [B w] (Returns (inputSetsD c))
@@ -248,7 +245,6 @@ inputSetsTests ledger =
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.input_sets_control_is_bound.mint"
             ( plam $ \args ->
                 pinputSetsControlFromData (pat 2 args) $ \ctrl ->
@@ -269,8 +265,8 @@ inputSetsTests ledger =
 
 -- 2. Signatures (2 probes) ----------------------------------------------------
 
-signaturesTests :: Ledger -> TestTree
-signaturesTests ledger =
+signaturesTests :: TestTree
+signaturesTests =
   let fx = mkTxFixture sourceKindNormal [(4, field [h28 0x21]), (7, field [bs 101 0x71, bs 101 0x72])]
       fxEmpty = mkTxFixture sourceKindNormal []
       c0 = mkSignaturesSpec fx
@@ -304,7 +300,6 @@ signaturesTests ledger =
    in testGroup
         "witness (2. signatures)"
         [ probe
-            ledger
             "vm_witness_phase_a_v1.signatures_control_from_witness.mint"
             (plam $ \args -> psignaturesControlFromWitness (pbytes 0 args) psignaturesControlToData)
             [ ProbeCase "roundtrip stage 0" [B w0] (Returns (signaturesD c0))
@@ -312,7 +307,6 @@ signaturesTests ledger =
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.signatures_control_is_bound.mint"
             ( plam $ \args ->
                 psignaturesControlFromData (pat 2 args) $ \ctrl ->
@@ -338,8 +332,8 @@ signaturesTests ledger =
 
 -- 3. Phase-A native scripts (6 probes) ----------------------------------------
 
-phaseANativeTests :: Ledger -> TestTree
-phaseANativeTests ledger =
+phaseANativeTests :: TestTree
+phaseANativeTests =
   let fx = mkTxFixture sourceKindNormal [(6, field [bs 20 0x61, bs 25 0x62])]
       ws = wsCompactD fx
       c1 = mkPhaseANativeSpec fx
@@ -419,7 +413,6 @@ phaseANativeTests ledger =
    in testGroup
         "witness (3. phase-A native scripts)"
         [ probe
-            ledger
             "vm_witness_phase_a_v1.encode_phase_a_native_scripts_scan_witness.mint"
             ( plam $ \args ->
                 pbytesD
@@ -456,7 +449,6 @@ phaseANativeTests ledger =
             , ProbeCase "result 2 -> Fails" (encodeArgs c1 {pnResult = 2}) Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.phase_a_native_control_from_witness.mint"
             (plam $ \args -> pphaseANativeControlFromWitness (pbytes 0 args) pphaseANativeControlToData)
             [ ProbeCase "roundtrip normal" [B w1] (Returns (phaseANativeD c1))
@@ -464,7 +456,6 @@ phaseANativeTests ledger =
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.phase_a_native_control_is_bound.mint"
             ( plam $ \args ->
                 pphaseANativeControlFromData (pat 2 args) $ \ctrl ->
@@ -481,7 +472,6 @@ phaseANativeTests ledger =
             , ProbeCase "non-empty stack_root with depth 0 -> False" [pre1, transitionD w1 pre1, phaseANativeD c1 {pnStackDepth = 0}, ws] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.phase_a_native_control_is_bound_carried.mint"
             ( plam $ \args ->
                 pphaseANativeControlFromData (pat 2 args) $ \ctrl ->
@@ -493,7 +483,6 @@ phaseANativeTests ledger =
             , ProbeCase "late continuation stage 0 -> False" [preLate, transitionD wLate preLate, phaseANativeD cLateOk {pnStage = 0}, ws] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.phase_a_native_payload_control_is_bound.mint"
             ( plam $ \args ->
                 pphaseANativeControlFromData (pat 2 args) $ \ctrl ->
@@ -507,7 +496,6 @@ phaseANativeTests ledger =
             , ProbeCase "stage 9 in [1, 9] -> Fails in encoder" [pre1, transitionD w1 pre1, phaseANativeD c1 {pnStage = 9}, I 1, I 9] Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.reset_phase_a_native_control.mint"
             ( plam $ \args ->
                 pphaseANativeControlFromData (pat 0 args) $ \ctrl ->
@@ -519,8 +507,8 @@ phaseANativeTests ledger =
 
 -- 4. Phase-A script preconditions (3 probes) ----------------------------------
 
-preconditionsTests :: Ledger -> TestTree
-preconditionsTests ledger =
+preconditionsTests :: TestTree
+preconditionsTests =
   let fx = mkTxFixture sourceKindNormal [(3, field [h28 0x31, h28 0x32, h28 0x33])]
       obsComm = fx.fxFieldComms !! 3
       c = mkPreconditionsSpec fx
@@ -548,7 +536,6 @@ preconditionsTests ledger =
    in testGroup
         "witness (4. phase-A script preconditions)"
         [ probe
-            ledger
             "vm_witness_phase_a_v1.encode_phase_a_script_preconditions_witness.mint"
             ( plam $ \args ->
                 pbytesD
@@ -575,7 +562,6 @@ preconditionsTests ledger =
             , ProbeCase "short 27B prev_observer -> Fails" (encodeArgs c {prPrevObs = bs 27 0x31}) Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.phase_a_script_preconditions_control_from_witness.mint"
             (plam $ \args -> pphaseAScriptPreconditionsControlFromWitness (pbytes 0 args) pphaseAScriptPreconditionsControlToData)
             [ ProbeCase "roundtrip (pins wire/record swap)" [B w] (Returns (preconditionsD c))
@@ -583,7 +569,6 @@ preconditionsTests ledger =
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.phase_a_script_preconditions_control_is_bound.mint"
             ( plam $ \args ->
                 pphaseAScriptPreconditionsControlFromData (pat 2 args) $ \ctrl ->
@@ -601,19 +586,17 @@ preconditionsTests ledger =
 
 -- 5. Resolution schedule (2 probes) -------------------------------------------
 
-scheduleTests :: Ledger -> TestTree
-scheduleTests ledger =
+scheduleTests :: TestTree
+scheduleTests =
   let keyA = encodeMidgardTxInputModel (h32 0x10) 0
    in testGroup
         "witness (5. resolution schedule)"
         [ probe
-            ledger
             "vm_witness_phase_a_v1.empty_resolution_schedule_hash.mint"
             (plam $ \_ -> pconstant (B emptyResolutionScheduleHash))
             [ ProbeCase "empty schedule hash" [] (Returns (B emptySchedHashModel))
             ]
         , probe
-            ledger
             "vm_witness_phase_a_v1.resolution_schedule_node_hash.mint"
             (plam $ \args -> pbytesD (presolutionScheduleNodeHash # pint 0 args # pint 1 args # pbytes 2 args # pbytes 3 args))
             [ ProbeCase "spend node (0, 0)" [I 0, I 0, B keyA, B emptySchedHashModel] (Returns (B (schedNodeHashModel 0 0 keyA emptySchedHashModel)))
@@ -627,8 +610,8 @@ scheduleTests ledger =
 
 -- 6-8. Post-resolve codecs (11 probes) ----------------------------------------
 
-postResolveTests :: Ledger -> TestTree
-postResolveTests ledger =
+postResolveTests :: TestTree
+postResolveTests =
   let fx = mkTxFixture sourceKindNormal [(8, field [bs 40 0x81])]
       fxForced = mkTxFixture sourceKindForced []
       nc = mkDefaultNativeControl fx
@@ -674,7 +657,6 @@ postResolveTests ledger =
    in testGroup
         "witness (6-8. native handoff, value & mint, CEK control)"
         [ probe
-            ledger
             "vm_witness_post_v1.encode_native_scripts_witness_v1.mint"
             (plam $ \args -> pbytesD (pencodeNativeScriptsWitnessV1 # pat 0 args # pint 1 args # pint 2 args))
             [ ProbeCase "cursor=0 bitmap=0" [ssD, I 0, I 0] (Returns (B (encodeNativeControlModel nc {ncExecutionCursor = 0, ncLanguageBitmap = 0})))
@@ -685,20 +667,17 @@ postResolveTests ledger =
             , ProbeCase "bitmap=-1 -> Fails" [ssD, I 0, I (-1)] Fails
             ]
         , probe
-            ledger
             "vm_witness_post_v1.encode_value_accumulator_v1.mint"
             (plam $ \args -> pbytesD (pencodeValueAccumulatorData # pat 0 args))
             [ ProbeCase "initial accumulator" [valueAccD initValueAccSpec] (Returns (B (encodeValueAccModel initValueAccSpec)))
             , ProbeCase "negative lovelace delta" [valueAccD acc] (Returns (B (encodeValueAccModel acc)))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.encode_value_and_mint_control_v1.mint"
             (plam $ \args -> pvalueAndMintControlFromData (pat 0 args) (pbytesD . pencodeValueAndMintControlV1))
             [ ProbeCase "populated control" [valueAndMintD vm] (Returns (B vmCbor))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.value_and_mint_control_from_witness.mint"
             (plam $ \args -> pvalueAndMintControlFromWitness (pbytes 0 args) pvalueAndMintControlToData)
             [ ProbeCase "roundtrip populated" [B vmCbor] (Returns (valueAndMintD vm))
@@ -710,19 +689,16 @@ postResolveTests ledger =
             , ProbeCase "invalid outer CBOR -> Fails" [B "\xff"] Fails
             ]
         , probe
-            ledger
             "vm_witness_post_v1.initial_value_accumulator.mint"
             (plam $ \_ -> pinitialValueAccumulatorData)
             [ ProbeCase "initial accumulator" [] (Returns (valueAccD initValueAccSpec))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.encode_value_and_mint_witness_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeValueAndMintWitnessV1))
             [ ProbeCase "initial value_and_mint witness" [nativeControlD nc] (Returns (B vmInitCbor))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.cek_witness_control_v1.mint"
             (plam $ \args -> pcekWitnessControlV1 (pat 0 args) pcekWitnessControlToData)
             [ ProbeCase "roundtrip core step" [transitionD wCekCore preCekCore] (Returns (cekWitnessD cekCore))
@@ -730,7 +706,6 @@ postResolveTests ledger =
             , ProbeCase "invalid CBOR -> Fails" [transitionD "\xff" preCekCore] Fails
             ]
         , probe
-            ledger
             "vm_witness_post_v1.cek_witness_is_well_formed_v1.mint"
             ( plam $ \args ->
                 pcekWitnessControlFromData (pat 2 args) $ \cek ->
@@ -746,7 +721,6 @@ postResolveTests ledger =
             , ProbeCase "non-canonical indefinite witness -> False" [preCekCore, transitionD ("\x9f" <> BS.drop 1 wCekCore <> "\xff") preCekCore, cekWitnessD cekCore] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.cek_control_is_finish_v1.mint"
             (plam $ \args -> pbool (pcekControlDataIsFinishV1 # pat 0 args))
             [ ProbeCase "finish -> True" [cekWitnessD cekFinish] (Returns (boolD True))
@@ -755,7 +729,6 @@ postResolveTests ledger =
             , ProbeCase "core step -> False" [cekWitnessD cekCore] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.cek_control_is_execution_selection_v1.mint"
             (plam $ \args -> pbool (pcekControlDataIsExecutionSelectionV1 # pat 0 args))
             [ ProbeCase "execution selection -> True" [cekWitnessD cekSelect] (Returns (boolD True))
@@ -764,7 +737,6 @@ postResolveTests ledger =
             , ProbeCase "core step -> False" [cekWitnessD cekCore] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.cek_control_is_context_step_v1.mint"
             (plam $ \args -> pbool (pcekControlDataIsContextStepV1 # pat 0 args))
             [ ProbeCase "context step -> True" [cekWitnessD cekContext] (Returns (boolD True))
@@ -773,7 +745,6 @@ postResolveTests ledger =
             , ProbeCase "core step -> False" [cekWitnessD cekCore] (Returns (boolD False))
             ]
         , probe
-            ledger
             "vm_witness_post_v1.cek_control_is_core_step_v1.mint"
             (plam $ \args -> pbool (pcekControlDataIsCoreStepV1 # pat 0 args))
             [ ProbeCase "core step -> True" [cekWitnessD cekCore] (Returns (boolD True))

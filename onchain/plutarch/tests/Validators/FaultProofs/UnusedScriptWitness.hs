@@ -31,7 +31,7 @@ import Kernels.NativeTxSupport (
 import Midgard.FaultProof.UnusedScriptWitness (unusedScriptWitnessReasonTag)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -304,9 +304,6 @@ familyEntryCases =
       , run "wrong probe hash written to output datum refused" Reject [] biNonEmpty spendScanHash (allPurposesStateD curSpend0 srcIdx (factsD 0 (some (B hashNative)) False) False) (B hashV3) openSpendInline
       , run "non-bytes probe in redeemer refused" Reject [] biNonEmpty spendScanHash (allPurposesStateD curSpend0 srcIdx (factsD 0 (some (I 7)) False) False) (I 7) openSpendInline
       , run "wrong tx opening refused" Reject [] biNonEmpty spendScanHash stNonEmpty (B hashV3) openEmptyInline
-      , -- ShapeOnly
-        spend params "Args with fifth field" (ShapeOnly "all four family_entry fields are read and checked as before; the trailing field is unread") baseTx (Constr 1 [Constr 0 [I 0, I 0, B hashV3, openSpendInline, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseTx (Constr 1 [Constr 1 [I 0, I 0, B hashV3, openSpendInline]])
       ]
         <> cancelCases familyEntryParams name (some biNonEmpty)
         <> continueSkeleton
@@ -378,9 +375,6 @@ witnessEntryCases =
       , run "non-integer script_index refused" Reject [] inScanDone witnessGrammarHash (Constr 0 [resBasic, B "\x01", cur6Init, none, boolD False]) (B "\x01") open6Inline
       , run "wrong target hash refused" Reject [] inScanDone witnessScanHash (outWalk 1) (I 1) open6Inline
       , run "mismatched witness opening refused" Reject [] inScanDone witnessGrammarHash (outWalk 1) (I 1) (witnessOpening txEmptyWit.tfCompactNormal txEmptyWit.tfWitnessSetData (inlineC (txEmptyWit.tfFields !! 6)))
-      , -- ShapeOnly
-        spend params "Args with fifth field" (ShapeOnly "all four witness_entry fields are read and checked as before; the trailing field is unread") baseTx (Constr 1 [Constr 0 [I 0, I 0, I 1, open6Inline, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseTx (Constr 1 [Constr 1 [I 0, I 0, I 1, open6Inline]])
       ]
         <> cancelCases witnessEntryParams name (some inScanDone)
         <> continueSkeleton
@@ -464,9 +458,6 @@ witnessGrammarCases =
       , run "partial batch routed to witness_scan refused" Reject [] stCert0 witnessScanHash stCert1 open6 gCp0 1
       , run "completed batch routed to ownScript refused" Reject [] stCert0 ownScript stWalk0 open6 gCp0 16
       , run "wrong checkpoint bytes refused" Reject [] stCert0 witnessScanHash stWalk0 open6 gCp1 16
-      , -- ShapeOnly
-        spend params "Args with sixth field" (ShapeOnly "all five witness_grammar fields are read and checked as before; the trailing field is unread") baseTx (Constr 1 [Constr 0 [I 0, I 0, open6, B gCp0, I 16, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseTx (Constr 1 [Constr 1 [I 0, I 0, open6, B gCp0, I 16]])
       ]
         <> cancelCases witnessGrammarParams name (some stCert0)
         <> continueSkeleton
@@ -559,9 +550,6 @@ witnessScanCases =
       , run "finished hit routed to ownScript refused" Reject [] (stAt 1 0 none False) ownScript (stAt 1 2 (some (B hashV3)) False) open6 wCp0 16
       , run "malformed versioned script at target index fails decode" Reject [] stMalf0 termHash stMalf1 openMalf wCpMalf0 1
       , run "wrong checkpoint bytes refused" Reject [] (stAt 1 0 none False) termHash (stAt 1 2 (some (B hashV3)) False) open6 wCp2 16
-      , -- ShapeOnly
-        spend params "Args with sixth field" (ShapeOnly "all five witness_scan fields are read and checked as before; the trailing field is unread") baseTx (Constr 1 [Constr 0 [I 0, I 0, open6, B wCp0, I 16, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseTx (Constr 1 [Constr 1 [I 0, I 0, open6, B wCp0, I 16]])
       ]
         <> cancelCases witnessScanParams name (some (stAt 1 0 none False))
         <> continueSkeleton
@@ -637,8 +625,6 @@ terminalCases =
       stWrongProbe = mkState subjAcc False root1Selected 1 (some (B hashNative)) False (some (B hashV3)) False
       stNoProbe = mkState subjAcc False root1Selected 1 none False (some (B hashV3)) False
       stBadSubj = mkState badSubj False root1Selected 1 (some (B hashV3)) False (some (B hashV3)) False
-      baseTx = finalizeBaseTx name (some stAccUnused) []
-      absentTx = finalizeBaseTx name (some stRejSameAbsent) []
       finChecks = finalizeChecks params name (some stAccUnused) [] (\i o p -> mkRed i o p selSelected1)
    in [ run "accepted + selected witness unreached (1-leaf MPF) convicts" Accept stAccUnused selSelected1
       , run "accepted + selected witness unreached (2-leaf MPF) convicts" Accept stAccUnused2 selSelected2
@@ -669,28 +655,24 @@ terminalCases =
       , run "probe None when witness is selected source refused" Reject stNoProbe selSelected1
       , run "negative script_index on other-reason path refused by first_fault" Reject stOtherLaterNegIdx selShadowWit
       , run "forged non-canonical subject refused" Reject stBadSubj selSelected1
-      , -- ShapeOnly
-        spend params "Args with fifth field" (ShapeOnly "all four terminal fields are read and checked as before; the trailing field is unread") baseTx (Constr 1 [Constr 0 [I (inputAt baseTx), I (outputAtAddr roles.proofAddress baseTx), I (redeemerAt baseTx proofPurpose), selSelected1, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseTx (Constr 1 [Constr 1 [I (inputAt baseTx), I (outputAtAddr roles.proofAddress baseTx), I (redeemerAt baseTx proofPurpose), selSelected1]])
-      , spend params "non-Option selection when witness_hash is None" (ShapeOnly "unused_v1 returns False immediately when witness_hash is None and never reads selection") absentTx (Constr 1 [Constr 0 [I (inputAt absentTx), I (outputAtAddr roles.proofAddress absentTx), I (redeemerAt absentTx proofPurpose), I 99]])
       ]
         <> finChecks
         <> cancelCases (\t -> terminalParams roles {threadPolicy = t}) name (some stAccUnused)
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "unused_script_witness"
-    [ differentialPort ledger "fraud_proofs/unused_script_witness/family_entry.main.spend" familyEntryCases
-    , differentialPort ledger "fraud_proofs/unused_script_witness/family_entry.main.else" (purposeCases (familyEntryParams threadCs))
-    , differentialPort ledger "fraud_proofs/unused_script_witness/witness_entry.main.spend" witnessEntryCases
-    , differentialPort ledger "fraud_proofs/unused_script_witness/witness_entry.main.else" (purposeCases (witnessEntryParams threadCs))
-    , differentialPort ledger "fraud_proofs/unused_script_witness/witness_grammar.main.spend" witnessGrammarCases
-    , differentialPort ledger "fraud_proofs/unused_script_witness/witness_grammar.main.else" (purposeCases (witnessGrammarParams threadCs))
-    , differentialPort ledger "fraud_proofs/unused_script_witness/witness_scan.main.spend" witnessScanCases
-    , differentialPort ledger "fraud_proofs/unused_script_witness/witness_scan.main.else" (purposeCases (witnessScanParams threadCs))
-    , differentialPort ledger "fraud_proofs/unused_script_witness/terminal.main.spend" terminalCases
-    , differentialPort ledger "fraud_proofs/unused_script_witness/terminal.main.else" (purposeCases (terminalParams roles))
+    [ differentialPort "fraud_proofs/unused_script_witness/family_entry.main.spend" familyEntryCases
+    , differentialPort "fraud_proofs/unused_script_witness/family_entry.main.else" (purposeCases (familyEntryParams threadCs))
+    , differentialPort "fraud_proofs/unused_script_witness/witness_entry.main.spend" witnessEntryCases
+    , differentialPort "fraud_proofs/unused_script_witness/witness_entry.main.else" (purposeCases (witnessEntryParams threadCs))
+    , differentialPort "fraud_proofs/unused_script_witness/witness_grammar.main.spend" witnessGrammarCases
+    , differentialPort "fraud_proofs/unused_script_witness/witness_grammar.main.else" (purposeCases (witnessGrammarParams threadCs))
+    , differentialPort "fraud_proofs/unused_script_witness/witness_scan.main.spend" witnessScanCases
+    , differentialPort "fraud_proofs/unused_script_witness/witness_scan.main.else" (purposeCases (witnessScanParams threadCs))
+    , differentialPort "fraud_proofs/unused_script_witness/terminal.main.spend" terminalCases
+    , differentialPort "fraud_proofs/unused_script_witness/terminal.main.else" (purposeCases (terminalParams roles))
     ]

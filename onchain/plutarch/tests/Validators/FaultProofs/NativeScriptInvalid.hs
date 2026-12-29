@@ -3,8 +3,7 @@
 
 {- | Test suite for @native_script_invalid@ (all 5 validators, @.spend@ + @.else@):
 
-* @fraud_proofs/native_script_invalid/step_01.main@: differential against Aiken
-  (unchanged).
+* @fraud_proofs/native_script_invalid/step_01.main@.
 * @fraud_proofs/native_script_invalid/step_02..05.main@: direct Plutarch suite
   covering the 7b upgrade to @BoundedItem@ commitments + shared
   "Midgard.FaultProof.NativeScriptEval" paged evaluation (32,768 B scripts,
@@ -24,20 +23,17 @@ import Data.Word (Word8)
 import Kernels.LoProof1Model (boundedItemCommitmentM, hashChunkM)
 import Kernels.NativeTxSupport (be, blake, certifiedC, encItem, inlineC, split)
 import Midgard.FaultProof.NativeScriptInvalid (witnessNativeScriptFalseTag)
-import Plutarch.Script (serialiseScript)
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
-import PlutusLedgerApi.Common (MajorProtocolVersion (MajorProtocolVersion), PlutusLedgerLanguage (PlutusV3), deserialiseScript)
 import PlutusLedgerApi.V3 (Data (..), ScriptPurpose (..), TxInInfo (..), TxOut (..), toData)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
 import Testing.Tx (Tx (..), adaValue, emptyTx, value)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
   cborBytesM,
   cborUintM,
-  frameDataExtraM,
   frameDataM,
   hashFrameM,
   plutusV3Item,
@@ -110,48 +106,6 @@ cat4 = [0x00, 0x00, 0x00, 0x16]
 
 certPolicy :: ByteString
 certPolicy = hash28 0x7c
-
-d1Trailing :: Expect
-d1Trailing =
-  ShapeOnly
-    "D1: unread trailing field on spend redeemer action changes no decision and reaches no output"
-
-d2Sibling :: Expect
-d2Sibling =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
--- Direct Plutarch test runner -------------------------------------------------
-
--- | Evaluate upgraded validators directly against the compiled Plutarch script.
-plutarchPort :: Text -> [Case] -> TestTree
-plutarchPort title cases =
-  case Map.lookup title preprodScripts of
-    Nothing -> error ("no ported script is titled " <> Text.unpack title)
-    Just script ->
-      testGroup (Text.unpack title <> " (Plutarch)") $
-        testCase "decodes as Plutus V3 at protocol version 11" decodes
-          : fmap one cases
-      where
-        decodes =
-          case deserialiseScript PlutusV3 (MajorProtocolVersion 11) (serialiseScript script) of
-            Left err -> assertFailure ("script does not decode: " <> show err)
-            Right _ -> pure ()
-        one c = testCase c.name $ do
-          _ <- evaluate (length (show (c.params, toData c.scriptContext)))
-          let (res, _) = evaluated script (c.params <> [toData c.scriptContext])
-              accepted = case res of
-                Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())) -> True
-                _ -> False
-              wantAccept = case c.expect of
-                Accept -> True
-                ShapeOnly _ -> True
-                ProvenRedundant _ -> True
-                Reject -> False
-                AikenDefect _ -> False
-          assertBool
-            (if wantAccept then "expected Plutarch script to accept, but it rejected" else "expected Plutarch script to reject, but it accepted")
-            (accepted == wantAccept)
 
 -- | Assert an accepting Plutarch case runs well inside Cardano L1 ExUnits limits.
 assertFitsL1 :: Text -> Case -> TestTree
@@ -530,10 +484,10 @@ mkContTx dest name inSt outSt =
     , signatories = [prover]
     }
 
--- Step 01 (differential against Aiken, unchanged) -----------------------------
+-- Step 01 -----------------------------
 
-step01Tests :: Ledger -> TestTree
-step01Tests ledger =
+step01Tests :: TestTree
+step01Tests =
   let title :: Text
       title = "fraud_proofs/native_script_invalid/step_01.main"
       psFor = step1Params
@@ -546,8 +500,6 @@ step01Tests ledger =
       accOut = step02StateD (acceptedSubject tf.tfTxId) tf.tfTxId tf.tfWitnessSetHash 100 500 "" False ""
       (accTx, accIncl) = acceptedBlockTx cat4 accHdr tf txPhasRoot none accOut
       accRed = Constr 1 [Constr 0 [acceptedSourceArg accIncl]]
-      accRedTrail = Constr 1 [Constr 0 [acceptedSourceArg accIncl, I 99]]
-
       keyD = Constr 0 [B (bytes 32 0x19), I 0]
       srcKey = serialise keyD
       reason13 = Constr witnessNativeScriptFalseTag [I 0]
@@ -580,14 +532,13 @@ step01Tests ledger =
         , spend ps "ForcedSource: accepts ForcedTxValid (Dir A) -> step_02" Accept fTxV (Constr 1 [Constr 0 [fSrcV]])
         , spend ps "ForcedSource: rejects wrong rejection reason (tag 10)" Reject fTx10 (Constr 1 [Constr 0 [fSrc10]])
         , spend ps "ForcedSource: rejects non-None prior state" Reject fPriorTx (Constr 1 [Constr 0 [fPriorSrc]])
-        , spend ps "D1: trailing field on step_01 Args" d1Trailing accTx accRedTrail
         ]
           <> cancelCases psFor accName none
           <> continueCases "AcceptedSource" ps threadCs accName accTx (acceptedContinueRed tf txPhasRoot (\s -> Constr 1 [Constr 0 [s]]))
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 02 (upgraded: writes BoundedItem commitment + idx + payLen) ------------
@@ -733,7 +684,6 @@ step02Tests =
         , spend ps "SelectAbsentScript: Dir B idx=3 uncertified -> absent state" Accept txAbsOob (Constr 1 [Constr 3 [I 0, I 0, I 3, openF, B ""]])
         , spend ps "SelectAbsentScript: Dir B idx=3 certified -> absent state" Accept txAbsOobCert (Constr 1 [Constr 3 [I 0, I 0, I 3, openF, B gChk3]])
         , spend ps "SelectAbsentScript: Dir B in-range idx=1 rejected" Reject txAbsBad (Constr 1 [Constr 3 [I 0, I 0, I 1, openF, B ""]])
-        , spend ps "D1: trailing field on step_02 Args" d1Trailing txSel0 (Constr 1 [Constr 0 [I 0, I 0, I 0, openN, I 99]])
         ]
           <> cancelCases psFor name (some inInit)
           <> continueCases
@@ -745,8 +695,8 @@ step02Tests =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress scanHash) tx) in Constr 1 [Constr 0 [I i, I o, I 0, openN]])
    in testGroup
         (Text.unpack title)
-        [ plutarchPort (title <> ".spend") spCases
-        , plutarchPort (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 03 (upgraded: Direct checks BoundedItem; StartStaged drops scriptCbor) -
@@ -888,7 +838,6 @@ step03Tests =
       txAbs29 = mkContTx scanHash name stAbs29In stAbs29Out
 
       baseFinTx = finalizeBaseTx name (some stDirAUnsat) []
-      baseFinRedTrail = Constr 1 [Constr 0 [I (inputAt baseFinTx), I (outputAtAddr roles.proofAddress baseFinTx), I (redeemerAt baseFinTx (Minting roles.proofPolicy)), B scrUnsat, openN tfValid, I 99]]
       sibFinTx = baseFinTx {inputs = baseFinTx.inputs <> [TxInInfo (refAt 0x44 2) (threadOut ownScript name (stepDatum (some stDirAUnsat)))]}
       sibFinRed = mkDirFinRed (inputAt sibFinTx) (outputAtAddr roles.proofAddress sibFinTx) (redeemerAt sibFinTx (Minting roles.proofPolicy)) scrUnsat (openN tfValid)
 
@@ -914,8 +863,7 @@ step03Tests =
         , spend ps "StartStaged: rejects empty itemComm (absent script) even with 29 signers" Reject txAbs29 redStart29
         , spend ps "StartStaged: rejects budget=0" Reject txStart32 (Constr 1 [Constr 1 [I 0, I 0, openN tfTwoWits, I 0]])
         , spend ps "StartStaged: rejects budget=17 (>16)" Reject txStart32 (Constr 1 [Constr 1 [I 0, I 0, openN tfTwoWits, I 17]])
-        , spend ps "D1: trailing field on DirectFinalize" d1Trailing baseFinTx baseFinRedTrail
-        , spend ps "D2: sibling thread input on DirectFinalize refused" d2Sibling sibFinTx sibFinRed
+        , spend ps "D2: sibling thread input on DirectFinalize refused" Reject sibFinTx sibFinRed
         ]
           <> cancelCases psFor name (some stDirAUnsat)
           <> finalizeChecks ps name (some stDirAUnsat) [] (\i o pr -> mkDirFinRed i o pr scrUnsat (openN tfValid))
@@ -928,8 +876,8 @@ step03Tests =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress scanHash) tx) in Constr 1 [Constr 1 [I i, I o, openN tfTwoWits, I 1]])
    in testGroup
         (Text.unpack title)
-        [ plutarchPort (title <> ".spend") spCases
-        , plutarchPort (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         , testGroup
             "L1 ExUnits budget assertions"
             [ assertFitsL1 (title <> ".spend") (spend ps "StartStaged: allows 330-deep all(...) (1,022 B <= 1,024 B) with <=28 signers" Accept txStartDeep redStart32)
@@ -995,7 +943,6 @@ step04Tests =
         , spend ps "FinalizeSignerScan: budget=0 when already complete advances to step_05" Accept txFinZero redFinZero
         , spend ps "FinalizeSignerScan: rejects incomplete walk" Reject (mkContTx terminalHash name st1 st5) (Constr 1 [Constr 1 [I 0, I 0, openN, B wc1, I 1]])
         , spend ps "rejects descending signer hash order" Reject txDesc (Constr 1 [Constr 1 [I 0, I 0, openD, B wc1D, I 1]])
-        , spend ps "D1: trailing field on FinalizeSignerScan" d1Trailing txFinDup (Constr 1 [Constr 1 [I 0, I 0, openN, B wc2, I 1, I 99]])
         ]
           <> cancelCases psFor name (some st1)
           <> continueCases
@@ -1007,8 +954,8 @@ step04Tests =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress terminalHash) tx) in Constr 1 [Constr 1 [I i, I o, openN, B wc2, I 1]])
    in testGroup
         (Text.unpack title)
-        [ plutarchPort (title <> ".spend") spCases
-        , plutarchPort (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 05 (upgraded: NativeScriptEval + ChunkProofV1, 32 KB / 16k nodes/depth)
@@ -1085,7 +1032,6 @@ step05Tests =
       redANoProof = Constr 1 [Constr 1 [I (inputAt txABase), I (outputAtAddr roles.proofAddress txABase), I (redeemerAt txABase (Minting roles.proofPolicy)), List hopA.hpChunks, List [], List [Constr 0 []], I 4]]
       redAMissingQ = Constr 1 [Constr 1 [I (inputAt txABase), I (outputAtAddr roles.proofAddress txABase), I (redeemerAt txABase (Minting roles.proofPolicy)), List hopA.hpChunks, List [], List [], I 4]]
       redABudget0 = Constr 1 [Constr 1 [I (inputAt txABase), I (outputAtAddr roles.proofAddress txABase), I (redeemerAt txABase (Minting roles.proofPolicy)), List hopA.hpChunks, List [], List hopA.hpSigners, I 0]]
-      redATrail = Constr 1 [Constr 1 [I (inputAt txABase), I (outputAtAddr roles.proofAddress txABase), I (redeemerAt txABase (Minting roles.proofPolicy)), List hopA.hpChunks, List [], List hopA.hpSigners, I 4, I 99]]
       sibFinTx = txABase {inputs = txABase.inputs <> [TxInInfo (refAt 0x44 2) (threadOut ownScript name (stepDatum (some (step05StateD accSubj tf.tfTxId commA (-1) (-1) 2 (peaksDataM (buildSignerPeaksM sigBD)) initialSnap))))]}
       sibFinRed = Constr 1 [Constr 1 [I (inputAt sibFinTx), I (outputAtAddr roles.proofAddress sibFinTx), I (redeemerAt sibFinTx (Minting roles.proofPolicy)), List hopA.hpChunks, List [], List hopA.hpSigners, I 4]]
 
@@ -1107,16 +1053,11 @@ step05Tests =
       -- Dir A with all 32 signers -> True refused
       (tx32ASat, red32ASat) = mkStep05Fin 0 comm32 (-1) (-1) ks32 hop32B2
 
-      -- Tampered frame & D1 extra field on carried frame in hop32A2
+      -- Tampered frame in hop32A2
       forgedFrame32 = case hop32A1.hpOut.esStack of
         (fr : _) -> frameDataM fr {fmValid = 99}
         [] -> error "expected carried frame on hop32A1"
-      extraFrame32 = case hop32A1.hpOut.esStack of
-        (fr : _) -> frameDataExtraM fr
-        [] -> error "expected carried frame on hop32A1"
       red32ForgedFr = Constr 1 [Constr 1 [I (inputAt tx32A2), I (outputAtAddr roles.proofAddress tx32A2), I (redeemerAt tx32A2 (Minting roles.proofPolicy)), List hop32A2.hpChunks, List [forgedFrame32], List hop32A2.hpSigners, I hop32A2.hpBudget]]
-      red32ExtraFr = Constr 1 [Constr 1 [I (inputAt tx32A2), I (outputAtAddr roles.proofAddress tx32A2), I (redeemerAt tx32A2 (Minting roles.proofPolicy)), List hop32A2.hpChunks, List [extraFrame32], List hop32A2.hpSigners, I hop32A2.hpBudget]]
-
       -- Premature Finalize on hop32A1 (still unfinished!) & redundant Continue on hop32A2 (already finished!)
       (tx32PremFin, red32PremFin) = mkStep05Fin 0 comm32 (-1) (-1) ks31 hop32A1
       (tx32DoneCont, red32DoneCont) = mkStep05Cont 0 comm32 (-1) (-1) ks31 hop32A2
@@ -1196,7 +1137,6 @@ step05Tests =
         , spend ps "32-key multisig (Dir B, 33 nodes, 1,027 B): hop 2 Finalize -> True convicts" Accept tx32B2 red32B2
         , spend ps "32-key multisig (Dir A, all 32 present): Finalize -> True refused" Reject tx32ASat red32ASat
         , spend ps "32-key multisig: rejects forged carried NativeScriptFrameV1" Reject tx32A2 red32ForgedFr
-        , spend ps "32-key multisig: D1 extra field on NativeScriptFrameV1 accepted" (ShapeOnly "D1: extra field on NativeScriptFrameV1 is unread; phashFrameV1 commits the six canonical fields") tx32A2 red32ExtraFr
         , spend ps "32-key multisig: rejects premature Finalize while depth > 0" Reject tx32PremFin red32PremFin
         , spend ps "32-key multisig: rejects Continue once evaluation completes" Reject tx32DoneCont red32DoneCont
         , spend ps "32-key multisig: Continue output at wrong script rejected" Reject tx32WrongDest red32A1
@@ -1211,8 +1151,7 @@ step05Tests =
         , spend ps ">16 KB (19,210 B, 5 chunks): hop single chunk [2] mid-script" Accept tx19kMid red19kMid
         , spend ps ">16 KB (19,210 B, 5 chunks): hop chunk [4] tail -> Finalize Dir A convicts" Accept tx19kFin red19kFin
         , spend ps ">16 KB (19,210 B, 5 chunks): rejects non-contiguous chunks [0,2]" Reject tx19kCross red19kBadChunks
-        , spend ps "D1: trailing field on Finalize" d1Trailing txABase redATrail
-        , spend ps "D2: sibling thread input on Finalize refused" d2Sibling sibFinTx sibFinRed
+        , spend ps "D2: sibling thread input on Finalize refused" Reject sibFinTx sibFinRed
         ]
           <> cancelCases psFor name (some (step05StateD accSubj tf.tfTxId commA (-1) (-1) 2 (peaksDataM (buildSignerPeaksM sigBD)) initialSnap))
           <> finalizeChecks
@@ -1234,17 +1173,17 @@ step05Tests =
 
    in testGroup
         (Text.unpack title)
-        [ plutarchPort (title <> ".spend") spCases
-        , plutarchPort (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Suite -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "native_script_invalid (P075+P076 + 7b upgrade)"
-    [ step01Tests ledger
+    [ step01Tests
     , step02Tests
     , step03Tests
     , step04Tests

@@ -16,7 +16,6 @@ import Midgard.Lib.Data (pat, pconstrFields)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data, TxInInfo)
 import Test.Tasty (TestTree)
-import Testing.Differential (Ledger)
 import Testing.Probe (Port (..), ProbeCase (ProbeCase), Want, probeWith)
 import Testing.Tx (Tx (..))
 
@@ -29,10 +28,9 @@ data RefCase = RefCase
   }
 
 -- | The cases of one probe; @port@ takes the arguments, then the reference inputs.
-probeWithInputs :: Ledger -> Text -> (forall s. Term s (PBuiltinList PData :--> PBuiltinList PData :--> PData)) -> [RefCase] -> TestTree
-probeWithInputs ledger title port cases =
+probeWithInputs :: Text -> (forall s. Term s (PBuiltinList PData :--> PBuiltinList PData :--> PData)) -> [RefCase] -> TestTree
+probeWithInputs title port cases =
   probeWith
-    ledger
     title
     Port
       { opening = \ctx k ->

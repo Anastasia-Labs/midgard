@@ -37,7 +37,7 @@ import Midgard.Lib.TransitionTrace (eventToStepRootDomain, transactionsV1RootDom
 import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.ProtocolParams (policyParam, withParams)
 import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRef)
@@ -493,7 +493,6 @@ timeoutCases =
       , spendCase params "before clock expires refused" Reject thRef earlyTx earlyRed
       , spendCase params "outcome mismatch with case redeemer refused" Reject thRef wrongOutTx wrongOutRed
       , spendCase params "missing thread token burn refused" Reject thRef opTx {mint = []} opRed
-      , spendCase params "ShapeOnly: extra field on CloseTimedOutThread" (ShapeOnly "only input_index and case_input_index are read") thRef opTx (Constr 0 [I (inIdxOf opTx thRef), I (inIdxOf opTx caseRef), I 9])
       ]
 
 -- 6. boundary_v1.main ---------------------------------------------------------
@@ -546,8 +545,7 @@ boundaryCases =
       , spendCase params "Cancel arm refused" Reject thRef prep0Tx (Constr 0 [I 0, I 0])
       , spendCase params "wrong resolver script hash refused" Reject thRef wrongResTx wrongResRed
       , spendCase params "missing prover signature refused" Reject thRef prep0Tx {signatories = []} prep0Red
-      , spendCase params "D2: sibling input with same thread name refused" (AikenDefect "common.continue_validation_trace omits same-name sibling thread uniqueness") thRef d2Tx (Constr 1 [Constr 0 [I (inIdxOf d2Tx thRef), I 0, Constr 0 [machineStateD preSpec0]]])
-      , spendCase params "ShapeOnly: PrepareResolution extra trailing field" (ShapeOnly "only input_index, output_index and evidence are read") thRef prep0Tx (Constr 1 [Constr 0 [I (inIdxOf prep0Tx thRef), I 0, Constr 0 [machineStateD preSpec0], I 9]])
+      , spendCase params "D2: sibling input with same thread name refused" Reject thRef d2Tx (Constr 1 [Constr 0 [I (inIdxOf d2Tx thRef), I 0, Constr 0 [machineStateD preSpec0]]])
       ]
 
 -- 7. game_v1.main -------------------------------------------------------------
@@ -608,8 +606,7 @@ gameCases =
       , spendCase params "EnterResolution without prover signature refused" Reject thRef enterTx {signatories = []} enterRed
       , spendCase params "EnterChallengerTimeout before clock expires refused" Reject thRef earlyToTx earlyToRed
       , spendCase params "RevealOperator routed to boundary_v1 refused" Reject thRef revOpTx {outputs = [TxOut (scrAddr boundaryV1H) (value (threadFloorLovelace - 200_000) [(cs casePolicyH, tn thName, 1)]) (inline (stepDatumD proverH (some (threadD thAfterDefA)))) Nothing]} revOpRed
-      , spendCase params "D2: sibling input with same thread name refused" (AikenDefect "common.continue_validation_trace omits same-name sibling thread uniqueness") thRef d2Tx (Constr 1 [Constr 0 [I (inIdxOf d2Tx thRef), I 0, buildTraceProof defStates 2]])
-      , spendCase params "ShapeOnly: EnterResolution extra field" (ShapeOnly "only input_index and output_index are read") thRef enterTx (Constr 1 [Constr 2 [I (inIdxOf enterTx thRef), I 0, I 9]])
+      , spendCase params "D2: sibling input with same thread name refused" Reject thRef d2Tx (Constr 1 [Constr 0 [I (inIdxOf d2Tx thRef), I 0, buildTraceProof defStates 2]])
       ]
 
 -- 8. dispute_v1.main ----------------------------------------------------------
@@ -665,8 +662,7 @@ disputeCases =
       , spendCase params "invalid claim version refused" Reject thRef validTx (mkOpenRed validTx (Constr 0 [I 2, I 0, I 0, I 0]) (B chRoot) (I 4))
       , spendCase params "non-integer step_count refused" Reject thRef validTx {outputs = [TxOut (scrAddr sourceV1H) (value (caseFloorLovelace - 200_000) [(cs threadPolicyH, tn thName, 1)]) (inline (stepDatumD proverH (some (Constr 0 [B hdrHash, hdrD, claimD, B chRoot, B "\x04", I blockEnd])))) Nothing]} (mkOpenRed validTx claimD (B chRoot) (B "\x04"))
       , spendCase params "missing prover signature refused" Reject thRef validTx {signatories = []} validRed
-      , spendCase params "D2: sibling input with same thread name refused" (AikenDefect "common.continue_validation_trace omits same-name sibling thread uniqueness") thRef d2Tx (mkOpenRed d2Tx claimD (B chRoot) (I 4))
-      , spendCase params "ShapeOnly: Open with eighth field" (ShapeOnly "only the seven Open fields are read") thRef validTx (Constr 1 [Constr 0 [I (inIdxOf validTx thRef), I 0, I (refIdxOf validTx (refAt 0x91 0)), I (refIdxOf validTx sqRef), claimD, B chRoot, I 4, I 9]])
+      , spendCase params "D2: sibling input with same thread name refused" Reject thRef d2Tx (mkOpenRed d2Tx claimD (B chRoot) (I 4))
       ]
 
 -- 9. source_v1.main -----------------------------------------------------------
@@ -727,8 +723,7 @@ sourceCases =
       , spendCase params "underpaid bond refused" Reject thRef lowBondTx validRed
       , spendCase params "reference script on case output refused" Reject thRef refScrCaseTx validRed
       , spendCase params "case lovelace below case floor refused" Reject thRef validTx {outputs = [TxOut (scrAddr casePolicyH) (value (caseFloorLovelace - 1) [(cs threadPolicyH, tn thName, 1), (cs casePolicyH, tn cid, 1)]) (inline expectedCase) Nothing, validTx.outputs !! 1]} validRed
-      , spendCase params "D2: sibling input with same thread name refused" (AikenDefect "source_v1.ak omits same-name sibling thread uniqueness") thRef d2Tx (Constr 1 [Constr 0 [I (inIdxOf d2Tx thRef), I 0, machineStateD termRejS, chTermProof]])
-      , spendCase params "ShapeOnly: VerifySource with fifth field" (ShapeOnly "only the four VerifySource fields are read") thRef validTx (Constr 1 [Constr 0 [I (inIdxOf validTx thRef), I 0, machineStateD termRejS, chTermProof, I 9]])
+      , spendCase params "D2: sibling input with same thread name refused" Reject thRef d2Tx (Constr 1 [Constr 0 [I (inIdxOf d2Tx thRef), I 0, machineStateD termRejS, chTermProof]])
       ]
 
 -- 10. award_v1.main -----------------------------------------------------------
@@ -776,8 +771,6 @@ awardCases =
         , mintCase params "BurnReceipt when defender in active list refused" Reject awardV1H burnAlreadyTx {referenceInputs = [hubRefIn, actHasDefIn, retRootIn]} burnAlreadyRed
         , mintCase params "BurnReceipt when defender in retired list refused" Reject awardV1H burnAlreadyTx {referenceInputs = [hubRefIn, actRootIn, retHasDefIn]} burnAlreadyRed
         , mintCase params "BurnReceipt with mint qty +1 refused" Reject awardV1H burnActTx {mint = [(cs awardV1H, tn recName, 1), (cs activeOpsH, tn ("MACT" <> defenderH), -1)]} burnActRed
-        , mintCase params "ShapeOnly: MintReceipt with trailing field" (ShapeOnly "D1: only case_input_index is read on MintReceipt") awardV1H mintRecTx (Constr 0 [I (inIdxOf mintRecTx caseRef), I 99])
-        , mintCase params "ShapeOnly: BurnReceipt with trailing field" (ShapeOnly "D1: only the 3 BurnReceipt fields are read") awardV1H burnActTx (Constr 1 [I (inIdxOf burnActTx recRef), I (refIdxOf burnActTx (refAt 0x91 0)), Constr 0 [Constr 0 []], I 99])
         ]
       -- Spend: CloseAwardedThread, SpendReceipt, expiry release
       thName = threadTokenNameModel cid defenderH
@@ -795,8 +788,6 @@ awardCases =
         , spendCase params "CloseAwardedThread with winning version 2 refused" Reject thRef closeTx {inputs = [badVerIn, caseIn]} closeRed
         , spendCase params "CloseAwardedThread with wrong case outcome refused" Reject thRef closeTx0 {redeemers = [(Spending caseRef, threadCloseRedeemerD 0 (inIdxOf closeTx0 thRef) winnerDefenderWins defenderH)]} closeRed
         , spendCase params "SpendReceipt without burn refused" Reject recRef spendRecTx {mint = []} (Constr 1 [])
-        , spendCase params "ShapeOnly: CloseAwardedThread with trailing field" (ShapeOnly "D1: only input_index and case_input_index are read") thRef closeTx (Constr 0 [I (inIdxOf closeTx thRef), I (inIdxOf closeTx caseRef), I 99])
-        , spendCase params "ShapeOnly: SpendReceipt with trailing field" (ShapeOnly "D1: SpendReceipt has no fields read by the port") recRef spendRecTx (Constr 1 [I 99])
         ]
    in (mintCasesList, spendCasesList)
 
@@ -834,8 +825,6 @@ caseV1Cases =
         , mintCase params "mint VerifySource with unrelated second token refused" Reject casePolicyH mVerifyTx {mint = [(cs casePolicyH, tn cid, 1), (cs casePolicyH, tn (h32 0xff), 1)]} (Constr 0 [I 0, I 0])
         , mintCase params "mint BurnThreadToken without expiry withdrawal refused" Reject casePolicyH mBurnTx {withdrawals = []} (Constr 4 [])
         , mintCase params "mint Defend without case input refused" Reject casePolicyH mDefendTx {inputs = []} defendRed
-        , mintCase params "ShapeOnly: mint VerifySource with trailing field" (ShapeOnly "D1: mint VerifySource reads only opener_input_index") casePolicyH mVerifyTx (Constr 0 [I 0, I 0, I 99])
-        , mintCase params "ShapeOnly: mint BurnThreadToken with trailing field" (ShapeOnly "D1: mint BurnThreadToken reads no fields") casePolicyH mBurnTx (Constr 4 [I 99])
         ]
       -- Spend: Defend
       defStateSpec = defaultStateSpec phaseTerminal verdictAccepted
@@ -985,9 +974,6 @@ caseV1Cases =
       neitherCloseTx = defWonTx {inputs = [caseIn6M cNeither, bondIn], validRange = fromLower afterDeadline}
       cAlreadyDef = cOpen {csDefendersRoot = newDefRoot}
       noActiveTokRef = TxInInfo activeNodeRef (TxOut (scrAddr activeOpsH) (adaValue 2_000_000) NoOutputDatum Nothing)
-      appendField d = case d of
-        Constr t fs -> Constr t (fs <> [I 99])
-        _ -> error "appendField: expected Constr"
       defendSpendCasesList =
         [ spendCase params "Defend adds defender and opens 3-field StepDatum thread at game_v1" Accept caseRef defendTx defendRed
         , spendCase params "Defend without defender signature refused" Reject caseRef defendTx {signatories = []} defendRed
@@ -996,7 +982,6 @@ caseV1Cases =
         , spendCase params "Defend with underpaid thread floor refused" Reject caseRef defendTx {outputs = [head defendTx.outputs, TxOut (scrAddr gameV1H) (value (threadFloorLovelace - 1) [(cs casePolicyH, tn caseThreadName, 1)]) (inline openedThDatum3) Nothing]} defendRed
         , spendCase params "Defend with legacy 2-field StepDatum refused" Reject caseRef defendTx {outputs = [head defendTx.outputs, TxOut (scrAddr gameV1H) (value threadFloorLovelace [(cs casePolicyH, tn caseThreadName, 1)]) (inline (stepDatumD proverH (some (threadD openedTh)))) Nothing]} defendRed
         , spendCase params "Defend with mutated expiry script hash in header refused" Reject caseRef defendTx {outputs = [head defendTx.outputs, TxOut (scrAddr gameV1H) (value threadFloorLovelace [(cs casePolicyH, tn caseThreadName, 1)]) (inline (stepDatum3D proverH (some (threadD openedTh)) startedAt defenderH (h28 0xee))) Nothing]} defendRed
-        , spendCase params "ShapeOnly: Defend with trailing field" (ShapeOnly "D1: only the 8 Defend fields are read") caseRef defendTx (appendField defendRed)
         ]
       spendCasesList =
         [ spendCase params "ThreadClose DefenderWins (2-input fee allowance, no receipt)" Accept caseRef tcDefTx tcDefRed
@@ -1009,7 +994,6 @@ caseV1Cases =
         , spendCase params "ThreadClose from unauthorized holder (game_v1) refused" Reject caseRef tcBadHolderTx tcBadHolderRed
         , spendCase params "ThreadClose underpaid leftover refused" Reject caseRef tcDefTx {outputs = [head tcDefTx.outputs, TxOut (keyAddr defenderH) (adaValue (threadFloorLovelace - 200_000 - 1)) (inline (toData thRef)) Nothing]} tcDefRed
         , spendCase params "ThreadClose ChallengerWins missing receipt mint refused" Reject caseRef tcChTx {mint = [(cs casePolicyH, tn caseThreadName, -1)]} tcChRed
-        , spendCase params "ShapeOnly: ThreadClose with trailing field" (ShapeOnly "D1: only the 4 ThreadClose fields are read") caseRef tcDefTx (appendField tcDefRed)
         , spendCase params "CaseClose Convicted (locks NFT+marker, mints fraud proof, refunds bond)" Accept caseRef convictTx6M convictRed
         , spendCase params "CaseClose DefenderWon (burns all 3 tokens, bond to treasury)" Accept caseRef defWonTx defWonRed
         , spendCase params "CaseClose pays key treasury" Accept caseRef (payNew defWonTx) defWonRed
@@ -1024,7 +1008,6 @@ caseV1Cases =
         , spendCase params "CaseClose Convicted underpaid remainder refused" Reject caseRef convictTx6M {outputs = [head convictTx6M.outputs, TxOut (keyAddr proverH) (adaValue (6_000_000 - 2 * fraudProofOutputLovelace - 200_000 - 1)) (inline (toData caseRef)) Nothing, convictTx6M.outputs !! 2, convictTx6M.outputs !! 3]} convictRed
         , spendCase params "CaseClose Convicted with 2nd case UTxO carrying same thread token refused (pnoOtherHolder)" Reject caseRef multiConvictSameThreadTx multiConvictSameThreadRed
         , spendCase params "CaseClose Convicted with 2nd case UTxO carrying distinct thread token accepted (pnoOtherHolder control)" Accept caseRef multiConvictDiffThreadTx multiConvictDiffThreadRed
-        , spendCase params "ShapeOnly: CaseClose with trailing field" (ShapeOnly "D1: only the 3 CaseClose fields are read") caseRef convictTx6M (appendField convictRed)
         , spendCase params "spend VerifySource arm refused" Reject caseRef defendTx (Constr 0 [I 0, I 0])
         , spendCase params "spend BurnThreadToken arm refused" Reject caseRef defendTx (Constr 4 [])
         ]
@@ -1032,8 +1015,8 @@ caseV1Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   let (awardMint, awardSpend) = awardCases
       (caseMint, caseSpend, caseDefendSpend) = caseV1Cases
       pBond = [B casePolicyH]
@@ -1050,28 +1033,28 @@ tests ledger =
       t x = "fraud_proofs/validation_trace/" <> x
    in testGroup
         "validation_trace_case (P081 + P082)"
-        [ differentialPort ledger (t "proof_item_v1.main.else") proofItemCases
-        , differentialPort ledger (t "dispute_bond_v1.main.spend") disputeBondCases
-        , differentialPort ledger (t "dispute_bond_v1.main.else") (purposeCases pBond)
-        , differentialPort ledger (t "thread_expiry_v1.main.withdraw") threadExpiryCases
-        , differentialPort ledger (t "thread_expiry_v1.main.else") (withdrawOnlyElseCases pExpiry)
-        , differentialPort ledger (t "case_config_v1.main.mint") caseConfigCases
-        , differentialPort ledger (t "case_config_v1.main.else") (mintOnlyElseCases pConfig)
-        , differentialPort ledger (t "timeout_v1.main.spend") timeoutCases
-        , differentialPort ledger (t "timeout_v1.main.else") (purposeCases pTimeout)
-        , differentialPort ledger (t "boundary_v1.main.spend") boundaryCases
-        , differentialPort ledger (t "boundary_v1.main.else") (purposeCases pBoundary)
-        , differentialPort ledger (t "game_v1.main.spend") gameCases
-        , differentialPort ledger (t "game_v1.main.else") (purposeCases pGame)
-        , differentialPort ledger (t "dispute_v1.main.spend") disputeCases
-        , differentialPort ledger (t "dispute_v1.main.else") (purposeCases pDispute)
-        , differentialPort ledger (t "source_v1.main.spend") sourceCases
-        , differentialPort ledger (t "source_v1.main.else") (purposeCases pSource)
-        , differentialPort ledger (t "award_v1.main.mint") awardMint
-        , differentialPort ledger (t "award_v1.main.spend") awardSpend
-        , differentialPort ledger (t "award_v1.main.else") (mintAndSpendElseCases pAward)
-        , differentialPort ledger (t "case_v1.main.mint") caseMint
-        , differentialPort ledger (t "case_v1.main.spend") caseSpend
-        , differentialPort ledger (t "case_v1.main.spend") caseDefendSpend
-        , differentialPort ledger (t "case_v1.main.else") (mintAndSpendElseCases pCase)
+        [ differentialPort (t "proof_item_v1.main.else") proofItemCases
+        , differentialPort (t "dispute_bond_v1.main.spend") disputeBondCases
+        , differentialPort (t "dispute_bond_v1.main.else") (purposeCases pBond)
+        , differentialPort (t "thread_expiry_v1.main.withdraw") threadExpiryCases
+        , differentialPort (t "thread_expiry_v1.main.else") (withdrawOnlyElseCases pExpiry)
+        , differentialPort (t "case_config_v1.main.mint") caseConfigCases
+        , differentialPort (t "case_config_v1.main.else") (mintOnlyElseCases pConfig)
+        , differentialPort (t "timeout_v1.main.spend") timeoutCases
+        , differentialPort (t "timeout_v1.main.else") (purposeCases pTimeout)
+        , differentialPort (t "boundary_v1.main.spend") boundaryCases
+        , differentialPort (t "boundary_v1.main.else") (purposeCases pBoundary)
+        , differentialPort (t "game_v1.main.spend") gameCases
+        , differentialPort (t "game_v1.main.else") (purposeCases pGame)
+        , differentialPort (t "dispute_v1.main.spend") disputeCases
+        , differentialPort (t "dispute_v1.main.else") (purposeCases pDispute)
+        , differentialPort (t "source_v1.main.spend") sourceCases
+        , differentialPort (t "source_v1.main.else") (purposeCases pSource)
+        , differentialPort (t "award_v1.main.mint") awardMint
+        , differentialPort (t "award_v1.main.spend") awardSpend
+        , differentialPort (t "award_v1.main.else") (mintAndSpendElseCases pAward)
+        , differentialPort (t "case_v1.main.mint") caseMint
+        , differentialPort (t "case_v1.main.spend") caseSpend
+        , differentialPort (t "case_v1.main.spend") caseDefendSpend
+        , differentialPort (t "case_v1.main.else") (mintAndSpendElseCases pCase)
         ]

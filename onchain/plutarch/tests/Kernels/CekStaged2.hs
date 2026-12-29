@@ -56,7 +56,7 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, emptyTx, spendingContext, value)
 
@@ -223,39 +223,37 @@ intToBytesFixedModel bigEndian width n =
 
 -- Test tree --------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K159 CEK staged arms, product loop & serialise/writeBits loops"
-    [ booleanAndSmallIntProbes ledger
-    , bindIntegerProbes ledger
-    , stagedBytesProbes ledger
-    , stagedConversionProbes ledger
-    , stagedIntegerProbes ledger
-    , stagedFailureProbes ledger
-    , stagedFailureBudgetProbes ledger
-    , stagedProductProbes ledger
-    , serialiseLoopProbes ledger
-    , writeBitsLoopProbes ledger
-    , writeBitsFailureLoopProbes ledger
+    [ booleanAndSmallIntProbes
+    , bindIntegerProbes
+    , stagedBytesProbes
+    , stagedConversionProbes
+    , stagedIntegerProbes
+    , stagedFailureProbes
+    , stagedFailureBudgetProbes
+    , stagedProductProbes
+    , serialiseLoopProbes
+    , writeBitsLoopProbes
+    , writeBitsFailureLoopProbes
     , continueLoopIntegrationTests
     ]
 
 -- 1. boolean_result_v1 & small_integer_result_v1 -------------------------------
 
-booleanAndSmallIntProbes :: Ledger -> TestTree
-booleanAndSmallIntProbes ledger =
+booleanAndSmallIntProbes :: TestTree
+booleanAndSmallIntProbes =
   testGroup
     "boolean_result_v1 & small_integer_result_v1"
     [ probe
-        ledger
         "cek_staged_arm_v1.boolean_result_v1.mint"
         (plam $ \args -> pbooleanResult # pboolOf (pat 0 args))
         [ c "cost: True" [boolD True] (Returns (boolResultModel True))
         , c "cost: False" [boolD False] (Returns (boolResultModel False))
         ]
     , probe
-        ledger
         "cek_staged_arm_v1.small_integer_result_v1.mint"
         (plam $ \args -> psmallIntegerResult # (pasInt # pat 0 args))
         [ c "cost: zero" [I 0] (Returns (smallIntResultModel 0))
@@ -273,8 +271,8 @@ booleanAndSmallIntProbes ledger =
 
 -- 2. bind_integer_v1 -----------------------------------------------------------
 
-bindIntegerProbes :: Ledger -> TestTree
-bindIntegerProbes ledger =
+bindIntegerProbes :: TestTree
+bindIntegerProbes =
   let bigVal = magnitudeInt 10000 3
       bigCbor = serialiseD (I bigVal)
       bigRuns = runsOf (chunksOf bigCbor)
@@ -307,7 +305,6 @@ bindIntegerProbes ledger =
         Constr 1 [t, p, I m] -> Constr 1 [t, p, I (m + 1)]
         _ -> error "wrongMem"
    in probe
-        ledger
         "cek_staged_arm_v1.bind_integer_v1.mint"
         (plam $ \args -> pbindInteger # pat 0 args # pat 1 args # pat 2 args # pboolOf (pat 3 args))
         [ c "cost: inline zero bounded" [emptyInputs, v0, inlineOp (serialiseD (I 0)), boolD True] (Returns (boundOut v0 (Just (canonicalOfInt 0))))
@@ -330,8 +327,8 @@ bindIntegerProbes ledger =
 
 -- 3. verify_staged_bytes_v1 ----------------------------------------------------
 
-stagedBytesProbes :: Ledger -> TestTree
-stagedBytesProbes ledger =
+stagedBytesProbes :: TestTree
+stagedBytesProbes =
   let mkCase tag args res st srcs =
         let mat = stagedMaterialD st srcs
             wit = builtinSuccessWitD tag args res mat
@@ -657,7 +654,6 @@ stagedBytesProbes ledger =
           noStaging
           [inlineOp bwL]
    in probeWith
-        ledger
         "cek_staged_arm_v1.verify_staged_bytes_v1.mint"
         ( ofTransaction $ \txFields args ->
             boolOut (pverifyStagedBytes # pat 0 args # pat 1 args # (pasList # pat txReferenceInputs txFields))
@@ -709,8 +705,8 @@ stagedBytesProbes ledger =
 
 -- 4. verify_staged_conversion_v1 -----------------------------------------------
 
-stagedConversionProbes :: Ledger -> TestTree
-stagedConversionProbes ledger =
+stagedConversionProbes :: TestTree
+stagedConversionProbes =
   let mkCase tag args res st srcs =
         let mat = stagedMaterialD st srcs
             wit = builtinSuccessWitD tag args res mat
@@ -871,7 +867,6 @@ stagedConversionProbes ledger =
           st9216
           [stagedOp 0, smallIntOp 19]
    in probeWith
-        ledger
         "cek_staged_arm_v1.verify_staged_conversion_v1.mint"
         ( ofTransaction $ \txFields args ->
             boolOut (pverifyStagedConversion # pat 0 args # pat 1 args # (pasList # pat txReferenceInputs txFields))
@@ -900,8 +895,8 @@ stagedConversionProbes ledger =
 
 -- 5. verify_staged_integer_v1 --------------------------------------------------
 
-stagedIntegerProbes :: Ledger -> TestTree
-stagedIntegerProbes ledger =
+stagedIntegerProbes :: TestTree
+stagedIntegerProbes =
   let mkCase tag args res st srcs =
         let mat = stagedMaterialD st srcs
             wit = builtinSuccessWitD tag args res mat
@@ -953,7 +948,6 @@ stagedIntegerProbes ledger =
       (aLtLeafFails, _) =
         mkCase 8 [semanticIntVal a, semanticIntVal b] (boolResultModel False) noStaging [intLeafOp a, intLeafOp b]
    in probeWith
-        ledger
         "cek_staged_arm_v1.verify_staged_integer_v1.mint"
         ( ofTransaction $ \txFields args ->
             boolOut (pverifyStagedInteger # pat 0 args # pat 1 args # (pasList # pat txReferenceInputs txFields))
@@ -976,8 +970,8 @@ stagedIntegerProbes ledger =
 
 -- 6. verify_staged_failure_v1 --------------------------------------------------
 
-stagedFailureProbes :: Ledger -> TestTree
-stagedFailureProbes ledger =
+stagedFailureProbes :: TestTree
+stagedFailureProbes =
   let p65536 = patternBytes 65536 0
       pastBoundBytes = semanticPiecesVal [p65536, "\x01"] False
       atBoundBytes = semanticBytesVal p65536 False
@@ -1004,7 +998,6 @@ stagedFailureProbes ledger =
       validUtf8 = "all valid utf8!"
       stValidUtf8 = stageOperands [validUtf8]
    in probeWith
-        ledger
         "cek_staged_arm_v1.verify_staged_failure_v1.mint"
         ( ofTransaction $ \txFields args ->
             boolOut (pverifyStagedFailure # (pasInt # pat 0 args) # (pasList # pat 1 args) # pat 2 args # (pasList # pat txReferenceInputs txFields))
@@ -1049,8 +1042,8 @@ stagedFailureProbes ledger =
 
 -- 7. staged_failure_budget_v1 --------------------------------------------------
 
-stagedFailureBudgetProbes :: Ledger -> TestTree
-stagedFailureBudgetProbes ledger =
+stagedFailureBudgetProbes :: TestTree
+stagedFailureBudgetProbes =
   let topVal = semanticIntVal topInt
       pastTopVal = semanticIntCborVal pastTopCbor 4096
       stTop = stageOperands [serialiseD (I topInt)]
@@ -1066,7 +1059,6 @@ stagedFailureBudgetProbes ledger =
       z64 = BS.replicate 64 0
       z65 = BS.replicate 65 0
    in probeWith
-        ledger
         "cek_staged_arm_v1.staged_failure_budget_v1.mint"
         ( ofTransaction $ \txFields args ->
             pstagedFailureBudgetData # (pasInt # pat 0 args) # (pasList # pat 1 args) # pat 2 args # (pasList # pat txReferenceInputs txFields)
@@ -1092,8 +1084,8 @@ stagedFailureBudgetProbes ledger =
 
 -- 8. advance_product_v1 --------------------------------------------------------
 
-stagedProductProbes :: Ledger -> TestTree
-stagedProductProbes ledger =
+stagedProductProbes :: TestTree
+stagedProductProbes =
   let limbBase :: Integer
       limbBase = (2 :: Integer) ^ (4096 :: Int)
 
@@ -1253,7 +1245,6 @@ stagedProductProbes ledger =
       (fRemExact, wRemExact, txRemExact) =
         mkProdCase 5 dvndExact dvsr (Just (-17)) (Just 0) (stageOperands [serialiseD (I dvndExact), serialiseD (I dvsr)]) [stagedOp 0, stagedOp 1, inlineOp (serialiseD (I (-17))), inlineOp (serialiseD (I 0))]
    in probeWith
-        ledger
         "cek_staged_product_v1.advance_product_v1.mint"
         ( ofTransaction $ \txFields args ->
             pmaybeDataOut
@@ -1292,8 +1283,8 @@ stagedProductProbes ledger =
 
 -- 9. advance_serialise_v1 ------------------------------------------------------
 
-serialiseLoopProbes :: Ledger -> TestTree
-serialiseLoopProbes ledger =
+serialiseLoopProbes :: TestTree
+serialiseLoopProbes =
   let -- Verbatim TypeScript-twin golden from cek-core-semantic-serialise-loop-golden.test.ak
       smallMixedBytes =
         hexBS
@@ -1369,7 +1360,6 @@ serialiseLoopProbes ledger =
       -- Wrong result summary at Finished
       wrongResFacts = semanticRootsD BS.empty [smallMixedArg] (semanticBytesVal (flipLastByte smallMixedBytes) False)
    in probeWith
-        ledger
         "cek_staged_loops_v1.advance_serialise_v1.mint"
         ( ofTransaction $ \txFields args ->
             pmaybeDataOut
@@ -1397,8 +1387,8 @@ serialiseLoopProbes ledger =
 
 -- 10. advance_write_bits_v1 ----------------------------------------------------
 
-writeBitsLoopProbes :: Ledger -> TestTree
-writeBitsLoopProbes ledger =
+writeBitsLoopProbes :: TestTree
+writeBitsLoopProbes =
   let -- Verbatim TypeScript-twin golden from cek-core-staged-write-bits-loop-golden.test.ak
       gWit =
         hexData
@@ -1444,7 +1434,6 @@ writeBitsLoopProbes ledger =
       oobIdxHop = writeBitsHopD (Just (writeBitsStartD "\xff" 1 (case head (suffixesModel [8]) of Constr 0 [B r, _, _, _] -> r; _ -> error "oob"))) [8] emptyDataListSummaryModel
       oobFacts = semanticRootsD resRoot [semanticBytesVal "\xff" False, indicesSemanticVal [8], boolResultModel True] (semanticBytesVal "\xff" False)
    in probe
-        ledger
         "cek_staged_loops_v1.advance_write_bits_v1.mint"
         ( plam $ \args ->
             pmaybeDataOut
@@ -1472,8 +1461,8 @@ writeBitsLoopProbes ledger =
 
 -- 11. advance_write_bits_failure_v1 --------------------------------------------
 
-writeBitsFailureLoopProbes :: Ledger -> TestTree
-writeBitsFailureLoopProbes ledger =
+writeBitsFailureLoopProbes :: TestTree
+writeBitsFailureLoopProbes =
   let inp = patternBytes 4 1 -- 32 bits: valid 0..31
       idxsFail = [0, 15, 31, 32, 1] -- bad index 32 at position 3
       tailsFail = suffixesModel idxsFail
@@ -1505,7 +1494,6 @@ writeBitsFailureLoopProbes ledger =
       witValid = builtinFailureWitD 80 [semanticBytesVal inp False, indicesSemanticVal idxsAllValid, boolResultModel True] (stagedMaterialD noStaging [])
       hopAllValid = writeBitsHopD (Just (writeBitsStartD inp 2 (rootOf (head tailsValid)))) [0, 31] emptyDataListSummaryModel
    in probe
-        ledger
         "cek_staged_loops_v1.advance_write_bits_failure_v1.mint"
         ( plam $ \args ->
             pmaybeDataOut

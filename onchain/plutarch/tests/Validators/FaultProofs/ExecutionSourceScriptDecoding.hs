@@ -7,7 +7,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case, Ledger, differentialPort)
+import Testing.Differential (Case, differentialPort)
 import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, finalizeCases, purposeCases, roles, some)
 
 blueprintOrder :: Roles -> [Data]
@@ -57,10 +57,10 @@ spendCases =
   cancelCases (\thread -> closing.parameters roles {threadPolicy = thread}) closing.threadName (some (snd (head closing.established)))
     <> finalizeCases closing
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "execution_source_script_decoding"
-    [ differentialPort ledger "fraud_proofs/execution_source_script_decoding/terminal.main.spend" spendCases
-    , differentialPort ledger "fraud_proofs/execution_source_script_decoding/terminal.main.else" (purposeCases (closing.parameters roles))
+    [ differentialPort "fraud_proofs/execution_source_script_decoding/terminal.main.spend" spendCases
+    , differentialPort "fraud_proofs/execution_source_script_decoding/terminal.main.else" (purposeCases (closing.parameters roles))
     ]

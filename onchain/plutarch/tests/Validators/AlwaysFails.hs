@@ -3,7 +3,7 @@ module Validators.AlwaysFails (tests) where
 import Data.ByteString qualified as BS
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 ownHash :: BuiltinByteString
@@ -44,10 +44,10 @@ cases =
     cert = TxCertRegStaking ownCredential Nothing
     certTx = emptyTx {certs = [cert], redeemers = [(Certifying 0 cert, redeemer)]}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "always failing spend"
-    [ differentialPort ledger "fraud_proof.spend.else" cases
-    , differentialPort ledger "fraud_proof_catalogue.spend.else" cases
+    [ differentialPort "fraud_proof.spend.else" cases
+    , differentialPort "fraud_proof_catalogue.spend.else" cases
     ]

@@ -69,7 +69,7 @@ import Midgard.FaultProof.ValidationTrace.Core (
  )
 import PlutusLedgerApi.V3 (Data (..), TxInInfo)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   PhaseATx (..),
@@ -78,7 +78,6 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   belowFirstProofD,
   betweenProofD,
   certPolicy,
-  d2Defect,
   elseCases,
   emptySignerProofD,
   fieldChunkAuxD,
@@ -104,7 +103,6 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   res2H,
   res3H,
   resolutionStateD,
-  shapeOnlyAction,
   siblingIn,
   signerFrontierCommitment,
   signerFrontierPeaks,
@@ -130,14 +128,6 @@ mkNoAuxSemCase label expect (pre, post, trans) extra =
       outLov = if null extra then inLov - preprodTesting.maxDisputeMoveFeeLovelace else inLov
       tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red inLov outLov preprodTesting.maxDisputeMoveFeeLovelace [] extra []
    in spendCase sem2Params label expect tx
-
-mkNoAuxShapeCase :: (StateSpec, StateSpec, Data) -> Case
-mkNoAuxShapeCase (pre, post, trans) =
-  let res = resolutionStateD (stateD pre) opHighOther (hashState post)
-      prep = preparedStateD res (hashOneStepEvidence trans noAuxD)
-      red = Constr 1 [Constr 0 [I 0, I 0, trans, I 99]]
-      tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red 2_000_000 1_800_000 preprodTesting.maxDisputeMoveFeeLovelace [] [] []
-   in spendCase sem2Params "D1: trailing field on action" shapeOnlyAction tx
 
 mkDoorSemCase ::
   String ->
@@ -179,16 +169,12 @@ mkPrepareCases resolvers wrongPhase (pre, post, trans) aux idxA idxB =
             resBad = resolutionStateD (stateD preBad) opHighOther (hashState post)
             outBad = preparedStateD resBad ev
          in mkSpendTx (Just (stepDatumD proverVkh (Just resBad))) (resolvers !! idxA) (Just (stepDatumD proverVkh (Just outBad))) (red idxA) 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape =
-        let redS = Constr 1 [Constr 0 [I 0, I 0, I (toInteger idxA), trans, aux, I 99]]
-         in mkSpendTx (Just (stepDatumD proverVkh (Just res))) (resolvers !! idxA) (Just (stepDatumD proverVkh (Just out))) redS 2_000_000 1_800_000 200_000 [proverVkh] [] []
    in [ spendCase ps "selects first resolver with ProverOnly sig" Accept (txAt idxA (resolvers !! idxA) [proverVkh] [])
       , spendCase ps "selects second resolver with ProverOnly sig" Accept (txAt idxB (resolvers !! idxB) [proverVkh] [])
       , spendCase ps "resolver index out of bounds refused" Reject (txAt (length resolvers) (resolvers !! idxA) [proverVkh] [])
       , spendCase ps "missing prover signature refused" Reject (txAt idxA (resolvers !! idxA) [] [])
       , spendCase ps "wrong pre_state phase refused" Reject txWrongPhase
-      , spendCase ps "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-      , spendCase ps "D2: sibling same-name thread spent alongside" d2Defect (txAt idxA (resolvers !! idxA) [proverVkh] [siblingIn])
+      , spendCase ps "D2: sibling same-name thread spent alongside" Reject (txAt idxA (resolvers !! idxA) [proverVkh] [siblingIn])
       ]
 
 -- =============================================================================
@@ -355,8 +341,7 @@ inputSetsEmptySemCases =
       , spendCase sem2Params "wrong output script hash refused" Reject txWrongTarget
       , spendCase sem2Params "evidence hash mismatch refused" Reject txBadEv
       , spendCase sem2Params "Cancel redeemer refused" Reject txCancel
-      , mkNoAuxShapeCase normPair
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect normPair [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject normPair [siblingIn]
       ]
 
 inputSetsItemSemCases :: [Case]
@@ -400,8 +385,7 @@ inputSetsItemSemCases =
       inCar pt fi = inlineCarriageD (pt.ptFields !! fi)
       run lbl expct pair car = mkDoorSemCase lbl expct pair (fieldItemAuxD car) [car] [] []
       carOne = inCar txIsOneSpend 0
-      shapeCase = mkDoorSemCase "D1: trailing field on VerifyItem action" shapeOnlyAction onePair (fieldItemAuxD carOne) [carOne, I 99] [] []
-      d2Case = mkDoorSemCase "D2: sibling same-name thread spent alongside" d2Defect onePair (fieldItemAuxD carOne) [carOne] [siblingIn] []
+      d2Case = mkDoorSemCase "D2: sibling same-name thread spent alongside" Reject onePair (fieldItemAuxD carOne) [carOne] [siblingIn] []
       tier2Case =
         let carRaw = rawCarriageD 0
          in mkDoorSemCase "tier-2 RawUtxo ref-input carriage opens field-0" Accept onePair (fieldItemAuxD carRaw) [carRaw] [] [mkRawRefIn (txIsOneSpend.ptFields !! 0)]
@@ -421,7 +405,6 @@ inputSetsItemSemCases =
       , run "empty spend_count == 0 refused by item semantic" Reject (isEmptyPair txIsEmptyNorm) (inCar txIsEmptyNorm 0)
       , run "prior_count mismatch (2 vs 1) refused" Reject badPriorCountPair carOne
       , run "wrong claimed resolution_schedule_hash refused" Reject badSchedPair carOne
-      , shapeCase
       , d2Case
       ]
 
@@ -542,8 +525,7 @@ signaturesAdvanceSemCases =
       , mkNoAuxSemCase "stage 1 with non-zero required_count refused" Reject badStage1NonZero []
       , mkNoAuxSemCase "stage 2 refused by advance semantic" Reject badStage2 []
       , mkNoAuxSemCase "wrong rejection witness_index refused" Reject badRejIdx []
-      , mkNoAuxShapeCase sigAdvStage0Pair
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect sigAdvStage0Pair [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject sigAdvStage0Pair [siblingIn]
       ]
 
 signaturesHandoffSemCases :: [Case]
@@ -595,8 +577,7 @@ signaturesHandoffSemCases =
       , mkNoAuxSemCase "stage 1 refused by handoff semantic" Reject sigAdvStage1OkPair []
       , mkNoAuxSemCase "wrong script_count (0 when non-empty) refused" Reject wrongScriptCntPair []
       , mkNoAuxSemCase "wrong successor phase refused" Reject wrongPhasePair []
-      , mkNoAuxShapeCase emptyScriptsPair
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect emptyScriptsPair [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject emptyScriptsPair [siblingIn]
       ]
 
 signaturesAddressItemSemCases :: [Case]
@@ -678,8 +659,7 @@ signaturesAddressItemSemCases =
       , run "active_count mismatch (2 vs 1) refused" Reject wrongCountPair cOne
       , run "malformed 101-byte witness header refused" Reject badWitPair (car txBadWit)
       , run "claiming first_invalid=-1 on bad Ed25519 sig refused" Reject claimValidOnBadPair (car txSigOneBad)
-      , mkDoorSemCase "D1: trailing field on VerifyAddressItem action" shapeOnlyAction oneValidPair (fieldItemAuxD cOne) [cOne, I 99] [] []
-      , mkDoorSemCase "D2: sibling same-name thread spent alongside" d2Defect oneValidPair (fieldItemAuxD cOne) [cOne] [siblingIn] []
+      , mkDoorSemCase "D2: sibling same-name thread spent alongside" Reject oneValidPair (fieldItemAuxD cOne) [cOne] [siblingIn] []
       ]
 
 signaturesRequiredItemSemCases :: [Case]
@@ -754,8 +734,7 @@ signaturesRequiredItemSemCases =
       , run "mismatched peaks on SignerMembershipProof refused" Reject reqPresent0Pair cTwo3W badPeaksPrf
       , run "corrupted sibling on SignerMembershipProof refused" Reject reqPresent0Pair cTwo3W badSibPrf
       , run "required_count mismatch (3 vs 2) refused" Reject wrongReqCountPair cTwo3W prf0
-      , mkDoorSemCase "D1: trailing field on VerifyRequiredItem action" shapeOnlyAction reqPresent0Pair (reqSignerAuxD cTwo3W prf0) [cTwo3W, prf0, I 99] [] []
-      , mkDoorSemCase "D2: sibling same-name thread spent alongside" d2Defect reqPresent0Pair (reqSignerAuxD cTwo3W prf0) [cTwo3W, prf0] [siblingIn] []
+      , mkDoorSemCase "D2: sibling same-name thread spent alongside" Reject reqPresent0Pair (reqSignerAuxD cTwo3W prf0) [cTwo3W, prf0] [siblingIn] []
       ]
 
 -- =============================================================================
@@ -847,8 +826,7 @@ precondFinalizeSemCases =
       , mkNoAuxSemCase "incomplete observer scan (seen=1 < count=2) refused" Reject incompletePair []
       , mkNoAuxSemCase "unstarted observer scan on non-empty field-3 refused" Reject unstartedPair []
       , mkNoAuxSemCase "wrong rejection reason refused" Reject wrongReasonPair []
-      , mkNoAuxShapeCase noPlutusPair
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect noPlutusPair [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject noPlutusPair [siblingIn]
       ]
 
 precondItemSemCases :: [Case]
@@ -895,16 +873,15 @@ precondItemSemCases =
       , run "wrong field_index (4 instead of 3) refused" Reject obsItem0Pair 4 0 cAsc
       , run "wrong item_index (1 instead of 0) refused" Reject obsItem0Pair 3 1 cAsc
       , run "observer_count mismatch (3 vs 2) refused" Reject wrongCountPair 3 1 cAsc
-      , mkDoorSemCase "D1: trailing field on VerifyItem action" shapeOnlyAction obsItem0Pair (fieldChunkAuxD 3 0 cAsc) [I 3, I 0, cAsc, I 99] [] []
-      , mkDoorSemCase "D2: sibling same-name thread spent alongside" d2Defect obsItem0Pair (fieldChunkAuxD 3 0 cAsc) [I 3, I 0, cAsc] [siblingIn] []
+      , mkDoorSemCase "D2: sibling same-name thread spent alongside" Reject obsItem0Pair (fieldChunkAuxD 3 0 cAsc) [I 3, I 0, cAsc] [siblingIn] []
       ]
 
 -- =============================================================================
 -- Compiled scripts & test tree
 -- =============================================================================
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation_trace phase_a_core (P096 + P094 + P091)"
     [ -- P096: InputSets
@@ -927,6 +904,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]

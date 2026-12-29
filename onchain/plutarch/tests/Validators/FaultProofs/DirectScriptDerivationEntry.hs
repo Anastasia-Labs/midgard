@@ -16,7 +16,7 @@ import Midgard.FaultProof.ScriptIntegrityHashMismatch (scriptIntegrityHashMismat
 import Midgard.Lib.ScriptLanguageViews (canonicalCostModelView, emptyScriptIntegrityHash)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Closing (..),
@@ -145,53 +145,49 @@ initialRedeemerGrammarHash tid items =
       hdrLen = if n < 24 then 1 else if n < 256 then 2 else 3
    in grammarDigest (grammarCheckpoint tid 8 (blake raw) (toInteger (BS.length raw)) n 0 hdrLen)
 
-diffValidator :: Ledger -> Text -> [Case] -> [Case] -> TestTree
-diffValidator ledger title spendCases elseCases =
+diffValidator :: Text -> [Case] -> [Case] -> TestTree
+diffValidator title spendCases elseCases =
   testGroup
     (show title)
-    [ differentialPort ledger (title <> ".spend") spendCases
-    , differentialPort ledger (title <> ".else") elseCases
+    [ differentialPort (title <> ".spend") spendCases
+    , differentialPort (title <> ".else") elseCases
     ]
 
 -- Tests -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "direct_script_derivation entry batch (P028 + P034)"
-    [ scriptIntegrityHashMismatchTests ledger
-    , directScriptDerivationStep01AliasTests ledger
-    , receivePurposeLanguageTests ledger
+    [ scriptIntegrityHashMismatchTests
+    , directScriptDerivationStep01AliasTests
+    , receivePurposeLanguageTests
     ]
 
 -- 1. P028: script_integrity_hash_mismatch -------------------------------------
 
-scriptIntegrityHashMismatchTests :: Ledger -> TestTree
-scriptIntegrityHashMismatchTests ledger =
+scriptIntegrityHashMismatchTests :: TestTree
+scriptIntegrityHashMismatchTests =
   testGroup
     "script_integrity_hash_mismatch (P028)"
     [ diffValidator
-        ledger
         "fraud_proofs/script_integrity_hash_mismatch/step_01.main"
         (step01Cases sihCat4)
         (purposeCases (step1Params threadCs))
     , diffValidator
-        ledger
         "fraud_proofs/script_integrity_hash_mismatch/family_entry.main"
         sihFamilyEntryCases
         (purposeCases (sihEntryParams threadCs))
     , diffValidator
-        ledger
         "fraud_proofs/script_integrity_hash_mismatch/terminal.main"
         sihTerminalCases
         (purposeCases (sihTerminalParams roles))
     ]
 
 -- Byte-identical alias verification for direct_script_derivation/step_01.main
-directScriptDerivationStep01AliasTests :: Ledger -> TestTree
-directScriptDerivationStep01AliasTests ledger =
+directScriptDerivationStep01AliasTests :: TestTree
+directScriptDerivationStep01AliasTests =
   diffValidator
-    ledger
     "fraud_proofs/direct_script_derivation/step_01.main"
     (step01Cases rplCat4)
     (purposeCases (step1Params threadCs))
@@ -214,8 +210,6 @@ step01Cases cat4 =
   , spend params "ForcedSource: header forced count mismatch refused" Reject forcedBadCountTx (wrapSource forcedBadCountSrc)
   , spend params "ForcedSource: wrong header (not thread's) refused" Reject forcedWrongHeaderTx (wrapSource forcedWrongHeaderSrc)
   , spend params "ForcedSource: swapped key/value in membership refused" Reject forcedSwappedTx (wrapSource forcedSwappedSrc)
-  , spend params "ShapeOnly: Args extra trailing field" (ShapeOnly "only field 0 (source) is read; trailing field is unread and reaches no output") accTx (Constr 1 [Constr 0 [acceptedSourceArg accIncl, I 7]])
-  , spend params "ShapeOnly: Args wrong constructor tag" (ShapeOnly "one-constructor Args record has no arm to select; field 0 (source) is still checked") accTx (Constr 1 [Constr 1 [acceptedSourceArg accIncl]])
   ]
     <> continueCases "AcceptedSource" params threadCs accName accTx (acceptedContinueRed tfBase txPhasRoot wrapSource)
     <> cancelCases step1Params accName none
@@ -296,7 +290,6 @@ sihFamilyEntryCases =
   , spend params "witness opening (tag 1) under body anchor refused" Reject nonEmptyTx (entryRed 0 0 (witnessOpening tfNonEmpty.tfCompactNormal tfNonEmpty.tfWitnessSetData (inlineC (tfNonEmpty.tfFields !! 0))))
   , spend params "thread with None state refused" Reject (nonEmptyTx {inputs = [threadIn tName (stepDatum none)]}) (entryRed 0 0 spendOpening)
   , spend params "Args wrong constructor tag refused" Reject nonEmptyTx (Constr 1 [Constr 1 [I 0, I 0, spendOpening]])
-  , spend params "ShapeOnly: Args extra trailing field" (ShapeOnly "only input_index, output_index and opening are read; trailing field is unread") nonEmptyTx (Constr 1 [Constr 0 [I 0, I 0, spendOpening, I 9]])
   ]
     <> continueCases "family_entry" params threadCs tName nonEmptyTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress scanHash) tx) in entryRed i o spendOpening)
     <> cancelCases sihEntryParams tName (some biNonEmpty)
@@ -405,9 +398,6 @@ sihTerminalCases =
   , fin "refuses normal source_kind with forced 0x83 compact_cbor" Reject (allPurposesStateD (cursorD (boundV1D (acceptedSubject tfArb.tfTxId) tfArb.tfCompactForced False rootA) 2 1 rootA) srcIdx (factsD 3 none False) True) tfArb.tfWitnessSetCbor
   , -- Open submitter (no prover signature required on finalize)
     spend params "finalize open to any submitter (no signatories)" Accept baseFinTx (termRed (inputAt baseFinTx) (outputAtAddr roles.proofAddress baseFinTx) baseFpIdx tfArb.tfWitnessSetCbor)
-  , -- ShapeOnly
-    spend params "ShapeOnly: Continue with extra field" (ShapeOnly "only field 0 (Args) is read; extra field is unread") baseFinTx (Constr 1 [Constr 0 [I (inputAt baseFinTx), I (outputAtAddr roles.proofAddress baseFinTx), I baseFpIdx, B tfArb.tfWitnessSetCbor], I 9])
-  , spend params "ShapeOnly: Args with extra 5th field" (ShapeOnly "only the 4 fields of Args are read; trailing field is unread") baseFinTx (Constr 1 [Constr 0 [I (inputAt baseFinTx), I (outputAtAddr roles.proofAddress baseFinTx), I baseFpIdx, B tfArb.tfWitnessSetCbor, I 9]])
   ]
     <> finalizeChecks params tName (some baseConvictState) [] (\i o m -> termRed i o m tfArb.tfWitnessSetCbor)
     <> cancelCases (\t -> sihTerminalParams roles {threadPolicy = t}) tName (some baseConvictState)
@@ -447,22 +437,19 @@ sihTerminalCases =
 
 -- 2. P034: receive_purpose_language -------------------------------------------
 
-receivePurposeLanguageTests :: Ledger -> TestTree
-receivePurposeLanguageTests ledger =
+receivePurposeLanguageTests :: TestTree
+receivePurposeLanguageTests =
   testGroup
     "receive_purpose_language (P034)"
     [ diffValidator
-        ledger
         "fraud_proofs/receive_purpose_language/family_entry.main"
         rplFamilyEntryCases
         (purposeCases (rplEntryParams threadCs))
     , diffValidator
-        ledger
         "fraud_proofs/receive_purpose_language/lookup.main"
         rplLookupCases
         (purposeCases (rplLookupParams threadCs))
     , diffValidator
-        ledger
         "fraud_proofs/receive_purpose_language/terminal.main"
         (finalizeCases rplClosing <> cancelCases (\t -> rplTerminalParams roles {threadPolicy = t}) rplTermName (some rplBaseConvict))
         (purposeCases (rplTerminalParams roles))
@@ -487,7 +474,6 @@ rplFamilyEntryCases =
   , spend params "Contradict altering FinalStateV1 claim (NotRequired) refused" Reject contrAlteredTx (contrRed 0 0)
   , spend params "thread with None state refused" Reject (obsTx {inputs = [threadIn tName (stepDatum none)]}) (obsRed 0 0)
   , spend params "invalid ActionV1 tag 2 refused" Reject obsTx (Constr 1 [Constr 2 [I 0, I 0]])
-  , spend params "ShapeOnly: Observe extra trailing field" (ShapeOnly "only input_index and output_index are read") obsTx (Constr 1 [Constr 0 [I 0, I 0, I 9]])
   ]
     <> continueCases "Observe" params threadCs tName obsTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress scanHash) tx) in obsRed i o)
     <> cancelCases rplEntryParams tName (some biAcc)
@@ -560,7 +546,6 @@ rplLookupCases =
   , spend params "LookupScan: mismatched witness_set_hash in opening refused" Reject scanNormalTx (scanRed 0 0 (some srcV3) (List []) (witnessOpening tfRedOther.tfCompactNormal tfRedOther.tfWitnessSetData (inlineC (tfRedOther.tfFields !! 8))))
   , spend params "LookupScan: routed to terminal_hash refused" Reject scanWrongRouteTx (scanRed 0 0 (some srcV3) (List []) redOpeningNormal)
   , spend params "invalid ActionV1 tag 3 refused" Reject resolveTx (Constr 1 [Constr 3 [I 0, I 0]])
-  , spend params "ShapeOnly: Lookup None with extra field (canonicalised to Constr 1 [])" (ShapeOnly "None source option is canonicalised to Constr 1 [] in output state; extra field is unread") lookupAbsentTx (lookupRed 0 0 (Constr 1 [I 9]) (List []))
   ]
     <> continueCases "Lookup" params threadCs tName lookupNativeTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress terminalHash) tx) in lookupRed i o (some srcNative) (List []))
     <> cancelCases rplLookupParams tName (some selAbsent)

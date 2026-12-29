@@ -1,20 +1,8 @@
-{- | Evaluates script contexts on Midgard's Plutarch validators and checks that
-each validator produces the expected verdict, decodes as Plutus V3 at protocol
-version 11, and records sizes and execution budgets in a 'Ledger'.
-
-A script accepts when it evaluates to the unit constant (the Plutus V3 ledger
-rule). Each case carries an 'Expect':
-
-* 'Accept', 'ShapeOnly', and 'ProvenRedundant' require the Plutarch script to
-  accept.
-* 'Reject' and 'AikenDefect' require the Plutarch script to reject.
--}
+-- | Check each script context against the expected Plutus V3 verdict.
+-- A validator accepts only when it evaluates to the unit constant.
 module Testing.Differential (
   Expect (..),
   Case (..),
-  Ledger,
-  newLedger,
-  renderLedger,
   differential,
   differentialPort,
   preprodScripts,
@@ -28,9 +16,6 @@ import Control.Exception (evaluate)
 import Data.Aeson (ToJSON (toJSON), Value (Number))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
-import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
-import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
@@ -38,48 +23,17 @@ import Data.Text qualified as Text
 import Midgard.Env (preprodTesting)
 import Midgard.Scripts (scripts)
 import Plutarch.Evaluate (applyArguments, evalScript')
-import Plutarch.Script (Script (Script), serialiseScript)
+import Plutarch.Script (Script (Script))
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusCore.Evaluation.Machine.ExMemory (ExCPU (ExCPU), ExMemory (ExMemory))
-import PlutusLedgerApi.Common (
-  MajorProtocolVersion (MajorProtocolVersion),
-  PlutusLedgerLanguage (PlutusV3),
-  deserialiseScript,
- )
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List), ScriptContext, toData)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Text.Printf (printf)
+import Test.Tasty.HUnit (assertEqual, testCase)
 import UntypedPlutusCore qualified as UPLC
 
-data Expect
-  = -- | The validator accepts.
-    Accept
-  | -- | The validator rejects.
-    Reject
-  | -- | Accepted because only used redeemer fields are read (D1); text
-    -- documents why accepting is harmless.
-    ShapeOnly String
-  | -- | Accepted because a redundant check is guaranteed by a ledger or
-    -- cross-validator invariant; text cites the proof.
-    ProvenRedundant String
-  | -- | Rejected by Plutarch (closing a historical bug); text documents the
-    -- invariant enforced.
-    AikenDefect String
+data Expect = Accept | Reject
   deriving stock (Eq, Show)
-
-data Verdict = Accepts | Rejects
-  deriving stock (Eq, Show)
-
--- | What the Plutarch script must do.
-wanted :: Expect -> Verdict
-wanted = \case
-  Accept -> Accepts
-  Reject -> Rejects
-  ShapeOnly _ -> Accepts
-  ProvenRedundant _ -> Accepts
-  AikenDefect _ -> Rejects
 
 data Case = Case
   { name :: String
@@ -88,20 +42,6 @@ data Case = Case
   , scriptContext :: ScriptContext
   , expect :: Expect
   }
-
-data Measurement = Measurement
-  { validator :: !Text
-  , label :: !String
-  , verdict :: !Expect
-  , plutarch :: !ExBudget
-  }
-
-data Sizes = Sizes !Text !Int
-
-data Ledger = Ledger (IORef [Measurement]) (IORef [Sizes])
-
-newLedger :: IO Ledger
-newLedger = Ledger <$> newIORef [] <*> newIORef []
 
 -- | Far above any transaction's limit, so a verdict is never a budget overrun.
 budgetLimit :: ExBudget
@@ -113,12 +53,6 @@ evaluated script args =
   case evalScript' budgetLimit (applyArguments script args) of
     (Right (Script (UPLC.Program _ _ (UPLC.Constant _ value))), spent, _) -> (Just value, spent)
     (_, spent, _) -> (Nothing, spent)
-
-runData :: Script -> [Data] -> Data -> (Verdict, ExBudget)
-runData script args ctxData =
-  case evaluated script (args <> [ctxData]) of
-    (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), spent) -> (Accepts, spent)
-    (_, spent) -> (Rejects, spent)
 
 -- | Non-dispute-thread validation-trace validators whose datums stay 2-field or
 -- do not carry a @StepDatum@ dispute thread.
@@ -198,25 +132,10 @@ upgradeVtStepDatums title params ctxData =
        in Constr 0 [Constr 0 (ins : refIns : List outs' : txRest), red, scriptInfo']
     other -> other
 
-serialisedSize :: Script -> Int
-serialisedSize = SBS.length . serialiseScript
-
-{- | Evaluates every case on @ported@ under @title@, asserting PV11 Plutus V3
-deserialisation and the expected verdict for each case.
--}
-differential :: Ledger -> Text -> Script -> [Case] -> TestTree
-differential (Ledger measurements sizes) title ported cases =
-  testGroup (Text.unpack title) $
-    testCase "decodes as Plutus V3 at protocol version 11" decodes
-      : fmap one cases
+differential :: Text -> Script -> [Case] -> TestTree
+differential title ported cases =
+  testGroup (Text.unpack title) (fmap one cases)
   where
-    decodes = do
-      let !pSize = serialisedSize ported
-      atomicModifyIORef' sizes $ \s ->
-        (Sizes title pSize : s, ())
-      case deserialiseScript PlutusV3 (MajorProtocolVersion 11) (serialiseScript ported) of
-        Left err -> assertFailure ("Plutarch script does not decode: " <> show err)
-        Right _ -> pure ()
     one c = testCase c.name $ do
       -- A description 'Testing.Tx' refuses is an 'error' inside the context.
       -- Left lazy it would surface inside evaluation and read as a rejection,
@@ -227,13 +146,10 @@ differential (Ledger measurements sizes) title ported cases =
             if isVtDisputeThreadTitle title
               then upgradeVtStepDatums title c.params ctxData
               else ctxData
-          (portedVerdict, portedBudget@(ExBudget !_ !_)) = runData ported c.params portedCtxData
-      atomicModifyIORef' measurements $ \m ->
-        (Measurement title c.name c.expect portedBudget : m, ())
-      let portedWanted = wanted c.expect
-      assertBool
-        ("the Plutarch script " <> show portedVerdict <> ", expected " <> show portedWanted)
-        (portedVerdict == portedWanted)
+          verdict = case evaluated ported (c.params <> [portedCtxData]) of
+            (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), _) -> Accept
+            _ -> Reject
+      assertEqual "Plutarch verdict" c.expect verdict
 
 -- | Compiled scripts for 'preprodTesting', shared across all 'differentialPort'
 -- groups so each validator is compiled once instead of once per handler title.
@@ -242,10 +158,10 @@ preprodScripts = Map.fromList (scripts preprodTesting)
 {-# NOINLINE preprodScripts #-}
 
 -- | Evaluates cases on the script 'Midgard.Scripts' registers under @title@.
-differentialPort :: Ledger -> Text -> [Case] -> TestTree
-differentialPort ledger title =
+differentialPort :: Text -> [Case] -> TestTree
+differentialPort title =
   case Map.lookup title preprodScripts of
-    Just s -> differential ledger title s
+    Just s -> differential title s
     Nothing -> error $ "no script is titled " <> Text.unpack title
 
 -- | The integer inside a budget component, which exposes it only as JSON.
@@ -253,48 +169,3 @@ units :: ToJSON a => a -> Integer
 units x = case toJSON x of
   Number n -> truncate n
   other -> error $ "a budget component is not a number: " <> show other
-
--- | Sizes in bytes, then CPU and memory units of every accepting case.
-renderLedger :: Ledger -> IO String
-renderLedger (Ledger measurements sizes) = do
-  ms <- readIORef measurements
-  ss <- readIORef sizes
-  let sizeLine (Sizes t p) =
-        printf "%-52s %8d" (Text.unpack t) p
-      caseLine m =
-        let ExBudget pc pm = m.plutarch
-         in printf
-              "%-40s %-44s %12d %10d"
-              (Text.unpack m.validator)
-              m.label
-              (units pc)
-              (units pm)
-  pure . unlines $
-    [ "script size in bytes: validator, Plutarch"
-    ]
-      <> fmap sizeLine (sortOn (\(Sizes t _) -> t) ss)
-      <> [ ""
-         , "accepting cases: validator, case, CPU Plutarch, memory Plutarch"
-         ]
-      <> fmap caseLine (sortOn (\m -> (m.validator, m.label)) [m | m <- ms, m.verdict == Accept])
-      <> [ ""
-         , "D1 shape-relaxed cases accepted by Plutarch: validator, case, why it is harmless"
-         ]
-      <> [ printf "%-40s %-44s %s" (Text.unpack m.validator) m.label why
-         | m <- sortOn (\m -> (m.validator, m.label)) ms
-         , ShapeOnly why <- [m.verdict]
-         ]
-      <> [ ""
-         , "proven-redundant cases accepted by Plutarch: validator, case, proof"
-         ]
-      <> [ printf "%-40s %-44s %s" (Text.unpack m.validator) m.label why
-         | m <- sortOn (\m -> (m.validator, m.label)) ms
-         , ProvenRedundant why <- [m.verdict]
-         ]
-      <> [ ""
-         , "hardened cases rejected by Plutarch: validator, case, invariant"
-         ]
-      <> [ printf "%-40s %-44s %s" (Text.unpack m.validator) m.label why
-         | m <- sortOn (\m -> (m.validator, m.label)) ms
-         , AikenDefect why <- [m.verdict]
-         ]

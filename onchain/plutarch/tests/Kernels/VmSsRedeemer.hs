@@ -83,7 +83,6 @@ import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Plutarch probe encoding adapters --------------------------------------------
@@ -104,25 +103,24 @@ plistToData = punsafeBuiltin PLC.ListData
 
 -- Top-level suite -------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K118 script-sources redeemer & raw frame"
-    [ redeemerItemTests ledger
-    , rawFrameTests ledger
-    , redeemerNormTests ledger
+    [ redeemerItemTests
+    , rawFrameTests
+    , redeemerNormTests
     ]
 
 -- =============================================================================
 -- 1. redeemer_item_proof_v1 + script_sources_descriptor (27 probes)
 
-redeemerItemTests :: Ledger -> TestTree
-redeemerItemTests ledger =
+redeemerItemTests :: TestTree
+redeemerItemTests =
   testGroup
     "redeemer_item_proof_v1 & script_sources_descriptor"
     [ -- 1. stage_data_outer_fields_are_well_formed_v1
       probe
-        ledger
         "ss_redeemer_item_v1.stage_data_outer_fields_are_well_formed_v1.mint"
         (plam $ \args -> pboolData (pstageDataOuterFieldsAreWellFormedV1 # pat 0 args))
         [ ProbeCase "cost: valid stage_data" [itemCtrlD stData] (Returns (boolD True))
@@ -136,7 +134,6 @@ redeemerItemTests ledger =
         ]
     , -- 2. outer_fields_are_well_formed
       probe
-        ledger
         "ss_redeemer_item_v1.outer_fields_are_well_formed.mint"
         (plam $ \args -> pboolData (pouterFieldsAreWellFormed # pat 0 args))
         [ ProbeCase "cost: valid stage_header (data)" [itemCtrlD stHeader] (Returns (boolD True))
@@ -153,7 +150,6 @@ redeemerItemTests ledger =
         ]
     , -- 3. control_is_well_formed
       probe
-        ledger
         "ss_redeemer_item_v1.control_is_well_formed.mint"
         (plam $ \args -> pboolData (pcontrolIsWellFormed # pat 0 args))
         [ ProbeCase "cost: valid stage_data with valid traversal" [itemCtrlD stData] (Returns (boolD True))
@@ -163,7 +159,6 @@ redeemerItemTests ledger =
         ]
     , -- 4. initial_control_v1
       probe
-        ledger
         "ss_redeemer_item_v1.initial_control_v1.mint"
         ( plam $ \args ->
             pinitialControlV1
@@ -184,7 +179,6 @@ redeemerItemTests ledger =
         ]
     , -- 5. initial_control_hash
       probe
-        ledger
         "ss_redeemer_item_v1.initial_control_hash.mint"
         ( plam $ \args ->
             pB $
@@ -203,7 +197,6 @@ redeemerItemTests ledger =
         ]
     , -- 6. encode_control_v1
       probe
-        ledger
         "ss_redeemer_item_v1.encode_control_v1.mint"
         (plam $ \args -> pB (pencodeControlV1 # pat 0 args))
         [ ProbeCase "cost: encode stage_data (with Some traversal)" [itemCtrlD stData] (Returns (B (encodeItemControlModel stData)))
@@ -213,7 +206,6 @@ redeemerItemTests ledger =
         ]
     , -- 7. hash_outer_with_checked_optional_traversal
       probe
-        ledger
         "ss_redeemer_item_v1.hash_outer_with_checked_optional_traversal.mint"
         (plam $ \args -> pB (phashOuterWithCheckedOptionalTraversal # pat 0 args # (pasByteStr # pat 1 args)))
         [ ProbeCase "cost: stage_header with None cbor" [itemCtrlD stHeader, B "\xd8\x7a\x80"] (Returns (B (hashItemControlModel stHeader)))
@@ -222,7 +214,6 @@ redeemerItemTests ledger =
         ]
     , -- 8. stage_data_outer_control_prefix_v1
       probe
-        ledger
         "ss_redeemer_item_v1.stage_data_outer_control_prefix_v1.mint"
         (plam $ \args -> pB (pstageDataOuterControlPrefixV1 # pat 0 args))
         [ ProbeCase "cost: valid stage_data prefix" [itemCtrlD stData] (Returns (B (encodeItemPrefixModel stData)))
@@ -230,7 +221,6 @@ redeemerItemTests ledger =
         ]
     , -- 9. stage_data_some_traversal_hash_prefix_v1
       probe
-        ledger
         "ss_redeemer_item_v1.stage_data_some_traversal_hash_prefix_v1.mint"
         (plam $ \args -> pB (pstageDataSomeTraversalHashPrefixV1 # pat 0 args))
         [ ProbeCase "cost: valid stage_data hash prefix" [itemCtrlD stData] (Returns (B ("MidgardRedeemerItemProofControlV1" <> encodeItemPrefixModel stData <> "\xd8\x79\x9f")))
@@ -238,14 +228,12 @@ redeemerItemTests ledger =
         ]
     , -- 10. hash_stage_data_from_authenticated_prefix_v1
       probe
-        ledger
         "ss_redeemer_item_v1.hash_stage_data_from_authenticated_prefix_v1.mint"
         (plam $ \args -> pB (phashStageDataFromAuthenticatedPrefixV1 # (pasByteStr # pat 0 args) # (pasByteStr # pat 1 args)))
         [ ProbeCase "cost: hash from prefix + traversal cbor" [B ("MidgardRedeemerItemProofControlV1" <> encodeItemPrefixModel stData <> "\xd8\x79\x9f"), B (encodeTravInitModel dOff dLen)] (Returns (B (hashItemControlModel stData)))
         ]
     , -- 11. hash_stage_data_outer_with_checked_traversal_v1
       probe
-        ledger
         "ss_redeemer_item_v1.hash_stage_data_outer_with_checked_traversal_v1.mint"
         (plam $ \args -> pB (phashStageDataOuterWithCheckedTraversalV1 # pat 0 args # (pasByteStr # pat 1 args)))
         [ ProbeCase "cost: stage_data hash with checked traversal" [itemCtrlD stData, B (encodeTravInitModel dOff dLen)] (Returns (B (hashItemControlModel stData)))
@@ -253,7 +241,6 @@ redeemerItemTests ledger =
         ]
     , -- 12. decode_control_v1
       probe
-        ledger
         "ss_redeemer_item_v1.decode_control_v1.mint"
         (plam $ \args -> pdecodeControlV1 # (pasByteStr # pat 0 args))
         [ ProbeCase "cost: decode stage_data (Some traversal)" [B (encodeItemControlModel stData)] (Returns (itemCtrlD stData))
@@ -267,7 +254,6 @@ redeemerItemTests ledger =
         ]
     , -- 13. hash_control_v1
       probe
-        ledger
         "ss_redeemer_item_v1.hash_control_v1.mint"
         (plam $ \args -> pB (phashControlV1 # pat 0 args))
         [ ProbeCase "cost: hash stage_data" [itemCtrlD stData] (Returns (B (hashItemControlModel stData)))
@@ -276,7 +262,6 @@ redeemerItemTests ledger =
         ]
     , -- 14. descriptor_v1
       probe
-        ledger
         "ss_redeemer_item_v1.descriptor_v1.mint"
         (plam $ \args -> pmaybeData (pdescriptorV1 # pat 0 args))
         [ ProbeCase "cost: stage_data -> Some descriptor" [itemCtrlD stData] (Returns (optionD (Just (itemDescriptorD stData))))
@@ -287,7 +272,6 @@ redeemerItemTests ledger =
         ]
     , -- 15. finalize_v1
       probe
-        ledger
         "ss_redeemer_item_v1.finalize_v1.mint"
         (plam $ \args -> pmaybeData (pfinalizeV1 # pat 0 args))
         [ ProbeCase "cost: stage_terminal data -> Some summary" [itemCtrlD stDataTerm] (Returns (optionD (Just sum42)))
@@ -296,7 +280,6 @@ redeemerItemTests ledger =
         ]
     , -- 16. next_source_span_v1
       probe
-        ledger
         "ss_redeemer_item_v1.next_source_span_v1.mint"
         (plam $ \args -> pmaybeData (pnextSourceSpanV1 # pat 0 args))
         [ ProbeCase "cost: stage_header (totLen < 28)" [itemCtrlD stHeader] (Returns (optionD (Just (itemSpanD 0 totLen))))
@@ -308,7 +291,6 @@ redeemerItemTests ledger =
         ]
     , -- 17. prevalidated_next_source_span
       probe
-        ledger
         "ss_redeemer_item_v1.prevalidated_next_source_span.mint"
         (plam $ \args -> pmaybeData (pprevalidatedNextSourceSpan # pat 0 args))
         [ ProbeCase "cost: stage_data span" [itemCtrlD stData] (Returns (optionD (Just (itemSpanD dOff dLen))))
@@ -316,7 +298,6 @@ redeemerItemTests ledger =
         ]
     , -- 18. authenticate_source_window
       probe
-        ledger
         "ss_redeemer_item_v1.authenticate_source_window.mint"
         (plam $ \args -> pauthenticateSourceWindow # pat 0 args # pat 1 args # pat 2 args)
         [ ProbeCase "cost: single-chunk header window" [itemCtrlD stHeader, optionD (Just (itemSpanD 0 totLen)), itemWitnessD (Constr 0 []) (Just proof0) Nothing] (Returns (optionD (Just (optionD (Just (B itemBytes))))))
@@ -330,7 +311,6 @@ redeemerItemTests ledger =
         ]
     , -- 19. prevalidated_open_header
       probe
-        ledger
         "ss_redeemer_item_v1.prevalidated_open_header.mint"
         (plam $ \args -> pprevalidatedOpenHeader # pat 0 args # (pasByteStr # pat 1 args))
         [ ProbeCase "cost: valid open header" [itemCtrlD stHeader, B itemBytes] (Returns (Constr 0 [itemCtrlD stTail]))
@@ -340,7 +320,6 @@ redeemerItemTests ledger =
         ]
     , -- 20. prevalidated_open_tail
       probe
-        ledger
         "ss_redeemer_item_v1.prevalidated_open_tail.mint"
         (plam $ \args -> pprevalidatedOpenTail # pat 0 args # (pasByteStr # pat 1 args))
         [ ProbeCase "cost: valid open tail (mode_data -> stage_data)" [itemCtrlD stTail, B tailBytes] (Returns (Constr 0 [itemCtrlD stData]))
@@ -350,7 +329,6 @@ redeemerItemTests ledger =
         ]
     , -- 21. step_v1
       probe
-        ledger
         "ss_redeemer_item_v1.step_v1.mint"
         (plam $ \args -> pmaybeData (pstepV1 # pat 0 args # pat 1 args))
         [ ProbeCase "cost: header -> tail" [itemCtrlD stHeader, itemWitnessD (Constr 0 []) (Just proof0) Nothing] (Returns (optionD (Just (Constr 0 [itemCtrlD stTail]))))
@@ -363,7 +341,6 @@ redeemerItemTests ledger =
         ]
     , -- 22. descriptor_control_is_well_formed_v1
       probe
-        ledger
         "ss_redeemer_item_v1.descriptor_control_is_well_formed_v1.mint"
         (plam $ \args -> pboolData (pdescriptorControlIsWellFormedV1 # pat 0 args))
         [ ProbeCase "cost: valid descriptor terminal" [itemCtrlD stDescTerm] (Returns (boolD True))
@@ -373,7 +350,6 @@ redeemerItemTests ledger =
         ]
     , -- 23. hash_descriptor_control_v1
       probe
-        ledger
         "ss_redeemer_item_v1.hash_descriptor_control_v1.mint"
         (plam $ \args -> pB (phashDescriptorControlV1 # pat 0 args))
         [ ProbeCase "cost: valid descriptor hash" [itemCtrlD stDescTerm] (Returns (B (hashItemControlModel stDescTerm)))
@@ -381,7 +357,6 @@ redeemerItemTests ledger =
         ]
     , -- 24. descriptor_step_v1
       probe
-        ledger
         "ss_redeemer_item_v1.descriptor_step_v1.mint"
         (plam $ \args -> pmaybeData (pdescriptorStepV1 # pat 0 args # pboolArg 1 args # pat 2 args # pat 3 args))
         [ ProbeCase "cost: descriptor open header" [itemCtrlD stDescHeader, boolD False, proof0, optionD Nothing] (Returns (optionD (Just (Constr 0 [itemCtrlD stDescTail]))))
@@ -392,14 +367,12 @@ redeemerItemTests ledger =
         ]
     , -- 25. descriptor_full_control
       probe
-        ledger
         "ss_redeemer_item_v1.descriptor_full_control.mint"
         (plam $ \args -> pdescriptorFullControl # pat 0 args)
         [ ProbeCase "cost: lift 15-field DescriptorControl" [descCtrlD stDescTail] (Returns (itemCtrlD stDescTail))
         ]
     , -- 26. descriptor_auxiliary
       probe
-        ledger
         "ss_redeemer_item_v1.descriptor_auxiliary.mint"
         (plam $ \args -> pdescriptorAuxiliary # pat 0 args)
         [ ProbeCase "cost: open_tail=True -> Constr 18" [descStepClaimD stDescTail True proof0 Nothing stDescTerm] (Returns (Constr 18 [optionD Nothing, itemCtrlD stDescTail, itemWitnessD (Constr 1 []) (Just proof0) Nothing]))
@@ -407,7 +380,6 @@ redeemerItemTests ledger =
         ]
     , -- 27. descriptor_narrow_control
       probe
-        ledger
         "ss_redeemer_item_v1.descriptor_narrow_control.mint"
         (plam $ \args -> pdescriptorNarrowControl # pat 0 args)
         [ ProbeCase "cost: narrow None-traversal control" [itemCtrlD stDescTerm] (Returns (descCtrlD stDescTerm))
@@ -473,13 +445,12 @@ redeemerItemTests ledger =
 -- =============================================================================
 -- 2. script_sources_raw_frame_v1 (12 probes)
 
-rawFrameTests :: Ledger -> TestTree
-rawFrameTests ledger =
+rawFrameTests :: TestTree
+rawFrameTests =
   testGroup
     "script_sources_raw_frame_v1"
     [ -- 1. raw_item_int_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_item_int_v1.mint"
         (plam $ \args -> pI (pitemIntV1 # pat 0 args # (pasInt # pat 1 args)))
         [ ProbeCase "cost: read stage (index 8)" [frame28, I 8] (Returns (I 1))
@@ -490,7 +461,6 @@ rawFrameTests ledger =
         ]
     , -- 2. raw_item_bytes_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_item_bytes_v1.mint"
         (plam $ \args -> pB (pitemBytesV1 # pat 0 args # (pasInt # pat 1 args)))
         [ ProbeCase "cost: read signer_frontier (index 6)" [frame28, I 6] (Returns (B (h32 0x31)))
@@ -499,7 +469,6 @@ rawFrameTests ledger =
         ]
     , -- 3. raw_item_frontier_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_item_frontier_v1.mint"
         (plam $ \args -> plistToData # (pitemFrontierV1 # pat 0 args # (pasInt # pat 1 args)))
         [ ProbeCase "cost: non-empty frontier peaks (index 7)" [frameWithPeaks, I 7] (Returns (List [peakD (0, h32 0x71)]))
@@ -508,7 +477,6 @@ rawFrameTests ledger =
         ]
     , -- 4. raw_open_frame_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_open_frame_v1.mint"
         (plam $ \args -> popenFrameV1 # pat 0 args # pat 1 args # (pasInt # pat 2 args) # (pasInt # pat 3 args))
         [ ProbeCase "cost: open 29-item stage 1 frame" [preState, wit29, I 29, I 1] (Returns frame29)
@@ -521,7 +489,6 @@ rawFrameTests ledger =
         ]
     , -- 5. raw_splice_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_splice_v1.mint"
         (plam $ \args -> pB (pspliceV1 # (pasByteStr # pat 0 args) # (pasInt # pat 1 args) # (pasByteStr # pat 2 args) # (pasByteStr # pat 3 args)))
         [ ProbeCase "cost: splice middle bytes" [B "abcdef", I 2, B "cd", B "XYZ"] (Returns (B "abXYZef"))
@@ -531,7 +498,6 @@ rawFrameTests ledger =
         ]
     , -- 6. raw_item_offset_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_item_offset_v1.mint"
         (plam $ \args -> pI (pitemOffsetV1 # pat 0 args # (pasInt # pat 1 args)))
         [ ProbeCase "cost: offset of redeemer_count (index 11)" [frame29, I 11] (Returns (I (offsetOf spec29 11)))
@@ -541,7 +507,6 @@ rawFrameTests ledger =
         ]
     , -- 7. raw_replace_items_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_replace_items_v1.mint"
         (plam $ \args -> pB (preplaceItemsV1 # pat 0 args # (pasByteStr # pat 1 args) # (pasInt # pat 2 args) # (pasInt # pat 3 args) # (pasByteStr # pat 4 args)))
         [ ProbeCase "cost: replace items 11..12 (redeemer_count + peaks)" [frame29, B cbor29, I 11, I 2, B (cborInt 1 <> encodeFrontierCBOR [(0, h32 0x99)])] (Returns (B (encodeRawWitnessCbor spec29 {rwRedCnt = 1, rwRedPeaks = [(0, h32 0x99)]})))
@@ -549,7 +514,6 @@ rawFrameTests ledger =
         ]
     , -- 8. raw_replace_stage_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_replace_stage_v1.mint"
         (plam $ \args -> pB (preplaceStageV1 # pat 0 args # (pasByteStr # pat 1 args) # (pasInt # pat 2 args)))
         [ ProbeCase "cost: stage 1 -> 2" [frame28, B cbor28, I 2] (Returns (B (encodeRawWitnessCbor spec28 {rwStage = 2})))
@@ -557,7 +521,6 @@ rawFrameTests ledger =
         ]
     , -- 9. raw_append_extension_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_append_extension_v1.mint"
         (plam $ \args -> pB (pappendExtensionV1 # (pasByteStr # pat 0 args) # (pasByteStr # pat 1 args)))
         [ ProbeCase "cost: append 32B extension (28 -> 29)" [B cbor28, B extA] (Returns (B cbor29))
@@ -565,7 +528,6 @@ rawFrameTests ledger =
         ]
     , -- 10. raw_replace_extension_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_replace_extension_v1.mint"
         (plam $ \args -> pB (preplaceExtensionV1 # (pasByteStr # pat 0 args) # (pasByteStr # pat 1 args) # (pasByteStr # pat 2 args)))
         [ ProbeCase "cost: replace extension extA -> extB" [B cbor29, B extA, B extB] (Returns (B (encodeRawWitnessCbor spec28 {rwExt = Just extB})))
@@ -574,7 +536,6 @@ rawFrameTests ledger =
         ]
     , -- 11. raw_drop_extension_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_drop_extension_v1.mint"
         (plam $ \args -> pB (pdropExtensionV1 # (pasByteStr # pat 0 args) # (pasByteStr # pat 1 args)))
         [ ProbeCase "cost: drop 32B extension (29 -> 28)" [B cbor29, B extA] (Returns (B cbor28))
@@ -582,7 +543,6 @@ rawFrameTests ledger =
         ]
     , -- 12. raw_successor_is_exact_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.raw_successor_is_exact_v1.mint"
         (plam $ \args -> pboolData (psuccessorIsExactV1 # pat 0 args # pat 1 args # (pasByteStr # pat 2 args)))
         [ ProbeCase "cost: matching ScriptSources successor" [preState, wit28, B nextCbor28] (Returns (boolD True))
@@ -622,27 +582,24 @@ rawFrameTests ledger =
 -- =============================================================================
 -- 3. script_sources_redeemer_normalization_v1 (14 probes)
 
-redeemerNormTests :: Ledger -> TestTree
-redeemerNormTests ledger =
+redeemerNormTests :: TestTree
+redeemerNormTests =
   testGroup
     "script_sources_redeemer_normalization_v1"
     [ -- 13. norm_narrow_preimage_hash_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_narrow_preimage_hash_v1.mint"
         (plam $ \args -> pB (pnarrowPreimageHashV1 (pat 0 args) (pat 1 args)))
         [ ProbeCase "cost: narrow preimage hash" [curCtrlD, travFoldMapAct] (Returns (B (narrowPreimageHashModel curCtrlD travFoldMapAct)))
         ]
     , -- 14. norm_canonical_auxiliary_hash_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_canonical_auxiliary_hash_v1.mint"
         (plam $ \args -> pB (pcanonicalAuxiliaryHashV1 (pat 0 args)))
         [ ProbeCase "cost: auxiliary hash" [auxOpenHeader] (Returns (B (canonicalAuxHashModel auxOpenHeader)))
         ]
     , -- 15. norm_canonical_item_action_hash
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_canonical_item_action_hash.mint"
         (plam $ \args -> pB (pcanonicalItemActionHash # pat 0 args # pat 1 args # (pasInt # pat 2 args)))
         [ ProbeCase "cost: family 0 (fold_map)" [curCtrlD, witFoldMap, I 0] (Returns (B (canonicalItemActionHashModel curCtrlD witFoldMap 0)))
@@ -662,7 +619,6 @@ redeemerNormTests ledger =
         ]
     , -- 16. norm_canonical_action_hash_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_canonical_action_hash_v1.mint"
         (plam $ \args -> pB (pcanonicalActionHashV1 # pat 0 args # (pasInt # pat 1 args)))
         [ ProbeCase "cost: Constr 18 family 2" [auxOpenHeader, I 2] (Returns (B (canonicalActionHashModel auxOpenHeader 2)))
@@ -671,7 +627,6 @@ redeemerNormTests ledger =
         ]
     , -- 17. norm_traversal_action_identity_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_traversal_action_identity_v1.mint"
         (plam $ \args -> pB (ptraversalActionIdentityV1 (pat 0 args)))
         [ ProbeCase "cost: Advance traversal action" [Constr 0 []] (Returns (B (travActionIdModel (Constr 0 []))))
@@ -679,7 +634,6 @@ redeemerNormTests ledger =
         ]
     , -- 18. norm_verify_raw_envelope_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_verify_raw_envelope_v1.mint"
         ( plam $ \args ->
             pmaybeData (pverifyRawEnvelopeV1 # pat 0 args # pat 1 args # pat 2 args # (pasByteStr # pat 3 args) # (pasInt # pat 4 args))
@@ -697,14 +651,12 @@ redeemerNormTests ledger =
         ]
     , -- 19. norm_carrier_identity
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_carrier_identity.mint"
         (plam $ \args -> pB (pcarrierIdentity (pat 0 args)))
         [ ProbeCase "cost: PreparedValidationResolutionStateV1" [preparedResD] (Returns (B (carrierIdModel preparedResD)))
         ]
     , -- 20. norm_envelope_commitment_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_envelope_commitment_v1.mint"
         ( plam $ \args ->
             pB $
@@ -770,7 +722,6 @@ redeemerNormTests ledger =
         ]
     , -- 21. norm_envelope_state_is_bound_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_envelope_state_is_bound_v1.mint"
         (plam $ \args -> pboolData (penvelopeStateIsBoundV1 # pat 0 args # (pasByteStr # pat 1 args) # (pasByteStr # pat 2 args)))
         [ ProbeCase "cost: valid script_sources carrier envelope" [envD, B es.esDepId, B es.esBinderH] (Returns (boolD True))
@@ -782,14 +733,12 @@ redeemerNormTests ledger =
         ]
     , -- 22. norm_base_provenance_identity_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_base_provenance_identity_v1.mint"
         (plam $ \args -> pB (pbaseProvenanceIdentityV1 # pat 0 args))
         [ ProbeCase "cost: base provenance identity" [envD] (Returns (B provId))
         ]
     , -- 23. norm_execution_attestation_is_bound_to_envelope_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_execution_attestation_is_bound_to_envelope_v1.mint"
         ( plam $ \args ->
             pboolData $
@@ -810,7 +759,6 @@ redeemerNormTests ledger =
         ]
     , -- 24. norm_execution_attestation_settlement_is_exact_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_execution_attestation_settlement_is_exact_v1.mint"
         ( plam $ \args ->
             pboolData $
@@ -835,14 +783,12 @@ redeemerNormTests ledger =
         ]
     , -- 25. norm_execution_attested_state_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_execution_attested_state_v1.mint"
         (plam $ \args -> pexecutionAttestedStateV1 # pat 0 args # (pasByteStr # pat 1 args))
         [ ProbeCase "cost: build execution attested state" [outerNormD es travActId "pref" (travInitD 4 2) (foldMapTmplModel 1 0 4 2 0), B es.esExpNext] (Returns attD)
         ]
     , -- 26. norm_traversal_serialization_template_v1
       probe
-        ledger
         "ss_redeemer_norm_v1.norm_traversal_serialization_template_v1.mint"
         (plam $ \args -> ptraversalSerializationTemplateV1 # pat 0 args # (pasInt # pat 1 args))
         [ ProbeCase "cost: fold_map template (family 0)" [travInitD 4 10, I 0] (Returns (foldMapTmplModel 1 0 4 10 0))

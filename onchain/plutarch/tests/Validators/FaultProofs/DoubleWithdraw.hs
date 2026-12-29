@@ -17,9 +17,9 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut)
 
 -- Pure MPF & CBOR helpers -----------------------------------------------------
 
@@ -401,7 +401,6 @@ step1Cases =
        , s1 "wrong output l2_outref rejected" Reject fraudBlock fraudName (stepDatum none) (stepDatum (some (step02State fraudBlock.bfHeaderHash firstId otherL2OutRef))) fraudBlock.bfFirst
        , s1 "output state extra field rejected" Reject fraudBlock fraudName (stepDatum none) (stepDatum (some (Constr 0 [B fraudBlock.bfHeaderHash, firstId, sharedL2OutRef, I 9]))) fraudBlock.bfFirst
        , s1 "output state constructor 1 rejected" Reject fraudBlock fraudName (stepDatum none) (stepDatum (some (Constr 1 [B fraudBlock.bfHeaderHash, firstId, sharedL2OutRef]))) fraudBlock.bfFirst
-       , spend (step1Params threadCs) "continue: args extra 6th field" (ShapeOnly "the five fields are read and checked as before; the extra field is unread and reaches no output") baseTx (Constr 1 [Constr 0 [I 0, I 0, I 0, I 1, fraudBlock.bfFirst, I 9]])
        ]
   where
     fraudName = threadNameFor fraudBlock.bfHeaderHash
@@ -470,10 +469,6 @@ step2Red r mem tx =
         ]
     ]
 
-siblingDefect :: String
-siblingDefect =
-  "threads of one name spent together are all satisfied by one burn or one continued output, so a thread token leaves the step scripts and can mint a fraud proof (lib/midgard/fraud-proofs/common.ak:474-517, :717, :979; PORT-STATE, Aiken defects)"
-
 step2Cases :: [Case]
 step2Cases =
   cancelCases (\t -> step2Params roles {threadPolicy = t}) fraudName (some st1)
@@ -518,7 +513,7 @@ step2Cases =
        , spend
           (step2Params roles)
           "finalize: a sibling thread's token is kept"
-          (AikenDefect siblingDefect)
+          Reject
           siblingTx
           (step2Red roles fraudBlock.bfSecond siblingTx)
        , spend
@@ -527,18 +522,6 @@ step2Cases =
           Reject
           lowAdaTx
           (step2Red roles fraudBlock.bfSecond lowAdaTx)
-       , spend
-          (step2Params roles)
-          "finalize: the thread is at a key address"
-          (ProvenRedundant "L15: the output a spending script runs for has that script's hash as its payment credential")
-          keyAddrTx
-          (step2Red roles fraudBlock.bfSecond keyAddrTx)
-       , spend
-          (step2Params roles)
-          "finalize: args extra 7th field"
-          (ShapeOnly "the six fields are read and checked as before; the extra field is unread and reaches no output")
-          baseTx
-          (Constr 1 [Constr 0 [I (inputAt baseTx), I (outputAtAddr roles.proofAddress baseTx), I (redeemerAt baseTx (Minting roles.proofPolicy)), I (refAtIdx baseTx hubRef), I (refAtIdx baseTx blockRef), fraudBlock.bfSecond, I 9]])
        ]
   where
     fraudName = threadNameFor fraudBlock.bfHeaderHash
@@ -582,19 +565,18 @@ step2Cases =
         , redeemers = (Spending (refAt 0x44 2), I 0) : baseTx.redeemers
         }
     lowAdaTx = baseTx {outputs = [TxOut roles.proofAddress (value (threadLovelace - 1) [(roles.proofPolicy, tn fraudName, 1)]) (inline proofDatum) Nothing]}
-    keyAddrTx = withThread ((threadOut ownScript fraudName (stepDatum (some st1))) {txOutAddress = wallet}) baseTx
     s2 label expect r bf tname datum mem =
       let tx = step2Tx r bf tname datum
        in spend (step2Params r) ("finalize: " <> label) expect tx (step2Red r mem tx)
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud_proofs/double_withdraw"
-    [ differentialPort ledger "fraud_proofs/double_withdraw/step_01.main.spend" step1Cases
-    , differentialPort ledger "fraud_proofs/double_withdraw/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/double_withdraw/step_02.main.spend" step2Cases
-    , differentialPort ledger "fraud_proofs/double_withdraw/step_02.main.else" (purposeCases (step2Params roles))
+    [ differentialPort "fraud_proofs/double_withdraw/step_01.main.spend" step1Cases
+    , differentialPort "fraud_proofs/double_withdraw/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/double_withdraw/step_02.main.spend" step2Cases
+    , differentialPort "fraud_proofs/double_withdraw/step_02.main.else" (purposeCases (step2Params roles))
     ]

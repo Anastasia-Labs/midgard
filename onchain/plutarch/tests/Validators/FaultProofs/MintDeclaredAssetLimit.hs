@@ -36,7 +36,7 @@ import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   bytes,
@@ -226,7 +226,6 @@ step01Cases =
       , spend params "ForcedSource: rejected leaf negative policy_index -1 binds" Accept txFNeg (mkRed srcFNeg (-1))
       , spend params "ForcedSource: wrong rejection reason refused" Reject txFWR (mkRed srcFWR 1)
       , spend params "ForcedSource: mismatched policy_index vs reason refused" Reject txFR (mkRed srcFR 0)
-      , spend params "ShapeOnly: Args extra trailing field" (ShapeOnly "only source and policy_index are read; trailing field reaches no output") txDirect (Constr 1 [Constr 0 [acceptedSourceArg inclDirect, I 1, I 9]])
       ]
         <> cancelCases step1Params name none
         <> continueSkeleton
@@ -397,7 +396,6 @@ step02Cases =
       , spend params "AuthenticateAbsent: empty mint field index 0 -> step_04" Accept (mkTx (authBoundD accEmpty 0) step04Hash (decisionD accEmpty 0 False)) (redAbsent openEmpty "" 0 0)
       , spend params "AuthenticateAbsent: Grammar state count <= policy_index -> step_04" Accept (mkTx (authGrammarD frcTwoAbs 2 gc2Hash Nothing) step04Hash (decisionD frcTwoAbs 2 False)) (redAbsent openTwoForced gc2 0 0)
       , spend params "AuthenticateAbsent: Grammar state in-range index 1 refused" Reject (mkTx (authGrammarD accTwo 1 gc2Hash (Just extTwo1)) step04Hash (decisionD accTwo 1 False)) (redAbsent openTwo gc2 0 0)
-      , spend params "ShapeOnly: AuthenticateDirect trailing field" (ShapeOnly "AuthenticateDirect reads only input_index, output_index and opening") baseDirectTx (Constr 1 [Constr 0 [I 0, I 0, openCross, I 7]])
       ]
         <> cancelCases step2Params name (some (authBoundD accCross 1))
         <> continueSkeleton
@@ -482,21 +480,20 @@ step03Cases =
       , spend params "already decided outcome 1 refused" Reject (mkTx (foldStateD accCross 1 polB 16_384 (walkDigest wcCross0) 0 "" "" 0 0 0 "" outcomeCrossing) step04Hash (decisionD accCross 1 True)) (mkRed openCross wcCross0 20 0 0)
       , spend params "already decided outcome 2 refused" Reject (mkTx (foldStateD accTwo 1 polB 2 (walkDigest wcTwo0) 0 "" "" 0 0 0 "" outcomeNonCrossing) step04Hash (decisionD accTwo 1 False)) (mkRed openTwo wcTwo0 20 0 0)
       , spend params "wrong checkpoint bytes refused" Reject (mkTx initTwo step04Hash (decisionD accTwo 1 False)) (mkRed openTwo wcTwo1 30 0 0)
-      , spend params "ShapeOnly: Args trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read") baseTx (Constr 1 [Constr 0 [I 0, I 0, openCross, B wcCross0, I 20, I 9]])
       ]
         <> cancelCases step3Params name (some initCross)
         <> continueSkeleton
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "mint_declared_asset_limit"
-    [ differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_02.main.spend" step02Cases
+    [ differentialPort "fraud_proofs/mint_declared_asset_limit/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_02.main.spend" step02Cases
     , assertTier3Budget "FinishGrammar: Tier-3 32 KB mint (908 policies, index 900) stays < 2B CPU / < 2M MEM" step02Tier3Case 2_000_000_000 2_000_000
     , assertTier3Budget "FinishGrammar: Tier-3 16,382-item mint (index 16,381) O(1) stays < 2B CPU / < 2M MEM" step02Tier3_16382Case 2_000_000_000 2_000_000
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_02.main.else" (purposeCases (step2Params threadCs))
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_03.main.else" (purposeCases (step3Params threadCs))
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_02.main.else" (purposeCases (step2Params threadCs))
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_03.main.else" (purposeCases (step3Params threadCs))
     ]

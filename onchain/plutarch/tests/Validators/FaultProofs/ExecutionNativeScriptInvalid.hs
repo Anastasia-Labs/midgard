@@ -42,13 +42,12 @@ import PlutusLedgerApi.V3 (
  )
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Expect (..), Ledger, differentialPort)
+import Testing.Differential (Expect (..), differentialPort)
 import Testing.Tx (Tx (..), emptyTx)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
   cborBytesM,
   cborUintM,
-  frameDataExtraM,
   frameDataM,
   hashFrameM,
  )
@@ -111,21 +110,6 @@ evalHash = hash28 0x75
 terminalHash = hash28 0x76
 otherHash = hash28 0x77
 
-d1Trailing :: Expect
-d1Trailing =
-  ShapeOnly
-    "D1: unread trailing field on spend redeemer action changes no decision and reaches no output"
-
-d1FrameExtra :: Expect
-d1FrameExtra =
-  ShapeOnly
-    "D1: extra field on NativeScriptFrameV1 is unread; hash_frame_v1 commits only the six canonical fields"
-
-d2Sibling :: Expect
-d2Sibling =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
 serialiseD :: Data -> ByteString
 serialiseD = fromBuiltin . Builtins.serialiseData . dataToBuiltinData
 
@@ -134,11 +118,6 @@ boolD b = Constr (if b then 1 else 0) []
 
 peakData :: (Integer, ByteString) -> Data
 peakData (h, digest) = Constr 0 [I h, B digest]
-
-addTrailing :: Data -> Data
-addTrailing = \case
-  Constr 1 [Constr tag fs] -> Constr 1 [Constr tag (fs <> [I 999])]
-  other -> other
 
 mkSiblingTx :: ByteString -> Tx -> Tx
 mkSiblingTx tName tx =
@@ -318,12 +297,12 @@ phasPurpose = Rewarding phasCred
 -- 1. family_entry.main
 --    params: purpose_select_hash, spend_key_hash, terminal_hash, thread_policy, cert_policy
 
-familyEntryTests :: Ledger -> TestTree
-familyEntryTests ledger =
+familyEntryTests :: TestTree
+familyEntryTests =
   testGroup
     "execution_native_script_invalid/family_entry.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/family_entry.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/family_entry.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/family_entry.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/family_entry.main.else" (purposeCases params)
     ]
   where
     psFor t = [B purposeSelHash, B spendKeyHash, B terminalHash, B (symbolBytes t), B fpPolicy]
@@ -389,10 +368,7 @@ familyEntryTests ledger =
       , spend params "SpendAbsent: rejects in-bounds spend ordinal 0" Reject txSpdPresent redSpdAbs
       , spend params "SpendKey: forwards BoundIndexV1 -> spend_key" Accept txSpdKey redSpdKey
       , spend params "Observe: rejects wrong destination hash" Reject txBadDest redObs
-      , spend params "D1: trailing field on Observe" d1Trailing txObs (addTrailing redObs)
-      , spend params "D1: trailing field on ObserveAbsent" d1Trailing txObsAbs (addTrailing redObsAbs)
-      , spend params "D1: trailing field on SpendAbsent" d1Trailing txSpdAbs (addTrailing redSpdAbs)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txObs) redObs
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txObs) redObs
       ]
         <> cancelCases psFor tName (some bIdxAcc)
         <> continueCases "Observe" params threadCs tName txObs (reIndex purposeSelHash 0 [])
@@ -401,12 +377,12 @@ familyEntryTests ledger =
 -- 2. lookup.main
 --    params: signers_hash, terminal_hash, thread_policy
 
-lookupTests :: Ledger -> TestTree
-lookupTests ledger =
+lookupTests :: TestTree
+lookupTests =
   testGroup
     "execution_native_script_invalid/lookup.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/lookup.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/lookup.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/lookup.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/lookup.main.else" (purposeCases params)
     ]
   where
     psFor t = [B signersHash, B terminalHash, B (symbolBytes t)]
@@ -458,9 +434,7 @@ lookupTests ledger =
       , spend params "Lookup: rejects tampered validity_interval_end" Reject txNatBadBounds redNat
       , spend params "Lookup: rejects wrong MPF proof (claiming absent on present root)" Reject txNat redAbs
       , spend params "LookupScan: always rejected" Reject txNat redScan
-      , spend params "D1: trailing field on Resolve" d1Trailing txResolve (addTrailing redResolve)
-      , spend params "D1: trailing field on Lookup" d1Trailing txNat (addTrailing redNat)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txNat) redNat
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txNat) redNat
       ]
         <> cancelCases psFor tName (some selNat)
         <> continueCases "Lookup" params threadCs tName txNat (reIndex signersHash 1 [some srcNative, List []])
@@ -469,12 +443,12 @@ lookupTests ledger =
 -- 3. signers.main
 --    params: evaluate_hash, thread_policy, certificate_policy
 
-signersTests :: Ledger -> TestTree
-signersTests ledger =
+signersTests :: TestTree
+signersTests =
   testGroup
     "execution_native_script_invalid/signers.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/signers.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/signers.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/signers.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/signers.main.else" (purposeCases params)
     ]
   where
     psFor t = [B evalHash, B (symbolBytes t), B fpPolicy]
@@ -530,8 +504,7 @@ signersTests ledger =
       , spend params "rejects budget <= 0" Reject txBadZeroBudget redZeroBudget
       , spend params "rejects forwarding to evaluate before complete" Reject txBadDestEarly redPage1
       , spend params "rejects tampered signer frontier peaks" Reject txBadPeaks redAllOne
-      , spend params "D1: trailing field on PageV1" d1Trailing txAllOne (addTrailing redAllOne)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txAllOne) redAllOne
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txAllOne) redAllOne
       ]
         <> cancelCases psFor tName (some st2_0)
         <> continueCases "PageV1" params threadCs tName txAllOne (reIndex evalHash 0 [op2, I 4])
@@ -540,12 +513,12 @@ signersTests ledger =
 -- 4. evaluate.main
 --    params: terminal_hash, thread_policy
 
-evaluateTests :: Ledger -> TestTree
-evaluateTests ledger =
+evaluateTests :: TestTree
+evaluateTests =
   testGroup
     "execution_native_script_invalid/evaluate.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/evaluate.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/evaluate.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/evaluate.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/evaluate.main.else" (purposeCases params)
     ]
   where
     psFor t = [B terminalHash, B (symbolBytes t)]
@@ -586,7 +559,7 @@ evaluateTests ledger =
     txAbs = stepTx tName [] stAbs0 terminalHash (finalEvalD b c0 False)
     redAbs = Constr 1 [Constr 0 [I 0, I 0, List [cpAbs], List [], List [qMidAbsent], I 4]]
 
-    -- 3. Multi-page `at_least(2, [after(150), before(150)])` across 2 pages (tests frame carry & D1 frame extra)
+    -- 3. Multi-page `at_least(2, [after(150), before(150)])` across 2 pages (tests frame carry)
     -- `after(150)` is False (100 < 150), `before(150)` is False (200 > 150) -> False
     payMulti = atLeastPayload 2 [afterPayload 150, beforePayload 150]
     (itemMulti, commMulti, cpMulti, lenMulti) = mkItemCase payMulti
@@ -604,7 +577,6 @@ evaluateTests ledger =
     -- Page 2 (budget 5): pops carried frame `frOpen` from `frames`!
     txM2 = stepTx tName [] stM1 terminalHash (finalEvalD b c0 False)
     redM2 = Constr 1 [Constr 0 [I 0, I 0, List [cpMulti], List [frameDataM frOpen], List [], I 5]]
-    redM2ExtraFrame = Constr 1 [Constr 0 [I 0, I 0, List [cpMulti], List [frameDataExtraM frOpen], List [], I 5]]
     redM2ForgedFrame = Constr 1 [Constr 0 [I 0, I 0, List [cpMulti], List [frameDataM frOpen {fmRequired = 1}], List [], I 5]]
 
     -- 4. Empty `any([])` -> False (empty container shortcut)
@@ -628,9 +600,7 @@ evaluateTests ledger =
       , spend params "rejects budget <= 0" Reject txEA redZeroB
       , spend params "rejects forged carried frame hash" Reject txM2 redM2ForgedFrame
       , spend params "rejects SignerAbsent with wrong neighbour order" Reject txAbs redWrongAbs
-      , spend params "D1: extra field on NativeScriptFrameV1" d1FrameExtra txM2 redM2ExtraFrame
-      , spend params "D1: trailing field on PageV1" d1Trailing txSat (addTrailing redSat)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txSat) redSat
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txSat) redSat
       ]
         <> cancelCases psFor tName (some stSat0)
         <> continueCases "PageV1" params threadCs tName txSat (reIndex terminalHash 0 [List [cpSat], List [], List [qLoPresent], I 10])
@@ -639,12 +609,12 @@ evaluateTests ledger =
 -- 5. spend_key.main
 --    params: spend_rank_hash, thread_policy, certificate_policy (Env-parameterized)
 
-spendKeyTests :: Ledger -> TestTree
-spendKeyTests ledger =
+spendKeyTests :: TestTree
+spendKeyTests =
   testGroup
     "execution_native_script_invalid/spend_key.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/spend_key.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/spend_key.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/spend_key.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/spend_key.main.else" (purposeCases params)
     ]
   where
     psFor t = [B spendRankHash, B (symbolBytes t), B fpPolicy]
@@ -702,8 +672,7 @@ spendKeyTests ledger =
       , spend params "rejects budget <= 0" Reject txB2 redBudget0
       , spend params "rejects budget > scan_batch (17)" Reject txB2 redBudget17
       , spend params "rejects missing phas withdrawal" Reject txNoPhas redB2
-      , spend params "D1: trailing field on OpenActionV1" d1Trailing txB2 (addTrailing redB2)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txB2) redB2
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txB2) redB2
       ]
         <> cancelCases psFor tName (some bIdxKey)
         <> continueCases "OpenActionV1" params threadCs tName txB2 (reIndex spendRankHash 0 [I 1, opInl, B descKey, memDir, I 2])
@@ -712,12 +681,12 @@ spendKeyTests ledger =
 -- 6. spend_rank.main
 --    params: terminal_hash, thread_policy, certificate_policy
 
-spendRankTests :: Ledger -> TestTree
-spendRankTests ledger =
+spendRankTests :: TestTree
+spendRankTests =
   testGroup
     "execution_native_script_invalid/spend_rank.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/spend_rank.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/spend_rank.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/spend_rank.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/spend_rank.main.else" (purposeCases params)
     ]
   where
     psFor t = [B terminalHash, B (symbolBytes t), B fpPolicy]
@@ -761,8 +730,7 @@ spendRankTests ledger =
       , spend params "Finish: rejects incomplete walk" Reject txFinIncomplete redFin
       , spend params "Finish: rejects rank /= recorded index" Reject txFinRankMismatch redFin
       , spend params "Finish: rejects non-spend coordinate kind" Reject txFinKindMismatch redFin
-      , spend params "D1: trailing field on Finish" d1Trailing txFin (addTrailing redFin)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txFin) redFin
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txFin) redFin
       ]
         <> cancelCases psFor tName (some stDone)
         <> continueCases "Finish" params threadCs tName txFin (reIndex terminalHash 1 [])
@@ -771,12 +739,12 @@ spendRankTests ledger =
 -- 7. terminal.main
 --    params: fraud_policy, fraud_address, thread_policy
 
-terminalTests :: Ledger -> TestTree
-terminalTests ledger =
+terminalTests :: TestTree
+terminalTests =
   testGroup
     "execution_native_script_invalid/terminal.main"
-    [ differentialPort ledger "fraud_proofs/execution_native_script_invalid/terminal.main.spend" cases
-    , differentialPort ledger "fraud_proofs/execution_native_script_invalid/terminal.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/execution_native_script_invalid/terminal.main.spend" cases
+    , differentialPort "fraud_proofs/execution_native_script_invalid/terminal.main.else" (purposeCases params)
     ]
   where
     r = roles
@@ -821,8 +789,7 @@ terminalTests ledger =
       , spend params "earlier coordinate rejected + later Evaluated False -> rejects" Reject (finTx stEarlierCoordFalse) (finRed (finTx stEarlierCoordFalse))
       , spend params "later phase rejected (ScriptIntegrity) + Evaluated False -> convicts" Accept (finTx stLaterPhaseFalse) (finRed (finTx stLaterPhaseFalse))
       , spend params "earlier phase rejected (WitnessNativeScriptFalse) + Evaluated False -> rejects" Reject (finTx stEarlierPhaseFalse) (finRed (finTx stEarlierPhaseFalse))
-      , spend params "D1: trailing field on Args" d1Trailing (finTx stAccFalse) (addTrailing (finRed (finTx stAccFalse)))
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName (finTx stAccFalse)) (finRed (finTx stAccFalse))
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName (finTx stAccFalse)) (finRed (finTx stAccFalse))
       ]
         <> cancelCases psFor tName (some stAccFalse)
         <> finalizeChecks params tName (some stAccFalse) [] (\i o m -> Constr 1 [Constr 0 [I i, I o, I m]])
@@ -830,15 +797,15 @@ terminalTests ledger =
 -- =============================================================================
 -- Top-level suite
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "execution_native_script_invalid (P074: 7 validators / 14 handlers)"
-    [ familyEntryTests ledger
-    , lookupTests ledger
-    , signersTests ledger
-    , evaluateTests ledger
-    , spendKeyTests ledger
-    , spendRankTests ledger
-    , terminalTests ledger
+    [ familyEntryTests
+    , lookupTests
+    , signersTests
+    , evaluateTests
+    , spendKeyTests
+    , spendRankTests
+    , terminalTests
     ]

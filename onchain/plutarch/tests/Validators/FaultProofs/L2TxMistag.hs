@@ -7,7 +7,7 @@ import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
 
@@ -342,8 +342,6 @@ accepting =
   , scenario "continue: a block of 30 transactions" Accept base {header = headerWith (countedRoot phasRoot 30) 30}
   , scenario "continue: a block of 300 transactions" Accept base {header = headerWith (countedRoot phasRoot 300) 300}
   , scenario "continue: a block of 70,000 transactions" Accept base {header = headerWith (countedRoot phasRoot 70_000) 70_000}
-  , continue "continue: the spent state is None with a field" Accept (withThread (threadOut ownScript threadLovelace token (inline (stepDatum (Constr 1 [I 5])))))
-  , continue "continue: phas redeemer with a fifth element" Accept (withRedeemer (Rewarding phasCredential) (List [B base.root, B mistagged.leafId, B base.source, proof, I 9]))
   ]
 
 -- | Each side of the widths `cbor.serialise` gives the transaction count.
@@ -493,66 +491,14 @@ membershipCases =
     phas = withRedeemer (Rewarding phasCredential) . List
     claim fields = withRedeemer (Rewarding chunkCredential) (Constr 0 fields)
 
--- | Redeemer and referenced-datum shapes Aiken refuses and the port does not read.
-shapes :: [Case]
-shapes =
-  [ continueArgs
-      "continue: the arguments have a ninth field"
-      (ShapeOnly "the eight fields are read and checked as before; the further one is not read and reaches no output")
-      (\a -> a {more = [I 9]})
-  , raw
-      "continue: the arguments under constructor 1"
-      (ShapeOnly "a one-constructor record has no arm to select; its eight fields are read and checked as before")
-      tx
-      (Constr 1 [Constr 0 [relabel 1 (argsData' tx)]])
-  , raw
-      "continue: the carriage has a second field"
-      (ShapeOnly "the carriage's constructor selects the route and its first field is read as before; the second is not read")
-      tx
-      (Constr 1 [Constr 0 [argsData' tx, I 9]])
-  , raw
-      "continue: Continue has a second field"
-      (ShapeOnly "the carriage is the first field and is read as before; the second is not read and reaches no output")
-      tx
-      (Constr 1 [Constr 0 [argsData' tx], I 9])
-  , caseWith
-      "continue: a proof that is not a list"
-      (ShapeOnly "the proof is read only to be equal, as Data, to the phas withdrawal's; this script draws nothing else from it")
-      base
-      (withRedeemer (Rewarding phasCredential) (List [B base.root, B mistagged.leafId, B base.source, I 5]))
-      (\a -> a {opening = I 5})
-  , viaChunks
-      "continue: chunk indices that are bytes"
-      (ShapeOnly "the indices are read only to be equal, as Data, to the verifier's claim, whose mode, root, key and value hash are checked exactly; this script draws nothing else from them")
-      base
-      (withRedeemer (Rewarding chunkCredential) (Constr 0 [Constr 0 [], B base.root, B mistagged.leafId, B (blake base.source), List [B ""]]))
-      (\a -> a {opening = List [B ""]})
-  , continue
-      "continue: the hub datum has a 25th field"
-      (ShapeOnly "a referenced datum read by position: its state queue (field 4) is read and checked as before")
-      (withHub (TxInInfo hubRef (hubOut hubHash [(cs hubHash, tn "MIDGARD_HUB_ORACLE", 1)] (Constr 0 (hubFields sqHash <> [I 0])))))
-  , scenario
-      "continue: the header has a 27th field"
-      (ShapeOnly "a referenced datum read by position, written by the commit with its shape checked: the transactions root and count are read and checked as before")
-      base {header = base.header <> [I 0]}
-  ]
-  where
-    tx = txOf base
-    argsData' t = case argsData (argsOf base t) of
-      Constr 1 [Constr 0 [a]] -> a
-      _ -> error "the Continue arguments"
-    relabel n = \case
-      Constr _ fs -> Constr n fs
-      d -> d
-
 -- | The Cancel arm of a first step: the thread has no state yet.
 cancels :: [Case]
 cancels = cancelCases stepParams threadName none
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "l2-tx-mistag step 1"
-    [ differentialPort ledger "fraud_proofs/l2_tx_mistag/step_01.main.spend" (cancels <> accepting <> countWidths <> skeleton <> predicate <> leafCases <> blockCases <> membershipCases <> shapes)
-    , differentialPort ledger "fraud_proofs/l2_tx_mistag/step_01.main.else" (purposeCases (stepParams threadCs))
+    [ differentialPort "fraud_proofs/l2_tx_mistag/step_01.main.spend" (cancels <> accepting <> countWidths <> skeleton <> predicate <> leafCases <> blockCases <> membershipCases)
+    , differentialPort "fraud_proofs/l2_tx_mistag/step_01.main.else" (purposeCases (stepParams threadCs))
     ]

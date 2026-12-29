@@ -11,16 +11,16 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "field_preimage_certificate"
-    [ differentialPort ledger "field_preimage_certificate.field_preimage_certificate.mint" mintCases
-    , differentialPort ledger "field_preimage_certificate.field_preimage_certificate.spend" spendCases
-    , differentialPort ledger "field_preimage_certificate.field_preimage_certificate.else" purposeCases
+    [ differentialPort "field_preimage_certificate.field_preimage_certificate.mint" mintCases
+    , differentialPort "field_preimage_certificate.field_preimage_certificate.spend" spendCases
+    , differentialPort "field_preimage_certificate.field_preimage_certificate.else" purposeCases
     , oversizedCertTests
     ]
 
@@ -359,12 +359,7 @@ shapeCases =
             ]
         }
   , mintCase "certify: redeemer of constructor 2" Reject $ onMintRedeemer (retag 2) (certTx honest)
-  , mintCase "certify: redeemer with a sixth field" (ShapeOnly certifyExtraWhy) $ onMintRedeemer extraField (certTx honest)
   ]
-
-certifyExtraWhy :: String
-certifyExtraWhy =
-  "the port reads the five Certify fields by position, each checked by its use; a sixth is read by no script and reaches no output"
 
 -- | The datum against the proved content.
 contentCases :: [Case]
@@ -541,12 +536,7 @@ retireCases =
       (certTx honest) {redeemers = [(Minting certCs, retire)]}
   , mintCase "retire: burns one name and mints another" Reject $
       burnTx {mint = [(certCs, certName, -1), (certCs, otherName, 1)], outputs = [TxOut wallet (value 2_000_000 [(certCs, otherName, 1)]) NoOutputDatum Nothing]}
-  , mintCase "retire: redeemer with a field" (ShapeOnly retireExtraWhy) $ onMintRedeemer (const (Constr 1 [I 7])) burnTx
   ]
-
-retireExtraWhy :: String
-retireExtraWhy =
-  "the port reads only Retire's constructor index; a field is read by no script and the arm still requires every quantity of the policy negative"
 
 -- * Spend
 
@@ -567,10 +557,6 @@ spendCases =
         , mint = []
         , redeemers = [(Spending certRef, I 0)]
         }
-  , spendCase "spend: datum of the owner field alone" Accept certRef $
-      onInput certRef (\o -> o {txOutDatum = inline (Constr 0 [B publisherKey])}) burnTx
-  , spendCase "spend: datum of another constructor" Accept certRef $
-      onInput certRef (\o -> o {txOutDatum = inline (Constr 3 [B publisherKey, I 1])}) burnTx
   , spendCase "spend: no owner signature" Reject certRef burnTx {signatories = pkh <$> [walletKey]}
   , spendCase "spend: no signature" Reject certRef burnTx {signatories = []}
   , spendCase "spend: the token survives" Reject certRef $

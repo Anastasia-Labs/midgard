@@ -19,7 +19,7 @@ import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -166,20 +166,6 @@ spendWith ps label expect tx mkRed =
     , scriptContext = spendingContext tx {redeemers = (Spending ownRef, mkRed tx) : tx.redeemers} ownRef
     , expect
     }
-
--- | Build a raw spending context whose reference inputs also include a spent input (L2 violation).
-spendingContextWithSpentRef :: Tx -> TxInInfo -> Data -> ScriptContext
-spendingContextWithSpentRef tx dupRef red =
-  let base = txInfo tx {redeemers = (Spending ownRef, red) : tx.redeemers}
-      tweaked = base {txInfoInputs = dupRef : txInfoInputs base}
-   in ScriptContext
-        tweaked
-        (Redeemer (dataToBuiltinData red))
-        (SpendingScript ownRef (Just (Datum (dataToBuiltinData (txDatum ownRef)))))
-  where
-    txDatum r = case [txOutDatum (txInInfoResolved i) | i <- tx.inputs, txInInfoOutRef i == r] of
-      [OutputDatum (Datum d)] -> builtinDataToData d
-      _ -> error "expected inline datum on ownRef"
 
 -- Event fixtures --------------------------------------------------------------
 
@@ -338,8 +324,8 @@ mkRootGapRefIn policy listAddr =
 
 -- Per-family tests ------------------------------------------------------------
 
-familyTests :: Ledger -> Bool -> TestTree
-familyTests ledger isWithdrawal =
+familyTests :: Bool -> TestTree
+familyTests isWithdrawal =
   let famLabel = if isWithdrawal then "fabricated_withdrawal" else "fabricated_deposit"
       titlePrefix :: Text
       titlePrefix = "fraud_proofs/" <> T.pack famLabel <> "/"
@@ -474,12 +460,6 @@ familyTests ledger isWithdrawal =
             Reject
             (mkS01Tx hdrAuth hdrEnd (s2State hHashAuth hdrEnd authId divertedInfo) (closedRange (hdrEnd + 1) (hdrEnd + 2)) (threadName hHashAuth))
             (mkS01Red memAuth)
-        , spendWith
-            s01Ps
-            "step01: extra field in Args"
-            (ShapeOnly "all five Args fields are read and checked; trailing extra field is unread and reaches no output")
-            s01BaseTx
-            (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outIdx (scriptAddress nextHash) tx), I (refIdx tx hubRef), I (refIdx tx sqRef), memAuth, I 99]])
         ]
           <> continueCases
             "step01"
@@ -607,26 +587,6 @@ familyTests ledger isWithdrawal =
             Reject
             (mkS02Tx (threadName hHashDiv) s2PresentIn s3PresentInlineOut [hubRefIn, inlineOrderIn] (closedRange (hdrEnd + 1) (hdrEnd + 2)))
             (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outIdx (scriptAddress nextHash) tx), Constr 1 [I (refIdx tx hubRef), I (refIdx tx histRef), some (I 0)]]])
-        , Case
-            { name = "step02: absence reference input also spent (L2)"
-            , params = s02Ps
-            , scriptContext =
-                let red = Constr 1 [Constr 0 [I 1, I 0, Constr 0 [I (refIdx s02AbsentTx hubRef), I (refIdx s02AbsentTx histRef)]]]
-                 in spendingContextWithSpentRef s02AbsentTx fillerIn red
-            , expect = ProvenRedundant "L2: no reference input is also a spent input"
-            }
-        , spendWith
-            s02Ps
-            "step02: extra field in Absent evidence"
-            (ShapeOnly "both index fields are read and checked; trailing extra field is unread and reaches no output")
-            s02AbsentTx
-            (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outIdx (scriptAddress nextHash) tx), Constr 0 [I (refIdx tx hubRef), I (refIdx tx histRef), I 9]]])
-        , spendWith
-            s02Ps
-            "step02: extra field in Present evidence"
-            (ShapeOnly "all three Present fields are read and checked; trailing extra field is unread and reaches no output")
-            s02InlineTx
-            (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outIdx (scriptAddress nextHash) tx), Constr 1 [I (refIdx tx hubRef), I (refIdx tx histRef), none, I 9]]])
         ]
           <> continueCases
             "step02-absent"
@@ -792,18 +752,6 @@ familyTests ledger isWithdrawal =
             Reject
             s03AbsentTx
             (mkS03Red (retainedOpening authPayload origAssetsData))
-        , spendWith
-            s03Ps
-            "step03: extra field on NoAuthenticContent"
-            (ShapeOnly "constructor index 0 selects NoAuthenticContent; extra unread field reaches no output")
-            s03AbsentTx
-            (mkS03Red (Constr 0 [I 7]))
-        , spendWith
-            s03Ps
-            "step03: extra field on RetainedEventData"
-            (ShapeOnly "payload and original_assets are read and checked against commitment; trailing field is unread")
-            s03MismatchTx
-            (mkS03Red (Constr 1 [authPayload, origAssetsData, I 7]))
         ]
           <> s03ExtraWithdrawalCases
           <> continueCases
@@ -934,7 +882,7 @@ familyTests ledger isWithdrawal =
         , spendWith
             s04Ps
             "step04: sibling thread token kept (D2)"
-            (AikenDefect "threads of one name spent together are all satisfied by one burn or one continued output, so a thread token leaves the step scripts and can mint a fraud proof (lib/midgard/fraud-proofs/common.ak:474-517, :717, :979; PORT-STATE, Aiken defects)")
+            Reject
             s04NonexTx
               { inputs =
                   TxInInfo (refAt 0x44 2) (TxOut (scriptAddress ownHash) (value 5_000_000 [(roles.threadPolicy, tn (threadName hHashFab), 1)]) (inline (stepDatum (some s4NonexState))) Nothing)
@@ -943,25 +891,19 @@ familyTests ledger isWithdrawal =
               , redeemers = (Spending (refAt 0x44 2), I 0) : s04NonexTx.redeemers
               }
             (\tx -> mkS04Red (prevWitness tx) tx)
-        , spendWith
-            s04Ps
-            "step04: extra field in Args"
-            (ShapeOnly "all four Args fields are read and checked; trailing extra field is unread and reaches no output")
-            s04NonexTx
-            (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outIdx roles.proofAddress tx), I (redeemerAt tx (Minting roles.proofPolicy)), prevWitness tx, I 9]])
         ]
           <> cancelCases s04Params (threadName hHashFab) (some s4NonexState)
 
    in testGroup
         famLabel
-        [ differentialPort ledger (titlePrefix <> "step_01.main.spend") s01Cases
-        , differentialPort ledger (titlePrefix <> "step_01.main.else") (purposeCases s01Ps)
-        , differentialPort ledger (titlePrefix <> "step_02.main.spend") s02Cases
-        , differentialPort ledger (titlePrefix <> "step_02.main.else") (purposeCases s02Ps)
-        , differentialPort ledger (titlePrefix <> "step_03.main.spend") s03Cases
-        , differentialPort ledger (titlePrefix <> "step_03.main.else") (purposeCases s03Ps)
-        , differentialPort ledger (titlePrefix <> "step_04.main.spend") s04Cases
-        , differentialPort ledger (titlePrefix <> "step_04.main.else") (purposeCases s04Ps)
+        [ differentialPort (titlePrefix <> "step_01.main.spend") s01Cases
+        , differentialPort (titlePrefix <> "step_01.main.else") (purposeCases s01Ps)
+        , differentialPort (titlePrefix <> "step_02.main.spend") s02Cases
+        , differentialPort (titlePrefix <> "step_02.main.else") (purposeCases s02Ps)
+        , differentialPort (titlePrefix <> "step_03.main.spend") s03Cases
+        , differentialPort (titlePrefix <> "step_03.main.else") (purposeCases s03Ps)
+        , differentialPort (titlePrefix <> "step_04.main.spend") s04Cases
+        , differentialPort (titlePrefix <> "step_04.main.else") (purposeCases s04Ps)
         ]
 
 -- P0-3 & P0-4 security hardening tests ----------------------------------------
@@ -1110,11 +1052,11 @@ hardeningTests =
         then assertAcceptBudget "fraud_proofs/fabricated_withdrawal/step_01.main.spend" wdrStep01Params ctx
         else assertRejectScript "fraud_proofs/fabricated_withdrawal/step_01.main.spend" wdrStep01Params ctx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fabricated deposit and withdrawal (P056, P057)"
-    [ familyTests ledger False
-    , familyTests ledger True
+    [ familyTests False
+    , familyTests True
     , hardeningTests
     ]

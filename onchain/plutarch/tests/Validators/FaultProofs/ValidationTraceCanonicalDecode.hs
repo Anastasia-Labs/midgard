@@ -87,7 +87,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (Tx (..), adaValue, emptyTx, mintingContext, rewardingContext, spendingContext, value)
 
 -- Shared hashes, datums & tx builders -----------------------------------------
@@ -213,16 +213,6 @@ elseCases ps =
 
 siblingIn :: TxInInfo
 siblingIn = TxInInfo otherRef (mkOut ownH 2_000_000 [(threadPolicy, threadTokenName, 1)] Nothing Nothing)
-
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly
-    "D1: all used action fields are read and checked; an unread trailing field on the action constructor changes no decision of any script and reaches no output"
 
 -- Canonical-decode transition fixtures ----------------------------------------
 
@@ -415,7 +405,6 @@ prepareCases =
             outBad = preparedStateD resBad evE
          in mkSpendTx (Just (stepDatumD proverVkh (Just resBad))) emptySemH (Just (stepDatumD proverVkh (Just outBad))) (redE 0) 2_000_000 1_800_000 200_000 [proverVkh] [] []
       txWrongTarget = mkSpendTx (Just (stepDatumD proverVkh (Just resE))) itemSemH (Just (stepDatumD proverVkh (Just outE))) (redE 0) 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape = mkSpendTx (Just (stepDatumD proverVkh (Just resE))) emptySemH (Just (stepDatumD proverVkh (Just outE))) (Constr 1 [Constr 0 [I 0, I 0, I 0, transE, I 99]]) 2_000_000 1_800_000 200_000 [proverVkh] [] []
       txD2 = mkSpendTx (Just (stepDatumD proverVkh (Just resE))) emptySemH (Just (stepDatumD proverVkh (Just outE))) (redE 0) 2_000_000 2_000_000 200_000 [proverVkh] [siblingIn] []
    in [ spendCase prepareParams "selects resolver 0 (empty semantic) with ProverOnly sig" Accept txOk
       , spendCase prepareParams "selects resolver 1 (item semantic)" Accept txSel1
@@ -424,8 +413,7 @@ prepareCases =
       , spendCase prepareParams "Cancel redeemer refused" Reject txCancel
       , spendCase prepareParams "wrong pre_state phase (CompactBinding) refused" Reject txWrongPhase
       , spendCase prepareParams "output sent to unselected resolver refused" Reject txWrongTarget
-      , spendCase prepareParams "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-      , spendCase prepareParams "D2: sibling same-name thread spent alongside" d2Defect txD2
+      , spendCase prepareParams "D2: sibling same-name thread spent alongside" Reject txD2
       ]
 
 -- 2. canonical_decode_empty_semantic_v1.main ----------------------------------
@@ -453,19 +441,13 @@ emptySemCases =
       txNonEmptyFieldRefused =
         let (pre0, post0, trans0, _, _, _) = itemF0Idx0Pair
          in run "non-empty field 0 refused by empty semantic" Reject (pre0, post0, trans0) [] []
-      txShape =
-        let res = resolutionStateD (stateD pre5) opHighOther (hashState post5)
-            prep = preparedStateD res (hashOneStepEvidence trans5 noAuxD)
-            red = Constr 1 [Constr 0 [I 0, I 0, trans5, I 99]]
-         in mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red 2_000_000 (2_000_000 - preprodTesting.maxDisputeMoveFeeLovelace) preprodTesting.maxDisputeMoveFeeLovelace [] [] []
    in [ run "empty field 5 -> field 6 (Anyone, no sig)" Accept emptyF5Pair [] []
       , run "empty field 8 -> CompactBinding" Accept emptyF8Pair [] []
       , run "empty field 5 length mismatch -> Rejected" Accept emptyF5MismatchPair [] []
       , txNonEmptyFieldRefused
       , spendCase emptySemParams "mismatched evidence_hash refused" Reject txWrongEvidence
       , run "wrong transition for committed evidence refused" Reject (pre5, post5, transBadW) [] []
-      , spendCase emptySemParams "D1: trailing field on VerifyEmpty action" shapeOnlyAction txShape
-      , run "D2: sibling same-name thread spent alongside" d2Defect emptyF5Pair [] [siblingIn]
+      , run "D2: sibling same-name thread spent alongside" Reject emptyF5Pair [] [siblingIn]
       ]
 
 -- 3. canonical_decode_item_semantic_v1.main -----------------------------------
@@ -490,14 +472,12 @@ itemSemCases =
             resBad = resolutionStateD (stateD preBad) opHighOther (hashState post)
             baseBad = preparedStateD resBad (hashOneStepEvidence trans noAuxD)
          in mkSpendTx (Just (stepDatumD proverVkh (Just baseBad))) sourceBinderH (Just (stepDatumD proverVkh (Just (authStateD baseBad trans)))) red 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape = mkSpendTx (Just (stepDatumD proverVkh (Just base))) sourceBinderH (Just (stepDatumD proverVkh (Just outAuth))) (Constr 1 [Constr 0 [I 0, I 0, trans, I 99]]) 2_000_000 1_800_000 200_000 [proverVkh] [] []
       txD2 = mkSpendTx (Just (stepDatumD proverVkh (Just base))) sourceBinderH (Just (stepDatumD proverVkh (Just outAuth))) red 2_000_000 2_000_000 200_000 [proverVkh] [siblingIn] []
    in [ spendCase itemSemParams "authenticates committed transition -> source binder" Accept txOk
       , spendCase itemSemParams "missing prover sig refused" Reject txNoSig
       , spendCase itemSemParams "evidence_hash mismatch refused" Reject txBadEv
       , spendCase itemSemParams "non-CanonicalDecode base refused" Reject txWrongPhase
-      , spendCase itemSemParams "D1: trailing field on Authenticate action" shapeOnlyAction txShape
-      , spendCase itemSemParams "D2: sibling same-name thread spent alongside" d2Defect txD2
+      , spendCase itemSemParams "D2: sibling same-name thread spent alongside" Reject txD2
       ]
 
 -- 4. canonical_decode_item_source_v1.main -------------------------------------
@@ -518,13 +498,11 @@ itemSourceCases =
         let badAuth = Constr 0 [I 2, base, trans]
          in mkSpendTx (Just (stepDatumD proverVkh (Just badAuth))) observerH (Just (stepDatumD proverVkh (Just (prepItemStateD badAuth src)))) red 2_000_000 1_800_000 200_000 [proverVkh] [] []
       txWrongOut = mkSpendTx (Just (stepDatumD proverVkh (Just auth))) observerH (Just (stepDatumD proverVkh (Just (prepItemStateD auth (sourceD (h32 0x00) 1))))) red 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape = mkSpendTx (Just (stepDatumD proverVkh (Just auth))) observerH (Just (stepDatumD proverVkh (Just prep))) (Constr 1 [Constr 0 [I 0, I 0, I 99]]) 2_000_000 1_800_000 200_000 [proverVkh] [] []
       txD2 = mkSpendTx (Just (stepDatumD proverVkh (Just auth))) observerH (Just (stepDatumD proverVkh (Just prep))) red 2_000_000 2_000_000 200_000 [proverVkh] [siblingIn] []
    in [ spendCase itemSourceParams "binds source commitment & length -> observer" Accept txOk
       , spendCase itemSourceParams "wrong staging version 2 refused" Reject txBadVer
       , spendCase itemSourceParams "tampered source output refused" Reject txWrongOut
-      , spendCase itemSourceParams "D1: trailing field on BindSource action" shapeOnlyAction txShape
-      , spendCase itemSourceParams "D2: sibling same-name thread spent alongside" d2Defect txD2
+      , spendCase itemSourceParams "D2: sibling same-name thread spent alongside" Reject txD2
       ]
 
 -- 5. canonical_decode_item_observe_v1.main ------------------------------------
@@ -578,8 +556,6 @@ itemObserveCases =
       obsBadRed = Constr 1 [Constr 0 [I 0, I 0, inlineC f0BadOrder.fBytes, walkRouteD]]
       txBadOrd = mkSpendTx (Just (stepDatumD proverVkh (Just prepB))) proofVerH (Just (stepDatumD proverVkh (Just outObsB))) obsBadRed 2_000_000 1_800_000 200_000 [proverVkh] [] []
       txCancel = mkSpendTx (Just (stepDatumD proverVkh (Just prep0))) proofVerH (Just (stepDatumD proverVkh (Just outObs0))) (Constr 0 []) 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShapeInline = mkSpendTx (Just (stepDatumD proverVkh (Just prep0))) proofVerH (Just (stepDatumD proverVkh (Just outObs0))) (Constr 1 [Constr 0 [I 0, I 0, inlineC f0.fBytes, walkRouteD, I 99]]) 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShapeRef = mkSpendTx (Just (stepDatumD proverVkh (Just prep0))) proofVerH (Just (stepDatumD proverVkh (Just outObs0))) (Constr 1 [Constr 1 [I 0, I 0, I 0, walkRouteD, I 99]]) 2_000_000 1_800_000 200_000 [proverVkh] [] [refGood]
       txD2 = mkSpendTx (Just (stepDatumD proverVkh (Just prep0))) proofVerH (Just (stepDatumD proverVkh (Just outObs0))) obsInlineRed 2_000_000 2_000_000 200_000 [proverVkh] [siblingIn] []
    in [ spendCase itemObserveParams "Observe inline walk route (field 0 item 0)" Accept txInline
       , spendCase itemObserveParams "ObserveReference via proof_item UTxO (field 0 item 0)" Accept txRef
@@ -590,9 +566,7 @@ itemObserveCases =
       , spendCase itemObserveParams "ObserveReference wrong transaction_id refused" Reject txRefWrongTxId
       , spendCase itemObserveParams "ObserveReference with reference_script refused" Reject txRefWithScript
       , spendCase itemObserveParams "Cancel redeemer returns False" Reject txCancel
-      , spendCase itemObserveParams "D1: trailing field on Observe action" shapeOnlyAction txShapeInline
-      , spendCase itemObserveParams "D1: trailing field on ObserveReference action" shapeOnlyAction txShapeRef
-      , spendCase itemObserveParams "D2: sibling same-name thread spent alongside" d2Defect txD2
+      , spendCase itemObserveParams "D2: sibling same-name thread spent alongside" Reject txD2
       ]
 
 -- 6. canonical_decode_item_proof_v1.main --------------------------------------
@@ -624,20 +598,12 @@ itemProofCases =
             inObs = Constr 0 [I 2, prep, obs0]
             red = Constr 1 [Constr 0 [I 0, I 0]]
          in mkSpendTx (Just (stepDatumD proverVkh (Just inObs))) succVerH (Just (stepDatumD proverVkh (Just (verItemStateD inObs prf0)))) red 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape =
-        let res = resolutionStateD (stateD pre0) opHighOther (hashState post0)
-            prep = prepItemStateD (authStateD (preparedStateD res (hashOneStepEvidence trans0 noAuxD)) trans0) src0
-            inObs = obsItemStateD prep obs0
-            outVer = verItemStateD inObs prf0
-            red = Constr 1 [Constr 0 [I 0, I 0, I 99]]
-         in mkSpendTx (Just (stepDatumD proverVkh (Just inObs))) succVerH (Just (stepDatumD proverVkh (Just outVer))) red 2_000_000 1_800_000 200_000 [proverVkh] [] []
    in [ run "valid item 0 proof -> successor verifier" Accept itemF0Idx0Pair []
       , run "bad-order item -> encoding_valid=False proof" Accept itemF0BadOrderPair []
       , run "empty mint item (field 5) -> encoding_valid=False proof" Accept itemF5EmptyPair []
       , spendCase itemProofParams "wrong output proof refused" Reject txBadOut
       , spendCase itemProofParams "wrong observed staging version 2 refused" Reject txBadWf
-      , spendCase itemProofParams "D1: trailing field on VerifyProof action" shapeOnlyAction txShape
-      , run "D2: sibling same-name thread spent alongside" d2Defect itemF0Idx0Pair [siblingIn]
+      , run "D2: sibling same-name thread spent alongside" Reject itemF0Idx0Pair [siblingIn]
       ]
 
 -- 7. canonical_decode_item_settlement_v1.main ---------------------------------
@@ -667,26 +633,19 @@ itemSettleCases =
             badPost = post0 {stWorkRoot = h32 0xee}
             badTrans = transitionD (encodeFieldScanW txMixed.fxCompactCbor txMixed.fxWitnessSetCbor txMixed.fxLengthsCbor ctxCbor 0 0 0 (-1) 0) (stateD badPost)
          in run "mismatched successor work root refused" Reject (pre0, badPost, badTrans, src, obs, prf) [] []
-      txShape =
-        let res = resolutionStateD (stateD pre0) opHighOther (hashState post0)
-            prep = prepItemStateD (authStateD (preparedStateD res (hashOneStepEvidence trans0 noAuxD)) trans0) src0
-            inVer = verItemStateD (obsItemStateD prep obs0) prf0
-            red = Constr 1 [Constr 0 [I 0, I 0, I 99]]
-         in mkSpendTx (Just (stepDatumD proverVkh (Just inVer))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red 2_000_000 1_800_000 200_000 [] [] []
    in [ run "item 0 -> item 1 settles to award (Anyone, no sig)" Accept itemF0Idx0Pair [] []
       , run "last item of field 0 -> field 1 settles to award" Accept itemF0LastPair [] []
       , run "bad-order item -> Rejected(FieldItemWidthIllegal) settles" Accept itemF0BadOrderPair [] []
       , run "empty mint item -> Rejected(FieldItemWidthIllegal) settles" Accept itemF5EmptyPair [] []
       , txBadSucc
       , spendCase itemSettleParams "output sent to non-award script refused" Reject txWrongTarget
-      , spendCase itemSettleParams "D1: trailing field on Settle action" shapeOnlyAction txShape
-      , run "D2: sibling same-name thread spent alongside" d2Defect itemF0Idx0Pair [] [siblingIn]
+      , run "D2: sibling same-name thread spent alongside" Reject itemF0Idx0Pair [] [siblingIn]
       ]
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation_trace canonical_decode (P087)"
     [ diff "fraud_proofs/validation_trace/canonical_decode_v1.main" prepareCases (elseCases prepareParams)
@@ -701,6 +660,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]

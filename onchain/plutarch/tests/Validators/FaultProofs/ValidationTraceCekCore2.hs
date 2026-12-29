@@ -20,16 +20,16 @@ import PlutusLedgerApi.V3 (Data (..), ScriptHash (..), toBuiltin, toData)
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), evaluated, preprodScripts, units)
 import Testing.Tx (Tx (..), spendingContext)
 import Validators.FaultProofs.ValidationTraceCekCore1Model
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "P151+P152 validation_trace CEK core validators (17 validators)"
-    [ testGroup "BLS, MapStart & TypeFailure (8)" (blsMapTypeTests ledger)
-    , testGroup "Direct, Failure, PV11 & Builtin Roots/Budget (9)" (builtinTests ledger)
+    [ testGroup "BLS, MapStart & TypeFailure (8)" blsMapTypeTests
+    , testGroup "Direct, Failure, PV11 & Builtin Roots/Budget (9)" builtinTests
     , testGroup "Phase 4 extensions: 6a (20-leaf BLS) & 6b-Part1 (builtin_budget)" phase4ExtensionTests
     ]
 
@@ -74,8 +74,8 @@ emptyMapStepHex =
 
 -- BLS, MapStart & TypeFailure (8 validators) -----------------------------------
 
-blsMapTypeTests :: Ledger -> [TestTree]
-blsMapTypeTests ledger =
+blsMapTypeTests :: [TestTree]
+blsMapTypeTests =
   let h01 = h32 1
       h02 = h32 2
 
@@ -157,56 +157,48 @@ blsMapTypeTests ledger =
       tfWellTypedIn = coreBoundD tfPre tfPost (blake (serialiseD tfWellTypedWit)) 10 39 1 (Constr 0 [])
       tfWellTypedOut = coreBoundD tfPre tfPost (blake (serialiseD tfWellTypedWit)) 10 39 2 (Constr 0 [])
    in [ cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_bls_budget.main"
           params2
           (CoreScenario [] settleHash blsBudIn blsBudOut (continueRed (verifyArm 0 0 blsWit)) True)
           [ Case "off-by-one finalVerify CPU rejected" params2 (spendingContext (mkCoreTx [] settleHash blsBudBadIn blsBudBadOut (continueRed (verifyArm 0 0 blsWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_bls_roots.main"
           params2
           (CoreScenario [] settleHash blsRootsIn blsRootsOut (continueRed (verifyArm 0 0 blsWit)) True)
           [ Case "mismatched left expression root rejected" params2 (spendingContext (mkCoreTx [] settleHash blsRootsBadIn blsRootsBadOut (continueRed (verifyArm 0 0 blsRootsBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_bls_final.main"
           params2
           (CoreScenario [] settleHash blsFinIn blsFinOut (continueRed (verifyArm 0 0 blsWit)) True)
           [ Case "wrong pairing verdict (False instead of True) rejected" params2 (spendingContext (mkCoreTx [] settleHash blsFinBadIn blsFinBadOut (continueRed (verifyArm 0 0 blsFinBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_map_start_roots.main"
           params2
           (CoreScenario [] settleHash msRootsIn msRootsOut (continueRed (verifyArm 0 0 mapWit)) True)
           [ Case "mismatched pre.focus_root rejected" params2 (spendingContext (mkCoreTx [] settleHash msRootsBadIn msRootsBadOut (continueRed (verifyArm 0 0 mapWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_map_start_budget.main"
           params2
           (CoreScenario [] settleHash msBudIn msBudOut (continueRed (verifyArm 0 0 mapWit)) True)
           [ Case "wrong projected budget rejected" params2 (spendingContext (mkCoreTx [] settleHash msBudIn msBudBadOut (continueRed (verifyArm 0 0 mapWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_map_start_nodes.main"
           params2
           (CoreScenario [] settleHash msNodesIn msNodesOut (continueRed (verifyArm 0 0 mapWit)) True)
           [ Case "wrong post control hash rejected" params2 (spendingContext (mkCoreTx [] settleHash msNodesBadIn msNodesBadOut (continueRed (verifyArm 0 0 mapWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_type_failure_roots.main"
           params2
           (CoreScenario [] settleHash tfRootsIn tfRootsOut (continueRed (verifyArm 0 0 tfWit)) True)
           [ Case "non-zero halt CPU delta rejected" params2 (spendingContext (mkCoreTx [] settleHash tfRootsBadIn tfRootsBadOut (continueRed (verifyArm 0 0 tfWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_type_failure_kinds.main"
           params2
           (CoreScenario [] settleHash tfKindsIn tfKindsOut (continueRed (verifyArm 0 0 tfWit)) True)
@@ -216,8 +208,8 @@ blsMapTypeTests ledger =
 
 -- Direct, Failure, PV11 & Builtin Roots/Budget (9 validators) ------------------
 
-builtinTests :: Ledger -> [TestTree]
-builtinTests ledger =
+builtinTests :: [TestTree]
+builtinTests =
   let h01 = h32 1
 
       -- 9. cek_core_direct_scalar (group 3, arm 30, progress 2: addInteger 1 + 128 = 129)
@@ -376,35 +368,30 @@ builtinTests ledger =
       bbWbIn = coreBoundD semEqPre semEqPre wbWitH 5 31 2 wbRootsF
       bbWbOut = coreBoundD semEqPre semEqPre wbWitH 5 31 3 wbRootsF
    in [ cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_direct_scalar.main"
           params2
           (CoreScenario [] settleHash dsIn dsOut (continueRed (verifyArm 0 0 addWit)) True)
           [ Case "wrong addInteger result (130) rejected" params2 (spendingContext (mkCoreTx [] settleHash dsBadIn dsBadOut (continueRed (verifyArm 0 0 addBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_direct_structured.main"
           params2
           (CoreScenario [] settleHash fstIn fstOut (continueRed (verifyArm 0 0 fstWit)) True)
           [ Case "wrong fstPair result (2) rejected" params2 (spendingContext (mkCoreTx [] settleHash fstBadIn fstBadOut (continueRed (verifyArm 0 0 fstBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_failure_known.main"
           params2
           (CoreScenario [] settleHash fkIn fkOut (continueRed (verifyArm 0 0 div0Wit)) True)
           [ Case "non-failing divideInteger 1/1 rejected" params2 (spendingContext (mkCoreTx [] settleHash fkBadIn fkBadOut (continueRed (verifyArm 0 0 div1Wit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_failure_bls_uncompress.main"
           params2
           (CoreScenario [] settleHash fbuIn fbuOut (continueRed (verifyArm 0 0 uncWit)) True)
           [ Case "valid compressed G1 generator rejected" params2 (spendingContext (mkCoreTx [] settleHash fbuBadIn fbuBadOut (continueRed (verifyArm 0 0 uncOkWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_failure_budget.main"
           params2
           (CoreScenario [] settleHash fbIn fbOut (continueRed (verifyArm 0 0 div0Wit)) False)
@@ -412,7 +399,6 @@ builtinTests ledger =
           , Case "off-by-one failure CPU budget rejected" params2 (spendingContext (mkCoreTx [] settleHash fbBadIn fbBadOut (continueRed (verifyArm 0 0 div0Wit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_pv11_budget.main"
           params2
           (CoreScenario [] settleHash pvBudSIn pvBudSOut (continueRed (verifyArm 0 0 dropWit)) True)
@@ -420,7 +406,6 @@ builtinTests ledger =
           , Case "off-by-one dropList CPU rejected" params2 (spendingContext (mkCoreTx [] settleHash pvBudBadIn pvBudBadOut (continueRed (verifyArm 0 0 dropWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_pv11_semantics.main"
           params2
           (CoreScenario [] settleHash pvSemSIn pvSemSOut (continueRed (verifyArm 0 0 dropWit)) True)
@@ -428,7 +413,6 @@ builtinTests ledger =
           , Case "wrong dropList result rejected" params2 (spendingContext (mkCoreTx [] settleHash pvSemBadIn pvSemBadOut (continueRed (verifyArm 0 0 dropBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_builtin_roots.main"
           params2
           (CoreScenario [] settleHash brDirIn brDirOut (continueRed (verifyArm 0 0 addWit)) True)
@@ -437,7 +421,6 @@ builtinTests ledger =
           , Case "wrong pre.mode rejected" params2 (spendingContext (mkCoreTx [] settleHash brBadIn brBadOut (continueRed (verifyArm 0 0 addWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_builtin_budget.main"
           paramsBudget
           (CoreScenario [] (semHashAt 0) bbDirIn bbDirOut (continueRed (verifyArm 0 0 addWit)) True)

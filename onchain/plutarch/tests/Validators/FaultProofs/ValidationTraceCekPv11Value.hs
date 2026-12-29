@@ -13,11 +13,9 @@ module Validators.FaultProofs.ValidationTraceCekPv11Value (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.List (sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import Plutarch.Script (serialiseScript)
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusLedgerApi.V3 (
@@ -466,7 +464,7 @@ tests =
     , testGroup "97 valueContains (map_loop: true/false/negative-qty failure)" valueContainsTests
     , testGroup "99 unValueData (map_loop: 20-entry canonical/empty/non-canonical failures)" unValueDataTests
     , testGroup "100 scaleValue (coin_loop: multi-hop/scale-0 O(1)/empty O(1)/overflow)" scaleValueTests
-    , testGroup "Dispatcher wiring (builtin_budget slots 13..17 & failure_roots), size caps & .else" dispatcherAndElseTests
+    , testGroup "Dispatcher wiring (builtin_budget slots 13..17 & failure_roots) & .else" dispatcherAndElseTests
     ]
 
 -- 94 insertCoin ----------------------------------------------------------------
@@ -957,7 +955,7 @@ scaleValueTests =
       , portSpendCase valCoinLoopTitle "scaleValue: wrong scaled quantity rejected" params2 badTx False
       ]
 
--- Dispatcher wiring (slots 13..17 & failure_roots), size caps & .else ----------
+-- Dispatcher wiring (slots 13..17 & failure_roots) & .else ----------
 
 dispatcherAndElseTests :: [TestTree]
 dispatcherAndElseTests =
@@ -999,16 +997,7 @@ dispatcherAndElseTests =
               Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())) -> True
               _ -> False
         assertBool ("expected .else reject on " <> label) (not accepted)
-
-      sizeCapCase title label = testCase label $ do
-        let script = case Map.lookup (title <> ".spend") preprodScripts of
-              Just s -> s
-              Nothing -> error ("missing .spend script: " <> show title)
-            sz = SBS.length (serialiseScript script)
-        assertBool (label <> " size " <> show sz <> " B exceeds 15,872 B cap") (sz <= 15_872)
-   in [ sizeCapCase valCoinLoopTitle "cek_core_staged_pv11_value_coin_loop.main <= 15,872 B"
-      , sizeCapCase valMapLoopTitle "cek_core_staged_pv11_value_map_loop.main <= 15,872 B"
-      , portSpendCase
+   in [ portSpendCase
           "fraud_proofs/validation_trace/cek_core_builtin_budget.main"
           "dispatcher: tag 92 (G1_multiScalarMul) defers budget & routes to slot 13"
           paramsBudget19

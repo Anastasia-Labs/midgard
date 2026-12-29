@@ -15,7 +15,7 @@ import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, purposeCases, refAt, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
@@ -251,13 +251,13 @@ step02Cases =
         <> finalizeChecks params name (some (accSt (exactFeeB + 1))) [] (\i o p -> mkRed i o p txFee.tfCompactNormal txFee.tfWitnessSetData cars)
         <> cancelCases (\r -> step2FinalParams roles {threadPolicy = r}) name (some (accSt (exactFeeB + 1)))
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "min_fee"
-    [ differentialPort ledger "fraud_proofs/min_fee/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/min_fee/step_01.main.else" (purposeCases (feeParams threadCs))
-    , differentialPort ledger "fraud_proofs/min_fee/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/min_fee/step_02.main.else" (purposeCases (step2FinalParams roles))
+    [ differentialPort "fraud_proofs/min_fee/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/min_fee/step_01.main.else" (purposeCases (feeParams threadCs))
+    , differentialPort "fraud_proofs/min_fee/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/min_fee/step_02.main.else" (purposeCases (step2FinalParams roles))
     , tier3BudgetTest
     ]

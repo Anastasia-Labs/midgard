@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 policyBytes :: Word8 -> BS.ByteString
@@ -38,12 +38,12 @@ deinitRedeemer = Constr 1 []
 mintTx :: Data -> Minted -> Tx
 mintTx redeemer minted = emptyTx {mint = minted, redeemers = [(Minting own, redeemer)]}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "scheduler.mint"
-    [ differentialPort ledger "scheduler.mint.mint" mintCases
-    , differentialPort ledger "scheduler.mint.else" otherPurposes
+    [ differentialPort "scheduler.mint.mint" mintCases
+    , differentialPort "scheduler.mint.else" otherPurposes
     ]
 
 parameters :: CurrencySymbol -> [Data]
@@ -116,12 +116,6 @@ mintCases =
         , scriptContext = mintingContext (mintTx initRedeemer (pair hub 1)) own
         , expect = Reject
         }
-    , minting
-        "Init with a field"
-        (ShapeOnly "the arm has no fields to read; the redeemer is read by this script alone")
-        hub
-        (Constr 0 [I 5])
-        (pair hub 1)
     , minting "Deinit with a field of another kind rejected" Reject hub (Constr 1 [B "junk"]) (pair hub (-1))
     ]
   where

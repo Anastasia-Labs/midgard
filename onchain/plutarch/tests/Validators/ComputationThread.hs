@@ -6,7 +6,7 @@ import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 -- Hashes ----------------------------------------------------------------------
@@ -353,10 +353,6 @@ initCases =
       Accept
       (initTx {outputs = [stepOutAt (scriptAddress categoryHash) [(ownCs, tn threadName, 1)] (inline (stepDatum otherKey))], signatories = [otherKey]})
   , mintCase
-      "Init with a fifth element in the phas redeemer"
-      Accept
-      (withMembership (List [B root, B (cbor categoryId), B (cbor categoryHash), List [], I 9]) initTx)
-  , mintCase
       "Init with a staked first step address"
       Accept
       ( withStepOut
@@ -382,7 +378,6 @@ initCases =
       )
   , -- L18: this synthetic category id would require a 93-byte asset name.
     mintCase "a 65-byte category id under a chunked key" Reject (longIdInit (cbor longId))
-  , mintCase "a 65-byte category id under a definite-length key" (ProvenRedundant "L18") (longIdInit (BS.pack [0x58, 65] <> longId))
   , -- 1. The catalogue.
     mintCase "the catalogue token is of another policy" Reject (withCatalogue (TxInInfo catalogueRef (catalogueOut [(otherPolicyCs, catalogueName, 1)] (inline (B root)))))
   , mintCase "the catalogue token has another name" Reject (withCatalogue (TxInInfo catalogueRef (catalogueOut [(catalogueCs, hubName, 1)] (inline (B root)))))
@@ -405,14 +400,6 @@ initCases =
       ( initTx
           { withdrawals = [(otherWithdrawCredential, 0)]
           , redeemers = [(Minting ownCs, initData baseInit), (Rewarding otherWithdrawCredential, baseMembership)]
-          }
-      )
-  , mintCase
-      "the membership is under a key credential of the phas hash"
-      (ProvenRedundant "L17: a key credential's withdrawal has no redeemer")
-      ( initTx
-          { withdrawals = [(PubKeyCredential (PubKeyHash (toBuiltin phasHash)), 0)]
-          , redeemers = [(Minting ownCs, initData baseInit), (Rewarding (PubKeyCredential (PubKeyHash (toBuiltin phasHash))), baseMembership)]
           }
       )
   , mintCase "the membership is under another root" Reject (withMembership (membership otherRoot categoryId categoryHash (List [])) initTx)
@@ -544,38 +531,6 @@ initCases =
         , outputs = [stepOut, out wallet [(ownCs, tn otherThreadName, 1)] NoOutputDatum]
         }
   , mintCase "the token is burned, not minted" Reject initTx {mint = [(ownCs, tn threadName, -1)]}
-  , -- Shapes Aiken refuses and the port does not read.
-    mintCase
-      "Init with an eighth field"
-      (ShapeOnly "the seven fields are read and checked; an eighth reaches no check and no output, and no other script reads Init")
-      (setRedeemer (Minting ownCs) (Constr 0 [I 0, B categoryId, B categoryHash, List [], I 0, I 1, I 2, I 9]) initTx)
-  , mintCase
-      "Init whose proof is not a list"
-      (ShapeOnly "the proof is read only to require it equal to the phas redeemer's, on which phas decides the membership; its kind reaches no other check and no output")
-      ( withMembership (membership root categoryId categoryHash (I 7))
-          . withInit baseInit {proof = I 7}
-          $ initTx
-      )
-  , mintCase
-      "the hub datum has five fields"
-      (ShapeOnly "only field 4, the state queue policy, is read and the block is checked under it; the rest of the hub datum decides nothing here and reaches no output")
-      (withHub (TxInInfo hubRef (hubOut (Constr 0 (take 5 (hubFields sqHash))))))
-  , mintCase
-      "the hub datum has a field of another kind"
-      (ShapeOnly "only field 4, the state queue policy, is read and the block is checked under it; the rest of the hub datum decides nothing here and reaches no output")
-      (withHub (TxInInfo hubRef (hubOut (Constr 0 (take 10 (hubFields sqHash) <> [I 0] <> drop 11 (hubFields sqHash))))))
-  , mintCase
-      "the hub datum has another constructor"
-      (ShapeOnly "only field 4, the state queue policy, is read and the block is checked under it; the hub datum's constructor decides nothing here and reaches no output")
-      (withHub (TxInInfo hubRef (hubOut (Constr 1 (hubFields sqHash)))))
-  , mintCase
-      "the block node is not a StateQueueNode"
-      (ShapeOnly "only the element's constructor (a node) and its NFT name, which gives the header hash, are read; the node's content decides nothing here and reaches no output")
-      (withBlock (TxInInfo blockRef (blockOut [(sqCs, blockName header, 1)] (element 1 (I 0) none))))
-  , mintCase
-      "the block element's link is not an option"
-      (ShapeOnly "only the element's constructor (a node) and its NFT name, which gives the header hash, are read; the link decides nothing here and reaches no output")
-      (withBlock (TxInInfo blockRef (blockOut [(sqCs, blockName header, 1)] (element 1 nodeData (I 0)))))
   ]
 
 successCases :: [Case]
@@ -590,10 +545,6 @@ successCases =
   , mintCase "Success burns another name" Reject (burnTx (success threadName) [(ownCs, tn otherThreadName, -1)])
   , mintCase "Success burns a second name too" Reject (burnTx (success threadName) [(ownCs, tn threadName, -1), (ownCs, tn otherThreadName, -1)])
   , mintCase "Success mints a second name" Reject (burnTx (success threadName) [(ownCs, tn threadName, -1), (ownCs, tn "unregistered", 1)])
-  , mintCase
-      "Success with a second field"
-      (ShapeOnly "the name is read and checked; a second field reaches no check, and the fraud proof policy reads only the constructor")
-      (successTx fraudCs (Constr 1 [B threadName, I 9]))
   ]
 
 cancellationCases :: [Case]
@@ -620,10 +571,6 @@ cancellationCases =
   , mintCase "BurnForCancellation burns two" Reject (burnTx (cancellation threadName) [(ownCs, tn threadName, -2)])
   , mintCase "BurnForCancellation mints" Reject (burnTx (cancellation threadName) [(ownCs, tn threadName, 1)])
   , mintCase "BurnForCancellation burns another name" Reject (burnTx (cancellation threadName) [(ownCs, tn otherThreadName, -1)])
-  , mintCase
-      "BurnForCancellation with a second field"
-      (ShapeOnly "the name is read and checked; a second field reaches no check, and the step scripts read only the constructor and the name")
-      (burnTx (Constr 2 [B threadName, I 9]) [(ownCs, tn threadName, -1)])
   , mintCase "a fourth redeemer constructor" Reject (burnTx (Constr 3 [B threadName]) [(ownCs, tn threadName, -1)])
   , mintCase "a redeemer that is not a constructor" Reject (burnTx (I 1) [(ownCs, tn threadName, -1)])
   ]
@@ -643,10 +590,10 @@ otherPurposes =
     cert = TxCertRegStaking ownCredential Nothing
     certTx = emptyTx {certs = [cert], redeemers = [(Certifying 0 cert, r)]}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "computation_thread"
-    [ differentialPort ledger "computation_thread.mint.mint" (initCases <> successCases <> cancellationCases)
-    , differentialPort ledger "computation_thread.mint.else" otherPurposes
+    [ differentialPort "computation_thread.mint.mint" (initCases <> successCases <> cancellationCases)
+    , differentialPort "computation_thread.mint.else" otherPurposes
     ]

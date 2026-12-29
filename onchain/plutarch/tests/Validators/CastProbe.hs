@@ -12,7 +12,7 @@ import Plutarch.Prelude
 import Plutarch.Script (Script)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differential)
+import Testing.Differential (Case (..), Expect (..), differential)
 import Testing.Tx
 
 inner :: Shape
@@ -166,9 +166,9 @@ outputCases =
   , minting "no outputs" (I 0) [] Reject
   ]
 
-tests :: Ledger -> TestTree
-tests ledger =
-  let run = differential ledger
+tests :: TestTree
+tests =
+  let run = differential
    in testGroup
         "Midgard.Lib.Cast probes"
         [ testGroup "cast of Data to a type" [run "probe.cast.mint" (compiled castOnly) redeemerCases]

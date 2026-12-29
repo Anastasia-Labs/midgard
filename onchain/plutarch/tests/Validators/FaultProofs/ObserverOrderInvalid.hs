@@ -12,7 +12,7 @@ import Data.Word (Word8)
 import Kernels.NativeTxSupport (be, blake)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -273,18 +273,18 @@ step04Cases =
         <> cancelCases step4Params name (some stAccViol)
         <> finalizeChecks params name (some stAccViol) [] (\i o r -> Constr 1 [Constr 0 [I i, I o, I r]])
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "observer_order_invalid"
-    [ differentialPort ledger "fraud_proofs/observer_order_invalid/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_02.main.else" (purposeCases (step2Params threadCs))
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_03.main.else" (purposeCases (step3Params threadCs))
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_04.main.spend" step04Cases
-    , differentialPort ledger "fraud_proofs/observer_order_invalid/step_04.main.else" (purposeCases (step4Params threadCs))
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_04.main.spend" step04Cases
-    , differentialPort ledger "fraud_proofs/mint_declared_asset_limit/step_04.main.else" (purposeCases (step4Params threadCs))
+    [ differentialPort "fraud_proofs/observer_order_invalid/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/observer_order_invalid/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/observer_order_invalid/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/observer_order_invalid/step_02.main.else" (purposeCases (step2Params threadCs))
+    , differentialPort "fraud_proofs/observer_order_invalid/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/observer_order_invalid/step_03.main.else" (purposeCases (step3Params threadCs))
+    , differentialPort "fraud_proofs/observer_order_invalid/step_04.main.spend" step04Cases
+    , differentialPort "fraud_proofs/observer_order_invalid/step_04.main.else" (purposeCases (step4Params threadCs))
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_04.main.spend" step04Cases
+    , differentialPort "fraud_proofs/mint_declared_asset_limit/step_04.main.else" (purposeCases (step4Params threadCs))
     ]

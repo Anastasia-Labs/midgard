@@ -36,7 +36,6 @@ import PlutusCore.Evaluation.Machine.ExMemory (ExCPU (ExCPU), ExMemory (ExMemory
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 import UntypedPlutusCore qualified as UPLC
 
@@ -794,8 +793,8 @@ modelChecks =
         plift emptyFrontier @?= frontierD []
     ]
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "the data walks"
     [ modelChecks

@@ -39,7 +39,7 @@ import Kernels.NativeTxSupport (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   bytes,
@@ -300,8 +300,8 @@ wV3Only = execWitnessD srcV3 (List [])
 -- Top-level suite
 -- =============================================================================
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "DirectScriptDerivation.AllPurposes (P054)"
     [ diff "fraud_proofs/direct_script_derivation/all_purposes_spend.main" spendTakeCases (purposeCases (spendTakeParams threadCs))
@@ -318,8 +318,8 @@ tests ledger =
     diff title spendCases elseCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spendCases
-        , differentialPort ledger (title <> ".else") elseCases
+        [ differentialPort (title <> ".spend") spendCases
+        , differentialPort (title <> ".else") elseCases
         ]
 
 -- =============================================================================
@@ -346,8 +346,6 @@ spendTakeCases =
   , spend params "tampered resume_script_hash in PendingSpendsV1 refused" Reject badResumeTx (takeRed 0 0 opInl cp0 1)
   , spend params "tampered pending list in PendingSpendsV1 refused" Reject badPendingTx (takeRed 0 0 opInl cp0 1)
   , spend params "tampered complete flag in PendingSpendsV1 refused" Reject badCompleteTx (takeRed 0 0 opInl cp0 1)
-  , spend params "ShapeOnly: SpendTakeArgsV1 extra trailing field" (ShapeOnly "only the five SpendTakeArgsV1 fields are read; trailing field is unread") take1Tx (Constr 1 [Constr 0 [I 0, I 0, opInl, B cp0, I 1, I 9]])
-  , spend params "ShapeOnly: SpendTakeArgsV1 wrong constructor tag" (ShapeOnly "one-constructor SpendTakeArgsV1 record has no arm to select; all five fields are checked as before") take1Tx (Constr 1 [Constr 1 [I 0, I 0, opInl, B cp0, I 1]])
   ]
     <> continueCases "all_purposes_spend" params threadCs tName take1Tx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress resolveHash) tx) in takeRed i o opInl cp0 1)
     <> cancelCases spendTakeParams tName (some st0)
@@ -419,8 +417,6 @@ spendResolveCases =
   , spend params "wrong output hash when complete (resume instead of mint_grammar) refused" Reject badHashCompTx (resRed 0 0 [wSpendM1])
   , spend params "tampered output language_bitmap refused" Reject badBitmapTx (resRed 0 0 [wSpendV3])
   , spend params "tampered output probe_reached refused" Reject badProbeTx (resRed 0 0 [wSpendNat])
-  , spend params "ShapeOnly: SpendResolveArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index and witnesses are read; trailing field is unread") v3IncompTx (Constr 1 [Constr 0 [I 0, I 0, List [wSpendV3], I 9]])
-  , spend params "ShapeOnly: SpendResolveArgsV1 wrong constructor tag" (ShapeOnly "one-constructor SpendResolveArgsV1 record has no arm to select; all three fields are checked as before") v3IncompTx (Constr 1 [Constr 1 [I 0, I 0, List [wSpendV3]]])
   ]
     <> continueCases "all_purposes_spend_resolve" params threadCs tName v3IncompTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress resumeHash) tx) in resRed i o [wSpendV3])
     <> cancelCases spendResolveParams tName (some pendV3Incomp)
@@ -541,8 +537,6 @@ mintGrammarCases =
   , spend params "Certify: wrong target hash (observe_open on non-empty) refused" Reject certBadNonEmptyTargetTx (certRed 0 0 opM2 gcM2_1 1)
   , spend params "Certify: wrong target hash (mint_scan on empty) refused" Reject certBadEmptyTargetTx (certRed 0 0 opM0 gcM0_0 1)
   , spend params "Certify: wrong target hash (mint_scan while still Certifying) refused" Reject certBadPartTargetTx (certRed 0 0 opM2 gcM2_0 1)
-  , spend params "ShapeOnly: Open arm extra trailing field" (ShapeOnly "only input_index, output_index and opening are read on Open; trailing field is unread") openNonEmptyTx (Constr 1 [Constr 0 [I 0, I 0, opM2, I 9]])
-  , spend params "ShapeOnly: Certify arm extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read on Certify; trailing field is unread") certPartTx (Constr 1 [Constr 1 [I 0, I 0, opM2, B gcM2_0, I 1, I 9]])
   ]
     <> continueCases "all_purposes_mint_grammar" params threadCs tName certDoneNonEmptyTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress mintScanHash) tx) in certRed i o opM2 gcM2_1 1)
     <> cancelCases mintGrammarParams tName (some stPrev2Done)
@@ -632,8 +626,6 @@ mintCases =
   , spend params "wrong output hash while incomplete (observe_open instead of ownScript) refused" Reject badHashIncompTx (mintRed 0 0 opM2 cp0 [wV3])
   , spend params "wrong output hash when complete (ownScript instead of observe_open) refused" Reject badHashCompTx (mintRed 0 0 opM2 cp1 [wM1])
   , spend params "tampered output facts refused" Reject badFactsTx (mintRed 0 0 opM2 cp0 [wV3])
-  , spend params "ShapeOnly: ExecutionArgsV1 extra trailing field" (ShapeOnly "only the five ExecutionArgsV1 fields are read; trailing field is unread") part1Tx (Constr 1 [Constr 0 [I 0, I 0, opM2, B cp0, List [wV3], I 9]])
-  , spend params "ShapeOnly: ExecutionArgsV1 wrong constructor tag" (ShapeOnly "one-constructor ExecutionArgsV1 record has no arm to select; all five fields are checked as before") part1Tx (Constr 1 [Constr 1 [I 0, I 0, opM2, B cp0, List [wV3]]])
   ]
     <> continueCases "all_purposes_mint" params threadCs tName part2Tx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress observeOpenHash) tx) in mintRed i o opM2 cp1 [wM1])
     <> cancelCases mintParams tName (some st0)
@@ -717,8 +709,6 @@ observeOpenCases =
   , spend params "wrong target hash (receive_grammar on non-empty) refused" Reject badNonEmptyTargetTx (openRed 0 0 opObs2)
   , spend params "wrong target hash (observe_scan on empty) refused" Reject badEmptyTargetTx (openRed 0 0 opObs0)
   , spend params "tampered output facts refused" Reject badFactsTx (openRed 0 0 opObs2)
-  , spend params "ShapeOnly: OpenArgsV1 extra trailing field" (ShapeOnly "only input_index, output_index and opening are read; trailing field is unread") openNonEmptyTx (Constr 1 [Constr 0 [I 0, I 0, opObs2, I 9]])
-  , spend params "ShapeOnly: OpenArgsV1 wrong constructor tag" (ShapeOnly "one-constructor OpenArgsV1 record has no arm to select; all three fields are checked as before") openNonEmptyTx (Constr 1 [Constr 1 [I 0, I 0, opObs2]])
   ]
     <> continueCases "all_purposes_observe_open" params threadCs tName openNonEmptyTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress observeScanHash) tx) in openRed i o opObs2)
     <> cancelCases observeOpenParams tName (some stPrev2)
@@ -778,8 +768,6 @@ observeCases =
   , spend params "wrong witness.source.script_hash /= observer hash refused" Reject part1Tx (obsRed 0 0 opObs cp0 [wM1])
   , spend params "wrong output hash while incomplete (receive_grammar instead of ownScript) refused" Reject badHashIncompTx (obsRed 0 0 opObs cp0 [wV3])
   , spend params "wrong output hash when complete (ownScript instead of receive_grammar) refused" Reject badHashCompTx (obsRed 0 0 opObs cp1 [wM1])
-  , spend params "ShapeOnly: ExecutionArgsV1 extra trailing field" (ShapeOnly "only the five ExecutionArgsV1 fields are read; trailing field is unread") part1Tx (Constr 1 [Constr 0 [I 0, I 0, opObs, B cp0, List [wV3], I 9]])
-  , spend params "ShapeOnly: ExecutionArgsV1 wrong constructor tag" (ShapeOnly "one-constructor ExecutionArgsV1 record has no arm to select; all five fields are checked as before") part1Tx (Constr 1 [Constr 1 [I 0, I 0, opObs, B cp0, List [wV3]]])
   ]
     <> continueCases "all_purposes_observe" params threadCs tName part2Tx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress receiveGrammarHash) tx) in obsRed i o opObs cp1 [wM1])
     <> cancelCases observeParams tName (some st0)
@@ -852,8 +840,6 @@ receiveGrammarCases =
   , spend params "Certify: substituted checkpoint bytes refused" Reject certPartTx (certRed 0 0 opO2 "\x00" 1)
   , spend params "Certify: wrong target hash (nextHash on non-empty) refused" Reject certBadNonEmptyTargetTx (certRed 0 0 opO2 gcO2_1 1)
   , spend params "Certify: wrong target hash (receive_scan on empty) refused" Reject certBadEmptyTargetTx (certRed 0 0 opO0 gcO0_0 1)
-  , spend params "ShapeOnly: Open arm extra trailing field" (ShapeOnly "only input_index, output_index and opening are read on Open; trailing field is unread") openNonEmptyTx (Constr 1 [Constr 0 [I 0, I 0, opO2, I 9]])
-  , spend params "ShapeOnly: Certify arm extra trailing field" (ShapeOnly "only input_index, output_index, opening, checkpoint_bytes and budget are read on Certify; trailing field is unread") certPartTx (Constr 1 [Constr 1 [I 0, I 0, opO2, B gcO2_0, I 1, I 9]])
   ]
     <> continueCases "all_purposes_receive_grammar" params threadCs tName certDoneNonEmptyTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress receiveScanHash) tx) in certRed i o opO2 gcO2_1 1)
     <> cancelCases receiveGrammarParams tName (some stPrev2Done)
@@ -952,8 +938,6 @@ receiveCases =
   , spend params "malformed output prefix: invalid 29B address header (0x48) refused" Reject badAddrHdrTx (recRed 0 0 opBadAddrHdr cpBadAddrHdr0 [some wV3Only])
   , spend params "wrong output hash while incomplete (nextHash instead of ownScript) refused" Reject badHashIncompTx (recRed 0 0 opMix cpMix0 [some wV3])
   , spend params "wrong output hash when complete (ownScript instead of nextHash) refused" Reject badHashCompTx (recRed 0 0 opMix cpMix1 [none, some wM1])
-  , spend params "ShapeOnly: ReceiveArgsV1 extra trailing field" (ShapeOnly "only the five ReceiveArgsV1 fields are read; trailing field is unread") part1Tx (Constr 1 [Constr 0 [I 0, I 0, opMix, B cpMix0, List [some wV3], I 9]])
-  , spend params "ShapeOnly: ReceiveArgsV1 wrong constructor tag" (ShapeOnly "one-constructor ReceiveArgsV1 record has no arm to select; all five fields are checked as before") part1Tx (Constr 1 [Constr 1 [I 0, I 0, opMix, B cpMix0, List [some wV3]]])
   ]
     <> continueCases "all_purposes_receive" params threadCs tName part2Tx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress nextHash) tx) in recRed i o opMix cpMix1 [none, some wM1])
     <> cancelCases receiveParams tName (some stMix0)

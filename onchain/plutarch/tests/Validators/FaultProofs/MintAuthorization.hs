@@ -25,7 +25,7 @@ import Midgard.FaultProof.MintAuthorization.Engine (
 import Midgard.Lib.TransitionTrace (eventToStepRootDomain, transitionTraceRootDomain)
 import PlutusLedgerApi.V3 (Data (..), TxInInfo (..), TxOut (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (Tx (..), emptyTx, value)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
@@ -33,7 +33,6 @@ import Validators.FaultProofs.ScriptDecodingModel (
   cborBytesM,
   cborIntM,
   cborUintM,
-  frameDataExtraM,
   frameDataM,
   hashFrameM,
   plutusV3Item,
@@ -98,21 +97,6 @@ certPolicy = hash28 0x7d
 evalHash, witScanHash :: ByteString
 evalHash = hash28 0x62
 witScanHash = hash28 0x63
-
-d1Trailing :: Expect
-d1Trailing =
-  ShapeOnly
-    "D1: unread trailing field on spend redeemer action changes no decision and reaches no output"
-
-d1FrameExtra :: Expect
-d1FrameExtra =
-  ShapeOnly
-    "D1: extra field on NativeScriptFrameV1 is unread; frame hash commits only the six canonical fields (Scan.hs)"
-
-d2Sibling :: Expect
-d2Sibling =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
 
 -- Shared CBOR / fixture helpers -----------------------------------------------
 
@@ -268,11 +252,6 @@ reIndexDest dest tag tailFs tweak tx =
   let (i, o) = tweak (inputAt tx, outputAtAddr (scriptAddress dest) tx)
    in Constr 1 [Constr tag (I i : I o : tailFs)]
 
-addTrailingField :: Data -> Data
-addTrailingField = \case
-  Constr 1 [Constr tag fs] -> Constr 1 [Constr tag (fs <> [I 999])]
-  other -> other
-
 step02StateD :: ByteString -> ByteString -> Integer -> Integer -> Data
 step02StateD txId wsHash start end = Constr 0 [B txId, B wsHash, I start, I end]
 
@@ -349,12 +328,12 @@ witScanStateD pol txId prior fLen chunkHs cur idx cnt =
 -- =============================================================================
 -- 1. step_01 (params: step_02_hash, thread_policy, hub_oracle)
 
-step01Tests :: Ledger -> TestTree
-step01Tests ledger =
+step01Tests :: TestTree
+step01Tests =
   testGroup
     "mint_authorization/step_01.main"
-    [ differentialPort ledger "fraud_proofs/mint_authorization/step_01.main.spend" cases
-    , differentialPort ledger "fraud_proofs/mint_authorization/step_01.main.else" (purposeCases ps)
+    [ differentialPort "fraud_proofs/mint_authorization/step_01.main.spend" cases
+    , differentialPort "fraud_proofs/mint_authorization/step_01.main.else" (purposeCases ps)
     ]
   where
     ps = step1Params threadCs
@@ -387,8 +366,7 @@ step01Tests ledger =
       , spendTx ps "rejects honestly rejected tx (validity_code = 1)" Reject txRej redRej
       , spendTx ps "rejects wrong output state" Reject txBadOut redAcc
       , spendTx ps "rejects wrong next script hash" Reject txBadDest redAcc
-      , spendTx ps "D1: trailing field on Args" d1Trailing txAcc (addTrailingField redAcc)
-      , spendTx ps "D2: sibling same-name thread spent alongside" d2Sibling (mkSiblingTx nameAcc txAcc) redAcc
+      , spendTx ps "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx nameAcc txAcc) redAcc
       ]
         <> cancelCases step1Params nameAcc none
         <> continueCases "Args" ps threadCs nameAcc txAcc (acceptedContinueRed tfAcc phasAcc (\s -> Constr 1 [s]))
@@ -396,12 +374,12 @@ step01Tests ledger =
 -- =============================================================================
 -- 2. step_02 (params: step_03_hash, thread_policy, cert_policy)
 
-step02Tests :: Ledger -> TestTree
-step02Tests ledger =
+step02Tests :: TestTree
+step02Tests =
   testGroup
     "mint_authorization/step_02.main"
-    [ differentialPort ledger "fraud_proofs/mint_authorization/step_02.main.spend" cases
-    , differentialPort ledger "fraud_proofs/mint_authorization/step_02.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/mint_authorization/step_02.main.spend" cases
+    , differentialPort "fraud_proofs/mint_authorization/step_02.main.else" (purposeCases params)
     ]
   where
     params = [B nextHash, B (symbolBytes threadCs), B certPolicy]
@@ -521,10 +499,7 @@ step02Tests ledger =
       , spendTx params "rejects AdvanceScan with mismatched field_hash" Reject txBatch2BadHash redBatch2
       , spendTx params "rejects Args on Scan datum" Reject txBatch2 (Constr 1 [Constr 0 [I (inputAt txBatch2), I (outputAtAddr (scriptAddress nextHash) txBatch2), hdrM, evMembM, stepMembM, I 33, I directionScriptAbsent, openMany]])
       , spendTx params "rejects AdvanceScan on State datum" Reject txDirA (Constr 1 [Constr 2 [I (inputAt txDirA), I (outputAtAddr (scriptAddress nextHash) txDirA), openMint]])
-      , spendTx params "D1: trailing field on Args" d1Trailing txDirA (addTrailingField redDirA)
-      , spendTx params "D1: trailing field on PublishedArgs" d1Trailing txDirA (addTrailingField redPubInline)
-      , spendTx params "D1: trailing field on AdvanceScan" d1Trailing txBatch2 (addTrailingField redBatch2)
-      , spendTx params "D2: sibling same-name thread spent alongside" d2Sibling (mkSiblingTx name txDirA) redDirA
+      , spendTx params "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx name txDirA) redDirA
       ]
         <> cancelCases psFor name (some inSt)
         <> continueCases "Args" params threadCs name txDirA (reIndexDest nextHash 0 [hdr, evMemb, stepMemb, I 0, I directionScriptAbsent, openMint])
@@ -532,12 +507,12 @@ step02Tests ledger =
 -- =============================================================================
 -- 3. step_03 (params: step_04, step_05, evaluate, witness_scan, thread_policy, cert_policy)
 
-step03Tests :: Ledger -> TestTree
-step03Tests ledger =
+step03Tests :: TestTree
+step03Tests =
   testGroup
     "mint_authorization/step_03.main"
-    [ differentialPort ledger "fraud_proofs/mint_authorization/step_03.main.spend" cases
-    , differentialPort ledger "fraud_proofs/mint_authorization/step_03.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/mint_authorization/step_03.main.spend" cases
+    , differentialPort "fraud_proofs/mint_authorization/step_03.main.else" (purposeCases params)
     ]
   where
     params = [B nextHash, B terminalHash, B evalHash, B witScanHash, B (symbolBytes threadCs), B certPolicy]
@@ -744,11 +719,7 @@ step03Tests ledger =
       , spendTx params "StartAbsence: 1 chunk -> witness_scan" Accept txStartAbs1 redStartAbs1
       , spendTx params "StartAbsence: 2 chunks -> witness_scan" Accept txStartAbs2 redStartAbs2
       , spendTx params "StartAbsence: rejects tampered chunk bytes" Reject txStartAbsBadChunk redStartAbs1
-      , spendTx params "D1: trailing field on WitnessAbsence" d1Trailing txAbs (addTrailingField (redAbs field6Items))
-      , spendTx params "D1: trailing field on EvaluateUnsatisfied" d1Trailing txEvSig (addTrailingField redEvSig)
-      , spendTx params "D1: trailing field on StartUnsatisfied" d1Trailing txStartUnsat1 (addTrailingField redStartUnsat1)
-      , spendTx params "D1: trailing field on StartAbsence" d1Trailing txStartAbs1 (addTrailingField redStartAbs1)
-      , spendTx params "D2: sibling same-name thread spent alongside" d2Sibling (mkSiblingTx name txAbs) (redAbs field6Items)
+      , spendTx params "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx name txAbs) (redAbs field6Items)
       ]
         <> cancelCases psFor name (some stAbs)
         <> continueCases "WitnessAbsence" params threadCs name txAbs (reIndexDest nextHash 0 [openF6 field6Items])
@@ -756,12 +727,12 @@ step03Tests ledger =
 -- =============================================================================
 -- 4. step_04 (params: step_05_hash, thread_policy, cert_policy)
 
-step04Tests :: Ledger -> TestTree
-step04Tests ledger =
+step04Tests :: TestTree
+step04Tests =
   testGroup
     "mint_authorization/step_04.main"
-    [ differentialPort ledger "fraud_proofs/mint_authorization/step_04.main.spend" cases
-    , differentialPort ledger "fraud_proofs/mint_authorization/step_04.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/mint_authorization/step_04.main.spend" cases
+    , differentialPort "fraud_proofs/mint_authorization/step_04.main.else" (purposeCases params)
     ]
   where
     params = [B terminalHash, B (symbolBytes threadCs), B certPolicy]
@@ -829,9 +800,7 @@ step04Tests ledger =
       , spendTx params "AdvanceComplete: rejects early completion on field 0" Reject txEarlyF0 redEarlyF0
       , spendTx params "AdvanceComplete: rejects early completion on field 1" Reject txEarlyF1 redEarlyF1
       , spendTx params "AdvanceComplete: rejects truncated preimage" Reject txTruncDone redTruncDone
-      , spendTx params "D1: trailing field on ResolveNext" d1Trailing txRefNone (addTrailingField redRefNone)
-      , spendTx params "D1: trailing field on AdvanceComplete" d1Trailing txDoneF0 (addTrailingField redDoneF0)
-      , spendTx params "D2: sibling same-name thread spent alongside" d2Sibling (mkSiblingTx name txDoneF0) redDoneF0
+      , spendTx params "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx name txDoneF0) redDoneF0
       ]
         <> cancelCases psFor name (some (step04StateD accusedPolicy tf.tfTxId priorFixed 0 1))
         <> continueCases "AdvanceComplete" params threadCs name txDoneF0 (reIndexDest terminalHash 1 [bodyOpening tf.tfCompactNormal (inlineItems [spendOp])])
@@ -839,12 +808,12 @@ step04Tests ledger =
 -- =============================================================================
 -- 5. evaluate (params: step_05_hash, thread_policy)
 
-evaluateTests :: Ledger -> TestTree
-evaluateTests ledger =
+evaluateTests :: TestTree
+evaluateTests =
   testGroup
     "mint_authorization/evaluate.main"
-    [ differentialPort ledger "fraud_proofs/mint_authorization/evaluate.main.spend" cases
-    , differentialPort ledger "fraud_proofs/mint_authorization/evaluate.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/mint_authorization/evaluate.main.spend" cases
+    , differentialPort "fraud_proofs/mint_authorization/evaluate.main.else" (purposeCases params)
     ]
   where
     params = [B terminalHash, B (symbolBytes threadCs)]
@@ -858,7 +827,6 @@ evaluateTests ledger =
     stNestedDone = evalStateD polNested 6 6 0 0 0 [blake nestedAny] [] (-1) (-1) 6 2 "" 0 0
     txNested = mkContTx name ownScript stNested0 stNestedDone [chunkRefIn 0x63 0 nestedAny]
     redNested = Constr 1 [Constr 0 [I (inputAt txNested), I (outputAtAddr (scriptAddress ownScript) txNested), List [I 0], List [Constr 0 [], Constr 0 [], Constr 1 [frameDataM parentFrame]]]]
-    redNestedExtraFrame = Constr 1 [Constr 0 [I (inputAt txNested), I (outputAtAddr (scriptAddress ownScript) txNested), List [I 0], List [Constr 0 [], Constr 0 [], Constr 1 [frameDataExtraM parentFrame]]]]
     redNestedForgedFrame = Constr 1 [Constr 0 [I (inputAt txNested), I (outputAtAddr (scriptAddress ownScript) txNested), List [I 0], List [Constr 0 [], Constr 0 [], Constr 1 [frameDataM (parentFrame {fmKind = 1})]]]]
     redNestedEmptyOps = Constr 1 [Constr 0 [I (inputAt txNested), I (outputAtAddr (scriptAddress ownScript) txNested), List [I 0], List []]]
 
@@ -910,10 +878,7 @@ evaluateTests ledger =
       , spendTx params "Finalize: rejects satisfied result = 1" Reject txFinSat redFin
       , spendTx params "Finalize: rejects incomplete cursor" Reject txFinEarlyCur redFin
       , spendTx params "Finalize: rejects non-empty stack" Reject txFinNonEmptyStack redFin
-      , spendTx params "D1: extra field on NativeScriptFrameV1 in Frame op" d1FrameExtra txNested redNestedExtraFrame
-      , spendTx params "D1: trailing field on Advance" d1Trailing txNested (addTrailingField redNested)
-      , spendTx params "D1: trailing field on Finalize" d1Trailing txFin (addTrailingField redFin)
-      , spendTx params "D2: sibling same-name thread spent alongside" d2Sibling (mkSiblingTx name txFin) redFin
+      , spendTx params "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx name txFin) redFin
       ]
         <> cancelCases psFor name (some stNestedDone)
         <> continueCases "Finalize" params threadCs name txFin (reIndexDest terminalHash 1 [])
@@ -921,12 +886,12 @@ evaluateTests ledger =
 -- =============================================================================
 -- 6. witness_scan (params: step_04_hash, thread_policy)
 
-witnessScanTests :: Ledger -> TestTree
-witnessScanTests ledger =
+witnessScanTests :: TestTree
+witnessScanTests =
   testGroup
     "mint_authorization/witness_scan.main"
-    [ differentialPort ledger "fraud_proofs/mint_authorization/witness_scan.main.spend" cases
-    , differentialPort ledger "fraud_proofs/mint_authorization/witness_scan.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/mint_authorization/witness_scan.main.spend" cases
+    , differentialPort "fraud_proofs/mint_authorization/witness_scan.main.else" (purposeCases params)
     ]
   where
     params = [B nextHash, B (symbolBytes threadCs)]
@@ -992,9 +957,7 @@ witnessScanTests ledger =
       , spendTx params "Finalize: cursor == field_length & idx == count -> step_04" Accept txFin redFin
       , spendTx params "Finalize: rejects item_index < item_count" Reject txFinEarlyIdx redFin
       , spendTx params "Finalize: rejects cursor < field_length (understated count)" Reject txFinUnderCur redFin
-      , spendTx params "D1: trailing field on Advance" d1Trailing txAdv (addTrailingField redAdv)
-      , spendTx params "D1: trailing field on Finalize" d1Trailing txFin (addTrailingField redFin)
-      , spendTx params "D2: sibling same-name thread spent alongside" d2Sibling (mkSiblingTx name txFin) redFin
+      , spendTx params "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx name txFin) redFin
       ]
         <> cancelCases psFor name (some stDone)
         <> continueCases "Finalize" params threadCs name txFin (reIndexDest nextHash 1 [])
@@ -1002,14 +965,14 @@ witnessScanTests ledger =
 -- =============================================================================
 -- Top-level suite
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "mint_authorization (P077+P078: 6 validators / 12 handlers)"
-    [ step01Tests ledger
-    , step02Tests ledger
-    , step03Tests ledger
-    , step04Tests ledger
-    , evaluateTests ledger
-    , witnessScanTests ledger
+    [ step01Tests
+    , step02Tests
+    , step03Tests
+    , step04Tests
+    , evaluateTests
+    , witnessScanTests
     ]

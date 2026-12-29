@@ -30,7 +30,6 @@ import PlutusLedgerApi.V3 (Data (..))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 -- The model -----------------------------------------------------------------------
@@ -735,8 +734,8 @@ headPort reader = plam $ \a -> reader (pasByteStr # pat 0 a) (pasInt # pat 1 a) 
 outputPort :: MidgardTxOutput s -> Term s PData
 outputPort o = pconstrOf 0 [paddressData o.address, pconstrOf 0 [pI o.lovelace, pmapData # o.assets], o.datumCbor, o.scriptRef]
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "native-tx codec"
     [ modelVectors

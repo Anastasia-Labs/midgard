@@ -31,7 +31,7 @@ import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (CurrencySymbol (CurrencySymbol), Data (B, Constr, I), ScriptPurpose (Minting), TokenName (TokenName), TxInInfo)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (AikenDefect), Ledger, differential)
+import Testing.Differential (Case (..), Expect (Reject), differential)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 import Testing.Tx (Tx (..), emptyTx, mintingContext)
 
@@ -474,10 +474,9 @@ inputCountCases =
 
 {- | 'pastCount' under a probe that reads no wire form: the port refuses.
 -}
-stepAtCount :: Ledger -> Text -> Port -> Data -> TestTree
-stepAtCount ledger title port expected =
+stepAtCount :: Text -> Port -> Data -> TestTree
+stepAtCount title port expected =
   differential
-    ledger
     title
     ( compiled $ plam $ \ctx ->
         plet (pconstrFields ctx) $ \parts ->
@@ -495,7 +494,7 @@ stepAtCount ledger title port expected =
                 , redeemers = [(Minting policy, Constr 0 [Constr 0 [expected], fst pastCountAt])]
                 }
               policy
-        , expect = AikenDefect "walk_next_extent holds the item to the count so checkpoints stay in range"
+        , expect = Reject
         }
     ]
   where
@@ -503,8 +502,8 @@ stepAtCount ledger title port expected =
 
 -- Tests -------------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "native_tx_machine_walk_v1, advancing"
     [ walk "walk_readers" readersPort (pastCountCase "complete" [] (Returns (Constr 0 [boolD True, I 0, I 2, I 0, B (txOf pastCount)])) : readersCases)
@@ -519,23 +518,21 @@ tests ledger =
     , testGroup "the vectors of the Aiken tests" (vectors walk)
     , testGroup
         "the step Aiken takes at the count"
-        [ stepAtCount ledger (title "walk_next_extent_tx_id") extentTxIdPort (B (txOf pastCount))
-        , stepAtCount ledger (title "walk_next_tx_id") nextTxIdPort (B (txOf pastCount))
+        [ stepAtCount (title "walk_next_extent_tx_id") extentTxIdPort (B (txOf pastCount))
+        , stepAtCount (title "walk_next_tx_id") nextTxIdPort (B (txOf pastCount))
         ]
     , probe
-        ledger
         (title "spend_input_at")
         (plam $ \a -> pviewOf (pat 0 a) $ \v -> pspendInputAt v (pint 1 a) $ \input -> pconstrOf 0 [pbytesD input.inputTxId, int input.inputOutputIndex])
         [ProbeCase label [view, I i] (returnsOr (uncurry inputD) found) | (label, view, i, found) <- inputAtCases]
     , probe
-        ledger
         (title "spend_input_at_output_index")
         (plam $ \a -> pviewOf (pat 0 a) $ \v -> pspendInputAt v (pint 1 a) $ \input -> int input.inputOutputIndex)
         [ProbeCase label [view, I i] (returnsOr (I . snd) found) | (label, view, i, found) <- inputAtCases]
-    , probe ledger (title "spend_input_count") (plam $ \a -> pviewOf (pat 0 a) $ \v -> int (pspendInputCount v)) inputCountCases
+    , probe (title "spend_input_count") (plam $ \a -> pviewOf (pat 0 a) $ \v -> int (pspendInputCount v)) inputCountCases
     ]
   where
     title :: Text -> Text
     title function = "native_tx_machine_walk_v1_advance." <> function <> ".mint"
     walk :: Text -> Port -> [RefCase] -> TestTree
-    walk function = probeWithInputs ledger (title function)
+    walk function = probeWithInputs (title function)

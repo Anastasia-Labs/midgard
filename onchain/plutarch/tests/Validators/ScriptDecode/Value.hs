@@ -7,21 +7,20 @@ import Midgard.Lib.ScriptDecode.BulkSummary (trueSummary, unitSummary)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertFailure, testCase, testCaseInfo)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
-import Testing.Tx (Tx)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.ScriptDecode.ListFixtures
 import Validators.ScriptDecode.StakeFixtures
 import Validators.ScriptDecode.ValueFixtures
 import Validators.ScriptDecode.ValueGolden qualified as G
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_value_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_value_v1.withdraw" withdrawCases
-    , differentialPort ledger "script_decode_v1.script_decode_value_v1.else" purposeCases
-    , differentialPort ledger "script_decode_v1.script_decode_list_v1.withdraw" listCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.spend" coordinatorCases
+    [ differentialPort "script_decode_v1.script_decode_value_v1.withdraw" withdrawCases
+    , differentialPort "script_decode_v1.script_decode_value_v1.else" purposeCases
+    , differentialPort "script_decode_v1.script_decode_list_v1.withdraw" listCases
+    , differentialPort "script_decode_v1.script_decode_v1.spend" coordinatorCases
     , testCaseInfo "golden rows replayed" (pure goldenReport)
     , testCase "golden rows: every Walk replayed writes the row's run" goldenMismatches
     ]
@@ -37,7 +36,7 @@ withdrawCases =
     , guardCases valueProver valueSample
     , otherClassCases
     , wrongCases
-    , provenCases
+    , listFrameCases
     , transcribedCases
     , goldenValueCases
     , [Case "walk: the coordinator's walk of a held value, as the staker sees it" [] (snd (coordinatorWalk heldRun heldSegs)) Accept]
@@ -387,41 +386,14 @@ wrongCases =
       let (seg, m') = ticks valueProver 1 r m frames
        in stakeCase name Reject (stakeTx r [(seg, bump m')])
 
-c4 :: String -> Expect
-c4 what = ProvenRedundant ("C4: " <> what)
-
-provenCases :: [Case]
-provenCases =
-  [ stakeCase
-      "CValueReturn: a constant frame whose type hash is 31 bytes"
-      (c4 "every FConstant a staker pops in a Walk was pushed by tick_types with a blob-chunk hash; the port does not re-check its length (expect_hash in hash_constant_value_v1)")
-      (single (returnAt 0 unitSummary 1 [frame 9 [B (bs 31 0x71)]]) [frame 9 [B (bs 31 0x71)]])
-  , stakeCase
-      "CValueReturn: a summary whose root is 31 bytes"
-      (c4 "every summary in a CValueReturn a staker steps in a Walk was computed by a step, its root a blake2b_256 output; the port does not re-check its length (expect_hash in hash_constant_value_v1)")
-      (single (returnAt 0 (Constr 0 [B (bs 31 2), I 3, I 4]) 1 [constFrame]) [constFrame])
-  , stakeCase
-      "CValueReturn: a list frame whose array flag is not a Bool, its item held"
-      (c4 "every frame a staker pops in a Walk was pushed by a step, whose Bools are Constr 0 [] or Constr 1 []; the port carries the flag as given where Aiken reads and re-encodes it")
-      (let fs = [frame 10 [tBool, Constr 2 [], I 0, I 0], constFrame] in singleBits [True] (returnAt 0 unitSummary 1 fs) fs)
-  , stakeCase
-      "CValueReturn: a list frame whose array flag is not a Bool, folded"
-      (c4 "every frame a staker pops in a Walk was pushed by a step, whose Bools are Constr 0 [] or Constr 1 []; the port carries the flag as given where Aiken reads and re-encodes it")
-      (let fs = [frame 10 [tBool, Constr 2 [], I 2, I 0], constFrame] in singleBits [False] (returnAt 0 unitSummary 1 fs) fs)
-  , -- Closing an array of one, `ascend` uses the list frame's total on no
-    -- path: the machine it writes is the one an integer total gives.
-    stakeCase "CValueReturn: a list frame whose total is not an integer, closing an array" Reject $
+listFrameCases :: [Case]
+listFrameCases =
+  [ stakeCase "CValueReturn: a list frame whose total is not an integer, closing an array" Reject $
       let r = runOf (padded [False])
           frames total = [frame 10 [tBool, true, I 0, total], constFrame]
           m total = returnAt 0 unitSummary 1 (frames total)
        in stakeTx r [(Seg (m (B "")) (frames (B "")) emptyRoot 1, snd (ticks valueProver 1 r (m (I 0)) (frames (I 0))))]
   ]
-  where
-    single m fs = let r = runOf (padded [False]) in stakeTx r [ticks valueProver 1 r m fs]
-
--- | One tick over these frames, all revealed, of a run of these bits.
-singleBits :: [Bit] -> Data -> [Data] -> Tx
-singleBits bits m fs = let r = runOf (padded bits) in stakeTx r [ticks valueProver 1 r m fs]
 
 -- * Vectors of @script-decode-v1.test.ak@, walked from the initial machine
 

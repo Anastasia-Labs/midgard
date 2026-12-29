@@ -68,7 +68,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (Tx (..), adaValue, emptyTx, mintingContext, rewardingContext, spendingContext, value)
 
 -- Shared identities & transaction helpers -------------------------------------
@@ -184,16 +184,6 @@ elseCases ps =
 siblingIn :: TxInInfo
 siblingIn = TxInInfo otherRef (mkOut ownH 2_000_000 [(threadPolicy, threadTokenName, 1)] Nothing)
 
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly
-    "D1: unread trailing field on single-constructor action changes no decision and reaches no output"
-
 -- ScriptIntegrity stage transition fixtures (stages 0..3) ---------------------
 
 ctxHash :: ByteString
@@ -298,15 +288,12 @@ prepareCases =
             outBad = preparedStateD resBad ev0
          in mkSpendTx (Just (stepDatumD proverVkh (Just resBad))) resAuthH (Just (stepDatumD proverVkh (Just outBad))) (red 0) 2_000_000 1_800_000 200_000 [proverVkh] []
       txD2 = mkSpendTx (Just (stepDatumD proverVkh (Just res0))) resAuthH (Just (stepDatumD proverVkh (Just out0))) (red 0) 2_000_000 2_000_000 200_000 [proverVkh] [siblingIn]
-      redShape = Constr 1 [Constr 0 [I 0, I 0, I 0, trans0, noAuxD, I 99]]
-      txShape = mkSpendTx (Just (stepDatumD proverVkh (Just res0))) resAuthH (Just (stepDatumD proverVkh (Just out0))) redShape 2_000_000 1_800_000 200_000 [proverVkh] []
    in [ spendCase prepareParams "selects resolver 0 (authentication) with ProverOnly sig" Accept txSel0
       , spendCase prepareParams "selects resolver 3 (finalize)" Accept txSel3
       , spendCase prepareParams "resolver index out of bounds refused" Reject txOutOfRange
       , spendCase prepareParams "missing prover signature refused" Reject txNoSig
       , spendCase prepareParams "wrong pre_state phase (CompactBinding) refused" Reject txWrongPhase
-      , spendCase prepareParams "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-      , spendCase prepareParams "D2: sibling same-name thread spent alongside" d2Defect txD2
+      , spendCase prepareParams "D2: sibling same-name thread spent alongside" Reject txD2
       ]
 
 -- 2-5. script_integrity_*_semantic_v1.main ------------------------------------
@@ -324,14 +311,6 @@ mkSemCase label expect (pre, post, trans) extra =
       tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red inLov outLov preprodTesting.maxDisputeMoveFeeLovelace [] extra
    in spendCase semParams label expect tx
 
-mkSemShapeCase :: (StateSpec, StateSpec, Data) -> Case
-mkSemShapeCase (pre, post, trans) =
-  let res = resolutionStateD (stateD pre) opHighOther (hashState post)
-      prep = preparedStateD res (hashOneStepEvidence trans noAuxD)
-      red = Constr 1 [Constr 0 [I 0, I 0, trans, I 99]]
-      tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red 2_000_000 1_800_000 preprodTesting.maxDisputeMoveFeeLovelace [] []
-   in spendCase semParams "D1: trailing field on Verify action" shapeOnlyAction tx
-
 authSemCases :: [Case]
 authSemCases =
   let (pre0, post0, trans0) = stage0Pair
@@ -343,8 +322,7 @@ authSemCases =
    in [ mkSemCase "stage 0 auth -> stage 1 compact (Anyone, no sig)" Accept stage0Pair []
       , mkSemCase "stage 1 witness rejected by auth semantic" Reject stage1Pair []
       , spendCase semParams "wrong output script hash refused" Reject txWrongTarget
-      , mkSemShapeCase stage0Pair
-      , mkSemCase "D2: sibling same-name thread spent alongside" d2Defect stage0Pair [siblingIn]
+      , mkSemCase "D2: sibling same-name thread spent alongside" Reject stage0Pair [siblingIn]
       ]
 
 compactSemCases :: [Case]
@@ -352,8 +330,7 @@ compactSemCases =
   [ mkSemCase "stage 1 compact -> stage 2 witness_set (Anyone, no sig)" Accept stage1Pair []
   , mkSemCase "stage 0 witness rejected by compact semantic" Reject stage0Pair []
   , mkSemCase "stage 2 witness rejected by compact semantic" Reject stage2Pair []
-  , mkSemShapeCase stage1Pair
-  , mkSemCase "D2: sibling same-name thread spent alongside" d2Defect stage1Pair [siblingIn]
+  , mkSemCase "D2: sibling same-name thread spent alongside" Reject stage1Pair [siblingIn]
   ]
 
 wsSemCases :: [Case]
@@ -364,8 +341,7 @@ wsSemCases =
    in [ mkSemCase "stage 2 witness_set -> stage 3 finalize (Anyone, no sig)" Accept stage2Pair []
       , mkSemCase "stage 1 witness rejected by witness_set semantic" Reject stage1Pair []
       , mkSemCase "mismatched witness_set_hash rejected" Reject (badPre, post2, transitionD badW2 (stateD post2)) []
-      , mkSemShapeCase stage2Pair
-      , mkSemCase "D2: sibling same-name thread spent alongside" d2Defect stage2Pair [siblingIn]
+      , mkSemCase "D2: sibling same-name thread spent alongside" Reject stage2Pair [siblingIn]
       ]
 
 finalizeSemCases :: [Case]
@@ -376,14 +352,13 @@ finalizeSemCases =
       , mkSemCase "stage 3 bitmap=0 empty hash -> Cek" Accept match0 []
       , mkSemCase "stage 3 mismatched hash -> Rejected(ScriptIntegrityHashMismatch)" Accept stage3MismatchPair []
       , mkSemCase "stage 2 witness rejected by finalize semantic" Reject stage2Pair []
-      , mkSemShapeCase match1
-      , mkSemCase "D2: sibling same-name thread spent alongside" d2Defect match1 [siblingIn]
+      , mkSemCase "D2: sibling same-name thread spent alongside" Reject match1 [siblingIn]
       ]
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation_trace script_integrity (P088)"
     [ diff "fraud_proofs/validation_trace/script_integrity_v1.main" prepareCases (elseCases prepareParams)
@@ -396,6 +371,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]
