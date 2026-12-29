@@ -28,7 +28,7 @@ entry.
 - **SQ6. The prover reward is exact and paid once per bond.** Exactly one output pays
   the prover's plain address, in ADA only, with no datum or script. An
   already-slashed or exempt removal pays none. The removal does not need the
-  prover's signature. `StateQueueYields/Remove.hs`, `../Lib/OperatorDirectory.hs`
+  prover's signature. `StateQueueYields/Remove.hs`, `onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`
 - **SQ7. A fraud-proof token can never be spent.** Proving fraud mints exactly one
   and burns exactly one computation-thread token. `FraudProof.hs`
 - **SQ8. `proven_fraud` is written once and stops progress.** It is set from `None`
@@ -54,7 +54,7 @@ entry.
   operator was already slashed. Every other category refuses it, and the convicted
   block itself is never exempt. A new slashing arm must say which removals it admits
   and which directory it matches. `StateQueueYields/Remove.hs`,
-  `../Lib/OperatorDirectory.hs`
+  `onchain/plutarch/src/Midgard/Lib/OperatorDirectory.hs`
 
 What has gone wrong here: a check present in one arm and missing from its sibling, a
 consensus check deleted inside an off-chain change, one validator trusting another's

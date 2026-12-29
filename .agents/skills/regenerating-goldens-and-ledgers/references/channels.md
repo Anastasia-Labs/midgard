@@ -1,7 +1,7 @@
 # Notes on each channel
 
-`affected-channels.mjs` prints the commands and `scripts/channels.json` lists the
-files. This page has what those two do not say.
+`affected-channels.mjs` prints the commands and [`channels.json`](../scripts/channels.json)
+lists the files. This page has what those two do not say.
 
 | Channel                          | Holds                                                 | Note                                                                                                  |
 | -------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |

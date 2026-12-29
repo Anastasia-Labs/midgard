@@ -35,10 +35,10 @@ vertical split, not a repository instance of this yielding pattern.
 
 ## Yield Handshake
 
-For a redeemer arm carrying `yield_to_index`, the spending validator performs
+For a redeemer arm carrying `yield_to_ref_input_index`, the spending validator performs
 this handshake:
 
-1. Resolve `reference_inputs[yield_to_index]`. An out-of-range index fails the
+1. Resolve `reference_inputs[yield_to_ref_input_index]`. An out-of-range index fails the
    transaction; `list.at` and `head(drop(...))` express the same fail-closed
    lookup.
 2. Authenticate the selected output as the intended yield target by requiring

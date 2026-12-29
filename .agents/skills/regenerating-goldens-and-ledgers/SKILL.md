@@ -1,6 +1,6 @@
 ---
 name: regenerating-goldens-and-ledgers
-description: Update the committed Midgard files that a generator writes (golden vectors, deployment profiles, generated documentation tables, Nix hashes). Use when a source they come from changes, when a `fixtures:*:check`, `docs:*:check` or `deployment:check` step fails or says "stale generated artifact", or before building `onchain/plutarch/plutus.json`.
+description: Update the committed Midgard files that a generator writes: golden vectors, deployment profiles, documentation tables, Nix hashes. Use when their source changes, when a `fixtures:*:check`, `docs:*:check` or `deployment:check` step fails, or before building `onchain/plutarch/plutus.json`.
 ---
 
 # Regenerating goldens and ledgers
