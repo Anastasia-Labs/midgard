@@ -11,8 +11,9 @@ module Midgard.Lib.AvailabilityClosing (
   prefund,
 ) where
 
-import Midgard.Lib.Context (padaOf, pindexFrom0, pinlineDatum, pinput, pisOnlyAsset, pnoReferenceScript, poutput, pscriptUnstaked, ptokens)
-import Midgard.Lib.Data (pat, pats, pconstr, pconstrFields, pguard, pisEmpty, pnonEmpty, punpair, (#&&), (#/=))
+import Midgard.Lib.Availability (pchallengeSuffix)
+import Midgard.Lib.Context (padaOf, pindexFrom0, pinlineDatum, pinput, pisOnlyAsset, pnoReferenceScript, poutput, ptokens)
+import Midgard.Lib.Data (pat, pats, pconstr, pconstrFields, pdropStatic, pguard, pisEmpty, pnonEmpty, punpair, (#&&), (#/=))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- The record and its terminal accumulator ---------------------------------------
@@ -25,8 +26,6 @@ data Challenge s = Challenge
   , chName :: Term s PByteString
   -- ^ The challenge asset name.
   , chChallenger :: Term s PByteString
-  , chRecordRest :: Term s (PBuiltinList PData)
-  -- ^ The record's fields after the challenger: @opened_at@, @response_deadline@.
   , chTimedOut :: Term s PData
   -- ^ The terminal's @has_timed_out_tranche@.
   , chTerminalDeadline :: Term s PData
@@ -40,29 +39,22 @@ data Challenge s = Challenge
 terminal accumulator they spend and on the burn:
 
 - @tx.fee > 0@ and @record_input_index != terminal_accumulator_input_index@;
-- @authenticated_challenge_record@: the record input sits at
-  @from_script(own policy)@ and holds exactly @challenge_record_lovelace@ and
-  the one token its datum names, with an inline datum;
-- the terminal input sits at @from_script(own policy)@ with no reference
-  script and holds its remaining lovelace and its token, named
-  @terminal_accumulator_asset_name_v1@ of the challenge (a 32-byte name);
-- the terminal names the deployment (@hub_oracle_policy_id@) and the
-  commitment's header, the challenge and the challenger, and has settled every
-  tranche (S6: @OpenChallenge@ checked @commitment_is_canonical_v1@ and
-  @deployment_identity == hub_oracle_policy_id@ when minting the immutable
-  @DACH@ token, so the commitment's tranche count is read in O(1) as
-  @ceil(full_payload_length / tranche_length)@);
+- S6 (@docs/cross-validator-facts.md@): @DACH@ and @DACT@ tokens are minted
+  exclusively by one-shot @OpenChallenge@ at @from_script(own policy)@ with
+  no reference script, 32-byte @DACH@ name, exact lovelace balances, canonical
+  commitment, and identical @di@, @hh@, @name@, @deadline@, @challenger@
+  preserved across @SettleTranche@ and @DetachTerminal@. Authenticating each
+  input by its sole policy token (@pisOnlyAsset@) therefore establishes those
+  invariants without re-checking them;
+- the terminal has settled every tranche (@next == count@, where @count@ is
+  computed in O(1) as @ceil(full_payload_length / tranche_length)@);
 - the policy's mint is exactly the burn of both tokens.
 
-Both datums are read by position (D1): the record was written by the open,
-the terminal by the open, the settle yield or @DetachTerminal@, under the
-tokens checked here.
+Both datums are read by position (D1).
 -}
 pchallenge ::
   Term s PByteString ->
-  Term s PByteString ->
   Term s PData ->
-  Term s PInteger ->
   Term s (PBuiltinList PData) ->
   Term s PInteger ->
   Term s PInteger ->
@@ -70,71 +62,52 @@ pchallenge ::
   Term s PInteger ->
   (Challenge s -> Term s b) ->
   Term s b
-pchallenge own hub geometry recordLovelace inputs recordIndex terminalIndex mint fee k =
+pchallenge own geometry inputs recordIndex terminalIndex mint fee k =
   pguard (0 #< fee #&& recordIndex #/= terminalIndex) $
     -- `list.at` refuses a negative index, here and below.
     pinput (pindexFrom0 recordIndex inputs) $ \_ record ->
-      poutput record $ \recordAddress recordValue recordDatum _ ->
+      poutput record $ \_ recordValue recordDatum _ ->
         pnonEmpty (pconstrFields (pinlineDatum recordDatum)) $ \commitmentD afterCommitment ->
           pnonEmpty afterCommitment $ \nameD afterName ->
-            pnonEmpty afterName $ \challengerD recordRest ->
+            pnonEmpty afterName $ \challengerD _ ->
               plet (pasByteStr # nameD) $ \name ->
                 plet (pasByteStr # challengerD) $ \challenger ->
-                  pnonEmpty (pasMap # recordValue) $ \recordAda recordAssets ->
-                    -- `terminal_accumulator_asset_name_v1` expects a 32-byte name.
-                    pguard
-                      ( plengthBS # name #== 32
-                          #&& pscriptUnstaked # own # recordAddress
-                          -- L3: the Ada entry is first, so the rest is the value
-                          -- without lovelace.
-                          #&& padaOf recordAda #== recordLovelace
-                          #&& pisOnlyAsset # own # name # recordAssets
-                      )
-                      $ plet (pconstant "DACT" <> psliceBS # 4 # 28 # name)
-                      $ \terminalName ->
-                        pcommitment geometry commitmentD $ \headerHash count ->
-                          pinput (pindexFrom0 terminalIndex inputs) $ \_ terminal ->
-                            poutput terminal $ \terminalAddress terminalValue terminalDatum terminalScript ->
-                              pterminal (pinlineDatum terminalDatum) $ \di hh tName next timedOut deadline tChallenger remaining terminalRest ->
-                                pnonEmpty (pasMap # terminalValue) $ \terminalAda terminalAssets ->
-                                  pguard
-                                    ( pscriptUnstaked # own # terminalAddress
-                                        #&& pnoReferenceScript terminalScript
-                                        #&& padaOf terminalAda #== remaining
-                                        #&& pisOnlyAsset # own # terminalName # terminalAssets
-                                        -- The commitment's identity is the hub parameter.
-                                        #&& pasByteStr # di #== hub
-                                        #&& pasByteStr # hh #== headerHash
-                                        #&& pasByteStr # tName #== name
-                                        #&& pasInt # next #== count
-                                        #&& pasByteStr # tChallenger #== challenger
-                                        #&& pburnsBoth own name terminalName mint
-                                    )
-                                    $ k
-                                      Challenge
-                                        { chCommitment = commitmentD
-                                        , chHeaderHash = headerHash
-                                        , chName = name
-                                        , chChallenger = challenger
-                                        , chRecordRest = recordRest
-                                        , chTimedOut = timedOut
-                                        , chTerminalDeadline = deadline
-                                        , chRemaining = remaining
-                                        , chTerminalRest = terminalRest
-                                        }
+                  -- S6: DACH token authentication alone establishes script
+                  -- address, 32-byte name, exact record lovelace, and
+                  -- canonical commitment. L3: the Ada entry is first.
+                  pguard (pnonEmpty (pasMap # recordValue) (\_ recordAssets -> pisOnlyAsset # own # name # recordAssets)) $
+                    plet (pconstant "DACT" <> pchallengeSuffix name) $ \terminalName ->
+                      pcommitment geometry commitmentD $ \headerHash count ->
+                        pinput (pindexFrom0 terminalIndex inputs) $ \_ terminal ->
+                          poutput terminal $ \_ terminalValue terminalDatum _ ->
+                            pterminal (pinlineDatum terminalDatum) $ \next timedOut deadline remaining terminalRest ->
+                              -- S6: DACT token authentication establishes
+                              -- script address, no reference script, Ada ==
+                              -- remaining, and matching di/hh/name/challenger.
+                              pguard
+                                ( pnonEmpty (pasMap # terminalValue) (\_ terminalAssets -> pisOnlyAsset # own # terminalName # terminalAssets)
+                                    #&& pasInt # next #== count
+                                    #&& pburnsBoth own name terminalName mint
+                                )
+                                $ k
+                                  Challenge
+                                    { chCommitment = commitmentD
+                                    , chHeaderHash = headerHash
+                                    , chName = name
+                                    , chChallenger = challenger
+                                    , chTimedOut = timedOut
+                                    , chTerminalDeadline = deadline
+                                    , chRemaining = remaining
+                                    , chTerminalRest = terminalRest
+                                    }
 
-{- | The terminal's fields up to the remaining lovelace, and the rest:
-deployment identity, header hash, challenge name, next tranche index, the
-has-timed-out flag, the response deadline, the challenger, the remaining
-lovelace (unwrapped). The folded accumulator is not read.
+{- | The terminal's fields needed by close and timeout: next tranche index (3),
+the has-timed-out flag (5), the response deadline (6), the remaining lovelace
+(8, unwrapped), and the rest (9: @detached@).
 -}
 pterminal ::
   Term s PData ->
   ( Term s PData ->
-    Term s PData ->
-    Term s PData ->
-    Term s PData ->
-    Term s PData ->
     Term s PData ->
     Term s PData ->
     Term s PInteger ->
@@ -143,17 +116,12 @@ pterminal ::
   ) ->
   Term s b
 pterminal datum k =
-  pnonEmpty (pconstrFields datum) $ \di r0 ->
-    pnonEmpty r0 $ \hh r1 ->
-      pnonEmpty r1 $ \name r2 ->
-        pnonEmpty r2 $ \next r3 ->
-          pnonEmpty r3 $ \_folded r4 ->
-            pnonEmpty r4 $ \timedOut r5 ->
-              pnonEmpty r5 $ \deadline r6 ->
-                pnonEmpty r6 $ \challenger r7 ->
-                  pnonEmpty r7 $ \remaining rest ->
-                    plet (pasInt # remaining) $ \remaining' ->
-                      k di hh name next timedOut deadline challenger remaining' rest
+  pnonEmpty (pdropStatic 3 (pconstrFields datum)) $ \next r3 ->
+    pnonEmpty (pdropStatic 1 r3) $ \timedOut r5 ->
+      pnonEmpty r5 $ \deadline r6 ->
+        pnonEmpty (pdropStatic 1 r6) $ \remaining rest ->
+          plet (pasInt # remaining) $ \remaining' ->
+            k next timedOut deadline remaining' rest
 
 {- | @mint_pairs(tx.mint, own policy) == [Pair(challenge, -1), Pair(terminal, -1)]@:
 the policy's entry in the mint field is exactly these two burns, in this order.

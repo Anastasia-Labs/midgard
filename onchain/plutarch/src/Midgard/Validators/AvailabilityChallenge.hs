@@ -32,7 +32,7 @@ import Midgard.Lib.Context (
   pscriptUnstaked,
   ptokens,
  )
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pconstrOf, pguard, pinvert, pisEmpty, pnoMore, pnonEmpty, punpair, (#&&), (#||))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconsByte, pconstr, pconstrFields, pconstrOf, pguard, pinvert, pisEmpty, pnoMore, pnonEmpty, punpair, (#&&), (#||))
 import Midgard.Lib.Hub (phubStateQueue)
 import Midgard.Lib.Interval (pclosedBounds)
 import Plutarch.Builtin.Crypto (pblake2b_256)
@@ -488,8 +488,10 @@ pfrontier = phoistAcyclic $ plam $ \leafIndex leafHash siblings count peaks ->
       pif
         (remaining #== 0)
         ( pnoMore rest $
-            pif (n #< 24) (pconsBS # (pintegerToByte # (128 + n)) # pconstant "") (pconstant "\x98" <> pconsBS # (pintegerToByte # n) # pconstant "")
-              <> acc
+            pif
+              (n #< 24)
+              (pconsByte # (128 + n) # acc)
+              (pconsByte # 0x98 # (pconsByte # n # pconstant "") <> acc)
         )
         ( pif
             (pmod # remaining # 2 #== 1)
@@ -515,10 +517,14 @@ pfrontier = phoistAcyclic $ plam $ \leafIndex leafHash siblings count peaks ->
                               # more
                               # (n + 1)
                               # ( acc
-                                    <> pconstant "\x82"
-                                    <> pif (height #< 24) (pconsBS # (pintegerToByte # height) # pconstant "") (pconstant "\x18" <> pconsBS # (pintegerToByte # height) # pconstant "")
-                                    <> pconstant "\x58\x20"
-                                    <> hash
+                                    <> ( pconsByte
+                                           # 0x82
+                                           # pif
+                                             (height #< 24)
+                                             (pconsByte # height # pconstant "\x58\x20")
+                                             (pconsByte # 0x18 # (pconsByte # height # pconstant "\x58\x20"))
+                                           <> hash
+                                       )
                                 )
             )
             (self # (pdiv # remaining # 2) # (height + 1) # (size * 2) # rest # n # acc)

@@ -14,7 +14,7 @@ to the challenger together with the unspent bond and the record's lovelace.
 -}
 module Midgard.Validators.AvailabilityChallengeYields.Timeout (availabilityYieldTimeout) where
 
-import Midgard.Lib.AvailabilityClosing (Challenge (..), pchallenge, pchallenged, prefund)
+import Midgard.Lib.AvailabilityClosing (Challenge (..), pchallenge, prefund)
 import Midgard.Lib.Context (
   padaOf,
   pindexFrom0,
@@ -22,7 +22,6 @@ import Midgard.Lib.Context (
   pinput,
   pisOnlyAsset,
   pmintRedeemer,
-  pnoReferenceScript,
   poutput,
   pquantityIn,
   pscriptContext,
@@ -30,7 +29,6 @@ import Midgard.Lib.Context (
 import Midgard.Lib.Data (pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pguard, pinvert, pisEmpty, pnonEmpty, punpair, (#&&), (#||))
 import Midgard.Lib.Hub (phubFields)
 import Midgard.Lib.Interval (plowerBound)
-import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | @availability_challenge_yields.timeout@. Every purpose but rewarding
@@ -80,37 +78,40 @@ ptimeout own hub pool parameters tx =
                               plet (pasList # inputsD) $ \inputs ->
                                 plet (pasList # outputsD) $ \outputs ->
                                   plet (pasMap # mintD) $ \mint ->
-                                    pchallenge own hub geometry recordLovelace inputs recordIndex terminalIndex mint fee $ \c ->
-                                      plet (pasInt # pnonEmpty (pdrop1 (chRecordRest c)) const) $ \deadline ->
-                                        pats [0, 1, 2, 4] (phubFields hub (pasList # refsD) (pasInt # hubIndexD)) $ \case
-                                          [registeredD, activeD, retiredD, sqD] ->
-                                            plet (pasByteStr # sqD) $ \sq ->
-                                              pcheck $ ppool pool (pasInt # daBondD) (pasInt # penaltyD) (pasInt # floorD) inputs outputs poolIn (pasInt # poolOutD) $ \feePart payout ->
-                                                plet (fee - feePart) $ \challengerFee ->
-                                                  ( 0 #<= challengerFee
-                                                      #&& challengerFee #<= pasInt # maxFeeD
-                                                      #&& challengerFee #<= chRemaining c
-                                                      #&& deadline #<= plowerBound rangeD
-                                                      #&& pinvert (poolIn #== recordIndex)
-                                                      #&& pinvert (poolIn #== terminalIndex)
-                                                      #&& pinvert (pasInt # poolOutD #== pasInt # refundD)
-                                                      -- `has_timed_out_tranche`: True is constructor 1.
-                                                      #&& pconstr (chTimedOut c) (\timedOut _ -> timedOut #== 1)
-                                                      #&& pasInt # chTerminalDeadline c #== deadline
-                                                      -- Nothing mints or burns under the operator directories.
-                                                      #&& pnoDirectoryMint # (pasByteStr # registeredD) # (pasByteStr # activeD) # (pasByteStr # retiredD) # mint
-                                                      #&& pboundRemoval sq (chHeaderHash c) (chName c) redeemers (pasInt # sqRedeemerIndexD)
-                                                      #&& pnodeChallenged sq inputs c
-                                                      -- One challenger output carries the refund and the payout.
-                                                      #&& prefund outputs (pasInt # refundD) (chChallenger c) (chRemaining c - challengerFee + recordLovelace + payout)
-                                                      #&& pkeyOutputs # chChallenger c # outputs #== 1
-                                                  )
-                                          _ -> perror
+                                    pchallenge own geometry inputs recordIndex terminalIndex mint fee $ \c ->
+                                      plet (pasInt # chTerminalDeadline c) $ \deadline ->
+                                        plet (pasInt # poolOutD) $ \poolOut ->
+                                          plet (pasInt # refundD) $ \refund ->
+                                            pats [0, 1, 2, 4] (phubFields hub (pasList # refsD) (pasInt # hubIndexD)) $ \case
+                                              [registeredD, activeD, retiredD, sqD] ->
+                                                plet (pasByteStr # sqD) $ \sq ->
+                                                  pcheck $ ppool pool (pasInt # daBondD) (pasInt # penaltyD) (pasInt # floorD) inputs outputs poolIn poolOut $ \feePart payout ->
+                                                    plet (fee - feePart) $ \challengerFee ->
+                                                      ( 0 #<= challengerFee
+                                                          #&& challengerFee #<= pasInt # maxFeeD
+                                                          #&& challengerFee #<= chRemaining c
+                                                          #&& deadline #<= plowerBound rangeD
+                                                          #&& pinvert (poolIn #== recordIndex)
+                                                          #&& pinvert (poolIn #== terminalIndex)
+                                                          #&& pinvert (poolOut #== refund)
+                                                          -- `has_timed_out_tranche`: True is constructor 1.
+                                                          #&& pconstr (chTimedOut c) (\timedOut _ -> timedOut #== 1)
+                                                          -- Nothing mints or burns under the operator directories.
+                                                          #&& pnoDirectoryMint # (pasByteStr # registeredD) # (pasByteStr # activeD) # (pasByteStr # retiredD) # mint
+                                                          -- S6 + C3: `pboundRemoval` forces `state_queue.mint` +
+                                                          -- `remove_unavailable` to authenticate the spent
+                                                          -- challenged block node (`Some(Challenged { name })`),
+                                                          -- which only `OpenChallenge` writes after hashing
+                                                          -- `record.commitment`.
+                                                          #&& pboundRemoval sq (chHeaderHash c) (chName c) redeemers (pasInt # sqRedeemerIndexD)
+                                                          -- One challenger output carries the refund and the payout.
+                                                          #&& prefund outputs refund (chChallenger c) (chRemaining c - challengerFee + recordLovelace + payout)
+                                                          #&& pkeyOutputs # chChallenger c # outputs #== 1
+                                                      )
+                                              _ -> perror
                   _ -> perror
               _ -> perror
     _ -> perror
-  where
-    pdrop1 xs = pnonEmpty xs (\_ rest -> rest)
 
 {- | @get_authentic_pool_input@ and the continued pool: the input at the index
 (never a negative one) holds the pool NFT once; the output at its index sits
@@ -140,18 +141,19 @@ ppool ::
   Term s PBool
 ppool pool daBond penalty floor' inputs outputs poolIn poolOut k =
   pinput (pindexFrom0 poolIn inputs) $ \_ poolInput ->
-    poutput poolInput $ \address value datum _ ->
+    poutput poolInput $ \_ value datum _ ->
       pnonEmpty (pasMap # value) $ \ada _ ->
         plet (padaOf ada) $ \lovelace ->
           plet (lovelace - floor') $ \above ->
             -- `taken = min(da_bond, max(0, lovelace - floor))`
             plet (pminimum daBond (pif (above #< 0) 0 above)) $ \taken ->
               plet (pminimum penalty taken) $ \feePart ->
-                poutput (pindexFrom0 poolOut outputs) $ \outAddress outValue outDatum outScript ->
+                poutput (pindexFrom0 poolOut outputs) $ \_ outValue outDatum _ ->
+                  -- S2 co-execution: spending the pool NFT forces `da_bond_pool.spend`,
+                  -- whose every arm checks `pcontinuing` (`pscriptUnstaked`,
+                  -- `pnoReferenceScript`, `pisOnlyAsset`) on the continuing pool output.
                   pquantityIn # pool # poolName # value #== 1
-                    #&& outAddress #== address
                     #&& psamePoolDatum (pinlineDatum datum) outDatum
-                    #&& pnoReferenceScript outScript
                     -- L3: the Ada entry is first.
                     #&& pnonEmpty (pasMap # outValue) (\outAda outRest -> padaOf outAda #== lovelace - taken #&& pisOnlyAsset # pool # poolName # outRest)
                     #&& k feePart (taken - feePart)
@@ -219,43 +221,6 @@ pboundRemoval sq headerHash name redeemers index =
                 [headerD, nameD] -> pasByteStr # headerD #== headerHash #&& pasByteStr # nameD #== name
                 _ -> perror)
         )
-
-{- | @timeout_node_status_matches@: exactly one input holds the block token
-@"MBLC" ++ header hash@ under the state-queue policy in quantity one, and its
-node, read by position (D1), carries the commitment's hash and is exactly
-@Some(Challenged { challenge })@. The removal spends that node.
--}
-pnodeChallenged :: Term s PByteString -> Term s (PBuiltinList PData) -> Challenge s -> Term s PBool
-pnodeChallenged sq inputs c =
-  plet (pconstant "MBLC" <> chHeaderHash c) $ \nodeName ->
-    pnonEmpty (pconstrFields (pinlineDatum (ponlyHolder # sq # nodeName # inputs))) $ \nodeData _ ->
-      pconstr nodeData $ \dataTag dataFields ->
-        -- `expect Node { data: node }`
-        dataTag #== 1
-          #&& pats [2, 3] (pconstrFields (pnonEmpty dataFields const)) (\case
-            [daCommitment, status] ->
-              pasByteStr # daCommitment #== pblake2b_256 # (pserialiseData # chCommitment c)
-                #&& pchallenged # 0 # chName c # status
-            _ -> perror)
-
-{- | The datum of the one input holding the token in quantity one; the script
-fails when no input or more than one holds it.
--}
-ponlyHolder :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PData)
-ponlyHolder = phoistAcyclic $ plam $ \policy name ->
-  pfix $ \self -> plam $ \inputs ->
-    pnonEmpty inputs $ \input rest ->
-      pinput input $ \_ output ->
-        poutput output $ \_ value datum _ ->
-          pif (pquantityIn # policy # name # value #== 1) (pguard (pnoHolder # policy # name # rest) datum) (self # rest)
-
-pnoHolder :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PBool)
-pnoHolder = phoistAcyclic $ plam $ \policy name ->
-  pfix $ \self -> plam $ \inputs ->
-    pcaseList inputs (pconstant True) $ \input rest ->
-      pinput input $ \_ output ->
-        poutput output $ \_ value _ _ ->
-          pif (pquantityIn # policy # name # value #== 1) (pconstant False) (self # rest)
 
 {- | The number of outputs at @from_verification_key(owner)@: the owner's key
 with no stake credential.

@@ -17,7 +17,6 @@ import Midgard.Lib.Context (
   pisSingleToken,
   pnoReferenceScript,
   poutput,
-  pquantityIn,
   pscriptContext,
   pscriptHashOf,
   pscriptUnstaked,
@@ -25,10 +24,10 @@ import Midgard.Lib.Context (
   ptokens,
   ptokensPresent,
  )
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pguard, pisEmpty, pnonEmpty, punpair)
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pguardNot, pisEmpty, pnonEmpty)
 import Midgard.Lib.NativeTx.Carriage (pverifyFieldPreimageCertificateV1)
-import Midgard.Lib.NativeTx.FieldAccess (fieldPreimageCertificateAssetName, pfieldPreimageCertificateV1)
-import Plutarch.Prelude
+import Midgard.Lib.NativeTx.FieldAccess (fieldPreimageCertificateAssetName, pfieldPreimageCertificateV1, pheldByToken, pretireCertificate)
+import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- | @field_preimage_certificate@. No parameters.
 fieldPreimageCertificate :: Term s (PData :--> PUnit)
@@ -38,7 +37,7 @@ fieldPreimageCertificate = plam $ \ctx ->
       purpose
       [ plet (pasByteStr # pat 0 purposeFields) $ \own ->
           -- D1: the constructor selects the arm; Retire's fields are not read.
-          pconstr redeemer $ \arm fields -> pcaseInt arm [pcertify own tx fields, pretire own tx]
+          pconstr redeemer $ \arm fields -> pcaseInt arm [pcertify own tx fields, pretireCertificate own tx]
       , pspend tx purposeFields
       ]
 
@@ -87,17 +86,6 @@ pcertify own tx fields =
         _ -> perror
     _ -> perror
 
-{- | @Retire@: every quantity of this policy in the mint field is negative. L15:
-the policy is in the mint field; L7: it holds at least one name.
--}
-pretire :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PUnit
-pretire own tx = pallBurned # (ptokensPresent # own # (pasMap # pat 4 tx))
-
-pallBurned :: Term s (PBuiltinList (PBuiltinPair PData PData) :--> PUnit)
-pallBurned = phoistAcyclic $ pfix $ \self -> plam $ \tokens ->
-  pcaseList tokens (pconstant ()) $ \entry rest ->
-    punpair entry $ \_ quantity -> pguard (pasInt # quantity #< 0) (self # rest)
-
 {- | The spend: @expect Some(certificate) = datum@, the spent input's script
 hash as the policy, no output holding the token, and the datum's owner among
 the signatories. The datum is read by position: only @owner@ (D1).
@@ -111,13 +99,6 @@ pspend tx purposeFields =
           [inputs, outputs, signatories] ->
             -- L15: the spent input is in the inputs and pays to this script.
             plet (pscriptHashOf (pat 0 (pconstrFields (pfindInput # ownRef # (pasList # inputs))))) $ \own ->
-              pguard (pnoToken # own # (pasList # outputs)) $
+              pguardNot (pheldByToken fieldPreimageCertificateAssetName # own # (pasList # outputs)) $
                 pcheck (psignedBy # (pasByteStr # pat 0 (pconstrFields (pat 0 optionFields))) # (pasList # signatories))
           _ -> perror
-
--- | Whether no output holds the certificate token of the policy.
-pnoToken :: Term s (PByteString :--> PBuiltinList PData :--> PBool)
-pnoToken = phoistAcyclic $ plam $ \own ->
-  pfix $ \self -> plam $ \outputs ->
-    pcaseList outputs (pconstant True) $ \output rest ->
-      pif (pquantityIn # own # assetName # pat 1 (pconstrFields output) #== 0) (self # rest) (pconstant False)
