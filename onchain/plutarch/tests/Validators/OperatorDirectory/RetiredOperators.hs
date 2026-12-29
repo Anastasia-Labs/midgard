@@ -142,9 +142,8 @@ initDeinitCases =
   , mintCase "Init: root links to a node" Reject initTx {outputs = [retRootOut (Just opA)]}
   , mintCase "Init: root under the registered root's name" Reject initTx {outputs = [elementOut retAddr retCs 2_000_000 (TokenName "MIDGARD_REGISTERED_OPERATORS") (rootDatum Nothing)], mint = hubMint 1 <> [(retCs, TokenName "MIDGARD_REGISTERED_OPERATORS", 1)]}
   , mintCase "Init with an extra field" (ShapeOnly "the extra field is read by no script and reaches no output; the output index is read and checked") (withRetRedeemer (Constr 0 [I 0, I 0]) initTx)
-  , mintCase "Deinit the empty root with the hub-oracle burn" Accept deinitTx
-  , mintCase "Deinit: the root links to a node" Reject deinitTx {inputs = [hubHolderIn, TxInInfo rootRef (retRootOut (Just opA))]}
-  , mintCase "Deinit without the hub-oracle burn" Reject deinitTx {mint = [(retCs, retRoot, -1)], redeemers = [(Minting retCs, Constr 1 []), (Spending rootRef, Constr 0 [])]}
+  , mintCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
+  , mintCase "Deinit with an extra field rejected" Reject (withRetRedeemer (Constr 1 [I 0]) deinitTx)
   ]
 
 -- Mint: RetireOperator --------------------------------------------------------------------

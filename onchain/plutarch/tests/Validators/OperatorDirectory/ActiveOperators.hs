@@ -492,14 +492,8 @@ deinitTx =
 
 deinitCases :: [Case]
 deinitCases =
-  [ mintCase "deinit: the empty root" Accept deinitTx
-  , mintCase "deinit: no hub token burned" Reject deinitTx {mint = [(activeCs, TokenName rootName, -1)], redeemers = [(Spending rootRef, listStateTransition), (Minting activeCs, Constr 1 [])]}
-  , mintCase "deinit: root has a link" Reject deinitTx {inputs = [TxInInfo rootRef (rootOut (Just opA))]}
-  , mintCase
-      "deinit: a node instead of the root"
-      Reject
-      deinitTx {inputs = [TxInInfo rootRef (nodeOut opA Nothing 0)], mint = [hubToken (-1), (activeCs, TokenName (nodeName opA), -1)]}
-  , mintCase "deinit with a field" (ShapeOnly "no other script reads this redeemer") (withMintR (Constr 1 [I 0]) deinitTx)
+  [ mintCase "deinit rejected (retired unreachable arm)" Reject deinitTx
+  , mintCase "deinit with a field rejected" Reject (withMintR (Constr 1 [I 0]) deinitTx)
   ]
 
 -- ActivateOperator --------------------------------------------------------------------------

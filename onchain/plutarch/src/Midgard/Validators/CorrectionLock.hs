@@ -5,7 +5,8 @@
 The correction lock is the singleton UTxO holding the hub oracle policy's
 @MIDGARD_CORRECTION_LOCK@ token. A block removal acquires it (Idle to Locked),
 resumes it (Locked to the same Locked) or, on its terminal step, clears it
-(back to Idle); @Deinit@ burns it with the hub oracle token.
+(back to Idle); @Deinit@ (index 1) is permanently unreachable on chain because
+@hub_oracle@ has no spend handler and is rejected directly.
 -}
 module Midgard.Validators.CorrectionLock (correctionLockSpend) where
 
@@ -90,15 +91,15 @@ pspend hub availabilityData tx redeemer ownRef current =
                 pguard (pnoReferenceScript ownScript #&& pisOnlyAsset # hub # lockName # ownAssets) $
                   -- The redeemer's one field is read by position (D1).
                   pconstr redeemer $ \arm fields ->
-                    plet (pasInt # pat 0 fields) $ \index ->
-                      pcaseInt
-                        arm
-                        [ -- Correct { hub_oracle_ref_input_index }
+                    pcaseInt
+                      arm
+                      [ -- Correct { hub_oracle_ref_input_index }
+                        plet (pasList # refsData) $ \refs ->
                           pcorrect
                             hub
                             availabilityData
                             inputs
-                            (pasList # refsData)
+                            refs
                             outputs
                             hubMint
                             range
@@ -106,17 +107,10 @@ pspend hub availabilityData tx redeemer ownRef current =
                             ownAddress
                             (padaOf ownAda)
                             current
-                            (phubFields # hub # pindexFrom0 index (pasList # refsData))
-                        , -- Deinit { hub_oracle_input_index }
-                          -- C1 + L5: supply 1 spent here and burned (-1) leaves
-                          -- zero lock tokens for any output.
-                          plet (phubFields # hub # pindexFrom0 index inputs) $ \hubFields ->
-                            pcheck
-                              ( pisDeinit # (pmintRedeemer # (pasByteStr # pat 4 hubFields) # (pasMap # redeemersData))
-                                  #&& pisIdle # current
-                                  #&& pquantity # lockName # hubMint #== -1
-                              )
-                        ]
+                            (phubFieldsOf hub (pindexFrom0 (pasInt # pat 0 fields) refs))
+                      , -- Deinit { hub_oracle_input_index }: permanently unreachable on chain
+                        perror
+                      ]
     _ -> perror
 
 pcorrect ::
@@ -208,14 +202,6 @@ pcorrect hub availabilityData inputs refs outputs hubMint range redeemers ownAdd
                 _ -> perror
             ]
 
-{- | The fields of the hub oracle datum of an input or reference input
-(@utils.get_authentic_input_of@): its payment credential is
-@Script(hub policy)@ and its value is Ada and one hub oracle token. The datum
-is inline and read by position.
--}
-phubFields :: Term s (PByteString :--> PData :--> PBuiltinList PData)
-phubFields = phoistAcyclic $ plam phubFieldsOf
-
 {- | @fraud_proof.get_proven_fraud_record_with_identity@ without the datum: the
 reference input's value is Ada and one token of the fraud-proof policy, whose
 asset name is passed on. The datum (the fraud prover) is not used here.
@@ -254,10 +240,6 @@ pchallengeExpired availabilityPolicy challengeName target inputs range =
 -- | @Idle@: exactly @Constr 0 []@.
 pisIdle :: Term s (PData :--> PBool)
 pisIdle = pisBare 0
-
--- | The state queue's @Deinit@: exactly @Constr 1 []@.
-pisDeinit :: Term s (PData :--> PBool)
-pisDeinit = pisBare 1
 
 {- | Exactly @Locked { target, identity { name } }@: @Constr 1@ with the target
 bytes and the identity, which is @Constr identity@ with the name bytes. Only a

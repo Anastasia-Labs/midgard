@@ -56,7 +56,6 @@ import Midgard.Lib.LinkedList (
   pauthenticateElement,
   pcreatedElement,
   pcreatedLinkEq,
-  pdeinitByHub,
   pelement,
   pinsert,
   pisNoLink,
@@ -189,7 +188,8 @@ activeOperatorsMint env = plam $ \hubD registeredD retiredD receiptD protocolPar
             pcaseInt
               arm
               [ pinitArm (pasByteStr # hubD) ownPolicy activeRoot tx fields
-              , pdeinitByHub (pasByteStr # hubD) ownPolicy activeRoot tx
+              , -- Deinit: permanently unreachable on chain (hub_oracle has no spend handler)
+                perror
               , pactivate env (pasByteStr # registeredD) ownPolicy tx fields
               , pretire env (pasByteStr # hubD) (pasByteStr # retiredD) ownPolicy tx fields
               , pslash env (pasByteStr # hubD) (pasByteStr # registeredD) (pasByteStr # retiredD) (pasByteStr # receiptD) (pasByteStr # protocolParamsD) ownPolicy tx fields

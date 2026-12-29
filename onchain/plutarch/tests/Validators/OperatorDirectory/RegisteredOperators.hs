@@ -436,31 +436,8 @@ deinitTx =
 
 deinitCases :: [Case]
 deinitCases =
-  [ mintCase "Deinit the empty root with the hub-oracle burn" Accept deinitTx
-  , mintCase "Deinit: the root links to a node" Reject deinitTx {inputs = [hubHolderIn, TxInInfo rootRef (regRootOut (Just opA))]}
-  , mintCase
-      "Deinit without the hub-oracle burn"
-      Reject
-      deinitTx {mint = [(regCs, regRoot, -1)], redeemers = [(Minting regCs, Constr 1 []), (Spending rootRef, Constr 0 [])]}
-  , mintCase "Deinit with the hub-oracle mint" Reject deinitTx {mint = hubMint 1 <> [(regCs, regRoot, -1)]}
-  , mintCase
-      "Deinit with a node spent too"
-      Reject
-      deinitTx
-        { inputs = [hubHolderIn, TxInInfo rootRef (regRootOut Nothing), TxInInfo nodeRef (regNodeOut opA opA Nothing)]
-        , mint = hubMint (-1) <> [(regCs, regRoot, -1), (regCs, regNode opA, -1)]
-        , redeemers = deinitTx.redeemers <> [(Spending nodeRef, Constr 0 [])]
-        }
-  , mintCase
-      "Deinit of a node"
-      Reject
-      deinitTx {inputs = [hubHolderIn, TxInInfo rootRef (regNodeOut opA opA Nothing)], mint = hubMint (-1) <> [(regCs, regNode opA, -1)]}
-  , mintCase "Deinit: no list input" Reject deinitTx {inputs = [hubHolderIn], redeemers = [(Minting regCs, Constr 1 []), (Minting hubCs, Constr 1 [])]}
-  , mintCase
-      "Deinit: spent root datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the root is burned, and the extra field is read by no script and reaches no output")
-      deinitTx {inputs = [hubHolderIn, TxInInfo rootRef (elementOut regAddr regCs 2_000_000 regRoot (Constr 0 [Constr 0 [B ""], link Nothing, I 9]))]}
-  , mintCase "Deinit with an extra field" (ShapeOnly "the constructor has no field to read; the extra field is read by no script and reaches no output") (withRegRedeemer (Constr 1 [I 0]) deinitTx)
+  [ mintCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
+  , mintCase "Deinit with an extra field rejected" Reject (withRegRedeemer (Constr 1 [I 0]) deinitTx)
   ]
 
 -- Mint: RegisterOperator -----------------------------------------------------------

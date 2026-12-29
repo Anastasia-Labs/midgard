@@ -746,61 +746,8 @@ deinitTx =
 
 deinitCases :: [Case]
 deinitCases =
-  [ mintCase "Deinit the empty root with the hub-oracle burn" Accept deinitTx
-  , mintCase "Deinit: the root links to a node" Reject deinitTx {inputs = [walletIn walletRef, TxInInfo rootRef (rootOut (Just opA))]}
-  , mintCase
-      "Deinit without the hub-oracle burn"
-      Reject
-      deinitTx {mint = [(feeCs, rootName, -1)], redeemers = [(Minting feeCs, deinitR), (Spending rootRef, listStateTransition)]}
-  , mintCase "Deinit with the hub-oracle mint" Reject deinitTx {mint = hubMint 1 <> [(feeCs, rootName, -1)]}
-  , mintCase
-      "Deinit with a node spent too"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, TxInInfo rootRef (rootOut Nothing), TxInInfo nodeRef (nodeOut opA Nothing 0)]
-        , mint = hubMint (-1) <> [(feeCs, rootName, -1), (feeCs, nodeName opA, -1)]
-        , redeemers = deinitTx.redeemers <> [(Spending nodeRef, listStateTransition)]
-        }
-  , mintCase
-      "Deinit: a second fee-list name burned"
-      Reject
-      deinitTx
-        { inputs =
-            [ TxInInfo walletRef (TxOut wallet (value 5_000_000 [(feeCs, nodeName opA, 1), (otherCs, TokenName "x", 1)]) NoOutputDatum Nothing)
-            , TxInInfo rootRef (rootOut Nothing)
-            ]
-        , mint = hubMint (-1) <> [(feeCs, rootName, -1), (feeCs, nodeName opA, -1)]
-        }
-  , mintCase
-      "Deinit of a node"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, TxInInfo rootRef (nodeOut opA Nothing 0)]
-        , mint = hubMint (-1) <> [(feeCs, nodeName opA, -1)]
-        }
-  , mintCase
-      "Deinit: the root under a node name, that name burned"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, TxInInfo rootRef (elementOut 2_000_000 (nodeName opA) (rootDatum Nothing))]
-        , mint = hubMint (-1) <> [(feeCs, nodeName opA, -1)]
-        }
-  , mintCase
-      "Deinit: the root under a node name, the root key burned"
-      Reject
-      deinitTx {inputs = [walletIn walletRef, TxInInfo rootRef (elementOut 2_000_000 (nodeName opA) (rootDatum Nothing))]}
-  , mintCase
-      "Deinit: no list input"
-      Reject
-      deinitTx {inputs = [walletIn walletRef], redeemers = [(Minting feeCs, deinitR), (Minting hubCs, Constr 1 [])]}
-  , mintCase
-      "Deinit: spent root datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the root is burned, nothing of it remains")
-      deinitTx {inputs = [walletIn walletRef, TxInInfo rootRef (elementOut 2_000_000 rootName (Constr 0 [Constr 0 [B ""], link Nothing, I 9]))]}
-  , mintCase
-      "Deinit with an extra field"
-      (ShapeOnly "the constructor has no field to read")
-      (withFeeRedeemer (Constr 1 [I 0]) deinitTx)
+  [ mintCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
+  , mintCase "Deinit with an extra field rejected" Reject (withFeeRedeemer (Constr 1 [I 0]) deinitTx)
   ]
 
 -- Mint: CreateAndCredit -------------------------------------------------------------------

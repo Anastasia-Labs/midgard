@@ -28,7 +28,7 @@ import Midgard.Lib.Context (phasPolicy, pindexFrom0, pinput, pmintPurpose, pscri
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pinvert, pnonEmpty, punpair, pwrapsBytes, (#&&), (#||))
 import Midgard.Lib.Hub (phubFieldsShared)
 import Midgard.Lib.Interval (pentirelyAfter, pupperBound)
-import Midgard.Lib.LinkedList (Order (..), pdeinitByHub, pinsert, pisNoLink, pnodeInfoShared, pnodeKey, pnotMember, premove)
+import Midgard.Lib.LinkedList (Order (..), pinsert, pisNoLink, pnodeInfoShared, pnodeKey, pnotMember, premove)
 import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot, directoryPrefixLength, pbounty, pinitArm, registeredPrefix, registeredRoot, retiredPrefix, retiredRoot)
 import Midgard.Lib.ProtocolParams (padmitsOperator, pfindProtocolParamsAllowList)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pintegerToByteString, pmostSignificantFirst)
@@ -69,7 +69,8 @@ registeredOperatorsMint env = plam $ \retiredD hubD protocolParamsD ctx ->
               pcaseInt
                 arm
                 [ pinitArm (pasByteStr # hubD) ownPolicy registeredRoot tx fields
-                , pdeinitByHub (pasByteStr # hubD) ownPolicy registeredRoot tx
+                , -- Deinit: permanently unreachable on chain (hub_oracle has no spend handler)
+                  perror
                 , pregister env (pasByteStr # protocolParamsD) (pasByteStr # hubD) (pasByteStr # retiredD) ownPolicy tx fields
                 , removing # 0 -- ActivateOperator
                 , removing # 1 -- DeregisterOperator

@@ -150,11 +150,16 @@ redesign.
 
 ### Protocol & core validators
 
-- **Every `Deinit` is unreachable on a real chain.** `hub_oracle` has only a
-  `mint` handler with `else(_) { fail }`, and every reader requires the hub
-  UTxO at `Script(hub_oracle)` (`utils.ak:211-232`), so the hub UTxO can never
-  be spent and its token never burned (`correction_lock`, `state_queue.mint`,
-  and `fee_accounts.mint` `Deinit` arms are unreachable).
+- **Every `Deinit` is unreachable after genesis placement (retired to `perror`).**
+  `hub_oracle` has only a `mint` handler with `else(_) { fail }`, and every
+  reader requires the hub UTxO at `Script(hub_oracle)` (`utils.ak:211-232`), so
+  once genesis places the hub UTxO at `Script(hub_oracle)` it can never be
+  spent and its token never burned. The dead `Deinit`
+  arms (constructor index 1) in `state_queue.mint`, `correction_lock.spend`,
+  `fee_accounts.mint`, `active_operators.mint`, `registered_operators.mint`,
+  `retired_operators.mint`, and `scheduler.mint` now reject directly via
+  `perror` while preserving constructor index 1 so all subsequent redeemer
+  indices and off-chain schemas remain unchanged.
 - **The yield role token is trusted wherever it sits.** `state_queue.mint` and
   `availability_challenge.mint` authenticate yields only by the role token of
   `reference_script_auth_policy_id` without pinning the reference output's

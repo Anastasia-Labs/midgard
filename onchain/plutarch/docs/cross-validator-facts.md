@@ -420,8 +420,7 @@ deployment parameterization, which is trusted.
 | Reader | Aiken check | Where |
 | ------ | ----------- | ----- |
 | `state_queue.mint`, `InitV1` | one lock token is minted | `validators/state-queue.ak:1367-1368`; one hub token is required at `:1379-1384` |
-| `state_queue.mint`, `Deinit` | one lock token is burned | `validators/state-queue.ak:1411-1412`; the hub token's burn is required at `:1402` |
-| `correction_lock.spend` | scanning other inputs for a second lock token (`pownLock`), tail-scanning outputs after the first lock output (`pnoHolderOut` in `Correct`), and scanning outputs on `Deinit` (`pnoHolderOut` with mint `-1`); plus tail-scanning inputs for a second `DACH` challenge record under S6 (`pnoHolderIn` in `pchallengeExpired`) | `validators/correction-lock.ak:119-145`, `:234-262` |
+| `correction_lock.spend` | scanning other inputs for a second lock token (`pownLock`), tail-scanning outputs after the first lock output (`pnoHolderOut` in `Correct`), plus tail-scanning inputs for a second `DACH` challenge record under S6 (`pnoHolderIn` in `pchallengeExpired`) | `validators/correction-lock.ak:119-145`, `:234-262` |
 
 ### C2: a history list's script runs its observer whenever its tokens or inputs move
 

@@ -18,7 +18,7 @@ hashes from older builds do not identify the current deployment.
 | Catalogue policy/validator             | `onchain/plutarch/src/Midgard/Validators/FraudProofCatalogue.hs`                                                                     |
 | Computation-thread policy              | `onchain/plutarch/src/Midgard/Validators/ComputationThread.hs`                                                                       |
 | Permanent proof token                  | `onchain/plutarch/src/Midgard/Validators/FraudProof.hs`                                                                              |
-| State-queue dispatch, init, and deinit | `onchain/plutarch/src/Midgard/Validators/StateQueue.hs`                                                                              |
+| State-queue dispatch and init          | `onchain/plutarch/src/Midgard/Validators/StateQueue.hs`                                                                              |
 | State-queue operational arms           | `onchain/plutarch/src/Midgard/Validators/StateQueueYields/`                                                                          |
 | Common family binding/cancel/finalize  | `onchain/plutarch/src/Midgard/FaultProof/Common.hs`                                                                                  |
 | Native transaction commitments/codecs  | `onchain/plutarch/src/Midgard/Lib/NativeTx/`                                                                                         |

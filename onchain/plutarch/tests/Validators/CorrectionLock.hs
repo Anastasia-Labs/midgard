@@ -551,53 +551,13 @@ availabilityCases =
 
 deinitCases :: [Case]
 deinitCases =
-  [ spendCase "deinit" Accept deinitTx
-  , spendCase
-      "deinit beside other inputs and outputs"
-      Accept
-      deinitTx {inputs = [walletIn earlyRef, hubIn, lockIn idle, walletIn laterRef], outputs = [walletOut, walletOut], redeemers = [(Spending lockRef, deinit 1), (Minting sqCs, Constr 1 [])]}
-  , spendCase "deinit hub index names the lock" Reject (withLockRedeemer (deinit 1) deinitTx)
-  , spendCase "deinit hub index negative" Reject (withLockRedeemer (deinit (-1)) deinitTx)
-  , spendCase "deinit hub oracle referenced, not spent" Reject deinitTx {inputs = [lockIn idle], referenceInputs = [hubIn]}
-  , spendCase "deinit hub oracle names another state queue" Reject deinitTx {inputs = [TxInInfo hubRef (hubOut (hubDatum otherSqHash)), lockIn idle]}
-  , spendCase
-      "deinit hub oracle at another script"
-      Reject
-      deinitTx {inputs = [TxInInfo hubRef (TxOut (scriptAddress miscHash) (value 2_000_000 [(hubCs, hubName, 1)]) (inline (hubDatum sqHash)) Nothing), lockIn idle]}
-  , spendCase
-      "deinit hub oracle holds another token"
-      Reject
-      deinitTx {inputs = [TxInInfo hubRef (TxOut (scriptAddress hubHash) (value 2_000_000 [(hubCs, hubName, 1), (miscCs, TokenName "x", 1)]) (inline (hubDatum sqHash)) Nothing), lockIn idle]}
-  , spendCase
-      "deinit hub oracle datum by hash"
-      Reject
-      deinitTx
-        { inputs = [TxInInfo hubRef (TxOut (scriptAddress hubHash) (value 2_000_000 [(hubCs, hubName, 1)]) (OutputDatumHash someHash) Nothing), lockIn idle]
-        , datums = [(someHash, Datum (dataToBuiltinData (hubDatum sqHash)))]
-        }
-  , spendCase
-      "deinit hub oracle at a key address"
-      Reject
-      deinitTx {inputs = [TxInInfo hubRef (TxOut wallet (value 2_000_000 [(hubCs, hubName, 1)]) (inline (hubDatum sqHash)) Nothing), lockIn idle]}
-  , spendCase "deinit state queue redeemer InitV1" Reject (withSqRedeemer (Constr 0 [I 0]) deinitTx)
-  , spendCase "deinit state queue redeemer Deinit with a field" Reject (withSqRedeemer (Constr 1 [I 0]) deinitTx)
-  , spendCase "deinit of a Locked lock" Reject deinitTx {inputs = [hubIn, lockIn (fraudLocked target proofName)]}
-  , spendCase "deinit of Idle with a field" Reject deinitTx {inputs = [hubIn, lockIn (Constr 0 [I 0])]}
-  , spendCase "deinit without burning the lock" Reject deinitTx {mint = [(hubCs, hubName, -1), (sqCs, TokenName "MIDGARD_CONFIRMED_STATE", -1)]}
-  , spendCase
-      "deinit re-creates the lock"
-      (ProvenRedundant "C1 + L5: supply 1 burned with mint -1 leaves zero lock tokens for any output under ledger value conservation")
-      (withOutputs [lockOut idle] deinitTx)
-  , spendCase
-      "deinit with an output holding two lock tokens"
-      Accept
-      (withOutputs [TxOut wallet (value 2_000_000 [(hubCs, lockName, 2)]) NoOutputDatum Nothing] deinitTx)
+  [ spendCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
+  , spendCase "Deinit with an extra field rejected" Reject (withLockRedeemer (Constr 1 [I 0, bData ""]) deinitTx)
   ]
 
 shapeCases :: [Case]
 shapeCases =
   [ spendCase "Correct with an extra field" (ShapeOnly "the lock's checks depend only on its one field, the hub index, which is read and checked; an extra field never enters them") (withLockRedeemer (Constr 0 [I 0, I 9]) acquire)
-  , spendCase "Deinit with an extra field" (ShapeOnly "the lock's checks depend only on its one field, the hub index, which is read and checked; an extra field never enters them") (withLockRedeemer (Constr 1 [I 0, bData ""]) deinitTx)
   , spendCase
       "fraud removal with an unread field of another kind"
       (ShapeOnly "the lock's transition depends only on fields 2, 4 and 5 and the approach's constructor, which are read and checked; field 1 never enters it")
@@ -649,8 +609,4 @@ shapeCases =
           (challengeAt (scriptAddress availHash) [(availCs, TokenName challengeName, 1)] (Constr 0 [Constr 0 [I 1, bData hubHash, bData target, I 1, Constr 0 [], List [I 0]], bData challengeName, bData operator, I 0, I deadline]))
           acquireTx
       )
-  , spendCase
-      "deinit hub datum with an unread field of another kind"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token, and Deinit depends only on the state_queue field, read and checked as bytes; field 10 never enters it")
-      deinitTx {inputs = [TxInInfo hubRef (hubOut (Constr 0 (take 10 (hubFields sqHash) <> [I 0] <> drop 11 (hubFields sqHash)))), lockIn idle]}
   ]
