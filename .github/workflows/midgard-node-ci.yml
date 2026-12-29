@@ -70,14 +70,15 @@ permissions:
   contents: read
 
 # PLUTARCH EXPORTER & JOB LAYOUT. Every independent gate is its own job, so one
-# red does not hide the rest: `blueprints` builds `exe:midgard-export`
-# once from `onchain/plutarch/flake.lock` and exports all four blueprints
-# (preprod-testing, interactive-emulator, curated-emulator, preprod-public)
-# inside the Nix shell, sharing portable JSON artifacts with downstream jobs.
-# jobs run that binary to produce and stamp each profile's `plutus.json`, and
-# each package job's `prebuild` rebuilds the packages its checks read. The
-# `gate` job at the bottom is the one check branch protection should require;
-# `scripts/ci/lint-workflows.mjs` holds it to the fail-closed shape.
+# red does not hide the rest: `blueprints` restores all four profile blueprints
+# from an exact-key cache (verifying stamps and verifier pins) or builds
+# `exe:midgard-export` once inside the Nix shell and exports them, sharing
+# portable JSON artifacts with downstream jobs. `workspace-build` builds every
+# demo package once and shares stamped `dist` outputs (`workspace-dist`), while
+# `native-mpf` builds and shares the Rust native binaries (`native-binaries`),
+# so downstream jobs verify freshness stamps instead of repeating prebuilds.
+# The `gate` job at the bottom is the one check branch protection should
+# require; `scripts/ci/lint-workflows.mjs` holds it to the fail-closed shape.
 env:
   L1_BLOCKFROST_API_URL: https://blockfrost.invalid
   L1_BLOCKFROST_KEY: test-key
@@ -104,28 +105,76 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           install-filter: midgard-demo
+      # Exact-match cache for the four exported blueprints and their build
+      # records (~5.85 MB total). On an off-chain PR where none of the
+      # Plutarch, deployment-profile, or profile-driver inputs moved, verify
+      # the restored stamps and skip Nix/Cabal completely.
+      - name: Restore cached Plutarch blueprints
+        id: blueprint-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            onchain/plutarch/plutus.json
+            onchain/plutarch/plutus.json.deployment.json
+            onchain/plutarch/build/interactive-emulator/plutus.json
+            onchain/plutarch/build/interactive-emulator/plutus.json.deployment.json
+            onchain/plutarch/build/curated-emulator/plutus.json
+            onchain/plutarch/build/curated-emulator/plutus.json.deployment.json
+            onchain/plutarch/build/preprod-public/plutus.json
+            onchain/plutarch/build/preprod-public/plutus.json.deployment.json
+          key: plutarch-blueprints-v1-${{ runner.os }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**', 'onchain/plutarch/nix/**', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/cabal.project', 'onchain/plutarch/blueprint-schema.json', 'config/deployments/**', 'demo/scripts/deployment-profile*.mjs', 'demo/scripts/lib/blueprint-stamp.mjs', 'demo/midgard-test-support/interactive-emulator.js', 'demo/midgard-test-support/curated-emulator.js', 'demo/midgard-test-support/preprod-public-profile.js', 'demo/midgard-test-support/preprod-rehearsal-profile.js') }}
+      - name: Verify cached blueprints
+        if: steps.blueprint-cache.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          pnpm --dir demo deployment:check preprod-testing
+          node demo/scripts/lib/blueprint-stamp.mjs onchain/plutarch/plutus.json
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { verifyBlueprintVerifierPins } from "./demo/scripts/deployment-profile-plutarch.mjs";
+            import { blueprintReadiness } from "./scripts/contrib/blueprint.mjs";
+            const readiness = blueprintReadiness(process.cwd());
+            if (!readiness.ready) throw new Error(readiness.reason);
+            verifyBlueprintVerifierPins(
+              JSON.parse(readFileSync("onchain/plutarch/plutus.json", "utf8")),
+              readFileSync("config/deployments/plutarch-pins.json", "utf8"),
+            );
+          '
+          MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1 node demo/midgard-test-support/interactive-emulator.js
+          MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1 node demo/midgard-test-support/curated-emulator.js
+          MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1 node demo/midgard-test-support/preprod-public-profile.js
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        if: steps.blueprint-cache.outputs.cache-hit != 'true'
         with:
           github_access_token: ${{ github.token }}
           extra_nix_config: |
             accept-flake-config = true
             allow-import-from-derivation = true
+            connect-timeout = 2
+            download-attempts = 1
+      - name: Configure Cabal cache directory
+        if: steps.blueprint-cache.outputs.cache-hit != 'true'
+        run: echo "CABAL_DIR=${RUNNER_TEMP}/cabal" >> "$GITHUB_ENV"
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        if: steps.blueprint-cache.outputs.cache-hit != 'true'
         with:
           primary-key: plutarch-nix-${{ runner.os }}-${{ hashFiles('onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**', 'onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
           restore-prefixes-first-match: plutarch-nix-${{ runner.os }}-
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.blueprint-cache.outputs.cache-hit != 'true'
         with:
           path: |
-            ~/.cabal/packages
-            ~/.cabal/store
-          key: plutarch-cabal-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal') }}
+            ${{ runner.temp }}/cabal
+            onchain/plutarch/dist-newstyle
+          key: plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**') }}
           restore-keys: |
-            plutarch-cabal-${{ runner.os }}-
+            plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-
+            plutarch-cabal-export-v2-${{ runner.os }}-
       # Builds `exe:midgard-export` once inside the Nix shell and exports all
       # four profile blueprints and their `.deployment.json` records so
       # downstream non-Nix jobs only consume portable JSON artifacts.
       - name: Build Plutarch exporter and export blueprints
+        if: steps.blueprint-cache.outputs.cache-hit != 'true'
         run: >-
           nix develop --accept-flake-config ./onchain/plutarch#ci --command bash -euo pipefail -c '
             (cd onchain/plutarch && cabal update && cabal build exe:midgard-export)
@@ -171,6 +220,36 @@ jobs:
             onchain/plutarch/build/preprod-public/plutus.json.deployment.json
           if-no-files-found: error
           retention-days: 3
+
+  # Builds every demo workspace package once with `testnet-blueprint` on disk
+  # so every `.contrib-build-v1.json` stamp hashes the same `SHARED_INPUT_FILES`
+  # closure (which includes `onchain/plutarch/plutus.json` and its build record)
+  # and identical `$GITHUB_WORKSPACE` root as downstream jobs. Downstream jobs
+  # restore `workspace-dist` and let `contrib build` verify freshness in <1s
+  # instead of repeating 3-5 min prebuild chains on every runner.
+  workspace-build:
+    name: Build demo workspace
+    needs: [blueprints]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/demo-setup
+        with:
+          blueprint: "true"
+      - name: Build all demo workspace packages
+        run: pnpm --dir demo run build
+      - name: Share compiled workspace dist and build stamps with later jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: workspace-dist
+          path: |
+            demo/*/dist
+            demo/midgard-validation/vendor
+            !demo/midgard-app/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   # The launch surface. Every compose stack an operator can be told to run
   # must render from `.env.example` alone, so a mistyped overlay fails here
@@ -240,7 +319,7 @@ jobs:
   # the state of the others.
   golden-channels:
     name: Golden channels
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -248,7 +327,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk
+          workspace-dist: "true"
       - name: Check canonical V1 profile documentation
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run docs:consensus-profile-v1
@@ -287,7 +366,7 @@ jobs:
 
   lucid-midgard:
     name: lucid-midgard
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -295,7 +374,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: midgard-core midgard-mpf-native midgard-sdk midgard-da midgard-validation midgard-fault-proofs midgard-replica mg-challenger
+          workspace-dist: "true"
       - name: Build lucid-midgard
         run: pnpm --dir demo/lucid-midgard run build
       - name: Typecheck lucid-midgard
@@ -349,7 +428,6 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard
       - name: Build and test Midgard core DA transport
         run: pnpm --dir demo/midgard-core run build && pnpm --dir demo/midgard-core test
       # Each validator is published as a reference script in a transaction of
@@ -374,7 +452,7 @@ jobs:
 
   midgard-sdk:
     name: midgard-sdk
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -382,7 +460,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core
+          workspace-dist: "true"
       - name: Build, typecheck, and test Midgard SDK
         run: pnpm --dir demo/midgard-sdk run build && pnpm --dir demo/midgard-sdk run typecheck && pnpm --dir demo/midgard-sdk test
       - name: Build, typecheck, and test Midgard DA
@@ -401,7 +479,7 @@ jobs:
 
   midgard-validation:
     name: midgard-validation
-    needs: [blueprints]
+    needs: [blueprints, workspace-build, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -409,17 +487,10 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk
-      - name: Install the native test toolchain
-        run: rustup toolchain install 1.94.1 --profile minimal
-      - name: Cache the native test dependency
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: demo/midgard-validation/native/uplc-evaluator
+          workspace-dist: "true"
+          native-binaries: "true"
       - name: Build, typecheck, and test Midgard validation
-        env:
-          RUSTUP_TOOLCHAIN: 1.94.1
-        run: pnpm --dir demo/midgard-validation run build && pnpm --dir demo/midgard-validation run typecheck && pnpm --dir demo/midgard-validation test
+        run: pnpm --dir demo/midgard-validation run build && pnpm --dir demo/midgard-validation run typecheck && pnpm --dir demo/midgard-validation test -- --reporter=default
 
   # Wall-clock benchmarks of the CEK executor and the trace commitment at the
   # execution budget cap. The validation job gates the same runs on
@@ -427,7 +498,7 @@ jobs:
   # so these only report.
   midgard-validation-bench:
     name: midgard-validation benchmarks
-    needs: [blueprints]
+    needs: [blueprints, workspace-build, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -435,7 +506,8 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk
+          workspace-dist: "true"
+          native-binaries: "true"
       # workflow-lint: allow continue-on-error — wall-clock benchmark; its bounds depend on the runner. The validation job gates the same runs on bytes hashed and semantic-store reads per step; this bench is the only check on work neither counts
       # The step's own limit, well inside the job's, so a slow or hung bench
       # fails only this step: a job that hits its timeout fails the gate.
@@ -450,7 +522,7 @@ jobs:
   # repeat this work.
   midgard-fault-proofs-build:
     name: midgard-fault-proofs build and typecheck
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -458,7 +530,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-da midgard-validation
+          workspace-dist: "true"
       - name: Build fault-proof tooling
         run: pnpm --dir demo/midgard-fault-proofs run build
       - name: Typecheck fault-proof tooling
@@ -477,7 +549,7 @@ jobs:
   # and rekey the table's reserve.
   midgard-fault-proofs:
     name: midgard-fault-proofs (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: [blueprints]
+    needs: [blueprints, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -487,21 +559,13 @@ jobs:
     # Bound evaluator parallelism on the standard hosted runner.
     env:
       MIDGARD_FAULT_PROOF_FORKS: "2"
-      RUSTUP_TOOLCHAIN: 1.94.1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
           interactive-blueprint: "true"
-      - name: Install the native test toolchain
-        run: rustup toolchain install 1.94.1 --profile minimal
-      - name: Cache native MPF and validation builds
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: |
-            demo/midgard-mpf-native/native
-            demo/midgard-validation/native/uplc-evaluator
+          native-binaries: "true"
       # The test run records each file's seconds (durationShards in
       # midgard-test-support); `test-durations` merges the shards' records into
       # the refreshed shard table.
@@ -517,12 +581,14 @@ jobs:
           path: ${{ runner.temp }}/file-durations.json
           if-no-files-found: warn
 
-  # The watcher's typecheck, once per run rather than on every shard below.
-  # It resolves workspace packages from source and needs no dist. Its eslint
-  # and prettier passes are the workspace-wide ones in the `lint` job.
+  # The watcher's build proof and typecheck, once per run rather than on every
+  # shard below. No watcher test runs the built CLI; the build step here is the
+  # hosted proof that the watcher package builds (scripts/preflight/runtime-owner.test.mjs
+  # requires one for every package with a build script) and verifies the
+  # restored `workspace-dist` stamp in <1s.
   midgard-watcher-typecheck:
     name: midgard-watcher typecheck
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -530,7 +596,11 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
+          workspace-dist: "true"
+      - name: Build the watcher package
+        run: pnpm --dir demo/mg-challenger run build
       - name: Typecheck Midgard watcher
+        if: ${{ !cancelled() }}
         run: pnpm --dir demo/mg-challenger run typecheck
 
   # The watcher suite. The compose-render job covers its compose stack and
@@ -541,7 +611,7 @@ jobs:
   # Sharded like fault-proofs once ~210 files outgrew one 45-minute job.
   midgard-watcher:
     name: midgard-watcher (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: [blueprints]
+    needs: [blueprints, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -552,6 +622,7 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -569,11 +640,7 @@ jobs:
         with:
           blueprint: "true"
           interactive-blueprint: "true"
-      # No watcher test runs the built CLI; this step is the hosted proof that
-      # the watcher package builds (scripts/preflight/runtime-owner.test.mjs
-      # requires one for every package with a build script).
-      - name: Build the watcher package
-        run: pnpm --dir demo/mg-challenger run build
+          native-binaries: "true"
       # The test run records each file's seconds (durationShards in
       # midgard-test-support); `test-durations` merges the shards' records into
       # the refreshed shard table.
@@ -654,13 +721,19 @@ jobs:
           path: ${{ runner.temp }}/ci-file-durations
           if-no-files-found: warn
 
+  # Compiles and tests both native Rust artifacts once with `testnet-blueprint`
+  # present so their `.contrib-native-v1.json` stamps match the `SHARED_INPUT_FILES`
+  # closure of every downstream blueprint-bearing job.
   native-mpf:
     name: Native MPF and validation
+    needs: [blueprints]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
+        with:
+          blueprint: "true"
       - name: Install native MPF Rust toolchain
         run: rustup toolchain install 1.94.1 --profile minimal --component rustfmt
       - name: Cache the native Rust cargo builds
@@ -681,11 +754,22 @@ jobs:
         run: |
           pnpm --dir demo/midgard-validation run native:uplc:check
           pnpm --dir demo/midgard-validation run native:uplc:build
+      - name: Share native MPF and UPLC binaries and stamps with later jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-binaries
+          path: |
+            demo/midgard-mpf-native/native/target/release/architecture-g-owner
+            demo/midgard-mpf-native/native/target/release/architecture-g-owner.contrib-native-v1.json
+            demo/midgard-validation/native/uplc-evaluator/target/release/midgard-uplc-evaluator.node
+            demo/midgard-validation/native/uplc-evaluator/target/release/midgard-uplc-evaluator.node.contrib-native-v1.json
+          if-no-files-found: error
+          retention-days: 1
 
   # Shared native MPF library, keyless replica library, and mg-node RPC/replica process.
   mg-node-and-replica:
     name: mg-node, midgard-replica, and midgard-mpf-native
-    needs: [blueprints]
+    needs: [blueprints, workspace-build, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -693,21 +777,8 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: midgard-core midgard-mpf-native midgard-validation midgard-sdk midgard-da lucid-midgard midgard-l1-follower midgard-fault-proofs midgard-replica mg-node
-      - name: Install Rust toolchain for native MPF and UPLC binaries
-        run: rustup toolchain install 1.94.1 --profile minimal --component rustfmt
-      - name: Cache the native Rust cargo builds
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: |
-            demo/midgard-mpf-native/native
-            demo/midgard-validation/native/uplc-evaluator
-      - name: Build native MPF owner and UPLC evaluator
-        env:
-          RUSTUP_TOOLCHAIN: 1.94.1
-        run: |
-          pnpm --dir demo/midgard-mpf-native run native:build
-          pnpm --dir demo/midgard-validation run native:uplc:build
+          workspace-dist: "true"
+          native-binaries: "true"
       - name: Build, typecheck, and test @al-ft/midgard-mpf-native
         run: pnpm --dir demo/midgard-mpf-native run build && pnpm --dir demo/midgard-mpf-native run typecheck && pnpm --dir demo/midgard-mpf-native test
       - name: Build, typecheck, and test @al-ft/midgard-replica
@@ -719,7 +790,7 @@ jobs:
 
   installed-boundaries:
     name: Installed package boundaries
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -727,6 +798,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
+          workspace-dist: "true"
       - name: Check every built package from an isolated production installation
         run: node scripts/preflight.mjs --run demo-boundary
 
@@ -736,15 +808,14 @@ jobs:
   # installed it.
   lint:
     name: Lint and format
-    needs: [blueprints]
+    needs: [workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
         with:
-          blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-da midgard-validation midgard-fault-proofs midgard-replica mg-challenger mg-sequencer mg-node
+          workspace-dist: "true"
       - name: Lint the demo workspace
         run: node scripts/preflight.mjs --run demo-lint
       - name: Format-check the demo workspace
@@ -753,12 +824,13 @@ jobs:
 
   da-committee-node:
     name: da-committee-node
-    needs: [blueprints]
+    needs: [blueprints, workspace-build, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
       postgres:
         image: postgres:16-alpine
+        command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -775,7 +847,8 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-da midgard-validation midgard-fault-proofs
+          workspace-dist: "true"
+          native-binaries: "true"
       - name: Verify DA committee transport and admission
         run: pnpm --dir demo/da-committee-node run typecheck && pnpm --dir demo/da-committee-node test
 
@@ -789,6 +862,7 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -816,7 +890,7 @@ jobs:
   # `blueprint` job built.
   midgard-user-cli:
     name: midgard-user-cli
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -824,14 +898,14 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk
+          workspace-dist: "true"
       - name: Build, typecheck, and test the Midgard user CLI
         run: pnpm --dir demo/midgard-user-cli run build && pnpm --dir demo/midgard-user-cli run typecheck && pnpm --dir demo/midgard-user-cli test
 
   # The public website and its server.
   midgard-app:
     name: midgard-app
-    needs: [blueprints]
+    needs: [blueprints, workspace-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -839,7 +913,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-user-cli
+          workspace-dist: "true"
       - name: Build, typecheck, and test the website
         run: pnpm --dir demo/midgard-app run build && pnpm --dir demo/midgard-app run typecheck && pnpm --dir demo/midgard-app test
 
@@ -859,6 +933,7 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
+        command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -886,17 +961,15 @@ jobs:
 
   # The node's typecheck, once per run and alongside the test shards rather
   # than on one of them, where it would add about a minute to that shard's
-  # wall time. It resolves workspace packages from source and needs no dist.
+  # wall time. It resolves workspace packages from source and reads neither
+  # dist nor plutus.json, so it starts immediately without waiting for blueprints.
   midgard-node-typecheck:
     name: midgard-node typecheck
-    needs: [blueprints]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
-        with:
-          blueprint: "true"
       - name: Typecheck Midgard node
         run: pnpm --dir demo/mg-sequencer run typecheck
 
@@ -907,7 +980,7 @@ jobs:
   # pins (tests/test-env.ts) never span two shards.
   midgard-node:
     name: midgard-node (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: [blueprints]
+    needs: [blueprints, workspace-build, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -934,13 +1007,8 @@ jobs:
         with:
           blueprint: "true"
           interactive-blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-da midgard-validation midgard-fault-proofs midgard-replica mg-challenger
-      - name: Cache native MPF and validation builds
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          workspaces: |
-            demo/midgard-mpf-native/native
-            demo/midgard-validation/native/uplc-evaluator
+          workspace-dist: "true"
+          native-binaries: "true"
       - name: Build Midgard node
         run: pnpm --dir demo/mg-sequencer run build
       # The test run records each file's seconds (durationShards in
@@ -962,7 +1030,7 @@ jobs:
   # Its eslint pass is the workspace-wide one in the `lint` job.
   midgard-node-tools:
     name: midgard-node-tools
-    needs: [blueprints]
+    needs: [blueprints, workspace-build, native-mpf]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -987,7 +1055,8 @@ jobs:
         with:
           blueprint: "true"
           preprod-public-blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-da midgard-validation midgard-fault-proofs midgard-replica mg-challenger mg-sequencer mg-node
+          workspace-dist: "true"
+          native-binaries: "true"
       - name: Typecheck, build, and test Midgard node tools
         run: |
           pnpm --dir demo/midgard-node-tools run typecheck
@@ -1111,6 +1180,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs:
       - blueprints
+      - workspace-build
       - compose-render
       - golden-channels
       - lucid-midgard

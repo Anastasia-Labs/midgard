@@ -28,6 +28,19 @@ inputs:
   install-filter:
     description: Optional `pnpm install --filter` selector (default installs every package).
     default: ""
+  workspace-dist:
+    description: >-
+      "true" restores compiled demo/*/dist and demo/midgard-validation/vendor
+      (including .contrib-build-v1.json and .source-digest-v1.json stamps) from
+      the run's `workspace-dist` artifact.
+    default: "false"
+  native-binaries:
+    description: >-
+      "true" restores compiled native Rust binaries (architecture-g-owner and
+      midgard-uplc-evaluator.node) and their .contrib-native-v1.json stamps
+      from the run's `native-binaries` artifact, restores executable mode, and
+      ensures the matching Rust 1.94.1 toolchain is active for checkNative().
+    default: "false"
   prebuild:
     description: >-
       Space-separated demo package directories to `pnpm run build`, in order,
@@ -103,6 +116,28 @@ runs:
       if: inputs.interactive-blueprint == 'true' || inputs.preprod-public-blueprint == 'true'
       shell: bash
       run: echo "MIDGARD_REQUIRE_PREBUILT_BLUEPRINTS=1" >> "$GITHUB_ENV"
+    - name: Download prebuilt workspace dist and build stamps
+      if: inputs.workspace-dist == 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: workspace-dist
+        path: demo
+    - name: Download prebuilt native MPF and UPLC binaries and stamps
+      if: inputs.native-binaries == 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: native-binaries
+        path: demo
+    - name: Prepare restored native binaries and matching Rust toolchain
+      if: inputs.native-binaries == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        chmod +x demo/midgard-mpf-native/native/target/release/architecture-g-owner
+        if ! rustup toolchain list | grep -q '^1\.94\.1'; then
+          rustup toolchain install 1.94.1 --profile minimal
+        fi
+        echo "RUSTUP_TOOLCHAIN=1.94.1" >> "$GITHUB_ENV"
     - name: Build prerequisite workspace packages
       if: inputs.prebuild != ''
       shell: bash
