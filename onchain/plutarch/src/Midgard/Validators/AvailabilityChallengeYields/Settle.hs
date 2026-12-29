@@ -20,7 +20,6 @@ module Midgard.Validators.AvailabilityChallengeYields.Settle (availabilityYieldS
 
 import Midgard.Lib.Availability (
   Descriptor (..),
-  paramChallengeRecordLovelace,
   paramMaxSettlementFee,
   pchallengeSuffix,
   pdescriptor,
@@ -47,7 +46,7 @@ import Midgard.Lib.Context (
   pscriptUnstaked,
   ptokens,
  )
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pconstrOf, pguard, pisEmpty, pnoMore, pnonEmpty, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconsByte, pconstr, pconstrFields, pconstrOf, pguard, pisEmpty, pnoMore, pnonEmpty, (#&&))
 import Midgard.Lib.Interval (plowerBound)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -84,89 +83,56 @@ psettle ownD parameters tx =
                     plet (pasInt # terminalInD) $ \terminalIn ->
                       plet (pasInt # trancheInD) $ \trancheIn ->
                         pinput (pindexFrom0 (pasInt # recordIndexD) (pasList # refsD)) $ \_ recordUtxo ->
-                          poutput recordUtxo $ \recordAddress recordValue recordDatum _ ->
-                            pats [0, 1, 2, 4] (pconstrFields (pinlineDatum recordDatum)) $ \case
-                              [commitmentD, nameD, challengerD, deadlineD] ->
-                                plet (pasByteStr # nameD) $ \name ->
-                                 plet (pasByteStr # challengerD) $ \challenger ->
-                                  plet (pasInt # deadlineD) $ \deadline ->
-                                  pnonEmpty (pasMap # recordValue) $ \recordAda recordRest ->
-                                    -- `authenticated_challenge_record`
-                                    pguard
-                                      ( pscriptUnstaked # own # recordAddress
-                                          -- L3: the Ada entry is first.
-                                          #&& padaOf recordAda #== pasInt # pat paramChallengeRecordLovelace params
-                                          #&& pisOnlyAsset # own # name # recordRest
-                                      )
-                                      $ -- S6: `OpenChallenge` checked the commitment canonical and
-                                        -- `deployment_identity == hub_oracle_policy_id` when minting
-                                        -- the immutable `DACH` record.
-                                        pats [1, 2, 5] (pconstrFields commitmentD)
-                                      $ \case
-                                        [diD, hhD, descriptorsD] ->
-                                          plet (pasByteStr # diD) $ \di ->
-                                            plet (pasByteStr # hhD) $ \hh ->
-                                              pconstr carrierD $ \carrierTag carrierFields ->
-                                                pguard
-                                                  -- Two inputs without a carrier, three with one. No
-                                                  -- distinctness of the terminal, tranche and carrier
-                                                  -- indices: the terminal holds exactly its DACT token, the
-                                                  -- thread exactly its DT token, the carrier Ada only.
-                                                  (pcaseInt carrierTag [plengthIs 3 inputs, plengthIs 2 inputs])
-                                                  $ pterminalIn own inputs terminalIn name di hh challenger deadline
-                                                  $ \terminal ->
-                                                    -- `list.at(commitment.tranche_descriptors, next_tranche_index)`
-                                                    -- S6: `OpenChallenge` checked every descriptor canonical at mint.
-                                                    pdescriptor False (pindexFrom0 (tNext terminal) (pasList # descriptorsD)) $ \d ->
-                                                      pinput (pindexFrom0 trancheIn inputs) $ \trancheRef trancheUtxo ->
-                                                        poutput trancheUtxo $ \trancheAddress trancheValue trancheDatum trancheScript ->
-                                                          pnonEmpty (pasMap # trancheValue) $ \trancheAda trancheRest ->
-                                                            pguard
-                                                              ( pscriptUnstaked # own # trancheAddress
-                                                                  #&& pnoReferenceScript trancheScript
-                                                                  -- L3: the Ada entry is first, so the rest is
-                                                                  -- `without_lovelace`.
-                                                                  #&& pisOnlyAsset # own # tTrancheName terminal # trancheRest
-                                                              )
-                                                              $ plet
-                                                                ( plam $ \status timedOut carrierLovelace ->
-                                                                    pwrite
-                                                                      own
-                                                                      params
-                                                                      (pasList # outputsD)
-                                                                      (pasInt # terminalOutD)
-                                                                      (pasInt # feeD)
-                                                                      (pasMap # mintD)
-                                                                      terminal
-                                                                      di
-                                                                      hh
-                                                                      name
-                                                                      challenger
-                                                                      deadline
-                                                                      (padaOf trancheAda + carrierLovelace)
-                                                                      status
-                                                                      timedOut
-                                                                )
-                                                              $ \k ->
-                                                                psettlement
-                                                                  own
-                                                                  inputs
-                                                                  range
-                                                                  carrierTag
-                                                                  carrierFields
-                                                                  diD
-                                                                  hhD
-                                                                  di
-                                                                  hh
-                                                                  name
-                                                                  challenger
-                                                                  deadline
-                                                                  d
-                                                                  trancheRef
-                                                                  (pinlineDatum trancheDatum)
-                                                                  k
-                                        _ -> perror
-                              _ -> perror
+                          poutput recordUtxo $ \_ recordValue recordDatum _ ->
+                            plet (pasByteStr # pat 1 (pconstrFields (pinlineDatum recordDatum))) $ \name ->
+                              -- S6: DACH token authentication alone establishes script
+                              -- address, 32-byte name, exact record lovelace, and
+                              -- canonical commitment. L3: the Ada entry is first.
+                              pguard (pnonEmpty (pasMap # recordValue) (\_ recordRest -> pisOnlyAsset # own # name # recordRest)) $
+                                pconstr carrierD $ \carrierTag carrierFields ->
+                                  pguard
+                                    -- Two inputs without a carrier, three with one. No
+                                    -- distinctness of the terminal, tranche and carrier
+                                    -- indices: the terminal holds exactly its DACT token, the
+                                    -- thread exactly its DT token, the carrier Ada only.
+                                    (pcaseInt carrierTag [plengthIs 3 inputs, plengthIs 2 inputs])
+                                    $ pterminalIn own inputs terminalIn name
+                                    $ \terminal ->
+                                      pinput (pindexFrom0 trancheIn inputs) $ \trancheRef trancheUtxo ->
+                                        poutput trancheUtxo $ \_ trancheValue trancheDatum _ ->
+                                          pnonEmpty (pasMap # trancheValue) $ \trancheAda trancheRest ->
+                                            -- S6: DT token authentication establishes script
+                                            -- address, no reference script, and matching
+                                            -- challenge fields & canonical descriptor.
+                                            -- L3: the Ada entry is first.
+                                            pguard (pisOnlyAsset # own # tTrancheName terminal # trancheRest) $
+                                              plet
+                                                ( plam $ \status timedOut carrierLovelace ->
+                                                    pwrite
+                                                      own
+                                                      params
+                                                      (pasList # outputsD)
+                                                      (pasInt # terminalOutD)
+                                                      (pasInt # feeD)
+                                                      (pasMap # mintD)
+                                                      terminal
+                                                      name
+                                                      (padaOf trancheAda + carrierLovelace)
+                                                      status
+                                                      timedOut
+                                                )
+                                                $ \k ->
+                                                  psettlement
+                                                    own
+                                                    inputs
+                                                    range
+                                                    carrierTag
+                                                    carrierFields
+                                                    terminal
+                                                    name
+                                                    trancheRef
+                                                    (pinlineDatum trancheDatum)
+                                                    k
               _ -> perror
     _ -> perror
 
@@ -178,81 +144,69 @@ plengthIs n xs
 
 -- | The spent terminal accumulator's fields this yield uses.
 data Terminal s = Terminal
-  { tNextD, tFoldedD, tTimedOutD, tDetachedD :: Term s PData
-  , tNext, tRemaining :: Term s PInteger
+  { tDiD, tHhD, tNextD, tFoldedD, tTimedOutD, tDetachedD :: Term s PData
+  , tDi, tHh, tChallenger :: Term s PByteString
+  , tNext, tDeadline, tRemaining :: Term s PInteger
   , tTrancheName, tName :: Term s PByteString
   }
 
-{- | The terminal accumulator input at the index: at @from_script(own)@ with no
-reference script, holding exactly its remaining lovelace and its token, its
-datum naming this commitment's deployment and header, this challenge, its
-deadline and challenger, with a 32-byte folded accumulator. The datum is read
-by position (D1). Passes on its fields and the tranche and terminal names
-(@tranche_asset_name_v1@ at its next index, @terminal_accumulator_asset_name_v1@).
+{- | The terminal accumulator input at the index, authenticated by its @DACT@
+token. Under S6 (@docs/cross-validator-facts.md@), holding the sole
+@DACT@ token guarantees script address, no reference script, @Ada == remaining@,
+32-byte folded accumulator, and matching @di@, @hh@, @name@, @deadline@, and
+@challenger@ written by @OpenChallenge@ and preserved by @SettleTranche@ and
+@DetachTerminal@.
 -}
 pterminalIn ::
   Term s PByteString ->
   Term s (PBuiltinList PData) ->
   Term s PInteger ->
   Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
   (Terminal s -> Term s PUnit) ->
   Term s PUnit
-pterminalIn own inputs terminalIn name di hh challenger deadline k =
+pterminalIn own inputs terminalIn name k =
   pinput (pindexFrom0 terminalIn inputs) $ \_ terminalUtxo ->
-    poutput terminalUtxo $ \address value datum referenceScript ->
-      pats [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] (pconstrFields (pinlineDatum datum)) $ \case
-        [diD, hhD, nameD, nextD, foldedD, timedOutD, deadlineD, challengerD, remainingD, detachedD] ->
+    poutput terminalUtxo $ \_ value datum _ ->
+      pats [0, 1, 3, 4, 5, 6, 7, 8, 9] (pconstrFields (pinlineDatum datum)) $ \case
+        [diD, hhD, nextD, foldedD, timedOutD, deadlineD, challengerD, remainingD, detachedD] ->
           plet (pasInt # nextD) $ \next ->
-            plet (pasInt # remainingD) $ \remaining ->
-              -- `tranche_asset_name_v1` and `terminal_accumulator_asset_name_v1`:
-              -- a 32-byte challenge name and an index from 0 to 63, whose two
-              -- little-endian bytes are it and zero.
-              -- No `0 <= next`: `pconsBS` and `pindexFrom0` both fail on a
-              -- negative index.
-              pguard (plengthBS # name #== 32 #&& next #< 64) $
-                plet (pconstant "DACT" <> pchallengeSuffix name) $ \terminalName ->
-                 plet (pconstant "DT" <> pchallengeSuffix name <> pconsBS # (pintegerToByte # next) # pconstant "\x00") $ \trancheName ->
-                  pnonEmpty (pasMap # value) $ \ada rest ->
-                    pguard
-                      ( pscriptUnstaked # own # address
-                          #&& pnoReferenceScript referenceScript
-                          -- L3: the Ada entry is first.
-                          #&& padaOf ada #== remaining
-                          #&& pisOnlyAsset # own # terminalName # rest
-                          #&& pasByteStr # diD #== di
-                          #&& pasByteStr # hhD #== hh
-                          #&& pasByteStr # nameD #== name
-                          #&& pasInt # deadlineD #== deadline
-                          #&& pasByteStr # challengerD #== challenger
-                          #&& plengthBS # (pasByteStr # foldedD) #== 32
-                      )
-                      $ k
-                        Terminal
-                          { tNextD = nextD
-                          , tFoldedD = foldedD
-                          , tTimedOutD = timedOutD
-                          , tDetachedD = detachedD
-                          , tNext = next
-                          , tRemaining = remaining
-                          , tTrancheName = trancheName
-                          , tName = terminalName
-                          }
+            -- `tranche_asset_name_v1` and `terminal_accumulator_asset_name_v1`:
+            -- S6 guarantees `name` is 32 bytes; `pconsByte` refuses negative `next`.
+            plet (pchallengeSuffix name) $ \suffix ->
+              plet (pconstant "DACT" <> suffix) $ \terminalName ->
+                -- L3: the Ada entry is first.
+                pguard (pnonEmpty (pasMap # value) (\_ rest -> pisOnlyAsset # own # terminalName # rest)) $
+                  plet (pconstant "DT" <> suffix <> pconsByte # next # pconstant "\x00") $ \trancheName ->
+                    plet (pasByteStr # diD) $ \di ->
+                      plet (pasByteStr # hhD) $ \hh ->
+                        plet (pasInt # deadlineD) $ \deadline ->
+                          plet (pasByteStr # challengerD) $ \challenger ->
+                            plet (pasInt # remainingD) $ \remaining ->
+                              k
+                                Terminal
+                                  { tDiD = diD
+                                  , tHhD = hhD
+                                  , tNextD = nextD
+                                  , tFoldedD = foldedD
+                                  , tTimedOutD = timedOutD
+                                  , tDetachedD = detachedD
+                                  , tDi = di
+                                  , tHh = hh
+                                  , tChallenger = challenger
+                                  , tNext = next
+                                  , tDeadline = deadline
+                                  , tRemaining = remaining
+                                  , tTrancheName = trancheName
+                                  , tName = terminalName
+                                  }
         _ -> perror
 
-{- | @validate_settlement_status@: the thread is this challenge's thread of the
-descriptor, and either a receipt whose terminal carrier is the carrier input,
-or active at or past the response deadline, with its latest carrier as the
-carrier input or with none, standing at the tranche's start. Calls the
-continuation with the terminal status (as @Data@), whether the tranche timed
-out, and the carrier's lovelace.
-
-The thread's datum is read by position (D1); the carrier's too
-('pcarrier'). The fields that enter the status are read as their kinds, so
-their @Data@ is what Aiken serialises.
+{- | @validate_settlement_status@: the thread (authenticated by its @DT@ token,
+S6) carries its canonical descriptor directly and is either a receipt whose
+terminal carrier is the carrier input, or active at or past the response
+deadline, with its latest carrier as the carrier input or with none, standing
+at the tranche's start. Calls the continuation with the terminal status (as
+@Data@), whether the tranche timed out, and the carrier's lovelace.
 -}
 psettlement ::
   Term s PByteString ->
@@ -260,19 +214,13 @@ psettlement ::
   Term s PData ->
   Term s PInteger ->
   Term s (PBuiltinList PData) ->
-  Term s PData ->
-  Term s PData ->
+  Terminal s ->
   Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Descriptor s ->
   Term s PData ->
   Term s PData ->
   Term s (PData :--> PBool :--> PInteger :--> PUnit) ->
   Term s PUnit
-psettlement own inputs range carrierTag carrierFields diD hhD di hh name challenger deadline d threadRef thread k =
+psettlement own inputs range carrierTag carrierFields terminal name threadRef thread k =
   pconstr thread $ \threadTag fields ->
     -- The carrier at `carrier_input_index`, created by the transaction that
     -- created the thread, at the given output index.
@@ -289,88 +237,48 @@ psettlement own inputs range carrierTag carrierFields diD hhD di hh name challen
       $ \carrierAt ->
         pcaseInt
           threadTag
-          [ -- Active { deployment_identity, header_hash, challenge_asset_name,
-            -- descriptor, next_offset, accumulator, latest_carrier_output_index,
-            -- response_deadline, challenger }
-            pats [0, 1, 2, 3, 4, 5, 6, 7, 8] fields $ \case
-              [diF, hhF, nameF, descriptorF, offsetD, accD, latestD, deadlineF, challengerF] ->
-                plet (pasInt # offsetD) $ \offset ->
-                  plet (pasByteStr # accD) $ \acc ->
-                    pconstr latestD $ \latestTag latestFields ->
-                      pguard
-                        ( pthreadIs diF hhF nameF descriptorF challengerF di hh name challenger d
-                            #&& pasInt # deadlineF #== deadline
-                            #&& deadline #<= plowerBound range
-                        )
-                        $ k
-                          # pconstrOf 1 [offsetD, accD]
-                          # pconstant True
-                          # pcaseInt
-                            carrierTag
-                            [ -- Some(i): the latest carrier, which must be recorded.
-                              pguard (latestTag #== 0) $
-                                pcarrier own (carrierAt # (pasInt # pat 0 latestFields)) di hh name d acc offset
-                            , -- None: no carrier recorded, the thread at its start.
-                              pguard
-                                ( latestTag #== 1
-                                    #&& offset #== dStart d
-                                    #&& acc #== ptrancheStart diD hhD d
-                                )
-                                0
-                            ]
+          [ -- Active { _, _, _, descriptor, next_offset, accumulator,
+            -- latest_carrier_output_index, _, _ }
+            -- S6: DT token authentication guarantees matching di/hh/name/
+            -- challenger/deadline and canonical descriptor.
+            pats [3, 4, 5, 6] fields $ \case
+              [descriptorF, offsetD, accD, latestD] ->
+                pdescriptor False descriptorF $ \d ->
+                  plet (pasInt # offsetD) $ \offset ->
+                    plet (pasByteStr # accD) $ \acc ->
+                      pconstr latestD $ \latestTag latestFields ->
+                        pguard (tDeadline terminal #<= plowerBound range) $
+                          k
+                            # pconstrOf 1 [offsetD, accD]
+                            # pconstant True
+                            # pcaseInt
+                              carrierTag
+                              [ -- Some(i): the latest carrier, which must be recorded.
+                                pguard (latestTag #== 0) $
+                                  pcarrier own (carrierAt # (pasInt # pat 0 latestFields)) (tDi terminal) (tHh terminal) name d acc offset
+                              , -- None: no carrier recorded, the thread at its start.
+                                pguard
+                                  ( latestTag #== 1
+                                      #&& offset #== dStart d
+                                      #&& acc #== ptrancheStart (tDiD terminal) (tHhD terminal) d
+                                  )
+                                  0
+                              ]
               _ -> perror
-          , -- Receipt { deployment_identity, header_hash, challenge_asset_name,
-            -- descriptor, terminal_accumulator, terminal_carrier_output_index,
-            -- challenger }
-            pats [0, 1, 2, 3, 4, 5, 6] fields $ \case
-              [diF, hhF, nameF, descriptorF, terminalD, carrierIndexD, challengerF] ->
-                plet (pasByteStr # terminalD) $ \terminalAcc ->
-                  -- `expect Some(carrier_index)`
-                  pguard
-                    ( carrierTag #== 0
-                        #&& pthreadIs diF hhF nameF descriptorF challengerF di hh name challenger d
-                        #&& terminalAcc #== dTerminal d
-                    )
-                    $ k
-                      # pconstrOf 0 [terminalD]
-                      # pconstant False
-                      # pcarrier own (carrierAt # (pasInt # carrierIndexD)) di hh name d terminalAcc (dStart d + dLength d)
+          , -- Receipt { _, _, _, descriptor, terminal_accumulator,
+            -- terminal_carrier_output_index, _ }
+            pats [3, 4, 5] fields $ \case
+              [descriptorF, terminalD, carrierIndexD] ->
+                pdescriptor False descriptorF $ \d ->
+                  plet (pasByteStr # terminalD) $ \terminalAcc ->
+                    -- `expect Some(carrier_index)`
+                    pguard (carrierTag #== 0 #&& terminalAcc #== dTerminal d) $
+                      k
+                        # pconstrOf 0 [terminalD]
+                        # pconstant False
+                        # pcarrier own (carrierAt # (pasInt # carrierIndexD)) (tDi terminal) (tHh terminal) name d terminalAcc (dStart d + dLength d)
               _ -> perror
           ]
-
-{- | The thread names this challenge, its deployment, header, descriptor and
-challenger. The spent descriptor is read by position (D1) and compared field
-by field with the commitment's, which is @==@ on the @Data@ for a descriptor
-of its type.
--}
-pthreadIs ::
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Descriptor s ->
-  Term s PBool
-pthreadIs diF hhF nameF descriptorF challengerF di hh name challenger d =
-  pasByteStr # diF #== di
-    #&& pasByteStr # hhF #== hh
-    #&& pasByteStr # nameF #== name
-    #&& pasByteStr # challengerF #== challenger
-    #&& pdescriptor
-      False
-      descriptorF
-      ( \t ->
-          dIndex t #== dIndex d
-            #&& dStart t #== dStart d
-            #&& dLength t #== dLength d
-            #&& dCount t #== dCount d
-            #&& dCommitment t #== dCommitment d
-            #&& dTerminal t #== dTerminal d
-      )
 
 {- | @timeout_carrier_lovelace@ for @Some(carrier)@: the carrier sits at
 @from_script(own)@ with lovelace only and no reference script, and its
@@ -430,15 +338,11 @@ pwrite ::
   Term s (PBuiltinList (PBuiltinPair PData PData)) ->
   Terminal s ->
   Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
   Term s PInteger ->
   Term s PData ->
   Term s PBool ->
   Term s PUnit
-pwrite own params outputs terminalOut feeT mint terminal di hh name challenger deadline released status timedOut =
+pwrite own params outputs terminalOut feeT mint terminal name released status timedOut =
   plet feeT $ \fee ->
     plet (tRemaining terminal + released - fee) $ \lovelace ->
       -- `list.length(tx.outputs) == 1`, and `output_at` of index 0.
@@ -462,8 +366,8 @@ pwrite own params outputs terminalOut feeT mint terminal di hh name challenger d
                     #&& pisOnlyAsset # own # tName terminal # rest
                     #&& pisRecord
                       0
-                      [ pisBytes di
-                      , pisBytes hh
+                      [ pisBytes (tDi terminal)
+                      , pisBytes (tHh terminal)
                       , pisBytes name
                       , pisInt (tNext terminal + 1)
                       , -- `fold_terminal_accumulator_v1`: the spent fields are read
@@ -476,8 +380,8 @@ pwrite own params outputs terminalOut feeT mint terminal di hh name challenger d
                       , -- `has_timed_out_tranche || timed_out`: the spent flag is
                         -- False or True.
                         pisUnit (pif (pconstr (tTimedOutD terminal) (\tag _ -> pcaseInt tag [timedOut, pconstant True])) 1 0)
-                      , pisInt deadline
-                      , pisBytes challenger
+                      , pisInt (tDeadline terminal)
+                      , pisBytes (tChallenger terminal)
                       , pisInt lovelace
                       , psameBool (tDetachedD terminal)
                       ]

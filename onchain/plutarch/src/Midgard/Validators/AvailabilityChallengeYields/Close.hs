@@ -64,7 +64,7 @@ pclose own hub parameters tx =
                         plet (pasInt # terminalIndexD) $ \terminalIndex ->
                           plet (pasList # inputsD) $ \inputs ->
                             plet (pasList # outputsD) $ \outputs ->
-                              pchallenge own hub geometry recordLovelace inputs recordIndex terminalIndex (pasMap # mintD) fee $ \c ->
+                              pchallenge own geometry inputs recordIndex terminalIndex (pasMap # mintD) fee $ \c ->
                                 pnonEmpty (chTerminalRest c) $ \detachedD _ ->
                                   pconstr detachedD $ \detached _ ->
                                     pcheck

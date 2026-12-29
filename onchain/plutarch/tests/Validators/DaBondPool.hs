@@ -480,7 +480,7 @@ spendCases =
           (slashTx 150_000_000 bonded daBond) {referenceInputs = [withHub (TxOut (scriptAddress hubHash) (value 2_000_000 [(hubCs, hubName, 2)]) (inline (hubDatumWith stateQueueHash)) Nothing)]}
        , spendCase
           "slash hub datum of constructor 1"
-          Reject
+          (ShapeOnly "the hub oracle UTxO is authenticated by its token and field 4 is read by position via phubStateQueue (D1); the hub datum is written once at InitV1 with Constr 0")
           (slashTx 150_000_000 bonded daBond) {referenceInputs = [withHub (TxOut (scriptAddress hubHash) (value 2_000_000 [(hubCs, hubName, 1)]) (inline (Constr 1 [B "a", B "b", B "c", B "d", bData stateQueueHash])) Nothing)]}
        , spendCase
           "slash hub datum of four fields"

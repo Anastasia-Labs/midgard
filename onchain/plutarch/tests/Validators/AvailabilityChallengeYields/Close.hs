@@ -501,12 +501,12 @@ closeCases =
   , -- The record
     closeCase "CloseChallenge record and terminal indices alike" Reject (withCloseR (closeR 0 2 2 1 0 1) closeTx)
   , closeCase "CloseChallenge record index -1" Reject (withCloseR (closeR 0 (-1) 2 1 0 1) closeTx)
-  , closeCase "CloseChallenge record at another script" Reject (onInput (ref 0) (withAddress (scriptAddr otherH)) closeTx)
+  , closeCase "CloseChallenge record at another script" (ProvenRedundant s6) (onInput (ref 0) (withAddress (scriptAddr otherH)) closeTx)
   , closeCase
       "CloseChallenge record at a staked availability address"
-      Reject
+      (ProvenRedundant s6)
       (onInput (ref 0) (withAddress (Address (ScriptCredential (ScriptHash (toBuiltin availabilityH))) (Just (StakingHash (PubKeyCredential (PubKeyHash (toBuiltin walletKey))))))) closeTx)
-  , closeCase "CloseChallenge record one lovelace over" Reject (onInput (ref 0) (withValue (value (recordLovelace + 1) [(availCs, tok challengeName, 1)])) closeTx)
+  , closeCase "CloseChallenge record one lovelace over" (ProvenRedundant s6) (onInput (ref 0) (withValue (value (recordLovelace + 1) [(availCs, tok challengeName, 1)])) closeTx)
   , closeCase "CloseChallenge record without its token" Reject (onInput (ref 0) (withValue (adaValue recordLovelace)) closeTx)
   , closeCase "CloseChallenge record with a second token" Reject (onInput (ref 0) (withValue (value recordLovelace [(availCs, tok challengeName, 1), (otherCs, tok "x", 1)])) closeTx)
   , closeCase "CloseChallenge record datum by hash" Reject (onInput (ref 0) byHash closeTx)
@@ -520,7 +520,7 @@ closeCases =
       )
   , closeCase
       "CloseChallenge record naming another challenger, the refund to it"
-      Reject
+      (ProvenRedundant s6)
       (onOutput 1 (withAddress (keyAddr otherH)) (onInput (ref 0) (withDatum (setField 2 (B otherH) (recordDatum oneTranche))) closeTx))
   , closeCase
       "CloseChallenge record and terminal naming another challenger, the refund to the first"
@@ -532,7 +532,7 @@ closeCases =
       (onOutput 1 (withAddress (keyAddr otherH)) (onInput (ref 0) (withDatum (setField 2 (B otherH) (recordDatum oneTranche))) (closeTerminal (setField 7 (B otherH)))))
   , -- The commitment (S6: DACH challenge record is validated canonically at OpenChallenge and never mutated)
     closeCase "CloseChallenge commitment of version 2" (ProvenRedundant s6) (withCommitment (setField 0 (I 2) oneTranche))
-  , closeCase "CloseChallenge commitment of another deployment" Reject (closeTerminal (setField 0 (B otherH)) `withRecordAndNode` setField 1 (B otherH) oneTranche)
+  , closeCase "CloseChallenge commitment of another deployment" (ProvenRedundant s6) (closeTerminal (setField 0 (B otherH)) `withRecordAndNode` setField 1 (B otherH) oneTranche)
   , closeCase "CloseChallenge commitment header hash of 27 bytes" Reject (withCommitment (setField 2 (B (BS.drop 1 headerHash)) oneTranche))
   , closeCase "CloseChallenge commitment payload zero" (ProvenRedundant s6) (withCommitment (commitmentWith 0 []))
   , closeCaseWith bigParams "CloseChallenge commitment payload of 64 MiB" Accept (withCommitment (bigCommitment 67_108_864))
@@ -556,16 +556,16 @@ closeCases =
   , closeCase "CloseChallenge descriptors short of the payload" Reject (withCommitment (commitmentWith 26 [descriptor 0 0 16]))
   , closeCase "CloseChallenge descriptors past the payload" Reject (withCommitment (commitmentWith 10 [descriptor 0 0 10, descriptor 1 10 0]))
   , -- The terminal accumulator
-    closeCase "CloseChallenge terminal at another script" Reject (onInput (ref 2) (withAddress (scriptAddr otherH)) closeTx)
-  , closeCase "CloseChallenge terminal with a reference script" Reject (onInput (ref 2) withScript closeTx)
-  , closeCase "CloseChallenge terminal one lovelace over its datum" Reject (onInput (ref 2) (withValue (value (remaining + 1) [(availCs, tok terminalName, 1)])) closeTx)
+    closeCase "CloseChallenge terminal at another script" (ProvenRedundant s6) (onInput (ref 2) (withAddress (scriptAddr otherH)) closeTx)
+  , closeCase "CloseChallenge terminal with a reference script" (ProvenRedundant s6) (onInput (ref 2) withScript closeTx)
+  , closeCase "CloseChallenge terminal one lovelace over its datum" (ProvenRedundant s6) (onInput (ref 2) (withValue (value (remaining + 1) [(availCs, tok terminalName, 1)])) closeTx)
   , closeCase "CloseChallenge terminal without its token" Reject (onInput (ref 2) (withValue (adaValue remaining)) closeTx)
   , closeCase "CloseChallenge terminal with another challenge's token" Reject (onInput (ref 2) (withValue (value remaining [(availCs, tok ("DACT" <> bs 28 0xc5), 1)])) closeTx)
-  , closeCase "CloseChallenge terminal of another deployment" Reject (closeTerminal (setField 0 (B otherH)))
-  , closeCase "CloseChallenge terminal of another header" Reject (closeTerminal (setField 1 (B (bs 28 0x5d))))
-  , closeCase "CloseChallenge terminal of another challenge" Reject (closeTerminal (setField 2 (B ("DACH" <> bs 28 0xc5))))
+  , closeCase "CloseChallenge terminal of another deployment" (ProvenRedundant s6) (closeTerminal (setField 0 (B otherH)))
+  , closeCase "CloseChallenge terminal of another header" (ProvenRedundant s6) (closeTerminal (setField 1 (B (bs 28 0x5d))))
+  , closeCase "CloseChallenge terminal of another challenge" (ProvenRedundant s6) (closeTerminal (setField 2 (B ("DACH" <> bs 28 0xc5))))
   , closeCase "CloseChallenge terminal with a tranche left" Reject (closeTerminal (setField 3 (I 0)))
-  , closeCase "CloseChallenge terminal of another challenger" Reject (closeTerminal (setField 7 (B otherH)))
+  , closeCase "CloseChallenge terminal of another challenger" (ProvenRedundant s6) (closeTerminal (setField 7 (B otherH)))
   , closeCase "CloseChallenge terminal with a timed-out tranche" Reject (closeTerminal (setField 5 true))
   , closeCase "CloseChallenge terminal index past the end" Reject (withCloseR (closeR 0 0 3 1 0 1) closeTx)
   , -- The burn
@@ -705,7 +705,7 @@ closeCases =
   ]
 
 s6 :: String
-s6 = "S6: DACH challenge record is minted and canonically validated once by OpenChallenge and never mutated (docs/cross-validator-facts.md)"
+s6 = "S6: DACH/DACT/DT availability-challenge tokens are minted once by OpenChallenge with canonical metadata, script address, no reference script, and exact lovelace preserved across transitions (docs/cross-validator-facts.md)"
 
 -- | A close for the commitment whose terminal is also changed.
 withRecordAndNode :: Tx -> Data -> Tx

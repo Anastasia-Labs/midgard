@@ -10,6 +10,7 @@ import Midgard.Lib.Context (
   pinlineDatum,
   pinput,
   pisOnlyAsset,
+  pisSingleToken,
   pnoReferenceScript,
   poutput,
   pquantity,
@@ -23,6 +24,7 @@ import Midgard.Lib.Context (
  )
 import Midgard.Lib.DaParams (pdaParams, pquorum)
 import Midgard.Lib.Data (pat, pcaseInt, pcheck, pconstr, pconstrFields, pdropStatic, pguard, pisBare, pisEmpty, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Hub (phubStateQueue)
 import Midgard.Lib.Interval (pclosedUpperBound, plowerBound)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -63,10 +65,8 @@ mintPool initRef parameters tx redeemer policy =
     pnonEmpty (pdropStatic 1 afterInputs) $ \outputs afterOutputs ->
       -- L15: the own policy is in the mint field. Its tokens are exactly one
       -- pool NFT.
-      pnonEmpty (ptokensPresent # policy # (pasMap # pat 1 afterOutputs)) $ \token others ->
-        punpair token $ \name quantity ->
-          pguard (pisEmpty others #&& pasByteStr # name #== poolName #&& pasInt # quantity #== 1) $
-            pguard (pspendsRef # initRef # (pasList # inputs)) $
+      pguard (pisSingleToken # poolName # 1 # (ptokensPresent # policy # (pasMap # pat 1 afterOutputs))) $
+        pguard (pspendsRef # initRef # (pasList # inputs)) $
               -- The redeemer's one field is read by position (D1).
               plet (pasInt # pat 0 (pconstrFields redeemer)) $ \outputIndex ->
                 -- `list.at` refuses a negative index.
@@ -161,7 +161,7 @@ spendPool env hubPolicy paramsPolicy parameters tx redeemer ownRef =
                               , -- BeginWithdraw { da_params_ref_input_index, output_index }
                                 pnonEmpty fields $ \paramsIndex afterParams ->
                                   pnonEmpty (pdropStatic 4 afterOutputs) $ \range afterRange ->
-                                    pguard (pownerQuorum paramsPolicy refsData paramsIndex (pat 0 afterRange)) $
+                                    pguard (pownerQuorum # paramsPolicy # refsData # paramsIndex # pat 0 afterRange) $
                                       pguard (inTag #== 0) $
                                         -- Anchored at the inclusive upper bound.
                                         plet (pclosedUpperBound env.maxValidityRangeLength range) $ \upper ->
@@ -175,7 +175,7 @@ spendPool env hubPolicy paramsPolicy parameters tx redeemer ownRef =
                                               )
                               , -- CancelWithdraw { da_params_ref_input_index, output_index }
                                 pnonEmpty fields $ \paramsIndex afterParams ->
-                                  pguard (pownerQuorum paramsPolicy refsData paramsIndex (pat 5 afterOutputs)) $
+                                  pguard (pownerQuorum # paramsPolicy # refsData # paramsIndex # pat 5 afterOutputs) $
                                     pguard (inTag #== 1) $
                                       continue # (pasInt # pat 0 afterParams) # ownPolicy
                                         # plam
@@ -186,7 +186,7 @@ spendPool env hubPolicy paramsPolicy parameters tx redeemer ownRef =
                                 pnonEmpty fields $ \amountData afterAmount ->
                                   pnonEmpty afterAmount $ \paramsIndex afterParams ->
                                     pnonEmpty (pdropStatic 4 afterOutputs) $ \range afterRange ->
-                                      pguard (pownerQuorum paramsPolicy refsData paramsIndex (pat 0 afterRange)) $
+                                      pguard (pownerQuorum # paramsPolicy # refsData # paramsIndex # pat 0 afterRange) $
                                                                                 pguard (inTag #== 1) $
                                           pguard (pnonEmpty inFields (\unlockAt _ -> pasInt # unlockAt) #<= plowerBound range) $
                                             plet (pasInt # amountData) $ \amount ->
@@ -270,23 +270,12 @@ pslashBound ::
 pslashBound = phoistAcyclic $ plam $ \hubPolicy refs hubIndex redeemers redeemerIndex ->
   -- `list.at` refuses a negative index.
   pguard (0 #<= redeemerIndex) $
-    pinput (pindexFrom0 hubIndex refs) $ \_ hub ->
-      poutput hub $ \address value datum _ ->
-        -- `utils.get_authentic_input_of`: at `Script(hub policy)`, and the
-        -- value apart from Ada is the one hub oracle token. L3: Ada is first.
-        pguard
-          ( pscriptHashOf address #== hubPolicy
-              #&& pnonEmpty (pasMap # value) (\_ rest -> pisOnlyAsset # hubPolicy # pconstant "MIDGARD_HUB_ORACLE" # rest)
-          )
-          $ pconstr (pinlineDatum datum)
-          $ \hubTag hubFields ->
-            pguard (hubTag #== 0) $
-              plet (pasByteStr # pat 4 hubFields) $ \stateQueuePolicy ->
-                punpair (pindex # redeemerIndex # redeemers) $ \redeemerPurpose stateQueueRedeemer ->
-                  -- `Mint(policy)` compared by its parts; the ledger builds
-                  -- the purpose.
-                  pconstr redeemerPurpose (\tag fields -> tag #== 0 #&& pasByteStr # pat 0 fields #== stateQueuePolicy)
-                    #&& pconstr stateQueueRedeemer (\tag _ -> tag #== 4)
+    plet (phubStateQueue hubPolicy refs hubIndex) $ \stateQueuePolicy ->
+      punpair (pindex # redeemerIndex # redeemers) $ \redeemerPurpose stateQueueRedeemer ->
+        -- `Mint(policy)` compared by its parts; the ledger builds
+        -- the purpose.
+        pconstr redeemerPurpose (\tag fields -> tag #== 0 #&& pasByteStr # pat 0 fields #== stateQueuePolicy)
+          #&& pconstr stateQueueRedeemer (\tag _ -> tag #== 4)
 
 {- | The input at the index carries the correction-lock token once and its
 inline datum is @Idle@ (@Constr 0 []@): @decode_datum(lock) == Idle@.
@@ -301,7 +290,7 @@ pidleLock = phoistAcyclic $ plam $ \hubPolicy inputs lockIndex ->
 {- | @owner_quorum_signed@: the owners of the DA params in the reference input
 at the redeemer's index have signed, to their threshold.
 -}
-pownerQuorum :: Term s PByteString -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
-pownerQuorum paramsPolicy referenceInputs index signatories =
+pownerQuorum :: Term s (PByteString :--> PData :--> PData :--> PData :--> PBool)
+pownerQuorum = phoistAcyclic $ plam $ \paramsPolicy referenceInputs index signatories ->
   pnonEmpty (pdropStatic 3 (pdaParams # paramsPolicy # (pasList # referenceInputs) # (pasInt # index))) $ \owners afterOwners ->
     pquorum # (pasList # owners) # (pasList # signatories) # (pasInt # pat 0 afterOwners)

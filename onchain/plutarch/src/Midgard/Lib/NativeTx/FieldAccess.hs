@@ -41,11 +41,15 @@ module Midgard.Lib.NativeTx.FieldAccess (
   -- * The materialised resumable door
   ProvisionalView (..),
   popenMaterialisedResumableField,
+
+  -- * Shared certificate helpers
+  pretireCertificate,
+  pheldByToken,
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, poutput, pquantityIn)
-import Midgard.Lib.Data (pats, pcaseInt, pconstr, pconstrFields, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, poutput, pquantityIn, ptokensPresent)
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconstr, pconstrFields, pfieldsN, pguard, pnoMore, pnonEmpty, punpair, (#&&), (#||))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), NativeTxWitnessSetCompact (..), TxCompactView (..), pdecodeNativeTxWitnessSetCompact)
 import Plutarch.Builtin.Crypto (pblake2b_256)
@@ -340,3 +344,24 @@ pmaterialisedPreimage fpPolicy txId fieldIndex expected carriage refs =
               # (pasList # pnonEmpty afterCertIndex const)
               # (pasList # digests)
       ]
+
+-- Shared certificate helpers -----------------------------------------------------
+
+{- | @Retire@ arm shared by field-grammar and field-preimage certificates:
+every quantity of this policy in the mint field is negative. L15: the policy
+is in the mint field; L7: it holds at least one name.
+-}
+pretireCertificate :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PUnit
+pretireCertificate own tx = pallBurned # (ptokensPresent # own # (pasMap # pat 4 tx))
+
+pallBurned :: Term s (PBuiltinList (PBuiltinPair PData PData) :--> PUnit)
+pallBurned = phoistAcyclic $ pfix $ \self -> plam $ \tokens ->
+  pcaseList tokens (pconstant ()) $ \entry rest ->
+    punpair entry $ \_ quantity -> pguard (pasInt # quantity #< 0) (self # rest)
+
+-- | Whether some output holds a nonzero quantity of the certificate token.
+pheldByToken :: ByteString -> Term s (PByteString :--> PBuiltinList PData :--> PBool)
+pheldByToken name = phoistAcyclic $ plam $ \own ->
+  pfix $ \self -> plam $ \outputs ->
+    pcaseList outputs (pconstant False) $ \output rest ->
+      pif (pquantityIn # own # pconstant name # pat 1 (pconstrFields output) #== 0) (self # rest) (pconstant True)

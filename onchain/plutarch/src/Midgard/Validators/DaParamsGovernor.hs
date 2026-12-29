@@ -5,6 +5,7 @@ import Midgard.Lib.Context (
   padaOf,
   pfindInput,
   pinlineDatum,
+  pisSingleToken,
   pnoReferenceScript,
   poutput,
   pquantityIn,
@@ -14,7 +15,7 @@ import Midgard.Lib.Context (
   ptokensPresent,
  )
 import Midgard.Lib.DaParams (pquorum)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pdropStatic, pguard, pisEmpty, pmapData, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pdropStatic, pguard, pisEmpty, pmapData, pnonEmpty, (#&&))
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -45,25 +46,24 @@ mintParams initRef maxCommitteeSize maxOwnerCount tx policy =
   pnonEmpty tx $ \inputs afterInputs ->
     pnonEmpty (pdropStatic 1 afterInputs) $ \outputs afterOutputs ->
       -- L15: the own policy is in the mint field.
-      pnonEmpty (ptokensPresent # policy # (pasMap # pat 1 afterOutputs)) $ \token others ->
-        punpair token $ \name quantity ->
-          pguard (pisEmpty others #&& pasByteStr # name #== paramsName #&& pasInt # quantity #== 1) $
-            pguard (pspendsRef # initRef # (pasList # inputs)) $
-              poutput (ponlyOutputWithNft # policy # (pasList # outputs)) $ \address _ datum referenceScript ->
-                pguard (pvalidParamsOutput # maxCommitteeSize # maxOwnerCount # datum # referenceScript) $
-                  pcheck (pscriptHashOf address #== policy)
+      pguard (pisSingleToken # paramsName # 1 # (ptokensPresent # policy # (pasMap # pat 1 afterOutputs))) $
+        pguard (pspendsRef # initRef # (pasList # inputs)) $
+          poutput (ponlyOutputWithNft # policy # (pasList # outputs)) $ \address _ datum referenceScript ->
+            pguard (pvalidParamsOutput # maxCommitteeSize # maxOwnerCount # datum # referenceScript) $
+              pcheck (pscriptHashOf address #== policy)
 
 spendParams :: Term s PData -> Term s PData -> Term s (PBuiltinList PData) -> Term s PData -> Term s PUnit
 spendParams maxCommitteeSize maxOwnerCount tx ownRef =
   pnonEmpty tx $ \inputs afterInputs ->
     pnonEmpty (pdropStatic 1 afterInputs) $ \outputs afterOutputs ->
-      poutput (pfindInput # ownRef # (pasList # inputs)) $ \inputAddress inputValue inputDatum inputReferenceScript ->
+      poutput (pfindInput # ownRef # (pasList # inputs)) $ \inputAddress inputValue inputDatum _ ->
         -- L14: the datum the handler receives is this inline datum, so
         -- Aiken's `expect Some(input_datum) = datum` holds once it is inline.
         -- Its fields are read by position, uncast, as Aiken reads them.
+        -- S1: every MIDGARD_DA_PARAMS UTxO was written by `pvalidParamsOutput`,
+        -- which forbids reference scripts, so the spent input has none.
         plet (pconstrFields (pinlineDatum inputDatum)) $ \datumFields ->
-          pguard (pnoReferenceScript inputReferenceScript) $
-            plet (pscriptHashOf inputAddress) $ \policy ->
+          plet (pscriptHashOf inputAddress) $ \policy ->
               pguard (pquantityIn # policy # paramsName # inputValue #== 1) $
                 pguard
                   ( pnonEmpty (pdropStatic 3 datumFields) $ \owners afterOwners ->

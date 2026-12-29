@@ -15,11 +15,11 @@ for a tier-3 field.
 module Midgard.Validators.FieldGrammarCertificate (fieldGrammarCertificate) where
 
 import Midgard.Lib.Context (
+  padaOf,
   pfindInput,
   pindexFrom0,
   pinlineDatum,
   pisSingleToken,
-  plovelace,
   pnoReferenceScript,
   poutput,
   pquantityIn,
@@ -31,9 +31,9 @@ import Midgard.Lib.Context (
   ptokensPresent,
   phasPolicy,
  )
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pfieldsN, pguard, pguardNot, pinvert, pisEmpty, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pfieldsN, pguard, pguardNot, pinvert, pisEmpty, pnonEmpty, (#&&))
 import Midgard.Lib.NativeTx.Compact (pverifyTxCompactCborV1)
-import Midgard.Lib.NativeTx.FieldAccess (ProvisionalView (..), popenMaterialisedResumableField)
+import Midgard.Lib.NativeTx.FieldAccess (ProvisionalView (..), pheldByToken, popenMaterialisedResumableField, pretireCertificate)
 import Midgard.Lib.NativeTx.FieldGrammarCertification (fieldGrammarCertificateAssetName, fieldGrammarWaypointInterval, pcertifyFieldGrammar)
 import Midgard.Lib.NativeTx.MachineWalk (pgrammarCheckpointHash, pgrammarCheckpointPrefix, presumeGrammarCheckpoint)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -47,7 +47,7 @@ fieldGrammarCertificate = plam $ \fpPolicyData ctx ->
         purpose
         [ plet (pasByteStr # pat 0 purposeFields) $ \own ->
             -- D1: the constructor selects the arm; Retire's fields are not read.
-            pconstr redeemer $ \arm fields -> pcaseInt arm [popen fpPolicy own tx fields, pretire own tx]
+            pconstr redeemer $ \arm fields -> pcaseInt arm [popen fpPolicy own tx fields, pretireCertificate own tx]
         , pspend fpPolicy tx redeemer purposeFields
         ]
 
@@ -56,13 +56,14 @@ assetName = pconstant fieldGrammarCertificateAssetName
 
 {- | @is_certificate_output@ without the datum: at this script with no stake
 credential, no reference script, and exactly one token of this policy, the
-constant name. L3: the first entry of the value is Ada.
+constant name. L3: the first entry of the value is Ada, passed to @onAda@ so
+callers check lovelace without unpacking the value map twice.
 -}
-pisCertificateOutput :: Term s PByteString -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
-pisCertificateOutput own address value referenceScript =
+pisCertificateOutput :: Term s PByteString -> Term s PData -> Term s PData -> Term s PData -> (Term s (PBuiltinPair PData PData) -> Term s PBool) -> Term s PBool
+pisCertificateOutput own address value referenceScript onAda =
   pscriptUnstaked # own # address
     #&& pnoReferenceScript referenceScript
-    #&& pnonEmpty (pasMap # value) (\_ assets -> pisSingleToken # assetName # 1 # (ptokens # own # assets))
+    #&& pnonEmpty (pasMap # value) (\ada assets -> pisSingleToken # assetName # 1 # (ptokens # own # assets) #&& onAda ada)
 
 {- | The written datum after its first three fields, against the batch's
 result: @datum == InlineDatum(expected)@ by parts. A write under the token,
@@ -152,7 +153,7 @@ popen fpPolicy own tx fields =
           -- quantity one. L15: the policy is in the mint field.
           pguard (pisSingleToken # assetName # 1 # (ptokensPresent # own # (pasMap # mint))) $
             poutput (pindexFrom0 (pasInt # outputIndex) (pasList # outputs)) $ \address value datum referenceScript ->
-              pguard (pisCertificateOutput own address value referenceScript) $
+              pguard (pisCertificateOutput own address value referenceScript (const (pconstant True))) $
                 pconstr (pinlineDatum datum) $ \tag datumFields ->
                   -- The owner, tx-id and field index the datum names.
                   pfieldsN 3 datumFields $ \case
@@ -190,17 +191,6 @@ popen fpPolicy own tx fields =
         _ -> perror
     _ -> perror
 
-{- | @Retire@: every quantity of this policy in the mint field is negative. L15:
-the policy is in the mint field; L7: it holds at least one name.
--}
-pretire :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PUnit
-pretire own tx = pallBurned # (ptokensPresent # own # (pasMap # pat 4 tx))
-
-pallBurned :: Term s (PBuiltinList (PBuiltinPair PData PData) :--> PUnit)
-pallBurned = phoistAcyclic $ pfix $ \self -> plam $ \tokens ->
-  pcaseList tokens (pconstant ()) $ \entry rest ->
-    punpair entry $ \_ quantity -> pguard (pasInt # quantity #< 0) (self # rest)
-
 {- | The spend: @expect Some(certificate) = datum@, the spent input's script
 hash as the policy, then the arm. The spent datum is read by position (D1).
 -}
@@ -222,7 +212,7 @@ pspend fpPolicy tx redeemer purposeFields =
                       , -- Reclaim: no output keeps the token, and the owner signs.
                         -- D1: Reclaim's fields are not read; the owner is the
                         -- datum's first field whichever its constructor.
-                        pguardNot (pheldBy # own # outputList) $
+                        pguardNot (pheldByToken fieldGrammarCertificateAssetName # own # outputList) $
                           pcheck (psignedBy # (pasByteStr # pat 0 (pconstrFields (pat 0 optionFields))) # (pasList # signatories))
                       ]
           _ -> perror
@@ -248,12 +238,13 @@ padvance fpPolicy own ownOutput certificate referenceInputs outputs mint fields 
         [ownerData, txIdData, fieldIndexData, fieldHashData, totalData, checkpointHashData, waypointsData] ->
           pats [0 .. 6] fields $ \case
             [sourceKind, compactCbor, witnessSetCbor, checkpoint, carriage, batch, outputIndex] ->
-              plet (pat 1 (pconstrFields ownOutput)) $ \ownValue ->
-                -- Exactly one certificate moves: the spent input holds one
-                -- token, nothing of this policy is minted, and the outputs
-                -- hold one between them. L3: the Ada entry is first.
+              -- Exactly one certificate moves: the spent input holds one
+              -- token, nothing of this policy is minted, and the outputs
+              -- hold one between them. L3: the Ada entry is first; unpack
+              -- `ownValue` once so `ownAda` is reused for the deposit check.
+              pnonEmpty (pasMap # pat 1 (pconstrFields ownOutput)) $ \ownAda ownAssets ->
                 pguard
-                  ( pnonEmpty (pasMap # ownValue) (\_ assets -> pisSingleToken # assetName # 1 # (ptokens # own # assets))
+                  ( pisSingleToken # assetName # 1 # (ptokens # own # ownAssets)
                       #&& pinvert (phasPolicy # own # (pasMap # mint))
                       #&& pheldCount # own # outputs #== 1
                   )
@@ -284,7 +275,7 @@ padvance fpPolicy own ownOutput certificate referenceInputs outputs mint fields 
                                           plam $ \reached reachedOffset grown ->
                                             poutput (pindexFrom0 (pasInt # outputIndex) outputs) $ \address value datum referenceScript ->
                                               -- The deposit only grows. L3: the Ada entry is first.
-                                              pguard (pisCertificateOutput own address value referenceScript #&& plovelace ownValue #<= plovelace value) $
+                                              pguard (pisCertificateOutput own address value referenceScript (\outAda -> padaOf ownAda #<= padaOf outAda)) $
                                                 pconstr (pinlineDatum datum) $ \tag datumFields ->
                                                   pfieldsN 3 datumFields $ \case
                                                     [writtenOwner, writtenTxId, writtenFieldIndex] -> \rest ->
@@ -314,10 +305,3 @@ pheldCount = phoistAcyclic $ plam $ \own ->
   pfix $ \self -> plam $ \outputs ->
     pcaseList outputs 0 $ \output rest ->
       pquantityIn # own # assetName # pat 1 (pconstrFields output) + self # rest
-
--- | Whether some output holds the certificate token.
-pheldBy :: Term s (PByteString :--> PBuiltinList PData :--> PBool)
-pheldBy = phoistAcyclic $ plam $ \own ->
-  pfix $ \self -> plam $ \outputs ->
-    pcaseList outputs (pconstant False) $ \output rest ->
-      pif (pquantityIn # own # assetName # pat 1 (pconstrFields output) #== 0) (self # rest) (pconstant True)

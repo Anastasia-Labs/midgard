@@ -274,7 +274,7 @@ spendCases =
         }
   , spendCase
       "spent input with a reference script"
-      Reject
+      (ProvenRedundant "S1: MIDGARD_DA_PARAMS is minted and updated only via pvalidParamsOutput, which forbids reference scripts (docs/cross-validator-facts.md)")
       spendTx {inputs = [TxInInfo govRef (paramsOut (paramsDatum 6 4 3 2)) {txOutReferenceScript = Just (ScriptHash otherHash)}, walletIn walletRef]}
   , spendCase
       "spent input datum by hash"

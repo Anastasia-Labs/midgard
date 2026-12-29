@@ -51,6 +51,7 @@ reference script; its datum is inline and is a `DaParamsDatum` (constructor
 | `get_da_params`, used by `da_verifier.committee` and by `da_bond_pool` (Begin, Cancel, Complete) | reference input has no reference script | `lib/midgard/da-params.ak:69` |
 | same | payment credential is `Script(da_params_policy_id)` | `lib/midgard/da-params.ak:75-76` |
 | same | full cast of the datum (`expect datum: DaParamsDatum`) | `lib/midgard/da-params.ak:80` |
+| `da_params_governor.spend` (`DaParamsGovernor.hs`) | spent params input has no reference script (`pnoReferenceScript inputReferenceScript`) | `validators/da-params-governor.ak:545` |
 
 Kept: the token quantity (78-79), which is what authenticates the UTxO, and
 the fields each reader uses.
@@ -94,6 +95,7 @@ value is lovelace and the token only; its datum is inline and is exactly
 | `get_authentic_pool`, used by `da_verifier.committee` | payment credential is `Script(pool_policy_id)` | `lib/midgard/da-bond-pool.ak:81-82` |
 | `get_authentic_pool_input`, used by `availability_challenge_yields.timeout` | payment credential of the pool input is `Script(pool_policy_id)`; the continued pool datum is compared with the spent one by parts, which equals `==` for the two shapes the fact allows | `lib/midgard/da-bond-pool.ak:100-101`, `:113-114` |
 | same | cast of the datum, and the field count of `Bonded` in `pool_datum == Bonded` | `lib/midgard/da-bond-pool.ak:84`, `validators/da-verifier.ak:82`. Constructor 0 is still required. |
+| `availability_challenge_yields.timeout` (`Timeout.hs`, `ppool`) | `outAddress == address` and `pnoReferenceScript outScript` on the continuing pool output; spending the S2 pool NFT forces `da_bond_pool.spend` (L15, L17), whose every arm enforces `pcontinuing` (`pscriptUnstaked`, `pnoReferenceScript`, `pisOnlyAsset`) | `lib/midgard/availability-challenge-validation.ak:960-965` |
 
 ## S3: the field-grammar certificate token
 
@@ -206,38 +208,58 @@ policy sits at a step script, and the state in its step datum is `None` as
 | ------ | ----------- | ----- |
 | `canonical_decodability/step_01`, `committed_field_shape/step_01`, a resumed walk | none dropped; the port departs from Aiken on cursors no batch writes: a negative offset fails where Aiken's clamping slice reads from byte 0, and from 2^63 the port ends in a verdict step 2 refuses where Aiken's slice fails. A batch writes an offset of 1, 2 or 3 or a position inside the preimage, and items owed above zero. | `lib/midgard/fraud-proofs/canonical-decodability/rule.ak`, `item_head_verdict_in` |
 
-## S6: the availability-challenge record NFT (`DACH`)
+## S6: availability-challenge tokens (`DACH`, `DACT`, and `DT`)
 
-Token: `(availability_challenge policy, "DACH" ‖ challenge_id)`.
+Tokens: `(availability_challenge policy, "DACH" ‖ suffix)` (challenge record),
+`(availability_challenge policy, "DACT" ‖ suffix)` (terminal accumulator), and
+`(availability_challenge policy, "DT" ‖ suffix ‖ le2(idx))` (tranche thread
+`0 <= idx < count <= 64`).
 
-**Fact.** At most one UTxO holds a given challenge's `DACH` token; it holds
-exactly one; it sits at the availability-challenge script; its inline datum is
-an immutable `ChallengeRecordDatumV1` whose `commitment` passed full canonical
-validation (`version == 1`, 28-byte `deployment_identity` and `header_hash`,
-valid geometry, and at most 64 canonical, contiguous, non-empty six-field
-tranche descriptors covering `payload_bytes`) at creation and is never
-rewritten.
+**Fact.** Each token is minted at most once (quantity 1) in a single one-shot
+`OpenChallenge` transaction and carries disjoint 32-byte token names. Every
+UTxO holding one of these tokens sits at `Script(availability_challenge)` with
+no stake credential and no reference script, holds Ada and its sole policy
+token only (`DACH` holds `challenge_record_lovelace`, `DACT` holds
+`remaining_challenger_lovelace`), and carries an inline datum whose immutable
+challenge metadata (`deployment_identity == hub_oracle_policy_id`, 28-byte
+`header_hash`, 32-byte `challenge_asset_name`, `challenger`,
+`response_deadline`) agrees across `DACH`, `DACT`, and every `DT`. `DACH`'s
+`commitment` passed full canonical validation at creation and is never
+rewritten; `DACT`'s `folded_terminal_accumulator` is always 32 bytes; and each
+`DT_idx` carries `commitment.tranche_descriptors[idx]`.
 
 **Proof.** `validators/availability-challenge.ak`,
 `lib/midgard/availability-challenge-validation.ak`; ports
 `Midgard.Validators.AvailabilityChallenge`,
-`Midgard.Validators.AvailabilityChallengeYields.Open`:
+`Midgard.Validators.AvailabilityChallengeYields.{Open,Settle,Close,Timeout}`,
+`Midgard.Lib.AvailabilityClosing`:
 
-- Supply and first write. `Open` mints exactly one `DACH` token into an output
-  at `Script(availability_challenge)` and canonically validates the full
-  commitment and all tranche descriptors before writing the record datum
-  (`Open.hs:389-398`).
-- Immutability. No arm mutates a `DACH` UTxO: `AdvanceTranche` and
-  `DetachTerminal` spend tranche threads and the terminal accumulator, never
-  the `DACH` record. Only `Close` and `Timeout` spend and burn `DACH`
-  (requiring `DACH` burn `-1`).
+- Supply and first write. `Open` derives the one-shot 32-byte `DACH` name from
+  a spent output reference, validates the commitment and all `count <= 64`
+  tranche descriptors canonically, verifies `da_commitment == blake2b_256(serialiseData(commitment))`
+  on the state-queue node while setting `Some(Challenged { name })`, and mints
+  `DACH`, `DACT`, and `DT_0 .. DT_{count-1}` into unstaked script outputs with
+  no reference script, exact lovelace balances, and matching inline datums
+  (`Open.hs:389-565`).
+- Preserved invariants. `DACH` is never rewritten (only burned by `Close` or
+  `Timeout`). `DACT` is rewritten only by `Settle` (preserving `di`, `hh`,
+  `name`, `deadline`, `challenger`, `detached`, `ada == remaining`, 32-byte
+  `folded`, script address, no reference script) and `DetachTerminal`
+  (preserving address, value, no reference script, and all fields except
+  `detached = True`), and burned only by `Close`/`Timeout`. Each `DT_idx` is
+  rewritten only by `AdvanceTranche` (preserving `di`, `hh`, `name`,
+  `descriptor`, `deadline`, `challenger`, script address, no reference script)
+  and burned only by `Settle`.
+- Non-collision. `"DACH"`, `"DACT"`, and `"DT"` are disjoint 32-byte prefixes;
+  `DACT`/`DT` field 1 is the 28-byte `header_hash`, so authenticating
+  `(own, field1(datum), 1)` uniquely identifies `DACH`.
 
 **Dropped on this fact.**
 
 | Reader | Aiken check | Where |
 | ------ | ----------- | ----- |
-| `availability_challenge_yields.settle` (`Settle.hs`) | canonical re-validation of `record.commitment` and walk of all tranche descriptors on every tranche settlement; reads descriptor `t_next` directly by index (`pindex # tNext # descriptors`) | `lib/midgard/availability-challenge-validation.ak:538` |
-| `availability_challenge_yields.close`, `.timeout` (`Lib/AvailabilityClosing.hs`) | canonical walk of `record.commitment.descriptors` to recompute tranche count; computes `count = (payload + tranche - 1) / tranche` in O(1) from the validated geometry | `lib/midgard/availability-challenge-validation.ak:661`, `:919` |
+| `availability_challenge_yields.settle` (`Settle.hs`) | canonical re-validation of `record.commitment`, walk of `descriptors` (`pindexFrom0 tNext descriptors`), `pthreadIs` (10 field comparisons), `plengthBS name == 32`, `plengthBS folded == 32`, and `pscriptUnstaked`/`pnoReferenceScript`/`padaOf`/repeated-field re-checks on spent/referenced `DACH`/`DACT`/`DT`; reads `di`/`hh`/`deadline`/`challenger` from authenticated `DACT` and `descriptor` directly from authenticated `DT` | `lib/midgard/availability-challenge-validation.ak:538-615` |
+| `availability_challenge_yields.close`, `.timeout` (`Lib/AvailabilityClosing.hs`, `Timeout.hs`) | canonical walk of `record.commitment.descriptors` (computes `count = (payload + tranche - 1) / tranche` in O(1)), `plengthBS name == 32`, and `pscriptUnstaked`/`pnoReferenceScript`/`padaOf`/repeated-field (`di`/`hh`/`tName`/`challenger`/`deadline`) re-checks on spent `DACH`/`DACT`; and in `Timeout.hs` (`S6 + C3`), `pnodeChallenged` + commitment re-hashing, since `pboundRemoval` forces `state_queue.mint` + `remove_unavailable` to authenticate the unique spent block node carrying `Some(Challenged { name })`, which only `OpenChallenge` writes after hashing `record.commitment` | `lib/midgard/availability-challenge-validation.ak:661`, `:919`, `:980-1015` |
 
 ## S7: the upgradable protocol params NFT (`MIDGARD_PROTOCOL_PARAMS`)
 
