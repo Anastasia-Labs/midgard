@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import {
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
@@ -10,29 +13,33 @@ import {
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
+  SCRIPT_BUDGET_BASIS,
 } from "@al-ft/midgard-core";
-import {
-  MIDGARD_FORCED_TX_ORDER_MINT_MEMORY_BASIS,
-  MIDGARD_FORCED_TX_ORDER_MINT_MEMORY_RATES as RATES,
-} from "@al-ft/midgard-core/consensus-validation";
+import { MidgardForcedTxOrderMintCapacityExceeded } from "@al-ft/midgard-core/consensus-validation";
 import { describe, expect, it } from "vitest";
 
 import * as SDK from "../src/index.js";
 
-/**
- * The forced-transaction capacity limits: the SDK refuses, before signing,
- * an admissible forced transaction whose order the tx-order mint's execution
- * budget is not expected to fit, by the measured per-shape rates. Each case
- * pins the largest count of one shape it admits beside a minimal order.
- */
-
-const output = (inlineDatum: boolean) =>
+const hubOraclePolicyId = "ab".repeat(28);
+const { txOrder, fieldPreimageCertificate } = SDK.buildTxOrderValidators({
+  blueprint: SDK.parseFaultProofBlueprint(
+    JSON.parse(
+      readFileSync(
+        process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
+          fileURLToPath(
+            new URL("../../../onchain/plutarch/plutus.json", import.meta.url),
+          ),
+        "utf8",
+      ),
+    ) as unknown,
+  ),
+  network: "Preprod",
+  hubOraclePolicyId,
+});
+const output = () =>
   encodeMidgardTxOutput({
     address: Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x11)]),
     value: { lovelace: 2_000_000n, assets: new Map() },
-    ...(inlineDatum
-      ? { datum: { kind: "inline" as const, cbor: Buffer.from("00", "hex") } }
-      : {}),
   });
 
 /** A policy id unique to `index`, ascending with it. */
@@ -46,7 +53,7 @@ const policyId = (index: number) =>
 const assetName = (index: number) => Buffer.from([index >> 8, index & 0xff]);
 
 const forcedTx = ({
-  outputs = [output(false)],
+  outputs = [output()],
   mint = [] as Buffer[],
 }: {
   readonly outputs?: readonly Buffer[];
@@ -85,8 +92,6 @@ const forcedTx = ({
 const derive = (submittedTxCbor: Buffer) => () =>
   SDK.deriveTxOrderMaterial({ submittedTxCbor, owner: Buffer.alloc(28) });
 
-const CAPACITY = /^Forced transaction exceeds the tx-order mint's capacity: /u;
-
 const singleAssetPolicies = (count: number, pairHead = Buffer.from([0x82])) =>
   Array.from({ length: count }, (_, index) => {
     const item = encodeMidgardMintPolicyItem({
@@ -96,138 +101,128 @@ const singleAssetPolicies = (count: number, pairHead = Buffer.from([0x82])) =>
     return Buffer.concat([pairHead, item.subarray(1)]);
   });
 
-const onePolicyOfAssets = (count: number, quantity = 1n, nameBytes = 2) => {
-  const item = encodeMidgardMintPolicyItem({
-    policyId: policyId(0),
-    assets: Array.from({ length: count }, (_, index) => ({
-      assetName: Buffer.concat([
-        Buffer.alloc(nameBytes - 2, 0x44),
-        assetName(index),
+// The Plutarch bigValue case. Both values are 6 bytes of header and coin,
+// 34 of policy and map heads, and 992 five-byte name/quantity pairs.
+const bigOutput = (datum: boolean) =>
+  encodeMidgardTxOutput({
+    address: Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x11)]),
+    value: {
+      lovelace: 65_536n,
+      assets: new Map([
+        [
+          policyId(0).toString("hex"),
+          new Map(
+            Array.from(
+              { length: 992 },
+              (_, i) => [assetName(i).toString("hex"), 30n] as const,
+            ),
+          ),
+        ],
       ]),
-      quantity,
-    })),
+    },
+    ...(datum
+      ? { datum: { kind: "inline" as const, cbor: Buffer.from([0]) } }
+      : {}),
   });
-  return [item];
+
+const input = (submittedTxCbor: Buffer, inlineReserveBytes?: number) => {
+  const owner = Buffer.alloc(28);
+  const material = SDK.deriveTxOrderMaterial({ submittedTxCbor, owner });
+  return {
+    material,
+    plan: SDK.planTxOrderMaterialCarriage({
+      material,
+      owner,
+      inlineReserveBytes,
+    }),
+    txOrderMintingScriptCBOR: txOrder.mintingScriptCBOR,
+    txOrderPolicyId: txOrder.policyId,
+    txOrderAddress: txOrder.spendingScriptAddress,
+    hubOraclePolicyId,
+    fieldPreimageCertificatePolicyId: fieldPreimageCertificate.policyId,
+  };
 };
 
-const outputsWithData = (count: number) =>
-  Array.from({ length: count }, () => output(true));
+describe("applied tx-order mint budget", () => {
+  it("admits two 5,000-byte values with one datum", () => {
+    const bytes = forcedTx({ outputs: [bigOutput(false), bigOutput(true)] });
+    expect(derive(bytes)).not.toThrow();
+    const cost = SDK.assertTxOrderFitsMintBudget(input(bytes));
+    expect(cost.mem).toBeLessThan(SCRIPT_BUDGET_BASIS.mem);
+    expect(cost.cpu).toBeLessThan(SCRIPT_BUDGET_BASIS.cpu);
+  });
 
-const outputsWithoutData = (count: number) =>
-  Array.from({ length: count }, () => output(false));
+  it("measures a minimal inline order and enforces memory and CPU independently", () => {
+    const order = input(forcedTx({}));
+    expect(order.plan.referenced).toHaveLength(0);
+    const cost = SDK.evaluateTxOrderMintBudget(order);
+    expect(cost.mem).toBeGreaterThan(0);
+    expect(cost.cpu).toBeGreaterThan(0);
+    expect(cost.mem).toBeLessThan(SCRIPT_BUDGET_BASIS.mem / 10);
+    expect(cost.cpu).toBeLessThan(SCRIPT_BUDGET_BASIS.cpu / 10);
+    expect(
+      SDK.assertTxOrderFitsMintBudget({ ...order, budgetBasis: cost }),
+    ).toEqual(cost);
+    for (const unit of ["mem", "cpu"] as const) {
+      const basis = { ...cost, [unit]: cost[unit] - 1 };
+      expect(() =>
+        SDK.assertTxOrderFitsMintBudget({ ...order, budgetBasis: basis }),
+      ).toThrow(
+        expect.objectContaining({
+          measured: { mem: BigInt(cost.mem), cpu: BigInt(cost.cpu) },
+          basis,
+        }),
+      );
+    }
+  });
 
-const minimalMemory = RATES.base + RATES.fixedItem;
-const memoryWithOneOutput =
-  minimalMemory + RATES.variableItem + RATES.twoEntryOutput;
-const countAtBasis = (fixed: number, perItem: number) =>
-  Math.floor((MIDGARD_FORCED_TX_ORDER_MINT_MEMORY_BASIS - fixed) / perItem);
+  it("resolves both raw inputs when the inline reserve is zero", () => {
+    const order = input(forcedTx({}), 0);
+    expect(order.plan.referenced.map((f) => f.plan.tier)).toEqual([
+      "RawUtxo",
+      "RawUtxo",
+    ]);
+    expect(
+      SDK.evaluateTxOrderMintBudget({
+        ...order,
+        fieldPreimageCertificatePolicyId: undefined,
+      }).cpu,
+    ).toBeGreaterThan(0);
+  });
 
-const assetLimitAtBasis = (quantityExtra: number, nameBytes = 2) =>
-  1 +
-  countAtBasis(
-    memoryWithOneOutput +
-      RATES.variableItem +
-      RATES.mintPolicy +
-      RATES.mintFirstAssetName +
-      quantityExtra,
-    RATES.mintAsset +
-      quantityExtra +
-      (nameBytes >= 24 ? RATES.mintLongAssetName : 0),
-  );
+  it("requires the applied certificate policy to open a two-chunk field", () => {
+    const order = input(
+      forcedTx({ outputs: Array.from({ length: 4 }, () => bigOutput(false)) }),
+    );
+    expect(order.plan.referenced.map((f) => f.plan.tier)).toEqual([
+      "Certified",
+    ]);
+    expect(SDK.evaluateTxOrderMintBudget(order).mem).toBeGreaterThan(0);
+    expect(() =>
+      SDK.evaluateTxOrderMintBudget({
+        ...order,
+        fieldPreimageCertificatePolicyId: undefined,
+      }),
+    ).toThrow("fieldPreimageCertificatePolicyId");
+    expect(() =>
+      SDK.evaluateTxOrderMintBudget({
+        ...order,
+        fieldPreimageCertificatePolicyId: "00".repeat(28),
+      }),
+    ).toThrow("tx_order_v1.mint evaluation failed");
+  });
 
-describe("forced-transaction capacity limits", () => {
-  it.each([
-    [
-      "single-asset mint policies",
-      121,
-      countAtBasis(memoryWithOneOutput, RATES.variableItem + RATES.mintPolicy),
-      (n: number) => forcedTx({ mint: singleAssetPolicies(n) }),
-    ],
-    [
-      "assets of one mint policy",
-      397,
-      1 +
-        countAtBasis(
-          memoryWithOneOutput +
-            RATES.variableItem +
-            RATES.mintPolicy +
-            RATES.mintFirstAssetName,
-          RATES.mintAsset,
-        ),
-      (n: number) => forcedTx({ mint: onePolicyOfAssets(n) }),
-    ],
-    [
-      "outputs carrying a datum",
-      197,
-      countAtBasis(minimalMemory, RATES.variableItem + RATES.threeEntryOutput),
-      (n: number) => forcedTx({ outputs: outputsWithData(n) }),
-    ],
-    [
-      "outputs without a datum",
-      287,
-      countAtBasis(minimalMemory, RATES.variableItem + RATES.twoEntryOutput),
-      (n: number) => forcedTx({ outputs: outputsWithoutData(n) }),
-    ],
-  ] as const)(
-    "admits %s up to %i and refuses one more",
-    (_shape, expectedLimit, limit, build) => {
-      expect(limit).toBe(expectedLimit);
-      expect(derive(build(limit))).not.toThrow();
-      expect(derive(build(limit + 1))).toThrow(CAPACITY);
-    },
-  );
-
-  it.each([
-    [0xffn, 356, RATES.mintPositiveQuantity[1]],
-    [0xffffn, 332, RATES.mintPositiveQuantity[2]],
-    [0xffffffffn, 299, RATES.mintPositiveQuantity[3]],
-    [0xffffffffffffffffn, 250, RATES.mintPositiveQuantity[4]],
-    [-1n, 374, RATES.mintNegativeQuantity[0]],
-    [-0x100n, 343, RATES.mintNegativeQuantity[1]],
-    [-0x10000n, 319, RATES.mintNegativeQuantity[2]],
-    [-0x100000000n, 288, RATES.mintNegativeQuantity[3]],
-    [-0x10000000000000000n, 242, RATES.mintNegativeQuantity[4]],
-  ] as const)(
-    "admits quantity %s up to %i assets and refuses one more",
-    (quantity, expectedLimit, extra) => {
-      const limit = assetLimitAtBasis(extra);
-      expect(limit).toBe(expectedLimit);
-      expect(
-        derive(forcedTx({ mint: onePolicyOfAssets(limit, quantity) })),
-      ).not.toThrow();
-      expect(
-        derive(forcedTx({ mint: onePolicyOfAssets(limit + 1, quantity) })),
-      ).toThrow(CAPACITY);
-    },
-  );
-
-  it.each([
-    [1n, 381, RATES.mintPositiveQuantity[0]],
-    [0xffffffffffffffffn, 243, RATES.mintPositiveQuantity[4]],
-    [-0x10000000000000000n, 236, RATES.mintNegativeQuantity[4]],
-  ] as const)(
-    "admits maximal names with quantity %s up to %i assets",
-    (quantity, expectedLimit, extra) => {
-      const limit = assetLimitAtBasis(extra, 32);
-      expect(limit).toBe(expectedLimit);
-      expect(
-        derive(forcedTx({ mint: onePolicyOfAssets(limit, quantity, 32) })),
-      ).not.toThrow();
-      expect(
-        derive(forcedTx({ mint: onePolicyOfAssets(limit + 1, quantity, 32) })),
-      ).toThrow(CAPACITY);
-    },
-  );
-
-  it.each([0xffffffffffffffffn, -0x10000000000000000n])(
-    "refuses the admitted 397-asset mint with quantity %s",
-    (quantity) => {
-      expect(derive(forcedTx({ mint: onePolicyOfAssets(397) }))).not.toThrow();
-      expect(
-        derive(forcedTx({ mint: onePolicyOfAssets(397, quantity) })),
-      ).toThrow(CAPACITY);
-    },
-  );
+  it("reports the full cost of an oversized mint even when it exceeds the basis", () => {
+    const order = input(forcedTx({ mint: singleAssetPolicies(500) }));
+    const cost = SDK.evaluateTxOrderMintBudget(order);
+    expect(cost.mem).toBeGreaterThan(SCRIPT_BUDGET_BASIS.mem);
+    expect(() => SDK.assertTxOrderFitsMintBudget(order)).toThrow(
+      new MidgardForcedTxOrderMintCapacityExceeded(
+        { mem: BigInt(cost.mem), cpu: BigInt(cost.cpu) },
+        SCRIPT_BUDGET_BASIS,
+      ),
+    );
+  });
 
   it.each(["9802", "990002", "9a00000002"])(
     "admits a policy under the minimal pair head and refuses it under %s",
@@ -240,56 +235,4 @@ describe("forced-transaction capacity limits", () => {
       ).toThrow(/^Forced admission refused at mint_items_are_valid\(mint\): /u);
     },
   );
-
-  it("prices maximal asset-name encodings above the narrow-name frontier", () => {
-    expect(derive(forcedTx({ mint: onePolicyOfAssets(397) }))).not.toThrow();
-    expect(derive(forcedTx({ mint: onePolicyOfAssets(397, 1n, 32) }))).toThrow(
-      CAPACITY,
-    );
-  });
-
-  it("counts asset walking only when an output carries a datum", () => {
-    const withAssets = (datum: boolean) =>
-      encodeMidgardTxOutput({
-        address: Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x11)]),
-        value: {
-          lovelace: 2_000_000n,
-          assets: new Map([
-            [
-              policyId(0).toString("hex"),
-              new Map(
-                Array.from({ length: 100 }, (_, index) => [
-                  Buffer.concat([
-                    Buffer.alloc(30, 0x44),
-                    assetName(index),
-                  ]).toString("hex"),
-                  0xffffffffffffffffn,
-                ]),
-              ),
-            ],
-          ]),
-        },
-        ...(datum
-          ? {
-              datum: {
-                kind: "inline" as const,
-                cbor: Buffer.from("00", "hex"),
-              },
-            }
-          : {}),
-      });
-    const mint = singleAssetPolicies(121);
-    expect(
-      derive(forcedTx({ outputs: [withAssets(false)], mint })),
-    ).not.toThrow();
-    expect(derive(forcedTx({ outputs: [withAssets(true)], mint }))).toThrow(
-      CAPACITY,
-    );
-  });
-
-  it("names the estimate and the shapes in its refusal", () => {
-    expect(derive(forcedTx({ mint: singleAssetPolicies(122) }))).toThrow(
-      /estimated \d+ memory units, above the 13200000 basis \(1 outputs, 122 mint policies, 122 mint assets, 0 output policies, 0 output assets\)/u,
-    );
-  });
 });

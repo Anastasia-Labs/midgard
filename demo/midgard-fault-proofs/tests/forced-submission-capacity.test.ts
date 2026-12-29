@@ -100,7 +100,7 @@ describe("forced-order capacity dependency", () => {
   it("refuses the maximum variable-width carriage before anything is signed", async () => {
     // The mint's own run over this shape (tx_order_mint_variable_width_aggregate_maximum)
     // is far above the per-transaction budget, so the SDK refuses it from the
-    // measured rates before publishing or signing anything.
+    // applied mint before publishing or signing anything.
     const measurements: {
       stage: string;
       measurement: CompleteSignedTransactionMeasurement;

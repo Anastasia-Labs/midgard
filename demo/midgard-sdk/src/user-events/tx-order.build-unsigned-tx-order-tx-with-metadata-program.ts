@@ -26,7 +26,6 @@ import {
   encodeUserEventWitnessMintOrBurnRedeemer,
   outputReferenceToPlutusDataCbor,
   prepareUserEventMintContext,
-  userEventAuthenticateMintRedeemer,
   UserEventBuildError,
 } from "./internals.js";
 import {
@@ -34,14 +33,15 @@ import {
   planTxOrderMaterialCarriage,
   requireTxOrderCreatorKeyHashProgram,
 } from "./tx-order.derive-tx-order-material.js";
+import { assertTxOrderFitsMintBudget } from "./tx-order.evaluate-tx-order-mint-budget.js";
 import {
   type SubmitTxOrderConfig,
   TxOrderDatum,
-  TxOrderMintRedeemer,
+  txOrderDatumForMint,
 } from "./tx-order.submit-tx-order-config.js";
 import {
   carriageIsResolvable,
-  txOrderMaterialCarriageVector,
+  encodeTxOrderMintRedeemer,
 } from "./tx-order.tx-order-material-carriage-vector.js";
 
 export type TxOrderBuildMetadata = {
@@ -164,6 +164,18 @@ export const buildUnsignedTxOrderTxWithMetadataProgram = (
               "certificate policy is what the door checks a manifest against",
           );
         }
+        assertTxOrderFitsMintBudget({
+          txOrderMintingScriptCBOR: contracts.txOrder.mintingScriptCBOR,
+          txOrderPolicyId: contracts.txOrder.policyId,
+          txOrderAddress: contracts.txOrder.spendingScriptAddress,
+          hubOraclePolicyId: contracts.hubOracle.policyId,
+          fieldPreimageCertificatePolicyId:
+            config.fieldPreimageCertificatePolicyId,
+          material,
+          plan,
+          refundAddress: config.refundAddress,
+          refundDatum: config.refundDatum,
+        });
         // Say which publications are missing here rather than let the door abort
         // at submission with no name attached. Every referenced field's carriage
         // has to exist *before* this transaction, because reference inputs are
@@ -196,22 +208,16 @@ export const buildUnsignedTxOrderTxWithMetadataProgram = (
           cause,
         }),
     });
-    const material = order.material;
-    const txOrderDatum: TxOrderDatum = {
-      event: {
-        id: txOrderId,
-        tx: {
-          tx_id: material.transactionId,
-          transaction_commitment: material.transactionCommitment,
-          submitted_source: material.submitted_source,
-        },
-      },
-      inclusion_time: BigInt(inclusionTime),
-      witness: witnessScriptHash,
-      refund_address: config.refundAddress,
-      refund_datum: config.refundDatum ?? "NoDatum",
-    };
-    const txOrderDatumCBOR = Data.to(txOrderDatum, TxOrderDatum);
+    const txOrderDatumCBOR = Data.to(
+      txOrderDatumForMint(
+        order.material,
+        txOrderId,
+        BigInt(inclusionTime),
+        witnessScriptHash,
+        config,
+      ),
+      TxOrderDatum,
+    );
     const outputAssets: Assets = {
       lovelace: config.lovelace ?? DEFAULT_TX_ORDER_LOVELACE,
       [txOrderUnit]: 1n,
@@ -251,21 +257,11 @@ export const buildUnsignedTxOrderTxWithMetadataProgram = (
       // they are resolved from `ctx` here and not from the order this builder
       // happened to list them in.
       encodeMintRedeemer: ({ layout, ctx }) =>
-        Data.to(
-          {
-            // Delegated, not re-spelled: the four-field mapping is
-            // `user_events.MintRedeemer`'s and lives with that type.
-            event: userEventAuthenticateMintRedeemer(layout),
-            material_carriage: [
-              ...txOrderMaterialCarriageVector({
-                plan: order.plan,
-                certificatePolicyId: config.fieldPreimageCertificatePolicyId,
-                referenceInputs: ctx.referenceInputs,
-              }),
-            ],
-          } satisfies TxOrderMintRedeemer,
-          TxOrderMintRedeemer,
-        ),
+        encodeTxOrderMintRedeemer(layout, {
+          plan: order.plan,
+          certificatePolicyId: config.fieldPreimageCertificatePolicyId,
+          referenceInputs: ctx.referenceInputs,
+        }),
     });
     return {
       tx,

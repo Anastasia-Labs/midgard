@@ -302,6 +302,7 @@ const buildOrder = async (
   );
   const encode = Data.to.bind(Data);
   let redeemer: Buffer | undefined;
+  let encodeCount = 0;
   const to = vi.spyOn(Data, "to").mockImplementation(((
     value: unknown,
     schema: unknown,
@@ -309,14 +310,20 @@ const buildOrder = async (
   ) => {
     if (schema !== SDKUsers.TxOrderMintRedeemer)
       return (encode as (...args: unknown[]) => string)(value, schema, options);
+    encodeCount += 1;
     const honest = value as SDKUsers.TxOrderMintRedeemer;
+    // Call 1 is the SDK preflight budget evaluation; forge only the final
+    // transaction redeemer so the forged carriage reaches Lucid's Mint[0].
+    const shouldForge = forge !== undefined && encodeCount > 1;
     const cbor = encode(
-      forge === undefined
-        ? honest
-        : { ...honest, material_carriage: forge(honest.material_carriage) },
+      shouldForge
+        ? { ...honest, material_carriage: forge(honest.material_carriage) }
+        : honest,
       SDKUsers.TxOrderMintRedeemer,
     );
-    redeemer = Buffer.from(cbor, "hex");
+    if (shouldForge || forge === undefined) {
+      redeemer = Buffer.from(cbor, "hex");
+    }
     return cbor;
   }) as typeof Data.to);
   const clock = vi

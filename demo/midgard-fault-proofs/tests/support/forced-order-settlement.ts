@@ -67,6 +67,17 @@ export const publishForcedOrderCarriage = async (
   );
   const material = SDKUsers.deriveTxOrderMaterial({ submittedTxCbor, owner });
   const plan = SDKUsers.planTxOrderMaterialCarriage({ material, owner });
+  const mintBudget = SDKUsers.assertTxOrderFitsMintBudget({
+    material,
+    plan,
+    txOrderMintingScriptCBOR: h.contracts.txOrder.mintingScriptCBOR,
+    txOrderAddress: h.contracts.txOrder.spendingScriptAddress,
+    txOrderPolicyId: h.contracts.txOrder.policyId,
+    hubOraclePolicyId: h.contracts.hubOracle.policyId,
+    fieldPreimageCertificatePolicyId:
+      h.contracts.fieldPreimageCertificate.policyId,
+    refundAddress: Effect.runSync(SDK.addressDataFromBech32(publisherAddress)),
+  });
   const published: UTxO[] = [];
   const publish = async (stage: string, tx: TxSignBuilder) => {
     const signed = await tx.sign.withWallet().complete();
@@ -120,7 +131,7 @@ export const publishForcedOrderCarriage = async (
       );
     }
   }
-  return { material, plan, referenceInputs: published };
+  return { material, plan, mintBudget, referenceInputs: published };
 };
 
 /** One order's close-out: `rewrite` changes the order datum the SDK writes. */

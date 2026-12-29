@@ -183,12 +183,14 @@ redesign.
   the hub oracle (fields 7 and 8) and forbids both history observer withdrawals
   in `txInfoWdrl` (by C2, no deposit/withdrawal history or retirement operation
   can run without its observer withdrawal).
-- **`user_events/tx_order_v1.mint` L1 14M memory pressure on dense multi-output
-  forced transactions.** A single 3-entry output carrying a 5,000 B value (~992
-  assets) consumes ~9.08M mem in Plutarch (13.58M / 97% of the 14M L1 limit in
-  Aiken); a valid forced tx with two 5,000 B datum outputs exceeds 14M L1
-  memory in Aiken and approaches it in Plutarch unless `pskipAssets` is
-  tightly inlined.
+- **Dense forced orders (resolved).** With the preprod-testing Plutarch mint,
+  the SDK's `bigValue` case (two 5,000-byte values, 992 assets each, one inline
+  datum) executes well within the 13.2M memory / 8G CPU execution basis (only
+  the output with a datum requires walking its assets). The SDK runs the applied
+  `user_events/tx_order_v1.mint` via `eval_program_raw` with the planned
+  carriage and checks both memory and CPU against `SCRIPT_BUDGET_BASIS`,
+  replacing the manual linear estimate. Local evaluation of the complete L1
+  transaction still accounts for final indices and other scripts.
 
 ### Classic fault-proof families
 

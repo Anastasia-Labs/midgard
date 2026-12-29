@@ -1,4 +1,4 @@
-import type { UTxO } from "@lucid-evolution/lucid";
+import { Data, type UTxO } from "@lucid-evolution/lucid";
 
 import {
   resolveCertificateReferenceIndex,
@@ -6,9 +6,14 @@ import {
 } from "../fraud-proof/field-preimage-carriage.js";
 import { type FieldCarriage } from "../native-tx-field-access.js";
 import {
+  userEventAuthenticateMintRedeemer,
+  type UserEventAuthenticateMintRedeemerParams,
+} from "./internals.js";
+import {
   type TxOrderCarriagePlan,
   type TxOrderPlannedFieldCarriage,
 } from "./tx-order.derive-tx-order-material.js";
+import { TxOrderMintRedeemer } from "./tx-order.submit-tx-order-config.js";
 
 /**
  * Whether a referenced field's carriage is present in a reference-input set.
@@ -124,3 +129,15 @@ export const txOrderMaterialCarriageVector = ({
       },
     };
   });
+
+export const encodeTxOrderMintRedeemer = (
+  layout: UserEventAuthenticateMintRedeemerParams,
+  carriage: Parameters<typeof txOrderMaterialCarriageVector>[0],
+): string =>
+  Data.to(
+    {
+      event: userEventAuthenticateMintRedeemer(layout),
+      material_carriage: [...txOrderMaterialCarriageVector(carriage)],
+    },
+    TxOrderMintRedeemer,
+  );

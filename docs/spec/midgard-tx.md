@@ -1038,12 +1038,11 @@ through the field-access door:
 **Cost and acceptance.** The forced-order mint uses the whole-materialising
 door. Fixed-stride count checks are arithmetic; variable-width fields pay a walk
 per item, so a byte-admissible field may still exceed the transaction execution
-basis. The recorded baseline is the
-`user_events/tx_order_v1.test` entries of
-[`script-budgets.json`](../../demo/midgard-core/src/script-budgets.json).
-They hold fixture controls and the linear item cost (the 500-item reading minus
-the 250-item one), which the forced-order memory estimator reads. An extrapolated
-crossing is not a measured maximum or release acceptance.
+basis. Before publishing carriage or signing, the SDK directly evaluates the
+applied `user_events/tx_order_v1.mint` UPLC script against the planned carriage
+under the canonical PV11 cost model and enforces both memory and CPU against the
+execution basis (`SCRIPT_BUDGET_BASIS`). Local evaluation of the complete L1
+transaction remains authoritative for final indices and other scripts.
 
 The mint's `whole_view` check is per-field:
 `total_length ≤ max_transaction_aggregate_field_bytes` at each opening. It does
