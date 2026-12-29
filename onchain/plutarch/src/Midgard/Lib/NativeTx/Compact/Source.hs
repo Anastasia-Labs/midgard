@@ -1,17 +1,5 @@
-{-# LANGUAGE DuplicateRecordFields #-}
-
-{- | The rest of @onchain/aiken/lib/midgard/fraud-proofs/native-tx/compact.ak@
-(@fraud_proofs/native_tx/compact@) beside \"Midgard.Lib.NativeTx.Compact\": the
-tx-id, the encoders of a compact transaction, its witness set and its field
-preimage lengths, the decoders without a tx-id check, the proof-source
-verifiers and commitments, the ledger size and the minimum fee.
-
-Records are Haskell records of terms, as in \"Midgard.Lib.NativeTx.Compact\".
-An encoder takes one whose fields the caller has (in Aiken every caller
-assembles it by hand from values it has read) and makes Aiken's checks when
-its bytes are computed. A decoder makes every check before its continuation,
-and a field of the record it passes is computed from the bytes where it is
-read: a caller that reads one twice binds it.
+{- | Compact transaction views, field preimage lengths, proof sources,
+ledger size and minimum fees for "Midgard.Lib.NativeTx.Compact".
 
 A source kind is either fixed when the script is built ('ValidationSourceKind',
 the functions ending in @Of@) or an integer read at run time, 0 for a normal
@@ -19,37 +7,18 @@ source and 1 for a forced one, any other failing
 (@validation_source_kind_v1@ applied first, as in 'pverifyTxCompactCborV1').
 -}
 module Midgard.Lib.NativeTx.Compact.Source (
-  NativeTxCompact (..),
   NativeTxFieldPreimageLengthsV1 (..),
-
-  -- * Tx-id
-  pnativeTxIdForVersion,
-  pnativeTxIdV1,
-
-  -- * Encoders
-  pencodeNativeTxBodyCompact,
-  pencodeNativeTxCompactV1,
-  pencodeNativeTxWitnessSetCompact,
-  pencodeNativeTxFieldPreimageLengthsV1,
 
   -- * Decoders
   pdecodeNativeTxFieldPreimageLengthsV1,
-  pdecodeNativeTxCompactV1,
-  pdecodeForcedTxCompactV1,
   pdecodeTxCompactViewV1Of,
   pdecodeTxCompactViewV1,
 
   -- * Proof sources
   pverifyNativeTxProofSourceV1,
   pverifyForcedTxProofSourceV1,
-  pverifyTxProofSourceV1Of,
   pverifyTxProofSourceV1,
-  pencodeNativeTxProofSourceV1,
-  pnativeTxProofCommitmentV1,
-  pforcedTxProofCommitmentV1,
-  ptxProofCommitmentV1Of,
   ptxProofCommitmentV1,
-  pvalidationSourceKindV1,
 
   -- * Size and fee
   pdefiniteBytesEncodedSize,
@@ -59,7 +28,7 @@ module Midgard.Lib.NativeTx.Compact.Source (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Lib.Data (pcaseInt, pconsByte, pguard, (#&&))
+import Midgard.Lib.Data (pcaseInt, pguard, (#&&))
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesHead)
 import Midgard.Lib.NativeTx.Compact (
   NativeTxBodyCompact (..),
@@ -78,16 +47,6 @@ import Midgard.Lib.NativeTx.Compact (
  )
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
-
--- | @NativeTxCompact@: a normal source's body, witness-set hash and validity code.
-data NativeTxCompact s = NativeTxCompact
-  { body :: NativeTxBodyCompact s
-  , witnessSetHash :: Term s PByteString
-  , validityCode :: Term s PInteger
-  }
-
 {- | @NativeTxFieldPreimageLengthsV1@. The bytes hold the script witnesses
 before the address witnesses; the record, as Aiken's, the other way round.
 -}
@@ -105,10 +64,6 @@ data NativeTxFieldPreimageLengthsV1 s = NativeTxFieldPreimageLengthsV1
 
 -- Constants ---------------------------------------------------------------------
 
--- | @native_tx_body_v1_domain@ and @cbor.serialise(1)@.
-txIdPrefix :: ByteString
-txIdPrefix = "MidgardNativeTxBodyV1\x01"
-
 -- | @native_tx_proof_source_v1_domain@, @cbor.serialise(1)@ and the array head of the source.
 nativeProofPrefix :: ByteString
 nativeProofPrefix = "MidgardNativeTxProofSourceV1\x01\x83"
@@ -116,116 +71,6 @@ nativeProofPrefix = "MidgardNativeTxProofSourceV1\x01\x83"
 -- | The forced domain, @01@ and the array head of the source.
 forcedProofPrefix :: ByteString
 forcedProofPrefix = "MidgardForcedTxProofSourceV1\x01\x83"
-
--- | @58 20@, the head of a 32-byte string.
-hash32Head :: ByteString
-hash32Head = "\x58\x20"
-
--- Tx-id -------------------------------------------------------------------------
-
-{- | @native_tx_id_for_version(version, body_cbor)@: version 1 only,
-@blake2b_256(domain ++ serialise(1) ++ body_cbor)@.
--}
-pnativeTxIdForVersion :: Term s PInteger -> Term s PByteString -> Term s PByteString
-pnativeTxIdForVersion version bodyCbor = pguard (version #== 1) (pnativeTxIdV1 bodyCbor)
-
--- | @native_tx_id_for_version(native_tx_version_v1, body_cbor)@.
-pnativeTxIdV1 :: Term s PByteString -> Term s PByteString
-pnativeTxIdV1 bodyCbor = pblake2b_256 # (pconstant txIdPrefix <> bodyCbor)
-
--- Encoders ----------------------------------------------------------------------
-
-{- | @encode_native_tx_body_compact@: @8c@, the three input and output hashes,
-the fee, the two validity bounds, the five other hashes, the network id. Every
-hash must be 32 bytes, the fee at least 0, each bound at least -1, the network
-id 0, 1 or 255.
--}
-pencodeNativeTxBodyCompact :: NativeTxBodyCompact s -> Term s PByteString
-pencodeNativeTxBodyCompact = bodyBytes "\x8c"
-
-{- | The body after a constant prefix. The three consecutive scalars (@fee@,
-@validity_interval_start@, @validity_interval_end@) are checked and serialised
-together as one @Data@ list whose indefinite wrapper (@9f@ ... @ff@) is
-sliced off, matching @cbor.serialise@ for every integer including bignums.
--}
-bodyBytes :: ByteString -> NativeTxBodyCompact s -> Term s PByteString
-bodyBytes prefix b =
-  plet
-    ( pserialiseData
-        # ( punsafeBuiltin PLC.ListData
-              # ( pconsNonNeg
-                    # b.fee
-                    # (pconsBound # b.validityIntervalStart # (pconsBound # b.validityIntervalEnd # pcon PNil))
-                )
-          )
-    )
-    $ \scalars ->
-      ((pconstant prefix <> phash32Field # b.spendInputsHash) <> (phash32Field # b.referenceInputsHash <> phash32Field # b.outputsHash))
-        <> ( (psliceBS # 1 # (plengthBS # scalars - 2) # scalars <> phash32Field # b.requiredObserversHash)
-               <> ((phash32Field # b.requiredSignersHash <> phash32Field # b.mintHash) <> (phash32Field # b.scriptIntegrityHash <> (phash32Field # b.auxiliaryDataHash <> pnetworkId # b.networkId)))
-           )
-
--- | @encode_definite_bytes(expect_h32(bytes))@: @58 20@ before 32 bytes; any other length fails.
-phash32Field :: Term s (PByteString :--> PByteString)
-phash32Field = phoistAcyclic $ plam $ \bytes ->
-  pguard (plengthBS # bytes #== 32) (pconstant hash32Head <> bytes)
-
--- | Prepend @IData n@ to a list, failing if @n < 0@.
-pconsNonNeg :: Term s (PInteger :--> PBuiltinList PData :--> PBuiltinList PData)
-pconsNonNeg = phoistAcyclic $ plet pconsBuiltin $ \cons -> plam $ \n xs ->
-  pguard (0 #<= n) (cons # (punsafeBuiltin PLC.IData # n) # xs)
-
--- | Prepend @IData n@ to a list, failing if @n < -1@ (a validity bound).
-pconsBound :: Term s (PInteger :--> PBuiltinList PData :--> PBuiltinList PData)
-pconsBound = phoistAcyclic $ plet pconsBuiltin $ \cons -> plam $ \n xs ->
-  pguard ((-1) #<= n) (cons # (punsafeBuiltin PLC.IData # n) # xs)
-
--- | @cbor.serialise@ of a network id, 0, 1 or 255; anything else fails (a negative one in @consByteString@).
-pnetworkId :: Term s (PInteger :--> PByteString)
-pnetworkId = phoistAcyclic $ plam $ \n ->
-  pif (n #<= 1) (pconsByte # n # pconstant "") (pguard (n #== 255) (pconstant "\x18\xff"))
-
-{- | @encode_native_tx_compact_v1@: @84 01@, the body
-('pencodeNativeTxBodyCompact'), the witness-set hash, which must be 32 bytes,
-and the validity code, which must be 0 or 1.
--}
-pencodeNativeTxCompactV1 :: NativeTxCompact s -> Term s PByteString
-pencodeNativeTxCompactV1 tx =
-  bodyBytes "\x84\x01\x8c" tx.body
-    <> (phash32Field # tx.witnessSetHash <> plet tx.validityCode (\code -> pguard (code #<= 1) (pconsByte # code # pconstant "")))
-
--- | @encode_native_tx_witness_set_compact@: @83@ and the three hashes, each of which must be 32 bytes.
-pencodeNativeTxWitnessSetCompact :: NativeTxWitnessSetCompact s -> Term s PByteString
-pencodeNativeTxWitnessSetCompact w =
-  (pconstant "\x83" <> phash32Field # w.addrTxWitsHash)
-    <> (phash32Field # w.scriptTxWitsHash <> phash32Field # w.redeemerTxWitsHash)
-
-{- | @encode_native_tx_field_preimage_lengths_v1@: @89@ and @cbor.serialise@
-of the nine lengths, the script witnesses before the address witnesses. Each
-must be at least 0 ('pconsNonNeg'). All nine are serialised as one @Data@
-list, matching @cbor.serialise@ for every integer including bignums.
--}
-pencodeNativeTxFieldPreimageLengthsV1 :: NativeTxFieldPreimageLengthsV1 s -> Term s PByteString
-pencodeNativeTxFieldPreimageLengthsV1 l =
-  plet
-    ( pserialiseData
-        # ( punsafeBuiltin PLC.ListData
-              # foldr
-                (\x xs -> pconsNonNeg # x # xs)
-                (pcon PNil)
-                [ l.spendInputs
-                , l.referenceInputs
-                , l.outputs
-                , l.requiredObservers
-                , l.requiredSigners
-                , l.mint
-                , l.scriptWitnesses
-                , l.addressWitnesses
-                , l.redeemers
-                ]
-          )
-    )
-    $ \raw -> pconsByte # 0x89 # (psliceBS # 1 # (plengthBS # raw - 2) # raw)
 
 -- Decoders ----------------------------------------------------------------------
 
@@ -276,20 +121,6 @@ pcheckFieldPreimageLengths = phoistAcyclic $ plam $ \bytes ->
   where
     go 0 bytes offset = plengthBS # bytes #== offset
     go n bytes offset = plet (pcanonicalUintEndFrom # bytes # offset) $ \next -> go (n - 1) bytes next
-
-{- | @decode_native_tx_compact_v1@: @84 01@, the body, the witness-set hash
-under @58 20@, a validity code of 0 or 1, the end. No tx-id is checked.
--}
-pdecodeNativeTxCompactV1 :: Term s PByteString -> (NativeTxCompact s -> Term s r) -> Term s r
-pdecodeNativeTxCompactV1 compactTerm k =
-  pdecodeEnvelope normalHead (+ 35) compactTerm $ \compact body bodyEnd ->
-    k NativeTxCompact {body, witnessSetHash = witnessSetHashAt compact bodyEnd, validityCode = pbyteAt compact (bodyEnd + 34)}
-
-{- | @decode_forced_tx_compact_v1@: @83 01@, the body, the witness-set hash
-under @58 20@, the end. The view's validity code is @PNothing@.
--}
-pdecodeForcedTxCompactV1 :: Term s PByteString -> (TxCompactView s -> Term s r) -> Term s r
-pdecodeForcedTxCompactV1 = pdecodeTxCompactViewV1Of Forced
 
 -- | @decode_tx_compact_view_v1@ for a source kind fixed when the script is built.
 pdecodeTxCompactViewV1Of :: ValidationSourceKind -> Term s PByteString -> (TxCompactView s -> Term s r) -> Term s r
@@ -364,12 +195,6 @@ proofParts view witnessSetTerm lengths k =
       pdecodeNativeTxWitnessSetCompact witnessSet $ \decoded ->
         pguard (pcheckFieldPreimageLengths # lengths) (k decoded)
 
-{- | @encode_native_tx_proof_source_v1@: @83@ and the three byte strings,
-each under its head (@encode_definite_bytes@).
--}
-pencodeNativeTxProofSourceV1 :: Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
-pencodeNativeTxProofSourceV1 = sourceAfter (pconstant "\x83")
-
 -- | The three byte strings of a proof source after the given bytes.
 sourceAfter :: Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
 sourceAfter prefix compact witnessSet lengths =
@@ -379,31 +204,10 @@ sourceAfter prefix compact witnessSet lengths =
 pdefiniteBytes :: Term s (PByteString :--> PByteString)
 pdefiniteBytes = phoistAcyclic $ plam $ \bytes -> pbytesHead # (plengthBS # bytes) <> bytes
 
--- | @native_tx_proof_commitment_v1@: @blake2b_256(domain ++ serialise(1) ++ encode_native_tx_proof_source_v1(...))@.
-pnativeTxProofCommitmentV1 :: Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
-pnativeTxProofCommitmentV1 = ptxProofCommitmentV1Of Normal
-
--- | @forced_tx_proof_commitment_v1@: as 'pnativeTxProofCommitmentV1' under the forced domain.
-pforcedTxProofCommitmentV1 :: Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
-pforcedTxProofCommitmentV1 = ptxProofCommitmentV1Of Forced
-
--- | @tx_proof_commitment_v1@ for a source kind fixed when the script is built.
-ptxProofCommitmentV1Of :: ValidationSourceKind -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
-ptxProofCommitmentV1Of kind compact witnessSet lengths =
-  pblake2b_256 # sourceAfter (pconstant (case kind of Normal -> nativeProofPrefix; Forced -> forcedProofPrefix)) compact witnessSet lengths
-
 -- | @tx_proof_commitment_v1(validation_source_kind_v1(kind), ...)@.
 ptxProofCommitmentV1 :: Term s PInteger -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
 ptxProofCommitmentV1 kind compact witnessSet lengths =
   pblake2b_256 # sourceAfter (pcaseInt kind [pconstant nativeProofPrefix, pconstant forcedProofPrefix]) compact witnessSet lengths
-
-{- | @validation_source_kind_v1(kind)@: 0 is a normal source, 1 a forced one,
-any other integer fails. Both branches are compiled; a caller that needs the
-kind only to pick a format passes the integer to the run-time variants, which
-choose by one @case@ where the formats differ.
--}
-pvalidationSourceKindV1 :: Term s PInteger -> (ValidationSourceKind -> Term s r) -> Term s r
-pvalidationSourceKindV1 kind k = pcaseInt kind [k Normal, k Forced]
 
 -- Size and fee ------------------------------------------------------------------
 

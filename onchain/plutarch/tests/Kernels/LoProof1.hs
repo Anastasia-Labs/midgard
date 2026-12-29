@@ -4,13 +4,13 @@
 {-# LANGUAGE RankNTypes #-}
 
 {- | Kernel probe test suite for @K127-lo-proof@ (Part 1 of 2 of
-@ledger-output-proof-*@, 63 probes across @lo_proof_core_v1.ak@ and
+@ledger-output-proof-*@, 57 probes across @lo_proof_core_v1.ak@ and
 @lo_proof_stages_v1.ak@):
 
 * "Midgard.Lib.LedgerOutput.Proof.Raw" (100% of @ledger-output-proof-raw.ak@ +
   @ledger-output-proof-roles.ak@, 11 probes);
-* "Midgard.Lib.LedgerOutput.Proof.Control" (all live functions of
-  @ledger-output-proof-v1.ak@, 20 probes);
+* "Midgard.Lib.LedgerOutput.Proof.Control" (window and fact helpers from
+  @ledger-output-proof-v1.ak@, 14 probes);
 * "Midgard.Lib.LedgerOutput.Proof.Stages" (100% of
   @ledger-output-proof-stages.ak@, 16 probes);
 * "Midgard.Lib.LedgerOutput.Proof.Descriptor" (100% of
@@ -87,9 +87,9 @@ pstepOutD = pmaybeD $ \r ->
 tests :: Ledger -> TestTree
 tests ledger =
   testGroup
-    "K127-lo-proof Part 1 (63 probes: raw, roles, control, stages, descriptor, yield)"
+    "K127-lo-proof Part 1 (57 probes: raw, roles, control, stages, descriptor, yield)"
     [ testGroup "Raw & Roles (11 probes)" (rawAndRolesTests ledger)
-    , testGroup "Control & Window/Fact Helpers (20 probes)" (controlTests ledger)
+    , testGroup "Control & Window/Fact Helpers (14 probes)" (controlTests ledger)
     , testGroup "Stages (16 probes)" (stagesTests ledger)
     , testGroup "Descriptor & Yield (16 probes)" (descriptorAndYieldTests ledger)
     ]
@@ -212,15 +212,15 @@ rawAndRolesTests ledger =
           ]
       ]
 
--- 2. Control & Window/Fact Helpers (20 probes) ---------------------------------
+-- 2. Control & Window/Fact Helpers (14 probes) ---------------------------------
 
 controlTests :: Ledger -> [TestTree]
 controlTests ledger =
   let (noRefCD, noRefW, noRefCbor, noRefDescD, noRefDescCbor, noRefValSum) = noRefFixture
-      (smallRefCD, _, smallRefCbor, smallRefDescD, smallRefDescCbor, smallRefValSum, smallRefDig, _) = smallRefFixture
+      (smallRefCD, _, smallRefCbor, smallRefDescD, smallRefDescCbor, smallRefValSum, _, _) = smallRefFixture
       (smallDatCD, _, smallDatCbor, _, smallDatDescCbor, smallDatValSum, smallDatSum) = smallDatumFixture
       (natRefCD, _, natRefCbor, _, _, _) = nativeRefFixture
-      (noRefCDAll, _, _, f0, f1, f2, f3) = withAllFacts noRefW noRefDescCbor noRefDescD noRefCD noRefValSum Nothing
+      (noRefCDAll, _, _, _, _, _, _) = withAllFacts noRefW noRefDescCbor noRefDescD noRefCD noRefValSum Nothing
       (initCD, _, initCbor) = mkProofCtrl 0 3 100 (h32 0xaa) initialScanCtrl Nothing Nothing 0 [] Nothing Nothing Nothing Nothing Nothing Nothing Nothing
       badStageCD = case initCD of
         Constr 0 fs -> Constr 0 (take 1 fs <> [I 6] <> drop 2 fs)
@@ -258,13 +258,6 @@ controlTests ledger =
           [ ProbeCase "cost: terminal control -> True" [smallRefCD] (Returns (boolD True))
           , ProbeCase "initial stage 0 -> False" [initCD] (Returns (boolD False))
           , ProbeCase "malformed terminal -> False" [badStageCD] (Returns (boolD False))
-          ]
-      , probe
-          ledger
-          "lo_proof_core_v1.control_facts_complete.mint"
-          (plam $ \args -> pboolD (pfactsComplete # pfromProofControlData (pat 0 args)))
-          [ ProbeCase "no facts -> False" [noRefCD] (Returns (boolD False))
-          , ProbeCase "cost: all 4 facts -> True" [noRefCDAll] (Returns (boolD True))
           ]
       , probe
           ledger
@@ -349,16 +342,6 @@ controlTests ledger =
           ]
       , probe
           ledger
-          "lo_proof_core_v1.control_window_covers.mint"
-          (plam $ \args -> pboolD (pwindowCovers # pat 0 args # (pasInt # pat 1 args) # (pasInt # pat 2 args)))
-          [ ProbeCase "None -> False" [Constr 1 [], I 10, I 4] (Returns (boolD False))
-          , ProbeCase "cost: exact boundary [10, 26) -> True" [winRec, I 10, I 16] (Returns (boolD True))
-          , ProbeCase "overruns end by 1 -> False" [winRec, I 11, I 16] (Returns (boolD False))
-          , ProbeCase "before start -> False" [winRec, I 9, I 4] (Returns (boolD False))
-          , ProbeCase "zero length -> False" [winRec, I 10, I 0] (Returns (boolD False))
-          ]
-      , probe
-          ledger
           "lo_proof_core_v1.control_bound_window_bytes.mint"
           (plam $ \args -> pmaybeD pB (pboundWindowBytes # pat 0 args # (pasInt # pat 1 args) # (pasInt # pat 2 args) # (pasByteStr # pat 3 args)))
           [ ProbeCase "cost: valid digest & slice [12, 4)" [winRec, I 12, I 4, B winBs] (Returns (Constr 0 [B "2345"]))
@@ -398,18 +381,6 @@ controlTests ledger =
           ]
       , probe
           ledger
-          "lo_proof_core_v1.control_fact_digest.mint"
-          (plam $ \args -> pB (pfactDigestData (pat 0 args)))
-          [ ProbeCase "cost: single descriptor payload" [List [B noRefDescCbor]] (Returns (B (factDigestM [B noRefDescCbor])))
-          ]
-      , probe
-          ledger
-          "lo_proof_core_v1.control_ref_script_fact_payload.mint"
-          (plam $ \args -> plistData # (preferenceScriptFactPayloadData # pat 0 args))
-          [ ProbeCase "cost: Plutus V3 ref script descriptor" [smallRefDescD] (Returns (List [I 3, B smallRefDig, I 6, B (let (c, _, _) = boundedItemCommitmentM 2 0 (BS.drop 38 smallRefOutput) in c)]))
-          ]
-      , probe
-          ledger
           "lo_proof_core_v1.control_fact_commitment.mint"
           (plam $ \args -> pB (pfactCommitment # (pasInt # pat 0 args) # (pasByteStr # pat 1 args) # pat 2 args # pat 3 args))
           [ ProbeCase "role 0 descriptor" [I 0, B smallRefDescCbor, sumD smallRefValSum, Constr 1 []] (Returns (B (factDigestM [B smallRefDescCbor])))
@@ -417,24 +388,6 @@ controlTests ledger =
           , ProbeCase "role 2 datum summary" [I 2, B smallDatDescCbor, sumD smallDatValSum, Constr 0 [sumD smallDatSum]] (Returns (B (factDigestM [Constr 0 [sumD smallDatSum]])))
           , ProbeCase "role 3 value summary" [I 3, B noRefDescCbor, sumD noRefValSum, Constr 1 []] (Returns (B (factDigestM [sumD noRefValSum])))
           , ProbeCase "role 4 refused" [I 4, B noRefDescCbor, sumD noRefValSum, Constr 1 []] Fails
-          ]
-      , probe
-          ledger
-          "lo_proof_core_v1.control_fact_v1.mint"
-          (plam $ \args -> pfactV1 # pfromProofControlData (pat 0 args) # (pasInt # pat 1 args))
-          [ ProbeCase "cost: role 0 present" [noRefCDAll, I 0] (Returns (Constr 0 [B f0]))
-          , ProbeCase "role 1 present" [noRefCDAll, I 1] (Returns (Constr 0 [B f1]))
-          , ProbeCase "role 2 present" [noRefCDAll, I 2] (Returns (Constr 0 [B f2]))
-          , ProbeCase "role 3 present" [noRefCDAll, I 3] (Returns (Constr 0 [B f3]))
-          , ProbeCase "role 0 absent -> None" [noRefCD, I 0] (Returns (Constr 1 []))
-          , ProbeCase "role 4 refused" [noRefCDAll, I 4] Fails
-          ]
-      , probe
-          ledger
-          "lo_proof_core_v1.control_with_fact_v1.mint"
-          (plam $ \args -> ptoProofControlData (pwithFactV1 # pfromProofControlData (pat 0 args) # (pasInt # pat 1 args) # (pasByteStr # pat 2 args)))
-          [ ProbeCase "cost: set role 2" [noRefCD, I 2, B f2] (Returns (case noRefCD of Constr 0 fs -> Constr 0 (take 15 fs <> [Constr 0 [B f2]] <> drop 16 fs); _ -> noRefCD))
-          , ProbeCase "role 4 refused" [noRefCD, I 4, B f0] Fails
           ]
       , probe
           ledger

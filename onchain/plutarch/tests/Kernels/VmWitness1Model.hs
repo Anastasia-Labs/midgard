@@ -24,8 +24,6 @@ module Kernels.VmWitness1Model (
   emptySchedHashModel,
   schedNodeHashModel,
   encodeMidgardTxInputModel,
-  txInputD,
-  txScheduleHashModel,
 
   -- * Compact tx & ValidationMachineStateV1 fixtures
   F (..),
@@ -174,22 +172,6 @@ schedNodeHashModel srcKind itemIdx key nextHash =
 
 encodeMidgardTxInputModel :: ByteString -> Integer -> ByteString
 encodeMidgardTxInputModel txId outIdx = "\x82\x58\x20" <> txId <> "\x19" <> be 2 outIdx
-
-txInputD :: ByteString -> Integer -> Data
-txInputD txId outIdx = Constr 0 [B txId, I outIdx]
-
--- | Models @aiken-lang-stdlib@'s right-fold insertion @list.sort@, which places
--- equal-key later elements before earlier elements (@compare(e, x) == Less@).
-txScheduleHashModel :: [(ByteString, Integer)] -> [(ByteString, Integer)] -> ByteString
-txScheduleHashModel spends refs =
-  let sItems = [(0 :: Integer, idx, encodeMidgardTxInputModel tid oi) | (idx, (tid, oi)) <- zip [0 ..] spends]
-      rItems = [(1 :: Integer, idx, encodeMidgardTxInputModel tid oi) | (idx, (tid, oi)) <- zip [0 ..] refs]
-      ins e [] = [e]
-      ins e@(_, _, ek) (x@(_, _, xk) : xs)
-        | ek < xk = e : x : xs
-        | otherwise = x : ins e xs
-      sorted = foldr ins [] (sItems <> rItems)
-   in foldr (\(sk, ii, k) acc -> schedNodeHashModel sk ii k acc) emptySchedHashModel sorted
 
 -- Compact tx & ValidationMachineStateV1 fixtures ------------------------------
 

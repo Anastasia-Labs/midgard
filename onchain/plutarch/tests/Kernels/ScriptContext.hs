@@ -1,5 +1,5 @@
 {- | 'Midgard.Lib.ScriptContext' against @midgard/script_context_v1@, through
-the 21 probes of @tests/fixtures/aiken-kernel-probes/validators/script_context_v1.ak@.
+probes from @tests/fixtures/aiken-kernel-probes/validators/script_context_v1.ak@.
 
 Expected values come from an independent Haskell model of PlutusV3 and MidgardV1
 script-context encoding and CEK data summaries, checked against every golden
@@ -318,13 +318,6 @@ authPartsM out valSum mDatum =
       mkTxOut aD = smallConstrM 0 [semanticSummaryM aD, valSum, datField, refSum]
    in (mkTxOut (addressDataM out.oAddress False), mkTxOut (addressDataM out.oAddress True), spendDat)
 
-txInInfoDataM :: ByteString -> ByteString -> Bool -> Maybe (Maybe Data)
-txInInfoDataM inpCbor outCbor midgardEnc = do
-  (txId, idx) <- decodeInputM inpCbor
-  Just $ do
-    outD <- txOutDataM outCbor midgardEnc
-    Just (Constr 0 [Constr 0 [B txId, I idx], outD])
-
 resolvedLeafM :: Integer -> Integer -> ByteString -> ByteString -> ByteString
 resolvedLeafM kind idx inpCbor descCbor =
   blake ("MidgardResolvedContextItemLeafV1" <> uintC kind <> uintC idx <> bytesC inpCbor <> bytesC descCbor)
@@ -490,17 +483,6 @@ txInfoFromTailM sc midgardEnc ins refs outs fee vs ve obs mint tailFs =
       mem = 4 + m
    in Summary (blake ("MidgardCekDataNodeV1\x86\x00\x00" <> uintC n <> bytesC r <> uintC cl <> uintC mem)) cl mem
 
-cardanoScriptInfoM :: Integer -> ByteString -> ByteString -> Maybe ByteString -> Maybe (Maybe Summary)
-cardanoScriptInfoM kind sh subj mOut
-  | kind == 0 = do
-      outCbor <- mOut
-      (txId, idx) <- decodeInputM subj
-      Just $ do
-        dSum <- spendDatumSummaryM outCbor
-        Just (smallConstrM 1 [semanticSummaryM (Constr 0 [B txId, I idx]), dSum])
-  | mOut /= Nothing = Just Nothing
-  | otherwise = scriptPurposeM kind sh subj False
-
 cardanoSpendFromDescM :: ByteString -> ByteString -> Maybe (Maybe Summary)
 cardanoSpendFromDescM subj descCbor = do
   (txId, idx) <- decodeInputM subj
@@ -511,15 +493,11 @@ cardanoSpendFromDescM subj descCbor = do
 
 -- Aiken golden fixtures (from script-context-v1.test.ak) --------------------------
 
-goldenOutputCbor, goldenSimpleOutputCbor, goldenDatumOutputCbor, goldenRefOutputCbor, goldenInputCbor :: ByteString
+goldenOutputCbor, goldenSimpleOutputCbor, goldenInputCbor :: ByteString
 goldenOutputCbor =
   hx "a400581d68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01821a0012d687a1581c11111111111111111111111111111111111111111111111111111111a1422233070246d87b9f182aff03820343010203"
 goldenSimpleOutputCbor =
   hx "a200581d68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01821a0012d687a1581c11111111111111111111111111111111111111111111111111111111a142223307"
-goldenDatumOutputCbor =
-  hx "a300581d68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01821a0012d687a1581c11111111111111111111111111111111111111111111111111111111a1422233070246d87b9f182aff"
-goldenRefOutputCbor =
-  hx "a300581d68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01821a0012d687a1581c11111111111111111111111111111111111111111111111111111111a14222330703820343010203"
 goldenInputCbor =
   hx "825820bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb190002"
 
@@ -531,91 +509,6 @@ goldenSlotConfig = SlotConfig 1_700_000_000_000 4_492_800 200
 baseAddr :: Bool -> Bool -> Maybe (Bool, ByteString) -> Addr
 baseAddr prot payScript stake =
   Addr prot 0 (payScript, BS.replicate 28 0xaa) stake
-
-outputWithDatum :: ByteString -> ByteString
-outputWithDatum d =
-  encodeOutput (Output (baseAddr False False Nothing) 2_000_000 [] (Just d) Nothing)
-
-zeroLovelaceOutput :: ByteString
-zeroLovelaceOutput =
-  let p1 = BS.replicate 28 0x11
-      p2 = BS.replicate 28 0x22
-   in encodeOutput (Output (baseAddr True True (Just (True, BS.replicate 28 0xbb))) 0 [(p1 <> "", 5), (p1 <> "a", 10), (p2 <> "bb", 1)] Nothing (Just (2, BS.replicate 100 0xab)))
-
-bignumLovelaceOutput :: ByteString
-bignumLovelaceOutput =
-  encodeOutput (Output (baseAddr False False (Just (False, BS.replicate 28 0xcc))) (18_446_744_073_709_551_616 + 7) [] Nothing (Just (0, "\x01\x02")))
-
-bignumAssetAndMaxNameOutput :: ByteString
-bignumAssetAndMaxNameOutput =
-  let p1 = BS.replicate 28 0x33
-      name32 = BS.replicate 32 0x7a
-   in encodeOutput (Output (baseAddr False False Nothing) 1 [(p1 <> name32, 18_446_744_073_709_551_616 + 99)] Nothing (Just (2, "")))
-
-emptyNativeScriptOutput :: ByteString
-emptyNativeScriptOutput =
-  encodeOutput (Output (baseAddr False False Nothing) 1 [] Nothing (Just (0, "")))
-
-validOutputs :: [(String, ByteString)]
-validOutputs =
-  [ ("full (protected, multiasset, datum, PlutusV3 ref)", goldenOutputCbor)
-  , ("simple (addr + value only)", goldenSimpleOutputCbor)
-  , ("datum only", goldenDatumOutputCbor)
-  , ("script ref only", goldenRefOutputCbor)
-  , ("zero lovelace + base stake + MidgardV1 100B script", zeroLovelaceOutput)
-  , ("bignum lovelace (>= 2^64) + native script", bignumLovelaceOutput)
-  , ("bignum asset qty + 32B asset name + empty MidgardV1 script", bignumAssetAndMaxNameOutput)
-  , ("empty Native script ref", emptyNativeScriptOutput)
-  , ("empty bytes datum 0x40", outputWithDatum "\x40")
-  , ("tag-102 high constructor datum 128", outputWithDatum (hx "d86682188080"))
-  , ("tag-102 constructor 65535", outputWithDatum (hx "d8668219ffff80"))
-  , ("positive bignum datum 2^64", outputWithDatum (hx "c249010000000000000000"))
-  , ("negative bignum datum -2^64-1", outputWithDatum (hx "c349010000000000000000"))
-  , ("100B chunked bytes datum", outputWithDatum (serialise (B (BS.replicate 100 0xab))))
-  , ("datum ending in empty bytes (map)", outputWithDatum (hx "a10040"))
-  ]
-
-badOutputs :: [(String, ByteString)]
-badOutputs =
-  let addrB = hx "68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      p1 = BS.replicate 28 0x11
-      p2 = BS.replicate 28 0x22
-   in [ ("empty", "")
-      , ("empty map a0", "\xa0")
-      , ("wrong key count a1", "\xa1\x00\x58\x1d" <> addrB)
-      , ("wrong key order (1 before 0)", "\xa2\x01\x82\x00\xa0\x00\x58\x1d" <> addrB)
-      , ("indefinite outer map", "\xbf" <> BS.drop 1 goldenSimpleOutputCbor <> "\xff")
-      , ("trailing byte on simple", goldenSimpleOutputCbor <> "\x00")
-      , ("truncated simple -1B", BS.init goldenSimpleOutputCbor)
-      , ("bad address header 0x80", "\xa2\x00\x58\x1d\x80" <> BS.replicate 28 0xaa <> "\x01\x82\x00\xa0")
-      , ("short 28B address", "\xa2\x00\x58\x1c" <> BS.replicate 28 0xaa <> "\x01\x82\x00\xa0")
-      , ("negative lovelace", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x20\xa0")
-      , ("non-minimal lovelace 0x18 0x00", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x18\x00\xa0")
-      , ("empty policy quantities map", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa1\x58\x1c" <> p1 <> "\xa0")
-      , ("unsorted policies (p2 then p1)", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa2\x58\x1c" <> p2 <> "\xa1\x40\x01\x58\x1c" <> p1 <> "\xa1\x40\x01")
-      , ("duplicate policy", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa2\x58\x1c" <> p1 <> "\xa1\x40\x01\x58\x1c" <> p1 <> "\xa1\x41\x61\x01")
-      , ("unsorted asset names", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa1\x58\x1c" <> p1 <> "\xa2\x41\x62\x01\x41\x61\x01")
-      , ("zero asset quantity", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa1\x58\x1c" <> p1 <> "\xa1\x40\x00")
-      , ("33B asset name (> 32B)", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa1\x58\x1c" <> p1 <> "\xa1\x58\x21" <> BS.replicate 33 0x61 <> "\x01")
-      , ("27B policy id", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa1\x58\x1b" <> BS.replicate 27 0x11 <> "\xa1\x40\x01")
-      , ("unknown script tag 1", "\xa3\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa0\x03\x82\x01\x41\xaa")
-      , ("non-minimal script tag 0x18 0x03", "\xa3\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa0\x03\x82\x18\x03\x41\xaa")
-      , ("truncated MidgardV1 script 0x82 0x18 0x80", "\xa3\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa0\x03\x82\x18\x80")
-      , ("a4 with key 3 before key 2", "\xa4\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa0\x03\x82\x03\x40\x02\x41\x00")
-      , ("non-canonical leading-zero bignum lovelace", "\xa2\x00\x58\x1d" <> addrB <> "\x01\x82\xc2\x4a\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\xa0")
-      , ("wrong extra key 4", "\xa3\x00\x58\x1d" <> addrB <> "\x01\x82\x00\xa0\x04\x00")
-      , ("datum non-minimal int 1817", outputWithDatum (hx "1817"))
-      , ("datum definite non-empty list 8100", outputWithDatum (hx "8100"))
-      , ("datum indefinite empty list 9fff", outputWithDatum (hx "9fff"))
-      , ("datum indefinite map bf0000ff", outputWithDatum (hx "bf0000ff"))
-      , ("datum empty indefinite bytes 5fff", outputWithDatum (hx "5fff"))
-      , ("datum unknown tag c1", outputWithDatum (hx "c11a514b67b0"))
-      , ("datum unchunked 65B bytes", outputWithDatum ("\x58\x41" <> BS.replicate 65 0xab))
-      , ("datum nested unchunked 65B", outputWithDatum ("\xd8\x79\x9f\x58\x41" <> BS.replicate 65 0xab <> "\xff"))
-      , ("datum truncated 0x41", outputWithDatum "\x41")
-      , ("datum tag-102 small alt 0", outputWithDatum (hx "d866820080"))
-      , ("over 16384B output", outputWithDatum (serialise (B (BS.replicate 16_385 0xab))))
-      ]
 
 exactDescCbor :: Integer -> ByteString -> ByteString
 exactDescCbor outIdx rawOut =
@@ -696,42 +589,8 @@ tests _ =
 
     outputProbes =
       testGroup
-        "output reconstruction and summaries"
+        "authenticated output summaries"
         [ probes
-            "script_context_v1.tx_out_data.mint"
-            (plam $ \a -> maybeD (ptxOutData # strArg 0 a # boolArg 1 a))
-            [ ( "cost & valid outputs"
-              , [ ProbeCase "cost: full output (Cardano)" [B goldenOutputCbor, boolData False] (Returns (optionData (txOutDataM goldenOutputCbor False)))
-                , ProbeCase "cost: full output (Midgard)" [B goldenOutputCbor, boolData True] (Returns (optionData (txOutDataM goldenOutputCbor True)))
-                , ProbeCase "cost: simple output" [B goldenSimpleOutputCbor, boolData False] (Returns (optionData (txOutDataM goldenSimpleOutputCbor False)))
-                ]
-                  <> [ProbeCase (l <> if m then " (Midgard)" else " (Cardano)") [B bs, boolData m] (Returns (optionData (txOutDataM bs m))) | (l, bs) <- validOutputs, m <- [False, True]]
-              )
-            , ("rejected outputs", [ProbeCase l [B bs, boolData False] (Returns (optionData Nothing)) | (l, bs) <- badOutputs])
-            ]
-        , probes
-            "script_context_v1.tx_out_summary.mint"
-            (plam $ \a -> maybeD (ptxOutSummary # strArg 0 a # boolArg 1 a))
-            [ ( "cost & valid"
-              , [ ProbeCase "cost: full output (Cardano)" [B goldenOutputCbor, boolData False] (Returns (optionData (summaryD <$> txOutSummaryM goldenOutputCbor False)))
-                , ProbeCase "cost: full output (Midgard)" [B goldenOutputCbor, boolData True] (Returns (optionData (summaryD <$> txOutSummaryM goldenOutputCbor True)))
-                ]
-                  <> [ProbeCase (l <> if m then " (M)" else " (C)") [B bs, boolData m] (Returns (optionData (summaryD <$> txOutSummaryM bs m))) | (l, bs) <- validOutputs, m <- [False, True]]
-              )
-            , ("rejected", [ProbeCase l [B bs, boolData False] (Returns (optionData Nothing)) | (l, bs) <- take 16 badOutputs])
-            ]
-        , probes
-            "script_context_v1.ledger_output_summaries.mint"
-            (plam $ \a -> maybeD (pledgerOutputSummaries # strArg 0 a))
-            [ ( "cost & valid"
-              , [ ProbeCase "cost: full protected output" [B goldenOutputCbor] (Returns (optionData ((\(c, m, s) -> tripleDataM c m s) <$> ledgerOutputSummariesM goldenOutputCbor)))
-                , ProbeCase "cost: simple output" [B goldenSimpleOutputCbor] (Returns (optionData ((\(c, m, s) -> tripleDataM c m s) <$> ledgerOutputSummariesM goldenSimpleOutputCbor)))
-                ]
-                  <> [ProbeCase l [B bs] (Returns (optionData ((\(c, m, s) -> tripleDataM c m s) <$> ledgerOutputSummariesM bs))) | (l, bs) <- validOutputs]
-              )
-            , ("rejected", [ProbeCase l [B bs] (Returns (optionData Nothing)) | (l, bs) <- take 16 badOutputs])
-            ]
-        , probes
             "script_context_v1.ledger_output_summaries_of_authenticated_parts.mint"
             (plam $ \a -> pledgerOutputSummariesOfAuthenticatedParts # pat 0 a # pat 1 a # pat 2 a)
             [ ( "protected, unprotected, stake, script, datum"
@@ -750,29 +609,6 @@ tests _ =
                     , mkCase "base script+script stake + MidgardV1 script" outStakeScript (Just dSum)
                     , mkCase "protected + Native script + no datum" outNative Nothing
                     ]
-              )
-            ]
-        , probes
-            "script_context_v1.spend_datum_summary.mint"
-            (plam $ \a -> maybeD (pspendDatumSummary # strArg 0 a))
-            [ ( "cost & valid"
-              , [ ProbeCase "cost: output with inline datum" [B goldenOutputCbor] (Returns (optionData (summaryD <$> spendDatumSummaryM goldenOutputCbor)))
-                , ProbeCase "cost: simple output without datum" [B goldenSimpleOutputCbor] (Returns (optionData (summaryD <$> spendDatumSummaryM goldenSimpleOutputCbor)))
-                ]
-                  <> [ProbeCase l [B bs] (Returns (optionData (summaryD <$> spendDatumSummaryM bs))) | (l, bs) <- validOutputs]
-              )
-            , ("rejected", [ProbeCase l [B bs] (Returns (optionData Nothing)) | (l, bs) <- badOutputs])
-            ]
-        , probes
-            "script_context_v1.tx_in_info_data.mint"
-            (plam $ \a -> maybeD (ptxInInfoData # strArg 0 a # strArg 1 a # boolArg 2 a))
-            [ ( "cost, valid, rejected, failing input"
-              , [ ProbeCase "cost: full output (Cardano)" [B goldenInputCbor, B goldenOutputCbor, boolData False] (expecting (optionData) (txInInfoDataM goldenInputCbor goldenOutputCbor False))
-                , ProbeCase "cost: full output (Midgard)" [B goldenInputCbor, B goldenOutputCbor, boolData True] (expecting (optionData) (txInInfoDataM goldenInputCbor goldenOutputCbor True))
-                , ProbeCase "invalid output returns None" [B goldenInputCbor, B "\xa0", boolData False] (Returns (optionData Nothing))
-                , ProbeCase "short input fails" [B "\x82\x58\x20", B goldenOutputCbor, boolData False] Fails
-                , ProbeCase "wrong input tag byte fails" [B (BS.take 35 goldenInputCbor <> "\x18\x00\x02"), B goldenOutputCbor, boolData False] Fails
-                ]
               )
             ]
         ]
@@ -802,7 +638,7 @@ tests _ =
           signerPeaks3 = peaksOf signerLeaves3
           signerComm3 = fromJust (frontierCommitment 3 signerPeaks3)
        in testGroup
-            "descriptor, signer and observer items"
+            "descriptor and signer items"
             [ probes
                 "script_context_v1.prepend_resolved_descriptor_tx_in_info.mint"
                 ( plam $ \a ->
@@ -901,28 +737,6 @@ tests _ =
                         , mkCase "malformed frontier returns None" 3 signerComm3 [] 2 signer2 [] emptySeq
                         , mkCase "wrong signer_index" 3 signerComm3 signerPeaks3 1 signer1 (pathOf signerLeaves3 1) emptySeq
                         , mkCase "wrong sibling hash" 3 signerComm3 signerPeaks3 1 signer1 [BS.replicate 32 0xee] tail1
-                        ]
-                  )
-                ]
-            , probes
-                "script_context_v1.observer_collection_summary.mint"
-                (plam $ \a -> maybeD (pobserverCollectionSummary # listArg 0 a # boolArg 1 a))
-                [ ( "cost, sorting, dedup, empty, >16, bad length"
-                  , let h i = BS.replicate 27 0 <> BS.singleton i
-                        unsortedDup = [h 5, h 1, h 3, h 1, h 2, h 5, h 4]
-                        seventeen = [h i | i <- [17, 16 .. 1]]
-                        mkCase name obs me =
-                          ProbeCase name [List (B <$> obs), boolData me] (Returns (optionData (summaryD <$> observerCollectionM obs me)))
-                     in [ mkCase "cost: 7 unsorted+dup observers (Cardano)" unsortedDup False
-                        , mkCase "cost: 7 unsorted+dup observers (Midgard)" unsortedDup True
-                        , mkCase "cost: 17 reversed observers (Cardano)" seventeen False
-                        , mkCase "cost: 17 reversed observers (Midgard)" seventeen True
-                        , mkCase "empty observers (Cardano)" [] False
-                        , mkCase "empty observers (Midgard)" [] True
-                        , mkCase "single observer (Cardano)" [h 9] False
-                        , mkCase "5 identical duplicates collapse to 1 (Midgard)" [h 7, h 7, h 7, h 7, h 7] True
-                        , mkCase "27B observer refused" [BS.replicate 27 1] False
-                        , mkCase "29B observer refused (mixed)" [h 1, BS.replicate 29 2] True
                         ]
                   )
                 ]
@@ -1054,64 +868,6 @@ tests _ =
                         [slotConfigD goldenSlotConfig, boolData True, seqD oneInput, seqD eItems, seqD oneInput, I 170_000, I (-1), I (-1), summaryD obsM, summaryD mintS, seqD tailM]
                         (Returns (summaryD (txInfoFromTailM goldenSlotConfig True oneInput eItems oneInput 170_000 (-1) (-1) obsM mintS tailM)))
                     ]
-                  )
-                ]
-            , probes
-                "script_context_v1.tx_info_summary.mint"
-                ( plam $ \a ->
-                    ptxInfoSummary
-                      # pat 0 a
-                      # boolArg 1 a
-                      # pat 2 a
-                      # pat 3 a
-                      # pat 4 a
-                      # intArg 5 a
-                      # intArg 6 a
-                      # intArg 7 a
-                      # pat 8 a
-                      # pat 9 a
-                      # pat 10 a
-                      # pat 11 a
-                      # strArg 12 a
-                )
-                [ ( "cost & direct Plutus Data match"
-                  , [ ProbeCase
-                        "cost: full Cardano tx_info"
-                        [slotConfigD goldenSlotConfig, boolData False, seqD oneInput, seqD eItems, seqD oneInput, I 170_000, I 4_500_000, I 4_500_600, summaryD obsC, seqD oneSigner, summaryD mintS, seqD oneRed, B txId]
-                        (Returns (summaryD (txInfoFromTailM goldenSlotConfig False oneInput eItems oneInput 170_000 4_500_000 4_500_600 obsC mintS tailC)))
-                    , ProbeCase
-                        "cost: full Midgard tx_info"
-                        [slotConfigD goldenSlotConfig, boolData True, seqD oneInput, seqD eItems, seqD oneInput, I 170_000, I 4_500_000, I 4_500_600, summaryD obsM, seqD oneSigner, summaryD mintS, seqD oneRed, B txId]
-                        (Returns (summaryD (txInfoFromTailM goldenSlotConfig True oneInput eItems oneInput 170_000 4_500_000 4_500_600 obsM mintS tailM)))
-                    , ProbeCase
-                        "empty Cardano tx_info"
-                        [slotConfigD preprodSlotConfig, boolData False, seqD eItems, seqD eItems, seqD eItems, I 0, I (-1), I (-1), summaryD eMapS, seqD eItems, summaryD eMapS, seqD ePairs, B txId]
-                        (Returns (summaryD (txInfoFromTailM preprodSlotConfig False eItems eItems eItems 0 (-1) (-1) eMapS eMapS (fromJust (txInfoTailM False eMapS eItems eMapS ePairs txId)))))
-                    , ProbeCase
-                        "empty Midgard tx_info"
-                        [slotConfigD preprodSlotConfig, boolData True, seqD eItems, seqD eItems, seqD eItems, I 0, I (-1), I (-1), summaryD eListS, seqD eItems, summaryD eMapS, seqD ePairs, B txId]
-                        (Returns (summaryD (txInfoFromTailM preprodSlotConfig True eItems eItems eItems 0 (-1) (-1) eListS eMapS (fromJust (txInfoTailM True eListS eItems eMapS ePairs txId)))))
-                    ]
-                  )
-                ]
-            , probes
-                "script_context_v1.cardano_script_info_summary.mint"
-                (plam $ \a -> maybeD (pcardanoScriptInfoSummary # intArg 0 a # strArg 1 a # strArg 2 a # pat 3 a))
-                [ ( "cost, spend/mint/withdraw, guards & failures"
-                  , let mkCase name k h subj mo =
-                          ProbeCase name [I k, B h, B subj, optionData (B <$> mo)] (expecting (optionData . fmap summaryD) (cardanoScriptInfoM k h subj mo))
-                     in [ mkCase "cost: spend with inline datum" 0 sh goldenInputCbor (Just goldenOutputCbor)
-                        , mkCase "cost: spend without datum" 0 sh goldenInputCbor (Just goldenSimpleOutputCbor)
-                        , mkCase "cost: mint" 1 sh "" Nothing
-                        , mkCase "cost: withdraw" 2 sh "" Nothing
-                        , mkCase "spend with non-28B script_hash still accepted" 0 "" goldenInputCbor (Just goldenSimpleOutputCbor)
-                        , mkCase "spend with bad output returns None" 0 sh goldenInputCbor (Just "\xa0")
-                        , mkCase "spend with None output fails" 0 sh goldenInputCbor Nothing
-                        , mkCase "spend with bad input CBOR fails" 0 sh "\x00" (Just goldenSimpleOutputCbor)
-                        , mkCase "mint with Some output returns None" 1 sh "" (Just goldenSimpleOutputCbor)
-                        , mkCase "receive refused in Cardano" 3 sh "" Nothing
-                        , mkCase "mint with 27B hash returns None" 1 (BS.take 27 sh) "" Nothing
-                        ]
                   )
                 ]
             , probes

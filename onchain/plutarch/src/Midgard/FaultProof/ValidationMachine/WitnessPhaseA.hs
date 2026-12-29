@@ -5,7 +5,7 @@
   'pencodeInputSetsScanWitness', 'pinputSetsControlFromWitness',
   'pinputSetsControlIsBound';
 * Signatures (@witness.ak:212-259, 806-942@): 'SignaturesControl',
-  'pencodeSignaturesScanWitness', 'psignaturesControlFromWitness',
+  'psignaturesControlFromWitness',
   'psignaturesControlIsBound';
 * Phase-A native scripts (@witness.ak:141-211, 943-1335@):
   'PhaseANativeScriptsControl', 'pencodePhaseANativeScriptsScanWitness',
@@ -16,10 +16,9 @@
   'PhaseAScriptPreconditionsControl', 'pencodePhaseAScriptPreconditionsWitness',
   'pphaseAScriptPreconditionsControlFromWitness',
   'pphaseAScriptPreconditionsControlIsBound';
-* Resolution schedule & initial resolve-inputs (@witness.ak:304-378, 459-487@):
+* Resolution schedule (@witness.ak:304-378@):
   'emptyResolutionScheduleHash', 'pemptyResolutionScheduleHash',
-  'presolutionScheduleNodeHash', 'ptransactionResolutionScheduleHash',
-  'pencodeResolveInputsInitialWitness'.
+  'presolutionScheduleNodeHash'.
 
 Optimization notes:
 * Consecutive integer fields are serialised in batches via @serialiseData@ on a
@@ -31,9 +30,6 @@ Optimization notes:
   already validate all encoder guards as @Bool@ conjuncts before the final
   witness equality check, so they call unchecked re-encoders to avoid repeating
   frontier and range checks.
-* 'ptransactionResolutionScheduleHash' sorts unboxed Plutarch SOP schedule items
-  with a stable insertion sort (preserving spend-before-reference order on equal
-  keys) without boxing intermediate items to @Data@.
 -}
 module Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   -- * Shared integer batch serialiser
@@ -50,7 +46,6 @@ module Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
 
   -- * Signatures (@witness.ak:212-259, 806-942@)
   SignaturesControl (..),
-  pencodeSignaturesScanWitness,
   psignaturesControlFromWitness,
   psignaturesControlFromData,
   psignaturesControlToData,
@@ -67,7 +62,6 @@ module Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pphaseANativeContinuationIsBound,
   pphaseANativePayloadControlIsBound,
   presetPhaseANativeControl,
-  presetPhaseANativeControlData,
 
   -- * Phase-A script preconditions (@witness.ak:260-303, 1336-1429@)
   PhaseAScriptPreconditionsControl (..),
@@ -77,18 +71,14 @@ module Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pphaseAScriptPreconditionsControlToData,
   pphaseAScriptPreconditionsControlIsBound,
 
-  -- * Resolution schedule & initial resolve-inputs (@witness.ak:304-378, 459-487@)
+  -- * Resolution schedule (@witness.ak:304-378@)
   resolutionScheduleDomain,
   emptyResolutionScheduleHash,
   pemptyResolutionScheduleHash,
   presolutionScheduleNodeHash,
-  ptransactionResolutionScheduleHash,
-  pencodeResolveInputsInitialWitness,
 ) where
 
 import Data.ByteString (ByteString)
-import GHC.Generics (Generic)
-import Generics.SOP qualified as SOP
 import Midgard.FaultProof.ValidationMachine.Shared (pdefiniteBytes)
 import Midgard.FaultProof.ValidationMachine.SharedExt (
   maxAggregateFieldPreimageBytes,
@@ -108,7 +98,6 @@ import Midgard.FaultProof.ValidationTrace.Core (
 import Midgard.Lib.Cbor.Deserialise (pdecode)
 import Midgard.Lib.Data (
   pats,
-  pcaseList,
   pconsByte,
   pconstrFields,
   pconstrOf,
@@ -127,7 +116,6 @@ import Midgard.Lib.NativeTx.Compact (
  )
 import Midgard.Lib.NativeTx.Compact.Source (ptxProofCommitmentV1)
 import Midgard.Lib.NativeTx.FieldAccess.Doors (emptyFieldCommitment)
-import Midgard.Lib.ScriptProof (pencodeMidgardTxInput)
 import Midgard.Lib.ValidationMerkle (
   pencodeFrontier,
   pfrontierCommitment,
@@ -135,7 +123,6 @@ import Midgard.Lib.ValidationMerkle (
  )
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (..))
 import PlutusTx.Builtins qualified as Builtins
 
 -- Shared helpers --------------------------------------------------------------
@@ -382,63 +369,6 @@ pencodeSignaturesScanWitnessUnchecked compact ws lengths ctx resSched stage addr
       <> ( (pserInts [stage, addrCnt, reqCnt, addrSeen, reqSeen] <> db # prevSigner)
              <> (pserInt # sigCnt <> pencodeFrontier # sigPeaks <> pserInt # firstInv)
          )
-
--- | @validation_machine/witness.encode_signatures_scan_witness@.
-pencodeSignaturesScanWitness ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s (PBuiltinList PData) ->
-  Term s PInteger ->
-  Term s PByteString
-pencodeSignaturesScanWitness compact ws lengths ctx resSchedTerm stageTerm addrCntTerm reqCntTerm addrSeenTerm reqSeenTerm prevSignerTerm sigCntTerm sigPeaksTerm firstInvTerm =
-  plet resSchedTerm $ \resSched ->
-    plet stageTerm $ \stage ->
-      plet addrCntTerm $ \addrCnt ->
-        plet reqCntTerm $ \reqCnt ->
-          plet addrSeenTerm $ \addrSeen ->
-            plet reqSeenTerm $ \reqSeen ->
-              plet prevSignerTerm $ \prevSigner ->
-                plet sigCntTerm $ \sigCnt ->
-                  plet sigPeaksTerm $ \sigPeaks ->
-                    plet firstInvTerm $ \firstInv ->
-                      pguard
-                        ( plengthBS # resSched #== 32
-                            #&& 0 #<= stage
-                            #&& stage #<= 2
-                            #&& (-1) #<= addrCnt
-                            #&& (-1) #<= reqCnt
-                            #&& 0 #<= addrSeen
-                            #&& 0 #<= reqSeen
-                            #&& plet (plengthBS # prevSigner) (\l -> l #== 0 #|| l #== 28)
-                            #&& 0 #<= sigCnt
-                            #&& pfrontierIsWellFormed # sigCnt # sigPeaks
-                            #&& (-1) #<= firstInv
-                        )
-                        $ pencodeSignaturesScanWitnessUnchecked
-                          compact
-                          ws
-                          lengths
-                          ctx
-                          resSched
-                          stage
-                          addrCnt
-                          reqCnt
-                          addrSeen
-                          reqSeen
-                          prevSigner
-                          sigCnt
-                          sigPeaks
-                          firstInv
 
 psignaturesControlFromItems ::
   Bool ->
@@ -1140,40 +1070,6 @@ presetPhaseANativeControl c scriptCnt scriptSeen containsNonNat =
     , pnscResult = -1
     }
 
--- | Data-level @reset_phase_a_native_control@ without unboxing preserved fields.
-presetPhaseANativeControlData ::
-  Term s (PData :--> PData :--> PData :--> PData :--> PData)
-presetPhaseANativeControlData = phoistAcyclic $ plam $ \ctrlD scriptCntD scriptSeenD containsNonNatD ->
-  pfieldsN 21 (pconstrFields ctrlD) $ \case
-    [f0, f1, f2, f3, f4, _, _, _, _, _, _, _, _, _, _, _, f16, f17, f18, f19, f20] -> \_ ->
-      plet (pconstant (I 0)) $ \zeroD ->
-        plet (pconstant (B "")) $ \emptyD ->
-          pconstrOf
-            0
-            [ f0
-            , f1
-            , f2
-            , f3
-            , f4
-            , zeroD
-            , scriptCntD
-            , scriptSeenD
-            , containsNonNatD
-            , zeroD
-            , emptyD
-            , zeroD
-            , emptyD
-            , zeroD
-            , zeroD
-            , pconstant (I (-1))
-            , f16
-            , f17
-            , f18
-            , f19
-            , f20
-            ]
-    _ -> \_ -> error "pfieldsN 21 binds twenty-one fields"
-
 -- 4. Phase-A script preconditions (@witness.ak:260-303, 1336-1429@) -----------
 
 data PhaseAScriptPreconditionsControl s = PhaseAScriptPreconditionsControl
@@ -1398,7 +1294,7 @@ pphaseAScriptPreconditionsControlIsBound pre witness c observerCommitment =
               c.pspcPreviousObserver
         )
 
--- 5. Resolution schedule & initial resolve-inputs (@witness.ak:304-378, 459-487@)
+-- 5. Resolution schedule (@witness.ak:304-378@) -------------------------------
 
 resolutionScheduleDomain :: ByteString
 resolutionScheduleDomain = "MidgardInputResolutionScheduleV1"
@@ -1420,76 +1316,3 @@ presolutionScheduleNodeHash = phoistAcyclic $ plam $ \sourceKind itemIdx key nex
       # ( pconstant resolutionScheduleDomain
             <> pconsByte # sourceKind # (pserInt # itemIdx <> pdefiniteBytes # key <> nextHash)
         )
-
--- | Unboxed Plutarch SOP list for stable sorting in 'ptransactionResolutionScheduleHash'.
-data PScheduledList (s :: S)
-  = PSchedNil
-  | PSchedCons (Term s PInteger) (Term s PInteger) (Term s PByteString) (Term s PScheduledList)
-  deriving stock (Generic)
-  deriving anyclass (SOP.Generic)
-
-deriving via DeriveAsSOPStruct PScheduledList instance PlutusType PScheduledList
-
--- | @validation_machine/witness.transaction_resolution_schedule_hash@.
-ptransactionResolutionScheduleHash ::
-  Term s (PBuiltinList PData :--> PBuiltinList PData :--> PByteString)
-ptransactionResolutionScheduleHash = phoistAcyclic $ plam $ \spendInputs refInputs ->
-  let insert = pfix $ \self -> plam $ \sk idx key sorted ->
-        pmatch sorted $ \case
-          PSchedNil -> pcon (PSchedCons sk idx key (pcon PSchedNil))
-          PSchedCons hSk hIdx hKey tl ->
-            pif
-              (key #<= hKey)
-              (pcon (PSchedCons sk idx key sorted))
-              (pcon (PSchedCons hSk hIdx hKey (self # sk # idx # key # tl)))
-      collect = pfix $ \self -> plam $ \srcKind idx xs acc ->
-        pcaseList xs acc $ \inputD rest ->
-          pfieldsN 2 (pconstrFields inputD) $ \case
-            [txIdD, outIdxD] -> \_ ->
-              plet (pencodeMidgardTxInput (pasByteStr # txIdD) (pasInt # outIdxD)) $ \key ->
-                self # srcKind # (idx + 1) # rest # (insert # srcKind # idx # key # acc)
-            _ -> \_ -> error "pfieldsN 2 binds two fields"
-      foldHash = pfix $ \self -> plam $ \xs ->
-        pmatch xs $ \case
-          PSchedNil -> pemptyResolutionScheduleHash
-          PSchedCons srcKind itemIdx key tl ->
-            pblake2b_256
-              # ( pconstant resolutionScheduleDomain
-                    <> pconsByte # srcKind # (pserInt # itemIdx <> pconstant "\x58\x26" <> key <> (self # tl))
-                )
-   in foldHash # (collect # 1 # 0 # refInputs # (collect # 0 # 0 # spendInputs # pcon PSchedNil))
-
--- | @validation_machine/witness.encode_resolve_inputs_initial_witness@.
-pencodeResolveInputsInitialWitness ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString
-pencodeResolveInputsInitialWitness compact ws lengths ctx cursorTerm remSchedTerm sigCntTerm sigCommTerm resSchedTerm =
-  plet cursorTerm $ \cursor ->
-    plet remSchedTerm $ \remSched ->
-      plet sigCntTerm $ \sigCnt ->
-        plet sigCommTerm $ \sigComm ->
-          plet resSchedTerm $ \resSched ->
-            pguard
-              ( 0 #<= cursor
-                  #&& plengthBS # remSched #== 32
-                  #&& 0 #<= sigCnt
-                  #&& plengthBS # sigComm #== 32
-                  #&& plengthBS # resSched #== 32
-              )
-              $ plet pdefiniteBytes
-              $ \db ->
-                ( (pconstant "\x8a" <> db # compact <> db # ws)
-                    <> (db # lengths <> db # ctx)
-                )
-                  <> ( (pserInt # cursor <> pconstant "\x58\x20" <> remSched)
-                         <> (pserInt # sigCnt <> pconstant "\x58\x20" <> sigComm)
-                         <> (pconstant "\x41\x00\x58\x20" <> resSched)
-                     )

@@ -5,8 +5,8 @@
 
 * "Midgard.FaultProof.ValidationMachine.WitnessPhaseA" (sections 1-5: input
   sets, signatures, phase-A native scripts, phase-A script preconditions,
-  resolution schedule & initial resolve-inputs witness) against
-  @vm_witness_phase_a_v1.ak@ (19 probes);
+  resolution schedule) against
+  @vm_witness_phase_a_v1.ak@ (16 probes);
 * "Midgard.FaultProof.ValidationMachine.WitnessPostResolve" (sections 6-8:
   native scripts handoff, value & mint codecs, CEK witness control) against
   @vm_witness_post_v1.ak@ (11 probes).
@@ -29,8 +29,6 @@ import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pencodeInputSetsScanWitness,
   pencodePhaseANativeScriptsScanWitness,
   pencodePhaseAScriptPreconditionsWitness,
-  pencodeResolveInputsInitialWitness,
-  pencodeSignaturesScanWitness,
   pinputSetsControlFromData,
   pinputSetsControlFromWitness,
   pinputSetsControlIsBound,
@@ -45,13 +43,12 @@ import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
   pphaseAScriptPreconditionsControlFromWitness,
   pphaseAScriptPreconditionsControlIsBound,
   pphaseAScriptPreconditionsControlToData,
-  presetPhaseANativeControlData,
+  presetPhaseANativeControl,
   presolutionScheduleNodeHash,
   psignaturesControlFromData,
   psignaturesControlFromWitness,
   psignaturesControlIsBound,
   psignaturesControlToData,
-  ptransactionResolutionScheduleHash,
  )
 import Midgard.FaultProof.ValidationMachine.WitnessPostResolve (
   pcekControlDataIsContextStepV1,
@@ -143,7 +140,7 @@ tests ledger =
     , signaturesTests ledger
     , phaseANativeTests ledger
     , preconditionsTests ledger
-    , scheduleAndResolveTests ledger
+    , scheduleTests ledger
     , postResolveTests ledger
     ]
 
@@ -273,7 +270,7 @@ inputSetsTests ledger =
             ]
         ]
 
--- 2. Signatures (3 probes) ----------------------------------------------------
+-- 2. Signatures (2 probes) ----------------------------------------------------
 
 signaturesTests :: Ledger -> TestTree
 signaturesTests ledger =
@@ -307,55 +304,9 @@ signaturesTests ledger =
       ws = wsCompactD fx
       vvEmpty = verifiedViewD fxEmpty
       wsEmpty = wsCompactD fxEmpty
-      encodeArgs x =
-        [ B x.sgCompact
-        , B x.sgWs
-        , B x.sgLengths
-        , B x.sgCtx
-        , B x.sgResSched
-        , I x.sgStage
-        , I x.sgAddrCnt
-        , I x.sgReqCnt
-        , I x.sgAddrSeen
-        , I x.sgReqSeen
-        , B x.sgPrevSigner
-        , I x.sgSignerCnt
-        , peaksD x.sgSignerPeaks
-        , I x.sgFirstInv
-        ]
    in testGroup
         "witness (2. signatures)"
         [ probe
-            ledger
-            "vm_witness_phase_a_v1.encode_signatures_scan_witness.mint"
-            ( plam $ \args ->
-                pbytesD
-                  ( pencodeSignaturesScanWitness
-                      (pbytes 0 args)
-                      (pbytes 1 args)
-                      (pbytes 2 args)
-                      (pbytes 3 args)
-                      (pbytes 4 args)
-                      (pint 5 args)
-                      (pint 6 args)
-                      (pint 7 args)
-                      (pint 8 args)
-                      (pint 9 args)
-                      (pbytes 10 args)
-                      (pint 11 args)
-                      (pasList # pat 12 args)
-                      (pint 13 args)
-                  )
-            )
-            [ ProbeCase "stage 0 scan witness" (encodeArgs c0) (Returns (B w0))
-            , ProbeCase "stage 2 witness" (encodeArgs c2) (Returns (B w2))
-            , ProbeCase "stage 3 -> Fails" (encodeArgs c0 {sgStage = 3}) Fails
-            , ProbeCase "short 27B prev_signer -> Fails" (encodeArgs c0 {sgPrevSigner = bs 27 0x21}) Fails
-            , ProbeCase "malformed signer peaks -> Fails" (encodeArgs c0 {sgSignerPeaks = []}) Fails
-            , ProbeCase "first_invalid -2 -> Fails" (encodeArgs c0 {sgFirstInv = -2}) Fails
-            , ProbeCase "cost: stage 0 scan witness" (encodeArgs c0) (Returns (B w0))
-            ]
-        , probe
             ledger
             "vm_witness_phase_a_v1.signatures_control_from_witness.mint"
             (plam $ \args -> psignaturesControlFromWitness (pbytes 0 args) psignaturesControlToData)
@@ -568,7 +519,10 @@ phaseANativeTests ledger =
         , probe
             ledger
             "vm_witness_phase_a_v1.reset_phase_a_native_control.mint"
-            (plam $ \args -> presetPhaseANativeControlData # pat 0 args # pat 1 args # pat 2 args # pat 3 args)
+            ( plam $ \args ->
+                pphaseANativeControlFromData (pat 0 args) $ \ctrl ->
+                  pphaseANativeControlToData (presetPhaseANativeControl ctrl (pint 1 args) (pint 2 args) (pint 3 args))
+            )
             [ ProbeCase "resets scan fields while preserving context & continuation" [phaseANativeD c1, I 5, I 2, I 1] (Returns (phaseANativeD cResetExpected))
             , ProbeCase "cost: reset control" [phaseANativeD c1, I 5, I 2, I 1] (Returns (phaseANativeD cResetExpected))
             ]
@@ -659,27 +613,13 @@ preconditionsTests ledger =
             ]
         ]
 
--- 5. Resolution schedule & initial resolve-inputs (4 probes) ------------------
+-- 5. Resolution schedule (2 probes) -------------------------------------------
 
-scheduleAndResolveTests :: Ledger -> TestTree
-scheduleAndResolveTests ledger =
-  let fx = mkTxFixture sourceKindNormal []
-      inA = (h32 0x10, 0)
-      inB = (h32 0x20, 5)
-      inC = (h32 0x30, 1)
-      inD = (h32 0x40, 2)
-      inE = (h32 0x50, 1000)
-
-      spends = [inD, inB, inA]
-      refs = [inE, inC]
-      -- Equal key appearing in both spend and ref pins sort stability (spend before ref)
-      spendsDup = [inB, inA]
-      refsDup = [inB, inC]
-
-      keyA = encodeMidgardTxInputModel (h32 0x10) 0
-      wInit = encodeResolveInitialModel fx.fxCompactCbor fx.fxWitnessSetCbor fx.fxLengthsCbor defaultCtxCbor 0 (h32 0x71) 2 (h32 0x72) (h32 0x73)
+scheduleTests :: Ledger -> TestTree
+scheduleTests ledger =
+  let keyA = encodeMidgardTxInputModel (h32 0x10) 0
    in testGroup
-        "witness (5. resolution schedule & resolve-inputs initial)"
+        "witness (5. resolution schedule)"
         [ probe
             ledger
             "vm_witness_phase_a_v1.empty_resolution_schedule_hash.mint"
@@ -698,44 +638,6 @@ scheduleAndResolveTests ledger =
             , ProbeCase "source_kind -1 -> Fails" [I (-1), I 0, B keyA, B emptySchedHashModel] Fails
             , ProbeCase "short 31B next_hash -> Fails" [I 0, I 0, B keyA, B (bs 31 0xaa)] Fails
             , ProbeCase "cost: spend node" [I 0, I 0, B keyA, B emptySchedHashModel] (Returns (B (schedNodeHashModel 0 0 keyA emptySchedHashModel)))
-            ]
-        , probe
-            ledger
-            "vm_witness_phase_a_v1.transaction_resolution_schedule_hash.mint"
-            (plam $ \args -> pbytesD (ptransactionResolutionScheduleHash # (pasList # pat 0 args) # (pasList # pat 1 args)))
-            [ ProbeCase "both empty -> empty hash" [List [], List []] (Returns (B emptySchedHashModel))
-            , ProbeCase "1 spend only" [List [uncurry txInputD inA], List []] (Returns (B (txScheduleHashModel [inA] [])))
-            , ProbeCase "1 ref only" [List [], List [uncurry txInputD inC]] (Returns (B (txScheduleHashModel [] [inC])))
-            , ProbeCase "interleaved unsorted spends + refs (5 inputs)" [List (uncurry txInputD <$> spends), List (uncurry txInputD <$> refs)] (Returns (B (txScheduleHashModel spends refs)))
-            , ProbeCase "equal key in spend and ref pins sort stability" [List (uncurry txInputD <$> spendsDup), List (uncurry txInputD <$> refsDup)] (Returns (B (txScheduleHashModel spendsDup refsDup)))
-            , ProbeCase "short 31B tx_id -> Fails" [List [txInputD (bs 31 0x10) 0], List []] Fails
-            , ProbeCase "output_index 65536 -> Fails" [List [txInputD (h32 0x10) 65_536], List []] Fails
-            , ProbeCase "cost: 5 unsorted inputs" [List (uncurry txInputD <$> spends), List (uncurry txInputD <$> refs)] (Returns (B (txScheduleHashModel spends refs)))
-            ]
-        , probe
-            ledger
-            "vm_witness_phase_a_v1.encode_resolve_inputs_initial_witness.mint"
-            ( plam $ \args ->
-                pbytesD
-                  ( pencodeResolveInputsInitialWitness
-                      (pbytes 0 args)
-                      (pbytes 1 args)
-                      (pbytes 2 args)
-                      (pbytes 3 args)
-                      (pint 4 args)
-                      (pbytes 5 args)
-                      (pint 6 args)
-                      (pbytes 7 args)
-                      (pbytes 8 args)
-                  )
-            )
-            [ ProbeCase "initial witness" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I 0, B (h32 0x71), I 2, B (h32 0x72), B (h32 0x73)] (Returns (B wInit))
-            , ProbeCase "cursor -1 -> Fails" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I (-1), B (h32 0x71), I 2, B (h32 0x72), B (h32 0x73)] Fails
-            , ProbeCase "short 31B rem_schedule -> Fails" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I 0, B (bs 31 0x71), I 2, B (h32 0x72), B (h32 0x73)] Fails
-            , ProbeCase "signer_count -1 -> Fails" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I 0, B (h32 0x71), I (-1), B (h32 0x72), B (h32 0x73)] Fails
-            , ProbeCase "short 31B signer_comm -> Fails" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I 0, B (h32 0x71), I 2, B (bs 31 0x72), B (h32 0x73)] Fails
-            , ProbeCase "short 31B res_schedule -> Fails" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I 0, B (h32 0x71), I 2, B (h32 0x72), B (bs 31 0x73)] Fails
-            , ProbeCase "cost: initial witness" [B fx.fxCompactCbor, B fx.fxWitnessSetCbor, B fx.fxLengthsCbor, B defaultCtxCbor, I 0, B (h32 0x71), I 2, B (h32 0x72), B (h32 0x73)] (Returns (B wInit))
             ]
         ]
 
