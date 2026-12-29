@@ -86,7 +86,8 @@ pisNoLink link = pconstr link $ \tag _ -> tag #== 1
 -}
 pnodeKey :: Integer -> Term s PByteString -> Term s PByteString
 pnodeKey prefixLength name =
-  psliceBS # pconstant prefixLength # (plengthBS # name - pconstant prefixLength) # name
+  -- L18: a 32-byte slice reaches the end of any ledger asset name.
+  psliceBS # pconstant prefixLength # 32 # name
 
 -- | Whether an asset name is in the node namespace (@bytearray.take@ of the prefix length).
 pinNamespace :: Term s PByteString -> Integer -> Term s PByteString -> Term s PBool

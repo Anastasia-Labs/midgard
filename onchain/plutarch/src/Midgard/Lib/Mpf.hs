@@ -29,6 +29,8 @@ module Midgard.Lib.Mpf (
   psuffixEven,
   psuffixOdd,
   pnibbles,
+  pnibblesAgreeCursor,
+  pforkPrefixOk,
   PBits (..),
   pbits,
   pside,
@@ -43,10 +45,10 @@ import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Context (pscriptContext)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pisEmpty, pnonEmpty)
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pinvert, pisEmpty, pnonEmpty, (#&&))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.Crypto (pblake2b_256)
-import Plutarch.Prelude
+import Plutarch.Prelude hiding ((#&&))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
 import PlutusTx.Builtins qualified as Builtins
@@ -143,6 +145,38 @@ pnibbles = phoistAcyclic $ pfix $ \self -> plam $ \bytes odd q count ->
         )
     )
 
+-- | @nibbles_agree@ using already-split cursor bounds @(odd, q)@ and @(bodd, bq)@.
+pnibblesAgreeCursor ::
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PInteger ->
+  Term s PBool ->
+  Term s PInteger ->
+  Term s PBool ->
+  Term s PInteger ->
+  Term s PBool
+pnibblesAgreeCursor path key skip odd q bodd bq =
+  pif (skip #== 0) (pconstant True) $
+    pif odd (pmod # pbyteAt path q # 16 #== pmod # pbyteAt key q # 16) (pconstant True)
+      #&& pif bodd (pquot # pbyteAt path bq # 16 #== pquot # pbyteAt key bq # 16) (pconstant True)
+      #&& plet
+        (pif odd (q + 1) q)
+        ( \start ->
+            plet (bq - start) $ \len ->
+              psliceBS # start # len # path #== psliceBS # start # len # key
+        )
+
+-- | The neighbour branches within the path and its prefix contains only nibbles.
+pforkPrefixOk :: Term s PBool -> Term s PInteger -> Term s PByteString -> Term s PBool
+pforkPrefixOk bodd bq otherPrefix =
+  plet (plengthBS # otherPrefix) $ \prefixLength ->
+    pif
+      (prefixLength #== 0)
+      (pif bodd (bq #< 31) (pconstant True))
+      ( bq + bq + prefixLength #< pif bodd 62 63
+          #&& pandBS # ptruncation # otherPrefix # preplicateByte prefixLength 0x0f #== otherPrefix
+      )
+
 -- The sixteen-slot merkle tree of a branch node -------------------------------------
 
 -- | The bits of a nibble, lowest first.
@@ -180,13 +214,9 @@ pmerkle16Bits = phoistAcyclic $ plam $ \bits node s8 s4 s2 s1 ->
 @nibble@ and the roots of the eight, four, two and one slots beside it.
 -}
 pmerkle16 ::
-  Term s (PInteger :--> PByteString :--> PByteString :--> PByteString :--> PByteString :--> PByteString :--> PByteString)
-pmerkle16 = phoistAcyclic $ plam $ \nibble node s8 s4 s2 s1 ->
-  pmatch (pbits # nibble) $ \(PBits b0 b1 b2 b3) ->
-    plet (pside b0 node s1) $ \pair ->
-      plet (pside b1 pair s2) $ \four ->
-        plet (pside b2 four s4) $ \eight ->
-          pside b3 eight s8
+  Term s PInteger ->
+  Term s (PByteString :--> PByteString :--> PByteString :--> PByteString :--> PByteString :--> PByteString)
+pmerkle16 nibble = pmerkle16Bits # (pbits # nibble)
 
 {- | @merkling.sparse_merkle_16@: the root of sixteen slots that are empty but
 for two. It is 'pmerkle16' of the first, whose one non-empty sibling group is
@@ -196,17 +226,18 @@ their top bit, and so on down. Equal nibbles, and a second nibble outside 0 to
 -}
 psparse16 :: Term s (PInteger :--> PByteString :--> PInteger :--> PByteString :--> PByteString)
 psparse16 = phoistAcyclic $ plam $ \nibble node otherNibble other ->
-  pmatch (pbits # nibble) $ \(PBits m0 m1 m2 m3) ->
-    pmatch (pbits # otherNibble) $ \(PBits b0 b1 b2 b3) ->
-      plet (pmerkle16 # nibble # node) $ \root ->
-        let differ m b = pif m (pif b (pconstant False) (pconstant True)) b
+  plet (pbits # nibble) $ \mBits ->
+    pmatch mBits $ \(PBits m0 m1 m2 m3) ->
+      pmatch (pbits # otherNibble) $ \(PBits b0 b1 b2 b3) ->
+        let root s8 s4 s2 s1 = pmerkle16Bits # mBits # node # s8 # s4 # s2 # s1
+            differ m b = pif m (pinvert b) b
             pair = pside b0 other pnullHash
             four k = plet pair $ \p -> k (pside b1 p pnullHash2)
             eight k = four $ \f -> plet f $ \f' -> k (pside b2 f' pnullHash4)
-         in pif (differ m3 b3) (eight $ \e -> root # e # pnullHash4 # pnullHash2 # pnullHash) $
-              pif (differ m2 b2) (four $ \f -> root # pnullHash8 # f # pnullHash2 # pnullHash) $
-                pif (differ m1 b1) (root # pnullHash8 # pnullHash4 # pair # pnullHash) $
-                  pif (differ m0 b0) (root # pnullHash8 # pnullHash4 # pnullHash2 # other) perror
+         in pif (differ m3 b3) (eight $ \e -> root e pnullHash4 pnullHash2 pnullHash) $
+              pif (differ m2 b2) (four $ \f -> root pnullHash8 f pnullHash2 pnullHash) $
+                pif (differ m1 b1) (root pnullHash8 pnullHash4 pair pnullHash) $
+                  pif (differ m0 b0) (root pnullHash8 pnullHash4 pnullHash2 other) perror
 
 -- The walk ----------------------------------------------------------------------
 
@@ -256,8 +287,7 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
                           plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
                             pguard (plengthBS # neighbors #== 128) $
                               pcombine prefix $
-                                pmerkle16
-                                  # nibble
+                                pmerkle16 nibble
                                   # below
                                   # (psliceBS # 0 # 32 # neighbors)
                                   # (psliceBS # 32 # 32 # neighbors)
@@ -269,27 +299,15 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
                               plet (pasInt # nibbleData) $ \otherNibble ->
                                 plet (pasByteStr # prefixData) $ \otherPrefix ->
                                   plet (pasByteStr # pat 0 afterPrefix) $ \otherRoot ->
-                                    plet (plengthBS # otherPrefix) $ \prefixLength ->
-                                      pguard (plengthBS # otherRoot #== 32) $
-                                        -- The neighbour's own branching nibble fits
-                                        -- after its prefix, and the prefix is nibbles.
-                                        pguard
-                                          ( pif
-                                              (prefixLength #== 0)
-                                              (pif bodd (bq #< 31) (pconstant True))
-                                              ( pif
-                                                  (bq + bq + prefixLength #< pif bodd 62 63)
-                                                  (pandBS # ptruncation # otherPrefix # (preplicateByte prefixLength 0x0f) #== otherPrefix)
-                                                  (pconstant False)
-                                              )
+                                    pguard (plengthBS # otherRoot #== 32) $
+                                      pguard (pforkPrefixOk bodd bq otherPrefix) $
+                                        collapsing
+                                          ( pguard (0 #<= otherNibble) $
+                                              pguard (otherNibble #< 16) $
+                                                pif (otherNibble #== nibble) perror $
+                                                  pblake2b_256 # (prefix <> pconsByte # otherNibble # otherPrefix <> otherRoot)
                                           )
-                                          $ collapsing
-                                            ( pguard (0 #<= otherNibble) $
-                                                pguard (otherNibble #< 16) $
-                                                  pif (otherNibble #== nibble) perror $
-                                                    pblake2b_256 # (prefix <> pconsByte # otherNibble # otherPrefix <> otherRoot)
-                                            )
-                                            (pcombine prefix (psparse16 # nibble # below # otherNibble # pcombine otherPrefix otherRoot))
+                                          (pcombine prefix (psparse16 # nibble # below # otherNibble # pcombine otherPrefix otherRoot))
                         , -- Leaf { skip, key, value }
                           pnonEmpty afterSkip $ \keyData afterKey ->
                             plet (pasByteStr # keyData) $ \key ->
@@ -299,22 +317,8 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
                                     plet (pnibbleAt key bodd bq) $ \otherNibble ->
                                       collapsing
                                         ( pif (otherNibble #== nibble) perror $
-                                            -- The leaf shares the nibbles the step skips
-                                            -- (@nibbles_agree@): an odd end on either side
-                                            -- by its nibble, the bytes between as one slice.
-                                            pguard
-                                              ( pif (skip #== 0) (pconstant True) $
-                                                  plet (pif odd (q + 1) q) $ \from ->
-                                                    pif
-                                                      (pif odd (pmod # pbyteAt path q # 16 #== pmod # pbyteAt key q # 16) (pconstant True))
-                                                      ( pif
-                                                          (pif bodd (pquot # pbyteAt path bq # 16 #== pquot # pbyteAt key bq # 16) (pconstant True))
-                                                          (psliceBS # from # (bq - from) # path #== psliceBS # from # (bq - from) # key)
-                                                          (pconstant False)
-                                                      )
-                                                      (pconstant False)
-                                              )
-                                              $ pcombine (psuffix key odd q) value
+                                            pguard (pnibblesAgreeCursor path key skip odd q bodd bq) $
+                                              pcombine (psuffix key odd q) value
                                         )
                                         ( pcombine prefix $
                                             psparse16

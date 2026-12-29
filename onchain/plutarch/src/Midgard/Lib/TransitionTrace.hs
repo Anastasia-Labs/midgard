@@ -35,6 +35,7 @@ module Midgard.Lib.TransitionTrace (
 
   -- * Membership and non-membership
   pmpfHas,
+  pwalkTotal,
   pdoesNotHave,
   pverifyRootMembershipRaw,
   pverifyRootMembershipWithBytes,
@@ -51,23 +52,23 @@ import Midgard.FaultProof.Common (transitionStepSchemaVersionV1)
 import Midgard.FaultProof.NativeTx (pcountedRoot, transactionsV1RootDomain)
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pfieldsN, pguard, pinvert, pisEmpty, pnonEmpty, (#&&), (#/=))
 import Midgard.Lib.Mpf (
+  Collapse (..),
   emptyMerkleTreeRoot,
   pcombine,
+  pforkPrefixOk,
   plibraryRoot,
   pmerkle16,
   pnibbleAt,
   pnibbles,
+  pnibblesAgreeCursor,
   pnullHash,
   psparse16,
   psuffix,
   psuffixEven,
   psuffixOdd,
  )
-import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusTx.Builtins qualified as Builtins
 
 -- Root domains ----------------------------------------------------------------
@@ -108,7 +109,7 @@ handles all integers (including negative and bignums) in fewer CEK steps and
 far less memory than branching CBOR head assembly.
 -}
 pcommitCountedRootHash :: Term s (PInteger :--> PByteString :--> PInteger :--> PByteString)
-pcommitCountedRootHash = phoistAcyclic $ plam $ \domain phasRoot count ->
+pcommitCountedRootHash = plam $ \domain phasRoot count ->
   pblake2b_256
     # ( pconstant "MidgardRootCountV1\xd8"
           <> (pconsByte # (domain + 0x79) # pconstant "\x80")
@@ -122,13 +123,7 @@ pcommitCountedRoot = phoistAcyclic $ plam $ \domain phasRoot count ->
   pif
     (count #== 0 #&& phasRoot #== pemptyMerkleTreeRoot)
     pemptyMerkleTreeRoot
-    ( pblake2b_256
-        # ( pconstant "MidgardRootCountV1\xd8"
-              <> (pconsByte # (domain + 0x79) # pconstant "\x80")
-              <> phasRoot
-              <> (pserialiseData # pforgetData (pdata count))
-          )
-    )
+    (pcommitCountedRootHash # domain # phasRoot # count)
 
 -- | @commit_counted_root@ for a compile-time @RootDomain@ tag (0..5).
 pcommitCountedRootOf :: Integer -> Term s (PByteString :--> PInteger :--> PByteString)
@@ -189,9 +184,6 @@ pverifyRootCountProofOf domain = phoistAcyclic $ plam $ \proof expectedRoot expe
         #&& pcountedRootIsConsistentOf domain # expectedRoot # (pasByteStr # phasRootData) # expectedCount
     _ -> perror
 
-preplicateByte :: Term s PInteger -> Term s PInteger -> Term s PByteString
-preplicateByte count byte = punsafeBuiltin PLC.ReplicateByte # count # byte
-
 -- Membership (mpf.has) --------------------------------------------------------
 
 {- | @aiken/merkle_patricia_forestry.has(from_root(root), key, value, proof)@
@@ -204,23 +196,25 @@ pmpfHas :: Term s (PByteString :--> PByteString :--> PByteString :--> PBuiltinLi
 pmpfHas = phoistAcyclic $ plam $ \targetRoot keyBytes valueBytes proof ->
   plet (pblake2b_256 # keyBytes) $ \path ->
     plet (pblake2b_256 # valueBytes) $ \valHash ->
-      (pwalkIncluding # path # valHash # pconstant False # 0 # proof) #== targetRoot
+      (pwalkIncluding path valHash # pconstant False # 0 # proof) #== targetRoot
 
-pwalkIncluding :: Term s (PByteString :--> PByteString :--> PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
-pwalkIncluding = phoistAcyclic $ pfix $ \self -> plam $ \path valHash odd q steps ->
+pwalkIncluding ::
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s (PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
+pwalkIncluding path valHash = pfix $ \self -> plam $ \odd q steps ->
   pcaseList steps (pcombine (psuffix path odd q) valHash) $ \step rest ->
     pconstr step $ \tag fields ->
       pnonEmpty fields $ \skipData afterSkip ->
         plet (pasInt # skipData) $ \skip ->
           let stepAt = plam $ \prefix bodd bq ->
-                plet (pif bodd (self # path # valHash # pconstant False # (bq + 1) # rest) (self # path # valHash # pconstant True # bq # rest)) $ \below ->
+                plet (pif bodd (self # pconstant False # (bq + 1) # rest) (self # pconstant True # bq # rest)) $ \below ->
                   plet (pnibbleAt path bodd bq) $ \nibble ->
                     pcaseInt
                       tag
                       [ plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
                           pcombine prefix $
-                            pmerkle16
-                              # nibble
+                            pmerkle16 nibble
                               # below
                               # (psliceBS # 0 # 32 # neighbors)
                               # (psliceBS # 32 # 32 # neighbors)
@@ -258,32 +252,32 @@ pwalkIncluding = phoistAcyclic $ pfix $ \self -> plam $ \path valHash odd q step
                       # (pdiv # cursor # 2)
                 )
 
--- Total canonical non-membership (mpf_proof_v1.does_not_have) -----------------
+-- Total single-pass MPF walk --------------------------------------------------
 
-{- | @mpf_proof_v1.does_not_have(root, key_bytes, proof)@: total, fail-closed
-canonical non-membership verification with @library_root@ translation of
-@empty_merkle_tree_root@. Malformed steps return @False@ instead of failing the
-script. Uses empty bytes (@""@) as the internal invalid-proof sentinel after
-checking that @target@ is 32 bytes, so @""@ can never match @target@.
+{- | Total single-pass walk returning the reconstructed 32-byte root, or
+@""@ (empty bytestring) if any step fails well-formedness or @end@ returns @""@.
+Callers comparing against a 32-byte target root get exact fail-closed totality.
 -}
-pdoesNotHave :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PBool)
-pdoesNotHave = phoistAcyclic $ plam $ \root keyBytes proof ->
-  plet (plibraryRoot root) $ \target ->
-    plengthBS # target #== 32
-      #&& (pwalkExcluding # (pblake2b_256 # keyBytes) # pconstant False # 0 # proof) #== target
-
-pwalkExcluding :: Term s (PByteString :--> PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
-pwalkExcluding = phoistAcyclic $ pfix $ \self -> plam $ \path odd q steps ->
-  pcaseList steps pnullHash $ \step rest ->
+pwalkTotal ::
+  Collapse s ->
+  Term s PByteString ->
+  (Term s PBool -> Term s PInteger -> Term s PByteString) ->
+  Term s (PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
+pwalkTotal collapse path end = pfix $ \self -> plam $ \odd q steps ->
+  pcaseList steps (end odd q) $ \step rest ->
     pconstr step $ \tag fields ->
       pnonEmpty fields $ \skipData afterSkip ->
         plet (pasInt # skipData) $ \skip ->
-          let stepAt = plam $ \skipped bodd bq ->
+          let collapsing collapsed kept = case collapse of
+                Never -> kept
+                Always -> pif (pisEmpty rest) collapsed kept
+                When cond -> pif (cond #&& pisEmpty rest) collapsed kept
+              stepAt = plam $ \skipped bodd bq ->
                 pif
                   (bq #< 32)
                   ( plet (pnibbleAt path bodd bq) $ \nibble ->
                       let belowWith f =
-                            plet (pif bodd (self # path # pconstant False # (bq + 1) # rest) (self # path # pconstant True # bq # rest)) $ \below ->
+                            plet (pif bodd (self # pconstant False # (bq + 1) # rest) (self # pconstant True # bq # rest)) $ \below ->
                               pif (below #== mempty) mempty (f below)
                        in pcaseInt
                             tag
@@ -293,8 +287,7 @@ pwalkExcluding = phoistAcyclic $ pfix $ \self -> plam $ \path odd q steps ->
                                   (plengthBS # neighbors #== 128)
                                   ( belowWith $ \below ->
                                       pcombine (pforce skipped) $
-                                        pmerkle16
-                                          # nibble
+                                        pmerkle16 nibble
                                           # below
                                           # (psliceBS # 0 # 32 # neighbors)
                                           # (psliceBS # 32 # 32 # neighbors)
@@ -308,28 +301,21 @@ pwalkExcluding = phoistAcyclic $ pfix $ \self -> plam $ \path odd q steps ->
                                   plet (pasInt # nibbleData) $ \otherNibble ->
                                     plet (pasByteStr # prefixData) $ \otherPrefix ->
                                       plet (pasByteStr # pat 0 afterPrefix) $ \otherRoot ->
-                                        plet (plengthBS # otherPrefix) $ \prefixLength ->
-                                          pif
-                                            ( 0 #<= otherNibble
-                                                #&& otherNibble #< 16
-                                                #&& otherNibble #/= nibble
-                                                #&& plengthBS # otherRoot #== 32
-                                                #&& pif
-                                                  (prefixLength #== 0)
-                                                  (pif bodd (bq #< 31) (pconstant True))
-                                                  ( bq + bq + prefixLength #< pif bodd 62 63
-                                                      #&& pandBS # ptruncation # otherPrefix # preplicateByte prefixLength 0x0f #== otherPrefix
-                                                  )
-                                            )
-                                            ( pif
-                                                (pisEmpty rest)
-                                                (pblake2b_256 # (pforce skipped <> (pconsByte # otherNibble # otherPrefix) <> otherRoot))
-                                                ( belowWith $ \below ->
-                                                    pcombine (pforce skipped) $
-                                                      psparse16 # nibble # below # otherNibble # pcombine otherPrefix otherRoot
-                                                )
-                                            )
-                                            mempty
+                                        pif
+                                          ( 0 #<= otherNibble
+                                              #&& otherNibble #< 16
+                                              #&& otherNibble #/= nibble
+                                              #&& plengthBS # otherRoot #== 32
+                                              #&& pforkPrefixOk bodd bq otherPrefix
+                                          )
+                                          ( collapsing
+                                              (pblake2b_256 # (pforce skipped <> (pconsByte # otherNibble # otherPrefix) <> otherRoot))
+                                              ( belowWith $ \below ->
+                                                  pcombine (pforce skipped) $
+                                                    psparse16 # nibble # below # otherNibble # pcombine otherPrefix otherRoot
+                                              )
+                                          )
+                                          mempty
                             , -- Leaf { skip, key, value }
                               pnonEmpty afterSkip $ \keyData afterKey ->
                                 plet (pasByteStr # keyData) $ \key ->
@@ -339,15 +325,9 @@ pwalkExcluding = phoistAcyclic $ pfix $ \self -> plam $ \path odd q steps ->
                                       ( plet (pnibbleAt key bodd bq) $ \otherNibble ->
                                           pif
                                             (otherNibble #/= nibble)
-                                            ( pif
-                                                (pisEmpty rest)
+                                            ( collapsing
                                                 ( pif
-                                                    ( pif (skip #== 0) (pconstant True) $
-                                                        plet (pif odd (q + 1) q) $ \from ->
-                                                          pif odd (pmod # pbyteAt path q # 16 #== pmod # pbyteAt key q # 16) (pconstant True)
-                                                            #&& pif bodd (pquot # pbyteAt path bq # 16 #== pquot # pbyteAt key bq # 16) (pconstant True)
-                                                            #&& psliceBS # from # (bq - from) # path #== psliceBS # from # (bq - from) # key
-                                                    )
+                                                    (pnibblesAgreeCursor path key skip odd q bodd bq)
                                                     (pcombine (psuffix key odd q) value)
                                                     mempty
                                                 )
@@ -376,6 +356,20 @@ pwalkExcluding = phoistAcyclic $ pfix $ \self -> plam $ \path odd q steps ->
                     )
                     mempty
                 )
+
+{- | @mpf_proof_v1.does_not_have(root, key_bytes, proof)@: total, fail-closed
+canonical non-membership verification with @library_root@ translation of
+@empty_merkle_tree_root@. Malformed steps return @False@ instead of failing the
+script. Uses empty bytes (@""@) as the internal invalid-proof sentinel after
+checking that @target@ is 32 bytes, so @""@ can never match @target@.
+-}
+pdoesNotHave :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PBool)
+pdoesNotHave = phoistAcyclic $ plam $ \root keyBytes proof ->
+  plet (plibraryRoot root) $ \target ->
+    plengthBS # target #== 32
+      #&& plet
+        (pblake2b_256 # keyBytes)
+        (\path -> (pwalkTotal Always path (\_ _ -> pnullHash) # pconstant False # 0 # proof) #== target)
 
 -- Root membership & non-membership --------------------------------------------
 
