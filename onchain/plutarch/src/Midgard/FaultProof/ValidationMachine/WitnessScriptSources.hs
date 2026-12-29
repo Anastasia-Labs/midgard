@@ -43,7 +43,7 @@ Optimization notes:
   that takes the 2-byte array header (@0x98 0x1c@ or @0x98 0x1d@) directly —
   eliminating Aiken's 28-item encode + slice + re-concatenation copy.
 * All 9 @*_from_witness@ decoders split the 28-element prefix in a single pass
-  ('pfieldsN 28') instead of Aiken's 3-pass @list.length@ + @split_last_data@ copy,
+  (drop 27, require the 28th) instead of Aiken's 3-pass @list.length@ + @split_last_data@ copy,
   and stage-specialized decoders omit linking @LOP.pdecodeControl@ and (for
   stages 0 & 7) @pscriptDiscoveryFromCbor@.
 * 'pinlineSourceHashControlFromCbor' reuses the already-verified @hash_control@
@@ -81,6 +81,9 @@ module Midgard.FaultProof.ValidationMachine.WitnessScriptSources (
   pexactScriptSourcesControl,
 
   -- * Script-sources decoders (@witness.ak:1738-1873, 2233-2564@)
+  pisEmptyReceiveScan,
+  pstageOneRawCommonInitial,
+  pmintFoldFromData,
   pscriptSourcesControlFromDataItems,
   pscriptSourcesControlFromWitness,
   pscriptSourcesStageZeroControlFromWitness,
@@ -104,7 +107,10 @@ import Midgard.FaultProof.ValidationMachine.SharedExt (
  )
 import Midgard.FaultProof.ValidationMachine.WitnessCore (
   maxDistinctAssetCount,
+  pcheckedBytesD,
+  pcheckedIntD,
   pdecodeFrontierPeaks,
+  pserialiseFields,
  )
 import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (pserInt)
 import Midgard.FaultProof.ValidationTrace.Core (pconstrTag, phashValidationContext)
@@ -117,12 +123,14 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
+  pdropStatic,
   pfieldsN,
   pguard,
   pinvert,
   pisEmpty,
   pisNone,
   pnoMore,
+  pnonEmpty,
   (#&&),
   (#/=),
   (#||),
@@ -277,7 +285,7 @@ pencodeMintFoldControlData = phoistAcyclic $ plam $ \ctrlD ->
         [ pconstant "\x8c" <> pserialiseData # pcD <> pserialiseData # pcurD
         , pdefiniteBytes # (pasByteStr # prevPD) <> pdefiniteBytes # (pasByteStr # actPD)
         , pserialiseData # iLenD <> pdefiniteBytes # (pasByteStr # iCommD)
-        , pserialiseData # iCurD <> pserialiseData # aRemD <> pserialiseData # paCurD
+        , pserialiseFields [iCurD, aRemD, paCurD]
         , pdefiniteBytes # (pasByteStr # prevAD) <> pserialiseData # aCntD <> pencodeFrontier # (pasList # aPeaksD)
         ]
     _ -> \_ -> perror
@@ -344,8 +352,7 @@ pencodeScriptDiscoveryControlData = phoistAcyclic $ plam $ \ctrlD ->
   pfieldsN 15 (pconstrFields ctrlD) $ \case
     [pCurD, sCurD, rCurD, cpKindD, cpIdxD, cShD, cSubD, mSrcD, mLangD, mLeafD, inlBmpD, redBmpD, redHashD, eCntD, ePeaksD] -> \_ ->
       catBS
-        [ pconstant "\x8f" <> pserialiseData # pCurD <> pserialiseData # sCurD <> pserialiseData # rCurD
-        , pserialiseData # cpKindD <> pserialiseData # cpIdxD
+        [ pconstant "\x8f" <> pserialiseFields [pCurD, sCurD, rCurD, cpKindD, cpIdxD]
         , pdefiniteBytes # (pasByteStr # cShD) <> pdefiniteBytes # (pasByteStr # cSubD)
         , pserialiseData # mSrcD <> pserialiseData # mLangD <> pdefiniteBytes # (pasByteStr # mLeafD)
         , pdefiniteBytes # (pencodeScriptDiscoveryBitmap # (pasInt # inlBmpD))
@@ -361,20 +368,20 @@ pscriptDiscoveryFromCbor = phoistAcyclic $ plam $ \discCbor ->
       pnoMore more $
         pconstrOf
           0
-          [ pI (pasInt # pCurD)
-          , pI (pasInt # sCurD)
-          , pI (pasInt # rCurD)
-          , pI (pasInt # cpKindD)
-          , pI (pasInt # cpIdxD)
-          , pB (pasByteStr # cShD)
-          , pB (pasByteStr # cSubD)
-          , pI (pasInt # mSrcD)
-          , pI (pasInt # mLangD)
-          , pB (pasByteStr # mLeafD)
+          [ pcheckedIntD pCurD
+          , pcheckedIntD sCurD
+          , pcheckedIntD rCurD
+          , pcheckedIntD cpKindD
+          , pcheckedIntD cpIdxD
+          , pcheckedBytesD cShD
+          , pcheckedBytesD cSubD
+          , pcheckedIntD mSrcD
+          , pcheckedIntD mLangD
+          , pcheckedBytesD mLeafD
           , pI (pdecodeScriptDiscoveryBitmap # (pasByteStr # inlBmpD))
           , pI (pdecodeScriptDiscoveryBitmap # (pasByteStr # redBmpD))
-          , pB (pasByteStr # redHashD)
-          , pI (pasInt # eCntD)
+          , pcheckedBytesD redHashD
+          , pcheckedIntD eCntD
           , plistData # (pdecodeFrontierPeaks # ePeaksD)
           ]
     _ -> \_ -> perror
@@ -449,12 +456,7 @@ pencodeInlineSourceHashControlV1Data = phoistAcyclic $ plam $ \ctrlD ->
           $ \hc ->
             catBS
               [ pconstant "\x89\x01"
-                  <> pserialiseData # srcIdxD
-                  <> pserialiseData # inlCntD
-                  <> pserialiseData # langD
-              , pserialiseData # payOffD
-                  <> pserialiseData # payLenD
-                  <> pserialiseData # itemLenD
+                  <> pserialiseFields [srcIdxD, inlCntD, langD, payOffD, payLenD, itemLenD]
               , pencodeHash32 itemComm
               , pdefiniteBytes # (Blake2b.p224EncodeControl # hc)
               ]
@@ -482,12 +484,7 @@ pinlineSourceHashControlFromCbor = phoistAcyclic $ plam $ \controlCbor ->
                               ( pinlineHashScalarsValid v srcIdx inlCnt lang payOff payLen itemLen itemComm
                                   #&& ( catBS
                                           [ pconstant "\x89\x01"
-                                              <> pserialiseData # srcIdxD
-                                              <> pserialiseData # inlCntD
-                                              <> pserialiseData # langD
-                                          , pserialiseData # payOffD
-                                              <> pserialiseData # payLenD
-                                              <> pserialiseData # itemLenD
+                                              <> pserialiseFields [srcIdxD, inlCntD, langD, payOffD, payLenD, itemLenD]
                                           , pencodeHash32 itemComm
                                           , pdefiniteBytes # hcBytes
                                           ]
@@ -496,14 +493,14 @@ pinlineSourceHashControlFromCbor = phoistAcyclic $ plam $ \controlCbor ->
                               )
                               $ pconstrOf
                                 0
-                                [ pI v
-                                , pI srcIdx
-                                , pI inlCnt
-                                , pI lang
-                                , pI payOff
-                                , pI payLen
-                                , pI itemLen
-                                , pB itemComm
+                                [ vD
+                                , srcIdxD
+                                , inlCntD
+                                , langD
+                                , payOffD
+                                , payLenD
+                                , itemLenD
+                                , itemCommD
                                 , Blake2b.ptoControlData hc
                                 ]
     _ -> \_ -> perror
@@ -795,6 +792,41 @@ pexactScriptSourcesControl = phoistAcyclic $ plam (pexactScriptSourcesWith True)
 
 -- 5. Script-sources decoders (@witness.ak:1738-1873, 2233-2564@) ---------------
 
+-- | @script_sources_early_stages.script_sources_stage_one_raw_common_control_is_initial@.
+pstageOneRawCommonInitial ::
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PData ->
+  Term s PBool
+pstageOneRawCommonInitial resPeaksD srcCntD replayCurD spendIdxD purpCntD outCurD outCntD recvScanD inlCntD =
+  pasInt # inlCntD #== pasInt # srcCntD
+    #&& pisEmpty (pasList # resPeaksD)
+    #&& pasInt # replayCurD #== 0
+    #&& pasInt # spendIdxD #== 0
+    #&& pasInt # purpCntD #== 0
+    #&& pasInt # outCurD #== 0
+    #&& pasInt # outCntD #== 0
+    #&& pisEmptyReceiveScan recvScanD
+
+pisEmptyReceiveScan :: Term s PData -> Term s PBool
+pisEmptyReceiveScan d =
+  pfieldsN 6 (pasList # d) $ \case
+    [sources, peaks, count, prev, candidate, descriptors] -> \rest ->
+      pisEmpty rest
+        #&& pasInt # sources #== 0
+        #&& pisEmpty (pasList # peaks)
+        #&& pasInt # count #== 0
+        #&& pasByteStr # prev #== pconstant ""
+        #&& pasByteStr # candidate #== pconstant ""
+        #&& pisEmpty (pasList # descriptors)
+    _ -> \_ -> perror
+
 pmintFoldFromData :: Term s (PData :--> PData)
 pmintFoldFromData = phoistAcyclic $ plam $ \d ->
   pfieldsN 12 (pasList # d) $ \case
@@ -802,17 +834,17 @@ pmintFoldFromData = phoistAcyclic $ plam $ \d ->
       pnoMore more $
         pconstrOf
           0
-          [ pI (pasInt # pcD)
-          , pI (pasInt # pcurD)
-          , pB (pasByteStr # prevPD)
-          , pB (pasByteStr # actPD)
-          , pI (pasInt # iLenD)
-          , pB (pasByteStr # iCommD)
-          , pI (pasInt # iCurD)
-          , pI (pasInt # aRemD)
-          , pI (pasInt # paCurD)
-          , pB (pasByteStr # prevAD)
-          , pI (pasInt # aCntD)
+          [ pcheckedIntD pcD
+          , pcheckedIntD pcurD
+          , pcheckedBytesD prevPD
+          , pcheckedBytesD actPD
+          , pcheckedIntD iLenD
+          , pcheckedBytesD iCommD
+          , pcheckedIntD iCurD
+          , pcheckedIntD aRemD
+          , pcheckedIntD paCurD
+          , pcheckedBytesD prevAD
+          , pcheckedIntD aCntD
           , plistData # (pdecodeFrontierPeaks # aPeaksD)
           ]
     _ -> \_ -> perror
@@ -861,50 +893,50 @@ pscriptSourcesFrom28 = phoistAcyclic $ plam $ \items28 discD outProofOptD pendBs
                       pguard (plengthBS # resSched #== 32) $
                         pconstrOf
                           0
-                          [ pB (pasByteStr # compactD)
-                          , pB (pasByteStr # wsD)
-                          , pB (pasByteStr # lengthsD)
-                          , pB (pasByteStr # ctxD)
-                          , pI (pasInt # resInCntD)
-                          , pI (pasInt # sigCntD)
-                          , pB (pasByteStr # sigCommD)
+                          [ pcheckedBytesD compactD
+                          , pcheckedBytesD wsD
+                          , pcheckedBytesD lengthsD
+                          , pcheckedBytesD ctxD
+                          , pcheckedIntD resInCntD
+                          , pcheckedIntD sigCntD
+                          , pcheckedBytesD sigCommD
                           , plistData # (pdecodeFrontierPeaks # resPeaksD)
-                          , pI (pasInt # stageD)
-                          , pI (pasInt # srcCntD)
+                          , pcheckedIntD stageD
+                          , pcheckedIntD srcCntD
                           , plistData # (pdecodeFrontierPeaks # srcPeaksD)
-                          , pI (pasInt # redCntD)
+                          , pcheckedIntD redCntD
                           , plistData # (pdecodeFrontierPeaks # redPeaksD)
-                          , pI (pasInt # replayCurD)
-                          , pB (pasByteStr # replayRemD)
-                          , pI (pasInt # spendIdxD)
-                          , pI (pasInt # purpCntD)
+                          , pcheckedIntD replayCurD
+                          , pcheckedBytesD replayRemD
+                          , pcheckedIntD spendIdxD
+                          , pcheckedIntD purpCntD
                           , plistData # (pdecodeFrontierPeaks # purpPeaksD)
-                          , pI (pasInt # outCurD)
-                          , pI (pasInt # outCntD)
+                          , pcheckedIntD outCurD
+                          , pcheckedIntD outCntD
                           , plistData # (pdecodeFrontierPeaks # outPeaksD)
-                          , pI (pasInt # outTotD)
+                          , pcheckedIntD outTotD
                           , pconstrOf
                               0
-                              [ pI (pasInt # rSrcCntD)
+                              [ pcheckedIntD rSrcCntD
                               , plistData # (pdecodeFrontierPeaks # rSrcPeaksD)
-                              , pI (pasInt # rCntD)
-                              , pB (pasByteStr # rPrevD)
-                              , pB (pasByteStr # rCandD)
+                              , pcheckedIntD rCntD
+                              , pcheckedBytesD rPrevD
+                              , pcheckedBytesD rCandD
                               , plistData # (pdecodeFrontierPeaks # rDescPeaksD)
                               ]
-                          , pI (pasInt # inlCntD)
-                          , pI (pasInt # redTotD)
+                          , pcheckedIntD inlCntD
+                          , pcheckedIntD redTotD
                           , pconstrOf
                               0
-                              [ pI (pasInt # obsTotD)
-                              , pI (pasInt # obsSeenD)
-                              , pB (pasByteStr # obsPrevD)
+                              [ pcheckedIntD obsTotD
+                              , pcheckedIntD obsSeenD
+                              , pcheckedBytesD obsPrevD
                               ]
                           , discD
                           , outProofOptD
                           , pB pendBs
                           , pmintFoldFromData # mintFoldD
-                          , pB resSched
+                          , resSchedD
                           ]
                 _ -> \_ -> perror
           _ -> \_ -> perror
@@ -914,14 +946,14 @@ pscriptSourcesFrom28 = phoistAcyclic $ plam $ \items28 discD outProofOptD pendBs
 pscriptSourcesControlFromDataItems ::
   Term s (PBuiltinList PData :--> PData :--> PData :--> PData)
 pscriptSourcesControlFromDataItems = phoistAcyclic $ plam $ \items discD outProofOptD ->
-  pfieldsN 28 items $ \_ more ->
+  pnonEmpty (pdropStatic 27 items) $ \_ more ->
     pnoMore more $ pscriptSourcesFrom28 # items # discD # outProofOptD # pconstant ""
 
 -- | @script_sources_control_from_witness(work_witness_cbor)@.
 pscriptSourcesControlFromWitness :: Term s (PByteString :--> PData)
 pscriptSourcesControlFromWitness = phoistAcyclic $ plam $ \workWitnessCbor ->
   plet (pasList # (pdecode # pconstant envelopeBound # workWitnessCbor)) $ \items ->
-    pfieldsN 28 items $ \_ rest ->
+    pnonEmpty (pdropStatic 27 items) $ \_ rest ->
       pcaseList
         rest
         (pscriptSourcesFrom28 # items # pemptyScriptDiscoveryControlData # noneD # pconstant "")
@@ -952,7 +984,7 @@ pscriptSourcesControlFromWitness = phoistAcyclic $ plam $ \workWitnessCbor ->
 pscriptSourcesStageZeroControlFromWitness :: Term s (PByteString :--> PData)
 pscriptSourcesStageZeroControlFromWitness = phoistAcyclic $ plam $ \workWitnessCbor ->
   plet (pasList # (pdecode # pconstant envelopeBound # workWitnessCbor)) $ \items ->
-    pfieldsN 28 items $ \_ rest ->
+    pnonEmpty (pdropStatic 27 items) $ \_ rest ->
       pcaseList
         rest
         (pscriptSourcesFrom28 # items # pemptyScriptDiscoveryControlData # noneD # pconstant "")
@@ -965,7 +997,7 @@ pscriptSourcesStageZeroControlFromWitness = phoistAcyclic $ plam $ \workWitnessC
 pscriptSourcesStageSevenControlFromWitness :: Term s (PByteString :--> PData)
 pscriptSourcesStageSevenControlFromWitness = phoistAcyclic $ plam $ \workWitnessCbor ->
   plet (pasList # (pdecode # pconstant envelopeBound # workWitnessCbor)) $ \items ->
-    pfieldsN 28 items $ \_ more ->
+    pnonEmpty (pdropStatic 27 items) $ \_ more ->
       pnoMore more $
         pguard (pasInt # pat 8 items #== 7) $
           pscriptSourcesFrom28 # items # pemptyScriptDiscoveryControlData # noneD # pconstant ""
@@ -977,7 +1009,7 @@ pscriptSourcesDiscoveryStageFromWitness ::
   Term s PData
 pscriptSourcesDiscoveryStageFromWitness stageOk workWitnessCbor =
   plet (pasList # (pdecode # pconstant envelopeBound # workWitnessCbor)) $ \items ->
-    pfieldsN 28 items $ \_ rest ->
+    pnonEmpty (pdropStatic 27 items) $ \_ rest ->
       pcaseList rest perror $ \ext more ->
         pnoMore more $
           pguard (stageOk (pasInt # pat 8 items)) $

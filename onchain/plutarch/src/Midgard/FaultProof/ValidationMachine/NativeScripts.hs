@@ -51,11 +51,11 @@ import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
  )
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
-  phashValidationContext,
-  phashWorkWitness,
   phaseNativeScripts,
   phasePhaseANativeScripts,
   phaseScriptIntegrity,
+  phashValidationContext,
+  phashWorkWitness,
  )
 import Midgard.Lib.Cbor.BoundedItem (pverifyChunk)
 import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
@@ -65,7 +65,9 @@ import Midgard.Lib.Data (
   pconstrFields,
   pfieldsN,
   pguard,
+  pisBare,
   pisEmpty,
+  pisNone,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -89,7 +91,6 @@ import Midgard.Lib.ValidationMerkle (
  )
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (..))
 
 -- Constants -------------------------------------------------------------------
 
@@ -274,7 +275,7 @@ pverifyNativeScripts = phoistAcyclic $ plam $ \pre witness auxiliary ->
     boundOk
       #&& pif
         (c.nscExecutionCursor #== c.nscExecutionCount)
-        ( auxiliary #== pconstant (Constr auxNoAuxiliaryWitness [])
+        ( pisBare auxNoAuxiliaryWitness # auxiliary
             #&& pats
               [7, 9]
               (pconstrFields claimedSucc)
@@ -324,7 +325,7 @@ pverifyNativeScripts = phoistAcyclic $ plam $ \pre witness auxiliary ->
                                           pnoMore moreO $
                                             pnativeArm prePc workWitnessCbor claimedSucc c purpKind purpIdx scriptLen scriptComm redLeaf cpD (pasList # signerPeaksD)
                                   )
-                                  ( firstChunkOptD #== pconstant (Constr 1 [])
+                                  ( pisNone # firstChunkOptD
                                       #&& pisEmpty (pasList # signerPeaksD)
                                       #&& peffectfulArm prePc workWitnessCbor claimedSucc c langTag redLeaf
                                   )
@@ -448,7 +449,7 @@ pverifyNativeScriptsEffectfulDescriptor = phoistAcyclic $ plam $ \pre witness au
                 boundOk
                   #&& c.nscExecutionCursor #/= c.nscExecutionCount
                   #&& pdescriptorGate c (pasInt # execIdxD) langTag (pasInt # purpKindD) (pasInt # purpIdxD) (pasByteStr # scriptHashD) (pasByteStr # subjectD) (pasList # purpSibsD) (pasInt # srcIdxD) (pasInt # origKindD) (pasByteStr # srcKeyD) (pasInt # scriptLenD) (pasByteStr # scriptCommD) (pasList # srcSibsD) redLeaf (pasList # execSibsD)
-                  #&& firstChunkOptD #== pconstant (Constr 1 [])
+                  #&& pisNone # firstChunkOptD
                   #&& pisEmpty (pasList # signerPeaksD)
                   #&& peffectfulArm prePc workWitnessCbor claimedSucc c langTag redLeaf
         _ -> \_ -> error "pfieldsN 17 binds seventeen fields"

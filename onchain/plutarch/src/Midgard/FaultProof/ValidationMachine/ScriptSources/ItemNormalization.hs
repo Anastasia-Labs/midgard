@@ -19,29 +19,21 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.ItemNormalization (
 ) where
 
 import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
-  advanceFamily,
-  attachScalarFamily,
   executionAttestedDomain,
-  finalizeFrameFamily,
-  finishDataFamily,
-  foldListFamily,
-  foldMapFamily,
-  headFamily,
-  invalidFamily,
-  openHeaderFamily,
-  openTailFamily,
+  pauxiliaryItemFields,
   pbaseProvenanceIdentityV1,
   version,
  )
 import Midgard.Lib.CekData.Traverse qualified as Traverse
 import Midgard.Lib.Data (
   pat,
+  pcaseInt,
   pconstr,
   pconstrFields,
   pconstrOf,
+  pevaluated,
   pfieldsN,
   pguard,
-  pisEmpty,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -51,22 +43,6 @@ import Midgard.Lib.ScriptDecode.Exec (pB)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusLedgerApi.V3 (Data (B, I))
-
--- | @script_sources_item_normalization.auxiliary_item_fields@.
-pauxiliaryItemFields ::
-  Term s PData ->
-  (Term s PData -> Term s PData -> Term s r) ->
-  Term s r
-pauxiliaryItemFields auxD k =
-  pconstr auxD $ \tag fields ->
-    pguard (tag #== 18) $
-      pfieldsN 3 fields $ \case
-        [redCtrlD, curD, witD] -> \more ->
-          pnoMore more $
-            pconstr redCtrlD $ \optTag optFields ->
-              pguard (optTag #== 1 #&& pisEmpty optFields) $
-                k curD witD
-        _ -> \_ -> perror
 
 -- | @script_sources_item_normalization.checked_optional_traversal_cbor@.
 pcheckedOptionalTraversalCbor :: Term s (PData :--> PByteString)
@@ -176,58 +152,36 @@ pexecutorIndex = phoistAcyclic $ plam $ \currentD witnessD family ->
         [actionD, _, _] -> \moreW ->
           pnoMore moreW $
             pconstr actionD $ \actTag actFields ->
-              pif
-                (family #== pconstant foldMapFamily)
-                0
-                ( pif
-                    (family #== pconstant finalizeFrameFamily)
-                    1
-                    ( pif
-                        (family #== pconstant openHeaderFamily)
-                        2
-                        ( pif
-                            (family #== pconstant openTailFamily)
-                            3
-                            ( pif
-                                (family #== pconstant finishDataFamily)
-                                16
-                                ( pif
-                                    (family #== pconstant invalidFamily)
-                                    ( pif
-                                        (actTag #== 0)
-                                        17
-                                        ( pif
-                                            (actTag #== 1)
-                                            18
-                                            ( pguard (actTag #== 2) $
-                                                plet (ptraversalStage # currentD) $ \st ->
-                                                  pif (1 #<= st #&& st #<= 3) 20 19
-                                            )
-                                        )
-                                    )
-                                    ( pguard (actTag #== 2) $
-                                        pnonEmpty actFields $ \travActD moreA ->
-                                          pnoMore moreA $
-                                            pconstr travActD $ \tTag _ ->
-                                              pif
-                                                (family #== pconstant headFamily)
-                                                (pguard (1 #<= tTag #&& tTag #<= 4) (tTag + 3))
-                                                ( pif
-                                                    (family #== pconstant foldListFamily)
-                                                    10
-                                                    ( plet (ptraversalStage # currentD) $ \st ->
-                                                        pif
-                                                          (family #== pconstant attachScalarFamily)
-                                                          (pguard (st #== 1 #|| st #== 2) (st + 7))
-                                                          ( pguard (family #== pconstant advanceFamily #&& 1 #<= st #&& st #<= 5) $
-                                                              st + 10
-                                                          )
-                                                    )
-                                                )
-                                    )
-                                )
-                            )
-                        )
-                    )
+              plet
+                ( pdelay $
+                    pguard (actTag #== 2) $
+                      pnonEmpty actFields $ \travActD moreA ->
+                        pnoMore moreA $
+                          pconstr travActD $ \tTag _ -> tTag
                 )
+                $ \traversalTag ->
+                  pcaseInt
+                    family
+                    [ 0 -- fold map
+                    , 1 -- finalize frame
+                    , 2 -- open header
+                    , 3 -- open tail
+                    , plet (pforce traversalTag) $ \tTag ->
+                        pguard (1 #<= tTag #&& tTag #<= 4) (tTag + 3)
+                    , pevaluated (pforce traversalTag) $
+                        plet (ptraversalStage # currentD) $ \st ->
+                          pguard (st #== 1 #|| st #== 2) (st + 7)
+                    , pevaluated (pforce traversalTag) 10
+                    , pevaluated (pforce traversalTag) $
+                        plet (ptraversalStage # currentD) $ \st ->
+                          pguard (1 #<= st #&& st #<= 5) (st + 10)
+                    , 16 -- finish data
+                    , pcaseInt
+                        actTag
+                        [ 17
+                        , 18
+                        , plet (ptraversalStage # currentD) $ \st ->
+                            pif (1 #<= st #&& st #<= 3) 20 19
+                        ]
+                    ]
         _ -> \_ -> perror

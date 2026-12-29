@@ -99,9 +99,9 @@ import Midgard.FaultProof.ValidationMachine.WitnessPostResolve (
 import Midgard.FaultProof.ValidationTrace.Core (
   noRejectionCodeHash,
   pconstrTag,
+  phaseValueAndMint,
   phashValidationContext,
   phashWorkWitness,
-  phaseValueAndMint,
   pstructuralTransitionIsValid,
  )
 import Midgard.Lib.Cbor.Deserialise (pdecode)
@@ -114,6 +114,8 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pisBare,
+  pisEmpty,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -325,11 +327,25 @@ pverifyAssetFoldClaim = phoistAcyclic $ plam $ \claimD expectDesc negateQty ->
                                           pinvert expectLimit
                                             #&& pnonEmpty
                                               outFs
-                                              (\expectedAccD moreO -> pnoMore moreO (pvalueAccumulatorToData nextAcc #== expectedAccD))
+                                              (\expectedAccD moreO -> pnoMore moreO (pvalueAccumulatorMatches nextAcc expectedAccD))
                                       )
                               )
           )
     _ -> \_ -> error "pfieldsN 7 binds seven fields"
+
+-- Unlike the trusted control decoder, equality also requires the tag and exact arity.
+pvalueAccumulatorMatches :: ValueAccumulator s -> Term s PData -> Term s PBool
+pvalueAccumulatorMatches acc d =
+  pconstr d $ \tag fields ->
+    pfieldsN 4 fields $ \case
+      [love, root, entries, nonzero] -> \rest ->
+        tag #== 0
+          #&& pisEmpty rest
+          #&& pasInt # love #== acc.vaLovelaceDelta
+          #&& pasByteStr # root #== acc.vaAssetRoot
+          #&& pasInt # entries #== acc.vaAssetEntryCount
+          #&& pasInt # nonzero #== acc.vaNonzeroAssetCount
+      _ -> \_ -> perror
 
 -- Control decoding, verification & raw-prefix encoding ------------------------
 
@@ -1279,7 +1295,7 @@ pverifyValueAndMintReplayAssetDispatch pre witness srcKind itemIdx key nextSched
                       #&& c.vmcStage #== 2
                       #&& pinvert (c.vmcReplayRemainingScheduleHash #== pemptyResolutionScheduleHash)
                       #&& 0 #< c.vmcReplayAssetCursor
-                      #&& pvalueAccumulatorToData c.vmcValueAccumulator #== preAccD
+                      #&& pvalueAccumulatorMatches c.vmcValueAccumulator preAccD
                       #&& srcKind #== 0
                       #&& presolutionScheduleNodeHash # srcKind # itemIdx # key # nextSched #== c.vmcReplayRemainingScheduleHash
                       #&& pblake2b_256 # (pasByteStr # descCborD) #== c.vmcReplayValueHash
@@ -1309,7 +1325,7 @@ pverifyValueAndMintOutputAssetDispatch pre witness outIdx claimD =
                       #&& c.vmcStage #== 3
                       #&& c.vmcOutputCursor #< c.vmcNativeControl.nscOutputCount
                       #&& 0 #< c.vmcOutputAssetCursor
-                      #&& pvalueAccumulatorToData c.vmcValueAccumulator #== preAccD
+                      #&& pvalueAccumulatorMatches c.vmcValueAccumulator preAccD
                       #&& outIdx #== c.vmcOutputCursor
                       #&& pasInt # assetIdxD #== c.vmcOutputAssetCursor - 1
                       #&& pblake2b_256 # (pasByteStr # descCborD) #== c.vmcReplayValueHash
@@ -1333,7 +1349,7 @@ pverifyValueAndMintMintAssetDispatch pre witness mintIdx siblings claimD =
          in ok
               #&& c.vmcStage #== 4
               #&& c.vmcMintCursor #< nc.nscMintCount
-              #&& pvalueAccumulatorToData c.vmcValueAccumulator #== preAccD
+              #&& pvalueAccumulatorMatches c.vmcValueAccumulator preAccD
               #&& pconstr
                 descOptD
                 (\dTag dFs -> pcaseInt dTag [pconstant False, pnoMore dFs (pconstant True)])
@@ -1357,7 +1373,7 @@ pverifyValueAndMintMintAssetDispatch pre witness mintIdx siblings claimD =
 -- Aggregate & one-step verifiers (@value-and-mint.ak:651-678@, @one-step.ak:212-221@)
 
 pisNoAux :: Term s PData -> Term s PBool
-pisNoAux aux = aux #== pconstant (Constr auxNoAuxiliaryWitness [])
+pisNoAux aux = pisBare auxNoAuxiliaryWitness # aux
 
 -- | @validation_machine/value_and_mint.verify_value_and_mint@.
 pverifyValueAndMint :: Env -> Term s (PData :--> PData :--> PData :--> PBool)

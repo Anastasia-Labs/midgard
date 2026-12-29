@@ -303,6 +303,13 @@ tests ledger =
     [ run "hash_branch" (plam $ \a -> bytes (phashBranch # str 0 a # str 1 a)) hashBranch
     , run "empty_frontier" (plam $ \_ -> peaks pemptyFrontier) [ProbeCase "the empty frontier" [] (Returns (List []))]
     , run "encode_frontier" (plam $ \a -> bytes (pencodeFrontier # items 0 a)) encodeFrontier
+    , run
+        "encode_raw_frontier"
+        (plam $ \a -> bytes (pencodeRawFrontier # items 0 a))
+        [ ProbeCase "one raw peak" [List [List [I 24, B hA]]] (Returns (B ("\x81\x82\x18\x18\x58\x20" <> hA)))
+        , ProbeCase "missing hash" [List [List [I 24]]] Fails
+        , ProbeCase "trailing peak field" [List [List [I 24, B hA, I 0]]] Fails
+        ]
     , run "frontier_is_well_formed" (plam $ \a -> bool (pfrontierIsWellFormed # int 0 a # items 1 a)) wellFormed
     , run "frontier_commitment" (plam $ \a -> bytes (pfrontierCommitment # int 0 a # items 1 a)) commitment
     , run "append_leaf" (plam $ \a -> peaks (pappendLeaf # int 0 a # items 1 a # str 2 a)) appendLeaf

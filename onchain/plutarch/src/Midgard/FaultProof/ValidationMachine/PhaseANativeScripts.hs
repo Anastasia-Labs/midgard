@@ -94,10 +94,10 @@ import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
  )
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
-  phashWorkWitness,
   phaseNativeScripts,
   phasePhaseANativeScripts,
   phasePhaseAScriptPreconditions,
+  phashWorkWitness,
  )
 import Midgard.Lib.Cbor.BoundedItem (chunkBytes, pchunkCount, pverifyChunk)
 import Midgard.Lib.Data (
@@ -110,6 +110,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pisBare,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -146,7 +147,6 @@ import Midgard.Lib.NativeTx.Compact.Source (pverifyTxProofSourceV1)
 import Midgard.Lib.ScriptProof (psignerLeafHash)
 import Midgard.Lib.ValidationMerkle (pfrontierCommitment, pverifyMembership)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (..))
 
 -- Constants -------------------------------------------------------------------
 
@@ -963,7 +963,7 @@ pverifyPhaseANativeScriptsScan pre witness auxiliary door =
                 (aTag #== pconstant auxNativeScriptTokenWitness)
                 ( pfieldsN 3 aFs $ \case
                     [cpD, nextCpD, sigPrfD] -> \_ ->
-                      let noSigPrf = sigPrfD #== pconstant (Constr 0 [])
+                      let noSigPrf = pisBare 0 # sigPrfD
                        in pif
                             (c.pnscStage #== 1)
                             (noSigPrf #&& ptokenHeadScan pre witness claimedSucc c cpD nextCpD)

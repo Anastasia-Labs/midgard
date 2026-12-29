@@ -475,7 +475,8 @@ pstructuralTransitionIsValid = phoistAcyclic $ plam $ \preData witnessData ->
                                                     plet (pasInt # qMemD) $ \qMem ->
                                                       plet (pconstrTag qVerdD) $ \qVerd ->
                                                         plet (pasByteStr # qRejD) $ \qRej ->
-                                                          -- pre well-formed
+                                                          -- Shared fields need one width check. The step and budget
+                                                          -- relations below imply the remaining pre/post bounds.
                                                           pasInt # pVerD #== pconstant machineVersion
                                                             #&& plengthBS # pEkh #== 32
                                                             #&& plengthBS # pTxId #== 32
@@ -483,23 +484,14 @@ pstructuralTransitionIsValid = phoistAcyclic $ plam $ \preData witnessData ->
                                                             #&& plengthBS # pCtx #== 32
                                                             #&& plengthBS # pPrior #== 32
                                                             #&& 0 #<= pPc
-                                                            #&& pPc #<= pconstant maxMachineStepCount
                                                             #&& plengthBS # pWork #== 32
                                                             #&& 0 #<= pCpu
                                                             #&& 0 #<= pMem
-                                                            #&& pverdictRejectionValid pVerd pRej
+                                                            #&& pRej #== pnoRejectionCodeHash
                                                             -- post well-formed
                                                             #&& pasInt # qVerD #== pconstant machineVersion
-                                                            #&& plengthBS # qEkh #== 32
-                                                            #&& plengthBS # qTxId #== 32
-                                                            #&& plengthBS # qTxComm #== 32
-                                                            #&& plengthBS # qCtx #== 32
-                                                            #&& plengthBS # qPrior #== 32
-                                                            #&& 0 #<= qPc
                                                             #&& qPc #<= pconstant maxMachineStepCount
                                                             #&& plengthBS # qWork #== 32
-                                                            #&& 0 #<= qCpu
-                                                            #&& 0 #<= qMem
                                                             #&& pverdictRejectionValid qVerd qRej
                                                             -- transition invariants
                                                             #&& pVerd #== pconstant verdictPending

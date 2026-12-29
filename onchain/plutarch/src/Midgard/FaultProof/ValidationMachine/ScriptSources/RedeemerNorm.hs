@@ -30,11 +30,12 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
   envelopeDomain,
   outerNormalizedDomain,
   executionAttestedDomain,
-  auxiliaryIdentityDomain,
 
   -- * Action & auxiliary identities
   pnarrowPreimageHashV1,
   pcanonicalAuxiliaryHashV1,
+  pauxiliaryItemFields,
+  pitemAuxiliaryHashWithCbor,
   pcanonicalItemActionHashWithCbor,
   pcanonicalItemActionHash,
   pcanonicalActionHashV1,
@@ -61,12 +62,13 @@ import Midgard.FaultProof.ValidationMachine.ScriptSources.RawFrame (
   pitemRangeFromItemsV1,
  )
 import Midgard.FaultProof.ValidationMachine.Shared (prejectedSuccessorIsExact)
-import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks)
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pcheckedIntD, pdecodeFrontierPeaks, pserialiseFields)
+import Midgard.FaultProof.ValidationMachine.WitnessScriptSources (pstageOneRawCommonInitial)
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
+  phaseScriptSources,
   phashValidationContext,
   phashWorkWitness,
-  phaseScriptSources,
  )
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pisWinningResolution,
@@ -74,18 +76,22 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
  )
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Data (
-  (#&&),
-  (#||),
   pats,
   pcaseInt,
   pcaseList,
+  pconsByte,
   pconstr,
   pconstrFields,
   pconstrOf,
+  pdropStatic,
   pfieldsN,
   pguard,
   pisEmpty,
+  pisNone,
   pnoMore,
+  pnonEmpty,
+  (#&&),
+  (#||),
  )
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesHead)
 import Midgard.Lib.NativeTx.Compact.Source (ptxProofCommitmentV1)
@@ -150,19 +156,8 @@ plistToData = punsafeBuiltin PLC.ListData
 pencodeDefiniteBytes :: Term s PByteString -> Term s PByteString
 pencodeDefiniteBytes bs = pbytesHead # (plengthBS # bs) <> bs
 
-pdataIsNone :: Term s PData -> Term s PBool
-pdataIsNone d = pconstr d (\t fs -> t #== 1 #&& pisEmpty fs)
-
 plistHasLen :: Integer -> Term s (PBuiltinList PData) -> Term s PBool
-plistHasLen n xs =
-  ( pfix $ \self -> plam $ \rem' ys ->
-      pcaseList
-        ys
-        (rem' #== 0)
-        (\_ rest -> pif (rem' #== 0) (pconstant False) (self # (rem' - 1) # rest))
-  )
-    # pconstant @PInteger n
-    # xs
+plistHasLen n xs = pnonEmpty (pdropStatic (n - 1) xs) (\_ rest -> pisEmpty rest)
 
 -- | Whether @target@ occurs in inclusive slice @[first .. last]@ of @xs@.
 plistSliceHas :: Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s (PBuiltinList PData) -> Term s PBool
@@ -200,6 +195,30 @@ pcanonicalAuxiliaryHashV1 :: Term s PData -> Term s PByteString
 pcanonicalAuxiliaryHashV1 auxD =
   pblake2b_256 # (pconstant auxiliaryIdentityDomain <> (pserialiseData # auxD))
 
+-- | @script_sources_item_normalization.auxiliary_item_fields@.
+pauxiliaryItemFields ::
+  Term s PData ->
+  (Term s PData -> Term s PData -> Term s r) ->
+  Term s r
+pauxiliaryItemFields auxD k =
+  pconstr auxD $ \tag fields ->
+    pguard (tag #== 18) $
+      pfieldsN 3 fields $ \case
+        [redCtrlD, curD, witD] -> \more ->
+          pnoMore more $
+            pconstr redCtrlD $ \optTag optFields ->
+              pguard (optTag #== 1 #&& pisEmpty optFields) $
+                k curD witD
+        _ -> \_ -> perror
+
+-- Constr 18 [None, current, witness] with the two payloads already encoded.
+pitemAuxiliaryHashWithCbor :: Term s PByteString -> Term s PByteString -> Term s PByteString
+pitemAuxiliaryHashWithCbor curCbor witCbor =
+  pblake2b_256
+    # ( pconstant (auxiliaryIdentityDomain <> "\xd9\x05\x0b\x9f\xd8\x7a\x80")
+          <> (curCbor <> (witCbor <> pconstant "\xff"))
+      )
+
 -- | @script_sources_redeemer_normalization_v1.canonical_item_action_hash@ reusing
 -- already-serialised @curCbor = pserialiseData # curCtrlD@ and
 -- @witCbor = pserialiseData # itemWitnessD@ (since @itemWitnessD = Constr 0 [a,b,c]@
@@ -221,8 +240,8 @@ pcanonicalItemActionHashWithCbor = phoistAcyclic $ plam $ \curCbor itemWitnessD 
                         pconstr travActD $ \tTag tFields ->
                           pguard
                             ( itemTag #== 2
-                                #&& pdataIsNone chunkProofD
-                                #&& pdataIsNone nextChunkProofD
+                                #&& pisNone # chunkProofD
+                                #&& pisNone # nextChunkProofD
                                 #&& pif
                                   (actionFamily #== pconstant foldMapFamily)
                                   (tTag #== 7 #&& plistHasLen 6 tFields)
@@ -235,52 +254,36 @@ pcanonicalItemActionHashWithCbor = phoistAcyclic $ plam $ \curCbor itemWitnessD 
                             )
                     _ -> \_ -> perror
                 )
-                ( let shapeIsExact =
-                        pif
-                          (actionFamily #== pconstant openHeaderFamily)
-                          (itemTag #== 0 #&& pisEmpty itemFields)
-                          ( pif
-                              (actionFamily #== pconstant openTailFamily)
-                              (itemTag #== 1 #&& pisEmpty itemFields)
-                              ( pif
-                                  (actionFamily #== pconstant finishDataFamily)
-                                  (itemTag #== 3 #&& pisEmpty itemFields #&& pdataIsNone chunkProofD #&& pdataIsNone nextChunkProofD)
-                                  ( pif
-                                      (actionFamily #== pconstant invalidFamily)
-                                      ( pif
-                                          (itemTag #== 0 #|| itemTag #== 1)
-                                          (pisEmpty itemFields)
-                                          ( pfieldsN 1 itemFields $ \case
-                                              [travActD] -> \ex ->
-                                                pnoMore ex $
-                                                  pconstr travActD $ \tTag tFields ->
-                                                    itemTag #== 2 #&& tTag #== 0 #&& pisEmpty tFields
-                                              _ -> \_ -> perror
-                                          )
-                                      )
-                                      ( pfieldsN 1 itemFields $ \case
-                                          [travActD] -> \ex ->
-                                            pnoMore ex $
-                                              pconstr travActD $ \tTag tFields ->
-                                                itemTag #== 2
-                                                  #&& pif
-                                                    (actionFamily #== pconstant headFamily)
-                                                    (1 #<= tTag #&& tTag #<= 4 #&& pisEmpty tFields)
-                                                    ( pif
-                                                        (actionFamily #== pconstant attachScalarFamily)
-                                                        (tTag #== 5 #&& plistHasLen 1 tFields #&& pdataIsNone chunkProofD #&& pdataIsNone nextChunkProofD)
-                                                        ( pif
-                                                            (actionFamily #== pconstant foldListFamily)
-                                                            (tTag #== 6 #&& plistHasLen 4 tFields #&& pdataIsNone chunkProofD #&& pdataIsNone nextChunkProofD)
-                                                            (actionFamily #== pconstant advanceFamily #&& tTag #== 0 #&& pisEmpty tFields)
-                                                        )
-                                                    )
-                                          _ -> \_ -> perror
-                                      )
-                                  )
-                              )
-                          )
-                   in pguard shapeIsExact $
+                ( plet
+                    ( pdelay $
+                        pnonEmpty itemFields $ \travActD more ->
+                          pnoMore more $
+                            pconstr travActD $ \tTag tFields ->
+                              itemTag #== 2
+                                #&& pcaseInt
+                                  (actionFamily - 4)
+                                  [ 1 #<= tTag #&& tTag #<= 4 #&& pisEmpty tFields
+                                  , tTag #== 5 #&& plistHasLen 1 tFields #&& pisNone # chunkProofD #&& pisNone # nextChunkProofD
+                                  , tTag #== 6 #&& plistHasLen 4 tFields #&& pisNone # chunkProofD #&& pisNone # nextChunkProofD
+                                  , tTag #== 0 #&& pisEmpty tFields
+                                  , perror
+                                  , tTag #== 0 #&& pisEmpty tFields
+                                  ]
+                    )
+                    $ \traversal ->
+                      pguard
+                        ( pcaseInt
+                            (actionFamily - 2)
+                            [ itemTag #== 0 #&& pisEmpty itemFields
+                            , itemTag #== 1 #&& pisEmpty itemFields
+                            , pforce traversal
+                            , pforce traversal
+                            , pforce traversal
+                            , pforce traversal
+                            , itemTag #== 3 #&& pisEmpty itemFields #&& pisNone # chunkProofD #&& pisNone # nextChunkProofD
+                            , pif (itemTag #== 0 #|| itemTag #== 1) (pisEmpty itemFields) (pforce traversal)
+                            ]
+                        ) $
                         pblake2b_256
                           # ( pconstant (actionIdentityDomain <> "\x9f")
                                 <> (curCbor <> psliceBS # 3 # (plengthBS # witCbor - 3) # witCbor)
@@ -291,100 +294,17 @@ pcanonicalItemActionHashWithCbor = phoistAcyclic $ plam $ \curCbor itemWitnessD 
 -- | @script_sources_redeemer_normalization_v1.canonical_item_action_hash@.
 pcanonicalItemActionHash :: Term s (PData :--> PData :--> PInteger :--> PByteString)
 pcanonicalItemActionHash = phoistAcyclic $ plam $ \curCtrlD itemWitnessD actionFamily ->
-  pconstr itemWitnessD $ \wTag wFields ->
-    pfieldsN 3 wFields $ \case
-      [itemActD, chunkProofD, nextChunkProofD] -> \extra ->
-        pnoMore extra $
-          pguard (wTag #== 0) $
-            pconstr itemActD $ \itemTag itemFields ->
-              pif
-                (pconstant foldMapFamily #<= actionFamily #&& actionFamily #<= pconstant finalizeFrameFamily)
-                ( pfieldsN 1 itemFields $ \case
-                    [travActD] -> \extraI ->
-                      pnoMore extraI $
-                        pconstr travActD $ \tTag tFields ->
-                          pguard
-                            ( itemTag #== 2
-                                #&& pdataIsNone chunkProofD
-                                #&& pdataIsNone nextChunkProofD
-                                #&& pif
-                                  (actionFamily #== pconstant foldMapFamily)
-                                  (tTag #== 7 #&& plistHasLen 6 tFields)
-                                  (tTag #== 8 #&& plistHasLen 2 tFields)
-                            )
-                            (pnarrowPreimageHashV1 curCtrlD travActD)
-                    _ -> \_ -> perror
-                )
-                ( let shapeIsExact =
-                        pif
-                          (actionFamily #== pconstant openHeaderFamily)
-                          (itemTag #== 0 #&& pisEmpty itemFields)
-                          ( pif
-                              (actionFamily #== pconstant openTailFamily)
-                              (itemTag #== 1 #&& pisEmpty itemFields)
-                              ( pif
-                                  (actionFamily #== pconstant finishDataFamily)
-                                  (itemTag #== 3 #&& pisEmpty itemFields #&& pdataIsNone chunkProofD #&& pdataIsNone nextChunkProofD)
-                                  ( pif
-                                      (actionFamily #== pconstant invalidFamily)
-                                      ( pif
-                                          (itemTag #== 0 #|| itemTag #== 1)
-                                          (pisEmpty itemFields)
-                                          ( pfieldsN 1 itemFields $ \case
-                                              [travActD] -> \ex ->
-                                                pnoMore ex $
-                                                  pconstr travActD $ \tTag tFields ->
-                                                    itemTag #== 2 #&& tTag #== 0 #&& pisEmpty tFields
-                                              _ -> \_ -> perror
-                                          )
-                                      )
-                                      ( pfieldsN 1 itemFields $ \case
-                                          [travActD] -> \ex ->
-                                            pnoMore ex $
-                                              pconstr travActD $ \tTag tFields ->
-                                                itemTag #== 2
-                                                  #&& pif
-                                                    (actionFamily #== pconstant headFamily)
-                                                    (1 #<= tTag #&& tTag #<= 4 #&& pisEmpty tFields)
-                                                    ( pif
-                                                        (actionFamily #== pconstant attachScalarFamily)
-                                                        (tTag #== 5 #&& plistHasLen 1 tFields #&& pdataIsNone chunkProofD #&& pdataIsNone nextChunkProofD)
-                                                        ( pif
-                                                            (actionFamily #== pconstant foldListFamily)
-                                                            (tTag #== 6 #&& plistHasLen 4 tFields #&& pdataIsNone chunkProofD #&& pdataIsNone nextChunkProofD)
-                                                            (actionFamily #== pconstant advanceFamily #&& tTag #== 0 #&& pisEmpty tFields)
-                                                        )
-                                                    )
-                                          _ -> \_ -> perror
-                                      )
-                                  )
-                              )
-                          )
-                   in pguard shapeIsExact $
-                        pblake2b_256
-                          # ( pconstant actionIdentityDomain
-                                <> ( pserialiseData
-                                       # ( plistToData
-                                             # ( pconsBuiltin
-                                                   # curCtrlD
-                                                   # (pconsBuiltin # itemActD # (pconsBuiltin # chunkProofD # (pconsBuiltin # nextChunkProofD # pcon PNil)))
-                                               )
-                                         )
-                                   )
-                            )
-                )
-      _ -> \_ -> perror
+  pcanonicalItemActionHashWithCbor
+    # (pserialiseData # curCtrlD)
+    # itemWitnessD
+    # (pserialiseData # itemWitnessD)
+    # actionFamily
 
 -- | @script_sources_redeemer_normalization_v1.canonical_action_hash_v1@.
 pcanonicalActionHashV1 :: Term s (PData :--> PInteger :--> PByteString)
 pcanonicalActionHashV1 = phoistAcyclic $ plam $ \auxD actionFamily ->
-  pconstr auxD $ \tag fields ->
-    pfieldsN 3 fields $ \case
-      [redCtrlD, curCtrlD, itemWitD] -> \extra ->
-        pnoMore extra $
-          pguard (tag #== 18 #&& pdataIsNone redCtrlD) $
-            pcanonicalItemActionHash # curCtrlD # itemWitD # actionFamily
-      _ -> \_ -> perror
+  pauxiliaryItemFields auxD $ \curCtrlD itemWitD ->
+    pcanonicalItemActionHash # curCtrlD # itemWitD # actionFamily
 
 -- | @script_sources_redeemer_normalization_v1.traversal_action_identity_v1@.
 ptraversalActionIdentityV1 :: Term s PData -> Term s PByteString
@@ -392,37 +312,6 @@ ptraversalActionIdentityV1 travActD =
   pblake2b_256 # (pconstant traversalActionIdentityDomain <> (pserialiseData # travActD))
 
 -- Raw envelope & provenance ---------------------------------------------------
-
--- | @raw_common_control_is_initial@ on unpacked Data items.
-prawCommonControlIsInitial ::
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PBool
-prawCommonControlIsInitial resPeaksD srcCntD replayCurD spendIdxD purpCntD outCurD outCntD recvScanD inlineSrcCntD =
-  pfieldsN 6 (pasList # recvScanD) $ \case
-    [rsCntD, rsPeaksD, rCntD, rPrevD, rCandD, rDescPeaksD] -> \extra ->
-      pnoMore extra $
-        pasInt # inlineSrcCntD #== pasInt # srcCntD
-          #&& pisEmpty (pasList # resPeaksD)
-          #&& pasInt # replayCurD #== 0
-          #&& pasInt # spendIdxD #== 0
-          #&& pasInt # purpCntD #== 0
-          #&& pasInt # outCurD #== 0
-          #&& pasInt # outCntD #== 0
-          #&& pasInt # rsCntD #== 0
-          #&& pisEmpty (pasList # rsPeaksD)
-          #&& pasInt # rCntD #== 0
-          #&& pasByteStr # rPrevD #== pconstant ""
-          #&& pasByteStr # rCandD #== pconstant ""
-          #&& pisEmpty (pasList # rDescPeaksD)
-    _ -> \_ -> perror
 
 -- | @script_sources_redeemer_normalization_v1.verify_raw_envelope_v1@.
 pverifyRawEnvelopeV1 :: Term s (PData :--> PData :--> PData :--> PByteString :--> PInteger :--> PMaybe PData)
@@ -481,8 +370,7 @@ pverifyRawEnvelopeV1 = phoistAcyclic $ plam $ \preD transitionD auxD expNextItem
                                                 <> pencodeDefiniteBytes wsCbor
                                                 <> pencodeDefiniteBytes lengthsCbor
                                                 <> pencodeDefiniteBytes contextCbor
-                                                <> (pserialiseData # resInCntD)
-                                                <> (pserialiseData # sigCntD)
+                                                <> pserialiseFields [resInCntD, sigCntD]
                                                 <> pencodeDefiniteBytes sigFront
                                             )
                                             $ \canonPrefixHead ->
@@ -546,7 +434,7 @@ pverifyRawEnvelopeV1 = phoistAcyclic $ plam $ \preD transitionD auxD expNextItem
                                                           #&& pisEmpty (pasList # outPeaksD)
                                                           #&& pasInt # outTotCntD #== 0
                                                           #&& plengthBS # (pasByteStr # resSchedHashD) #== 32
-                                                          #&& prawCommonControlIsInitial resPeaksD srcCntD replayCurD spendIdxD purpCntD outCurD outCntD recvScanD inlineSrcCntD
+                                                          #&& pstageOneRawCommonInitial resPeaksD srcCntD replayCurD spendIdxD purpCntD outCurD outCntD recvScanD inlineSrcCntD
                                                           #&& 0 #<= redCnt
                                                           #&& redCnt #< redTotCnt
                                                           #&& redTotCnt #<= 16_384
@@ -564,18 +452,19 @@ pverifyRawEnvelopeV1 = phoistAcyclic $ plam $ \preD transitionD auxD expNextItem
                                                             )
                                                    in pif
                                                         valid
-                                                        ( pcon
-                                                            ( PJust
-                                                                ( pconstrOf
-                                                                    0
-                                                                    [ pB curPendingHash
-                                                                    , pI redCnt
-                                                                    , pI redTotCnt
-                                                                    , pB (pcanonicalAuxiliaryHashV1 auxD)
-                                                                    , pB (pcanonicalActionHashV1 # auxD # actionFamily)
-                                                                    ]
-                                                                )
-                                                            )
+                                                        ( pauxiliaryItemFields auxD $ \curD witD ->
+                                                            plet (pserialiseData # curD) $ \curCbor ->
+                                                              plet (pserialiseData # witD) $ \witCbor ->
+                                                                pcon $
+                                                                  PJust $
+                                                                    pconstrOf
+                                                                      0
+                                                                      [ pendingItemHashD
+                                                                      , redCntD
+                                                                      , redTotCntD
+                                                                      , pB (pitemAuxiliaryHashWithCbor curCbor witCbor)
+                                                                      , pB (pcanonicalItemActionHashWithCbor # curCbor # witD # witCbor # actionFamily)
+                                                                      ]
                                                         )
                                                         (pcon PNothing)
                                                 _ -> perror
@@ -588,6 +477,7 @@ pcarrierIdentity baseD =
   pblake2b_256 # (pconstant resolutionIdentityDomain <> (pserialiseData # baseD))
 
 -- | @script_sources_redeemer_normalization_v1.envelope_commitment_v1@.
+-- Callers establish carrier 0..1 and action family 0..9 before encoding.
 penvelopeCommitmentV1 ::
   Term s PByteString ->
   Term s PInteger ->
@@ -610,15 +500,12 @@ penvelopeCommitmentV1 depId carrier carId actFam auxH actH curPendH expNextH red
   pblake2b_256
     # ( pconstant (envelopeCommitmentDomain <> "\x91\x01")
           <> pencodeDefiniteBytes depId
-          <> (pserialiseData # pI carrier)
-          <> pencodeDefiniteBytes carId
-          <> (pserialiseData # pI actFam)
-          <> pencodeDefiniteBytes auxH
+          <> (pconsByte # carrier # pencodeDefiniteBytes carId)
+          <> (pconsByte # actFam # pencodeDefiniteBytes auxH)
           <> pencodeDefiniteBytes actH
           <> pencodeDefiniteBytes curPendH
           <> pencodeDefiniteBytes expNextH
-          <> (pserialiseData # pI redCnt)
-          <> (pserialiseData # pI redTotCnt)
+          <> pserialiseFields [pI redCnt, pI redTotCnt]
           <> pencodeDefiniteBytes bindH
           <> pencodeDefiniteBytes travH
           <> pencodeDefiniteBytes outH
@@ -705,7 +592,7 @@ pbaseProvenanceIdentityV1 = phoistAcyclic $ plam $ \stateD ->
     [carD, carIdD, envCommD] ->
       pblake2b_256
         # ( pconstant (baseProvenanceIdentityDomain <> "\x83")
-              <> (pserialiseData # pI (pasInt # carD))
+              <> (pserialiseData # pcheckedIntD carD)
               <> pencodeDefiniteBytes (pasByteStr # carIdD)
               <> pencodeDefiniteBytes (pasByteStr # envCommD)
           )
@@ -745,58 +632,44 @@ pexecutionAttestationIsBoundToEnvelopeV1 stateD envD expDepId expBinderH expTrav
       , sRedTotD
       ] -> \_ ->
         plet (pasInt # sActFamD) $ \actFam ->
-          pguard (0 #<= actFam #&& actFam #<= 9) $
-            plet (pcaseInt actFam [0, 1, 2, 3, 4, 8, 10, 11, 16, 17 :: Term s PInteger]) $ \firstIdx ->
-              plet (pcaseInt actFam [0, 1, 2, 3, 7, 9, 10, 15, 16, 20 :: Term s PInteger]) $ \lastIdx ->
-                pats [2, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (pconstrFields envD) $ \case
-                  [eDepD, eActFamD, eActHD, eCurPendD, eExpNextD, eRedCntD, eRedTotD, eBindD, eTravD, eOutD, eExecD, eSetD] ->
-                    plet (pasByteStr # sDepD) $ \sDep ->
-                      plet (pasByteStr # sProvD) $ \sProv ->
-                        plet (pasByteStr # sBindD) $ \sBind ->
-                          plet (pasByteStr # sTravD) $ \sTrav ->
-                            plet (pasByteStr # sOutD) $ \sOut ->
-                              plet (pasByteStr # sExecD) $ \sExec ->
-                                plet (pasByteStr # sSetD) $ \sSet ->
-                                  plet (pasByteStr # sActHD) $ \sActH ->
-                                    plet (pasByteStr # sCurPendD) $ \sCurPend ->
-                                      plet (pasByteStr # sExpNextD) $ \sExpNext ->
-                                        plet (pasByteStr # sActNextD) $ \sActNext ->
-                                          pasInt # sVerD #== pconstant version
-                                            #&& pasByteStr # sDomD #== pconstant executionAttestedDomain
-                                            #&& plengthBS # sDep #== 32
-                                            #&& sDep #== expDepId
-                                            #&& pasByteStr # eDepD #== expDepId
-                                            #&& penvelopeStateIsBoundV1 # envD # expDepId # expBinderH
-                                            #&& plengthBS # sProv #== 32
-                                            #&& sProv #== pbaseProvenanceIdentityV1 # envD
-                                            #&& plengthBS # sBind #== 28
-                                            #&& sBind #== expBinderH
-                                            #&& pasByteStr # eBindD #== expBinderH
-                                            #&& plengthBS # sTrav #== 28
-                                            #&& sTrav #== expTravH
-                                            #&& pasByteStr # eTravD #== expTravH
-                                            #&& plengthBS # sOut #== 28
-                                            #&& sOut #== expOutH
-                                            #&& pasByteStr # eOutD #== expOutH
-                                            #&& plengthBS # sExec #== 28
-                                            #&& sExec #== pasByteStr # eExecD
-                                            #&& plistSliceHas firstIdx lastIdx sExec expExecHs
-                                            #&& plengthBS # sSet #== 28
-                                            #&& sSet #== obsSetH
-                                            #&& pasByteStr # eSetD #== obsSetH
-                                            #&& actFam #== pasInt # eActFamD
-                                            #&& plengthBS # sActH #== 32
-                                            #&& sActH #== pasByteStr # eActHD
-                                            #&& plengthBS # (pasByteStr # sTravActIdD) #== 32
-                                            #&& plengthBS # sCurPend #== 32
-                                            #&& sCurPend #== pasByteStr # eCurPendD
-                                            #&& plengthBS # sExpNext #== 32
-                                            #&& sExpNext #== pasByteStr # eExpNextD
-                                            #&& plengthBS # sActNext #== 32
-                                            #&& sActNext #== sExpNext
-                                            #&& pasInt # sRedCntD #== pasInt # eRedCntD
-                                            #&& pasInt # sRedTotD #== pasInt # eRedTotD
-                  _ -> perror
+          plet (pcaseInt actFam [0, 1, 2, 3, 4, 8, 10, 11, 16, 17 :: Term s PInteger]) $ \firstIdx ->
+            plet (pcaseInt actFam [0, 1, 2, 3, 7, 9, 10, 15, 16, 20 :: Term s PInteger]) $ \lastIdx ->
+              pats [7, 9, 10, 11, 12, 13, 15, 16, 17, 18] (pconstrFields envD) $ \case
+                [eActFamD, eActHD, eCurPendD, eExpNextD, eRedCntD, eRedTotD, eTravD, eOutD, eExecD, eSetD] ->
+                  plet (pasByteStr # sDepD) $ \sDep ->
+                    plet (pasByteStr # sProvD) $ \sProv ->
+                      plet (pasByteStr # sBindD) $ \sBind ->
+                        plet (pasByteStr # sTravD) $ \sTrav ->
+                          plet (pasByteStr # sOutD) $ \sOut ->
+                            plet (pasByteStr # sExecD) $ \sExec ->
+                              plet (pasByteStr # sSetD) $ \sSet ->
+                                plet (pasByteStr # sActHD) $ \sActH ->
+                                  plet (pasByteStr # sCurPendD) $ \sCurPend ->
+                                    plet (pasByteStr # sExpNextD) $ \sExpNext ->
+                                      plet (pasByteStr # sActNextD) $ \sActNext ->
+                                        pasInt # sVerD #== pconstant version
+                                          #&& pasByteStr # sDomD #== pconstant executionAttestedDomain
+                                          #&& sDep #== expDepId
+                                          #&& penvelopeStateIsBoundV1 # envD # expDepId # expBinderH
+                                          #&& sProv #== pbaseProvenanceIdentityV1 # envD
+                                          #&& sBind #== expBinderH
+                                          #&& sTrav #== expTravH
+                                          #&& pasByteStr # eTravD #== expTravH
+                                          #&& sOut #== expOutH
+                                          #&& pasByteStr # eOutD #== expOutH
+                                          #&& sExec #== pasByteStr # eExecD
+                                          #&& plistSliceHas firstIdx lastIdx sExec expExecHs
+                                          #&& sSet #== obsSetH
+                                          #&& pasByteStr # eSetD #== obsSetH
+                                          #&& actFam #== pasInt # eActFamD
+                                          #&& sActH #== pasByteStr # eActHD
+                                          #&& plengthBS # (pasByteStr # sTravActIdD) #== 32
+                                          #&& sCurPend #== pasByteStr # eCurPendD
+                                          #&& sExpNext #== pasByteStr # eExpNextD
+                                          #&& sActNext #== sExpNext
+                                          #&& pasInt # sRedCntD #== pasInt # eRedCntD
+                                          #&& pasInt # sRedTotD #== pasInt # eRedTotD
+                _ -> perror
     _ -> \_ -> perror
 
 -- | @script_sources_redeemer_normalization_v1.execution_attestation_settlement_is_exact_v1@.
@@ -887,11 +760,7 @@ ptraversalSerializationTemplateV1 = phoistAcyclic $ plam $ \travD actionFamily -
             0
             [ pB
                 ( pconstant "\x89"
-                    <> (pserialiseData # pI (pasInt # verD))
-                    <> (pserialiseData # pI (pasInt # stageD))
-                    <> (pserialiseData # pI (pasInt # srcStartD))
-                    <> (pserialiseData # pI (pasInt # srcLenD))
-                    <> (pserialiseData # pI (pasInt # offD))
+                    <> pserialiseFields [pcheckedIntD verD, pcheckedIntD stageD, pcheckedIntD srcStartD, pcheckedIntD srcLenD, pcheckedIntD offD]
                 )
             , pconstant (B "\xd8\x7a\x80\xd8\x7a\x80\xd8\x7a\x80")
             ]
@@ -899,11 +768,9 @@ ptraversalSerializationTemplateV1 = phoistAcyclic $ plam $ \travD actionFamily -
         ( pguard (actionFamily #== pconstant finalizeFrameFamily) $
             pconstrOf
               1
-              [ pB (pconstant "\x89" <> (pserialiseData # pI (pasInt # verD)))
+              [ pB (pconstant "\x89" <> (pserialiseData # pcheckedIntD verD))
               , pB
-                  ( (pserialiseData # pI (pasInt # srcStartD))
-                      <> (pserialiseData # pI (pasInt # srcLenD))
-                      <> (pserialiseData # pI (pasInt # offD))
+                  ( pserialiseFields [pcheckedIntD srcStartD, pcheckedIntD srcLenD, pcheckedIntD offD]
                   )
               , pconstant (B "\xd8\x7a\x80\xd8\x7a\x80")
               ]

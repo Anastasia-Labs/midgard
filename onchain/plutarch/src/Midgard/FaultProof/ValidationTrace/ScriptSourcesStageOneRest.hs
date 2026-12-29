@@ -47,20 +47,18 @@ import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerItem (
   pprevalidatedNextSourceSpan,
  )
 import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
-  auxiliaryIdentityDomain,
   cekContextCarrier,
   envelopeDomain,
   finishDataFamily,
   foldMapFamily,
   invalidFamily,
-  pcanonicalActionHashV1,
-  pcanonicalAuxiliaryHashV1,
   pcanonicalItemActionHashWithCbor,
   pcarrierIdentity,
   penvelopeCommitmentV1,
   penvelopeStateIsBoundV1,
   pexecutionAttestationIsBoundToEnvelopeV1,
   pexecutionAttestationSettlementIsExactV1,
+  pitemAuxiliaryHashWithCbor,
   pverifyRawEnvelopeV1,
   scriptSourcesCarrier,
   version,
@@ -76,16 +74,17 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   ppreparedResolutionIsWellFormed,
   pwithVtSpendUnpacked,
  )
-import Midgard.Lib.Context (pscriptHashOf)
+import Midgard.Lib.Context (pindexFrom0, pscriptHashOf)
 import Midgard.Lib.Data (
   pat,
   pats,
-  pcaseList,
+  pcaseInt,
   pconstr,
   pconstrFields,
   pconstrOf,
   pfieldsN,
   pguard,
+  pisNone,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -130,14 +129,6 @@ pcontinueStageOne env mover threadPolicyData ctx runAction =
           $ \inAddr _ _ outputScriptHash outputState ->
             kBody (pscriptHashOf inAddr) stateD outputScriptHash outputState
 
--- | Index into a @PBuiltinList PData@ at runtime integer @idx@ (failing if out of range).
-pindexAt :: Term s (PBuiltinList PData :--> PInteger :--> PData)
-pindexAt = phoistAcyclic $
-  pfix $ \self -> plam $ \xs idx ->
-    pguard (0 #<= idx) $
-      pcaseList xs perror $ \x rest ->
-        pif (idx #== 0) x (self # rest # (idx - 1))
-
 -- 1. script_sources_stage_one_redeemer_cek_envelope.main ----------------------
 
 {- | @fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_envelope.main@.
@@ -168,17 +159,12 @@ vtSsS1RedeemerCekEnvelope env = plam $ \depIdD travNormD outerNormD execHashesD 
                               plet (pasByteStr # curCtrlHD) $ \curCtrlH ->
                                 plet (pasByteStr # nextCtrlHD) $ \nextCtrlH ->
                                   plet (pserialiseData # curD) $ \curCbor ->
-                                    plet
-                                      ( pblake2b_256
-                                          # ( pconstant (auxiliaryIdentityDomain <> "\xd9\x05\x0b\x9f\xd8\x7a\x80")
-                                                <> (curCbor <> (witCbor <> pconstant "\xff"))
-                                            )
-                                      )
+                                    plet (pitemAuxiliaryHashWithCbor curCbor witCbor)
                                       $ \canonAuxH ->
                                         plet (pcanonicalItemActionHashWithCbor # curCbor # witnessD # witCbor # family) $ \canonActH ->
                                           plet (pcarrierIdentity pendingD) $ \carId ->
                                             plet (prawDataHash nextD) $ \nextDataH ->
-                                              plet (pasByteStr # (pindexAt # (pasList # execHashesD) # (pexecutorIndex # curD # witnessD # family))) $ \execH ->
+                                              plet (pasByteStr # (pindexFrom0 (pexecutorIndex # curD # witnessD # family) (pasList # execHashesD))) $ \execH ->
                                                 pats [3, 4] (pconstrFields curD) $ \case
                                                   [itemIdxD, itemCntD] ->
                                                     plet
@@ -298,7 +284,7 @@ vtSsS1RedeemerEnvelopeV1 env = plam $ \depIdD travNormD outerNormD execHashesD s
                 plet (pat 1 (pconstrFields resD)) $ \preStateD ->
                   pauxiliaryItemFields auxD $ \curD witD ->
                     plet (pasInt # actFamD) $ \actFam ->
-                      plet (pasByteStr # (pindexAt # (pasList # execHashesD) # (pexecutorIndex # curD # witD # actFam))) $ \execH ->
+                      plet (pasByteStr # (pindexFrom0 (pexecutorIndex # curD # witD # actFam) (pasList # execHashesD))) $ \execH ->
                         outputScriptHash #== travNorm
                           #&& plengthBS # inputScriptHash #== 28
                           #&& pconstrTag (pat 7 (pconstrFields preStateD)) #== pconstant phaseScriptSources
@@ -445,7 +431,7 @@ vtSsS1RedeemerOuterNormalizerV1 env = plam $ \depIdD threadPolicyD srcAuthD ctx 
                                       (pasInt # eFamD #== pconstant invalidFamily)
                                       ( pguard
                                           ( car #== pconstant scriptSourcesCarrier
-                                              #&& claimedNextD #== pconstant (Constr 1 [])
+                                              #&& pisNone # claimedNextD
                                               #&& outputScriptHash #== pasByteStr # srcAuthD
                                           )
                                           (outputState #== pconstrOf 0 [envD, curCtrlD, curCtrlD, witHD])
@@ -540,69 +526,66 @@ vtSsS1RedeemerTraversalNormalizerV1 ::
 vtSsS1RedeemerTraversalNormalizerV1 env = plam $ \depIdD threadPolicyD ctx ->
   pcontinueStageOne env ProverOnly threadPolicyD ctx $ \action k ->
     pconstr action $ \aTag aFs ->
-      pif
-        (aTag #== 0)
-        ( pfieldsN 4 aFs $ \case
-            [inIdxD, outIdxD, auxD, claimedNextD] -> \_ ->
-              k (pasInt # inIdxD) (pasInt # outIdxD) $ \inputScriptHash envD outputScriptHash outputState ->
-                pats [3, 6, 7, 8, 9, 14, 15, 16] (pconstrFields envD) $ \case
-                  [eCarD, eExpNextDataHD, eFamD, eAuxHD, eActHD, eBindD, eTravNormD, eOuterNormD] ->
-                    plet (pasInt # eFamD) $ \fam ->
-                      pguard
-                        ( penvelopeStateIsBoundV1 # envD # (pasByteStr # depIdD) # (pasByteStr # eBindD)
-                            #&& inputScriptHash #== pasByteStr # eTravNormD
-                            #&& pcanonicalAuxiliaryHashV1 auxD #== pasByteStr # eAuxHD
-                            #&& pcanonicalActionHashV1 # auxD # fam #== pasByteStr # eActHD
-                        )
-                        $ pauxiliaryItemFields auxD
-                        $ \curD witD ->
-                          pconstr curD $ \cTag _ ->
-                            pguard
-                              ( cTag #== 0
-                                  #&& ( pasInt # eCarD #== pconstant scriptSourcesCarrier
-                                          #|| prawDataHash claimedNextD #== pasByteStr # eExpNextDataHD
+      pfieldsN 2 aFs $ \case
+        [inIdxD, outIdxD] -> \args ->
+          k (pasInt # inIdxD) (pasInt # outIdxD) $ \inputScriptHash stateD outputScriptHash outputState ->
+            pcaseInt
+              aTag
+              [ pfieldsN 2 args $ \case
+                  [auxD, claimedNextD] -> \_ ->
+                    pats [3, 6, 7, 8, 9, 14, 15, 16] (pconstrFields stateD) $ \case
+                      [eCarD, eExpNextDataHD, eFamD, eAuxHD, eActHD, eBindD, eTravNormD, eOuterNormD] ->
+                        plet (pasInt # eFamD) $ \fam ->
+                          pauxiliaryItemFields auxD $ \curD witD ->
+                            plet (pserialiseData # curD) $ \curCbor ->
+                              plet (pserialiseData # witD) $ \witCbor ->
+                                pguard
+                                  ( penvelopeStateIsBoundV1 # stateD # (pasByteStr # depIdD) # (pasByteStr # eBindD)
+                                      #&& inputScriptHash #== pasByteStr # eTravNormD
+                                      #&& pitemAuxiliaryHashWithCbor curCbor witCbor #== pasByteStr # eAuxHD
+                                      #&& pcanonicalItemActionHashWithCbor # curCbor # witD # witCbor # fam #== pasByteStr # eActHD
+                                  )
+                                  $ pconstr curD
+                                  $ \cTag _ ->
+                                    pguard
+                                      ( cTag #== 0
+                                          #&& ( pasInt # eCarD #== pconstant scriptSourcesCarrier
+                                                  #|| prawDataHash claimedNextD #== pasByteStr # eExpNextDataHD
+                                              )
                                       )
-                              )
-                              $ outputScriptHash #== pasByteStr # eOuterNormD
-                                #&& outputState
-                                  #== pconstrOf
-                                    0
-                                    [ pconstant (Constr 0 [])
-                                    , envD
-                                    , curD
-                                    , claimedNextD
-                                    , pB (prawDataHash witD)
-                                    , pB (pcheckedOptionalTraversalCbor # curD)
-                                    ]
-                  _ -> perror
-            _ -> \_ -> perror
-        )
-        ( pguard (aTag #== 1) $
-            pfieldsN 2 aFs $ \case
-              [inIdxD, outIdxD] -> \_ ->
-                k (pasInt # inIdxD) (pasInt # outIdxD) $ \inputScriptHash curCheckedD outputScriptHash outputState ->
-                  pfieldsN 4 (pconstrFields curCheckedD) $ \case
-                    [envD, curCtrlD, claimedNextD, witHD] -> \_ ->
-                      pats [2, 15, 16] (pconstrFields envD) $ \case
-                        [eDepD, eTravNormD, eOuterNormD] ->
-                          pconstr claimedNextD $ \nTag _ ->
-                            pguard
-                              ( nTag #== 0
-                                  #&& pasByteStr # eDepD #== pasByteStr # depIdD
-                                  #&& inputScriptHash #== pasByteStr # eTravNormD
-                              )
-                              $ outputScriptHash #== pasByteStr # eOuterNormD
-                                #&& outputState
-                                  #== pconstrOf
-                                    0
-                                    [ pconstant (Constr 1 [])
-                                    , envD
-                                    , curCtrlD
-                                    , claimedNextD
-                                    , witHD
-                                    , pB (pcheckedOptionalTraversalCbor # claimedNextD)
-                                    ]
-                        _ -> perror
-                    _ -> \_ -> perror
-              _ -> \_ -> perror
-        )
+                                      $ outputScriptHash #== pasByteStr # eOuterNormD
+                                        #&& outputState #== pconstrOf
+                                          0
+                                          [ pconstant (Constr 0 [])
+                                          , stateD
+                                          , curD
+                                          , claimedNextD
+                                          , pB (pblake2b_256 # witCbor)
+                                          , pB (pcheckedOptionalTraversalCbor # curD)
+                                          ]
+                      _ -> perror
+                  _ -> \_ -> perror
+              , pfieldsN 4 (pconstrFields stateD) $ \case
+                  [envD, curCtrlD, claimedNextD, witHD] -> \_ ->
+                    pats [2, 15, 16] (pconstrFields envD) $ \case
+                      [eDepD, eTravNormD, eOuterNormD] ->
+                        pconstr claimedNextD $ \nTag _ ->
+                          pguard
+                            ( nTag #== 0
+                                #&& pasByteStr # eDepD #== pasByteStr # depIdD
+                                #&& inputScriptHash #== pasByteStr # eTravNormD
+                            )
+                            $ outputScriptHash #== pasByteStr # eOuterNormD
+                              #&& outputState #== pconstrOf
+                                0
+                                [ pconstant (Constr 1 [])
+                                , envD
+                                , curCtrlD
+                                , claimedNextD
+                                , witHD
+                                , pB (pcheckedOptionalTraversalCbor # claimedNextD)
+                                ]
+                      _ -> perror
+                  _ -> \_ -> perror
+              ]
+        _ -> \_ -> perror

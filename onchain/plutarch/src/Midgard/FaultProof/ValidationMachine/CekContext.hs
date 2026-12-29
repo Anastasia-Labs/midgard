@@ -111,6 +111,7 @@ import Midgard.Lib.Data (
   pdropStatic,
   pfieldsN,
   pguard,
+  pisBare,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -176,7 +177,7 @@ pstartExecutionVerified stagedD initStateHash cpuLim memLim purpKind purpIdx =
 -- Internal helpers ------------------------------------------------------------
 
 pnoAux :: Term s PData -> Term s PBool
-pnoAux auxD = auxD #== pconstant (Constr 0 [])
+pnoAux auxD = pisBare 0 # auxD
 
 pseqLen :: Term s PData -> Term s PInteger
 pseqLen s = pasInt # pat 1 (pconstrFields s)
@@ -444,24 +445,27 @@ pnextMintItem = phoistAcyclic $ plam $ \contextD nativeD auxD ->
     [mintCntD, mintPeaksD] ->
       plet (pasInt # mintCntD) $ \mintCnt ->
         pfieldsN 24 (pconstrFields contextD) $ \case
-          [ stageD, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, mintCurD, curPolD, curAssetsD, mintPolsD, mintSumD ] -> \_ ->
+          [stageD, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, mintCurD, curPolD, curAssetsD, mintPolsD, mintSumD] -> \_ ->
             plet (pasInt # mintCurD) $ \mintCur ->
               plet (pasByteStr # curPolD) $ \curPol ->
-                let rebuild sD mcD cpD caD mpD msD =
+                plet
+                  ( plam $ \sD mcD cpD caD mpD msD ->
                       pconstrOf
                         0
-                        [ sD, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, mcD, cpD, caD, mpD, msD ]
-                 in pif
+                        [sD, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, mcD, cpD, caD, mpD, msD]
+                  )
+                  $ \rebuild ->
+                    pif
                       (mintCur #== mintCnt)
                       ( pguard (pnoAux auxD) $
                           plet (pfinalizeMintPolicy curPol curAssetsD mintPolsD) $ \pols ->
                             rebuild
-                              (pconstant (I 9))
-                              mintCurD
-                              (pconstant (B ""))
-                              pemptyDataPairSummary
-                              pols
-                              (pmapDataSummary # pols)
+                              # (pconstant (I 9))
+                              # mintCurD
+                              # (pconstant (B ""))
+                              # pemptyDataPairSummary
+                              # pols
+                              # (pmapDataSummary # pols)
                       )
                       ( pconstr auxD $ \aTag aFs ->
                           pguard (aTag #== 16) $
@@ -482,21 +486,21 @@ pnextMintItem = phoistAcyclic $ plam $ \contextD nativeD auxD ->
                                           $ pif
                                             (curPol #== pconstant "" #|| pol #== curPol)
                                             ( rebuild
-                                                stageD
-                                                (pI (mintCur + 1))
-                                                (pB pol)
-                                                (pprependMintAssetSummary # name # qty # curAssetsD)
-                                                mintPolsD
-                                                mintSumD
+                                                # stageD
+                                                # (pI (mintCur + 1))
+                                                # polD
+                                                # (pprependMintAssetSummary # name # qty # curAssetsD)
+                                                # mintPolsD
+                                                # mintSumD
                                             )
                                             ( plet (pfinalizeMintPolicy curPol curAssetsD mintPolsD) $ \pols ->
                                                 rebuild
-                                                  stageD
-                                                  (pI (mintCur + 1))
-                                                  (pB pol)
-                                                  (pprependMintAssetSummary # name # qty # pemptyDataPairSummary)
-                                                  pols
-                                                  mintSumD
+                                                  # stageD
+                                                  # (pI (mintCur + 1))
+                                                  # polD
+                                                  # (pprependMintAssetSummary # name # qty # pemptyDataPairSummary)
+                                                  # pols
+                                                  # mintSumD
                                             )
                               _ -> \_ -> error "pfieldsN 4 binds four fields"
                       )
@@ -522,51 +526,63 @@ pnextObserver :: Term s (PData :--> PData :--> PData)
 pnextObserver = phoistAcyclic $ plam $ \stagedD openingD ->
   plet (pat 1 (pconstrFields stagedD)) $ \contextD ->
     pfieldsN 24 (pconstrFields contextD) $ \case
-      [ stageD, langD, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, obsCntD, obsItemsD, prevObsD, obsSumD, f19, f20, f21, f22, f23 ] -> \_ ->
+      [stageD, langD, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, obsCntD, obsItemsD, prevObsD, obsSumD, f19, f20, f21, f22, f23] -> \_ ->
         plet (pasInt # langD #== 128) $ \midgard ->
-          let rebuild sD ocD oiD poD osD =
+          plet
+            ( plam $ \sD ocD oiD poD osD ->
                 pconstrOf
                   0
                   [ pconstrOf
                       0
-                      [ sD, langD, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, ocD, oiD, poD, osD, f19, f20, f21, f22, f23 ]
+                      [sD, langD, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, ocD, oiD, poD, osD, f19, f20, f21, f22, f23]
                   ]
-              finish =
-                rebuild
-                  (pconstant (I 6))
-                  obsCntD
-                  obsItemsD
-                  prevObsD
-                  (pfinalizeCekObserverItemsV1 # obsItemsD # midgard)
-           in pconstr openingD $ \oTag oFs ->
-                pcaseInt
-                  oTag
-                  [ pnoMore oFs $ pguard (pobserverContextIsPristine # contextD) finish
-                  , pnoMore oFs $
-                      plet (pasInt # obsCntD) $ \obsCnt ->
-                        pguard (0 #< obsCnt #&& pseqLen obsItemsD #== obsCnt) finish
-                  , pfieldsN 2 oFs $ \case
+            )
+            $ \rebuild ->
+              pconstr openingD $ \oTag oFs ->
+                pif
+                  (oTag #== 2)
+                  ( pfieldsN 2 oFs $ \case
                       [cntD, hashD] -> \more ->
                         pnoMore more $
                           plet (pasInt # cntD) $ \cnt ->
                             plet (pasByteStr # hashD) $ \h ->
                               pguard
-                                ( 0 #< cnt
-                                    #&& cnt #<= pconstant maxTxSizeDerivedCollectionItemCount
-                                    #&& plengthBS # h #== 28
+                                ( 0
+                                    #< cnt
+                                    #&& cnt
+                                    #<= pconstant maxTxSizeDerivedCollectionItemCount
+                                    #&& plengthBS
+                                    # h
+                                    #== 28
                                     #&& pif
                                       (pseqLen obsItemsD #== 0)
                                       (pasByteStr # prevObsD #== pconstant "")
                                       (h #< (pasByteStr # prevObsD))
                                 )
                                 $ rebuild
-                                  stageD
-                                  (pI cnt)
-                                  (pprependCekObserverItemV1 # h # midgard # obsItemsD)
-                                  (pB h)
-                                  obsSumD
+                                  # stageD
+                                  # cntD
+                                  # (pprependCekObserverItemV1 # h # midgard # obsItemsD)
+                                  # hashD
+                                  # obsSumD
                       _ -> \_ -> error "pfieldsN 2 binds two fields"
-                  ]
+                  )
+                  ( pnoMore oFs
+                      $ pguard
+                        ( pcaseInt
+                            oTag
+                            [ pobserverContextIsPristine # contextD
+                            , plet (pasInt # obsCntD) $ \obsCnt ->
+                                0 #< obsCnt #&& pseqLen obsItemsD #== obsCnt
+                            ]
+                        )
+                      $ rebuild
+                        # (pconstant (I 6))
+                        # obsCntD
+                        # obsItemsD
+                        # prevObsD
+                        # (pfinalizeCekObserverItemsV1 # obsItemsD # midgard)
+                  )
       _ -> \_ -> error "pfieldsN 24 binds twenty-four fields"
 
 -- Redeemer successor (@cek-context-redeemer.ak@) ------------------------------

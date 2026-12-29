@@ -29,6 +29,7 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.RawFrame (
   pencodedItemLengthV1,
   pitemOffsetV1,
   pitemRangeFromItemsV1,
+  pitemRangeFromOffset,
   preplaceItemsV1,
   preplaceStageV1,
   pappendExtensionV1,
@@ -38,29 +39,33 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.RawFrame (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks)
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pcheckedIntD, pdecodeFrontierPeaks, pserialiseFields)
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
+  phaseScriptSources,
   phashValidationContext,
   phashWorkWitness,
-  phaseScriptSources,
  )
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
+import Midgard.Lib.Context (pindexFrom0)
 import Midgard.Lib.Data (
-  (#&&),
-  (#||),
   pat,
   pats,
   pcaseList,
   pconstrFields,
   pconstrOf,
+  pdropList,
   pfieldsN,
   pguard,
+  pisEmpty,
+  pnonEmpty,
+  (#&&),
+  (#||),
  )
 import Midgard.Lib.NativeTx.Codec (pbytesAre, pbytesHead)
 import Midgard.Lib.NativeTx.Compact.Source (ptxProofCommitmentV1)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
-import Midgard.Lib.ValidationMerkle (pencodeFrontier)
+import Midgard.Lib.ValidationMerkle (pencodeRawFrontier)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
@@ -91,39 +96,22 @@ pheaderLen n =
       1
       (pif (n #<= 255) 2 (pif (n #<= 65_535) 3 (pguard (n #<= 4_294_967_295) 5)))
 
--- | Index into a @PBuiltinList PData@ at runtime integer @idx@ (failing if out of range).
-pindexAt :: Term s (PBuiltinList PData :--> PInteger :--> PData)
-pindexAt = phoistAcyclic $
-  pfix $ \self -> plam $ \xs idx ->
-    pguard (0 #<= idx) $
-      pcaseList xs perror $ \x rest ->
-        pif (idx #== 0) x (self # rest # (idx - 1))
-
--- | List length of a @PBuiltinList PData@.
-plistLen :: Term s (PBuiltinList PData :--> PInteger)
-plistLen = phoistAcyclic $ plam $ \xs ->
-  ( pfix $ \self -> plam $ \acc ys ->
-      pcaseList ys acc (\_ rest -> self # (acc + 1) # rest)
-  )
-    # 0
-    # xs
-
 -- Accessors -------------------------------------------------------------------
 
 -- | @script_sources_raw_frame_v1.item_int_v1@.
 pitemIntV1 :: Term s (PData :--> PInteger :--> PInteger)
 pitemIntV1 = phoistAcyclic $ plam $ \frameD idx ->
-  pasInt # (pindexAt # (pasList # pat 0 (pconstrFields frameD)) # idx)
+  pasInt # (pindexFrom0 idx (pasList # pat 0 (pconstrFields frameD)))
 
 -- | @script_sources_raw_frame_v1.item_bytes_v1@.
 pitemBytesV1 :: Term s (PData :--> PInteger :--> PByteString)
 pitemBytesV1 = phoistAcyclic $ plam $ \frameD idx ->
-  pasByteStr # (pindexAt # (pasList # pat 0 (pconstrFields frameD)) # idx)
+  pasByteStr # (pindexFrom0 idx (pasList # pat 0 (pconstrFields frameD)))
 
 -- | @script_sources_raw_frame_v1.item_frontier_v1@.
 pitemFrontierV1 :: Term s (PData :--> PInteger :--> PBuiltinList PData)
 pitemFrontierV1 = phoistAcyclic $ plam $ \frameD idx ->
-  pdecodeFrontierPeaks # (pindexAt # (pasList # pat 0 (pconstrFields frameD)) # idx)
+  pdecodeFrontierPeaks # (pindexFrom0 idx (pasList # pat 0 (pconstrFields frameD)))
 
 -- Opener ----------------------------------------------------------------------
 
@@ -133,7 +121,7 @@ popenFrameV1 = phoistAcyclic $ plam $ \preD witnessD expectedCount expectedStage
   pguard (expectedCount #== 28 #|| expectedCount #== 29) $
     plet (pasByteStr # pat 0 (pconstrFields witnessD)) $ \workWitnessCbor ->
       plet (pasList # (pdecode # pconstant envelopeBound # workWitnessCbor)) $ \items ->
-        pguard (plistLen # items #== expectedCount) $
+        pguard (pnonEmpty (pdropList # (expectedCount - 1) # items) (\_ more -> pisEmpty more)) $
           pfieldsN 9 items $ \case
             [compactD, wsD, lengthsD, contextD, resCntD, sigCntD, sigFrontD, resPeaksD, stageD] -> \_ ->
               plet (pasByteStr # compactD) $ \compactCbor ->
@@ -146,10 +134,9 @@ popenFrameV1 = phoistAcyclic $ plam $ \preD witnessD expectedCount expectedStage
                             <> pencodeDefiniteBytes wsCbor
                             <> pencodeDefiniteBytes lengthsCbor
                             <> pencodeDefiniteBytes contextCbor
-                            <> (pserialiseData # pI (pasInt # resCntD))
-                            <> (pserialiseData # pI (pasInt # sigCntD))
+                            <> pserialiseFields [pcheckedIntD resCntD, pcheckedIntD sigCntD]
                             <> pencodeDefiniteBytes (pasByteStr # sigFrontD)
-                            <> (pencodeFrontier # (pdecodeFrontierPeaks # resPeaksD))
+                            <> (pencodeRawFrontier # (pasList # resPeaksD))
                         )
                         $ \prefix ->
                           plet (plengthBS # prefix) $ \prefixLen ->
@@ -249,27 +236,26 @@ pitemRangeFromItemsV1 items itemCntTerm firstIdxTerm countTerm k =
     plet firstIdxTerm $ \firstIdx ->
       plet countTerm $ \count ->
         pguard (0 #< count #&& 0 #<= firstIdx #&& firstIdx + count #<= itemCnt) $
-          pmatch
-            ( ( pfix $ \skip -> plam $ \remIdx acc ys ->
-                  pif
-                    (remIdx #== 0)
-                    ( ( pfix $ \spanWalk -> plam $ \remSpan spanAcc zs ->
-                          pif
-                            (remSpan #== 0)
-                            (pcon (PPair acc spanAcc))
-                            (pcaseList zs (pcon (PPair acc spanAcc)) (\v rest -> spanWalk # (remSpan - 1) # (spanAcc + pencodedItemLengthV1 # v) # rest))
-                      )
-                        # count
-                        # acc
-                        # ys
-                    )
-                    (pcaseList ys (pcon (PPair acc acc)) (\v rest -> skip # (remIdx - 1) # (acc + pencodedItemLengthV1 # v) # rest))
-              )
-                # firstIdx
-                # pheaderLen itemCnt
-                # items
-            )
-            $ \(PPair start end) -> k start end
+          pitemRangeFromOffset items (pheaderLen itemCnt) firstIdx count k
+
+-- | Measure a range from an already authenticated byte offset and list suffix.
+pitemRangeFromOffset ::
+  Term s (PBuiltinList PData) ->
+  Term s PInteger ->
+  Term s PInteger ->
+  Term s PInteger ->
+  (Term s PInteger -> Term s PInteger -> Term s r) ->
+  Term s r
+pitemRangeFromOffset items offset first count k =
+  pmatch (walk # first # offset # items) $ \(PPair start suffix) ->
+    pmatch (walk # count # start # suffix) $ \(PPair end _) -> k start end
+  where
+    walk = phoistAcyclic $
+      pfix $ \self -> plam $ \(remaining :: Term s PInteger) acc xs ->
+        pif
+          (remaining #== 0)
+          (pcon (PPair acc xs))
+          (pcaseList xs (pcon (PPair acc xs)) (\v rest -> self # (remaining - 1) # (acc + pencodedItemLengthV1 # v) # rest))
 
 -- | @script_sources_raw_frame_v1.replace_items_v1@.
 preplaceItemsV1 :: Term s (PData :--> PByteString :--> PInteger :--> PInteger :--> PByteString :--> PByteString)
@@ -293,7 +279,7 @@ preplaceStageV1 = phoistAcyclic $ plam $ \frameD witnessCbor nextStage ->
         pspliceV1
           # witnessCbor
           # (pasInt # stageOffD)
-          # (pserialiseData # pI (pasInt # pat 8 (pasList # itemsD)))
+          # (pserialiseData # pcheckedIntD (pat 8 (pasList # itemsD)))
           # (pserialiseData # pI nextStage)
       _ -> perror
 

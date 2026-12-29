@@ -67,16 +67,15 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerItem (
 ) where
 
 import Data.ByteString (ByteString)
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pserialiseFields)
 import Midgard.Lib.Cbor.BoundedItem qualified as BoundedItem
 import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), pheadAtMajor)
 import Midgard.Lib.CekData.Traverse qualified as Traverse
 import Midgard.Lib.Data (
-  (#&&),
-  (#/=),
-  (#||),
   pat,
   pats,
   pcaseInt,
+  pconsByte,
   pconstr,
   pconstrFields,
   pconstrOf,
@@ -84,6 +83,9 @@ import Midgard.Lib.Data (
   pguard,
   pisEmpty,
   pnoMore,
+  (#&&),
+  (#/=),
+  (#||),
  )
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesAre)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
@@ -358,15 +360,11 @@ pinitialControlHash = phoistAcyclic $ plam $ \mode itemIdx itemCnt totLen comm e
   pguard (pinitialParamsValid mode itemIdx itemCnt totLen comm expTag expPtr) $
     pblake2b_256
       # ( pconstant (controlDomain <> "\x90\x01")
-            <> (pserialiseData # pI mode)
-            <> pconstant "\x00"
-            <> (pserialiseData # pI itemIdx)
-            <> (pserialiseData # pI itemCnt)
-            <> (pserialiseData # pI totLen)
+            <> (pconsByte # mode # pconstant "\x00")
+            <> pserialiseFields [pI itemIdx, pI itemCnt, pI totLen]
             <> pconstant "\x58\x20"
             <> comm
-            <> (pserialiseData # pI expTag)
-            <> (pserialiseData # pI expPtr)
+            <> pserialiseFields [pI expTag, pI expPtr]
             <> pconstant "\x20\x20\x00\x00\x20\x20\xd8\x7a\x80"
         )
 
@@ -374,22 +372,10 @@ pinitialControlHash = phoistAcyclic $ plam $ \mode itemIdx itemCnt totLen comm e
 pencodeControlPrefixUnchecked :: ByteString -> ControlFields s -> Term s PByteString
 pencodeControlPrefixUnchecked lead c =
   pconstant lead
-    <> (pserialiseData # c.cfVer)
-    <> (pserialiseData # c.cfMode)
-    <> (pserialiseData # c.cfStage)
-    <> (pserialiseData # c.cfItemIdx)
-    <> (pserialiseData # c.cfItemCnt)
-    <> (pserialiseData # c.cfTotLen)
+    <> pserialiseFields [c.cfVer, c.cfMode, c.cfStage, c.cfItemIdx, c.cfItemCnt, c.cfTotLen]
     <> pconstant "\x58\x20"
     <> (pasByteStr # c.cfComm)
-    <> (pserialiseData # c.cfExpTag)
-    <> (pserialiseData # c.cfExpPtr)
-    <> (pserialiseData # c.cfPurpTag)
-    <> (pserialiseData # c.cfPtrIdx)
-    <> (pserialiseData # c.cfDataOff)
-    <> (pserialiseData # c.cfDataLen)
-    <> (pserialiseData # c.cfExMem)
-    <> (pserialiseData # c.cfExSteps)
+    <> pserialiseFields [c.cfExpTag, c.cfExpPtr, c.cfPurpTag, c.cfPtrIdx, c.cfDataOff, c.cfDataLen, c.cfExMem, c.cfExSteps]
 
 -- | Encodes @Option<DataTraverseControlV1>@ after outer validation.
 pencodeOptTraversal :: Term s PData -> Term s PByteString
