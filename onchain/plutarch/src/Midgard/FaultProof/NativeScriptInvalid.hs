@@ -82,7 +82,6 @@ import Midgard.Lib.NativeScript.Scan (PVersionedScriptHeaderV1 (..), pversionedS
 import Midgard.Lib.NativeTx.Codec (pbytesAre)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..), pverifyTxCompactCborV1)
 import Midgard.Lib.NativeTx.FieldAccess (pitemsEnd)
-import Midgard.Lib.NativeTx.FieldAccess.Doors (pwitnessSetData)
 import Midgard.Lib.NativeTx.FieldAccess.Views (
   Door (..),
   FieldView (..),
@@ -92,7 +91,7 @@ import Midgard.Lib.NativeTx.FieldAccess.Views (
   pfieldItemCount,
   pfieldItemHeaderAt,
   pfieldView,
-  pwitnessSet,
+  pwitnessSetFromData,
  )
 import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete, pwalkNext, pwalkSkip)
@@ -265,9 +264,8 @@ nativeScriptInvalidStep02 = plam $ \step03HashD threadPolicy certPolD ctx ->
                                           [compactD, wsDataD, carriage] -> \_ ->
                                             pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \cView ->
                                               pguard (cView.witnessSetHash #== wsHash) $
-                                                pwitnessSetData wsDataD $ \_ wsEnc ->
-                                                  pwitnessSet wsEnc $ \ws ->
-                                                    let f6 = pconstant scriptWitnessesFieldIndex
+                                                pwitnessSetFromData wsDataD $ \ws ->
+                                                  let f6 = pconstant scriptWitnessesFieldIndex
                                                      in pfieldView WitnessField Resumable (Verified txId cView) ws f6 carriage refs certPol $ \comm view ->
                                                           plet
                                                             ( plam $ \idx bs ->

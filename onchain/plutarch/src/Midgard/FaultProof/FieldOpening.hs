@@ -81,13 +81,10 @@ module Midgard.FaultProof.FieldOpening (
   popenedCertifiedFieldWalkFromGrammar,
 ) where
 
-import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
 import Midgard.Lib.Data (pconstr, pguard, pnonEmpty)
-import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..), pverifyTxCompactCborV1)
-import Midgard.Lib.NativeTx.FieldAccess.Doors (Envelope (..), Source (..), pfieldViewBy, pmaterialisedFieldPreimage, pmaterialisedFieldView, pwitnessSetData)
-import Midgard.Lib.NativeTx.FieldAccess.Views (Door (..), FieldView (..), Half (..), Verified (..), WitnessSet, noWitnessSet, pfieldItemAt, pfieldItemCount, pfieldView, pprovisionalFieldItemCount, pwitnessSet)
+import Midgard.Lib.NativeTx.FieldAccess.Doors (Envelope (..), Source (..), pfieldViewBy, pmaterialisedFieldPreimage, pmaterialisedFieldView)
+import Midgard.Lib.NativeTx.FieldAccess.Views (Door (..), FieldView (..), Half (..), Verified (..), WitnessSet, noWitnessSet, pfieldItemAt, pfieldItemCount, pfieldView, pprovisionalFieldItemCount, punreadWitnessSet, pwitnessSetFromData, pwitnessSetFromDataLazy)
 import Midgard.Lib.NativeTx.FieldGrammarCertificateReader (CertifiedFieldGrammar, pcertifiedFieldGrammarAt, pcertifiedFieldItemAt, pcertifiedFieldItemCount)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
@@ -207,12 +204,11 @@ ppaired anchored fieldIndex = pguard $ case anchored.anchoredWitnessSet of
   Nothing -> fieldIndex #< pconstant firstWitnessSetFieldIndex
   Just _ -> pconstant (firstWitnessSetFieldIndex - 1) #< fieldIndex
 
--- | The door half a handle opens its own half's fields through, with its witness set encoded and decoded for it.
--- The decode re-reads what was just encoded, for want of a `WitnessSet` built from three hashes in `Views`: fold.
+-- | The door half a handle opens its own half's fields through.
 phalf :: Anchored s -> (Half -> WitnessSet s -> Term s r) -> Term s r
 phalf anchored k = case anchored.anchoredWitnessSet of
   Nothing -> k BodyField noWitnessSet
-  Just witnessSet -> pwitnessSetData witnessSet $ \_ encoding -> pwitnessSet encoding (k WitnessField)
+  Just witnessSet -> pwitnessSetFromData witnessSet (k WitnessField)
 
 -- | The source of a materialising door for a handle.
 psource :: Anchored s -> Source s
@@ -283,23 +279,16 @@ popenedFieldWalk ::
 popenedFieldWalk opening anchor fieldIndex refs policy k =
   popened opening anchor $ \anchored carriage -> panchoredFieldWalk anchored fieldIndex carriage refs policy k
 
--- | A well-formed witness set no door reads: three zero hashes.
-unreadWitnessSet :: ByteString
-unreadWitnessSet = "\x83" <> mconcat (replicate 3 ("\x58\x20" <> BS.replicate 32 0))
-
 {- | The witness set for a resume through the any-field door, whose field
 index is the checkpoint's (byte 36 of either checkpoint form). For a body
-field Aiken's door does not look at the witness set, malformed or not, so a
-well-formed one that is never read stands in. For a witness-set field a body
-handle fails, as Aiken's placeholder fails the encoder.
+field Aiken's door does not look at the witness set, malformed or not, so
+validation and encoding are deferred until a witness-set field is opened.
+For a witness-set field a body handle fails in 'pcommitmentFor'.
 -}
-presumedWitnessSet :: Anchored s -> Term s PByteString -> (WitnessSet s -> Term s r) -> Term s r
-presumedWitnessSet anchored checkpoint k =
-  let body = pbyteAt checkpoint 36 #< pconstant firstWitnessSetFieldIndex
-   in case anchored.anchoredWitnessSet of
-        Nothing -> pguard body (pwitnessSet (pconstant unreadWitnessSet) k)
-        Just witnessSet ->
-          pwitnessSetData witnessSet $ \_ encoding -> pwitnessSet (pif body (pconstant unreadWitnessSet) encoding) k
+presumedWitnessSet :: Anchored s -> (WitnessSet s -> Term s r) -> Term s r
+presumedWitnessSet anchored k = case anchored.anchoredWitnessSet of
+  Nothing -> k punreadWitnessSet
+  Just witnessSet -> pwitnessSetFromDataLazy witnessSet k
 
 {- | @resume_opened_field_walk@: the anchor and the pairing for the field
 index given, then the walk resumed from the bytes whose digest is the
@@ -326,7 +315,7 @@ presumeOpenedFieldWalk opening anchor fieldIndex committed checkpointTerm refs p
       ppaired anchored fieldIndex $ case anchored.anchoredWitnessSet of
         Nothing -> presumeBodyFieldWalkFromCommitment anchored.anchoredVerified committed checkpoint carriage refs policy k
         Just _ ->
-          presumedWitnessSet anchored checkpoint $ \witnessSet ->
+          presumedWitnessSet anchored $ \witnessSet ->
             presumeFieldWalkFromCommitment anchored.anchoredVerified witnessSet committed checkpoint carriage refs policy k
 
 {- | @resume_opened_body_field_walk@: a body opening under a body anchor (any
@@ -558,7 +547,7 @@ presumeOpenedFieldGrammarCertification opening anchor fieldIndex committed check
   plet checkpointTerm $ \checkpoint ->
     popened opening anchor $ \anchored carriage ->
       ppaired anchored fieldIndex $
-        presumedWitnessSet anchored checkpoint $ \witnessSet ->
+        presumedWitnessSet anchored $ \witnessSet ->
           presumeFieldGrammarCertificationFromCommitment anchored.anchoredVerified witnessSet committed checkpoint carriage refs policy k
 
 {- | @opened_certified_field_walk_from_grammar@: a resumed grammar position
@@ -578,5 +567,5 @@ popenedCertifiedFieldWalkFromGrammar opening anchor fieldIndex committed checkpo
   plet checkpointTerm $ \checkpoint ->
     popened opening anchor $ \anchored carriage ->
       ppaired anchored fieldIndex $
-        presumedWitnessSet anchored checkpoint $ \witnessSet ->
+        presumedWitnessSet anchored $ \witnessSet ->
           popenCertifiedFieldWalkFromGrammarCommitment anchored.anchoredVerified witnessSet committed checkpoint carriage refs policy k

@@ -63,9 +63,8 @@ module Midgard.Lib.NativeTx.FieldAccess.Doors (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pinvert, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.Data (pcaseInt, pcaseList, pconsByte, pconstr, pguard, pinvert, pnonEmpty, (#&&), (#||))
 import Midgard.Lib.NativeTx.Codec (pbytesHead)
-import Midgard.Lib.NativeTx.Compact (NativeTxWitnessSetCompact (..))
 import Midgard.Lib.NativeTx.FieldAccess (
   fieldStrides,
   maxTransactionAggregateFieldBytes,
@@ -188,18 +187,6 @@ a variable-width field left provisional) or @fixed_whole_view@ (a fixed-stride
 field only).
 -}
 data Envelope = EnvelopeWalked | EnvelopeProvisional | EnvelopeFixed
-
-{- | A @NativeTxWitnessSetCompact@ given as @Data@: its three hashes, each
-read where it is used, and @encode_native_tx_witness_set_compact@ of them,
-which fails unless each is 32 bytes. The encoding is a term to evaluate once,
-where Aiken encodes.
--}
-pwitnessSetData :: Term s PData -> (NativeTxWitnessSetCompact s -> Term s PByteString -> Term s r) -> Term s r
-pwitnessSetData witnessSet k =
-  plet (pconstrFields witnessSet) $ \fields ->
-    let hash n = pasByteStr # pat n fields
-        whole n = plet (hash n) $ \h -> pguard (plengthBS # h #== 32) (pconstant "\x58\x20" <> h)
-     in k (NativeTxWitnessSetCompact (hash 0) (hash 1) (hash 2)) (pconstant "\x83" <> whole 0 <> whole 1 <> whole 2)
 
 -- | The tx-id and the expected commitment of a source at an index, for a door that serves the indices @served@ accepts.
 psourceCommitment :: (Integer -> Bool) -> Source s -> Term s PInteger -> (Term s PByteString -> Term s PByteString -> Term s r) -> Term s r

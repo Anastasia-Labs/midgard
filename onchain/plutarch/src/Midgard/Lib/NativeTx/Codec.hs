@@ -15,6 +15,7 @@ module Midgard.Lib.NativeTx.Codec (
   pcborHead,
   pbytesHead,
   pcborUint,
+  pcborNat,
 ) where
 
 import Data.ByteString (ByteString)
@@ -161,3 +162,11 @@ pcborUint = phoistAcyclic $ plam $ \n ->
     Below
     (\wide -> pif (within Below wide 4_294_967_295) (fourBytes (Fixed 0) wide) (prefix (Fixed 0) 27 (pintegerToByteString # pmostSignificantFirst # 8 # wide)))
     n
+
+{- | @cbor.serialise(n)@ of a non-negative integer: its shortest major-type-0
+head up to 65,535, and @serialiseData@ from 65,536 up (emitting 4-byte, 8-byte
+and bignum CBOR). A negative integer fails, in @consByteString@.
+-}
+pcborNat :: Term s (PInteger :--> PByteString)
+pcborNat = phoistAcyclic $ plam $ \n ->
+  pcborHeadWith (Fixed 0) Converted Below (\wide -> pserialiseData # pforgetData (pdata wide)) n

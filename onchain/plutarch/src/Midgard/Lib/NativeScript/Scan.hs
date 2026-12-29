@@ -88,8 +88,7 @@ import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), PCborNonNeg (..), pheadAtMajor, preadCanonicalNonNeg)
 import Midgard.Lib.Data (pcaseInt, pconsByte, pconstrFields, pfieldsN, pguard, pinvert, pnoMore, (#&&), (#/=), (#||))
-import Midgard.Lib.NativeTx.Codec (pbyteAt)
-import Plutarch.Builtin.ByteString (pintegerToByteString, pmostSignificantFirst)
+import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborNat)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -204,22 +203,6 @@ withHead major bytes offset onNone onSome = pmatch (pheadAtMajor major bytes off
 
 token :: Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s PInteger -> Term s (PMaybe PNativeScriptTokenV1)
 token kind next count required key slot = some (pcon (PNativeScriptTokenV1 kind next count required key slot))
-
-{- | @cbor.serialise@ of an integer that is not negative: its shortest
-major-type-0 head below @2^64@, the bignum @serialiseData@ writes from there.
-It is @Midgard.Lib.NativeTx.Codec.pcborUint@ with a bignum fallback, and
-@Midgard.Lib.ScriptProof.pserialiseNat@ is its twin: one shared writer is owed.
--}
-puint :: Term s (PInteger :--> PByteString)
-puint = phoistAcyclic $ plam $ \n ->
-  pif (n #< 24) (byte n (pconstant "")) $
-    pif (n #< 256) (byte 24 (byte n (pconstant ""))) $
-      pif (n #< 65_536) (byte 25 (byte (pquot # n # 256) (byte (prem # n # 256) (pconstant "")))) $
-        pif (n #< 4_294_967_296) (byte 26 (pintegerToByteString # pmostSignificantFirst # 4 # n)) $
-          pif
-            (n #< 18_446_744_073_709_551_616)
-            (byte 27 (pintegerToByteString # pmostSignificantFirst # 8 # n))
-            (pserialiseData # pforgetData (pdata n))
 
 {- | @encode_definite_bytes@ of a root or tail that is empty or 32 bytes long,
 after a constant prefix.
@@ -369,7 +352,7 @@ hashFrameT :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :-->
 hashFrameT = phoistAcyclic $ plam $ \tail' kind count remaining valid required ->
   pblake2b_256
     # ( prootBytes (frameDomain <> "\x86") tail'
-          <> byte kind (puint # count <> (puint # remaining <> (puint # valid <> puint # required)))
+          <> byte kind (pcborNat # count <> (pcborNat # remaining <> (pcborNat # valid <> pcborNat # required)))
       )
 
 -- | @hash_frame_v1(frame)@: fails on a frame that is not well formed.
@@ -500,7 +483,7 @@ pinitialStructureControlV1 = phoistAcyclic $ plam $ \start total ->
 encodeControl :: Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s PByteString
 encodeControl stage start cursor end root depth nodes =
   pconstant "\x88\x01"
-    <> byte stage (puint # start <> (puint # cursor <> (puint # end <> (prootBytes "" root <> (puint # depth <> puint # nodes)))))
+    <> byte stage (pcborNat # start <> (pcborNat # cursor <> (pcborNat # end <> (prootBytes "" root <> (pcborNat # depth <> pcborNat # nodes)))))
 
 -- | @encode_structure_control_v1(control)@: fails on a control that is not well formed.
 pencodeStructureControlV1 :: Term s (PStructureControlV1 :--> PByteString)

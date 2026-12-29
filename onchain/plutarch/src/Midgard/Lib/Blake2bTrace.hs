@@ -88,7 +88,7 @@ import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Cbor.CanonicalScan (PCborNonNeg (..), preadCanonicalNonNeg)
 import Midgard.Lib.Data (pconsByte, pconstr, pconstrFields, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
-import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborUint)
+import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborNat)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pintegerToByteString, pmostSignificantLast)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -374,11 +374,6 @@ p256InitialControl = phoistAcyclic $ plam $ \tot -> initialWith Fixed256 tot
 
 -- Wire encoding & Plutus Data view ------------------------------------------------
 
-pnonNegField :: Term s (PData :--> PByteString)
-pnonNegField = phoistAcyclic $ plam $ \d ->
-  plet (int d) $ \n ->
-    pif (n #< pconstant wordModulus) (pcborUint # n) (pserialiseData # d)
-
 -- | Exact Plutus @serialiseData@ encoding of a 128-byte @ByteArray@: two 64-byte chunks in @0x5f .. 0xff@.
 pencodeChunked128 :: Term s (PByteString :--> PByteString)
 pencodeChunked128 = phoistAcyclic $ plam $ \bs ->
@@ -391,8 +386,8 @@ pencodeCheckedControl = phoistAcyclic $ plam $ \control ->
     [_, stD, cuD, totD, cvD, abD, ablD, wvD, rndD] ->
       plet (int stD) $ \st ->
         catBS
-          [ pconstant "\x89\x01" <> (pconsByte # st # (pnonNegField # cuD))
-          , pnonNegField # totD
+          [ pconstant "\x89\x01" <> (pconsByte # st # (pcborNat # int cuD))
+          , pcborNat # int totD
           , pconstant "\x58\x40" <> bytes cvD
           , pif
               (st #== pconstant stageReady #|| st #== pconstant stageTerminal)

@@ -89,7 +89,6 @@ import Midgard.Lib.NativeTx.Components.Decode (
   VersionedScript (..),
   pdecodeMidgardVersionedScriptAt,
  )
-import Midgard.Lib.NativeTx.FieldAccess.Doors (pwitnessSetData)
 import Midgard.Lib.NativeTx.FieldAccess.Views (
   Door (Resumable, Walked),
   FieldView (..),
@@ -99,7 +98,7 @@ import Midgard.Lib.NativeTx.FieldAccess.Views (
   pfieldItemHeaderAt,
   pfieldView,
   pprovisionalFieldItemCount,
-  pwitnessSet,
+  pwitnessSetFromData,
  )
 import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete, pwalkNext)
@@ -272,9 +271,8 @@ scriptIntegrityHashMissingStep03 = plam $ \step04HashD scriptGrammarHashD thread
                                 [compactD, wsD, scriptCarriageD, redCarriageD] -> \_ ->
                                   pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \view ->
                                     pguard (view.witnessSetHash #== wsHash) $
-                                      pwitnessSetData wsD $ \_ wsEnc ->
-                                        pwitnessSet wsEnc $ \ws ->
-                                          pfieldView WitnessField Walked (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) scriptCarriageD refs certPolicy $ \_ scriptView ->
+                                      pwitnessSetFromData wsD $ \ws ->
+                                        pfieldView WitnessField Walked (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) scriptCarriageD refs certPolicy $ \_ scriptView ->
                                             pfieldView WitnessField Walked (Verified txId view) ws (pconstant redeemersFieldIndex) redCarriageD refs certPolicy $ \_ redView ->
                                               plet (pfieldItemCount redView) $ \redCount ->
                                                 pguard (pfieldItemCount scriptView #<= pconstant directFieldItemLimit #&& redCount #<= pconstant directFieldItemLimit) $
@@ -299,9 +297,8 @@ scriptIntegrityHashMissingStep03 = plam $ \step04HashD scriptGrammarHashD thread
                                             [compactD, wsD, carriageD] -> \_ ->
                                               pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \view ->
                                                 pguard (view.witnessSetHash #== wsHash) $
-                                                  pwitnessSetData wsD $ \_ wsEnc ->
-                                                    pwitnessSet wsEnc $ \ws ->
-                                                      pfieldView WitnessField Resumable (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) carriageD refs certPolicy $ \commitment fv ->
+                                                  pwitnessSetFromData wsD $ \ws ->
+                                                    pfieldView WitnessField Resumable (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) carriageD refs certPolicy $ \commitment fv ->
                                                         plet (pprovisionalFieldItemCount fv) $ \declared ->
                                                           let start = FieldGrammarCheckpoint txId (pconstant scriptWitnessesFieldIndex) commitment fv.fvTotal declared 0 fv.fvHeaderLen
                                                            in pcertifyFieldGrammarBudget fv start budget $ \nextCp ->
@@ -468,9 +465,8 @@ scriptIntegrityHashMissingRedeemerGrammar = plam $ \step04HashD threadPolicy cer
                                       [compactD, wsD, carriageD] -> \_ ->
                                         pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \compactView ->
                                           pguard (compactView.witnessSetHash #== wsHash) $
-                                            pwitnessSetData wsD $ \_ wsEnc ->
-                                              pwitnessSet wsEnc $ \ws ->
-                                                pfieldView WitnessField Resumable (Verified txId compactView) ws fIdx carriageD refs certPolicy $ \commitment fv ->
+                                            pwitnessSetFromData wsD $ \ws ->
+                                              pfieldView WitnessField Resumable (Verified txId compactView) ws fIdx carriageD refs certPolicy $ \commitment fv ->
                                                   onOpened # commitment # fv.fvStride # fv.fvDeclared # fv.fvHeaderLen # fv.fvTotal # fv.fvProvisional # fv.fvRead # fv.fvByteAt
                                       _ -> \_ -> perror
                             )
