@@ -20,6 +20,7 @@ module Midgard.FaultProof.Thread (
   ValueRule (..),
   Mover (..),
   pthreadInput,
+  psoleTokenName,
   pcancels,
   pcontinues,
   pfinalizes,

@@ -51,9 +51,9 @@ import Midgard.FaultProof.ValidationTrace.Core (pconstrTag, phaseCek)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   phashOneStepEvidence,
+  pisWinningResolution,
   ppreparedResolutionIsWellFormed,
   prepareSelectedValidator,
-  pwinningResolution,
   pwithVtSpendUnpacked,
   semanticWinningActionValidator,
  )
@@ -166,7 +166,7 @@ vtCekExecutionSelectionSemanticV1 env = plam $ \awardHashD threadPolicyD refAuth
                                   (prequireSemanticYieldV1 txFields policy (pconstant authenticateRole) (pasInt # authIdxD))
                                   ( pevaluated
                                       (prequireSemanticYieldV1 txFields policy (pconstant successorRole) (pasInt # succIdxD))
-                                      (outHash #== pasByteStr # awardHashD #&& outState #== pwinningResolution)
+                                      (outHash #== pasByteStr # awardHashD #&& pisWinningResolution outState)
                                   )
                           _ -> perror
             _ -> \_ -> perror
@@ -280,7 +280,7 @@ vtCekCoreSettleV1 env = plam $ \awardHashD armHopCountsD threadPolicyD ctx ->
                             ownOutRef
                             txFields
                             $ \_ _ _ outHash outState ->
-                              outHash #== pasByteStr # awardHashD #&& outState #== pwinningResolution
+                              outHash #== pasByteStr # awardHashD #&& pisWinningResolution outState
                       _ -> perror
             _ -> perror
         _ -> \_ -> perror

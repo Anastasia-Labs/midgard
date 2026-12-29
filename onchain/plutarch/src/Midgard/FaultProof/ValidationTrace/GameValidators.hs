@@ -74,10 +74,10 @@ import Midgard.FaultProof.ValidationTrace.Expiry (pholderReleasesToExpiry)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceFull,
   pcontinueValidationTraceOpenerFull,
+  pisWinningResolution,
   pprepareResolution,
   presolverIndex,
   pterminalFixedPointWinner,
-  pwinningResolution,
  )
 import Midgard.Lib.Context (
   padaOf,
@@ -339,7 +339,7 @@ vtBoundaryV1 env = plam $ \resolverHashesD awardHashD threadPolicyD expiryHashD 
                                                 , -- 1: AwardTerminalPadding { input_index, output_index, terminal_state }
                                                   pconstrTag (pterminalFixedPointWinner # pat 0 sFs # thirdD) #== pconstant winnerChallengerWins
                                                     #&& outHash #== pasByteStr # awardHashD
-                                                    #&& outState #== pwinningResolution
+                                                    #&& pisWinningResolution outState
                                                 ]
                                       _ -> \_ -> perror
                           ]
