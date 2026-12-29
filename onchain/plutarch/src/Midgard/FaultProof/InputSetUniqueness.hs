@@ -297,8 +297,7 @@ inputSetUniquenessStep04 = plam $ \proofPolicy proofAddress threadPolicy certPol
     [txReferenceInputs]
     ( \finish ->
         pnonEmpty finish.arguments $ \outIdxD afterOut ->
-          plet (plam $ \fpIdx -> finish.closes (pasInt # outIdxD) fpIdx) $ \close ->
-            pconstr finish.thread.state $ \oTag oFs ->
+          pconstr finish.thread.state $ \oTag oFs ->
             pguard (oTag #== 0) $
               pfieldsN 8 (pconstrFields (pat 0 oFs)) $ \case
                 [bound, spendCountD, refCountD, spendCursorD, refCursorD, prevItemD, nextExpectedHashD, cpHashD] -> \_ ->
@@ -309,166 +308,144 @@ inputSetUniquenessStep04 = plam $ \proofPolicy proofAddress threadPolicy certPol
                           plet (pasByteStr # prevItemD) $ \prevItem ->
                             plet (pasByteStr # nextExpectedHashD) $ \nextExpectedHash ->
                               plet (spendCursor + refCursor #== 0) $ \atStart ->
-                                plet
-                                  ( pdelay $
-                                      0 #<= spendCount
-                                        #&& 0 #<= refCount
-                                        #&& 0 #<= spendCursor
-                                        #&& spendCursor #<= spendCount
-                                        #&& 0 #<= refCursor
-                                        #&& refCursor #<= refCount
-                                        #&& plengthBS # nextExpectedHash #== 28
-                                        #&& pif atStart (prevItem #== mempty) (plengthBS # prevItem #== 38)
-                                        #&& pasByteStr # cpHashD #== pcheckpointV1 # bound # spendCount # refCount # spendCursor # refCursor # prevItem # nextExpectedHash
+                                pguard
+                                  ( 0 #<= spendCount
+                                    #&& 0 #<= refCount
+                                    #&& 0 #<= spendCursor
+                                    #&& spendCursor #<= spendCount
+                                    #&& 0 #<= refCursor
+                                    #&& refCursor #<= refCount
+                                    #&& plengthBS # nextExpectedHash #== 28
+                                    #&& pif atStart (prevItem #== mempty) (plengthBS # prevItem #== 38)
+                                    #&& pasByteStr # cpHashD #== pcheckpointV1 # bound # spendCount # refCount # spendCursor # refCursor # prevItem # nextExpectedHash
                                   )
-                                  $ \authentic ->
-                                    pconstr finish.payload $ \pTag _ ->
-                                      pcaseInt
-                                        pTag
-                                        [ -- 0: Advance { input_index, output_index, compact_bytes, spend_carriage, ref_carriage }
-                                          finish.moves ProverOnly Preserve (pasInt # outIdxD) $ \outputHash outputState ->
-                                            pguard (pforce authentic #&& nextExpectedHash #== finish.thread.ownHash) $
-                                              pfieldsN 3 afterOut $ \case
-                                                [compactD, spendCarriageD, refCarriageD] -> \_ ->
-                                                  pats [2, 3] (pconstrFields (pat 0 (pconstrFields bound))) $ \case
-                                                    [srcKindD, txIdD] ->
-                                                      plet (pasList # finish.field txReferenceInputs) $ \refs ->
-                                                        plet (pasByteStr # certPolicyData) $ \certPolicy ->
-                                                          panchoredNativeTx (BodyTxOpening (pasByteStr # compactD)) (BodyAnchor (pasByteStr # txIdD) (pasInt # srcKindD)) $ \anchored ->
-                                                            plet
-                                                              ( plam $ \fIdx carriageD expectedCount cursor batchLen ->
-                                                                  panchoredFieldView anchored fIdx carriageD refs certPolicy $ \view ->
-                                                                    pguard (pfieldItemCount view #== expectedCount) $
-                                                                      view.fvRead # (view.fvHeaderLen + 40 * cursor) # (40 * batchLen)
-                                                              )
-                                                              $ \readBatch ->
-                                                                plet (spendCount - spendCursor) $ \sAvail ->
-                                                                  plet (pif (sAvail #< pconstant uniqueScanBatch) sAvail (pconstant uniqueScanBatch)) $ \spendRem ->
-                                                                    plet (refCount - refCursor) $ \rAvail ->
-                                                                      plet (pif (rAvail #< pconstant uniqueScanBatch) rAvail (pconstant uniqueScanBatch)) $ \refRem ->
-                                                                        plet (readBatch # pconstant spendInputsFieldIndex # spendCarriageD # spendCount # spendCursor # spendRem) $ \spendEnc ->
-                                                                          plet (readBatch # pconstant referenceInputsFieldIndex # refCarriageD # refCount # refCursor # refRem) $ \refEnc ->
-                                                                            plet
-                                                                              ( plam $ \enc idx ->
-                                                                                  plet (40 * idx) $ \off ->
-                                                                                    pguard (pbytesAre enc off "\x58\x26") $
-                                                                                      psliceBS # (off + 2) # 38 # enc
-                                                                              )
-                                                                              $ \readItem ->
-                                                                                plet
-                                                                                  ( plam $ \si ri newPrev ->
-                                                                                      pguard (0 #< si + ri) $
-                                                                                        plet (spendCursor + si) $ \newSpendCursor ->
-                                                                                          plet (refCursor + ri) $ \newRefCursor ->
-                                                                                            plet finish.thread.ownHash $ \ownHash ->
-                                                                                              plet (pcheckpointV1 # bound # spendCount # refCount # newSpendCursor # newRefCursor # newPrev # ownHash) $ \newCp ->
-                                                                                                outputHash #== ownHash
-                                                                                                  #&& outputState
-                                                                                                  #== pconstrOf
-                                                                                                    0
-                                                                                                    [ bound
-                                                                                                    , spendCountD
-                                                                                                    , refCountD
-                                                                                                    , pforgetData (pdata newSpendCursor)
-                                                                                                    , pforgetData (pdata newRefCursor)
-                                                                                                    , pforgetData (pdata newPrev)
-                                                                                                    , pforgetData (pdata ownHash)
-                                                                                                    , pforgetData (pdata newCp)
-                                                                                                    ]
-                                                                                  )
-                                                                                  $ \done ->
-                                                                                    let merge = pfix $ \self -> plam $ \stepsLeft si ri isFirst prev ->
-                                                                                          pif
-                                                                                            (stepsLeft #== 0)
-                                                                                            (done # si # ri # prev)
-                                                                                            ( pif
-                                                                                                (si #< spendRem)
-                                                                                                ( pif
-                                                                                                    (ri #< refRem)
-                                                                                                    ( plet (readItem # spendEnc # si) $ \s ->
-                                                                                                        plet (readItem # refEnc # ri) $ \r ->
-                                                                                                          pif
-                                                                                                            (s #< r)
-                                                                                                            (pguard (isFirst #|| prev #< s) $ self # (stepsLeft - 1) # (si + 1) # ri # pconstant False # s)
-                                                                                                            (pguard (r #< s #&& (isFirst #|| prev #< r)) $ self # (stepsLeft - 1) # si # (ri + 1) # pconstant False # r)
-                                                                                                    )
-                                                                                                    ( pif
-                                                                                                        (refCursor + ri #== refCount)
-                                                                                                        ( plet (readItem # spendEnc # si) $ \s ->
-                                                                                                            pguard (isFirst #|| prev #< s) $
-                                                                                                              self # (stepsLeft - 1) # (si + 1) # ri # pconstant False # s
-                                                                                                        )
-                                                                                                        (done # si # ri # prev)
-                                                                                                    )
-                                                                                                )
-                                                                                                ( pif
-                                                                                                    (ri #< refRem #&& spendCursor + si #== spendCount)
-                                                                                                    ( plet (readItem # refEnc # ri) $ \r ->
-                                                                                                        pguard (isFirst #|| prev #< r) $
-                                                                                                          self # (stepsLeft - 1) # si # (ri + 1) # pconstant False # r
-                                                                                                    )
-                                                                                                    (done # si # ri # prev)
-                                                                                                )
-                                                                                            )
-                                                                                     in merge # pconstant @PInteger uniqueScanBatch # 0 # 0 # atStart # prevItem
-                                                    _ -> perror
-                                                _ -> \_ -> error "pfieldsN 3 binds three fields"
-                                        , -- 1: Finalize { input_index, output_index, fraud_proof_mint_redeemer_index }
-                                          close # (pasInt # pat 0 afterOut)
-                                            #&& pforce authentic
-                                            #&& pfieldsN
-                                              5
-                                              (pconstrFields bound)
-                                              ( \case
-                                                  [subject, f1D, i1D, f2D, i2D] -> \_ ->
-                                                    let inRange f i =
-                                                          0 #<= i #&& pif (f #== 0) (i #< spendCount) (pif (f #== 1) (i #< refCount) (pconstant False))
-                                                        noDup =
-                                                          plet (pasInt # f1D) $ \f1 ->
-                                                            plet (pasInt # i1D) $ \i1 ->
-                                                              plet (pasInt # f2D) $ \f2 ->
-                                                                plet (pasInt # i2D) $ \i2 ->
-                                                                  (pif (inRange f1 i1) (pif (inRange f2 i2) (f1 #== f2 #&& i1 #== i2) (pconstant True)) (pconstant True))
-                                                     in -- `authentic` already ran `pencodeVerdictSubjectV1 # subject` (which checks canonicity),
-                                                        -- so `terminal_contradiction_v1(subject, False)` reduces to `direction == 1`.
-                                                        ((spendCursor #== spendCount #&& refCursor #== refCount) #|| noDup)
-                                                          #&& pasInt # pat 1 (pconstrFields subject) #== pconstant directionWrongfulRejection
-                                                  _ -> \_ -> error "pfieldsN 5 binds five fields"
+                                  $ pconstr finish.payload $ \pTag _ ->
+                                      plet (pdelay (finish.closes (pasInt # outIdxD) (pasInt # pat 0 afterOut))) $ \closes ->
+                                        pfieldsN 5 (pconstrFields bound) $ \case
+                                          [subject, f1D, i1D, f2D, i2D] -> \_ ->
+                                            pif
+                                              (pTag #== 1)
+                                              ( -- Finalize without opening either field.
+                                                pguard (pforce closes) $
+                                                  let inRange f i =
+                                                        0 #<= i #&& pif (f #== 0) (i #< spendCount) (pif (f #== 1) (i #< refCount) (pconstant False))
+                                                      noDup =
+                                                        plet (pasInt # f1D) $ \f1 ->
+                                                          plet (pasInt # i1D) $ \i1 ->
+                                                            plet (pasInt # f2D) $ \f2 ->
+                                                              plet (pasInt # i2D) $ \i2 ->
+                                                                (pif (inRange f1 i1) (pif (inRange f2 i2) (f1 #== f2 #&& i1 #== i2) (pconstant True)) (pconstant True))
+                                                   in -- The checkpoint already ran `pencodeVerdictSubjectV1 # subject` (which checks canonicity),
+                                                      -- so `terminal_contradiction_v1(subject, False)` reduces to `direction == 1`.
+                                                      ((spendCursor #== spendCount #&& refCursor #== refCount) #|| noDup)
+                                                        #&& pasInt # pat 1 (pconstrFields subject) #== pconstant directionWrongfulRejection
                                               )
-                                        , -- 2: ItemDistinct { input_index, output_index, fraud_proof_mint_redeemer_index, native_tx_compact_cbor, field1_carriage, field2_carriage }
-                                          pfieldsN 4 afterOut $ \case
-                                            [fpMintIdxD, compactD, carriage1D, carriage2D] -> \_ ->
-                                              close # (pasInt # fpMintIdxD)
-                                                #&& pforce authentic
-                                                #&& pfieldsN
-                                                  5
-                                                  (pconstrFields bound)
-                                                  ( \case
-                                                      [subject, f1D, i1D, f2D, i2D] -> \_ ->
+                                              ( -- Advance and ItemDistinct carry the same three opening fields.
+                                                plet (pTag #== 0) $ \advance ->
+                                                  pguard (advance #|| pTag #== 2) $
+                                                    pfieldsN 3 (pif advance afterOut (ptail # afterOut)) $ \case
+                                                      [compactD, carriage1D, carriage2D] -> \_ ->
                                                         pats [1, 2, 3] (pconstrFields subject) $ \case
                                                           [dirD, srcKindD, txIdD] ->
-                                                            pguard (pasInt # dirD #== pconstant directionWrongfulRejection) $
-                                                              plet (pasInt # f1D) $ \f1 ->
-                                                                plet (pasInt # f2D) $ \f2 ->
-                                                                  pguard ((f1 #== 0 #|| f1 #== 1) #&& (f2 #== 0 #|| f2 #== 1)) $
-                                                                    plet (pasList # finish.field txReferenceInputs) $ \refs ->
-                                                                      plet (pasByteStr # certPolicyData) $ \certPolicy ->
-                                                                        panchoredNativeTx (BodyTxOpening (pasByteStr # compactD)) (BodyAnchor (pasByteStr # txIdD) (pasInt # srcKindD)) $ \anchored ->
-                                                                          plet
-                                                                            ( plam $ \fIdx carriageD idx ->
-                                                                                panchoredFieldView anchored fIdx carriageD refs certPolicy $ \v ->
-                                                                                  pfieldItemAt v idx
+                                                            plet (pasList # finish.field txReferenceInputs) $ \refs ->
+                                                              plet (pasByteStr # certPolicyData) $ \certPolicy ->
+                                                                panchoredNativeTx (BodyTxOpening (pasByteStr # compactD)) (BodyAnchor (pasByteStr # txIdD) (pasInt # srcKindD)) $ \anchored ->
+                                                                  plet
+                                                                    ( plam $ \fIdx carriageD expectedCount cursor batchLen ->
+                                                                        panchoredFieldView anchored fIdx carriageD refs certPolicy $ \view ->
+                                                                          pif
+                                                                            advance
+                                                                            ( pguard (pfieldItemCount view #== expectedCount) $
+                                                                                view.fvRead # (view.fvHeaderLen + 40 * cursor) # (40 * batchLen)
                                                                             )
-                                                                            $ \readItemAt ->
-                                                                              pinvert
-                                                                                ( readItemAt # f1 # carriage1D # (pasInt # i1D)
-                                                                                    #== readItemAt # f2 # carriage2D # (pasInt # i2D)
-                                                                                )
+                                                                            (pfieldItemAt view cursor)
+                                                                    )
+                                                                    $ \readBatch ->
+                                                                      pif
+                                                                        advance
+                                                                        ( finish.moves ProverOnly Preserve (pasInt # outIdxD) $ \outputHash outputState ->
+                                                                            pguard (nextExpectedHash #== finish.thread.ownHash) $
+                                                                              plet (spendCount - spendCursor) $ \sAvail ->
+                                                                                plet (pif (sAvail #< pconstant uniqueScanBatch) sAvail (pconstant uniqueScanBatch)) $ \spendRem ->
+                                                                                  plet (refCount - refCursor) $ \rAvail ->
+                                                                                    plet (pif (rAvail #< pconstant uniqueScanBatch) rAvail (pconstant uniqueScanBatch)) $ \refRem ->
+                                                                                      plet (readBatch # pconstant spendInputsFieldIndex # carriage1D # spendCount # spendCursor # spendRem) $ \spendEnc ->
+                                                                                        plet (readBatch # pconstant referenceInputsFieldIndex # carriage2D # refCount # refCursor # refRem) $ \refEnc ->
+                                                                                          plet
+                                                                                            ( plam $ \enc idx ->
+                                                                                                plet (40 * idx) $ \off ->
+                                                                                                  pguard (pbytesAre enc off "\x58\x26") $
+                                                                                                    psliceBS # (off + 2) # 38 # enc
+                                                                                            )
+                                                                                            $ \readItem ->
+                                                                                              plet
+                                                                                                ( plam $ \si ri newPrev ->
+                                                                                                    pguard (0 #< si + ri) $
+                                                                                                      plet (spendCursor + si) $ \newSpendCursor ->
+                                                                                                        plet (refCursor + ri) $ \newRefCursor ->
+                                                                                                          plet finish.thread.ownHash $ \ownHash ->
+                                                                                                            plet (pcheckpointV1 # bound # spendCount # refCount # newSpendCursor # newRefCursor # newPrev # ownHash) $ \newCp ->
+                                                                                                              outputHash #== ownHash
+                                                                                                                #&& outputState
+                                                                                                                #== pconstrOf
+                                                                                                                  0
+                                                                                                                  [ bound
+                                                                                                                  , spendCountD
+                                                                                                                  , refCountD
+                                                                                                                  , pforgetData (pdata newSpendCursor)
+                                                                                                                  , pforgetData (pdata newRefCursor)
+                                                                                                                  , pforgetData (pdata newPrev)
+                                                                                                                  , pforgetData (pdata ownHash)
+                                                                                                                  , pforgetData (pdata newCp)
+                                                                                                                  ]
+                                                                                                )
+                                                                                                $ \done ->
+                                                                                                  let merge = pfix $ \self -> plam $ \stepsLeft si ri isFirst prev ->
+                                                                                                        pif
+                                                                                                          (stepsLeft #== 0)
+                                                                                                          (done # si # ri # prev)
+                                                                                                          ( pif
+                                                                                                              (si #< spendRem)
+                                                                                                              ( pif
+                                                                                                                  (ri #< refRem)
+                                                                                                                  ( plet (readItem # spendEnc # si) $ \s ->
+                                                                                                                      plet (readItem # refEnc # ri) $ \r ->
+                                                                                                                        pif
+                                                                                                                          (s #< r)
+                                                                                                                          (pguard (isFirst #|| prev #< s) $ self # (stepsLeft - 1) # (si + 1) # ri # pconstant False # s)
+                                                                                                                          (pguard (r #< s #&& (isFirst #|| prev #< r)) $ self # (stepsLeft - 1) # si # (ri + 1) # pconstant False # r)
+                                                                                                                  )
+                                                                                                                  ( pif
+                                                                                                                      (refCursor + ri #== refCount)
+                                                                                                                      ( plet (readItem # spendEnc # si) $ \s ->
+                                                                                                                          pguard (isFirst #|| prev #< s) $
+                                                                                                                            self # (stepsLeft - 1) # (si + 1) # ri # pconstant False # s
+                                                                                                                      )
+                                                                                                                      (done # si # ri # prev)
+                                                                                                                  )
+                                                                                                              )
+                                                                                                              ( pif
+                                                                                                                  (ri #< refRem #&& spendCursor + si #== spendCount)
+                                                                                                                  ( plet (readItem # refEnc # ri) $ \r ->
+                                                                                                                      pguard (isFirst #|| prev #< r) $
+                                                                                                                        self # (stepsLeft - 1) # si # (ri + 1) # pconstant False # r
+                                                                                                                  )
+                                                                                                                  (done # si # ri # prev)
+                                                                                                              )
+                                                                                                          )
+                                                                                                   in merge # pconstant @PInteger uniqueScanBatch # 0 # 0 # atStart # prevItem
+                                                                        )
+                                                                        ( pguard (pforce closes #&& pasInt # dirD #== pconstant directionWrongfulRejection) $
+                                                                            plet (pasInt # f1D) $ \f1 ->
+                                                                              plet (pasInt # f2D) $ \f2 ->
+                                                                                pguard ((f1 #== 0 #|| f1 #== 1) #&& (f2 #== 0 #|| f2 #== 1)) $
+                                                                                  let item f carriage idx = readBatch # f # carriage # 0 # (pasInt # idx) # 1
+                                                                                   in pinvert (item f1 carriage1D i1D #== item f2 carriage2D i2D)
+                                                                        )
                                                           _ -> perror
-                                                      _ -> \_ -> error "pfieldsN 5 binds five fields"
-                                                  )
-                                            _ -> \_ -> error "pfieldsN 4 binds four fields"
-                                        ]
+                                                      _ -> \_ -> perror
+                                              )
+                                          _ -> \_ -> perror
                 _ -> \_ -> error "pfieldsN 8 binds eight fields"
     )
     ctx

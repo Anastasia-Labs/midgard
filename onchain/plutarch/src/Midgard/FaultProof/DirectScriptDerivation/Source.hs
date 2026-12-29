@@ -37,7 +37,7 @@ module Midgard.FaultProof.DirectScriptDerivation.Source (
 
 import Midgard.FaultProof.DirectScriptDerivation.Core (
   pcursorInitialWalkV1,
-  ppurposeCoordinateIsValidV1,
+  pvalidSelectionCoordinateV1,
  )
 import Midgard.FaultProof.DirectScriptDerivation.RedeemerScan (
   pcursorAfterWalkV1,
@@ -72,6 +72,7 @@ import Midgard.Lib.Data (
   pinvert,
   pisEmpty,
   pnoMore,
+  pisNone,
   pnonEmpty,
  )
 import Midgard.Lib.LedgerOutput.Commitment (PCommitment (..), pdecodeCommitment)
@@ -166,18 +167,17 @@ ppurposeWorkersStrictLookupV1 selectionD sourceOptD proof =
             pats [0, 1] (pconstrFields actualD) $ \case
               [actualCoordD, scriptHashD] ->
                 plet (pasByteStr # scriptHashD) $ \scriptHash ->
-                  pguard (ppurposeCoordinateIsValidV1 # coordD) $
-                    pguard (actualCoordD #== coordD) $
-                      pguard (plengthBS # scriptHash #== 28) $
-                        plet (pasByteStr # pat 0 (pconstrFields sourceIndexD)) $ \root ->
-                      pcheckOptionSourceV1Shape sourceOptD $ \case
-                        Just (srcD, srcHash) ->
-                          pguard (srcHash #== scriptHash) $
-                            phasFast root scriptHash (pserialiseData # srcD) proof $
+                  pguard (pvalidSelectionCoordinateV1 coordD actualCoordD) $
+                    pguard (plengthBS # scriptHash #== 28) $
+                      plet (pasByteStr # pat 0 (pconstrFields sourceIndexD)) $ \root ->
+                        pcheckOptionSourceV1Shape sourceOptD $ \case
+                          Just (srcD, srcHash) ->
+                            pguard (srcHash #== scriptHash) $
+                              phasFast root scriptHash (pserialiseData # srcD) proof $
+                                pconstrOf 0 [selectionD, sourceOptD]
+                          Nothing ->
+                            pdoesNotHaveFast root scriptHash proof $
                               pconstrOf 0 [selectionD, sourceOptD]
-                        Nothing ->
-                          pdoesNotHaveFast root scriptHash proof $
-                            pconstrOf 0 [selectionD, sourceOptD]
               _ -> perror
     _ -> perror
 
@@ -563,7 +563,7 @@ padmitPendingV1 pendingD admissions =
                                                   padmitSourceV1 curRoot curCount candD admD $ \nextRoot nextCount ->
                                                     self # nextRoot # nextCount # restC # restA
                                         , -- 1: None
-                                          pguard (admOptD #== pconstant (Constr 1 [])) $
+                                          pguard (pisNone # admOptD) $
                                             self # curRoot # curCount # restC # restA
                                         ]
                               )

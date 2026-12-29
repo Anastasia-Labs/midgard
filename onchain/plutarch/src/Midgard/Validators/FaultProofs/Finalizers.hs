@@ -24,9 +24,8 @@ import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Midgard.FaultProof.Step (finalizer)
 import Midgard.FaultProof.Thread (Thread (..))
-import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pinvert, (#&&), (#||))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pinvert, pisBare, (#&&), (#||))
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusCore.Data (Data (Constr))
 
 -- | A finalizer under its blueprint title without the handler suffix.
 data Finalizer = Finalizer
@@ -67,7 +66,10 @@ l2TxMistagStep02 = finalizer $ \thread -> pinvert (pasInt # pat 1 (pstateFields 
 -}
 daHashPreimageStep02 :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 daHashPreimageStep02 = finalizer $ \thread ->
-  pinvert (pat 0 (pstateFields thread) #== pconstant @PData (Constr 4 []))
+  plet (pat 0 (pstateFields thread)) $ \verdict ->
+    -- Non-constructor verdicts also differ from NoViolation.
+    let other = pconstant False
+     in pinvert (pchooseData # verdict # pconstant True # other # other # other # other #&& pisBare 4 # verdict)
 
 -- | @State { policy_id, direction }@ with a direction of 0 or 1.
 mintAuthorizationStep05 :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)

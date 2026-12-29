@@ -45,6 +45,7 @@ import Midgard.Lib.Data (
   pguardNot,
   pinvert,
   pisEmpty,
+  pisBare,
   pnonEmpty,
  )
 import Midgard.Lib.Mpf.Proof (emptyMerkleTreeRoot, phas, pinsertRoot, pinsertRootPairedFold)
@@ -137,7 +138,7 @@ padvanceOutputsV1 stateD opening cpBytes witnessesTerm refs certPolicy =
                                   view
                                   here
                                   ( \advanced ->
-                                      pguard (wD #== pconstant (Constr 0 [])) $
+                                      pguard (pisBare 0 # wD) $
                                         self # root # count # advanced.wcNext # advanced.wcOffset # restW
                                   )
                                   ( \scriptHash advanced ->

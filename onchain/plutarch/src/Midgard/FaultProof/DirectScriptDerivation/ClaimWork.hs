@@ -50,6 +50,7 @@ module Midgard.FaultProof.DirectScriptDerivation.ClaimWork (
 import Midgard.Env (Env)
 import Midgard.FaultProof.DirectScriptDerivation.AllPurposes (pcursorCertifyBodyV1, pmintPolicyV1)
 import Midgard.FaultProof.DirectScriptDerivation.Core (
+  pmatchesCoordinateV1,
   ppurposeCoordinateIsValidV1,
   predeemerInitialScanV1,
   purposeMint,
@@ -180,17 +181,16 @@ pdistinctCoordinateV1 contextD expectedKind k =
       pcoordinateV1 boundIndexD targetD perror $ \coord ->
         plet coord.pcIndex $ \idx ->
           pguard (coord.pcKind #== pconstant expectedKind #&& 0 #<= idx) $
-            plet (pconstrOf 0 [pconstant (I expectedKind), pI idx]) $ \coordD ->
-              let distinct =
-                    pconstr observedD $ \oTag oFields ->
-                      pcaseInt
-                        oTag
-                        [ let obsCoordD =
-                                pat 2 (pconstrFields (pat 0 (pconstrFields (pat 0 (pconstrFields (pat 0 oFields))))))
-                           in pinvert (coordD #== obsCoordD)
-                        , pconstant True
-                        ]
-               in pguard distinct (k idx coordD)
+            let distinct =
+                  pconstr observedD $ \oTag oFields ->
+                    pcaseInt
+                      oTag
+                      [ let obsCoordD =
+                              pat 2 (pconstrFields (pat 0 (pconstrFields (pat 0 (pconstrFields (pat 0 oFields))))))
+                         in pinvert (pmatchesCoordinateV1 (pconstant expectedKind) idx obsCoordD)
+                      , pconstant True
+                      ]
+             in pguard distinct (k idx (pconstrOf 0 [pconstant (I expectedKind), pI idx]))
     _ -> \_ -> perror
 
 {- | @claim_adjudicate.leaf_reason_v1(context)@ returning the constructor tag of
@@ -227,7 +227,7 @@ pclaimStartCompleteV1 contextD =
                          in pconstr (pat 3 (pconstrFields selD)) $ \pTag pFields ->
                               pguard (pTag #== 0) $
                                 plet (pat 0 pFields) $ \actualD ->
-                                  pguard (pat 0 (pconstrFields actualD) #== coordD) $
+                                  pguard (pmatchesCoordinateV1 kind idx (pat 0 (pconstrFields actualD))) $
                                     pconstrOf 0 [contextD, pconstrOf 2 [actualD]]
                   )
     _ -> \_ -> perror
@@ -609,7 +609,7 @@ pclaimMintScanStepV1 isScan rest stateD refs certPolicy =
                                                       pcaseInt
                                                         sTag
                                                         [ plet (pat 0 sFields) $ \actualD ->
-                                                            pguard (pat 0 (pconstrFields actualD) #== coordD #&& coordIdx #< wcNext0) $
+                                                            pguard (pmatchesCoordinateV1 (pconstant purposeMint) coordIdx (pat 0 (pconstrFields actualD)) #&& coordIdx #< wcNext0) $
                                                               pconstrOf 2 [actualD]
                                                         , pguard (wcNext0 #<= coordIdx) $
                                                             pconstrOf 1 [coordD]
@@ -732,7 +732,7 @@ pclaimReceiveFinishDeclarationV1 stateD =
                           pcaseInt
                             sTag
                             [ plet (pat 0 (pconstrFields (pat 0 sFields))) $ \purposeD ->
-                                pguard (pat 0 (pconstrFields purposeD) #== coordD #&& coordIdx #< declCount) $
+                                pguard (pmatchesCoordinateV1 (pconstant purposeReceive) coordIdx (pat 0 (pconstrFields purposeD)) #&& coordIdx #< declCount) $
                                   pconstrOf 2 [purposeD]
                             , pguard (declCount #<= coordIdx) $
                                 pconstrOf 1 [coordD]

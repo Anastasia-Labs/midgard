@@ -58,8 +58,6 @@ import Midgard.FaultProof.FieldOpening (
   Anchor (BodyAnchor, WitnessAnchor),
   addressWitnessesFieldIndex,
   popenedFieldView,
-  popenedFieldWalk,
-  presumeOpenedFieldWalk,
   requiredSignersFieldIndex,
  )
 import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
@@ -109,10 +107,14 @@ import Midgard.Lib.NativeTx.FieldAccess.Views (FieldView (..), pfieldItemAt, pfi
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
   FieldWalkCheckpoint (..),
+  checkpointDomain,
+  pcheckpointIsBoundToView,
+  pdecodeFieldWalkCheckpoint,
   pfieldWalkCheckpointHash,
+  pwalkAtStart,
  )
 import Midgard.Lib.ScriptDecode.Exec (pB)
-import Plutarch.Builtin.Crypto (pblake2b_224)
+import Plutarch.Builtin.Crypto (pblake2b_224, pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
@@ -159,67 +161,74 @@ missingSignatureStep01 env = plam $ \step02HashD forcedStepHashD threadPolicyD h
                               | i == txReferenceInputs = refsD
                               | i == txRedeemers = redeemersD
                               | otherwise = error ("missingSignatureStep01: unexpected tx field " <> show i)
-                            runContinue inIdx outIdx k =
-                              pthreadInput threadPolicy ownRef inputs inIdx $ \addr ada name ->
-                                plet (pasByteStr # proverData) $ \prover ->
-                                  let thread = Thread {ownHash = pscriptHashOf addr, name, prover, state = pat 0 afterProver}
-                                   in pcontinues ProverOnly Preserve threadPolicy thread ada signatories inputs (pconstant (I 0)) (pindexFrom0 outIdx outputs) $ \nextHash nextState ->
-                                        k Move {thread, nextHash, nextState, field = fieldOf}
-                         in pcheck $
-                              pconstr redeemer $ \arm armFs ->
-                                pcaseInt
-                                  arm
-                                  [ -- 0: Cancel { input_index, computation_thread_mint_redeemer_index }
-                                    pfieldsN 2 armFs $ \case
-                                      [inIdxD, mintRedIdxD] -> \_ ->
-                                        pthreadInput threadPolicy ownRef inputs (pasInt # inIdxD) $ \addr _ name ->
-                                          let thread = Thread {ownHash = pscriptHashOf addr, name, prover = pasByteStr # proverData, state = pat 0 afterProver}
-                                           in pcancels threadPolicy thread signatories (pasMap # redeemersD) (pasInt # mintRedIdxD)
-                                      _ -> \_ -> perror
-                                  , -- 1: Continue(NativeTxInclusionCarriage | legacy NativeTxInclusionArgs)
-                                    plet (pat 0 armFs) $ \payload ->
-                                      let carriage =
-                                            pconstr payload $ \pTag pFs ->
-                                              pif
-                                                (pTag #== 0 #&& pnonEmpty pFs (\_ rest -> pinvert (pisEmpty rest)))
-                                                (pconstrOf 0 [payload])
-                                                payload
-                                       in nativeTxContinue env hubOracleD carriage runContinue $ \ntx ->
-                                            pmatch
-                                              ntx.view.validityCode
-                                              ( \case
-                                                  PJust code -> code #== 0
-                                                  PNothing -> pconstant False
-                                              )
-                                              #&& ntx.move.nextHash #== pasByteStr # step02HashD
-                                              #&& ntx.move.nextState #== pconstrOf 0 [pB ntx.txId, pB ntx.view.witnessSetHash]
-                                  , -- 2: ForcedDispatch { input_index, output_index }
-                                    pfieldsN 2 armFs $ \case
-                                      [inIdxD, outIdxD] -> \_ ->
-                                        runContinue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                                          pisNone # move.thread.state
-                                            #&& move.nextHash #== pasByteStr # forcedStepHashD
-                                            #&& move.nextState #== pconstant (I 1)
-                                      _ -> \_ -> perror
-                                  , -- 3: ForcedAcceptedContinue { input_index, output_index, header, membership }
-                                    pfieldsN 4 armFs $ \case
-                                      [inIdxD, outIdxD, headerD, membershipD] -> \_ ->
-                                        runContinue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                                          pisNone # move.thread.state
-                                            #&& popenForcedSubjectV1
-                                              move.thread.name
-                                              headerD
-                                              membershipD
-                                              ( \subject view ->
-                                                  pats [1, 3] (pconstrFields subject) $ \case
-                                                    [dirD, txIdD] ->
-                                                      pasInt # dirD #== pconstant directionWrongfulAcceptance
-                                                        #&& move.nextHash #== pasByteStr # step02HashD
-                                                        #&& move.nextState #== pconstrOf 0 [txIdD, pB view.witnessSetHash, pconstant (I 1)]
-                                                    _ -> perror
-                                              )
-                                      _ -> \_ -> perror
-                                  ]
+                         in plet
+                              ( plam $ \inIdx outIdx k ->
+                                  pthreadInput threadPolicy ownRef inputs inIdx $ \addr ada name ->
+                                    plet (pasByteStr # proverData) $ \prover ->
+                                      let thread = Thread {ownHash = pscriptHashOf addr, name, prover, state = pat 0 afterProver}
+                                       in pcontinues ProverOnly Preserve threadPolicy thread ada signatories inputs (pconstant (I 0)) (pindexFrom0 outIdx outputs) $ \nextHash nextState ->
+                                            k # addr # name # prover # nextHash # nextState
+                              )
+                              $ \run ->
+                                let runContinue inIdx outIdx k =
+                                      run # inIdx # outIdx # plam (\addr name prover nextHash nextState ->
+                                        let thread = Thread {ownHash = pscriptHashOf addr, name, prover, state = pat 0 afterProver}
+                                         in k Move {thread, nextHash, nextState, field = fieldOf})
+                                 in pcheck $
+                                    pconstr redeemer $ \arm armFs ->
+                                      pcaseInt
+                                        arm
+                                        [ -- 0: Cancel { input_index, computation_thread_mint_redeemer_index }
+                                          pfieldsN 2 armFs $ \case
+                                            [inIdxD, mintRedIdxD] -> \_ ->
+                                              pthreadInput threadPolicy ownRef inputs (pasInt # inIdxD) $ \addr _ name ->
+                                                let thread = Thread {ownHash = pscriptHashOf addr, name, prover = pasByteStr # proverData, state = pat 0 afterProver}
+                                                 in pcancels threadPolicy thread signatories (pasMap # redeemersD) (pasInt # mintRedIdxD)
+                                            _ -> \_ -> perror
+                                        , -- 1: Continue(NativeTxInclusionCarriage | legacy NativeTxInclusionArgs)
+                                          plet (pat 0 armFs) $ \payload ->
+                                            let carriage =
+                                                  pconstr payload $ \pTag pFs ->
+                                                    pif
+                                                      (pTag #== 0 #&& pnonEmpty pFs (\_ rest -> pinvert (pisEmpty rest)))
+                                                      (pconstrOf 0 [payload])
+                                                      payload
+                                             in nativeTxContinue env hubOracleD carriage runContinue $ \ntx ->
+                                                  pmatch
+                                                    ntx.view.validityCode
+                                                    ( \case
+                                                        PJust code -> code #== 0
+                                                        PNothing -> pconstant False
+                                                    )
+                                                    #&& ntx.move.nextHash #== pasByteStr # step02HashD
+                                                    #&& ntx.move.nextState #== pconstrOf 0 [pB ntx.txId, pB ntx.view.witnessSetHash]
+                                        , -- 2: ForcedDispatch { input_index, output_index }
+                                          pfieldsN 2 armFs $ \case
+                                            [inIdxD, outIdxD] -> \_ ->
+                                              runContinue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
+                                                pisNone # move.thread.state
+                                                  #&& move.nextHash #== pasByteStr # forcedStepHashD
+                                                  #&& move.nextState #== pconstant (I 1)
+                                            _ -> \_ -> perror
+                                        , -- 3: ForcedAcceptedContinue { input_index, output_index, header, membership }
+                                          pfieldsN 4 armFs $ \case
+                                            [inIdxD, outIdxD, headerD, membershipD] -> \_ ->
+                                              runContinue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
+                                                pisNone # move.thread.state
+                                                  #&& popenForcedSubjectV1
+                                                    move.thread.name
+                                                    headerD
+                                                    membershipD
+                                                    ( \subject view ->
+                                                        pats [1, 3] (pconstrFields subject) $ \case
+                                                          [dirD, txIdD] ->
+                                                            pasInt # dirD #== pconstant directionWrongfulAcceptance
+                                                              #&& move.nextHash #== pasByteStr # step02HashD
+                                                              #&& move.nextState #== pconstrOf 0 [txIdD, pB view.witnessSetHash, pconstant (I 1)]
+                                                          _ -> perror
+                                                    )
+                                            _ -> \_ -> perror
+                                        ]
               _ -> perror
       ]
 
@@ -339,18 +348,24 @@ missingSignatureStep04 = plam $ \proofPolicy proofAddress threadPolicy certPolic
                                                                   )
                                                 )
                                                 $ \finishWalk ->
-                                                  let callFinish view cp =
-                                                        finishWalk # view.fvRead # view.fvByteAt # cp.wcTotal # cp.wcItemCount # cp.wcNext # cp.wcOffset
-                                                      anchor = WitnessAnchor txId wsHash srcKind
-                                                   in pif
-                                                        (cpHash #== pconstant "")
-                                                        ( pguard (pisNone # cpOptD) $
-                                                            popenedFieldWalk openingD anchor (pconstant addressWitnessesFieldIndex) refs certPolicy callFinish
-                                                        )
-                                                        ( pconstr cpOptD $ \cTag cFs ->
-                                                            pguard (cTag #== 0) $
-                                                              presumeOpenedFieldWalk openingD anchor (pconstant addressWitnessesFieldIndex) cpHash (pasByteStr # pat 0 cFs) refs certPolicy callFinish
-                                                        )
+                                                  let anchor = WitnessAnchor txId wsHash srcKind
+                                                      field = pconstant addressWitnessesFieldIndex
+                                                   in popenedFieldView openingD anchor field refs certPolicy $ \view ->
+                                                        let consume cp = finishWalk # view.fvRead # view.fvByteAt # cp.wcTotal # cp.wcItemCount # cp.wcNext # cp.wcOffset
+                                                         in pif
+                                                              (cpHash #== pconstant "")
+                                                              (pguard (pisNone # cpOptD) $ pwalkAtStart txId field view consume)
+                                                              ( pconstr cpOptD $ \tag fields ->
+                                                                  pguard (tag #== 0) $
+                                                                    plet (pasByteStr # pat 0 fields) $ \bytes ->
+                                                                      pdecodeFieldWalkCheckpoint bytes $ \cp ->
+                                                                        pguard
+                                                                          ( pblake2b_256 # (pconstant checkpointDomain <> bytes) #== cpHash
+                                                                              #&& cp.wcTxId #== txId
+                                                                              #&& pcheckpointIsBoundToView view cp
+                                                                          )
+                                                                          (consume cp)
+                                                              )
                                             _ -> \_ -> perror
               _ -> \_ -> perror
     )

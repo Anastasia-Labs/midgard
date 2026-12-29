@@ -85,12 +85,12 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pisNone,
   pnonEmpty,
  )
 import Midgard.Lib.Mpf.Proof (emptyMerkleTreeRoot)
 import Midgard.Lib.ScriptDecode.Exec (pI)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr))
 
 {- | @fraud_proofs/direct_script_derivation/bind_event.main@.
 
@@ -263,7 +263,7 @@ dsdMintGrammar = plam $ \mintScanHashD threadPolicy certPolicyD ctx ->
                     [cursorD, targetOrdD, prevPolicyD, selectedD, completeD] -> \_ ->
                       pguard
                         ( pinvert (pfromBoolData # completeD)
-                            #&& selectedD #== pconstant (Constr 1 [])
+                            #&& pisNone # selectedD
                             #&& pasByteStr # prevPolicyD #== pconstant ""
                             #&& budget #<= pconstant scanBatch
                         )

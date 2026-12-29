@@ -37,6 +37,8 @@ module Midgard.FaultProof.DirectScriptDerivation.Core (
 
   -- * Purpose & cursor helpers
   ppurposeCoordinateIsValidV1,
+  pmatchesCoordinateV1,
+  pvalidSelectionCoordinateV1,
   pcursorInitialWalkV1,
   pcursorInitialRedeemersV1,
 
@@ -76,6 +78,7 @@ import Midgard.Lib.Data (
   pconstrOf,
   pfieldsN,
   pguard,
+  pisEmpty,
   pnonEmpty,
   (#&&),
  )
@@ -224,11 +227,32 @@ pdecodeTxCompactViewV1 sourceKindTerm compactTerm k =
 -- | @purpose.coordinate_is_valid_v1(coordinate)@.
 ppurposeCoordinateIsValidV1 :: Term s (PData :--> PBool)
 ppurposeCoordinateIsValidV1 = phoistAcyclic $ plam $ \coordD ->
+  pvalidCoordinate coordD (\_ _ -> pconstant True)
+
+pvalidCoordinate :: Term s PData -> (Term s PInteger -> Term s PInteger -> Term s PBool) -> Term s PBool
+pvalidCoordinate coordD k =
   pfieldsN 2 (pconstrFields coordD) $ \case
     [kindD, idxD] -> \_ ->
       plet (pasInt # kindD) $ \kind ->
-        0 #<= kind #&& kind #<= pconstant purposeReceive #&& 0 #<= pasInt # idxD
+        plet (pasInt # idxD) $ \idx ->
+          0 #<= kind #&& kind #<= pconstant purposeReceive #&& 0 #<= idx #&& k kind idx
     _ -> error "pfieldsN 2 binds two fields"
+
+-- | Match a PurposeCoordinateV1 against its parts without constructing Data.
+pmatchesCoordinateV1 :: Term s PInteger -> Term s PInteger -> Term s PData -> Term s PBool
+pmatchesCoordinateV1 kind idx actual = matches # kind # idx # actual
+  where
+    matches = phoistAcyclic $ plam $ \k i d ->
+      pconstr d $ \tag fields ->
+        pfieldsN 2 fields $ \case
+          [kindD, idxD] -> \rest ->
+            tag #== 0 #&& pisEmpty rest #&& pasInt # kindD #== k #&& pasInt # idxD #== i
+          _ -> \_ -> perror
+
+-- | Decode the selection once for both the range check and the purpose match.
+pvalidSelectionCoordinateV1 :: Term s PData -> Term s PData -> Term s PBool
+pvalidSelectionCoordinateV1 coord actual =
+  pvalidCoordinate coord (\kind idx -> pmatchesCoordinateV1 kind idx actual)
 
 {- | Fixed-stride body-field arm of @cursor.initial_with_completion_v1@ (e.g.
 field 0 spend inputs). Avoids linking grammar-certification code when the
@@ -345,7 +369,7 @@ pvalidateSelectionForLookup selectionD k =
           pnonEmpty pFields $ \actualD _ ->
             pats [0, 1] (pconstrFields actualD) $ \case
               [actualCoordD, scriptHashD] ->
-                pguard (ppurposeCoordinateIsValidV1 # coordD #&& actualCoordD #== coordD) $
+                pguard (pvalidSelectionCoordinateV1 coordD actualCoordD) $
                   k sourceIndexD (pasByteStr # scriptHashD)
               _ -> perror
     _ -> perror

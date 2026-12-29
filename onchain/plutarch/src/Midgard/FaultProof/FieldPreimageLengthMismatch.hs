@@ -35,7 +35,7 @@ import Midgard.Env (Env)
 import Midgard.FaultProof.CanonicalDecodability.Rule (pclaimedPreimage)
 import Midgard.FaultProof.FirstFault (pleafAdmitsPhase)
 import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
-import Midgard.FaultProof.Step (Move (..), classicStep, finalizer)
+import Midgard.FaultProof.Step (Move (..), classicStep, finalizer, indexedStep)
 import Midgard.FaultProof.Substrate.Proof (
   directionWrongfulRejection,
   popenAcceptedSubjectV1Of,
@@ -79,7 +79,7 @@ import Midgard.Lib.NativeTx.FieldAccess.Views (Verified (..), fieldCount)
 import Midgard.Lib.NativeTx.SerialisedData (pdataBytes)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr, I))
+import PlutusLedgerApi.V3 (Data (I))
 
 -- | Constructor index of @RejectionReasonV1.FieldPreimageLengthMismatch { field_index }@.
 fieldPreimageLengthMismatchReasonTag :: Integer
@@ -100,21 +100,6 @@ pfieldPreimageLengthAt lens fieldIdx =
       , lens.addressWitnesses
       , lens.redeemers
       ]
-
-pauthenticatedLengthEvidence ::
-  Verified s ->
-  Term s PByteString ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s PByteString ->
-  (Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s r) ->
-  Term s r
-pauthenticatedLengthEvidence verified lengthsCbor claim refs certPolicy k =
-  pdecodeNativeTxFieldPreimageLengthsV1 lengthsCbor $ \lens ->
-    pclaimedPreimage verified claim refs certPolicy $ \fieldIdx preimage ->
-      plet (plengthBS # preimage) $ \actualLen ->
-        pguard (fieldIdx #< pconstant fieldCount) $
-          k fieldIdx (pfieldPreimageLengthAt lens fieldIdx) actualLen
 
 -- | @field_preimage_length_mismatch/step_01.main@.
 -- Parameters: @accepted_step_02_validator_script_hash@, @forced_step_02_validator_script_hash@,
@@ -140,7 +125,7 @@ fieldPreimageLengthMismatchStep01 env = plam $ \accStep02Hash forcedStep02Hash t
                   cont (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
                     pguard (pisNone # move.thread.state) $
                       move.nextHash #== pasByteStr # forcedStep02Hash
-                        #&& move.nextState #== pconstant (Constr 1 [])
+                        #&& pisNone # move.nextState
                 _ -> \_ -> perror
             ]
     )
@@ -302,156 +287,125 @@ fieldPreimageLengthMismatchStep02Accepted = plam $ \step03HashData threadPolicy 
 --   for arbitrarily large (> 32,768 B) forced-tx committed field preimages.
 fieldPreimageLengthMismatchStep02Forced :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 fieldPreimageLengthMismatchStep02Forced = plam $ \step03HashData threadPolicy certPolicyData ctx ->
-  classicStep
+  indexedStep
     threadPolicy
     [txReferenceInputs]
-    ( \args cont ->
-        pconstr args $ \argTag argFields ->
-          plet (pasByteStr # step03HashData) $ \step03Hash ->
-            let allowForcedDirB subject fieldIdx fieldIdxD =
-                  pif
-                    (pasInt # pat 1 (pconstrFields subject) #== pconstant directionWrongfulRejection)
-                    ( plet (popenedRejectionReasonV1 # subject) $ \reason ->
-                        reason #== pconstrOf fieldPreimageLengthMismatchReasonTag [fieldIdxD]
-                          #|| pinvert (pleafAdmitsPhase subject (pconstant True) 0)
-                          #|| pconstr reason (\rTag rFs -> rTag #== pconstant fieldPreimageLengthMismatchReasonTag #&& fieldIdx #< pasInt # pat 0 rFs)
-                    )
-                    (pconstant True)
-                expectPending move k =
-                  pguard (move.nextHash #== step03Hash) $
-                    pconstr move.thread.state $ \optTag optFields ->
-                      pguard (optTag #== 0) $
-                        pconstr (pat 0 optFields) $ \stTag _ ->
-                          pguard (stTag #== 1) k
-             in pif
-                  (argTag #== 1)
-                  ( -- 1: AuthenticateForced { input_index, output_index, header, membership, claim }
-                    pfieldsN 5 argFields $ \case
-                      [inIdxD, outIdxD, header, membership, claim] -> \_ ->
-                        cont (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                          expectPending move $
-                            popenForcedSubjectV1 move.thread.name header membership $ \subject view ->
-                              plet (pasByteStr # pat 3 (pconstrFields subject)) $ \txId ->
-                                plet (pasByteStr # pat 2 (pconstrFields (pat 1 (pconstrFields (pat 2 (pconstrFields membership)))))) $ \lengths ->
-                                  pauthenticatedLengthEvidence
-                                    (Verified txId view)
-                                    lengths
-                                    claim
-                                    (pasList # move.field txReferenceInputs)
-                                    (pasByteStr # certPolicyData)
-                                    $ \fieldIdx declLen actLen ->
-                                      plet (pI fieldIdx) $ \fieldIdxD ->
-                                        pguard
-                                          (allowForcedDirB subject fieldIdx fieldIdxD)
-                                          (move.nextState #== pconstrOf 0 [subject, fieldIdxD, pI declLen, pI actLen])
-                      _ -> \_ -> perror
+    ( \argTag restArgs state move ->
+        plet (pasByteStr # step03HashData) $ \step03Hash ->
+          plet
+            ( plam $ \subject fieldIdx fieldIdxD ->
+                pif
+                  (pasInt # pat 1 (pconstrFields subject) #== pconstant directionWrongfulRejection)
+                  ( plet (popenedRejectionReasonV1 # subject) $ \reason ->
+                      reason #== pconstrOf fieldPreimageLengthMismatchReasonTag [fieldIdxD]
+                        #|| pinvert (pleafAdmitsPhase subject (pconstant True) 0)
+                        #|| pconstr reason (\rTag rFs -> rTag #== pconstant fieldPreimageLengthMismatchReasonTag #&& fieldIdx #< pasInt # pat 0 rFs)
                   )
-                  ( pif
-                      (argTag #== 2)
-                      ( -- 2: AuthenticateForcedOutOfDomain { input_index, output_index, header, membership }
-                        pfieldsN 4 argFields $ \case
-                          [inIdxD, outIdxD, header, membership] -> \_ ->
-                            cont (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                              expectPending move $
-                                popenForcedSubjectV1 move.thread.name header membership $ \subject _ ->
-                                  pconstr (popenedRejectionReasonV1 # subject) $ \rTag rFields ->
-                                    pguard (rTag #== pconstant fieldPreimageLengthMismatchReasonTag) $
-                                      plet (pat 0 rFields) $ \fieldIdxD ->
-                                        plet (pasInt # fieldIdxD) $ \fieldIdx ->
-                                          pguard (fieldIdx #< 0 #|| pconstant fieldCount #<= fieldIdx) $
-                                            move.nextState #== pconstrOf 0 [subject, fieldIdxD, pconstant (I 0), pconstant (I 0)]
-                          _ -> \_ -> perror
-                      )
-                      ( -- 3: ProveOversizedForced (Start from PendingForced tag 1, Step on Streaming tag 2)
+                  (pconstant True)
+            )
+            $ \allowed ->
+              plet
+                ( plam $ \subject fieldIdxD declLenD expectedCommD totalLenD cv0 cur0 batchBytes ->
+                    plet (pasInt # totalLenD) $ \totalLen ->
+                      pblake2b256CompressBlocks cv0 cur0 totalLen batchBytes $ \nextCv nextCur ->
+                        pif
+                          (nextCur #== totalLen)
+                          ( pguard (psliceBS # 0 # 32 # nextCv #== pasByteStr # expectedCommD) $
+                              move.nextHash #== step03Hash
+                                #&& move.nextState #== pconstrOf 0 [subject, fieldIdxD, declLenD, totalLenD]
+                          )
+                          ( move.nextHash #== move.thread.ownHash
+                              #&& move.nextState
+                                #== pconstrOf 2 [subject, fieldIdxD, declLenD, expectedCommD, pB nextCv, pI nextCur, totalLenD]
+                          )
+                )
+                $ \runBatch ->
+                  pconstr state $ \stTag stFields ->
+                    pif
+                      (stTag #== 2)
+                      ( -- Streaming: only ProveOversizedForced can resume a batch.
                         pguard (argTag #== 3) $
-                          pnonEmpty argFields $ \inIdxD afterIn ->
-                            pnonEmpty afterIn $ \outIdxD restArgs ->
-                              cont (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                                plet
-                                  ( plam $ \subject fieldIdxD declLenD expectedCommD totalLenD cv0 cur0 batchBytes ->
-                                      plet (pasInt # totalLenD) $ \totalLen ->
-                                        pblake2b256CompressBlocks cv0 cur0 totalLen batchBytes $ \nextCv nextCur ->
-                                          pif
-                                            (nextCur #== totalLen)
-                                            ( pguard (psliceBS # 0 # 32 # nextCv #== pasByteStr # expectedCommD) $
-                                                move.nextHash #== step03Hash
-                                                  #&& move.nextState #== pconstrOf 0 [subject, fieldIdxD, declLenD, totalLenD]
-                                            )
-                                            ( move.nextHash #== move.thread.ownHash
-                                                #&& move.nextState
-                                                  #== pconstrOf 2 [subject, fieldIdxD, declLenD, expectedCommD, pB nextCv, pI nextCur, totalLenD]
-                                            )
-                                  )
-                                  $ \runBatch ->
-                                    pconstr move.thread.state $ \optTag optFields ->
-                                      pguard (optTag #== 0) $
-                                        pconstr (pat 0 optFields) $ \stTag stFields ->
-                                          pif
-                                            (stTag #== 1)
-                                            ( -- Start: [header, membership, fieldIdx, totalLength, batchBytes]
-                                              pfieldsN 5 restArgs $ \case
-                                                [header, membership, fieldIdxD, totalLenD, batchBytesD] -> \_ ->
-                                                  pguard (pconstant maxTransactionAggregateFieldBytes #< pasInt # totalLenD) $
-                                                    popenForcedSubjectV1 move.thread.name header membership $ \subject view ->
-                                                      plet (pasInt # fieldIdxD) $ \fieldIdx ->
-                                                        pguard (allowForcedDirB subject fieldIdx fieldIdxD) $
-                                                          let srcFields = pconstrFields (pat 1 (pconstrFields (pat 2 (pconstrFields membership))))
-                                                           in plet (pasByteStr # pat 1 srcFields) $ \witnessSet ->
-                                                                plet (pasByteStr # pat 2 srcFields) $ \lengths ->
-                                                                  pdecodeNativeTxFieldPreimageLengthsV1 lengths $ \lens ->
-                                                                    plet (pfieldPreimageLengthAt lens fieldIdx) $ \declLen ->
-                                                                      plet
-                                                                        ( pif
-                                                                            (fieldIdx #< 6)
-                                                                            ( pcaseInt
-                                                                                fieldIdx
-                                                                                [ view.body.spendInputsHash
-                                                                                , view.body.referenceInputsHash
-                                                                                , view.body.outputsHash
-                                                                                , view.body.requiredObserversHash
-                                                                                , view.body.requiredSignersHash
-                                                                                , view.body.mintHash
-                                                                                ]
-                                                                            )
-                                                                            ( pdecodeNativeTxWitnessSetCompact witnessSet $ \ws ->
-                                                                                pcaseInt
-                                                                                  (fieldIdx - 6)
-                                                                                  [ ws.scriptTxWitsHash
-                                                                                  , ws.addrTxWitsHash
-                                                                                  , ws.redeemerTxWitsHash
-                                                                                  ]
-                                                                            )
-                                                                        )
-                                                                        $ \expectedComm ->
-                                                                          runBatch
-                                                                            # subject
-                                                                            # fieldIdxD
-                                                                            # pI declLen
-                                                                            # pB expectedComm
-                                                                            # totalLenD
-                                                                            # pconstant initialChaining256
-                                                                            # 0
-                                                                            # (pasByteStr # batchBytesD)
-                                                _ -> \_ -> perror
-                                            )
-                                            ( -- Step: [batchBytes]
-                                              pguard (stTag #== 2) $
-                                                pfieldsN 7 stFields $ \case
-                                                  [subject, fieldIdxD, declLenD, expectedCommD, cvD, cursorD, totalLenD] -> \_ ->
-                                                    pnonEmpty restArgs $ \batchBytesD _ ->
-                                                      runBatch
-                                                        # subject
-                                                        # fieldIdxD
-                                                        # declLenD
-                                                        # expectedCommD
-                                                        # totalLenD
-                                                        # (pasByteStr # cvD)
-                                                        # (pasInt # cursorD)
-                                                        # (pasByteStr # batchBytesD)
-                                                  _ -> \_ -> perror
-                                            )
+                          pfieldsN 7 stFields $ \case
+                            [subject, fieldIdxD, declLenD, expectedCommD, cvD, cursorD, totalLenD] -> \_ ->
+                              pnonEmpty restArgs $ \batchBytesD _ ->
+                                runBatch
+                                  # subject
+                                  # fieldIdxD
+                                  # declLenD
+                                  # expectedCommD
+                                  # totalLenD
+                                  # (pasByteStr # cvD)
+                                  # (pasInt # cursorD)
+                                  # (pasByteStr # batchBytesD)
+                            _ -> \_ -> perror
                       )
-                  )
+                      ( -- PendingForced: all three arms authenticate the same leaf.
+                        pguard (stTag #== 1 #&& (argTag #== 3 #|| move.nextHash #== step03Hash)) $
+                          pnonEmpty restArgs $ \header afterHeader ->
+                            pnonEmpty afterHeader $ \membership evidence ->
+                              popenForcedSubjectV1 move.thread.name header membership $ \subject view ->
+                                let source = pconstrFields (pat 1 (pconstrFields (pat 2 (pconstrFields membership))))
+                                    lengths = pasByteStr # pat 2 source
+                                    witnessSet = pasByteStr # pat 1 source
+                                 in pcaseInt
+                                      (argTag - 1)
+                                      [ -- AuthenticateForced
+                                        pclaimedPreimage
+                                          (Verified (pasByteStr # pat 3 (pconstrFields subject)) view)
+                                          (pat 0 evidence)
+                                          (pasList # move.field txReferenceInputs)
+                                          (pasByteStr # certPolicyData)
+                                          ( \fieldIdx preimage ->
+                                              plet (pI fieldIdx) $ \fieldIdxD ->
+                                                pguard (allowed # subject # fieldIdx # fieldIdxD) $
+                                                  pdecodeNativeTxFieldPreimageLengthsV1 lengths $ \lens ->
+                                                    move.nextState #== pconstrOf 0 [subject, fieldIdxD, pI (pfieldPreimageLengthAt lens fieldIdx), pI (plengthBS # preimage)]
+                                          )
+                                      , -- AuthenticateForcedOutOfDomain
+                                        pconstr (popenedRejectionReasonV1 # subject) $ \rTag rFields ->
+                                          pguard (rTag #== pconstant fieldPreimageLengthMismatchReasonTag) $
+                                            plet (pat 0 rFields) $ \fieldIdxD ->
+                                              plet (pasInt # fieldIdxD) $ \fieldIdx ->
+                                                pguard (fieldIdx #< 0 #|| pconstant fieldCount #<= fieldIdx) $
+                                                  move.nextState #== pconstrOf 0 [subject, fieldIdxD, pconstant (I 0), pconstant (I 0)]
+                                      , -- Start ProveOversizedForced
+                                        pfieldsN 3 evidence $ \case
+                                          [fieldIdxD, totalLenD, batchBytesD] -> \_ ->
+                                            pguard (pconstant maxTransactionAggregateFieldBytes #< pasInt # totalLenD) $
+                                              plet (pasInt # fieldIdxD) $ \fieldIdx ->
+                                                pguard (allowed # subject # fieldIdx # fieldIdxD) $
+                                                  pdecodeNativeTxFieldPreimageLengthsV1 lengths $ \lens ->
+                                                    plet (pfieldPreimageLengthAt lens fieldIdx) $ \declLen ->
+                                                      plet
+                                                        ( pif
+                                                            (fieldIdx #< 6)
+                                                            ( pcaseInt
+                                                                fieldIdx
+                                                                [ view.body.spendInputsHash
+                                                                , view.body.referenceInputsHash
+                                                                , view.body.outputsHash
+                                                                , view.body.requiredObserversHash
+                                                                , view.body.requiredSignersHash
+                                                                , view.body.mintHash
+                                                                ]
+                                                            )
+                                                            ( pdecodeNativeTxWitnessSetCompact witnessSet $ \ws ->
+                                                                pcaseInt (fieldIdx - 6) [ws.scriptTxWitsHash, ws.addrTxWitsHash, ws.redeemerTxWitsHash]
+                                                            )
+                                                        )
+                                                        $ \expectedComm ->
+                                                          runBatch
+                                                            # subject
+                                                            # fieldIdxD
+                                                            # pI declLen
+                                                            # pB expectedComm
+                                                            # totalLenD
+                                                            # pconstant initialChaining256
+                                                            # 0
+                                                            # (pasByteStr # batchBytesD)
+                                          _ -> \_ -> perror
+                                      ]
+                      )
     )
     ctx
 
