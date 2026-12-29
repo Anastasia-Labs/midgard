@@ -195,10 +195,11 @@ pvalueRule (ThreadFee cap) inputs fee spent kept =
   plet spent $ \spent ->
     plet kept $ \kept ->
       -- The inputs hold at least the thread.
-      pif
-        (pisEmpty (ptail # inputs))
-        (plet (pasInt # fee) $ \paid -> spent - kept #<= pif (paid #<= pconstant cap) paid (pconstant cap))
-        (spent #<= kept)
+      pnonEmpty inputs $ \_ more ->
+        pcaseList
+          more
+          (plet (pasInt # fee) $ \paid -> spent - kept #<= pif (paid #<= pconstant cap) paid (pconstant cap))
+          (\_ _ -> spent #<= kept)
 
 {- | @continue_with_value_rule@ with @mover_is_authorized@, after
 'pthreadInput': the output goes to a script, holds besides Ada exactly the

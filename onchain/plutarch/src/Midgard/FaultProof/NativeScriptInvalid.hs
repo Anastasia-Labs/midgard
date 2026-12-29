@@ -447,7 +447,8 @@ nativeScriptInvalidStep03 = plam $ \step04HashD threadPolicy proofPolicy proofAd
     Final {proofPolicy, proofAddress, threadPolicy}
     [txReferenceInputs]
     ( \finish ->
-        pexpectSome finish.thread.state $ \stateD ->
+        plet (plam $ \outIdx fpIdx -> finish.closes outIdx fpIdx) $ \close ->
+          pexpectSome finish.thread.state $ \stateD ->
           pfieldsN 4 (pconstrFields stateD) $ \case
             [subjD, txIdD, wsHashD, itemCommD] -> \afterItemComm ->
               pconstr finish.payload $ \arm _ ->
@@ -455,7 +456,7 @@ nativeScriptInvalidStep03 = plam $ \step04HashD threadPolicy proofPolicy proofAd
                   (arm #== 2)
                   ( pfieldsN 2 finish.arguments $ \case
                       [outIdxD, fpMintIdxD] -> \_ ->
-                        finish.closes (pasInt # outIdxD) (pasInt # fpMintIdxD)
+                        close # (pasInt # outIdxD) # (pasInt # fpMintIdxD)
                           #&& pasByteStr # itemCommD #== mempty
                           #&& pterminalPhaseContradictionByTagV1 subjD witnessNativeScriptFalseTag 5 (pconstant False)
                       _ -> \_ -> perror
@@ -489,7 +490,7 @@ nativeScriptInvalidStep03 = plam $ \step04HashD threadPolicy proofPolicy proofAd
                                                       PNothing -> perror
                                                       PJust hdr -> pmatch hdr $ \(PVersionedScriptHeaderV1 lang payOff payLen) ->
                                                         pguard (lang #== 0) $
-                                                          finish.closes (pasInt # outIdxD) (pasInt # fpMintIdxD)
+                                                          close # (pasInt # outIdxD) # (pasInt # fpMintIdxD)
                                                             #&& payLen #<= pconstant directScriptBytesLimit
                                                             #&& pfieldItemCount view #<= pconstant directSignerLimit
                                                             #&& pfoldOpenedField
