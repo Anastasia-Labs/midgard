@@ -10,7 +10,7 @@ module Midgard.Lib.NativeTx.Components.Encode (
   pencodeMidgardAddressWitness,
 ) where
 
-import Midgard.Lib.Data (pat, pats, pconsByte, pconstr, pconstrFields, pguard, punpair, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseList, pconsByte, pconstr, pconstrFields, pguard, punpair, (#&&))
 import Midgard.Lib.LedgerOutput.Descriptor (pencodeMidgardAddress, pencodeMidgardVersionedScript)
 import Midgard.Lib.NativeTx.Codec (pbytesHead, pcborHead, pcborUint)
 import Midgard.Lib.ScriptProof (planguageTag)
@@ -86,24 +86,20 @@ pass over the list: every entry is unpacked and validated once.
 -}
 pgroups :: Term s (PBuiltinList (PBuiltinPair PData PData) :--> PPair PInteger PByteString)
 pgroups = phoistAcyclic $ plam $ \assets ->
-  pmatch assets $ \case
-    PNil -> pcon (PPair 0 (pconstant ""))
-    PCons first rest ->
-      pmatch (pencodeAsset # first) $ \(PPair policy entry) ->
-        pgroupsGo # policy # 1 # entry # rest
+  pcaseList assets (pcon (PPair 0 (pconstant ""))) $ \first rest ->
+    pmatch (pencodeAsset # first) $ \(PPair policy entry) ->
+      pgroupsGo # policy # 1 # entry # rest
 
 pgroupsGo :: Term s (PByteString :--> PInteger :--> PByteString :--> PBuiltinList (PBuiltinPair PData PData) :--> PPair PInteger PByteString)
 pgroupsGo = phoistAcyclic $ pfix $ \self -> plam $ \policy count entries assets ->
-  pmatch assets $ \case
-    PNil -> pcon (PPair 1 (pfinishGroup # policy # count # entries))
-    PCons item rest ->
-      pmatch (pencodeAsset # item) $ \(PPair p entry) ->
-        pif
-          (p #== policy)
-          (self # policy # (count + 1) # (entries <> entry) # rest)
-          ( pmatch (self # p # 1 # entry # rest) $ \(PPair groupCount groups) ->
-              pcon (PPair (groupCount + 1) (pfinishGroup # policy # count # entries <> groups))
-          )
+  pcaseList assets (pcon (PPair 1 (pfinishGroup # policy # count # entries))) $ \item rest ->
+    pmatch (pencodeAsset # item) $ \(PPair p entry) ->
+      pif
+        (p #== policy)
+        (self # policy # (count + 1) # (entries <> entry) # rest)
+        ( pmatch (self # p # 1 # entry # rest) $ \(PPair groupCount groups) ->
+            pcon (PPair (groupCount + 1) (pfinishGroup # policy # count # entries <> groups))
+        )
 
 pfinishGroup :: Term s (PByteString :--> PInteger :--> PByteString :--> PByteString)
 pfinishGroup = phoistAcyclic $ plam $ \policy count entries ->

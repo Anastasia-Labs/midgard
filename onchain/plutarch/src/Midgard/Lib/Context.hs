@@ -132,8 +132,8 @@ poutRefEq :: Term s (PData :--> PData :--> PBool)
 poutRefEq = phoistAcyclic $ plam $ \a b ->
   pnonEmpty (pconstrFields a) $ \aId afterAId ->
     pnonEmpty (pconstrFields b) $ \bId afterBId ->
-      pasInt # pat 0 afterAId #== pasInt # pat 0 afterBId
-        #&& pasByteStr # aId #== pasByteStr # bId
+      pasByteStr # aId #== pasByteStr # bId
+        #&& pasInt # pat 0 afterAId #== pasInt # pat 0 afterBId
 
 {- | The resolved output of the input with the given reference. The script
 fails when no input has it.
@@ -209,9 +209,12 @@ must refuse a negative one, as Aiken's @list.at@ does, uses 'pindexFrom0'.
 pindex :: Term s (PInteger :--> PBuiltinList a :--> a)
 pindex = phoistAcyclic $ plam $ \index xs -> pnonEmpty (pdropList # index # xs) const
 
+pindex0 :: Term s (PInteger :--> PBuiltinList a :--> a)
+pindex0 = phoistAcyclic $ plam $ \index xs -> pguard (0 #<= index) (pnonEmpty (pdropList # index # xs) const)
+
 -- | The element at an index, refusing a negative index as @list.at@ does.
 pindexFrom0 :: Term s PInteger -> Term s (PBuiltinList a) -> Term s a
-pindexFrom0 index xs = pguard (0 #<= index) (pindex # index # xs)
+pindexFrom0 index xs = pindex0 # index # xs
 
 {- | The lovelace of an input's, reference input's or output's value. L3: the
 Ada entry is first in each of them, present even with no other asset.

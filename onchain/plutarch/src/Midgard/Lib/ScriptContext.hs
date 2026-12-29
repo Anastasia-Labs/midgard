@@ -711,59 +711,76 @@ pcredentialSummaryFromData = phoistAcyclic $ plam $ \credD ->
   pconstr credD $ \tag fs ->
     pnonEmpty fs $ \hD _ -> smallConstr tag [pbytesDataSummaryOf # (pasByteStr # hD)]
 
-paddressSummaryFromData :: Term s (PData :--> PBool :--> PData)
-paddressSummaryFromData = phoistAcyclic $ plam $ \addrD midgardEnc ->
-  pats [0, 2, 3] (pconstrFields addrD) $ \case
-    [protD, payD, stakeD] ->
-      let prot = pconstr protD $ \tag _ -> tag #== 1
-          stakeSum = pconstr stakeD $ \tag fs ->
-            pif
-              (tag #== 1)
-              noneSummary
-              (pnonEmpty fs $ \credD _ -> smallConstr 0 [smallConstr 0 [pcredentialSummaryFromData # credD]])
-       in smallConstr
-            (pif (midgardEnc #&& prot) 1 0)
-            [pcredentialSummaryFromData # payD, stakeSum]
-    _ -> perror
-
 {- | @ledger_output_summaries_of_authenticated_parts_v1(output, value, datum)@:
 returns the 3-tuple @(cardano_tx_out, midgard_tx_out, spend_datum)@ as Data @List@.
 Does not read @output.value@ or @output.datum_cbor@.
+
+Shares both @addrFields@ and the 3-element @[valSum, datumFieldSum, refSum]@
+tail between @cardano_tx_out@ and @midgard_tx_out@ for protected outputs.
 -}
 pledgerOutputSummariesOfAuthenticatedParts :: Term s (PData :--> PData :--> PData :--> PData)
 pledgerOutputSummariesOfAuthenticatedParts = phoistAcyclic $ plam $ \outputD valSum datumOptD ->
   pats [0, 3] (pconstrFields outputD) $ \case
     [addrD, scriptRefOptD] ->
-      plet
-        ( pconstr scriptRefOptD $ \tag fs ->
-            pif
-              (tag #== 1)
-              noneSummary
-              ( pnonEmpty fs $ \scriptD _ ->
-                  pats [0, 1] (pconstrFields scriptD) $ \case
-                    [langD, bytesD] -> smallConstr 0 [phash28Summary # pscriptHash (planguageTag langD) (pasByteStr # bytesD)]
-                    _ -> perror
-              )
-        )
-        $ \refSum ->
-          let buildWith datumFieldSum spendDatumSum =
-                plet (smallConstr 0 [paddressSummaryFromData # addrD # pconstant False, valSum, datumFieldSum, refSum]) $ \cardanoOut ->
-                  plet
-                    ( pconstr (pat 0 (pconstrFields addrD)) $ \protTag _ ->
-                        pif
-                          (protTag #== 1)
-                          (smallConstr 0 [paddressSummaryFromData # addrD # pconstant True, valSum, datumFieldSum, refSum])
-                          cardanoOut
-                    )
-                    $ \midgardOut ->
-                      tripleData cardanoOut midgardOut spendDatumSum
-           in pconstr datumOptD $ \tag fs ->
-                pif
-                  (tag #== 1)
-                  (buildWith noOutputDatumSummary noneSummary)
-                  ( pnonEmpty fs $ \dSum _ ->
-                      buildWith (smallConstr 2 [dSum]) (smallConstr 0 [dSum])
+      pats [0, 2, 3] (pconstrFields addrD) $ \case
+        [protD, payD, stakeD] ->
+          plet
+            ( pprependDataListSummary
+                # (pcredentialSummaryFromData # payD)
+                # ( pprependDataListSummary
+                      # ( pconstr stakeD $ \tag fs ->
+                            pif
+                              (tag #== 1)
+                              noneSummary
+                              (pnonEmpty fs $ \credD _ -> smallConstr 0 [smallConstr 0 [pcredentialSummaryFromData # credD]])
+                        )
+                      # pemptyDataListSummary
                   )
+            )
+            $ \addrFields ->
+              plet
+                ( pconstr scriptRefOptD $ \tag fs ->
+                    pif
+                      (tag #== 1)
+                      noneSummary
+                      ( pnonEmpty fs $ \scriptD _ ->
+                          pats [0, 1] (pconstrFields scriptD) $ \case
+                            [langD, bytesD] -> smallConstr 0 [phash28Summary # pscriptHash (planguageTag langD) (pasByteStr # bytesD)]
+                            _ -> perror
+                      )
+                )
+                $ \refSum ->
+                  plet
+                    ( plam $ \datumFieldSum spendDatumSum ->
+                        plet
+                          ( pprependDataListSummary
+                              # valSum
+                              # ( pprependDataListSummary
+                                    # datumFieldSum
+                                    # (pprependDataListSummary # refSum # pemptyDataListSummary)
+                                )
+                          )
+                          $ \txOutTail ->
+                            plet (psmallConstrDataSummary # 0 # (pprependDataListSummary # (psmallConstrDataSummary # 0 # addrFields) # txOutTail)) $ \cardanoOut ->
+                              plet
+                                ( pconstr protD $ \protTag _ ->
+                                    pif
+                                      (protTag #== 1)
+                                      (psmallConstrDataSummary # 0 # (pprependDataListSummary # (psmallConstrDataSummary # 1 # addrFields) # txOutTail))
+                                      cardanoOut
+                                )
+                                $ \midgardOut ->
+                                  tripleData cardanoOut midgardOut spendDatumSum
+                    )
+                    $ \buildWith ->
+                      pconstr datumOptD $ \tag fs ->
+                        pif
+                          (tag #== 1)
+                          (buildWith # noOutputDatumSummary # noneSummary)
+                          ( pnonEmpty fs $ \dSum _ ->
+                              buildWith # smallConstr 2 [dSum] # smallConstr 0 [dSum]
+                          )
+        _ -> perror
     _ -> perror
 
 -- 5. tx_in_info_data_v1 -----------------------------------------------------------

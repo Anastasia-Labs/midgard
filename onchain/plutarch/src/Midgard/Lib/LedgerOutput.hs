@@ -50,7 +50,7 @@ pisCanonicalAddress = phoistAcyclic $ plam $ \bytes ->
   plet (plengthBS # bytes) $ \len ->
     pif
       (len #== 29)
-      (95 #< pbyteAt bytes 0 #&& pbyteAt bytes 0 #< 128)
+      (plet (pbyteAt bytes 0) $ \h -> 95 #< h #&& h #< 128)
       (len #== 57 #&& pbyteAt bytes 0 #< 64)
 
 {- | @decode_canonical_address_bytes@: @none@ for bytes that are not a
@@ -64,15 +64,16 @@ pcanonicalAddress bytesTerm none some =
       ( plet (pbyteAt bytes 0) $ \header ->
           plet (pdiv # header # 16) $ \kind ->
             plet (pmod # header # 16) $ \nibble ->
-              some
-                CanonicalAddress
-                  { protected = 8 #<= nibble
-                  , networkId = pif (8 #<= nibble) (nibble - 8) nibble
-                  , paymentIsScript = kind #== 1 #|| kind #== 3 #|| kind #== 7
-                  , paymentHash = psliceBS # 1 # 28 # bytes
-                  , hasStake = kind #< 4
-                  , stakeIsScript = kind #== 2 #|| kind #== 3
-                  , stakeHash = psliceBS # 29 # 28 # bytes
-                  }
+              plet (8 #<= nibble) $ \prot ->
+                some
+                  CanonicalAddress
+                    { protected = prot
+                    , networkId = pif prot (nibble - 8) nibble
+                    , paymentIsScript = pmod # kind # 2 #== 1
+                    , paymentHash = psliceBS # 1 # 28 # bytes
+                    , hasStake = kind #< 4
+                    , stakeIsScript = kind #== 2 #|| kind #== 3
+                    , stakeHash = psliceBS # 29 # 28 # bytes
+                    }
       )
       none
