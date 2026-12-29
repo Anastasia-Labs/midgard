@@ -77,6 +77,7 @@ module Midgard.Lib.LedgerOutput.Scan (
   pfromControlData,
   ptoControlData,
   pwithScanControl,
+  pwithScanPosition,
   pinitialControl,
   pcontrolIsWellFormed,
   pencodeControl,
@@ -103,7 +104,7 @@ import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), pheadAtMajor)
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstrFields, pdropList, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconsByte, pconstrFields, pdropList, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
 import Midgard.Lib.LedgerOutput (pisCanonicalAddress)
 import Midgard.Lib.LedgerOutput.Commitment (maxCardanoValueCborBytes)
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborUint)
@@ -193,6 +194,13 @@ pfromControlData d = pcon (PScanControl (pconstrFields d))
 -- | Zero-copy conversion to a @Constr 0 [23 items]@ datum or redeemer.
 ptoControlData :: Term s PScanControl -> Term s PData
 ptoControlData c = pforgetData (pconstrBuiltin # 0 # pto c)
+
+-- | Stage and cursor of an already decoded or locally constructed control.
+pwithScanPosition :: Term s PScanControl -> (Term s PInteger -> Term s PInteger -> Term s r) -> Term s r
+pwithScanPosition control k =
+  pats [1, 2] (pto control) $ \case
+    [stageD, cursorD] -> k (pasInt # stageD) (pasInt # cursorD)
+    _ -> perror
 
 -- | Unpacks all 23 fields of a 'PScanControl' in one list walk.
 pwithScanControl :: Term s PScanControl -> (PScanControlFields s -> Term s r) -> Term s r

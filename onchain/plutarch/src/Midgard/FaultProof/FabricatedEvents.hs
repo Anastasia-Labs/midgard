@@ -123,21 +123,21 @@ pwithValueCarriage ::
   (Term s PByteString -> Term s PByteString -> Term s PBool) ->
   Term s PBool
 pwithValueCarriage fam refs valCarriageD k =
-  pconstr valCarriageD $ \vTag vFs ->
-    pcaseInt
-      vTag
-      [ plet (pasByteStr # pat 0 vFs) $ \bs ->
-          plet (pblake2b_256 # bs) $ \vh ->
-            k vh (infoHashOfValueBytes fam bs vh)
-      , plet (pconcatRawChunks # refs # (pasList # pat 0 vFs)) $ \bs ->
-          plet (pblake2b_256 # bs) $ \vh ->
-            k vh (infoHashOfValueBytes fam bs vh)
-      , pinput (pindexFrom0 (pasInt # pat 0 vFs) refs) $ \_ refOut ->
-          poutput refOut $ \_ _ datumD _ ->
-            plet (pinlineDatum datumD) $ \valData ->
-              plet (pserialiseData # valData) $ \valBytes ->
-                k (pblake2b_256 # valBytes) (infoHashOfValue fam valData valBytes)
-      ]
+  plet (plam k) $ \onCarriage ->
+    pconstr valCarriageD $ \vTag vFs ->
+      plet (pat 0 vFs) $ \payload ->
+        pif
+          (vTag #== 2)
+          ( pinput (pindexFrom0 (pasInt # payload) refs) $ \_ refOut ->
+              poutput refOut $ \_ _ datumD _ ->
+                plet (pinlineDatum datumD) $ \valData ->
+                  plet (pserialiseData # valData) $ \valBytes ->
+                    onCarriage # (pblake2b_256 # valBytes) # infoHashOfValue fam valData valBytes
+          )
+          ( plet (pcaseInt vTag [pasByteStr # payload, pconcatRawChunks # refs # (pasList # payload)]) $ \bs ->
+              plet (pblake2b_256 # bs) $ \vh ->
+                onCarriage # vh # infoHashOfValueBytes fam bs vh
+          )
 
 data EventFamily = EventFamily
   { categoryId :: ByteString

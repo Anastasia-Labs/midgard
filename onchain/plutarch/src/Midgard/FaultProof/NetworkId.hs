@@ -54,18 +54,21 @@ import Midgard.Lib.Data (
  )
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..), ValidationSourceKind (Forced), pverifyTxCompactCborV1Of)
 import Midgard.Lib.NativeTx.Components.Decode (MidgardAddress (..), pdecodeMidgardTxOutputAddressCbor, pdecodeMidgardTxOutputNetworkIdCborMaybe)
-import Midgard.Lib.NativeTx.FieldAccess.Views (Door (Resumable, Walked), FieldView (..), Half (BodyField), Verified (Verified), noWitnessSet, pfieldItemHeaderAt, pfieldView, pprovisionalFieldItemCount)
+import Midgard.Lib.NativeTx.FieldAccess (pitemsEnd)
+import Midgard.Lib.NativeTx.FieldAccess.Views (Door (Resumable), FieldView (..), Half (BodyField), Verified (Verified), noWitnessSet, pfieldItemHeaderAt, pfieldView)
 import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
   FieldGrammarCheckpoint (..),
+  FieldWalkCheckpoint (..),
+  checkpointDomain,
   pcertifyFieldGrammarBudget,
+  pcheckpointIsBoundToView,
   pdecodeFieldGrammarCheckpoint,
+  pdecodeFieldWalkCheckpoint,
   pfieldGrammarCheckpointHash,
   pfieldGrammarIsComplete,
   pfieldWalkCheckpointHash,
-  presumeBodyFieldWalkFromCommitment,
-  pwalkAtStart,
   pwalkAtStartWithCount,
  )
 import Plutarch.Builtin.Crypto (pblake2b_256)
@@ -254,138 +257,108 @@ networkIdForcedScan env = plam $ \step02HashData threadPolicy certPolicyData ctx
                     plet (pasList # move.field txReferenceInputs) $ \refs ->
                       plet (pasByteStr # certPolicyData) $ \certPolicy ->
                         plet (plam $ \cpHash -> move.nextHash #== move.thread.ownHash #&& move.nextState #== pconstrOf 2 [bound, pforgetData (pdata cpHash)]) $ \emitScanning ->
-                          let -- Hoisted grammar step shared by `StartGrammar` and `ResumeGrammar`.
-                              runGrammar = plam $ \stride readRange byteAt fIdx comm total decl next off budget ->
-                                let view = FieldView stride decl 0 total (pconstant True) readRange byteAt
-                                    prior = FieldGrammarCheckpoint badTxId fIdx comm total decl next off
-                                 in pcertifyFieldGrammarBudget view prior budget $ \nextGc ->
-                                      move.nextHash #== move.thread.ownHash
-                                        #&& move.nextState #== pconstrOf 1 [bound, pforgetData (pdata (pfieldGrammarCheckpointHash nextGc))]
-                           in plet runGrammar $ \doGrammar ->
-                                -- Pay `FieldOpeningV1` body check + `pverifyTxCompactCborV1Of Forced` once across all 5 arms.
-                                pconstr openingD $ \opTag opFs ->
-                                  pguard (opTag #== 0) $
-                                    pnonEmpty opFs $ \compactD afterCompact ->
-                                      plet (pnonEmpty afterCompact const) $ \carriage ->
-                                        pverifyTxCompactCborV1Of Forced badTxId (pasByteStr # compactD) $ \compactView ->
-                                          let verified = Verified badTxId compactView
-                                              resumeGrammar cpBytesD k =
-                                                pguard (stTag #== 1) $
-                                                  plet (pasByteStr # cpBytesD) $ \cpBytes ->
-                                                    pdecodeFieldGrammarCheckpoint cpBytes $ \gc ->
-                                                      pguard (pblake2b_256 # (pconstant grammarCheckpointDomain <> cpBytes) #== pasByteStr # pat 0 afterBound) $
-                                                        pfieldView BodyField Resumable verified noWitnessSet gc.gcFieldIndex carriage refs certPolicy $ \commitment view ->
-                                                          plet (pprovisionalFieldItemCount view) $ \declared ->
-                                                            pguard
-                                                              ( gc.gcTxId #== badTxId
-                                                                  #&& gc.gcCommitment #== commitment
-                                                                  #&& gc.gcTotal #== view.fvTotal
-                                                                  #&& gc.gcDeclared #== declared
-                                                                  #&& view.fvHeaderLen #<= gc.gcOffset
-                                                                  #&& pif
-                                                                    (gc.gcNext #== declared)
-                                                                    (gc.gcOffset #== gc.gcTotal)
-                                                                    (pfieldItemHeaderAt view gc.gcOffset $ \payload len -> payload + len #<= gc.gcTotal)
-                                                              )
-                                                              (k view gc)
-                                           in pif
+                          pconstr openingD $ \opTag opFs ->
+                            pguard (opTag #== 0) $
+                              pfieldsN 2 opFs $ \case
+                                [compactD, carriage] -> \_ ->
+                                  pverifyTxCompactCborV1Of Forced badTxId (pasByteStr # compactD) $ \compactView ->
+                                    -- All five arms open outputs. Resumed checkpoints must name that same field.
+                                    plet (pconstant outputsFieldIndex) $ \idx ->
+                                      pfieldView BodyField Resumable (Verified badTxId compactView) noWitnessSet idx carriage refs certPolicy $ \comm view ->
+                                        -- Outputs have variable width, so the resumable count is provisional on every tier.
+                                        let decl = view.fvDeclared
+                                            start = pwalkAtStartWithCount badTxId idx view decl
+                                            startScan = emitScanning # pfieldWalkCheckpointHash start
+                                            committed = pasByteStr # pat 0 afterBound
+                                            runGrammar = plam $ \next off budget ->
+                                              pguard (0 #< budget #&& budget #<= pconstant networkGrammarBatch) $
+                                                let prior = FieldGrammarCheckpoint badTxId idx comm view.fvTotal decl next off
+                                                 in pcertifyFieldGrammarBudget view prior budget $ \nextGc ->
+                                                      move.nextHash #== move.thread.ownHash
+                                                        #&& move.nextState #== pconstrOf 1 [bound, pforgetData (pdata (pfieldGrammarCheckpointHash nextGc))]
+                                         in plet runGrammar $ \doGrammar ->
+                                              pif
                                                 (arm #== 2 #|| arm #== 3)
-                                                -- Share ONE copy of `presumeFieldGrammarCertificationFromCommitment` across `ResumeGrammar` (2) and `FinishGrammar` (3).
-                                                ( pnonEmpty afterOpening $ \cpBytesD afterCp ->
-                                                    resumeGrammar cpBytesD $ \view gc ->
-                                                      pif
-                                                        (arm #== 2)
-                                                        ( plet (pasInt # pat 0 afterCp) $ \budget ->
-                                                            pguard (0 #< budget #&& budget #<= pconstant networkGrammarBatch #&& pinvert (pfieldGrammarIsComplete gc)) $
-                                                              doGrammar
-                                                                # view.fvStride
-                                                                # view.fvRead
-                                                                # view.fvByteAt
-                                                                # gc.gcFieldIndex
-                                                                # gc.gcCommitment
-                                                                # gc.gcTotal
-                                                                # gc.gcDeclared
-                                                                # gc.gcNext
-                                                                # gc.gcOffset
-                                                                # budget
-                                                        )
-                                                        ( pguard (pfieldGrammarIsComplete gc) $
-                                                            emitScanning # pfieldWalkCheckpointHash (pwalkAtStartWithCount gc.gcTxId gc.gcFieldIndex view gc.gcDeclared)
-                                                        )
+                                                ( pguard (stTag #== 1) $
+                                                    pnonEmpty afterOpening $ \cpBytesD afterCp ->
+                                                      plet (pasByteStr # cpBytesD) $ \cpBytes ->
+                                                        pdecodeFieldGrammarCheckpoint cpBytes $ \gc ->
+                                                          pguard
+                                                            ( pblake2b_256 # (pconstant grammarCheckpointDomain <> cpBytes) #== committed
+                                                                #&& gc.gcTxId #== badTxId
+                                                                #&& gc.gcFieldIndex #== idx
+                                                                #&& gc.gcCommitment #== comm
+                                                                #&& gc.gcTotal #== view.fvTotal
+                                                                #&& gc.gcDeclared #== decl
+                                                                #&& view.fvHeaderLen #<= gc.gcOffset
+                                                                #&& pif
+                                                                  (gc.gcNext #== decl)
+                                                                  (gc.gcOffset #== gc.gcTotal)
+                                                                  (pfieldItemHeaderAt view gc.gcOffset $ \payload len -> payload + len #<= gc.gcTotal)
+                                                            )
+                                                            $ pif
+                                                              (arm #== 2)
+                                                              (pguard (pinvert (pfieldGrammarIsComplete gc)) (doGrammar # gc.gcNext # gc.gcOffset # (pasInt # pat 0 afterCp)))
+                                                              (pguard (pfieldGrammarIsComplete gc) startScan)
                                                 )
                                                 ( pcaseInt
                                                     arm
-                                                    [ -- 0: Open { input_index, output_index, opening }
+                                                    [ -- Open requires a whole, walked field. Certified chunks must go through grammar certification.
+                                                      pguard (stTag #== 0 #&& pconstr carriage (\tier _ -> tier #/= 2)) $
+                                                        pguard (pitemsEnd # (view.fvRead # 0 # view.fvTotal) # view.fvHeaderLen # decl #== view.fvTotal) startScan
+                                                    , -- StartGrammar
                                                       pguard (stTag #== 0) $
-                                                        pfieldView BodyField Walked verified noWitnessSet (pconstant outputsFieldIndex) carriage refs certPolicy $ \_ view ->
-                                                          pwalkAtStart badTxId (pconstant outputsFieldIndex) view $ \start ->
-                                                            emitScanning # pfieldWalkCheckpointHash start
-                                                    , -- 1: StartGrammar { input_index, output_index, opening, item_budget }
-                                                      pguard (stTag #== 0) $
-                                                        plet (pasInt # pat 0 afterOpening) $ \budget ->
-                                                          pguard (0 #< budget #&& budget #<= pconstant networkGrammarBatch) $
-                                                            pfieldView BodyField Resumable verified noWitnessSet (pconstant outputsFieldIndex) carriage refs certPolicy $ \comm view ->
-                                                              plet (pprovisionalFieldItemCount view) $ \decl ->
-                                                                doGrammar
-                                                                  # view.fvStride
-                                                                  # view.fvRead
-                                                                  # view.fvByteAt
-                                                                  # pconstant outputsFieldIndex
-                                                                  # comm
-                                                                  # view.fvTotal
-                                                                  # decl
-                                                                  # 0
-                                                                  # view.fvHeaderLen
-                                                                  # budget
-                                                    , perror -- 2 handled above
-                                                    , perror -- 3 handled above
-                                                    , -- 4: Advance { input_index, output_index, opening, checkpoint_bytes, item_budget }
+                                                        doGrammar # 0 # view.fvHeaderLen # (pasInt # pat 0 afterOpening)
+                                                    , perror -- ResumeGrammar
+                                                    , perror -- FinishGrammar
+                                                    , -- Advance
                                                       pguard (stTag #== 2) $
                                                         pfieldsN 2 afterOpening $ \case
                                                           [cpBytesD, budgetD] -> \_ ->
                                                             plet (pasInt # budgetD) $ \budget ->
                                                               pguard (0 #< budget #&& budget #<= pconstant networkScanBatch) $
-                                                                presumeBodyFieldWalkFromCommitment
-                                                                  verified
-                                                                  (pasByteStr # pat 0 afterBound)
-                                                                  (pasByteStr # cpBytesD)
-                                                                  carriage
-                                                                  refs
-                                                                  certPolicy
-                                                                  $ \view resumed ->
-                                                                    plet (pconstant env.expectedNetworkId) $ \expectedNetId ->
-                                                                      pwalkFold
-                                                                        view
-                                                                        resumed
-                                                                        budget
-                                                                        (0 :: Term s PInteger)
-                                                                        ( \status _ item ->
-                                                                            pif
-                                                                              (status #== 0)
-                                                                              ( pmatch (pdecodeMidgardTxOutputNetworkIdCborMaybe # item) $ \case
-                                                                                  PNothing -> 1
-                                                                                  PJust netId -> pif (netId #== expectedNetId) 0 2
-                                                                              )
-                                                                              status
-                                                                        )
-                                                                        $ \status next ->
-                                                                          pguard (status #< 2) $
-                                                                            pif
-                                                                              (status #== 1 #|| pwalkIsComplete next)
-                                                                              ( move.nextHash #== pasByteStr # step02HashData
-                                                                                  #&& move.nextState
-                                                                                  #== pconstrOf
-                                                                                    0
-                                                                                    [ badTxIdD
-                                                                                    , committedNetIdD
-                                                                                    , pconstant (Constr 2 [])
-                                                                                    , pconstrOf 0 [forcedSourceKeyD]
-                                                                                    ]
-                                                                              )
-                                                                              (emitScanning # pfieldWalkCheckpointHash next)
+                                                                plet (pasByteStr # cpBytesD) $ \cpBytes ->
+                                                                  pdecodeFieldWalkCheckpoint cpBytes $ \resumed ->
+                                                                    pguard
+                                                                      ( pblake2b_256 # (pconstant checkpointDomain <> cpBytes) #== committed
+                                                                          #&& resumed.wcTxId #== badTxId
+                                                                          #&& resumed.wcFieldIndex #== idx
+                                                                          #&& pcheckpointIsBoundToView view resumed
+                                                                      ) $
+                                                                        plet (pconstant env.expectedNetworkId) $ \expectedNetId ->
+                                                                          pwalkFold
+                                                                            view
+                                                                            resumed
+                                                                            budget
+                                                                            (0 :: Term s PInteger)
+                                                                            ( \status _ item ->
+                                                                                pif
+                                                                                  (status #== 0)
+                                                                                  ( pmatch (pdecodeMidgardTxOutputNetworkIdCborMaybe # item) $ \case
+                                                                                      PNothing -> 1
+                                                                                      PJust netId -> pif (netId #== expectedNetId) 0 2
+                                                                                  )
+                                                                                  status
+                                                                            )
+                                                                            $ \status next ->
+                                                                              pguard (status #< 2) $
+                                                                                pif
+                                                                                  (status #== 1 #|| pwalkIsComplete next)
+                                                                                  ( move.nextHash #== pasByteStr # step02HashData
+                                                                                      #&& move.nextState
+                                                                                      #== pconstrOf
+                                                                                        0
+                                                                                        [ badTxIdD
+                                                                                        , committedNetIdD
+                                                                                        , pconstant (Constr 2 [])
+                                                                                        , pconstrOf 0 [forcedSourceKeyD]
+                                                                                        ]
+                                                                                  )
+                                                                                  (emitScanning # pfieldWalkCheckpointHash next)
                                                           _ -> \_ -> error "pfieldsN 2 binds two fields"
-                                                    ]
-                                                )
+                                                      ]
+                                                  )
+                                _ -> \_ -> error "pfieldsN 2 binds two fields"
                 _ -> \_ -> error "pfieldsN 3 binds three fields"
     )
     ctx

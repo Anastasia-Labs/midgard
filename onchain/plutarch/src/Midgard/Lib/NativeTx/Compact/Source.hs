@@ -269,8 +269,6 @@ pcanonicalUintAt = phoistAcyclic $ plam $ \bytes offset ->
 {- | @decode_native_tx_field_preimage_lengths_v1@ checked for canonicality
 only (no values decoded), matching Aiken's @.spend_inputs >= 0@ force in
 @verify_*_proof_source_v1@.
-
-Twin of the private @pfieldPreimageLengths@ of \"Midgard.FaultProof.NativeTx\".
 -}
 pcheckFieldPreimageLengths :: Term s (PByteString :--> PBool)
 pcheckFieldPreimageLengths = phoistAcyclic $ plam $ \bytes ->

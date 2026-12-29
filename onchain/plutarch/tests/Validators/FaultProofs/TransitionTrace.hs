@@ -246,6 +246,13 @@ controlTests ledger =
       nmRoot = countedRoot 5 nmPhas 1
       hdrE2s = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcE2sRoot = nmRoot, hcWdCnt = 1}
       faultE2s = Constr 2 [tp0, Constr 1 [mkRootNonMem 5 nmRoot nmPhas 1 evKey0 (mkBranch64Steps neighbors)]]
+      -- Identical trace and mapping. Only the header's phase boundary changes.
+      mapping = Constr 0 [I 0, Constr 0 []]
+      mappedPhas = mkSingleLeafPair (serialise evKey0) (serialise mapping)
+      mappedRoot = countedRoot 5 mappedPhas 1
+      mappedFault = Constr 2 [tp0, Constr 0 [mkRootMem 5 mappedRoot mappedPhas 1 evKey0 mapping []]]
+      mappedTx wd forced =
+        directFinalizeTx (mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcE2sRoot = mappedRoot, hcWdCnt = wd, hcForcedCnt = forced}) mappedFault
       hdrRc = mkHeader defaultHdrCfg {hcTraceRoot = tRoot, hcWdCnt = 2}
       faultRc = Constr 8 [mkRootCount 4 tRoot tPhas 1]
       shortPhas = BS.take 31 tPhas
@@ -263,6 +270,8 @@ controlTests ledger =
         , spendWith directParams "TraceBoundaryFault matching start rejected" Reject (directFinalizeTx hdrBoundOk faultBoundOk) directRed
         , spendWith directParams "TraceLinkFault accepted" Accept (directFinalizeTx hdrLink faultLink) directRed
         , spendWith directParams "EventToStepMismatch (non-membership) accepted" Accept (directFinalizeTx hdrE2s faultE2s) directRed
+        , spendWith directParams "EventToStepMismatch accepts a mapped step outside the withdrawal phase" Accept (mappedTx 0 1) directRed
+        , spendWith directParams "EventToStepMismatch rejects a matching mapped phase" Reject (mappedTx 1 0) directRed
         , spendWith directParams "CountFault rejects matching count" Reject (directFinalizeTx hdrBound faultRc) directRed
         , spendWith directParams "CountFault requires a 32-byte MPF root" Reject (directFinalizeTx shortHdr shortFault) directRed
         , spendWith directParams "CountFault rejects domain 6" Reject (directFinalizeTx hdrRc (Constr 8 [mkRootCount 6 tRoot tPhas 1])) directRed
@@ -989,7 +998,11 @@ l1EventYieldTests ledger =
       hdrDep = mkHeader defaultHdrCfg {hcDepRoot = dRoot, hcDepCnt = 1}
       prfOowDep = Constr 0 [B (blake224 (serialise hdrDep)), hdrDep, Constr 7 [Constr 0 [mkRootMem 3 dRoot dPhas 1 depIdAuth (B depInfoBytes) []]]]
       -- Forced timing: OmittedDueForcedTransaction (inclusion_time = 1500 in (1000, 2000])
-      prfOmitForced = Constr 0 [B hHashEmpty, hdrEmpty, Constr 5 [Constr 2 [I 0, B txOrderAssetName, Constr 0 [], mkRootNonMem 1 emptyRoot emptyRoot 0 txOrderIdAuth []]]]
+      omittedWith key = Constr 0 [B hHashEmpty, hdrEmpty, Constr 5 [Constr 2 [I 0, B txOrderAssetName, Constr 0 [], mkRootNonMem 1 emptyRoot emptyRoot 0 key []]]]
+      prfOmitForced = omittedWith txOrderIdAuth
+      malformedKey tag extra = case txOrderIdAuth of
+        Constr _ fields -> omittedWith (Constr tag (fields <> extra))
+        _ -> error "expected an output reference"
       mkForcedTx hdr prf ordIn =
         let nm = threadNameForHdr hdr
             tx =
@@ -1018,6 +1031,8 @@ l1EventYieldTests ledger =
           "fraud_proofs/transition_trace/l1_event_yield.forced_timing"
           forcedTimingParams
           [ withdrawCase forcedTimingParams "OmittedDueForcedTransaction accepted" Accept (mkForcedTx hdrEmpty prfOmitForced (txOrderRefIn 1500)) (I 0)
+          , withdrawCase forcedTimingParams "OmittedDueForcedTransaction rejects a different key constructor" Reject (mkForcedTx hdrEmpty (malformedKey 1 []) (txOrderRefIn 1500)) (I 0)
+          , withdrawCase forcedTimingParams "OmittedDueForcedTransaction rejects a trailing key field" Reject (mkForcedTx hdrEmpty (malformedKey 0 [I 1]) (txOrderRefIn 1500)) (I 0)
           , withdrawCase forcedTimingParams "OmittedDueForcedTransaction out-of-window rejected" Reject (mkForcedTx hdrEmpty prfOmitForced (txOrderRefIn 2500)) (I 0)
           , withdrawCase forcedTimingParams "OutOfWindowForcedTransaction accepted" Accept (mkForcedTx hdrFor prfOowForced (txOrderRefIn 2500)) (I 0)
           , withdrawCase forcedTimingParams "OutOfWindowForcedTransaction in-window rejected" Reject (mkForcedTx hdrFor prfOowForced (txOrderRefIn 1500)) (I 0)
