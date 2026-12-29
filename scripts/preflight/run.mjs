@@ -9,10 +9,7 @@ import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 
 import { runDirectory } from "../contrib/build.mjs";
-import { inputIdentity } from "../contrib/files.mjs";
 import { runProcess } from "../contrib/process.mjs";
-import { writeReceipt } from "../contrib/receipts.mjs";
-import { withResource } from "../contrib/resources.mjs";
 import { formatCommand, selectChecks } from "./registry.mjs";
 import { ciOwnsRuntime, RUNTIME_CHECKS } from "./runtime-owner.mjs";
 
@@ -157,7 +154,6 @@ export const planPreflight = (registry, changed, options = {}) => {
     const steps = check.plan({
       matched,
       full: selection.full,
-      prePush: options.prePush === true,
       advise,
       ciOwnsRuntime: hostedRuntime,
       base: options.base,
@@ -268,55 +264,28 @@ export const planNamedChecks = (registry, ids) => {
   };
 };
 
-// Runs one step, teeing its output to `log` and keeping it for the verdict.
-export const spawnStep = async (root, step, env, log, signal) =>
-  withResource(
-    `workspace:${resolve(root)}`,
-    async (ownedEnv) => {
-      const directory = runDirectory();
-      const before = inputIdentity(root, "@repository");
-      const run = await runProcess({
-        argv: step.argv,
-        cwd: resolve(root, step.cwd ?? "."),
-        env: ownedEnv,
-        signal,
-        logPath: resolve(directory, "preflight.log"),
-        maxBytes: 128 * 1024 * 1024,
-        // Aggregate acceptance commands include sequential emulator suites;
-        // hosted fault-proof shards alone can exceed the focused 30m limit.
-        timeoutMs: 7_200_000,
-        echo: true,
-      });
-      const receipt = writeReceipt({
-        root,
-        pkg: { name: "@repository" },
-        directory,
-        kind: "preflight-step",
-        before,
-        after: inputIdentity(root, "@repository"),
-        steps: [run],
-      });
-      log(`execution receipt: ${receipt.path}\n`);
-      return {
-        status:
-          receipt.exitCode === 0 ? 0 : run.exitCode === 0 ? 1 : run.exitCode,
-        output: readFileSync(run.logPath, "utf8"),
-        durationMs: run.durationMs,
-        receipt: receipt.path,
-        ...(run.reason ? { error: new Error(run.reason) } : {}),
-        // A command that exited 0 can still fail its receipt; say why
-        // rather than report an exit code it never had.
-        ...(run.exitCode === 0 && receipt.exitCode !== 0
-          ? {
-              failure:
-                receipt.reason ??
-                `its execution receipt is ${receipt.status} (${receipt.path})`,
-            }
-          : {}),
-      };
-    },
-    { env, signal },
-  );
+// Runs one step, teeing its output and keeping it for the verdict. It takes no
+// lease: a step that builds or tests a package takes the ones it needs.
+export const spawnStep = async (root, step, env, _log, signal) => {
+  const run = await runProcess({
+    argv: step.argv,
+    cwd: resolve(root, step.cwd ?? "."),
+    env,
+    signal,
+    logPath: resolve(runDirectory(), "preflight.log"),
+    maxBytes: 128 * 1024 * 1024,
+    // Aggregate acceptance commands include sequential emulator suites;
+    // hosted fault-proof shards alone can exceed the focused 30m limit.
+    timeoutMs: 7_200_000,
+    echo: true,
+  });
+  return {
+    status: run.exitCode,
+    output: readFileSync(run.logPath, "utf8"),
+    durationMs: run.durationMs,
+    ...(run.reason ? { error: new Error(run.reason) } : {}),
+  };
+};
 
 // Output that means a suite ran nothing, whatever its exit code says. Vitest
 // prints this when its global setup fails (Postgres unreachable) or a filter
@@ -378,7 +347,6 @@ export const runPreflight = async ({
   for (const { check, steps } of plan.planned) {
     if (signal?.aborted) break;
     const started = performance.now();
-    const receipts = [];
     const command =
       check.internal === "merge-tree"
         ? check.display.replace("<base>", base)
@@ -390,7 +358,6 @@ export const runPreflight = async ({
         reason,
         command,
         durationMs: performance.now() - started,
-        ...(receipts.length ? { receipts } : {}),
         ...(status === "failed" && check.fix !== undefined
           ? { fix: check.fix }
           : {}),
@@ -441,7 +408,6 @@ export const runPreflight = async ({
           log,
           signal,
         );
-        if (run.receipt) receipts.push(run.receipt);
         if (EMPTY_RUN_PATTERN.test(run.output ?? "")) {
           outcome = { status: "failed", reason: EMPTY_RUN_REASON };
           break;
@@ -455,7 +421,7 @@ export const runPreflight = async ({
           step.skippedTestsPass
         ) {
           outcome.reason =
-            "some tests were skipped by their own conditions (see the receipts)";
+            "some tests were skipped by their own conditions";
           continue;
         }
         if (run.error !== undefined || run.status !== 0) {
@@ -464,9 +430,7 @@ export const runPreflight = async ({
             reason:
               run.error !== undefined
                 ? `${formatCommand(step)} could not start: ${run.error.message}`
-                : run.failure !== undefined
-                  ? `${formatCommand(step)} exited 0, but ${run.failure}`
-                  : `${formatCommand(step)} exited ${String(run.status)}`,
+                : `${formatCommand(step)} exited ${String(run.status)}`,
           };
           break;
         }

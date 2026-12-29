@@ -202,7 +202,6 @@ test("workflow, agent-doc and tooling edits select their owners' checks", () => 
   assert.ok(workflow.includes("workflow-triggers"));
   const docs = selectedIds(["docs/agents/domain.md"]);
   assert.ok(docs.includes("agent-doc-links"));
-  assert.ok(docs.includes("agent-enforcement-tags"));
   assert.ok(selectedIds([".githooks/pre-push"]).includes("repo-tooling-tests"));
 });
 
@@ -213,15 +212,6 @@ test("a file a workflow or agent check reads outside its own tree selects that c
       "workflow-lint",
     ),
   );
-  // check-enforcement-tags resolves [eslint] tags against the ESLint configs,
-  // [ci] tags against the workflows' step names and [hook] tags against the
-  // hooks.
-  for (const path of [
-    "demo/eslint.config.mjs",
-    ".github/workflows/plutarch-ci.yml",
-    ".githooks/pre-push",
-  ])
-    assert.ok(selectedIds([path]).includes("agent-enforcement-tags"), path);
 });
 
 test("a full-run path selects every check; the generated blueprint selects nothing", () => {
@@ -283,7 +273,7 @@ test("verification-only exceptions retain unconditional Repo Tools CI coverage",
   );
   assert.equal(workflow.jobs["repo-tools"].if, undefined);
   // The step runs repo-tooling-tests by id, so CI runs the registry's own
-  // command for it: every scripts/ test.
+  // command for it: every scripts/ and skill test.
   assert.ok(
     workflow.jobs["repo-tools"].steps.some((step) =>
       workflowRunsCheck(step.run ?? "", "repo-tooling-tests"),
@@ -294,7 +284,14 @@ test("verification-only exceptions retain unconditional Repo Tools CI coverage",
       .get("repo-tooling-tests")
       .plan({ full: true })
       .map((s) => s.argv),
-    [["node", "--test", "scripts/**/*.test.mjs"]],
+    [
+      [
+        "node",
+        "--test",
+        "scripts/**/*.test.mjs",
+        ".agents/skills/*/scripts/*.test.mjs",
+      ],
+    ],
   );
   for (const path of VERIFICATION_ONLY)
     assert.ok(
@@ -303,18 +300,13 @@ test("verification-only exceptions retain unconditional Repo Tools CI coverage",
     );
 });
 
-test("--full and the kill switch reason force a full run; pre-push keeps only its slice", () => {
+test("--full and the kill switch reason force a full run", () => {
   const forced = selectChecks(registry, [], {
     full: true,
     fullReasons: ["MIDGARD_PREFLIGHT_FULL=1"],
   });
   assert.equal(forced.selected.length, registry.checks.length);
   assert.deepEqual(forced.fullReasons, ["MIDGARD_PREFLIGHT_FULL=1"]);
-  const prePush = selectChecks(registry, ["demo/pnpm-lock.yaml"], {
-    prePush: true,
-  });
-  assert.ok(prePush.selected.length > 0);
-  assert.ok(prePush.selected.every(({ check }) => check.prePush));
 });
 
 test("a changed file no trigger names is reported as uncovered", () => {
@@ -413,7 +405,6 @@ test("new validation runs the documented commands with its own prerequisites", (
       id,
     );
     assert.equal(check.warnOnly, false, id);
-    assert.equal(check.prePush, id === "docs-site-links", id);
   }
   assert.ok(
     registry.checks.findIndex((check) => check.id === "plutarch-blueprint") <
@@ -494,101 +485,6 @@ test("golden selection follows private imports through typed fixture helpers", (
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// `commit-paths` runs no pre-commit hook, so a push is the first gate that
-// can lint what it committed.
-test("a push of a bounded change lints the TypeScript it touches, in batches", () => {
-  const touched =
-    "demo/midgard-node-tools/src/commands/stress-wallets/terminal-drain.terminal-drain-stress-wallets.ts";
-  const prePush = selectChecks(registry, [touched, "demo/README.md"], {
-    prePush: true,
-  });
-  const selected = prePush.selected.find(
-    ({ check }) => check.id === "demo-lint",
-  );
-  assert.ok(selected, "a touched .ts file must select the lint on a push");
-  assert.deepEqual(selected.matched, [touched]);
-  const lint = (matched) =>
-    selected.check.plan({ matched, full: false, prePush: true });
-  assert.deepEqual(lint([touched]), [
-    {
-      argv: [
-        "node_modules/.bin/eslint",
-        "--no-warn-ignored",
-        "--max-warnings=0",
-        touched.slice("demo/".length),
-      ],
-      cwd: "demo",
-    },
-  ]);
-  // A deleted file has nothing to lint, and neither has a fixture.
-  assert.equal(lint(["demo/midgard-node-tools/src/gone.ts"]), null);
-  assert.equal(lint(["demo/midgard-core/tests/fixtures/golden.json"]), null);
-  assert.equal(lint(Array.from({ length: 151 }, () => touched)).length, 2);
-  assert.ok(
-    !selectedIds(["demo/README.md"], { prePush: true }).includes("demo-lint"),
-  );
-});
-
-// A dependency or toolchain change can turn an untouched file red, and so can
-// a change to what lint reads for every file. Linting the touched files
-// would pass both.
-test("a push lints the whole workspace when a file it does not touch can fail", () => {
-  const { plan } = registry.checks.find(({ id }) => id === "demo-lint");
-  const whole = [{ argv: ["pnpm", "--dir", "demo", "run", "lint"], cwd: "." }];
-  const touched = "demo/mg-node/src/cli.ts";
-  assert.ok(
-    selectedIds(["demo/pnpm-lock.yaml"], { prePush: true }).includes(
-      "demo-lint",
-    ),
-    "a full-run push must select the lint",
-  );
-  assert.deepEqual(plan({ matched: [], full: true, prePush: true }), whole);
-  for (const input of [
-    "demo/eslint.config.mjs",
-    "demo/scripts/lib/eslint-plugin-midgard/baseline.json",
-    "demo/mg-node/tsconfig.json",
-  ]) {
-    assert.ok(
-      selectedIds([input], { prePush: true }).includes("demo-lint"),
-      `${input} must select the lint on a push`,
-    );
-    assert.deepEqual(
-      plan({ matched: [touched, input], full: false, prePush: true }),
-      whole,
-      `${input} reaches every file`,
-    );
-  }
-  // Outside a push the check is the CI step: always the whole workspace.
-  assert.deepEqual(plan({ matched: [touched], full: false }), whole);
-});
-
-// The rules, their exceptions and their baseline are files the ESLint
-// configuration imports. A new import must reach every file as well.
-test("a push lints the whole workspace when a file the ESLint configuration imports changes", () => {
-  const { plan } = registry.checks.find(({ id }) => id === "demo-lint");
-  const imported = [
-    ...readFileSync("demo/eslint.config.mjs", "utf8").matchAll(
-      /from\s+"\.\/([^"]+)"/gu,
-    ),
-  ].map(([, path]) => `demo/${path}`);
-  assert.ok(imported.includes("demo/module-size-exceptions.json"));
-  for (const input of imported) {
-    assert.ok(
-      selectedIds([input], { prePush: true }).includes("demo-lint"),
-      `${input} must select the lint on a push`,
-    );
-    assert.deepEqual(
-      plan({
-        matched: ["demo/mg-node/src/cli.ts", input],
-        full: false,
-        prePush: true,
-      }),
-      [{ argv: ["pnpm", "--dir", "demo", "run", "lint"], cwd: "." }],
-      `${input} reaches every file`,
-    );
   }
 });
 

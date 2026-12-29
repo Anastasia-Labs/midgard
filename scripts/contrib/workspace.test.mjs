@@ -17,37 +17,7 @@ import {
   applyPacket,
   createPacket,
   verifyPacket,
-  inspectWorkspace,
 } from "./workspace.mjs";
-import { validateProgram } from "./program.mjs";
-
-test("workspace inventory reports missing registered worktrees without claiming clean state", (t) => {
-  const root = fixture(t);
-  const missing = resolve(root, "..", `${root.split("/").at(-1)}-missing`);
-  execFileSync("git", ["worktree", "add", "--detach", missing, "HEAD"], {
-    cwd: root,
-    stdio: "pipe",
-  });
-  rmSync(missing, { recursive: true, force: true });
-  const inventory = inspectWorkspace(root);
-  assert.equal(inventory.complete, false);
-  const unavailable = inventory.worktrees.find((tree) => tree.root === missing);
-  assert.equal(unavailable.inspection, "unavailable");
-  assert.equal(unavailable.changes, null);
-  assert.equal(unavailable.reason, "ENOENT");
-  assert.ok(unavailable.head);
-  assert.equal(
-    inventory.worktrees.find((tree) => tree.root === root).inspection,
-    "available",
-  );
-  assert.match(
-    execFileSync("git", ["worktree", "list", "--porcelain"], {
-      cwd: root,
-      encoding: "utf8",
-    }),
-    /prunable/u,
-  );
-});
 
 test("packets refuse modified destinations, altered contents and symlink escapes before writes", async (t) => {
   const source = fixture(t);
@@ -120,7 +90,6 @@ test("packet paths protect blueprint, secrets and the git index", (t) => {
       /protected|inside/u,
     );
   }
-  assert.equal(inspectWorkspace(root).worktrees.length, 1);
 });
 
 test("packets permit candidate sources inside output-named directories", async (t) => {
@@ -159,36 +128,4 @@ test("a late packet cancellation rolls back only the paths it applied", async (t
   await assert.rejects(applyPacket(root, path, { signal }), /cancelled/u);
   assert.equal(readFileSync(resolve(root, first), "utf8"), original);
   assert.equal(existsSync(resolve(root, second)), false);
-});
-
-test("programs reject cycles, loose issue relationships and evidence-free acceptance", (t) => {
-  const root = fixture(t);
-  const path = resolve(root, "program.json");
-  const task = {
-    id: "one",
-    state: "planned",
-    dependsOn: [],
-    paths: ["demo/example/src/index.ts"],
-    requiredReceipts: [],
-    issues: [],
-  };
-  const program = {
-    schema: "midgard-work-program/v1",
-    id: "fixture",
-    tasks: [task],
-    decisions: [],
-  };
-  atomicJson(path, program);
-  assert.equal(validateProgram(root, path).tasks.length, 1);
-  task.dependsOn = ["one"];
-  atomicJson(path, program);
-  assert.throws(() => validateProgram(root, path), /cyclic/u);
-  task.dependsOn = [];
-  task.issues = [{ url: "https://example.com/issue", relation: "same-ish" }];
-  atomicJson(path, program);
-  assert.throws(() => validateProgram(root, path), /relation/u);
-  task.issues = [];
-  task.state = "accepted";
-  atomicJson(path, program);
-  assert.throws(() => validateProgram(root, path), /owner|acceptance/u);
 });

@@ -10,19 +10,11 @@ import {
   runCampaign,
 } from "./contrib/campaign.mjs";
 import { buildPackage, checkBuild } from "./contrib/build.mjs";
-import { captureHttp, diagnostics } from "./contrib/diagnostics.mjs";
-import { checkBoundaries, symbolOwners } from "./contrib/discovery.mjs";
+import { checkBoundaries } from "./contrib/discovery.mjs";
 import { atomicJson, workspacePackages } from "./contrib/files.mjs";
-import { gatePlan, GATES, runGate } from "./contrib/gates.mjs";
 import { buildNative } from "./contrib/native.mjs";
-import {
-  acceptancePlan,
-  devnetPlan,
-  generateDevnet,
-  runAcceptance,
-} from "./contrib/operations.mjs";
+import { devnetPlan, generateDevnet } from "./contrib/operations.mjs";
 import { mutate, restoreMutant } from "./contrib/mutate.mjs";
-import { renderProgram, validateProgram } from "./contrib/program.mjs";
 import { verifyReceipt } from "./contrib/receipts.mjs";
 import { checkPnpm } from "./doctor.check-pnpm.mjs";
 import { pinnedPnpmVersion } from "./contrib/pnpm.mjs";
@@ -34,13 +26,6 @@ import {
   removeWorktree,
   setupWorktree,
 } from "./contrib/worktree.mjs";
-import {
-  applyPacket,
-  createPacket,
-  inspectWorkspace,
-  locate,
-  verifyPacket,
-} from "./contrib/workspace.mjs";
 
 export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs worktree create --branch NAME [--base REF] [--package NAME]
@@ -55,23 +40,13 @@ export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs mutate --target PATH --from TEXT --to TEXT [--package NAME]
       [--file TEST...] [--name REGEX] [--expect REGEX] [--seed N]
   node scripts/contrib.mjs mutate restore
-  node scripts/contrib.mjs gate NAME [--plan] [--seed N]
   node scripts/contrib.mjs artifacts list | check --channel ID | sync --channel ID
   node scripts/contrib.mjs artifacts builds
   node scripts/contrib.mjs resources list | reclaim --resource ID
-  node scripts/contrib.mjs workspace inspect
-  node scripts/contrib.mjs packet create --base REF --file PATH --output FILE
-  node scripts/contrib.mjs packet verify | apply --input FILE
   node scripts/contrib.mjs receipts verify | render --input FILE
-  node scripts/contrib.mjs program validate | render --input FILE
-  node scripts/contrib.mjs locate [--query TEXT]
-  node scripts/contrib.mjs locate --symbol TEXT
   node scripts/contrib.mjs boundary --package NAME
-  node scripts/contrib.mjs diagnose --snapshot FILE [--package NAME]
-  node scripts/contrib.mjs diagnose --url LOCAL_URL [--output FILE]
   node scripts/contrib.mjs devnet plan|generate --run-id ID
   node scripts/contrib.mjs devnet campaign run --input CAMPAIGN_JSON [--plan]
-  node scripts/contrib.mjs acceptance --input STACK_CONFIG [--plan]
 Global: --root CHECKOUT, --output JSON_FILE. Exit 0 passed/planned, 1 failed,
 2 invalid usage, 3 incomplete/skipped, 4 partial (a named test file not run).
 Plans never execute prerequisites. --changed REF runs the test files Vitest
@@ -82,28 +57,6 @@ directories when using them as handoff evidence. See docs/agents/contrib.md.`;
 // Detailed digests belong in receipts, not thousands of terminal/context
 // lines. --output preserves the complete machine-readable result.
 export const compact = (value) => {
-  if (value?.schema === "midgard-workspace/v1")
-    return {
-      schema: value.schema,
-      root: value.root,
-      complete: value.complete,
-      worktrees: {
-        total: value.worktrees.length,
-        available: value.worktrees.filter(
-          (tree) => tree.inspection === "available",
-        ).length,
-        unavailable: value.worktrees.filter(
-          (tree) => tree.inspection === "unavailable",
-        ).length,
-      },
-      current: compact(
-        value.worktrees.find((tree) => tree.root === value.root),
-      ),
-      overlapCount: value.overlaps.length,
-      overlapExamples: value.overlaps.slice(0, 10),
-      resources: compact(value.resources),
-      details: "Use --output FILE for all worktrees, changes and overlaps",
-    };
   if (Array.isArray(value)) return value.map(compact);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
@@ -159,10 +112,6 @@ const valueOptions = new Set([
   "base",
   "output",
   "input",
-  "query",
-  "symbol",
-  "snapshot",
-  "url",
   "proof-kind",
   "run-id",
   "branch",
@@ -295,7 +244,7 @@ export const main = async (argv) => {
       throw new Error("unknown or non-synthetic proof kind");
     if (
       options.plan &&
-      !["prepare", "gate", "acceptance"].includes(command) &&
+      command !== "prepare" &&
       !campaign
     )
       throw new Error(
@@ -305,7 +254,7 @@ export const main = async (argv) => {
       throw new Error(`--execute is not supported for ${command}`);
     if (
       options["source-only"] &&
-      !["prepare", "test", "gate"].includes(command)
+      !["prepare", "test"].includes(command)
     )
       throw new Error(`--source-only is not supported for ${command}`);
     const vitestOption = vitestOptions.find((key) =>
@@ -341,8 +290,6 @@ export const main = async (argv) => {
         "prepare",
         "test",
         "boundary",
-        "acceptance",
-        "gate",
         "artifacts",
         "worktree",
         "mutate",
@@ -420,13 +367,6 @@ export const main = async (argv) => {
       });
     else if (command === "mutate" && action === "restore")
       result = await restoreMutant(root);
-    else if (command === "gate")
-      result =
-        action === "list"
-          ? Object.keys(GATES)
-          : options.plan
-            ? gatePlan(root, action)
-            : await runGate(root, action, execution);
     else if (command === "artifacts" && action === "list")
       result = artifactChannels(root).channels.map(
         ({ id, summary, check, sync }) => ({ id, summary, check, sync }),
@@ -445,19 +385,7 @@ export const main = async (argv) => {
     else if (command === "resources" && action === "reclaim") {
       reclaimResource(required("resource"));
       result = { reclaimed: options.resource };
-    } else if (command === "workspace" && action === "inspect")
-      result = inspectWorkspace(root);
-    else if (command === "packet" && action === "create")
-      result = createPacket(root, {
-        base: required("base"),
-        files: options.files,
-        output: resolve(required("output")),
-      });
-    else if (command === "packet" && action === "verify")
-      result = verifyPacket(root, required("input"));
-    else if (command === "packet" && action === "apply")
-      result = await applyPacket(root, required("input"), execution);
-    else if (command === "receipts" && ["verify", "render"].includes(action)) {
+    } else if (command === "receipts" && ["verify", "render"].includes(action)) {
       result = verifyReceipt(root, required("input"));
       if (action === "render")
         result = result.steps.map((step) => ({
@@ -468,25 +396,8 @@ export const main = async (argv) => {
           counts: result.counts,
           proofKind: result.proofKind,
         }));
-    } else if (
-      command === "program" &&
-      ["validate", "render"].includes(action)
-    ) {
-      result = validateProgram(root, required("input"));
-      if (action === "render") result = renderProgram(result);
-    } else if (command === "locate" && !action)
-      result = options.symbol
-        ? symbolOwners(root, options.symbol)
-        : locate(root, options.query);
-    else if (command === "boundary" && !action)
+    } else if (command === "boundary" && !action)
       result = await checkBoundaries(root, required("package"), execution);
-    else if (command === "diagnose" && !action)
-      result = options.url
-        ? await captureHttp(options.url, execution)
-        : diagnostics(root, {
-            snapshot: required("snapshot"),
-            name: options.package,
-          });
     else if (command === "devnet" && ["plan", "generate"].includes(action))
       result =
         action === "plan"
@@ -496,13 +407,9 @@ export const main = async (argv) => {
       result = options.plan
         ? campaignPlan(root, required("input"))
         : await runCampaign(root, required("input"), execution);
-    else if (command === "acceptance" && !action)
-      result = options.plan
-        ? acceptancePlan(root, required("input"))
-        : await runAcceptance(root, required("input"), execution);
     else
       throw new Error(`unknown command ${options.words.join(" ")}; use --help`);
-    if (options.output && !(command === "packet" && action === "create"))
+    if (options.output)
       atomicJson(resolve(options.output), result);
     if (result?.schema === "midgard-contrib-changed/v1")
       console.error(

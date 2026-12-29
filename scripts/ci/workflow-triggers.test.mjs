@@ -65,7 +65,6 @@ const scenarios = {
     runs: [
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   "onchain/** pull request": {
@@ -107,7 +106,6 @@ const scenarios = {
       ].map((job) => `midgard-node-ci:${job}`),
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -118,7 +116,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -130,7 +127,6 @@ const scenarios = {
       "midgard-node-ci:*",
       "nix-ci:nix",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -141,7 +137,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -154,7 +149,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   // Node CI runs checks by id, so a change to any module of the by-id runner
@@ -168,7 +162,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   // A preflight change the runner does not load (a spawned check command, a
@@ -180,7 +173,7 @@ const scenarios = {
       "scripts/preflight/plutarch-build-check.mjs",
       "scripts/preflight/run.test.mjs",
     ],
-    runs: ["repo-tools-ci:repo-tools", "agent-skills-ci:skills"],
+    runs: ["repo-tools-ci:repo-tools"],
   },
   "shared package task helper pull request": {
     event: "pull_request",
@@ -192,7 +185,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -206,7 +198,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   "workspace settings pull request": {
@@ -218,7 +209,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -231,7 +221,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   "watcher pull request": {
@@ -241,7 +230,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -258,7 +246,6 @@ const scenarios = {
       "midgard-node-ci:*",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   ".github/workflows/** pull request": {
@@ -273,7 +260,6 @@ const scenarios = {
       "nix-ci:nix",
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -285,7 +271,6 @@ const scenarios = {
       "latex-ci:generate_pdf",
       "pages-deploy:deploy",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
 };

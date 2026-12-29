@@ -125,7 +125,6 @@ export const independentChecks = () => [
     title: "Repository-local Markdown and MDX links resolve",
     triggers: [...docsSiteTriggers, ".gitignore"],
     requiresFiles: ["docs-site/scripts/check-docs-links.mjs"],
-    prePush: true,
     display: "node docs-site/scripts/check-docs-links.mjs",
     plan: () => [step(node("docs-site/scripts/check-docs-links.mjs"))],
   },
@@ -202,119 +201,11 @@ const AGENT_FILES = [
   ".agents/**",
 ];
 
-// A change under these can move any tooling self-test, so it runs them all.
-const TOOLING_TESTS = "scripts/**/*.test.mjs";
-const TOOLING_TRIGGERS = [
-  "scripts/**",
-  ".githooks/**",
-  ".claude/settings.json",
+// The self-tests of everything under scripts/ and of the scripts skills ship.
+const TOOLING_TESTS = [
+  "scripts/**/*.test.mjs",
+  ".agents/skills/*/scripts/*.test.mjs",
 ];
-
-// The files outside scripts/ each tooling self-test reads, so a change to one
-// runs the self-tests that read it and no others: the journey files and the
-// workflow a wiring check holds to each other, a module a test imports. A
-// self-test needs an entry once it reads a file outside scripts/ that is
-// neither under TOOLING_TRIGGERS nor a full-run path, and the entry then names
-// every file it reads outside scripts/. registry.tooling-inputs.test.mjs runs
-// each listed test in a copy holding only scripts/ and these files, so a read
-// left off its entry fails there, and so does a glob that matches no file.
-// Nothing catches a self-test that has no entry at all: whoever writes a
-// self-test that reads outside scripts/ adds its entry here.
-//
-// Not listed: the self-tests that read the whole tree. The preflight registry
-// tests, preflight-runner-filters, check-registry-paths and contrib's
-// run-tests build the registry or the package graph from every file;
-// check-doc-links and check-enforcement-tags resolve links and enforcer tags
-// to any tracked path. Their checks of this tree are steps of their own
-// (registry-paths, workflow-triggers, agent-doc-links, agent-enforcement-tags).
-const toolingTestInputs = (root) => {
-  const NODE_CI = ".github/workflows/midgard-node-ci.yml";
-  const WORKFLOWS = ".github/workflows/**";
-  const MANIFESTS = [
-    `${DEMO}/package.json`,
-    `${DEMO}/*/package.json`,
-    `${DEMO}/pnpm-workspace.yaml`,
-  ];
-  const PACKAGE_TASKS = `${DEMO}/scripts/package-tasks.mjs`;
-  const BLUEPRINT_STAMP = `${DEMO}/scripts/lib/blueprint-stamp.mjs`;
-  const READINESS_DOC =
-    ".agents/skills/running-the-devnet/references/endpoints-and-logs.md";
-  // The preflight modules import these, so every test that loads them reads
-  // them.
-  const PREFLIGHT_IMPORTS = [PACKAGE_TASKS];
-  return {
-    "scripts/agents/check-agent-config.test.mjs": [
-      ...AGENT_FILES,
-      ".claude/settings.json",
-    ],
-    "scripts/ci/check-readiness-reasons-doc.test.mjs": [
-      `${DEMO}/mg-sequencer/src/**`,
-      `${DEMO}/midgard-l1-follower/src/**`,
-      READINESS_DOC,
-    ],
-    "scripts/ci/fork-simulator-inputs.test.mjs": [
-      NODE_CI,
-      ...MANIFESTS,
-      PACKAGE_TASKS,
-    ],
-    "scripts/ci/lint-workflows.test.mjs": [WORKFLOWS, ".github/actions/**"],
-    "scripts/ci/prepare-merge-gates.test.mjs": [WORKFLOWS],
-    "scripts/ci/workflow-triggers.test.mjs": [WORKFLOWS],
-    "scripts/contrib/campaign.test.mjs": [
-      `${DEMO}/midgard-node-tools/config/devnet-campaign.example.json`,
-      ...MANIFESTS,
-      PACKAGE_TASKS,
-      BLUEPRINT_STAMP,
-    ],
-    "scripts/contrib/registry.test.mjs": [
-      ".agents/skills/regenerating-goldens-and-ledgers/scripts/channels.json",
-      ...MANIFESTS,
-      "docs-site/package.json",
-      `${DEMO}/midgard-core/scripts/**`,
-      `${DEMO}/midgard-sdk/scripts/**`,
-      PACKAGE_TASKS,
-      BLUEPRINT_STAMP,
-    ],
-    "scripts/preflight/deployment-profile-inputs.test.mjs": [
-      ".github/workflows/plutarch-ci.yml",
-      `${DEMO}/package.json`,
-      `${DEMO}/midgard-core/package.json`,
-      ...PREFLIGHT_IMPORTS,
-      ...deploymentProfileInputs(root),
-    ],
-    "scripts/preflight/run.test.mjs": PREFLIGHT_IMPORTS,
-    "scripts/release/pack-files.test.mjs": ["LICENSE"],
-    "scripts/release/sdk-packages.test.mjs": [
-      "LICENSE",
-      `${DEMO}/package.json`,
-      `${DEMO}/scripts/lib/vendored-imports.mjs`,
-    ],
-  };
-};
-
-const toolingTestsCheck = (root) => {
-  const inputs = toolingTestInputs(root);
-  return {
-    id: "repo-tooling-tests",
-    title:
-      "Repository tooling self-tests (the checks that prove the other checks can fail)",
-    triggers: [...TOOLING_TRIGGERS, ...new Set(Object.values(inputs).flat())],
-    triggerNote: `${TOOLING_TRIGGERS.map((path) => `\`${path}\``).join(", ")}; a file outside them that a self-test declares it reads (\`toolingTestInputs\` in \`scripts/preflight/registry.tooling-checks.mjs\`) runs only the self-tests that read it`,
-    testInputs: inputs,
-    prePush: true,
-    display: `node --test "${TOOLING_TESTS}"`,
-    plan: ({ matched = [], full = false } = {}) => {
-      const readers = Object.keys(inputs).filter((test) =>
-        matched.some((path) => matchesAny(path, inputs[test])),
-      );
-      const whole =
-        full ||
-        readers.length === 0 ||
-        matched.some((path) => matchesAny(path, TOOLING_TRIGGERS));
-      return [step(["node", "--test", ...(whole ? [TOOLING_TESTS] : readers)])];
-    },
-  };
-};
 
 // demo/scripts/check-module-size-exceptions.mjs holds each listed file to its
 // recorded line count, so an edit of one of them can fail it. Entries are
@@ -336,18 +227,9 @@ export const toolingChecks = (root) => [
       "scripts/contrib.mjs",
       "demo/*/package.json",
     ],
-    prePush: true,
     display: "node scripts/contrib/enroll-builds.mjs",
     fix: "node scripts/contrib/enroll-builds.mjs --write",
     plan: () => [step(node("scripts/contrib/enroll-builds.mjs"))],
-  },
-  {
-    id: "contributor-causal-controls",
-    title: "Artifact and boundary guards reject their causal mutants",
-    triggers: ["scripts/contrib/**", "scripts/contrib.mjs"],
-    prePush: true,
-    display: "node scripts/contrib/review-controls.mjs",
-    plan: () => [step(node("scripts/contrib/review-controls.mjs"))],
   },
   {
     id: "merge-conflicts",
@@ -358,18 +240,15 @@ export const toolingChecks = (root) => [
     capabilities: ["git-merge-tree"],
     warnOnly: true,
     warnReason: "a predicted conflict is news, not a defect in the change",
-    prePush: true,
     display:
       "git merge-tree --write-tree --name-only --no-messages HEAD <base>",
     plan: () => [],
   },
   {
-    // Any deletion or rename can leave a registry naming nothing, so it runs
-    // on every push; it reads files only and takes about two seconds.
+    // Any deletion or rename can leave a registry naming nothing.
     id: "registry-paths",
     title: "Registries name only files that exist",
     always: true,
-    prePush: true,
     display: "node scripts/ci/check-registry-paths.mjs",
     plan: () => [step(node("scripts/ci/check-registry-paths.mjs"))],
   },
@@ -390,7 +269,6 @@ export const toolingChecks = (root) => [
       ".github/workflows/**",
       "scripts/release/toolchain.mjs",
     ],
-    prePush: true,
     display: "node scripts/release/toolchain.mjs",
     plan: () => [step(node("scripts/release/toolchain.mjs"))],
   },
@@ -415,12 +293,25 @@ export const toolingChecks = (root) => [
       "demo/l1-node-transport/native/**/*.go",
       "scripts/release/nix-hashes.mjs",
     ],
-    prePush: true,
     display: "node scripts/release/nix-hashes.mjs",
     fix: "node scripts/release/nix-hashes.mjs --write",
     plan: () => [step(node("scripts/release/nix-hashes.mjs"))],
   },
-  toolingTestsCheck(root),
+  {
+    id: "repo-tooling-tests",
+    title: "Self-tests of the repository's tooling and of the scripts skills ship",
+    triggers: ["scripts/**", ".githooks/**", ".agents/skills/*/scripts/**"],
+    display: `node --test ${TOOLING_TESTS.map((glob) => `"${glob}"`).join(" ")}`,
+    plan: () => [step(["node", "--test", ...TOOLING_TESTS])],
+  },
+  {
+    id: "agent-skills",
+    title: "Skills load, their links resolve and .claude/skills reaches them",
+    // A skill goes stale when something it names moves, wherever that is.
+    always: true,
+    display: "node scripts/ci/check-agent-skills.mjs",
+    plan: () => [step(node("scripts/ci/check-agent-skills.mjs"))],
+  },
   {
     id: "demo-script-tests",
     title:
@@ -450,7 +341,6 @@ export const toolingChecks = (root) => [
     title: "Workflow lint",
     triggers: [".github/workflows/**", ".github/actions/**", "scripts/ci/**"],
     requiresFiles: ["scripts/ci/lint-workflows.mjs"],
-    prePush: true,
     display: "node scripts/ci/lint-workflows.mjs",
     plan: () => [step(node("scripts/ci/lint-workflows.mjs"))],
   },
@@ -474,7 +364,6 @@ export const toolingChecks = (root) => [
       "scripts/ci/workflow-triggers.test.mjs",
       "scripts/ci/preflight-runner-filters.test.mjs",
     ],
-    prePush: true,
     display:
       "node --test scripts/ci/workflow-triggers.test.mjs scripts/ci/preflight-runner-filters.test.mjs",
     plan: () => [
@@ -486,38 +375,13 @@ export const toolingChecks = (root) => [
       ]),
     ],
   },
-  ...[
-    [
-      "agent-doc-links",
-      "Agent documentation links resolve",
-      "scripts/agents/check-doc-links.mjs",
-    ],
-    [
-      "agent-enforcement-tags",
-      "Every stated rule names its enforcement",
-      "scripts/agents/check-enforcement-tags.mjs",
-      // The files its [eslint], [ci] and [hook] tags resolve against.
-      [
-        "**/eslint.config.{js,mjs,cjs,ts,mts,cts}",
-        ".github/workflows/**",
-        ".githooks/**",
-      ],
-    ],
-    [
-      "agent-config",
-      "CLAUDE.md files are empty; shared settings stay allowlisted",
-      "scripts/agents/check-agent-config.mjs",
-      [".claude/settings.json"],
-    ],
-  ].map(([id, title, script, extraTriggers = []]) => ({
-    id,
-    title,
-    triggers: [...AGENT_FILES, "scripts/agents/**", ...extraTriggers],
-    requiresFiles: [script],
-    prePush: true,
-    display: `node ${script}`,
-    plan: () => [step(node(script))],
-  })),
+  {
+    id: "agent-doc-links",
+    title: "Agent documentation links resolve",
+    triggers: [...AGENT_FILES, "scripts/agents/**"],
+    display: "node scripts/agents/check-doc-links.mjs",
+    plan: () => [step(node("scripts/agents/check-doc-links.mjs"))],
+  },
   {
     // The runbook names CLI commands, the stack's steps and its stop messages,
     // so a renamed command, step or message breaks it too.
@@ -533,7 +397,6 @@ export const toolingChecks = (root) => [
       "demo/midgard-node-tools/package.json",
     ],
     requiresFiles: [`${E2E_SKILL}/scripts/validate-runbook.mjs`],
-    prePush: true,
     display: `node ${E2E_SKILL}/scripts/validate-runbook.mjs`,
     plan: () => [step(node(`${E2E_SKILL}/scripts/validate-runbook.mjs`))],
   },

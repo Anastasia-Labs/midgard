@@ -21,7 +21,7 @@ NODE ?=
         lint lint-fix fmt fmt-check typecheck check check-diff check-module-size \
         devnet-run-dir devnet-up devnet-down devnet-status devnet-join-node \
         devnet-journey devnet-fault-journey \
-        spec spec-clean refresh-graphify-graph
+        spec spec-clean
 
 help:
 	@echo "Midgard Developer Commands (make <target> [VAR=value])"
@@ -73,7 +73,6 @@ help:
 	@echo "Specification & Cross-Language Verification:"
 	@echo "  make spec                              Build technical-spec/midgard.pdf via Nix"
 	@echo "  make spec-clean                        Clean latexmk outputs in technical-spec"
-	@echo "  make refresh-graphify-graph            Refresh external Graphify graph"
 
 # --- Setup & Environment -----------------------------------------------------
 
@@ -222,9 +221,6 @@ devnet-fault-journey: devnet-run-dir
 	$(DEVNET_STACK) fault-journey --run-dir "$(RUN_DIR)" $(if $(FAMILIES),--families "$(FAMILIES)",)
 
 # --- Specification & Cross-Language Verification -----------------------------
-
-refresh-graphify-graph:
-	.githooks/post-commit --foreground
 
 spec:
 	$(MAKE) -C technical-spec nix-build

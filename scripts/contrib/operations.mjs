@@ -3,19 +3,15 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { createServer } from "node:net";
 
-import { buildPackage, checkBuild, runDirectory } from "./build.mjs";
+import { runDirectory } from "./build.mjs";
 import {
   atomicJson,
   inputIdentity,
-  json,
   packageByName,
-  buildOutputIdentity,
   outputIdentity,
-  runtimeBuildClosure,
   sha256,
 } from "./files.mjs";
 import { runProcess } from "./process.mjs";
-import { redact } from "./diagnostics.mjs";
 import { writeReceipt } from "./receipts.mjs";
 import { withResource } from "./resources.mjs";
 
@@ -179,169 +175,6 @@ export const generateDevnet = async (
       atomicJson(receipt.path, receipt);
       return receipt;
     },
-    { signal, env },
-  );
-};
-
-export const acceptancePlan = (root, path) => {
-  const config = json(path);
-  const celestia = config.da?.scheme === "celestia-v1";
-  if (
-    !config.runDirectory ||
-    !config.nodeRoot ||
-    (!celestia && (!config.da?.ports || !Array.isArray(config.da.members)))
-  )
-    throw new Error(
-      "acceptance requires the existing e2e-stack config schema; read midgard-node-tools/docs/PREPROD_STACK.md",
-    );
-  if (
-    realpathSync(config.nodeRoot) !==
-    realpathSync(resolve(root, "demo/mg-sequencer"))
-  )
-    throw new Error(
-      "acceptance nodeRoot must belong to the selected checkout; select that checkout with --root",
-    );
-  const ports = celestia
-    ? []
-    : [config.da.ports.database, config.da.ports.retainedTransport];
-  if (!celestia) {
-    for (let index = 0; index < config.da.members.length; index += 1)
-      ports.push(
-        config.da.ports.committeeApiBase + index,
-        config.da.ports.committeeTransportBase + index,
-      );
-    if (
-      !config.da.members.length ||
-      new Set(ports).size !== ports.length ||
-      ports.some(
-        (port) =>
-          !Number.isSafeInteger(port) ||
-          port < 1024 ||
-          port > 65535 ||
-          port === 5433,
-      )
-    )
-      throw new Error(
-        "acceptance ports must be distinct nonprivileged ports outside the shared test database",
-      );
-  }
-  return {
-    configSha256: sha256(JSON.stringify(config)),
-    runDirectory: resolve(config.runDirectory),
-    ports,
-    argv: [
-      process.execPath,
-      resolve(root, "demo/midgard-node-tools/dist/index.js"),
-      "e2e-stack",
-      "--config",
-      resolve(path),
-    ],
-    scope:
-      "execution provenance around the existing stack; acceptance is determined by its saved evidence, never by this wrapper alone",
-  };
-};
-
-export const runAcceptance = async (
-  root,
-  path,
-  { signal, env = process.env } = {},
-) => {
-  const plan = acceptancePlan(root, path);
-  const pkg = packageByName(root, "midgard-node-tools");
-  return withResource(
-    `workspace:${realpathSync(root)}`,
-    async (workspaceEnv) =>
-      withResource(
-        `acceptance-run:${plan.runDirectory}`,
-        async (ownedEnv) => {
-          // Existing runs may legitimately have their ports open when attaching.
-          // Claim their keys without probing/freeing them; the stack verifies its
-          // recorded process and deployment identities before reuse.
-          const ports = [...new Set(plan.ports)].sort((a, b) => a - b);
-          const acquire = (index, runEnv) =>
-            index === ports.length
-              ? execute(runEnv)
-              : withResource(
-                  `host-port:${ports[index]}`,
-                  (next) => acquire(index + 1, next),
-                  { signal, env: runEnv },
-                );
-          const execute = async (runEnv) => {
-            for (const name of [
-              "midgard-core",
-              "lucid-midgard",
-              "midgard-sdk",
-              "mg-sequencer",
-              "midgard-node-tools",
-            ]) {
-              if (checkBuild(root, name).status !== "fresh") {
-                const built = await buildPackage(root, name, {
-                  signal,
-                  env: runEnv,
-                });
-                if (built.exitCode)
-                  throw new Error(
-                    `acceptance prerequisite failed: ${built.path}`,
-                  );
-              }
-            }
-            const directory = runDirectory();
-            const before = inputIdentity(root, pkg.name);
-            const artifacts = runtimeBuildClosure(root, pkg.name).map(
-              (entry) => ({
-                name: entry.name,
-                outputs: buildOutputIdentity(root, entry),
-              }),
-            );
-            const step = await runProcess({
-              argv: plan.argv,
-              cwd: root,
-              env: runEnv,
-              signal,
-              logPath: resolve(directory, "stack.log"),
-              timeoutMs: 12 * 60 * 60 * 1000,
-            });
-            const receipt = writeReceipt({
-              root,
-              pkg,
-              directory,
-              kind: "acceptance-execution",
-              before,
-              after: inputIdentity(root, pkg.name),
-              steps: [step],
-              proofKind: "live-execution",
-            });
-            receipt.artifacts = artifacts;
-            if (
-              artifacts.some(
-                (entry) =>
-                  entry.outputs.sha256 !==
-                  buildOutputIdentity(root, packageByName(root, entry.name))
-                    .sha256,
-              )
-            ) {
-              receipt.status = "failed";
-              receipt.exitCode = 1;
-              receipt.reason =
-                "compiled artifacts changed during acceptance execution";
-            }
-            if (acceptancePlan(root, path).configSha256 !== plan.configSha256) {
-              receipt.status = "failed";
-              receipt.exitCode = 1;
-              receipt.reason = "acceptance config changed during execution";
-            }
-            const summary = resolve(plan.runDirectory, "summary.json");
-            receipt.acceptanceEvidence = existsSync(summary)
-              ? { path: summary, value: redact(json(summary)) }
-              : { status: "absent" };
-            receipt.configSha256 = plan.configSha256;
-            atomicJson(receipt.path, receipt);
-            return receipt;
-          };
-          return acquire(0, ownedEnv);
-        },
-        { signal, env: workspaceEnv },
-      ),
     { signal, env },
   );
 };

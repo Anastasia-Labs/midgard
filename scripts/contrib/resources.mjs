@@ -269,6 +269,8 @@ export const listResources = () =>
     });
 
 // How often a waiter looks at the lease it waits on.
+// Say who is in the way once a wait stops looking like a moment's delay.
+const WAIT_NOTICE_MS = 5_000;
 const TAKEOVER_INTERVAL_MS = 1_000;
 
 // The record of the abandoned lease this removed, or undefined when the lease
@@ -285,7 +287,18 @@ const takeOver = (resource) => {
 const holder = (directory) => {
   try {
     const record = json(resolve(directory, "owner.json"));
-    return `held by pid ${String(record.owner?.pid)} since ${String(record.createdAt)} (${ownerState(record, directory)})`;
+    let command = "";
+    try {
+      const argv = readFileSync(
+        `/proc/${String(record.owner.pid)}/cmdline`,
+        "utf8",
+      );
+      command = ` running \`${argv.split("\0").join(" ").trim().slice(0, 160)}\``;
+    } catch {
+      // The process is gone, or this system has no /proc.
+    }
+    const minutes = (Date.now() - Date.parse(record.createdAt)) / 60_000;
+    return `held for ${minutes.toFixed(1)} min by pid ${String(record.owner?.pid)}${command} (${ownerState(record, directory)})`;
   } catch {
     return "its owner has not recorded itself";
   }
@@ -310,6 +323,7 @@ export const withResource = async (
   }
   const deadline = performance.now() + timeoutMs;
   let nextTakeover = 0;
+  let nextNotice = performance.now() + WAIT_NOTICE_MS;
   const record = {
     schema: "midgard-resource/v1",
     resource,
@@ -348,6 +362,12 @@ export const withResource = async (
         throw new Error(
           `resource busy: ${resource}: ${holder(directory)}; node scripts/contrib.mjs resources list shows every lease`,
         );
+      if (performance.now() >= nextNotice) {
+        nextNotice = performance.now() + 60_000;
+        process.stderr.write(
+          `contrib: waiting for ${resource}, ${holder(directory)}\n`,
+        );
+      }
       await delay(100, undefined, { signal });
     }
   }

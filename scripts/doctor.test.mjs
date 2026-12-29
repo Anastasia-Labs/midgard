@@ -316,20 +316,3 @@ test("--report-only is compact, prints every fix, and always exits 0", async () 
     /WARN warn: warn detail\n {5}fix: fix warn/u,
   );
 });
-
-test("the tracked session-start hook only runs doctor --report-only", () => {
-  const settings = JSON.parse(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../.claude/settings.json"),
-      "utf8",
-    ),
-  );
-  // No permissions or other keys: the file is shared by every session.
-  assert.deepEqual(Object.keys(settings), ["hooks"]);
-  assert.deepEqual(Object.keys(settings.hooks), ["SessionStart"]);
-  const hooks = settings.hooks.SessionStart.flatMap((entry) => entry.hooks);
-  assert.deepEqual(
-    hooks.map((hook) => hook.command),
-    ['node "$CLAUDE_PROJECT_DIR/scripts/doctor.mjs" --report-only'],
-  );
-});

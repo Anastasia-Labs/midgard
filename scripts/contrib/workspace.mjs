@@ -19,10 +19,9 @@ import {
   inside,
   json,
   sha256,
-  workspacePackages,
   sourceInput,
 } from "./files.mjs";
-import { listResources, withResource } from "./resources.mjs";
+import { withResource } from "./resources.mjs";
 
 export const git = (root, ...args) =>
   execFileSync("git", args, {
@@ -46,75 +45,6 @@ const packetPath = (root, path) => {
 };
 const fileHash = (path) =>
   existsSync(path) ? sha256(readFileSync(path)) : null;
-
-export const inspectWorkspace = (root) => {
-  const raw = execFileSync("git", ["worktree", "list", "--porcelain", "-z"], {
-    cwd: root,
-    encoding: "utf8",
-    timeout: 10000,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const worktrees = raw
-    .split("\0\0")
-    .filter(Boolean)
-    .map((record) => {
-      const lines = record.split("\0");
-      const path = lines.find((line) => line.startsWith("worktree "))?.slice(9);
-      const metadata = {
-        root: path,
-        head: lines.find((line) => line.startsWith("HEAD "))?.slice(5),
-        branch: lines.find((line) => line.startsWith("branch "))?.slice(7),
-        prunable: lines.find((line) => line.startsWith("prunable")),
-      };
-      try {
-        const changes = execFileSync(
-          "git",
-          ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-          {
-            cwd: path,
-            encoding: "utf8",
-            timeout: 10000,
-            maxBuffer: 64 * 1024 * 1024,
-            stdio: ["ignore", "pipe", "pipe"],
-          },
-        )
-          .split("\0")
-          .filter(Boolean);
-        const paths = [];
-        for (let index = 0; index < changes.length; index += 1) {
-          const item = changes[index];
-          paths.push({
-            index: item[0],
-            worktree: item[1],
-            path: item.slice(3),
-          });
-          if (/[RC]/u.test(item.slice(0, 2))) index += 1;
-        }
-        return { ...metadata, inspection: "available", changes: paths };
-      } catch (error) {
-        return {
-          ...metadata,
-          inspection: "unavailable",
-          changes: null,
-          reason: String(error.code ?? error.status ?? "status unavailable"),
-        };
-      }
-    });
-  const overlap = new Map();
-  for (const tree of worktrees)
-    for (const { path } of tree.changes ?? [])
-      overlap.set(path, [...(overlap.get(path) ?? []), tree.root]);
-  return {
-    schema: "midgard-workspace/v1",
-    root,
-    worktrees,
-    complete: worktrees.every((tree) => tree.inspection === "available"),
-    overlaps: [...overlap]
-      .filter(([, owners]) => owners.length > 1)
-      .map(([path, owners]) => ({ path, owners })),
-    resources: listResources(),
-  };
-};
 
 export const createPacket = (root, { base, files, output }) => {
   const commit = git(root, "rev-parse", "--verify", `${base}^{commit}`);
@@ -296,16 +226,3 @@ export const applyPacket = async (
     },
     { signal, env },
   );
-
-export const locate = (root, query = "") =>
-  workspacePackages(root)
-    .map((pkg) => ({
-      package: pkg.name,
-      directory: pkg.directory,
-      exports: pkg.exports,
-      bin: pkg.bin,
-      scripts: pkg.scripts,
-    }))
-    .filter((entry) =>
-      JSON.stringify(entry).toLowerCase().includes(query.toLowerCase()),
-    );

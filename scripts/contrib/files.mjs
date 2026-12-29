@@ -248,7 +248,7 @@ export const packageByName = (root, name) => {
   );
   if (!pkg)
     throw new Error(
-      `unknown workspace package ${name}; use contrib locate to find its declared name`,
+      `unknown workspace package ${name}; the names are in demo/*/package.json`,
     );
   return pkg;
 };

@@ -44,7 +44,6 @@ export const buildRegistry = (root) => {
     triggers: [],
     capabilities: [],
     warnOnly: false,
-    prePush: false,
     always: false,
     ...check,
   }));
@@ -70,7 +69,7 @@ export const buildRegistry = (root) => {
 export const selectChecks = (
   registry,
   changed,
-  { full = false, fullReasons = [], prePush = false } = {},
+  { full = false, fullReasons = [] } = {},
 ) => {
   const relevant = changed.filter((path) => !IGNORED_PATHS.includes(path));
   const reasons = [
@@ -92,9 +91,6 @@ export const selectChecks = (
       for (const path of matched) {
         covered.add(path);
       }
-    }
-    if (prePush && !check.prePush) {
-      continue;
     }
     if (check.always || isFull || matched.length > 0) {
       selected.push({ check, matched });

@@ -106,7 +106,7 @@ if [[ ${#ts_files[@]} -gt 0 ]]; then
       batch_size=150
       for ((start = 0; start < ${#lintable[@]}; start += batch_size)); do
         batch=("${lintable[@]:start:batch_size}")
-        if ! ( cd "$repo_root/demo" && "$eslint_bin" --fix --no-warn-ignored --max-warnings=0 "${batch[@]}" ); then
+        if ! ( cd "$repo_root/demo" && NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192" "$eslint_bin" --fix --no-warn-ignored --max-warnings=0 "${batch[@]}" ); then
           echo "[midgard hooks] eslint reported problems it could not fix automatically (see above)" >&2
           status=1
         fi
@@ -136,15 +136,11 @@ fi
 # file, so `$repo_root/.git/hooks` does not exist there). The shim reads the
 # ignored `.pre-commit-config.yaml` symlink the Nix shell creates in the main
 # checkout only; without it the shim fails every commit, so a checkout that
-# lacks the config skips the shim and says so.
+# lacks the config skips the shim.
 common_hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"
 previous="$common_hooks/pre-commit.local"
-if [[ -x "$previous" ]]; then
-  if [[ -e "$repo_root/.pre-commit-config.yaml" ]]; then
-    "$previous" "$@" || status=1
-  else
-    echo "[midgard hooks] no .pre-commit-config.yaml in this checkout — pre-commit.local (offchain Haskell formatting) skipped" >&2
-  fi
+if [[ -x "$previous" && -e "$repo_root/.pre-commit-config.yaml" ]]; then
+  "$previous" "$@" || status=1
 fi
 
 exit "$status"

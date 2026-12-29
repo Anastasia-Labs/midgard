@@ -1,8 +1,7 @@
-// Exercises .githooks/{install,pre-commit,post-commit} in a throwaway
+// Exercises .githooks/{install,pre-commit} in a throwaway
 // repository with its own git config, never this repository's. Proves that
-// `install` makes every checkout run its own copy of the hooks, that the Nix
-// pre-commit shim runs only where its config exists, and that the Graphify
-// post-commit refresh is a no-op unless opted in.
+// `install` makes every checkout run its own copy of the hooks, and that the
+// Nix pre-commit shim runs only where its config exists.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -154,50 +153,6 @@ test("install points every checkout at its own .githooks copy", () => {
     const fourth = commit(context, main, "four.txt");
     assert.equal(fourth.status, 0, fourth.stderr);
     assert.doesNotMatch(fourth.stderr, /LINKED-COPY/u);
-  } finally {
-    rmSync(context.base, { recursive: true, force: true });
-  }
-});
-
-test("the graph refresh is a no-op unless opted in", async (t) => {
-  const context = sandbox();
-  try {
-    const { main } = repositoryWithHooks(context);
-    const installed = context.run(main, "bash", [".githooks/install"]);
-    assert.equal(installed.status, 0, installed.stderr);
-    // Stands in for graphify: records the call and creates the output
-    // directory the real extractor would.
-    const graphifyLog = join(context.base, "graphify.log");
-    writeFileSync(
-      join(context.bin, "graphify"),
-      `#!/bin/sh\necho "$@" >> "${graphifyLog}"\nmkdir -p "$MIDGARD_GRAPHIFY_STATE_ROOT/graphify-out"\n`,
-      { mode: 0o755 },
-    );
-
-    // No state directory under HOME and no opt-in variable: nothing at all.
-    const plain = commit(context, main, "one.txt");
-    assert.equal(plain.status, 0, plain.stderr);
-    assert.doesNotMatch(plain.stderr, /graphify/u);
-    assert.ok(!existsSync(graphifyLog));
-
-    if (!hasCommand("setsid") || !hasCommand("flock")) {
-      t.skip("could not check the opted-in refresh: setsid or flock missing");
-      return;
-    }
-    const stateRoot = join(context.base, "graph-state");
-    const optedIn = commit(context, main, "two.txt", {
-      MIDGARD_GRAPHIFY_STATE_ROOT: stateRoot,
-    });
-    assert.equal(optedIn.status, 0, optedIn.stderr);
-    assert.match(optedIn.stderr, /refresh dispatched/u);
-    const stamp = join(stateRoot, "graphify-out/indexed-commit");
-    for (let attempt = 0; attempt < 100 && !existsSync(stamp); attempt += 1) {
-      await new Promise((settle) => setTimeout(settle, 50));
-    }
-    assert.equal(
-      readFileSync(stamp, "utf8").trim(),
-      context.git(main, "rev-parse", "HEAD"),
-    );
   } finally {
     rmSync(context.base, { recursive: true, force: true });
   }

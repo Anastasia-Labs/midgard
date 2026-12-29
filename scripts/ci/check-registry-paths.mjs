@@ -3,11 +3,9 @@
 // Fails when a hand-kept registry names a file that no longer exists.
 //
 // A deletion or rename that misses a registry leaves it pointing at nothing,
-// and the failure comes late or never: a contrib gate's "missing owner" only
-// when that gate runs, a preflight trigger that silently never matches again,
-// a duration table that keeps sharding by a file CI does not run. This is the
-// all of them; preflight runs it on every push and Repo Tools CI on every
-// pull request.
+// and the failure comes late or never: a preflight trigger that silently never
+// matches again, a duration table that keeps sharding by a file CI does not
+// run. Repo Tools CI runs this on every pull request.
 //
 // Each registry lists entries of two kinds: a path (a file, or a directory
 // holding at least one file) or a glob in preflight's dialect (derive.mjs),
@@ -15,9 +13,6 @@
 // add (untracked, not ignored) that exist in the working tree.
 //
 // Registries not listed here, and why:
-// - demo/module-size-exceptions.json: its own validator
-//   (demo/scripts/check-module-size-exceptions.mjs) reads every listed file to
-//   compare its cap, so a deleted file already fails it.
 // - docs/exec-plans/**: dated records of a past run at a named commit, not
 //   lists anything acts on now.
 //
@@ -29,8 +24,6 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { GATES } from "../contrib/gates.mjs";
-import { packageByName } from "../contrib/files.mjs";
 import { buildRegistry, VERIFICATION_ONLY } from "../preflight/registry.mjs";
 import { globToRegExp } from "../preflight/derive.mjs";
 
@@ -74,19 +67,6 @@ const DURATION_TABLE =
  * entry's label is what the registry says, for the report.
  */
 export const REGISTRIES = [
-  {
-    name: "contrib gates",
-    source: "scripts/contrib/gates.mjs",
-    entries: (root) =>
-      Object.entries(GATES).flatMap(([gate, lanes]) =>
-        lanes.flatMap(([name, patterns]) => {
-          const directory = packageByName(root, name).directory;
-          return patterns.map((pattern) =>
-            entry(`${directory}/${pattern}`, `${gate}: ${name} ${pattern}`),
-          );
-        }),
-      ),
-  },
   {
     name: "preflight triggers",
     source: "scripts/preflight/registry.mjs",

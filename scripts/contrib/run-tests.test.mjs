@@ -19,7 +19,6 @@ import { HELP, parse } from "../contrib.mjs";
 import { packageNeedsPostgres } from "../preflight/derive.mjs";
 import { atomicJson, workspacePackages } from "./files.mjs";
 import { fixture } from "./fixture.test-support.mjs";
-import { gateExitCode, runGate } from "./gates.mjs";
 import { prepare, preparationPlan, runTests, testCommand } from "./tests.mjs";
 import {
   failures,
@@ -542,37 +541,6 @@ test("a failing run with a named file left unrun stays failed", async (t) => {
     ["scratch/x.test.ts"],
   );
   assert.doesNotMatch(String(receipt.reason), /not run/u);
-});
-
-test("a gate refuses a registered file its package's run does not collect, and fails on a code it does not know", async (t) => {
-  const { root, env, calls } = workspace(
-    t,
-    { command: ["vitest", "run", "--exclude", "tests/node-schema*"] },
-    Object.fromEntries(
-      ["database", "node-schema"].map((name) => [`${name}.test.ts`, ""]),
-    ),
-  );
-  const manifest = resolve(root, "demo/example/package.json");
-  atomicJson(manifest, {
-    ...JSON.parse(readFileSync(manifest, "utf8")),
-    name: "mg-sequencer",
-  });
-  await assert.rejects(
-    runGate(root, "database-isolation", {
-      sourceOnly: true,
-      env: { ...env, MIDGARD_SKIP_NATIVE_BUILD: "1" },
-    }),
-    /does not collect tests\/node-schema\.test\.ts/u,
-  );
-  assert.deepEqual(calls(), []);
-  for (const [codes, gate] of [
-    [[0, 0], 0],
-    [[0, 3], 3],
-    [[3, 1], 1],
-    [[0, 4], 1],
-    [[2, 3], 1],
-  ])
-    assert.equal(gateExitCode(codes), gate, codes.join(","));
 });
 
 test("a run names the native binaries it prepared to the suite, and none when it prepared none", async (t) => {
