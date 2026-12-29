@@ -1,6 +1,4 @@
-{- | Port of the live @onchain/aiken/lib/midgard/event-history/*@ modules:
-@horizon@, @ordering@, @node-role@, @retained-data@, @funding@, @order-facts@,
-and @proof-evidence@, together with @user_events.out_ref_to_nonce@.
+{- | Event history authentication, order capture and nonce derivation.
 -}
 module Midgard.Lib.EventHistory (
   -- * Nonce derivation (@user_events@)
@@ -10,51 +8,25 @@ module Midgard.Lib.EventHistory (
   peligible,
   pcapturedAfterCoverage,
   pcapturePermitted,
-  pretirementPermitted,
-  pmutationPermitted,
 
   -- * Ordering and list authentication (@ordering@)
   maxProtectionTime,
-  pvalidKey,
-  pprecedes,
-  pvalidLink,
-  pcontainsGap,
-  ptokenName,
-  pauthenticateLink,
   pauthenticateLinkWith,
 
   -- * Role-checked absence (@node_role@)
   pauthenticatedAbsence,
 
-  -- * Prepublished external data (@retained_data@)
-  pdatumHash,
-  pauthenticateRetainedData,
-  pauthenticateRetainedRef,
-
   -- * Structural funding projection (@funding@)
   porderAssets,
 
   -- * Order facts, capture, and reopening (@order_facts@)
-  pfromNode,
-  preferenced,
   ppayloadId,
-  popenPayload,
-  pcommitment,
   pmatchesKind,
   pwithdrawalInfoMatches,
-  pcapturePayload,
   pcapturePayloadWith,
-  pcaptureOpen,
   pcaptureOpenWith,
-  pcapture,
   pcaptureRefs,
   popens,
-  preopen,
-  pfromAssetList,
-
-  -- * Current list evidence (@proof_evidence@)
-  pabsence,
-  ppresence,
 ) where
 
 import Midgard.Env (Env (..))
@@ -66,10 +38,8 @@ import Midgard.Lib.Context (
   pnoReferenceScript,
   poutRefEq,
   poutput,
-  pspendsRef,
   ptokens,
   txReferenceInputs,
-  txValidRange,
  )
 import Midgard.Lib.Data (
   (#&&),
@@ -78,7 +48,6 @@ import Midgard.Lib.Data (
   pat,
   pats,
   pcaseInt,
-  pcaseList,
   pconsPair,
   pconstr,
   pconstrFields,
@@ -86,7 +55,6 @@ import Midgard.Lib.Data (
   pevaluated,
   pfieldsN,
   pguard,
-  pguardNot,
   pisEmpty,
   pisNone,
   pmapData,
@@ -95,7 +63,6 @@ import Midgard.Lib.Data (
   pnonEmpty,
   punpair,
  )
-import Midgard.Lib.Interval (pclosedBounds)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
@@ -111,14 +78,8 @@ pbData = punsafeBuiltin PLC.BData
 piData :: Term s (PInteger :--> PData)
 piData = punsafeBuiltin PLC.IData
 
-plistToData :: Term s (PBuiltinList PData :--> PData)
-plistToData = punsafeBuiltin PLC.ListData
-
 pmkPairData :: Term s (PData :--> PData :--> PBuiltinPair PData PData)
 pmkPairData = punsafeBuiltin PLC.MkPairData
-
-plistOf :: [Term s PData] -> Term s PData
-plistOf xs = plistToData # foldr (\x acc -> pconsBuiltin # x # acc) (pcon PNil) xs
 
 -- Nonce derivation (midgard/user_events) --------------------------------------
 
@@ -149,85 +110,11 @@ pcapturePermitted env = plam $ \headerEnd blockTime lower upper ->
   pcapturedAfterCoverage # headerEnd # lower # upper
     #&& upper #< blockTime + pconstant env.blockMaturityDurationV1
 
--- | @horizon.retirement_permitted@: @0 < inclusion_time <= authenticated_finalized_end@.
-pretirementPermitted :: Term s (PInteger :--> PInteger :--> PBool)
-pretirementPermitted = plam $ \inclusionTime finalizedEnd ->
-  0 #< inclusionTime #&& inclusionTime #<= finalizedEnd
-
--- | @horizon.mutation_permitted@: @protected_until <= lower@.
-pmutationPermitted :: Term s PInteger -> Term s PInteger -> Term s PBool
-pmutationPermitted protectedUntil lower = protectedUntil #<= lower
-
 -- Ordering and list authentication (midgard/event_history/ordering) -----------
 
 -- | @ordering.max_protection_time@.
 maxProtectionTime :: Integer
 maxProtectionTime = 9_223_372_036_854_775_807
-
--- | @ordering.valid_key@: a 32-byte ordering key.
-pvalidKey :: Term s PByteString -> Term s PBool
-pvalidKey key = plengthBS # key #== 32
-
--- | @ordering.precedes@: valid 32-byte key strictly after @position@.
-pprecedes :: Term s (PData :--> PByteString :--> PBool)
-pprecedes = phoistAcyclic $ plam $ \position key ->
-  plengthBS # key #== 32
-    #&& pconstr
-      position
-      ( \tag fields ->
-          pcaseInt
-            tag
-            [ pconstant True
-            , plet (pasByteStr # pat 0 fields) $ \predKey ->
-                plengthBS # predKey #== 32 #&& predKey #< key
-            ]
-      )
-
--- | @ordering.valid_link@: bounded protection time, valid position and ordered successor.
-pvalidLink :: Term s (PData :--> PBool)
-pvalidLink = phoistAcyclic $ plam $ \link ->
-  pnonEmpty (pconstrFields link) $ \posD f1 ->
-    pnonEmpty f1 $ \nextD f2 ->
-      plet (pasInt # pat 0 f2) $ \prot ->
-        0 #<= prot
-          #&& prot #<= pconstant maxProtectionTime
-          #&& pconstr
-            posD
-            ( \posTag posFields ->
-                pcaseInt
-                  posTag
-                  [ pconstr nextD $ \nextTag nextFields ->
-                      pcaseInt nextTag [plengthBS # (pasByteStr # pat 0 nextFields) #== 32, pconstant True]
-                  , plet (pasByteStr # pat 0 posFields) $ \key ->
-                      plengthBS # key #== 32
-                        #&& pconstr
-                          nextD
-                          ( \nextTag nextFields ->
-                              pcaseInt
-                                nextTag
-                                [ plet (pasByteStr # pat 0 nextFields) $ \nextKey ->
-                                    plengthBS # nextKey #== 32 #&& key #< nextKey
-                                , pconstant True
-                                ]
-                          )
-                  ]
-            )
-
--- | @ordering.contains_gap@: valid 32-byte target strictly inside @(position, next)@.
-pcontainsGap :: Term s (PData :--> PByteString :--> PBool)
-pcontainsGap = phoistAcyclic $ plam $ \link target ->
-  plengthBS # target #== 32
-    #&& pnonEmpty
-      (pconstrFields link)
-      ( \posD f1 ->
-          pconstr posD (\posTag posFields -> pcaseInt posTag [pconstant True, pasByteStr # pat 0 posFields #< target])
-            #&& pconstr (pat 0 f1) (\nextTag nextFields -> pcaseInt nextTag [target #< pasByteStr # pat 0 nextFields, pconstant True])
-      )
-
--- | @ordering.token_name@: @""@ for @Root@, the key bytes for @Key(key)@.
-ptokenName :: Term s PData -> Term s PByteString
-ptokenName position =
-  pconstr position $ \tag fields -> pcaseInt tag [pconstant "", pasByteStr # pat 0 fields]
 
 {- | @ordering.authenticate@, passing the authenticated link datum, output
 value, position tag and token name, successor tag and fields, and link payload
@@ -280,11 +167,6 @@ pauthenticateLinkWith output policy address k =
                                 $ k linkData val posTag name nextTag nextFields payloadD
               _ -> \_ -> perror
 
--- | @ordering.authenticate@: authenticates a history node output and returns its @Link<Data>@.
-pauthenticateLink :: Term s (PData :--> PByteString :--> PData :--> PData)
-pauthenticateLink = phoistAcyclic $ plam $ \output policy address ->
-  pauthenticateLinkWith output policy address (\linkData _ _ _ _ _ _ -> linkData)
-
 -- Role-checked absence (midgard/event_history/node_role) ----------------------
 
 {- | @node_role.authenticated_absence@: authenticates the list node, eagerly
@@ -317,10 +199,6 @@ pauthenticatedAbsence = phoistAcyclic $ plam $ \output policy address target ->
 
 -- Prepublished external data (midgard/event_history/retained_data) ------------
 
--- | @retained_data.datum_hash@: @blake2b_256(cbor.serialise(data))@.
-pdatumHash :: Term s PData -> Term s PByteString
-pdatumHash evData = pblake2b_256 # (pserialiseData # evData)
-
 -- | Validate an @EventData@ output against retention address, key, and datum hash.
 pauthenticateRetainedOutput ::
   Term s PData ->
@@ -347,18 +225,7 @@ pauthenticateRetainedOutput output retentionAddress eventKey expectedHash =
                       raw
               _ -> \_ -> perror
 
-{- | @retained_data.authenticate@ against a transaction's @reference_inputs@.
-L2: no reference input is also a spent input (docs/ledger-invariants.md), so
-the @spent_inputs@ scan is omitted here.
--}
-pauthenticateRetainedRef ::
-  Term s (PBuiltinList PData :--> PInteger :--> PData :--> PByteString :--> PByteString :--> PData)
-pauthenticateRetainedRef = phoistAcyclic $ plam $ \refs index retentionAddress eventKey expectedHash ->
-  pguard (plengthBS # eventKey #== 32) $
-    pinput (pindexFrom0 index refs) $ \_ output ->
-      pauthenticateRetainedOutput output retentionAddress eventKey expectedHash
-
--- | Internal L2 variant for callers whose @eventKey@ is already a 32-byte blake2b-256 hash.
+-- | The event key is already a 32-byte hash. Ledger rule L2 keeps references disjoint from spent inputs.
 pauthenticateRetainedRefHashed ::
   Term s (PBuiltinList PData) ->
   Term s PInteger ->
@@ -369,17 +236,6 @@ pauthenticateRetainedRefHashed ::
 pauthenticateRetainedRefHashed refs index retentionAddress eventKey expectedHash =
   pinput (pindexFrom0 index refs) $ \_ output ->
     pauthenticateRetainedOutput output retentionAddress eventKey expectedHash
-
-{- | Full standalone @retained_data.authenticate@, checking explicit disjointness
-from @spent_inputs@ for callers not backed by a ledger @TxInfo@.
--}
-pauthenticateRetainedData ::
-  Term s (PBuiltinList PData :--> PBuiltinList PData :--> PInteger :--> PData :--> PByteString :--> PByteString :--> PData)
-pauthenticateRetainedData = phoistAcyclic $ plam $ \refs spentInputs index retentionAddress eventKey expectedHash ->
-  pguard (plengthBS # eventKey #== 32) $
-    pinput (pindexFrom0 index refs) $ \ref output ->
-      pguardNot (pspendsRef # ref # spentInputs) $
-        pauthenticateRetainedOutput output retentionAddress eventKey expectedHash
 
 -- Structural funding projection (midgard/event_history/funding) ---------------
 
@@ -483,25 +339,6 @@ pfromNodePartsWith posTag key content k =
                             _ -> \_ -> perror
                   _ -> \_ -> perror
 
--- | @order_facts.from_node@: extracts and binds immutable @Facts@ from an Order @Link<Data>@.
-pfromNode :: Term s (PData :--> PData)
-pfromNode = phoistAcyclic $ plam $ \node ->
-  pats [0, 3] (pconstrFields node) $ \case
-    [posD, payloadD] ->
-      pconstr posD $ \posTag posFields ->
-        pguard (posTag #== 1) $
-          pnonEmpty posFields $ \keyD more ->
-            pnoMore more $
-              pfromNodePartsWith posTag (pasByteStr # keyD) payloadD (\facts _ _ _ _ -> facts)
-    _ -> perror
-
--- | @order_facts.referenced@: authenticates an Order reference input and returns its @Facts@.
-preferenced :: Term s (PBuiltinList PData :--> PInteger :--> PByteString :--> PData :--> PData)
-preferenced = phoistAcyclic $ plam $ \refs nodeRefIdx policy listAddress ->
-  pinput (pindexFrom0 nodeRefIdx refs) $ \_ output ->
-    pauthenticateLinkWith output policy listAddress $ \_ _ posTag name _ _ payloadD ->
-      pfromNodePartsWith posTag name payloadD (\facts _ _ _ _ -> facts)
-
 -- | @order_facts.payload_id@: the @OutputReference@ of a @DepositPayload@ or @WithdrawalPayload@.
 ppayloadId :: Term s PData -> Term s PData
 ppayloadId payload =
@@ -549,37 +386,6 @@ popenPayloadParts refs eventId location retentionAddress inlineLimit maxPayloadB
                             #&& poutRefEq # ppayloadId payload # eventId
                         )
                         payload
-      ]
-
--- | @order_facts.open_payload@: resolves an inline or externally retained payload.
-popenPayload ::
-  Term s (PData :--> PBuiltinList PData :--> PData :--> PInteger :--> PInteger :--> PData :--> PData)
-popenPayload = phoistAcyclic $ plam $ \facts txFields retentionAddress inlineLimit maxPayloadBytes extRefIdx ->
-  pats [0, 2] (pconstrFields facts) $ \case
-    [eventId, location] ->
-      popenPayloadParts
-        (pasList # pat txReferenceInputs txFields)
-        eventId
-        location
-        retentionAddress
-        inlineLimit
-        maxPayloadBytes
-        extRefIdx
-        (poutRefToNonce eventId)
-    _ -> perror
-
--- | @order_facts.commitment@: builds a @Commitment@ from authenticated facts, payload, and original assets.
-pcommitment :: Term s (PByteString :--> PData :--> PData :--> PData :--> PData :--> PData)
-pcommitment = phoistAcyclic $ plam $ \policy kind facts payload originalAssets ->
-  pnonEmpty (pconstrFields facts) $ \eventId afterEventId ->
-    pconstrOf
-      0
-      [ pbData # policy
-      , kind
-      , eventId
-      , pat 0 afterEventId
-      , pbData # (pblake2b_256 # (pserialiseData # payload))
-      , pbData # (pblake2b_256 # (pserialiseData # originalAssets))
       ]
 
 -- | @order_facts.matches_kind@: @DepositPayload@ (0) with @Deposit@ (0), @WithdrawalPayload@ (1) with @Withdrawal@ (1).
@@ -661,36 +467,6 @@ pcapturePayloadWith txFields policy listAddress retentionAddress kind target inl
     extRefIdx
     (\facts payload val _ _ _ _ -> k facts payload val)
 
--- | @order_facts.capture_payload@ returning the 3-tuple @(Facts, Payload, Value)@ as @Data@.
-pcapturePayload ::
-  Term
-    s
-    ( PBuiltinList PData
-        :--> PByteString
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PInteger
-        :--> PInteger
-        :--> PInteger
-        :--> PData
-        :--> PData
-    )
-pcapturePayload = phoistAcyclic $ plam $ \txFields policy listAddress retentionAddress kind target inlineLimit maxPayloadBytes nodeRefIdx extRefIdx ->
-  pcapturePayloadWith
-    txFields
-    policy
-    listAddress
-    retentionAddress
-    kind
-    target
-    inlineLimit
-    maxPayloadBytes
-    nodeRefIdx
-    extRefIdx
-    (\facts payload val -> plistOf [facts, payload, val])
-
 -- | CPS core of @order_facts.capture_open@ given @refs@.
 pcaptureOpenRefsWith ::
   Term s (PBuiltinList PData) ->
@@ -738,66 +514,6 @@ pcaptureOpenWith ::
 pcaptureOpenWith txFields policy listAddress retentionAddress kind target inlineLimit maxPayloadBytes nodeRefIdx extRefIdx =
   pcaptureOpenRefsWith (pasList # pat txReferenceInputs txFields) policy listAddress retentionAddress kind target inlineLimit maxPayloadBytes nodeRefIdx extRefIdx
 
--- | @order_facts.capture_open@ returning the 3-tuple @(Commitment, Payload, Value)@ as @Data@.
-pcaptureOpen ::
-  Term
-    s
-    ( PBuiltinList PData
-        :--> PByteString
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PInteger
-        :--> PInteger
-        :--> PInteger
-        :--> PData
-        :--> PData
-    )
-pcaptureOpen = phoistAcyclic $ plam $ \txFields policy listAddress retentionAddress kind target inlineLimit maxPayloadBytes nodeRefIdx extRefIdx ->
-  pcaptureOpenWith
-    txFields
-    policy
-    listAddress
-    retentionAddress
-    kind
-    target
-    inlineLimit
-    maxPayloadBytes
-    nodeRefIdx
-    extRefIdx
-    (\comm payload origAssets -> plistOf [comm, payload, origAssets])
-
--- | @order_facts.capture@ returning the authenticated @Commitment@.
-pcapture ::
-  Term
-    s
-    ( PBuiltinList PData
-        :--> PByteString
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PInteger
-        :--> PInteger
-        :--> PInteger
-        :--> PData
-        :--> PData
-    )
-pcapture = phoistAcyclic $ plam $ \txFields policy listAddress retentionAddress kind target inlineLimit maxPayloadBytes nodeRefIdx extRefIdx ->
-  pcaptureOpenWith
-    txFields
-    policy
-    listAddress
-    retentionAddress
-    kind
-    target
-    inlineLimit
-    maxPayloadBytes
-    nodeRefIdx
-    extRefIdx
-    (\comm _ _ -> comm)
-
 -- | @order_facts.capture@ taking @reference_inputs@ directly (for callers that already unpacked @tx@).
 pcaptureRefs ::
   Term
@@ -837,122 +553,4 @@ popens = phoistAcyclic $ plam $ \retained payload originalAssets ->
         #&& poutRefEq # ppayloadId payload # eventId
         #&& pblake2b_256 # (pserialiseData # payload) #== pasByteStr # payloadHash
         #&& pblake2b_256 # (pserialiseData # originalAssets) #== pasByteStr # assetsHash
-    _ -> perror
-
--- | Strictly ascending, non-empty inner asset map with non-zero quantities.
-pvalidInnerAssets :: Term s (Entries :--> PBool)
-pvalidInnerAssets = phoistAcyclic $ plam $ \assets ->
-  pnonEmpty assets $ \first rest ->
-    punpair first $ \name0 qty0 ->
-      pasInt # qty0 #/= 0
-        #&& ( pfix $ \self -> plam $ \prev remaining ->
-                pcaseList remaining (pconstant True) $ \entry more ->
-                  punpair entry $ \nameD qtyD ->
-                    plet (pasByteStr # nameD) $ \name ->
-                      prev #< name #&& pasInt # qtyD #/= 0 #&& self # name # more
-            )
-          # (pasByteStr # name0)
-          # rest
-
--- | Insert a policy entry into a strictly ascending policy list, failing on duplicates.
-pinsertPolicy :: Term s (PByteString :--> PBuiltinPair PData PData :--> Entries :--> Entries)
-pinsertPolicy = phoistAcyclic $ pfix $ \self -> plam $ \policy entry acc ->
-  pcaseList acc (pconsPair # entry # pnilPairs) $ \headEntry rest ->
-    punpair headEntry $ \headPolicyD _ ->
-      plet (pasByteStr # headPolicyD) $ \headPolicy ->
-        pif
-          (policy #< headPolicy)
-          (pconsPair # entry # acc)
-          (pguard (headPolicy #< policy) (pconsPair # headEntry # (self # policy # entry # rest)))
-
-{- | @assets.from_asset_list@ over raw @Data@: rejects non-map data, empty inner
-asset maps, non-ascending inner asset names, zero quantities, and duplicate
-policies, and sorts outer policies in ascending byte order.
--}
-pfromAssetList :: Term s (PData :--> PData)
-pfromAssetList = phoistAcyclic $ plam $ \raw ->
-  pmapData
-    # ( ( pfix $ \self -> plam $ \entries ->
-            pcaseList entries pnilPairs $ \entry rest ->
-              punpair entry $ \policyD innerD ->
-                plet (pasByteStr # policyD) $ \policy ->
-                  pguard (pvalidInnerAssets # (pasMap # innerD)) $
-                    pinsertPolicy # policy # entry # (self # rest)
-        )
-          # (pasMap # raw)
-      )
-
--- | @order_facts.reopen@: verifies @opens@ and reconstructs a canonical @Value@.
-preopen :: Term s (PData :--> PData :--> PData :--> PData)
-preopen = phoistAcyclic $ plam $ \retained payload originalAssets ->
-  pguard (popens # retained # payload # originalAssets) (pfromAssetList # originalAssets)
-
--- Current list evidence (midgard/event_history/proof_evidence) ----------------
-
-{- | @proof_evidence.absence@: bounded short validity range within the capture
-horizon, plus authenticated absence of @out_ref_to_nonce(target)@ in the
-referenced list node. L2: no reference input is also a spent input.
--}
-pabsence ::
-  Env ->
-  Term
-    s
-    ( PBuiltinList PData
-        :--> PByteString
-        :--> PData
-        :--> PData
-        :--> PInteger
-        :--> PInteger
-        :--> PInteger
-        :--> PBool
-    )
-pabsence env = phoistAcyclic $ plam $ \txFields policy listAddress target headerEnd blockTime histRefIdx ->
-  pats [txReferenceInputs, txValidRange] txFields $ \case
-    [refsD, validRange] ->
-      pclosedBounds env.maxValidityRangeLength validRange $ \lower upper ->
-        pguard (pcapturePermitted env # headerEnd # blockTime # lower # upper) $
-          -- L2: no reference input is also a spent input (docs/ledger-invariants.md).
-          pinput (pindexFrom0 histRefIdx (pasList # refsD)) $ \_ output ->
-            pauthenticatedAbsence # output # policy # listAddress # poutRefToNonce target
-    _ -> perror
-
-{- | @proof_evidence.presence@: bounded short validity range within the capture
-horizon, plus @order_facts.capture@ against the pinned @Parameters@.
--}
-ppresence ::
-  Env ->
-  Term
-    s
-    ( PBuiltinList PData
-        :--> PByteString
-        :--> PData
-        :--> PData
-        :--> PData
-        :--> PInteger
-        :--> PInteger
-        :--> PData
-        :--> PInteger
-        :--> PData
-        :--> PData
-    )
-ppresence env = phoistAcyclic $ plam $ \txFields policy listAddress kind target headerEnd blockTime params eventRefIdx extRefIdx ->
-  pats [txReferenceInputs, txValidRange] txFields $ \case
-    [refsD, validRange] ->
-      pclosedBounds env.maxValidityRangeLength validRange $ \lower upper ->
-        pguard (pcapturePermitted env # headerEnd # blockTime # lower # upper) $
-          pfieldsN 3 (pconstrFields params) $ \case
-            [retentionAddress, inlineLimitD, maxPayloadBytesD] -> \_ ->
-              pcaptureOpenRefsWith
-                (pasList # refsD)
-                policy
-                listAddress
-                retentionAddress
-                kind
-                target
-                (pasInt # inlineLimitD)
-                (pasInt # maxPayloadBytesD)
-                eventRefIdx
-                extRefIdx
-                (\comm _ _ -> comm)
-            _ -> \_ -> perror
     _ -> perror

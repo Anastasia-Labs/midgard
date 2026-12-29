@@ -15,11 +15,10 @@ and descriptor-fact commitment helpers of
   'pencodeInitialControl', 'pencodeControl', 'pdecodeControl'.
 * Chunk/span/window authentication (used by @stages.ak@, @datum.ak@, @span.ak@):
   'pauthenticatedChunkWindowForOutput', 'pauthenticatedOutputSpanForOutput',
-  'pwindowCovers', 'pboundWindowBytes', 'preferenceScriptChunkSpan',
+  'pboundWindowBytes', 'preferenceScriptChunkSpan',
   'pscriptHashContentSpan', 'pattachWindowLength'.
 * Descriptor-fact commitments (used by @stages.ak@, @descriptor.ak@):
-  'pfactDigest', 'preferenceScriptFactPayload', 'pfactCommitment', 'pfactV1',
-  'pwithFactV1', 'pfactsComplete', 'pfactAttachGroups', 'pfactsAreExact'.
+  'pfactDigest', 'preferenceScriptFactPayload', 'pfactCommitment', 'pfactsAreExact'.
 
 Unreachable monolith helpers (@step_v1@, @demanded_span_v1@,
 @terminal_descriptor_v1@, @fact_attach_v1@) are not called by any on-chain
@@ -53,7 +52,6 @@ module Midgard.Lib.LedgerOutput.Proof.Control (
   -- * Chunk, span & window authentication
   pauthenticatedChunkWindowForOutput,
   pauthenticatedOutputSpanForOutput,
-  pwindowCovers,
   pboundWindowBytes,
   preferenceScriptChunkSpan,
   pscriptHashContentSpan,
@@ -61,13 +59,8 @@ module Midgard.Lib.LedgerOutput.Proof.Control (
 
   -- * Descriptor fact commitments
   pfactDigest,
-  pfactDigestData,
   preferenceScriptFactPayload,
-  preferenceScriptFactPayloadData,
   pfactCommitment,
-  pfactV1,
-  pwithFactV1,
-  pfactsComplete,
   pfactsAreExact,
 ) where
 
@@ -92,7 +85,6 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
-  pdropStatic,
   pfieldsN,
   pguard,
   pinvert,
@@ -636,20 +628,6 @@ pauthenticatedOutputSpanForOutput = phoistAcyclic $ plam $ \outputIdx totalLen i
           (pcon PNothing)
     )
 
--- | @ledger_output_proof_v1.window_covers_v1(span_window, absolute_start, length)@.
-pwindowCovers :: Term s (PData :--> PInteger :--> PInteger :--> PBool)
-pwindowCovers = phoistAcyclic $ plam $ \spanWinOpt absStart len ->
-  pconstr spanWinOpt $ \tag fs ->
-    pif
-      (tag #== 1)
-      (pconstant False)
-      ( pfieldsN 2 (pconstrFields (pat 0 fs)) $ \case
-          [wsD, wlD] -> \_ ->
-            plet (pasInt # wsD) $ \ws ->
-              0 #< len #&& ws #<= absStart #&& absStart + len #<= ws + pasInt # wlD
-          _ -> \_ -> perror
-      )
-
 -- | @ledger_output_proof_v1.bound_window_bytes_v1(span_window, absolute_start, length, bytes)@.
 pboundWindowBytes :: Term s (PData :--> PInteger :--> PInteger :--> PByteString :--> PMaybe PByteString)
 pboundWindowBytes = phoistAcyclic $ plam $ \spanWinOpt absStart len bs ->
@@ -699,10 +677,6 @@ pfactDigest :: Term s (PBuiltinList PData :--> PByteString)
 pfactDigest = phoistAcyclic $ plam $ \payload ->
   pblake2b_256 # (pserialiseData # (plistData # payload))
 
--- | @ledger_output_proof_v1.fact_digest_v1@ directly on a @ListData@ payload.
-pfactDigestData :: Term s PData -> Term s PByteString
-pfactDigestData d = pblake2b_256 # (pserialiseData # d)
-
 -- | @ledger_output_proof_v1.reference_script_fact_payload_v1(descriptor)@ on an unpacked 'PCommitment'.
 preferenceScriptFactPayload :: Term s (PCommitment :--> PBuiltinList PData)
 preferenceScriptFactPayload = phoistAcyclic $ plam $ \desc ->
@@ -717,16 +691,6 @@ preferenceScriptFactPayload = phoistAcyclic $ plam $ \desc ->
               )
         )
 
--- | @ledger_output_proof_v1.reference_script_fact_payload_v1(descriptor)@ directly on @LedgerOutputCommitmentV1@ @Data@.
-preferenceScriptFactPayloadData :: Term s (PData :--> PBuiltinList PData)
-preferenceScriptFactPayloadData = phoistAcyclic $ plam $ \descD ->
-  pfieldsN 4 (pdropStatic 9 (pconstrFields descD)) $ \case
-    [langD, hashD, lenD, commD] -> \_ ->
-      pconsBuiltin
-        # langD
-        # (pconsBuiltin # hashD # (pconsBuiltin # lenD # (pconsBuiltin # commD # pcon PNil)))
-    _ -> \_ -> perror
-
 -- | @ledger_output_proof_v1.fact_commitment_v1(role, descriptor_cbor, claimed_value_summary, claimed_datum_summary)@.
 pfactCommitment :: Term s (PInteger :--> PByteString :--> PData :--> PData :--> PByteString)
 pfactCommitment = phoistAcyclic $ plam $ \role descCbor valSumD datSumD ->
@@ -737,44 +701,6 @@ pfactCommitment = phoistAcyclic $ plam $ \role descCbor valSumD datSumD ->
     , pfactDigest # (pconsBuiltin # datSumD # pcon PNil)
     , pfactDigest # (pconsBuiltin # valSumD # pcon PNil)
     ]
-
--- | @ledger_output_proof_v1.fact_v1(control, role)@.
-pfactV1 :: Term s (PProofControl :--> PInteger :--> PData)
-pfactV1 = phoistAcyclic $ plam $ \control role ->
-  pats [13, 14, 15, 16] (pto control) $ \case
-    [f0, f1, f2, f3] -> pcaseInt role [f0, f1, f2, f3]
-    _ -> perror
-
--- | @ledger_output_proof_v1.with_fact_v1(control, role, commitment)@.
-pwithFactV1 :: Term s (PProofControl :--> PInteger :--> PByteString :--> PProofControl)
-pwithFactV1 = phoistAcyclic $ plam $ \control role comm ->
-  pfieldsN 13 (pto control) $ \prefix rest ->
-    pfieldsN 4 rest $ \case
-      [f0, f1, f2, f3] -> \_ ->
-        plet (pconstrOf 0 [pB comm]) $ \v ->
-          plet
-            ( pcaseInt
-                role
-                [ pconsBuiltin # v # (pconsBuiltin # f1 # (pconsBuiltin # f2 # (pconsBuiltin # f3 # pcon PNil)))
-                , pconsBuiltin # f0 # (pconsBuiltin # v # (pconsBuiltin # f2 # (pconsBuiltin # f3 # pcon PNil)))
-                , pconsBuiltin # f0 # (pconsBuiltin # f1 # (pconsBuiltin # v # (pconsBuiltin # f3 # pcon PNil)))
-                , pconsBuiltin # f0 # (pconsBuiltin # f1 # (pconsBuiltin # f2 # (pconsBuiltin # v # pcon PNil)))
-                ]
-            )
-            $ \tail4 ->
-              pcon . PProofControl $ foldr (\x acc -> pconsBuiltin # x # acc) tail4 prefix
-      _ -> \_ -> perror
-
--- | @ledger_output_proof_v1.facts_complete_v1(control)@.
-pfactsComplete :: Term s (PProofControl :--> PBool)
-pfactsComplete = phoistAcyclic $ plam $ \control ->
-  pats [13, 14, 15, 16] (pto control) $ \case
-    [f0, f1, f2, f3] ->
-      pinvert (pisNone # f0)
-        #&& pinvert (pisNone # f1)
-        #&& pinvert (pisNone # f2)
-        #&& pinvert (pisNone # f3)
-    _ -> perror
 
 -- | @ledger_output_proof_v1.facts_are_exact_v1(control, descriptor_cbor)@.
 pfactsAreExact :: Term s (PProofControl :--> PByteString :--> PBool)

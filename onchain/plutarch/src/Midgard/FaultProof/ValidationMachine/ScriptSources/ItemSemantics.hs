@@ -5,47 +5,31 @@
 (@midgard/script_sources_item_semantics@): all 21 semantic executors (14
 @TraversalExecution@ and 7 @OuterExecution@).
 
-Each semantic predicate is exposed both in its unpacked 4-field form
-(@*Fields@, taking @[current, next, action, source_bytes]@ directly so the 21
-blueprint validators unpack @state@ only once alongside @state.output@) and in
-its 1-argument @PData -> PBool@ form matching the Aiken signatures verbatim.
+The validators unpack @state@ once and pass the current state, next state,
+action and source bytes to each predicate.
 -}
 module Midgard.FaultProof.ValidationMachine.ScriptSources.ItemSemantics (
   -- * Head transitions (family 4)
   pheadScalarFields,
-  pheadScalar,
   pheadSequenceFields,
-  pheadSequence,
   pheadMapFields,
-  pheadMap,
   pheadLargeConstructorFields,
-  pheadLargeConstructor,
 
   -- * Scalar attach & advance (families 5, 7)
   pattachIntegerFields,
-  pattachInteger,
   padvanceIntegerFields,
-  padvanceInteger,
   pattachBytesFields,
-  pattachBytes,
   padvanceBytesFields,
-  padvanceBytes,
 
   -- * Large constructor, large fields & close (family 7)
   padvanceLargeConstructorFields,
-  padvanceLargeConstructor,
   padvanceLargeFieldsFields,
-  padvanceLargeFields,
   pcloseFields,
-  pclose,
 
   -- * Frame fold & finalize (families 0, 1, 6)
   pfoldListFields,
-  pfoldList,
   pfoldMapFields,
-  pfoldMap,
   pfinalizeFrameFields,
-  pfinalizeFrame,
 
   -- * Outer item transitions (families 2, 3, 8)
   popenHeaderFields,
@@ -94,15 +78,6 @@ import PlutusLedgerApi.V3 (Data (Constr, I))
 
 -- Shared unpacking helpers ----------------------------------------------------
 
-onState ::
-  (Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool) ->
-  Term s PData ->
-  Term s PBool
-onState f stateD =
-  pfieldsN 5 (pconstrFields stateD) $ \case
-    [_, curD, nextD, actD, srcOptD] -> \_ -> f curD nextD actD srcOptD
-    _ -> \_ -> perror
-
 pexpectNone :: Term s PData -> Term s r -> Term s r
 pexpectNone optD k =
   pconstr optD $ \tag fs -> pguard (tag #== 1 #&& pisEmpty fs) k
@@ -140,20 +115,12 @@ pheadScalarFields curD nextD actD srcOptD =
     patHeadWindow curD srcOptD $ \bs ->
       ptrapUnlessTraverseEq (Traverse.pprevalidatedHeadScalar # Traverse.pfromTraverseData curD # bs) nextD
 
--- | @script_sources_item_semantics.head_scalar@.
-pheadScalar :: Term s (PData :--> PBool)
-pheadScalar = phoistAcyclic $ plam $ onState pheadScalarFields
-
 -- | @script_sources_item_semantics.head_sequence@ on unpacked fields.
 pheadSequenceFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 pheadSequenceFields curD nextD actD srcOptD =
   pexpectNullaryConstr 2 actD $
     patHeadWindow curD srcOptD $ \bs ->
       ptrapUnlessTraverseEq (Traverse.pprevalidatedHeadSequence # Traverse.pfromTraverseData curD # bs) nextD
-
--- | @script_sources_item_semantics.head_sequence@.
-pheadSequence :: Term s (PData :--> PBool)
-pheadSequence = phoistAcyclic $ plam $ onState pheadSequenceFields
 
 -- | @script_sources_item_semantics.head_map@ on unpacked fields.
 pheadMapFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
@@ -162,20 +129,12 @@ pheadMapFields curD nextD actD srcOptD =
     patHeadWindow curD srcOptD $ \bs ->
       ptrapUnlessTraverseEq (Traverse.pprevalidatedHeadMap # Traverse.pfromTraverseData curD # bs) nextD
 
--- | @script_sources_item_semantics.head_map@.
-pheadMap :: Term s (PData :--> PBool)
-pheadMap = phoistAcyclic $ plam $ onState pheadMapFields
-
 -- | @script_sources_item_semantics.head_large_constructor@ on unpacked fields.
 pheadLargeConstructorFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 pheadLargeConstructorFields curD nextD actD srcOptD =
   pexpectNullaryConstr 4 actD $
     patHeadWindow curD srcOptD $ \bs ->
       ptrapUnlessTraverseEq (Traverse.pprevalidatedHeadLargeConstructor # Traverse.pfromTraverseData curD # bs) nextD
-
--- | @script_sources_item_semantics.head_large_constructor@.
-pheadLargeConstructor :: Term s (PData :--> PBool)
-pheadLargeConstructor = phoistAcyclic $ plam $ onState pheadLargeConstructorFields
 
 -- Scalar attach & advance (families 5, 7) -------------------------------------
 
@@ -190,10 +149,6 @@ pattachIntegerFields curD nextD actD srcOptD =
             pexpectNone srcOptD $
               ptrapUnlessTraverseEq (Traverse.pprevalidatedAttachInteger # Traverse.pfromTraverseData curD # parentD) nextD
 
--- | @script_sources_item_semantics.attach_integer@.
-pattachInteger :: Term s (PData :--> PBool)
-pattachInteger = phoistAcyclic $ plam $ onState pattachIntegerFields
-
 -- | @script_sources_item_semantics.advance_integer@ on unpacked fields.
 padvanceIntegerFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 padvanceIntegerFields curD nextD actD srcOptD =
@@ -207,10 +162,6 @@ padvanceIntegerFields curD nextD actD srcOptD =
                 pguard (pasInt # pat 1 (pconstrFields scalarD) #/= pconstant DI.stageTerminal) $
                   ptrapUnlessTraverseEq (Traverse.pprevalidatedAdvanceInteger # pcon (Traverse.PTraverseControl cFs) # srcOptD) nextD
 
--- | @script_sources_item_semantics.advance_integer@.
-padvanceInteger :: Term s (PData :--> PBool)
-padvanceInteger = phoistAcyclic $ plam $ onState padvanceIntegerFields
-
 -- | @script_sources_item_semantics.attach_bytes@ on unpacked fields.
 pattachBytesFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 pattachBytesFields curD nextD actD srcOptD =
@@ -221,10 +172,6 @@ pattachBytesFields curD nextD actD srcOptD =
           pnoMore moreA $
             pexpectNone srcOptD $
               ptrapUnlessTraverseEq (Traverse.pprevalidatedAttachBytes # Traverse.pfromTraverseData curD # parentD) nextD
-
--- | @script_sources_item_semantics.attach_bytes@.
-pattachBytes :: Term s (PData :--> PBool)
-pattachBytes = phoistAcyclic $ plam $ onState pattachBytesFields
 
 -- | @script_sources_item_semantics.advance_bytes@ on unpacked fields.
 padvanceBytesFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
@@ -239,10 +186,6 @@ padvanceBytesFields curD nextD actD srcOptD =
                 pguard (pasInt # pat 1 (pconstrFields scalarD) #/= pconstant DB.stageTerminal) $
                   ptrapUnlessTraverseEq (Traverse.pprevalidatedAdvanceBytes # pcon (Traverse.PTraverseControl cFs) # srcOptD) nextD
 
--- | @script_sources_item_semantics.advance_bytes@.
-padvanceBytes :: Term s (PData :--> PBool)
-padvanceBytes = phoistAcyclic $ plam $ onState padvanceBytesFields
-
 -- Large constructor, large fields & close (family 7) --------------------------
 
 -- | @script_sources_item_semantics.advance_large_constructor@ on unpacked fields.
@@ -255,10 +198,6 @@ padvanceLargeConstructorFields curD nextD actD srcOptD =
           (Traverse.pprevalidatedAdvanceLargeConstructor # pcon (Traverse.PTraverseControl cFs) # srcOptD # pconstant (Constr 0 []))
           nextD
 
--- | @script_sources_item_semantics.advance_large_constructor@.
-padvanceLargeConstructor :: Term s (PData :--> PBool)
-padvanceLargeConstructor = phoistAcyclic $ plam $ onState padvanceLargeConstructorFields
-
 -- | @script_sources_item_semantics.advance_large_fields@ on unpacked fields.
 padvanceLargeFieldsFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 padvanceLargeFieldsFields curD nextD actD srcOptD =
@@ -269,10 +208,6 @@ padvanceLargeFieldsFields curD nextD actD srcOptD =
           (Traverse.pprevalidatedAdvanceLargeFields # pcon (Traverse.PTraverseControl cFs) # srcOptD # pconstant (Constr 0 []))
           nextD
 
--- | @script_sources_item_semantics.advance_large_fields@.
-padvanceLargeFields :: Term s (PData :--> PBool)
-padvanceLargeFields = phoistAcyclic $ plam $ onState padvanceLargeFieldsFields
-
 -- | @script_sources_item_semantics.close@ on unpacked fields.
 pcloseFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 pcloseFields curD nextD actD srcOptD =
@@ -282,10 +217,6 @@ pcloseFields curD nextD actD srcOptD =
         ptrapUnlessTraverseEq
           (Traverse.pprevalidatedClose # pcon (Traverse.PTraverseControl cFs) # srcOptD # pconstant (Constr 0 []))
           nextD
-
--- | @script_sources_item_semantics.close@.
-pclose :: Term s (PData :--> PBool)
-pclose = phoistAcyclic $ plam $ onState pcloseFields
 
 -- Frame fold & finalize (families 0, 1, 6) ------------------------------------
 
@@ -316,10 +247,6 @@ pfoldListFields curD nextD actD srcOptD =
               _ -> \_ -> perror
     _ -> \_ -> perror
 
--- | @script_sources_item_semantics.fold_list@.
-pfoldList :: Term s (PData :--> PBool)
-pfoldList = phoistAcyclic $ plam $ onState pfoldListFields
-
 -- | @script_sources_item_semantics.fold_map@ on unpacked fields.
 pfoldMapFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
 pfoldMapFields curD nextD actD srcOptD =
@@ -348,10 +275,6 @@ pfoldMapFields curD nextD actD srcOptD =
                           nextD #== pconstrOf 0 [vD, stD, startD, lenD, offD, pB root, intD, bytesD, resD]
               _ -> \_ -> perror
     _ -> \_ -> perror
-
--- | @script_sources_item_semantics.fold_map@.
-pfoldMap :: Term s (PData :--> PBool)
-pfoldMap = phoistAcyclic $ plam $ onState pfoldMapFields
 
 -- | @script_sources_item_semantics.finalize_frame@ on unpacked fields.
 pfinalizeFrameFields :: Term s PData -> Term s PData -> Term s PData -> Term s PData -> Term s PBool
@@ -394,10 +317,6 @@ pfinalizeFrameFields curD nextD actD srcOptD =
                             _ -> \_ -> perror
               _ -> \_ -> perror
     _ -> \_ -> perror
-
--- | @script_sources_item_semantics.finalize_frame@.
-pfinalizeFrame :: Term s (PData :--> PBool)
-pfinalizeFrame = phoistAcyclic $ plam $ onState pfinalizeFrameFields
 
 -- Outer item transitions (families 2, 3, 8) -----------------------------------
 

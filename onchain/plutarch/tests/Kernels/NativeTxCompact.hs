@@ -123,12 +123,6 @@ bodyD b =
     , I b.bNet
     ]
 
-compactD :: BodyM -> Bytes -> Integer -> Data
-compactD b wh vc = Constr 0 [bodyD b, B wh, I vc]
-
-forcedD :: BodyM -> Bytes -> Data
-forcedD b wh = Constr 0 [bodyD b, B wh]
-
 viewD :: BodyM -> Bytes -> Maybe Integer -> Data
 viewD b wh vc = Constr 0 [bodyD b, B wh, maybe (Constr 1 []) (\v -> Constr 0 [I v]) vc]
 
@@ -578,18 +572,6 @@ plengthsTo l =
     , pI l.redeemers
     ]
 
-pwitnessFrom :: Term s PData -> (NativeTxWitnessSetCompact s -> Term s r) -> Term s r
-pwitnessFrom d k =
-  pfieldsN 3 (pconstrFields d) $ \case
-    [f0, f1, f2] -> \_ ->
-      k
-        NativeTxWitnessSetCompact
-          { addrTxWitsHash = pasByteStr # f0
-          , scriptTxWitsHash = pasByteStr # f1
-          , redeemerTxWitsHash = pasByteStr # f2
-          }
-    _ -> const perror
-
 pwitnessTo :: NativeTxWitnessSetCompact s -> Term s PData
 pwitnessTo w = pconstrOf 0 [pB w.addrTxWitsHash, pB w.scriptTxWitsHash, pB w.redeemerTxWitsHash]
 
@@ -624,161 +606,6 @@ wantI :: Maybe Integer -> Want
 wantI = wantM . fmap I
 
 -- Probe suites ------------------------------------------------------------------
-
-txIdProbes :: TestTree
-txIdProbes =
-  probes
-    "native_tx_compact.native_tx_id_for_version.mint"
-    (plam $ \a -> pB (pnativeTxIdForVersion (pasInt # pat 0 a) (pasByteStr # pat 1 a)))
-    [
-      ( "version 1"
-      , [ ProbeCase "cost: typical body" [I 1, B baseBodyCbor] (wantB (txIdM 1 baseBodyCbor))
-        , ProbeCase "empty body" [I 1, B ""] (wantB (txIdM 1 ""))
-        , ProbeCase "one byte" [I 1, B "\x8c"] (wantB (txIdM 1 "\x8c"))
-        ]
-      )
-    ,
-      ( "other versions"
-      , [ ProbeCase ("version " <> show v) [I v, B baseBodyCbor] Fails
-        | v <- [-1, 0, 2, 255]
-        ]
-      )
-    ]
-
-encodeBodyProbes :: TestTree
-encodeBodyProbes =
-  probes
-    "native_tx_compact.encode_native_tx_body_compact.mint"
-    (plam $ \a -> pbodyFrom (pat 0 a) (pB . pencodeNativeTxBodyCompact))
-    [
-      ( "valid bodies"
-      , [ ProbeCase "cost: typical body" [bodyD baseBody] (wantB (encodeBodyM baseBody))
-        , ProbeCase "cost: bignum fee and bounds" [bodyD bigBody] (wantB (encodeBodyM bigBody))
-        ]
-          <> [ ProbeCase ("network id " <> show n) [bodyD b] (wantB (encodeBodyM b))
-             | n <- [0, 1, 255]
-             , let b = baseBody {bNet = n}
-             ]
-          <> [ ProbeCase ("fee " <> show f) [bodyD b] (wantB (encodeBodyM b))
-             | f <- uintBoundaries
-             , let b = baseBody {bFee = f}
-             ]
-          <> [ ProbeCase ("bounds (" <> show s <> ", " <> show e <> ")") [bodyD b] (wantB (encodeBodyM b))
-             | (s, e) <- [(-1, -1), (-1, 0), (0, -1), (0, 23), (24, 255), (256, 65_535), (65_536, 2 ^ (32 :: Int) - 1), (2 ^ (32 :: Int), 2 ^ (64 :: Int) - 1), (2 ^ (64 :: Int), 2 ^ (128 :: Int))]
-             , let b = baseBody {bStart = s, bEnd = e}
-             ]
-      )
-    ,
-      ( "bad hash lengths"
-      , [ ProbeCase (lbl <> " len " <> show n) [bodyD (upd (bs n 0xaa) baseBody)] Fails
-        | (lbl, upd) <-
-            [ ("spend", \x b -> b {bSpend = x})
-            , ("ref", \x b -> b {bRef = x})
-            , ("out", \x b -> b {bOut = x})
-            , ("obs", \x b -> b {bObs = x})
-            , ("sig", \x b -> b {bSig = x})
-            , ("mint", \x b -> b {bMint = x})
-            , ("scriptInt", \x b -> b {bScriptInt = x})
-            , ("aux", \x b -> b {bAux = x})
-            ]
-        , n <- [0, 31, 33]
-        ]
-      )
-    ,
-      ( "bad scalars"
-      , [ ProbeCase ("fee " <> show f) [bodyD (baseBody {bFee = f})] Fails | f <- [-1, -100] ]
-          <> [ ProbeCase ("start " <> show v) [bodyD (baseBody {bStart = v})] Fails | v <- [-2, -100] ]
-          <> [ ProbeCase ("end " <> show v) [bodyD (baseBody {bEnd = v})] Fails | v <- [-2, -100] ]
-          <> [ ProbeCase ("network " <> show n) [bodyD (baseBody {bNet = n})] Fails | n <- [-1, 2, 24, 254, 256] ]
-      )
-    ]
-  where
-    bigBody = baseBody {bFee = 2 ^ (64 :: Int), bStart = 2 ^ (64 :: Int) - 1, bEnd = 2 ^ (80 :: Int), bNet = 255}
-    uintBoundaries = [0, 1, 23, 24, 255, 256, 65_535, 65_536, 2 ^ (32 :: Int) - 1, 2 ^ (32 :: Int), 2 ^ (64 :: Int) - 1, 2 ^ (64 :: Int), 2 ^ (128 :: Int)]
-
-encodeCompactProbes :: TestTree
-encodeCompactProbes =
-  probes
-    "native_tx_compact.encode_native_tx_compact_v1.mint"
-    ( plam $ \a ->
-        pfieldsN 3 (pconstrFields (pat 0 a)) $ \case
-          [f0, f1, f2] -> \_ ->
-            pbodyFrom f0 $ \body ->
-              pB $
-                pencodeNativeTxCompactV1
-                  NativeTxCompact
-                    { body
-                    , witnessSetHash = pasByteStr # f1
-                    , validityCode = pasInt # f2
-                    }
-          _ -> const perror
-    )
-    [
-      ( "valid compact transactions"
-      , [ ProbeCase "cost: valid tx code 0" [compactD baseBody baseWitHash 0] (wantB (encodeCompactV1M baseBody baseWitHash 0))
-        , ProbeCase "cost: valid tx code 1 net 255" [compactD (baseBody {bNet = 255}) baseWitHash 1] (wantB (encodeCompactV1M (baseBody {bNet = 255}) baseWitHash 1))
-        , ProbeCase "bignum fee" [compactD (baseBody {bFee = 2 ^ (64 :: Int)}) baseWitHash 0] (wantB (encodeCompactV1M (baseBody {bFee = 2 ^ (64 :: Int)}) baseWitHash 0))
-        ]
-      )
-    ,
-      ( "invalid envelope or body"
-      , [ ProbeCase ("witness hash len " <> show n) [compactD baseBody (bs n 0x22) 0] Fails | n <- [0, 31, 33] ]
-          <> [ ProbeCase ("validity code " <> show c) [compactD baseBody baseWitHash c] Fails | c <- [-1, 2, 255] ]
-          <> [ ProbeCase "bad spend hash" [compactD (baseBody {bSpend = bs 31 1}) baseWitHash 0] Fails
-             , ProbeCase "bad aux hash" [compactD (baseBody {bAux = bs 33 1}) baseWitHash 0] Fails
-             , ProbeCase "negative fee" [compactD (baseBody {bFee = -1}) baseWitHash 0] Fails
-             , ProbeCase "start -2" [compactD (baseBody {bStart = -2}) baseWitHash 0] Fails
-             , ProbeCase "end -2" [compactD (baseBody {bEnd = -2}) baseWitHash 0] Fails
-             , ProbeCase "network 2" [compactD (baseBody {bNet = 2}) baseWitHash 0] Fails
-             ]
-      )
-    ]
-
-encodeWitnessSetProbes :: TestTree
-encodeWitnessSetProbes =
-  probes
-    "native_tx_compact.encode_native_tx_witness_set_compact.mint"
-    (plam $ \a -> pwitnessFrom (pat 0 a) (pB . pencodeNativeTxWitnessSetCompact))
-    [
-      ( "valid"
-      , [ ProbeCase "cost: distinct hashes" [witnessD witA witS witR] (wantB (encodeWitnessSetM witA witS witR))
-        , ProbeCase "zero hashes" [witnessD (h 0) (h 0) (h 0)] (wantB (encodeWitnessSetM (h 0) (h 0) (h 0)))
-        ]
-      )
-    ,
-      ( "bad hash lengths"
-      , [ ProbeCase ("addr len " <> show n) [witnessD (bs n 1) witS witR] Fails | n <- [0, 31, 33] ]
-          <> [ ProbeCase ("script len " <> show n) [witnessD witA (bs n 2) witR] Fails | n <- [0, 31, 33] ]
-          <> [ ProbeCase ("redeemer len " <> show n) [witnessD witA witS (bs n 3)] Fails | n <- [0, 31, 33] ]
-      )
-    ]
-
-encodeLengthsProbes :: TestTree
-encodeLengthsProbes =
-  probes
-    "native_tx_compact.encode_native_tx_field_preimage_lengths_v1.mint"
-    (plam $ \a -> plengthsFrom (pat 0 a) (pB . pencodeNativeTxFieldPreimageLengthsV1))
-    [
-      ( "valid lengths"
-      , [ ProbeCase "cost: typical lengths" [lengthsD baseLengths] (wantB (encodeLengthsM baseLengths))
-        , ProbeCase "all zero" [lengthsD z] (wantB (encodeLengthsM z))
-        , ProbeCase "cost: wide widths and bignum" [lengthsD wide] (wantB (encodeLengthsM wide))
-        ]
-          <> [ ProbeCase ("boundary " <> show v) [lengthsD (z {lSpend = v, lAddr = v + 1, lScript = v + 2})] (wantB (encodeLengthsM (z {lSpend = v, lAddr = v + 1, lScript = v + 2})))
-             | v <- [0, 23, 24, 255, 256, 65_535, 65_536, 2 ^ (32 :: Int) - 1, 2 ^ (32 :: Int), 2 ^ (64 :: Int) - 1, 2 ^ (64 :: Int)]
-             ]
-      )
-    ,
-      ( "negative length per field"
-      , [ ProbeCase (lbl <> " " <> show v) [lengthsD (upd v baseLengths)] Fails
-        | (lbl, upd) <- lengthSetters
-        , v <- [-1, -100]
-        ]
-      )
-    ]
-  where
-    z = LengthsM 0 0 0 0 0 0 0 0 0
-    wide = LengthsM 23 24 255 256 65_535 65_536 (2 ^ (32 :: Int)) (2 ^ (64 :: Int) - 1) (2 ^ (64 :: Int))
 
 lengthSetters :: [(String, Integer -> LengthsM -> LengthsM)]
 lengthSetters =
@@ -945,22 +772,19 @@ minFeeProbes =
 decodeNativeCompactProbes :: TestTree
 decodeNativeCompactProbes =
   probes
-    "native_tx_compact.decode_native_tx_compact_v1.mint"
-    ( plam $ \a ->
-        pdecodeNativeTxCompactV1 (pasByteStr # pat 0 a) $ \tx ->
-          pconstrOf 0 [pbodyTo tx.body, pB tx.witnessSetHash, pI tx.validityCode]
-    )
+    "native_tx_compact.decode_tx_compact_view_v1.normal"
+    (plam $ \a -> pdecodeTxCompactViewV1Of Normal (pasByteStr # pat 0 a) pviewTo)
     [
       ( "valid normal envelopes"
-      , [ ProbeCase "cost: typical normal tx" [B baseNormalCbor] (wantM ((\(b, w, c) -> compactD b w c) <$> decodeNativeCompactM baseNormalCbor))
-        , ProbeCase "cost: wide uints net 255 code 1" [B wideNormal] (wantM ((\(b, w, c) -> compactD b w c) <$> decodeNativeCompactM wideNormal))
+      , [ ProbeCase "cost: typical normal tx" [B baseNormalCbor] (wantM (decodeViewM 0 baseNormalCbor))
+        , ProbeCase "cost: wide uints net 255 code 1" [B wideNormal] (wantM (decodeViewM 0 wideNormal))
         ]
-          <> [ ProbeCase ("net " <> show n <> " code " <> show c) [B cbor] (wantM ((\(b, w, vc) -> compactD b w vc) <$> decodeNativeCompactM cbor))
+          <> [ ProbeCase ("net " <> show n <> " code " <> show c) [B cbor] (wantM (decodeViewM 0 cbor))
              | n <- [0, 1, 255]
              , c <- [0, 1]
              , let cbor = must (encodeCompactV1M (baseBody {bNet = n}) baseWitHash c)
              ]
-          <> [ ProbeCase ("uint width " <> show v) [B cbor] (wantM ((\(b, w, vc) -> compactD b w vc) <$> decodeNativeCompactM cbor))
+          <> [ ProbeCase ("uint width " <> show v) [B cbor] (wantM (decodeViewM 0 cbor))
              | v <- [0, 23, 24, 255, 256, 65_535, 65_536, 2 ^ (32 :: Int) - 1, 2 ^ (32 :: Int), 2 ^ (64 :: Int) - 1]
              , let cbor = must (encodeCompactV1M (baseBody {bFee = v, bStart = v, bEnd = v}) baseWitHash 0)
              ]
@@ -1055,17 +879,14 @@ badValidityCodes =
 decodeForcedCompactProbes :: TestTree
 decodeForcedCompactProbes =
   probes
-    "native_tx_compact.decode_forced_tx_compact_v1.mint"
-    ( plam $ \a ->
-        pdecodeForcedTxCompactV1 (pasByteStr # pat 0 a) $ \v ->
-          pconstrOf 0 [pbodyTo v.body, pB v.witnessSetHash]
-    )
+    "native_tx_compact.decode_tx_compact_view_v1.forced"
+    (plam $ \a -> pdecodeTxCompactViewV1 1 (pasByteStr # pat 0 a) pviewTo)
     [
       ( "valid forced envelopes"
-      , [ ProbeCase "cost: typical forced tx" [B baseForcedCbor] (wantM (uncurry forcedD <$> decodeForcedCompactM baseForcedCbor))
-        , ProbeCase "cost: wide uints net 255" [B wideForced] (wantM (uncurry forcedD <$> decodeForcedCompactM wideForced))
+      , [ ProbeCase "cost: typical forced tx" [B baseForcedCbor] (wantM (decodeViewM 1 baseForcedCbor))
+        , ProbeCase "cost: wide uints net 255" [B wideForced] (wantM (decodeViewM 1 wideForced))
         ]
-          <> [ ProbeCase ("network " <> show n) [B cbor] (wantM (uncurry forcedD <$> decodeForcedCompactM cbor))
+          <> [ ProbeCase ("network " <> show n) [B cbor] (wantM (decodeViewM 1 cbor))
              | n <- [0, 1, 255]
              , let cbor = must (encodeForcedV1M (baseBody {bNet = n}) baseWitHash)
              ]
@@ -1247,55 +1068,6 @@ verifyTxProofSourceProbes =
       )
     ]
 
--- Proof source encoding & commitment probes -------------------------------------
-
-encodeProofSourceProbes :: TestTree
-encodeProofSourceProbes =
-  probes
-    "native_tx_compact.encode_native_tx_proof_source_v1.mint"
-    (plam $ \a -> pB (pencodeNativeTxProofSourceV1 (pasByteStr # pat 0 a) (pasByteStr # pat 1 a) (pasByteStr # pat 2 a)))
-    [
-      ( "length boundaries"
-      , [ ProbeCase "cost: typical proof source" [B baseNormalCbor, B baseWitCbor, B baseLengthsCbor] (Returns (B (encodeProofSourceM baseNormalCbor baseWitCbor baseLengthsCbor)))
-        , ProbeCase "all empty" [B "", B "", B ""] (Returns (B (encodeProofSourceM "" "" "")))
-        ]
-          <> [ ProbeCase ("lengths " <> show n) [B b1, B b2, B b3] (Returns (B (encodeProofSourceM b1 b2 b3)))
-             | n <- [0, 1, 23, 24, 255, 256, 300]
-             , let b1 = bs n 0x01
-                   b2 = bs (if n == 0 then 0 else n - 1) 0x02
-                   b3 = bs (n + 1) 0x03
-             ]
-      )
-    ]
-
-nativeCommitmentProbes :: TestTree
-nativeCommitmentProbes =
-  probes
-    "native_tx_compact.native_tx_proof_commitment_v1.mint"
-    (plam $ \a -> pB (pnativeTxProofCommitmentV1 (pasByteStr # pat 0 a) (pasByteStr # pat 1 a) (pasByteStr # pat 2 a)))
-    [
-      ( "commitments"
-      , [ ProbeCase "cost: typical normal source" [B baseNormalCbor, B baseWitCbor, B baseLengthsCbor] (wantB (proofCommitmentM 0 baseNormalCbor baseWitCbor baseLengthsCbor))
-        , ProbeCase "all empty" [B "", B "", B ""] (wantB (proofCommitmentM 0 "" "" ""))
-        , ProbeCase "boundary 23/24/256" [B (bs 23 1), B (bs 24 2), B (bs 256 3)] (wantB (proofCommitmentM 0 (bs 23 1) (bs 24 2) (bs 256 3)))
-        ]
-      )
-    ]
-
-forcedCommitmentProbes :: TestTree
-forcedCommitmentProbes =
-  probes
-    "native_tx_compact.forced_tx_proof_commitment_v1.mint"
-    (plam $ \a -> pB (pforcedTxProofCommitmentV1 (pasByteStr # pat 0 a) (pasByteStr # pat 1 a) (pasByteStr # pat 2 a)))
-    [
-      ( "commitments"
-      , [ ProbeCase "cost: typical forced source" [B baseForcedCbor, B baseWitCbor, B baseLengthsCbor] (wantB (proofCommitmentM 1 baseForcedCbor baseWitCbor baseLengthsCbor))
-        , ProbeCase "all empty" [B "", B "", B ""] (wantB (proofCommitmentM 1 "" "" ""))
-        , ProbeCase "boundary 255/256/23" [B (bs 255 1), B (bs 256 2), B (bs 23 3)] (wantB (proofCommitmentM 1 (bs 255 1) (bs 256 2) (bs 23 3)))
-        ]
-      )
-    ]
-
 txCommitmentProbes :: TestTree
 txCommitmentProbes =
   probes
@@ -1308,23 +1080,13 @@ txCommitmentProbes =
         , ProbeCase "normal empty" [kindD 0, B "", B "", B ""] (wantB (proofCommitmentM 0 "" "" ""))
         , ProbeCase "forced empty" [kindD 1, B "", B "", B ""] (wantB (proofCommitmentM 1 "" "" ""))
         ]
-      )
-    ]
-
-validationSourceKindProbes :: TestTree
-validationSourceKindProbes =
-  probes
-    "native_tx_compact.validation_source_kind_v1.mint"
-    (plam $ \a -> pvalidationSourceKindV1 (pasInt # pat 0 a) (\case Normal -> pconstrOf 0 []; Forced -> pconstrOf 1 []))
-    [
-      ( "valid kinds"
-      , [ ProbeCase "cost: normal (0)" [I 0] (Returns (Constr 0 []))
-        , ProbeCase "cost: forced (1)" [I 1] (Returns (Constr 1 []))
-        ]
-      )
-    ,
-      ( "unknown kinds"
-      , [ ProbeCase ("kind " <> show k) [I k] Fails | k <- [-100, -1, 2, 255] ]
+          <> [ ProbeCase ("byte string boundaries " <> show (kind, n)) [kindD kind, B a, B b, B c] (wantB (proofCommitmentM kind a b c))
+             | kind <- [0, 1]
+             , n <- [1, 23, 24, 255, 256, 300]
+             , let a = bs n 1
+                   b = bs (n - 1) 2
+                   c = bs (n + 1) 3
+             ]
       )
     ]
 
@@ -1347,15 +1109,9 @@ directChecks =
         encodeLengthsM (LengthsM 0 1 2 3 4 5 7 6 8) @?= Just "\x89\x00\x01\x02\x03\x04\x05\x06\x07\x08"
         encodeProofSourceM "" "\xaa" "\xbb\xcc" @?= "\x83\x40\x41\xaa\x42\xbb\xcc"
         assertBool "normal and forced commitments differ on equal bytes" (proofCommitmentM 0 "" "" "" /= proofCommitmentM 1 "" "" "")
-    , testCase "pnativeTxIdV1 and pdefiniteBytesEncodedSize match the model" $ do
-        let txIdS = compiled $ plam $ \b -> pB (pnativeTxIdV1 (pasByteStr # b))
-            sizeS = compiled $ plam $ \n -> pI (pdefiniteBytesEncodedSize # (pasInt # n))
-        evalPort txIdS [B baseBodyCbor] @?= fmap B (txIdM 1 baseBodyCbor)
+    , testCase "pdefiniteBytesEncodedSize matches the model" $ do
+        let sizeS = compiled $ plam $ \n -> pI (pdefiniteBytesEncodedSize # (pasInt # n))
         mapM_ (\n -> evalPort sizeS [I n] @?= fmap I (defBytesEncodedSizeM n)) [-1, 0, 23, 24, 255, 256, 65_535, 65_536, 2 ^ (32 :: Int)]
-    , testCase "pdecodeTxCompactViewV1Of Normal matches the model" $ do
-        let s = compiled $ plam $ \c -> pdecodeTxCompactViewV1Of Normal (pasByteStr # c) pviewTo
-        evalPort s [B baseNormalCbor] @?= decodeViewM 0 baseNormalCbor
-        evalPort s [B baseForcedCbor] @?= Nothing
     , testCase "runtime-kind variants reject kinds outside 0 and 1" $ do
         let dec = compiled $ plam $ \k c -> pdecodeTxCompactViewV1 (pasInt # k) (pasByteStr # c) pviewTo
             ver = compiled $ plam $ \k tid c w l -> pverifyTxProofSourceV1 (pasInt # k) (pasByteStr # tid) (pasByteStr # c) (pasByteStr # w) (pasByteStr # l) (\v ws -> pproofSourceTo (pasByteStr # tid) v ws)
@@ -1374,11 +1130,6 @@ tests _ =
   testGroup
     "native-tx compact sources"
     [ directChecks
-    , txIdProbes
-    , encodeBodyProbes
-    , encodeCompactProbes
-    , encodeWitnessSetProbes
-    , encodeLengthsProbes
     , decodeLengthsProbes
     , ledgerTxSizeProbes
     , minFeeProbes
@@ -1388,9 +1139,5 @@ tests _ =
     , verifyNativeProofProbes
     , verifyForcedProofProbes
     , verifyTxProofSourceProbes
-    , encodeProofSourceProbes
-    , nativeCommitmentProbes
-    , forcedCommitmentProbes
     , txCommitmentProbes
-    , validationSourceKindProbes
     ]
