@@ -47,14 +47,14 @@ describe("a second instance of a public stack", () => {
       expect(loaded.env[name] === fixture.env[name]).toBe(true);
   });
   it.each(["operator", "merge"] as const)(
-    "refuses an operator-2 %s wallet the compiled profile does not allow-list",
+    "loads an operator-2 %s wallet absent at genesis",
     async (role) => {
       const fixture = await attachedFixture({ public: {} });
       fixture.env[NODE_WALLETS[role]] = entropyToMnemonic("30".repeat(16));
       await fixture.writeEnv();
-      await expect(loadAttachedStackConfig(fixture.path)).rejects.toThrow(
-        "operator wallet must match the compiled public allow-list",
-      );
+      await expect(
+        loadAttachedStackConfig(fixture.path),
+      ).resolves.toBeDefined();
     },
   );
   it.each(SHARED_RELEASE)("refuses %s other than the stack's", async (name) => {

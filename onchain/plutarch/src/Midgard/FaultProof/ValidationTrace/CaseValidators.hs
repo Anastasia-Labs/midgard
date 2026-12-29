@@ -48,6 +48,7 @@ import Midgard.FaultProof.ValidationTrace.Case (
   preceiptTokenName,
   pthreadLeftoverAddress,
   pthreadTokenName,
+  ptreasuryAddressFromCred,
   threadFloorLovelace,
  )
 import Midgard.FaultProof.ValidationTrace.CaseThread (pclosesIntoCase)
@@ -116,6 +117,7 @@ import Midgard.Lib.OperatorDirectory (
   retiredRoot,
  )
 import Midgard.Lib.ScriptDecode.Exec (pI)
+import Midgard.Lib.ProtocolParams (pfindProtocolParamsTreasury)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
@@ -430,11 +432,12 @@ vtAwardV1 = plam $ \threadPolicyD hubOracleD expiryHashD ctx ->
 {- | @fraud_proofs/validation_trace/case_v1.main@.
 
 Parameters in blueprint order: @hub_oracle@, @case_config_policy_id@,
-@computation_thread_token_policy_id@, @dispute_bond_lovelace@.
+@computation_thread_token_policy_id@, @dispute_bond_lovelace@, @protocol_params_policy_id@.
 -}
-vtCaseV1 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD ctx ->
-  pscriptContext ctx $ \tx redeemer purpose purposeFields ->
+vtCaseV1 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD protocolParamsD ctx ->
+  let treasury refs = ptreasuryAddressFromCred (pfindProtocolParamsTreasury (pasByteStr # protocolParamsD) refs)
+   in pscriptContext ctx $ \tx redeemer purpose purposeFields ->
     plet (pasByteStr # configPolicyD) $ \configPolicy ->
       pcaseInt
         purpose
@@ -622,7 +625,7 @@ vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD ctx 
                                                                                                       )
                                                                                                       $ \receiptLov ->
                                                                                                         plet (ptwoInputFeeAllowance env inputs (pasInt # feeD)) $ \feeAllow ->
-                                                                                                          plet (pthreadLeftoverAddress env # caseData # defVkhD # outcomeD) $ \leftoverAddr ->
+                                                                                                          plet (pthreadLeftoverAddress (treasury refs) # caseData # defVkhD # outcomeD) $ \leftoverAddr ->
                                                                                                             pnonEmpty (pasMap # threadVal) $ \threadAda _ ->
                                                                                                               plet (padaOf threadAda - receiptLov - feeAllow) $ \leftover ->
                                                                                                                 poutput (pindexFrom0 (pasInt # caseOutIdxD) outputs) $ \cOutAddr cOutVal cOutDatum _ ->
@@ -699,7 +702,7 @@ vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD ctx 
                                                                                                         #&& pquantityIn # ownPolicy # bondMarker # bondVal #== 1
                                                                                                         #&& bondCaseId #== caseId
                                                                                                         #&& pasInt # bondLovelaceD #<= bondLov
-                                                                                                        #&& bOutAddr #== pchallengerBondAddress env # caseData
+                                                                                                        #&& bOutAddr #== pchallengerBondAddress (treasury refs) # caseData
                                                                                                         #&& bOutDatum #== pconstrOf 2 [bondOutRef]
                                                                                                         #&& bondLov #<= padaOf (pnonEmpty (pasMap # bOutVal) const)
                                                                                                         #&& remAddr #== pconstrOf 0 [pconstrOf 0 [pat 6 (pconstrFields caseData)], pconstant (Constr 1 [])]

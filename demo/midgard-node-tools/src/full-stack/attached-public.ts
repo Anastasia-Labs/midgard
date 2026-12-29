@@ -9,7 +9,7 @@ import {
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
 import type { StackConfig } from "./config.js";
 import {
-  assertAllowListedOperatorWallets,
+  assertOperatorWallets,
   assertPublicNodeEnvFile,
   assertPublicNodeLimits,
   inside,
@@ -107,7 +107,7 @@ export async function checkAttachedPublicInputs(
     env[name] = stack;
   }
   assertPublicNodeLimits(env);
-  assertAllowListedOperatorWallets("nodeConfigFile", env);
+  assertOperatorWallets("nodeConfigFile", env);
 }
 
 /**

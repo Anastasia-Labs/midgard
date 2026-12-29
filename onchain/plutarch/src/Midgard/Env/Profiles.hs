@@ -15,10 +15,6 @@ module Midgard.Env.Profiles (
   profileConfigs,
 ) where
 
-import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
-import Data.Char (digitToInt)
-
 data ProfileConfig = ProfileConfig
   { maxValidityRangeLength :: Integer
   , daBondWithdrawDelayMs :: Integer
@@ -44,8 +40,6 @@ data ProfileConfig = ProfileConfig
   , coinsPerUtxoByte :: Integer
   , eventWaitDuration :: Integer
   , maxEventValidityRangeLength :: Integer
-  , operatorAllowList :: Maybe [ByteString]
-  , protocolTreasuryNativeScriptCbor :: ByteString
   , expectedNetworkId :: Integer
   }
 
@@ -76,8 +70,6 @@ mainnetConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 130080000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Just [fromHex "706c616365686f6c6465723a6f706572000000000000000000000001"]
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
     , expectedNetworkId = 1
     }
 
@@ -108,13 +100,6 @@ preprodPublicConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 1800000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Just
-        [ fromHex "041388eef29da389e7b9dac19509ef8ac95a398a9909991a4326d424"
-        , fromHex "089282d30b55fee0d97ad5c24034a6d7afd390a59f7a467379afc5bf"
-        , fromHex "4189f341bddd0c74ecb4f5a1ddae8653ee204be022fe530e2f65a6a6"
-        , fromHex "f9e6484e0ef75bb127589916d54920cdeec2ee0f3d43e8d320f5e7f3"
-        ]
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581cf1fb1abc10fc4d90b367c7f994b87aeeb4db60fa8a42ee43a159256c8200581c9ac54f4b18dcdbaeb981b9acbb4e79b590315eb508a08b3a50509cb98200581c65a0683b5ca28e4a8fed2b5a443210741faad5ed43802d20fd329a53"
     , expectedNetworkId = 0
     }
 
@@ -145,13 +130,6 @@ preprodRehearsalConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 1800000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Just
-        [ fromHex "041388eef29da389e7b9dac19509ef8ac95a398a9909991a4326d424"
-        , fromHex "089282d30b55fee0d97ad5c24034a6d7afd390a59f7a467379afc5bf"
-        , fromHex "4189f341bddd0c74ecb4f5a1ddae8653ee204be022fe530e2f65a6a6"
-        , fromHex "f9e6484e0ef75bb127589916d54920cdeec2ee0f3d43e8d320f5e7f3"
-        ]
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581cf1fb1abc10fc4d90b367c7f994b87aeeb4db60fa8a42ee43a159256c8200581c9ac54f4b18dcdbaeb981b9acbb4e79b590315eb508a08b3a50509cb98200581c65a0683b5ca28e4a8fed2b5a443210741faad5ed43802d20fd329a53"
     , expectedNetworkId = 0
     }
 
@@ -182,8 +160,6 @@ preprodTestingConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 300000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Nothing
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
     , expectedNetworkId = 0
     }
 
@@ -214,8 +190,6 @@ preprodEmulatorTestingConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 600000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Nothing
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
     , expectedNetworkId = 0
     }
 
@@ -246,8 +220,6 @@ preprodEmulatorCuratedConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 600000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Just [fromHex "8372d26e23e36568f931b8e3a418ca29dc545054f017548733c78198"]
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
     , expectedNetworkId = 0
     }
 
@@ -278,8 +250,6 @@ localDevnetTestingConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 300000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Nothing
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
     , expectedNetworkId = 0
     }
 
@@ -310,8 +280,6 @@ localDevnetDisputeTestingConfig =
     , coinsPerUtxoByte = 4310
     , eventWaitDuration = 880000
     , maxEventValidityRangeLength = 600000
-    , operatorAllowList = Nothing
-    , protocolTreasuryNativeScriptCbor = fromHex "830302838200581c706c616365686f6c6465723a747265730000000000000000000000018200581c706c616365686f6c6465723a747265730000000000000000000000028200581c706c616365686f6c6465723a74726573000000000000000000000003"
     , expectedNetworkId = 0
     }
 
@@ -334,7 +302,3 @@ profileConfigs =
   , ("local-devnet-testing", localDevnetTestingConfig)
   , ("local-devnet-dispute-testing", localDevnetDisputeTestingConfig)
   ]
-
-fromHex :: String -> ByteString
-fromHex (a : b : rest) = BS.cons (fromIntegral (digitToInt a * 16 + digitToInt b)) (fromHex rest)
-fromHex _ = BS.empty

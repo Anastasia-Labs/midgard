@@ -1,9 +1,9 @@
-import { type AllowList } from "@al-ft/midgard-core/deployment-profile";
 import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
   getProtocolParameters,
   Header,
   HUB_ORACLE_ASSET_NAME,
+  readProtocolParams,
   REGISTERED_OPERATOR_NODE_ASSET_NAME_PREFIX,
   REGISTERED_OPERATORS_ROOT_ASSET_NAME,
   RegisteredOperatorDatum,
@@ -50,15 +50,15 @@ export const onboardEmulatorOperator = async ({
   operatorKeyHash,
   registrationSlots = 120,
   awaitActivation = () => {},
-  operatorAllowList,
+  skipOffchainAllowListCheck,
 }: {
   readonly lucid: SetupLucid;
   readonly contracts: SetupContracts;
   readonly operatorKeyHash: string;
   readonly registrationSlots?: number;
   readonly awaitActivation?: (activationTime: bigint) => void | Promise<void>;
-  /** Passed to the register builder's off-chain allow-list check. */
-  readonly operatorAllowList?: AllowList;
+  /** Skips the register builder's off-chain allow-list check (for on-chain refusal tests). */
+  readonly skipOffchainAllowListCheck?: boolean;
 }): Promise<{ registeredNodeUnit: string; activeNodeUnit: string }> => {
   const hubOracleUnit = toUnit(
     contracts.hubOracle.policyId,
@@ -147,13 +147,18 @@ export const onboardEmulatorOperator = async ({
   const registrationFunding = [
     await largestWalletUtxo(lucid, "operator registration funding"),
   ];
+  const { utxo: protocolParamsRefInput } = await readProtocolParams(
+    lucid,
+    contracts.protocolParams.policyId,
+  );
   let registerLayout: Parameters<typeof buildRegisterOperatorTx>[0]["layout"];
   const registerTx = (layout = registerLayout) =>
     buildRegisterOperatorTx({
       lucid,
       contracts,
       operatorKeyHash,
-      operatorAllowList,
+      skipOffchainAllowListCheck,
+      protocolParamsRefInput,
       registeredOperatorScriptRefs: lifecycleReferences.registered,
       hubOracleRefInput: hubOracleUtxo,
       activeNotMemberWitness,

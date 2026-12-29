@@ -27,6 +27,9 @@ module Midgard.Lib.ProtocolParams (
   pfindProtocolParamsDatum,
   pfindProtocolParamsFees,
   pfindProtocolParamsSlotConfig,
+  pfindProtocolParamsTreasury,
+  pfindProtocolParamsAllowList,
+  padmitsOperator,
   pfindProtocolParamsFeesAndSlotConfig,
   pblockSlotFromTime,
   psortedKeys28Len,
@@ -140,6 +143,29 @@ pfindProtocolParamsFees policy refs k =
 pfindProtocolParamsSlotConfig :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PData
 pfindProtocolParamsSlotConfig policy refs =
   pat 5 (pconstrFields (pfindProtocolParamsDatum # policy # refs))
+
+pfindProtocolParamsTreasury :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PData
+pfindProtocolParamsTreasury policy refs =
+  pat 6 (pconstrFields (pfindProtocolParamsDatum # policy # refs))
+
+pfindProtocolParamsAllowList :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PData
+pfindProtocolParamsAllowList policy refs =
+  pat 7 (pconstrFields (pfindProtocolParamsDatum # policy # refs))
+
+-- | S7 guarantees sorted keys, so the first larger key ends the search.
+padmitsOperator :: Term s (PByteString :--> PData :--> PBool)
+padmitsOperator = phoistAcyclic $ plam $ \operator opt ->
+  pconstr opt $ \tag fields ->
+    pif
+      (tag #== 1)
+      (pconstant True)
+      ( ( pfix $ \self -> plam $ \keys ->
+            pcaseList keys (pconstant False) $ \keyD more ->
+              plet (pasByteStr # keyD) $ \key ->
+                operator #== key #|| (key #< operator #&& self # more)
+        )
+          # (pasList # pat 0 fields)
+      )
 
 pfindProtocolParamsFeesAndSlotConfig ::
   Term s PByteString ->

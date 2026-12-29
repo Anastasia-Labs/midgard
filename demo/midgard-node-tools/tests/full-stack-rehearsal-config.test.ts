@@ -44,15 +44,13 @@ describe("a preprod-rehearsal stack takes the public route", () => {
       "needs the public section",
     );
   });
-  it("checks the operator against the rehearsal allow-list", async () => {
+  it("loads a rehearsal operator added after genesis", async () => {
     const value = await rehearsalFixture();
     await value.writeSecrets({
       ...value.secrets,
       L1_OPERATOR_SEED_PHRASE: entropyToMnemonic("30".repeat(16)),
     });
-    await expect(loadStackConfig(value.path)).rejects.toThrow(
-      "operator wallet must match the compiled public allow-list",
-    );
+    await expect(loadStackConfig(value.path)).resolves.toBeDefined();
   });
   it("loads the rehearsal example once operator-2's producer address replaces its placeholder", async () => {
     const value = await rehearsalFixture(

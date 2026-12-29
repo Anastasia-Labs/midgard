@@ -70,18 +70,11 @@ import Data.ByteString qualified as BS
 import Data.List (elemIndex, nub, sort)
 import Data.Maybe (fromMaybe)
 import Data.Word (Word8)
-import Midgard.Env (Env (..), preprodTesting)
-import Midgard.Scripts (compiled)
-import Midgard.Validators.OperatorDirectory.RegisteredOperators (registeredOperatorsMint)
-import Plutarch.Evaluate (applyArguments, evalScript')
-import Plutarch.Script (Script (Script))
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, testCase)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
-import UntypedPlutusCore qualified as UPLC
+import Validators.ProtocolParams (policyParam, withParams)
 
 -- Names and addresses ------------------------------------------------------------
 
@@ -294,7 +287,7 @@ listSpends t =
 
 spendParams, mintParams :: [Data]
 spendParams = [bData regHash]
-mintParams = [bData retHash, bData hubHash]
+mintParams = [bData retHash, bData hubHash, policyParam]
 
 rootRef, nodeRef, walletRef, laterRef, activeElRef, retElRef, proofRef :: TxOutRef
 activeElRef = refAt 0x02 0
@@ -317,7 +310,6 @@ tests ledger =
     , differentialPort ledger "operator_directory/registered_operators.spend.else" spendElseCases
     , differentialPort ledger "operator_directory/registered_operators.mint.mint" mintCases
     , differentialPort ledger "operator_directory/registered_operators.mint.else" mintElseCases
-    , allowListTests
     ]
 
 -- Spend -----------------------------------------------------------------------------
@@ -500,11 +492,14 @@ registerOf op rootOut nodeOut t =
 withOwn :: (Tx -> Data) -> Tx -> Tx
 withOwn own = tie (\t -> (Minting regCs, own t) : listSpends t)
 
+withRegistration :: (Tx -> Data) -> Tx -> Tx
+withRegistration own tx = withOwn own (withParams wallet Nothing tx)
+
 registerTx :: Tx
-registerTx = withOwn (registerOf opA 0 1) registerBase
+registerTx = withRegistration (registerOf opA 0 1) registerBase
 
 registerWith :: (Tx -> Tx) -> Tx
-registerWith f = withOwn (registerOf opA 0 1) (f registerBase)
+registerWith f = withRegistration (registerOf opA 0 1) (f registerBase)
 
 registerOutputs :: [TxOut] -> Tx
 registerOutputs os = registerWith (\t -> t {outputs = os})
@@ -516,7 +511,7 @@ registerRefs active retired =
 -- | 'registerTx' by operator B.
 registerByB :: Tx
 registerByB =
-  withOwn
+  withRegistration
     (registerOf opB 0 1)
     registerBase {outputs = [regRootOut (Just newKey), regNodeOut newKey opB Nothing], signatories = [PubKeyHash opB]}
 
@@ -527,13 +522,23 @@ datumHash = DatumHash (bytes 32 0x0b)
 newNode :: Data -> Maybe BuiltinByteString -> TxOut
 newNode payload l = regNodeAt regAddr 900_000_000 newKey (nodeDatum payload l)
 
+listed :: [BuiltinByteString] -> Tx
+listed keys = withOwn (registerOf opA 0 1) (withParams wallet (Just keys) registerBase)
+
 registerCases :: [Case]
 registerCases =
-  [ mintCase "RegisterOperator the first node after the root" Accept registerTx
+  [ mintCase "RegisterOperator admits a listed key" Accept (listed [opA])
+  , mintCase "RegisterOperator finds a later key" Accept (listed [opLow, opA, opB])
+  , mintCase "RegisterOperator rejects a key before the first entry" Reject (listed [opB])
+  , mintCase "RegisterOperator rejects an exhausted list" Reject (listed [opLow])
+  , mintCase "RegisterOperator paused by an empty list" Reject (listed [])
+  , mintCase "RegisterOperator without protocol parameters" Reject (withOwn (registerOf opA 0 1) registerBase)
+  , (mintCase "RegisterOperator with wrong policy NFT" Reject registerTx) {params = [bData retHash, bData hubHash, bData otherHash]}
+  , mintCase "RegisterOperator the first node after the root" Accept registerTx
   , mintCase
       "RegisterOperator before an earlier node, the node at a staked address, the root gaining lovelace"
       Accept
-      ( withOwn
+      ( withRegistration
           (registerOf opA 1 0)
           registerBase
             { inputs = [TxInInfo rootRef (regRootOut (Just kLow))]
@@ -546,7 +551,7 @@ registerCases =
   , mintCase
       "RegisterOperator between two nodes, among other inputs, a range from negative infinity"
       Accept
-      ( withOwn
+      ( withRegistration
           (registerOf opA 1 2)
           registerBase
             { inputs = [walletIn walletRef, TxInInfo nodeRef (regNodeOut kHigh opB (Just kLow)), walletIn laterRef]
@@ -572,11 +577,11 @@ registerCases =
   , mintCase
       "RegisterOperator: the hub index names the active element"
       Reject
-      (withOwn (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t activeElRef), I (refIndex t activeElRef), I (refIndex t retElRef)]) registerBase)
+      (withRegistration (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t activeElRef), I (refIndex t activeElRef), I (refIndex t retElRef)]) registerBase)
   , mintCase
       "RegisterOperator: the hub index is -1"
       Reject
-      (withOwn (\t -> Constr 2 [bData opA, I 0, I 1, I (-1), I (refIndex t activeElRef), I (refIndex t retElRef)]) registerBase)
+      (withRegistration (\t -> Constr 2 [bData opA, I 0, I 1, I (-1), I (refIndex t activeElRef), I (refIndex t retElRef)]) registerBase)
   , mintCase
       "RegisterOperator: the hub oracle at another script"
       Reject
@@ -635,7 +640,7 @@ registerCases =
   , mintCase
       "RegisterOperator: the retired index is -1"
       Reject
-      (withOwn (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t hubRef), I (refIndex t activeElRef), I (-1)]) registerBase)
+      (withRegistration (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t hubRef), I (refIndex t activeElRef), I (-1)]) registerBase)
   , mintCase "RegisterOperator: the root loses lovelace" Reject (registerOutputs [elementOut regAddr regCs 1_999_999 regRoot (rootDatum (Just newKey)), regNodeOut newKey opA Nothing])
   , mintCase "RegisterOperator: the node holds one lovelace over the bond" Reject (registerOutputs [regRootOut (Just newKey), regNodeAt regAddr 900_000_001 newKey (nodeDatum (regData opA) Nothing)])
   , mintCase "RegisterOperator: the node holds one lovelace under the bond" Reject (registerOutputs [regRootOut (Just newKey), regNodeAt regAddr 899_999_999 newKey (nodeDatum (regData opA) Nothing)])
@@ -684,7 +689,7 @@ registerCases =
   , mintCase
       "RegisterOperator: a node anchor outside the namespace"
       Reject
-      ( withOwn
+      ( withRegistration
           (registerOf opA 0 1)
           registerBase
             { inputs = [TxInInfo nodeRef (elementOut regAddr regCs 900_000_000 (TokenName ("MREX" <> kHigh)) (nodeDatum (regData opB) (Just kLow)))]
@@ -781,12 +786,12 @@ registerCases =
           )
       )
   , mintCase "RegisterOperator: no list input" Reject (registerWith (\t -> t {inputs = [walletIn walletRef]}))
-  , mintCase "RegisterOperator: the root output index is -1" Reject (withOwn (registerOf opA (-1) 1) registerBase)
-  , mintCase "RegisterOperator: the node output index is past the end" Reject (withOwn (registerOf opA 0 2) registerBase)
+  , mintCase "RegisterOperator: the root output index is -1" Reject (withRegistration (registerOf opA (-1) 1) registerBase)
+  , mintCase "RegisterOperator: the node output index is past the end" Reject (withRegistration (registerOf opA 0 2) registerBase)
   , mintCase
       "RegisterOperator with an extra field"
       (ShapeOnly "the extra field is read by no script and reaches no output; the six fields are read and checked")
-      (withOwn (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t hubRef), I (refIndex t activeElRef), I (refIndex t retElRef), I 0]) registerBase)
+      (withRegistration (\t -> Constr 2 [bData opA, I 0, I 1, I (refIndex t hubRef), I (refIndex t activeElRef), I (refIndex t retElRef), I 0]) registerBase)
   , mintCase
       "RegisterOperator: the hub datum with an extra field"
       (ShapeOnly "the hub datum is read by position (D1); field 1, the active policy, is read and checked; the extra field is read by no script and reaches no output")
@@ -1233,24 +1238,3 @@ mintCases =
     <> deregisterCases
     <> slashCases
     <> [mintCase "mint redeemer constructor 6" Reject (withRegRedeemer (Constr 6 []) deregisterTx)]
-
--- Allow list (port only) -----------------------------------------------------------
-
-{- | The blueprint's profile has no allow list, so the Aiken build cannot be
-compared. The port is built with one admitting operator A and evaluated as
-'Testing.Differential' evaluates a script.
--}
-allowListTests :: TestTree
-allowListTests =
-  testGroup
-    "registered_operators.mint with the allow list [operator A], port only"
-    [ testCase "RegisterOperator by the admitted operator is accepted" (assertBool "rejected" (accepts registerTx))
-    , testCase "RegisterOperator by another operator is rejected" (assertBool "accepted" (not (accepts registerByB)))
-    ]
-  where
-    script = compiled (registeredOperatorsMint preprodTesting {operatorAllowList = Just [fromBuiltin opA]})
-    limit = ExBudget (ExCPU 1_000_000_000_000) (ExMemory 1_000_000_000_000)
-    accepts tx =
-      case evalScript' limit (applyArguments script (mintParams <> [toData (mintingContext tx regCs)])) of
-        (Right (Script (UPLC.Program _ _ (UPLC.Constant _ (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ()))))), _, _) -> True
-        _ -> False

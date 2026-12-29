@@ -1,7 +1,4 @@
-import {
-  type AllowList,
-  requireAllowListed,
-} from "@al-ft/midgard-core/deployment-profile";
+import { requireAllowListed } from "@al-ft/midgard-core/deployment-profile";
 import {
   type Assets,
   type BuildTxWithRedeemer,
@@ -22,6 +19,7 @@ import {
   requirePolicyNftUnit,
 } from "./operator-lifecycle/output-selectors.js";
 import * as SDK from "./operator-lifecycle/primitives.js";
+import { protocolParamsFromUtxo } from "./protocol-parameters.js";
 import {
   requireOwnMintPurpose,
   requireReferenceInputIndex,
@@ -74,6 +72,7 @@ export type RegisterOperatorTxConfig = {
   readonly operatorKeyHash: string;
   readonly registeredOperatorScriptRefs: readonly ReferenceScriptPublication[];
   readonly hubOracleRefInput: UTxO;
+  readonly protocolParamsRefInput: UTxO;
   readonly activeNotMemberWitness: NodeWithDatum;
   readonly retiredNotMemberWitness: NodeWithDatum;
   readonly registeredRootNode: NodeWithDatum;
@@ -87,10 +86,10 @@ export type RegisterOperatorTxConfig = {
   readonly layout?: RegisterRedeemerLayout;
   readonly onLayout?: (layout: RegisterRedeemerLayout) => void;
   /**
-   * The operator allow-list checked before building; the selected profile's
-   * by default. Another list only serves tests of the validator's own check.
+   * Tests may skip the off-chain allow-list check to exercise on-chain
+   * validator refusal directly.
    */
-  readonly operatorAllowList?: AllowList;
+  readonly skipOffchainAllowListCheck?: boolean;
 };
 
 const deriveRegisterLayoutFromContext = ({
@@ -154,11 +153,16 @@ const deriveRegisterLayoutFromContext = ({
 export const buildRegisterOperatorTx = (
   config: RegisterOperatorTxConfig,
 ): TxBuilder => {
-  requireAllowListed(
-    "operators",
-    config.operatorKeyHash,
-    config.operatorAllowList,
-  );
+  if (!config.skipOffchainAllowListCheck) {
+    requireAllowListed(
+      "operators",
+      config.operatorKeyHash,
+      protocolParamsFromUtxo(
+        config.protocolParamsRefInput,
+        config.contracts.protocolParams.policyId,
+      ).operatorAllowList,
+    );
+  }
   const prependedNodeDatumCbor = encodeLinkedListNodeView(
     config.prependedNodeDatum,
   );
@@ -208,6 +212,7 @@ export const buildRegisterOperatorTx = (
     .readFrom([
       ...config.registeredOperatorScriptRefs.map(({ utxo }) => utxo),
       config.hubOracleRefInput,
+      config.protocolParamsRefInput,
       config.activeNotMemberWitness.utxo,
       config.retiredNotMemberWitness.utxo,
     ])

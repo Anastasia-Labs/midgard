@@ -883,24 +883,13 @@ test("allow-list keys are distinct 28-byte lowercase hex, never empty", () => {
   );
 });
 
-test("the operator allow-list renders as a Maybe [ByteString] field in Midgard.Env.Profiles", () => {
-  const profile = structuredClone(readProfiles()["preprod-testing"]);
-  const one = "ab".repeat(28);
-  const two = "cd".repeat(28);
-  profile.allow_lists.operators = [one];
-  assert.ok(
-    renderProfileConfig("testConfig", profile).includes(
-      `, operatorAllowList = Just [fromHex "${one}"]\n`,
-    ),
+test("Midgard.Env.Profiles omits on-chain governed operatorAllowList and treasury fields", () => {
+  const rendered = renderProfileConfig(
+    "testConfig",
+    readProfiles()["preprod-public"],
   );
-  profile.allow_lists.operators = [one, two];
-  const rendered = renderProfileConfig("testConfig", profile);
-  assert.ok(
-    rendered.includes(
-      `, operatorAllowList = Just\n        [ fromHex "${one}"\n        , fromHex "${two}"\n        ]\n`,
-    ),
-  );
-  assert.equal(rendered.match(/operatorAllowList =/gu)?.length, 1);
+  assert.ok(!rendered.includes("operatorAllowList"));
+  assert.ok(!rendered.includes("protocolTreasuryNativeScriptCbor"));
 });
 
 test("the profile digest keeps list order and shape", () => {

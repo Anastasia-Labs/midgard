@@ -29,12 +29,13 @@ module Midgard.Lib.OperatorDirectory (
   ppaysTo,
 ) where
 
-import Midgard.Env (Env (..), protocolTreasuryScriptHash)
+import Midgard.Env (Env (..))
 import Midgard.Lib.Context (padaOf, pindexFrom0, pinlineDatum, pinput, pmintPurpose, poutput, pquantity, pquantityIn, ptokens)
 import Midgard.Lib.Data (pat, pats, pcaseList, pcheck, pconstr, pconstrFields, pinvert, pisEmpty, pnonEmpty, punpair, (#&&))
 import Midgard.Lib.Hub (hubName)
 import Midgard.Lib.LinkedList (pinit)
 import Plutarch.Builtin.Crypto (pblake2b_256)
+import Midgard.Lib.ProtocolParams (pfindProtocolParamsTreasury)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- Names -----------------------------------------------------------------------
@@ -114,13 +115,15 @@ thread close that minted the token wrote it.
 plostDefense ::
   Env ->
   Term s PByteString ->
+  Term s PByteString ->
+  Term s (PBuiltinList PData) ->
   Term s (PBuiltinList PData) ->
   Term s (PBuiltinList PData) ->
   Term s (PBuiltinList (PBuiltinPair PData PData)) ->
   Term s PInteger ->
   Term s PByteString ->
   Term s PBool
-plostDefense env receiptPolicy inputs outputs mint index slashed =
+plostDefense env receiptPolicy protocolParams refs inputs outputs mint index slashed =
   pinput (pindexFrom0 index inputs) $ \_ receipt ->
     poutput receipt $ \_ value datum _ ->
       pats [0, 1, 2, 3] (pconstrFields (pinlineDatum datum)) $ \case
@@ -143,7 +146,9 @@ plostDefense env receiptPolicy inputs outputs mint index slashed =
                           ( \outcomeTag outcomeFields ->
                               pif
                                 (outcomeTag #== 2 #&& pisEmpty outcomeFields)
-                                (pbounty env # 1 # pconstant (protocolTreasuryScriptHash env) # outputs)
+                                ( pconstr (pfindProtocolParamsTreasury protocolParams refs) $ \credTag credFs ->
+                                    pbounty env # credTag # (pasByteStr # pat 0 credFs) # outputs
+                                )
                                 (pbounty env # 0 # (pasByteStr # claimant) # outputs)
                           )
                   )

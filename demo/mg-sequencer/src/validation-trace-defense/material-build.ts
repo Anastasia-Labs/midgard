@@ -33,7 +33,7 @@ export type DefenseMaterialJob = Readonly<{
   /** The header of the block's landed queue node, which hashes to
    * `headerHash`. */
   header: SDKCore.Header;
-  protocolFees: SDKCore.ProtocolParams;
+  protocolFees: SDKCore.ProtocolFeesAndSlotConfig;
   blockTime: bigint;
   parentHeaderHash: string;
   parentUtxosRoot: string;

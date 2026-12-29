@@ -181,10 +181,10 @@ pstrike env listPolicy hub ownRef tx fields =
 
 Parameters, in blueprint order: @hub_oracle_script_hash@,
 @registered_operators_policy_id@, @retired_operators_policy_id@,
-@lost_defense_receipt_policy_id@.
+@lost_defense_receipt_policy_id@, @protocol_params_policy_id@.
 -}
-activeOperatorsMint :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
-activeOperatorsMint env = plam $ \hubD registeredD retiredD receiptD ctx ->
+activeOperatorsMint :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
+activeOperatorsMint env = plam $ \hubD registeredD retiredD receiptD protocolParamsD ctx ->
   pscriptContext ctx $ \tx redeemer purpose purposeFields ->
     pcaseInt
       purpose
@@ -196,7 +196,7 @@ activeOperatorsMint env = plam $ \hubD registeredD retiredD receiptD ctx ->
               , pdeinitByHub (pasByteStr # hubD) ownPolicy activeRoot tx
               , pactivate env (pasByteStr # registeredD) ownPolicy tx fields
               , pretire env (pasByteStr # hubD) (pasByteStr # retiredD) ownPolicy tx fields
-              , pslash env (pasByteStr # hubD) (pasByteStr # registeredD) (pasByteStr # retiredD) (pasByteStr # receiptD) ownPolicy tx fields
+              , pslash env (pasByteStr # hubD) (pasByteStr # registeredD) (pasByteStr # retiredD) (pasByteStr # receiptD) (pasByteStr # protocolParamsD) ownPolicy tx fields
               ]
       ]
 
@@ -343,10 +343,11 @@ pslash ::
   Term s PByteString ->
   Term s PByteString ->
   Term s PByteString ->
+  Term s PByteString ->
   Term s (PBuiltinList PData) ->
   Term s (PBuiltinList PData) ->
   Term s PUnit
-pslash env hub registered retired receiptPolicy ownPolicy tx fields =
+pslash env hub registered retired receiptPolicy protocolParams ownPolicy tx fields =
   pats [0, 1, 2, 3, 4, 9] tx $ \case
     [inputsD, refsD, outputsD, feeD, mintD, redeemersD] ->
       plet (pasMap # mintD) $ \mint ->
@@ -382,7 +383,7 @@ pslash env hub registered retired receiptPolicy ownPolicy tx fields =
                                               pcaseInt
                                                 reasonTag
                                                 [ pbadState 0 (pasByteStr # pat 4 hubFields) redeemers index slashed
-                                                , plostDefense env receiptPolicy inputs outputs mint index slashed
+                                                , plostDefense env receiptPolicy protocolParams refs inputs outputs mint index slashed
                                                 ]
                                         )
                                   )

@@ -140,9 +140,6 @@ const operatorLifecycleAttempt = (
     const operatorKeyHash =
       permissionlessActivation?.operatorKeyHash ??
       (yield* getOperatorKeyHash(lucid));
-    // Only an allow-listed key may register; refused before any L1 read.
-    if (mode === "register-and-activate" || mode === "register-only")
-      yield* requireListedOperator(operatorKeyHash);
     const hubOracleRefInput = yield* fetchHubOracleRefInput(lucid, contracts);
     const hubOracleDatum = yield* decodeHubOracleDatum(hubOracleRefInput);
     yield* Effect.logInfo(
@@ -180,35 +177,6 @@ const operatorLifecycleAttempt = (
         }),
       );
     }
-    // `activate-only` must reuse the same published active/registered reference
-    // scripts that `register-only` established, otherwise activation can build
-    // against a different reference-input layout than registration prepared.
-    const operatorReferenceTargets = [
-      ...referenceScriptTargetsForFamily(contracts, "registered-operators"),
-      ...referenceScriptTargetsForFamily(contracts, "active-operators"),
-    ] as const;
-    const operatorReferenceScriptRefs =
-      mode === "deregister-only"
-        ? yield* resolveReferenceScriptTargetsProgram(
-            referenceScriptsLucid,
-            "registered-operators",
-            referenceScriptTargetsForFamily(contracts, "registered-operators"),
-            contracts.referenceScriptAuth,
-            referenceScriptsAddress,
-          )
-        : yield* resolveReferenceScriptTargetsProgram(
-            referenceScriptsLucid,
-            "operator lifecycle",
-            operatorReferenceTargets,
-            contracts.referenceScriptAuth,
-            referenceScriptsAddress,
-          );
-    const registeredOperatorScriptRefs = operatorReferenceScriptRefs.filter(
-      ({ name }) => name.startsWith("registered-operators "),
-    );
-    const activeOperatorScriptRefs = operatorReferenceScriptRefs.filter(
-      ({ name }) => name.startsWith("active-operators "),
-    );
     const registeredNodes = yield* fetchNodeSet(
       lucid,
       contracts.registeredOperators.spendingScriptAddress,
@@ -267,6 +235,44 @@ const operatorLifecycleAttempt = (
         }),
       );
     }
+    const admission =
+      existingRegisteredNodes.length === 0 &&
+      (mode === "register-only" || mode === "register-and-activate")
+        ? yield* requireListedOperator(
+            lucid,
+            contracts.protocolParams.policyId,
+            operatorKeyHash,
+          )
+        : undefined;
+    // `activate-only` must reuse the same published active/registered reference
+    // scripts that `register-only` established, otherwise activation can build
+    // against a different reference-input layout than registration prepared.
+    const operatorReferenceTargets = [
+      ...referenceScriptTargetsForFamily(contracts, "registered-operators"),
+      ...referenceScriptTargetsForFamily(contracts, "active-operators"),
+    ] as const;
+    const operatorReferenceScriptRefs =
+      mode === "deregister-only"
+        ? yield* resolveReferenceScriptTargetsProgram(
+            referenceScriptsLucid,
+            "registered-operators",
+            referenceScriptTargetsForFamily(contracts, "registered-operators"),
+            contracts.referenceScriptAuth,
+            referenceScriptsAddress,
+          )
+        : yield* resolveReferenceScriptTargetsProgram(
+            referenceScriptsLucid,
+            "operator lifecycle",
+            operatorReferenceTargets,
+            contracts.referenceScriptAuth,
+            referenceScriptsAddress,
+          );
+    const registeredOperatorScriptRefs = operatorReferenceScriptRefs.filter(
+      ({ name }) => name.startsWith("registered-operators "),
+    );
+    const activeOperatorScriptRefs = operatorReferenceScriptRefs.filter(
+      ({ name }) => name.startsWith("active-operators "),
+    );
     const resumeActivationFromExistingRegistration =
       existingRegisteredNodes.length === 1 && mode === "register-and-activate";
 
@@ -456,11 +462,7 @@ const operatorLifecycleAttempt = (
       );
     }
 
-    if (
-      postRefreshRegisteredNodes.length === 0 &&
-      mode !== "activate-only" &&
-      !resumeActivationFromExistingRegistration
-    ) {
+    if (admission !== undefined) {
       // On-chain, `RegisterOperator` proves non-membership of the active and
       // retired lists only — never of the registered list — so a second
       // registration for the same key is a transaction the ledger accepts and
@@ -568,15 +570,13 @@ const operatorLifecycleAttempt = (
         lovelace: requiredBondLovelace,
         [registeredNodeUnit]: 1n,
       };
-      /**
-       * Builds the registration transaction for an active operator.
-       */
       let registerLayout: SDK.RegisterRedeemerLayout | undefined;
       const registerTxConfigBase = {
         lucid,
         contracts,
         operatorKeyHash,
         registeredOperatorScriptRefs,
+        ...admission,
         hubOracleRefInput,
         activeNotMemberWitness,
         retiredNotMemberWitness,

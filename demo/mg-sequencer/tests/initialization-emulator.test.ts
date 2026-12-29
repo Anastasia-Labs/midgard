@@ -2,6 +2,7 @@ import "./helpers/mainnet-protocol-parameters.js";
 import "./helpers/real-midgard-contracts.js";
 import "./initialization-emulator.init-emulator-lucid.js";
 
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
@@ -316,7 +317,14 @@ describe("initialization emulator", () => {
       min_fee_b: 0n,
       updater_script_hash: contracts.protocolParamsUpdater.withdrawalScriptHash,
       pending_fee_update: null,
-      operator_allow_list: null,
+      operator_allow_list: SELECTED_DEPLOYMENT_PROFILE.allow_lists.operators,
+      protocol_treasury_credential: {
+        ScriptCredential: [
+          SDKDa.protocolTreasuryScriptHash(
+            SELECTED_DEPLOYMENT_PROFILE.protocol_treasury_native_script,
+          ),
+        ],
+      },
     });
     expect(schedulerUtxos).toHaveLength(1);
     expect(schedulerDatum).toEqual("NoActiveOperators");

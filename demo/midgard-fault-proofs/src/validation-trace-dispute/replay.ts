@@ -149,7 +149,7 @@ export const plutusReplayInput = async ({
   verdict,
 }: {
   readonly header: SDK.Header;
-  readonly protocolFees: SDK.ProtocolParams;
+  readonly protocolFees: SDK.ProtocolFeesAndSlotConfig;
   readonly event: CommittedL2Event;
   readonly ledger: Ledger;
   readonly verdict: PlutusReplayVerdict;

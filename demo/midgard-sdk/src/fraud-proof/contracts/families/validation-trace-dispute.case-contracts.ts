@@ -43,6 +43,7 @@ export const buildValidationCaseContracts = ({
   hubOraclePolicyId,
   computationThreadPolicyId,
   disputeBondLovelace,
+  protocolParamsPolicyId,
   caseConfigInitializationNonce,
 }: {
   readonly blueprint: FaultProofBlueprint;
@@ -50,6 +51,7 @@ export const buildValidationCaseContracts = ({
   readonly hubOraclePolicyId: string;
   readonly computationThreadPolicyId: string;
   readonly disputeBondLovelace: bigint;
+  readonly protocolParamsPolicyId: string;
   readonly caseConfigInitializationNonce: OutRefLike;
 }): ValidationCaseContracts => {
   const titles = VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES;
@@ -63,6 +65,7 @@ export const buildValidationCaseContracts = ({
     caseConfig.policyId,
     computationThreadPolicyId,
     disputeBondLovelace,
+    protocolParamsPolicyId,
   ];
   const caseValidator = makeAuthenticatedValidator(
     network,

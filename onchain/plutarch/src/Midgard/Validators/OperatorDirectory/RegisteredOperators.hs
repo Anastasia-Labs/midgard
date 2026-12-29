@@ -30,6 +30,7 @@ import Midgard.Lib.Hub (phubFieldsShared)
 import Midgard.Lib.Interval (pbound, pentirelyAfter)
 import Midgard.Lib.LinkedList (Order (..), pdeinitByHub, pinsert, pisNoLink, pnodeInfo, pnodeKey, pnotMember, premove)
 import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot, directoryPrefixLength, pbounty, pinitArm, registeredPrefix, registeredRoot, retiredPrefix, retiredRoot)
+import Midgard.Lib.ProtocolParams (padmitsOperator, pfindProtocolParamsAllowList)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pintegerToByteString, pmostSignificantFirst)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -54,10 +55,10 @@ operatorDirectorySpend = plam $ \policyD ctx ->
 {- | @registered_operators.mint@. Every purpose but minting fails.
 
 Parameters, in blueprint order: @retired_operators_mint_script_hash@,
-@hub_oracle_script_hash@.
+@hub_oracle_script_hash@, @protocol_params_policy_id@.
 -}
-registeredOperatorsMint :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-registeredOperatorsMint env = plam $ \retiredD hubD ctx ->
+registeredOperatorsMint :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
+registeredOperatorsMint env = plam $ \retiredD hubD protocolParamsD ctx ->
   pscriptContext ctx $ \tx redeemer purpose purposeFields ->
     pcaseInt
       purpose
@@ -69,7 +70,7 @@ registeredOperatorsMint env = plam $ \retiredD hubD ctx ->
                 arm
                 [ pinitArm (pasByteStr # hubD) ownPolicy registeredRoot tx fields
                 , pdeinitByHub (pasByteStr # hubD) ownPolicy registeredRoot tx
-                , pregister env (pasByteStr # hubD) (pasByteStr # retiredD) ownPolicy tx fields
+                , pregister env (pasByteStr # protocolParamsD) (pasByteStr # hubD) (pasByteStr # retiredD) ownPolicy tx fields
                 , removing # 0 -- ActivateOperator
                 , removing # 1 -- DeregisterOperator
                 , removing # 2 -- SlashDuplicateOperator
@@ -83,8 +84,8 @@ retired_operators_element_ref_input_index }@: the operator signs, is admitted,
 is in neither the active nor the retired set, and its node is inserted in
 descending order with the bond, keyed by its activation time.
 -}
-pregister :: Env -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s (PBuiltinList PData) -> Term s (PBuiltinList PData) -> Term s PUnit
-pregister env hub retired ownPolicy tx fields =
+pregister :: Env -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s (PBuiltinList PData) -> Term s (PBuiltinList PData) -> Term s PUnit
+pregister env protocolParams hub retired ownPolicy tx fields =
   pats [0, 1, 2, 4, 7, 8] tx $ \case
     [inputsD, refsD, outputsD, mintD, rangeD, signatoriesD] ->
       pats [0, 1, 2, 3, 4, 5] fields $ \case
@@ -92,39 +93,38 @@ pregister env hub retired ownPolicy tx fields =
           plet (pasByteStr # operatorD) $ \operator ->
             plet (pasList # refsD) $ \refs ->
               plet (pasList # outputsD) $ \outputs ->
-                padmitted env operator $
-                  pguard
-                    ( -- 1.
-                      psignedBy # operator # (pasList # signatoriesD)
-                        -- 2-3. The active set's policy is hub field 1.
-                        #&& pnotMember directoryPrefixLength # (pasByteStr # pat 1 (phubFieldsShared # hub # refs # (pasInt # hubIndexD))) # activeRoot # activePrefix # operator # refs # (pasInt # activeIndexD)
-                        -- 10.
-                        #&& pnotMember directoryPrefixLength # retired # retiredRoot # retiredPrefix # operator # refs # (pasInt # retiredIndexD)
-                    )
-                    -- 4-5. `list.at` refuses a negative index.
-                    $ pinsert
-                      Descending
-                      ownPolicy
-                      registeredRoot
-                      registeredPrefix
-                      directoryPrefixLength
-                      (pindexFrom0 (pasInt # rootOutD) outputs)
-                      (pindexFrom0 (pasInt # nodeOutD) outputs)
-                      (pasList # inputsD)
-                      (pasMap # mintD)
-                    $ \_ change newLovelace newKey newPayload _ ->
-                      pcheck
-                        ( -- 6.
-                          0 #<= change
-                            -- 7.
-                            #&& newLovelace #== pconstant env.requiredBond
-                            -- 8-9. The scheduler reads the activation time
-                            -- back from this key.
-                            #&& newKey #== pintegerToByteString # pmostSignificantFirst # 0 # (pconstant env.registrationDuration + pinclusiveUpper rangeD)
-                            -- 11. Written exactly: the duplicate slash reads it
-                            -- by position.
-                            #&& pwrapsBytes # operator # newPayload
-                        )
+                pguard
+                  ( padmitsOperator # operator # pfindProtocolParamsAllowList protocolParams refs
+                      #&& psignedBy # operator # (pasList # signatoriesD)
+                      -- 2-3. The active set's policy is hub field 1.
+                      #&& pnotMember directoryPrefixLength # (pasByteStr # pat 1 (phubFieldsShared # hub # refs # (pasInt # hubIndexD))) # activeRoot # activePrefix # operator # refs # (pasInt # activeIndexD)
+                      -- 10.
+                      #&& pnotMember directoryPrefixLength # retired # retiredRoot # retiredPrefix # operator # refs # (pasInt # retiredIndexD)
+                  )
+                  -- 4-5. `list.at` refuses a negative index.
+                  $ pinsert
+                    Descending
+                    ownPolicy
+                    registeredRoot
+                    registeredPrefix
+                    directoryPrefixLength
+                    (pindexFrom0 (pasInt # rootOutD) outputs)
+                    (pindexFrom0 (pasInt # nodeOutD) outputs)
+                    (pasList # inputsD)
+                    (pasMap # mintD)
+                  $ \_ change newLovelace newKey newPayload _ ->
+                    pcheck
+                      ( -- 6.
+                        0 #<= change
+                          -- 7.
+                          #&& newLovelace #== pconstant env.requiredBond
+                          -- 8-9. The scheduler reads the activation time
+                          -- back from this key.
+                          #&& newKey #== pintegerToByteString # pmostSignificantFirst # 0 # (pconstant env.registrationDuration + pinclusiveUpper rangeD)
+                          -- 11. Written exactly: the duplicate slash reads it
+                          -- by position.
+                          #&& pwrapsBytes # operator # newPayload
+                      )
         _ -> perror
     _ -> perror
 
@@ -289,14 +289,6 @@ whose key is the operator. A root fails.
 pnodeIs :: Term s (PByteString :--> PByteString :--> PData :--> PByteString :--> PBool)
 pnodeIs = phoistAcyclic $ plam $ \policy prefix element operator ->
   pnodeInfo policy prefix directoryPrefixLength element (\_ _ name _ _ _ -> pnodeKey directoryPrefixLength name #== operator)
-
-{- | @allow_list.admits(env.operator_allow_list, key)@, built from the profile:
-no check for @None@, membership for @Some(keys)@.
--}
-padmitted :: Env -> Term s PByteString -> Term s a -> Term s a
-padmitted env key rest = case env.operatorAllowList of
-  Nothing -> rest
-  Just keys -> pguard (foldr (\k more -> key #== pconstant k #|| more) (pconstant False) keys) rest
 
 -- Validity range ------------------------------------------------------------------
 

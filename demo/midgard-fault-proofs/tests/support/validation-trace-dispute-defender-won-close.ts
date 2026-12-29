@@ -51,7 +51,7 @@ export const defenderWonCaseClose = async ({
   lucid,
   caseUtxo,
   bond,
-  bondTo = protocolTreasury(),
+  bondTo,
 }: {
   readonly scene: Scene;
   readonly lucid: LucidEvolution;
@@ -60,6 +60,10 @@ export const defenderWonCaseClose = async ({
   readonly bondTo?: string;
 }): Promise<TxSignBuilder> => {
   const { h, chain, references } = scene;
+  const params = await SDK.readProtocolParams(
+    lucid,
+    h.contracts.protocolParams.policyId,
+  );
   const caseDatum = Data.from(caseUtxo.datum!, SDKDa.Case);
   const computationThread = h.contracts.computationThread;
   const threadBurn = burnOf(caseUtxo, computationThread.policyId);
@@ -107,13 +111,18 @@ export const defenderWonCaseClose = async ({
       close,
     )
     .readFrom([
+      params.utxo,
       scene.caseConfig,
       references.case,
       references.bond,
       ...carriage.referenceInputs,
     ])
     .pay.ToAddressWithData(
-      bondTo,
+      bondTo ??
+        SDK.protocolTreasuryAddressFromCredential(
+          network,
+          params.protocolTreasuryCredential,
+        ),
       { kind: "inline", value: tagOf(bond) },
       { lovelace: bond.assets.lovelace ?? 0n },
     )

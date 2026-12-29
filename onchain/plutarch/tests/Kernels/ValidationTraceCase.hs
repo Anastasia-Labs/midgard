@@ -15,7 +15,7 @@ module Kernels.ValidationTraceCase (tests) where
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Kernels.ValidationTraceCaseModel
-import Midgard.Env (Env (..), preprodTesting, protocolTreasuryScriptHash)
+import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.ValidationTrace.Case
 import Midgard.FaultProof.ValidationTrace.CaseThread
 import Midgard.FaultProof.ValidationTrace.Claim
@@ -125,9 +125,7 @@ goldenConsistencyTests :: TestTree
 goldenConsistencyTests =
   testGroup
     "golden cross-checks"
-    [ testCase "treasury script hash matches dispute-bond-v1.test.ak golden" $
-        assertEqual "treasury hash" goldenTreasuryScriptHash (protocolTreasuryScriptHash preprodTesting)
-    , testCase "header_a context CBOR model matches golden" $
+    [ testCase "header_a context CBOR model matches golden" $
         assertEqual "header_a" goldenContextHeaderA (deriveValidationContextCborModel headerSpecA)
     , testCase "header_b context CBOR model matches golden" $
         assertEqual "header_b" goldenContextHeaderB (deriveValidationContextCborModel headerSpecB)
@@ -591,7 +589,7 @@ casePureProbes ledger =
     , probe
         ledger
         "validation_trace_case_v1.thread_leftover_address.mint"
-        (plam $ \a -> pthreadLeftoverAddress preprodTesting # pat 0 a # pat 1 a # pat 2 a)
+        (plam $ \a -> pthreadLeftoverAddress (ptreasuryAddressFromCred (pconstant (Constr 1 [B goldenTreasuryScriptHash]))) # pat 0 a # pat 1 a # pat 2 a)
         threadLeftoverAddressCases
     , probe
         ledger
@@ -606,7 +604,7 @@ casePureProbes ledger =
     , probe
         ledger
         "validation_trace_case_v1.challenger_bond_address.mint"
-        (plam $ \a -> pchallengerBondAddress preprodTesting # pat 0 a)
+        (plam $ \a -> pchallengerBondAddress (ptreasuryAddressFromCred (pconstant (Constr 1 [B goldenTreasuryScriptHash]))) # pat 0 a)
         challengerBondAddressCases
     ]
 

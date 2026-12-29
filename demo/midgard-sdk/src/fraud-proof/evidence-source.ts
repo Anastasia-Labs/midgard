@@ -242,7 +242,7 @@ export type AuthenticatedStateQueueHeaderObservation =
     readonly headerHash: string;
     readonly header: Header;
     readonly blockTime?: bigint;
-    readonly protocolFees?: import("../protocol-parameters.js").ProtocolParams;
+    readonly protocolFees?: import("../protocol-parameters.js").ProtocolFeesAndSlotConfig;
   };
 
 const HEX = /^[0-9a-f]*$/u;

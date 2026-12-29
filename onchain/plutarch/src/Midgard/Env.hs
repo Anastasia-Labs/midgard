@@ -14,7 +14,6 @@ module Midgard.Env (
   testnet,
   profileByName,
   allProfileNames,
-  protocolTreasuryScriptHash,
   compiled,
   scriptHashOfBytes,
   scriptHashBytes,
@@ -105,10 +104,6 @@ data Env = Env
   -- ^ @plutarch_pexcludes_validator_hash@: Plutarch @pexcludes.exclusion@ script hash.
   , mpfChunkedVerifyValidatorHash :: ByteString
   -- ^ @mpf_chunked_verify_validator_hash@: Plutarch @mpf_chunked_verify.verify@ script hash.
-  , operatorAllowList :: Maybe [ByteString]
-  -- ^ @operator_allow_list@: the key hashes that may register, or no limit
-  , protocolTreasuryNativeScriptCbor :: ByteString
-  -- ^ @protocol_treasury_native_script_cbor@
   , expectedNetworkId :: Integer
   -- ^ Expected Cardano network id pinned for this profile (1 = mainnet, 0 = testnet/preprod/devnet)
   }
@@ -192,8 +187,6 @@ fromProfile p =
     , phasValidatorHash = plutarchPhasValidatorHash
     , pexcludesValidatorHash = plutarchPexcludesValidatorHash
     , mpfChunkedVerifyValidatorHash = plutarchMpfChunkedVerifyValidatorHash
-    , operatorAllowList = p.operatorAllowList
-    , protocolTreasuryNativeScriptCbor = p.protocolTreasuryNativeScriptCbor
     , expectedNetworkId = p.expectedNetworkId
     }
 
@@ -219,10 +212,3 @@ profileByName name = lookup name profiles
 -- | All supported deployment profile names.
 allProfileNames :: [String]
 allProfileNames = fmap fst profiles
-
-{- | @protocol_treasury_script_hash@: the hash of the treasury's native script,
-which is blake2b-224 of its CBOR behind the native-script tag 0.
--}
-protocolTreasuryScriptHash :: Env -> ByteString
-protocolTreasuryScriptHash env =
-  Builtins.fromBuiltin (Builtins.blake2b_224 (Builtins.toBuiltin (BS.cons 0 env.protocolTreasuryNativeScriptCbor)))

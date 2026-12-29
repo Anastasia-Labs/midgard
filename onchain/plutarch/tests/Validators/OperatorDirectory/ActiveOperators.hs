@@ -1,16 +1,14 @@
 module Validators.OperatorDirectory.ActiveOperators (tests) where
 
 import Data.ByteString qualified as BS
-import Data.ByteString.Base16 qualified as Base16
 import Data.Word (Word8)
-import Midgard.Env (preprodTesting, protocolTreasuryScriptHash)
 import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
+import Validators.ProtocolParams (policyParam, withParams)
 
 -- Identities ---------------------------------------------------------------------
 
@@ -58,9 +56,9 @@ activeAddr, wallet :: Address
 activeAddr = scriptAddress activeSpendHash
 wallet = keyAddress (hash28 0x77)
 
--- | @protocol_treasury_script_hash@ of the preprod-testing profile.
+-- | Protocol treasury script hash carried in the fixture's MidgardProtocolParams.
 treasuryHash :: BuiltinByteString
-treasuryHash = toBuiltin (either error id (Base16.decode "ab68ab329de629beaa7f6b56e67ed93ead3ccb7c82571c60f798fdcd"))
+treasuryHash = hash28 0x79
 
 -- Operators, in key order.
 opA, opB, opC :: BuiltinByteString
@@ -189,8 +187,7 @@ tests :: Ledger -> TestTree
 tests ledger =
   testGroup
     "operator_directory/active_operators"
-    [ testCase "the treasury hash is the preprod-testing one" (toBuiltin (protocolTreasuryScriptHash preprodTesting) @?= treasuryHash)
-    , differentialPort ledger "operator_directory/active_operators.spend.spend" spendCases
+    [ differentialPort ledger "operator_directory/active_operators.spend.spend" spendCases
     , differentialPort ledger "operator_directory/active_operators.spend.else" spendElseCases
     , differentialPort ledger "operator_directory/active_operators.mint.mint" mintCases
     , differentialPort ledger "operator_directory/active_operators.mint.else" mintElseCases
@@ -432,7 +429,7 @@ spendElseCases =
 -- Mint ----------------------------------------------------------------------------------
 
 mintParams :: [Data]
-mintParams = [bData hubHash, bData registeredHash, bData retiredHash, bData receiptHash]
+mintParams = [bData hubHash, bData registeredHash, bData retiredHash, bData receiptHash, policyParam]
 
 mintCase :: String -> Expect -> Tx -> Case
 mintCase label verdict tx = Case {name = label, params = mintParams, scriptContext = mintingContext tx activeCs, expect = verdict}
@@ -1136,7 +1133,7 @@ lostTxOf op outcome payee =
 
 lostToClaimant, lostToTreasury :: Tx
 lostToClaimant = lostTx challengerWins (keyAddress claimant)
-lostToTreasury = lostTx neitherClaimValid (scriptAddress treasuryHash)
+lostToTreasury = withParams (scriptAddress treasuryHash) Nothing (lostTx neitherClaimValid (scriptAddress treasuryHash))
 
 -- | A receipt of another case or defender, its token named for it and burned.
 withReceipt :: BuiltinByteString -> BuiltinByteString -> Data -> Tx -> Tx
@@ -1147,6 +1144,9 @@ lostDefenseCases :: [Case]
 lostDefenseCases =
   [ mintCase "slash, lost defense: bounty to the claimant" Accept lostToClaimant
   , mintCase "slash, lost defense: neither claim valid, bounty to the treasury" Accept lostToTreasury
+  , mintCase "slash, neither claim valid: key treasury" Accept (withParams (keyAddress opC) Nothing (lostTx neitherClaimValid (keyAddress opC)))
+  , mintCase "slash, neither claim valid: old treasury" Reject (withParams (keyAddress opC) Nothing (lostTx neitherClaimValid (scriptAddress treasuryHash)))
+  , mintCase "slash, neither claim valid: missing parameters" Reject (lostTx neitherClaimValid (scriptAddress treasuryHash))
   , mintCase "slash, lost defense: bounty beside other outputs" Accept lostToClaimant {outputs = [rootOut Nothing, walletOut, bountyTo (keyAddress claimant), walletOut]}
   , mintCase "slash, lost defense: no bounty" Reject lostToClaimant {outputs = [rootOut Nothing, walletOut]}
   , mintCase "slash, lost defense: bounty one lovelace more" Reject (withOutput 1 ((bountyTo (keyAddress claimant)) {txOutValue = adaValue 400_000_001}) lostToClaimant)
@@ -1160,7 +1160,7 @@ lostDefenseCases =
   , mintCase "slash, lost defense: bounty staked" Reject (withOutput 1 (bountyTo (staked (keyAddress claimant))) lostToClaimant)
   , mintCase "slash, lost defense: two outputs to the claimant" Reject lostToClaimant {outputs = [rootOut Nothing, bountyTo (keyAddress claimant), (bountyTo (keyAddress claimant)) {txOutValue = adaValue 1_000_000}]}
   , mintCase "slash, lost defense: challenger won, bounty to the treasury" Reject (lostTx challengerWins (scriptAddress treasuryHash))
-  , mintCase "slash, lost defense: neither claim valid, bounty to the claimant" Reject (lostTx neitherClaimValid (keyAddress claimant))
+  , mintCase "slash, lost defense: neither claim valid, bounty to the claimant" Reject (withParams (scriptAddress treasuryHash) Nothing (lostTx neitherClaimValid (keyAddress claimant)))
   , mintCase "slash, lost defense: bounty to the claimant's script" Reject (lostTx challengerWins (scriptAddress claimant))
   , mintCase "slash, lost defense: receipt of another defender" Reject (withReceipt caseId opC challengerWins lostToClaimant)
   , mintCase "slash, lost defense: receipt of another case" Accept (withReceipt (bytes 32 0xcb) opB challengerWins lostToClaimant)

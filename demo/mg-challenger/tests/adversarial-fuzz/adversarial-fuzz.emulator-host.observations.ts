@@ -65,7 +65,7 @@ export type StateQueueSnapshot = Readonly<{
   readonly daBindingsByHeaderHash: ReadonlyMap<string, CachedDaBinding>;
   readonly nodesByHash: ReadonlyMap<string, SDK.StateQueueNode>;
   readonly confirmationsByHash: ReadonlyMap<string, number>;
-  readonly protocolFees: SDK.ProtocolParams;
+  readonly protocolFees: SDK.ProtocolFeesAndSlotConfig;
   readonly tip: ReturnType<typeof syntheticEmulatorPoint>;
   readonly requiredDepth: number;
 }>;

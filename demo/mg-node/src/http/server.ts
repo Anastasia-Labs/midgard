@@ -68,7 +68,7 @@ export type MgNodeProtocolInfoConfig = Readonly<{
   hubOraclePolicyId: string;
   network: Network;
   protocolParams: () => Promise<
-    import("@al-ft/midgard-sdk/core").ProtocolParams
+    import("@al-ft/midgard-sdk/core").ProtocolFeesAndSlotConfig
   >;
   maxSubmitTxCborBytes: number;
 }>;
@@ -188,7 +188,7 @@ const sendRaw = (
 
 const encodeProtocolInfoJson = (
   cfg: MgNodeProtocolInfoConfig &
-    import("@al-ft/midgard-sdk/core").ProtocolParams,
+    import("@al-ft/midgard-sdk/core").ProtocolFeesAndSlotConfig,
 ) => ({
   apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
   network: cfg.network,

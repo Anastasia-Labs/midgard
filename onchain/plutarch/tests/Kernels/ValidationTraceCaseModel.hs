@@ -150,7 +150,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Char (digitToInt)
 import Data.Word (Word8)
-import Midgard.Env (Env (..), preprodTesting, protocolTreasuryScriptHash)
+import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.ValidationTrace.Case (
   caseVersion,
   outcomeConvicted,
@@ -231,8 +231,8 @@ addrVkhD vkh = Constr 0 [Constr 0 [B vkh], Constr 1 []]
 addrScriptD :: ByteString -> Data
 addrScriptD sh = Constr 0 [Constr 1 [B sh], Constr 1 []]
 
-treasuryAddrModel :: Env -> Data
-treasuryAddrModel env = addrScriptD (protocolTreasuryScriptHash env)
+treasuryAddrModel :: Data
+treasuryAddrModel = addrScriptD goldenTreasuryScriptHash
 
 goldenTreasuryScriptHash :: ByteString
 goldenTreasuryScriptHash = fromHex "ab68ab329de629beaa7f6b56e67ed93ead3ccb7c82571c60f798fdcd"
@@ -845,7 +845,7 @@ threadLeftoverAddressModel :: CaseSpec -> ByteString -> Integer -> Data
 threadLeftoverAddressModel c defVkh outcomeTag
   | outcomeTag == winnerDefenderWins = addrVkhD defVkh
   | outcomeTag == winnerChallengerWins = addrVkhD c.csBountyClaimant
-  | otherwise = treasuryAddrModel preprodTesting
+  | otherwise = treasuryAddrModel
 
 caseCanCloseModel :: CaseSpec -> Integer -> Bool
 caseCanCloseModel c nowLower
@@ -860,7 +860,7 @@ caseOutcomeModel c
 
 challengerBondAddressModel :: CaseSpec -> Data
 challengerBondAddressModel c
-  | c.csDefenderWon || c.csOpenThreads > 0 || c.csNeitherClaimValid = treasuryAddrModel preprodTesting
+  | c.csDefenderWon || c.csOpenThreads > 0 || c.csNeitherClaimValid = treasuryAddrModel
   | otherwise = addrVkhD c.csBountyClaimant
 
 revealDefenderMidpointModel :: ThreadSpec -> Integer -> ByteString -> Integer -> Integer -> ThreadSpec

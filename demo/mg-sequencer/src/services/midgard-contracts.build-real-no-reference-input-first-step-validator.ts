@@ -84,7 +84,10 @@ export const buildRealCorrectionLockValidator = (
  */
 export const buildRealRegisteredOperatorsValidator = (
   network: Network,
-  contracts: Pick<SDK.MidgardValidators, "hubOracle" | "retiredOperators">,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    "hubOracle" | "retiredOperators" | "protocolParams"
+  >,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -108,6 +111,7 @@ export const buildRealActiveOperatorsValidator = (
   contracts: Pick<
     SDK.MidgardValidators,
     | "hubOracle"
+    | "protocolParams"
     | "registeredOperators"
     | "retiredOperators"
     | "fraudProofContracts"
@@ -132,7 +136,10 @@ export const buildRealActiveOperatorsValidator = (
  */
 export const buildRealRetiredOperatorsValidator = (
   network: Network,
-  contracts: Pick<SDK.MidgardValidators, "hubOracle" | "fraudProofContracts">,
+  contracts: Pick<
+    SDK.MidgardValidators,
+    "hubOracle" | "fraudProofContracts" | "protocolParams"
+  >,
 ): Effect.Effect<SDK.AuthenticatedValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();

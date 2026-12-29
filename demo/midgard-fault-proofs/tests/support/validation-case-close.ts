@@ -3,7 +3,11 @@
  * case itself with its bond. Each builder returns the transaction before
  * signing, so a test can evaluate a changed one and see it refused.
  */
-import { requireInputIndex } from "@al-ft/midgard-sdk/core";
+import {
+  protocolTreasuryAddressFromCredential,
+  readProtocolParams,
+  requireInputIndex,
+} from "@al-ft/midgard-sdk/core";
 import {
   Case,
   CaseRedeemer,
@@ -19,6 +23,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import { network } from "./emulator/blueprints.js";
 import {
   caseUnit,
   computationThreadUnit,
@@ -30,7 +35,6 @@ import {
   type CaseWorld,
   referenceOf,
   submitSigned,
-  treasuryAddress,
 } from "./validation-case-scene.js";
 import { gameRedeemer } from "./validation-game-moves.js";
 import {
@@ -198,7 +202,7 @@ const caseOutcome = (datum: Case) =>
  * treasury otherwise. `bond` replaces the case's own bond input, and
  * `bondTo` the address its output pays.
  */
-export const buildCloseCase = (
+export const buildCloseCase = async (
   world: CaseWorld,
   opened: OpenCase,
   {
@@ -208,6 +212,9 @@ export const buildCloseCase = (
 ) => {
   const convicted = caseOutcome(opened.datum) === "Convicted";
   const claimant = keyAddress(opened.datum.bounty_claimant);
+  const params = convicted
+    ? undefined
+    : await readProtocolParams(world.lucid, world.protocolParams.policyId);
   const close = (ctx: Parameters<typeof requireInputIndex>[0]) =>
     caseRedeemer({
       CaseClose: {
@@ -229,12 +236,18 @@ export const buildCloseCase = (
     .attach.MintingPolicy(world.computationThreadPolicy.script)
     .readFrom([
       world.config,
-      ...(convicted ? [world.hub] : []),
+      params ? params.utxo : world.hub,
       referenceOf(world, world.caseValidator),
       referenceOf(world, world.bond),
     ])
     .pay.ToAddressWithData(
-      bondTo ?? (convicted ? claimant : treasuryAddress()),
+      bondTo ??
+        (params
+          ? protocolTreasuryAddressFromCredential(
+              network,
+              params.protocolTreasuryCredential,
+            )
+          : claimant),
       { kind: "inline", value: tagOf(bond) },
       { lovelace: lovelaceOf(bond) },
     );

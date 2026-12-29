@@ -6,6 +6,7 @@ import {
 } from "@al-ft/midgard-core/l1-slot-config";
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
+  credentialToAddress,
   Data,
   fromText,
   type LucidEvolution,
@@ -16,6 +17,7 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  type CredentialD,
   CredentialSchema,
   type MidgardValidators,
   PosixTimeDuration,
@@ -143,10 +145,14 @@ export const decodeProtocolParams = (datum: string) => {
     min_fee_a,
     min_fee_b,
     l1_slot_config: cfg,
+    protocol_treasury_credential: protocolTreasuryCredential,
+    operator_allow_list: operatorAllowList,
   } = Data.from(datum, MidgardProtocolParams);
   return {
     minFeeA: min_fee_a,
     minFeeB: min_fee_b,
+    protocolTreasuryCredential,
+    operatorAllowList,
     l1SlotConfig: parseL1SlotConfig({
       zeroTime: Number(cfg.zero_time),
       zeroSlot: Number(cfg.zero_slot),
@@ -156,6 +162,12 @@ export const decodeProtocolParams = (datum: string) => {
 };
 
 export type ProtocolParams = ReturnType<typeof decodeProtocolParams>;
+
+// Replay and fee estimation depend only on these three fields.
+export type ProtocolFeesAndSlotConfig = Pick<
+  ProtocolParams,
+  "minFeeA" | "minFeeB" | "l1SlotConfig"
+>;
 
 export const readProtocolParams = async (
   lucid: Pick<LucidEvolution, "utxoByUnit">,
@@ -173,10 +185,37 @@ export const readProtocolSlotConfig = async (
   return { utxo, l1SlotConfig };
 };
 
+export const protocolTreasuryAddressFromCredential = (
+  network: Network,
+  credential: CredentialD,
+): string =>
+  credentialToAddress(
+    network,
+    "ScriptCredential" in credential
+      ? { type: "Script", hash: credential.ScriptCredential[0] }
+      : { type: "Key", hash: credential.PublicKeyCredential[0] },
+  );
+
 export type InitialProtocolParams = ProtocolFees & {
   l1SlotConfig: L1SlotConfig;
   owners: readonly string[];
   threshold: bigint;
+  protocolTreasuryCredential?: CredentialD;
+  operatorAllowList?: readonly string[] | null;
+};
+
+const parseSortedUniqueKeyHashes = (
+  keys: readonly string[],
+  label: string,
+): string[] => {
+  const sorted = [...keys].map((key) => key.toLowerCase()).sort();
+  if (
+    sorted.some(
+      (key, i) => !/^[0-9a-f]{56}$/u.test(key) || sorted[i - 1] === key,
+    )
+  )
+    throw new Error(`Invalid ${label}: expected unique 28-byte hex key hashes`);
+  return sorted;
 };
 
 export const appendProtocolParamsInitialization = (
@@ -191,16 +230,21 @@ export const appendProtocolParamsInitialization = (
     minFeeA,
     minFeeB,
     l1SlotConfig: initialSlotConfig,
+    protocolTreasuryCredential,
+    operatorAllowList = SELECTED_DEPLOYMENT_PROFILE.allow_lists.operators,
   }: InitialProtocolParams,
 ) => {
   const l1SlotConfig = parseL1SlotConfig(initialSlotConfig);
-  const keys = [...owners].map((key) => key.toLowerCase()).sort();
-  if (
-    threshold < 1n ||
-    threshold > BigInt(keys.length) ||
-    keys.some((key, i) => !/^[0-9a-f]{56}$/u.test(key) || keys[i - 1] === key)
-  )
-    throw new Error("Invalid protocol params multisig quorum or key hashes");
+  const keys = parseSortedUniqueKeyHashes(owners, "protocol params owners");
+  if (threshold < 1n || threshold > BigInt(keys.length))
+    throw new Error("Invalid protocol params multisig quorum");
+  const normalizedAllowList =
+    operatorAllowList === null
+      ? null
+      : parseSortedUniqueKeyHashes(
+          operatorAllowList,
+          "protocol params operatorAllowList",
+        );
   const assets = {
     [protocolParamsUnit(contracts.protocolParams.policyId)]: 1n,
   };
@@ -216,14 +260,14 @@ export const appendProtocolParamsInitialization = (
         zero_slot: BigInt(l1SlotConfig.zeroSlot),
         slot_length: BigInt(l1SlotConfig.slotLength),
       },
-      protocol_treasury_credential: {
+      protocol_treasury_credential: protocolTreasuryCredential ?? {
         ScriptCredential: [
           protocolTreasuryScriptHash(
             SELECTED_DEPLOYMENT_PROFILE.protocol_treasury_native_script,
           ),
         ],
       },
-      operator_allow_list: null,
+      operator_allow_list: normalizedAllowList,
     },
     MidgardProtocolParams,
   );

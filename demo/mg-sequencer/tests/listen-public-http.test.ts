@@ -17,7 +17,6 @@ import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
 import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { HttpServerResponse } from "@effect/platform";
 import { NodeHttpServer } from "@effect/platform-node";
-import { getAddressDetails } from "@lucid-evolution/lucid";
 import { generateMnemonic } from "bip39";
 import { Cause, Effect, Exit, Logger } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -41,7 +40,6 @@ import {
   NodeConfig,
   type NodeConfigDep,
 } from "../src/services/config.make-config.js";
-import { seedPhraseAddress } from "../src/services/config.operational-wallets.js";
 import { DEFAULT_HTTP_RATE_LIMITS } from "../src/services/http-rate-limits.js";
 import { ValidationWorkerError } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
@@ -68,18 +66,7 @@ const settings = {
   HTTP_TRUSTED_PROXY_PEERS: [],
 } satisfies Partial<NodeConfigDep>;
 const config = makeTestNodeConfig(settings);
-// Fixture identities replace the public allow-list only inside this injected profile test.
-const profile: PublicHttpProfile = {
-  ...DEPLOYMENT_PROFILES["preprod-public"],
-  allow_lists: {
-    ...DEPLOYMENT_PROFILES["preprod-public"].allow_lists,
-    operators: [operator, merge].map(
-      (seed) =>
-        getAddressDetails(seedPhraseAddress(seed, "Preprod")).paymentCredential!
-          .hash,
-    ),
-  },
-};
+const profile = DEPLOYMENT_PROFILES["preprod-public"];
 const env: NodeJS.ProcessEnv = {
   MIDGARD_DOTENV_MODE: "disabled",
   MIDGARD_CONFIG_FILE: configPath,
@@ -196,7 +183,7 @@ describe("public HTTP local preflight and its socket listener", () => {
       resolve(config, { env: strictReleaseEnv, testOnlyReleaseVerifier }),
     ).not.toThrow();
   });
-  it("refuses blank keys, weak credentials, user custody, env overrides, non-allow-listed wallets, and 0644 config", () => {
+  it("refuses blank keys, weak credentials, user custody, env overrides, and 0644 config", () => {
     for (const invalid of [
       { ...config, ADMIN_API_KEY: "" },
       { ...config, POSTGRES_PASSWORD: "postgres" },
@@ -214,14 +201,7 @@ describe("public HTTP local preflight and its socket listener", () => {
     expect(() =>
       resolve({ ...config, ADMIN_API_KEY: "ff".repeat(32) }),
     ).toThrow("mounted configuration");
-    expect(() =>
-      resolve(config, {
-        profile: {
-          ...profile,
-          allow_lists: { ...profile.allow_lists, operators: ["00".repeat(28)] },
-        },
-      }),
-    ).toThrow("allow-list");
+    expect(() => resolve(config, { profile })).not.toThrow();
     chmodSync(configPath, 0o644);
     try {
       expect(() => resolve()).toThrow("mounted");
