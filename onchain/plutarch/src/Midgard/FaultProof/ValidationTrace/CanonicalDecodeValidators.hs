@@ -54,8 +54,8 @@ import Midgard.FaultProof.ValidationTrace.Core (pconstrTag, phaseCanonicalDecode
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   phashOneStepEvidence,
+  pisWinningResolution,
   pprepareSemanticResolution,
-  pwinningResolution,
   pwithVtSpendUnpacked,
   semanticWinningActionValidator,
  )
@@ -323,7 +323,7 @@ vtCanonicalDecodeItemSettlementV1 env = vtTwoIndexStep env Anyone $ \awardHash s
                    in Staging.pverifiedIsWellFormed # state
                         #&& pverifyCanonicalDecodeItemSuccessorV1 # preState # transition # source # proof
                         #&& outHash #== awardHash
-                        #&& outState #== pwinningResolution
+                        #&& pisWinningResolution outState
                 _ -> perror
             _ -> perror
     _ -> perror

@@ -69,8 +69,8 @@ import Midgard.FaultProof.ValidationTrace.Core (
   phaseScriptSources,
  )
 import Midgard.FaultProof.ValidationTrace.Resolution (
+  pisWinningResolution,
   ppreparedResolutionIsWellFormed,
-  pwinningResolution,
  )
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Data (
@@ -826,7 +826,7 @@ pexecutionAttestationSettlementIsExactV1 stateD envD expDepId expBinderH expTrav
                   #&& ppreparedResolutionIsWellFormed # baseD
                   #&& pexecutionAttestationIsBoundToEnvelopeV1 stateD envD expDepId expBinderH expTravH expOutH expExecHs obsSetH
                   #&& obsOutH #== expAwardH
-                  #&& outStateD #== pwinningResolution
+                  #&& pisWinningResolution outStateD
             _ -> \_ -> perror
     _ -> perror
 

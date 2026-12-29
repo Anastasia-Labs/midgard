@@ -150,26 +150,6 @@ pvalidValueWitnessList = phoistAcyclic $ plam $ \xs ->
   )
     # (pasList # xs)
 
--- Validation-trace continuation (@ProverOnly@ + @inputHash@ for @continue_loop@) -
-
-pcontinueCoreTraceUnpacked ::
-  Env ->
-  Term
-    s
-    ( PByteString
-        :--> PData
-        :--> PData
-        :--> PInteger
-        :--> PInteger
-        :--> PData
-        :--> PBuiltinList PData
-        :--> (PByteString :--> PByteString :--> PData :--> PBool)
-        :--> PBool
-    )
-pcontinueCoreTraceUnpacked env = phoistAcyclic $ plam $ \threadPolicy proverD expiryHeaderD inputIndex outputIndex ownOutRef txFields k ->
-  pcontinueValidationTraceUnpacked env ProverOnly threadPolicy proverD expiryHeaderD inputIndex outputIndex ownOutRef txFields $ \inAddr _ _ outHash outState ->
-    k # pscriptHashOf inAddr # outHash # outState
-
 -- CEK semantic chain (@cek_semantic_chain@) ------------------------------------
 
 -- | @cek_semantic_chain.witness_is_bound(bound, witness)@.
@@ -201,15 +181,8 @@ pcontinueCoreUnpacked env nextScriptHash threadPolicy proverD expiryHeaderD boun
             [inIdxD, outIdxD, witness] -> \_ ->
               pguard (pblake2b_256 # (pserialiseData # witness) #== pasByteStr # f3) $
                 plet (pconstrOf 0 [f0, f1, f2, f3, f4, f5, pI (prog + 1), nextFacts]) $ \nextBound ->
-                  pcontinueCoreTraceUnpacked env
-                    # threadPolicy
-                    # proverD
-                    # expiryHeaderD
-                    # (pasInt # inIdxD)
-                    # (pasInt # outIdxD)
-                    # ownOutRef
-                    # txFields
-                    # plam (\_ outHash outState -> outHash #== nextScriptHash #&& outState #== nextBound)
+                  pcontinueValidationTraceUnpacked env ProverOnly threadPolicy proverD expiryHeaderD (pasInt # inIdxD) (pasInt # outIdxD) ownOutRef txFields $ \_ _ _ outHash outState ->
+                    outHash #== nextScriptHash #&& outState #== nextBound
             _ -> \_ -> perror
     _ -> \_ -> perror
 
@@ -337,71 +310,7 @@ pdecodeBuiltinSuccess = phoistAcyclic $ plam $ \arm raw ->
 
 -- | @cek_semantic_chain.semantic_group(tag)@.
 psemanticGroup :: Term s (PInteger :--> PInteger)
-psemanticGroup = phoistAcyclic $ plam $ \tag ->
-  pif
-    (tag #< 29)
-    ( pif
-        (tag #< 10)
-        ( pguard (0 #<= tag) $
-            pif (2 #<= tag #&& tag #<= 6) 9 8
-        )
-        (pguard (tag #<= 25) 7)
-    )
-    ( pif
-        (tag #<= 51)
-        ( pcaseInt
-            (tag - 29)
-            [ 0 -- 29
-            , 0 -- 30
-            , 1 -- 31
-            , 1 -- 32
-            , 2 -- 33
-            , 2 -- 34
-            , 1 -- 35
-            , 3 -- 36
-            , 4 -- 37
-            , perror -- 38
-            , 5 -- 39
-            , 5 -- 40
-            , 5 -- 41
-            , 4 -- 42
-            , perror -- 43
-            , 5 -- 44
-            , 5 -- 45
-            , 5 -- 46
-            , 6 -- 47
-            , 6 -- 48
-            , 6 -- 49
-            , 6 -- 50
-            , 10 -- 51
-            ]
-        )
-        ( pif
-            (tag #== 53)
-            7
-            ( pguard (71 #<= tag #&& tag #<= 86) $
-                pcaseInt
-                  (tag - 71)
-                  [ 7 -- 71
-                  , 7 -- 72
-                  , 11 -- 73
-                  , 11 -- 74
-                  , 7 -- 75
-                  , 7 -- 76
-                  , 7 -- 77
-                  , 7 -- 78
-                  , 7 -- 79
-                  , 12 -- 80
-                  , perror -- 81
-                  , 11 -- 82
-                  , 11 -- 83
-                  , 7 -- 84
-                  , 7 -- 85
-                  , 7 -- 86
-                  ]
-            )
-        )
-    )
+psemanticGroup = semanticGroupWith False
 
 {- | Validator-internal @semantic_group(tag)@ extending 'psemanticGroup' with
 O(1) semantic routes (@trace@ 28 -> 3, @lengthOfArray@ 89 -> 2,
@@ -413,92 +322,40 @@ slots (@92, 93@ -> 13 @cek_core_staged_msm_loop@; @88, 91@ -> 14
 branches on existing hot tags.
 -}
 psemanticGroupV2 :: Term s (PInteger :--> PInteger)
-psemanticGroupV2 = phoistAcyclic $ plam $ \tag ->
-  pif
-    (tag #< 29)
-    ( pif
-        (tag #< 10)
-        ( pguard (0 #<= tag) $
-            pif (2 #<= tag #&& tag #<= 6) 9 8
-        )
-        (pif (tag #<= 25) 7 (pguard (tag #== 28) 3))
-    )
-    ( pif
-        (tag #<= 51)
-        ( pcaseInt
-            (tag - 29)
-            [ 0 -- 29
-            , 0 -- 30
-            , 1 -- 31
-            , 1 -- 32
-            , 2 -- 33
-            , 2 -- 34
-            , 1 -- 35
-            , 3 -- 36
-            , 4 -- 37
-            , perror -- 38
-            , 5 -- 39
-            , 5 -- 40
-            , 5 -- 41
-            , 4 -- 42
-            , perror -- 43
-            , 5 -- 44
-            , 5 -- 45
-            , 5 -- 46
-            , 6 -- 47
-            , 6 -- 48
-            , 6 -- 49
-            , 6 -- 50
-            , 10 -- 51
-            ]
-        )
-        ( pif
-            (tag #== 53 #|| tag #== 60 #|| tag #== 67)
-            7
-            ( pif
-                (71 #<= tag #&& tag #<= 86)
-                ( pcaseInt
-                    (tag - 71)
-                    [ 7 -- 71
-                    , 7 -- 72
-                    , 11 -- 73
-                    , 11 -- 74
-                    , 7 -- 75
-                    , 7 -- 76
-                    , 7 -- 77
-                    , 7 -- 78
-                    , 7 -- 79
-                    , 12 -- 80
-                    , perror -- 81
-                    , 11 -- 82
-                    , 11 -- 83
-                    , 7 -- 84
-                    , 7 -- 85
-                    , 7 -- 86
-                    ]
-                )
-                ( pguard (87 #<= tag) $
-                    pcaseInt
-                      (tag - 87)
-                      [ 16 -- 87 expModInteger (cek_core_staged_expmod_gcd)
-                      , 14 -- 88 dropList (cek_core_staged_pv11_seq_loop)
-                      , 2 -- 89 lengthOfArray (O(1) cek_core_semantic_list_select)
-                      , 2 -- 90 listToArray (O(1) cek_core_semantic_list_select)
-                      , 14 -- 91 indexArray (cek_core_staged_pv11_seq_loop)
-                      , 13 -- 92 G1_multiScalarMul (cek_core_staged_msm_loop)
-                      , 13 -- 93 G2_multiScalarMul (cek_core_staged_msm_loop)
-                      , 15 -- 94 insertCoin (cek_core_staged_pv11_value_coin_loop)
-                      , 15 -- 95 lookupCoin (cek_core_staged_pv11_value_coin_loop)
-                      , 17 -- 96 unionValue (cek_core_staged_pv11_value_map_loop)
-                      , 17 -- 97 valueContains (cek_core_staged_pv11_value_map_loop)
-                      , 5 -- 98 valueData (O(1) cek_core_semantic_data_scalar)
-                      , 17 -- 99 unValueData (cek_core_staged_pv11_value_map_loop)
-                      , 15 -- 100 scaleValue (cek_core_staged_pv11_value_coin_loop)
-                      ]
-                )
-            )
-        )
-    )
+psemanticGroupV2 = semanticGroupWith True
+
+-- Generate one integer case. Unsupported tags inside the table fail just
+-- like negative and out-of-range indices do in 'pcaseInt'.
+semanticGroupWith :: Bool -> Term s (PInteger :--> PInteger)
+semanticGroupWith extended = phoistAcyclic $ plam $ \tag ->
+  pcaseInt tag (map route [0 .. if extended then 100 else 86])
+  where
+    route :: Int -> Term s PInteger
+    route i
+      | i < 10 = if 2 <= i && i <= 6 then 9 else 8
+      | i <= 25 = 7
+      | i == 29 || i == 30 = 0
+      | elem i [31, 32, 35] = 1
+      | i == 33 || i == 34 = 2
+      | i == 36 = 3
+      | i == 37 || i == 42 = 4
+      | elem i [39, 40, 41, 44, 45, 46] = 5
+      | 47 <= i && i <= 50 = 6
+      | i == 51 = 10
+      | elem i [53, 71, 72, 75, 76, 77, 78, 79, 84, 85, 86] = 7
+      | elem i [73, 74, 82, 83] = 11
+      | i == 80 = 12
+      | not extended = perror
+      | i == 28 = 3
+      | i == 60 || i == 67 = 7
+      | i == 87 = 16
+      | i == 88 || i == 91 = 14
+      | i == 89 || i == 90 = 2
+      | i == 92 || i == 93 = 13
+      | elem i [94, 95, 100] = 15
+      | elem i [96, 97, 99] = 17
+      | i == 98 = 5
+      | otherwise = perror
 
 -- | @cek_semantic_chain.semantic_item(bound, witness)@.
 psemanticItem :: Term s (PData :--> PData :--> PData)
@@ -620,50 +477,37 @@ pcontinueLoopUnpacked env nextScriptHash threadPolicy proverD expiryHeaderD boun
     [inIdxD, outIdxD, witness, endD] -> \_ ->
       pfieldsN 8 (pconstrFields bound) $ \case
         [f0, f1, f2, f3, f4, f5, progD, factsD] -> \_ ->
-          plet (pasInt # endD) $ \end ->
-            let run inner from =
-                  pmatch (advance inner from end) $ \case
-                    PNothing ->
-                      plet (pasInt # progD) $ \prog ->
-                        pguard (prog #== expectedProgress) $
-                          pguard (pblake2b_256 # (pserialiseData # witness) #== pasByteStr # f3) $
-                            plet (pconstrOf 0 [f0, f1, f2, f3, f4, f5, pI (prog + 1), inner]) $ \nextBound ->
-                              pcontinueCoreTraceUnpacked env
-                                # threadPolicy
-                                # proverD
-                                # expiryHeaderD
-                                # (pasInt # inIdxD)
-                                # (pasInt # outIdxD)
-                                # ownOutRef
-                                # txFields
-                                # plam (\_ outHash outState -> outHash #== nextScriptHash #&& outState #== nextBound)
-                    PJust nextState ->
-                      pguard (pasInt # progD #== expectedProgress) $
-                        pguard (pblake2b_256 # (pserialiseData # witness) #== pasByteStr # f3) $
-                          plet
-                            (pconstrOf 0 [f0, f1, f2, f3, f4, f5, progD, pconstrOf 1 [inner, pI end, nextState]])
-                            $ \nextBound ->
-                              pcontinueCoreTraceUnpacked env
-                                # threadPolicy
-                                # proverD
-                                # expiryHeaderD
-                                # (pasInt # inIdxD)
-                                # (pasInt # outIdxD)
-                                # ownOutRef
-                                # txFields
-                                # plam (\inHash outHash outState -> outHash #== inHash #&& outState #== nextBound)
-             in pconstr factsD $ \ctor ffs ->
-                  pif
-                    (ctor #== 1)
-                    ( pfieldsN 3 ffs $ \case
-                        [inner, cursorD, st] -> \more ->
-                          pnoMore more $
-                            run inner (pcon (PJust (pcon (PPair (pasInt # cursorD) st))))
-                        _ -> \_ -> perror
-                    )
-                    (run factsD (pcon PNothing))
+          plet (pasInt # progD) $ \prog ->
+            pguard (prog #== expectedProgress) $
+              pguard (pblake2b_256 # (pserialiseData # witness) #== pasByteStr # f3) $
+                plet (pasInt # endD) $ \end ->
+                  pcontinueValidationTraceUnpacked env ProverOnly threadPolicy proverD expiryHeaderD (pasInt # inIdxD) (pasInt # outIdxD) ownOutRef txFields $ \inAddr _ _ outHash outState ->
+                    plet
+                      ( plam $ \dest progress facts ->
+                          outHash #== dest
+                            #&& outState #== pconstrOf 0 [f0, f1, f2, f3, f4, f5, progress, facts]
+                      )
+                      $ \check ->
+                        withLoopFacts factsD $ \inner from ->
+                          pmatch (advance inner from end) $ \case
+                            PNothing -> check # nextScriptHash # pI (prog + 1) # inner
+                            PJust st -> check # pscriptHashOf inAddr # progD # pconstrOf 1 [inner, endD, st]
         _ -> \_ -> perror
     _ -> \_ -> perror
+  where
+    -- Bind the hop once in UPLC so starting and resuming share the advance.
+    withLoopFacts facts k =
+      plet (plam $ \inner from -> k inner from) $ \run ->
+        pconstr facts $ \ctor fs ->
+          pif
+            (ctor #== 1)
+            ( pfieldsN 3 fs $ \case
+                [inner, cursorD, st] -> \more ->
+                  pnoMore more $
+                    run # inner # pcon (PJust (pcon (PPair (pasInt # cursorD) st)))
+                _ -> \_ -> perror
+            )
+            (run # facts # pcon PNothing)
 
 -- Core witness decoder (@cek_core_witness@) ------------------------------------
 

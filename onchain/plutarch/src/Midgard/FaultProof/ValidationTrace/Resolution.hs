@@ -27,6 +27,7 @@ module Midgard.FaultProof.ValidationTrace.Resolution (
   pprepareSemanticResolution,
   ppreparedResolutionIsWellFormed,
   pwinningResolution,
+  pisWinningResolution,
   pwinningResolutionIsWellFormed,
 
   -- * Validation-trace step continuation (@common.continue_validation_trace@)
@@ -51,7 +52,7 @@ module Midgard.FaultProof.ValidationTrace.Resolution (
 
 import Data.ByteString (ByteString)
 import Midgard.Env (Env (..))
-import Midgard.FaultProof.Thread (Mover (..), pthreadInput)
+import Midgard.FaultProof.Thread (Mover (..), psoleTokenName, pthreadInput)
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
   phashMachineState,
@@ -69,7 +70,6 @@ import Midgard.Lib.Context (
   padaOf,
   pindexFrom0,
   pinlineDatum,
-  pisOnlyAsset,
   pnoReferenceScript,
   poutput,
   pscriptContext,
@@ -92,6 +92,7 @@ import Midgard.Lib.Data (
   pisEmpty,
   pnoMore,
   pnonEmpty,
+  pwrapsInt,
   (#&&),
   (#/=),
  )
@@ -227,6 +228,10 @@ ppreparedResolutionIsWellFormed = phoistAcyclic $ plam $ \stateData ->
 pwinningResolution :: Term s PData
 pwinningResolution = pconstant (Constr 0 [I winningResolutionVersion])
 
+-- | A written winning state must match the exact constructor and arity.
+pisWinningResolution :: Term s PData -> Term s PBool
+pisWinningResolution stateData = pwrapsInt # pconstant winningResolutionVersion # stateData
+
 -- | @validation_resolution_v1.winning_resolution_is_well_formed@.
 pwinningResolutionIsWellFormed :: Term s PData -> Term s PBool
 pwinningResolutionIsWellFormed stateData =
@@ -271,14 +276,14 @@ pcontinueValidationTraceBody preserveExpiry env mover threadPolicy proverD inExp
                         plet (padaOf outAda) $ \keptLov ->
                           let feeOk =
                                 pif
-                                  (pisEmpty (ptail # inps))
+                                  (pnonEmpty inps (\_ rest -> pisEmpty rest))
                                   ( plet fee $ \f ->
                                       spentLov - keptLov #<= pif (f #<= pconstant env.maxDisputeMoveFeeLovelace) f (pconstant env.maxDisputeMoveFeeLovelace)
                                   )
                                   (spentLov #<= keptLov)
                            in pguard
                                 ( feeOk
-                                    #&& pisOnlyAsset # threadPolicy # tokenName # outAssets
+                                    #&& psoleTokenName # threadPolicy # outAssets #== tokenName
                                     #&& pnoReferenceScript outRefScript
                                 )
                                 $ pconstr (pinlineDatum outDatum)
@@ -286,7 +291,7 @@ pcontinueValidationTraceBody preserveExpiry env mover threadPolicy proverD inExp
                                   pguard (dTag #== 0) $
                                     unpackOut dFs $ \outProverD outStateOpt outExpiryHeader ->
                                       pguard
-                                        ( let proverOk = outProverD #== proverD
+                                        ( let proverOk = pasByteStr # outProverD #== prover
                                            in if preserveExpiry then proverOk #&& outExpiryHeader #== inExpiryHeader else proverOk
                                         )
                                         $ pconstr outStateOpt
@@ -554,7 +559,7 @@ pcontinueWinningState env expectedPhase awardHash threadPolicy proverD expiryHea
               #&& phashOneStepEvidence transition auxiliary #== pasByteStr # evidenceHashD
               #&& semanticPred preState
               #&& outHash #== awardHash
-              #&& outState #== pwinningResolution
+              #&& pisWinningResolution outState
         _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 -- | @validation_semantic_v1.continue_winning@.

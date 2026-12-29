@@ -2,7 +2,7 @@
 
 {- | Kernel probe tests for K158 across all 7 Aiken modules:
 
-* @cek_semantic_chain_v1@ (11 probes covering @cek-semantic-chain@,
+* @cek_semantic_chain_v1@ (12 probes covering @cek-semantic-chain@,
   @cek-core-witness@, @cek-selection-witness@, @cek-selection-yield@, plus
   direct D2 same-name sibling-thread rejection tests for 'pcontinueCore' and
   'pcontinueLoop');
@@ -11,11 +11,12 @@
 * @cek_staged_integer_v1@ (25 probes covering 100% of @cek-staged-integer-v1@
   and @cek-staged-integer-cbor-v1@).
 
-Every fixed 'Returns' value comes from "Kernels.CekStaged1Model" — never from
-the Plutarch port.
+Expected slots use the independent V1 model and the V2 additions below.
 -}
 module Kernels.CekStaged1 (tests) where
 
+import Control.Applicative ((<|>))
+import Data.Bits (bit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Kernels.CekStaged1Model
@@ -93,7 +94,7 @@ tests ledger =
     , stagedIntegerProbes ledger
     ]
 
--- 1. CEK semantic chain, core/selection witness & selection yield (11 probes) --
+-- 1. CEK semantic chain, core/selection witness & selection yield (12 probes) --
 
 semanticChainProbes :: Ledger -> TestTree
 semanticChainProbes ledger =
@@ -246,6 +247,15 @@ semanticChainProbes ledger =
                     (pat 5 a)
                     tx
                     (ploopAdvance (intAt 6 a))
+      -- A large tag must fail even if its low bits name a valid slot.
+      semanticCases model =
+        [ c ("tag " <> show t) [I t] (maybe Fails (Returns . I) (model t))
+        | t <- [-1 .. 101] <> [negate (bit 128), bit 64 + 29, bit 128]
+        ]
+      v2Slots =
+        [(28, 3), (60, 7), (67, 7)]
+          <> zip [87 .. 100] [16, 14, 2, 2, 14, 13, 13, 15, 15, 17, 17, 5, 17, 15]
+      semanticGroupV2Model t = lookup t v2Slots <|> semanticGroupModel t
       coreGroupV2Script =
         compiled $ plam $ \args ->
           let a = pasList # args
@@ -343,13 +353,16 @@ semanticChainProbes ledger =
             ledger
             "cek_semantic_chain_v1.semantic_group.mint"
             (plam $ \a -> intOut (psemanticGroup # intAt 0 a))
-            ( [ c ("tag " <> show t) [I t] (maybe Fails (Returns . I) (semanticGroupModel t))
-              | t <- [-1, 0, 1, 2, 6, 7, 9, 10, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 41, 42, 43, 44, 46, 47, 50, 51, 52, 53, 54, 70, 71, 72, 73, 74, 75, 79, 80, 81, 82, 83, 84, 86, 87]
-              ]
+            ( semanticCases semanticGroupModel
                 <> [ c "cost: tag 80 (writeBits)" [I 80] (Returns (I 12))
                    , c "cost: tag 73 (intToBs)" [I 73] (Returns (I 11))
                    ]
             )
+        , probe
+            ledger
+            "cek_semantic_chain_v2.semantic_group.mint"
+            (plam $ \a -> intOut (psemanticGroupV2 # intAt 0 a))
+            (semanticCases semanticGroupV2Model)
         , probe
             ledger
             "cek_semantic_chain_v1.semantic_item.mint"
@@ -379,6 +392,8 @@ semanticChainProbes ledger =
             [ checkDirect continueLoopScript "first hop loops to self with LoopFacts -> true" [B nextScriptBS, B threadPolicyBS, loopStep0, loopActionD 0 0 wit1 4, I 2, ownRefD, I 10] (Just (mkContinueLoopTx inScriptHash 3_000_000 2_800_000 200_000 loopStep0 loopStepMid [proverPkh] [])) (Returns (boolD True))
             , checkDirect continueLoopScript "middle hop continues from LoopFacts to self -> true" [B nextScriptBS, B threadPolicyBS, loopStepMid, loopActionD 0 0 wit1 7, I 2, ownRefD, I 10] (Just (mkContinueLoopTx inScriptHash 3_000_000 3_000_000 200_000 loopStepMid loopStepMid2 [proverPkh] [])) (Returns (boolD True))
             , checkDirect continueLoopScript "final hop restores inner facts and moves to next_script_hash -> true" [B nextScriptBS, B threadPolicyBS, loopStepMid, loopActionD 0 0 wit1 10, I 2, ownRefD, I 10] (Just (mkContinueLoopTx nextScriptHash 3_000_000 2_800_000 200_000 loopStepMid loopStepDone [proverPkh] [])) (Returns (boolD True))
+            , checkDirect continueLoopScript "first hop with wrong expected progress fails" [B nextScriptBS, B threadPolicyBS, loopStep0, loopActionD 0 0 wit1 4, I 3, ownRefD, I 10] (Just (mkContinueLoopTx inScriptHash 3_000_000 2_800_000 200_000 loopStep0 loopStepMid [proverPkh] [])) Fails
+            , checkDirect continueLoopScript "final hop with an unbound witness fails" [B nextScriptBS, B threadPolicyBS, loopStepMid, loopActionD 0 0 wit2 10, I 2, ownRefD, I 10] (Just (mkContinueLoopTx nextScriptHash 3_000_000 2_800_000 200_000 loopStepMid loopStepDone [proverPkh] [])) Fails
             , checkDirect continueLoopScript "loop hop to next_script_hash instead of self -> false" [B nextScriptBS, B threadPolicyBS, loopStep0, loopActionD 0 0 wit1 4, I 2, ownRefD, I 10] (Just (mkContinueLoopTx nextScriptHash 3_000_000 2_800_000 200_000 loopStep0 loopStepMid [proverPkh] [])) (Returns (boolD False))
             , checkDirect continueLoopScript "final hop to self instead of next_script_hash -> false" [B nextScriptBS, B threadPolicyBS, loopStepMid, loopActionD 0 0 wit1 10, I 2, ownRefD, I 10] (Just (mkContinueLoopTx inScriptHash 3_000_000 2_800_000 200_000 loopStepMid loopStepDone [proverPkh] [])) (Returns (boolD False))
             , checkDirect continueLoopScript "mutated expiry header on loop hop fails" [B nextScriptBS, B threadPolicyBS, loopStep0, loopActionD 0 0 wit1 4, I 2, ownRefD, I 10] (Just (mkContinueLoopTx inScriptHash 3_000_000 2_800_000 200_000 loopStep0 loopStepMidAltExp [proverPkh] [])) Fails

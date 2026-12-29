@@ -83,6 +83,7 @@ import Midgard.FaultProof.ValidationMachine.PhaseANativeScripts (
 import Midgard.FaultProof.ValidationTrace.Core (phasePhaseANativeScripts)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueAction,
+  pisWinningResolution,
   prepareSelectedValidator,
   semanticWinningActionValidator,
   semanticWinningActionValidator3,
@@ -190,9 +191,12 @@ itemYieldValidator verifyPayload = plam $ \dispHashD awardHashD preimageCertPolD
                           pnoMore moreS $
                             poutput (pindexFrom0 (pasInt # outIdxD) (pasList # outputsD)) $ \outAddr _ outDat _ ->
                               pconstr (pat 0 (pconstrFields outAddr)) $ \cTag cFs ->
-                                pguard (cTag #== 1 #&& pasByteStr # pat 0 cFs #== pasByteStr # awardHashD) $
-                                  pguard (pat 1 (pconstrFields (pinlineDatum outDat)) #== pconstant (Constr 0 [Constr 0 [I 1]])) $
-                                    let preState = pat 1 (pconstrFields (pat 1 (pconstrFields preparedStateD)))
+                                pguard (cTag #== 1 #&& pasByteStr # pat 0 cFs #== pasByteStr # awardHashD)
+                                  $ pguard
+                                    ( pconstr (pat 1 (pconstrFields (pinlineDatum outDat))) $ \tag fields ->
+                                        tag #== 0 #&& pnonEmpty fields (\state more -> pnoMore more (pisWinningResolution state))
+                                    )
+                                  $ let preState = pat 1 (pconstrFields (pat 1 (pconstrFields preparedStateD)))
                                         door =
                                           MachineFieldDoor
                                             { mfdReferenceInputs = pasList # refsD

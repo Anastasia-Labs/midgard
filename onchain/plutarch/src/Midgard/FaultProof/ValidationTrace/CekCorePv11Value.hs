@@ -42,8 +42,14 @@ mkPv11ValueLoop ::
   ) ->
   Env ->
   Term s (PData :--> PData :--> PData :--> PUnit)
-mkPv11ValueLoop advancer env = spendDualModeLoop env $ \isSuccess bound inner witness hop from end ->
-  advancer # isSuccess # bound # inner # witness # hop # from # end
+-- Bind the large advancer outside the spend context. Inlining it under
+-- the loop increases the encoded size of references to hoisted terms.
+mkPv11ValueLoop advancer env =
+  plam
+    ( \step -> spendDualModeLoop env $ \isSuccess bound inner witness hop from end ->
+        step # isSuccess # bound # inner # witness # hop # from # end
+    )
+    # advancer
 
 {- | @fraud_proofs/validation_trace/cek_core_staged_pv11_value_coin_loop.main@
 (2 script parameters: @settle_script_hash@, @computation_thread_policy_id@;

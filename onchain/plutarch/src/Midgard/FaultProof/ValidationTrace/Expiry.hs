@@ -173,7 +173,7 @@ pexpires env = phoistAcyclic $ plam $ \threadPolicy caseDurationMs txFields ->
                                                 [startedAtD, defenderVkhD] -> \_ ->
                                                   plet
                                                     ( pif
-                                                        (pisEmpty (ptail # inputs))
+                                                        (pnonEmpty inputs (\_ rest -> pisEmpty rest))
                                                         ( plet (pasInt # feeD) $ \f ->
                                                             pif (f #<= pconstant env.maxDisputeMoveFeeLovelace) f (pconstant env.maxDisputeMoveFeeLovelace)
                                                         )

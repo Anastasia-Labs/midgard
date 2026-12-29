@@ -102,8 +102,8 @@ import Midgard.FaultProof.ValidationTrace.Core (
 import Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   phashOneStepEvidence,
+  pisWinningResolution,
   ppreparedResolutionIsWellFormed,
-  pwinningResolution,
   pwithVtContextStep,
   pwithVtSpendUnpacked,
  )
@@ -427,7 +427,7 @@ vtCekContextSettle env = plam $ \awardHashD threadPolicyD ctx ->
                                                                     #&& pasByteStr # postWorkD
                                                                       #== phashWorkWitness # pconstant phaseCek # (pasInt # prePcD + 1) # nextWork
                                                                     #&& outHash #== pasByteStr # awardHashD
-                                                                    #&& outState #== pwinningResolution
+                                                                    #&& pisWinningResolution outState
                                                                 _ -> perror
                                                             _ -> perror
                                               )
