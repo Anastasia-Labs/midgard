@@ -61,7 +61,7 @@ import Midgard.FaultProof.MintAuthorization.Engine (
 import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
 import Midgard.FaultProof.Step (Move (..), classicStep, indexedStep)
 import Midgard.FaultProof.StructuredDataCarriage (presolve)
-import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
+import Midgard.FaultProof.SubjectStep (pfromBoolData)
 import Midgard.FaultProof.Substrate.Proof (EventPreState (..), peventPreStateV1)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, txReferenceInputs)
@@ -475,7 +475,7 @@ mintAuthorizationStep02 = plam $ \step03HashD threadPolicy certPolD ctx ->
                                                                                             #&& pnonEmpty pFs (\pD exP -> pnoMore exP (pasByteStr # pD #== prevBS))
                                                                                   )
                                                                                 #&& pasByteStr # cPol #== nPol
-                                                                                #&& cDone #== pboolData nDone
+                                                                                #&& pfromBoolData # cDone #== nDone
                                                                           _ -> \_ -> perror
                                                                       )
                                                               )
@@ -506,7 +506,7 @@ mintAuthorizationStep02 = plam $ \step03HashD threadPolicy certPolD ctx ->
                             ( pguard (sTag #== 0) $
                                 pfieldsN 4 sFs $ \case
                                   [_, wsHashD, valStartD, valEndD] -> \_ ->
-                                    let runClaim headerD evProofD tsProofD polIdxD dirD =
+                                    plet (plam $ \headerD evProofD tsProofD polIdxD dirD ->
                                           plet (pasInt # dirD) $ \dir ->
                                             plet (pasInt # polIdxD) $ \polIdx ->
                                               pguard
@@ -526,16 +526,16 @@ mintAuthorizationStep02 = plam $ \step03HashD threadPolicy certPolD ctx ->
                                                         # dir
                                                         # pfieldCommitment bytes
                                                         # pcon (PMintScanCtrl itemCnt 0 initCur 0 0 (pcon PNothing) (pconstant "") (pconstant False))
-                                     in pif
+                                        ) $ \runClaim -> pif
                                           (arm #== 0)
                                           ( pfieldsN 5 args $ \case
-                                              [hD, evD, tsD, piD, dirD] -> \_ -> runClaim hD evD tsD piD dirD
+                                              [hD, evD, tsD, piD, dirD] -> \_ -> runClaim # hD # evD # tsD # piD # dirD
                                               _ -> \_ -> perror
                                           )
                                           ( pconstr (presolve # pat 0 args # refs) $ \cTag cFs ->
                                               pguard (cTag #== 0) $
                                                 pfieldsN 5 cFs $ \case
-                                                  [hD, evD, tsD, piD, dirD] -> \_ -> runClaim hD evD tsD piD dirD
+                                                  [hD, evD, tsD, piD, dirD] -> \_ -> runClaim # hD # evD # tsD # piD # dirD
                                                   _ -> \_ -> perror
                                           )
                                   _ -> \_ -> perror

@@ -70,6 +70,7 @@ import Midgard.Lib.Data (
   pguard,
   pguardNot,
   pisEmpty,
+  pisNone,
   pnonEmpty,
  )
 import Midgard.Lib.LedgerOutput.Commitment (PCommitment (..), pdecodeCanonicalSchema)
@@ -573,7 +574,7 @@ presolveSpendsV1 pendingSpendsD witnesses k =
                                       (pasByteStr # itemD)
                                       (pasByteStr # descCborD)
                                       (pasList # proofD)
-                                      ( pguard (execOptD #== pconstant (Constr 1 [])) $
+                                      ( pguard (pisNone # execOptD) $
                                           self # bitmap # reached # restP # restW
                                       )
                                       ( \scriptHash ->
@@ -745,7 +746,7 @@ padvanceReceiveV1 stateD opening cpBytes witnesses refs certPolicy =
         view
         here
         ( \advanced ->
-            pguard (wOptD #== pconstant (Constr 1 [])) $
+            pguard (pisNone # wOptD) $
               cont bitmap reached advanced
         )
         ( \scriptHash advanced ->

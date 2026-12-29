@@ -42,7 +42,7 @@ module Midgard.FaultProof.ReceivePurposeLanguage (
 import Midgard.FaultProof.DirectScriptDerivation.Claim (pclaimedContext)
 import Midgard.FaultProof.DirectScriptDerivation.Core (
   plutusV3LanguageTag,
-  ppurposeCoordinateIsValidV1,
+  pvalidSelectionCoordinateV1,
   ppurposeWorkersLookupV1,
   ppurposeWorkersPresentLookupV1,
   predeemerInitialScanV1,
@@ -193,7 +193,7 @@ receivePurposeLanguageLookup = plam $ \terminalHashD claimedGrammarHashD threadP
                         pats [0, 1] (pconstrFields actualD) $ \case
                           [actualCoordD, scriptHashD] ->
                             plet (pasByteStr # scriptHashD) $ \scriptHash ->
-                              pguard (ppurposeCoordinateIsValidV1 # coordD #&& actualCoordD #== coordD #&& plengthBS # scriptHash #== 28) $
+                              pguard (pvalidSelectionCoordinateV1 coordD actualCoordD #&& plengthBS # scriptHash #== 28) $
                                 plet (pasByteStr # pat 0 (pconstrFields sourceIndexD)) $ \root ->
                                   plet (pclaimedContext (pconstrOf 0 [boundD, sourceIndexD])) $ \contextD ->
                                     pfieldsN 2 rest $ \case
@@ -290,7 +290,12 @@ pconvictsV1 stateD =
                                         2
                                         rFields
                                         ( \case
-                                            [kD, iD] -> \_ -> kD #== coordKindD #&& iD #== coordIdxD
+                                            [kD, iD] -> \_ ->
+                                              -- Contradict copies a non-receive index without decoding it.
+                                              let other = pconstant False
+                                                  integer = pchooseData # iD # other # other # other # pconstant True # other
+                                               in pasInt # kD #== pasInt # coordKindD
+                                                    #&& pif integer (pasInt # iD #== pasInt # coordIdxD) (iD #== coordIdxD)
                                             _ -> error "pfieldsN 2 binds two fields"
                                         )
                                 )

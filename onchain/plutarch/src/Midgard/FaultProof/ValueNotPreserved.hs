@@ -375,17 +375,17 @@ valueNotPreservedStep02 = plam $ \step03HashD threadPolicyD certPolicyD ctx ->
                     , -- 1: Continue(FoldInput | FinishInputs)
                       pats [txInputs, txReferenceInputs, txOutputs, txSignatories] tx $ \case
                         [inputsD, refsD, outputsD, sigsD] ->
-                          let withParts k =
+                          let withParts body = plet (plam body) $ \k ->
                                 pconstr (pat 0 armFields) $ \actArm args ->
                                   pcaseInt
                                     actArm
                                     [ -- 0: FoldInput(FoldArgs { input_index, output_index, spend_inputs_opening, value_witness })
                                       pfieldsN 4 (pconstrFields (pat 0 args)) $ \case
-                                        [inIdxD, outIdxD, openingD, witnessD] -> \_ -> k (pconstant True) inIdxD outIdxD openingD witnessD
+                                        [inIdxD, outIdxD, openingD, witnessD] -> \_ -> k # pconstant True # inIdxD # outIdxD # openingD # witnessD
                                         _ -> \_ -> perror
                                     , -- 1: FinishInputs { input_index, output_index, spend_inputs_opening }
                                       pfieldsN 3 args $ \case
-                                        [inIdxD, outIdxD, openingD] -> \_ -> k (pconstant False) inIdxD outIdxD openingD (pconstant (I 0))
+                                        [inIdxD, outIdxD, openingD] -> \_ -> k # pconstant False # inIdxD # outIdxD # openingD # pconstant (I 0)
                                         _ -> \_ -> perror
                                     ]
                            in withParts $ \isFold inIdxD outIdxD openingD witnessD ->

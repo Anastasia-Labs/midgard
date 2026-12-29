@@ -51,8 +51,7 @@ module Midgard.FaultProof.RedeemerCanonicity (
 import Midgard.Env (Env)
 import Midgard.FaultProof.FieldOpening (
   Anchor (WitnessAnchor),
-  popenedCertifiedFieldItem,
-  popenedCertifiedFieldItemCount,
+  popenedByRoute,
   redeemersFieldIndex,
  )
 import Midgard.FaultProof.FirstFault (pleafAdmitsPhase)
@@ -85,6 +84,8 @@ import Midgard.Lib.Data (
  )
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
+import Midgard.Lib.NativeTx.FieldAccess.Views (pfieldItemAt, pfieldItemCount)
+import Midgard.Lib.NativeTx.FieldGrammarCertificateReader (pcertifiedFieldItemAt, pcertifiedFieldItemCount)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -278,62 +279,47 @@ redeemerCanonicityStep02 = plam $ \step02DataHashD step03HashD threadPolicy cert
                         plet (pasByteStr # certPolicyD) $ \certPolicy ->
                           plet (pasByteStr # grammarPolicyD) $ \grammarPolicy ->
                             let anchor = WitnessAnchor (pasByteStr # txIdD) (pasByteStr # witnessSetHashD) (pasInt # kindD)
-                             in pif
-                                  (pfromBoolData # coordAbsentD)
-                                  ( -- Strictly evaluate the authenticated count first, matching Aiken's
-                                    -- call to claimed_coordinate_absent_v1(bound, opened_certified_field_item_count(...)).
-                                    plet
-                                      ( popenedCertifiedFieldItemCount
-                                          openingD
-                                          anchor
-                                          (pconstant redeemersFieldIndex)
-                                          grammarRefD
-                                          refs
-                                          certPolicy
-                                          grammarPolicy
-                                      )
-                                      $ \count ->
-                                        pguard (pclaimedCoordinateAbsentV1 subjectD redeemerIndex count) $
+                             in plet
+                                  ( plam $ \item ->
+                                      pmatch (pdataSpanV1 # item) $ \case
+                                        PNothing ->
                                           move.nextHash #== pasByteStr # step03HashD
-                                            #&& move.nextState #== pconstrOf 0 [bound, pconstant (Constr 1 [])]
+                                            #&& move.nextState #== pconstrOf 0 [bound, pconstant (Constr 0 [])]
+                                        PJust spanPair ->
+                                          pmatch spanPair $ \(PPair dataStart dataLen) ->
+                                            plet (psliceBS # dataStart # dataLen # item) $ \spanBytes ->
+                                              plet
+                                                ( pif
+                                                    (dataLen #<= pconstant dataChunkBytes)
+                                                    (pconsBuiltin # pB (pblake2b_256 # spanBytes) # pcon PNil)
+                                                    (pchunkHashes # spanBytes # dataLen # 0)
+                                                )
+                                                $ \chunkHashes ->
+                                                  move.nextHash #== pasByteStr # step02DataHashD
+                                                    #&& move.nextState
+                                                      #== pconstrOf
+                                                        0
+                                                        [ bound
+                                                        , pI dataLen
+                                                        , plistData # chunkHashes
+                                                        , pconstant (I 0)
+                                                        , pconstant (B emptyStackRoot)
+                                                        ]
                                   )
-                                  ( plet
-                                      ( popenedCertifiedFieldItem
-                                          openingD
-                                          anchor
-                                          (pconstant redeemersFieldIndex)
-                                          redeemerIndex
-                                          grammarRefD
-                                          refs
-                                          certPolicy
-                                          grammarPolicy
-                                      )
-                                      $ \item ->
-                                        pmatch (pdataSpanV1 # item) $ \case
-                                          PNothing ->
-                                            move.nextHash #== pasByteStr # step03HashD
-                                              #&& move.nextState #== pconstrOf 0 [bound, pconstant (Constr 0 [])]
-                                          PJust spanPair ->
-                                            pmatch spanPair $ \(PPair dataStart dataLen) ->
-                                              plet (psliceBS # dataStart # dataLen # item) $ \spanBytes ->
-                                                plet
-                                                  ( pif
-                                                      (dataLen #<= pconstant dataChunkBytes)
-                                                      (pconsBuiltin # pB (pblake2b_256 # spanBytes) # pcon PNil)
-                                                      (pchunkHashes # spanBytes # dataLen # 0)
-                                                  )
-                                                  $ \chunkHashes ->
-                                                    move.nextHash #== pasByteStr # step02DataHashD
-                                                      #&& move.nextState
-                                                        #== pconstrOf
-                                                          0
-                                                          [ bound
-                                                          , pI dataLen
-                                                          , plistData # chunkHashes
-                                                          , pconstant (I 0)
-                                                          , pconstant (B emptyStackRoot)
-                                                          ]
-                                  )
+                                  $ \scan ->
+                                    let decide count item =
+                                          pif
+                                            (pfromBoolData # coordAbsentD)
+                                            ( plet count $ \n ->
+                                                pguard (pclaimedCoordinateAbsentV1 subjectD redeemerIndex n) $
+                                                  move.nextHash #== pasByteStr # step03HashD
+                                                    #&& move.nextState #== pconstrOf 0 [bound, pconstant (Constr 1 [])]
+                                            )
+                                            (scan # item)
+                                     in popenedByRoute
+                                          openingD anchor (pconstant redeemersFieldIndex) grammarRefD refs certPolicy grammarPolicy
+                                          (\view -> decide (pfieldItemCount view) (pfieldItemAt view redeemerIndex))
+                                          (\view cert -> decide (pcertifiedFieldItemCount cert) (pcertifiedFieldItemAt view cert redeemerIndex))
                   _ -> perror
               _ -> \_ -> perror
           _ -> \_ -> perror

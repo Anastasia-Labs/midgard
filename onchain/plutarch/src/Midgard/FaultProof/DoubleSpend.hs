@@ -31,12 +31,11 @@ import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxStep)
 import Midgard.FaultProof.Step (Final (..), Finish (..), Move (..), finalStep, indexedStep)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txReferenceInputs)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pconstrOf, pinvert, pnonEmpty, pwrapsBytes, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pconstrOf, pinvert, pisNone, pnonEmpty, pwrapsBytes, (#&&))
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
 import Midgard.Lib.NativeTx.Components (MidgardTxInput (..))
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pspendInputAt)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import PlutusLedgerApi.V3 (Data (Constr))
 
 {- | Step 1. Parameters, in blueprint order: @step_02_validator_script_hash@,
 @computation_thread_token_policy_id@, @hub_oracle@.
@@ -44,7 +43,7 @@ import PlutusLedgerApi.V3 (Data (Constr))
 doubleSpendStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 doubleSpendStep01 env = plam $ \next threadPolicy hub ->
   nativeTxStep env threadPolicy hub [] $ \m ->
-    m.move.thread.state #== pconstant (Constr 1 [])
+    pisNone # m.move.thread.state
       #&& pvalid m.view
       #&& m.move.nextHash #== pasByteStr # next
       #&& pwrapsBytes # m.txId # m.move.nextState

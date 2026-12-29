@@ -67,18 +67,16 @@ import Midgard.Lib.Context (
   pindexFrom0,
   pinlineDatum,
   pinput,
-  pisSingleToken,
   poutput,
   poutRefEq,
   pscriptContext,
   pscriptHashOf,
-  ptokens,
-  pzeroWithdrawalOf,
+  prequireYield,
+  ptxInfoOf,
   txInputs,
   txOutputs,
   txRedeemers,
   txReferenceInputs,
-  txWithdrawals,
  )
 import Midgard.Lib.Data (
   pat,
@@ -93,6 +91,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pisBare,
   pisNone,
   pnoMore,
   pnonEmpty,
@@ -341,7 +340,7 @@ minAdaStep02 :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 minAdaStep02 = plam $ \step03HashData threadPolicy authPolicyData ctx ->
   classicStep
     threadPolicy
-    [txReferenceInputs, txWithdrawals]
+    []
     ( \args continue ->
         pats [2, 3, 4] (pconstrFields args) $ \case
           [inIdxD, outIdxD, yieldRefIdxD] ->
@@ -358,18 +357,8 @@ minAdaStep02 = plam $ \step03HashData threadPolicy authPolicyData ctx ->
                         (pcast step02StateShape move.nextState `pthen` pconstant True)
                         (move.nextHash #== pasByteStr # step03HashData)
                     )
-                    $ pinput (pindexFrom0 (pasInt # yieldRefIdxD) (pasList # move.field txReferenceInputs)) $ \_ yieldRef ->
-                      poutput yieldRef $ \_ value _ refScript ->
-                        pconstr refScript $ \sTag sFields ->
-                          pcaseInt
-                            sTag
-                            [ plet (pasByteStr # pat 0 sFields) $ \scriptHash ->
-                                -- L3: Ada entry is first; authPolicy is a script hash.
-                                -- No `get_unique_withdraw_redeemer`: L17, a withdrawal from a Plutus
-                                -- script has a redeemer (docs/cross-validator-facts.md, "The yield's redeemer").
-                                pnonEmpty (pasMap # value) (\_ rest -> pisSingleToken # pconstant minAdaTxYieldRole # 1 # (ptokens # (pasByteStr # authPolicyData) # rest))
-                                  #&& pzeroWithdrawalOf # scriptHash # (pasMap # move.field txWithdrawals)
-                            ]
+                    $ (prequireYield # (pasByteStr # authPolicyData) # pconstant minAdaTxYieldRole # (pasInt # yieldRefIdxD) # ptxInfoOf ctx)
+                      `pthen` pconstant True
           _ -> perror
     )
     ctx
@@ -618,7 +607,7 @@ minAdaStep03 env = plam $ \step04HashData threadPolicy ctx ->
                                                 ( plam $ \d ->
                                                     pasInt # d #== pconstant directionWrongfulRejection
                                                       #&& move.nextHash #== pasByteStr # step04HashData
-                                                      #&& move.nextState #== pconstant (Constr 0 [])
+                                                      #&& pisBare 0 # move.nextState
                                                 )
                                                 $ \exitNonCanon ->
                                                   pnonEmpty (pto control0) $ \_ after0 ->
@@ -700,7 +689,7 @@ minAdaStep03 env = plam $ \step04HashData threadPolicy ctx ->
                         pats [0, 1, 2] stFs $ \case
                           [dirD, totalLenD, lovelaceD] ->
                             move.nextHash #== pasByteStr # step04HashData
-                              #&& move.nextState #== pconstant (Constr 0 [])
+                              #&& pisBare 0 # move.nextState
                               #&& plet (pconstant env.coinsPerUtxoByte * (pconstant minAdaOutputOverheadBytes + pasInt # totalLenD) #<= pasInt # lovelaceD)
                                 ( \meets ->
                                     plet (pasInt # dirD) $ \dir ->
@@ -709,7 +698,7 @@ minAdaStep03 env = plam $ \step04HashData threadPolicy ctx ->
                           _ -> perror
                       , -- 2: MinAdaTxAbsent { direction }
                         move.nextHash #== pasByteStr # step04HashData
-                          #&& move.nextState #== pconstant (Constr 0 [])
+                          #&& pisBare 0 # move.nextState
                           #&& pasInt # pat 0 stFs #== pconstant directionWrongfulRejection
                       ]
           _ -> \_ -> error "pfieldsN 3 binds three fields"

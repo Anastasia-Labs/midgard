@@ -72,6 +72,7 @@ module Midgard.FaultProof.FieldOpening (
 
   -- * Through a field grammar certificate
   popenedCertifiedField,
+  popenedByRoute,
   popenedCertifiedFieldItem,
   popenedCertifiedFieldItemCount,
 

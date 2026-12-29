@@ -10,14 +10,14 @@ module Midgard.FaultProof.ObserversForbidden (
 ) where
 
 import Midgard.Env (Env)
-import Midgard.FaultProof.FieldOpening (Anchor (BodyAnchor), TxOpening (..), pfieldOpening, requiredObserversFieldIndex)
+import Midgard.FaultProof.FieldOpening (requiredObserversFieldIndex)
 import Midgard.FaultProof.FirstFault (pbindPhaseReason, pterminalPhaseContradictionV1)
 import Midgard.FaultProof.Step (Final (..), Finish (..), finalStep)
 import Midgard.FaultProof.SubjectStep (SubjectSource (..), psubjectStep01)
 import Midgard.FaultProof.Substrate.Proof (directionWrongfulRejection, popenedRejectionReasonV1)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txReferenceInputs)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pconstrOf, pfieldsN, pguard, pinvert, (#&&), (#/=), (#||))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pconstrOf, pfieldsN, pguard, pinvert, pisBare, (#&&), (#/=), (#||))
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..), pverifyTxCompactCborV1)
 import Midgard.Lib.NativeTx.FieldAccess.Views (Door (Walked), Half (BodyField), Verified (..), noWitnessSet, pfieldItemCount, pfieldView)
 import Midgard.Lib.ScriptLanguageViews (emptyScriptIntegrityHash)
@@ -26,7 +26,10 @@ import PlutusLedgerApi.V3 (Data (Constr))
 
 -- | @ObserversForbiddenOnUntaggedNetwork@ constructor of @RejectionReasonV1@.
 observersForbiddenReason :: Data
-observersForbiddenReason = Constr 15 []
+observersForbiddenReason = Constr observersForbiddenTag []
+
+observersForbiddenTag :: Integer
+observersForbiddenTag = 15
 
 -- | @untagged_network_id@: scalar 255.
 untaggedNetworkId :: Integer
@@ -76,46 +79,41 @@ observersForbiddenStep02 = plam $ \proofPolicy proofAddress threadPolicy certPol
                                 plet (pasInt # kindD) $ \kind ->
                                   plet (pasInt # networkIdD) $ \networkId ->
                                     pconstr finish.payload $ \pTag _ ->
-                                      pcaseInt
-                                        pTag
-                                        [ -- 0: Full { input_index, output_index, proof_index, observer_opening }
-                                          pfieldOpening (BodyAnchor txId kind) thirdArg $ \txOpening carriage ->
-                                            case txOpening of
-                                              BodyTxOpening compact ->
-                                                pverifyTxCompactCborV1 kind txId compact $ \compactView ->
-                                                  pguard (compactView.body.networkId #== networkId) $
-                                                    pfieldView
-                                                      BodyField
-                                                      Walked
-                                                      (Verified txId compactView)
-                                                      noWitnessSet
-                                                      (pconstant requiredObserversFieldIndex)
-                                                      carriage
-                                                      (pasList # finish.field txReferenceInputs)
-                                                      (pasByteStr # certPolicy)
-                                                      $ \_ fieldView ->
-                                                        plet
-                                                          ( pinvert (compactView.body.scriptIntegrityHash #== pconstant emptyScriptIntegrityHash)
-                                                              #&& 0 #< pfieldItemCount fieldView
-                                                              #&& networkId #== pconstant untaggedNetworkId
-                                                          )
-                                                          $ \faultHolds ->
-                                                            pterminalPhaseContradictionV1 subject (pconstant observersForbiddenReason) 6 faultHolds
-                                              WitnessTxOpening {} -> perror
-                                        , -- 1: ShortCircuit { input_index, output_index, proof_index, native_tx_compact_cbor }
-                                          pguard
-                                            ( pasInt # dirD #== pconstant directionWrongfulRejection
-                                                #&& popenedRejectionReasonV1 # subject #== pconstant observersForbiddenReason
-                                            )
-                                            $ pverifyTxCompactCborV1 kind txId (pasByteStr # thirdArg) $ \compactView ->
-                                              pguard
-                                                ( compactView.body.networkId #== networkId
-                                                    #&& ( networkId #/= pconstant untaggedNetworkId
-                                                            #|| compactView.body.scriptIntegrityHash #== pconstant emptyScriptIntegrityHash
-                                                        )
-                                                )
-                                                (pterminalPhaseContradictionV1 subject (pconstant observersForbiddenReason) 6 (pconstant False))
-                                        ]
+                                      plet
+                                        ( pcaseInt pTag
+                                            [ pconstr thirdArg $ \tag fields -> pguard (tag #== 0) (pat 0 fields)
+                                            , thirdArg
+                                            ]
+                                        )
+                                        $ \compactD ->
+                                          pverifyTxCompactCborV1 kind txId (pasByteStr # compactD) $ \compactView ->
+                                            pguard (compactView.body.networkId #== networkId) $
+                                              pterminalPhaseContradictionV1 subject (pconstant observersForbiddenReason) 6 $
+                                                pif
+                                                  (pTag #== 0)
+                                                  ( pfieldView
+                                                        BodyField
+                                                        Walked
+                                                        (Verified txId compactView)
+                                                        noWitnessSet
+                                                        (pconstant requiredObserversFieldIndex)
+                                                        (pat 1 (pconstrFields thirdArg))
+                                                        (pasList # finish.field txReferenceInputs)
+                                                        (pasByteStr # certPolicy)
+                                                        $ \_ fieldView ->
+                                                          pinvert (compactView.body.scriptIntegrityHash #== pconstant emptyScriptIntegrityHash)
+                                                            #&& 0 #< pfieldItemCount fieldView
+                                                            #&& networkId #== pconstant untaggedNetworkId
+                                                  )
+                                                  ( pguard
+                                                      ( pasInt # dirD #== pconstant directionWrongfulRejection
+                                                          #&& pisBare observersForbiddenTag # (popenedRejectionReasonV1 # subject)
+                                                          #&& ( networkId #/= pconstant untaggedNetworkId
+                                                                  #|| compactView.body.scriptIntegrityHash #== pconstant emptyScriptIntegrityHash
+                                                              )
+                                                      )
+                                                      (pconstant False)
+                                                  )
                             _ -> perror
                         _ -> perror
                 )

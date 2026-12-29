@@ -75,7 +75,9 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pguardNot,
+  pisBare,
   pisNone,
+  pnonEmpty,
   (#&&),
   (#/=),
   (#||),
@@ -89,6 +91,7 @@ import Midgard.Lib.NativeTx.Components.Decode (
   VersionedScript (..),
   pdecodeMidgardVersionedScriptAt,
  )
+import Midgard.Lib.NativeTx.FieldAccess (pitemsEnd)
 import Midgard.Lib.NativeTx.FieldAccess.Views (
   Door (Resumable, Walked),
   FieldView (..),
@@ -201,7 +204,7 @@ scriptIntegrityHashMissingStep01 env = plam $ \step02HashD threadPolicy hubOracl
                     continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
                       pisNone # move.thread.state
                         #&& move.nextHash #== step02Hash
-                        #&& move.nextState #== pconstant (Constr 1 [])
+                        #&& pisNone # move.nextState
                   _ -> \_ -> perror
               ]
       )
@@ -264,73 +267,80 @@ scriptIntegrityHashMissingStep03 = plam $ \step04HashD scriptGrammarHashD thread
                     plet (pasInt # srcKindD) $ \srcKind ->
                       plet (pasList # move.field txReferenceInputs) $ \refs ->
                         plet (pasByteStr # certPolicyD) $ \certPolicy ->
-                          pcaseInt
-                            arm
-                            [ -- 0: Direct { input_index, output_index, native_tx_compact_cbor, witness_set, script_witnesses, redeemers }
-                              pfieldsN 4 rest $ \case
-                                [compactD, wsD, scriptCarriageD, redCarriageD] -> \_ ->
-                                  pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \view ->
-                                    pguard (view.witnessSetHash #== wsHash) $
-                                      pwitnessSetFromData wsD $ \ws ->
-                                        pfieldView WitnessField Walked (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) scriptCarriageD refs certPolicy $ \_ scriptView ->
-                                            pfieldView WitnessField Walked (Verified txId view) ws (pconstant redeemersFieldIndex) redCarriageD refs certPolicy $ \_ redView ->
-                                              plet (pfieldItemCount redView) $ \redCount ->
-                                                pguard (pfieldItemCount scriptView #<= pconstant directFieldItemLimit #&& redCount #<= pconstant directFieldItemLimit) $
-                                                  move.nextHash #== pasByteStr # step04HashD
-                                                    #&& move.nextState
-                                                      #== pconstrOf
-                                                        0
-                                                        [ subjectD
-                                                        , pB view.body.scriptIntegrityHash
-                                                        , pboolData (pviewContainsNonNative txId scriptView)
-                                                        , pboolData (0 #< redCount)
-                                                        ]
-                                _ -> \_ -> perror
-                            , -- 1: StartStaged { input_index, output_index, script_witnesses_opening, item_budget }
-                              pfieldsN 2 rest $ \case
-                                [openingD, budgetD] -> \_ ->
-                                  plet (pasInt # budgetD) $ \budget ->
-                                    pguard (pvalidBudget budget) $
-                                      pconstr openingD $ \oTag oFs ->
-                                        pguard (oTag #== 1) $
-                                          pfieldsN 3 oFs $ \case
-                                            [compactD, wsD, carriageD] -> \_ ->
-                                              pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \view ->
-                                                pguard (view.witnessSetHash #== wsHash) $
-                                                  pwitnessSetFromData wsD $ \ws ->
-                                                    pfieldView WitnessField Resumable (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) carriageD refs certPolicy $ \commitment fv ->
-                                                        plet (pprovisionalFieldItemCount fv) $ \declared ->
-                                                          let start = FieldGrammarCheckpoint txId (pconstant scriptWitnessesFieldIndex) commitment fv.fvTotal declared 0 fv.fvHeaderLen
-                                                           in pcertifyFieldGrammarBudget fv start budget $ \nextCp ->
-                                                                move.nextHash #== pasByteStr # scriptGrammarHashD
-                                                                  #&& move.nextState
-                                                                    #== pconstrOf
-                                                                      0
-                                                                      [ subjectD
-                                                                      , wsHashD
-                                                                      , pB view.body.scriptIntegrityHash
-                                                                      , pconstrOf 0 [pB (pfieldGrammarCheckpointHash nextCp)]
-                                                                      ]
-                                            _ -> \_ -> perror
-                                _ -> \_ -> perror
-                            , -- 2: DirectNonEmptyHash { input_index, output_index, native_tx_compact_cbor }
-                              pguard
-                                ( pasInt # dirD #== pconstant directionWrongfulRejection
-                                    #&& popenedRejectionReasonV1 # subjectD #== pconstant (Constr scriptIntegrityHashMissingReasonTag [])
-                                )
-                                $ pverifyTxCompactCborV1 srcKind txId (pasByteStr # pat 0 rest) $ \view ->
+                          -- StartStaged wraps the compact and witness fields in a witness opening.
+                          plet
+                            ( pcaseInt
+                                arm
+                                [ rest
+                                , pconstr (pat 0 rest) $ \tag fields -> pguard (tag #== 1) fields
+                                , rest
+                                ]
+                            )
+                            $ \fields ->
+                              pnonEmpty fields $ \compactD afterCompact ->
+                                pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \view ->
                                   pguard (view.witnessSetHash #== wsHash) $
-                                    pguardNot (view.body.scriptIntegrityHash #== pconstant emptyScriptIntegrityHash) $
-                                      move.nextHash #== pasByteStr # step04HashD
-                                        #&& move.nextState
-                                          #== pconstrOf
-                                            0
-                                            [ subjectD
-                                            , pB view.body.scriptIntegrityHash
-                                            , pboolData (pconstant False)
-                                            , pboolData (pconstant False)
-                                            ]
-                            ]
+                                    pif
+                                      (arm #== 2)
+                                      ( -- DirectNonEmptyHash needs no witness opening.
+                                        pguard
+                                          ( pasInt # dirD #== pconstant directionWrongfulRejection
+                                              #&& pisBare scriptIntegrityHashMissingReasonTag # (popenedRejectionReasonV1 # subjectD)
+                                          ) $
+                                          pguardNot (view.body.scriptIntegrityHash #== pconstant emptyScriptIntegrityHash) $
+                                            move.nextHash #== pasByteStr # step04HashD
+                                              #&& move.nextState
+                                                #== pconstrOf
+                                                  0
+                                                  [ subjectD
+                                                  , pB view.body.scriptIntegrityHash
+                                                  , pboolData (pconstant False)
+                                                  , pboolData (pconstant False)
+                                                  ]
+                                      )
+                                      ( pfieldsN 2 afterCompact $ \case
+                                          [wsD, carriageD] -> \afterScript ->
+                                            pwitnessSetFromData wsD $ \ws ->
+                                              pfieldView WitnessField Resumable (Verified txId view) ws (pconstant scriptWitnessesFieldIndex) carriageD refs certPolicy $ \commitment fv ->
+                                                  pif
+                                                    (arm #== 1)
+                                                    ( plet (pasInt # pat 1 rest) $ \budget ->
+                                                        pguard (pvalidBudget budget) $
+                                                          plet (pprovisionalFieldItemCount fv) $ \declared ->
+                                                            let start = FieldGrammarCheckpoint txId (pconstant scriptWitnessesFieldIndex) commitment fv.fvTotal declared 0 fv.fvHeaderLen
+                                                             in pcertifyFieldGrammarBudget fv start budget $ \nextCp ->
+                                                                  move.nextHash #== pasByteStr # scriptGrammarHashD
+                                                                    #&& move.nextState
+                                                                      #== pconstrOf
+                                                                        0
+                                                                        [ subjectD
+                                                                        , wsHashD
+                                                                        , pB view.body.scriptIntegrityHash
+                                                                        , pconstrOf 0 [pB (pfieldGrammarCheckpointHash nextCp)]
+                                                                        ]
+                                                    )
+                                                    ( pnonEmpty afterScript $ \redCarriageD _ ->
+                                                        pfieldView WitnessField Walked (Verified txId view) ws (pconstant redeemersFieldIndex) redCarriageD refs certPolicy $ \_ redView ->
+                                                          plet (pfieldItemCount redView) $ \redCount ->
+                                                            -- A direct count must be walked and cannot come from a tier-3 certificate.
+                                                            pguard
+                                                              ( fv.fvDeclared #<= pconstant directFieldItemLimit
+                                                                  #&& redCount #<= pconstant directFieldItemLimit
+                                                                  #&& pconstr carriageD (\tier _ -> tier #/= 2)
+                                                                  #&& pitemsEnd # (fv.fvRead # 0 # fv.fvTotal) # fv.fvHeaderLen # fv.fvDeclared #== fv.fvTotal
+                                                              ) $
+                                                              move.nextHash #== pasByteStr # step04HashD
+                                                                #&& move.nextState
+                                                                  #== pconstrOf
+                                                                    0
+                                                                    [ subjectD
+                                                                    , pB view.body.scriptIntegrityHash
+                                                                    , pboolData (pviewContainsNonNative txId fv {fvProvisional = pconstant False})
+                                                                    , pboolData (0 #< redCount)
+                                                                    ]
+                                                    )
+                                          _ -> \_ -> perror
+                                      )
               _ -> perror
           _ -> \_ -> perror
     )
