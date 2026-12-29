@@ -292,11 +292,11 @@ commonCases =
   [ spendCase "spent lock has no datum" Reject acquire {inputs = [TxInInfo lockRef (TxOut lockAddress (lockValue 2_000_000) NoOutputDatum Nothing)]}
   , spendCase
       "another input holds a lock token"
-      Reject
+      (ProvenRedundant "C1: hub_oracle.mint mints supply 1 via one-shot init_utxo, so no second input can hold a lock token")
       acquire {inputs = [lockIn idle, TxInInfo otherLockRef (TxOut wallet (value 2_000_000 [(hubCs, lockName, 1)]) NoOutputDatum Nothing)]}
   , spendCase
       "another input before the lock holds a lock token"
-      Reject
+      (ProvenRedundant "C1: hub_oracle.mint mints supply 1 via one-shot init_utxo, so no second input can hold a lock token")
       acquire {inputs = [lockIn idle, TxInInfo earlyRef (TxOut lockAddress (lockValue 2_000_000) (inline idle) Nothing)]}
   , spendCase
       "another input holding two lock tokens is not a lock"
@@ -358,7 +358,10 @@ commonCases =
     spendCase "lock token minted" Reject acquire {mint = [blockToken, (hubCs, lockName, 1)]}
   , spendCase "lock token burned" Reject acquire {mint = [blockToken, (hubCs, lockName, -1)]}
   , spendCase "no lock output" Reject (withOutputs [walletOut] acquire)
-  , spendCase "two lock outputs" Reject (withOutputs [lockOut (fraudLocked target proofName), lockOut (fraudLocked target proofName)] acquire)
+  , spendCase
+      "two lock outputs"
+      (ProvenRedundant "C1 + L5: supply 1 with net mint 0 cannot produce two lock outputs under ledger value conservation")
+      (withOutputs [lockOut (fraudLocked target proofName), lockOut (fraudLocked target proofName)] acquire)
   , spendCase
       "lock output at another address"
       Reject
@@ -487,7 +490,7 @@ availabilityCases =
   , spendCase "availability acquire without a record" Reject acquireTx {inputs = [lockIn idle]}
   , spendCase
       "availability acquire with two records"
-      Reject
+      (ProvenRedundant "S6: each challenge's DACH NFT has supply 1 (minted once from a spent OutRef), so two inputs cannot hold it")
       acquireTx {inputs = [lockIn idle, challengeIn, challengeAtRef laterRef]}
   , spendCase
       "availability record at a foreign script"
@@ -581,7 +584,10 @@ deinitCases =
   , spendCase "deinit of a Locked lock" Reject deinitTx {inputs = [hubIn, lockIn (fraudLocked target proofName)]}
   , spendCase "deinit of Idle with a field" Reject deinitTx {inputs = [hubIn, lockIn (Constr 0 [I 0])]}
   , spendCase "deinit without burning the lock" Reject deinitTx {mint = [(hubCs, hubName, -1), (sqCs, TokenName "MIDGARD_CONFIRMED_STATE", -1)]}
-  , spendCase "deinit re-creates the lock" Reject (withOutputs [lockOut idle] deinitTx)
+  , spendCase
+      "deinit re-creates the lock"
+      (ProvenRedundant "C1 + L5: supply 1 burned with mint -1 leaves zero lock tokens for any output under ledger value conservation")
+      (withOutputs [lockOut idle] deinitTx)
   , spendCase
       "deinit with an output holding two lock tokens"
       Accept

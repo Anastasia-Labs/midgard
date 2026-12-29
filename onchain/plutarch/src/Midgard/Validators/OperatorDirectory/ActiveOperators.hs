@@ -53,19 +53,15 @@ import Midgard.Lib.Hub (phubFields)
 import Midgard.Lib.Interval (pclosedBounds)
 import Midgard.Lib.LinkedList (
   Order (..),
-  PDual (..),
   pauthenticateElement,
   pcreatedElement,
   pcreatedLinkEq,
   pdeinitByHub,
-  pdualInputs,
   pelement,
-  pinNamespace,
   pinsert,
   pisNoLink,
-  pisOnlyMintUnderPolicy,
-  plinkIs,
   pnodeKey,
+  premoveShared,
  )
 import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot, directoryPrefixLength, pbadState, peconomics, pinitArm, plostDefense)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -300,7 +296,7 @@ pretire env hub retired ownPolicy tx fields =
                       -- 3.
                       plet (phubFields hub refs (pasInt # hubIndexD)) $ \hubFields ->
                         -- 4-5. `list.at` refuses a negative index.
-                        premove # ownPolicy # anchorRef # pindexFrom0 (pasInt # anchorOutD) (pasList # outputsD) # inputs # (pasMap # mintD) #$ plam $
+                        premoveShared activeRoot activePrefix directoryPrefixLength # ownPolicy # anchorRef # pindexFrom0 (pasInt # anchorOutD) (pasList # outputsD) # inputs # (pasMap # mintD) #$ plam $
                           \anchorTag anchorName change _ removedKey removedPayload removedLink ->
                             pcheck
                               ( 0 #<= change
@@ -364,7 +360,7 @@ pslash env hub registered retired receiptPolicy protocolParams ownPolicy tx fiel
                           -- 1.
                           plet (phubFields hub refs (pasInt # hubIndexD)) $ \hubFields ->
                             -- 2-3. `list.at` refuses a negative index.
-                            premove # ownPolicy # anchorRef # pindexFrom0 (pasInt # anchorOutD) outputs # inputs # mint #$ plam $
+                            premoveShared activeRoot activePrefix directoryPrefixLength # ownPolicy # anchorRef # pindexFrom0 (pasInt # anchorOutD) outputs # inputs # mint #$ plam $
                               \anchorTag anchorName change removedLovelace removedKey _ removedLink ->
                                 pcheck
                                   ( -- 4.
@@ -508,54 +504,3 @@ plinkEq = phoistAcyclic $ plam $ \a b ->
   pconstr a $ \tagA fieldsA ->
     pconstr b $ \tagB fieldsB ->
       tagA #== tagB #&& pcaseInt tagA [pasByteStr # pat 0 fieldsA #== pasByteStr # pat 0 fieldsB, pconstant True]
-
--- Linked list -----------------------------------------------------------------
---
--- The removal is `Midgard.Lib.LinkedList.premove` run with this list's names,
--- kept here as one hoisted function because two arms call it, with a function
--- for its continuation.
-
-{- | @remove@: the two authentic list inputs ('pdualInputs') are the anchor,
-named by its output reference, and the removed node; the continued anchor
-keeps its address, NFT and data and links to the removed node's successor; the
-removed node is a @Node@ in the namespace whose NFT is the only asset the
-policy burns, once; the anchor linked to it; a root anchor's NFT is the root
-key and a node anchor's is in the namespace. The continuation gets the
-anchor's constructor index and NFT name, its lovelace change, and the removed
-node's lovelace, key, payload and link. Both spent datums are read by
-position.
--}
-premove ::
-  Term
-    s
-    ( PByteString
-        :--> PData
-        :--> PData
-        :--> PBuiltinList PData
-        :--> PBuiltinList (PBuiltinPair PData PData)
-        :--> (PInteger :--> PByteString :--> PInteger :--> PInteger :--> PByteString :--> PData :--> PData :--> PUnit)
-        :--> PUnit
-    )
-premove = phoistAcyclic $ plam $ \policy anchorRef continuedAnchor inputs mint k ->
-  pmatch (pdualInputs # policy # anchorRef # inputs) $ \case
-    PDTwo _ anchorAddress anchorLovelace anchorName anchorDatum removedLovelace removedName removedDatum ->
-      pauthenticateElement policy continuedAnchor $ \continuedAddress continuedLovelace continuedName continuedDatum _ ->
-        pcreatedElement continuedDatum $ \continuedData continuedTag _ continuedLink ->
-          pnonEmpty (pconstrFields anchorDatum) $ \anchorData afterAnchorData ->
-            pnonEmpty (pconstrFields removedDatum) $ \removedData afterRemovedData ->
-              pconstr removedData $ \removedTag removedPayloadFields ->
-                plet (pnodeKey directoryPrefixLength removedName) $ \removedKey ->
-                  plet (pat 0 afterRemovedData) $ \removedLink ->
-                    pguard
-                      ( pinNamespace activePrefix directoryPrefixLength removedName
-                          #&& continuedAddress #== anchorAddress
-                          #&& continuedName #== anchorName
-                          #&& anchorData #== continuedData
-                          #&& removedTag #== 1
-                          #&& pisOnlyMintUnderPolicy policy removedName (-1) mint
-                          #&& plinkIs # removedKey # pat 0 afterAnchorData
-                          #&& pcreatedLinkEq # continuedLink # removedLink
-                          #&& pcaseInt continuedTag [anchorName #== activeRoot, pinNamespace activePrefix directoryPrefixLength anchorName]
-                      )
-                      $ k # continuedTag # anchorName # (continuedLovelace - anchorLovelace) # removedLovelace # removedKey # pat 0 removedPayloadFields # removedLink
-    _ -> perror

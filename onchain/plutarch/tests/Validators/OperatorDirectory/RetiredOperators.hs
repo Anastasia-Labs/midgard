@@ -520,7 +520,7 @@ slashCases =
   , mintCase "SlashOperator neither claim valid needs parameters" Reject (neitherTx treasury)
   , mintCase
       "SlashOperator for a lost defense with no hub oracle at the index"
-      Reject
+      (ShapeOnly "the retired directory's LostDefense arm reads its receipt policy from a validator parameter, not the hub oracle, so hub_oracle_ref_input_index is unused (D1)")
       (withLost (slashAt 0 opA lostDefense) lostBase {referenceInputs = []})
   , mintCase "SlashOperator: the fee one lovelace over" Reject (slashHolding 900_000_000 500_000_001)
   , mintCase "SlashOperator: the penalised tranche's fee one lovelace under" Reject (slashHolding 800_000_000 399_999_999)

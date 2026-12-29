@@ -11,13 +11,13 @@ module Midgard.Validators.CorrectionLock (correctionLockSpend) where
 
 import Midgard.Lib.Context (
   padaOf,
+  pfindInput,
   pindexFrom0,
   pinlineDatum,
   pinput,
   pisOnlyAsset,
   pmintRedeemer,
   pnoReferenceScript,
-  poutRefEq,
   poutput,
   pquantity,
   pquantityIn,
@@ -29,22 +29,20 @@ import Midgard.Lib.Data (
   pat,
   pats,
   pcaseInt,
-  pcaseList,
   pcheck,
   pconstr,
   pconstrFields,
   pdropStatic,
   pguard,
-  pguardNot,
   pisBare,
   pisEmpty,
   pnonEmpty,
-  punpair,
   (#&&),
   (#||),
  )
 import Midgard.Lib.Hub (lockName, phubFieldsOf)
 import Midgard.Lib.Interval (plowerBound)
+import Midgard.Lib.LinkedList (pnftOf)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- Correction identity constructors of the lock datum.
@@ -83,11 +81,11 @@ pspend hub availabilityData tx redeemer ownRef current =
       plet (pasList # inputsData) $ \inputs ->
         plet (pasList # outputsData) $ \outputs ->
           plet (ptokens # hub # (pasMap # mintData)) $ \hubMint ->
-            -- `unique_input` and `output_is_dedicated` for the own input: no
-            -- other input holds exactly one lock token, and the own input
-            -- holds Ada and the lock token only, with no reference script.
+            -- C1: `hub_oracle.mint` mints supply 1 of the correction lock via
+            -- one-shot `init_utxo`, so once `ownRef` holds 1 lock token no
+            -- other input can hold one; stop immediately at `ownRef`.
             -- Its address is its own, so that part of the check is moot.
-            poutput (pownLock # hub # ownRef # inputs) $ \ownAddress ownValue _ ownScript ->
+            poutput (pfindInput # ownRef # inputs) $ \ownAddress ownValue _ ownScript ->
               pnonEmpty (pasMap # ownValue) $ \ownAda ownAssets ->
                 pguard (pnoReferenceScript ownScript #&& pisOnlyAsset # hub # lockName # ownAssets) $
                   -- The redeemer's one field is read by position (D1).
@@ -110,12 +108,13 @@ pspend hub availabilityData tx redeemer ownRef current =
                             current
                             (phubFields # hub # pindexFrom0 index (pasList # refsData))
                         , -- Deinit { hub_oracle_input_index }
+                          -- C1 + L5: supply 1 spent here and burned (-1) leaves
+                          -- zero lock tokens for any output.
                           plet (phubFields # hub # pindexFrom0 index inputs) $ \hubFields ->
                             pcheck
                               ( pisDeinit # (pmintRedeemer # (pasByteStr # pat 4 hubFields) # (pasMap # redeemersData))
                                   #&& pisIdle # current
                                   #&& pquantity # lockName # hubMint #== -1
-                                  #&& pnoHolderOut # hub # lockName # outputs
                               )
                         ]
     _ -> perror
@@ -143,7 +142,9 @@ pcorrect hub availabilityData inputs refs outputs hubMint range redeemers ownAdd
           pcheck
             ( currentOk
                 #&& pquantity # lockName # hubMint #== 0
-                #&& poutput (puniqueHolderOut # hub # lockName # outputs) (\address value datum referenceScript ->
+                -- C1 + L5: supply 1 with net mint 0 means at most one output
+                -- can hold the lock token, so the first match is unique.
+                #&& poutput (pfirstHolderOut # hub # lockName # outputs) (\address value datum referenceScript ->
                   pnoReferenceScript referenceScript
                     -- Both addresses are built by the ledger.
                     #&& address #== ownAddress
@@ -223,18 +224,7 @@ pproofName :: Term s PByteString -> Term s PData -> (Term s PByteString -> Term 
 pproofName fraudPolicy input k =
   pinput input $ \_ output ->
     poutput output $ \_ value _ _ ->
-      pnonEmpty (pasMap # value) $ \_ assets ->
-        pnonEmpty assets $ \entry moreAssets ->
-          punpair entry $ \policy tokens ->
-            pnonEmpty (pasMap # tokens) $ \token moreTokens ->
-              punpair token $ \name quantity ->
-                pguard
-                  ( pisEmpty moreAssets
-                      #&& pisEmpty moreTokens
-                      #&& pasByteStr # policy #== fraudPolicy
-                      #&& pasInt # quantity #== 1
-                  )
-                  (k (pasByteStr # name))
+      pnftOf fraudPolicy value (\_ name -> k name)
 
 {- | The Idle acquire of an availability correction: the one input holding
 exactly one challenge token sits at @Script(availability policy)@ with no
@@ -250,7 +240,9 @@ pchallengeExpired ::
   Term s PData ->
   Term s PBool
 pchallengeExpired availabilityPolicy challengeName target inputs range =
-  poutput (puniqueHolderIn # availabilityPolicy # challengeName # inputs) $ \address _ datum _ ->
+  -- S6: at most one UTxO holds a challenge's DACH NFT (minted once from a
+  -- spent challenger OutRef), so the first matching input is unique.
+  poutput (pfirstHolderIn # availabilityPolicy # challengeName # inputs) $ \address _ datum _ ->
     pscriptUnstaked # availabilityPolicy # address
       #&& pats [0, 1, 4] (pconstrFields (pinlineDatum datum)) (\case
         [commitment, recordName, deadline] ->
@@ -297,48 +289,15 @@ pholds = phoistAcyclic $ plam $ \policy name output ->
 presolved :: Term s PData -> Term s PData
 presolved input = pinput input (\_ output -> output)
 
-{- | The own input's resolved output (@unique_input@ and the own reference):
-no other input holds exactly one lock token. An input list without the own
-reference fails.
--}
-pownLock :: Term s (PByteString :--> PData :--> PBuiltinList PData :--> PData)
-pownLock = phoistAcyclic $ plam $ \hub ownRef ->
-  pfix
-    ( \self -> plam $ \inputs ->
-        pnonEmpty inputs $ \input rest ->
-          pinput input $ \ref output ->
-            pif
-              (poutRefEq # ref # ownRef)
-              (pguard (pnoHolderIn # hub # lockName # rest) output)
-              (pguardNot (pholds # hub # lockName # output) (self # rest))
-    )
-
--- | The resolved output of the one input holding exactly one such token.
-puniqueHolderIn :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PData)
-puniqueHolderIn = phoistAcyclic $ pfix $ \self -> plam $ \policy name inputs ->
+-- | The resolved output of the first input holding exactly one such token.
+pfirstHolderIn :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PData)
+pfirstHolderIn = phoistAcyclic $ pfix $ \self -> plam $ \policy name inputs ->
   pnonEmpty inputs $ \input rest ->
     plet (presolved input) $ \output ->
-      pif
-        (pholds # policy # name # output)
-        (pguard (pnoHolderIn # policy # name # rest) output)
-        (self # policy # name # rest)
+      pif (pholds # policy # name # output) output (self # policy # name # rest)
 
-pnoHolderIn :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PBool)
-pnoHolderIn = phoistAcyclic $ pfix $ \self -> plam $ \policy name inputs ->
-  pcaseList inputs (pconstant True) $ \input rest ->
-    pif (pholds # policy # name # presolved input) (pconstant False) (self # policy # name # rest)
-
--- | @correction_lock.unique_output@ without its dedicated-output check.
-puniqueHolderOut :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PData)
-puniqueHolderOut = phoistAcyclic $ pfix $ \self -> plam $ \policy name outputs ->
+-- | The first output holding exactly one such token.
+pfirstHolderOut :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PData)
+pfirstHolderOut = phoistAcyclic $ pfix $ \self -> plam $ \policy name outputs ->
   pnonEmpty outputs $ \output rest ->
-    pif
-      (pholds # policy # name # output)
-      (pguard (pnoHolderOut # policy # name # rest) output)
-      (self # policy # name # rest)
-
--- | @correction_lock.has_no_output@ for the lock.
-pnoHolderOut :: Term s (PByteString :--> PByteString :--> PBuiltinList PData :--> PBool)
-pnoHolderOut = phoistAcyclic $ pfix $ \self -> plam $ \policy name outputs ->
-  pcaseList outputs (pconstant True) $ \output rest ->
-    pif (pholds # policy # name # output) (pconstant False) (self # policy # name # rest)
+    pif (pholds # policy # name # output) output (self # policy # name # rest)
