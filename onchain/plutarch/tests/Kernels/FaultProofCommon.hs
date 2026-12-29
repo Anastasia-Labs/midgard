@@ -257,7 +257,7 @@ keyHashCases =
 headerHashCases :: [ProbeCase]
 headerHashCases =
   [ ProbeCase ("a name of " <> show n <> " bytes") [B asset] (Returns (B (BS.drop 4 asset)))
-  | n <- [0 :: Int, 1, 3, 4, 5, 31, 32, 33, 64]
+  | n <- [0 .. 32 :: Int] -- L18: every possible ledger asset-name length.
   , let asset = BS.pack (fromIntegral <$> [1 .. n])
   ]
 

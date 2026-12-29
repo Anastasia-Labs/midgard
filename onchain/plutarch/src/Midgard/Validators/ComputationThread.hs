@@ -19,6 +19,7 @@ import Midgard.Lib.Context (
   pisSingleToken,
   pnoReferenceScript,
   poutput,
+  prewardingRedeemer,
   pscriptContext,
   pscriptHashOf,
   psignedBy,
@@ -29,16 +30,16 @@ import Midgard.Lib.Context (
   txReferenceInputs,
   txSignatories,
  )
-import Midgard.Lib.Data ((#&&), pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pisEmpty, pnonEmpty, punpair)
+import Midgard.Lib.Data ((#&&), pat, pats, pcaseInt, pcheck, pconstr, pguard, pisEmpty, pnonEmpty, punpair)
+import Midgard.Lib.Hub (phubStateQueue)
 import Midgard.Lib.LinkedList (pnodeInfo, pnodeKey)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeCoerce)
 
 -- Library constants -----------------------------------------------------------
 
-catalogueName, hubName, blockPrefix :: Term s PByteString
+catalogueName, blockPrefix :: Term s PByteString
 catalogueName = pconstant "MIDGARD_FRAUD_PROOF_CATALOGUE"
-hubName = pconstant "MIDGARD_HUB_ORACLE"
 blockPrefix = pconstant "MBLC"
 
 {- | @computation_thread.mint@. Parameters, in blueprint order:
@@ -99,7 +100,7 @@ pinit env catalogue hub own tx fields =
                 plet (pasByteStr # pauthenticDatum catalogue catalogueName (pindexFrom0 (pasInt # catalogueIndex) refs)) $ \root ->
                   -- 3. The state queue policy, field 4 of the hub datum, which
                   -- is read by position.
-                  plet (pasByteStr # pat 4 (pconstrFields (phubDatum hub (pindexFrom0 (pasInt # hubIndex) refs)))) $ \stateQueue ->
+                  plet (phubStateQueue hub refs (pasInt # hubIndex)) $ \stateQueue ->
                     -- 4. The disputed block: a node of the state queue, whose
                     -- key is its header hash. Only the element's constructor
                     -- and its NFT name are read.
@@ -152,38 +153,18 @@ pmembership ::
   Term s (PBuiltinList (PBuiltinPair PData PData)) ->
   Term s PBool
 pmembership env root key category proof redeemers =
-  pnonEmpty (pasList # (pphasRedeemer env # redeemers)) $ \rootData afterRoot ->
+  pnonEmpty (pasList # (prewardingRedeemer # pconstant env.phasValidatorHash # redeemers)) $ \rootData afterRoot ->
     pnonEmpty afterRoot $ \keyData afterKey ->
       pnonEmpty afterKey $ \valueData afterValue ->
         pnonEmpty afterValue $ \proofData _ ->
           pasByteStr # rootData #== root
             #&& pasByteStr # keyData #== pcborBytes # key
-            #&& pasByteStr # valueData #== pcborBytes # category
+            -- The output credential binds category to a 28-byte script hash.
+            #&& pasByteStr # valueData #== (pconstant "\x58\x1c" <> category)
             #&& proofData #== proof
 
--- Helpers not in the library --------------------------------------------------
-
-{- | The redeemer of the phas withdrawal (@get_unique_withdraw_redeemer@): the
-first entry whose purpose is @Withdraw@ (index 2) of a credential with that
-hash. The credential's kind is not read. L17: a key credential's withdrawal
-has no redeemer, so a match is the script's. The script fails when there is
-none.
--}
-pphasRedeemer :: Env -> Term s (PBuiltinList (PBuiltinPair PData PData) :--> PData)
-pphasRedeemer env = phoistAcyclic $ pfix $ \self -> plam $ \redeemers ->
-  pnonEmpty redeemers $ \entry rest ->
-    punpair entry $ \purpose redeemer ->
-      pconstr purpose $ \tag fields ->
-        pif
-          (tag #== 2 #&& pasByteStr # pat 0 (pconstrFields (pat 0 fields)) #== pconstant env.phasValidatorHash)
-          redeemer
-          (self # rest)
-
-{- | @cbor.serialise@ of a bytestring as @Data@, built without @serialiseData@:
-up to 64 bytes it is the definite-length head (@0x40 + n@ below 24, else
-@0x58 n@) and the bytes. Longer bytestrings are chunked by the encoder, so
-those are serialised by the builtin.
--}
+-- | CBOR for a category id. L18: it prefixes the minted asset name, so
+-- it fits in 32 bytes and always uses a definite-length head.
 pcborBytes :: Term s (PByteString :--> PByteString)
 pcborBytes = phoistAcyclic $ plam $ \b ->
   plet (plengthBS # b) $ \n ->
@@ -191,13 +172,7 @@ pcborBytes = phoistAcyclic $ plam $ \b ->
     pif
       (n #< 24)
       (pconsBS # punsafeCoerce (n + 64) # b)
-      ( pif
-          (n #<= 64)
-          (pconstant "\x58" <> (pconsBS # punsafeCoerce n # b))
-          -- Reached only by a key over 64 bytes, so a thread token name over 32
-          -- bytes, which the ledger refuses; kept for want of a recorded fact.
-          (pserialiseData # pforgetData (pdata b))
-      )
+      (pconstant "\x58" <> (pconsBS # punsafeCoerce n # b))
 
 {- | @utils.get_authentic_input_with_nft_at@ and the inline datum: the input's
 value is Ada and exactly one token, of this policy and name, in quantity one.
@@ -209,20 +184,6 @@ pauthenticDatum policy name input =
     poutput output $ \_ value datum _ ->
       -- L3: the Ada entry is first.
       pguard (pnonEmpty (pasMap # value) (\_ assets -> pisOnlyAsset # policy # name # assets)) (pinlineDatum datum)
-
-{- | @hub.get_datum@ without the datum's shape check: the input pays to
-@Script(hub)@ and its value is Ada and one hub oracle token. The datum is
-inline; the caller reads it by position.
--}
-phubDatum :: Term s PByteString -> Term s PData -> Term s PData
-phubDatum hub input =
-  pinput input $ \_ output ->
-    poutput output $ \address value datum _ ->
-      pguard
-        ( pscriptHashOf address #== hub
-            #&& pnonEmpty (pasMap # value) (\_ assets -> pisOnlyAsset # hub # hubName # assets)
-        )
-        (pinlineDatum datum)
 
 {- | Whether a mint field holds one policy with exactly one asset, of this name
 and quantity. Called by a minting script for its own mint: L15, its policy is

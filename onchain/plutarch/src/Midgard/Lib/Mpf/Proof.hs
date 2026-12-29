@@ -2,7 +2,7 @@
 @onchain/aiken/lib/midgard/mpf-proof-v1.ak@ (@midgard/mpf_proof_v1@) beside
 "Midgard.Lib.Mpf" (which holds the failing validator walk, @pcombine@,
 @psuffix@, @pnullHash@, @plibraryRoot@, and @emptyMerkleTreeRoot@) and
-"Midgard.Lib.TransitionTrace" (which holds @pdoesNotHave@).
+"Midgard.Lib.TransitionTrace" (which holds @pdoesNotHave@ and @pwalkTotal@).
 
 Provides total, fail-closed membership (@phas@, @phasValueHash@), root sentinel
 translation (@pcommittedRoot@), step-well-formedness and terminal-neighbour
@@ -10,7 +10,7 @@ predicates (@pforkNeighborIsWellFormed@, @pterminalLeafNeighborIsCanonical@,
 @pterminalBranchKeepsTwoChildren@), single-pass paired-fold mutations
 (@pinsertRoot@, @pinsertRootPairedFold@, @pupdateRootPairedFold@,
 @pdeleteRootPairedFold@), bounded step-count checks (@pproofHasAtMostSteps@),
-and a shared total walk ('pwalkTotal') reused by "Midgard.Lib.Mpf.Chunked".
+and the shared total walk ('pwalkTotal') reused by "Midgard.Lib.Mpf.Chunked".
 
 Agreement holds on values of the Aiken types. On ill-typed @Data@ outside those
 types, functions read the fields they use by position; callers pass typed or
@@ -76,21 +76,25 @@ import Midgard.Lib.Mpf (
   emptyMerkleTreeRoot,
   pbits,
   pcombine,
+  pforkPrefixOk,
   plibraryRoot,
+  pmerkle16,
   pmerkle16Bits,
   pnibbleAt,
   pnibbles,
+  pnibblesAgreeCursor,
   pnullHash,
   pnullHash2,
   pnullHash4,
   pnullHash8,
   pside,
+  psparse16,
   psuffix,
   psuffixEven,
   psuffixOdd,
  )
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
-import Midgard.Lib.TransitionTrace (pdoesNotHave)
+import Midgard.Lib.TransitionTrace (pdoesNotHave, pwalkTotal)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
@@ -107,26 +111,6 @@ pemptyRoot = phoistAcyclic $ pconstant emptyMerkleTreeRoot
 
 preplicateByte :: Term s PInteger -> Term s PInteger -> Term s PByteString
 preplicateByte count byte = punsafeBuiltin PLC.ReplicateByte # count # byte
-
-pmerkle16 ::
-  Term s (PInteger :--> PByteString :--> PByteString :--> PByteString :--> PByteString :--> PByteString :--> PByteString)
-pmerkle16 = phoistAcyclic $ plam $ \nibble node s8 s4 s2 s1 ->
-  pmerkle16Bits # (pbits # nibble) # node # s8 # s4 # s2 # s1
-
-psparse16 :: Term s (PInteger :--> PByteString :--> PInteger :--> PByteString :--> PByteString)
-psparse16 = phoistAcyclic $ plam $ \nibble node otherNibble other ->
-  plet (pbits # nibble) $ \myBits ->
-    pmatch myBits $ \(PBits m0 m1 m2 m3) ->
-      pmatch (pbits # otherNibble) $ \(PBits b0 b1 b2 b3) ->
-        let root s8 s4 s2 s1 = pmerkle16Bits # myBits # node # s8 # s4 # s2 # s1
-            differ m b = pif m (pinvert b) b
-            pair = pside b0 other pnullHash
-            four k = plet pair $ \p -> k (pside b1 p pnullHash2)
-            eight k = four $ \f -> plet f $ \f' -> k (pside b2 f' pnullHash4)
-         in pif (differ m3 b3) (eight $ \e -> root e pnullHash4 pnullHash2 pnullHash) $
-              pif (differ m2 b2) (four $ \f -> root pnullHash8 f pnullHash2 pnullHash) $
-                pif (differ m1 b1) (root pnullHash8 pnullHash4 pair pnullHash) $
-                  pif (differ m0 b0) (root pnullHash8 pnullHash4 pnullHash2 other) perror
 
 -- | Flat SOP result of a strict paired-fold traversal (no @Data@ wrapping).
 data POptPair (s :: S)
@@ -208,27 +192,6 @@ pforkNeighborIsWellFormed = phoistAcyclic $ plam $ \nextCursor neighbor ->
                       (pconstant True)
                       (pandBS # ptruncation # prefix # preplicateByte len 0x0f #== prefix)
               )
-
--- | @nibbles_agree@ using already-split cursor bounds @(odd, q)@ and @(bodd, bq)@.
-pnibblesAgreeCursor ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PBool ->
-  Term s PInteger ->
-  Term s PBool ->
-  Term s PInteger ->
-  Term s PBool
-pnibblesAgreeCursor path key skip odd q bodd bq =
-  pif (skip #== 0) (pconstant True) $
-    pif odd (pmod # pbyteAt path q # 16 #== pmod # pbyteAt key q # 16) (pconstant True)
-      #&& pif bodd (pquot # pbyteAt path bq # 16 #== pquot # pbyteAt key bq # 16) (pconstant True)
-      #&& plet
-        (pif odd (q + 1) q)
-        ( \start ->
-            plet (bq - start) $ \len ->
-              pif (0 #< len) (psliceBS # start # len # path #== psliceBS # start # len # key) (pconstant True)
-        )
 
 -- | @mpf_proof_v1.terminal_leaf_neighbor_is_canonical(path, key, cursor, next_cursor)@.
 pterminalLeafNeighborIsCanonical ::
@@ -317,124 +280,6 @@ pterminalBranchKeepsTwoChildren = phoistAcyclic $ plam $ \neighbors opening ->
             )
       )
 
--- Shared fork-prefix check at split cursor (bodd, bq) -------------------------
-
-pforkPrefixOk :: Term s PBool -> Term s PInteger -> Term s PByteString -> Term s PBool
-pforkPrefixOk bodd bq otherPrefix =
-  plet (plengthBS # otherPrefix) $ \prefixLength ->
-    pif
-      (prefixLength #== 0)
-      (pif bodd (bq #< 31) (pconstant True))
-      ( bq + bq + prefixLength #< pif bodd 62 63
-          #&& pandBS # ptruncation # otherPrefix # preplicateByte prefixLength 0x0f #== otherPrefix
-      )
-
--- Total single-pass MPF walk --------------------------------------------------
-
-{- | Total single-pass walk returning the reconstructed 32-byte root, or
-@""@ (empty bytestring) if any step fails well-formedness or @end@ returns @""@.
-Callers comparing against a 32-byte target root get exact fail-closed totality.
--}
-pwalkTotal ::
-  Collapse s ->
-  Term s PByteString ->
-  (Term s PBool -> Term s PInteger -> Term s PByteString) ->
-  Term s (PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
-pwalkTotal collapse path end = pfix $ \self -> plam $ \odd q steps ->
-  pcaseList steps (end odd q) $ \step rest ->
-    pconstr step $ \tag fields ->
-      pnonEmpty fields $ \skipData afterSkip ->
-        plet (pasInt # skipData) $ \skip ->
-          let collapsing collapsed kept = case collapse of
-                Never -> kept
-                Always -> pif (pisEmpty rest) collapsed kept
-                When cond -> pif (cond #&& pisEmpty rest) collapsed kept
-              stepAt = plam $ \skipped bodd bq ->
-                pif
-                  (bq #< 32)
-                  ( plet (pnibbleAt path bodd bq) $ \nibble ->
-                      let belowWith f =
-                            plet (pif bodd (self # pconstant False # (bq + 1) # rest) (self # pconstant True # bq # rest)) $ \below ->
-                              pif (below #== mempty) mempty (f below)
-                       in pcaseInt
-                            tag
-                            [ -- Branch { skip, neighbors }
-                              plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
-                                pif
-                                  (plengthBS # neighbors #== 128)
-                                  ( belowWith $ \below ->
-                                      pcombine (pforce skipped) $
-                                        pmerkle16
-                                          # nibble
-                                          # below
-                                          # (psliceBS # 0 # 32 # neighbors)
-                                          # (psliceBS # 32 # 32 # neighbors)
-                                          # (psliceBS # 64 # 32 # neighbors)
-                                          # (psliceBS # 96 # 32 # neighbors)
-                                  )
-                                  mempty
-                            , -- Fork { skip, neighbor: Neighbor { nibble, prefix, root } }
-                              pnonEmpty (pconstrFields (pat 0 afterSkip)) $ \nibbleData afterNibble ->
-                                pnonEmpty afterNibble $ \prefixData afterPrefix ->
-                                  plet (pasInt # nibbleData) $ \otherNibble ->
-                                    plet (pasByteStr # prefixData) $ \otherPrefix ->
-                                      plet (pasByteStr # pat 0 afterPrefix) $ \otherRoot ->
-                                        pif
-                                          ( 0 #<= otherNibble
-                                              #&& otherNibble #< 16
-                                              #&& otherNibble #/= nibble
-                                              #&& plengthBS # otherRoot #== 32
-                                              #&& pforkPrefixOk bodd bq otherPrefix
-                                          )
-                                          ( collapsing
-                                              (pblake2b_256 # (pforce skipped <> (pconsByte # otherNibble # otherPrefix) <> otherRoot))
-                                              ( belowWith $ \below ->
-                                                  pcombine (pforce skipped) $
-                                                    psparse16 # nibble # below # otherNibble # pcombine otherPrefix otherRoot
-                                              )
-                                          )
-                                          mempty
-                            , -- Leaf { skip, key, value }
-                              pnonEmpty afterSkip $ \keyData afterKey ->
-                                plet (pasByteStr # keyData) $ \key ->
-                                  plet (pasByteStr # pat 0 afterKey) $ \value ->
-                                    pif
-                                      (plengthBS # key #== 32 #&& plengthBS # value #== 32)
-                                      ( plet (pnibbleAt key bodd bq) $ \otherNibble ->
-                                          pif
-                                            (otherNibble #/= nibble)
-                                            ( collapsing
-                                                ( pif
-                                                    (pnibblesAgreeCursor path key skip odd q bodd bq)
-                                                    (pcombine (psuffix key odd q) value)
-                                                    mempty
-                                                )
-                                                ( belowWith $ \below ->
-                                                    pcombine (pforce skipped) $
-                                                      psparse16
-                                                        # nibble
-                                                        # below
-                                                        # otherNibble
-                                                        # pcombine (pif bodd (psuffixEven key (bq + 1)) (psuffixOdd key bq)) value
-                                                )
-                                            )
-                                            mempty
-                                      )
-                                      mempty
-                            ]
-                  )
-                  mempty
-           in pif
-                (skip #== 0)
-                (stepAt # pdelay mempty # odd # q)
-                ( pif
-                    (0 #< skip)
-                    ( plet (pif odd (q + q + 1) (q + q) + skip) $ \cursor ->
-                        stepAt # pdelay (pnibbles # path # odd # q # skip) # (pmod # cursor # 2 #== 1) # (pquot # cursor # 2)
-                    )
-                    mempty
-                )
-
 -- Total membership ------------------------------------------------------------
 
 pwalkIncludingStrict :: Term s (PByteString :--> PByteString :--> PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
@@ -484,8 +329,7 @@ pwalkPresence = phoistAcyclic $ plam $ \canCollapse path valHash ->
                                 plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
                                   pguard (plengthBS # neighbors #== 128) $
                                     pcombine (pforce skipped) $
-                                      pmerkle16
-                                        # nibble
+                                      pmerkle16 nibble
                                         # below
                                         # (psliceBS # 0 # 32 # neighbors)
                                         # (psliceBS # 32 # 32 # neighbors)
@@ -523,18 +367,8 @@ pwalkPresence = phoistAcyclic $ plam $ \canCollapse path valHash ->
                                                     (pisEmpty rest)
                                                     ( pif
                                                         canCollapse
-                                                        ( let collapsedLeaf = pcombine (psuffix key odd q) value
-                                                           in pif
-                                                                (skip #== 0)
-                                                                collapsedLeaf
-                                                                ( pguard
-                                                                    ( plet (pif odd (q + 1) q) $ \from ->
-                                                                        pif odd (pmod # pbyteAt path q # 16 #== pmod # pbyteAt key q # 16) (pconstant True)
-                                                                          #&& pif bodd (pquot # pbyteAt path bq # 16 #== pquot # pbyteAt key bq # 16) (pconstant True)
-                                                                          #&& psliceBS # from # (bq - from) # path #== psliceBS # from # (bq - from) # key
-                                                                    )
-                                                                    collapsedLeaf
-                                                                )
+                                                        ( pguard (pnibblesAgreeCursor path key skip odd q bodd bq) $
+                                                            pcombine (psuffix key odd q) value
                                                         )
                                                         (pcombine (pforce skipped) (psparse16 # nibble # pcombine nextPathSuffix valHash # otherNibble # otherHash))
                                                     )

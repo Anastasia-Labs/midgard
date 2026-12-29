@@ -441,13 +441,16 @@ outRef t = case list "input" t of
   [h, i] -> TxOutRef (TxId (Builtins.toBuiltin (bytes "input id" h))) (int "input index" i)
   _ -> error "an input is not a pair"
 
-{- | Temporary bridge for legacy captured emulator fixtures recorded before the
-Plutarch emulator re-capture: rewrites the legacy @phas@ withdrawal script hash
-to Plutarch's 'preprodTesting.phasValidatorHash'. Remove once
-@tests/fixtures/captured/*.json@ are re-captured against the Plutarch blueprint.
+{- | Temporary bridge for captured emulator fixtures recorded before an MPF
+@phas@ validator hash update: rewrites earlier @phas@ withdrawal script hashes
+(legacy Aiken and pre-optimization Plutarch) to the current
+'preprodTesting.phasValidatorHash'.
 -}
-legacyAikenPhasHash :: ByteString
-legacyAikenPhasHash = fromHex "e36568649e8f53381836961561781c1fa250eb4939791b65922827eb"
+legacyPhasHashes :: [ByteString]
+legacyPhasHashes =
+  [ fromHex "e36568649e8f53381836961561781c1fa250eb4939791b65922827eb"
+  , fromHex "a029987312daca167e07e00757d3d0fcce4eec9fd2749688c0873167"
+  ]
 
 {- | Account address ordering, TxInfo.hs:528 via @transMap@ over
 @Map AccountAddress Coin@: network, then the credential, a script before a
@@ -458,7 +461,7 @@ withdrawal (k, v) =
   let account = bytes "reward account" k
       header = BS.head account
       rawHash = BS.drop 1 account
-      hash = if rawHash == legacyAikenPhasHash then preprodTesting.phasValidatorHash else rawHash
+      hash = if rawHash `elem` legacyPhasHashes then preprodTesting.phasValidatorHash else rawHash
    in case header `shiftR` 4 of
         0xE -> ((fromIntegral (header .&. 0x0F) * 2 + 1, hash), PubKeyCredential (PubKeyHash (Builtins.toBuiltin hash)), int "withdrawal" v)
         0xF -> ((fromIntegral (header .&. 0x0F) * 2, hash), ScriptCredential (ScriptHash (Builtins.toBuiltin hash)), int "withdrawal" v)

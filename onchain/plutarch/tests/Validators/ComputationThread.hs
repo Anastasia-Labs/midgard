@@ -380,11 +380,9 @@ initCases =
           , outputs = [stepOut, out wallet [(ownCs, tn threadName, 1)] NoOutputDatum]
           }
       )
-  , -- A key over 64 bytes takes the chunked CBOR encoding. Its id makes a
-    -- 93-byte token name, which the ledger refuses and neither script checks;
-    -- the pair of cases shows the port's encoding is the builtin's.
-    mintCase "Init with a 65-byte category id (a token name the ledger refuses)" Accept (longIdInit (cbor longId))
-  , mintCase "a 65-byte category id under a definite-length key" Reject (longIdInit (BS.pack [0x58, 65] <> longId))
+  , -- L18: this synthetic category id would require a 93-byte asset name.
+    mintCase "a 65-byte category id under a chunked key" Reject (longIdInit (cbor longId))
+  , mintCase "a 65-byte category id under a definite-length key" (ProvenRedundant "L18") (longIdInit (BS.pack [0x58, 65] <> longId))
   , -- 1. The catalogue.
     mintCase "the catalogue token is of another policy" Reject (withCatalogue (TxInInfo catalogueRef (catalogueOut [(otherPolicyCs, catalogueName, 1)] (inline (B root)))))
   , mintCase "the catalogue token has another name" Reject (withCatalogue (TxInInfo catalogueRef (catalogueOut [(catalogueCs, hubName, 1)] (inline (B root)))))

@@ -307,7 +307,7 @@ pincluding = phoistAcyclic $ pfix $ \self -> plam $ \path value odd q proof ->
                         tag
                         [ plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
                             Mpf.pmerkle16
-                              # branch
+                              branch
                               # root
                               # (psliceBS # 0 # 32 # neighbors)
                               # (psliceBS # 32 # 32 # neighbors)

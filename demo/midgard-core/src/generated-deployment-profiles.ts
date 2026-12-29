@@ -682,11 +682,11 @@ export const USER_EVENT_WITNESS_SCRIPT_PREFIX =
 /** The delegated verifier script hashes pinned in `config/deployments/plutarch-pins.json`. */
 export const VERIFIER_SCRIPT_HASHES = Object.freeze({
   plutarch_phas_validator_hash:
-    "a029987312daca167e07e00757d3d0fcce4eec9fd2749688c0873167",
+    "d2c26f166f5280d28685cc960191f1c5d3bb08bdaf3170266fd19a72",
   plutarch_pexcludes_validator_hash:
-    "ca1f82c88773202315534a632b127ff45395f58f56f6c35b569b2dcb",
+    "a2d9d3803e92613788d69864404fd60fb8b938c8e4ebff62bc6c735d",
   mpf_chunked_verify_validator_hash:
-    "4ddef05ab4db608f15a033b82d72a5f407d7eb82f7f9f5740c8d8001",
+    "622ee476e4745233bd662aa7725b6bba7807f38f5e4ea59455a068de",
 } as const);
 
 export const SELECTED_DEPLOYMENT_PROFILE =
