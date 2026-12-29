@@ -32,6 +32,7 @@ module Midgard.FaultProof.Substrate.Proof (
   popenAcceptedSubjectV1Data,
   popenForcedSubjectV1,
   popenForcedSubjectFromHeader,
+  pwithForcedSubjectParts,
   popenSubjectV1,
   popenForcedLeafRawV1,
   pencodeVerdictSubjectV1,
@@ -220,48 +221,47 @@ popenForcedSubjectFromHeader ::
   (Term s PData -> TxCompactView s -> Term s r) ->
   Term s r
 popenForcedSubjectFromHeader header membership k =
-    pats [0, 1, 2, 3] (pconstrFields membership) $ \case
-      [phasRootD, keyD, leafD, proofD] ->
-        pats [0, 1, 2] (pconstrFields leafD) $ \case
-          [txIdD, submittedSrcD, verdictD] ->
-            pats [0, 1, 2] (pconstrFields submittedSrcD) $ \case
-              [compactD, witnessSetD, lengthsD] ->
-                plet (pasByteStr # txIdD) $ \txId ->
-                  plet (pserialiseData # keyD) $ \sourceKey ->
-                    pverifyForcedTxProofSourceV1
-                      txId
-                      (pasByteStr # compactD)
-                      (pasByteStr # witnessSetD)
-                      (pasByteStr # lengthsD)
-                      $ \view _ ->
-                        pguard
-                          ( pforcedLeafIsMemberV1
-                              header
-                              sourceKey
-                              (pserialiseData # leafD)
-                              (pasByteStr # phasRootD)
-                              (pasList # proofD)
+  pwithForcedSubjectParts header membership $ \subject txId compact witnessSet lengths ->
+    pverifyForcedTxProofSourceV1 txId compact witnessSet lengths $ \view _ -> k subject view
+
+-- | Authenticate the leaf and select its verdict once. The caller must still
+-- verify the three proof-source byte strings against the leaf's transaction id.
+pwithForcedSubjectParts ::
+  Term s PData ->
+  Term s PData ->
+  (Term s PData -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s r) ->
+  Term s r
+pwithForcedSubjectParts header membership k =
+  pats [0, 1, 2, 3] (pconstrFields membership) $ \case
+    [phasRootD, keyD, leafD, proofD] ->
+      pats [0, 1, 2] (pconstrFields leafD) $ \case
+        [txIdD, submittedSrcD, verdictD] ->
+          pats [0, 1, 2] (pconstrFields submittedSrcD) $ \case
+            [compactD, witnessSetD, lengthsD] ->
+              plet (pserialiseData # keyD) $ \sourceKey ->
+                pguard (pforcedLeafIsMemberV1 header sourceKey (pserialiseData # leafD) (pasByteStr # phasRootD) (pasList # proofD)) $
+                  pconstr verdictD $ \vTag vFields ->
+                    let subject dir reason =
+                          pconstrOf
+                            0
+                            [ pconstant (I version)
+                            , pconstant (I dir)
+                            , pconstant (I sourceKindForced)
+                            , txIdD
+                            , pforgetData (pdata sourceKey)
+                            , reason
+                            ]
+                     in plet
+                          ( pcaseInt
+                              vTag
+                              [ subject directionWrongfulAcceptance (pconstant (Constr 1 []))
+                              , subject directionWrongfulRejection (pconstrOf 0 [pat 0 vFields])
+                              ]
                           )
-                          $ pconstr verdictD
-                          $ \vTag vFields ->
-                            let subject dirData reasonOpt =
-                                  pconstrOf
-                                    0
-                                    [ pconstant (I version)
-                                    , dirData
-                                    , pconstant (I sourceKindForced)
-                                    , txIdD
-                                    , pforgetData (pdata sourceKey)
-                                    , reasonOpt
-                                    ]
-                             in pcaseInt
-                                  vTag
-                                  [ k (subject (pconstant (I directionWrongfulAcceptance)) (pconstant (Constr 1 []))) view
-                                  , k (subject (pconstant (I directionWrongfulRejection)) (pconstrOf 0 [pat 0 vFields])) view
-                                  ]
-              _ -> perror
-          _ -> perror
-      _ -> perror
+                          $ \opened -> k opened (pasByteStr # txIdD) (pasByteStr # compactD) (pasByteStr # witnessSetD) (pasByteStr # lengthsD)
+            _ -> perror
+        _ -> perror
+    _ -> perror
 
 {- | @open_subject_v1(thread_name, source)@: dispatches @AcceptedSource@ (0) to
 'popenAcceptedSubjectV1Data' and @ForcedSource@ (1) to 'popenForcedSubjectV1'.

@@ -61,7 +61,6 @@ module Midgard.FaultProof.TransitionTrace.Proof (
   pinitialYieldStateStructured,
   pupdateYieldState,
   pdispatchYield,
-  pdispatchedYield,
   padvanceYield,
   poneStepWitness,
   poutputSkeleton,
@@ -236,18 +235,6 @@ pvalidateTransitionHeaderEnvelope = phoistAcyclic $ plam $ \headerHash headerDat
 
 -- Phase & counted root helpers ------------------------------------------------
 
--- | @phase_for_step_index(header, step_index)@ returning the @TransitionPhase@ tag (0..3).
-pphaseForStepIndex :: Term s (PData :--> PInteger :--> PInteger)
-pphaseForStepIndex = phoistAcyclic $ plam $ \headerD stepIdx ->
-  pats [8, 9, 10, 11] (pconstrFields headerD) $ \case
-    [wdD, fD, l2D, depD] ->
-      plet (pasInt # wdD) $ \wd ->
-        plet (wd + pasInt # fD) $ \forcedEnd ->
-          plet (forcedEnd + pasInt # l2D) $ \l2End ->
-            pguard (0 #<= stepIdx #&& stepIdx #< l2End + pasInt # depD) $
-              pif (stepIdx #< wd) 0 (pif (stepIdx #< forcedEnd) 1 (pif (stepIdx #< l2End) 2 3))
-    _ -> perror
-
 -- | @event_key_phase(event_key)@: constructor tag of @EventKey@ equals @TransitionPhase@ tag (0..3).
 peventKeyPhase :: Term s PData -> Term s PInteger
 peventKeyPhase ekD =
@@ -256,29 +243,15 @@ peventKeyPhase ekD =
 pphaseTag :: Term s PData -> Term s PInteger
 pphaseTag phaseD = pconstr phaseD $ \tag _ -> tag
 
-pverifyEventToStepMembership :: Term s (PData :--> PData :--> PBool)
-pverifyEventToStepMembership = phoistAcyclic $ plam $ \headerD membershipD ->
-  pnonEmpty (pdropStatic 7 (pconstrFields headerD)) $ \rootD after7 ->
-    pats [4, 5] (pconstrFields membershipD) $ \case
-      [keyD, valD] ->
-        pverifyRootMembershipWithBytesOf eventToStepRootDomain
-          # membershipD
-          # (pasByteStr # rootD)
-          # (psum4 # after7)
-          # (pserialiseData # keyD)
-          # (pserialiseData # valD)
-      _ -> perror
-
-pverifyEventToStepNonMembership :: Term s (PData :--> PData :--> PBool)
-pverifyEventToStepNonMembership = phoistAcyclic $ plam $ \headerD nonMemD ->
-  pnonEmpty (pdropStatic 7 (pconstrFields headerD)) $ \rootD after7 ->
-    pverifyRootNonMembershipPrefixed
-      # nonMemD
-      # pconstant eventToStepRootDomain
-      # pconstant (countedRootPrefix eventToStepRootDomain)
-      # (pasByteStr # rootD)
-      # (psum4 # after7)
-      # (pserialiseData # pat 4 (pconstrFields nonMemD))
+pverifyEventToStepNonMembership :: Term s (PByteString :--> PInteger :--> PData :--> PBool)
+pverifyEventToStepNonMembership = phoistAcyclic $ plam $ \root events nonMemD ->
+  pverifyRootNonMembershipPrefixed
+    # nonMemD
+    # pconstant eventToStepRootDomain
+    # pconstant (countedRootPrefix eventToStepRootDomain)
+    # root
+    # events
+    # (pserialiseData # pat 4 (pconstrFields nonMemD))
 
 pverifyTraceBindingToEventToStep :: Term s (PData :--> PData :--> PData :--> PBool)
 pverifyTraceBindingToEventToStep = phoistAcyclic $ plam $ \headerD traceProofD eventToStepD ->
@@ -440,6 +413,58 @@ peventKeyFromSourceNonMembership snmD =
 
 -- Direct fault validators (proof.ak) ------------------------------------------
 
+-- Use the same phase boundaries for the trace count and the mapped step.
+peventToStepMismatch :: Term s PData -> Term s PData -> Term s PData -> Term s PBool
+peventToStepMismatch headerD tpD e2sD =
+  pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
+    pnonEmpty after6 $ \eventRootD after7 ->
+      pats [0, 1, 2, 3] after7 $ \case
+        [wdD, fD, l2D, depD] ->
+          plet (pasInt # wdD) $ \wd ->
+            plet (wd + pasInt # fD) $ \forcedEnd ->
+              plet (forcedEnd + pasInt # l2D) $ \l2End ->
+                plet (l2End + pasInt # depD) $ \events ->
+                  plet (pasByteStr # eventRootD) $ \eventRoot ->
+                    -- The indexed proof already bounds the step by events.
+                    let expectedPhase i = pif (i #< wd) 0 (pif (i #< forcedEnd) 1 (pif (i #< l2End) 2 3))
+                     in pguard (pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # events) $
+                        pats [1, 2, 3] (pconstrFields (pat 5 (pconstrFields tpD))) $ \case
+                          [tStepIdxD, tEventKeyD, tPhaseD] ->
+                            pconstr e2sD $ \eTag eFs ->
+                              pcaseInt
+                                eTag
+                                [ -- 0: EventToStepMembership { membership }
+                                  plet (pat 0 eFs) $ \memD ->
+                                    pats [4, 5] (pconstrFields memD) $ \case
+                                      [mKeyD, mValD] ->
+                                        pguard
+                                          ( pverifyRootMembershipWithBytesOf eventToStepRootDomain
+                                              # memD
+                                              # eventRoot
+                                              # events
+                                              # (pserialiseData # mKeyD)
+                                              # (pserialiseData # mValD)
+                                          ) $
+                                          pats [0, 1] (pconstrFields mValD) $ \case
+                                            [mStepIdxD, mPhaseD] ->
+                                              plet (pasInt # tStepIdxD) $ \tStepIdx ->
+                                                plet (pphaseTag tPhaseD) $ \tPhase ->
+                                                  mKeyD #== tEventKeyD
+                                                    #&& ( pasInt # mStepIdxD #/= tStepIdx
+                                                            #|| pphaseTag mPhaseD #/= tPhase
+                                                            #|| tPhase #/= expectedPhase tStepIdx
+                                                            #|| peventKeyPhase tEventKeyD #/= tPhase
+                                                        )
+                                            _ -> perror
+                                      _ -> perror
+                                , -- 1: EventToStepNonMembership { non_membership }
+                                  plet (pat 0 eFs) $ \nmD ->
+                                    pverifyEventToStepNonMembership # eventRoot # events # nmD
+                                      #&& pat 4 (pconstrFields nmD) #== tEventKeyD
+                                ]
+                          _ -> perror
+        _ -> perror
+
 -- | @validate_control_fault_proof(proof, asset_name)@.
 pvalidateControlFaultProof :: Term s PData -> Term s PByteString -> Term s PBool
 pvalidateControlFaultProof proofD assetName =
@@ -509,38 +534,7 @@ pvalidateControlFaultProof proofD assetName =
                   (fTag #== 2)
                   -- EventToStepMismatch { trace_proof, event_to_step }
                   ( pfieldsN 2 fFs $ \case
-                      [tpD, e2sD] -> \_ ->
-                        pnonEmpty (pdropStatic 6 (pconstrFields headerD)) $ \traceRootD after6 ->
-                          pnonEmpty after6 $ \_ after7 ->
-                            pguard (pverifyIndexedTraceProof # tpD # (pasByteStr # traceRootD) # (psum4 # after7)) $
-                              pats [1, 2, 3] (pconstrFields (pat 5 (pconstrFields tpD))) $ \case
-                                [tStepIdxD, tEventKeyD, tPhaseD] ->
-                                  pconstr e2sD $ \eTag eFs ->
-                                    pcaseInt
-                                      eTag
-                                      [ -- 0: EventToStepMembership { membership }
-                                        plet (pat 0 eFs) $ \memD ->
-                                          pguard (pverifyEventToStepMembership # headerD # memD) $
-                                            pats [4, 5] (pconstrFields memD) $ \case
-                                              [mKeyD, mValD] ->
-                                                pats [0, 1] (pconstrFields mValD) $ \case
-                                                  [mStepIdxD, mPhaseD] ->
-                                                    plet (pasInt # tStepIdxD) $ \tStepIdx ->
-                                                      plet (pphaseTag tPhaseD) $ \tPhase ->
-                                                        mKeyD #== tEventKeyD
-                                                          #&& ( pasInt # mStepIdxD #/= tStepIdx
-                                                                  #|| pphaseTag mPhaseD #/= tPhase
-                                                                  #|| tPhase #/= pphaseForStepIndex # headerD # tStepIdx
-                                                                  #|| peventKeyPhase tEventKeyD #/= tPhase
-                                                              )
-                                                  _ -> perror
-                                              _ -> perror
-                                      , -- 1: EventToStepNonMembership { non_membership }
-                                        plet (pat 0 eFs) $ \nmD ->
-                                          pverifyEventToStepNonMembership # headerD # nmD
-                                            #&& pat 4 (pconstrFields nmD) #== tEventKeyD
-                                      ]
-                                _ -> perror
+                      [tpD, e2sD] -> \_ -> peventToStepMismatch headerD tpD e2sD
                       _ -> \_ -> perror
                   )
                 $ pif
@@ -590,7 +584,9 @@ pvalidateSourceFaultProof proofD assetName =
                             [smD, e2sNmD] -> \_ ->
                               plet (peventKeyFromSourceKeyOpening smD) $ \evKey ->
                                 pverifySourceKeyOpening # headerD # smD
-                                  #&& pverifyEventToStepNonMembership # headerD # e2sNmD
+                                  #&& pnonEmpty
+                                    (pdropStatic 7 (pconstrFields headerD))
+                                    (\rootD counts -> pverifyEventToStepNonMembership # (pasByteStr # rootD) # (psum4 # counts) # e2sNmD)
                                   #&& pat 4 (pconstrFields e2sNmD) #== evKey
                             _ -> \_ -> perror
                         , -- 2: SourcePhaseMismatch { trace_proof, source_membership }
@@ -1590,22 +1586,6 @@ pdispatchYield dispatcher inputs redeemers k =
               pfieldsN 2 (pconstrFields (pinlineDatum datum)) $ \case
                 [proverD, stateOptD] -> \rest -> pnoMore rest (k proverD stateOptD (pat 0 rFs))
                 _ -> \_ -> perror
-
--- | @final_yield.dispatched(dispatcher, inputs, redeemers, references)@.
-pdispatchedYield ::
-  Term s PByteString ->
-  Term s (PBuiltinList PData) ->
-  Term s (PBuiltinList (PBuiltinPair PData PData)) ->
-  Term s (PBuiltinList PData) ->
-  (Term s PData -> Term s PData -> Term s PData -> Term s r) ->
-  Term s r
-pdispatchedYield dispatcher inputs redeemers refs k =
-  pdispatchYield dispatcher inputs redeemers $ \_ stateOptD argsD ->
-    pconstr stateOptD $ \oTag oFs ->
-      pguard (oTag #== 0) $
-        plet (pat 0 oFs) $ \stateD ->
-          plet (pcarriageRead (pat 2 (pconstrFields stateD)) (pat 5 (pconstrFields argsD)) refs) $ \d ->
-            pcarriageFields d $ \headerD faultD -> k headerD faultD argsD
 
 -- | @final_yield.advance(proverD, outputIndex, outputs, nextStateD)@.
 padvanceYield ::

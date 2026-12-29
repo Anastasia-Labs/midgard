@@ -24,6 +24,7 @@ module Midgard.FaultProof.NativeTx (
   nativeTxStep,
   nativeTxContinue,
   nativeTxContinueWith,
+  pwithSourceParts,
   pblockHeader,
   pchallengedBlock,
   pchallengedBlockPayload,
@@ -40,8 +41,9 @@ import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pfieldsN, 
 import Midgard.Lib.Hub (phubStateQueue)
 import Midgard.Lib.LinkedList (pnodeInfo, pnodeKey)
 import Midgard.Lib.Mpf (emptyMerkleTreeRoot)
-import Midgard.Lib.NativeTx.Codec (Bounds (AtMost), Major (Prefixed), TwoBytes (Converted), pbyteAt, pbytesAre, pcborHeadWith)
-import Midgard.Lib.NativeTx.Compact (TxCompactView (..), ValidationSourceKind (Normal), pcanonicalUintEndFrom, pdecodeNativeTxWitnessSetCompact, pverifyTxCompactCborV1Of)
+import Midgard.Lib.NativeTx.Codec (Bounds (AtMost), Major (Prefixed), TwoBytes (Converted), pbytesAre, pcborHeadWith)
+import Midgard.Lib.NativeTx.Compact (TxCompactView)
+import Midgard.Lib.NativeTx.Compact.Source (pverifyNativeTxProofSourceV1)
 import Midgard.Lib.NativeTx.SerialisedData (pdataBytes)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -82,20 +84,25 @@ nativeTxContinue ::
   (Term s PInteger -> Term s PInteger -> (Move s -> Term s PBool) -> Term s PBool) ->
   (NativeTxMove s -> Term s PBool) ->
   Term s PBool
-nativeTxContinue env hub = nativeTxContinueWith (pchallengedBlock (pasByteStr # hub)) env
+nativeTxContinue env hub carriage continue family =
+  nativeTxContinueWith (pchallengedBlock (pasByteStr # hub)) verify env carriage continue $ \move header blockTimeD txId source view ->
+    family NativeTxMove {move, header, blockTimeD, txId, source, view}
+  where
+    verify txId source k =
+      pwithSourceParts txId source $ \(compact, witnessSet, lengths) ->
+        pverifyNativeTxProofSourceV1 txId compact witnessSet lengths $ \view _ -> k view
 
-{- | Like 'nativeTxContinue', with a caller-supplied block-node opener so a
-validator whose other arms also open the challenged block can share one
-compiled closure across arms without penalizing single-arm validators.
--}
+-- | Supply the block and source readers so subject steps can share verification
+-- with their forced arm. A reader returning raw parts leaves verification to the family.
 nativeTxContinueWith ::
   (Term s (PBuiltinList PData) -> Term s PInteger -> Term s PInteger -> Term s PByteString -> (Term s PData -> Term s PData -> Term s PBool) -> Term s PBool) ->
+  (Term s PByteString -> Term s PByteString -> (a -> Term s PBool) -> Term s PBool) ->
   Env ->
   Term s PData ->
   (Term s PInteger -> Term s PInteger -> (Move s -> Term s PBool) -> Term s PBool) ->
-  (NativeTxMove s -> Term s PBool) ->
+  (Move s -> Term s (PBuiltinList PData) -> Term s PData -> Term s PByteString -> Term s PByteString -> a -> Term s PBool) ->
   Term s PBool
-nativeTxContinueWith openBlock env carriage continue family =
+nativeTxContinueWith openBlock readSource env carriage continue family =
   pconstr carriage $ \route carriageFields ->
     pats [0, 1, 2, 3, 4, 5, 6, 7] (pconstrFields (pat 0 carriageFields)) $ \case
       [inputIndex, outputIndex, hubIndex, nodeIndex, txIdData, sourceData, rootData, opening] ->
@@ -111,50 +118,27 @@ nativeTxContinueWith openBlock env carriage continue family =
                           [ pphasMembership env root txId source opening redeemers
                           , pchunkMembership env root txId source opening redeemers
                           ]
-                   in pverifiedSource txId source $ \view ->
+                   in readSource txId source $ \parts ->
                         pblockHeaderWith openBlock refs (pasInt # hubIndex) (pasInt # nodeIndex) move.thread.name root $ \header blockTimeD ->
-                          membership #&& family NativeTxMove {move, header, blockTimeD, txId, source, view}
+                          membership #&& family move header blockTimeD txId source parts
       _ -> perror
 
 -- The source ------------------------------------------------------------------
 
-{- | @verify_native_tx_in_state_queue_node_with@ up to the block: the leaf
-value is the canonical CBOR of @L2TransactionSourceV1 { tx_id,
-NativeTxProofSourceV1 { compact_cbor, witness_set_compact_cbor,
-field_preimage_lengths_cbor } }@ with that tx-id, and the proof source it
-holds verifies (@verify_native_tx_proof_source_v1@).
-
-Aiken decodes the leaf, casts it and requires it to re-serialise to the same
-bytes. That accepts exactly the bytes @serialiseData@ gives for a value of
-that shape, which is what is parsed here: @d8 79 9f@ (constructor 0, an
-indefinite list), the 32-byte id as @58 20@, the inner record's head, three
-byte strings as 'pdataBytes' reads them, two breaks, the end. An id of another
-length fails Aiken's tx-id hash check and fails here.
--}
-pverifiedSource :: Term s PByteString -> Term s PByteString -> (TxCompactView s -> Term s PBool) -> Term s PBool
-pverifiedSource txId source k =
+-- | Read the canonical L2TransactionSourceV1 envelope and bind its id.
+-- The caller must verify the compact bytes, witness set and field lengths.
+pwithSourceParts ::
+  Term s PByteString ->
+  Term s PByteString ->
+  ((Term s PByteString, Term s PByteString, Term s PByteString) -> Term s PBool) ->
+  Term s PBool
+pwithSourceParts txId source k =
   pguard (psliceBS # 0 # 40 # source #== (pconstant "\xd8\x79\x9f\x58\x20" <> txId <> pconstant "\xd8\x79\x9f")) $
     pmatch (pdataBytes # source # 40) $ \(PPair compact afterCompact) ->
       pmatch (pdataBytes # source # afterCompact) $ \(PPair witnessSet afterWitnessSet) ->
         pmatch (pdataBytes # source # afterWitnessSet) $ \(PPair lengths end) ->
           pguard (plengthBS # source #== end + 2 #&& pbytesAre source end "\xff\xff") $
-            pverifyTxCompactCborV1Of Normal txId compact $ \view ->
-              pguard (pblake2b_256 # witnessSet #== view.witnessSetHash) $
-                -- Decoded although nothing of it is read: the Aiken build
-                -- decodes it too (`_witness_set` is bound from a pair).
-                pdecodeNativeTxWitnessSetCompact witnessSet $ \_ ->
-                  pguard (pfieldPreimageLengths # lengths) (k view)
-
-{- | @decode_native_tx_field_preimage_lengths_v1@, whose result Aiken forces
-for its checks only: @89@, nine canonical unsigned integers, the end. The
-exact-end check is what makes 'pcanonicalUintEndFrom' sound here.
--}
-pfieldPreimageLengths :: Term s (PByteString :--> PBool)
-pfieldPreimageLengths = phoistAcyclic $ plam $ \bytes ->
-  pbyteAt bytes 0 #== 0x89 #&& go (9 :: Int) bytes 1
-  where
-    go 0 bytes offset = plengthBS # bytes #== offset
-    go n bytes offset = plet (pcanonicalUintEndFrom # bytes # offset) $ \next -> go (n - 1) bytes next
+            k (compact, witnessSet, lengths)
 
 -- The block -------------------------------------------------------------------
 

@@ -204,6 +204,10 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
       pnonEmpty argFields $ \inIdxD afterIn ->
         pnonEmpty afterIn $ \outIdxD restArgs ->
           continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
+            plet (pasByteStr # hub) $ \hubBytes ->
+            plet (pasList # move.field txReferenceInputs) $ \refs ->
+            plet (pasMap # move.field txRedeemers) $ \reds ->
+            plet (pverifyDomainMembership env # hubBytes # refs # reds # move.thread.name) $ \verifyMembership ->
             plet (pasByteStr # next) $ \nextScriptHash ->
               plet
                 ( plam $ \valHashD totalLenD cv0 cur0 batchBytes ->
@@ -240,14 +244,14 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                   plet (pasByteStr # leafValD) $ \committedLeafValue ->
                                     plet (pasByteStr # rootD) $ \root ->
                                       pauthHeaderForRootDomain
-                                        # (pasByteStr # hub)
-                                        # (pasList # move.field txReferenceInputs)
+                                        # hubBytes
+                                        # refs
                                         # (pasInt # hubIdxD)
                                         # (pasInt # nodeIdxD)
                                         # move.thread.name
                                         # pconstant transactionsV1RootDomain
                                         # root
-                                        #&& pphasMembershipRaw env root committedTxId committedLeafValue proof (pasMap # move.field txRedeemers)
+                                        #&& pphasMembershipRaw env root committedTxId committedLeafValue proof reds
                                         #&& move.nextHash #== nextScriptHash
                                         #&& plet
                                           (padjudicateCommittedSourceLeaf # committedTxId # committedLeafValue)
@@ -259,11 +263,7 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                               pguard (pisNone # move.thread.state) $
                                 pguard (move.nextHash #== nextScriptHash) $
                                   pguard
-                                    ( pverifyDomainMembership env
-                                        # (pasByteStr # hub)
-                                        # (pasList # move.field txReferenceInputs)
-                                        # (pasMap # move.field txRedeemers)
-                                        # move.thread.name
+                                    ( verifyMembership
                                         # pconstant transactionsV1RootDomain
                                         # hubIdxD
                                         # nodeIdxD
@@ -272,7 +272,7 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                         # rootD
                                         # membershipByHashD
                                     )
-                                    $ plet (pconcatRawChunks # (pasList # move.field txReferenceInputs) # (pasList # chunkRefIndicesD))
+                                    $ plet (pconcatRawChunks # refs # (pasList # chunkRefIndicesD))
                                     $ \fullBytes ->
                                       pguard (pblake2b_256 # fullBytes #== pasByteStr # valHashD) $
                                         plet
@@ -295,11 +295,7 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                   [hubIdxD, nodeIdxD, txIdD, valHashD, rootD, membershipByHashD, totalLenD, batchBytesD] -> \_ ->
                                     pguard (pconstant maxValidSourceLeafBytes #< (pasInt # totalLenD)) $
                                       pguard
-                                        ( pverifyDomainMembership env
-                                            # (pasByteStr # hub)
-                                            # (pasList # move.field txReferenceInputs)
-                                            # (pasMap # move.field txRedeemers)
-                                            # move.thread.name
+                                        ( verifyMembership
                                             # pconstant transactionsV1RootDomain
                                             # hubIdxD
                                             # nodeIdxD
@@ -323,11 +319,7 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                         plet (pasInt # domainTagD) $ \domainTag ->
                                           pcountedDomainInfo domainTag $ \rootDomain maxValid ->
                                             pguard
-                                              ( pverifyDomainMembership env
-                                                  # (pasByteStr # hub)
-                                                  # (pasList # move.field txReferenceInputs)
-                                                  # (pasMap # move.field txRedeemers)
-                                                  # move.thread.name
+                                              ( verifyMembership
                                                   # rootDomain
                                                   # hubIdxD
                                                   # nodeIdxD
@@ -336,7 +328,7 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                                   # rootD
                                                   # membershipByHashD
                                               )
-                                              $ plet (pconcatRawChunks # (pasList # move.field txReferenceInputs) # (pasList # chunkRefIndicesD))
+                                              $ plet (pconcatRawChunks # refs # (pasList # chunkRefIndicesD))
                                               $ \fullBytes ->
                                                 pguard (pblake2b_256 # fullBytes #== pasByteStr # valHashD) $
                                                   maxValid #< plengthBS # fullBytes
@@ -362,11 +354,7 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                             pcountedDomainInfo domainTag $ \rootDomain maxValid ->
                                               pguard (maxValid #< pasInt # totalLenD) $
                                                 pguard
-                                                  ( pverifyDomainMembership env
-                                                      # (pasByteStr # hub)
-                                                      # (pasList # move.field txReferenceInputs)
-                                                      # (pasMap # move.field txRedeemers)
-                                                      # move.thread.name
+                                                  ( verifyMembership
                                                       # rootDomain
                                                       # hubIdxD
                                                       # nodeIdxD
@@ -385,27 +373,22 @@ daHashPreimageStep01 env = plam $ \next threadPolicy hub ->
                                       pguard (move.nextHash #== nextScriptHash #&& move.nextState #== pconstant (Constr 0 [Constr 0 []])) $
                                         plet (pasInt # domainTagD) $ \domainTag ->
                                           pcountedDomainInfo domainTag $ \rootDomain _ ->
-                                            plet (pasList # move.field txReferenceInputs) $ \refs ->
-                                              pguard
-                                                ( pverifyDomainMembership env
-                                                    # (pasByteStr # hub)
-                                                    # refs
-                                                    # (pasMap # move.field txRedeemers)
-                                                    # move.thread.name
-                                                    # rootDomain
-                                                    # hubIdxD
-                                                    # nodeIdxD
-                                                    # keyD
-                                                    # valHashD
-                                                    # rootD
-                                                    # membershipByHashD
-                                                )
-                                                $ pinput (pindexFrom0 (pasInt # dataRefIdxD) refs)
-                                                $ \_ refOut ->
-                                                  poutput refOut $ \_ _ datumD _ ->
-                                                    plet (pinlineDatum datumD) $ \valData ->
-                                                      pblake2b_256 # (pserialiseData # valData) #== pasByteStr # valHashD
-                                                        #&& pinvert (pisValidCountedRootLeaf # domainTag # valData)
+                                            pguard
+                                              ( verifyMembership
+                                                  # rootDomain
+                                                  # hubIdxD
+                                                  # nodeIdxD
+                                                  # keyD
+                                                  # valHashD
+                                                  # rootD
+                                                  # membershipByHashD
+                                              )
+                                              $ pinput (pindexFrom0 (pasInt # dataRefIdxD) refs)
+                                              $ \_ refOut ->
+                                                poutput refOut $ \_ _ datumD _ ->
+                                                  plet (pinlineDatum datumD) $ \valData ->
+                                                    pblake2b_256 # (pserialiseData # valData) #== pasByteStr # valHashD
+                                                      #&& pinvert (pisValidCountedRootLeaf # domainTag # valData)
                                   _ -> \_ -> perror
                               ]
                         ]

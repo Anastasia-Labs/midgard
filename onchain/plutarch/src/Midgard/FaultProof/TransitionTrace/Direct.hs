@@ -80,13 +80,14 @@ import Midgard.Lib.Context (
   pindexFrom0,
   pinput,
   poutput,
+  prequireYield,
   ptokens,
+  ptxInfoOf,
   txInputs,
   txOutputs,
   txRedeemers,
   txReferenceInputs,
   txValidRange,
-  txWithdrawals,
  )
 import Midgard.Lib.Data (
   pat,
@@ -97,6 +98,7 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
+  pevaluated,
   pfieldsN,
   pguard,
   pisEmpty,
@@ -307,37 +309,10 @@ transitionTraceRouteV1 = plam $ \finalHashesD threadPolicy ctx ->
     )
     ctx
 
--- Shared helper for requiring an authenticated zero yield from tx fields ------
-
-pcheckYieldFrom ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PData ->
-  Term s PData ->
-  Term s PBool ->
-  Term s PBool
-pcheckYieldFrom authPolicy role idx refsD withdrawalsD k =
-  pinput (pindexFrom0 idx (pasList # refsD)) $ \_ yieldRef ->
-    poutput yieldRef $ \_ value _ referenceScript ->
-      pconstr referenceScript $ \scriptTag scriptFields ->
-        pcaseInt
-          scriptTag
-          [ plet (pasByteStr # pat 0 scriptFields) $ \scriptHash ->
-              pnonEmpty (pasMap # value) (\_ rest -> psoleTokenRole # role # (ptokens # authPolicy # rest))
-                #&& pzeroWithdrawal # scriptHash # (pasMap # withdrawalsD)
-                #&& k
-          ]
-  where
-    psoleTokenRole = phoistAcyclic $ plam $ \r tokens ->
-      pnonEmpty tokens $ \entry more ->
-        pnoMore more $
-          punpair entry $ \nm qty -> pasByteStr # nm #== r #&& pasInt # qty #== 1
-    pzeroWithdrawal = phoistAcyclic $ pfix $ \self -> plam $ \sh ws ->
-      pnonEmpty ws $ \entry rest ->
-        punpair entry $ \cred amt ->
-          pconstr cred $ \cTag cFs ->
-            pif (cTag #== 1 #&& pasByteStr # pat 0 cFs #== sh) (pasInt # amt #== 0) (self # sh # rest)
+-- A required yield aborts on failure. The step skeleton expects a predicate.
+pyieldAuthorized :: Term s PData -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s PBool
+pyieldAuthorized ctx policy role idx =
+  pevaluated (prequireYield # policy # role # idx # ptxInfoOf ctx) (pconstant True)
 
 -- 7. accepted_transaction_v1.main ---------------------------------------------
 -- params: thread_policy, proof_policy, proof_addr, ref_script_auth_policy
@@ -347,7 +322,7 @@ transitionTraceAcceptedTransactionV1 ::
 transitionTraceAcceptedTransactionV1 = plam $ \threadPolicy proofPolicy proofAddress authPolicyD ctx ->
   finalStep
     Final {proofPolicy, proofAddress, threadPolicy}
-    [txReferenceInputs, txWithdrawals]
+    [txReferenceInputs]
     ( \finish ->
         pconstr finish.thread.state $ \oTag oFs ->
           pguard (oTag #== 0) $
@@ -367,13 +342,7 @@ transitionTraceAcceptedTransactionV1 = plam $ \threadPolicy proofPolicy proofAdd
                                       (pasList # yieldIdxsD)
                                       ( \yIdxD yRest ->
                                           pnoMore yRest $
-                                            pcheckYieldFrom
-                                              authPolicy
-                                              (pconstant l2ReplayRole)
-                                              (pasInt # yIdxD)
-                                              (finish.field txReferenceInputs)
-                                              (finish.field txWithdrawals)
-                                              (pconstant True)
+                                            pyieldAuthorized ctx authPolicy (pconstant l2ReplayRole) (pasInt # yIdxD)
                                       )
                                 )
                                 ( let roleForPhase =
@@ -418,13 +387,7 @@ transitionTraceAcceptedTransactionV1 = plam $ \threadPolicy proofPolicy proofAdd
                                                 )
                                                 ( pnonEmpty (pasList # yieldIdxsD) $ \yIdxD yRest ->
                                                     pnoMore yRest $
-                                                      pcheckYieldFrom
-                                                        authPolicy
-                                                        roleForPhase
-                                                        (pasInt # yIdxD)
-                                                        (finish.field txReferenceInputs)
-                                                        (finish.field txWithdrawals)
-                                                        (pconstant True)
+                                                      pyieldAuthorized ctx authPolicy roleForPhase (pasInt # yIdxD)
                                                 )
                                         )
                                 )
@@ -442,7 +405,7 @@ transitionTraceDepositV1 ::
 transitionTraceDepositV1 env = plam $ \threadPolicy proofPolicy proofAddress authPolicyD hubOracleD ctx ->
   finalStep
     Final {proofPolicy, proofAddress, threadPolicy}
-    [txReferenceInputs, txWithdrawals, txValidRange]
+    [txReferenceInputs, txValidRange]
     ( \finish ->
         pconstr finish.thread.state $ \oTag oFs ->
           pguard (oTag #== 0) $
@@ -458,27 +421,21 @@ transitionTraceDepositV1 env = plam $ \threadPolicy proofPolicy proofAddress aut
                               (phase #== 5)
                               ( pnonEmpty (pasList # yieldIdxsD) $ \yIdxD yRest ->
                                   pnoMore yRest $
-                                    pcheckYieldFrom
-                                      authPolicy
-                                      (pconstant depositReplayRole)
-                                      (pasInt # yIdxD)
-                                      (finish.field txReferenceInputs)
-                                      (finish.field txWithdrawals)
-                                      ( finish.closes (pasInt # outIdxD) (pasInt # proofIdxD)
-                                          #&& pconstr
-                                            compWitnessOptD
-                                            ( \cTag cFs ->
-                                                cTag #== 0
-                                                  #&& prequireCompletedFraudWitness
-                                                    env
-                                                    (phubStateQueue (pasByteStr # hubOracleD) (pasList # finish.field txReferenceInputs) (pasInt # hubIdxD))
-                                                    finish.thread.name
-                                                    (pat 0 cFs)
-                                                    (pasList # finish.field txOutputs)
-                                                    (pasList # finish.field txReferenceInputs)
-                                                    (finish.field txValidRange)
-                                            )
-                                      )
+                                    pyieldAuthorized ctx authPolicy (pconstant depositReplayRole) (pasInt # yIdxD)
+                                      #&& finish.closes (pasInt # outIdxD) (pasInt # proofIdxD)
+                                      #&& pconstr
+                                        compWitnessOptD
+                                        ( \cTag cFs ->
+                                            cTag #== 0
+                                              #&& prequireCompletedFraudWitness
+                                                env
+                                                (phubStateQueue (pasByteStr # hubOracleD) (pasList # finish.field txReferenceInputs) (pasInt # hubIdxD))
+                                                finish.thread.name
+                                                (pat 0 cFs)
+                                                (pasList # finish.field txOutputs)
+                                                (pasList # finish.field txReferenceInputs)
+                                                (finish.field txValidRange)
+                                        )
                               )
                               ( finish.moves ProverOnly Preserve (pasInt # outIdxD) $ \nextHash nextState ->
                                   nextHash #== finish.thread.ownHash
@@ -513,13 +470,7 @@ transitionTraceDepositV1 env = plam $ \threadPolicy proofPolicy proofAddress aut
                                                 ]
                                          in pnonEmpty (pasList # yieldIdxsD) $ \yIdxD yRest ->
                                               pnoMore yRest $
-                                                pcheckYieldFrom
-                                                  authPolicy
-                                                  roleForPhase
-                                                  (pasInt # yIdxD)
-                                                  (finish.field txReferenceInputs)
-                                                  (finish.field txWithdrawals)
-                                                  (pconstant True)
+                                                pyieldAuthorized ctx authPolicy roleForPhase (pasInt # yIdxD)
                                       )
                               )
                         _ -> perror
@@ -536,7 +487,7 @@ transitionTraceL1EventV1 ::
 transitionTraceL1EventV1 env = plam $ \threadPolicy proofPolicy proofAddress authPolicyD hubOracleD ctx ->
   finalStep
     Final {proofPolicy, proofAddress, threadPolicy}
-    [txReferenceInputs, txWithdrawals, txValidRange]
+    [txReferenceInputs, txValidRange]
     ( \finish ->
         pats [0, 1, 2, 4, 5] finish.arguments $ \case
           [outIdxD, hubIdxD, proofIdxD, compWitnessD, yieldIdxD] ->
@@ -553,13 +504,7 @@ transitionTraceL1EventV1 env = plam $ \threadPolicy proofPolicy proofAddress aut
                 finish.thread.state
                 ( \oTag oFs ->
                     oTag #== 0
-                      #&& pcheckYieldFrom
-                        (pasByteStr # authPolicyD)
-                        (proleForL1Event (pat 0 oFs))
-                        (pasInt # yieldIdxD)
-                        (finish.field txReferenceInputs)
-                        (finish.field txWithdrawals)
-                        (pconstant True)
+                      #&& pyieldAuthorized ctx (pasByteStr # authPolicyD) (proleForL1Event (pat 0 oFs)) (pasInt # yieldIdxD)
                 )
           _ -> perror
     )

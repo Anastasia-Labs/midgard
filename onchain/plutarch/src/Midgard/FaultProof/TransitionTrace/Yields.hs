@@ -56,7 +56,6 @@ import Midgard.FaultProof.TransitionTrace.Proof (
   pcarriageFields,
   pcarriageRead,
   pdispatchYield,
-  pdispatchedYield,
   pledgerOutrefKey,
   poneStepWitness,
   poutputBytes,
@@ -120,6 +119,7 @@ import Midgard.Lib.LedgerOutput.Scan (
   pterminalIsExactWellFormed,
   ptoControlData,
   pwithScanControl,
+  pwithScanPosition,
   stageAsset,
   stageOptionalField,
   stageRequiredFields,
@@ -180,21 +180,21 @@ pscanBatch initCtrl bytesTerm initStart initEnd initRem k =
             pif
               (rem #== 0 #|| pterminalIsExactWellFormed # ctrl # len)
               (k ctrl start end)
-              ( pwithScanControl ctrl $ \cf ->
-                  plet (pasInt # cf.stage) $ \st ->
+              ( pwithScanPosition ctrl $ \stage cursor ->
+                  plet stage $ \st ->
                     plet
                       ( pmatch (pfinishWellFormed # ctrl # len) $ \case
                           PJust finished -> finished
                           PNothing ->
-                            pmatch (pstepWellFormed # ctrl # len # bytes # (pasInt # cf.cursor)) $ \case
+                            pmatch (pstepWellFormed # ctrl # len # bytes # cursor) $ \case
                               PJust next -> next
                               PNothing -> perror
                       )
                       $ \nextCtrl ->
-                        pwithScanControl nextCtrl $ \nf ->
-                          plet (pasInt # nf.cursor) $ \nextCur ->
+                        pwithScanPosition nextCtrl $ \nextStage nextCursor ->
+                          plet nextCursor $ \nextCur ->
                             let nextStart = pif (st #== pconstant stageRequiredFields) nextCur start
-                                nextEnd = pif (st #<= pconstant stageAsset #&& pasInt # nf.stage #== pconstant stageOptionalField) nextCur end
+                                nextEnd = pif (st #<= pconstant stageAsset #&& nextStage #== pconstant stageOptionalField) nextCur end
                              in self # nextCtrl # nextStart # nextEnd # (rem - 1)
               )
        in go # initCtrl # initStart # initEnd # initRem
@@ -208,8 +208,8 @@ pscanWhole bytesTerm k =
   plet bytesTerm $ \bytes ->
     plet (plengthBS # bytes) $ \len ->
       let go = pfix $ \self -> plam $ \ctrl vStart ->
-            pwithScanControl ctrl $ \cf ->
-              plet (pasInt # cf.stage) $ \st ->
+            pwithScanPosition ctrl $ \stage cursor ->
+              plet stage $ \st ->
                 pif
                   (st #== pconstant stageTerminal)
                   (pguard (pterminalIsExactWellFormed # ctrl # len) (k ctrl vStart))
@@ -217,7 +217,7 @@ pscanWhole bytesTerm k =
                       ( pmatch (pfinishWellFormed # ctrl # len) $ \case
                           PJust finished -> finished
                           PNothing ->
-                            pmatch (pstepWellFormed # ctrl # len # bytes # (pasInt # cf.cursor)) $ \case
+                            pmatch (pstepWellFormed # ctrl # len # bytes # cursor) $ \case
                               PJust next -> next
                               PNothing -> perror
                       )
@@ -225,7 +225,7 @@ pscanWhole bytesTerm k =
                         let nextVStart =
                               pif
                                 (st #== pconstant stageRequiredFields)
-                                (pwithScanControl nextCtrl (\nf -> pasInt # nf.cursor))
+                                (pwithScanPosition nextCtrl (\_ cursorNext -> cursorNext))
                                 vStart
                          in self # nextCtrl # nextVStart
                   )
@@ -368,7 +368,7 @@ poutputSummariesStep stateD bytes witnessD =
   pats [11, 15, 20] (pconstrFields stateD) $ \case
     [scanCborD, valSumOptD, datumWalkOptD] ->
       pwithScanControl (pdecodeWrittenControl # (pasByteStr # scanCborD)) $ \cf ->
-        let finishWith datumOptD =
+        let finishWith = plam $ \datumOptD ->
               pconstr valSumOptD $ \vTag vFs ->
                 pguard (vTag #== 0) $
                   pupdateYieldState
@@ -377,33 +377,34 @@ poutputSummariesStep stateD bytes witnessD =
                     , (10, pconstrOf 0 [pforgetData (pdata (pconsBuiltin # psummaryOf cf bytes (pat 0 vFs) datumOptD # pcon PNil))])
                     , (20, pconstant (Constr 1 []))
                     ]
-         in plet (pasInt # cf.datumOffset) $ \dOff ->
-              pif
-                (dOff #== -1)
-                (finishWith (pconstant (Constr 1 [])))
-                ( let withCheckpoint k =
+         in plet finishWith $ \finish ->
+              plet (pasInt # cf.datumOffset) $ \dOff ->
+                pif
+                  (dOff #== -1)
+                  (finish # pconstant (Constr 1 []))
+                  ( plet
+                      ( plam $ \off frame sr ->
+                          presumeDatum
+                            cf
+                            bytes
+                            off
+                            frame
+                            sr
+                            witnessD
+                            (\nOff nFrame nSr -> pupdateYieldState stateD [(20, pconstrOf 0 [pconstrOf 0 [pI nOff, nFrame, pB nSr]])])
+                            (\dSum -> finish # pconstrOf 0 [dSum])
+                            perror
+                      )
+                      $ \resume ->
                         pconstr datumWalkOptD $ \dwTag dwFs ->
                           pcaseInt
                             dwTag
-                            [ -- 0: Some(Walk { offset, frame, stack_root })
-                              pfieldsN 3 (pconstrFields (pat 0 dwFs)) $ \case
-                                [offD, frameD, srD] -> \_ -> k (pasInt # offD) frameD (pasByteStr # srD)
+                            [ pfieldsN 3 (pconstrFields (pat 0 dwFs)) $ \case
+                                [offD, frameD, srD] -> \_ -> resume # (pasInt # offD) # frameD # (pasByteStr # srD)
                                 _ -> \_ -> perror
-                            , -- 1: None -> walk.start(facts.datum_offset)
-                              k dOff rootFrame (pconstant emptyStackRoot)
+                            , resume # dOff # rootFrame # pconstant emptyStackRoot
                             ]
-                   in withCheckpoint $ \off frame sr ->
-                        presumeDatum
-                          cf
-                          bytes
-                          off
-                          frame
-                          sr
-                          witnessD
-                          (\nOff nFrame nSr -> pupdateYieldState stateD [(20, pconstrOf 0 [pconstrOf 0 [pI nOff, nFrame, pB nSr]])])
-                          (\dSum -> finishWith (pconstrOf 0 [dSum]))
-                          perror
-                )
+                  )
     _ -> perror
 
 -- =============================================================================
@@ -438,24 +439,24 @@ transitionTraceOutputStepSummary = plam $ \_dispatcher ctx ->
             plet (Val.pfinalize # pvalueBatch (Val.pinitialControl # (pasInt # cf.assetCount)) cf (pasList # witnessesD)) $ \valSumOptD ->
               pconstr valSumOptD $ \vTag vFs ->
                 pguard (vTag #== 0) $
-                  let withDatumSum k =
-                        plet (pasInt # cf.datumOffset) $ \dOff ->
-                          pif
-                            (dOff #== -1)
-                            (k (pconstant (Constr 1 [])))
-                            ( presumeDatum
-                                cf
-                                bytes
-                                dOff
-                                rootFrame
-                                (pconstant emptyStackRoot)
-                                datumWitnessD
-                                (\_ _ _ -> perror)
-                                (\dSum -> k (pconstrOf 0 [dSum]))
-                                perror
-                            )
-                   in withDatumSum $ \datumOptD ->
-                        pcheck (psummaryOf cf bytes (pat 0 vFs) datumOptD #== summaryD)
+                  plet (pasInt # cf.datumOffset) $ \dOff ->
+                    plet
+                      ( pif
+                          (dOff #== -1)
+                          (pconstant (Constr 1 []))
+                          ( presumeDatum
+                              cf
+                              bytes
+                              dOff
+                              rootFrame
+                              (pconstant emptyStackRoot)
+                              datumWitnessD
+                              (\_ _ _ -> perror)
+                              (\dSum -> pconstrOf 0 [dSum])
+                              perror
+                          )
+                      )
+                      $ \datumOptD -> pcheck (psummaryOf cf bytes (pat 0 vFs) datumOptD #== summaryD)
       _ -> \_ -> perror
 
 -- =============================================================================
@@ -695,8 +696,8 @@ psourceMatches srcValD evPol evAsset requested =
                                   pnonEmpty (pdropList # (idx - start) # toks) $ \actual tailToks ->
                                     punpair actual $ \aNmD aQtyD ->
                                       (pinvert (l1Pol #== evPol) #|| pinvert (nm #== evAsset))
-                                        #&& aNmD #== nmD
-                                        #&& aQtyD #== qtyD
+                                        #&& pasByteStr # aNmD #== nm
+                                        #&& pasInt # aQtyD #== pasInt # qtyD
                                         #&& self # rest # pol # l1Pol # (idx + 1) # tailToks
                            in pif
                                 (pol #== curPol)
@@ -840,87 +841,84 @@ transitionTraceDepositYieldsProjection env = plam $ \dispatcherD hubOracleD retA
   pwithdrawOnly ctx $ \tx outHashRedD ->
     plet (pasByteStr # outHashRedD) $ \outHashRed ->
       pats [txInputs, txReferenceInputs, txOutputs, txValidRange, txRedeemers] tx $ \case
-      [inputsD, refsD, outputsD, rangeD, redsD] ->
-        plet (pasByteStr # dispatcherD) $ \dispatcher ->
-          plet (pasList # inputsD) $ \inputs ->
-            plet (pasList # refsD) $ \refs ->
-              plet (pasList # outputsD) $ \outputs ->
-                plet (pasMap # redsD) $ \reds ->
-                  pdispatchYield dispatcher inputs reds $ \proverD stateOptD argsD ->
-                    pconstr stateOptD $ \oTag oFs ->
-                      pguard (oTag #== 0) $
-                        plet (pat 0 oFs) $ \stateD ->
-                          pats [0, 1, 7, 13, 14] (pconstrFields stateD) $ \case
-                            [kindD, phaseD, outHashD, vStartD, vEndD] ->
-                              pguard (pasInt # kindD #== 1) $
-                                plet (pasInt # phaseD) $ \phase ->
-                                  pcheck $
-                                    pif
-                                      (phase #== 10)
-                                      ( pdepositSourceOpen stateD argsD $ \_ evD _ ->
-                                          plet (pprojectedEmptyDepositOutput (pat 1 (pconstrFields evD))) $ \expected ->
-                                            pats [1, 6] (pconstrFields argsD) $ \case
-                                              [outIdxD, outRefIdxsD] ->
-                                                poutputSkeleton (pasInt # vStartD) (pasInt # vEndD) (poutputBytes (pasByteStr # outHashD) (pasList # outRefIdxsD) refs) #== expected
-                                                  #&& padvanceYield proverD (pasInt # outIdxD) outputs (pupdateYieldState stateD [(1, pconstant (I 8))])
-                                              _ -> perror
-                                      )
-                                      ( pguard (phase #== 0) $
-                                          pdispatchedYield dispatcher inputs reds refs $ \headerD faultD _ ->
-                                            pats [1, 2, 7, 8, 9] (pconstrFields argsD) $ \case
-                                              [outIdxD, hubIdxD, depEvRefIdxD, depExtRefOptD, depOpenOptD] ->
-                                                pguard (pisNone # depOpenOptD) $
-                                                  pfieldsN 4 (poneStepWitness faultD 3) $ \case
-                                                    [tpD, _, srcD, projD] -> \wRest ->
-                                                      pnoMore wRest $
-                                                        pats [4, 5] (pconstrFields srcD) $ \case
-                                                          [srcKeyD, srcValD] ->
-                                                            pats [7, 17] (phubFields (pasByteStr # hubOracleD) refs (pasInt # hubIdxD)) $ \case
-                                                              [depPolD, depAddrD] ->
-                                                                pclosedBounds env.maxValidityRangeLength rangeD $ \lower upper ->
-                                                                  pguard (pcapturedAfterCoverage # (pasInt # pat 13 (pconstrFields headerD)) # lower # upper) $
-                                                                    pcaptureOpenWith
-                                                                      tx
-                                                                      (pasByteStr # depPolD)
-                                                                      depAddrD
-                                                                      retAddrD
-                                                                      (pconstant (Constr 0 []))
-                                                                      srcKeyD
-                                                                      (pasInt # inlineLimitD)
-                                                                      (pasInt # maxPayloadD)
-                                                                      (pasInt # depEvRefIdxD)
-                                                                      depExtRefOptD
-                                                                      $ \commD payloadD origAssetsD ->
-                                                                        pconstr payloadD $ \pTag pFs ->
-                                                                          pguard (pTag #== 0) $
-                                                                            pfieldsN 2 (pconstrFields (pat 0 pFs)) $ \case
-                                                                              [evIdD, evInfoD] -> \_ ->
-                                                                                evIdD #== srcKeyD
-                                                                                  #&& pserialiseData # evInfoD #== pasByteStr # srcValD
-                                                                                  #&& pasByteStr # pat 0 (pconstrFields projD) #== pledgerOutrefKey srcKeyD
-                                                                                  #&& padvanceYield
-                                                                                    proverD
-                                                                                    (pasInt # outIdxD)
-                                                                                    outputs
-                                                                                    ( pupdateYieldState
-                                                                                        stateD
-                                                                                        [ (1, pconstant (I 2))
-                                                                                        , (6, pconstant (I 1))
-                                                                                        , (7, pB outHashRed)
-                                                                                        , (9, pat 4 (pconstrFields (pat 5 (pconstrFields tpD))))
-                                                                                        , (17, pat 1 (pconstrFields srcKeyD))
-                                                                                        , (18, pB (pserialiseData # commD))
-                                                                                        , (19, pI (pcountNonAdaAssets # (pasMap # origAssetsD)))
-                                                                                        ]
-                                                                                    )
-                                                                              _ -> \_ -> perror
-                                                              _ -> perror
+        [inputsD, refsD, outputsD, rangeD, redsD] ->
+          plet (pasList # refsD) $ \refs ->
+            plet (pasList # outputsD) $ \outputs ->
+              pdispatchYield (pasByteStr # dispatcherD) (pasList # inputsD) (pasMap # redsD) $ \proverD stateOptD argsD ->
+                pconstr stateOptD $ \oTag oFs ->
+                  pguard (oTag #== 0) $
+                    plet (pat 0 oFs) $ \stateD ->
+                      pats [0, 1, 2, 7, 13, 14] (pconstrFields stateD) $ \case
+                        [kindD, phaseD, commitD, outHashD, vStartD, vEndD] ->
+                          pguard (pasInt # kindD #== 1) $
+                            plet (pasInt # phaseD) $ \phase ->
+                              pcheck $
+                                pif
+                                  (phase #== 10)
+                                  ( pdepositSourceOpen stateD argsD $ \_ evD _ ->
+                                      plet (pprojectedEmptyDepositOutput (pat 1 (pconstrFields evD))) $ \expected ->
+                                        pats [1, 6] (pconstrFields argsD) $ \case
+                                          [outIdxD, outRefIdxsD] ->
+                                            poutputSkeleton (pasInt # vStartD) (pasInt # vEndD) (poutputBytes (pasByteStr # outHashD) (pasList # outRefIdxsD) refs) #== expected
+                                              #&& padvanceYield proverD (pasInt # outIdxD) outputs (pupdateYieldState stateD [(1, pconstant (I 8))])
+                                          _ -> perror
+                                  )
+                                  ( pguard (phase #== 0) $
+                                      pats [1, 2, 5, 7, 8, 9] (pconstrFields argsD) $ \case
+                                        [outIdxD, hubIdxD, proofRefsD, depEvRefIdxD, depExtRefOptD, depOpenOptD] ->
+                                          pguard (pisNone # depOpenOptD) $
+                                            pcarriageFields (pcarriageRead commitD proofRefsD refs) $ \headerD faultD ->
+                                              pfieldsN 4 (poneStepWitness faultD 3) $ \case
+                                                [tpD, _, srcD, projD] -> \wRest ->
+                                                  pnoMore wRest $
+                                                    pats [4, 5] (pconstrFields srcD) $ \case
+                                                      [srcKeyD, srcValD] ->
+                                                        pats [7, 17] (phubFields (pasByteStr # hubOracleD) refs (pasInt # hubIdxD)) $ \case
+                                                          [depPolD, depAddrD] ->
+                                                            pclosedBounds env.maxValidityRangeLength rangeD $ \lower upper ->
+                                                              pguard (pcapturedAfterCoverage # (pasInt # pat 13 (pconstrFields headerD)) # lower # upper) $
+                                                                pcaptureOpenWith
+                                                                  tx
+                                                                  (pasByteStr # depPolD)
+                                                                  depAddrD
+                                                                  retAddrD
+                                                                  (pconstant (Constr 0 []))
+                                                                  srcKeyD
+                                                                  (pasInt # inlineLimitD)
+                                                                  (pasInt # maxPayloadD)
+                                                                  (pasInt # depEvRefIdxD)
+                                                                  depExtRefOptD
+                                                                  $ \commD payloadD origAssetsD ->
+                                                                    pconstr payloadD $ \pTag pFs ->
+                                                                      pguard (pTag #== 0) $
+                                                                        pfieldsN 2 (pconstrFields (pat 0 pFs)) $ \case
+                                                                          [evIdD, evInfoD] -> \_ ->
+                                                                            evIdD #== srcKeyD
+                                                                              #&& pserialiseData # evInfoD #== pasByteStr # srcValD
+                                                                              #&& pasByteStr # pat 0 (pconstrFields projD) #== pledgerOutrefKey srcKeyD
+                                                                              #&& padvanceYield
+                                                                                proverD
+                                                                                (pasInt # outIdxD)
+                                                                                outputs
+                                                                                ( pupdateYieldState
+                                                                                    stateD
+                                                                                    [ (1, pconstant (I 2))
+                                                                                    , (6, pconstant (I 1))
+                                                                                    , (7, pB outHashRed)
+                                                                                    , (9, pat 4 (pconstrFields (pat 5 (pconstrFields tpD))))
+                                                                                    , (17, pat 1 (pconstrFields srcKeyD))
+                                                                                    , (18, pB (pserialiseData # commD))
+                                                                                    , (19, pI (pcountNonAdaAssets # (pasMap # origAssetsD)))
+                                                                                    ]
+                                                                                )
+                                                                          _ -> \_ -> perror
                                                           _ -> perror
-                                                    _ -> \_ -> perror
-                                              _ -> perror
-                                      )
-                            _ -> perror
-      _ -> perror
+                                                      _ -> perror
+                                                _ -> \_ -> perror
+                                        _ -> perror
+                                  )
+                        _ -> perror
+        _ -> perror
 
 -- =============================================================================
 -- 10..14. accepted_transaction_yields.{l2_open,l2_delete,l2_outputs,l2_output_step,l2_replay}
@@ -977,12 +975,8 @@ transitionTraceL2Open = plam $ \dispatcherD certPolicyD ctx ->
                                         pnoMore wRest $
                                           pats [4, 5] (pconstrFields srcD) $ \case
                                             [smKeyD, smValD] ->
-                                              let withAnchored k =
-                                                    pif
-                                                      forced
-                                                      (pacceptedForcedLeaf (pasByteStr # smValD) k)
-                                                      (pacceptedL2Leaf (pasByteStr # smKeyD) (pasByteStr # smValD) k)
-                                               in withAnchored $ \txId compactCbor ->
+                                              plet
+                                                ( plam $ \txId compactCbor ->
                                                     panchoredNativeTx (BodyTxOpening compactCbor) (BodyAnchor txId (pif forced 1 0)) $ \anchored ->
                                                       pguard (forced #|| punanchoredValidityCodeOf anchored #== 0) $
                                                         panchoredFieldWalk anchored (pconstant spendInputsFieldIndex) carriageD refs (pasByteStr # certPolicyD) $ \_ start ->
@@ -999,6 +993,13 @@ transitionTraceL2Open = plam $ \dispatcherD certPolicyD ctx ->
                                                                   , (9, pat 4 (pconstrFields (pat 5 (pconstrFields tpD))))
                                                                   ]
                                                               )
+                                                )
+                                                $ \onAnchored ->
+                                                  let open txId compact = onAnchored # txId # compact
+                                                   in pif
+                                                        forced
+                                                        (pacceptedForcedLeaf (pasByteStr # smValD) open)
+                                                        (pacceptedL2Leaf (pasByteStr # smKeyD) (pasByteStr # smValD) open)
                                             _ -> perror
                                       _ -> \_ -> perror
                               _ -> perror
@@ -1205,7 +1206,7 @@ transitionTraceL2OutputStep = plam $ \dispatcherD certPolicyD descVerD sumVerD c
                                                                     pguard
                                                                       ( pasInt # cIdxD #== outIdx
                                                                           #&& pasByteStr # cBytesD #== item
-                                                                          #&& sBytesD #== cBytesD
+                                                                          #&& pasByteStr # sBytesD #== item
                                                                           #&& sFactsD #== cFactsD
                                                                           #&& sSumD #== cSumD
                                                                       )
@@ -1235,7 +1236,7 @@ transitionTraceL2OutputStep = plam $ \dispatcherD certPolicyD descVerD sumVerD c
       _ -> perror
 
 -- 14. accepted_transaction_yields.l2_replay (dispatcher)
-transitionTraceL2Replay :: forall s. Term s (PData :--> PData :--> PUnit)
+transitionTraceL2Replay :: Term s (PData :--> PData :--> PUnit)
 transitionTraceL2Replay = plam $ \dispatcherD ctx ->
   pwithdrawOnly ctx $ \tx redD ->
     pats [txInputs, txReferenceInputs, txOutputs, txRedeemers] tx $ \case
@@ -1248,15 +1249,18 @@ transitionTraceL2Replay = plam $ \dispatcherD ctx ->
                   [kindD, phaseD, commitD, txIdD, outCntD, outIdxFieldD, curRootD, descCborD] ->
                     plet (pasInt # kindD) $ \kind ->
                       plet (pasInt # phaseD) $ \phase ->
-                        let withCommittedFault :: forall r. (Term s PData -> Term s r) -> Term s r
-                            withCommittedFault k =
+                        -- Phase 4 for L2/forced insertions needs no proof carriage.
+                        plet
+                          ( pdelay $
                               pcarriageFields
                                 (pcarriageRead commitD (pat 5 (pconstrFields argsD)) (pasList # refsD))
-                                (\_ faultD -> k faultD)
-                         in pcheck $
+                                (\_ faultD -> faultD)
+                          )
+                          $ \committedFault ->
+                            pcheck $
                               pif
                                 (phase #== 5)
-                                ( withCommittedFault $ \faultD ->
+                                ( plet (pforce committedFault) $ \faultD ->
                                     plet
                                       ( pif
                                           (kind #== 0)
@@ -1270,7 +1274,7 @@ transitionTraceL2Replay = plam $ \dispatcherD ctx ->
                                 $ pif
                                   (phase #== 9)
                                   ( pguard (kind #== 1) $
-                                      withCommittedFault $ \faultD ->
+                                      plet (pforce committedFault) $ \faultD ->
                                         pfieldsN 4 (poneStepWitness faultD 3) $ \case
                                           [_, _, srcD, projD] -> \wRest ->
                                             pnoMore wRest $
@@ -1292,7 +1296,7 @@ transitionTraceL2Replay = plam $ \dispatcherD ctx ->
                                       (kind #== 0 #|| kind #== 2)
                                       (pinsertOutput (pasByteStr # txIdD) (pasInt # outIdxFieldD) (pasByteStr # curRootD) redD (pasByteStr # descCborD))
                                       ( pguard (kind #== 1) $
-                                          withCommittedFault $ \faultD ->
+                                          plet (pforce committedFault) $ \faultD ->
                                             pfieldsN 4 (poneStepWitness faultD 3) $ \case
                                               [_, _, _, projD] -> \wRest ->
                                                 pnoMore wRest $ papplyInsertWitness (pasByteStr # curRootD) projD
