@@ -492,9 +492,14 @@ pdirectBuiltinBudget :: Term s (PInteger :--> PBuiltinList PData :--> BudgetK r 
 pdirectBuiltinBudget = phoistAcyclic $ plam $ \tag arguments k ->
   ppv10BuiltinBudget # tag # (pbuiltinCostSizes # tag # arguments) # k
 
--- | @staged_builtin_budget_v1(tag, arguments, result)@ for tags @0..86@.
-pstagedBuiltinBudget :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> BudgetK r :--> r)
-pstagedBuiltinBudget = phoistAcyclic $ plam $ \tag arguments result k ->
+-- | Shared staged costing body for tags @0..86@ (special-casing @73@, @82@, @83@).
+stagedBody ::
+  Term s PInteger ->
+  Term s (PBuiltinList PData) ->
+  Term s PData ->
+  Term s (BudgetK r) ->
+  Term s r
+stagedBody tag arguments result k =
   pif
     (tag #== 82 #|| tag #== 83)
     ( exactly 2 arguments $ \case
@@ -515,6 +520,10 @@ pstagedBuiltinBudget = phoistAcyclic $ plam $ \tag arguments result k ->
         )
         (pdirectBuiltinBudget # tag # arguments # k)
     )
+
+-- | @staged_builtin_budget_v1(tag, arguments, result)@ for tags @0..86@.
+pstagedBuiltinBudget :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> BudgetK r :--> r)
+pstagedBuiltinBudget = phoistAcyclic $ plam stagedBody
 
 {- | Validator-internal @staged_builtin_budget_v1(tag, arguments, result)@
 extending 'pstagedBuiltinBudget' with O(1) semantic costing for @trace@ (28),
@@ -537,27 +546,7 @@ pstagedBuiltinBudgetV2 = phoistAcyclic $ plam $ \tag arguments result k ->
     )
     ( pif
         (tag #<= 86)
-        ( pif
-            (tag #== 82 #|| tag #== 83)
-            ( exactly 2 arguments $ \case
-                [source, _] ->
-                  plet (pvalueMemorySize # source) $ \s ->
-                    k # pif (tag #== 82) (158519 + s * 8942) (159378 + s * 8813) # s
-                _ -> perror
-            )
-            ( pif
-                (tag #== 73)
-                ( exactly 3 arguments $ \case
-                    [endianness, _, input] ->
-                      pevaluated (pvalueMemorySize # endianness) $
-                        plet (pvalueMemorySize # result) $ \y ->
-                          plet (pvalueMemorySize # input) $ \z ->
-                            k # quadratic3Z 1293828 28716 63 0 y z # constYOrLinearZ 0 1 0 y z
-                    _ -> perror
-                )
-                (pdirectBuiltinBudget # tag # arguments # k)
-            )
-        )
+        (stagedBody tag arguments result k)
         ( plet (plam $ \x -> pminI x 9223372036854775807) $ \sat ->
             plet (plam $ \n -> sat # (1000 + n)) $ \sat1k ->
               pif
@@ -604,7 +593,9 @@ ppv11DirectBudgetWith forValidator = phoistAcyclic $ plam $ \tag arguments k ->
   let listLen v = plengthOf # (pasList # (pconstantPayloadOf # v))
       valMem v = (if forValidator then pconstValueMemorySize else pvalueMemorySize) # v
       out' cpu mem = k # (psaturated # cpu) # (psaturated # mem)
-      lin' cq cs mq ms s = out' (c cq + s * c cs) (c mq + s * c ms)
+      lin' cq cs mq ms raw
+        | ms == 0 = k # (psaturated # (c cq + raw * c cs)) # c mq
+        | otherwise = plet raw $ \s -> out' (c cq + s * c cs) (c mq + s * c ms)
    in pcaseInt
         (tag - 87)
         [ exactly 3 arguments $ \case -- 87 expModInteger

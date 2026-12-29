@@ -488,6 +488,7 @@ oracleChecks =
         ]
   , testCase "PV11 Value and batch-6 direct budgets match plutus-core's real runtime charges" $ do
       let pv11DirectScript = compiled (plam $ \t a -> ppv11DirectBudget # (pasInt # t) # (pasList # a) # pbudget)
+          pv11DirectFastScript = compiled (plam $ \t a -> ppv11DirectBudgetFast # (pasInt # t) # (pasList # a) # pbudget)
           valA = [("", [("", 1000)]), ("\xaa", [("\x01", 5), ("\x02", 7), ("\x03", 9)])]
           valB = [("\xaa", [("\x01", 2)]), ("\xbb", [("\x10", 3)])]
           plcA = PLC.someValue (mkPlcValue valA)
@@ -509,10 +510,16 @@ oracleChecks =
             , ("scaleValue", 100, [intV 3, valueV valA], PLC.ScaleValue, [PLC.someValue (3 :: Integer), plcA])
             ]
       sequence_
-        [ (label, evalWith pv11DirectScript [I tag, List args])
-            @?= (label, budgetD <$> Oracle.realBudget fun consts)
+        [ do
+            (label, evalWith pv11DirectScript [I tag, List args])
+              @?= (label, budgetD <$> Oracle.realBudget fun consts)
+            (label <> " (fast)", evalWith pv11DirectFastScript [I tag, List args])
+              @?= (label <> " (fast)", budgetD <$> Oracle.realBudget fun consts)
         | (label, tag, args, fun, consts) <- pv11Cases
         ]
+      let badVal = constantV (rawWitness (tyCbor TValue) (serialiseD (valueD [("\xbb", [("", 1)]), ("\xaa", [("", 1)])])))
+      evalWith pv11DirectFastScript [I 94, List [bytesV "", bytesV "", intV 1, badVal]] @?= Nothing
+      evalWith pv11DirectFastScript [I 95, List [bytesV "", bytesV "", badVal]] @?= Nothing
   , testCase "the three new cost shapes match plutus-core's ModelThreeArguments" $ do
       let grid = [(x, y, z) | x <- [0, 1, 5, 100], y <- [0, 1, 5, 100], z <- [0, 1, 5, 100]]
           lin i s = OneVariableLinearFunction (Intercept i) (Slope s)
