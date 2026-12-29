@@ -414,6 +414,8 @@ scriptSourcesTests ledger =
           "vm_witness_ss_v1.ss_stage_seven_from_witness.mint"
           pscriptSourcesStageSevenControlFromWitness
           [ ProbeCase "cost: 28-item stage 7" [B cborSt7] (Returns (ssControlD ssSt7))
+          , ProbeCase "stage 7 missing the final 32-byte schedule hash" [B ("\x98\x1b" <> BS.drop 2 (BS.take (BS.length cborSt7 - 34) cborSt7))] Fails
+          , ProbeCase "stage 7 with an extra item" [B ("\x98\x1d" <> BS.drop 2 cborSt7 <> "\x40")] Fails
           , ProbeCase "28-item stage 4 refused" [B cborSt4] Fails
           , ProbeCase "29-item stage 8 refused" [B cborSt8] Fails
           ]
@@ -422,7 +424,8 @@ scriptSourcesTests ledger =
           pscriptSourcesStageEightControlFromWitness
           [ ProbeCase "cost: stage 8 discovery" [B cborSt8] (Returns (ssControlD ssSt8))
           , ProbeCase "stage 9 refused" [B cborSt9] Fails
-          , ProbeCase "28-item refused" [B cborSt7] Fails
+          , ProbeCase "stage 8 missing discovery" [B (encodeSs28M ssSt8)] Fails
+          , ProbeCase "stage 8 with an extra item" [B ("\x98\x1e" <> BS.drop 2 cborSt8 <> "\x40")] Fails
           ]
       , ssFromWitnessProbe
           "vm_witness_ss_v1.ss_stage_nine_from_witness.mint"

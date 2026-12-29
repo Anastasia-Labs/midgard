@@ -67,15 +67,18 @@ import Midgard.FaultProof.ValidationMachine.SharedExt (
   maxTxSizeDerivedCollectionItemCount,
   pfinalizeCekObserverItemsV1,
  )
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pcheckedBytesD, pcheckedIntD, pserialiseFieldList, pserialiseFields)
 import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
-import Midgard.Lib.CekData (pemptyDataListSummary, pemptyDataPairSummary)
+import Midgard.Lib.CekData (emptyDataListRoot, emptyDataPairRoot, pemptyDataListSummary, pemptyDataPairSummary)
 import Midgard.Lib.Data (
   pat,
   pats,
   pcaseInt,
+  pconsByte,
   pconstr,
   pconstrFields,
   pconstrOf,
+  pevaluated,
   pfieldsN,
   pguard,
   pnoMore,
@@ -107,38 +110,45 @@ pemptyObserverItemsV1 = phoistAcyclic $ plam $ \langTag ->
 
 -- Summary helpers -------------------------------------------------------------
 
+-- Stage and purpose kind normally fit the one-byte CBOR form. Keep the
+-- general encoding for controls that have not yet passed well-formedness.
+pconsSmallInt :: Term s (PData :--> PByteString :--> PByteString)
+pconsSmallInt = phoistAcyclic $ plam $ \d rest ->
+  plet (pasInt # d) $ \n ->
+    pif (0 #<= n #&& n #< 24) (pconsByte # n # rest) ((pserialiseData # d) <> rest)
+
 -- | Serialise a strictly forced integer @Data@ field (@cbor.serialise@).
 pserIntD :: Term s PData -> Term s PByteString
-pserIntD d = pserialiseData # pI (pasInt # d)
+pserIntD d = pserialiseData # pcheckedIntD d
 
 -- | @encode_data_sequence_summary_v1@ on a @DataSequenceSummaryV1@ @Data@ record.
 pencodeDataSequenceSummaryV1 :: Term s (PData :--> PByteString)
 pencodeDataSequenceSummaryV1 = phoistAcyclic $ plam $ \summaryD ->
   pconstr summaryD $ \tag fs ->
     pguard (tag #== 0) $
-      pfieldsN 4 fs $ \case
-        [rootD, lenD, payloadLenD, memD] -> \more ->
-          pnoMore more $
-            pconstant "\x84"
-              <> (pdefiniteBytes # (pasByteStr # rootD))
-              <> pserIntD lenD
-              <> pserIntD payloadLenD
-              <> pserIntD memD
-        _ -> \_ -> error "pfieldsN 4 binds four fields"
+      pnonEmpty fs $ \rootD ints ->
+        pfieldsN 3 ints $ \case
+          [lenD, payloadLenD, memD] -> \more ->
+            pnoMore more $
+              pevaluated (pasInt # lenD) $
+                pevaluated (pasInt # payloadLenD) $
+                  pevaluated (pasInt # memD) $
+                    pconstant "\x84" <> (pdefiniteBytes # (pasByteStr # rootD)) <> pserialiseFieldList ints
+          _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 -- | @encode_data_summary_v1@ on a @DataSummaryV1@ @Data@ record.
 pencodeDataSummaryV1 :: Term s (PData :--> PByteString)
 pencodeDataSummaryV1 = phoistAcyclic $ plam $ \summaryD ->
   pconstr summaryD $ \tag fs ->
     pguard (tag #== 0) $
-      pfieldsN 3 fs $ \case
-        [rootD, cborLenD, memD] -> \more ->
-          pnoMore more $
-            pconstant "\x83"
-              <> (pdefiniteBytes # (pasByteStr # rootD))
-              <> pserIntD cborLenD
-              <> pserIntD memD
-        _ -> \_ -> error "pfieldsN 3 binds three fields"
+      pnonEmpty fs $ \rootD ints ->
+        pfieldsN 2 ints $ \case
+          [cborLenD, memD] -> \more ->
+            pnoMore more $
+              pevaluated (pasInt # cborLenD) $
+                pevaluated (pasInt # memD) $
+                  pconstant "\x83" <> (pdefiniteBytes # (pasByteStr # rootD)) <> pserialiseFieldList ints
+          _ -> \_ -> error "pfieldsN 2 binds two fields"
 
 -- | Decode a 4-element CBOR @List@ into @DataSequenceSummaryV1@ @Data@.
 pdataSequenceSummaryFromListD :: Term s (PData :--> PData)
@@ -146,11 +156,7 @@ pdataSequenceSummaryFromListD = phoistAcyclic $ plam $ \listD ->
   pfieldsN 4 (pasList # listD) $ \case
     [rootD, lenD, payloadLenD, memD] -> \more ->
       pnoMore more $
-        plet (pasByteStr # rootD) $ \root ->
-          plet (pasInt # lenD) $ \len ->
-            plet (pasInt # payloadLenD) $ \pLen ->
-              plet (pasInt # memD) $ \mem ->
-                pconstrOf 0 [pB root, pI len, pI pLen, pI mem]
+        pconstrOf 0 [pcheckedBytesD rootD, pcheckedIntD lenD, pcheckedIntD payloadLenD, pcheckedIntD memD]
     _ -> \_ -> error "pfieldsN 4 binds four fields"
 
 -- | Decode a 3-element CBOR @List@ into @DataSummaryV1@ @Data@.
@@ -159,10 +165,7 @@ pdataSummaryFromListD = phoistAcyclic $ plam $ \listD ->
   pfieldsN 3 (pasList # listD) $ \case
     [rootD, cborLenD, memD] -> \more ->
       pnoMore more $
-        plet (pasByteStr # rootD) $ \root ->
-          plet (pasInt # cborLenD) $ \cLen ->
-            plet (pasInt # memD) $ \mem ->
-              pconstrOf 0 [pB root, pI cLen, pI mem]
+        pconstrOf 0 [pcheckedBytesD rootD, pcheckedIntD cborLenD, pcheckedIntD memD]
     _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 -- | @data_sequence_summary_is_well_formed@ on @DataSequenceSummaryV1@ @Data@.
@@ -200,36 +203,36 @@ pencodeCheckedNonEmptyDataSummary :: Term s (PData :--> PByteString)
 pencodeCheckedNonEmptyDataSummary = phoistAcyclic $ plam $ \summaryD ->
   pconstr summaryD $ \tag fs ->
     pguard (tag #== 0) $
-      pfieldsN 3 fs $ \case
-        [rootD, cborLenD, memD] -> \more ->
-          pnoMore more $
-            plet (pasByteStr # rootD) $ \root ->
-              plet (pasInt # cborLenD) $ \cLen ->
-                plet (pasInt # memD) $ \mem ->
-                  pguard (plengthBS # root #== 32 #&& 0 #<= cLen #&& 0 #<= mem) $
-                    pconstant "\x83\x58\x20" <> root <> (pserialiseData # pI cLen) <> (pserialiseData # pI mem)
-        _ -> \_ -> error "pfieldsN 3 binds three fields"
+      pnonEmpty fs $ \rootD ints ->
+        pfieldsN 2 ints $ \case
+          [cborLenD, memD] -> \more ->
+            pnoMore more $
+              plet (pasByteStr # rootD) $ \root ->
+                plet (pasInt # cborLenD) $ \cLen ->
+                  plet (pasInt # memD) $ \mem ->
+                    pguard (plengthBS # root #== 32 #&& 0 #<= cLen #&& 0 #<= mem) $
+                      pconstant "\x83\x58\x20" <> root <> pserialiseFieldList ints
+          _ -> \_ -> error "pfieldsN 2 binds two fields"
 
 -- | Validate @DataSequenceSummaryV1@ and encode directly with fixed @\x84\x58\x20@ prefix.
 pencodeCheckedDataSequenceSummary :: Bool -> Term s PData -> Term s PByteString
 pencodeCheckedDataSequenceSummary requirePositive summaryD =
   pconstr summaryD $ \tag fs ->
     pguard (tag #== 0) $
-      pfieldsN 4 fs $ \case
-        [rootD, lenD, payloadLenD, memD] -> \more ->
-          pnoMore more $
-            plet (pasByteStr # rootD) $ \root ->
-              plet (pasInt # lenD) $ \len ->
-                plet (pasInt # payloadLenD) $ \pLen ->
-                  plet (pasInt # memD) $ \mem ->
-                    let lenOk = if requirePositive then 0 #< len else 0 #<= len
-                     in pguard (plengthBS # root #== 32 #&& lenOk #&& 0 #<= pLen #&& 0 #<= mem) $
-                          pconstant "\x84\x58\x20"
-                            <> root
-                            <> (pserialiseData # pI len)
-                            <> (pserialiseData # pI pLen)
-                            <> (pserialiseData # pI mem)
-        _ -> \_ -> error "pfieldsN 4 binds four fields"
+      pnonEmpty fs $ \rootD ints ->
+        pfieldsN 3 ints $ \case
+          [lenD, payloadLenD, memD] -> \more ->
+            pnoMore more $
+              plet (pasByteStr # rootD) $ \root ->
+                plet (pasInt # lenD) $ \len ->
+                  plet (pasInt # payloadLenD) $ \pLen ->
+                    plet (pasInt # memD) $ \mem ->
+                      let lenOk = if requirePositive then 0 #< len else 0 #<= len
+                       in pguard (plengthBS # root #== 32 #&& lenOk #&& 0 #<= pLen #&& 0 #<= mem) $
+                            pconstant "\x84\x58\x20"
+                              <> root
+                              <> pserialiseFieldList ints
+          _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 pseqLen :: Term s PData -> Term s PInteger
 pseqLen s = pasInt # pat 1 (pconstrFields s)
@@ -251,17 +254,14 @@ pencodeCekContextControlV1 = phoistAcyclic $ plam $ \ctrlD ->
               plet pencodeDataSummaryV1 $ \encSum ->
                 plet pdefiniteBytes $ \defB ->
                   pconstant "\x98\x18"
-                    <> pserIntD f0
-                    <> pserIntD f1
+                    <> (pconsSmallInt # f0 # pserIntD f1)
                     <> (defB # (pasByteStr # f2))
-                    <> pserIntD f3
-                    <> pserIntD f4
+                    <> (pconsSmallInt # f3 # pserIntD f4)
                     <> (defB # (pasByteStr # f5))
                     <> (defB # (pasByteStr # f6))
                     <> (defB # (pasByteStr # f7))
                     <> (defB # (pasByteStr # f8))
-                    <> pserIntD f9
-                    <> pserIntD f10
+                    <> pserialiseFields [pcheckedIntD f9, pcheckedIntD f10]
                     <> (encSeq # f11)
                     <> (encSeq # f12)
                     <> (encSeq # f13)
@@ -283,61 +283,35 @@ pcekContextControlFromCbor = phoistAcyclic $ plam $ \controlCbor ->
   pfieldsN 24 (pasList # (pdecode # pconstant dataBound # controlCbor)) $ \case
     [ f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23 ] -> \more ->
       pnoMore more $
-        plet pasInt $ \unI ->
-          plet pasByteStr $ \unB ->
-            plet pdataSequenceSummaryFromListD $ \decSeq ->
-              plet pdataSummaryFromListD $ \decSum ->
-                plet (unI # f0) $ \v0 ->
-                  plet (unI # f1) $ \v1 ->
-                    plet (unB # f2) $ \v2 ->
-                      plet (unI # f3) $ \v3 ->
-                        plet (unI # f4) $ \v4 ->
-                          plet (unB # f5) $ \v5 ->
-                            plet (unB # f6) $ \v6 ->
-                              plet (unB # f7) $ \v7 ->
-                                plet (unB # f8) $ \v8 ->
-                                  plet (unI # f9) $ \v9 ->
-                                    plet (unI # f10) $ \v10 ->
-                                      plet (decSeq # f11) $ \v11 ->
-                                        plet (decSeq # f12) $ \v12 ->
-                                          plet (decSeq # f13) $ \v13 ->
-                                            plet (decSeq # f14) $ \v14 ->
-                                              plet (unI # f15) $ \v15 ->
-                                                plet (decSeq # f16) $ \v16 ->
-                                                  plet (unB # f17) $ \v17 ->
-                                                    plet (decSum # f18) $ \v18 ->
-                                                      plet (unI # f19) $ \v19 ->
-                                                        plet (unB # f20) $ \v20 ->
-                                                          plet (decSeq # f21) $ \v21 ->
-                                                            plet (decSeq # f22) $ \v22 ->
-                                                              plet (decSum # f23) $ \v23 ->
-                                                                pconstrOf
-                                                                  0
-                                                                  [ pI v0
-                                                                  , pI v1
-                                                                  , pB v2
-                                                                  , pI v3
-                                                                  , pI v4
-                                                                  , pB v5
-                                                                  , pB v6
-                                                                  , pB v7
-                                                                  , pB v8
-                                                                  , pI v9
-                                                                  , pI v10
-                                                                  , v11
-                                                                  , v12
-                                                                  , v13
-                                                                  , v14
-                                                                  , pI v15
-                                                                  , v16
-                                                                  , pB v17
-                                                                  , v18
-                                                                  , pI v19
-                                                                  , pB v20
-                                                                  , v21
-                                                                  , v22
-                                                                  , v23
-                                                                  ]
+        plet pdataSequenceSummaryFromListD $ \decSeq ->
+          plet pdataSummaryFromListD $ \decSum ->
+            pconstrOf
+              0
+              [ pcheckedIntD f0
+              , pcheckedIntD f1
+              , pcheckedBytesD f2
+              , pcheckedIntD f3
+              , pcheckedIntD f4
+              , pcheckedBytesD f5
+              , pcheckedBytesD f6
+              , pcheckedBytesD f7
+              , pcheckedBytesD f8
+              , pcheckedIntD f9
+              , pcheckedIntD f10
+              , decSeq # f11
+              , decSeq # f12
+              , decSeq # f13
+              , decSeq # f14
+              , pcheckedIntD f15
+              , decSeq # f16
+              , pcheckedBytesD f17
+              , decSum # f18
+              , pcheckedIntD f19
+              , pcheckedBytesD f20
+              , decSeq # f21
+              , decSeq # f22
+              , decSum # f23
+              ]
     _ -> \_ -> error "pfieldsN 24 binds twenty-four fields"
 
 -- | @witness.observer_context_is_pristine@.
@@ -351,6 +325,17 @@ pobserverContextIsPristine = phoistAcyclic $ plam $ \ctrlD ->
         #&& obsSumD #== pemptyDataSummaryV1
     _ -> perror
 
+-- Sequence shape and field types are checked by seqWf before stageOk.
+pemptySequence :: Term s (PByteString :--> PData :--> PBool)
+pemptySequence = phoistAcyclic $ plam $ \root d ->
+  pfieldsN 4 (pconstrFields d) $ \case
+    [r, n, payload, mem] -> \_ ->
+      pasByteStr # r #== root
+        #&& pasInt # n #== 0
+        #&& pasInt # payload #== 0
+        #&& pasInt # mem #== 0
+    _ -> \_ -> perror
+
 -- | @witness.cek_context_control_is_well_formed(native_control, control)@.
 pcekContextControlIsWellFormed :: Term s (PData :--> PData :--> PBool)
 pcekContextControlIsWellFormed = phoistAcyclic $ plam $ \nativeD ctrlD ->
@@ -362,7 +347,7 @@ pcekContextControlIsWellFormed = phoistAcyclic $ plam $ \nativeD ctrlD ->
             plet (pasInt # outCntD) $ \outCnt ->
               plet (pasInt # mintCntD) $ \mintCnt ->
                 pfieldsN 24 (pconstrFields ctrlD) $ \case
-                  [ stageD, langD, progRootD, purpKindD, purpIdxD, shD, _subjD, redLeafD, redCtxHashD, memLimD, cpuLimD, refItemsD, spendItemsD, outItemsD, sigItemsD, obsCntD, obsItemsD, prevObsD, obsSumD, mintCurD, curMintPolD, curMintAssetsD, mintPolsD, mintSumD ] -> \_ ->
+                  [stageD, langD, progRootD, purpKindD, purpIdxD, shD, _subjD, redLeafD, redCtxHashD, memLimD, cpuLimD, refItemsD, spendItemsD, outItemsD, sigItemsD, obsCntD, obsItemsD, prevObsD, obsSumD, mintCurD, curMintPolD, curMintAssetsD, mintPolsD, mintSumD] -> \_ ->
                     plet (pasInt # stageD) $ \stage ->
                       plet (pasInt # langD) $ \lang ->
                         plet (pasInt # purpKindD) $ \purpKind ->
@@ -378,141 +363,130 @@ pcekContextControlIsWellFormed = phoistAcyclic $ plam $ \nativeD ctrlD ->
                                             plet (pseqLen obsItemsD) $ \obsLen ->
                                               plet pdataSequenceSummaryIsWellFormed $ \seqWf ->
                                                 plet poptionalDataSummaryIsWellFormed $ \optSumWf ->
-                                                  let obsPristine =
-                                                        obsCnt #== 0
-                                                          #&& obsItemsD #== (pemptyObserverItemsV1 # lang)
-                                                          #&& prevObs #== pconstant ""
-                                                          #&& obsSumD #== pemptyDataSummaryV1
-                                                      obsPartial =
-                                                        0 #<= obsCnt
-                                                          #&& obsCnt #<= pconstant maxTxSizeDerivedCollectionItemCount
-                                                          #&& obsLen #<= obsCnt
-                                                          #&& obsSumD #== pemptyDataSummaryV1
-                                                          #&& pif
-                                                            (obsLen #== 0)
-                                                            ( obsCnt #== 0
-                                                                #&& obsItemsD #== (pemptyObserverItemsV1 # lang)
+                                                  plet (plengthBS # redCtxHash #== 32) $ \hasRedHash ->
+                                                    plet
+                                                      ( pdelay $
+                                                          pemptySequence # pif (lang #== 128) (pconstant emptyDataListRoot) (pconstant emptyDataPairRoot) # obsItemsD
+                                                      )
+                                                      $ \emptyObservers ->
+                                                        plet
+                                                          ( pdelay $
+                                                              obsCnt #== 0
+                                                                #&& pforce emptyObservers
                                                                 #&& prevObs #== pconstant ""
-                                                            )
-                                                            (0 #< obsCnt #&& plengthBS # prevObs #== 28)
-                                                      obsComplete =
-                                                        0 #<= obsCnt
-                                                          #&& obsCnt #<= pconstant maxTxSizeDerivedCollectionItemCount
-                                                          #&& obsLen #== obsCnt
-                                                          #&& plengthBS # psummaryRoot obsSumD #== 32
-                                                          #&& obsSumD #== (pfinalizeCekObserverItemsV1 # obsItemsD # (lang #== 128))
-                                                          #&& pif
-                                                            (obsCnt #== 0)
-                                                            ( obsItemsD #== (pemptyObserverItemsV1 # lang)
-                                                                #&& prevObs #== pconstant ""
-                                                            )
-                                                            (plengthBS # prevObs #== 28)
-                                                      mintPristine =
-                                                        mintCur #== 0
-                                                          #&& curMintPol #== pconstant ""
-                                                          #&& curMintAssetsD #== pemptyDataPairSummary
-                                                          #&& mintPolsD #== pemptyDataPairSummary
-                                                          #&& mintSumD #== pemptyDataSummaryV1
-                                                      mintFinal =
-                                                        obsComplete
-                                                          #&& mintCur #== mintCnt
-                                                          #&& curMintPol #== pconstant ""
-                                                          #&& curMintAssetsD #== pemptyDataPairSummary
-                                                          #&& plengthBS # psummaryRoot mintSumD #== 32
-                                                      hasRedHash = plengthBS # redCtxHash #== 32
-                                                      stageOk =
-                                                        pif
-                                                          (stage #< 10)
-                                                          ( pcaseInt
-                                                              stage
-                                                              [ pasInt # memLimD #== 0
-                                                                  #&& pasInt # cpuLimD #== 0
-                                                                  #&& refLen #== 0
-                                                                  #&& spendLen #== 0
-                                                                  #&& outLen #== 0
-                                                                  #&& sigLen #== 0
-                                                                  #&& obsPristine
-                                                                  #&& mintPristine
-                                                              , hasRedHash
-                                                                  #&& spendLen #== 0
-                                                                  #&& outLen #== 0
-                                                                  #&& sigLen #== 0
-                                                                  #&& obsPristine
-                                                                  #&& mintPristine
-                                                              , hasRedHash
-                                                                  #&& refLen #== refCnt
-                                                                  #&& outLen #== 0
-                                                                  #&& sigLen #== 0
-                                                                  #&& obsPristine
-                                                                  #&& mintPristine
-                                                              , hasRedHash
-                                                                  #&& refLen #== refCnt
-                                                                  #&& spendLen #== spendCnt
-                                                                  #&& sigLen #== 0
-                                                                  #&& obsPristine
-                                                                  #&& mintPristine
-                                                              , hasRedHash
-                                                                  #&& refLen #== refCnt
-                                                                  #&& spendLen #== spendCnt
-                                                                  #&& outLen #== outCnt
-                                                                  #&& sigLen #<= sigCnt
-                                                                  #&& obsPristine
-                                                                  #&& mintPristine
-                                                              , hasRedHash
-                                                                  #&& sigLen #== sigCnt
-                                                                  #&& obsPartial
-                                                                  #&& mintPristine
-                                                              , hasRedHash
-                                                                  #&& sigLen #== sigCnt
-                                                                  #&& obsComplete
-                                                                  #&& mintPristine
-                                                              , pconstant False
-                                                              , hasRedHash
-                                                                  #&& sigLen #== sigCnt
-                                                                  #&& obsComplete
-                                                                  #&& 0 #< mintCnt
-                                                                  #&& pif
-                                                                    (mintCur #== 0)
-                                                                    ( curMintPol #== pconstant ""
-                                                                        #&& curMintAssetsD #== pemptyDataPairSummary
-                                                                        #&& mintPolsD #== pemptyDataPairSummary
-                                                                    )
-                                                                    (plengthBS # curMintPol #== 28 #&& 0 #< pseqLen curMintAssetsD)
-                                                                  #&& psummaryRoot mintSumD #== pconstant ""
-                                                              , sigLen #== sigCnt
-                                                                  #&& mintFinal
-                                                                  #&& hasRedHash
-                                                              ]
+                                                                #&& psummaryRoot obsSumD #== pconstant ""
                                                           )
-                                                          (sigLen #== sigCnt #&& mintFinal #&& hasRedHash)
-                                                   in 0 #<= stage
-                                                        #&& stage #<= 13
-                                                        #&& (lang #== 3 #|| lang #== 128)
-                                                        #&& plengthBS # (pasByteStr # progRootD) #== 32
-                                                        #&& 0 #<= purpKind
-                                                        #&& purpKind #<= 3
-                                                        #&& 0 #<= pasInt # purpIdxD
-                                                        #&& plengthBS # (pasByteStr # shD) #== 28
-                                                        #&& plengthBS # (pasByteStr # redLeafD) #== 32
-                                                        #&& (redCtxHash #== pconstant "" #|| hasRedHash)
-                                                        #&& 0 #<= pasInt # memLimD
-                                                        #&& 0 #<= pasInt # cpuLimD
-                                                        #&& (seqWf # refItemsD)
-                                                        #&& (seqWf # spendItemsD)
-                                                        #&& (seqWf # outItemsD)
-                                                        #&& (seqWf # sigItemsD)
-                                                        #&& (seqWf # obsItemsD)
-                                                        #&& (optSumWf # obsSumD)
-                                                        #&& 0 #<= mintCur
-                                                        #&& mintCur #<= mintCnt
-                                                        #&& (curMintPol #== pconstant "" #|| plengthBS # curMintPol #== 28)
-                                                        #&& (seqWf # curMintAssetsD)
-                                                        #&& (seqWf # mintPolsD)
-                                                        #&& (optSumWf # mintSumD)
-                                                        #&& refLen #<= refCnt
-                                                        #&& spendLen #<= spendCnt
-                                                        #&& outLen #<= outCnt
-                                                        #&& stageOk
+                                                          $ \obsPristine ->
+                                                            plet
+                                                              ( pdelay $
+                                                                  0 #<= obsCnt
+                                                                    #&& obsCnt #<= pconstant maxTxSizeDerivedCollectionItemCount
+                                                                    #&& obsLen #== obsCnt
+                                                                    #&& plengthBS # psummaryRoot obsSumD #== 32
+                                                                    #&& obsSumD #== (pfinalizeCekObserverItemsV1 # obsItemsD # (lang #== 128))
+                                                                    #&& pif
+                                                                      (obsCnt #== 0)
+                                                                      ( pforce emptyObservers
+                                                                          #&& prevObs #== pconstant ""
+                                                                      )
+                                                                      (plengthBS # prevObs #== 28)
+                                                              )
+                                                              $ \obsComplete ->
+                                                                plet
+                                                                  ( pdelay $
+                                                                      curMintPol #== pconstant ""
+                                                                        #&& pemptySequence # pconstant emptyDataPairRoot # curMintAssetsD
+                                                                        #&& pemptySequence # pconstant emptyDataPairRoot # mintPolsD
+                                                                        #&& psummaryRoot mintSumD #== pconstant ""
+                                                                  )
+                                                                  $ \emptyMint ->
+                                                                    let mintPristine = mintCur #== 0 #&& pforce emptyMint
+                                                                        obsPartial =
+                                                                          0 #<= obsCnt
+                                                                            #&& obsCnt #<= pconstant maxTxSizeDerivedCollectionItemCount
+                                                                            #&& obsLen #<= obsCnt
+                                                                            #&& psummaryRoot obsSumD #== pconstant ""
+                                                                            #&& pif
+                                                                              (obsLen #== 0)
+                                                                              ( obsCnt #== 0
+                                                                                  #&& pforce emptyObservers
+                                                                                  #&& prevObs #== pconstant ""
+                                                                              )
+                                                                              (0 #< obsCnt #&& plengthBS # prevObs #== 28)
+                                                                        mintFinal =
+                                                                          pforce obsComplete
+                                                                            #&& mintCur #== mintCnt
+                                                                            #&& curMintPol #== pconstant ""
+                                                                            #&& pemptySequence # pconstant emptyDataPairRoot # curMintAssetsD
+                                                                            #&& plengthBS # psummaryRoot mintSumD #== 32
+                                                                        stageOk =
+                                                                          pif
+                                                                            (stage #< 5)
+                                                                            ( pforce obsPristine
+                                                                                #&& mintPristine
+                                                                                #&& pcaseInt
+                                                                                  stage
+                                                                                  [ pasInt # memLimD #== 0
+                                                                                      #&& pasInt # cpuLimD #== 0
+                                                                                      #&& refLen #== 0
+                                                                                      #&& spendLen #== 0
+                                                                                      #&& outLen #== 0
+                                                                                      #&& sigLen #== 0
+                                                                                  , spendLen #== 0 #&& outLen #== 0 #&& sigLen #== 0
+                                                                                  , refLen #== refCnt #&& outLen #== 0 #&& sigLen #== 0
+                                                                                  , refLen #== refCnt #&& spendLen #== spendCnt #&& sigLen #== 0
+                                                                                  , refLen #== refCnt #&& spendLen #== spendCnt #&& outLen #== outCnt #&& sigLen #<= sigCnt
+                                                                                  ]
+                                                                            )
+                                                                            ( sigLen #== sigCnt
+                                                                                #&& pif
+                                                                                  (stage #< 9)
+                                                                                  ( pcaseInt
+                                                                                      (stage - 5)
+                                                                                      [ obsPartial #&& mintPristine
+                                                                                      , pforce obsComplete #&& mintPristine
+                                                                                      , pconstant False
+                                                                                      , pforce obsComplete
+                                                                                          #&& 0 #< mintCnt
+                                                                                          #&& pif
+                                                                                            (mintCur #== 0)
+                                                                                            (pforce emptyMint)
+                                                                                            ( plengthBS # curMintPol #== 28
+                                                                                                #&& 0 #< pseqLen curMintAssetsD
+                                                                                                #&& psummaryRoot mintSumD #== pconstant ""
+                                                                                            )
+                                                                                      ]
+                                                                                  )
+                                                                                  mintFinal
+                                                                            )
+                                                                     in 0 #<= stage
+                                                                          #&& stage #<= 13
+                                                                          #&& (lang #== 3 #|| lang #== 128)
+                                                                          #&& plengthBS # (pasByteStr # progRootD) #== 32
+                                                                          #&& 0 #<= purpKind
+                                                                          #&& purpKind #<= 3
+                                                                          #&& 0 #<= pasInt # purpIdxD
+                                                                          #&& plengthBS # (pasByteStr # shD) #== 28
+                                                                          #&& plengthBS # (pasByteStr # redLeafD) #== 32
+                                                                          #&& (hasRedHash #|| (stage #== 0 #&& redCtxHash #== pconstant ""))
+                                                                          #&& 0 #<= pasInt # memLimD
+                                                                          #&& 0 #<= pasInt # cpuLimD
+                                                                          #&& (seqWf # refItemsD)
+                                                                          #&& (seqWf # spendItemsD)
+                                                                          #&& (seqWf # outItemsD)
+                                                                          #&& (seqWf # sigItemsD)
+                                                                          #&& (seqWf # obsItemsD)
+                                                                          #&& (optSumWf # obsSumD)
+                                                                          #&& 0 #<= mintCur
+                                                                          #&& mintCur #<= mintCnt
+                                                                          #&& (curMintPol #== pconstant "" #|| plengthBS # curMintPol #== 28)
+                                                                          #&& (seqWf # curMintAssetsD)
+                                                                          #&& (seqWf # mintPolsD)
+                                                                          #&& (optSumWf # mintSumD)
+                                                                          #&& refLen #<= refCnt
+                                                                          #&& spendLen #<= spendCnt
+                                                                          #&& outLen #<= outCnt
+                                                                          #&& stageOk
                   _ -> \_ -> error "pfieldsN 24 binds twenty-four fields"
     _ -> perror
 

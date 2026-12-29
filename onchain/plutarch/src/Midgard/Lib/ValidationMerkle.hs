@@ -22,6 +22,7 @@ module Midgard.Lib.ValidationMerkle (
   phashBranch,
   pemptyFrontier,
   pencodeFrontier,
+  pencodeRawFrontier,
   pfrontierIsWellFormed,
   pfrontierCommitment,
   pappendLeaf,
@@ -71,12 +72,25 @@ peak height hash = pconstrOf 0 [pforgetData (pdata height), pforgetData (pdata h
 @[height, bytes(hash)]@ pairs.
 -}
 pencodeFrontier :: Term s (PBuiltinList PData :--> PByteString)
-pencodeFrontier = phoistAcyclic $ plam $ \peaks ->
+pencodeFrontier = phoistAcyclic $ plam (encodeFrontierWith pconstrFields (pat 0))
+
+-- | Encode decoded CBOR peaks directly, requiring exactly two list elements.
+pencodeRawFrontier :: Term s (PBuiltinList PData :--> PByteString)
+pencodeRawFrontier = phoistAcyclic $ plam (encodeFrontierWith (pasList #) lastHash)
+  where
+    lastHash xs = pnonEmpty xs $ \hashD more -> pnoMore more hashD
+
+encodeFrontierWith ::
+  (Term s PData -> Term s (PBuiltinList PData)) ->
+  (Term s (PBuiltinList PData) -> Term s PData) ->
+  Term s (PBuiltinList PData) ->
+  Term s PByteString
+encodeFrontierWith fields readHash peaks =
   ( pfix $ \self -> plam $ \rest n acc ->
       pcaseList rest (pcborHead # 128 # n <> acc) $ \p more ->
-        pnonEmpty (pconstrFields p) $ \heightD afterHeight ->
+        pnonEmpty (fields p) $ \heightD afterHeight ->
           plet (pasInt # heightD) $ \height ->
-            plet (pasByteStr # pat 0 afterHeight) $ \hash ->
+            plet (pasByteStr # readHash afterHeight) $ \hash ->
               self
                 # more
                 # (n + 1)

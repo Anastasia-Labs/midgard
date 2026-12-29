@@ -159,7 +159,7 @@ vtCekContextRedeemerSelectAuthenticate env = plam $ \initHashD settleHashD threa
                     plet (pasInt # purpBoundD) $ \purpBound ->
                       pguard
                         ( scanHash #== pconstant ""
-                            #&& pblake2b_256 # (pconstant cekRedeemerContextDomain <> prefix6 <> (pserialiseData # pI purpBound)) #== (pasByteStr # redCtxHashD)
+                            #&& pblake2b_256 # (pconstant cekRedeemerContextDomain <> prefix6 <> (pserialiseData # purpBoundD)) #== (pasByteStr # redCtxHashD)
                         )
                         $ plet (purpBound - 1) $ \frontier ->
                           pexecutionFrontier (pat 1 (pconstrFields boundD)) $ \execCnt execPeaks ->

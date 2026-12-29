@@ -27,6 +27,11 @@ module Midgard.FaultProof.ValidationMachine.WitnessCore (
   -- * Constants
   maxDistinctAssetCount,
 
+  pcheckedIntD,
+  pcheckedBytesD,
+  pserialiseFields,
+  pserialiseFieldList,
+
   -- * Frontier peak decoder (@witness.ak:1678-1700@)
   pdecodeFrontierPeaks,
 
@@ -64,6 +69,7 @@ import Midgard.Lib.Data (
   pcaseList,
   pconstrFields,
   pconstrOf,
+  pevaluated,
   pfieldsN,
   pguard,
   pnoMore,
@@ -95,11 +101,9 @@ pdecodeFrontierPeaks = phoistAcyclic $ plam $ \peaksData -> go # (pasList # peak
         pfieldsN 2 (pasList # item) $ \case
           [hD, hashD] -> \more ->
             pnoMore more $
-              plet (pasInt # hD) $ \h ->
-                plet (pasByteStr # hashD) $ \hash ->
-                  pconsBuiltin
-                    # pconstrOf 0 [pforgetData (pdata h), pforgetData (pdata hash)]
-                    # (self # rest)
+              pconsBuiltin
+                # pconstrOf 0 [pcheckedIntD hD, pcheckedBytesD hashD]
+                # (self # rest)
           _ -> \_ -> error "pfieldsN 2 binds two fields"
 
 -- Native-scripts control (@witness.ak:2835-2995@) -----------------------------
@@ -256,19 +260,26 @@ pnativeScriptsControlToData c =
 pserInt :: Term s (PInteger :--> PByteString)
 pserInt = phoistAcyclic $ plam $ \n -> pserialiseData # pforgetData (pdata n)
 
--- | Serialise two consecutive integers as one Data list slice (strips @9f..ff@).
+-- Force the same type checks as decoding and re-boxing each scalar.
+pcheckedIntD, pcheckedBytesD :: Term s PData -> Term s PData
+pcheckedIntD d = pevaluated (pasInt # d) d
+pcheckedBytesD d = pevaluated (pasByteStr # d) d
+
+-- Nonempty Data lists encode as 9f <fields> ff, including for bignum fields.
+pserialiseFields :: [Term s PData] -> Term s PByteString
+pserialiseFields [] = error "pserialiseFields requires a nonempty list"
+pserialiseFields fields =
+  pserialiseFieldList (foldr (\d ds -> pconsBuiltin # d # ds) (pcon PNil) fields)
+
+-- Reuse an existing nonempty list suffix when the fields are consecutive.
+pserialiseFieldList :: Term s (PBuiltinList PData) -> Term s PByteString
+pserialiseFieldList fields =
+  plet (pserialiseData # (plistData # fields)) $ \raw ->
+    psliceBS # 1 # (plengthBS # raw - 2) # raw
+
 pserInt2 :: Term s (PInteger :--> PInteger :--> PByteString)
 pserInt2 = phoistAcyclic $ plam $ \a b ->
-  plet
-    ( pserialiseData
-        # ( plistData
-              # ( pconsBuiltin
-                    # pforgetData (pdata a)
-                    # (pconsBuiltin # pforgetData (pdata b) # pcon PNil)
-                )
-          )
-    )
-    $ \raw -> psliceBS # 1 # (plengthBS # raw - 2) # raw
+  pserialiseFields [pforgetData (pdata a), pforgetData (pdata b)]
 
 -- | @validation_machine/witness.encode_native_scripts_control_v1@.
 pencodeNativeScriptsControlV1 :: NativeScriptsControl s -> Term s PByteString
@@ -434,39 +445,17 @@ pencodeCekWitnessV1 c ctxCtrlCbor execCurTerm compCpuTerm compMemTerm activeHash
                       #&& 0 #<= memLim
                       #&& (plengthBS # progHash #== 0 #|| plengthBS # progHash #== 28)
                   )
-                  $ plet
-                    ( pserialiseData
-                        # ( plistData
-                              # ( pconsBuiltin
-                                    # pforgetData (pdata execCur)
-                                    # ( pconsBuiltin
-                                          # pforgetData (pdata compCpu)
-                                          # (pconsBuiltin # pforgetData (pdata compMem) # pcon PNil)
-                                      )
-                                )
-                          )
-                    )
-                  $ \statsCbor ->
-                    plet
-                      ( pserialiseData
-                          # ( plistData
-                                # ( pconsBuiltin
-                                      # pforgetData (pdata cpuLim)
-                                      # ( pconsBuiltin
-                                            # pforgetData (pdata memLim)
-                                            # ( pconsBuiltin
-                                                  # pforgetData (pdata purpKindTerm)
-                                                  # (pconsBuiltin # pforgetData (pdata purpIdxTerm) # pcon PNil)
-                                              )
-                                        )
-                                  )
-                            )
-                      )
-                      $ \tailIntsCbor ->
-                        (pconstant "\x8b" <> pdefiniteBytes # pencodeNativeScriptsControlV1 c)
-                          <> (pdefiniteBytes # ctxCtrlCbor <> (psliceBS # 1 # (plengthBS # statsCbor - 2) # statsCbor))
-                          <> ( (pdefiniteBytes # activeHash <> pdefiniteBytes # progHash)
-                                 <> (psliceBS # 1 # (plengthBS # tailIntsCbor - 2) # tailIntsCbor)
+                  $ (pconstant "\x8b" <> pdefiniteBytes # pencodeNativeScriptsControlV1 c)
+                    <> ( pdefiniteBytes # ctxCtrlCbor
+                           <> pserialiseFields [pforgetData (pdata execCur), pforgetData (pdata compCpu), pforgetData (pdata compMem)]
+                       )
+                    <> ( (pdefiniteBytes # activeHash <> pdefiniteBytes # progHash)
+                           <> pserialiseFields
+                             [ pforgetData (pdata cpuLim)
+                             , pforgetData (pdata memLim)
+                             , pforgetData (pdata purpKindTerm)
+                             , pforgetData (pdata purpIdxTerm)
+                             ]
                              )
 
 -- Script-integrity stage control reader (@native-scripts.ak:25-38@) -----------

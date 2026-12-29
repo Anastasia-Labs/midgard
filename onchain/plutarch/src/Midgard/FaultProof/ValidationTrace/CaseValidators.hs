@@ -73,6 +73,7 @@ import Midgard.Lib.Context (
   pquantityIn,
   pscriptContext,
   pscriptHashOf,
+  pscriptUnstaked,
   psignedBy,
   pspendsRef,
   ptokens,
@@ -371,7 +372,9 @@ vtAwardV1 = plam $ \threadPolicyD hubOracleD expiryHashD ctx ->
                                                             $ \dirPolicy ->
                                                               pconstr (pmintRedeemer # dirPolicy # (pasMap # redeemersD)) $ \dTag dFs ->
                                                                 pguard (dTag #== 4) $
-                                                                  pat 4 (pconstrFields (pat 0 dFs)) #== pconstrOf 1 [recInIdxD]
+                                                                  pconstr (pat 4 (pconstrFields (pat 0 dFs))) $ \tag fields ->
+                                                                    pnonEmpty fields $ \idx more ->
+                                                                      tag #== 1 #&& pisEmpty more #&& pasInt # idx #== pasInt # recInIdxD
                                                         , -- 1: DefenderAlreadySlashed { active_idx, retired_idx }
                                                           pfieldsN 2 pFs $ \case
                                                             [actIdxD, retIdxD] -> \_ ->
@@ -573,7 +576,7 @@ vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD prot
                                                                                                                   #&& cOutDatum #== pconstrOf 2 [pat 0 defFs]
                                                                                                                   #&& pmapToData # cOutAssets #== pmapToData # ownAssets
                                                                                                                   #&& padaOf ownAda #<= padaOf cOutAda
-                                                                                                                  #&& tOutAddr #== pconstrOf 0 [pconstrOf 1 [gameV1D], pconstant (Constr 1 [])]
+                                                                                                                  #&& pscriptUnstaked # (pasByteStr # gameV1D) # tOutAddr
                                                                                                                   #&& tOutDatum #== pconstrOf 2 [threadDatumD]
                                                                                                                   #&& pisOnlyAsset # ownPolicy # newThreadName # tOutAssets
                                                                                                                   #&& pconstant (threadFloorLovelace env) #<= padaOf tOutAda
@@ -609,7 +612,7 @@ vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD prot
                                                                                                                             ( plet (padaOf rAda) $ \paid ->
                                                                                                                                 pguard
                                                                                                                                   ( pisTwoPolicySingleAssets # ownPolicy # closeThreadName # (-1) # awardV1 # recName # 1 # mintMap
-                                                                                                                                      #&& rAddr #== pconstrOf 0 [pconstrOf 1 [awardV1D], pconstant (Constr 1 [])]
+                                                                                                                                      #&& pscriptUnstaked # awardV1 # rAddr
                                                                                                                                       #&& rDatum #== pconstrOf 2 [pat 0 recFs]
                                                                                                                                       #&& pconstant env.fraudProofOutputLovelace #<= paid
                                                                                                                                       #&& paid #<= pconstant (env.fraudProofOutputLovelace + env.maxDisputeMoveFeeLovelace)

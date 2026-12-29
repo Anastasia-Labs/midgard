@@ -16,7 +16,7 @@ verifiers from
   'pverifyScriptSourcesStageFiveFinishSemanticsV1',
   'pverifyScriptSourcesOutputProofBeginSemanticsV1';
 * Shared single-pass frame-span helpers for fused multi-item splicing:
-  'pitemRangeFromStage8', 'pdropN'.
+  'pitemRangeFromStage8'.
 
 Optimization notes:
 
@@ -38,7 +38,6 @@ Optimization notes:
 -}
 module Midgard.FaultProof.ValidationMachine.ScriptSourcesMiddleSemantics (
   -- * Frame span helpers (reused by output-proof finalize)
-  pdropN,
   pitemRangeFromStage8,
 
   -- * Middle-stage semantic yield predicates (@script-sources-middle-semantics.ak@ 100%)
@@ -77,9 +76,11 @@ import Midgard.FaultProof.ValidationMachine.Shared (
 import Midgard.FaultProof.ValidationMachine.SharedExt (
   maxTxSizeDerivedCollectionItemCount,
  )
-import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks)
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks, pserialiseFields)
 import Midgard.FaultProof.ValidationMachine.WitnessScriptSources (
   pencodeMintFoldControlData,
+  pisEmptyReceiveScan,
+  pmintFoldFromData,
  )
 import Midgard.FaultProof.ValidationTrace.Core (pconstrTag)
 import Midgard.Lib.Cbor.BoundedItem qualified as BoundedItem
@@ -87,14 +88,14 @@ import Midgard.Lib.Cbor.FixedItemLegality (maxSerializedOutputPreimageBytes)
 import Midgard.Lib.Data (
   pat,
   pats,
-  pcaseList,
   pconstr,
   pconstrFields,
   pconstrOf,
+  pdropStatic,
   pfieldsN,
   pguard,
   pinvert,
-  pnoMore,
+  pisEmpty,
   pnonEmpty,
   (#&&),
   (#||),
@@ -104,7 +105,7 @@ import Midgard.Lib.NativeTx.Codec (pbytesAre)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..))
 import Midgard.Lib.NativeTx.Compact.Source (pdecodeTxCompactViewV1)
 import Midgard.Lib.NativeTx.FieldAccess.Doors (emptyFieldCommitment)
-import Midgard.Lib.ScriptDecode.Exec (pB, pI)
+import Midgard.Lib.ScriptDecode.Exec (pI)
 import Midgard.Lib.ScriptProof (poutputItemLeafHash)
 import Midgard.Lib.ValidationMerkle (
   pappendLeaf,
@@ -116,22 +117,10 @@ import PlutusCore.Data qualified as PD
 
 -- Helpers ---------------------------------------------------------------------
 
-emptyListD :: Term s PData
-emptyListD = pconstant (PD.List [])
-
-pemptyReceiveRawData :: Term s PData
-pemptyReceiveRawData =
-  pconstant (PD.List [PD.I 0, PD.List [], PD.I 0, PD.B "", PD.B "", PD.List []])
-
 catBS :: [Term s PByteString] -> Term s PByteString
 catBS [] = pconstant ""
 catBS [x] = x
 catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
-
--- | Drop @n@ elements from a @PBuiltinList PData@ (failing if fewer than @n@).
-pdropN :: Int -> Term s (PBuiltinList PData) -> (Term s (PBuiltinList PData) -> Term s r) -> Term s r
-pdropN 0 xs k = k xs
-pdropN n xs k = pnonEmpty xs $ \_ rest -> pdropN (n - 1) rest k
 
 {- | Compute @(start, end)@ byte span for @[firstIdx .. firstIdx + count)@
 where @firstIdx >= 8@, walking from @itemsFrom8@ at @acc = prefixLen@ so
@@ -145,50 +134,7 @@ pitemRangeFromStage8 ::
   (Term s PInteger -> Term s PInteger -> Term s r) ->
   Term s r
 pitemRangeFromStage8 itemsFrom8 prefixLen firstIdx count k =
-  pmatch
-    ( ( pfix $ \skip -> plam $ \(remIdx :: Term s PInteger) acc ys ->
-          pif
-            (remIdx #== 0)
-            ( ( pfix $ \spanWalk -> plam $ \(remSpan :: Term s PInteger) spanAcc zs ->
-                  pif
-                    (remSpan #== 0)
-                    (pcon (PPair acc spanAcc))
-                    (pcaseList zs (pcon (PPair acc spanAcc)) (\v rest -> spanWalk # (remSpan - 1) # (spanAcc + RawFrame.pencodedItemLengthV1 # v) # rest))
-              )
-                # pconstant count
-                # acc
-                # ys
-            )
-            (pcaseList ys (pcon (PPair acc acc)) (\v rest -> skip # (remIdx - 1) # (acc + RawFrame.pencodedItemLengthV1 # v) # rest))
-      )
-        # pconstant (firstIdx - 8)
-        # prefixLen
-        # itemsFrom8
-    )
-    $ \(PPair start end) -> k start end
-
--- | Decode raw 12-item CBOR @mint_fold@ @ListData@ into @MintFoldControlV1@ @Constr 0 [...]@.
-pmintFoldFromRawData :: Term s (PData :--> PData)
-pmintFoldFromRawData = phoistAcyclic $ plam $ \mfD ->
-  pfieldsN 12 (pasList # mfD) $ \case
-    [polCntD, polCurD, prevPolD, actPolD, iLenD, iCommD, iCurD, aRemD, paCurD, prevAD, aCntD, aPeaksD] -> \more ->
-      pnoMore more $
-        pconstrOf
-          0
-          [ pI (pasInt # polCntD)
-          , pI (pasInt # polCurD)
-          , pB (pasByteStr # prevPolD)
-          , pB (pasByteStr # actPolD)
-          , pI (pasInt # iLenD)
-          , pB (pasByteStr # iCommD)
-          , pI (pasInt # iCurD)
-          , pI (pasInt # aRemD)
-          , pI (pasInt # paCurD)
-          , pB (pasByteStr # prevAD)
-          , pI (pasInt # aCntD)
-          , plistData # (pdecodeFrontierPeaks # aPeaksD)
-          ]
-    _ -> \_ -> perror
+  RawFrame.pitemRangeFromOffset itemsFrom8 prefixLen (pconstant (firstIdx - 8)) (pconstant count) k
 
 -- 1. stage_two_advance --------------------------------------------------------
 
@@ -199,7 +145,7 @@ pstageTwoAdvance = phoistAcyclic $ plam $ \preD witnessD ->
     pats [0, 3] (pconstrFields frameD) $ \case
       [itemsD, prefixLenD] ->
         plet (pasList # itemsD) $ \items ->
-          pdropN 4 items $ \from4 ->
+          plet (pdropStatic 4 items) $ \from4 ->
             pfieldsN 4 from4 $ \case
               [resInCntD, _sigCntD, _sigCommD, resPeaksD] -> \from8 ->
                 pfieldsN 20 from8 $ \case
@@ -207,11 +153,11 @@ pstageTwoAdvance = phoistAcyclic $ plam $ \preD witnessD ->
                     plet (pasByteStr # resSchedD) $ \resSched ->
                       0 #< pasInt # resInCntD
                         #&& pasInt # replayCurD #== 0
-                        #&& resPeaksD #== emptyListD
+                        #&& pisEmpty (pasList # resPeaksD)
                         #&& pasByteStr # replayRemD #== pconstant emptyResolutionScheduleHash
                         #&& pasInt # spendIdxD #== 0
                         #&& pasInt # purpCntD #== 0
-                        #&& purpPeaksD #== emptyListD
+                        #&& pisEmpty (pasList # purpPeaksD)
                         #&& pinvert (resSched #== pconstant emptyResolutionScheduleHash)
                         #&& ( plet (pasInt # prefixLenD) $ \prefLen ->
                                 pitemRangeFromStage8 from8 prefLen 14 1 $ \s14 e14 ->
@@ -254,7 +200,7 @@ pstageThreeReplay = phoistAcyclic $ plam $ \preD witnessD srcKind itemIdx key ne
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 3) $ \frameD ->
     pats [0, 3] (pconstrFields frameD) $ \case
       [itemsD, prefixLenD] ->
-        pdropN 7 (pasList # itemsD) $ \from7 ->
+        plet (pdropStatic 7 (pasList # itemsD)) $ \from7 ->
           pnonEmpty from7 $ \resPeaksRawD from8 ->
             pfieldsN 10 from8 $ \case
               [_stageD, srcCntD, srcPeaksRawD, redCntD, redPeaksRawD, replayCurD, replayRemD, spendIdxD, purpCntD, purpPeaksRawD] -> \from18 ->
@@ -306,8 +252,7 @@ pstageThreeReplay = phoistAcyclic $ plam $ \preD witnessD srcKind itemIdx key ne
                                                             , psliceBS # e11 # (s13 - e11) # workCbor
                                                             , pserialiseData # pI (replayCur + 1)
                                                             , pdefiniteBytes # nextSched
-                                                            , pserialiseData # pI nextSpendIdx
-                                                            , pserialiseData # pI nextPurpCnt
+                                                            , pserialiseFields [pI nextSpendIdx, pI nextPurpCnt]
                                                             , pencodeFrontier # nextPurpPeaks
                                                             , psliceBS # e18 # (totalLen - e18) # workCbor
                                                             ]
@@ -353,8 +298,8 @@ pstageFourBegin door grammarPolicy route carriage preD witnessD =
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 4) $ \frameD ->
     pats [0, 3, 4] (pconstrFields frameD) $ \case
       [itemsD, prefixLenD, compactCborD] ->
-        pdropN 8 (pasList # itemsD) $ \from8 ->
-          pdropN 10 from8 $ \from18 ->
+        plet (pdropStatic 8 (pasList # itemsD)) $ \from8 ->
+          plet (pdropStatic 10 from8) $ \from18 ->
             pfieldsN 10 from18 $ \case
               [outCurD, outCntD, outPeaksD, outTotD, recvScanD, _f23, _f24, _f25, _f26, resSchedD] -> \_ ->
                 pguard (plengthBS # (pasByteStr # resSchedD) #== 32) $
@@ -374,7 +319,7 @@ pstageFourBegin door grammarPolicy route carriage preD witnessD =
                                         plet (pmachineFieldItemLength item) $ \itemLen ->
                                           plet (pif (outTot #== 0) itemCnt outTot) $ \activeTotal ->
                                             pasInt # outCurD #== 0
-                                              #&& recvScanD #== pemptyReceiveRawData
+                                              #&& pisEmptyReceiveScan recvScanD
                                               #&& 0 #< activeTotal
                                               #&& activeTotal #<= pconstant maxTxSizeDerivedCollectionItemCount
                                               #&& itemCnt #== activeTotal
@@ -408,7 +353,7 @@ pstageFourFinish = phoistAcyclic $ plam $ \preD witnessD ->
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 4) $ \frameD ->
     pats [0, 3, 4] (pconstrFields frameD) $ \case
       [itemsD, stageOffD, compactCborD] ->
-        pdropN 18 (pasList # itemsD) $ \from18 ->
+        plet (pdropStatic 18 (pasList # itemsD)) $ \from18 ->
           pfieldsN 10 from18 $ \case
             [outCurD, outCntD, outPeaksD, outTotD, recvScanD, _f23, _f24, _f25, _f26, resSchedD] -> \_ ->
               pguard (plengthBS # (pasByteStr # resSchedD) #== 32) $
@@ -419,11 +364,11 @@ pstageFourFinish = phoistAcyclic $ plam $ \preD witnessD ->
                         let scanDone =
                               pif
                                 (view.body.outputsHash #== pconstant emptyFieldCommitment)
-                                (outCur #== 0 #&& outCnt #== 0 #&& outTot #== 0 #&& outPeaksD #== emptyListD)
+                                (outCur #== 0 #&& outCnt #== 0 #&& outTot #== 0 #&& pisEmpty (pasList # outPeaksD))
                                 (0 #< outTot #&& outCnt #== outTot)
                          in scanDone
                               #&& outCur #== 0
-                              #&& recvScanD #== pemptyReceiveRawData
+                              #&& pisEmptyReceiveScan recvScanD
                               #&& RawFrame.psuccessorIsExactV1
                                 # preD
                                 # witnessD
@@ -454,8 +399,8 @@ pstageSixBegin door grammarPolicy route fieldIdx itemIdxTerm carriage preD witne
     plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 6) $ \frameD ->
       pats [0, 3, 4] (pconstrFields frameD) $ \case
         [itemsD, prefixLenD, compactCborD] ->
-          pdropN 8 (pasList # itemsD) $ \from8 ->
-            pdropN 8 from8 $ \from16 ->
+          plet (pdropStatic 8 (pasList # itemsD)) $ \from8 ->
+            plet (pdropStatic 8 from8) $ \from16 ->
               pfieldsN 12 from16 $ \case
                 [purpCntD, purpPeaksD, _f18, _f19, _f20, _f21, _f22, _f23, _f24, _f25, mintFoldRawD, resSchedD] -> \_ ->
                   pguard (plengthBS # (pasByteStr # resSchedD) #== 32) $
@@ -476,7 +421,7 @@ pstageSixBegin door grammarPolicy route fieldIdx itemIdxTerm carriage preD witne
                                       itemIdx
                                       carriage
                                       $ \polItemCnt itemBytes ->
-                                        plet (pmintFoldFromRawData # mintFoldRawD) $ \mintFoldD ->
+                                        plet (pmintFoldFromData # mintFoldRawD) $ \mintFoldD ->
                                           pscriptSourcesBeginMintPolicyFromPayload
                                             preD
                                             witnessD
@@ -493,22 +438,7 @@ pstageSixBegin door grammarPolicy route fieldIdx itemIdxTerm carriage preD witne
                                               plet (pasInt # prefixLenD) $ \prefLen ->
                                                 pitemRangeFromStage8 from8 prefLen 16 2 $ \s16 e18 ->
                                                   -- Measure item 26 span directly from from16 starting at s16 (skipping 10 items: 16..25)
-                                                  pmatch
-                                                    ( ( pfix $ \skip -> plam $ \(remIdx :: Term s PInteger) acc ys ->
-                                                          pif
-                                                            (remIdx #== 0)
-                                                            ( pcaseList
-                                                                ys
-                                                                (pcon (PPair acc acc))
-                                                                (\v _ -> pcon (PPair acc (acc + RawFrame.pencodedItemLengthV1 # v)))
-                                                            )
-                                                            (pcaseList ys (pcon (PPair acc acc)) (\v rest -> skip # (remIdx - 1) # (acc + RawFrame.pencodedItemLengthV1 # v) # rest))
-                                                      )
-                                                        # 10
-                                                        # s16
-                                                        # from16
-                                                    )
-                                                    $ \(PPair s26 e27) ->
+                                                  RawFrame.pitemRangeFromOffset from16 s16 10 1 $ \s26 e27 ->
                                                         plet (pasByteStr # pat 0 (pconstrFields witnessD)) $ \workCbor ->
                                                           plet (plengthBS # workCbor) $ \totalLen ->
                                                             pguard (e27 #<= totalLen) $
@@ -536,12 +466,12 @@ pstageSixAsset = phoistAcyclic $ plam $ \preD witnessD chunkProofD nextChunkProo
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 6) $ \frameD ->
     pats [0, 3] (pconstrFields frameD) $ \case
       [itemsD, prefixLenD] ->
-        pdropN 8 (pasList # itemsD) $ \from8 ->
-          pdropN 18 from8 $ \from26 ->
+        plet (pdropStatic 8 (pasList # itemsD)) $ \from8 ->
+          plet (pdropStatic 18 from8) $ \from26 ->
             pfieldsN 2 from26 $ \case
               [mintFoldRawD, resSchedD] -> \_ ->
                 pguard (plengthBS # (pasByteStr # resSchedD) #== 32) $
-                  plet (pmintFoldFromRawData # mintFoldRawD) $ \mintFoldD ->
+                  plet (pmintFoldFromData # mintFoldRawD) $ \mintFoldD ->
                     pscriptSourcesFoldMintAssetFromFold mintFoldD chunkProofD nextChunkProofD $ \nextFoldD ->
                       pitemRangeFromStage8 from8 (pasInt # prefixLenD) 26 1 $ \s26 e27 ->
                               plet (pasByteStr # pat 0 (pconstrFields witnessD)) $ \workCbor ->
@@ -567,12 +497,12 @@ pstageSixFinish = phoistAcyclic $ plam $ \preD witnessD ->
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 6) $ \frameD ->
     pats [0, 3, 4] (pconstrFields frameD) $ \case
       [itemsD, prefixLenD, compactCborD] ->
-        pdropN 8 (pasList # itemsD) $ \from8 ->
-          pdropN 18 from8 $ \from26 ->
+        plet (pdropStatic 8 (pasList # itemsD)) $ \from8 ->
+          plet (pdropStatic 18 from8) $ \from26 ->
             pfieldsN 2 from26 $ \case
               [mintFoldRawD, resSchedD] -> \_ ->
                 pguard (plengthBS # (pasByteStr # resSchedD) #== 32) $
-                  plet (pmintFoldFromRawData # mintFoldRawD) $ \foldD ->
+                  plet (pmintFoldFromData # mintFoldRawD) $ \foldD ->
                     pfieldsN 12 (pconstrFields foldD) $ \case
                       [polCntD, polCurD, prevPolD, actPolD, iLenD, iCommD, iCurD, aRemD, paCurD, prevAD, aCntD, aPeaksD] -> \_ ->
                         pdecodeTxCompactViewV1 (pconstrTag (pat 5 (pconstrFields preD))) (pasByteStr # compactCborD) $ \view ->
@@ -590,23 +520,8 @@ pstageSixFinish = phoistAcyclic $ plam $ \preD witnessD ->
                                         $ \nextFoldD ->
                                           plet (pasInt # prefixLenD) $ \prefLen ->
                                             pitemRangeFromStage8 from8 prefLen 18 1 $ \s18 e19 ->
-                                              pdropN 10 from8 $ \from18 ->
-                                                pmatch
-                                                  ( ( pfix $ \skip -> plam $ \(remIdx :: Term s PInteger) acc ys ->
-                                                        pif
-                                                          (remIdx #== 0)
-                                                          ( pcaseList
-                                                              ys
-                                                              (pcon (PPair acc acc))
-                                                              (\v _ -> pcon (PPair acc (acc + RawFrame.pencodedItemLengthV1 # v)))
-                                                          )
-                                                          (pcaseList ys (pcon (PPair acc acc)) (\v rest -> skip # (remIdx - 1) # (acc + RawFrame.pencodedItemLengthV1 # v) # rest))
-                                                    )
-                                                      # 8
-                                                      # s18
-                                                      # from18
-                                                  )
-                                                  $ \(PPair s26 e27) ->
+                                              plet (pdropStatic 10 from8) $ \from18 ->
+                                                RawFrame.pitemRangeFromOffset from18 s18 8 1 $ \s26 e27 ->
                                                     plet (pasByteStr # pat 0 (pconstrFields witnessD)) $ \workCbor ->
                                                       plet (plengthBS # workCbor) $ \totalLen ->
                                                         pguard (e27 #<= totalLen #&& pbytesAre workCbor prefLen "\x06") $
@@ -636,7 +551,7 @@ pverifyScriptSourcesStageFiveFinishSemanticsV1 = phoistAcyclic $ plam $ \preD wi
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 5) $ \frameD ->
     pats [0, 3] (pconstrFields frameD) $ \case
       [itemsD, stageOffD] ->
-        pdropN 18 (pasList # itemsD) $ \from18 ->
+        plet (pdropStatic 18 (pasList # itemsD)) $ \from18 ->
           pfieldsN 2 from18 $ \case
             [outCurD, outCntD] -> \_ ->
               pasInt # outCurD #== pasInt # outCntD
@@ -666,7 +581,7 @@ pverifyScriptSourcesOutputProofBeginSemanticsV1 ::
     )
 pverifyScriptSourcesOutputProofBeginSemanticsV1 = phoistAcyclic $ plam $ \preD witnessD outIdx totLen itemComm sibs ->
   plet (RawFrame.popenFrameV1 # preD # witnessD # 28 # 5) $ \frameD ->
-    pdropN 18 (pasList # pat 0 (pconstrFields frameD)) $ \from18 ->
+    plet (pdropStatic 18 (pasList # pat 0 (pconstrFields frameD))) $ \from18 ->
       pfieldsN 3 from18 $ \case
         [outCurD, outCntD, outPeaksD] -> \_ ->
           plet (pasInt # outCntD) $ \outCnt ->

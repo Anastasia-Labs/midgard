@@ -62,7 +62,6 @@ import Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
   auxTransactionRedeemerItemBeginWitness,
  )
 import Midgard.FaultProof.ValidationMachine.ScriptSourcesMiddleSemantics (
-  pdropN,
   pitemRangeFromStage8,
   pstageFourBegin,
   pstageFourFinish,
@@ -96,7 +95,7 @@ import Midgard.FaultProof.ValidationMachine.Shared (
   prejectedSuccessorIsExact,
   reasonNetworkIdMismatch,
  )
-import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks)
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pcheckedBytesD, pcheckedIntD, pdecodeFrontierPeaks)
 import Midgard.FaultProof.ValidationMachine.WitnessScriptSources (
   pencodeReceivePurposeScanControlData,
  )
@@ -122,6 +121,7 @@ import Midgard.Lib.Data (
   pcheck,
   pconstrFields,
   pconstrOf,
+  pdropStatic,
   pevaluated,
   pfieldsN,
   pguard,
@@ -374,10 +374,10 @@ vtSsOutputProofFinalizeSemanticV1 env =
                                     #&& pif
                                       (pisEmpty attachRoles)
                                       ( -- Thin terminal step
-                                        pdropN 5 items $ \from5 ->
+                                        plet (pdropStatic 5 items) $ \from5 ->
                                           pfieldsN 3 from5 $ \case
                                             [sigCntD, sigFrontD, _resPeaksD] -> \from8 ->
-                                              pdropN 10 from8 $ \from18 ->
+                                              plet (pdropStatic 10 from8) $ \from18 ->
                                                 pfieldsN 5 from18 $ \case
                                                   [outCurD, outCntD, _outPeaksD, _outTotD, recvScanRawD] -> \_ ->
                                                     plet (pasInt # outCurD) $ \outCur ->
@@ -408,11 +408,11 @@ vtSsOutputProofFinalizeSemanticV1 env =
                                                                                   plet
                                                                                     ( pconstrOf
                                                                                         0
-                                                                                        [ pI (pasInt # rScD)
+                                                                                        [ pcheckedIntD rScD
                                                                                         , plistData # (pdecodeFrontierPeaks # rSpD)
-                                                                                        , pI (pasInt # rRcD)
-                                                                                        , pB (pasByteStr # rPrevD)
-                                                                                        , pB (pasByteStr # rCandD)
+                                                                                        , pcheckedIntD rRcD
+                                                                                        , pcheckedBytesD rPrevD
+                                                                                        , pcheckedBytesD rCandD
                                                                                         , plistData
                                                                                             # ( pappendLeaf
                                                                                                   # outCur
@@ -426,22 +426,7 @@ vtSsOutputProofFinalizeSemanticV1 env =
                                                                                         plet (pdefiniteBytes # ctrlCbor) $ \encCtrl ->
                                                                                           plet (plengthBS # workCbor - plengthBS # encCtrl) $ \ctrlOff ->
                                                                                             pitemRangeFromStage8 from8 (pasInt # prefixLenD) 18 1 $ \s18 e19 ->
-                                                                                              pmatch
-                                                                                                ( ( pfix $ \skip -> plam $ \(remIdx :: Term s PInteger) acc ys ->
-                                                                                                      pif
-                                                                                                        (remIdx #== 0)
-                                                                                                        ( pcaseList
-                                                                                                            ys
-                                                                                                            (pcon (PPair acc acc))
-                                                                                                            (\v _ -> pcon (PPair acc (acc + RawFrame.pencodedItemLengthV1 # v)))
-                                                                                                        )
-                                                                                                        (pcaseList ys (pcon (PPair acc acc)) (\v rest -> skip # (remIdx - 1) # (acc + RawFrame.pencodedItemLengthV1 # v) # rest))
-                                                                                                  )
-                                                                                                    # 4
-                                                                                                    # s18
-                                                                                                    # from18
-                                                                                                )
-                                                                                                $ \(PPair s22 e23) ->
+                                                                                              RawFrame.pitemRangeFromOffset from18 s18 4 1 $ \s22 e23 ->
                                                                                                   pguard
                                                                                                     ( e23 #<= ctrlOff
                                                                                                         #&& psliceBS # ctrlOff # (plengthBS # encCtrl) # workCbor #== encCtrl

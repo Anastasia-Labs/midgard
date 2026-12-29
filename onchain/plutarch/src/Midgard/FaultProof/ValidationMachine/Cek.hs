@@ -74,10 +74,10 @@ import Midgard.FaultProof.ValidationMachine.WitnessPostResolve (
 import Midgard.FaultProof.ValidationTrace.Core (
   noRejectionCodeHash,
   pconstrTag,
-  phashValidationContext,
-  phashWorkWitness,
   phaseCek,
   phaseValueAndMint,
+  phashValidationContext,
+  phashWorkWitness,
  )
 import Midgard.Lib.Cbor.BoundedItem (pverifyChunk)
 import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
@@ -404,7 +404,8 @@ pauthenticateCekExecutionSelection auxiliary control execCursor =
                                 pats [1, 2, 3, 4, 5] (pconstrFields fcpD) $ \case
                                   [fcpFieldD, fcpItemD, fcpTotalD, fcpIdxD, fcpChunkD] ->
                                     plet (ppurposeLeafHash purpKind purpIdx scriptHash subject) $ \purposeLeaf ->
-                                      let withSourceLeaf srcLeaf expField expItem =
+                                      plet
+                                        ( plam $ \srcLeaf expField expItem ->
                                             plet (pexecutionLeafHash langTag purposeLeaf srcLeaf redLeaf) $ \execLeaf ->
                                               pmatch (pversionedScriptHeaderV1 # (pasByteStr # fcpChunkD) # totalLen) $ \case
                                                 PNothing -> perror
@@ -424,15 +425,17 @@ pauthenticateCekExecutionSelection auxiliary control execCursor =
                                                     #&& pverifyMembership # control.nscPurposeCount # control.nscPurposePeaks # execIdx # purposeLeaf # (pasList # pSibsD)
                                                     #&& pverifyMembership # control.nscSourceCount # control.nscSourcePeaks # (pasInt # siD) # srcLeaf # (pasList # sSibsD)
                                                     #&& pverifyMembership # control.nscExecutionCount # control.nscExecutionPeaks # execIdx # execLeaf # (pasList # eSibsD)
-                                       in pcaseInt
+                                        )
+                                        $ \withSourceLeaf ->
+                                          pcaseInt
                                             originKind
                                             [ -- 0: inline witness script (field 6, item = decoded source_key index)
                                               plet (pasInt # (pdecode # pconstant dataBound # sourceKey)) $ \srcKeyIdx ->
                                                 pguard (0 #<= srcKeyIdx #&& pserialiseData # pI srcKeyIdx #== sourceKey) $
-                                                  withSourceLeaf (pinlineSourceLeafHash srcKeyIdx langTag scriptHash totalLen itemComm) 6 srcKeyIdx
+                                                  withSourceLeaf # pinlineSourceLeafHash srcKeyIdx langTag scriptHash totalLen itemComm # 6 # srcKeyIdx
                                             , -- 1: reference script (field 2, item = 2-byte output_index inside canonical 38-byte out-ref)
                                               plet (preferenceSourceLeafHash sourceKey langTag scriptHash totalLen itemComm) $ \refLeaf ->
-                                                withSourceLeaf refLeaf 2 (pbyteAt sourceKey 36 * 256 + pbyteAt sourceKey 37)
+                                                withSourceLeaf # refLeaf # 2 # (pbyteAt sourceKey 36 * 256 + pbyteAt sourceKey 37)
                                             ]
                                   _ -> perror
         _ -> \_ -> perror

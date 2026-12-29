@@ -105,12 +105,14 @@ import Midgard.FaultProof.ValidationMachine.SharedExt (
   maxAggregateFieldPreimageBytes,
   maxTxSizeDerivedCollectionItemCount,
  )
-import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks)
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks, pserialiseFields)
 import Midgard.FaultProof.ValidationMachine.WitnessScriptSources (
   pemptyReceivePurposeScanControlData,
   pencodeInlineSourceHashControlV1Data,
   pexactScriptSourcesControl,
   pinlineSourceHashControlFromCbor,
+  pisEmptyReceiveScan,
+  pstageOneRawCommonInitial,
  )
 import Midgard.FaultProof.ValidationTrace.Core (
   pconstrTag,
@@ -127,9 +129,11 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
+  pdropStatic,
   pfieldsN,
   pguard,
   pinvert,
+  pisBare,
   pisEmpty,
   pnoMore,
   pnonEmpty,
@@ -179,60 +183,45 @@ auxRedeemerItemStepWitness = 18
 auxTransactionRedeemerItemBeginWitness = 27
 auxScriptSourceHashBlockWitness = 32
 
--- | Compile-time decoded CBOR @Data@ of @empty_receive_purpose_scan_control()@.
-pemptyReceiveRawData :: Term s PData
-pemptyReceiveRawData =
-  pconstant (PD.List [PD.I 0, PD.List [], PD.I 0, PD.B "", PD.B "", PD.List []])
+pisEmptyObserverScan :: Term s PData -> Term s PBool
+pisEmptyObserverScan d =
+  pfieldsN 3 (pasList # d) $ \case
+    [total, prev, seen] -> \rest ->
+      pisEmpty rest #&& pasInt # total #== 0 #&& pasByteStr # prev #== pconstant "" #&& pasInt # seen #== 0
+    _ -> \_ -> perror
 
--- | Compile-time decoded CBOR @Data@ of @empty_observer_purpose_scan_control()@.
-pemptyObserverRawData :: Term s PData
-pemptyObserverRawData =
-  pconstant (PD.List [PD.I 0, PD.B "", PD.I 0])
-
--- | Compile-time decoded CBOR @Data@ of @empty_mint_fold_control()@.
-pemptyMintFoldRawData :: Term s PData
-pemptyMintFoldRawData =
-  pconstant
-    ( PD.List
-        [ PD.I (-1)
-        , PD.I 0
-        , PD.B ""
-        , PD.B ""
-        , PD.I 0
-        , PD.B ""
-        , PD.I 0
-        , PD.I 0
-        , PD.I 0
-        , PD.B ""
-        , PD.I 0
-        , PD.List []
-        ]
-    )
+pisEmptyMintFold :: Term s PData -> Term s PBool
+pisEmptyMintFold d =
+  pfieldsN 12 (pasList # d) $ \case
+    [count, cursor, prev, active, len, comm, offset, remaining, assetCursor, prevAsset, assets, peaks] -> \rest ->
+      pisEmpty rest
+        #&& pasInt # count #== (-1)
+        #&& pasInt # cursor #== 0
+        #&& pasByteStr # prev #== pconstant ""
+        #&& pasByteStr # active #== pconstant ""
+        #&& pasInt # len #== 0
+        #&& pasByteStr # comm #== pconstant ""
+        #&& pasInt # offset #== 0
+        #&& pasInt # remaining #== 0
+        #&& pasInt # assetCursor #== 0
+        #&& pasByteStr # prevAsset #== pconstant ""
+        #&& pasInt # assets #== 0
+        #&& pisEmpty (pasList # peaks)
+    _ -> \_ -> perror
 
 -- | Compile-time @0x00 || empty_observer_scan_cbor || empty_mint_fold_cbor@.
 stageZeroFixedTailCbor :: ByteString
 stageZeroFixedTailCbor =
   "\x00" <> RawFrame.emptyObserverScanCbor <> RawFrame.emptyMintFoldCbor
 
-emptyListD :: Term s PData
-emptyListD = pconstant (PD.List [])
-
 noneD :: Term s PData
 noneD = pconstant (PD.Constr 1 [])
-
-noAuxD :: Term s PData
-noAuxD = pconstant (PD.Constr auxNoAuxiliaryWitness [])
 
 -- | Balanced concatenation of byte-string chunks.
 catBS :: [Term s PByteString] -> Term s PByteString
 catBS [] = pconstant ""
 catBS [x] = x
 catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
-
--- | Drop @n@ elements from a @PBuiltinList PData@ (failing if fewer than @n@).
-pdropN :: Int -> Term s (PBuiltinList PData) -> (Term s (PBuiltinList PData) -> Term s r) -> Term s r
-pdropN 0 xs k = k xs
-pdropN n xs k = pnonEmpty xs $ \_ rest -> pdropN (n - 1) rest k
 
 -- | Encode an already-validated @InlineSourceHashControlV1@ with a new @PBlake2bControl@.
 pencodeInlineHashWithNextHc ::
@@ -244,12 +233,7 @@ pencodeInlineHashWithNextHc pendingD nextHc =
     [_vD, srcIdxD, inlCntD, langD, payOffD, payLenD, itemLenD, itemCommD] -> \_ ->
       catBS
         [ pconstant "\x89\x01"
-            <> pserialiseData # srcIdxD
-            <> pserialiseData # inlCntD
-            <> pserialiseData # langD
-        , pserialiseData # payOffD
-            <> pserialiseData # payLenD
-            <> pserialiseData # itemLenD
+            <> pserialiseFields [srcIdxD, inlCntD, langD, payOffD, payLenD, itemLenD]
         , pconstant "\x58\x20" <> pasByteStr # itemCommD
         , pdefiniteBytes # (Blake2b.pencodeCheckedControl # nextHc)
         ]
@@ -268,7 +252,7 @@ pscriptSourcesStageZeroPrefixBeforeStage = phoistAcyclic $ plam $ \ctrlD itemCou
         , pdefiniteBytes # (pasByteStr # wsD)
         , pdefiniteBytes # (pasByteStr # lengthsD)
         , pdefiniteBytes # (pasByteStr # ctxD)
-        , pserialiseData # resInCntD <> pserialiseData # sigCntD
+        , pserialiseFields [resInCntD, sigCntD]
         , pdefiniteBytes # (pasByteStr # sigCommD)
         , pencodeFrontier # (pasList # resPeaksD)
         ]
@@ -452,7 +436,7 @@ pwithStageZeroRaw expectPending preD witnessD k =
                                               #&& 0 #<= pasInt # resInCntD
                                               #&& 0 #<= pasInt # sigCntD
                                               #&& plengthBS # sigComm #== 32
-                                              #&& resPeaksD #== emptyListD
+                                              #&& pisEmpty (pasList # resPeaksD)
                                               #&& pasInt # replayCurD #== 0
                                               #&& plengthBS # (pasByteStr # replayRemD) #== 32
                                               #&& plengthBS # (pasByteStr # resSchedD) #== 32
@@ -461,17 +445,17 @@ pwithStageZeroRaw expectPending preD witnessD k =
                                               #&& srcCnt #<= inlCnt
                                               #&& inlCnt #<= pconstant maxTxSizeDerivedCollectionItemCount
                                               #&& pasInt # redCntD #== 0
-                                              #&& redPeaksD #== emptyListD
+                                              #&& pisEmpty (pasList # redPeaksD)
                                               #&& pasInt # redTotD #== 0
                                               #&& pasInt # purpCntD #== 0
-                                              #&& purpPeaksD #== emptyListD
+                                              #&& pisEmpty (pasList # purpPeaksD)
                                               #&& pasInt # outCurD #== 0
                                               #&& pasInt # outCntD #== 0
-                                              #&& outPeaksD #== emptyListD
+                                              #&& pisEmpty (pasList # outPeaksD)
                                               #&& pasInt # outTotD #== 0
-                                              #&& recvScanD #== pemptyReceiveRawData
-                                              #&& obsScanD #== pemptyObserverRawData
-                                              #&& mintFoldD #== pemptyMintFoldRawData
+                                              #&& pisEmptyReceiveScan recvScanD
+                                              #&& pisEmptyObserverScan obsScanD
+                                              #&& pisEmptyMintFold mintFoldD
                                        in k
                                             StageZeroRaw
                                               { szWorkCbor = workCbor
@@ -508,7 +492,7 @@ pstageZeroPrefixBody sz =
     , pdefiniteBytes # sz.szWitnessSet
     , pdefiniteBytes # sz.szLengths
     , pdefiniteBytes # sz.szContext
-    , pserialiseData # sz.szResInCntD <> pserialiseData # sz.szSigCntD
+    , pserialiseFields [sz.szResInCntD, sz.szSigCntD]
     , pconstant "\x58\x20" <> sz.szSigComm <> pconstant "\x80"
     ]
 
@@ -586,7 +570,7 @@ pverifyScriptSourcesStageZeroBeginSemanticsV1 door grammarPolicy route fieldIdx 
             , _mintFoldD
             , resSchedD
             ] -> \_ ->
-              pguard (recvScanD #== pemptyReceiveRawData) $
+              pguard (pisEmptyReceiveScan recvScanD) $
                 plet (pasInt # srcCntD) $ \srcCnt ->
                   plet (pasInt # inlCntD) $ \inlCnt ->
                     pdecodeNativeTxWitnessSetCompact (pasByteStr # wsCborD) $ \ws ->
@@ -604,15 +588,15 @@ pverifyScriptSourcesStageZeroBeginSemanticsV1 door grammarPolicy route fieldIdx 
                             plet (pmachineFieldItemLength item) $ \itemLen ->
                               plet (pif (inlCnt #== 0) itemCnt inlCnt) $ \activeTotal ->
                                 plet (pversionedScriptHeaderV1 # pmachineFieldItemChunk item 0 # itemLen) $ \header ->
-                                  resPeaksD #== emptyListD
+                                  pisEmpty (pasList # resPeaksD)
                                     #&& pasInt # redCntD #== 0
-                                    #&& redPeaksD #== emptyListD
+                                    #&& pisEmpty (pasList # redPeaksD)
                                     #&& pasInt # redTotD #== 0
                                     #&& pasInt # purpCntD #== 0
-                                    #&& purpPeaksD #== emptyListD
+                                    #&& pisEmpty (pasList # purpPeaksD)
                                     #&& pasInt # outCurD #== 0
                                     #&& pasInt # outCntD #== 0
-                                    #&& outPeaksD #== emptyListD
+                                    #&& pisEmpty (pasList # outPeaksD)
                                     #&& pasInt # outTotD #== 0
                                     #&& 0 #< activeTotal
                                     #&& activeTotal #<= pconstant maxTxSizeDerivedCollectionItemCount
@@ -788,28 +772,6 @@ pverifyScriptSourcesStageZeroHashTerminalSemanticsV1 = phoistAcyclic $ plam $ \p
 
 -- Split stage-1 semantic verifiers --------------------------------------------
 
--- | @script_sources_early_stages.script_sources_stage_one_raw_common_control_is_initial@.
-pstageOneRawCommonInitial ::
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PBool
-pstageOneRawCommonInitial resPeaksD srcCntD replayCurD spendIdxD purpCntD outCurD outCntD recvScanD inlCntD =
-  pasInt # inlCntD #== pasInt # srcCntD
-    #&& resPeaksD #== emptyListD
-    #&& pasInt # replayCurD #== 0
-    #&& pasInt # spendIdxD #== 0
-    #&& pasInt # purpCntD #== 0
-    #&& pasInt # outCurD #== 0
-    #&& pasInt # outCntD #== 0
-    #&& recvScanD #== pemptyReceiveRawData
-
 -- | @script_sources_early_stages.verify_script_sources_stage_one_finish_raw_semantics_v1@.
 pverifyScriptSourcesStageOneFinishRawSemanticsV1 :: Term s (PData :--> PData :--> PBool)
 pverifyScriptSourcesStageOneFinishRawSemanticsV1 = phoistAcyclic $ plam $ \preD witnessD ->
@@ -871,32 +833,6 @@ pverifyScriptSourcesStageOneFinishRawSemanticsV1 = phoistAcyclic $ plam $ \preD 
           _ -> \_ -> perror
       _ -> perror
 
-{- | Walk @count@ items starting from @itemsFrom8@ at @acc = prefixLen@ to find
-the byte span @(start, end)@ of item 24 without re-measuring items 0..7.
--}
-pitem24SpanFromStage8 ::
-  Term s (PBuiltinList PData) ->
-  Term s PInteger ->
-  (Term s PInteger -> Term s PInteger -> Term s r) ->
-  Term s r
-pitem24SpanFromStage8 itemsFrom8 prefixLen k =
-  pmatch
-    ( ( pfix $ \skip -> plam $ \(remIdx :: Term s PInteger) acc ys ->
-          pif
-            (remIdx #== 0)
-            ( pcaseList
-                ys
-                (pcon (PPair acc acc))
-                (\v _ -> pcon (PPair acc (acc + RawFrame.pencodedItemLengthV1 # v)))
-            )
-            (pcaseList ys (pcon (PPair acc acc)) (\v rest -> skip # (remIdx - 1) # (acc + RawFrame.pencodedItemLengthV1 # v) # rest))
-      )
-        # 16
-        # prefixLen
-        # itemsFrom8
-    )
-    $ \(PPair start end) -> k start end
-
 -- | @script_sources_early_stages.verify_script_sources_stage_one_begin_raw_semantics@.
 pverifyScriptSourcesStageOneBeginRawSemantics ::
   MachineFieldDoor s ->
@@ -911,7 +847,7 @@ pverifyScriptSourcesStageOneBeginRawSemantics door grammarPolicy certRefIdx carr
     pats [0, 3, 5] (pconstrFields frameD) $ \case
       [itemsD, prefixLenD, wsCborD] ->
         plet (pasList # itemsD) $ \items ->
-          pdropN 7 items $ \from7 ->
+          plet (pdropStatic 7 items) $ \from7 ->
             pnonEmpty from7 $ \resPeaksD from8 ->
               pfieldsN 20 from8 $ \case
                 [ _stageD
@@ -970,7 +906,7 @@ pverifyScriptSourcesStageOneBeginRawSemantics door grammarPolicy certRefIdx carr
                                                 # (-1)
                                             )
                                             $ \pendingHash ->
-                                              pitem24SpanFromStage8 from8 (pasInt # prefixLenD) $ \start end ->
+                                              RawFrame.pitemRangeFromOffset from8 (pasInt # prefixLenD) 16 1 $ \start end ->
                                                 plet (pasByteStr # pat 0 (pconstrFields witnessD)) $ \workCbor ->
                                                   plet (plengthBS # workCbor) $ \totalLen ->
                                                     pguard (end #<= totalLen) $
@@ -1142,7 +1078,7 @@ pscriptSourcesStageZero door preD witnessD auxD ctrlD =
                                                     PNothing -> perror
                                                     PJust scriptHash ->
                                                       commonInitial
-                                                        #&& auxD #== noAuxD
+                                                        #&& pisBare auxNoAuxiliaryWitness # auxD
                                                         #&& pscriptSourcesControlSuccessorIsExact
                                                           # preD
                                                           # witnessD
@@ -1173,7 +1109,7 @@ pscriptSourcesStageZero door preD witnessD auxD ctrlD =
                                                     PNothing -> perror
                                                     PJust nextHc ->
                                                       commonInitial
-                                                        #&& auxD #== noAuxD
+                                                        #&& pisBare auxNoAuxiliaryWitness # auxD
                                                         #&& pscriptSourcesControlSuccessorIsExact
                                                           # preD
                                                           # witnessD
@@ -1195,7 +1131,7 @@ pscriptSourcesStageZero door preD witnessD auxD ctrlD =
                               ( pif
                                   (ws.scriptTxWitsHash #== pconstant emptyFieldCommitment)
                                   ( commonInitial
-                                      #&& auxD #== noAuxD
+                                      #&& pisBare auxNoAuxiliaryWitness # auxD
                                       #&& srcCnt #== 0
                                       #&& inlCnt #== 0
                                       #&& pisEmpty (pasList # srcPeaksD)
@@ -1207,7 +1143,7 @@ pscriptSourcesStageZero door preD witnessD auxD ctrlD =
                                   ( pif
                                       (0 #< inlCnt #&& srcCnt #== inlCnt)
                                       ( commonInitial
-                                          #&& auxD #== noAuxD
+                                          #&& pisBare auxNoAuxiliaryWitness # auxD
                                           #&& pscriptSourcesControlSuccessorIsExact
                                             # preD
                                             # witnessD
@@ -1314,7 +1250,7 @@ pscriptSourcesStageOne door preD witnessD auxD ctrlD =
                          in pif
                               (ws.redeemerTxWitsHash #== pconstant emptyFieldCommitment)
                               ( commonInitial
-                                  #&& auxD #== noAuxD
+                                  #&& pisBare auxNoAuxiliaryWitness # auxD
                                   #&& pendCbor #== pconstant ""
                                   #&& redCnt #== 0
                                   #&& redTot #== 0
@@ -1327,7 +1263,7 @@ pscriptSourcesStageOne door preD witnessD auxD ctrlD =
                               ( pif
                                   (pendCbor #== pconstant "" #&& 0 #< redTot #&& redCnt #== redTot)
                                   ( commonInitial
-                                      #&& auxD #== noAuxD
+                                      #&& pisBare auxNoAuxiliaryWitness # auxD
                                       #&& pscriptSourcesControlSuccessorIsExact
                                         # preD
                                         # witnessD
@@ -1463,7 +1399,7 @@ pscriptSourcesStageTwo = phoistAcyclic $ plam $ \preD witnessD auxD ctrlD ->
     case fs of
       [_, _, _, _, resInCntD, _, _, resPeaksD, _, _, _, _, _, replayCurD, _, spendIdxD, purpCntD, purpPeaksD, _, _, _, _, _, _, _, _, _, _, _, _, _] ->
         plet (pasByteStr # resSchedD) $ \resSched ->
-          auxD #== noAuxD
+          pisBare auxNoAuxiliaryWitness # auxD
             #&& 0 #< pasInt # resInCntD
             #&& pasInt # replayCurD #== 0
             #&& pisEmpty (pasList # resPeaksD)

@@ -81,6 +81,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pisEmpty,
+  pisNone,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -451,7 +452,7 @@ pinvalidHeaderFields curD nextD actD srcOptD =
         pexpectNullaryConstr 0 actD $
           pguard (nextD #== curD) $
             pexpectSomeBytes srcOptD $ \bs ->
-              pprevalidatedOpenHeader # curD # bs #== pconstant (Constr 1 [])
+              pisNone # (pprevalidatedOpenHeader # curD # bs)
     _ -> \_ -> perror
 
 -- | @script_sources_item_semantics.invalid_tail@ on unpacked fields.
@@ -463,7 +464,7 @@ pinvalidTailFields curD nextD actD srcOptD =
         pexpectNullaryConstr 1 actD $
           pguard (nextD #== curD) $
             pexpectSomeBytes srcOptD $ \bs ->
-              pprevalidatedOpenTail # curD # bs #== pconstant (Constr 1 [])
+              pisNone # (pprevalidatedOpenTail # curD # bs)
     _ -> \_ -> perror
 
 -- | Shared @invalid_data_control@ helper for @invalid_data@ & @invalid_scalar_data@.

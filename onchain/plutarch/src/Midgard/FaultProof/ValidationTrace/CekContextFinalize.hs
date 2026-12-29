@@ -44,10 +44,11 @@ import Midgard.FaultProof.ValidationMachine.CekContext (
  )
 import Midgard.FaultProof.ValidationMachine.WitnessCekContext (
   cekRedeemerContextDomain,
+  pdataSequenceSummaryIsWellFormed,
   pemptyDataSummaryV1,
   pencodeDataSequenceSummaryV1,
-  pdataSequenceSummaryIsWellFormed,
  )
+import Midgard.FaultProof.ValidationMachine.WitnessCore (pserialiseFields)
 import Midgard.FaultProof.ValidationTrace.Resolution (pwithVtContextStep, pwithVtSpendUnpacked)
 import Midgard.Lib.CekData (
   pboundedBlobRoot,
@@ -75,7 +76,6 @@ import Midgard.Lib.ScriptContext (
   pcardanoSpendScriptInfoFromDescriptor,
   pscriptPurposeSummary,
  )
-import Midgard.Lib.ScriptDecode.Exec (pI)
 import Midgard.Lib.ScriptProof (presolvedContextItemLeafHash)
 import Midgard.Lib.ValidationMerkle (pverifyMembership)
 import Plutarch.Builtin.Crypto (pblake2b_256)
@@ -204,13 +204,11 @@ vtCekContextFinalizeAuthenticate env = plam $ \summaryHashesD threadPolicyD ctx 
                                                           hashOk =
                                                             pblake2b_256
                                                               # ( pconstant (cekRedeemerContextDomain <> "\x87")
-                                                                    <> (pserialiseData # pI cursor)
+                                                                    <> (pserialiseData # cursorD)
                                                                     <> (pencodeDataSequenceSummaryV1 # mapItemsD)
                                                                     <> pconstant "\x40\x40\x83\x40\x00\x00\x83\x58\x20"
                                                                     <> crRoot
-                                                                    <> (pserialiseData # pI crLen)
-                                                                    <> (pserialiseData # pI crMem)
-                                                                    <> (pserialiseData # pI purpBound)
+                                                                    <> pserialiseFields [crLenD, crMemD, purpBoundD]
                                                                 )
                                                               #== (pasByteStr # redCtxHashD)
                                                        in pguard (wfOk #&& hashOk) $
