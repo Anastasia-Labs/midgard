@@ -24,10 +24,10 @@ import Midgard.Lib.Context (
   pscriptUnstaked,
   ptokens,
  )
-import Midgard.Lib.Hub (hubName, lockName, phasLock, puniqueLockInput)
+import Midgard.Lib.Hub (hubName, lockName, phasLock)
 import Midgard.Lib.Interval (pclosedBounds)
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pguard, pinvert, pisEmpty, pnoMore, pnonEmpty, psameOptionShared, punpair, (#&&))
-import Midgard.Lib.LinkedList (pauthenticateElement, pdeinit, pinit, pnodeInfoShared, pnodeKey)
+import Midgard.Lib.LinkedList (pauthenticateElement, pinit, pnodeInfoShared, pnodeKey)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- Names -----------------------------------------------------------------------
@@ -60,8 +60,8 @@ stateQueueMint env = plam $ \hubData lockHashData authPolicyData ctx ->
                 arm
                 [ -- InitV1 { output_index }
                   pinitV1 env (pasByteStr # hubData) (pasByteStr # lockHashData) (pasByteStr # pat 0 purposeFields) tx fields
-                , -- Deinit
-                  pdeinitArm (pasByteStr # hubData) (pasByteStr # lockHashData) (pasByteStr # pat 0 purposeFields) tx
+                , -- Deinit: permanently unreachable on chain (hub_oracle has no spend handler)
+                  perror
                 , -- CommitBlockHeader { yield_to_ref_input_index, .. }
                   yield "StateQueueCommitYield"
                 , -- RemoveFraudulentBlockHeader { yield_to_ref_input_index, .. }
@@ -144,30 +144,6 @@ genesisHeaderHash = phexByteStr "00000000000000000000000000000000000000000000000
 -- `env.empty_merkle_tree_root`, the same in every profile.
 emptyMerkleTreeRoot = phexByteStr "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"
 mmrEmptyRoot = phexByteStr "0000000000000000000000000000000000000000000000000000000000000000"
-
-{- | @Deinit@: both hub-oracle tokens are burned once, the unique Idle lock is
-spent and not re-created, and the empty list's root is burned.
--}
-pdeinitArm ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s (PBuiltinList PData) ->
-  Term s PUnit
-pdeinitArm hub lockHash ownPolicy tx =
-  pats [0, 2, 4] tx $ \case
-    [inputsData, outputsData, mintData] ->
-      plet (pasList # inputsData) $ \inputs ->
-        plet (pasMap # mintData) $ \mint ->
-          plet (ptokens # hub # mint) $ \hubTokens ->
-            pguard
-              ( pquantity # hubName # hubTokens #== -1
-                  -- No check that one lock token is burned: C1, as in InitV1.
-                  #&& pisIdleLock # hub # lockHash # (puniqueLockInput # hub # inputs)
-                  #&& pnoLockOutput # hub # (pasList # outputsData)
-              )
-              $ pdeinit ownPolicy confirmedStateName inputs mint (\_ _ _ -> pconstant ())
-    _ -> perror
 
 {- | @correction_lock.unique_output@ without its dedicated-output check: the one
 output holding exactly one lock token. None, or more than one, fails.

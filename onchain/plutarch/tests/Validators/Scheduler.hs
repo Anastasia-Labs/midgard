@@ -82,14 +82,7 @@ mintCases =
         hub
         initRedeemer
         ((below, TokenName "a", 3) : (above, TokenName "b", -2) : pair hub 1)
-    , minting "Deinit, hub oracle policy below the scheduler's" Accept hub deinitRedeemer (pair hub (-1))
-    , minting "Deinit, hub oracle policy above the scheduler's" Accept above deinitRedeemer (pair above (-1))
-    , minting
-        "Deinit beside unrelated policies"
-        Accept
-        hub
-        deinitRedeemer
-        ((below, TokenName "a", 3) : (above, TokenName "b", -2) : pair hub (-1))
+    , minting "Deinit rejected (retired unreachable arm)" Reject hub deinitRedeemer (pair hub (-1))
     , minting "Init without the hub oracle token" Reject hub initRedeemer [(own, schedulerName, 1)]
     , minting "Init with the hub oracle token burned" Reject hub initRedeemer [(hub, hubName, -1), (own, schedulerName, 1)]
     , minting "Init with two hub oracle tokens" Reject hub initRedeemer [(hub, hubName, 2), (own, schedulerName, 1)]
@@ -113,11 +106,6 @@ mintCases =
         hub
         initRedeemer
         [(hub, TokenName "MIDGARD_HUB_ORACLF", 1), (own, schedulerName, 1)]
-    , minting "Deinit without the hub oracle token" Reject hub deinitRedeemer [(own, schedulerName, -1)]
-    , minting "Deinit with the hub oracle token minted" Reject hub deinitRedeemer [(hub, hubName, 1), (own, schedulerName, -1)]
-    , minting "Deinit with two hub oracle tokens burned" Reject hub deinitRedeemer [(hub, hubName, -2), (own, schedulerName, -1)]
-    , minting "Deinit with two scheduler tokens burned" Reject hub deinitRedeemer [(hub, hubName, -1), (own, schedulerName, -2)]
-    , minting "Deinit with the scheduler token minted" Reject hub deinitRedeemer [(hub, hubName, -1), (own, schedulerName, 1)]
     , minting "Init redeemer on a burn" Reject hub initRedeemer (pair hub (-1))
     , minting "Deinit redeemer on a mint" Reject hub deinitRedeemer (pair hub 1)
     , minting "a constructor that is neither arm" Reject hub (Constr 2 []) (pair hub 1)
@@ -134,12 +122,7 @@ mintCases =
         hub
         (Constr 0 [I 5])
         (pair hub 1)
-    , minting
-        "Deinit with a field of another kind"
-        (ShapeOnly "the arm has no fields to read; the redeemer is read by this script alone")
-        hub
-        (Constr 1 [B "junk"])
-        (pair hub (-1))
+    , minting "Deinit with a field of another kind rejected" Reject hub (Constr 1 [B "junk"]) (pair hub (-1))
     ]
   where
     minting label verdict hubPolicy redeemer minted =

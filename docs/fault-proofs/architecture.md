@@ -147,7 +147,8 @@ files and diagnostic node surfaces are not production authority.
 
 ## Correction and economics
 
-The state-queue minting policy retains only `InitV1` and `Deinit` locally. Its
+The state-queue minting policy retains only `InitV1` locally (`Deinit` is
+permanently unreachable on chain and rejected directly). Its
 four operational redeemer arms—commit, unavailable-timeout removal, fraud
 removal, and merge—dispatch to separate rewarding scripts. Each dispatch selects
 an indexed reference input carrying the exact role NFT and script reference,

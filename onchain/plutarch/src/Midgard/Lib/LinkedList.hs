@@ -48,8 +48,6 @@ module Midgard.Lib.LinkedList (
 
   -- * Operations
   pinit,
-  pdeinit,
-  pdeinitByHub,
   Order (..),
   pinsert,
   pinsertWith,
@@ -62,9 +60,8 @@ module Midgard.Lib.LinkedList (
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 
-import Midgard.Lib.Context (padaOf, pcredentialEq, pindexFrom0, pinlineDatum, pinput, pisSingleToken, poutRefEq, poutput, pquantity, ptokens, ptokensPresent)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconstr, pconstrFields, pguard, pguardNot, pisEmpty, pnoMore, pnonEmpty, psameOption, punpair, pwrapsBytes, (#&&))
-import Midgard.Lib.Hub (hubName)
+import Midgard.Lib.Context (padaOf, pcredentialEq, pindexFrom0, pinlineDatum, pinput, pisSingleToken, poutRefEq, poutput, ptokensPresent)
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconstr, pconstrFields, pguard, pguardNot, pisEmpty, pnoMore, pnonEmpty, psameOption, punpair, pwrapsBytes, (#&&))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- The element datum -----------------------------------------------------------
@@ -494,50 +491,6 @@ pinit nonceValidated policy rootKey output mint k =
                           #&& pconstr link (\linkTag linkFields -> linkTag #== 1 #&& pisEmpty linkFields)
                       )
                       $ k address lovelace rootData referenceScript
-
-{- | @deinit@ run with the list's policy and root key: the one authentic list
-input is the root, its NFT is the root key and is the only asset the policy
-burns, once, and its link is @None@. Passes the input, its lovelace and the
-root data to the caller's checks.
-
-The spent root's datum is read by position (D1): its data constructor and its
-link constructor, nothing else.
--}
-pdeinit ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s (PBuiltinList PData) ->
-  Term s (PBuiltinList (PBuiltinPair PData PData)) ->
-  (Term s PData -> Term s PInteger -> Term s PData -> Term s b) ->
-  Term s b
-pdeinit policy rootKey inputs mint k =
-  psingularAuthenticInput policy inputs $ \input lovelace name datum ->
-    pelement datum $ \tag rootData link ->
-      pguard
-        ( tag #== 0
-            #&& name #== rootKey
-            #&& pisOnlyMintUnderPolicy policy rootKey (-1) mint
-            #&& pisNoLink link
-        )
-        $ k input lovelace rootData
-
-{- | The @Deinit@ arm of a list policy the hub oracle gates
-(@operator_directory.deinit@, @fee_accounts@): one hub-oracle token is burned
-and the empty list's root with it. Takes the hub policy, the list policy, the
-root key and the transaction's fields.
-
-The hub token sits at @Script(hub_oracle)@, which has no spend handler,
-wherever a reader authenticates it, so on a working deployment it cannot be
-spent and this arm cannot succeed; it is ported as written.
--}
-pdeinitByHub :: Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s (PBuiltinList PData) -> Term s PUnit
-pdeinitByHub hub ownPolicy root tx =
-  pats [0, 4] tx $ \case
-    [inputsD, mintD] ->
-      plet (pasMap # mintD) $ \mint ->
-        pguard (pquantity # hubName # (ptokens # hub # mint) #== -1) $
-          pdeinit ownPolicy root (pasList # inputsD) mint (\_ _ _ -> pconstant ())
-    _ -> perror
 
 {- | The key order 'pinsert' keeps. 'AscendingShared' is 'Ascending' with the
 check against the next key made by the hoisted 'pbeforeLink' instead of in

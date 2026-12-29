@@ -191,9 +191,6 @@ deinitTx =
     , redeemers = [(Minting sqCs, Constr 1 []), (Minting hubCs, I 0)]
     }
 
-withInputs :: [TxInInfo] -> Tx -> Tx
-withInputs is tx = tx {inputs = is}
-
 blockName :: BuiltinByteString -> TokenName
 blockName h = TokenName ("MBLC" <> h)
 
@@ -362,72 +359,8 @@ idleHash = DatumHash (bytes 32 0x0b)
 
 deinitCases :: [Case]
 deinitCases =
-  [ mintCase "Deinit" Accept deinitTx
-  , mintCase
-      "Deinit root last, beside an input with a state-queue token and another policy"
-      Accept
-      deinitTx
-        { inputs =
-            [ walletIn earlyRef
-            , lockIn idle
-            , hubIn
-            , TxInInfo laterRef (TxOut wallet (valueWith [(sqCs, TokenName "MBLC", 1), (otherCs, TokenName "x", 1)]) NoOutputDatum Nothing)
-            , TxInInfo (refAt 0xf8 0) (rootOutWith (rootDatum (I 0)))
-            ]
-        }
-  , mintCase "Deinit hub token not burned" Reject deinitTx {mint = [(sqCs, rootName, -1), (hubCs, lockName, -1)], outputs = [walletOut, hubOut]}
-  , mintCase "Deinit lock not burned" Reject deinitTx {mint = [(sqCs, rootName, -1), (hubCs, hubName, -1)], outputs = [walletOut, lockOutWith idle]}
-  , mintCase "Deinit lock Locked" Reject (withInputs [walletIn walletRef, rootDeinitIn (rootDatum (genesis 5)), lockIn (Constr 1 [bData (hash28 0x0d), Constr 0 [B "x"]]), hubIn] deinitTx)
-  , mintCase
-      "Deinit lock in a wallet input"
-      Reject
-      (withInputs [walletIn walletRef, rootDeinitIn (rootDatum (genesis 5)), TxInInfo lockRef (TxOut wallet (valueWith [(hubCs, lockName, 1)]) (inline idle) Nothing), hubIn] deinitTx)
-  , mintCase
-      "Deinit lock re-created"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, rootDeinitIn (rootDatum (genesis 5)), lockIn idle, hubIn, TxInInfo laterRef (TxOut wallet (valueWith [(hubCs, lockName, 2)]) NoOutputDatum Nothing)]
-        , outputs = [walletOut, lockOutWith idle, TxOut wallet (valueWith [(hubCs, lockName, 1)]) NoOutputDatum Nothing]
-        }
-  , mintCase "Deinit root has a successor" Reject (withInputs [walletIn walletRef, rootDeinitIn (Constr 0 [Constr 0 [I 0], some (hash28 1)]), lockIn idle, hubIn] deinitTx)
-  , mintCase "Deinit spends a node, not the root" Reject (withInputs [walletIn walletRef, rootDeinitIn (nodeDatumWith (I 0) none), lockIn idle, hubIn] deinitTx)
-  , mintCase
-      "Deinit root under another name"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, TxInInfo rootRef (TxOut sqAddress (valueWith [(sqCs, TokenName "OTHER", 1)]) (inline (rootDatum (I 0))) Nothing), lockIn idle, hubIn]
-        , mint = [(sqCs, TokenName "OTHER", -1), (hubCs, lockName, -1), (hubCs, hubName, -1)]
-        }
-  , mintCase
-      "Deinit with a block node also spent"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, rootDeinitIn (rootDatum (I 0)), lockIn idle, hubIn, nodeIn nodeRef (hash28 1) (nodeDatumWith (I 0) none)]
-        , outputs = [walletOut, TxOut wallet (valueWith [(sqCs, blockName (hash28 1), 1)]) NoOutputDatum Nothing]
-        }
-  , mintCase
-      "Deinit burns a second state-queue token"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, rootDeinitIn (rootDatum (I 0)), lockIn idle, hubIn, TxInInfo laterRef (TxOut wallet (valueWith [(sqCs, TokenName "MBLC", 1), (otherCs, TokenName "x", 1)]) NoOutputDatum Nothing)]
-        , mint = [(sqCs, TokenName "MBLC", -1), (sqCs, rootName, -1), (hubCs, lockName, -1), (hubCs, hubName, -1)]
-        }
-  , mintCase "Deinit with no list input" Reject (withInputs [walletIn walletRef, lockIn idle, hubIn] deinitTx)
-  , mintCase
-      "Deinit root with a datum hash"
-      Reject
-      deinitTx
-        { inputs = [walletIn walletRef, TxInInfo rootRef (TxOut sqAddress (valueWith [(sqCs, rootName, 1)]) (OutputDatumHash idleHash) Nothing), lockIn idle, hubIn]
-        , datums = [(idleHash, Datum (dataToBuiltinData (rootDatum (I 0))))]
-        }
-  , mintCase
-      "Deinit spent root's link None carries a field"
-      (ShapeOnly "a spent root's datum is read by position (D1): the link's constructor is None; deinit closes the list")
-      (withInputs [walletIn walletRef, rootDeinitIn (Constr 0 [Constr 0 [I 0], Constr 1 [I 0]]), lockIn idle, hubIn] deinitTx)
-  , mintCase
-      "Deinit with a field"
-      (ShapeOnly "Deinit has no field to read; the constructor index still selects the arm. The replica decodes this redeemer strictly, but Deinit cannot run on a real chain (PORT-STATE, Observations), so no check is kept for it")
-      (withSqRedeemer (Constr 1 [I 0]) deinitTx)
+  [ mintCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
+  , mintCase "Deinit with a field rejected" Reject (withSqRedeemer (Constr 1 [I 0]) deinitTx)
   ]
 
 yieldCases :: [Case]

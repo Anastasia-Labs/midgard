@@ -37,7 +37,6 @@ import Midgard.Lib.LinkedList (
   pauthenticateElement,
   pcreatedElement,
   pcreatedLinkEq,
-  pdeinitByHub,
   pinit,
   pinNamespace,
   pinsertWith,
@@ -244,9 +243,8 @@ feeAccountsMint = plam $ \hubData sqPolicyData ctx ->
               arm
               [ -- Init { output_index }
                 pinitArm (pasByteStr # hubData) ownPolicy tx fields
-              , -- Deinit: one hub-oracle token is burned and the empty
-                -- list's root with it.
-                pdeinitByHub (pasByteStr # hubData) ownPolicy rootName tx
+              , -- Deinit: permanently unreachable on chain (hub_oracle has no spend handler)
+                perror
               , pcreateAndCredit (pasByteStr # sqPolicyData) ownPolicy tx fields
               , pcloseEmptyAccount ownPolicy tx fields
               ]

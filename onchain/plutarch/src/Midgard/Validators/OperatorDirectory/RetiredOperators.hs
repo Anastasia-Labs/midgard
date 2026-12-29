@@ -20,7 +20,7 @@ import Midgard.Lib.Context (pindexFrom0, pmintPurpose, pscriptContext, psignedBy
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pdropStatic, pguard, pnonEmpty, punpair, pwrapsInt, (#&&))
 import Midgard.Lib.Hub (phubFieldsShared)
 import Midgard.Lib.Interval (pentirelyAfter)
-import Midgard.Lib.LinkedList (Order (..), pdeinitByHub, pinsert, premove)
+import Midgard.Lib.LinkedList (Order (..), pinsert, premove)
 import Midgard.Lib.OperatorDirectory (directoryPrefixLength, pbadState, peconomics, pinitArm, plostDefense, retiredPrefix, retiredRoot)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -43,7 +43,8 @@ retiredOperatorsMint env = plam $ \hubD receiptD protocolParamsD ctx ->
               pcaseInt
                 arm
                 [ pinitArm (pasByteStr # hubD) ownPolicy retiredRoot tx fields
-                , pdeinitByHub (pasByteStr # hubD) ownPolicy retiredRoot tx
+                , -- Deinit: permanently unreachable on chain (hub_oracle has no spend handler)
+                  perror
                 , pretire env (pasByteStr # hubD) ownPolicy tx fields
                 , removing # 0 -- RecoverOperatorBond
                 , removing # 1 -- SlashOperator
