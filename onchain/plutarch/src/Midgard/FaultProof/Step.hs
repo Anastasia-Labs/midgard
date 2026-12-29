@@ -33,7 +33,7 @@ module Midgard.FaultProof.Step (
 import Data.List (nub, sort)
 import Midgard.FaultProof.Thread (Mover (..), Thread (..), ValueRule (..), pcancels, pcontinues, pfinalizes, pthreadInput)
 import Midgard.Lib.Context (pindexFrom0, pscriptContext, pscriptHashOf, txFee, txInputs, txOutputs, txRedeemers, txSignatories)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pnonEmpty, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pdropList, pguard, pnonEmpty, (#&&))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- | What every step reads of its spending context before it looks at the arm.
@@ -76,6 +76,67 @@ pspend fields ctx k =
       ]
   where
     wanted = sort (nub fields)
+
+{- | Like 'pspend', but reads only 'txInputs' and 'txSignatories' (plus
+'txRedeemers' when @continueReads@ asks for it) before the arm branch,
+leaving 'txRedeemers' to @Cancel@ and @txOutputs : continueReads@ to
+@Continue@.
+-}
+pspendSplit ::
+  [Integer] ->
+  Term s PData ->
+  ( Term s PData ->
+    Term s PData ->
+    Term s PData ->
+    Term s PData ->
+    Term s PData ->
+    Term s PData ->
+    Term s PData ->
+    (((Integer -> Term s PData) -> Term s PBool) -> Term s PBool) ->
+    Term s PUnit
+  ) ->
+  Term s PUnit
+pspendSplit continueReads ctx k =
+  pscriptContext ctx $ \tx redeemer purpose purposeFields ->
+    pcaseInt
+      purpose
+      [ perror
+      , pnonEmpty purposeFields $ \ownRef afterRef ->
+          pnonEmpty (pconstrFields (pat 0 (pconstrFields (pat 0 afterRef)))) $ \proverData afterProver ->
+            pnonEmpty tx $ \inputsD afterInputs ->
+              pnonEmpty (pdropList # 7 # afterInputs) $ \sigsD afterSigs ->
+                let bindSharedRedeemers cont
+                      | shareRedeemers = pnonEmpty afterSigs $ \redsD afterReds -> cont redsD (Just (redsD, afterReds))
+                      | otherwise = cont (pat 0 afterSigs) Nothing
+                 in bindSharedRedeemers $ \cancelRedeemers sharedReds ->
+                      let withContinueFields cont =
+                            pats [i - 1 | i <- beforeSigs] afterInputs $ \boundBefore ->
+                              let bindAfter contAfter = case sharedReds of
+                                    Just (redsD, afterReds) ->
+                                      pats [i - 10 | i <- afterRedsWanted] afterReds $ \boundAfter ->
+                                        contAfter ((txRedeemers, redsD) : zip afterRedsWanted boundAfter)
+                                    Nothing ->
+                                      pats [i - 9 | i <- afterSigsWanted] afterSigs $ \boundAfter ->
+                                        contAfter (zip afterSigsWanted boundAfter)
+                               in bindAfter $ \boundAfterPairs ->
+                                    let table =
+                                          [(txInputs, inputsD), (txSignatories, sigsD)]
+                                            <> zip beforeSigs boundBefore
+                                            <> boundAfterPairs
+                                        txField i = case lookup i table of
+                                          Just x -> x
+                                          Nothing
+                                            | i == txRedeemers -> pat 0 afterSigs
+                                            | otherwise -> error $ "a step reads transaction field " <> show i <> " without asking for it"
+                                     in cont txField
+                       in k ownRef proverData (pat 0 afterProver) redeemer inputsD sigsD cancelRedeemers withContinueFields
+      ]
+  where
+    wanted = sort (nub (txOutputs : continueReads))
+    shareRedeemers = txRedeemers `elem` wanted
+    beforeSigs = [i | i <- wanted, i > txInputs, i < txSignatories]
+    afterSigsWanted = [i | i <- wanted, i > txSignatories]
+    afterRedsWanted = [i | i <- wanted, i > txRedeemers]
 
 -- | The parameters of a finalizer, as the script receives them.
 data Final s = Final
@@ -177,35 +238,55 @@ threadStep ::
   Term s PData ->
   Term s PUnit
 threadStep mover rule threadPolicyData reads continue ctx =
-  pspend ([txInputs, txOutputs, txSignatories, txRedeemers] <> [txFee | ThreadFee _ <- [rule]] <> reads) ctx $ \spend ->
-    plet (pasByteStr # threadPolicyData) $ \threadPolicy ->
-      plet (pasList # spend.txField txInputs) $ \inputs ->
-        plet (pasList # spend.txField txSignatories) $ \signatories ->
-          plet (pasByteStr # spend.datumProver) $ \prover ->
-            let spent index k =
-                  pthreadInput threadPolicy spend.ownRef inputs index $ \address ada name ->
-                    k ada Thread {ownHash = pscriptHashOf address, name, prover, state = spend.datumState}
-             in pconstr spend.redeemer $ \arm armFields ->
-                pcheck $
-                  pcaseInt
-                    arm
-                    [ pnonEmpty armFields $ \inputIndex afterInput ->
-                        spent (pasInt # inputIndex) $ \_ thread ->
-                          pcancels threadPolicy thread signatories (pasMap # spend.txField txRedeemers) (pasInt # pat 0 afterInput)
-                    , continue (pat 0 armFields) $ \inputIndex outputIndex transition ->
-                        spent inputIndex $ \ada thread ->
-                          pcontinues
-                            mover
-                            rule
-                            threadPolicy
-                            thread
-                            ada
-                            signatories
-                            inputs
-                            (spend.txField txFee)
-                            (plet outputIndex $ \outputIndex -> pindexFrom0 outputIndex (pasList # spend.txField txOutputs))
-                            (\nextHash nextState -> transition Move {thread, nextHash, nextState, field = spend.txField})
-                    ]
+  pspendSplit ([txFee | ThreadFee _ <- [rule]] <> reads) ctx $
+    \ownRef proverData datumState redeemer inputsD sigsD cancelRedeemers withContinueFields ->
+      plet (pasByteStr # threadPolicyData) $ \threadPolicy ->
+        plet (pasList # inputsD) $ \inputs ->
+          plet (pasList # sigsD) $ \signatories ->
+            plet (pasByteStr # proverData) $ \prover ->
+              plet
+                ( plam $ \index k ->
+                    pthreadInput threadPolicy ownRef inputs index $ \address ada name ->
+                      k # address # ada # name
+                )
+                $ \spent ->
+                  pconstr redeemer $ \arm armFields ->
+                    pcheck $
+                      pcaseInt
+                        arm
+                        [ pnonEmpty armFields $ \inputIndex afterInput ->
+                            spent # (pasInt # inputIndex) # plam
+                              ( \address _ name ->
+                                  let thread = Thread {ownHash = pscriptHashOf address, name, prover, state = datumState}
+                                   in pcancels threadPolicy thread signatories (pasMap # cancelRedeemers) (pasInt # pat 0 afterInput)
+                              )
+                        , withContinueFields $ \txField ->
+                            plet
+                              ( plam $ \inputIndex outputIndex k ->
+                                  spent # inputIndex # plam
+                                    ( \address ada name ->
+                                        let thread = Thread {ownHash = pscriptHashOf address, name, prover, state = datumState}
+                                         in pcontinues
+                                              mover
+                                              rule
+                                              threadPolicy
+                                              thread
+                                              ada
+                                              signatories
+                                              inputs
+                                              (txField txFee)
+                                              (pindexFrom0 outputIndex (pasList # txField txOutputs))
+                                              (\nextHash nextState -> k # address # name # nextHash # nextState)
+                                    )
+                              )
+                              $ \stepContinue ->
+                                continue (pat 0 armFields) $ \inputIndex outputIndex transition ->
+                                  stepContinue # inputIndex # outputIndex # plam
+                                    ( \address name nextHash nextState ->
+                                        let thread = Thread {ownHash = pscriptHashOf address, name, prover, state = datumState}
+                                         in transition Move {thread, nextHash, nextState, field = txField}
+                                    )
+                        ]
 
 -- | A step through @common.continue@: the prover moves it and no lovelace leaves.
 classicStep ::
@@ -220,7 +301,7 @@ classicStep = threadStep ProverOnly Preserve
 and @output_index@, and whose thread already has a state (@expect Some(state) =
 input_state@). The family names the transaction fields its transition reads.
 The transition gets the payload's constructor index, the payload's fields
-after the two indexes (computed where they are used), and the state.
+after the two indexes, and the state.
 -}
 indexedStep ::
   Term s PData ->
@@ -228,15 +309,41 @@ indexedStep ::
   (Term s PInteger -> Term s (PBuiltinList PData) -> Term s PData -> Move s -> Term s PBool) ->
   Term s PData ->
   Term s PUnit
-indexedStep threadPolicy reads transition =
-  classicStep threadPolicy reads $ \payload continue ->
-    pconstr payload $ \arm fields ->
-      pnonEmpty fields $ \inputIndex afterInput ->
-        continue (pasInt # inputIndex) (pasInt # pat 0 afterInput) $ \move ->
-          pconstr move.thread.state $ \option optionFields ->
-            pguard (option #== 0) $
-              plet (pat 0 optionFields) $ \state ->
-                transition arm (ptail # afterInput) state move
+indexedStep threadPolicyData reads transition ctx =
+  pspendSplit reads ctx $
+    \ownRef proverData datumState redeemer inputsD sigsD cancelRedeemers withContinueFields ->
+      plet (pasByteStr # threadPolicyData) $ \threadPolicy ->
+        plet (pasList # inputsD) $ \inputs ->
+          plet (pasList # sigsD) $ \signatories ->
+            plet (pasByteStr # proverData) $ \prover ->
+              pconstr redeemer $ \arm armFields ->
+                pnonEmpty (pcaseInt arm [armFields, pconstrFields (pat 0 armFields)]) $ \inputIndex arguments ->
+                  pthreadInput threadPolicy ownRef inputs (pasInt # inputIndex) $ \address ada name ->
+                    let thread = Thread {ownHash = pscriptHashOf address, name, prover, state = datumState}
+                     in pcheck $
+                          pcaseInt
+                            arm
+                            [ pcancels threadPolicy thread signatories (pasMap # cancelRedeemers) (pasInt # pat 0 arguments)
+                            , pnonEmpty arguments $ \outputIndex restArgs ->
+                                withContinueFields $ \txField ->
+                                  pcontinues
+                                    ProverOnly
+                                    Preserve
+                                    threadPolicy
+                                    thread
+                                    ada
+                                    signatories
+                                    inputs
+                                    (txField txFee)
+                                    (plet (pasInt # outputIndex) $ \outputIndex -> pindexFrom0 outputIndex (pasList # txField txOutputs))
+                                    ( \nextHash nextState ->
+                                        pconstr datumState $ \option optionFields ->
+                                          pguard (option #== 0) $
+                                            pnonEmpty optionFields $ \state _ ->
+                                              pconstr (pat 0 armFields) $ \payloadArm _ ->
+                                                transition payloadArm restArgs state Move {thread, nextHash, nextState, field = txField}
+                                    )
+                            ]
 
 {- | @Continue(Args { input_index, output_index,
 fraud_proof_mint_redeemer_index })@: @finalize@, then the family's check.

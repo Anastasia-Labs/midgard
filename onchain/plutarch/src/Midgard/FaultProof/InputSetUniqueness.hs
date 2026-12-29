@@ -297,7 +297,8 @@ inputSetUniquenessStep04 = plam $ \proofPolicy proofAddress threadPolicy certPol
     [txReferenceInputs]
     ( \finish ->
         pnonEmpty finish.arguments $ \outIdxD afterOut ->
-          pconstr finish.thread.state $ \oTag oFs ->
+          plet (plam $ \fpIdx -> finish.closes (pasInt # outIdxD) fpIdx) $ \close ->
+            pconstr finish.thread.state $ \oTag oFs ->
             pguard (oTag #== 0) $
               pfieldsN 8 (pconstrFields (pat 0 oFs)) $ \case
                 [bound, spendCountD, refCountD, spendCursorD, refCursorD, prevItemD, nextExpectedHashD, cpHashD] -> \_ ->
@@ -413,7 +414,7 @@ inputSetUniquenessStep04 = plam $ \proofPolicy proofAddress threadPolicy certPol
                                                     _ -> perror
                                                 _ -> \_ -> error "pfieldsN 3 binds three fields"
                                         , -- 1: Finalize { input_index, output_index, fraud_proof_mint_redeemer_index }
-                                          finish.closes (pasInt # outIdxD) (pasInt # pat 0 afterOut)
+                                          close # (pasInt # pat 0 afterOut)
                                             #&& pforce authentic
                                             #&& pfieldsN
                                               5
@@ -437,7 +438,7 @@ inputSetUniquenessStep04 = plam $ \proofPolicy proofAddress threadPolicy certPol
                                         , -- 2: ItemDistinct { input_index, output_index, fraud_proof_mint_redeemer_index, native_tx_compact_cbor, field1_carriage, field2_carriage }
                                           pfieldsN 4 afterOut $ \case
                                             [fpMintIdxD, compactD, carriage1D, carriage2D] -> \_ ->
-                                              finish.closes (pasInt # outIdxD) (pasInt # fpMintIdxD)
+                                              close # (pasInt # fpMintIdxD)
                                                 #&& pforce authentic
                                                 #&& pfieldsN
                                                   5
