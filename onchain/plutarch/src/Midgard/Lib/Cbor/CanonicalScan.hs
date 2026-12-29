@@ -16,7 +16,6 @@ module Midgard.Lib.Cbor.CanonicalScan (
   pheadAtV1,
   pheadAtMajor,
   pbytesAtV1,
-  preadChunkedPayload,
   preadCanonicalNonNeg,
   -- * Shared with the failing reader
   HeadReads (..),

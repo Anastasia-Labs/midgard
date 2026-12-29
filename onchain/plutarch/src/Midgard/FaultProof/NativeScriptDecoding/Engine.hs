@@ -19,7 +19,6 @@ module Midgard.FaultProof.NativeScriptDecoding.Engine (
   refusalClassDepthLimit,
   classPending,
   languageUnbound,
-  maxTokenByteWidth,
   machineControlDomain,
 
   -- * Shared CBOR helpers
@@ -27,7 +26,6 @@ module Midgard.FaultProof.NativeScriptDecoding.Engine (
   pencodeDefiniteBytes,
 
   -- * Scan window & outcomes
-  PScanWindowV1 (..),
   PMachineBindResultV1 (..),
   PScanOutcomeV1 (..),
 
@@ -42,9 +40,6 @@ module Midgard.FaultProof.NativeScriptDecoding.Engine (
   -- * Machine bind & budgeted scan fold
   pbindMachineV1,
   pbudgetedScanV1,
-
-  -- * Direction-B accusation extractor
-  pscanAccusationOfV1,
 ) where
 
 import Data.ByteString (ByteString)
@@ -58,7 +53,6 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
-  pfieldsN,
   pguard,
   pisNone,
   (#&&),
@@ -308,21 +302,3 @@ pbudgetedScanV1 = plam $ \initCtrl mWin initFrames initSteps ->
         PJust w -> pmatch w $ \(PScanWindowV1 bytes startOff) ->
           plet (startOff + plengthBS # bytes) $ \winEnd ->
             runLoop (pconstant True) bytes startOff winEnd
-
--- Direction-B accusation extractor --------------------------------------------
-
-{- | @scan_accusation_of_v1(reason)@: matches
-@ResolvedReferenceScriptMalformed@ (20), @ResolvedReferenceScriptNodeLimit@ (21),
-and @ResolvedReferenceScriptDepthLimit@ (22), handing @(scanClass, sourceKind,
-inputIndex)@ to the continuation.
--}
-pscanAccusationOfV1 ::
-  Term s PData ->
-  (Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s r) ->
-  Term s r
-pscanAccusationOfV1 reason k =
-  pconstr reason $ \tag fs ->
-    pguard (20 #<= tag #&& tag #<= 22) $
-      pfieldsN 2 fs $ \case
-        [srcD, idxD] -> \_ -> k (tag - 20) (pasInt # srcD) (pasInt # idxD)
-        _ -> \_ -> perror

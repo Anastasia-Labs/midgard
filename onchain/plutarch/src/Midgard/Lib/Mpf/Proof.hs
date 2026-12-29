@@ -19,7 +19,6 @@ previously authenticated validator inputs.
 module Midgard.Lib.Mpf.Proof (
   -- * Constants & re-exports
   digestByteCount,
-  pathNibbleCount,
   emptyMerkleTreeRoot,
   pnullHash,
   plibraryRoot,
@@ -46,7 +45,6 @@ module Midgard.Lib.Mpf.Proof (
   pwalkMutatePair,
 
   -- * Shared failing & total walks
-  pwalkPresence,
   phasFast,
   pdoesNotHaveFast,
   pwalkTotal,

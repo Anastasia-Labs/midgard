@@ -31,16 +31,9 @@ Domain prefixes for terms and continuations are shared through hoisted helpers
 -}
 module Midgard.Lib.Cek.Proof.Machine (
   -- * Constants
-  maxBlobChunkBytes,
-  maxBoundedBlobBytes,
-  maxBuiltinTag,
   emptyEnvironmentRoot,
   emptyContinuationRoot,
   errorTermRoot,
-
-  -- * Checked item helpers
-  phashItem,
-  pu32,
 
   -- * Term hashes
   phashVariableTerm,
@@ -75,7 +68,6 @@ module Midgard.Lib.Cek.Proof.Machine (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Lib.Cek.Builtin.Scalar (maxBoundedBlobBytes)
 import Midgard.Lib.Data (pconsByte, pguard, (#&&))
 import Midgard.Lib.NativeTx.Codec (pcborUint)
 import Midgard.Lib.ScriptDecode.Exec (pI)
@@ -95,10 +87,6 @@ machineStateDomain = "MidgardCekMachineStateV1"
 
 blake :: ByteString -> ByteString
 blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
--- | @max_blob_chunk_bytes@ (4,095).
-maxBlobChunkBytes :: Integer
-maxBlobChunkBytes = 4095
 
 -- | @max_builtin_tag@ (100, Cardano PV 11 builtins @0..100@).
 maxBuiltinTag :: Integer

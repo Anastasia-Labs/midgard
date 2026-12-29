@@ -31,7 +31,6 @@ module Midgard.FaultProof.WitnessScriptDecoding (
   pbindSubjectV1,
   pcheckpointV1,
   pstateIsAuthenticV1,
-  pterminalContradictionV1,
 
   -- * Validators
   witnessScriptDecodingStep01,

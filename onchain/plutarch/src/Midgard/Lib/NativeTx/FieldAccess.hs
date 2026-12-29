@@ -33,7 +33,6 @@ module Midgard.Lib.NativeTx.FieldAccess (
   fieldStrides,
   pcommitmentFor,
   pdecodeArrayHeader,
-  pitemEnd,
   pitemsEnd,
   pcertifiedTotal,
   pchunkWalk,

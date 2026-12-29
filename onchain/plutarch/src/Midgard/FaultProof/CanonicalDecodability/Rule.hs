@@ -19,8 +19,6 @@ ported: @envelope_verdict_v1@ (the walk run to its end, no script calls it)
 and the fixture builder @miscounted_field_preimage_v1@.
 -}
 module Midgard.FaultProof.CanonicalDecodability.Rule (
-  Batches (..),
-  penvelopeWalk,
   pclaimedPreimage,
   envelopeStep01,
 ) where

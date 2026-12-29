@@ -2,8 +2,6 @@
 width predicates for mint-field policies and assets.
 -}
 module Midgard.Lib.MintOrder (
-  policyIdBytes,
-  maxAssetNameBytes,
   pmintPolicyIsValid,
   pmintAssetIsValid,
 ) where

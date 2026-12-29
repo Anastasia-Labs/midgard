@@ -30,15 +30,12 @@ module Midgard.FaultProof.ValidationMachine.Shared (
   pdecodeValidationContext,
 
   -- * Terminal witnesses & exact successors (@validation_machine/shared@)
-  terminalAcceptanceWitness,
-  pencodeTerminalRejectionWitness,
   prejectedSuccessorIsExact,
   pacceptedSuccessorIsExact,
 
   -- * Work-witness encoders (@validation_machine/witness@ P083/P084 slice)
   emptyResolutionScheduleHash,
   pencodeCompactBindingWitness,
-  pencodeInputSetsScanWitness,
 ) where
 
 import Data.ByteString (ByteString)
@@ -238,53 +235,3 @@ pencodeCompactBindingWitness ::
 pencodeCompactBindingWitness = phoistAcyclic $ plam $ \txId comm compact ws lengths ctx ->
   ((pconstant "\x86" <> pdefiniteBytes # txId) <> pdefiniteBytes # comm)
     <> ((pdefiniteBytes # compact <> pdefiniteBytes # ws) <> (pdefiniteBytes # lengths <> pdefiniteBytes # ctx))
-
--- | @validation_machine/witness.encode_input_sets_scan_witness@ (lines 105-139).
-pencodeInputSetsScanWitness ::
-  Term
-    s
-    ( PByteString
-        :--> PByteString
-        :--> PByteString
-        :--> PByteString
-        :--> PInteger
-        :--> PInteger
-        :--> PInteger
-        :--> PInteger
-        :--> PByteString
-        :--> PInteger
-        :--> PInteger
-        :--> PByteString
-        :--> PByteString
-        :--> PByteString
-    )
-pencodeInputSetsScanWitness = phoistAcyclic $ plam $ \compact ws lengths ctx spendCnt refCnt spendSeen refSeen lastKey lastField lastItem cachedHead schedHash ->
-  pguard
-    ( (-1) #<= spendCnt
-        #&& (-1) #<= refCnt
-        #&& 0 #<= spendSeen
-        #&& 0 #<= refSeen
-        #&& plengthBS # schedHash #== 32
-    )
-    $ plet
-      ( pserialiseData
-          # ( plistData
-                # ( pconsBuiltin
-                      # pforgetData (pdata spendCnt)
-                      # ( pconsBuiltin
-                            # pforgetData (pdata refCnt)
-                            # ( pconsBuiltin
-                                  # pforgetData (pdata spendSeen)
-                                  # (pconsBuiltin # pforgetData (pdata refSeen) # pcon PNil)
-                              )
-                        )
-                  )
-            )
-      )
-    $ \countsCbor ->
-      ((pconstant "\x8d" <> pdefiniteBytes # compact) <> (pdefiniteBytes # ws <> pdefiniteBytes # lengths))
-        <> ( (pdefiniteBytes # ctx <> (psliceBS # 1 # (plengthBS # countsCbor - 2) # countsCbor))
-               <> ( (pdefiniteBytes # lastKey <> (pserialiseData # pforgetData (pdata lastField)) <> (pserialiseData # pforgetData (pdata lastItem)))
-                      <> (pdefiniteBytes # cachedHead <> (pconstant "\x58\x20" <> schedHash))
-                  )
-           )

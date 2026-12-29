@@ -51,9 +51,7 @@ Optimization notes:
   concatenation with the fixed @0x58 0x20@ head of the 32-byte @pending_hash@.
 -}
 module Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
-  -- * Rejection reason & auxiliary witness tags
-  reasonWitnessScriptHeaderMalformed,
-  reasonRedeemerMalformed,
+  -- * Auxiliary witness tags
   auxNoAuxiliaryWitness,
   auxTransactionFieldChunkWitness,
   auxRedeemerItemStepWitness,
@@ -64,7 +62,6 @@ module Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
   pscriptSourcesStageZeroPrefixBeforeStage,
   pscriptSourcesStageZeroSuccessorWorkIsExact,
   pscriptSourcesControlSuccessorIsExact,
-  pinlineSourceHashBlockV1,
 
   -- * Split stage-0 semantic verifiers
   pverifyScriptSourcesStageZeroFinishSemanticsV1,

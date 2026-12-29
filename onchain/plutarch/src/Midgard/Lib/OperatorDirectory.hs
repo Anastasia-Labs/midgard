@@ -25,8 +25,6 @@ module Midgard.Lib.OperatorDirectory (
 
   -- * Bounty
   pbounty,
-  pnotPaid,
-  ppaysTo,
 ) where
 
 import Midgard.Env (Env (..))

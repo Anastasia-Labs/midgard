@@ -28,7 +28,6 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
   finishDataFamily,
   invalidFamily,
   envelopeDomain,
-  outerNormalizedDomain,
   executionAttestedDomain,
 
   -- * Action & auxiliary identities
@@ -133,9 +132,8 @@ invalidFamily = 9
 reasonRedeemerMalformedTag :: Integer
 reasonRedeemerMalformedTag = 24
 
-envelopeDomain, outerNormalizedDomain, executionAttestedDomain :: ByteString
+envelopeDomain, executionAttestedDomain :: ByteString
 envelopeDomain = "MidgardScriptSourcesRedeemerEnvelopeV1"
-outerNormalizedDomain = "MidgardScriptSourcesOuterNormalizedV1"
 executionAttestedDomain = "MidgardScriptSourcesRedeemerExecutionAttestedV1"
 
 resolutionIdentityDomain, auxiliaryIdentityDomain, actionIdentityDomain :: ByteString

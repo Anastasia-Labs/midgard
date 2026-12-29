@@ -8,10 +8,7 @@ module Midgard.Lib.Context (
   -- * The context
   pscriptContext,
   ptxInfoOf,
-  purposeMinting,
-  purposeSpending,
   purposeRewarding,
-  purposeCertifying,
 
   -- * Transaction fields, by index
   txInputs,
@@ -24,8 +21,6 @@ module Midgard.Lib.Context (
   txValidRange,
   txSignatories,
   txRedeemers,
-  txDatums,
-  txId,
 
   -- * Inputs and outputs
   pinput,
@@ -53,7 +48,6 @@ module Midgard.Lib.Context (
   pisOnlyAsset,
 
   -- * Redeemers, withdrawals, signatories
-  predeemerOf,
   pmintRedeemer,
   pmintPurpose,
   prewardingRedeemer,
@@ -87,11 +81,9 @@ pscriptContext ctx k =
 ptxInfoOf :: Term s PData -> Term s (PBuiltinList PData)
 ptxInfoOf ctx = pconstrFields (pat 0 (pconstrFields ctx))
 
-purposeMinting, purposeSpending, purposeRewarding, purposeCertifying :: Integer
+purposeMinting, purposeRewarding :: Integer
 purposeMinting = 0
-purposeSpending = 1
 purposeRewarding = 2
-purposeCertifying = 3
 
 txInputs, txReferenceInputs, txOutputs, txFee, txMint, txCerts, txWithdrawals :: Integer
 txInputs = 0
@@ -102,12 +94,10 @@ txMint = 4
 txCerts = 5
 txWithdrawals = 6
 
-txValidRange, txSignatories, txRedeemers, txDatums, txId :: Integer
+txValidRange, txSignatories, txRedeemers :: Integer
 txValidRange = 7
 txSignatories = 8
 txRedeemers = 9
-txDatums = 10
-txId = 11
 
 -- | An input's output reference and resolved output.
 pinput :: Term s PData -> (Term s PData -> Term s PData -> Term s b) -> Term s b

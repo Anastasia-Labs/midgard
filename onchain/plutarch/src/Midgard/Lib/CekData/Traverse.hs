@@ -25,7 +25,6 @@ Optimisations over the Aiken source:
 module Midgard.Lib.CekData.Traverse (
   version,
   headBytes,
-  maxSourceSpan,
   stageHead,
   stageInteger,
   stageBytes,
@@ -98,10 +97,9 @@ import PlutusCore.Data qualified as PD
 
 -- Constants -----------------------------------------------------------------------
 
-version, headBytes, maxSourceSpan :: Integer
+version, headBytes :: Integer
 version = 1
 headBytes = 14
-maxSourceSpan = 132
 
 stageHead, stageInteger, stageBytes, stageLargeConstructor :: Integer
 stageLargeFields, stageClose, stageFold, stageTerminal :: Integer

@@ -28,7 +28,6 @@ module Midgard.Lib.LinkedList (
 
   -- * Links
   plinkIs,
-  pbelowLink,
   pbeforeLink,
   pexactLinkEq,
 

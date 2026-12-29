@@ -25,8 +25,6 @@ over 64.
 -}
 module Midgard.Lib.LedgerOutput.Value (
   version,
-  stageAssets,
-  stageFinalize,
   stageTerminal,
   PValueControl (..),
   pcontrolIsWellFormed,

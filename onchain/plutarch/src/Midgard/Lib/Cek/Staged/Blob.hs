@@ -21,7 +21,6 @@ module Midgard.Lib.Cek.Staged.Blob (
   -- * Re-exports from "Midgard.Lib.CekStagedBlob"
   chunkBytes,
   pchunkRoot,
-  pconcatBalanced,
 
   -- * Unboxed balanced concatenation & flat chunk-tree roots
   pconcatBalancedBS,
@@ -37,7 +36,7 @@ module Midgard.Lib.Cek.Staged.Blob (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Lib.CekStagedBlob (chunkBytes, pchunkRoot, pconcatBalanced)
+import Midgard.Lib.CekStagedBlob (chunkBytes, pchunkRoot)
 import Midgard.Lib.Context (pindexFrom0, pinlineDatum, pinput, poutRefEq)
 import Midgard.Lib.Data (
   pat,
