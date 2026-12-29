@@ -18,8 +18,8 @@ module Midgard.Lib.Cbor.BoundedItem (
 
 import Data.ByteString (ByteString)
 import Midgard.Lib.Data (pats, pconstrFields, pguard, (#&&))
-import Midgard.Lib.ValidationMerkle (pbuildFrontier, pfrontierCommitment, pverifyMembership)
-import Plutarch.Builtin.ByteString (pintegerToByteString, pmostSignificantFirst)
+import Midgard.Lib.NativeTx.Codec (pcborHead)
+import Midgard.Lib.ValidationMerkle (pfrontierCommitment, pfrontierCommitmentFromReversed, pverifyMembership)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeCoerce)
@@ -40,27 +40,7 @@ chunkDomain, commitmentDomain :: ByteString
 chunkDomain = "MidgardBoundedItemChunkV1"
 commitmentDomain = "MidgardBoundedItemCommitmentV1"
 
--- Local helpers: these belong in the shared library ------------------------------
-
-{- | A CBOR head: the major type's first byte with an argument from 0 to
-@2^32 - 1@ in its shortest form. A copy of the private @pcborHead@ of
-"Midgard.Lib.ValidationMerkle", to be replaced by it once that module (or
-"Midgard.Lib.NativeTx.Codec") exports it.
--}
-pcborHead :: Term s (PInteger :--> PInteger :--> PByteString)
-pcborHead = phoistAcyclic $ plam $ \major n ->
-  pif
-    (n #<= 23)
-    (byte (major + n) (pconstant ""))
-    ( pif
-        (n #<= 255)
-        (byte (major + 24) (byte n (pconstant "")))
-        ( pif
-            (n #<= 65_535)
-            (byte (major + 25) (byte (pdiv # n # 256) (byte (pmod # n # 256) (pconstant ""))))
-            (byte (major + 26) (pintegerToByteString # pmostSignificantFirst # 4 # n))
-        )
-    )
+-- Local helpers ------------------------------------------------------------------
 
 byte :: Term s PInteger -> Term s PByteString -> Term s PByteString
 byte b rest = pconsBS # punsafeCoerce b # rest
@@ -151,29 +131,40 @@ pcommitment = phoistAcyclic $ plam $ \field item total frontier ->
   pguard (pfieldIndexIsValid field #&& 0 #<= item) $
     commitmentOver field item total (pfrontierCommitment # (pchunkCount # total) # frontier)
 
-{- | @from_bytes(field_index, item_index, bytes)@. The chunks are hashed last
-first into a list of leaves, each a slice of 4,095 bytes that the builtin
-clamps at the end, and the frontier is built from them at once.
+{- | @from_bytes(field_index, item_index, bytes)@. A single-chunk item
+(@total <= 4,095@) hashes its sole chunk and single-peak frontier directly; a
+multi-chunk item hashes chunks forward into a reversed @ByteString@ list and
+computes the frontier commitment directly without @Data@ round-trips.
 -}
 pfromBytes :: Term s (PInteger :--> PInteger :--> PByteString :--> PByteString)
 pfromBytes = phoistAcyclic $ plam $ \field item bytes ->
   pguard (pfieldIndexIsValid field #&& 0 #<= item) $
     plet (plengthBS # bytes) $ \total ->
       plet (chunkPrefix field item) $ \prefix ->
-        pbuildFrontier
-          ( ( pfix $ \self -> plam $ \index acc ->
-                pif
-                  (index #< 0)
-                  acc
-                  ( self
-                      # (index - 1)
-                      # (pconsBuiltin # pforgetData (pdata (hashAfter prefix index (psliceBS # (index * pconstant chunkBytes) # pconstant chunkBytes # bytes))) # acc)
+        commitmentOver field item total $
+          pif
+            (total #<= pconstant chunkBytes)
+            ( pblake2b_256
+                # ( pconstant "MidgardValidationMerkleFrontierV1\x01\x81\x82\x00\x58\x20"
+                      <> (pblake2b_256 # (prefix <> pconstant "\x00" <> pcborHead # 64 # total <> bytes))
                   )
             )
-              # (pchunkCount # total - 1)
-              # pcon PNil
-          )
-          $ \count peaks -> commitmentOver field item total (pfrontierCommitment # count # peaks)
+            ( plet (pdiv # (total + pconstant (chunkBytes - 1)) # pconstant chunkBytes) $ \count ->
+                pfrontierCommitmentFromReversed
+                  # count
+                  # ( ( pfix $ \self -> plam $ \index acc ->
+                          pif
+                            (index #== count)
+                            acc
+                            ( self
+                                # (index + 1)
+                                # (pconsBuiltin # hashAfter prefix index (psliceBS # (index * pconstant chunkBytes) # pconstant chunkBytes # bytes) # acc)
+                            )
+                      )
+                        # 0
+                        # pcon PNil
+                    )
+            )
 
 {- | @verify_chunk(expected_commitment, proof)@, the proof the @Data@ of a
 @ChunkProofV1@, its eight fields read by position. False wherever Aiken's is;

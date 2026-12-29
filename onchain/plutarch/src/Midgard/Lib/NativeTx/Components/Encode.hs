@@ -12,7 +12,7 @@ module Midgard.Lib.NativeTx.Components.Encode (
 
 import Midgard.Lib.Data (pat, pats, pconsByte, pconstr, pconstrFields, pguard, punpair, (#&&))
 import Midgard.Lib.LedgerOutput.Descriptor (pencodeMidgardAddress, pencodeMidgardVersionedScript)
-import Midgard.Lib.NativeTx.Codec (pbytesHead, pcborHead, pcborUint)
+import Midgard.Lib.NativeTx.Codec (pbytesHead, pcborHead, pcborNat)
 import Midgard.Lib.ScriptProof (planguageTag)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -51,7 +51,7 @@ pencodeMidgardTxOutput = phoistAcyclic $ plam $ \output ->
                                   # (pconsByte # 0 # (pconsByte # 88 # (pconsByte # (plengthBS # address) # address)))
                                   <> pconstant "\x01\x82"
                               )
-                                <> pnat lovelace
+                                <> pcborNat # lovelace
                             )
                               <> (pcborHead # 160 # groupCount)
                           )
@@ -72,10 +72,6 @@ pencodeMidgardTxOutput = phoistAcyclic $ plam $ \output ->
                                 )
           _ -> perror
     _ -> perror
-
--- | @cbor.serialise@ of an integer at least 0: the head up to @2^64 - 1@, the builtin's bignum past it.
-pnat :: Term s PInteger -> Term s PByteString
-pnat n = pif (n #< pconstant (2 ^ (64 :: Integer))) (pcborUint # n) (pserialiseData # pforgetData (pdata n))
 
 -- | @encode_definite_bytes@.
 pbytes :: Term s PByteString -> Term s PByteString
@@ -128,7 +124,7 @@ pencodeAsset = phoistAcyclic $ plam $ \item ->
                           (nameLen #<= 23)
                           (pconsByte # (64 + nameLen) # name)
                           (pconsByte # 88 # (pconsByte # nameLen # name))
-                          <> pnat quantity
+                          <> pcborNat # quantity
                       )
                   )
 

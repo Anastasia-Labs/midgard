@@ -106,7 +106,7 @@ import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstrFields, pdropList, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
 import Midgard.Lib.LedgerOutput (pisCanonicalAddress)
 import Midgard.Lib.LedgerOutput.Commitment (maxCardanoValueCborBytes)
-import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborUint)
+import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborNat)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ValidationMerkle (maximumLeafCount, pencodeFrontier, pfrontierIsWellFormed)
 import Plutarch.Builtin.Crypto (pblake2b_256)
@@ -136,9 +136,6 @@ initialControlCbor = "\x97\x01\x00\x00\x00\x00\x40\x00\x00\x00\x00\x00\x40\x40\x
 -- | A payload step stops at each multiple of this many bytes: @bounded_item_v1.chunk_bytes@.
 chunkBytes :: Integer
 chunkBytes = 4_095
-
-uint64Bound :: Integer
-uint64Bound = 18_446_744_073_709_551_616
 
 -- Twin of Midgard.Lib.LedgerOutput.Commitment.assetLeafPrefix (private there).
 assetLeafPrefix :: ByteString
@@ -403,13 +400,9 @@ pcontrolIsWellFormed = phoistAcyclic $ plam $ \control ->
 
 -- The wire form -------------------------------------------------------------------
 
-{- | @cbor.serialise@ of a non-negative integer field: its shortest head below
-@2^64@, and @serialiseData@ for a bignum.
--}
+-- | @cbor.serialise@ of a non-negative integer field via shared 'pcborNat'.
 pnonNegField :: Term s (PData :--> PByteString)
-pnonNegField = phoistAcyclic $ plam $ \d ->
-  plet (int d) $ \n ->
-    pif (n #< pconstant uint64Bound) (pcborUint # n) (pserialiseData # d)
+pnonNegField = phoistAcyclic $ plam $ \d -> pcborNat # int d
 
 {- | @encode_definite_bytes@ of a byte-string field of a well-formed control
 (at most 57 bytes, so its head is always 1 or 2 bytes).
@@ -434,14 +427,14 @@ pencodeControl = phoistAcyclic $ plam $ \control ->
           [ pconstant "\x97\x01" <> (pconsByte # int st # (pnonNegField # cu))
           , pconsByte # int entries # (pconsByte # int opt # (pshortBytesField # addr))
           , pnonNegField # coin
-          , pcborUint # int vsz
+          , pnonNegField # vsz
           , pnonNegField # prem
           , pnonNegField # arem
           , pnonNegField # pac
           , pshortBytesField # ppol
           , pshortBytesField # cpol
           , pshortBytesField # pan
-          , pcborUint # int acnt
+          , pnonNegField # acnt
           , pencodeFrontier # (pasList # peaks)
           , pif (int doff #< 0) (pconstant "\x20\x00") (pnonNegField # doff <> pnonNegField # dlen)
           , pnonNegField # payrem

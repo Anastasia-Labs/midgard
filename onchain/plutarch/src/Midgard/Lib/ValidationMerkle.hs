@@ -24,6 +24,7 @@ module Midgard.Lib.ValidationMerkle (
   pencodeFrontier,
   pfrontierIsWellFormed,
   pfrontierCommitment,
+  pfrontierCommitmentFromReversed,
   pappendLeaf,
   pbuildFrontier,
   pverifyMembership,
@@ -151,6 +152,36 @@ pfrontierCommitment = phoistAcyclic $ plam $ \count peaks ->
             # count
             # 0
             # peaks
+            # 0
+            # pconstant ""
+      )
+
+{- | Direct frontier commitment from @count@ (@1 <= count <= 2^32 - 1@) 32-byte
+leaves in reverse order (last leaf first), without wrapping and unwrapping
+@Data@ peaks. Equivalent to 'pbuildFrontier' followed by 'pfrontierCommitment'.
+-}
+pfrontierCommitmentFromReversed :: Term s (PInteger :--> PBuiltinList PByteString :--> PByteString)
+pfrontierCommitmentFromReversed = phoistAcyclic $ plam $ \count reversed ->
+  pblake2b_256
+    # ( frontierDomain
+          <> pcborHead # 0 # count
+          <> ( pfix $ \self -> plam $ \nodes height rev n acc ->
+                pif (nodes #== 0) (pcborHead # 128 # n <> acc) $
+                  pif
+                    (pmod # nodes # 2 #== 0)
+                    (self # (pdiv # nodes # 2) # (height + 1) # (ppairs # rev) # n # acc)
+                    ( pnonEmpty rev $ \peakHash rest ->
+                        self
+                          # (pdiv # nodes # 2)
+                          # (height + 1)
+                          # (ppairs # rest)
+                          # (n + 1)
+                          # (acc <> byte 0x82 (pcborHead # 0 # height <> pconstant "\x58\x20" <> peakHash))
+                    )
+             )
+            # count
+            # 0
+            # reversed
             # 0
             # pconstant ""
       )

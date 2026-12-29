@@ -53,7 +53,7 @@ module Midgard.Lib.ScriptProof (
 
 import Data.ByteString (ByteString)
 import Midgard.Lib.Data (pcaseInt, pconstr, pguard, (#&&), (#||))
-import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesAre)
+import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesAre, pcborNat)
 import Midgard.Lib.NativeTx.Components (midgardTxInputItemBytes)
 import Midgard.Lib.ScriptDecode.Machine (pconsByte)
 import Midgard.Lib.ScriptDecode.Summary (pbytesHead)
@@ -73,11 +73,7 @@ outputDescriptorLeafDomain = "MidgardOutputDescriptorLeafV1"
 executionLeafDomain = "MidgardScriptExecutionLeafV1"
 resolvedContextItemLeafDomain = "MidgardResolvedContextItemLeafV1"
 
--- CBOR: these belong in the shared library ------------------------------------------
---
--- 'pserialiseNat' is the integer head that "Midgard.Lib.ValidationMerkle",
--- "Midgard.Lib.Cbor.BoundedItem" and "Midgard.FaultProof.NativeTx" each hold
--- privately, here with the builtin past two bytes; one exported writer is owed.
+-- CBOR helpers ----------------------------------------------------------------------
 
 byte :: Term s PInteger -> Term s PByteString -> Term s PByteString
 byte b rest = pconsByte # b # rest
@@ -85,18 +81,9 @@ byte b rest = pconsByte # b # rest
 serialised :: Term s PInteger -> Term s PByteString
 serialised n = pserialiseData # pforgetData (pdata n)
 
-{- | @cbor.serialise@ of an integer that is not negative: the head by hand up to
-65,535, the builtin beyond. A negative integer fails, in @consByteString@.
--}
-pserialiseNat :: Term s (PInteger :--> PByteString)
-pserialiseNat = phoistAcyclic $ plam $ \n ->
-  pif (n #<= 23) (byte n (pconstant "")) $
-    pif (n #<= 255) (byte 24 (byte n (pconstant ""))) $
-      pif (n #<= 65_535) (byte 25 (byte (pdiv # n # 256) (byte (pmod # n # 256) (pconstant "")))) (serialised n)
-
 -- | @cbor.serialise@ of any integer.
 pserialiseInt :: Term s (PInteger :--> PByteString)
-pserialiseInt = phoistAcyclic $ plam $ \n -> pif (n #< 0) (serialised n) (pserialiseNat # n)
+pserialiseInt = phoistAcyclic $ plam $ \n -> pif (n #< 0) (serialised n) (pcborNat # n)
 
 -- | @encode_definite_bytes@.
 pencodeBytes :: Term s (PByteString :--> PByteString)
@@ -169,7 +156,7 @@ pcanonicalReferenceSourceKey sourceKey =
 sourceFacts :: Term s PInteger -> Term s PByteString -> Term s PInteger -> Term s PByteString -> Term s PByteString
 sourceFacts tag scriptHash totalLength itemCommitment =
   plet totalLength $ \len ->
-    languageTag tag <> hash28 scriptHash <> pguard (0 #< len) (pserialiseNat # len) <> hash32 itemCommitment
+    languageTag tag <> hash28 scriptHash <> pguard (0 #< len) (pcborNat # len) <> hash32 itemCommitment
 
 inlineLeaf :: Term s PByteString -> Term s PInteger -> Term s PByteString -> Term s PInteger -> Term s PByteString -> Term s PByteString
 inlineLeaf indexBytes tag scriptHash totalLength itemCommitment =
@@ -180,7 +167,7 @@ negative index, a language tag other than 0, 3 and 128, a script hash that is
 not 28 bytes, a length below 1 and a commitment that is not 32 bytes fail.
 -}
 pinlineSourceLeafHash :: Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s PInteger -> Term s PByteString -> Term s PByteString
-pinlineSourceLeafHash sourceIndex = inlineLeaf (pserialiseNat # sourceIndex)
+pinlineSourceLeafHash sourceIndex = inlineLeaf (pcborNat # sourceIndex)
 
 {- | @reference_source_leaf_hash@: the leaf of the reference script at an
 out-ref. A key that is not canonical fails, and the rest as
@@ -215,7 +202,7 @@ psourceDescriptorLeafHash deserialise originKind sourceKey tag scriptHash totalL
   plet sourceKey $ \key ->
     pcaseInt
       originKind
-      [ pguard (pserialiseNat # (pasInt # (deserialise # key)) #== key) $
+      [ pguard (pcborNat # (pasInt # (deserialise # key)) #== key) $
           inlineLeaf key tag scriptHash totalLength itemCommitment
       , preferenceSourceLeafHash key tag scriptHash totalLength itemCommitment
       ]
@@ -224,7 +211,7 @@ psourceDescriptorLeafHash deserialise originKind sourceKey tag scriptHash totalL
 
 itemLeaf :: ByteString -> Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s PByteString
 itemLeaf domain index itemLength itemCommitment =
-  pblake2b_256 # (pconstant domain <> pserialiseNat # index <> pserialiseNat # itemLength <> hash32 itemCommitment)
+  pblake2b_256 # (pconstant domain <> pcborNat # index <> pcborNat # itemLength <> hash32 itemCommitment)
 
 {- | @redeemer_item_leaf_hash@: a negative index or length and a commitment
 that is not 32 bytes fail.
@@ -249,7 +236,7 @@ poutputItemLeafHash = itemLeaf outputItemLeafDomain
 -- | @output_descriptor_leaf_hash@: a negative index fails.
 poutputDescriptorLeafHash :: Term s PInteger -> Term s PByteString -> Term s PByteString
 poutputDescriptorLeafHash outputIndex descriptor =
-  pblake2b_256 # (pconstant outputDescriptorLeafDomain <> pserialiseNat # outputIndex <> pencodeBytes # descriptor)
+  pblake2b_256 # (pconstant outputDescriptorLeafDomain <> pcborNat # outputIndex <> pencodeBytes # descriptor)
 
 -- Purpose and execution leaves ------------------------------------------------------
 
@@ -260,7 +247,7 @@ subject is any bytes.
 ppurposeLeafHash :: Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s PByteString -> Term s PByteString
 ppurposeLeafHash purposeKind purposeIndex scriptHash subject =
   pblake2b_256
-    # (pconstant purposeLeafDomain <> small 3 purposeKind <> pserialiseNat # purposeIndex <> hash28 scriptHash <> pencodeBytes # subject)
+    # (pconstant purposeLeafDomain <> small 3 purposeKind <> pcborNat # purposeIndex <> hash28 scriptHash <> pencodeBytes # subject)
 
 -- | @purpose_leaf_hash_unchecked@: of any integers and bytes.
 ppurposeLeafHashUnchecked :: Term s PInteger -> Term s PInteger -> Term s PByteString -> Term s PByteString -> Term s PByteString
@@ -309,7 +296,7 @@ presolvedContextItemLeafHash sourceKind itemIndex key output =
   pblake2b_256
     # ( pconstant resolvedContextItemLeafDomain
           <> small 1 sourceKind
-          <> pserialiseNat # itemIndex
+          <> pcborNat # itemIndex
           <> pencodeBytes # key
           <> pencodeBytes # output
       )

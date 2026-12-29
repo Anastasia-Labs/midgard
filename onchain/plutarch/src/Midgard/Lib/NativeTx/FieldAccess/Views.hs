@@ -42,7 +42,11 @@ module Midgard.Lib.NativeTx.FieldAccess.Views (
   Verified (..),
   WitnessSet,
   pwitnessSet,
+  pwitnessSetData,
+  pwitnessSetFromData,
+  pwitnessSetFromDataLazy,
   noWitnessSet,
+  punreadWitnessSet,
   FieldView (..),
   Half (..),
   Door (..),
@@ -65,7 +69,7 @@ module Midgard.Lib.NativeTx.FieldAccess.Views (
 ) where
 
 import Midgard.Lib.Context (pindex)
-import Midgard.Lib.Data (pcaseInt, pconstr, pguard, pguardNot, pnonEmpty, (#&&))
+import Midgard.Lib.Data (pat, pcaseInt, pconstr, pconstrFields, pfieldsN, pguard, pguardNot, pnonEmpty, (#&&))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.Compact (NativeTxWitnessSetCompact (..), TxCompactView (..), pdecodeNativeTxWitnessSetCompact)
 import Midgard.Lib.NativeTx.FieldAccess (
@@ -126,10 +130,60 @@ data WitnessSet s = WitnessSet
 noWitnessSet :: WitnessSet s
 noWitnessSet = WitnessSet (error "the body door reads no witness set") perror
 
+{- | A 'WitnessSet' whose fields and encoding fail if evaluated, for an
+'AnyField' door when only body fields (0..5) are allowed.
+-}
+punreadWitnessSet :: WitnessSet s
+punreadWitnessSet = WitnessSet (NativeTxWitnessSetCompact perror perror perror) perror
+
 -- | @decode_native_tx_witness_set_compact@ of the bytes, kept with them.
 pwitnessSet :: Term s PByteString -> (WitnessSet s -> Term s r) -> Term s r
 pwitnessSet bytesTerm k =
   plet bytesTerm $ \bytes -> pdecodeNativeTxWitnessSetCompact bytes $ \fields -> k (WitnessSet fields bytes)
+
+{- | Build a 'WitnessSet' directly from the @Data@ of a
+@NativeTxWitnessSetCompact@ (three 32-byte hashes): binds each hash once,
+checks each is 32 bytes, and encodes them without round-tripping through
+'pdecodeNativeTxWitnessSetCompact'.
+-}
+pwitnessSetFromData :: Term s PData -> (WitnessSet s -> Term s r) -> Term s r
+pwitnessSetFromData witnessSet k =
+  pfieldsN 3 (pconstrFields witnessSet) $ \case
+    [h0D, h1D, h2D] -> \_ ->
+      plet (pasByteStr # h0D) $ \h0 ->
+        plet (pasByteStr # h1D) $ \h1 ->
+          plet (pasByteStr # h2D) $ \h2 ->
+            pguard (plengthBS # h0 #== 32 #&& plengthBS # h1 #== 32 #&& plengthBS # h2 #== 32) $
+              plet (pconstant "\x83\x58\x20" <> h0 <> pconstant "\x58\x20" <> h1 <> pconstant "\x58\x20" <> h2) $ \encoding ->
+                k (WitnessSet (NativeTxWitnessSetCompact h0 h1 h2) encoding)
+    _ -> \_ -> perror
+
+{- | A @NativeTxWitnessSetCompact@ given as @Data@: its three hashes, each
+read where it is used, and @encode_native_tx_witness_set_compact@ of them,
+which fails unless each is 32 bytes. The encoding is deferred until evaluated.
+-}
+pwitnessSetData :: Term s PData -> (NativeTxWitnessSetCompact s -> Term s PByteString -> Term s r) -> Term s r
+pwitnessSetData witnessSet k =
+  plet (pconstrFields witnessSet) $ \fields ->
+    let hash n = pasByteStr # pat n fields
+        encoding =
+          pfieldsN 3 fields $ \case
+            [h0D, h1D, h2D] -> \_ ->
+              plet (pasByteStr # h0D) $ \h0 ->
+                plet (pasByteStr # h1D) $ \h1 ->
+                  plet (pasByteStr # h2D) $ \h2 ->
+                    pguard (plengthBS # h0 #== 32 #&& plengthBS # h1 #== 32 #&& plengthBS # h2 #== 32) $
+                      pconstant "\x83\x58\x20" <> h0 <> pconstant "\x58\x20" <> h1 <> pconstant "\x58\x20" <> h2
+            _ -> \_ -> perror
+     in k (NativeTxWitnessSetCompact (hash 0) (hash 1) (hash 2)) encoding
+
+{- | Like 'pwitnessSetFromData', but defers unpacking, 32-byte checks, and
+encoding until a witness-set field is actually opened, so an 'AnyField' door
+ignores a placeholder or malformed witness set on body fields (0..5).
+-}
+pwitnessSetFromDataLazy :: Term s PData -> (WitnessSet s -> Term s r) -> Term s r
+pwitnessSetFromDataLazy witnessSet k =
+  pwitnessSetData witnessSet $ \fields encoding -> k (WitnessSet fields encoding)
 
 -- | A @FieldViewV1@, by its parts (see the module header).
 data FieldView s = FieldView

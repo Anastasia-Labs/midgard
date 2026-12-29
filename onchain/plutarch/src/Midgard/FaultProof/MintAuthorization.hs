@@ -124,7 +124,6 @@ import Midgard.Lib.NativeTx.FieldAccess (
 import Midgard.Lib.NativeTx.FieldAccess.Doors (
   Source (..),
   pmaterialisedFieldPreimage,
-  pwitnessSetData,
  )
 import Midgard.Lib.NativeTx.FieldAccess.Views (
   Door (..),
@@ -132,7 +131,7 @@ import Midgard.Lib.NativeTx.FieldAccess.Views (
   Verified (..),
   pfieldItemCount,
   pfieldView,
-  pwitnessSet,
+  pwitnessSetFromData,
  )
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pspendInputAt)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (pwalkAtStart)
@@ -630,9 +629,8 @@ mintAuthorizationStep03 = plam $ \step04HashD step05HashD evalHashD witScanHashD
                                                         fieldIdx = pif isDirA (pconstant scriptWitnessesFieldIndex) (pconstant addressWitnessesFieldIndex)
                                                      in pif
                                                           (arm #< 2)
-                                                          ( pwitnessSetData wsDataD $ \_ wsEnc ->
-                                                              pwitnessSet wsEnc $ \ws ->
-                                                                pfieldView WitnessField Walked verified ws fieldIdx carriage refs certPol $ \_ view ->
+                                                          ( pwitnessSetFromData wsDataD $ \ws ->
+                                                              pfieldView WitnessField Walked verified ws fieldIdx carriage refs certPol $ \_ view ->
                                                                   pwalkAtStart badTxId fieldIdx view $ \chk ->
                                                                     pif
                                                                       (arm #== 0)
