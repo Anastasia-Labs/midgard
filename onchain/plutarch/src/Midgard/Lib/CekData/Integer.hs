@@ -55,26 +55,23 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
-import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), PCborNonNeg (..), pheadAtMajor, preadCanonicalNonNeg)
+import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), pheadAtMajor)
 import Midgard.Lib.CekData (pbytesMemory)
 import Midgard.Lib.CekData.BlobFrontier qualified as BF
 import Midgard.Lib.CekData.SourceBlob qualified as SB
 import Midgard.Lib.Data (
-  pcaseInt,
   pat,
-  pconsByte,
   pconstr,
   pconstrFields,
   pconstrOf,
   pfieldsN,
   pguard,
-  pnoMore,
   pnonEmpty,
   (#&&),
   (#/=),
   (#||),
  )
-import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborUint)
+import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.ScriptDecode.Exec (pI)
 import Midgard.Lib.ScriptDecode.Summary (pintegerNode)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -93,10 +90,9 @@ stageBlob = 1
 stageTerminal = 2
 stageMeasure = 3
 
-uint32Max, uint64Max, uint64Bound :: Integer
+uint32Max, uint64Max :: Integer
 uint32Max = 4_294_967_295
 uint64Max = 18_446_744_073_709_551_615
-uint64Bound = 18_446_744_073_709_551_616
 
 allOnesChunk :: ByteString
 allOnesChunk = BS.replicate 64 0xff
@@ -313,122 +309,32 @@ pinitialControl = phoistAcyclic $ plam $ \sourceStart sourceLen ->
         , pconstant (PD.Constr 1 [])
         ]
 
--- 6. encode_control_v1 ------------------------------------------------------------
+-- 6–9. Codecs ---------------------------------------------------------------------
 
--- Twin of pnonNegField in Midgard.Lib.CekData.SourceBlob.
-pnonNegField :: Term s (PData :--> PByteString)
-pnonNegField = phoistAcyclic $ plam $ \d ->
-  plet (pasInt # d) $ \n ->
-    pif (n #< pconstant uint64Bound) (pcborUint # n) (pserialiseData # d)
+checkedIntegerControl :: Term s (PBuiltinList PData) -> Term s PIntegerControl
+checkedIntegerControl fs =
+  plet (pcon (PIntegerControl fs)) $ \control ->
+    pguard (pcontrolIsWellFormed # control) control
 
 -- | @encode_control_v1(control)@.
 pencodeControl :: Term s (PIntegerControl :--> PByteString)
 pencodeControl = phoistAcyclic $ plam $ \control ->
-  pguard (pcontrolIsWellFormed # control) $
-    pfieldsN 6 (pto control) $ \fs _ -> case fs of
-      [_, stD, startD, lenD, memD, blobD] ->
-        pconstant "\x86\x01"
-          <> (pconsByte # (pasInt # stD) # (pnonNegField # startD))
-          <> pcborUint # (pasInt # lenD)
-          <> pcborUint # (pasInt # memD)
-          <> pconstr blobD
-            ( \optTag optFields ->
-                pif
-                  (optTag #== 1)
-                  (pconstant "\xd8\x7a\x80")
-                  ( pnonEmpty optFields $ \bD _ ->
-                      pconstant "\xd8\x79\x9f" <> (SB.pencodeControl # SB.pfromSourceBlobData bD) <> pconstant "\xff"
-                  )
-            )
-      _ -> perror
-
--- 7. control_data_v1 --------------------------------------------------------------
+  pguard (pcontrolIsWellFormed # control) (SB.encodeScalarFields (pto control))
 
 -- | @control_data_v1(control)@.
 pcontrolData :: Term s (PIntegerControl :--> PData)
 pcontrolData = phoistAcyclic $ plam $ \control ->
-  pfieldsN 6 (pto control) $ \fs _ -> case fs of
-    [_, stD, startD, lenD, memD, blobD] ->
-      plistData
-        # consAll
-          [ pconstant (PD.I version)
-          , stD
-          , startD
-          , lenD
-          , memD
-          , pconstr blobD $ \optTag optFields ->
-              pif
-                (optTag #== 1)
-                (pconstant (PD.Constr 1 []))
-                (pnonEmpty optFields $ \bD _ -> pconstrOf 0 [SB.pcontrolData # SB.pfromSourceBlobData bD])
-          ]
-    _ -> perror
-
--- 8. control_from_data_v1 ---------------------------------------------------------
+  SB.scalarFieldsData (pto control)
 
 -- | @control_from_data_v1(data)@.
 pcontrolFromData :: Term s (PData :--> PIntegerControl)
-pcontrolFromData = phoistAcyclic $ plam $ \d ->
-  pfieldsN 6 (pasList # d) $ \fs remFs ->
-    pnoMore remFs $ case fs of
-      [vD, stD, startD, lenD, memD, blobD] ->
-        plet
-          ( pcon . PIntegerControl $
-              consAll
-                [ vD
-                , stD
-                , startD
-                , lenD
-                , memD
-                , pconstr blobD $ \optTag optFields ->
-                    pcaseInt
-                      optTag
-                      [ pnonEmpty optFields $ \bD remOpt -> pnoMore remOpt (pconstrOf 0 [SB.ptoSourceBlobData (SB.pcontrolFromData # bD)])
-                      , pnoMore optFields (pconstant (PD.Constr 1 []))
-                      ]
-                ]
-          )
-          $ \control ->
-            pguard (pcontrolIsWellFormed # control) control
-      _ -> perror
-
--- 9. decode_control_v1 ------------------------------------------------------------
+pcontrolFromData = phoistAcyclic $ plam $
+  SB.scalarFieldsFromData checkedIntegerControl
 
 -- | @decode_control_v1(control_cbor)@.
 pdecodeControl :: Term s (PByteString :--> PIntegerControl)
-pdecodeControl = phoistAcyclic $ plam $ \bs ->
-  plet (plengthBS # bs) $ \len ->
-    pguard (9 #<= len #&& psliceBS # 0 # 2 # bs #== pconstant "\x86\x01") $
-      plet (pbyteAt bs 2) $ \st ->
-        pguard (st #<= pconstant stageMeasure) $
-          pmatch (preadCanonicalNonNeg # bs # len # 3) $ \(PCborNonNeg afterStart srcStart) ->
-            pmatch (pheadAtMajor 0 bs afterStart) $ \case
-              PCborHeadV1 afterLen srcLen ->
-                pmatch (pheadAtMajor 0 bs afterLen) $ \case
-                  PCborHeadV1 afterMem mem ->
-                    plet
-                      ( pif
-                          (st #== pconstant stageSyntax #|| st #== pconstant stageMeasure)
-                          ( pguard (afterMem + 3 #== len #&& psliceBS # afterMem # 3 # bs #== pconstant "\xd8\x7a\x80") $
-                              pconstant (PD.Constr 1 [])
-                          )
-                          ( pguard
-                              ( afterMem + 4 #< len
-                                  #&& psliceBS # afterMem # 3 # bs #== pconstant "\xd8\x79\x9f"
-                                  #&& pbyteAt bs (len - 1) #== 0xff
-                              )
-                              $ plet (psliceBS # (afterMem + 3) # (len - afterMem - 4) # bs)
-                              $ \blobBytes ->
-                                pconstrOf 0 [SB.ptoSourceBlobData (SB.pdecodeControl # blobBytes)]
-                          )
-                      )
-                      $ \blobD ->
-                        plet
-                          (pcon . PIntegerControl $ consAll [pconstant (PD.I version), pI st, pI srcStart, pI srcLen, pI mem, blobD])
-                          $ \control ->
-                            pguard (pcontrolIsWellFormed # control) control
-                  PNoCborHeadV1 -> perror
-              PNoCborHeadV1 -> perror
+pdecodeControl = phoistAcyclic $ plam $
+  SB.decodeScalarFields stageMeasure checkedIntegerControl
 
 -- 10. prevalidated_next_source_span -----------------------------------------------
 

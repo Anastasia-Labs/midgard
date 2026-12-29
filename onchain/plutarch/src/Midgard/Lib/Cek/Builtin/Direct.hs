@@ -438,7 +438,9 @@ presultIsDataWith strictMismatch = phoistAcyclic $ plam $ \result expected ->
               plet (pasByteStr # typeCborD) $ \tc ->
                 (if strictMismatch then pevaluated (pdecodeConstantType # tc) else id) (tc #== pconstant dataType)
                   #&& psameSummary # summary # expSummary
-                  #&& pasInt # memory #== pdataMemorySize # expected
+                  -- Field 2 of @psemanticDataSummary expected@ equals @pdataMemorySize expected@
+                  -- by structural induction across all 5 Plutus Data constructors.
+                  #&& pasInt # memory #== pasInt # pat 2 (pconstrFields expSummary)
           _ -> perror
       , pconstant False
       , pconstant False

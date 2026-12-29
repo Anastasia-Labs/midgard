@@ -38,6 +38,10 @@ module Midgard.Lib.CekData.SourceBlob (
   pprevalidatedNextSourceSpan,
   pstep,
   pfinalize,
+  encodeScalarFields,
+  scalarFieldsData,
+  scalarFieldsFromData,
+  decodeScalarFields,
 ) where
 
 import Data.ByteString (ByteString)
@@ -70,6 +74,7 @@ import Midgard.Lib.Data (
   pnoMore,
   pnonEmpty,
   (#&&),
+  (#||),
  )
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborUint)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
@@ -529,3 +534,105 @@ pfinalize = phoistAcyclic $ plam $ \control ->
         _ -> perror
     )
     (pcon PNothing)
+
+-- 10. Shared scalar-control codecs (Bytes / Integer) ------------------------------
+
+-- | Shared canonical CBOR encoder for 6-field scalar controls
+-- (@[version, stage, source_start, source_length, metric, blob]@).
+encodeScalarFields :: Term s (PBuiltinList PData) -> Term s PByteString
+encodeScalarFields fields =
+  pfieldsN 6 fields $ \fs _ -> case fs of
+    [_, stD, startD, lenD, metricD, blobD] ->
+      pconstant "\x86\x01"
+        <> (pconsByte # (pasInt # stD) # (pnonNegField # startD))
+        <> pcborUint # (pasInt # lenD)
+        <> pcborUint # (pasInt # metricD)
+        <> pconstr blobD
+          ( \optTag optFields ->
+              pif
+                (optTag #== 1)
+                (pconstant "\xd8\x7a\x80")
+                ( pnonEmpty optFields $ \bD _ ->
+                    pconstant "\xd8\x79\x9f" <> (pencodeControl # pfromSourceBlobData bD) <> pconstant "\xff"
+                )
+          )
+    _ -> perror
+
+-- | Shared unchecked @control_data_v1@ conversion for 6-field scalar controls.
+scalarFieldsData :: Term s (PBuiltinList PData) -> Term s PData
+scalarFieldsData fields =
+  pfieldsN 6 fields $ \fs _ -> case fs of
+    [_, stD, startD, lenD, metricD, blobD] ->
+      plistData
+        # consAll
+          [ pconstant (PD.I version)
+          , stD
+          , startD
+          , lenD
+          , metricD
+          , pconstr blobD $ \optTag optFields ->
+              pif
+                (optTag #== 1)
+                (pconstant (PD.Constr 1 []))
+                (pnonEmpty optFields $ \bD _ -> pconstrOf 0 [pcontrolData # pfromSourceBlobData bD])
+          ]
+    _ -> perror
+
+-- | Shared @control_from_data_v1@ decoder for 6-field scalar controls.
+scalarFieldsFromData :: (Term s (PBuiltinList PData) -> Term s a) -> Term s PData -> Term s a
+scalarFieldsFromData finish d =
+  pfieldsN 6 (pasList # d) $ \fs remFs ->
+    pnoMore remFs $ case fs of
+      [vD, stD, startD, lenD, metricD, blobD] ->
+        finish $
+          consAll
+            [ vD
+            , stD
+            , startD
+            , lenD
+            , metricD
+            , pconstr blobD $ \optTag optFields ->
+                pcaseInt
+                  optTag
+                  [ pnonEmpty optFields $ \bD remOpt -> pnoMore remOpt (pconstrOf 0 [ptoSourceBlobData (pcontrolFromData # bD)])
+                  , pnoMore optFields (pconstant (PD.Constr 1 []))
+                  ]
+            ]
+      _ -> perror
+
+{- | Shared canonical CBOR decoder for 6-field scalar controls.
+Both @Bytes@ and @Integer@ use stages @0..3@ with @stageSyntax = 0@ and no blob
+on @{0, measureStage}@ (@2@ for @Bytes@, @3@ for @Integer@).
+-}
+decodeScalarFields :: Integer -> (Term s (PBuiltinList PData) -> Term s a) -> Term s PByteString -> Term s a
+decodeScalarFields measureStage finish bs =
+  plet (plengthBS # bs) $ \len ->
+    pguard (9 #<= len #&& psliceBS # 0 # 2 # bs #== pconstant "\x86\x01") $
+      plet (pbyteAt bs 2) $ \st ->
+        pguard (st #<= 3) $
+          pmatch (preadCanonicalNonNeg # bs # len # 3) $ \(PCborNonNeg afterStart srcStart) ->
+            pmatch (pheadAtMajor 0 bs afterStart) $ \case
+              PCborHeadV1 afterLen srcLen ->
+                pmatch (pheadAtMajor 0 bs afterLen) $ \case
+                  PCborHeadV1 afterMetric metric ->
+                    plet
+                      ( pif
+                          (st #== 0 #|| st #== pconstant measureStage)
+                          ( pguard (afterMetric + 3 #== len #&& psliceBS # afterMetric # 3 # bs #== pconstant "\xd8\x7a\x80") $
+                              pconstant (PD.Constr 1 [])
+                          )
+                          ( pguard
+                              ( afterMetric + 4 #< len
+                                  #&& psliceBS # afterMetric # 3 # bs #== pconstant "\xd8\x79\x9f"
+                                  #&& pbyteAt bs (len - 1) #== 0xff
+                              )
+                              $ plet (psliceBS # (afterMetric + 3) # (len - afterMetric - 4) # bs)
+                              $ \blobBytes ->
+                                pconstrOf 0 [ptoSourceBlobData (pdecodeControl # blobBytes)]
+                          )
+                      )
+                      $ \blobD ->
+                        finish $
+                          consAll [pconstant (PD.I version), pI st, pI srcStart, pI srcLen, pI metric, blobD]
+                  PNoCborHeadV1 -> perror
+              PNoCborHeadV1 -> perror

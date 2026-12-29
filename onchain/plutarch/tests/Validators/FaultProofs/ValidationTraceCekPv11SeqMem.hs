@@ -873,6 +873,28 @@ semanticMemoryTests =
           (coreBoundD preFP postFP witHFP 5 31 4 factsFP)
           (continueRed (hopAct 0 0 witFP 3 hopFP))
 
+      -- sndPair (30) on Pair<Integer, Pair<ByteString, ByteString>>
+      pairIntInnerTc = "\x9f\x06\x00\x06\x01\x01\xff"
+      (sndPairSufs, sndPairLinks) = buildListSpine [sumInt42, innerPairSum]
+      sndPairSum = smallConstrSum 0 (sndPairSufs !! 0)
+      sndPairNode = smallConstrNodeD 0 (sndPairSufs !! 0)
+      sndPairSemV = semV pairIntInnerTc (sumToData sndPairSum) pairExpectedMem
+      (preSP, postSP, witSP, witHSP, factsSP) = mkSemBuiltinEnvWith stagedMemMat 30 [sndPairSemV] fstPairRes 141992 32
+      hopSP =
+        memHopD
+          (Just (memStartD sndPairNode sndPairLinks))
+          [ Constr 0 [memFrameD 0 pairBsBsTc (sumRoot innerPairSum) 0 emptyMemStackRootM, innerPairNode, List innerPairLinks]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsA) 0 rFstB, bytesNodeD bsA, List []]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsB) 0 emptyMemStackRootM, bytesNodeD bsB, List []]
+          ]
+      txSndPair =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD preSP postSP witHSP 5 31 3 factsSP)
+          (coreBoundD preSP postSP witHSP 5 31 4 factsSP)
+          (continueRed (hopAct 0 0 witSP 3 hopSP))
+
       -- 3g. Mode B PV11 CaseConstant (arm 41, group 15, progress 0, material = Constr 1 []) on List<Value> across 2 hops!
       lvSemVal = semV listValTc (sumToData lvSum) 9
       brRoot = h32 0x51
@@ -901,6 +923,24 @@ semanticMemoryTests =
       bCaseOut = coreBoundD casePre casePost caseWitH 15 41 1 (Constr 0 [])
       txCaseHop0 = mkCoreTx [] inHash bCaseIn bCaseMid (continueRed (hopAct 0 0 caseWit 1 hopCase0))
       txCaseHop1 = mkCoreTx [] settleHash bCaseMid bCaseOut (continueRed (hopAct 0 0 caseWit 3 hopCase1))
+
+      -- 3h. Mode B PV11 CaseConstant (arm 41, group 15) on Pair<Pair<ByteString, ByteString>, Integer>
+      casePairFstMem = bytesMemoryModel 100 + bytesMemoryModel 200
+      casePairSndMem = integerMemoryModel 42
+      casePairR1 = semConstRoot pairBsBsTc innerPairSum casePairFstMem
+      casePairR2 = semConstRoot integerTypeCborM sumInt42 casePairSndMem
+      casePairValSeqRoot = seqHash casePairR2 (seqHash casePairR1 emptySeq 1) 2
+      casePairPre = machineStateD 1 0 (semConstRoot pairNestedTc outerPairSum pairExpectedMem) emptyEnvRootM (caseContH 1 brRoot envRoot tailCont) 0 500 50
+      casePairPost = machineStateD 6 0 brRoot casePairValSeqRoot (caseSelectContH envRoot tailCont 2) 0 500 50
+      casePairWit = Constr 41 [outerPairSemV, stagedMemMat, I 1, B brRoot, B envRoot, B tailCont]
+      casePairWitH = blake (serialiseD casePairWit)
+      txCasePair =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD casePairPre casePairPost casePairWitH 15 41 0 (Constr 0 []))
+          (coreBoundD casePairPre casePairPost casePairWitH 15 41 1 (Constr 0 []))
+          (continueRed (hopAct 0 0 casePairWit 3 hopFP))
 
       -- Negatives for 6c semantic memory loop
       -- Off-by-one target memory (+1 and -1) on Mode A multi-hop List<String>
@@ -981,6 +1021,75 @@ semanticMemoryTests =
           (coreBoundD casePre casePost deadArm42WitH 15 42 0 (Constr 0 []))
           (coreBoundD casePre casePost deadArm42WitH 15 42 1 (Constr 0 []))
           (continueRed (hopAct 0 0 deadArm42Wit 1 hopG1))
+      -- Pair-link & MemOpV1 negatives (openPairNode, recursive verifyPairLinks, shared op decoding)
+      hopFPBadFirst =
+        memHopD
+          (Just (memStartD outerPairNode [listLinkD sumBsA (outerPairSufs !! 1), outerPairLinks !! 1]))
+          [ Constr 0 [memFrameD 0 pairBsBsTc (sumRoot innerPairSum) 0 emptyMemStackRootM, innerPairNode, List innerPairLinks]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsA) 0 rFstB, bytesNodeD bsA, List []]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsB) 0 emptyMemStackRootM, bytesNodeD bsB, List []]
+          ]
+      txBadPairFirst =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD preFP postFP witHFP 5 31 3 factsFP)
+          (coreBoundD preFP postFP witHFP 5 31 4 factsFP)
+          (continueRed (hopAct 0 0 witFP 3 hopFPBadFirst))
+      hopFPBadSecond =
+        memHopD
+          (Just (memStartD outerPairNode [outerPairLinks !! 0, listLinkD (intSum 43) emptyDataSeq]))
+          [ Constr 0 [memFrameD 0 pairBsBsTc (sumRoot innerPairSum) 0 emptyMemStackRootM, innerPairNode, List innerPairLinks]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsA) 0 rFstB, bytesNodeD bsA, List []]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsB) 0 emptyMemStackRootM, bytesNodeD bsB, List []]
+          ]
+      txBadPairSecond =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD preFP postFP witHFP 5 31 3 factsFP)
+          (coreBoundD preFP postFP witHFP 5 31 4 factsFP)
+          (continueRed (hopAct 0 0 witFP 3 hopFPBadSecond))
+      hopFPBadRecFirst =
+        memHopD
+          (Just (memStartD outerPairNode outerPairLinks))
+          [ Constr 0 [memFrameD 0 pairBsBsTc (sumRoot innerPairSum) 0 emptyMemStackRootM, innerPairNode, List [listLinkD sumBsB (innerPairSufs !! 1), innerPairLinks !! 1]]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsA) 0 rFstB, bytesNodeD bsA, List []]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsB) 0 emptyMemStackRootM, bytesNodeD bsB, List []]
+          ]
+      txBadRecPairFirst =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD preFP postFP witHFP 5 31 3 factsFP)
+          (coreBoundD preFP postFP witHFP 5 31 4 factsFP)
+          (continueRed (hopAct 0 0 witFP 3 hopFPBadRecFirst))
+      hopFPBadRecSecond =
+        memHopD
+          (Just (memStartD outerPairNode outerPairLinks))
+          [ Constr 0 [memFrameD 0 pairBsBsTc (sumRoot innerPairSum) 0 emptyMemStackRootM, innerPairNode, List [innerPairLinks !! 0, listLinkD sumBsA emptyDataSeq]]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsA) 0 rFstB, bytesNodeD bsA, List []]
+          , Constr 0 [memFrameD 0 bytesTypeCborM (sumRoot sumBsB) 0 emptyMemStackRootM, bytesNodeD bsB, List []]
+          ]
+      txBadRecPairSecond =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD preFP postFP witHFP 5 31 3 factsFP)
+          (coreBoundD preFP postFP witHFP 5 31 4 factsFP)
+          (continueRed (hopAct 0 0 witFP 3 hopFPBadRecSecond))
+      g1TopFrame = memFrameD 0 listG1Tc (sumRoot g1ListSum) 0 emptyMemStackRootM
+      mkBadOpTx badOp =
+        mkCoreTx
+          []
+          settleHash
+          (coreBoundD preG1 postG1 witHG1 5 31 3 factsG1)
+          (coreBoundD preG1 postG1 witHG1 5 31 4 factsG1)
+          (continueRed (hopAct 0 0 witG1 1 (memHopD startG1 [badOp])))
+      txBadOpTag = mkBadOpTx (Constr 3 [g1TopFrame, g1ListNode, List []])
+      txBadOpArityExtra = mkBadOpTx (Constr 0 [g1TopFrame, g1ListNode, List [], I 0])
+      txBadOpArityShort = mkBadOpTx (Constr 0 [g1TopFrame, g1ListNode])
+      txBadOpFrameKind = mkBadOpTx (Constr 1 [g1TopFrame, List [], List []])
       -- Cancel redeemer & D2 duplicate sibling input
       txMemCancel = txG1 {redeemers = [(Spending ownRefV3, cancelRed)]}
       txMemDup = dupSiblingOf txG1
@@ -997,8 +1106,10 @@ semanticMemoryTests =
       , runCase memLoopScript "6c Mode A: tailList (34) on >10 KB List<String>" txTailList True
       , runCase memLoopScript "6c Mode A neg: mkCons (32) rejected (now O(1) in list_construct)" txRejectMkCons False
       , runCase memLoopScript "6c Mode A: fstPair (29) on Pair<Pair<ByteString, ByteString>, Integer>" txFstPair True
+      , runCase memLoopScript "6c Mode A: sndPair (30) on Pair<Integer, Pair<ByteString, ByteString>>" txSndPair True
       , runCase memLoopScript "6c Mode B: PV11 CaseConstant (group 15) on List<Value> hop 0 (expand head Value)" txCaseHop0 True
       , runCase memLoopScript "6c Mode B: PV11 CaseConstant (group 15) on List<Value> hop 1 (peel -> modeCaseSelect)" txCaseHop1 True
+      , runCase memLoopScript "6c Mode B: PV11 CaseConstant (group 15) on Pair<Pair<ByteString, ByteString>, Integer>" txCasePair True
       , runCase memLoopScript "6c negative: off-by-one targetMem + 1 rejected" txBadMemPlus1 False
       , runCase memLoopScript "6c negative: off-by-one targetMem - 1 rejected" txBadMemMinus1 False
       , runCase memLoopScript "6c negative: tampered stackRoot rejected" txBadStackRoot False
@@ -1007,6 +1118,14 @@ semanticMemoryTests =
       , runCase memLoopScript "6c negative: Mode B Constr 0 material rejected (requires Constr 1 [])" txBadMatModeB False
       , runCase memLoopScript "6c negative: Mode B wrong group 11 rejected (requires group 15)" txBadGrpModeB False
       , runCase memLoopScript "6c negative: removed dead arm 42 rejected" txDeadArm42 False
+      , runCase memLoopScript "6c negative: openPairNode wrong first pair link rejected" txBadPairFirst False
+      , runCase memLoopScript "6c negative: openPairNode wrong second pair link rejected" txBadPairSecond False
+      , runCase memLoopScript "6c negative: recursive fold wrong first pair link rejected" txBadRecPairFirst False
+      , runCase memLoopScript "6c negative: recursive fold wrong second pair link rejected" txBadRecPairSecond False
+      , runCase memLoopScript "6c negative: unsupported MemOpV1 tag 3 rejected" txBadOpTag False
+      , runCase memLoopScript "6c negative: extra MemOpV1 field (arity 4) rejected" txBadOpArityExtra False
+      , runCase memLoopScript "6c negative: short MemOpV1 field list (arity 2) rejected" txBadOpArityShort False
+      , runCase memLoopScript "6c negative: mismatched MemOpV1 tag vs frameKind rejected" txBadOpFrameKind False
       , runCase memLoopScript "6c negative: Cancel redeemer rejected" txMemCancel False
       , runCase memLoopScript "6c negative: D2 duplicate sibling input rejected" txMemDup False
       ]

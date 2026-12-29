@@ -345,7 +345,29 @@ withTopFrame expectedRoot depth frameD k =
                           k fk tc nr rl tr
           _ -> \_ -> perror
 
+-- | Verify the terminal second link of a 2-link @DataListNodeV1@ spine under
+-- @tailRoot@ (the first link's tail hash) and hand on its head hash.
+verifySecond ::
+  Term s PByteString ->
+  Term s PData ->
+  (Term s PByteString -> Term s r) ->
+  Term s r
+verifySecond tailRoot secondLink k =
+  pguard (tailRoot #== phashDataListNode # secondLink) $
+    pats [0, 1, 2, 3, 4, 5, 6] (pconstrFields secondLink) $ \case
+      [h2D, hcl2D, hm2D, t2D, len2D, pcl2D, m2D] ->
+        pguard
+          ( pasInt # len2D #== 1
+              #&& pasByteStr # t2D #== pconstant emptyDataListRoot
+              #&& pasInt # pcl2D #== pasInt # hcl2D
+              #&& pasInt # m2D #== pasInt # hm2D
+          )
+          (k (pasByteStr # h2D))
+      _ -> perror
+
 -- | Verify a 2-link @DataListNodeV1@ spine under @firstLinkRoot@ and hand on both links.
+-- Retained in full for recursive @Pair@ folding where @firstLink@ has not been
+-- authenticated by 'ptopNodeMatches'.
 verifyPairLinks ::
   Term s PByteString ->
   Term s PData ->
@@ -356,17 +378,8 @@ verifyPairLinks firstLinkRoot firstLink secondLink k =
   pguard (phashDataListNode # firstLink #== firstLinkRoot) $
     pats [0, 3, 4] (pconstrFields firstLink) $ \case
       [h1D, t1D, len1D] ->
-        pguard (pasInt # len1D #== 2 #&& pasByteStr # t1D #== phashDataListNode # secondLink) $
-          pats [0, 1, 2, 3, 4, 5, 6] (pconstrFields secondLink) $ \case
-            [h2D, hcl2D, hm2D, t2D, len2D, pcl2D, m2D] ->
-              pguard
-                ( pasInt # len2D #== 1
-                    #&& pasByteStr # t2D #== pconstant emptyDataListRoot
-                    #&& pasInt # pcl2D #== pasInt # hcl2D
-                    #&& pasInt # m2D #== pasInt # hm2D
-                )
-                (k (pasByteStr # h1D) (pasByteStr # h2D))
-            _ -> perror
+        pguard (pasInt # len1D #== 2) $
+          verifySecond (pasByteStr # t1D) secondLink (k (pasByteStr # h1D))
       _ -> perror
 
 -- | Peel a batch of @DataListNodeV1@ links paired with inline O(1) @headNodes@.
@@ -512,25 +525,25 @@ pfoldMemSteps = phoistAcyclic $ plam $ \ops initRoot initDepth initAcc k ->
         (pguard (0 #< steps #&& steps #<= pconstant maxMemStepsPerHop) (k # steps # sRoot # sDepth # acc))
         ( \op rest ->
             pconstr op $ \oCtor oFs ->
-              pcaseInt
-                oCtor
-                [ -- 0: NodeFrame op [topFrame, nodeData, extraLinks]
-                  pfieldsN 3 oFs $ \case
-                    [frameD, nodeData, extraD] -> \oMore ->
-                      pnoMore oMore $
-                        withTopFrame sRoot sDepth frameD $ \fk tc nr rl tr ->
-                          pguard (fk #== 0 #&& rl #== 0 #&& phashDataNode # nodeData #== nr) $
-                            plet (pdirectNodeMem # tc # nodeData) $ \dm ->
+              pfieldsN 3 oFs $ \case
+                [frameD, arg1D, arg2D] -> \oMore ->
+                  pnoMore oMore $
+                    withTopFrame sRoot sDepth frameD $ \fk tc nr rl tr ->
+                      pcaseInt
+                        oCtor
+                        [ -- 0: NodeFrame op [topFrame, nodeData, extraLinks]
+                          pguard (fk #== 0 #&& rl #== 0 #&& phashDataNode # arg1D #== nr) $
+                            plet (pdirectNodeMem # tc # arg1D) $ \dm ->
                               pif
                                 (0 #<= dm)
-                                ( pnoMore (pasList # extraD) $
+                                ( pnoMore (pasList # arg2D) $
                                     self # rest # (steps + 1) # tr # (sDepth - 1) # (acc + dm)
                                 )
                                 ( plet (pbyteAt tc 1) $ \b1 ->
                                     pif
                                       (b1 #== 5)
-                                      ( pnoMore (pasList # extraD) $
-                                          pats [0, 1] (pconstrFields nodeData) $ \case
+                                      ( pnoMore (pasList # arg2D) $
+                                          pats [0, 1] (pconstrFields arg1D) $ \case
                                             [cntD, listRootD] ->
                                               plet (pasInt # cntD) $ \cnt ->
                                                 pguard (0 #< cnt) $
@@ -541,10 +554,10 @@ pfoldMemSteps = phoistAcyclic $ plam $ \ops initRoot initDepth initAcc k ->
                                       )
                                       ( pif
                                           (b1 #== 6)
-                                          ( pfieldsN 2 (pasList # extraD) $ \case
+                                          ( pfieldsN 2 (pasList # arg2D) $ \case
                                               [link1, link2] -> \eMore ->
                                                 pnoMore eMore $
-                                                  verifyPairLinks (pasByteStr # pat 2 (pconstrFields nodeData)) link1 link2 $ \h1 h2 ->
+                                                  verifyPairLinks (pasByteStr # pat 2 (pconstrFields arg1D)) link1 link2 $ \h1 h2 ->
                                                     ppairSplitTypeCbor # tc # plam
                                                       ( \tc1 tc2 ->
                                                           plet (phashMemStackNode # 0 # tc2 # h2 # 0 # tr) $ \s1 ->
@@ -554,8 +567,8 @@ pfoldMemSteps = phoistAcyclic $ plam $ \ops initRoot initDepth initAcc k ->
                                               _ -> \_ -> perror
                                           )
                                           ( pguard (b1 #== 13) $
-                                              pnoMore (pasList # extraD) $
-                                                pats [0, 1] (pconstrFields nodeData) $ \case
+                                              pnoMore (pasList # arg2D) $
+                                                pats [0, 1] (pconstrFields arg1D) $ \case
                                                   [polCntD, pairRootD] ->
                                                     plet (pasInt # polCntD) $ \polCnt ->
                                                       pguard (0 #< polCnt) $
@@ -566,22 +579,17 @@ pfoldMemSteps = phoistAcyclic $ plam $ \ops initRoot initDepth initAcc k ->
                                           )
                                       )
                                 )
-                    _ -> \_ -> perror
-                , -- 1: ListSpineFrame op [topFrame, links, headNodes]
-                  pfieldsN 3 oFs $ \case
-                    [frameD, linksD, headNodesD] -> \oMore ->
-                      pnoMore oMore $
-                        withTopFrame sRoot sDepth frameD $ \fk elemTc curRoot curRem tr ->
-                          pguard (fk #== 1 #&& 0 #< curRem) $
-                            plet (pasList # linksD) $ \links ->
-                              plet (pasList # headNodesD) $ \headNodes ->
+                        , -- 1: ListSpineFrame op [topFrame, links, headNodes]
+                          pguard (fk #== 1 #&& 0 #< rl) $
+                            plet (pasList # arg1D) $ \links ->
+                              plet (pasList # arg2D) $ \headNodes ->
                                 pcaseList
                                   headNodes
-                                  ( ppeelListPush # elemTc # tr # (sDepth - 1) # links # curRoot # curRem # plam
+                                  ( ppeelListPush # tc # tr # (sDepth - 1) # links # nr # rl # plam
                                       (\cnt nextRoot nextDepth -> self # rest # (steps + cnt) # nextRoot # nextDepth # acc)
                                   )
                                   ( \_ _ ->
-                                      ppeelListInline # elemTc # links # headNodes # curRoot # curRem # acc # plam
+                                      ppeelListInline # tc # links # headNodes # nr # rl # acc # plam
                                         ( \cnt remRoot remLen acc' ->
                                             pif
                                               (remLen #== 0)
@@ -589,19 +597,14 @@ pfoldMemSteps = phoistAcyclic $ plam $ \ops initRoot initDepth initAcc k ->
                                                   self # rest # (steps + cnt) # tr # (sDepth - 1) # acc'
                                               )
                                               ( plet
-                                                  (phashMemStackNode # 1 # elemTc # remRoot # remLen # tr)
+                                                  (phashMemStackNode # 1 # tc # remRoot # remLen # tr)
                                                   (\pushed -> self # rest # (steps + cnt) # pushed # sDepth # acc')
                                               )
                                         )
                                   )
-                    _ -> \_ -> perror
-                , -- 2: ValueSpineFrame op [topFrame, pairLinks, innerMapNodes]
-                  pfieldsN 3 oFs $ \case
-                    [frameD, pairLinksD, innerMapsD] -> \oMore ->
-                      pnoMore oMore $
-                        withTopFrame sRoot sDepth frameD $ \fk _ curRoot curRem tr ->
-                          pguard (fk #== 2 #&& 0 #< curRem) $
-                            ppeelValuePolicies # (pasList # pairLinksD) # (pasList # innerMapsD) # curRoot # curRem # acc # plam
+                        , -- 2: ValueSpineFrame op [topFrame, pairLinks, innerMapNodes]
+                          pguard (fk #== 2 #&& 0 #< rl) $
+                            ppeelValuePolicies # (pasList # arg1D) # (pasList # arg2D) # nr # rl # acc # plam
                               ( \cnt remRoot remLen acc' ->
                                   pif
                                     (remLen #== 0)
@@ -613,8 +616,8 @@ pfoldMemSteps = phoistAcyclic $ plam $ \ops initRoot initDepth initAcc k ->
                                         (\pushed -> self # rest # (steps + cnt) # pushed # sDepth # acc')
                                     )
                               )
-                    _ -> \_ -> perror
-                ]
+                        ]
+                _ -> \_ -> perror
         )
   )
     # ops
@@ -697,7 +700,12 @@ openNonEmptyList payload srcNode links k =
         pguard (nt #== 3 #&& 0 #< pasInt # pat 0 nfs #&& ptopNodeMatches # payload # srcNode # psome firstLink # pnone) $
           k firstLink
 
--- | Verify @Pair@ @ConstrSmallData(0, 2)@ node and its two @DataListNodeV1@ links.
+{- | Verify @Pair@ @ConstrSmallData(0, 2)@ node and its two @DataListNodeV1@ links.
+Once 'ptopNodeMatches' succeeds on @ConstrSmallData(0, 2)@, the authentication
+chain @ptopNodeMatches -> pverifyDataNode -> pverifyConstrSmallDataNode -> plistMatches@
+has already verified @phashDataListNode # firstLink == flr@ and @len1 == 2@,
+so only the second link needs to be authenticated via 'verifySecond'.
+-}
 openPairNode ::
   Term s PData ->
   Term s PData ->
@@ -710,14 +718,14 @@ openPairNode payload srcNode links k =
       pnoMore lRest $
         pconstr srcNode $ \nt nfs ->
           pguard (nt #== 0) $
-            pats [0, 1, 2] nfs $ \case
-              [cD, fcD, flrD] ->
+            pats [0, 1] nfs $ \case
+              [cD, fcD] ->
                 pguard
                   ( pasInt # cD #== 0
                       #&& pasInt # fcD #== 2
                       #&& ptopNodeMatches # payload # srcNode # psome firstLink # pnone
                   )
-                  $ verifyPairLinks (pasByteStr # flrD) firstLink secondLink (\_ _ -> k firstLink secondLink)
+                  $ verifySecond (pasByteStr # pat 3 (pconstrFields firstLink)) secondLink (\_ -> k firstLink secondLink)
               _ -> perror
     _ -> \_ -> perror
 
