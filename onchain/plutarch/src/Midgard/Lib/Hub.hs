@@ -60,14 +60,7 @@ oracle token; field 4 of its datum, read by position (D1).
 -}
 phubStateQueue :: Term s PByteString -> Term s (PBuiltinList PData) -> Term s PInteger -> Term s PByteString
 phubStateQueue hub refs index =
-  pinput (pindexFrom0 index refs) $ \_ hubOutput ->
-    poutput hubOutput $ \address value datum _ ->
-      -- L3: the Ada entry is first.
-      pguard
-        ( pscriptHashOf address #== hub
-            #&& pnonEmpty (pasMap # value) (\_ rest -> pisOnlyAsset # hub # hubName # rest)
-        )
-        (pasByteStr # pat 4 (pconstrFields (pinlineDatum datum)))
+  pasByteStr # pat 4 (phubFields hub refs index)
 
 -- The correction lock -----------------------------------------------------------
 

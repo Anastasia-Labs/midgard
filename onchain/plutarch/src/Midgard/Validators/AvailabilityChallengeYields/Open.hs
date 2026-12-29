@@ -74,7 +74,7 @@ import Midgard.Lib.Data (
  )
 import Midgard.Lib.Hub (phubStateQueue)
 import Midgard.Lib.Interval (pclosedBounds)
-import Midgard.Lib.LinkedList (pauthenticateElement, pnodeInfo, pnodeKey)
+import Midgard.Lib.LinkedList (pauthenticateElement, pnodeInfoShared, pnodeKey)
 import Plutarch.Builtin.Crypto (pblake2b_224, pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -553,7 +553,7 @@ pchallengeNode sq inputs outputs sqIn sqOut hh commitmentHashT name k =
   plet sq $ \sqPolicy ->
    plet commitmentHashT $ \commitmentHash ->
     pinput (pindexFrom0 sqIn inputs) $ \_ spent ->
-      pnodeInfo sqPolicy (pconstant "MBLC") 4 spent $ \inAddress _ inName inNode inLink _ ->
+      pnodeInfoShared sqPolicy (pconstant "MBLC") 4 spent $ \inAddress _ inName inNode inLink _ ->
         pauthenticateElement sqPolicy (pindexFrom0 sqOut outputs) $ \outAddress _ outName outDatum outScript ->
           pats [0, 1, 2, 3, 4] (pconstrFields inNode) $ \case
             [header, blockTimeD, daD, challengeD, fraudD] ->

@@ -191,20 +191,18 @@ pslashed ::
   Term s PData ->
   Term s PBool
 pslashed env hub receiptPolicy protocolParams refsD fee redeemers inputs outputs mint slashed removedLovelace hubIndexD reason =
-  -- 1. Read on both reasons, as the Aiken build reads it: the hub datum is an
-  -- argument of `further_validations`, which is evaluated though the retired
-  -- directory's ignores it.
-  plet (phubFieldsShared # hub # (pasList # refsD) # (pasInt # hubIndexD)) $ \hubFields ->
-    -- 6.
-    peconomics env removedLovelace fee
-      -- 8.
-      #&& pconstr
-        reason
-        ( \reasonTag reasonFields ->
-            plet (pasInt # pat 0 reasonFields) $ \index ->
-              pcaseInt
-                reasonTag
-                [ pbadState 1 (pasByteStr # pat 4 hubFields) redeemers index slashed
-                , plostDefense env receiptPolicy protocolParams (pasList # refsD) inputs outputs mint index slashed
-                ]
-        )
+  -- 6.
+  peconomics env removedLovelace fee
+    -- 8. Defer reading the hub oracle to BadState (D1): LostDefense reads
+    -- its receipt policy and live protocol treasury from validator parameters,
+    -- never the hub datum.
+    #&& pconstr
+      reason
+      ( \reasonTag reasonFields ->
+          plet (pasInt # pat 0 reasonFields) $ \index ->
+            pcaseInt
+              reasonTag
+              [ pbadState 1 (pasByteStr # pat 4 (phubFieldsShared # hub # (pasList # refsD) # (pasInt # hubIndexD))) redeemers index slashed
+              , plostDefense env receiptPolicy protocolParams (pasList # refsD) inputs outputs mint index slashed
+              ]
+      )

@@ -28,7 +28,7 @@ import Midgard.Lib.Context (phasPolicy, pindexFrom0, pinput, pmintPurpose, pscri
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pinvert, pnonEmpty, punpair, pwrapsBytes, (#&&), (#||))
 import Midgard.Lib.Hub (phubFieldsShared)
 import Midgard.Lib.Interval (pbound, pentirelyAfter)
-import Midgard.Lib.LinkedList (Order (..), pdeinitByHub, pinsert, pisNoLink, pnodeInfo, pnodeKey, pnotMember, premove)
+import Midgard.Lib.LinkedList (Order (..), pdeinitByHub, pinsert, pisNoLink, pnodeInfoShared, pnodeKey, pnotMember, premove)
 import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot, directoryPrefixLength, pbounty, pinitArm, registeredPrefix, registeredRoot, retiredPrefix, retiredRoot)
 import Midgard.Lib.ProtocolParams (padmitsOperator, pfindProtocolParamsAllowList)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pintegerToByteString, pmostSignificantFirst)
@@ -268,7 +268,7 @@ pduplicate env hub retired ownPolicy refsT fee signatories outputs mint duplicat
                       -- node_data`, read by position (D1). A root fails: its
                       -- data is `B ""` (written by `Init`, kept by every
                       -- insertion and removal), which the cast refuses.
-                      pnodeInfo ownPolicy registeredPrefix directoryPrefixLength proof (\_ _ _ payload _ _ -> poperatorOf payload #== duplicate)
+                      pnodeInfoShared ownPolicy registeredPrefix directoryPrefixLength proof (\_ _ _ payload _ _ -> poperatorOf payload #== duplicate)
                     , -- DuplicateIsActive { hub_oracle_ref_input_index }: the
                       -- active set's policy is hub field 1.
                       pnodeIs # (pasByteStr # pat 1 (phubFieldsShared # hub # refs # (pasInt # pat 0 statusFields))) # activePrefix # proof # duplicate
@@ -288,7 +288,7 @@ whose key is the operator. A root fails.
 -}
 pnodeIs :: Term s (PByteString :--> PByteString :--> PData :--> PByteString :--> PBool)
 pnodeIs = phoistAcyclic $ plam $ \policy prefix element operator ->
-  pnodeInfo policy prefix directoryPrefixLength element (\_ _ name _ _ _ -> pnodeKey directoryPrefixLength name #== operator)
+  pnodeInfoShared policy prefix directoryPrefixLength element (\_ _ name _ _ _ -> pnodeKey directoryPrefixLength name #== operator)
 
 -- Validity range ------------------------------------------------------------------
 

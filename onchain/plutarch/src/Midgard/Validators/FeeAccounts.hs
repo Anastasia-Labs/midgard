@@ -17,17 +17,12 @@ reads it by position.
 -}
 module Midgard.Validators.FeeAccounts (feeAccountsSpend, feeAccountsMint) where
 
-import GHC.Generics (Generic)
-import Generics.SOP qualified as SOP
 import Midgard.Lib.Context (
-  pcredentialEq,
   phasPolicy,
   pindex,
   pindexFrom0,
-  pinlineDatum,
   pinput,
   pnoReferenceScript,
-  poutput,
   poutRefEq,
   pquantity,
   prewardingRedeemer,
@@ -35,23 +30,19 @@ import Midgard.Lib.Context (
   psignedBy,
   ptokens,
  )
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pguard, pguardNot, pisEmpty, pnonEmpty, punpair, pwrapsInt, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pguardNot, pisEmpty, pnonEmpty, punpair, pwrapsInt, (#&&))
 import Midgard.Lib.Hub (hubName)
 import Midgard.Lib.LinkedList (
+  Order (..),
   pauthenticateElement,
-  pbeforeLink,
   pcreatedElement,
   pcreatedLinkEq,
-  pcreatedLinkIs,
   pdeinitByHub,
   pinit,
   pinNamespace,
-  pisOnlyMintUnderPolicy,
-  plinkIs,
-  plistElement,
-  pnftOf,
+  pinsertWith,
   pnodeKey,
-  psingularAuthenticInput,
+  premoveWith,
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -310,7 +301,9 @@ pcreateAndCredit sqPolicy ownPolicy tx fields =
             )
             $ plet (pasList # outputsData)
             $ \outputs ->
-              pinsertAscending
+              pinsertWith
+                True
+                AscendingShared
                 ownPolicy
                 rootName
                 nodePrefix
@@ -320,7 +313,7 @@ pcreateAndCredit sqPolicy ownPolicy tx fields =
                 (pindexFrom0 (pasInt # insertedIndex) outputs)
                 (pasList # inputsData)
                 (pasMap # mintData)
-                $ \change key payload anchorReferenceScript insertedReferenceScript ->
+                $ \_ change _ key payload _ anchorReferenceScript insertedReferenceScript ->
                   pcheck
                     ( pnoReferenceScript anchorReferenceScript
                         #&& pnoReferenceScript insertedReferenceScript
@@ -340,7 +333,7 @@ pcloseEmptyAccount ownPolicy tx fields =
   pats [0, 2, 4, 8] tx $ \case
     [inputsData, outputsData, mintData, signatories] ->
       pnonEmpty fields $ \anchorRef afterAnchorRef ->
-        premove
+        premoveWith
           ownPolicy
           rootName
           nodePrefix
@@ -350,7 +343,7 @@ pcloseEmptyAccount ownPolicy tx fields =
           (pindexFrom0 (pasInt # pat 0 afterAnchorRef) (pasList # outputsData))
           (pasList # inputsData)
           (pasMap # mintData)
-          $ \change key payload referenceScript ->
+          $ \_ _ change _ key payload _ referenceScript ->
             pcheck
               ( pnoReferenceScript referenceScript
                   #&& 0 #<= change
@@ -362,14 +355,6 @@ pcloseEmptyAccount ownPolicy tx fields =
     _ -> perror
 
 -- Linked list -----------------------------------------------------------------
---
--- The fee list's own variants of the operations of `Midgard.Lib.LinkedList`,
--- run with the list's policy, root key and node prefix. 'pinsertAscending'
--- requires the new node's whole address to be the anchor's, the fee list's
--- rule, where Aiken's helper (and the library's 'pinsert') compares payment
--- credentials only; 'premove' does not pass the removed node's lovelace on.
--- Addresses of spent and created elements are both built by the ledger and are
--- compared as whole `Data`, as Aiken's `==` does (PORT-STATE, cost consequence 5).
 
 {- | The checks of @spend_for_updating_elements_data@ after its
 @one_to_one@ lookup, given the element input's spent output and the continued
@@ -402,162 +387,3 @@ pupdate policy rootKey prefix prefixLength spent continued k =
                   #&& pcaseInt tag [name #== rootKey, pinNamespace prefix prefixLength name]
               )
               $ k tag name (continuedLovelace - lovelace) (pat 0 payloadFields) continuedPayload continuedReferenceScript
-
-{- | @insert_ascending@ (@insert_ordered@ with @Less@ and
-@common_insertion_validations@): the one authentic list input is the anchor;
-the continued anchor keeps its address, NFT and data and links to the new
-node; the new node is a @Node@ in the namespace, is the only asset the policy
-mints, once, and links to the anchor's old successor; the new key is above a
-node anchor's key and below the old successor's. The continuation gets the
-anchor's lovelace change, the new key, the new node's payload and the
-reference scripts of the continued anchor and of the new node.
-
-The new node's whole address must be the continued anchor's: the
-@CreateAndCredit@ check @inserted_output.address == anchor_output.address@,
-made here where both addresses are at hand. It implies Aiken's own
-requirement that the new node's payment credential is the anchor's. A caller
-that allows another stake part would compare the payment credentials instead.
--}
-pinsertAscending ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Integer ->
-  Term s PData ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s (PBuiltinList (PBuiltinPair PData PData)) ->
-  (Term s PInteger -> Term s PByteString -> Term s PData -> Term s PData -> Term s PData -> Term s b) ->
-  Term s b
-pinsertAscending policy rootKey prefix prefixLength continuedAnchor newNode inputs mint k =
-  psingularAuthenticInput policy inputs $ \anchorInput anchorLovelace anchorName anchorDatum ->
-    pauthenticateElement policy continuedAnchor $ \continuedAddress continuedLovelace continuedName continuedDatum continuedReferenceScript ->
-      pauthenticateElement policy newNode $ \newAddress _ newName newDatum newReferenceScript ->
-        pcreatedElement continuedDatum $ \continuedData continuedTag _ continuedLink ->
-          pcreatedElement newDatum $ \_ newTag newPayload newLink ->
-            -- The spent anchor, by position.
-            pnonEmpty (pconstrFields anchorDatum) $ \anchorData afterAnchorData ->
-              plet (pat 0 afterAnchorData) $ \anchorLink ->
-                plet (pnodeKey prefixLength newName) $ \newKey ->
-                  pguard
-                    ( pinput anchorInput (\_ output -> pat 0 (pconstrFields output)) #== continuedAddress
-                        #&& newAddress #== continuedAddress
-                        #&& anchorName #== continuedName
-                        #&& anchorData #== continuedData
-                        #&& pinNamespace prefix prefixLength newName
-                        #&& pisOnlyMintUnderPolicy policy newName 1 mint
-                        #&& pcreatedLinkIs # newKey # continuedLink
-                        #&& pcreatedLinkEq # newLink # anchorLink
-                        #&& newTag #== 1
-                        #&& pbeforeLink # newKey # anchorLink
-                        #&& pcaseInt
-                          continuedTag
-                          [ anchorName #== rootKey
-                          , pinNamespace prefix prefixLength anchorName #&& pnodeKey prefixLength anchorName #< newKey
-                          ]
-                    )
-                    $ k (continuedLovelace - anchorLovelace) newKey newPayload continuedReferenceScript newReferenceScript
-
-{- | @remove@: the two authentic list inputs ('pdualInputs') are the anchor,
-named by its output reference, and the removed node; the continued anchor
-keeps its address, NFT and data and links to the removed node's successor; the
-removed node is a @Node@ in the namespace whose NFT is the only asset the
-policy burns, once; the anchor linked to it; a root anchor's NFT is the root
-key and a node anchor's is in the namespace. The continuation gets the
-anchor's lovelace change, the removed key, the removed node's payload and the
-continued anchor's reference script. Both spent datums are read by position.
--}
-premove ::
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Integer ->
-  Term s PData ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s (PBuiltinList (PBuiltinPair PData PData)) ->
-  (Term s PInteger -> Term s PByteString -> Term s PData -> Term s PData -> Term s PUnit) ->
-  Term s PUnit
-premove policy rootKey prefix prefixLength anchorRef continuedAnchor inputs mint k =
-  pmatch (pdualInputs # policy # anchorRef # inputs) $ \case
-    PDTwo _ anchorAddress anchorLovelace anchorName anchorDatum removedName removedDatum ->
-      pauthenticateElement policy continuedAnchor $ \continuedAddress continuedLovelace continuedName continuedDatum continuedReferenceScript ->
-        pcreatedElement continuedDatum $ \continuedData continuedTag _ continuedLink ->
-          pnonEmpty (pconstrFields anchorDatum) $ \anchorData afterAnchorData ->
-            pnonEmpty (pconstrFields removedDatum) $ \removedData afterRemovedData ->
-              pconstr removedData $ \removedTag removedPayloadFields ->
-                plet (pnodeKey prefixLength removedName) $ \removedKey ->
-                  pguard
-                    ( pinNamespace prefix prefixLength removedName
-                        #&& continuedAddress #== anchorAddress
-                        #&& continuedName #== anchorName
-                        #&& continuedData #== anchorData
-                        #&& removedTag #== 1
-                        #&& pisOnlyMintUnderPolicy policy removedName (-1) mint
-                        #&& plinkIs # removedKey # pat 0 afterAnchorData
-                        #&& pcreatedLinkEq # continuedLink # pat 0 afterRemovedData
-                        #&& pcaseInt continuedTag [anchorName #== rootKey, pinNamespace prefix prefixLength anchorName]
-                    )
-                    $ k (continuedLovelace - anchorLovelace) removedKey (pat 0 removedPayloadFields) continuedReferenceScript
-    _ -> perror
-
-{- | The state of @validate_dual_authentic_inputs_helper@'s fold, which runs
-from the last input to the first: no list input yet; one (output reference,
-address, payment credential, lovelace, NFT name, inline datum); or two, with
-their payment credential, the anchor's address, lovelace, NFT name and datum,
-and the other's NFT name and datum.
--}
-data PDual (s :: S)
-  = PDNone
-  | PDOne (Term s PData) (Term s PData) (Term s PData) (Term s PInteger) (Term s PByteString) (Term s PData)
-  | PDTwo (Term s PData) (Term s PData) (Term s PInteger) (Term s PByteString) (Term s PData) (Term s PByteString) (Term s PData)
-  deriving stock (Generic)
-  deriving anyclass (SOP.Generic)
-
-deriving via DeriveAsSOPStruct PDual instance PlutusType PDual
-
-{- | @validate_dual_authentic_inputs_helper@, fold for fold. From the last
-input back: the first input whose value is Ada and exactly one policy, the
-list's, is the first list input (its one token has quantity one and its datum
-is inline). After it, inputs at other payment credentials are ignored, and the
-first at its credential must be a list input too; the one of the two whose
-output reference is the anchor's is the anchor. After both, no input may sit
-at that credential. Anything else fails.
-
-The callback Aiken runs when the second input is found is run by the caller
-on the result instead; every check is a failure, so the order does not change
-the verdict.
--}
-pdualInputs :: Term s (PByteString :--> PData :--> PBuiltinList PData :--> PDual)
-pdualInputs = phoistAcyclic $ pfix $ \self -> plam $ \policy anchorRef inputs ->
-  pcaseList inputs (pcon PDNone) $ \input rest ->
-    plet (self # policy # anchorRef # rest) $ \state ->
-      pinput input $ \ref output ->
-        poutput output $ \address value datum _ ->
-          pmatch state $ \case
-            PDNone ->
-              -- L3: the Ada entry is first.
-              pnonEmpty (pasMap # value) $ \ada assets ->
-                pcaseList assets state $ \entry more ->
-                  pif
-                    (pisEmpty more #&& punpair entry (\entryPolicy _ -> pasByteStr # entryPolicy #== policy))
-                    ( plistElement ada entry datum $ \lovelace name datum' ->
-                        pcon (PDOne ref address (pnonEmpty (pconstrFields address) const) lovelace name datum')
-                    )
-                    state
-            PDOne firstRef firstAddress credential firstLovelace firstName firstDatum ->
-              pif
-                (pcredentialEq # credential # pnonEmpty (pconstrFields address) const)
-                ( pnftOf policy value $ \lovelace name ->
-                    plet (pinlineDatum datum) $ \datum' ->
-                      pif
-                        (poutRefEq # firstRef # anchorRef)
-                        (pcon (PDTwo credential firstAddress firstLovelace firstName firstDatum name datum'))
-                        ( pguard
-                            (poutRefEq # ref # anchorRef)
-                            (pcon (PDTwo credential address lovelace name datum' firstName firstDatum))
-                        )
-                )
-                state
-            PDTwo credential _ _ _ _ _ _ ->
-              pguardNot (pcredentialEq # credential # pnonEmpty (pconstrFields address) const) state

@@ -27,7 +27,7 @@ import Midgard.Lib.Context (
 import Midgard.Lib.Hub (hubName, lockName, phasLock, puniqueLockInput)
 import Midgard.Lib.Interval (pclosedBounds)
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pguard, pinvert, pisEmpty, pnoMore, pnonEmpty, psameOptionShared, punpair, (#&&))
-import Midgard.Lib.LinkedList (pauthenticateElement, pdeinit, pinit, pnodeInfo, pnodeKey)
+import Midgard.Lib.LinkedList (pauthenticateElement, pdeinit, pinit, pnodeInfoShared, pnodeKey)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- Names -----------------------------------------------------------------------
@@ -302,7 +302,7 @@ precordCompletedFraud env sqPolicy fraudPolicy ownRef tx fields =
               pinput (pindexFrom0 (pasInt # inputIndex) (pasList # inputsData)) $ \inputRef spent ->
                 pguard (poutRefEq # inputRef # ownRef) $
                   -- The spent node, read by position (D1).
-                  pnodeInfo sqPolicy blockPrefix blockPrefixLength spent $ \inAddress _ inName inNode inLink inScript ->
+                  pnodeInfoShared sqPolicy blockPrefix blockPrefixLength spent $ \inAddress _ inName inNode inLink inScript ->
                     pauthenticateElement sqPolicy (pindexFrom0 (pasInt # outputIndex) (pasList # outputsData)) $
                       \outAddress _ outName outDatum outScript ->
                         pconstr inNode $ \_ inFields ->

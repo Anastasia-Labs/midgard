@@ -338,16 +338,24 @@ that accepts everything, which neither build refuses.
 
 ## C: co-execution
 
-### C1: the hub oracle policy runs whenever its tokens move
+### C1: the hub oracle policy runs whenever its tokens move, with one-shot supply 1
 
 **Fact.** In a transaction whose mint field holds the hub oracle policy, the
 policy holds exactly the hub oracle token and the correction-lock token, in
-the same quantity, which is 1 or -1.
+the same quantity, which is 1 or -1. Furthermore, total circulating supply of
+each token is at most 1: minting (+1) succeeds at most once ever, so at most
+one UTxO holds `MIDGARD_CORRECTION_LOCK` (and at most one holds
+`MIDGARD_HUB_ORACLE`).
 
 **Proof.** L17: the policy is in the mint field, so its script runs.
-`validators/hub-oracle.ak:21-22` requires `hub_mint_set_is_exact` (`:7-17`:
-the policy's tokens are exactly `[(lock, q), (hub, q)]` with `q` the hub
-token's quantity), and `:24-28` requires `q` to be 1 or -1.
+`validators/hub-oracle.ak:21-22` (port `Midgard.Validators.HubOracle`) requires
+`hub_mint_set_is_exact` (`:7-17`: the policy's tokens are exactly
+`[(lock, q), (hub, q)]` with `q` the hub token's quantity), `:24-28` requires
+`q` to be 1 or -1, and `q == 1` requires spending `init_utxo` (`HubOracle.hs:40`).
+An output reference is spent at most once, so `+1` runs at most once; `-1` only
+burns. By Cardano ledger value conservation and L5 (positive output quantities),
+once one lock input is spent with net mint `0`, exactly one output holds the
+lock token; with net mint `-1`, zero outputs can hold it.
 
 The reader's `hub_oracle_script_hash` parameter must be that policy; that is
 deployment parameterization, which is trusted.
@@ -358,6 +366,7 @@ deployment parameterization, which is trusted.
 | ------ | ----------- | ----- |
 | `state_queue.mint`, `InitV1` | one lock token is minted | `validators/state-queue.ak:1367-1368`; one hub token is required at `:1379-1384` |
 | `state_queue.mint`, `Deinit` | one lock token is burned | `validators/state-queue.ak:1411-1412`; the hub token's burn is required at `:1402` |
+| `correction_lock.spend` | scanning other inputs for a second lock token (`pownLock`), tail-scanning outputs after the first lock output (`pnoHolderOut` in `Correct`), and scanning outputs on `Deinit` (`pnoHolderOut` with mint `-1`); plus tail-scanning inputs for a second `DACH` challenge record under S6 (`pnoHolderIn` in `pchallengeExpired`) | `validators/correction-lock.ak:119-145`, `:234-262` |
 
 ### C2: a history list's script runs its observer whenever its tokens or inputs move
 
