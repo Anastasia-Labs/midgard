@@ -178,10 +178,11 @@ redesign.
   `validators/user-events/witness.ak:23-31` accepts a nonce token under any
   policy, allowing anyone to register or deregister another order's witness
   credential; closing this requires binding the tx-order policy as a parameter.
-- **A tx-order refund output can overlap a history-retirement refund.**
-  `tx_order.spend` and `history_retirement` select refund outputs by index
-  independently; closing this requires `tx_order.spend` to forbid history
-  observer withdrawals in the same transaction.
+- **A tx-order refund output can overlap a history-retirement refund (resolved).**
+  `tx_order_v1.spend` now reads the deposit and withdrawal history policies from
+  the hub oracle (fields 7 and 8) and forbids both history observer withdrawals
+  in `txInfoWdrl` (by C2, no deposit/withdrawal history or retirement operation
+  can run without its observer withdrawal).
 - **`user_events/tx_order_v1.mint` L1 14M memory pressure on dense multi-output
   forced transactions.** A single 3-entry output carrying a 5,000 B value (~992
   assets) consumes ~9.08M mem in Plutarch (13.58M / 97% of the 14M L1 limit in

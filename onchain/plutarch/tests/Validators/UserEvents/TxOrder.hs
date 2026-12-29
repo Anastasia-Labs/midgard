@@ -43,9 +43,11 @@ serialised = Builtins.fromBuiltin . Builtins.serialiseData . dataToBuiltinData
 len :: ByteString -> Integer
 len = toInteger . BS.length
 
-hubH, sqH, orderH, certH, otherH, lowH, ownerKey :: ByteString
+hubH, sqH, depositHistoryH, withdrawalHistoryH, orderH, certH, otherH, lowH, ownerKey :: ByteString
 hubH = bs 28 0x11
 sqH = bs 28 0x22
+depositHistoryH = bs 28 0xe7
+withdrawalHistoryH = bs 28 0xe8
 orderH = bs 28 0x55
 certH = bs 28 0x66
 otherH = bs 28 0x99
@@ -92,7 +94,7 @@ position ins r = toInteger . fromMaybe (error "no such input") $ elemIndex r (so
 hubDatum :: Data
 hubDatum =
   Constr 0 $
-    [B (bs 28 0xe0), B (bs 28 0xe1), B (bs 28 0xe2), B (bs 28 0xe3), B sqH, B (bs 28 0xe5), B (bs 28 0xe6), B (bs 28 0xe7), B (bs 28 0xe8), B orderH]
+    [B (bs 28 0xe0), B (bs 28 0xe1), B (bs 28 0xe2), B (bs 28 0xe3), B sqH, B (bs 28 0xe5), B (bs 28 0xe6), B depositHistoryH, B withdrawalHistoryH, B orderH]
       <> (toData . scriptAddr . bs 28 <$> [0xd0 .. 0xd8])
       <> [toData orderAddress, toData (scriptAddr (bs 28 0xda)), B (bs 28 0xdb), B (bs 28 0xdc), toData (scriptAddr (bs 28 0xdd))]
 
@@ -1039,6 +1041,7 @@ data S = S
   , sOutput :: TxOut
   , sOutputIndex :: Maybe Integer
   , sMinted :: [(CurrencySymbol, TokenName, Integer)]
+  , sWithdrawals :: [(Credential, Integer)]
   , sBurnRedeemer :: Data
   , sBurnIndex :: Maybe Integer
   , sOtherRedeemers :: [(ScriptPurpose, Data)]
@@ -1105,6 +1108,7 @@ baseS d verdict p =
     , sOutput = TxOut refundAddress (adaValue 5_000_000) NoOutputDatum Nothing
     , sOutputIndex = Nothing
     , sMinted = [(orderCS, tok nonce, -1)]
+    , sWithdrawals = []
     , sBurnRedeemer = Constr 0 [Constr 1 [B nonce, I 2], List []]
     , sBurnIndex = Nothing
     , sOtherRedeemers = []
@@ -1125,6 +1129,7 @@ spendTx s =
     , referenceInputs = refs
     , outputs = s.sOutputsBefore <> [s.sOutput]
     , mint = s.sMinted
+    , withdrawals = s.sWithdrawals
     , redeemers = (Spending s.sOrderRef, redeemer) : (Minting orderCS, s.sBurnRedeemer) : s.sOtherRedeemers
     }
   where
@@ -1252,6 +1257,7 @@ spendCases =
     <> [ spendCase "a leaf step after a branch step, with skips" Accept (baseS d0 validVerdict p0 {steps = [Branch 3 neighbors4, Leaf 2 (besidePath 6) (bs 32 0x92)]})
        , spendCase "a branch step with short neighbours" Accept (baseS d0 validVerdict p0 {steps = [Branch 0 (bs 70 0x81)]})
        , spendCase "a left and a right sibling and one prefix peak" Accept (baseS d0 validVerdict p0 {bits = 2, siblings = [bs 32 0xb1, bs 32 0xb2], peaks = [bs 32 0xc1]})
+       , spendCase "an unrelated script withdrawal is permitted alongside tx-order settlement" Accept settled {sWithdrawals = [(ScriptCredential (ScriptHash (toBuiltin otherH)), 0)]}
        ]
     <> spendRejects
     <> spendShapeCases
@@ -1343,6 +1349,18 @@ spendRejects =
   , spendCase "a leaf step whose key is on the path's own nibble" Reject (baseS d0 validVerdict p0 {steps = [Leaf 0 (orderPath d0) (bs 32 0x92)]})
   , spendCase "a step with a negative skip (no root exists for it; the root is the unstepped one)" Reject (withSteps [Constr 0 [I (-1), B neighbors4]])
   , spendCase "a step of constructor 3" Reject (withSteps [Constr 3 [I 0, B neighbors4]])
+  , spendCase
+      "a deposit history observer withdrawal in the same transaction is rejected"
+      Reject
+      settled {sWithdrawals = [(ScriptCredential (ScriptHash (toBuiltin depositHistoryH)), 0)]}
+  , spendCase
+      "a withdrawal history observer withdrawal in the same transaction is rejected"
+      Reject
+      settled {sWithdrawals = [(ScriptCredential (ScriptHash (toBuiltin withdrawalHistoryH)), 0)]}
+  , spendCase
+      "a deposit history observer withdrawal beside an unrelated script withdrawal is rejected"
+      Reject
+      settled {sWithdrawals = [(ScriptCredential (ScriptHash (toBuiltin lowH)), 0), (ScriptCredential (ScriptHash (toBuiltin depositHistoryH)), 0)]}
   ]
   where
     state why v f = spendCase why Reject settled {sState = stateWith v (f (stateDatum settledMmr))}
@@ -1386,7 +1404,7 @@ spendShapeCases =
       settled {sOrderDatum = inlineD (Constr 0 [Constr 0 [d0.dId, Constr 0 [d0.dTxId, d0.dCommitment, d0.dSource, I 0]], d0.dInclusion, d0.dWitness, d0.dAddress, d0.dRefundDatum, I 0])}
   , spendCase
       "the hub datum has a 25th field and an integer where an unread address was"
-      (ShapeOnly "the hub UTxO is authenticated by its token and address; only the state-queue and tx-order policies (fields 4 and 9) are read")
+      (ShapeOnly "the hub UTxO is authenticated by its token and address; only the state-queue, deposit-history, withdrawal-history and tx-order policies (fields 4, 7, 8 and 9) are read")
       settled {sHub = hubWith (scriptAddr hubH) hubValue (inlineD (appended (setField 11 (I 0) hubDatum) (I 0)))}
   , spendCase
       "the confirmed state has a ninth field and its element a third"
