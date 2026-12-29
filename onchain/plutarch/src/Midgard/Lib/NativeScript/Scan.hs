@@ -86,8 +86,7 @@ module Midgard.Lib.NativeScript.Scan (
 import Data.ByteString (ByteString)
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
-import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), pheadAtMajor)
-import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
+import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), PCborNonNeg (..), pheadAtMajor, preadCanonicalNonNeg)
 import Midgard.Lib.Data (pcaseInt, pconsByte, pconstrFields, pfieldsN, pguard, pinvert, pnoMore, (#&&), (#/=), (#||))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.ByteString (pintegerToByteString, pmostSignificantFirst)
@@ -529,17 +528,40 @@ pstructureControlFromDataV1 :: Term s (PData :--> PStructureControlV1)
 pstructureControlFromDataV1 = phoistAcyclic $ plam $ \d -> fromData d $ \v stage start cursor end root depth nodes ->
   pcon (PStructureControlV1 v stage start cursor end root depth nodes)
 
-{- | @decode_structure_control_v1(control_cbor)@: the bytes decoded as Plutus
-data (one item, byte strings of at most 64 bytes), read as a control, and
-re-encoded to exactly the bytes given; anything else fails. A caller holds
+{- | @decode_structure_control_v1(control_cbor)@: parses the exact canonical
+8-element CBOR array emitted by 'pencodeStructureControlV1' directly without
+linking @cbor_deserialise@ or re-encoding; anything else fails. A caller holds
 the bytes to its stored commitment first: the decoder only says the bytes are
 a control, not that they are this thread's.
 -}
 pdecodeStructureControlV1 :: Term s (PByteString :--> PStructureControlV1)
 pdecodeStructureControlV1 = phoistAcyclic $ plam $ \bytes ->
-  plet (pdecode # pconstant dataBound # bytes) $ \d -> fromData d $ \v stage start cursor end root depth nodes ->
-    pguard (encodeControl stage start cursor end root depth nodes #== bytes) $
-      pcon (PStructureControlV1 v stage start cursor end root depth nodes)
+  plet (plengthBS # bytes) $ \len ->
+    pguard (9 #<= len #&& psliceBS # 0 # 2 # bytes #== pconstant "\x88\x01") $
+      plet (pbyteAt bytes 2) $ \stage ->
+        pmatch (preadCanonicalNonNeg # bytes # len # 3) $ \(PCborNonNeg afterStart start) ->
+          pmatch (preadCanonicalNonNeg # bytes # len # afterStart) $ \(PCborNonNeg afterCursor cursor) ->
+            pmatch (preadCanonicalNonNeg # bytes # len # afterCursor) $ \(PCborNonNeg afterEnd end) ->
+              pguard (afterEnd #< len) $
+                plet (pbyteAt bytes afterEnd) $ \rb ->
+                  plet
+                    ( plam $ \afterRoot root ->
+                        withHead 0 bytes afterRoot perror $ \afterDepth depth ->
+                          withHead 0 bytes afterDepth perror $ \afterNodes nodes ->
+                            pguard
+                              ( afterNodes #== len
+                                  #&& controlWf 1 start cursor end root depth nodes
+                                  #&& stageWfFail stage cursor end depth nodes
+                              )
+                              (pcon (PStructureControlV1 1 stage start cursor end root depth nodes))
+                    )
+                    $ \finish ->
+                      pif
+                        (rb #== 0x40)
+                        (finish # (afterEnd + 1) # pconstant "")
+                        ( pguard (rb #== 0x58 #&& afterEnd + 34 #<= len #&& pbyteAt bytes (afterEnd + 1) #== 0x20) $
+                            finish # (afterEnd + 34) # (psliceBS # (afterEnd + 2) # 32 # bytes)
+                        )
 
 advanced :: Term s PStructureControlV1 -> Term s (PMaybe PStructureStepV1)
 advanced c = some (pcon (PStructureAdvanced c))

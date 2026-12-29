@@ -42,7 +42,6 @@ import Data.ByteString (ByteString)
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Cbor.BoundedItem (pfromBytes, pverifyChunk)
-import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
 import Midgard.Lib.Cbor.IntraItemBytes (pheadAt)
 import Midgard.Lib.Data (pats, pconstrFields, pfieldsN, pguard, pinvert, pnoMore, (#&&), (#||))
 import Midgard.Lib.LedgerOutput (pisCanonicalAddress)
@@ -220,44 +219,17 @@ pencode = phoistAcyclic $ plam $ \descriptor ->
               )
 
 {- | @decode@: the descriptor the bytes spell, which must be exactly what
-'pencode' writes for it. The bytes are read by @expect_deserialise@, so a field
-may be any integer the @Data@ decoder reads, a bignum included.
+'pencode' writes for it.
 
-It differs from 'pdecodeCanonicalSchema', as in Aiken, on a @total_length@
-(and a Plutus @reference_script_total_length@) of @2^64@ or more: this accepts
-the bignum, the schema refuses it. @resolved-output-non-canonical@ (step 3
-decodes with this, step 4 with the schema) and @value-not-preserved@ use both
-on one descriptor.
+Because 'pdescriptorIsWellFormed' bounds every integer field to
+@[-1, 2^64 - 1]@ (including @totalLength <= 16_384@ and
+@pisUint64 referenceScriptTotalLength@) and every byte string to at most
+57 bytes (@<= 64@), 'pencode' never emits CBOR bignums or chunked byte
+strings, so canonical decoding is bit-for-bit identical to
+'pdecodeCanonicalSchema'.
 -}
 pdecodeCommitment :: Term s (PByteString :--> PCommitment)
-pdecodeCommitment = phoistAcyclic $ plam $ \descriptorCbor ->
-  plet (pdecode # pconstant dataBound # descriptorCbor) $ \decoded ->
-    pfieldsN 16 (pasList # decoded) $ \items rest -> case items of
-      [v, index, total, item, addr, coin, count, frontier, size, language, hash, scriptTotal, scriptItem, s1, s2, s3] ->
-        pnoMore rest $
-          plet
-            ( pcon
-                PCommitment
-                  { descriptorVersion = pasInt # v
-                  , outputIndex = pasInt # index
-                  , totalLength = pasInt # total
-                  , itemCommitment = pasByteStr # item
-                  , address = pasByteStr # addr
-                  , lovelace = pasInt # coin
-                  , assetCount = pasInt # count
-                  , assetFrontierCommitment = pasByteStr # frontier
-                  , cardanoValueSize = pasInt # size
-                  , referenceScriptLanguage = pasInt # language
-                  , referenceScriptHash = pasByteStr # hash
-                  , referenceScriptTotalLength = pasInt # scriptTotal
-                  , referenceScriptItemCommitment = pasByteStr # scriptItem
-                  , cardanoTxOut = psummaryFromList # (pasList # s1)
-                  , midgardTxOut = psummaryFromList # (pasList # s2)
-                  , cardanoSpendDatum = psummaryFromList # (pasList # s3)
-                  }
-            )
-            $ \descriptor -> pguard (pencode # descriptor #== descriptorCbor) descriptor
-      _ -> perror
+pdecodeCommitment = pdecodeCanonicalSchema
 
 -- | @byte_string_at@: the offset after a shortest-form byte string that lies inside the bytes, and the string.
 pbyteStringAt :: Term s (PByteString :--> PInteger :--> PPair PInteger PByteString)
@@ -276,10 +248,8 @@ psummaryAt = phoistAcyclic $ plam $ \bytes offset ->
           pcon (PPair next (pforgetData (pconstrBuiltin # 0 # foldr (\x xs -> pconsBuiltin # x # xs) (pcon PNil) [pB root, pI cborLength, pI memory])))
 
 {- | @decode_canonical_schema@: the descriptor read head by head, every head
-in its shortest definite form, then held to the domain. Unlike
-'pdecodeCommitment' it reads no bignum: an integer field of @2^64@ or more
-fails here, where 'pdecodeCommitment' accepts it; see there for the families
-that use both on one descriptor.
+in its shortest definite form, then held to the domain. Equivalent to
+'pdecodeCommitment' on all inputs.
 -}
 pdecodeCanonicalSchema :: Term s (PByteString :--> PCommitment)
 pdecodeCanonicalSchema = phoistAcyclic $ plam $ \bytes ->
