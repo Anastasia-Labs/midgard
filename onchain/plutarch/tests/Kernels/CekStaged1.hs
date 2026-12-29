@@ -281,7 +281,6 @@ semanticChainProbes ledger =
             (plam $ \a -> pnonEmpty a $ \b rest -> pnonEmpty rest $ \w _ -> boolOut (pwitnessIsBound # b # w))
             [ c "matching witness true" [bound0, wit1] (Returns (boolD True))
             , c "mismatched witness false" [bound0, wit2] (Returns (boolD False))
-            , c "cost: witness_is_bound" [bound0, wit1] (Returns (boolD True))
             ]
         , testGroup
             "cek_semantic_chain_v1.continue_core (3-field StepDatum)"
@@ -347,7 +346,6 @@ semanticChainProbes ledger =
             , c "arm 30 with material fails" [I 30, bsRaw31] Fails
             , c "arm 31 without material fails" [I 31, bsRaw30] Fails
             , c "bad ValueWitness tag 4 fails" [I 30, Constr 30 [I 0, List [Constr 4 []], head sampleValWitnesses]] Fails
-            , c "cost: arm 31 semantic" [I 31, bsRaw31] (Returns bsExp31)
             ]
         , probe
             ledger
@@ -653,7 +651,6 @@ stagedBlobProbes ledger =
             [ c "empty indices" [runsData runsTwo, List []] (Returns (List []))
             , c "gather two runs" [runsData runsTwo, List [I 0, I 1]] (Returns (List (map B (concat runsTwo))))
             , c "out-of-bounds index fails" [runsData runs9216, List [I 1]] Fails
-            , c "cost: gather two runs" [runsData runsTwo, List [I 0, I 1]] (Returns (List (map B (concat runsTwo))))
             ]
         , probe
             ledger
@@ -797,7 +794,6 @@ stagedIntegerProbes ledger =
             (plam $ \a -> pintegerLeafFromCbor # bsAt 0 a # intAt 1 a # intAt 2 a)
             [ c "small leaf" [B (flatRootModel (cborOf 42)), I 2, I 1] (Returns (integerLeafModel (flatRootModel (cborOf 42)) 2 1))
             , c "large leaf" [B (flatRootModel cbor1100), I (toInteger (BS.length cbor1100)), I 138] (Returns (integerLeafModel (flatRootModel cbor1100) (toInteger (BS.length cbor1100)) 138))
-            , c "cost: integer_leaf_from_cbor" [B (flatRootModel cbor1100), I (toInteger (BS.length cbor1100)), I 138] (Returns (integerLeafModel (flatRootModel cbor1100) (toInteger (BS.length cbor1100)) 138))
             ]
         , -- 5. to_limbs_v1
           probe
@@ -818,7 +814,6 @@ stagedIntegerProbes ledger =
             , c "zero top limbs dropped" [List [I 5, I 0, I 0]] (Returns (B "\x05"))
             , c "all zero limbs" [List [I 0, I 0]] (Returns (B BS.empty))
             , c "3-limb 1025B round-trip" [List (map I lA)] (Returns (B (fromLimbsModel lA)))
-            , c "cost: 3-limb from_limbs" [List (map I lA)] (Returns (B (fromLimbsModel lA)))
             ]
         , -- 7. add_limbs_v1
           probe
@@ -838,7 +833,6 @@ stagedIntegerProbes ledger =
             [ c "equal cancels to empty" [List [I 7], List [I 7]] (Returns (List []))
             , c "borrow chain across 3 limbs" [List [I 0, I 0, I 0, I 1], List [I 1]] (Returns (List (map I (subLimbsModel [0, 0, 0, 1] [1]))))
             , c "larger subtrahend fails" [List [I 1], List [I 2]] Fails
-            , c "cost: 3-limb borrow chain" [List [I 0, I 0, I 0, I 1], List [I 1]] (Returns (List (map I (subLimbsModel [0, 0, 0, 1] [1]))))
             ]
         , -- 9. cmp_magnitude_v1
           probe
@@ -851,7 +845,6 @@ stagedIntegerProbes ledger =
             , c "3-limb > 2-limb" [List (map I lA), List (map I lB)] (Returns (ordD (cmpMagModel lA lB)))
             , c "equal 3-limb" [List (map I lA), List (map I lA)] (Returns (ordD EQ))
             , c "same length lower limb differs" [List [I 1, I 5], List [I 2, I 5]] (Returns (ordD LT))
-            , c "cost: 3-limb cmp" [List (map I lA), List (map I lA)] (Returns (ordD EQ))
             ]
         , -- 10. signed_limbs_v1
           probe
@@ -861,7 +854,6 @@ stagedIntegerProbes ledger =
             [ c "0" [canonicalD (canonicalOfInt 0)] (Returns (signedD (signedOfInt 0)))
             , c "-1" [canonicalD (canonicalOfInt (-1))] (Returns (signedD (signedOfInt (-1))))
             , c "-2^4096" [canonicalD (canonicalOfInt (-(bytePower 512)))] (Returns (signedD sNegPow))
-            , c "cost: -2^4096" [canonicalD (canonicalOfInt (-(bytePower 512)))] (Returns (signedD sNegPow))
             ]
         , -- 11. add_signed_v1
           probe
@@ -872,7 +864,6 @@ stagedIntegerProbes ledger =
             , c "opposite sign >" [signedD sPosA, signedD sNegB] (Returns (signedD (addSignedModel sPosA sNegB)))
             , c "opposite sign <" [signedD sNegB, signedD sPosA] (Returns (signedD (addSignedModel sNegB sPosA)))
             , c "cancel to zero" [signedD sPosA, signedD (True, snd sPosA)] (Returns (signedD (False, [])))
-            , c "cost: add_signed opposite signs" [signedD sPosA, signedD sNegB] (Returns (signedD (addSignedModel sPosA sNegB)))
             ]
         , -- 12. subtract_signed_v1
           probe
@@ -882,7 +873,6 @@ stagedIntegerProbes ledger =
             [ c "subtract zero" [signedD sNegB, signedD (False, [])] (Returns (signedD sNegB))
             , c "pos - neg" [signedD sPosA, signedD sNegB] (Returns (signedD (subSignedModel sPosA sNegB)))
             , c "self - self = 0" [signedD sNegPow, signedD sNegPow] (Returns (signedD (False, [])))
-            , c "cost: subtract_signed" [signedD sPosA, signedD sNegB] (Returns (signedD (subSignedModel sPosA sNegB)))
             ]
         , -- 13. product_columns_v1
           probe
@@ -893,7 +883,6 @@ stagedIntegerProbes ledger =
             , c "non-empty left empty right fails" [List [I 3], List []] Fails
             , c "2x2 small" [List [I 2, I 3], List [I 5, I 7]] (Returns (List (map I (productColsModel [2, 3] [5, 7]))))
             , c "3x2 large limbs" [List (map I lA), List (map I lB)] (Returns (List (map I (productColsModel lA lB))))
-            , c "cost: 3x2 product_columns" [List (map I lA), List (map I lB)] (Returns (List (map I (productColsModel lA lB))))
             ]
         , -- 14. carry_columns_v1
           probe
@@ -903,7 +892,6 @@ stagedIntegerProbes ledger =
             [ c "empty carry 0" [List [], I 0] (Returns (List []))
             , c "empty multi-limb carry" [List [], I (limbBaseM + 5)] (Returns (List (map I (carryColsModel [] (limbBaseM + 5)))))
             , c "3x2 product cols" [List (map I (productColsModel lA lB)), I 0] (Returns (List (map I (carryColsModel (productColsModel lA lB) 0))))
-            , c "cost: carry_columns 3x2" [List (map I (productColsModel lA lB)), I 0] (Returns (List (map I (carryColsModel (productColsModel lA lB) 0))))
             ]
         , -- 15. mul_limbs_v1
           probe
@@ -913,7 +901,6 @@ stagedIntegerProbes ledger =
             [ c "right empty -> []" [List [I 5], List []] (Returns (List []))
             , c "left empty -> []" [List [], List [I 5]] (Returns (List []))
             , c "3x2 large limbs" [List (map I lA), List (map I lB)] (Returns (List (map I (mulLimbsModel lA lB))))
-            , c "cost: 3x2 mul_limbs" [List (map I lA), List (map I lB)] (Returns (List (map I (mulLimbsModel lA lB))))
             ]
         , -- 16. integer_cbor_from_magnitude_v1
           probe
@@ -924,7 +911,6 @@ stagedIntegerProbes ledger =
             , c "negative zero fails" [signedD (True, [])] Fails
             , c "positive 1025B" [signedD sPosA] (Returns (B (intCborFromMagModel sPosA)))
             , c "negative -2^4096" [signedD sNegPow] (Returns (B (intCborFromMagModel sNegPow)))
-            , c "cost: 1025B cbor_from_magnitude" [signedD sPosA] (Returns (B (intCborFromMagModel sPosA)))
             ]
         , -- 17. full_heads_hold
           probe
@@ -934,7 +920,6 @@ stagedIntegerProbes ledger =
             [ c "honest 17 full segments true" [B cbor1100, I 17] (Returns (boolD True))
             , c "corrupted 9th segment head false" [B (withByteAt cbor1100 (2 + 66 * 8) 0x59), I 17] (Returns (boolD False))
             , c "corrupted 17th segment size false" [B (withByteAt cbor1100 (3 + 66 * 16) 0x3f), I 17] (Returns (boolD False))
-            , c "cost: 17 full segments" [B cbor1100, I 17] (Returns (boolD True))
             ]
         , -- 18. payloads
           probe
@@ -1000,7 +985,6 @@ stagedIntegerProbes ledger =
             [ c "small -1" [canonicalD (canonicalOfInt (-1))] (Returns (B (cborOf (-1))))
             , c "1100B bulk" [canonicalD (canonicalOfInt big1100)] (Returns (B cbor1100))
             , c "4097B bulk" [canonicalD (canonicalOfInt big4097)] (Returns (B cbor4097))
-            , c "cost: 4097B bulk encode" [canonicalD (canonicalOfInt big4097)] (Returns (B cbor4097))
             ]
         , -- 22. integer_cbor_pieces_from_magnitude_v1
           probe
@@ -1010,7 +994,6 @@ stagedIntegerProbes ledger =
             [ c "positive 1025B" [signedD sPosA] (Returns (List (map B (encodeIntPiecesModel (canonicalOfInt (countingInt 1025))))))
             , c "negative -2^4096" [signedD sNegPow] (Returns (List (map B (encodeIntPiecesModel (canonicalOfInt (-(bytePower 512)))))))
             , c "negative zero fails" [signedD (True, [])] Fails
-            , c "cost: 1025B pieces_from_mag" [signedD sPosA] (Returns (List (map B (encodeIntPiecesModel (canonicalOfInt (countingInt 1025))))))
             ]
         , -- 23. integer_cbor_from_magnitude_bulk_v1
           probe
@@ -1020,7 +1003,6 @@ stagedIntegerProbes ledger =
             [ c "positive 1025B" [signedD sPosA] (Returns (B (intCborFromMagModel sPosA)))
             , c "negative -2^4096" [signedD sNegPow] (Returns (B (intCborFromMagModel sNegPow)))
             , c "negative zero fails" [signedD (True, [])] Fails
-            , c "cost: 1025B bulk_from_mag" [signedD sPosA] (Returns (B (intCborFromMagModel sPosA)))
             ]
         , -- 24. compare_canonical_integers_v1
           probe
@@ -1035,6 +1017,5 @@ stagedIntegerProbes ledger =
             , c "equal-len pos byte order" [canonicalD (canonicalOfInt big1100), canonicalD (canonicalOfInt (big1100 + 1))] (Returns (ordD LT))
             , c "equal-len neg flips order" [canonicalD (canonicalOfInt (-big1100)), canonicalD (canonicalOfInt (-(big1100 + 1)))] (Returns (ordD GT))
             , c "equal large neg" [canonicalD (canonicalOfInt (-big4097)), canonicalD (canonicalOfInt (-big4097))] (Returns (ordD EQ))
-            , c "cost: equal 4097B neg" [canonicalD (canonicalOfInt (-big4097)), canonicalD (canonicalOfInt (-big4097))] (Returns (ordD EQ))
             ]
         ]

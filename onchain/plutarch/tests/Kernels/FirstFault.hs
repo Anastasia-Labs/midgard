@@ -13,7 +13,6 @@ module Kernels.FirstFault (tests) where
 import Control.Monad (guard)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Maybe (isJust)
 import Midgard.Env (preprodTesting)
 import Midgard.FaultProof.FirstFault
@@ -21,13 +20,9 @@ import Midgard.FaultProof.Substrate (psubjectIsCanonical)
 import Midgard.Lib.Data (pat, pcaseInt, pconstr, pconstrFields, pconstrOf, pguard, pisBare, pisEmpty)
 import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..))
 import Midgard.Lib.NativeTx.MachineWalk (pbe2)
-import Midgard.Scripts (compiled)
 import Plutarch.Prelude
-import Plutarch.Script (Script, serialiseScript)
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCaseInfo)
-import Text.Printf (printf)
 import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
@@ -671,37 +666,6 @@ laterGrid =
        , laterCase "a non-canonical subject" (rejected (R 46 [])) {sTx = "\x00"} (LValue 2 0 0) Fails
        ]
 
-{- | The bytes of each function compiled alone, its arguments as plain terms
-(a position's scalars, the subject and claim as data): what a script pays to
-carry it, without the probe's reading of its redeemer.
--}
-sizes :: TestTree
-sizes =
-  testCaseInfo "sizes of the functions alone, in bytes" . pure . unlines $
-    [printf "%-52s %6d" label (SBS.length (serialiseScript script)) | (label, script) <- entries]
-  where
-    entries :: [(String, Script)]
-    entries =
-      [ ("leaf_admits_fault, CanonicalFault", compiled $ plam $ \subject f i -> pleafAdmitsFault subject (CanonicalFault f i))
-      , ("leaf_admits_fault, ResolutionFault", compiled $ plam $ \subject c sk ii out sub claimed -> pleafAdmitsFault subject (ResolutionFault c (ResolutionPosition sk ii out sub) claimed))
-      , ("leaf_admits_later_fault, UnusedAuditFault", compiled $ plam $ \subject c kind index -> pleafAdmitsLaterFault subject c (UnusedAuditFault (UnusedAuditPosition kind index)))
-      , ("leaf_admits_later_fault, ExecutionFault", compiled $ plam $ \subject c kind index sub -> pleafAdmitsLaterFault subject c (ExecutionFault (ExecutionFaultPosition (PurposeCoordinate kind index) sub)))
-      , ("leaf_admits_later_fault, ScriptIntegrityFault", compiled $ plam $ \subject c -> pleafAdmitsLaterFault subject c ScriptIntegrityFault)
-      , ("leaf_admits_later_fault, CekFault", compiled $ plam $ \subject c kind index sub -> pleafAdmitsLaterFault subject c (CekFault (CekFaultPosition (PurposeCoordinate kind index) sub)))
-      , ("leaf_admits_later_fault, ValueFault", compiled $ plam $ \subject c kind index asset -> pleafAdmitsLaterFault subject c (ValueFault (ValueFaultPosition kind index asset)))
-      , ("leaf_admits_phase", compiled $ plam $ \subject c ph -> pleafAdmitsPhase subject c ph)
-      , ("leaf_admits_phase_exclusive", compiled $ plam $ \subject c ph -> pleafAdmitsPhaseExclusive subject c ph)
-      , ("phase_of_reason_v1", compiled pphaseOfReason)
-      , ("purpose_position_precedes_or_equals_v1", compiled $ plam $ \a b c d e f -> ppurposePositionPrecedesOrEquals (PurposeFaultPosition (PurposeCoordinate a b) c) (PurposeFaultPosition (PurposeCoordinate d e) f))
-      , ("purpose_coordinate_is_valid_v1", compiled $ plam $ \a b -> ppurposeCoordinateIsValid (PurposeCoordinate a b))
-      , ("resolution_coordinate_of_reason_v1 (to a sum)", compiled $ plam $ \r -> presolutionCoordinateOfReason r (-1) (\kind index -> kind * 65_536 + index))
-      , ("resolution_subcheck_of_reason_v1", compiled $ plam $ \r -> presolutionSubcheckOfReason r)
-      , ("purpose_coordinate_of_reason_v1 (to a sum)", compiled $ plam $ \r -> ppurposeCoordinateOfReason r (-1) (\c -> c.pcKind * 65_536 + c.pcIndex))
-      , ("value_position_of_reason_v1 (to a sum)", compiled $ plam $ \r -> pvaluePositionOfReason r (-1) (\p -> p.vfKind + p.vfIndex + p.vfAsset))
-      , ("network_order_context_v1", compiled $ plam $ \n -> pnetworkOrderContext preprodTesting (NativeTxBodyCompact perror perror perror perror perror perror perror perror perror perror perror n))
-      , ("subject_is_canonical_v1", compiled psubjectIsCanonical)
-      ]
-
 leafAdmitsPhaseCases :: Bool -> [ProbeCase]
 leafAdmitsPhaseCases exclusive =
   [ ProbeCase (show r <> " mismatch=" <> show c <> " obs=" <> show obs) [subjectD (rejected r), ctxD c, I obs] (verdictOf (admits c (Just r) obs))
@@ -724,8 +688,7 @@ tests :: Ledger -> TestTree
 tests ledger =
   testGroup
     "first_fault_v1"
-    [ sizes
-    , run "network_order_context" (plam $ \a -> pconstrOf 0 [pboolD (pnetworkOrderContext preprodTesting (bodyOf (pat 0 a)))]) networkCases
+    [ run "network_order_context" (plam $ \a -> pconstrOf 0 [pboolD (pnetworkOrderContext preprodTesting (bodyOf (pat 0 a)))]) networkCases
     , run "phase_of_reason" (plam $ \a -> pintD (pphaseOfReason # pat 0 a # pcontextOf (pat 1 a))) phaseCases
     , run
         "resolution_coordinate_of_reason"

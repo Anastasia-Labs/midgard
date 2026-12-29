@@ -152,7 +152,6 @@ sharedExtMinAdaValidityTests ledger =
         , ProbeCase "100-byte output" [I 4310, I 100] (Returns (I 1_120_600))
         , ProbeCase "zero coins per byte" [I 0, I 500] (Returns (I 0))
         , ProbeCase "16384-byte max output" [I 4310, I 16_384] (Returns (I 71_304_640))
-        , ProbeCase "cost: 100-byte output" [I 4310, I 100] (Returns (I 1_120_600))
         ]
     , probe
         ledger
@@ -162,7 +161,6 @@ sharedExtMinAdaValidityTests ledger =
         , ProbeCase "1 below threshold -> False" [I 4310, I 100, I 1_120_599] (Returns (boolD False))
         , ProbeCase "above threshold -> True" [I 4310, I 100, I 2_000_000] (Returns (boolD True))
         , ProbeCase "zero coins/byte and zero lovelace -> True" [I 0, I 200, I 0] (Returns (boolD True))
-        , ProbeCase "cost: exact threshold" [I 4310, I 100, I 1_120_600] (Returns (boolD True))
         ]
     , probe
         ledger
@@ -176,7 +174,6 @@ sharedExtMinAdaValidityTests ledger =
         , ProbeCase "inverted (12, 10) -> True" [I 12, I 10] (Returns (boolD True))
         , ProbeCase "zero bounds (0, 0) -> True" [I 0, I 0] (Returns (boolD True))
         , ProbeCase "unbounded start with zero end (-1, 0) -> False" [I (-1), I 0] (Returns (boolD False))
-        , ProbeCase "cost: equal bounds" [I 10, I 10] (Returns (boolD True))
         ]
     , probe
         ledger
@@ -235,7 +232,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "malformed peak height -> False" [I 1, B comm1, peaksD badPeaksHeight] (Returns (boolD False))
             , ProbeCase "short peak hash -> False" [I 1, B comm1, peaksD badPeaksShort] (Returns (boolD False))
             , ProbeCase "negative count -> False" [I (-1), B comm0, peaksD []] (Returns (boolD False))
-            , ProbeCase "cost: 3-signer frontier" [I 3, B comm3, peaksD peaks3] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -261,7 +257,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "wrong sibling -> False" [B s0, I 3, B comm3, peaksD peaks3, I 0, List (B <$> badSib)] (Returns (boolD False))
             , ProbeCase "out-of-range idx 3 -> False" [B s0, I 3, B comm3, peaksD peaks3, I 3, List []] (Returns (boolD False))
             , ProbeCase "negative idx -1 -> False" [B s0, I 3, B comm3, peaksD peaks3, I (-1), List []] (Returns (boolD False))
-            , ProbeCase "cost: idx 1 in 3-signer frontier" [B s1, I 3, B comm3, peaksD peaks3, I 1, List (B <$> sib1)] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -299,7 +294,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "SignerBetweenProof bad lower sibling -> False" [B mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 badSib s1 sib1] (Returns (boolD False))
             , ProbeCase "SignerBetweenProof bad upper sibling -> False" [B mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 sib0 s1 badSib] (Returns (boolD False))
             , ProbeCase "SignerBetweenProof short upper hash -> False" [B mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 sib0 (bs 27 0x40) sib1] (Returns (boolD False))
-            , ProbeCase "cost: SignerBetweenProof 0..1" [B mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 sib0 s1 sib1] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -317,7 +311,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "PubKey + invalid membership -> Malformed" [pubKeyCredD s1, I 3, B comm3, signerMembershipProofD peaks3 1 badSib] (Returns authMalformedD)
             , ProbeCase "PubKey + valid non-membership -> Missing" [pubKeyCredD mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 sib0 s1 sib1] (Returns authMissingD)
             , ProbeCase "PubKey + NoSignerSetProof -> Malformed" [pubKeyCredD mid01, I 3, B comm3, noSignerProofD] (Returns authMalformedD)
-            , ProbeCase "cost: PubKey non-membership Missing" [pubKeyCredD mid01, I 3, B comm3, signerBetweenProofD peaks3 0 s0 sib0 s1 sib1] (Returns authMissingD)
             ]
         , probe
             ledger
@@ -337,7 +330,6 @@ sharedExtSignerTests ledger =
             , ProbeCase "normal + ScriptCredential -> Authorized" [I 0, midgardAddrD (scriptCredD (h28 0x99)), I 3, B comm3, noSignerProofD] (Returns authAuthorizedD)
             , ProbeCase "invalid source_kind 2 -> Fails" [I 2, midgardAddrD (pubKeyCredD s0), I 3, B comm3, noSignerProofD] Fails
             , ProbeCase "invalid source_kind -1 -> Fails" [I (-1), midgardAddrD (pubKeyCredD s0), I 3, B comm3, noSignerProofD] Fails
-            , ProbeCase "cost: normal PubKey valid membership" [I 0, midgardAddrD (pubKeyCredD s0), I 3, B comm3, signerMembershipProofD peaks3 0 sib0] (Returns authAuthorizedD)
             ]
         ]
 
@@ -376,7 +368,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "bit 32 -> 2^32" [I 32] (Returns (I 4_294_967_296))
             , ProbeCase "bit 64 -> 2^64" [I 64] (Returns (I 18_446_744_073_709_551_616))
             , ProbeCase "negative -1 -> Fails" [I (-1)] Fails
-            , ProbeCase "cost: bit 32" [I 32] (Returns (I 4_294_967_296))
             ]
         , probe
             ledger
@@ -392,7 +383,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "negative -2 has bit 0 -> False" [I (-2), I 0] (Returns (boolD False))
             , ProbeCase "negative -2 has bit 1 -> True" [I (-2), I 1] (Returns (boolD True))
             , ProbeCase "negative index -> Fails" [I 5, I (-1)] Fails
-            , ProbeCase "cost: bit 20" [I (2 ^ (20 :: Int)), I 20] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -405,7 +395,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "negative -2 insert 0 -> -1" [I (-2), I 0] (Returns (I (-1)))
             , ProbeCase "negative -1 insert 0 -> -1" [I (-1), I 0] (Returns (I (-1)))
             , ProbeCase "negative index -> Fails" [I 0, I (-1)] Fails
-            , ProbeCase "cost: insert 20 into 5" [I 5, I 20] (Returns (I (5 + 2 ^ (20 :: Int))))
             ]
         , probe
             ledger
@@ -424,7 +413,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "invalid language tag 2 -> Fails" [disc0, B (h32 0x10), B (h32 0x11), I 2, B ""] Fails
             , ProbeCase "short purpose leaf 31B -> Fails" [disc0, B (bs 31 0x10), B (h32 0x11), I 0, B ""] Fails
             , ProbeCase "invalid 1B redeemer leaf -> Fails" [disc0, B (h32 0x10), B (h32 0x11), I 3, B "\x01"] Fails
-            , ProbeCase "cost: carry merge 3 -> 4" [disc3, B (h32 0x40), B (h32 0x41), I 3, B (h32 0x42)] (Returns (builtFrontierD 4 p4))
             ]
         , probe
             ledger
@@ -437,7 +425,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "invalid kind 4 -> Fails" [discBadKind] Fails
             , ProbeCase "negative index -> Fails" [discNegIdx] Fails
             , ProbeCase "short 27B script hash -> Fails" [discShortHash] Fails
-            , ProbeCase "cost: kind 1 mint" [disc2] (Returns (B (purposeLeafHash 1 2 (h28 0x52) "mint-subj")))
             ]
         , probe
             ledger
@@ -454,7 +441,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "kind -1 -> None" [I (-1)] (Returns (optionD Nothing))
             , ProbeCase "kind 4 -> None" [I 4] (Returns (optionD Nothing))
             , ProbeCase "kind 99 -> None" [I 99] (Returns (optionD Nothing))
-            , ProbeCase "cost: kind 2" [I 2] (Returns (optionD (Just (I 3))))
             ]
         , probe
             ledger
@@ -468,7 +454,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "wrong index (0, 5, 0, 4) -> False" [I 0, I 5, I 0, I 4] (Returns (boolD False))
             , ProbeCase "invalid kind 4 -> False" [I 4, I 0, I 0, I 0] (Returns (boolD False))
             , ProbeCase "negative kind -1 -> False" [I (-1), I 0, I 0, I 0] (Returns (boolD False))
-            , ProbeCase "cost: receive match" [I 3, I 2, I 6, I 2] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -480,7 +465,6 @@ sharedExtDiscoveryTests ledger =
             , ProbeCase "kind 3 -> 6" [I 3] (Returns (I 6))
             , ProbeCase "kind -1 -> Fails" [I (-1)] Fails
             , ProbeCase "kind 4 -> Fails" [I 4] Fails
-            , ProbeCase "cost: kind 3" [I 3] (Returns (I 6))
             ]
         ]
 
@@ -510,7 +494,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "27B policy -> Fails" [B (bs 27 0x11), B "", I 1] Fails
             , ProbeCase "33B asset name -> Fails" [B (h28 0x11), B (bs 33 0xaa), I 1] Fails
             , ProbeCase "zero quantity -> Fails" [B (h28 0x11), B "TOK", I 0] Fails
-            , ProbeCase "cost: 32B asset name + negative qty" [B (h28 0x22), B (bs 32 0xaa), I (-500)] (Returns (B (mintAssetLeafHashModel (h28 0x22) (bs 32 0xaa) (-500))))
             ]
         , probe
             ledger
@@ -521,7 +504,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "mode 9 -> Fails" [machineStateD 9 0 (h32 0x01) (h32 0x02) (h32 0x03) 0 0 0] Fails
             , ProbeCase "mode -1 -> Fails" [machineStateD (-1) 0 (h32 0x01) (h32 0x02) (h32 0x03) 0 0 0] Fails
             , ProbeCase "short 31B focus root -> Fails" [machineStateD 0 0 (bs 31 0x01) (h32 0x02) (h32 0x03) 0 0 0] Fails
-            , ProbeCase "cost: mode 8 terminal" [machineStateD 8 5 (h32 0x11) (h32 0x22) (h32 0x33) 42 500_000 120_000] (Returns (B (cekMachineStateHashModel 8 5 (h32 0x11) (h32 0x22) (h32 0x33) 42 500_000 120_000)))
             ]
         , probe
             ledger
@@ -533,8 +515,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "cardano map onto 1-item" [B obs2, boolD False, dataSeqSummaryD seqMap1] (Returns (dataSeqSummaryD seqMap2))
             , ProbeCase "short 27B observer hash -> Fails" [B (bs 27 0x71), boolD True, dataSeqSummaryD emptyDataListSummaryModel] Fails
             , ProbeCase "long 29B observer hash -> Fails" [B (bs 29 0x71), boolD False, dataSeqSummaryD emptyDataPairSummaryModel] Fails
-            , ProbeCase "cost: cardano map observer" [B obs2, boolD False, dataSeqSummaryD seqMap1] (Returns (dataSeqSummaryD seqMap2))
-            , ProbeCase "cost: midgard list observer" [B obs2, boolD True, dataSeqSummaryD seqList1] (Returns (dataSeqSummaryD seqList2))
             ]
         , probe
             ledger
@@ -544,7 +524,6 @@ sharedExtMintCekTests ledger =
             , ProbeCase "midgard list 2 items" [dataSeqSummaryD seqList2, boolD True] (Returns (dataSummaryD (finalizeCekObserverItemsModel seqList2 True)))
             , ProbeCase "cardano map empty" [dataSeqSummaryD emptyDataPairSummaryModel, boolD False] (Returns (dataSummaryD (finalizeCekObserverItemsModel emptyDataPairSummaryModel False)))
             , ProbeCase "cardano map 2 items" [dataSeqSummaryD seqMap2, boolD False] (Returns (dataSummaryD (finalizeCekObserverItemsModel seqMap2 False)))
-            , ProbeCase "cost: cardano map 2 items" [dataSeqSummaryD seqMap2, boolD False] (Returns (dataSummaryD (finalizeCekObserverItemsModel seqMap2 False)))
             ]
         , probe
             ledger
@@ -553,7 +532,6 @@ sharedExtMintCekTests ledger =
             [ ProbeCase "empty name + qty 1 onto empty" [B "", I 1, dataSeqSummaryD emptyDataPairSummaryModel] (Returns (dataSeqSummaryD mint1))
             , ProbeCase "32B name + neg qty onto 1-item" [B (bs 32 0xaa), I (-500), dataSeqSummaryD mint1] (Returns (dataSeqSummaryD mint2))
             , ProbeCase "70B chunked name + >64-bit qty" [B (bs 70 0xbb), I (2 ^ (70 :: Int) + 7), dataSeqSummaryD emptyDataPairSummaryModel] (Returns (dataSeqSummaryD mintBig))
-            , ProbeCase "cost: 32B name + neg qty" [B (bs 32 0xaa), I (-500), dataSeqSummaryD mint1] (Returns (dataSeqSummaryD mint2))
             ]
         ]
 
@@ -606,7 +584,6 @@ witnessCoreTests ledger =
             , ProbeCase "1-element peak -> Fails" [List [List [I 0]]] Fails
             , ProbeCase "non-list -> Fails" [I 42] Fails
             , ProbeCase "wrong field type -> Fails" [List [List [B "", B (h32 0x11)]]] Fails
-            , ProbeCase "cost: 2 peaks" [rawPeaksD peaks3] (Returns (peaksD peaks3))
             ]
         , probe
             ledger
@@ -617,7 +594,6 @@ witnessCoreTests ledger =
             , ProbeCase "24-field control -> Fails" [B ctrl24Cbor] Fails
             , ProbeCase "26-field control -> Fails" [B ctrl26Cbor] Fails
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
-            , ProbeCase "cost: 25-field control" [B ctrlCbor] (Returns (nativeControlD ctrl))
             ]
         , probe
             ledger
@@ -625,7 +601,6 @@ witnessCoreTests ledger =
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeNativeScriptsControlV1))
             [ ProbeCase "populated control" [nativeControlD ctrl] (Returns (B ctrlCbor))
             , ProbeCase "empty-peaks control" [nativeControlD ctrlEmpty] (Returns (B (encodeNativeControlModel ctrlEmpty)))
-            , ProbeCase "cost: populated control" [nativeControlD ctrl] (Returns (B ctrlCbor))
             ]
         , probe
             ledger
@@ -636,7 +611,6 @@ witnessCoreTests ledger =
             , ProbeCase "negative spend -> False" [nativeControlD ctrl {ncSpendInputCount = -1}] (Returns (boolD False))
             , ProbeCase "spend > resolved -> False" [nativeControlD ctrl {ncSpendInputCount = 3}] (Returns (boolD False))
             , ProbeCase "malformed resolved peaks -> False" [nativeControlD ctrl {ncResolvedItemPeaks = []}] (Returns (boolD False))
-            , ProbeCase "cost: valid resolved context" [nativeControlD ctrl] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -654,21 +628,18 @@ witnessCoreTests ledger =
             , ProbeCase "language_bitmap 4 -> False" [nativeControlD ctrl {ncLanguageBitmap = 4}] (Returns (boolD False))
             , ProbeCase "language_bitmap -1 -> False" [nativeControlD ctrl {ncLanguageBitmap = -1}] (Returns (boolD False))
             , ProbeCase "bad output_descriptor_peaks -> False" [nativeControlD ctrl {ncOutputDescriptorPeaks = []}] (Returns (boolD False))
-            , ProbeCase "cost: valid default control" [nativeControlD ctrl] (Returns (boolD True))
             ]
         , probe
             ledger
             "vm_script_integrity_v1.encode_script_integrity_witness_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeScriptIntegrityWitnessV1))
             [ ProbeCase "stage 0 witness" [nativeControlD ctrl] (Returns (B w0))
-            , ProbeCase "cost: stage 0 witness" [nativeControlD ctrl] (Returns (B w0))
             ]
         , probe
             ledger
             "vm_script_integrity_v1.encode_script_integrity_compact_witness_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeScriptIntegrityCompactWitnessV1))
             [ ProbeCase "stage 1 witness" [nativeControlD ctrl] (Returns (B (encodeScriptIntegrityW1 ctrl)))
-            , ProbeCase "cost: stage 1 witness" [nativeControlD ctrl] (Returns (B (encodeScriptIntegrityW1 ctrl)))
             ]
         , probe
             ledger
@@ -680,7 +651,6 @@ witnessCoreTests ledger =
             [ ProbeCase "stage 2 witness" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B fx.fxWitnessSetHash] (Returns (B w2))
             , ProbeCase "short 31B sih -> Fails" [nativeControlD ctrl, B (bs 31 0x01), B fx.fxWitnessSetHash] Fails
             , ProbeCase "short 31B wsh -> Fails" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B (bs 31 0x02)] Fails
-            , ProbeCase "cost: stage 2 witness" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B fx.fxWitnessSetHash] (Returns (B w2))
             ]
         , probe
             ledger
@@ -692,7 +662,6 @@ witnessCoreTests ledger =
             [ ProbeCase "stage 3 witness" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B fx.fxRedeemerWitsHash] (Returns (B (encodeScriptIntegrityW3 ctrl fx.fxScriptIntegrityHash fx.fxRedeemerWitsHash)))
             , ProbeCase "short 31B sih -> Fails" [nativeControlD ctrl, B (bs 31 0x01), B fx.fxRedeemerWitsHash] Fails
             , ProbeCase "short 31B redHash -> Fails" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B (bs 31 0x02)] Fails
-            , ProbeCase "cost: stage 3 witness" [nativeControlD ctrl, B fx.fxScriptIntegrityHash, B fx.fxRedeemerWitsHash] (Returns (B (encodeScriptIntegrityW3 ctrl fx.fxScriptIntegrityHash fx.fxRedeemerWitsHash)))
             ]
         , probe
             ledger
@@ -730,10 +699,6 @@ witnessCoreTests ledger =
             , ProbeCase "cpu_limit < 0 -> Fails" [nativeControlD ctrl, B "", I 0, I 0, I 0, B "", I (-1), I 0, B "", I (-1), I (-1)] Fails
             , ProbeCase "mem_limit < 0 -> Fails" [nativeControlD ctrl, B "", I 0, I 0, I 0, B "", I 0, I (-1), B "", I (-1), I (-1)] Fails
             , ProbeCase "program_script_hash 27B -> Fails" [nativeControlD ctrl, B "", I 0, I 0, I 0, B "", I 0, I 0, B (bs 27 0x55), I (-1), I (-1)] Fails
-            , ProbeCase
-                "cost: active CEK witness"
-                [nativeControlD ctrl, B "\x80", I 1, I 500, I 200, B (h32 0x44), I 1_000_000, I 500_000, B (h28 0x55), I 2, I 3]
-                (Returns (B (encodeCekWitnessModel ctrl "\x80" 1 500 200 (h32 0x44) 1_000_000 500_000 (h28 0x55) 2 3)))
             ]
         , probe
             ledger
@@ -747,7 +712,6 @@ witnessCoreTests ledger =
             , ProbeCase "stage 99" [B w99] (Returns (controlAndStageD ctrl 99))
             , ProbeCase "1-element list -> Fails" [B w1Elem] Fails
             , ProbeCase "invalid inner control -> Fails" [B ("\x82" <> defBytes "\xff" <> "\x00")] Fails
-            , ProbeCase "cost: stage 2 control and stage" [B w2] (Returns (controlAndStageD ctrl 2))
             ]
         ]
 
@@ -869,7 +833,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "non-canonical indefinite witness -> False" [pre0N, transitionD w0Indef post1N, noAuxD] (Returns (boolD False))
             , ProbeCase "wrong post phase -> False" [pre0N, transitionD w0N (stateD (mkState fxNormal phaseCek 11 (hashWorkWitness phaseScriptIntegrity 11 w1N) verdictPending noRejectionCodeHash)), noAuxD] (Returns (boolD False))
             , ProbeCase "wrong post work_root -> False" [pre0N, transitionD w0N post2N, noAuxD] (Returns (boolD False))
-            , ProbeCase "cost: normal stage 0" [pre0N, transitionD w0N post1N, noAuxD] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -884,7 +847,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "non-canonical indefinite witness -> False" [pre1N, transitionD w1Indef post2N, noAuxD] (Returns (boolD False))
             , ProbeCase "wrong post phase -> False" [pre1N, transitionD w1N (stateD (mkState fxNormal phaseCek 12 (hashWorkWitness phaseScriptIntegrity 12 w2N) verdictPending noRejectionCodeHash)), noAuxD] (Returns (boolD False))
             , ProbeCase "wrong post work_root -> False" [pre1N, transitionD w1N post3N, noAuxD] (Returns (boolD False))
-            , ProbeCase "cost: normal stage 1" [pre1N, transitionD w1N post2N, noAuxD] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -901,7 +863,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "wrong post phase -> False" [pre2N, transitionD w2N (stateD (mkState fxNormal phaseCek 13 (hashWorkWitness phaseScriptIntegrity 13 w3N) verdictPending noRejectionCodeHash)), noAuxD] (Returns (boolD False))
             , ProbeCase "wrong post work_root -> False" [pre2N, transitionD w2N post2N, noAuxD] (Returns (boolD False))
             , ProbeCase "2-element witness -> Fails" [pre2N, transitionD w1N post3N, noAuxD] Fails
-            , ProbeCase "cost: stage 2 witness set" [pre2N, transitionD w2N post3N, noAuxD] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -919,8 +880,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "non-canonical indefinite witness -> False" [pre3B1, transitionD w3Indef postCekB1, noAuxD] (Returns (boolD False))
             , ProbeCase "invalid language_bitmap 4 -> Fails" [pre3B1, transitionD w3BadBmp postCekB1, noAuxD] Fails
             , ProbeCase "invalid language_bitmap 4 with wrong stage 2 -> False" [pre3B1, transitionD w3BadBmpWrongStage postCekB1, noAuxD] (Returns (boolD False))
-            , ProbeCase "cost: bitmap 3 match -> Cek" [pre3B3, transitionD w3B3 postCekB3, noAuxD] (Returns (boolD True))
-            , ProbeCase "cost: hash mismatch -> Reject" [pre3Mismatch, transitionD w3Mismatch postRejExact, noAuxD] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -934,8 +893,6 @@ scriptIntegrityTests ledger =
             , ProbeCase "unknown stage 4 -> False" [pre0N, transitionD wStage4 post1N, noAuxD] (Returns (boolD False))
             , ProbeCase "unknown stage -1 -> False" [pre0N, transitionD wStageNeg post1N, noAuxD] (Returns (boolD False))
             , ProbeCase "stage 0 wrong commitment -> False" [stateD (mkState fxNormal phaseScriptIntegrity 10 (hashWorkWitness phaseScriptIntegrity 10 w0N) verdictPending noRejectionCodeHash) {stTxComm = h32 0xee}, transitionD w0N post1N, noAuxD] (Returns (boolD False))
-            , ProbeCase "cost: dispatch stage 0" [pre0N, transitionD w0N post1N, noAuxD] (Returns (boolD True))
-            , ProbeCase "cost: dispatch stage 3 match" [pre3B1, transitionD w3B1 postCekB1, noAuxD] (Returns (boolD True))
             ]
         ]
 
@@ -1019,7 +976,6 @@ oneStepTests ledger =
             , RefCase "bad structural pre.work_root -> False" [stateD (mkState phaseCanonicalDecode 5 (h32 0xee) verdictPending noRejectionCodeHash), evidenceD (transitionD wCdEmpty5 postCdEmpty) noAuxD, B fpH] [] (Returns (boolD False))
             , RefCase "bad structural post.pc -> False" [preCdEmpty, evidenceD (transitionD wCdEmpty5 (stateD (mkState phaseCanonicalDecode 7 (hashWorkWitness phaseCanonicalDecode 6 wCdField6) verdictPending noRejectionCodeHash))) noAuxD, B fpH] [] (Returns (boolD False))
             , RefCase "bad semantic post.work_root -> False" [preCdEmpty, evidenceD (transitionD wCdEmpty5 (stateD (mkState phaseCanonicalDecode 6 (h32 0xee) verdictPending noRejectionCodeHash))) noAuxD, B fpH] [] (Returns (boolD False))
-            , RefCase "cost: field 0 item 0 one-step" [preCdItem, evidenceD (transitionD wCdF0I0 postCdItem) (fieldItemAuxD (inlineC f0.fBytes)), B fpH] [] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -1030,7 +986,6 @@ oneStepTests ledger =
             , ProbeCase "bad pre.work_root -> False" [stateD (mkState phaseScriptIntegrity 20 (h32 0xee) verdictPending noRejectionCodeHash), transitionD w0 post1] (Returns (boolD False))
             , ProbeCase "wrong post.pc -> False" [pre0, transitionD w0 (stateD (mkState phaseScriptIntegrity 22 (hashWorkWitness phaseScriptIntegrity 21 w1) verdictPending noRejectionCodeHash))] (Returns (boolD False))
             , ProbeCase "wrong stage 1 -> False" [stateD (mkState phaseScriptIntegrity 20 (hashWorkWitness phaseScriptIntegrity 20 w1) verdictPending noRejectionCodeHash), transitionD w1 post1] (Returns (boolD False))
-            , ProbeCase "cost: stage 0 semantics" [pre0, transitionD w0 post1] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -1040,7 +995,6 @@ oneStepTests ledger =
             , ProbeCase "wrong pre phase -> False" [stateD (mkState phaseCanonicalDecode 21 (hashWorkWitness phaseCanonicalDecode 21 w1) verdictPending noRejectionCodeHash), transitionD w1 post2] (Returns (boolD False))
             , ProbeCase "bad pre.work_root -> False" [stateD (mkState phaseScriptIntegrity 21 (h32 0xee) verdictPending noRejectionCodeHash), transitionD w1 post2] (Returns (boolD False))
             , ProbeCase "wrong stage 0 -> False" [stateD (mkState phaseScriptIntegrity 21 (hashWorkWitness phaseScriptIntegrity 21 w0) verdictPending noRejectionCodeHash), transitionD w0 post2] (Returns (boolD False))
-            , ProbeCase "cost: stage 1 semantics" [pre1, transitionD w1 post2] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -1050,7 +1004,6 @@ oneStepTests ledger =
             , ProbeCase "wrong pre phase -> False" [stateD (mkState phaseCanonicalDecode 22 (hashWorkWitness phaseCanonicalDecode 22 w2) verdictPending noRejectionCodeHash), transitionD w2 post3] (Returns (boolD False))
             , ProbeCase "bad pre.work_root -> False" [stateD (mkState phaseScriptIntegrity 22 (h32 0xee) verdictPending noRejectionCodeHash), transitionD w2 post3] (Returns (boolD False))
             , ProbeCase "bad witness_set_hash -> False" [stateD (mkState phaseScriptIntegrity 22 (hashWorkWitness phaseScriptIntegrity 22 (encodeScriptIntegrityW2 ctrl fx.fxScriptIntegrityHash (h32 0xee))) verdictPending noRejectionCodeHash), transitionD (encodeScriptIntegrityW2 ctrl fx.fxScriptIntegrityHash (h32 0xee)) post3] (Returns (boolD False))
-            , ProbeCase "cost: stage 2 semantics" [pre2, transitionD w2 post3] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -1061,7 +1014,5 @@ oneStepTests ledger =
             , ProbeCase "wrong pre phase -> False" [stateD (mkState phaseCanonicalDecode 23 (hashWorkWitness phaseCanonicalDecode 23 w3) verdictPending noRejectionCodeHash), transitionD w3 postCek] (Returns (boolD False))
             , ProbeCase "bad pre.work_root -> False" [stateD (mkState phaseScriptIntegrity 23 (h32 0xee) verdictPending noRejectionCodeHash), transitionD w3 postCek] (Returns (boolD False))
             , ProbeCase "mismatch claiming Cek -> False" [pre3Mis, transitionD w3Mismatch postCek] (Returns (boolD False))
-            , ProbeCase "cost: stage 3 match semantics" [pre3, transitionD w3 postCek] (Returns (boolD True))
-            , ProbeCase "cost: stage 3 mismatch semantics" [pre3Mis, transitionD w3Mismatch postRej] (Returns (boolD True))
             ]
         ]

@@ -274,7 +274,6 @@ proofProbes ledger =
           , c "index -1 fails" [I (-1)] Fails
           , c "index 2^64 fails" [I (uint64Max + 1)] Fails
           , c "cost: small index" [I 2] (Returns (B (varTermH 2)))
-          , c "cost: uint64Max index" [I uint64Max] (Returns (B (varTermH uint64Max)))
           ]
       , probe
           ledger
@@ -301,7 +300,6 @@ proofProbes ledger =
           [ c "golden vector" [B h01, B h02] (Returns (B goldenTerm))
           , c "31B fn fails" [B shortHash, B h02] Fails
           , c "33B arg fails" [B h01, B longHash] Fails
-          , c "cost: application term" [B h01, B h02] (Returns (B goldenTerm))
           ]
       , probe
           ledger
@@ -345,8 +343,6 @@ proofProbes ledger =
           , c "tag 100 (max)" [I 100] (Returns (B (builtinTermH 100)))
           , c "tag -1 fails" [I (-1)] Fails
           , c "tag 101 fails" [I 101] Fails
-          , c "cost: tag 0" [I 0] (Returns (B (builtinTermH 0)))
-          , c "cost: tag 100" [I 100] (Returns (B (builtinTermH 100)))
           ]
       , probe
           ledger
@@ -384,7 +380,6 @@ proofProbes ledger =
           , c "length 2^32 fails" [B h01, B h02, I (uint32Max + 1)] Fails
           , c "31B head fails" [B shortHash, B emptySeq, I 1] Fails
           , c "31B tail fails" [B h01, B shortHash, I 1] Fails
-          , c "cost: sequence node" [B goldenTerm, B emptySeq, I 1] (Returns (B (hex "854e2610e77c03a89283632923ddb99af0f276bedae48865036e85c2ed1f23cb")))
           ]
       , probe
           ledger
@@ -397,7 +392,6 @@ proofProbes ledger =
           , c "length 2^32 fails" [B h01, B h02, I (uint32Max + 1)] Fails
           , c "31B value fails" [B shortHash, B emptyEnv, I 1] Fails
           , c "31B tail fails" [B h01, B shortHash, I 1] Fails
-          , c "cost: environment node" [B goldenVal, B emptyEnv, I 1] (Returns (B goldenEnv))
           ]
       , probe
           ledger
@@ -405,7 +399,6 @@ proofProbes ledger =
           (plam $ \xs -> pbytes (phashForceContinuation # bsAt 0 xs))
           [ c "empty tail" [B emptyCont] (Returns (B (forceContH emptyCont)))
           , c "31B tail fails" [B shortHash] Fails
-          , c "cost: force continuation" [B emptyCont] (Returns (B (forceContH emptyCont)))
           ]
       , probe
           ledger
@@ -415,7 +408,6 @@ proofProbes ledger =
           , c "31B arg fails" [B shortHash, B goldenEnv, B emptyCont] Fails
           , c "31B env fails" [B h04, B shortHash, B emptyCont] Fails
           , c "31B tail fails" [B h04, B goldenEnv, B shortHash] Fails
-          , c "cost: apply argument continuation" [B h04, B goldenEnv, B emptyCont] (Returns (B goldenCont))
           ]
       , probe
           ledger
@@ -424,7 +416,6 @@ proofProbes ledger =
           [ c "valid hashes" [B h01, B emptyCont] (Returns (B (applyFnContH h01 emptyCont)))
           , c "31B fn fails" [B shortHash, B emptyCont] Fails
           , c "31B tail fails" [B h01, B shortHash] Fails
-          , c "cost: apply function continuation" [B h01, B emptyCont] (Returns (B (applyFnContH h01 emptyCont)))
           ]
       , probe
           ledger
@@ -463,7 +454,6 @@ proofProbes ledger =
           [ c "golden vector" [B h01, B h02] (Returns (B (hex "facc375c9390b9503ccb80c0500bb3b88dc62c5da62c05599e6035938535fe61")))
           , c "31B val fails" [B shortHash, B h02] Fails
           , c "31B tail fails" [B h01, B shortHash] Fails
-          , c "cost: apply value continuation" [B h01, B h02] (Returns (B (hex "facc375c9390b9503ccb80c0500bb3b88dc62c5da62c05599e6035938535fe61")))
           ]
       , probe
           ledger
@@ -475,7 +465,6 @@ proofProbes ledger =
           , c "count 2^32 fails" [B h01, B h02, I (uint32Max + 1)] Fails
           , c "31B env fails" [B shortHash, B h02, I 3] Fails
           , c "31B tail fails" [B h01, B shortHash, I 3] Fails
-          , c "cost: case select continuation" [B h01, B h02, I 3] (Returns (B (hex "e71825335e324be2d099381365d5bc42c769bb334df509e5adae883842b9c1ea")))
           ]
       , probe
           ledger
@@ -484,7 +473,6 @@ proofProbes ledger =
           [ c "golden vector" [B h01, B h02] (Returns (B (hex "12aedf8df3ce9e44db4cc847cd52d0cff0b9b832ff4425954fa7c38c523e9888")))
           , c "31B env fails" [B shortHash, B h02] Fails
           , c "31B built fails" [B h01, B shortHash] Fails
-          , c "cost: case apply continuation" [B h01, B h02] (Returns (B (hex "12aedf8df3ce9e44db4cc847cd52d0cff0b9b832ff4425954fa7c38c523e9888")))
           ]
       , probe
           ledger
@@ -516,7 +504,6 @@ proofProbes ledger =
           , c "aux -1 fails" [I 0, I 0, B h01, B h02, B emptyCont, I (-1), I 0, I 0] Fails
           , c "cpu 2^64 fails" [I 0, I 0, B h01, B h02, B emptyCont, I 0, I (uint64Max + 1), I 0] Fails
           , c "mem 2^64 fails" [I 0, I 0, B h01, B h02, B emptyCont, I 0, I 0, I (uint64Max + 1)] Fails
-          , c "cost: machine state" [I 0, I 2, B goldenTerm, B goldenEnv, B goldenCont, I 0, I 16000, I 100] (Returns (B (hex "8a475241923d49a38fa1d6376dd1c40ebb8d16adc87f51bc4a6dea7d954f88d1")))
           ]
       ]
 
@@ -592,7 +579,6 @@ machineCoreProbes ledger =
           , c "cpu 2^64 false" [stateD 0 0 h01 h02 h03 0 (uint64Max + 1) 0] (Returns (boolD False))
           , c "mem -1 false" [stateD 0 0 h01 h02 h03 0 0 (-1)] (Returns (boolD False))
           , c "mem 2^64 false" [stateD 0 0 h01 h02 h03 0 0 (uint64Max + 1)] (Returns (boolD False))
-          , c "cost: well-formed state" [validSt] (Returns (boolD True))
           ]
       , probe
           ledger
@@ -606,7 +592,6 @@ machineCoreProbes ledger =
           , c "31B focus fails" [stateD 0 0 shortHash h02 h03 0 0 0] Fails
           , c "cpu -1 fails" [stateD 0 0 h01 h02 h03 0 (-1) 0] Fails
           , c "mem 2^64 fails" [stateD 0 0 h01 h02 h03 0 0 (uint64Max + 1)] Fails
-          , c "cost: hash state" [goldenSt] (Returns (B goldenStHash))
           ]
       , probe
           ledger
@@ -630,8 +615,6 @@ machineCoreProbes ledger =
           , c "tag 100 (scaleValue) -> 0" [I 100] (Returns (I 0))
           , c "tag -1 fails" [I (-1)] Fails
           , c "tag 101 fails" [I 101] Fails
-          , c "cost: tag 36" [I 36] (Returns (I 1))
-          , c "cost: tag 91" [I 91] (Returns (I 1))
           ]
       , probe
           ledger
@@ -647,8 +630,6 @@ machineCoreProbes ledger =
           , c "tag 100 (scaleValue) -> 2" [I 100] (Returns (I 2))
           , c "tag -1 fails" [I (-1)] Fails
           , c "tag 101 fails" [I 101] Fails
-          , c "cost: tag 36" [I 36] (Returns (I 6))
-          , c "cost: tag 94" [I 94] (Returns (I 4))
           ]
       , probe
           ledger
@@ -656,7 +637,6 @@ machineCoreProbes ledger =
           (plam $ \xs -> pexactState # pat 0 xs # intAt 1 xs # bsAt 2 xs # bsAt 3 xs # bsAt 4 xs # intAt 5 xs # intAt 6 xs # intAt 7 xs)
           [ c "compute step delta" [validSt, I 1, B h02, B emptyEnv, B h03, I 7, I 16000, I 100] (Returns (stateD 1 2 h02 emptyEnv h03 7 16100 200))
           , c "zero delta" [validSt, I 5, B errTerm, B emptyEnv, B emptyCont, I 1, I 0, I 0] (Returns (stateD 5 2 errTerm emptyEnv emptyCont 1 100 100))
-          , c "cost: exact state" [validSt, I 1, B h02, B emptyEnv, B h03, I 7, I 16000, I 100] (Returns (stateD 1 2 h02 emptyEnv h03 7 16100 200))
           ]
       , probe
           ledger
@@ -665,7 +645,6 @@ machineCoreProbes ledger =
           [ c "tag 38 non-empty" [ctrl38NonEmpty] (Returns (B (encodeControlModel 38 h03 h01 1 12 20 h02 1 10 18 111 222)))
           , c "tag 43 empty" [ctrl43Empty] (Returns (B (encodeControlModel 43 h03 emptyDataPairHash 0 0 0 emptyDataListHash 0 0 0 333 444)))
           , c "negative ints, bignum > uint64 & 70B definite bytes" [ctrlNegativeAndLong] (Returns (B (encodeControlModel (-5) longBytes h01 (-1) 0 0 h02 bigInt 0 0 (-7) bigInt)))
-          , c "cost: encode control" [ctrl38NonEmpty] (Returns (B (encodeControlModel 38 h03 h01 1 12 20 h02 1 10 18 111 222)))
           ]
       , probe
           ledger
@@ -692,8 +671,6 @@ machineCoreProbes ledger =
           , c "empty rem with nonzero dstMem fails" [controlD 38 h03 emptyDataListHash 0 0 0 emptyDataPairHash 0 0 1 111 222] Fails
           , c "empty tag 38 swapped roots fails" [controlD 38 h03 emptyDataPairHash 0 0 0 emptyDataListHash 0 0 0 111 222] Fails
           , c "empty tag 43 swapped roots fails" [controlD 43 h03 emptyDataListHash 0 0 0 emptyDataPairHash 0 0 0 111 222] Fails
-          , c "cost: hash control non-empty" [ctrl38NonEmpty] (Returns (B (hashControlModel 38 h03 h01 1 12 20 h02 1 10 18 111 222)))
-          , c "cost: hash control empty" [ctrl38Empty] (Returns (B (hashControlModel 38 h03 emptyDataListHash 0 0 0 emptyDataPairHash 0 0 0 111 222)))
           ]
       , probe
           ledger

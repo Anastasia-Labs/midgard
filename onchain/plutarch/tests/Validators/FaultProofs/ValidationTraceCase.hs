@@ -347,15 +347,36 @@ disputeBondCases =
           , redeemers = [(Spending caseRef, caseCloseRedeemerD (inIdxOf (emptyTx {inputs = [caseIn, bondIn]}) bondRef) 0 1)]
           }
       cIdx = inIdxOf baseTx caseRef
+      otherCaseIn = TxInInfo caseRef (TxOut (scrAddr casePolicyH) (value 5_000_000 [(cs casePolicyH, tn (h32 0xbb), 1)]) NoOutputDatum Nothing)
+      noNftCaseIn = TxInInfo caseRef (TxOut (scrAddr casePolicyH) (adaValue 5_000_000) NoOutputDatum Nothing)
+      shortCaseIn = TxInInfo caseRef (TxOut (scrAddr casePolicyH) (value 5_000_000 [(cs casePolicyH, tn "\x01\x02", 1)]) NoOutputDatum Nothing)
+      bondRef2 = refAt 0x11 2
+      otherMarkerBondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn (bondMarkerNameModel (h32 0xbb)), 1)]) (inline (bondDatumD (h28 0x01) proverH cid)) Nothing)
+      bondIn2 = TxInInfo bondRef2 (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn bMarker, 1)]) (inline (bondDatumD (h28 0x01) proverH cid)) Nothing)
+      twoBondTx =
+        emptyTx
+          { inputs = [caseIn, bondIn, bondIn2]
+          , redeemers = [(Spending caseRef, caseCloseRedeemerD (inIdxOf (emptyTx {inputs = [caseIn, bondIn, bondIn2]}) bondRef) 0 1)]
+          }
       wrongCidBondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn bMarker, 1)]) (inline (bondDatumD (h28 0x01) proverH (h32 0xbb))) Nothing)
       noMarkerBondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (adaValue bondLovelace) (inline (bondDatumD (h28 0x01) proverH cid)) Nothing)
       shortCidBondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn bMarker, 1)]) (inline (bondDatumD (h28 0x01) proverH "\x01\x02")) Nothing)
+      noDatumBondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn bMarker, 1)]) NoOutputDatum Nothing)
    in [ spendCase params "valid bond settle with CaseClose" Accept bondRef baseTx (settleWithCaseD cIdx)
       , spendCase params "wrong case_id in bond datum refused" Reject bondRef baseTx {inputs = [caseIn, wrongCidBondIn]} (settleWithCaseD cIdx)
       , spendCase params "missing bond marker on bond input refused" Reject bondRef baseTx {inputs = [caseIn, noMarkerBondIn]} (settleWithCaseD cIdx)
+      , spendCase params "bond with another case's marker refused" Reject bondRef baseTx {inputs = [caseIn, otherMarkerBondIn]} (settleWithCaseD cIdx)
+      , spendCase params "CaseClose pointing at another valid bond refused" Reject bondRef2 twoBondTx (settleWithCaseD (inIdxOf twoBondTx caseRef))
+      , spendCase params "case input holds another case NFT refused" Reject bondRef baseTx {inputs = [otherCaseIn, bondIn]} (settleWithCaseD cIdx)
+      , spendCase params "case input holds no NFT refused" Reject bondRef baseTx {inputs = [noNftCaseIn, bondIn]} (settleWithCaseD cIdx)
       , spendCase params "non-CaseClose case redeemer refused" Reject bondRef baseTx {redeemers = [(Spending caseRef, threadCloseRedeemerD 0 1 0 defenderH)]} (settleWithCaseD cIdx)
+      , spendCase params "missing case spend redeemer refused" Reject bondRef baseTx {redeemers = []} (settleWithCaseD cIdx)
       , spendCase params "wrong bond_input_index in CaseClose refused" Reject bondRef baseTx {redeemers = [(Spending caseRef, caseCloseRedeemerD cIdx 0 1)]} (settleWithCaseD cIdx)
+      , spendCase params "out-of-bounds bond_input_index in CaseClose refused" Reject bondRef baseTx {redeemers = [(Spending caseRef, caseCloseRedeemerD 5 0 1)]} (settleWithCaseD cIdx)
+      , spendCase params "negative case_input_index refused" Reject bondRef baseTx (settleWithCaseD (-1))
+      , spendCase params "NoOutputDatum on bond input refused" Reject bondRef baseTx {inputs = [caseIn, noDatumBondIn]} (settleWithCaseD cIdx)
       , spendCase params "short case_id short-circuits to False when case NFT mismatches" Reject bondRef baseTx {inputs = [caseIn, shortCidBondIn]} (settleWithCaseD cIdx)
+      , spendCase params "short case_id fails when reaching bond_marker_name" Reject bondRef baseTx {inputs = [shortCaseIn, shortCidBondIn]} (settleWithCaseD cIdx)
       ]
 
 -- 3. thread_expiry_v1.main ----------------------------------------------------

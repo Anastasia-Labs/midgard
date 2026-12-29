@@ -13,7 +13,6 @@ module Kernels.ProbeInputs (
 
 import Data.Text (Text)
 import Midgard.Lib.Data (pat, pconstrFields)
-import Midgard.Scripts (compiled)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data, TxInInfo)
 import Test.Tasty (TestTree)
@@ -40,6 +39,5 @@ probeWithInputs ledger title port cases =
           plet (pconstrFields ctx) $ \parts ->
             plet (pasList # pat 1 (pconstrFields (pat 0 parts))) $ \references ->
               k (pconstrFields (pat 1 parts)) (\arguments -> port # arguments # references)
-      , alone = Just (compiled $ plam $ \arguments references -> port # (pasList # arguments) # (pasList # references))
       }
     [(ProbeCase c.name c.args c.want, \tx -> tx {referenceInputs = c.refs}) | c <- cases]

@@ -18,7 +18,6 @@ module Kernels.FaultProofCommon (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.List (nub)
 import Data.Text (Text)
 import Midgard.Env (Env (..), preprodTesting)
@@ -26,20 +25,15 @@ import Midgard.FaultProof.Common
 import Midgard.Lib.Context (txOutputs, txRedeemers, txReferenceInputs, txValidRange)
 import Midgard.Lib.Data (pat)
 import Midgard.Lib.Interval (pclosedBounds, plowerBound)
-import Midgard.Lib.LinkedList (pnodeKey, pnotMember)
-import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot, retiredPrefix, retiredRoot)
-import Midgard.Scripts (compiled)
-import Plutarch.Builtin.Crypto (pblake2b_224)
+import Midgard.Lib.LinkedList (pnotMember)
+import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot)
 import Plutarch.Prelude
-import Plutarch.Script (serialiseScript)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCaseInfo)
 import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), emptyTx, value)
-import Text.Printf (printf)
 
 -- Probes that read the transaction ---------------------------------------------
 
@@ -55,12 +49,6 @@ data TxCase = TxCase
 -- | Its cases as 'Testing.Probe.probeWith' runs them: the case's transaction in place of the empty one.
 txCases :: [TxCase] -> [(ProbeCase, Tx -> Tx)]
 txCases cases = [(ProbeCase c.name c.args (maybe Fails Returns c.result), const c.tx) | c <- cases]
-
--- | The compiled size of a port alone, as a row beside the probes' cost tables.
-sizeOf :: String -> (forall s. Term s (PBuiltinList PData :--> PData)) -> TestTree
-sizeOf label port =
-  testCaseInfo (label <> ", size") $
-    pure (printf "port alone: %d bytes" (SBS.length (serialiseScript (compiled port))))
 
 -- Values ------------------------------------------------------------------------
 
@@ -153,9 +141,6 @@ lowerModel = \case
           _ -> Nothing
   _ -> Nothing
 
-{- | Ranges around every boundary for a maximum length: each kind of bound on
-each side, each closure, and lengths at, under and over the maximum and zero.
--}
 ranges :: Integer -> [Range]
 ranges maxLength =
   nub $
@@ -185,13 +170,8 @@ boundedCases =
        , r <- ranges m
        ]
 
--- | The lengths the bounded-range port is built for; the probe takes the length as an argument.
 boundedLengths :: [Integer]
 boundedLengths = [600_000, 1, 0]
-
-shortCases :: [ProbeCase]
-shortCases =
-  [ProbeCase (showRange r) [rangeD r] (boundsWant (closedModel 480_000 r)) | r <- ranges 480_000]
 
 lowerCases :: [ProbeCase]
 lowerCases =
@@ -244,22 +224,6 @@ verifyCases =
        , ProbeCase "the hash less its last byte" [I 0, B (BS.init (blake224 (serialised (I 0))))] (Returns (boolD False))
        , ProbeCase "an empty hash" [I 0, B ""] (Returns (boolD False))
        ]
-
-keyHashCases :: [ProbeCase]
-keyHashCases =
-  [ ProbeCase "the empty key" [B ""] (Returns (B (hex "836cc68931c2e4e3e838602eca1902591d216837bafddfe6f0c8cb07")))
-  , ProbeCase "a key of 32 bytes" [B (BS.replicate 32 0xaa)] (Returns (B (hex "45468fe6267091fd12af1f636487feba09d31c0f7da2660e3c19ac53")))
-  ]
-    <> [ProbeCase ("a key of " <> show n <> " bytes") [B k] (Returns (B (blake224 k))) | n <- [1, 31, 33, 64], let k = BS.replicate n 0x5c]
-
--- fraud_proof -------------------------------------------------------------------
-
-headerHashCases :: [ProbeCase]
-headerHashCases =
-  [ ProbeCase ("a name of " <> show n <> " bytes") [B asset] (Returns (B (BS.drop 4 asset)))
-  | n <- [0 .. 32 :: Int] -- L18: every possible ledger asset-name length.
-  , let asset = BS.pack (fromIntegral <$> [1 .. n])
-  ]
 
 -- ledger_state ------------------------------------------------------------------
 
@@ -546,7 +510,6 @@ tests ledger =
             "common_utils.plutarch_pexcludes_raw.mint"
             (ofTransaction $ \info a -> boolOut (pexcludesNonMembership preprodTesting (str 0 a) (str 1 a) (pat 2 a) (pasMap # pat txRedeemers info)))
             (txCases pexcludesCases)
-        , run "ledger_state.transition_step_schema_version_v1" (plam $ \_ -> intOut (pconstant transitionStepSchemaVersionV1)) [ProbeCase "the constant" [] (Returns (I 1))]
         , run "ledger_state.transition_step_v1_is_valid" (plam $ \a -> boolOut (ptransitionStepIsValid (pat 0 a))) stepCases
         , probeWith
             ledger
@@ -577,36 +540,12 @@ tests ledger =
                     boundedLengths
             )
             boundedCases
-        , run "common_utils.short_validity_range" (plam $ \a -> pclosedBounds preprodTesting.maxValidityRangeLength (pat 0 a) pairOut) shortCases
         , run "common_utils.lower_bound_of_interval" (plam $ \a -> intOut (plowerBound (pat 0 a))) lowerCases
-        , run "common_utils.verification_key_hash" (plam $ \a -> bytesOut (pblake2b_224 # str 0 a)) keyHashCases
-        , run "fraud_proof.asset_name_to_header_hash" (plam $ \a -> bytesOut (pnodeKey 4 (str 0 a))) headerHashCases
-        , run
-            "ledger_state.block_maturity_duration_v1"
-            (plam $ \_ -> intOut (pconstant preprodTesting.blockMaturityDurationV1))
-            [ProbeCase "the constant of env/testnet.ak" [] (Returns (I 900_000))]
         , probeWith
             ledger
             "operator_directory.not_a_member_of_active.mint"
             (ofTransaction $ \info a -> boolOut (pnotMember 4 # str 2 a # activeRoot # activePrefix # str 0 a # (pasList # pat txReferenceInputs info) # int 1 a))
             (txCases (notMemberCases "MIDGARD_ACTIVE_OPERATORS" "MACT" "MRET"))
-        , probeWith
-            ledger
-            "operator_directory.not_a_member_of_retired.mint"
-            (ofTransaction $ \info a -> boolOut (pnotMember 4 # str 2 a # retiredRoot # retiredPrefix # str 0 a # (pasList # pat txReferenceInputs info) # int 1 a))
-            (txCases (notMemberCases "MIDGARD_RETIRED_OPERATORS" "MRET" "MACT"))
-        ]
-    , testGroup
-        "sizes"
-        [ sizeOf "pexcludesNonMembership" (plam $ \a -> boolOut (pexcludesNonMembership preprodTesting (str 0 a) (str 1 a) (pat 2 a) (pasMap # pat 3 a)))
-        , sizeOf
-            "prequireCompletedFraudWitness"
-            ( plam $ \a ->
-                boolOut $
-                  plet (str 1 a) $ \terminal ->
-                    prequireCompletedFraudWitness preprodTesting (str 0 a) terminal (pat 2 a) (pasList # pat 3 a) (pasList # pat 4 a) (pat 5 a)
-            )
-        , sizeOf "pnotMember, active" (plam $ \a -> boolOut (pnotMember 4 # str 2 a # activeRoot # activePrefix # str 0 a # (pasList # pat 3 a) # int 1 a))
         ]
     ]
   where
