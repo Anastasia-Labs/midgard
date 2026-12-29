@@ -65,7 +65,9 @@ import Midgard.Lib.Data (
   pconstrFields,
   pconstrOf,
   pguard,
+  pisBare,
   pisEmpty,
+  pisNone,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -120,13 +122,12 @@ deriving via DeriveAsSOPStruct PStepResult instance PlutusType PStepResult
 uint32Max :: Integer
 uint32Max = 4_294_967_295
 
-noneD, emptyListD :: Term s PData
+noneD :: Term s PData
 noneD = pconstant (PD.Constr 1 [])
-emptyListD = pconstant (PD.List [])
 
 -- | Direct wire check for @LedgerOutputProofNoWitness@ (@Constr 0 []@).
 pisNoWitness :: Term s PData -> Term s PBool
-pisNoWitness w = w #== pconstant (PD.Constr 0 [])
+pisNoWitness w = pisBare 0 # w
 
 -- Direct wire-Data converters (replacing encode_control_v1 |> expect_deserialise) --
 
@@ -186,7 +187,7 @@ pfactsEmpty :: Term s (PFrame :--> PBool)
 pfactsEmpty = phoistAcyclic $ plam $ \frame ->
   pats [13, 14, 15, 16] (pto frame) $ \case
     [f0, f1, f2, f3] ->
-      f0 #== noneD #&& f1 #== noneD #&& f2 #== noneD #&& f3 #== noneD
+      pisNone # f0 #&& pisNone # f1 #&& pisNone # f2 #&& pisNone # f3
     _ -> perror
 
 -- | @ledger_output_proof_stages.extension_items_empty(control)@.
@@ -194,7 +195,7 @@ pextensionItemsEmpty :: Term s (PFrame :--> PBool)
 pextensionItemsEmpty = phoistAcyclic $ plam $ \frame ->
   pats [12, 13, 14, 15, 16] (pto frame) $ \case
     [w, f0, f1, f2, f3] ->
-      w #== noneD #&& f0 #== noneD #&& f1 #== noneD #&& f2 #== noneD #&& f3 #== noneD
+      pisNone # w #&& pisNone # f0 #&& pisNone # f1 #&& pisNone # f2 #&& pisNone # f3
     _ -> perror
 
 -- | Check whether a list of @PInteger@ matches a compile-time constant list.
@@ -348,16 +349,16 @@ pvalueFold = phoistAcyclic $ plam $ \frame witness ->
                             pmatch valC $ \vc ->
                               pguard
                                 ( pasInt # vc.assetRemaining #<= aCnt
-                                    #&& datD #== noneD
+                                    #&& pisNone # datD
                                     #&& pasInt # refCntD #== 0
-                                    #&& refPeaksD #== emptyListD
-                                    #&& hashD #== noneD
-                                    #&& natD #== noneD
-                                    #&& winD #== noneD
-                                    #&& f0 #== noneD
-                                    #&& f1 #== noneD
-                                    #&& f2 #== noneD
-                                    #&& f3 #== noneD
+                                    #&& pisEmpty (pasList # refPeaksD)
+                                    #&& pisNone # hashD
+                                    #&& pisNone # natD
+                                    #&& pisNone # winD
+                                    #&& pisNone # f0
+                                    #&& pisNone # f1
+                                    #&& pisNone # f2
+                                    #&& pisNone # f3
                                 )
                                 $ pif
                                   (pasInt # vc.stage #== pconstant Value.stageTerminal)
@@ -408,10 +409,10 @@ preferenceScript = phoistAcyclic $ plam $ \frame witness ->
     [stD, outIdxD, lenD, scanD, chunkIdxD, peaksD, hashD, natD, f0, f1, f2, f3] ->
       pguard
         ( pasInt # stD #== pconstant stageReferenceScriptCommitment
-            #&& f0 #== noneD
-            #&& f1 #== noneD
-            #&& f2 #== noneD
-            #&& f3 #== noneD
+            #&& pisNone # f0
+            #&& pisNone # f1
+            #&& pisNone # f2
+            #&& pisNone # f3
         )
         $ plet (Scan.pcontrolFromData # scanD)
         $ \scanC ->
@@ -430,8 +431,8 @@ preferenceScript = phoistAcyclic $ plam $ \frame witness ->
                                   ( 0 #<= chunkIdx
                                       #&& chunkIdx #<= chunkCnt
                                       #&& pfrontierIsWellFormed # chunkIdx # peaks
-                                      #&& hashD #== noneD
-                                      #&& natD #== noneD
+                                      #&& pisNone # hashD
+                                      #&& pisNone # natD
                                   )
                                   $ pif
                                     (chunkIdx #== chunkCnt)
@@ -470,10 +471,10 @@ pscriptHash = phoistAcyclic $ plam $ \frame witness ->
     [stD, scanD, hashOptD, natD, f0, f1, f2, f3] ->
       pguard
         ( pasInt # stD #== pconstant stageScriptHash
-            #&& f0 #== noneD
-            #&& f1 #== noneD
-            #&& f2 #== noneD
-            #&& f3 #== noneD
+            #&& pisNone # f0
+            #&& pisNone # f1
+            #&& pisNone # f2
+            #&& pisNone # f3
         )
         $ plet (Scan.pcontrolFromData # scanD)
         $ \scanC ->
@@ -488,7 +489,7 @@ pscriptHash = phoistAcyclic $ plam $ \frame witness ->
                           [hStD, hCurD, hTotD] ->
                             plet (pasInt # rLenD) $ \rLen ->
                               plet (pasInt # hTotD) $ \hTot ->
-                                pguard (hTot #== rLen + 1 #&& natD #== noneD) $
+                                pguard (hTot #== rLen + 1 #&& pisNone # natD) $
                                   plet (pasInt # hStD) $ \hSt ->
                                     let wrapNext res =
                                           pmatch res $ \case
@@ -565,10 +566,10 @@ pnativeScript = phoistAcyclic $ plam $ \frame witness ->
     [stD, outIdxD, lenD, commD, natOptD, f0, f1, f2, f3] ->
       pguard
         ( pasInt # stD #== pconstant stageNativeScript
-            #&& f0 #== noneD
-            #&& f1 #== noneD
-            #&& f2 #== noneD
-            #&& f3 #== noneD
+            #&& pisNone # f0
+            #&& pisNone # f1
+            #&& pisNone # f2
+            #&& pisNone # f3
         )
         $ pconstr natOptD
         $ \nt nfs ->
@@ -645,17 +646,17 @@ pstructureScan grp transition = plam $ \frame witness ->
                           ( stageOk
                               #&& curOff #<= totalLen
                               #&& pmatch (Scan.pfinishWellFormed # cur # totalLen) (\case PNothing -> pconstant True; PJust _ -> pconstant False)
-                              #&& valD #== noneD
-                              #&& datD #== noneD
+                              #&& pisNone # valD
+                              #&& pisNone # datD
                               #&& pasInt # refCntD #== 0
-                              #&& refPeaksD #== emptyListD
-                              #&& hashD #== noneD
-                              #&& natD #== noneD
-                              #&& winD #== noneD
-                              #&& f0 #== noneD
-                              #&& f1 #== noneD
-                              #&& f2 #== noneD
-                              #&& f3 #== noneD
+                              #&& pisEmpty (pasList # refPeaksD)
+                              #&& pisNone # hashD
+                              #&& pisNone # natD
+                              #&& pisNone # winD
+                              #&& pisNone # f0
+                              #&& pisNone # f1
+                              #&& pisNone # f2
+                              #&& pisNone # f3
                           )
                           $ pmatch
                             ( pauthenticatedChunkWindowForOutput
@@ -699,17 +700,17 @@ pstructureFinish = phoistAcyclic $ plam $ \frame witness ->
         plet (Scan.pcontrolFromData # scanD) $ \cur ->
           plet (pasInt # lenD) $ \totalLen ->
             pguard
-              ( valD #== noneD
-                  #&& datD #== noneD
+              ( pisNone # valD
+                  #&& pisNone # datD
                   #&& pasInt # refCntD #== 0
-                  #&& refPeaksD #== emptyListD
-                  #&& hashD #== noneD
-                  #&& natD #== noneD
-                  #&& winD #== noneD
-                  #&& f0 #== noneD
-                  #&& f1 #== noneD
-                  #&& f2 #== noneD
-                  #&& f3 #== noneD
+                  #&& pisEmpty (pasList # refPeaksD)
+                  #&& pisNone # hashD
+                  #&& pisNone # natD
+                  #&& pisNone # winD
+                  #&& pisNone # f0
+                  #&& pisNone # f1
+                  #&& pisNone # f2
+                  #&& pisNone # f3
               )
               $ pif
                 (Scan.pterminalIsExactWellFormed # cur # totalLen)
