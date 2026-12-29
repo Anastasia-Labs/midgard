@@ -51,6 +51,7 @@ module Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerNorm (
   -- * Attestation, settlement & traversal templates
   pexecutionAttestationIsBoundToEnvelopeV1,
   pexecutionAttestationSettlementIsExactV1,
+  pexecutionAttestationSettlementIsExactV1Fast,
   pexecutionAttestedStateV1,
   ptraversalSerializationTemplateV1,
 ) where
@@ -76,6 +77,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
  )
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Data (
+  pat,
   pats,
   pcaseInt,
   pcaseList,
@@ -672,8 +674,7 @@ pexecutionAttestationIsBoundToEnvelopeV1 stateD envD expDepId expBinderH expTrav
                 _ -> perror
     _ -> \_ -> perror
 
--- | @script_sources_redeemer_normalization_v1.execution_attestation_settlement_is_exact_v1@.
-pexecutionAttestationSettlementIsExactV1 ::
+type SettlementCheck s =
   Term s PData ->
   Term s PData ->
   Term s PByteString ->
@@ -686,22 +687,36 @@ pexecutionAttestationSettlementIsExactV1 ::
   Term s PByteString ->
   Term s PData ->
   Term s PBool
-pexecutionAttestationSettlementIsExactV1 stateD envD expDepId expBinderH expTravH expOutH expExecHs obsSetH expAwardH obsOutH outStateD =
-  pats [3, 4] (pconstrFields envD) $ \case
-    [carD, baseD] ->
-      -- Aiken casts `expect base: PreparedValidationResolutionStateV1 = envelope.base` eagerly.
-      pconstr baseD $ \bTag bFields ->
-        pguard (bTag #== 0) $
-          pfieldsN 3 bFields $ \case
-            [_, _, _] -> \extra ->
-              pnoMore extra $
-                pasInt # carD #== pconstant scriptSourcesCarrier
-                  #&& ppreparedResolutionIsWellFormed # baseD
-                  #&& pexecutionAttestationIsBoundToEnvelopeV1 stateD envD expDepId expBinderH expTravH expOutH expExecHs obsSetH
-                  #&& obsOutH #== expAwardH
-                  #&& pisWinningResolution outStateD
-            _ -> \_ -> perror
-    _ -> perror
+-- | @script_sources_redeemer_normalization_v1.execution_attestation_settlement_is_exact_v1@.
+pexecutionAttestationSettlementIsExactV1 :: SettlementCheck s
+pexecutionAttestationSettlementIsExactV1 = pcheckSettlement True
+
+-- | S5: the attestation binds the supplied envelope to the prepared base
+-- via its provenance and carrier identity. Keep both bindings at settlement.
+pexecutionAttestationSettlementIsExactV1Fast :: SettlementCheck s
+pexecutionAttestationSettlementIsExactV1Fast = pcheckSettlement False
+
+pcheckSettlement :: Bool -> SettlementCheck s
+pcheckSettlement checkBase stateD envD expDepId expBinderH expTravH expOutH expExecHs obsSetH expAwardH obsOutH outStateD =
+  let fields = pconstrFields envD
+      exact =
+        pexecutionAttestationIsBoundToEnvelopeV1 stateD envD expDepId expBinderH expTravH expOutH expExecHs obsSetH
+          #&& obsOutH #== expAwardH
+          #&& pisWinningResolution outStateD
+   in if checkBase
+        then pats [3, 4] fields $ \case
+          [carD, baseD] ->
+            pconstr baseD $ \bTag bFields ->
+              pguard (bTag #== 0) $
+                pfieldsN 3 bFields $ \case
+                  [_, _, _] -> \extra ->
+                    pnoMore extra $
+                      pasInt # carD #== pconstant scriptSourcesCarrier
+                        #&& ppreparedResolutionIsWellFormed # baseD
+                        #&& exact
+                  _ -> \_ -> perror
+          _ -> perror
+        else pasInt # pat 3 fields #== pconstant scriptSourcesCarrier #&& exact
 
 -- | @script_sources_redeemer_normalization_v1.execution_attested_state_v1@.
 pexecutionAttestedStateV1 :: Term s (PData :--> PByteString :--> PData)
