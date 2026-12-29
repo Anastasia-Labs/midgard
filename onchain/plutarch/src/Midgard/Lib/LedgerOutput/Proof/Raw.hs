@@ -65,6 +65,7 @@ import Midgard.Lib.Data (
   pconsByte,
   pconstr,
   pconstrOf,
+  pdropList,
   pfieldsN,
   pguard,
   pnoMore,
@@ -352,11 +353,7 @@ popenDeserialise = phoistAcyclic $ plam $ \controlCbor ->
 -- | @ledger_output_proof_raw.item(frame, index)@. Fails if out of bounds.
 pitem :: Term s (PFrame :--> PInteger :--> PData)
 pitem = phoistAcyclic $ plam $ \frame idx ->
-  pguard (0 #<= idx) (go # idx # pto frame)
-  where
-    go = pfix $ \self -> plam $ \i xs ->
-      pnonEmpty xs $ \h t ->
-        pif (i #== 0) h (self # (i - 1) # t)
+  pguard (0 #<= idx) (pnonEmpty (pdropList # idx # pto frame) const)
 
 -- | @ledger_output_proof_raw.integer(frame, index)@.
 pinteger :: Term s (PFrame :--> PInteger :--> PInteger)

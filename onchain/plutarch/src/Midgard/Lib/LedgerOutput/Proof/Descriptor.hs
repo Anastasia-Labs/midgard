@@ -57,6 +57,7 @@ module Midgard.Lib.LedgerOutput.Proof.Descriptor (
   pattest,
 ) where
 
+import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.FaultProof.ValidationMachine.WitnessCore (pdecodeFrontierPeaks)
@@ -64,6 +65,7 @@ import Midgard.FaultProof.ValidationTrace.Yields (pfindSpendRedeemer, puniqueSem
 import Midgard.Lib.Blake2bTrace qualified as Blake2b
 import Midgard.Lib.Cbor.BoundedItem (pchunkCount, pcommitment)
 import Midgard.Lib.CekData (
+  emptyDataListRoot,
   pemptyDataListSummary,
   pprependDataListSummary,
   psameSummary,
@@ -72,9 +74,9 @@ import Midgard.Lib.CekData (
 import Midgard.Lib.CekData.Traverse qualified as Traverse
 import Midgard.Lib.Context (pinput)
 import Midgard.Lib.Data (
-  pcaseInt,
   pat,
   pats,
+  pcaseInt,
   pcaseList,
   pconstr,
   pconstrFields,
@@ -83,6 +85,7 @@ import Midgard.Lib.Data (
   pguard,
   pinvert,
   pisEmpty,
+  pisNone,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -111,9 +114,7 @@ import Midgard.Lib.ScriptDecode.Summary (pshortBytesSummary)
 import Midgard.Lib.ValidationMerkle (pfrontierCommitment, pfrontierIsWellFormed)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
-
-noneD :: Term s PData
-noneD = pconstant (PD.Constr 1 [])
+import PlutusTx.Builtins qualified as Builtins
 
 -- | Unpack @Some(inner)@ (@Constr 0 [inner]@); anything else fails.
 pinnerOf :: Term s PData -> Term s PData
@@ -170,7 +171,7 @@ pdatumSummaryIsPinned = phoistAcyclic $ plam $ \frame claimedOpt ->
           plet (pat 7 (pto frame)) $ \datOptD ->
             pif
               (dOff #== -1)
-              (datOptD #== noneD #&& claimedOpt #== noneD)
+              (pisNone # datOptD #&& pisNone # claimedOpt)
               ( plet (Traverse.pcontrolFromData # pinnerOf datOptD) $ \datC ->
                   pats [1, 2, 3, 8] (pto datC) $ \case
                     [dcStD, dcStartD, dcLenD, dcResD] ->
@@ -211,8 +212,8 @@ preferenceScriptIsPinned = phoistAcyclic $ plam $ \frame descCbor ->
                           #&& desc.referenceScriptItemCommitment #== pconstant ""
                           #&& refCnt #== 0
                           #&& pisEmpty refPeaks
-                          #&& hashOptD #== noneD
-                          #&& natOptD #== noneD
+                          #&& pisNone # hashOptD
+                          #&& pisNone # natOptD
                       )
                       ( plet (pasInt # lenD - pasInt # rItemOffD) $ \itemLen ->
                           plet (Blake2b.p224ControlFromData # pinnerOf hashOptD) $ \hashC ->
@@ -227,7 +228,7 @@ preferenceScriptIsPinned = phoistAcyclic $ plam $ \frame descCbor ->
                                               #&& nEnd #== rOff + rLen
                                               #&& NativeScan.pstructureTerminalIsExactV1 # natC
                                     )
-                                    (natOptD #== noneD)
+                                    (pisNone # natOptD)
                                 )
                                 $ \natPinned ->
                                   pats [1, 3, 4] (pto hashC) $ \case
@@ -259,10 +260,21 @@ pcredSummary = phoistAcyclic $ plam $ \isScript hash ->
     # pif isScript 1 0
     # (pprependDataListSummary # (pshortBytesSummary # hash) # pemptyDataListSummary)
 
--- | Precomputed empty-fields @Constr 0 []@, @Constr 1 []@ summaries.
+emptyConstrSummaryData :: Integer -> PD.Data
+emptyConstrSummaryData c =
+  let root =
+        Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin $
+          "MidgardCekDataNodeV1\x86\x00"
+            <> BS.singleton (fromIntegral c)
+            <> "\x00\x58\x20"
+            <> emptyDataListRoot
+            <> "\x03\x04"
+   in PD.Constr 0 [PD.B root, PD.I 3, PD.I 4]
+
+-- | Compile-time empty-fields @Constr 0 []@, @Constr 1 []@ summaries.
 pconstr0Empty, pconstr1Empty :: Term s PData
-pconstr0Empty = phoistAcyclic $ psmallConstrDataSummary # 0 # pemptyDataListSummary
-pconstr1Empty = phoistAcyclic $ psmallConstrDataSummary # 1 # pemptyDataListSummary
+pconstr0Empty = pconstant (emptyConstrSummaryData 0)
+pconstr1Empty = pconstant (emptyConstrSummaryData 1)
 
 -- | @ledger_output_proof_descriptor.scan_facts_are_pinned(control, descriptor_cbor, claimed_value_summary, claimed_datum_summary)@.
 pscanFactsArePinned :: Term s (PFrame :--> PByteString :--> PData :--> PData :--> PBool)

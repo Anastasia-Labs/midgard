@@ -82,6 +82,8 @@ import Midgard.Lib.Data (
   pevaluated,
   pfieldsN,
   pguard,
+  pisBare,
+  pisNone,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -186,7 +188,7 @@ pactionFields witness expectedTag k =
       pfieldsN 2 wFs $ \case
         [actionD, winD] -> \wMore ->
           pnoMore wMore $
-            pguard (winD #== noneD) $
+            pguard (pisNone # winD) $
               pconstr actionD $ \aTag aFs ->
                 pguard (aTag #== pconstant expectedTag) (k aFs)
         _ -> \_ -> perror
@@ -220,14 +222,14 @@ psource frame reqSpan witness k =
         [actionD, winD] -> \wMore ->
           pnoMore wMore $
             pmatch reqSpan $ \case
-              PNothing -> pguard (winD #== noneD) (k actionD noneD)
+              PNothing -> pguard (pisNone # winD) (k actionD noneD)
               PJust spanD ->
                 pfieldsN 2 (pconstrFields spanD) $ \case
                   [sD, lD] -> \_ ->
                     plet (pasInt # lD) $ \len ->
                       pif
                         (len #== 0)
-                        (pguard (winD #== noneD) (k actionD (pconstant (PD.Constr 0 [PD.B ""]))))
+                        (pguard (pisNone # winD) (k actionD (pconstant (PD.Constr 0 [PD.B ""]))))
                         ( plet (pasByteStr # pexpectSome winD) $ \winBs ->
                             pmatch (pboundFrameWindowBytes # frame # (pasInt # sD) # len # winBs) $ \case
                               PNothing -> perror
@@ -284,9 +286,9 @@ pfoldControl frame k =
                   #&& 0 #<= off
                   #&& off #<= srcLen
                   #&& plengthBS # root #== 32
-                  #&& intD #== noneD
-                  #&& byteD #== noneD
-                  #&& resD #== noneD
+                  #&& pisNone # intD
+                  #&& pisNone # byteD
+                  #&& pisNone # resD
               )
               (k startD lenD offD srcLen off root)
     _ -> perror
@@ -393,9 +395,9 @@ pheadControl frame k =
                         (st #== pconstant Traverse.stageHead)
                         (plengthBS # root #== 32 #|| (root #== pconstant "" #&& off #== 0))
                         (st #== pconstant Traverse.stageClose #&& plengthBS # root #== 32)
-                      #&& intD #== noneD
-                      #&& byteD #== noneD
-                      #&& resD #== noneD
+                      #&& pisNone # intD
+                      #&& pisNone # byteD
+                      #&& pisNone # resD
                   )
                   (k startD lenD offD rootD srcStart srcLen off root)
     _ -> perror
@@ -589,11 +591,11 @@ pscalarPrefix frame kind k =
                     #&& 0 #<= off
                     #&& off #<= srcLen
                     #&& (root #== pconstant "" #|| plengthBS # root #== 32)
-                    #&& resD #== noneD
+                    #&& pisNone # resD
                 )
                 $ if kind == Traverse.stageInteger
-                  then pguard (byteD #== noneD) (k startD lenD offD rootD srcStart srcLen off (pexpectSome intD))
-                  else pguard (intD #== noneD) (k startD lenD offD rootD srcStart srcLen off (pexpectSome byteD))
+                  then pguard (pisNone # byteD) (k startD lenD offD rootD srcStart srcLen off (pexpectSome intD))
+                  else pguard (pisNone # intD) (k startD lenD offD rootD srcStart srcLen off (pexpectSome byteD))
     _ -> perror
 
 -- | @ledger_output_proof_datum.integer_scalar_claim_is_exact(control, claimed)@.
@@ -916,8 +918,8 @@ plargeStageControl frame kind k =
                     #&& 0 #<= off
                     #&& off #<= srcLen
                     #&& (root #== pconstant "" #|| plengthBS # root #== 32)
-                    #&& byteD #== noneD
-                    #&& resD #== noneD
+                    #&& pisNone # byteD
+                    #&& pisNone # resD
                 )
                 $ plet (DI.pcontrolFromData # pexpectSome intD)
                 $ \ic ->
@@ -1046,9 +1048,9 @@ pclose = phoistAcyclic $ plam $ \frame witness ->
                     #&& 0 #<= off
                     #&& off #< srcLen
                     #&& plengthBS # root #== 32
-                    #&& intD #== noneD
-                    #&& byteD #== noneD
-                    #&& resD #== noneD
+                    #&& pisNone # intD
+                    #&& pisNone # byteD
+                    #&& pisNone # resD
                 )
                 $ pheadSource frame srcStart srcLen off witness 0
                 $ \bs ->
@@ -1068,7 +1070,7 @@ pfinish = phoistAcyclic $ plam $ \frame witness ->
     ( pinteger # frame # 1 #== pconstant stageDatumTraversal
         #&& pfactsEmpty # frame
         #&& pasInt # pat 1 (pasList # pexpectSome (pitem # frame # 7)) #== pconstant Traverse.stageTerminal
-        #&& witness #== pconstant (PD.Constr 0 [])
+        #&& pisBare 0 # witness
     )
     $ plet (pasInt # pat scanRefScriptLangIndex (pasList # (pitem # frame # 5)))
     $ \refLang ->
