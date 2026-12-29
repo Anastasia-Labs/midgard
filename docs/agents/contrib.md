@@ -74,8 +74,8 @@ starts.
 
 ```sh
 node scripts/contrib.mjs artifacts list
-node scripts/contrib.mjs artifacts check --channel native-tx-vector-v1
-node scripts/contrib.mjs artifacts sync --channel native-tx-vector-v1
+node scripts/contrib.mjs artifacts check --channel da-commitment-v1
+node scripts/contrib.mjs artifacts sync --channel da-commitment-v1
 ```
 
 `check` regenerates a channel and compares; `sync` writes the regenerated files
