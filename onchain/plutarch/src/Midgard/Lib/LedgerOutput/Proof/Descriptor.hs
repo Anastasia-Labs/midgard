@@ -88,6 +88,7 @@ import Midgard.Lib.Data (
   pnoMore,
   pnonEmpty,
   (#&&),
+  (#||),
  )
 import Midgard.Lib.LedgerOutput (CanonicalAddress (..), pcanonicalAddress)
 import Midgard.Lib.LedgerOutput.Commitment (PCommitment (..), pdecodeCommitment)
@@ -152,12 +153,8 @@ pvalueSummaryIsPinned = phoistAcyclic $ plam $ \frame claimed ->
     plet (Value.pcontrolFromData # pinnerOf (pat 6 (pto frame))) $ \valC ->
       pmatch valC $ \vc ->
         pguard (pasInt # vc.assetRemaining #<= pasInt # pat 14 (pto scanC)) $
-          pif
-            (pasInt # vc.stage #== pconstant Value.stageTerminal)
-            ( pconstr vc.result $ \t fs ->
-                t #== 0 #&& psameSummary # pat 0 fs # claimed
-            )
-            (pconstant False)
+          pasInt # vc.stage #== pconstant Value.stageTerminal
+            #&& pconstr vc.result (\t fs -> t #== 0 #&& psameSummary # pat 0 fs # claimed)
 
 -- | @ledger_output_proof_descriptor.datum_summary_is_pinned(control, claimed)@.
 pdatumSummaryIsPinned :: Term s (PFrame :--> PData :--> PBool)
@@ -446,7 +443,7 @@ paddrInDispatchers = phoistAcyclic $ plam $ \hashes addr ->
         ( \h ->
             ( pfix $ \self -> plam $ \xs ->
                 pcaseList xs (pconstant False) $ \hd tl ->
-                  pif (pasByteStr # hd #== h) (pconstant True) (self # tl)
+                  pasByteStr # hd #== h #|| self # tl
             )
               # hashes
         )

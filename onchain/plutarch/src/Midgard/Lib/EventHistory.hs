@@ -185,15 +185,13 @@ pauthenticatedAbsence = phoistAcyclic $ plam $ \output policy address target ->
             ]
         )
         $ pguard (pif (posTag #== 0) (contentTag #== 0) (contentTag #/= 0))
-        $ pif
-          ( plengthBS # target #== 32
+        $ ( plengthBS # target #== 32
               #&& (posTag #== 0 #|| name #< target)
               #&& pcaseInt nextTag [target #< pasByteStr # pat 0 nextFields, pconstant True]
           )
-          (pconstant True)
           -- When contentTag == 1 (Filler), the eager role guard above already
           -- ensures posTag == 1 (Key(name)) with length name == 32.
-          (contentTag #== 1 #&& name #== target)
+          #|| (contentTag #== 1 #&& name #== target)
 
 -- Prepublished external data (midgard/event_history/retained_data) ------------
 

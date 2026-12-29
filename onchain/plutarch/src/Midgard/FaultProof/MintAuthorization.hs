@@ -821,7 +821,7 @@ deriving via DeriveAsSOPStruct PEvalLoopState instance PlutusType PEvalLoopState
 plistHasDataBS :: Term s (PBuiltinList PData :--> PByteString :--> PBool)
 plistHasDataBS = pfix $ \self -> plam $ \xs target ->
   pcaseList xs (pconstant False) $ \h tl ->
-    pif (pasByteStr # h #== target) (pconstant True) (self # tl # target)
+    pasByteStr # h #== target #|| self # tl # target
 
 {- | @fraud_proofs/mint_authorization/evaluate.main@.
 

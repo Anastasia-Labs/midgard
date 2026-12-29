@@ -37,6 +37,7 @@ import Midgard.Lib.Data (
   punpair,
   (#&&),
   (#/=),
+  (#||),
  )
 import Plutarch.Builtin.Value (PBuiltinValue, pinsertCoin, plookupCoin, punValueData, punionValue, pvalueContains)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -202,14 +203,9 @@ pobserve hubOracle retireObserver tx redeemer =
                               # plam
                                 ( \inCount inAda inTokens outCount outAda outTokens ->
                                     pcheck
-                                      ( pif
-                                          (1 #<= outCount #&& outCount #< inCount)
-                                          (pconstant True)
-                                          ( pif
-                                              (inCount #== 1 #&& outCount #== 2)
-                                              (psplitShrinks # reserveAddress # inputs # outputs # indices)
-                                              (pconstant False)
-                                          )
+                                      ( ( (1 #<= outCount #&& outCount #< inCount)
+                                            #|| (inCount #== 1 #&& outCount #== 2 #&& psplitShrinks # reserveAddress # inputs # outputs # indices)
+                                        )
                                           #&& inAda #<= outAda
                                           #&& ptokensCovered inTokens outTokens
                                       )

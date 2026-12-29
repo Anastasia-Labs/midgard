@@ -152,7 +152,7 @@ pviewContainsNonNative txId view =
           (next #== start.wcItemCount)
           (pconstant False)
           ( pwalkNext view start {wcNext = next, wcOffset = offset} $ \item advanced ->
-              pif (pitemIsNonNativeScript # item) (pconstant True) (self # advanced.wcNext # advanced.wcOffset)
+              pitemIsNonNativeScript # item #|| self # advanced.wcNext # advanced.wcOffset
           )
     )
       # start.wcNext
@@ -361,7 +361,7 @@ scriptIntegrityHashMissingScriptGrammar = plam $ \scriptScanHashD threadPolicy c
                                           start
                                           budget
                                           (pconstant False)
-                                          (\found _ item -> pif found (pconstant True) (pitemIsNonNativeScript # item))
+                                          (\found _ item -> found #|| pitemIsNonNativeScript # item)
                                           $ \found nextCp ->
                                             move.nextHash #== pasByteStr # scriptScanHashD
                                               #&& move.nextState #== pconstrOf 0 [subjectD, wsHashD, sihD, pconstrOf 1 [pB (pfieldWalkCheckpointHash nextCp), pboolData found]]
@@ -406,7 +406,7 @@ scriptIntegrityHashMissingScriptScan = plam $ \redeemerGrammarHashD threadPolicy
                                 resumed
                                 budget
                                 (pfromBoolData # initFoundD)
-                                (\found _ item -> pif found (pconstant True) (pitemIsNonNativeScript # item))
+                                (\found _ item -> found #|| pitemIsNonNativeScript # item)
                                 $ \found nextCp ->
                                   pif
                                     (pwalkIsComplete nextCp)

@@ -90,7 +90,7 @@ ponlyOutputWithNft = phoistAcyclic $ plam $ \policy outputs ->
     plet
       ( pfix $ \self -> plam $ \remaining ->
           pcaseList remaining (pconstant True) $ \output rest ->
-            pif (quantityOf # output #== 0) (self # rest) (pconstant False)
+            quantityOf # output #== 0 #&& self # rest
       )
       $ \noneAfter ->
         ( pfix $ \self -> plam $ \remaining ->

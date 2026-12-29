@@ -755,10 +755,7 @@ pdecodeBoolResult = phoistAcyclic $ plam $ \resD ->
                     pnoMore wm $
                       pguard (pasByteStr # tcD #== pconstant booleanType) $
                         plet (pasByteStr # pcD) $ \pc ->
-                          pif
-                            (pc #== pconstant "\xd8\x7a\x80")
-                            (pconstant True)
-                            (pguard (pc #== pconstant "\xd8\x79\x80") (pconstant False))
+                          pc #== pconstant "\xd8\x7a\x80" #|| pguard (pc #== pconstant "\xd8\x79\x80") (pconstant False)
                   _ -> \_ -> perror
       , pfieldsN 3 fs $ \case
           [tcD, sumD, memD] -> \more ->
@@ -771,10 +768,7 @@ pdecodeBoolResult = phoistAcyclic $ plam $ \resD ->
                         pnoMore sm $
                           pguard (pasInt # clD #== 3 #&& pasInt # smD #== 4) $
                             plet (pasByteStr # rD) $ \r ->
-                              pif
-                                (r #== pconstant trueSummaryRoot)
-                                (pconstant True)
-                                (pguard (r #== pconstant falseSummaryRoot) (pconstant False))
+                              r #== pconstant trueSummaryRoot #|| pguard (r #== pconstant falseSummaryRoot) (pconstant False)
                       _ -> \_ -> perror
           _ -> \_ -> perror
       ]

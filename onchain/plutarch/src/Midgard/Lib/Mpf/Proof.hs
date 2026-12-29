@@ -181,10 +181,7 @@ pforkNeighborIsWellFormed = phoistAcyclic $ plam $ \nextCursor neighbor ->
                   0 #<= nib
                     #&& nib #< 16
                     #&& plengthBS # (pasByteStr # pat 0 afterPrefix) #== pconstant digestByteCount
-                    #&& pif
-                      (len #== 0)
-                      (pconstant True)
-                      (pandBS # ptruncation # prefix # (preplicateByte # len # 0x0f) #== prefix)
+                    #&& (len #== 0 #|| pandBS # ptruncation # prefix # (preplicateByte # len # 0x0f) #== prefix)
               )
 
 -- | @mpf_proof_v1.terminal_leaf_neighbor_is_canonical(path, key, cursor, next_cursor)@.
@@ -265,12 +262,8 @@ pterminalBranchKeepsTwoChildren = phoistAcyclic $ plam $ \neighbors opening ->
                 #|| popenedGroupSplits # n4 # 2 # opening
             )
             ( plet (psliceBS # 64 # 32 # neighbors) $ \n2 ->
-                pif
-                  (pneqBS n2 pnullHash2)
-                  ( pneqBS (psliceBS # 96 # 32 # neighbors) pnullHash
-                      #|| popenedGroupSplits # n2 # 1 # opening
-                  )
-                  (pconstant False)
+                pneqBS n2 pnullHash2
+                  #&& (pneqBS (psliceBS # 96 # 32 # neighbors) pnullHash #|| popenedGroupSplits # n2 # 1 # opening)
             )
       )
 

@@ -57,6 +57,7 @@ import Midgard.Lib.Data (
   pnonEmpty,
   punpair,
   (#&&),
+  (#||),
  )
 import Midgard.Lib.Interval (plowerBound)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -188,10 +189,8 @@ pexpires env = phoistAcyclic $ plam $ \threadPolicy caseDurationMs txFields ->
                                                               #&& ( pfix $ \scanOut -> plam $ \outs ->
                                                                       pcaseList outs (pconstant False) $ \out moreOuts ->
                                                                         poutput out $ \oAddr oVal oDatum _ ->
-                                                                          pif
-                                                                            (oAddr #== defenderAddr #&& oDatum #== expectedDatum #&& minRefund #<= plovelace oVal)
-                                                                            (pconstant True)
-                                                                            (scanOut # moreOuts)
+                                                                          (oAddr #== defenderAddr #&& oDatum #== expectedDatum #&& minRefund #<= plovelace oVal)
+                                                                            #|| scanOut # moreOuts
                                                                   )
                                                                 # (pasList # outputsD)
                                                 _ -> \_ -> error "pfieldsN 2 binds two fields"

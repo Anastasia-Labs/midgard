@@ -49,8 +49,11 @@ module Midgard.Lib.CekData (
   pbytesMemory,
   pemptyDataListSummary,
   pemptyDataPairSummary,
+  emptyDataMapSummary,
   pprependDataListSummary,
   pprependDataPairSummary,
+  pprependDataListUnchecked,
+  pprependDataPairUnchecked,
   psmallConstrDataSummary,
   plargeConstrDataSummary,
   plargeConstrDataSummaryFromCbor,
@@ -73,6 +76,7 @@ import Midgard.Lib.ScriptDecode.Summary (
   pdataNode,
   phashBlobBranch,
   phashBlobChunk,
+  pheaderLength,
   pintegerMemory,
   pintegerNode,
  )
@@ -309,11 +313,6 @@ pdataNodeMemory = phoistAcyclic $ plam $ \node -> pconstr node (nodeField 1)
 
 -- CBOR lengths ------------------------------------------------------------------
 
--- | @bytes_header_length@ of a length below 2^32.
--- Twin of @pheaderLength@ in "Midgard.Lib.ScriptDecode.Summary"; to be folded after landing.
-headerLength :: Term s PInteger -> Term s PInteger
-headerLength len = pif (len #< 24) 1 (pif (len #<= 255) 2 (pif (len #<= 65535) 3 5))
-
 {- | @list_cbor_length(length, payload_cbor_length)@. A payload of 2^64 or
 more is refused here only for an empty list: with items, a caller either
 encodes the result, which is then over 64 bits, or has hashed the list node
@@ -331,7 +330,7 @@ bits and the result as 64.
 -}
 pmapCborLength :: Term s (PInteger :--> PInteger :--> PInteger)
 pmapCborLength = phoistAcyclic $ plam $ \len payload ->
-  pguard (0 #<= payload) (headerLength len + payload)
+  pguard (0 #<= payload) (pheaderLength len + payload)
 
 -- | @bytes_data_cbor_length_v1@: the length of a byte string's canonical CBOR.
 -- Twin of the formula in @pbytesSummary@ of "Midgard.Lib.ScriptDecode.Summary"; to be folded after landing.
@@ -508,6 +507,10 @@ pemptyDataListSummary = pconstant (PD.Constr 0 [PD.B emptyDataListRoot, PD.I 0, 
 pemptyDataPairSummary :: Term s PData
 pemptyDataPairSummary = pconstant (PD.Constr 0 [PD.B emptyDataPairRoot, PD.I 0, PD.I 0, PD.I 0])
 
+-- | @map_data_summary_v1(empty_data_pair_summary_v1())@.
+emptyDataMapSummary :: PD.Data
+emptyDataMapSummary = PD.Constr 0 [PD.B (blake (dataNodeDomain <> "\x85\x02\x00\x58\x20" <> emptyDataPairRoot <> "\x01\x04")), PD.I 1, PD.I 4]
+
 {- | The parts of a summary (root, CBOR length, memory) and of a sequence
 summary (root, length, payload length, memory).
 -}
@@ -539,8 +542,7 @@ prependList checked headSummary tailSummary =
           plet (headMemory + tailMemory) $ \memory ->
             sequenceOf
               dataListNodeDomain
-              ( pconstant "\x87"
-                  <> item checked headRoot
+              ( (if checked then pconstant "\x87" <> phashItem # headRoot else pconstant "\x87\x58\x20" <> headRoot)
                   <> u32 checked headLength
                   <> pcborUint # headMemory
                   <> item checked tailRoot
@@ -563,8 +565,7 @@ prependPair checked keySummary valueSummary tailSummary =
             plet (keyMemory + valueMemory + tailMemory) $ \memory ->
               sequenceOf
                 dataPairNodeDomain
-                ( pconstant "\x8a"
-                    <> item checked keyRoot
+                ( (if checked then pconstant "\x8a" <> phashItem # keyRoot else pconstant "\x8a\x58\x20" <> keyRoot)
                     <> u32 checked keyLength
                     <> pcborUint # keyMemory
                     <> item checked valueRoot
@@ -586,6 +587,14 @@ pprependDataListSummary = phoistAcyclic $ plam $ prependList True
 -- | @prepend_data_pair_summary_v1(key, value, tail)@.
 pprependDataPairSummary :: Term s (PData :--> PData :--> PData :--> PData)
 pprependDataPairSummary = phoistAcyclic $ plam $ prependPair True
+
+-- | Unchecked 'pprependDataListSummary' for values computed by the decoder.
+pprependDataListUnchecked :: Term s (PData :--> PData :--> PData)
+pprependDataListUnchecked = phoistAcyclic $ plam $ prependList False
+
+-- | Unchecked 'pprependDataPairSummary' for values computed by the decoder.
+pprependDataPairUnchecked :: Term s (PData :--> PData :--> PData :--> PData)
+pprependDataPairUnchecked = phoistAcyclic $ plam $ prependPair False
 
 -- | A constructor node's fields: @list_cbor_length@ of the fields and their parts.
 fieldsOf :: Term s PData -> (Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s b) -> Term s b
@@ -707,7 +716,7 @@ psemanticDataSummary = phoistAcyclic $ pfix $ \self -> plam $ \d ->
         )
       # pdelay
         ( sequenceParts (commitPairs self # (pasMap # d)) $ \root len payload entriesMemory ->
-            plet (headerLength len + payload) $ \cborLength ->
+            plet (pheaderLength len + payload) $ \cborLength ->
               plet (4 + entriesMemory) $ \memory ->
                 pdataNode (sequencePreimage False "\x85\x02" len root cborLength memory) cborLength memory
         )

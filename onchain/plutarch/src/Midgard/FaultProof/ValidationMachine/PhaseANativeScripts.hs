@@ -993,20 +993,14 @@ pverifyPhaseANativeScriptsScan pre witness auxiliary door =
                                                     #|| patLeastScan pemptyContainerSuccessor pre witness claimedSucc c cpD nextCpD
                                                 )
                                         )
-                                        ( pif
-                                            (c.pnscStage #== 7 #|| c.pnscStage #== 8)
-                                            (noSigPrf #&& ptimelockScan pre witness claimedSucc c cpD nextCpD)
-                                            (pconstant False)
-                                        )
+                                        ((c.pnscStage #== 7 #|| c.pnscStage #== 8) #&& noSigPrf #&& ptimelockScan pre witness claimedSucc c cpD nextCpD)
                                     )
                                 )
                             )
                     _ -> \_ -> error "pfieldsN 3 binds three fields"
                 )
-                ( pif
-                    (aTag #== pconstant auxNativeScriptFrameWitness)
-                    (pnonEmpty aFs $ \frameD more -> pnoMore more $ pframeScan pre witness claimedSucc c frameD)
-                    (pconstant False)
+                ( aTag #== pconstant auxNativeScriptFrameWitness
+                    #&& pnonEmpty aFs (\frameD more -> pnoMore more $ pframeScan pre witness claimedSucc c frameD)
                 )
             )
         )

@@ -164,7 +164,7 @@ psummaryWf = phoistAcyclic $ plam $ \s ->
 poptSummaryWf :: Term s (PData :--> PBool)
 poptSummaryWf = phoistAcyclic $ plam $ \optD ->
   pconstr optD $ \t fs ->
-    pif (t #== 1) (pconstant True) (pnonEmpty fs $ \s _ -> psummaryWf # s)
+    t #== 1 #|| pnonEmpty fs (\s _ -> psummaryWf # s)
 
 -- 1. control_is_well_formed -------------------------------------------------------
 
@@ -1395,7 +1395,7 @@ panyHeadAdvances = phoistAcyclic $ plam $ \off srcLen bs ->
             pmatch (pheadAtMajor 5 bs 0) $ \case
               PCborHeadV1 nextOff val ->
                 val #<= pconstant halfUint32Max
-                  #&& pif (val #== 0) (pconstant True) (off + nextOff #< srcLen)
+                  #&& (val #== 0 #|| off + nextOff #< srcLen)
               PNoCborHeadV1 -> pconstant False
           largeCtorOk =
             3 #<= bLen
@@ -1426,11 +1426,7 @@ pframeReadRefuses = phoistAcyclic $ plam $ \control srcOpt ->
                           ( pif
                               (st #== pconstant stageHead)
                               (pinvert (panyHeadAdvances # off # srcLen # bs))
-                              ( pif
-                                  (st #== pconstant stageClose)
-                                  (pbyteAt bs 0 #/= 255 #&& pinvert (panyHeadAdvances # off # srcLen # bs))
-                                  (pconstant False)
-                              )
+                              (st #== pconstant stageClose #&& pbyteAt bs 0 #/= 255 #&& pinvert (panyHeadAdvances # off # srcLen # bs))
                           )
               )
     _ -> perror

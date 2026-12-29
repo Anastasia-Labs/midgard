@@ -104,8 +104,11 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
   semanticWinningActionValidator,
   semanticWinningActionValidator3,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.FaultProof.ValidationTrace.Yields (
+  pbytesListToData,
+  pdescriptorRolesData,
   pmiddleDispatch,
   pmiddleRole,
   pmiddleStage,
@@ -118,7 +121,6 @@ import Midgard.Lib.Data (
   pat,
   pats,
   pcaseInt,
-  pcaseList,
   pcheck,
   pconstrFields,
   pconstrOf,
@@ -155,20 +157,6 @@ middleNoAuxYield roleIdx semFn = plam $ \hashesD ctx ->
     pcheck $
       pmiddleDispatch (pasList # hashesD) txFields (pconstant roleIdx) (pconstant auxNoAuxiliaryWitness) $ \pre tr fields ->
         pnoMore fields (semFn # pre # tr)
-
--- | Convert a @PBuiltinList PByteString@ to @PBuiltinList PData@ of @B@ items.
-pbytesListToData :: Term s (PBuiltinList PByteString :--> PBuiltinList PData)
-pbytesListToData = phoistAcyclic $
-  pfix $ \self -> plam $ \xs ->
-    pcaseList xs (pcon PNil) $ \bs rest ->
-      pconsBuiltin # pB bs # (self # rest)
-
--- | Map @LopRaw.pdescriptorRole@ over @attach_roles : List<Int>@ into @List<Data>@ of @B@ role names.
-pdescriptorRolesData :: Term s (PBuiltinList PData :--> PBuiltinList PData)
-pdescriptorRolesData = phoistAcyclic $
-  pfix $ \self -> plam $ \xs ->
-    pcaseList xs (pcon PNil) $ \rD rest ->
-      pconsBuiltin # pB (LopRaw.pdescriptorRole # (pasInt # rD)) # (self # rest)
 
 -- Group A: 8 Middle-stage withdraw yields -------------------------------------
 
@@ -474,13 +462,4 @@ vtSsOutputProofFinalizeSemanticV1 env =
 -- | @fraud_proofs/validation_trace/script_sources_output_proof_finish_semantic_v1.main@.
 vtSsOutputProofFinishSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtSsOutputProofFinishSemanticV1 env =
-  semanticWinningActionValidator env phaseScriptSources $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (PD.Constr auxNoAuxiliaryWitness []))
-          (\pre -> pverifyScriptSourcesStageFiveFinishSemanticsV1 # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+  semanticWinningNoAuxValidator env phaseScriptSources pverifyScriptSourcesStageFiveFinishSemanticsV1

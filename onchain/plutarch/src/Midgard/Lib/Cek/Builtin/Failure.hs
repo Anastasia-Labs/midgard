@@ -334,13 +334,13 @@ pecdsaSignatureScalarOverflows = phoistAcyclic $ plam $ \sig ->
 pisInlineBytes :: Term s (PData :--> PBool)
 pisInlineBytes = phoistAcyclic $ plam $ \value ->
   pconstr value $ \i fs ->
-    pif
-      (i #== 0)
-      ( plet (pat 0 fs) $ \w ->
-          pdecodeConstantWitness w $ \_ _ ->
-            pasByteStr # pat 0 (pconstrFields w) #== pconstant byteStringType
-      )
-      (pconstant False)
+    i #== 0
+      #&& plet
+        (pat 0 fs)
+        ( \w ->
+            pdecodeConstantWitness w $ \_ _ ->
+              pasByteStr # pat 0 (pconstrFields w) #== pconstant byteStringType
+        )
 
 -- | @malformed_signature_lengths_v1(tag, arguments)@ for @tag@ 21, 52 or 53.
 pmalformedSignatureLengths :: Term s (PInteger :--> PBuiltinList PData :--> PBool)
@@ -353,28 +353,26 @@ pmalformedSignatureLengths = phoistAcyclic $ plam $ \tag args ->
             pif
               (tag #== 52)
               ( pconstr msgVal $ \mi mfs ->
-                  pif
-                    (mi #== 0)
-                    ( plet (pat 0 mfs) $ \mw ->
-                        pdecodeConstantWitness mw $ \_ payload ->
-                          pasByteStr # pat 0 (pconstrFields mw) #== pconstant byteStringType
-                            #&& ( pif
-                                    (keyLen #/= 33 #|| plengthBS # (pasByteStr # payload) #/= 32 #|| sigLen #/= 64)
-                                    (pconstant True)
-                                    (pinvert (psecp256k1PublicKeyIsValid # 52 # key) #|| pecdsaSignatureScalarOverflows # sig)
-                                )
-                    )
-                    (pconstant False)
+                  mi #== 0
+                    #&& plet
+                      (pat 0 mfs)
+                      ( \mw ->
+                          pdecodeConstantWitness mw $ \_ payload ->
+                            pasByteStr # pat 0 (pconstrFields mw) #== pconstant byteStringType
+                              #&& ( keyLen #/= 33
+                                      #|| plengthBS # (pasByteStr # payload) #/= 32
+                                      #|| sigLen #/= 64
+                                      #|| pinvert (psecp256k1PublicKeyIsValid # 52 # key)
+                                      #|| pecdsaSignatureScalarOverflows # sig
+                                  )
+                      )
               )
               ( pisInlineBytes # msgVal
                   #&& pif
                     (tag #== 21)
                     (keyLen #/= 32 #|| sigLen #/= 64)
                     ( pguard (tag #== 53) $
-                        pif
-                          (keyLen #/= 32 #|| sigLen #/= 64)
-                          (pconstant True)
-                          (pinvert (psecp256k1PublicKeyIsValid # 53 # key))
+                        keyLen #/= 32 #|| sigLen #/= 64 #|| pinvert (psecp256k1PublicKeyIsValid # 53 # key)
                     )
               )
 
@@ -439,13 +437,13 @@ pknownBuiltinFailureExceptUncompress = phoistAcyclic $ plam $ \tag args ->
                         pconstantHasType # pconstant byteStringType # source
                           #&& (poutsideInt64 # s #|| poutsideInt64 # l)
                 )
-                $ pif
-                  (tag #== 14)
-                  ( pargs2 args $ \source indexVal ->
-                      pstrict (pinteger # indexVal) $ \pos ->
-                        plengthBS # (pbytes # source) #<= pos #|| pos #< 0
-                  )
-                  (pconstant False)
+                ( tag #== 14
+                    #&& pargs2 args
+                      ( \source indexVal ->
+                          pstrict (pinteger # indexVal) $ \pos ->
+                            plengthBS # (pbytes # source) #<= pos #|| pos #< 0
+                      )
+                )
         )
         ( pif
             (tag #== 21)
@@ -453,10 +451,7 @@ pknownBuiltinFailureExceptUncompress = phoistAcyclic $ plam $ \tag args ->
             $ pif
               (tag #== 25)
               (pargs1 args $ \source -> pinvert (pisValidUtf8 # (pbytes # source)))
-              $ pif
-                (tag #== 33 #|| tag #== 34)
-                (pargs1 args $ \source -> plistPayload # source # plam (\_ items -> pisEmpty items))
-                (pconstant False)
+              ((tag #== 33 #|| tag #== 34) #&& pargs1 args (\source -> plistPayload # source # plam (\_ items -> pisEmpty items)))
         )
     )
     ( pif
@@ -474,13 +469,13 @@ pknownBuiltinFailureExceptUncompress = phoistAcyclic $ plam $ \tag args ->
                       pconstantHasType # pif (tag #== 56) (pconstant blsG1Type) (pconstant blsG2Type) # source
                         #&& poutsideSignedBound # v # (ppowerOf256 # 512)
                 )
-                $ pif
-                  (tag #== 60 #|| tag #== 67)
-                  ( pargs2 args $ \msg domain ->
-                      pconstantHasType # pconstant byteStringType # msg
-                        #&& 255 #< plengthBS # (pbytes # domain)
-                  )
-                  (pconstant False)
+                ( (tag #== 60 #|| tag #== 67)
+                    #&& pargs2 args
+                      ( \msg domain ->
+                          pconstantHasType # pconstant byteStringType # msg
+                            #&& 255 #< plengthBS # (pbytes # domain)
+                      )
+                )
           )
           ( pif
               (tag #== 73)
@@ -509,13 +504,13 @@ pknownBuiltinFailureExceptUncompress = phoistAcyclic $ plam $ \tag args ->
                           pstrict (pinteger # byteVal) $ \byte ->
                             len #< 0 #|| 8192 #< len #|| byte #< 0 #|| 255 #< byte
                     )
-                    $ pif
-                      (tag #== 82 #|| tag #== 83)
-                      ( pargs2 args $ \source amountVal ->
-                          pconstantHasType # pconstant byteStringType # source
-                            #&& poutsideInt64 # (pinteger # amountVal)
-                      )
-                      (pconstant False)
+                    ( (tag #== 82 #|| tag #== 83)
+                        #&& pargs2 args
+                          ( \source amountVal ->
+                              pconstantHasType # pconstant byteStringType # source
+                                #&& poutsideInt64 # (pinteger # amountVal)
+                          )
+                    )
           )
     )
 
@@ -538,10 +533,9 @@ ppv11BuiltinFailure = phoistAcyclic $ plam $ \tag args ->
               pstrict (pinteger # expVal) $ \exponent ->
                 pstrict (pinteger # modVal) $ \modulus ->
                   plet (ppowerOf256 # 1024) $ \bound ->
-                    pif
-                      (modulus #<= 0 #|| poutsideSignedBound # modulus # bound)
-                      (pconstant True)
-                      $ pif
+                    modulus #<= 0
+                      #|| poutsideSignedBound # modulus # bound
+                      #|| pif
                         (modulus #== 1)
                         (pconstant False)
                         ( poutsideSignedBound # base # bound
@@ -602,13 +596,13 @@ ppv11BuiltinFailure = phoistAcyclic $ plam $ \tag args ->
             $ pif
               (tag #== 99)
               (pargs1 args $ \source -> pinvert (pvalueDataIsCanonical # (pdataPayload # source)))
-              $ pif
-                (tag #== 100)
-                ( pargs2 args $ \scalarVal val ->
-                    pstrict (pinteger # scalarVal) $ \scalar ->
-                      panyValueEntry # (pvaluePayload # val) # plam (\_ _ q -> pquantityOutOfBound # (scalar * q))
-                )
-                (pconstant False)
+              ( tag #== 100
+                  #&& pargs2 args
+                    ( \scalarVal val ->
+                        pstrict (pinteger # scalarVal) $ \scalar ->
+                          panyValueEntry # (pvaluePayload # val) # plam (\_ _ q -> pquantityOutOfBound # (scalar * q))
+                    )
+              )
     )
 
 -- | @known_builtin_failure_v1(tag, arguments)@.

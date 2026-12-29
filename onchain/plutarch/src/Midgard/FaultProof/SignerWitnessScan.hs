@@ -68,13 +68,12 @@ signerWitnessScan = plam $ \terminalHashData threadPolicy certPolicyData ctx ->
                             plet (pasByteStr # certPolicyData) $ \certPolicy ->
                               let anchor = WitnessAnchor txId (pasByteStr # wsHashD) (pasInt # kindD)
                                   signerFold found _ item =
-                                    pif
-                                      found
-                                      (pconstant True)
-                                      ( pdecodeMidgardAddressWitnessCbor item $ \w ->
-                                          pblake2b_224 # w.verificationKey #== targetCred
-                                            #&& pverifyEd25519 # w.verificationKey # txId # w.signature
-                                      )
+                                    found
+                                      #|| pdecodeMidgardAddressWitnessCbor item
+                                        ( \w ->
+                                            pblake2b_224 # w.verificationKey #== targetCred
+                                              #&& pverifyEd25519 # w.verificationKey # txId # w.signature
+                                        )
                                in plet
                                     ( plam $ \stride readRange byteAt fieldIdx total count next offset ->
                                         let view = FieldView stride count 0 total (pconstant False) readRange byteAt

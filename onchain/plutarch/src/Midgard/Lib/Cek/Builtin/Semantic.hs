@@ -548,10 +548,7 @@ pverifySemanticDataConstruct = phoistAcyclic $ plam $ \tag args result witness -
   pif
     (tag #== 37)
     (pargs2 args $ \index fields -> pverifySemanticMkConstrData # index # fields # result # witness)
-    $ pif
-      (tag #== 42)
-      (pargs1 args $ \source -> pverifySemanticUnconstrData # source # result # witness)
-      (pconstant False)
+    (tag #== 42 #&& pargs1 args (\source -> pverifySemanticUnconstrData # source # result # witness))
 
 -- | @verify_semantic_data_scalar(tag, arguments, result, witness)@ (tags 39, 40, 41, 44, 45, 46).
 pverifySemanticDataScalarWith :: Bool -> Term s (PInteger :--> PBuiltinList PData :--> PData :--> PData :--> PBool)
@@ -574,10 +571,7 @@ pverifySemanticDataScalarWith compactedOnly = phoistAcyclic $ plam $ \tag args r
               $ pif
                 (tag #== 45)
                 (pargs1 args $ \source -> dataLeaf # source # pconstant integerType # 4 # pconstant False # result # witness)
-                $ pif
-                  (tag #== 46)
-                  (pargs1 args $ \source -> dataLeaf # source # pconstant byteStringType # 5 # pconstant False # result # witness)
-                  (pconstant False)
+                (tag #== 46 #&& pargs1 args (\source -> dataLeaf # source # pconstant byteStringType # 5 # pconstant False # result # witness))
 
 pverifySemanticDataScalar :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> PData :--> PBool)
 pverifySemanticDataScalar = pverifySemanticDataScalarWith False
@@ -989,13 +983,14 @@ pverifySingleSourceSemanticFailure = phoistAcyclic $ plam $ \tag args witness ->
                     ( psemanticListSourceWith False # source # node # listSum # plam
                         (\_ seqSum _ -> pasInt # pat 1 (pconstrFields seqSum) #== 0)
                     )
-                    $ pif
-                      (42 #<= tag #&& tag #<= 46)
-                      ( pguard (ptopNodeMatches # (pdataConstantSummary # source) # node # listSum # pairSum) $
-                          pconstr node $ \nt _ ->
-                            pif (tag #== 42) (1 #< nt) (nt #/= (tag - 41))
-                      )
-                      (pconstant False)
+                    ( 42 #<= tag
+                        #&& tag #<= 46
+                        #&& pguard
+                          (ptopNodeMatches # (pdataConstantSummary # source) # node # listSum # pairSum)
+                          ( pconstr node $ \nt _ ->
+                              pif (tag #== 42) (1 #< nt) (nt #/= (tag - 41))
+                          )
+                    )
       _ -> perror
 
 -- | @verify_semantic_failure_material(tag, arguments, witness)@.
@@ -1040,13 +1035,14 @@ pverifySemanticFailureMaterialV2 = phoistAcyclic $ plam $ \tag args witness ->
                           ( psemanticListSourceWith False # source # node # listSum # plam
                               (\_ seqSum _ -> pasInt # pat 1 (pconstrFields seqSum) #== 0)
                           )
-                          $ pif
-                            (42 #<= tag #&& tag #<= 46)
-                            ( pguard (ptopNodeMatches # (pdataConstantSummary # source) # node # listSum # pairSum) $
-                                pconstr node $ \nt _ ->
-                                  pif (tag #== 42) (1 #< nt) (nt #/= (tag - 41))
-                            )
-                            (pconstant False)
+                          ( 42 #<= tag
+                              #&& tag #<= 46
+                              #&& pguard
+                                (ptopNodeMatches # (pdataConstantSummary # source) # node # listSum # pairSum)
+                                ( pconstr node $ \nt _ ->
+                                    pif (tag #== 42) (1 #< nt) (nt #/= (tag - 41))
+                                )
+                          )
           )
           $ pnoMore (pasList # lnD)
           $ pnoMore (pasList # pnD)
@@ -1175,18 +1171,12 @@ pverifySemanticBuiltin = phoistAcyclic $ plam $ \tag args result witness ->
     ( pif
         (tag #== 29 #|| tag #== 30)
         (pverifySemanticPair # tag # args # result # witness)
-        $ pif
-          (31 #<= tag)
-          (pverifySemanticList # tag # args # result # witness)
-          (pconstant False)
+        (31 #<= tag #&& pverifySemanticList # tag # args # result # witness)
     )
     $ pif
       (tag #== 36)
       (pverifySemanticChooseData # args # result # witness)
-      $ pif
-        (tag #<= 51)
-        (pverifySemanticData # tag # args # result # witness)
-        (pconstant False)
+      (tag #<= 51 #&& pverifySemanticData # tag # args # result # witness)
 
 -- | @verify_semantic_builtin_failure_v1(tag, arguments, witness)@.
 pverifySemanticBuiltinFailure :: Term s (PInteger :--> PBuiltinList PData :--> PData :--> PBool)

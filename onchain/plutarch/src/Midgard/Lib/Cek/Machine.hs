@@ -313,12 +313,9 @@ verifyBuiltinMapConversionStart pre post tag arguments result material =
                     32
                 )
                 $ \controlHash ->
-                  pif
-                    (argsCount #== 1)
-                    ( pasByteStr # pat 2 (pconstrFields pre) #== phashBuiltinValue # tag # 0 # argsCount # argsRoot
-                        #&& semanticStartPost pre post controlHash
-                    )
-                    (pconstant False)
+                  argsCount #== 1
+                    #&& pasByteStr # pat 2 (pconstrFields pre) #== phashBuiltinValue # tag # 0 # argsCount # argsRoot
+                    #&& semanticStartPost pre post controlHash
           )
 
 verifyBuiltinBlsFinalStepWith :: ReturnPostFn s -> Term s PData -> Term s PByteString -> Term s PByteString -> Term s PData -> Term s PData -> Term s PData -> Term s PBool

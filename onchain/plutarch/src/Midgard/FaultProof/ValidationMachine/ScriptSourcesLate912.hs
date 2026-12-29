@@ -89,7 +89,7 @@ import Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78 (
   reasonUnusedScriptWitness,
   withDiscoveryFrame,
  )
-import Midgard.FaultProof.ValidationMachine.Shared (prejectedSuccessorIsExact)
+import Midgard.FaultProof.ValidationMachine.Shared (prejectedSuccessorIsExact, setAt)
 import Midgard.FaultProof.ValidationMachine.SharedExt (
   pappendScriptExecution,
   pcurrentScriptPurposeLeaf,
@@ -140,9 +140,6 @@ import PlutusCore.Data qualified as PD
 -- Internal discovery-record update helpers -------------------------------------
 
 -- | Set fields of a 15-field @ScriptDiscoveryControlV1@ via index replacements.
-setAt :: Int -> a -> [a] -> [a]
-setAt idx v xs = take idx xs <> [v] <> drop (idx + 1) xs
-
 withDisc15 :: Term s PData -> ([Term s PData] -> Term s r) -> Term s r
 withDisc15 discD k = pfieldsN 15 (pconstrFields discD) $ \fs _ -> k fs
 

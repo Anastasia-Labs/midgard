@@ -28,17 +28,18 @@ module Midgard.Lib.ScriptDecode.ListStep (
   plistTick,
 ) where
 
-import Midgard.Lib.Data (pats, pcaseInt, pcaseList, pconstr, pconstrOf, pguard, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Data (pats, pconstr, pconstrOf, pguard, pnonEmpty, (#&&))
 import Midgard.Lib.ScriptDecode.Bulk (
   PDec,
   emptyListSummary,
   emptyPairSummary,
+  pbit,
   pcompile,
+  pdescend,
   pfixedValue,
-  pnoBits,
+  pnodeValue,
   pscanRun,
   pshapeOf,
-  preadBit,
   pstoppedDec,
  )
 import Midgard.Lib.ScriptDecode.Exec
@@ -48,22 +49,9 @@ import Midgard.Lib.ScriptDecode.Machine (
   controlConstFold,
   controlFiller,
   controlListBit,
-  controlNat,
-  controlValue,
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
-
--- | @class_bls_constant@ (not exported by "Midgard.Lib.ScriptDecode.Exec").
-classBlsConstant :: Integer
-classBlsConstant = 14
-
--- | @FValueList@, @FValuePairFirst@, @FValuePairSecond@, @FValueRun@.
-frameValueList, frameValuePairFirst, frameValuePairSecond, frameValueRun :: Integer
-frameValueList = 10
-frameValuePairFirst = 12
-frameValuePairSecond = 13
-frameValueRun = 20
 
 {- | What the loop carries: whether it holds the scan decoder of the element
 type of the @CListBit@ control it arrives at, and that decoder. Only a cons
@@ -82,14 +70,6 @@ pisListControl idx = pconstant controlListBit #<= idx #&& idx #<= pconstant cont
 -- | @step_list_v1@.
 plistStep :: Env s -> Term s PData -> Term s (PBuiltinList PData) -> Term s PByteString -> Term s PInteger -> Term s PData
 plistStep = prunTicks plistTick pmachineOfEx pnoDecoder
-
--- | The constructor with no fields at this index.
-pbare :: Integer -> Term s PData
-pbare i = pconstant (PD.Constr i [])
-
--- | The bit at @position@ of the Flat bytes.
-pbit :: Env s -> Term s PInteger -> Term s PBool
-pbit env position = preadBit # env.window # (env.flatBits + 7 - position)
 
 -- | @CConstFold { Fold { pairs, remaining, sequence }, next }@.
 pconstFold :: Bool -> Term s PData -> PD.Data -> Term s PData -> Term s PData
@@ -159,7 +139,7 @@ plistBit env k ex fields =
                       pscanRun # env.window # (env.flatBits + 7) # scan # cursor #$ plam $ \run after runMemory spent path ->
                         pif
                           (run #== 0)
-                          (pdescend env k ex (cursor + 1) element path)
+                          (pdescendList env k ex (cursor + 1) element path)
                           $ withList
                           $ \popped array count memory ->
                             k.next
@@ -183,59 +163,19 @@ plistBit env k ex fields =
 steps of a scan that stopped in it, with @descend_list@ and @node_value@.
 Every machine it ends at carries no decoder.
 -}
-pdescend :: forall s. Env s -> K ListPart s -> Ex ListPart s -> Term s PInteger -> Term s PData -> Term s (PBuiltinList PData) -> Term s PData
-pdescend env k ex cursor ty path =
+pdescendList :: Env s -> K ListPart s -> Ex ListPart s -> Term s PInteger -> Term s PData -> Term s (PBuiltinList PData) -> Term s PData
+pdescendList env k ex cursor ty path =
   plet (plam $ \c m control -> k.next ex {cursor = c, mem = m, control, part = pnoDecoder}) $ \moveTo ->
-    ( pfix $ \self -> plam $ \c m ty path ->
-        pconstr ty $ \tag tyFields ->
-          let push frame = pconsBuiltin # frame # m
-              -- `descend_list`: the frames of the list the path is in, its
-              -- decoded elements as a run, then on down or at its cons bit.
-              list t array = pnonEmpty tyFields $ \e _ ->
-                pcaseList path (nodeAt t) $ \step rest ->
-                  pconstr step $ \stepTag stepFields ->
-                    pif
-                      (stepTag #== 0)
-                      ( pats [0, 1, 2, 3] stepFields $ \case
-                          [count, memory, units, atD] ->
-                            plet (pconsBuiltin # pconstrOf frameValueList [e, array, count, memory] # pif (0 #< pasInt # count) (push (pconstrOf frameValueRun [pI c, count, units])) m) $ \held ->
-                              plet (pasInt # atD) $ \at ->
-                                pcaseList rest (moveTo # at # held # pconstrOf controlListBit [e]) (\_ _ -> self # (at + 1) # held # e # rest)
-                          _ -> perror
-                      )
-                      (nodeAt t)
-              -- The pair's components no bits encode, then the path.
-              pair = pats [0, 1] tyFields $ \case
-                [a, b] ->
-                  pif (pnoBits # a) (punpair (pfixedValue # a) $ \summary memory -> self # c # push (pconstrOf frameValuePairSecond [summary, memory]) # b # path) $
-                    pif (pnoBits # b) (self # c # push (pconstrOf frameValuePairFirst [b]) # a # path) $
-                      pcaseList path (nodeAt 6) $ \step rest ->
-                        pconstr step $ \stepTag _ ->
-                          pif (stepTag #== 1) (self # c # push (pconstrOf frameValuePairFirst [b]) # a # rest) (nodeAt 6)
-                _ -> perror
-              -- `node_value`: one node of the value.
-              nodeAt :: Integer -> Term s PData
-              nodeAt = \case
-                0 -> moveTo # c # m # pconstrOf controlNat [pbare 1, pI c, pI 0, pI 0, pI 1, pfalse]
-                1 -> moveTo # c # m # pconstant (PD.Constr controlFiller [PD.Constr 0 []])
-                2 -> moveTo # c # m # pconstant (PD.Constr controlFiller [PD.Constr 1 []])
-                -- A unit, or a pair of values no bits encode, never stops a
-                -- scan; a bool's scan, one bit, stops only at or past the end
-                -- of the bits. Both leaves of `node_value` serve the value class.
-                3 -> perror
-                4 -> prefuse env k ex {cursor = c, mem = m} classFlatTruncated c
-                5 -> pnonEmpty tyFields $ \e _ -> moveTo # c # push (pconstrOf frameValueList [e, pfalse, pI 0, pI 0]) # pconstrOf controlListBit [e]
-                6 -> pats [0, 1] tyFields $ \case
-                  [a, b] -> moveTo # c # push (pconstrOf frameValuePairFirst [b]) # pconstrOf controlValue [a]
-                  _ -> perror
-                7 -> moveTo # c # m # pconstant (PD.Constr controlFiller [PD.Constr 4 []])
-                11 -> pnonEmpty tyFields $ \e _ -> moveTo # c # push (pconstrOf frameValueList [e, ptrue, pI 0, pI 0]) # pconstrOf controlListBit [e]
-                12 -> moveTo # c # push (pconstant (PD.Constr frameAssetOuter [PD.I 0, PD.Constr 1 [], PD.Constr 0 [], PD.I 0])) # pbare controlAssetOuterBit
-                _ -> prefuse env k ex {cursor = c, mem = m} classBlsConstant c
-           in pif (12 #< tag) (nodeAt 13) $
-                pcaseInt tag [if i == 5 then list 5 pfalse else if i == 11 then list 11 ptrue else if i == 6 then pair else nodeAt i | i <- [0 .. 12]]
-    )
-      # cursor
-      # ex.mem
-      # ty
-      # path
+    plet
+      ( pnodeValue
+          env
+          k
+          ex
+          moveTo
+          -- A unit, or a pair of values no bits encode, never stops a scan;
+          -- a bool's scan, one bit, stops only at or past the end of the bits.
+          (\_ _ -> perror)
+          (\c m -> prefuse env k ex {cursor = c, mem = m} classFlatTruncated c)
+      )
+      $ \node ->
+        pdescend pfixedValue moveTo node # cursor # ex.mem # ty # path

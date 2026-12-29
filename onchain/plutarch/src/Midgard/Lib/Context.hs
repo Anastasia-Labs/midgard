@@ -61,7 +61,7 @@ module Midgard.Lib.Context (
   prequireYield,
 ) where
 
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pdropList, pguard, pisEmpty, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pdropList, pguard, pisEmpty, pnonEmpty, punpair, (#&&), (#||))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | The fields of the transaction, the redeemer, and the index and fields of
@@ -145,10 +145,8 @@ pspendsRef = phoistAcyclic $ plam $ \ref inputs ->
         ( pfix $ \self -> plam $ \remaining ->
             pcaseList remaining (pconstant False) $ \input rest ->
               pnonEmpty (pconstrFields (pat 0 (pconstrFields input))) $ \inputId afterInputId ->
-                pif
-                  (pasByteStr # inputId #== wantedId #&& pasInt # pat 0 afterInputId #== wantedIndex)
-                  (pconstant True)
-                  (self # rest)
+                (pasByteStr # inputId #== wantedId #&& pasInt # pat 0 afterInputId #== wantedIndex)
+                  #|| self # rest
         )
           # inputs
 
@@ -336,7 +334,7 @@ pwithdrawalOf = phoistAcyclic $ pfix $ \self -> plam $ \wanted withdrawals ->
         pcaseInt
           tag
           [ pconstant False
-          , pif (pasByteStr # pat 0 fields #== wanted) (pconstant True) (self # wanted # rest)
+          , pasByteStr # pat 0 fields #== wanted #|| self # wanted # rest
           ]
 
 {- | Whether the script credential's withdrawal is exactly zero; a transaction
@@ -361,13 +359,13 @@ phasPolicy :: Term s (PByteString :--> PBuiltinList (PBuiltinPair PData PData) :
 phasPolicy = phoistAcyclic $ pfix $ \self -> plam $ \policy entries ->
   pcaseList entries (pconstant False) $ \entry rest ->
     punpair entry $ \entryPolicy _ ->
-      pif (pasByteStr # entryPolicy #== policy) (pconstant True) (self # policy # rest)
+      pasByteStr # entryPolicy #== policy #|| self # policy # rest
 
 -- | Whether a key hash is among the transaction's signatories.
 psignedBy :: Term s (PByteString :--> PBuiltinList PData :--> PBool)
 psignedBy = phoistAcyclic $ pfix $ \self -> plam $ \wanted signatories ->
   pcaseList signatories (pconstant False) $ \signatory rest ->
-    pif (pasByteStr # signatory #== wanted) (pconstant True) (self # wanted # rest)
+    pasByteStr # signatory #== wanted #|| self # wanted # rest
 
 {- | @require_operational_yield_v1@ (@require_authenticated_zero_yield@): the
 reference input at the index (never a negative one) carries a reference

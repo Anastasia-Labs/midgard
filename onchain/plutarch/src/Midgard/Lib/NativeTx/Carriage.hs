@@ -48,12 +48,11 @@ pverifyFieldPreimageCertificateV1 sourceKind cert compactCbor witnessSetTerm ref
                   -- §8.4's tier boundary (no aggregate cap here so > 32,768 B
                   -- fraudulent field preimages remain certifiable for fault proofs).
                   pguard (pconstant chunkBytesK #< total) $
-                    pif
+                    pguard
                       ( pfieldCommitment (pprovenChunks # referenceInputs # total # chunkIndices # (pasList # cert.certChunkDigests))
                           #== expected
                       )
                       (pconstant ())
-                      perror
 
 {- | The mint's walk ('pchunkWalk'): the concatenation of the chunks the
 indices name, each chunk's @blake2b_256@ its digest. With the walk's count

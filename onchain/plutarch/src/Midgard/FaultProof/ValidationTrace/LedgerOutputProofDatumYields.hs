@@ -19,6 +19,9 @@ withdraw redeemers for any of these 18 yields (every handler ignores
 @_redeemer: Data@ and reads claims from the unique dispatcher spend input).
 -}
 module Midgard.FaultProof.ValidationTrace.LedgerOutputProofDatumYields (
+  -- * Shared yield wrapper
+  pstageYield,
+
   -- * P129 (8 datum yields)
   vtLopDatumFoldMapYield,
   vtLopDatumFinalizeFrameYield,

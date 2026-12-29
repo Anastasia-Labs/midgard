@@ -68,8 +68,8 @@ import Midgard.FaultProof.ValidationTrace.Core (
  )
 import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
-  semanticWinningActionValidator,
   semanticWinningActionValidator3,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.Lib.Context (txReferenceInputs)
 import Midgard.Lib.Data (
@@ -79,27 +79,8 @@ import Midgard.Lib.Data (
   pfieldsN,
  )
 import Plutarch.Prelude
-import PlutusLedgerApi.V3 (Data (Constr))
 
 -- Shared builders -------------------------------------------------------------
-
--- | 2-param @NoAuxiliaryWitness@ semantic winning validator.
-noAuxSemanticValidator ::
-  Env ->
-  Integer ->
-  (forall s. Term s (PData :--> PData :--> PBool)) ->
-  Term s (PData :--> PData :--> PData :--> PUnit)
-noAuxSemanticValidator env expectedPhase verifyFn =
-  semanticWinningActionValidator env expectedPhase $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> verifyFn # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 -- | 3-param semantic winning validator taking @(award_script_hash,
 -- computation_thread_policy_id, field_preimage_certificate_policy_id)@.
@@ -151,7 +132,7 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtInputSetsEmptySemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtInputSetsEmptySemanticV1 env = noAuxSemanticValidator env phaseInputSets pverifyInputSetsEmptySemanticsV1
+vtInputSetsEmptySemanticV1 env = semanticWinningNoAuxValidator env phaseInputSets pverifyInputSetsEmptySemanticsV1
 
 {- | @fraud_proofs/validation_trace/input_sets_item_semantic_v1.main@.
 
@@ -185,7 +166,7 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtSignaturesAdvanceSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtSignaturesAdvanceSemanticV1 env = noAuxSemanticValidator env phaseSignatures pverifySignaturesAdvanceSemanticsV1
+vtSignaturesAdvanceSemanticV1 env = semanticWinningNoAuxValidator env phaseSignatures pverifySignaturesAdvanceSemanticsV1
 
 {- | @fraud_proofs/validation_trace/signatures_handoff_semantic_v1.main@.
 
@@ -193,7 +174,7 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtSignaturesHandoffSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtSignaturesHandoffSemanticV1 env = noAuxSemanticValidator env phaseSignatures pverifySignaturesHandoffSemanticsV1
+vtSignaturesHandoffSemanticV1 env = semanticWinningNoAuxValidator env phaseSignatures pverifySignaturesHandoffSemanticsV1
 
 {- | @fraud_proofs/validation_trace/signatures_required_item_semantic_v1.main@.
 
@@ -247,4 +228,4 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtPhaseAScriptPreconditionsSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtPhaseAScriptPreconditionsSemanticV1 env = noAuxSemanticValidator env phasePhaseAScriptPreconditions pverifyPhaseAScriptPreconditionsFinalizeSemanticsV1
+vtPhaseAScriptPreconditionsSemanticV1 env = semanticWinningNoAuxValidator env phasePhaseAScriptPreconditions pverifyPhaseAScriptPreconditionsFinalizeSemanticsV1

@@ -38,6 +38,10 @@ module Midgard.FaultProof.ValidationTrace.Yields (
 
   -- * Value-and-mint asset fold yield (@validation_asset_fold@)
   puniqueAssetFoldDispatch,
+
+  -- * Role-list helpers
+  pbytesListToData,
+  pdescriptorRolesData,
 ) where
 
 import Data.ByteString (ByteString)
@@ -72,7 +76,24 @@ import Midgard.Lib.Data (
   (#&&),
   (#||),
  )
+import Midgard.Lib.LedgerOutput.Proof.Raw qualified as LopRaw
 import Plutarch.Prelude hiding ((#&&), (#||))
+
+-- Role-list helpers -----------------------------------------------------------
+
+-- | Convert a @PBuiltinList PByteString@ to @PBuiltinList PData@ of @B@ items.
+pbytesListToData :: Term s (PBuiltinList PByteString :--> PBuiltinList PData)
+pbytesListToData = phoistAcyclic $
+  pfix $ \self -> plam $ \xs ->
+    pcaseList xs (pcon PNil) $ \bs rest ->
+      pconsBuiltin # pforgetData (pdata bs) # (self # rest)
+
+-- | Map @LopRaw.pdescriptorRole@ over @attach_roles : List<Int>@ into @List<Data>@ of @B@ role names.
+pdescriptorRolesData :: Term s (PBuiltinList PData :--> PBuiltinList PData)
+pdescriptorRolesData = phoistAcyclic $
+  pfix $ \self -> plam $ \xs ->
+    pcaseList xs (pcon PNil) $ \rD rest ->
+      pconsBuiltin # pforgetData (pdata (LopRaw.pdescriptorRole # (pasInt # rD))) # (self # rest)
 
 -- Role constants --------------------------------------------------------------
 
@@ -97,7 +118,7 @@ pmemberBytes :: Term s (PByteString :--> PBuiltinList PData :--> PBool)
 pmemberBytes = phoistAcyclic $ plam $ \needle ->
   pfix $ \self -> plam $ \xs ->
     pcaseList xs (pconstant False) $ \x rest ->
-      pif (pasByteStr # x #== needle) (pconstant True) (self # rest)
+      pasByteStr # x #== needle #|| self # rest
 
 paddrInScripts :: Term s (PBuiltinList PData :--> PData :--> PBool)
 paddrInScripts = phoistAcyclic $ plam $ \hashes addr ->

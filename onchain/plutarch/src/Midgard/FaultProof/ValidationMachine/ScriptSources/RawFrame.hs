@@ -46,6 +46,7 @@ import Midgard.FaultProof.ValidationTrace.Core (
   phashValidationContext,
   phashWorkWitness,
  )
+import Midgard.FaultProof.ValidationMachine.Shared (pdefiniteBytes)
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Context (pindexFrom0)
 import Midgard.Lib.Data (
@@ -63,7 +64,7 @@ import Midgard.Lib.Data (
   (#&&),
   (#||),
  )
-import Midgard.Lib.NativeTx.Codec (pbytesAre, pbytesHead)
+import Midgard.Lib.NativeTx.Codec (pbytesAre)
 import Midgard.Lib.NativeTx.Compact.Source (ptxProofCommitmentV1)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ValidationMerkle (pencodeRawFrontier)
@@ -80,7 +81,7 @@ emptyMintFoldCbor :: ByteString
 emptyMintFoldCbor = "\x8c\x20\x00\x40\x40\x00\x40\x00\x00\x00\x40\x00\x80"
 
 pencodeDefiniteBytes :: Term s PByteString -> Term s PByteString
-pencodeDefiniteBytes bs = pbytesHead # (plengthBS # bs) <> bs
+pencodeDefiniteBytes bs = pdefiniteBytes # bs
 
 pchooseDataBuiltin :: Term s (PData :--> a :--> a :--> a :--> a :--> a :--> a)
 pchooseDataBuiltin = pforce (punsafeBuiltin PLC.ChooseData)

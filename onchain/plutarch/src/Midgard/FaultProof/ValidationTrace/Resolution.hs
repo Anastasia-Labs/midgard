@@ -38,6 +38,8 @@ module Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueWinning,
   semanticWinningValidator,
   semanticWinningActionValidator,
+  semanticWinningNoAuxWith,
+  semanticWinningNoAuxValidator,
   semanticWinningActionValidator3,
   semanticWinningActionValidator4,
   pwithVtContextStep,
@@ -82,6 +84,7 @@ import Midgard.Lib.Data (
   pconstrOf,
   pfieldsN,
   pguard,
+  pinvert,
   pisEmpty,
   pnoMore,
   pnonEmpty,
@@ -182,7 +185,7 @@ presolutionStateIsWellFormed = phoistAcyclic $ plam $ \stateData ->
             #&& pconstrTag (pat 7 (pconstrFields preState)) #/= pconstant phaseTerminal
             #&& plengthBS # opHash #== 32
             #&& plengthBS # chalHash #== 32
-            #&& pif (opHash #== chalHash) (pconstant False) (pconstant True)
+            #&& pinvert (opHash #== chalHash)
     _ -> \_ -> error "pfieldsN 4 binds four fields"
 
 -- | @validation_resolution_v1.prepare_semantic_resolution@.
@@ -689,6 +692,41 @@ semanticWinningActionValidator ::
 semanticWinningActionValidator env expectedPhase runAction =
   plam $ \awardHashData threadPolicyData ctx ->
     runSemanticWinning env expectedPhase awardHashData threadPolicyData ctx runAction
+
+{- | 2-parameter @NoAuxiliaryWitness@ semantic winning validator builder taking
+@(award_script_hash, computation_thread_policy_id)@ and a Haskell-level check
+@pre -> transition -> PBool@ (so fast wrappers such as
+'pverifyScriptIntegrityStageSemanticsFast' inline with zero UPLC overhead).
+-}
+semanticWinningNoAuxWith ::
+  Env ->
+  Integer ->
+  (forall s'. Term s' PData -> Term s' PData -> Term s' PBool) ->
+  Term s (PData :--> PData :--> PData :--> PUnit)
+semanticWinningNoAuxWith env expectedPhase verifyFn =
+  semanticWinningActionValidator env expectedPhase $ \action _ k ->
+    pfieldsN 3 (pconstrFields action) $ \case
+      [inIdxD, outIdxD, transition] -> \_ ->
+        k
+          (pasInt # inIdxD)
+          (pasInt # outIdxD)
+          transition
+          (pconstant (Constr 0 []))
+          (\pre -> verifyFn pre transition)
+      _ -> \_ -> error "pfieldsN 3 binds three fields"
+
+{- | 2-parameter @NoAuxiliaryWitness@ semantic winning validator builder taking
+@(award_script_hash, computation_thread_policy_id)@. Unpacks the 3-field
+@Continue(action)@ (@input_index@, @output_index@, @transition@) and verifies
+@verifyFn # pre # transition@ under @Constr 0 []@ (@NoAuxiliaryWitness@).
+-}
+semanticWinningNoAuxValidator ::
+  Env ->
+  Integer ->
+  (forall s'. Term s' (PData :--> PData :--> PBool)) ->
+  Term s (PData :--> PData :--> PData :--> PUnit)
+semanticWinningNoAuxValidator env expectedPhase verifyFn =
+  semanticWinningNoAuxWith env expectedPhase (\pre transition -> verifyFn # pre # transition)
 
 {- | 3-parameter action-unpacked semantic winning validator builder taking
 @(award_script_hash, computation_thread_policy_id, extra_policy_id)@.

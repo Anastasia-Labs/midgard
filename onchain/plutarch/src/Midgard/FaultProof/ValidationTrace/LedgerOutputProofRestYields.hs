@@ -37,21 +37,18 @@ module Midgard.FaultProof.ValidationTrace.LedgerOutputProofRestYields (
   vtLopStructureFinishYield,
 ) where
 
+import Midgard.FaultProof.ValidationTrace.LedgerOutputProofDatumYields (pstageYield)
 import Midgard.Lib.Context (
   pscriptContext,
   purposeRewarding,
-  txInputs,
-  txRedeemers,
  )
-import Midgard.Lib.Data (pats, pcheck, pguard)
+import Midgard.Lib.Data (pcheck, pguard)
 import Midgard.Lib.LedgerOutput.Proof.Descriptor (
   PClaim (..),
   PDescriptorClaim (..),
-  pattest,
   pchunkWitness,
   pdatumSummaryIsPinned,
   pdispatchDescriptor,
-  pdispatchStage,
   pnativeWitness,
   preferenceScriptIsPinned,
   pscanFactsArePinned,
@@ -84,20 +81,11 @@ pdescriptorYield checkFn = plam $ \dispatchersD ctx ->
       pcheck $
         pdispatchDescriptor (pasList # dispatchersD) tx checkFn
 
-pstageYield ::
+pstageWitnessYield ::
   Integer ->
   (forall s'. Term s' PFrame -> Term s' PData -> Term s' (PMaybe PStepResult)) ->
   Term s (PData :--> PData :--> PUnit)
-pstageYield role stepFn = plam $ \dispatchersD ctx ->
-  pscriptContext ctx $ \tx _redeemer purpose _purposeFields ->
-    pguard (purpose #== pconstant purposeRewarding) $
-      pats [txInputs, txRedeemers] tx $ \case
-        [inputsD, redeemersD] ->
-          pcheck $
-            pdispatchStage (pasList # dispatchersD) (pconstant role) (pasList # inputsD) (pasMap # redeemersD) $ \claim ->
-              plet claim.clControl $ \ctrl ->
-                pattest # claim.clNextControlCbor # stepFn ctrl claim.clWitness
-        _ -> perror
+pstageWitnessYield role stepFn = pstageYield role (\ctrl cl -> stepFn ctrl cl.clWitness)
 
 -- 4 Descriptor yields ----------------------------------------------------------
 
@@ -125,40 +113,40 @@ vtLoDescValueSummaryYield = pdescriptorYield $ \cl ->
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_structure_yield.main@ (role 0).
 vtLopStructureYield :: Term s (PData :--> PData :--> PUnit)
-vtLopStructureYield = pstageYield 0 $ \ctrl wit ->
+vtLopStructureYield = pstageWitnessYield 0 $ \ctrl wit ->
   pstructureHeaders # ctrl # (pchunkWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_value_yield.main@ (role 1).
 vtLopValueYield :: Term s (PData :--> PData :--> PUnit)
-vtLopValueYield = pstageYield 1 $ \ctrl wit ->
+vtLopValueYield = pstageWitnessYield 1 $ \ctrl wit ->
   pvalueFold # ctrl # (pvalueWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_reference_script_yield.main@ (role 8).
 vtLopReferenceScriptYield :: Term s (PData :--> PData :--> PUnit)
-vtLopReferenceScriptYield = pstageYield 8 $ \ctrl wit ->
+vtLopReferenceScriptYield = pstageWitnessYield 8 $ \ctrl wit ->
   preferenceScript # ctrl # (pwindowWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_script_hash_yield.main@ (role 9).
 vtLopScriptHashYield :: Term s (PData :--> PData :--> PUnit)
-vtLopScriptHashYield = pstageYield 9 $ \ctrl wit ->
+vtLopScriptHashYield = pstageWitnessYield 9 $ \ctrl wit ->
   pscriptHash # ctrl # (pwindowWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_native_script_yield.main@ (role 10).
 vtLopNativeScriptYield :: Term s (PData :--> PData :--> PUnit)
-vtLopNativeScriptYield = pstageYield 10 $ \ctrl wit ->
+vtLopNativeScriptYield = pstageWitnessYield 10 $ \ctrl wit ->
   pnativeScript # ctrl # (pnativeWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_structure_assets_yield.main@ (role 11).
 vtLopStructureAssetsYield :: Term s (PData :--> PData :--> PUnit)
-vtLopStructureAssetsYield = pstageYield 11 $ \ctrl wit ->
+vtLopStructureAssetsYield = pstageWitnessYield 11 $ \ctrl wit ->
   pstructureAssets # ctrl # (pchunkWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_structure_optional_yield.main@ (role 12).
 vtLopStructureOptionalYield :: Term s (PData :--> PData :--> PUnit)
-vtLopStructureOptionalYield = pstageYield 12 $ \ctrl wit ->
+vtLopStructureOptionalYield = pstageWitnessYield 12 $ \ctrl wit ->
   pstructureOptional # ctrl # (pchunkWitness # wit)
 
 -- | @fraud_proofs/validation_trace/ledger_output_proof_structure_finish_yield.main@ (role 13).
 vtLopStructureFinishYield :: Term s (PData :--> PData :--> PUnit)
-vtLopStructureFinishYield = pstageYield 13 $ \ctrl wit ->
+vtLopStructureFinishYield = pstageWitnessYield 13 $ \ctrl wit ->
   pstructureFinish # ctrl # (pchunkWitness # wit)

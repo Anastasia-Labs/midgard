@@ -771,12 +771,11 @@ pcheckMergeOrder :: Term s (PBool :--> PData :--> PData :--> PData :--> PByteStr
 pcheckMergeOrder = phoistAcyclic $ plam $ \checkOrder otherCur kSumThis peekOtherOpt kThis kOther ->
   pif
     checkOrder
-    ( pif
-        (pisEmptyCursor # otherCur)
-        (pconstant True)
-        ( expectSome peekOtherOpt $ \peekNode ->
-            pcheckKey # kSumThis # kThis #&& ppeekKey # otherCur # peekNode # kOther #&& kThis #< kOther
-        )
+    ( pisEmptyCursor # otherCur
+        #|| expectSome peekOtherOpt
+          ( \peekNode ->
+              pcheckKey # kSumThis # kThis #&& ppeekKey # otherCur # peekNode # kOther #&& kThis #< kOther
+          )
     )
     (pconstant True)
 

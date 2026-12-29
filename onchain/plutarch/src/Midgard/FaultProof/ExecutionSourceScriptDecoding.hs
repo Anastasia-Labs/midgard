@@ -13,7 +13,7 @@ module Midgard.FaultProof.ExecutionSourceScriptDecoding (
 import Midgard.FaultProof.Step (finalizer)
 import Midgard.FaultProof.Substrate.Proof (pterminalContradictionV1)
 import Midgard.FaultProof.Thread (Thread (..))
-import Midgard.Lib.Data (pat, pconstr, pconstrFields, pguard, (#||))
+import Midgard.Lib.Data (pat, pconstr, pconstrFields, pguard, (#&&), (#||))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | @execution_source_script_decoding/terminal@. Parameters, in blueprint order:
@@ -25,12 +25,8 @@ executionSourceScriptDecodingTerminal = finalizer $ \thread ->
     pguard (optTag #== 0) $
       plet (pat 0 (pconstrFields (pat 0 optFields))) $ \subject ->
         pconstr (pat 5 (pconstrFields subject)) $ \rOptTag rOptFields ->
-          pif
-            (rOptTag #== 0)
-            ( pconstr (pat 0 rOptFields) $ \reasonTag _ ->
-                pif
-                  (reasonTag #== 35 #|| reasonTag #== 36 #|| reasonTag #== 37)
-                  (pterminalContradictionV1 # subject # pconstant False)
-                  (pconstant False)
-            )
-            (pconstant False)
+          rOptTag #== 0
+            #&& ( pconstr (pat 0 rOptFields) $ \reasonTag _ ->
+                    (reasonTag #== 35 #|| reasonTag #== 36 #|| reasonTag #== 37)
+                      #&& (pterminalContradictionV1 # subject # pconstant False)
+                )

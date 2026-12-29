@@ -223,11 +223,7 @@ pclaimedWith = phoistAcyclic $ plam $ \runs operands res src first k ->
                                             #&& 0 #< pbyteAt (pwindow # pieces # 4 # 1) 0
                                         )
                                         $ plet
-                                          ( pif
-                                              (opening #== pconstant "\xc3\x5f")
-                                              (pconstant True)
-                                              (pguard (opening #== pconstant "\xc2\x5f") (pconstant False))
-                                          )
+                                          (opening #== pconstant "\xc3\x5f" #|| pguard (opening #== pconstant "\xc2\x5f") (pconstant False))
                                           $ \neg ->
                                             k # neg # (64 * full + tailLen) # pieces # full # tailAt # mem
                                   )

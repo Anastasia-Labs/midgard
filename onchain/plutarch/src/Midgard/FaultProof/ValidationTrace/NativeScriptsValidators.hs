@@ -30,6 +30,7 @@ import Midgard.FaultProof.ValidationTrace.Core (phaseNativeScripts)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
   semanticWinningActionValidator,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.Lib.Data (
   pconstrFields,
@@ -53,16 +54,7 @@ Parameters in blueprint order: @award_script_hash@, @computation_thread_policy_i
 -}
 vtNativeScriptsTerminalSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtNativeScriptsTerminalSemanticV1 env =
-  semanticWinningActionValidator env phaseNativeScripts $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> pverifyNativeScriptsTerminalSemanticsV1 # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+  semanticWinningNoAuxValidator env phaseNativeScripts pverifyNativeScriptsTerminalSemanticsV1
 
 {- | @fraud_proofs/validation_trace/native_scripts_native_semantic_v1.main@.
 

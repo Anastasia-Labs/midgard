@@ -19,7 +19,6 @@ invalid head (the caller skims). These are Aiken's @GotEnd@,
 module Midgard.Lib.ScriptDecode.DataCbor (
   maxDataBytesChunk,
   skimChunksPerTick,
-  classInvalidData,
   PStop,
   PHeadOk,
   ptakeByte,
@@ -29,7 +28,7 @@ module Midgard.Lib.ScriptDecode.DataCbor (
   pchunksEnd,
 ) where
 
-import Midgard.Lib.ScriptDecode.Exec (classFlatTruncated, pindexByte, ppow2)
+import Midgard.Lib.ScriptDecode.Exec (classFlatTruncated, classInvalidData, pindexByte, ppow2)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude
 
@@ -40,10 +39,6 @@ maxDataBytesChunk = 64
 -- | @skim_chunks_per_tick@.
 skimChunksPerTick :: Integer
 skimChunksPerTick = 32
-
--- | @class_invalid_data@. Owed to "Midgard.Lib.ScriptDecode.Exec", which exports the other classes.
-classInvalidData :: Integer
-classInvalidData = 16
 
 -- | A read that stops: the refusal class (0 for invalid CBOR) and its bit.
 type PStop = PInteger :--> PInteger :--> PData

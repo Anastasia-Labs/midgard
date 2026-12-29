@@ -301,12 +301,11 @@ wellFormedWith width control =
                                                                           (int abl)
                                                                           ( \abLen ->
                                                                               abLen #== expectedBlockLen tot cu
-                                                                                #&& pif
-                                                                                  (abLen #== pconstant blockBytes)
-                                                                                  (pconstant True)
-                                                                                  ( plet (pconstant blockBytes - abLen) $ \padLen ->
-                                                                                      psliceBS # abLen # padLen # abBs #== preplicateByte # padLen # 0
-                                                                                  )
+                                                                                #&& ( abLen #== pconstant blockBytes
+                                                                                        #|| plet
+                                                                                          (pconstant blockBytes - abLen)
+                                                                                          (\padLen -> psliceBS # abLen # padLen # abBs #== preplicateByte # padLen # 0)
+                                                                                    )
                                                                                 #&& plengthBS # bytes wv #== pconstant blockBytes
                                                                                 #&& plet
                                                                                   (int rnd)
@@ -472,12 +471,10 @@ decodeControlWith width bs =
                                 pguard (afterCv + pif shortLen 270 271 #== len) $
                                   plet (preadChunked128 # bs # afterCv) $ \ab ->
                                     pguard
-                                      ( pif
-                                          (abLen #== pconstant blockBytes)
-                                          (pconstant True)
-                                          ( plet (pconstant blockBytes - abLen) $ \padLen ->
-                                              psliceBS # abLen # padLen # ab #== preplicateByte # padLen # 0
-                                          )
+                                      ( abLen #== pconstant blockBytes
+                                          #|| plet
+                                            (pconstant blockBytes - abLen)
+                                            (\padLen -> psliceBS # abLen # padLen # ab #== preplicateByte # padLen # 0)
                                       )
                                       $ plet (afterCv + 134)
                                       $ \lenOff ->

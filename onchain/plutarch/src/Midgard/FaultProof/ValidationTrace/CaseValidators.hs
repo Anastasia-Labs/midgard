@@ -287,7 +287,7 @@ panyInputAtScript = phoistAcyclic $ plam $ \policy ->
     pcaseList xs (pconstant False) $ \inp rest ->
       pinput inp $ \_ out ->
         pconstr (pat 0 (pconstrFields (pat 0 (pconstrFields out)))) $ \tag fs ->
-          pif (tag #== 1 #&& pasByteStr # pat 0 fs #== policy) (pconstant True) (self # rest)
+          (tag #== 1 #&& pasByteStr # pat 0 fs #== policy) #|| self # rest
 
 -- Validators ------------------------------------------------------------------
 
@@ -643,13 +643,11 @@ vtCaseV1 env = plam $ \hubOracleD configPolicyD threadPolicyD bondLovelaceD prot
                                                                                                                         #&& ( pfix $ \self -> plam $ \xs ->
                                                                                                                                 pcaseList xs (pconstant False) $ \o rest ->
                                                                                                                                   poutput o $ \oAddr oVal oDatum _ ->
-                                                                                                                                    pif
-                                                                                                                                      ( oAddr #== leftoverAddr
-                                                                                                                                          #&& oDatum #== pconstrOf 2 [threadOutRef]
-                                                                                                                                          #&& leftover #<= padaOf (pnonEmpty (pasMap # oVal) const)
-                                                                                                                                      )
-                                                                                                                                      (pconstant True)
-                                                                                                                                      (self # rest)
+                                                                                                                                    ( oAddr #== leftoverAddr
+                                                                                                                                        #&& oDatum #== pconstrOf 2 [threadOutRef]
+                                                                                                                                        #&& leftover #<= padaOf (pnonEmpty (pasMap # oVal) const)
+                                                                                                                                    )
+                                                                                                                                      #|| self # rest
                                                                                                                             )
                                                                                                                           # outputs
                                                                                   _ -> perror

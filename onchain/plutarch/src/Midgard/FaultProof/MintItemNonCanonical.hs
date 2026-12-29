@@ -510,10 +510,9 @@ mintItemNonCanonicalStep04 = finalizer $ \thread ->
                   (pterminalContradictionV1 # subjectD # pconstant False)
                   ( pstateIsWellFormedV1 # stateD
                       #&& outcome #== pconstant outcomeNonCanonical
-                      #&& pif
-                        (pasInt # pat 1 (pconstrFields subjectD) #== pconstant directionWrongfulAcceptance)
-                        (pconstant True)
-                        (pinvert (pleafAdmitsPhase subjectD (pconstant True) 8))
+                      #&& ( pasInt # pat 1 (pconstrFields subjectD) #== pconstant directionWrongfulAcceptance
+                              #|| pinvert (pleafAdmitsPhase subjectD (pconstant True) 8)
+                          )
                   )
             _ -> perror
       ]

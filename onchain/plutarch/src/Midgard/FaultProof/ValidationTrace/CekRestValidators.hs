@@ -54,7 +54,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   pisWinningResolution,
   prepareSelectedValidator,
   pwithVtSpendUnpacked,
-  semanticWinningActionValidator,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.FaultProof.ValidationTrace.Yields (prequireSemanticYieldV1)
 import Midgard.Lib.Cek.SemanticChain (
@@ -110,16 +110,7 @@ Parameters in blueprint order: @award_script_hash@,
 -}
 vtCekFinishSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtCekFinishSemanticV1 env =
-  semanticWinningActionValidator env phaseCek $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> pverifyCekFinishSemanticsV1 # pre # transition)
-      _ -> \_ -> perror
+  semanticWinningNoAuxValidator env phaseCek pverifyCekFinishSemanticsV1
 
 -- 3. cek_execution_selection_semantic_v1.main ---------------------------------
 

@@ -547,16 +547,13 @@ g2Infinity = BS.cons 0xc0 (BS.replicate 95 0)
 pblsUncompressHeaderIsInvalid :: Term s (PInteger :--> PByteString :--> PBool)
 pblsUncompressHeaderIsInvalid = phoistAcyclic $ plam $ \tag encoded ->
   plet (pbyteAt encoded 0) $ \first ->
-    pif
-      (first #< 128)
-      (pconstant True)
-      ( pif
-          (192 #<= first)
-          (pinvert (encoded #== pif (tag #== 66) (pconstant g2Infinity) (pconstant g1Infinity)))
-          ( pconstant fieldPrime #<= pblsCompressedCoordinate # encoded # 0
-              #|| (tag #== 66 #&& pconstant fieldPrime #<= pbyteStringToInteger # pmostSignificantFirst # (psliceBS # 48 # 48 # encoded))
-          )
-      )
+    first #< 128
+      #|| pif
+        (192 #<= first)
+        (pinvert (encoded #== pif (tag #== 66) (pconstant g2Infinity) (pconstant g1Infinity)))
+        ( pconstant fieldPrime #<= pblsCompressedCoordinate # encoded # 0
+            #|| (tag #== 66 #&& pconstant fieldPrime #<= pbyteStringToInteger # pmostSignificantFirst # (psliceBS # 48 # 48 # encoded))
+        )
 
 -- | @bls_point_encoding_is_invalid_v1(tag, encoded)@ for @tag@ 59 (G1) or 66 (G2).
 pblsPointEncodingIsInvalid :: Term s (PInteger :--> PByteString :--> PBool)
@@ -577,21 +574,18 @@ twice (header and point checks fused).
 pblsUncompressEncodingIsInvalid :: Term s (PInteger :--> PByteString :--> PBool)
 pblsUncompressEncodingIsInvalid = phoistAcyclic $ plam $ \tag encoded ->
   plet (pbyteAt encoded 0) $ \first ->
-    pif
-      (first #< 128)
-      (pconstant True)
-      ( pif
-          (192 #<= first)
-          (pinvert (encoded #== pif (tag #== 59) (pconstant g1Infinity) (pconstant g2Infinity)))
-          ( plet (pblsCompressedCoordinate # encoded # 0) $ \c1 ->
-              pif
-                (tag #== 59)
-                (pconstant fieldPrime #<= c1 #|| pg1PointIsInvalid # c1)
-                ( plet (pbyteStringToInteger # pmostSignificantFirst # (psliceBS # 48 # 48 # encoded)) $ \c0 ->
-                    pconstant fieldPrime #<= c1 #|| pconstant fieldPrime #<= c0 #|| pg2PointIsInvalid # c0 # c1
-                )
-          )
-      )
+    first #< 128
+      #|| pif
+        (192 #<= first)
+        (pinvert (encoded #== pif (tag #== 59) (pconstant g1Infinity) (pconstant g2Infinity)))
+        ( plet (pblsCompressedCoordinate # encoded # 0) $ \c1 ->
+            pif
+              (tag #== 59)
+              (pconstant fieldPrime #<= c1 #|| pg1PointIsInvalid # c1)
+              ( plet (pbyteStringToInteger # pmostSignificantFirst # (psliceBS # 48 # 48 # encoded)) $ \c0 ->
+                  pconstant fieldPrime #<= c1 #|| pconstant fieldPrime #<= c0 #|| pg2PointIsInvalid # c0 # c1
+              )
+        )
 
 -- | @bls_uncompress_failure_v1(tag, arguments)@ for @tag@ 59 (G1) or 66 (G2).
 pblsUncompressFailure :: Term s (PInteger :--> PBuiltinList PData :--> PBool)
@@ -599,10 +593,8 @@ pblsUncompressFailure = phoistAcyclic $ plam $ \tag arguments ->
   exactly 1 arguments $ \case
     [source] ->
       plet (pbytes # source) $ \encoded ->
-        pif
-          (plengthBS # encoded #/= pif (tag #== 59) 48 96)
-          (pconstant True)
-          (pblsUncompressEncodingIsInvalid # tag # encoded)
+        plengthBS # encoded #/= pif (tag #== 59) 48 96
+          #|| pblsUncompressEncodingIsInvalid # tag # encoded
     _ -> perror
 
 -- Runtime typing ----------------------------------------------------------------

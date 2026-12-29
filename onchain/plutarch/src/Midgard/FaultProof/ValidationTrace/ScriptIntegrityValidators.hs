@@ -40,28 +40,9 @@ import Midgard.FaultProof.ValidationMachine.ScriptIntegrity (
 import Midgard.FaultProof.ValidationTrace.Core (phaseScriptIntegrity)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
-  semanticWinningActionValidator,
+  semanticWinningNoAuxWith,
  )
-import Midgard.Lib.Data (pconstrFields, pfieldsN)
 import Plutarch.Prelude
-import PlutusLedgerApi.V3 (Data (Constr))
-
--- | Shared builder for @ScriptIntegrity@ @NoAuxiliaryWitness@ semantic winners.
-siSemanticValidator ::
-  Env ->
-  (forall s. Term s (PData :--> PData :--> PData :--> PBool)) ->
-  Term s (PData :--> PData :--> PData :--> PUnit)
-siSemanticValidator env verifyFn =
-  semanticWinningActionValidator env phaseScriptIntegrity $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr 0 []))
-          (\pre -> pverifyScriptIntegrityStageSemanticsFast verifyFn pre transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 {- | @fraud_proofs/validation_trace/script_integrity_v1.main@.
 
@@ -77,7 +58,8 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtScriptIntegrityAuthenticationSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtScriptIntegrityAuthenticationSemanticV1 env = siSemanticValidator env pverifyScriptIntegrityAuthentication
+vtScriptIntegrityAuthenticationSemanticV1 env =
+  semanticWinningNoAuxWith env phaseScriptIntegrity (pverifyScriptIntegrityStageSemanticsFast pverifyScriptIntegrityAuthentication)
 
 {- | @fraud_proofs/validation_trace/script_integrity_compact_semantic_v1.main@.
 
@@ -85,7 +67,8 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtScriptIntegrityCompactSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtScriptIntegrityCompactSemanticV1 env = siSemanticValidator env pverifyScriptIntegrityCompact
+vtScriptIntegrityCompactSemanticV1 env =
+  semanticWinningNoAuxWith env phaseScriptIntegrity (pverifyScriptIntegrityStageSemanticsFast pverifyScriptIntegrityCompact)
 
 {- | @fraud_proofs/validation_trace/script_integrity_witness_set_semantic_v1.main@.
 
@@ -93,7 +76,8 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtScriptIntegrityWitnessSetSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtScriptIntegrityWitnessSetSemanticV1 env = siSemanticValidator env pverifyScriptIntegrityWitnessSet
+vtScriptIntegrityWitnessSetSemanticV1 env =
+  semanticWinningNoAuxWith env phaseScriptIntegrity (pverifyScriptIntegrityStageSemanticsFast pverifyScriptIntegrityWitnessSet)
 
 {- | @fraud_proofs/validation_trace/script_integrity_finalize_semantic_v1.main@.
 
@@ -101,4 +85,5 @@ Parameters in blueprint order: @award_script_hash@,
 @computation_thread_policy_id@.
 -}
 vtScriptIntegrityFinalizeSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
-vtScriptIntegrityFinalizeSemanticV1 env = siSemanticValidator env pverifyScriptIntegrityFinalize
+vtScriptIntegrityFinalizeSemanticV1 env =
+  semanticWinningNoAuxWith env phaseScriptIntegrity (pverifyScriptIntegrityStageSemanticsFast pverifyScriptIntegrityFinalize)

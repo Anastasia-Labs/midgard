@@ -74,6 +74,7 @@ import Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
   pscriptSourcesStageZeroSuccessorWorkIsExact,
  )
 import Midgard.FaultProof.ValidationMachine.Shared (
+  setAt,
   pdefiniteBytes,
   prejectedSuccessorIsExact,
  )
@@ -170,10 +171,6 @@ withSs31 ctrlD k = pfieldsN 31 (pconstrFields ctrlD) $ \fs _ -> k fs
 -- | Construct a 31-field @ScriptSourcesControlV1@ @Data@.
 mkSs31 :: [Term s PData] -> Term s PData
 mkSs31 = pconstrOf 0
-
--- | Replace field @idx@ (0-based) in a fixed-length Haskell list.
-setAt :: Int -> a -> [a] -> [a]
-setAt idx v xs = take idx xs <> [v] <> drop (idx + 1) xs
 
 -- | Open field 3 (@required_observers@, fixed 30-byte stride) directly by commitment.
 popenObserverFieldItem ::

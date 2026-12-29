@@ -36,7 +36,6 @@ module Midgard.FaultProof.ValidationTrace.ScriptSourcesEarlyValidators (
 import Midgard.Env (Env)
 import Midgard.FaultProof.ValidationMachine.FieldDoor (MachineFieldDoor (..))
 import Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
-  auxNoAuxiliaryWitness,
   auxScriptSourceHashBlockWitness,
   auxTransactionFieldChunkWitness,
   auxTransactionRedeemerItemBeginWitness,
@@ -52,6 +51,7 @@ import Midgard.FaultProof.ValidationTrace.Core (phaseScriptSources)
 import Midgard.FaultProof.ValidationTrace.Resolution (
   semanticWinningActionValidator,
   semanticWinningActionValidator4,
+  semanticWinningNoAuxValidator,
  )
 import Midgard.Lib.Context (txReferenceInputs)
 import Midgard.Lib.Data (
@@ -61,7 +61,6 @@ import Midgard.Lib.Data (
   pfieldsN,
  )
 import Plutarch.Prelude
-import PlutusLedgerApi.V3 (Data (Constr))
 
 -- Shared builders -------------------------------------------------------------
 
@@ -70,17 +69,7 @@ noAuxScriptSourcesValidator ::
   Env ->
   (forall s. Term s (PData :--> PData :--> PBool)) ->
   Term s (PData :--> PData :--> PData :--> PUnit)
-noAuxScriptSourcesValidator env verifyFn =
-  semanticWinningActionValidator env phaseScriptSources $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (Constr auxNoAuxiliaryWitness []))
-          (\pre -> verifyFn # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+noAuxScriptSourcesValidator env = semanticWinningNoAuxValidator env phaseScriptSources
 
 -- | 4-param ScriptSources semantic validator taking @(award_script_hash,
 -- computation_thread_policy_id, field_preimage_certificate_policy_id,

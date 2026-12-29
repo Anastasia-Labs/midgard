@@ -927,10 +927,7 @@ pitemsEvery ::
   Term s FieldRule
 pitemsEvery stride check = plam $ \bytes end start _ ->
   ( pfix $ \self -> plam $ \offset ->
-      pif
-        (offset #== end)
-        (pconstant True)
-        (pif (check bytes offset) (self # (offset + pconstant stride)) (pconstant False))
+      offset #== end #|| (check bytes offset #&& self # (offset + pconstant stride))
   )
     # start
 

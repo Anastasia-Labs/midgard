@@ -178,7 +178,7 @@ pbytesDone k ex after purposeIdx acc =
 pkeyFollows :: Term s PData -> Term s PByteString -> Term s PBool
 pkeyFollows previous key =
   pconstr previous $ \tag fields ->
-    pif (tag #== 1) (pconstant True) (pasByteStr # pnonEmpty fields const #< key)
+    tag #== 1 #|| pasByteStr # pnonEmpty fields const #< key
 
 -- UTF-8 -----------------------------------------------------------------------
 

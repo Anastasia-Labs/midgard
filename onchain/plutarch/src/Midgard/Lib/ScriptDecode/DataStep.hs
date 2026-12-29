@@ -29,17 +29,15 @@ module Midgard.Lib.ScriptDecode.DataStep (
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Midgard.Lib.CekData (dataListNodeDomain, dataNodeDomain, dataPairNodeDomain, emptyDataPairRoot, pemptyDataListSummary, pemptyDataPairSummary)
+import Midgard.Lib.CekData (emptyDataMapSummary, pemptyDataListSummary, pemptyDataPairSummary, pprependDataListUnchecked, pprependDataPairUnchecked)
 import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pconstrOf, punpair, (#&&), (#/=), (#||))
-import Midgard.Lib.ScriptDecode.DataCbor (classInvalidData, maxDataBytesChunk, pchunksEnd, pheadFrom, preadHead, ptakeByte, ptakeSlice, skimChunksPerTick)
+import Midgard.Lib.ScriptDecode.DataCbor (maxDataBytesChunk, pchunksEnd, pheadFrom, preadHead, ptakeByte, ptakeSlice, skimChunksPerTick)
 import Midgard.Lib.ScriptDecode.Exec
 import Midgard.Lib.ScriptDecode.Machine (controlData, controlRefused, controlValueReturn)
 import Midgard.Lib.ScriptDecode.Sink (pemptySink, pmagFinish, pmagNew, pmagPush, psinkLength, psinkPush, psinkRoot)
-import Midgard.Lib.ScriptDecode.Summary (pbytesSummary, pcborUint, pdataNode, phashBlobChunk, pintegerSummary)
-import Plutarch.Builtin.Crypto (pblake2b_256)
+import Midgard.Lib.ScriptDecode.Summary (pbytesSummary, pcborUint, pdataNode, phashBlobChunk, pheaderLength, pintegerSummary)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
-import PlutusTx.Builtins qualified as Builtins
 
 -- | @is_data_control_v1@ on a control's index.
 pisDataControl :: Term s PInteger -> Term s PBool
@@ -48,15 +46,6 @@ pisDataControl idx = idx #== pconstant controlData
 -- | @step_data_v1@.
 pdataStep :: Env s -> Term s PData -> Term s (PBuiltinList PData) -> Term s PByteString -> Term s PInteger -> Term s PData
 pdataStep = psegment pdataTick
-
--- Owed exports ----------------------------------------------------------------
--- Frame indices owed to "Midgard.Lib.ScriptDecode.Exec", beside the ones it exports.
-
--- | @FValueItem@, @FDataList@, @FDataMap@.
-frameValueItem, frameDataList, frameDataMap :: Integer
-frameValueItem = 11
-frameDataList = 18
-frameDataMap = 19
 
 -- DataMode ----------------------------------------------------------------------
 
@@ -82,99 +71,9 @@ pnone :: Term s PData
 pnone = pconstant (PD.Constr 1 [])
 
 -- Summaries ---------------------------------------------------------------------
--- Unchecked twins of @prepend_data_list_summary_v1@ (= @bulk.prepend_v1@),
--- @prepend_data_pair_summary_v1@, @list_data_summary_v1@,
--- @small_constr_data_summary_v1@, @large_constr_data_summary_v1@ and
--- @map_data_summary_v1@. "Midgard.Lib.CekData" keeps the unchecked
--- prepends private (@prependList False@, @prependPair False@) and exports only
--- checked summary constructors; see the module note for why no check here can
--- fail. Owed: fold these, 'blake', 'hashHead' and 'emptyMapSummary' into
--- "Midgard.Lib.CekData" (@prependList False@, @prependPair False@,
--- @smallPreimage@, @largePreimage@, @sequencePreimage@, @headerLength@).
-
-blake :: ByteString -> ByteString
-blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
 
 hashHead :: ByteString
 hashHead = BS.pack [0x58, 0x20]
-
--- | @map_data_summary_v1(empty_data_pair_summary_v1())@.
-emptyMapSummary :: PD.Data
-emptyMapSummary = PD.Constr 0 [PD.B (blake (dataNodeDomain <> BS.pack [0x85, 0x02, 0x00] <> hashHead <> emptyDataPairRoot <> BS.pack [0x01, 0x04])), PD.I 1, PD.I 4]
-
--- | A sequence summary of a list or pair node whose encoding, after its domain, is @body@.
-psequence :: ByteString -> Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PData
-psequence domain body n payload memory =
-  pconstrOf 0 [pB (pblake2b_256 # (pconstant domain <> body)), pI n, pI payload, pI memory]
-
--- | @prepend_data_list_summary_v1(head, tail)@.
-pprependItem :: Term s (PData :--> PData :--> PData)
-pprependItem = phoistAcyclic $ plam $ \headS seqS ->
-  pats [0, 1, 2] (pconstrFields headS) $ \case
-    [hr, hcD, hmD] ->
-      pats [0, 1, 2, 3] (pconstrFields seqS) $ \case
-        [tr, tn, tp, tm] ->
-          plet (pasInt # hcD) $ \hc ->
-            plet (pasInt # hmD) $ \hm ->
-              plet (pasInt # tn + 1) $ \n ->
-                plet (hc + pasInt # tp) $ \payload ->
-                  plet (hm + pasInt # tm) $ \memory ->
-                    psequence
-                      dataListNodeDomain
-                      ( pconstant (BS.singleton 0x87 <> hashHead)
-                          <> pasByteStr # hr
-                          <> pcborUint # hc
-                          <> pcborUint # hm
-                          <> pconstant hashHead
-                          <> pasByteStr # tr
-                          <> pcborUint # n
-                          <> pcborUint # payload
-                          <> pcborUint # memory
-                      )
-                      n
-                      payload
-                      memory
-        _ -> perror
-    _ -> perror
-
--- | @prepend_data_pair_summary_v1(key, value, tail)@.
-pprependPair :: Term s (PData :--> PData :--> PData :--> PData)
-pprependPair = phoistAcyclic $ plam $ \keyS valueS seqS ->
-  pats [0, 1, 2] (pconstrFields keyS) $ \case
-    [kr, kcD, kmD] ->
-      pats [0, 1, 2] (pconstrFields valueS) $ \case
-        [vr, vcD, vmD] ->
-          pats [0, 1, 2, 3] (pconstrFields seqS) $ \case
-            [tr, tn, tp, tm] ->
-              plet (pasInt # kcD) $ \kc ->
-                plet (pasInt # kmD) $ \km ->
-                  plet (pasInt # vcD) $ \vc ->
-                    plet (pasInt # vmD) $ \vm ->
-                      plet (pasInt # tn + 1) $ \n ->
-                        plet (kc + vc + pasInt # tp) $ \payload ->
-                          plet (km + vm + pasInt # tm) $ \memory ->
-                            psequence
-                              dataPairNodeDomain
-                              ( pconstant (BS.singleton 0x8a <> hashHead)
-                                  <> pasByteStr # kr
-                                  <> pcborUint # kc
-                                  <> pcborUint # km
-                                  <> pconstant hashHead
-                                  <> pasByteStr # vr
-                                  <> pcborUint # vc
-                                  <> pcborUint # vm
-                                  <> pconstant hashHead
-                                  <> pasByteStr # tr
-                                  <> pcborUint # n
-                                  <> pcborUint # payload
-                                  <> pcborUint # memory
-                              )
-                              n
-                              payload
-                              memory
-            _ -> perror
-        _ -> perror
-    _ -> perror
 
 {- | The summary of a container over a sequence: a map for @c@ below -1
 (@map_data_summary_v1@), a list for -1 (@constr_summary@ of a plain list,
@@ -191,7 +90,7 @@ psummaryOf = phoistAcyclic $ plam $ \c seqS ->
             let tailOf cborLength = pcborUint # n <> pconstant hashHead <> pasByteStr # root <> pcborUint # cborLength <> pcborUint # memory
              in pif
                   (c #< -1)
-                  ( plet (pif (n #< 24) 1 (pif (n #<= 255) 2 (pif (n #<= 65535) 3 5)) + payload) $ \cborLength ->
+                  ( plet (pheaderLength n + payload) $ \cborLength ->
                       pdataNode (pconstant (BS.pack [0x85, 0x02]) <> tailOf cborLength) cborLength memory
                   )
                   ( plet (pif (n #== 0) 1 (2 + payload)) $ \fieldsLength ->
@@ -322,8 +221,8 @@ ptickData env k ex fields =
                                           , pI (pasInt # remainingD - 1)
                                           , pif
                                               (pboolOf pairsD)
-                                              (pats [0, 1] entry $ \case [key, value] -> pprependPair # key # value # sequenceD; _ -> perror)
-                                              (pprependItem # pat 0 entry # sequenceD)
+                                              (pats [0, 1] entry $ \case [key, value] -> pprependDataPairUnchecked # key # value # sequenceD; _ -> perror)
+                                              (pprependDataListUnchecked # pat 0 entry # sequenceD)
                                           ]
                                       , nextD
                                       ]
@@ -518,7 +417,7 @@ pdataItem sh k ex pos left =
               , openListT # p # l # argument # (-1) # pfalse
               , pif
                   (argument #== 0)
-                  (sh.deliver # p # l # pconstant emptyMapSummary)
+                  (sh.deliver # p # l # pconstant emptyDataMapSummary)
                   (ppushThen sh ex (pconstrOf frameDataMap [pI argument, pconstant (PD.I 0), pnone]) (pcdata # p # l # pitem))
               , -- `data_tagged`: a bignum, a tag 102 constructor, a compact constructor tag.
                 pif (argument #< 0) skim $

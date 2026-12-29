@@ -19,8 +19,8 @@ module Midgard.Lib.ScriptDecode.BulkFold (
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Midgard.Lib.ScriptDecode.Bulk (preadBit)
-import Midgard.Lib.ScriptDecode.BulkOnce (pfillerEnd, pvalueOnce, pzigzag)
+import Midgard.Lib.ScriptDecode.Bulk (pfillerEnd, preadBit)
+import Midgard.Lib.ScriptDecode.BulkOnce (pnatural20, pvalueOnce)
 import Midgard.Lib.ScriptDecode.BulkSummary (
   PSumShape (..),
   emptyBytesEntry,
@@ -33,7 +33,7 @@ import Midgard.Lib.ScriptDecode.BulkSummary (
   pprependRoot,
   pshapeS,
  )
-import Midgard.Lib.ScriptDecode.Exec (pI, paligned, pindexByte)
+import Midgard.Lib.ScriptDecode.Exec (pI, pindexByte, pzigzag)
 import Midgard.Lib.ScriptDecode.Summary (pintegerMemory)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
@@ -257,22 +257,9 @@ pcompileFold = phoistAcyclic $ plam $ \window flatBits ->
 -- | @integer_decoder(window, flat_bits, True)@ under @unmetered@.
 pintegerFold :: Term s (PByteString :--> PInteger :--> PInteger :--> PFoldOk :--> PData)
 pintegerFold = phoistAcyclic $ plam $ \window flatBits origin ok ->
-  plet (paligned # window # origin # 20) $ \aligned ->
-    ( pfix $ \self -> plam $ \group acc scale ->
-        plet (origin + 8 * group + 8) $ \after ->
-          pif (flatBits #< after) perror $
-            plet (pindexByte # aligned # group) $ \v ->
-              plet (acc + pmod # v # 128 * scale) $ \acc' ->
-                pif
-                  (128 #<= v)
-                  (pif (group #== 19) perror (self # (group + 1) # acc' # (128 * scale)))
-                  ( plet (pzigzag acc') $ \n ->
-                      pintegerEntry # n # (pintegerMemory # n) #$ plam $ \e c d -> ok # after # e # c # d
-                  )
-    )
-      # 0
-      # 0
-      # 1
+  pnatural20 window flatBits origin perror $ \after _ acc' ->
+    plet (pzigzag acc') $ \n ->
+      pintegerEntry # n # (pintegerMemory # n) #$ plam $ \e c d -> ok # after # e # c # d
 
 -- | @scanned_string@ with @scanned_chunks@: unchecked byte string or UTF-8 string.
 pscannedBytes :: Term s (PByteString :--> PInteger :--> PInteger :--> PFoldOk :--> PData)

@@ -41,6 +41,7 @@ module Midgard.FaultProof.ValidationMachine.WitnessPostResolve (
   pvalueAndMintControlFromData,
   pvalueAndMintControlToData,
   pinitialValueAccumulatorData,
+  initialValueAndMintTail,
   pencodeValueAndMintWitnessV1,
 
   -- * CEK witness control (@witness.ak:3751-3863@)

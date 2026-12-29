@@ -2,7 +2,7 @@
 module Midgard.Validators.HubOracle (hubOracleMint) where
 
 import Midgard.Lib.Context (pspendsRef, ptokensPresent)
-import Midgard.Lib.Data (pat, pcaseInt, pcheck, pconstr, pconstrFields, pisEmpty, pnonEmpty, punpair, (#&&))
+import Midgard.Lib.Data (pat, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pisEmpty, pnonEmpty, punpair, (#&&))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | @hub_oracle.mint@: the hub oracle token and the correction lock are minted
@@ -29,7 +29,7 @@ hubOracleMint = plam $ \initUtxo hubAssetName ctx ->
                   punpair lock $ \lockName lockQuantity ->
                     punpair hub $ \hubName hubQuantity ->
                       plet (pasInt # hubQuantity) $ \quantity ->
-                        pif
+                        pguard
                           ( pisEmpty afterHub
                               #&& pasByteStr # lockName #== pconstant "MIDGARD_CORRECTION_LOCK"
                               #&& pasByteStr # hubName #== pasByteStr # hubAssetName
@@ -40,5 +40,4 @@ hubOracleMint = plam $ \initUtxo hubAssetName ctx ->
                               (pcheck (pspendsRef # initUtxo # (pasList # pat 0 txFields)))
                               (pcheck (quantity #== (-1)))
                           )
-                          perror
         ]

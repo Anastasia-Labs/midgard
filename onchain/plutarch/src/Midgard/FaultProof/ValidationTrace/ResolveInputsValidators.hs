@@ -47,7 +47,6 @@ import Midgard.Env (Env)
 import Midgard.FaultProof.ValidationMachine.ResolveInputs (
   auxLedgerOutputProofFinalizeWitness,
   auxLedgerOutputProofStepWitness,
-  auxNoAuxiliaryWitness,
   auxScheduledLedgerMembershipWitness,
   auxScheduledLedgerNonMembershipWitness,
   pverifyResolveInputsFinishSemanticsV1,
@@ -87,14 +86,18 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
   prepareSelectedValidator,
   semanticWinningActionValidator,
   semanticWinningActionValidator3,
+  semanticWinningNoAuxValidator,
  )
-import Midgard.FaultProof.ValidationTrace.Yields (prequireSemanticYieldsV1)
+import Midgard.FaultProof.ValidationTrace.Yields (
+  pbytesListToData,
+  pdescriptorRolesData,
+  prequireSemanticYieldsV1,
+ )
 import Midgard.Lib.Data (
   catBS,
   pat,
   pats,
   pcaseInt,
-  pcaseList,
   pconstrFields,
   pconstrOf,
   pfieldsN,
@@ -111,20 +114,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
 
 -- Shared helpers --------------------------------------------------------------
-
--- | Convert a @PBuiltinList PByteString@ to @PBuiltinList PData@ of @B@ items.
-pbytesListToData :: Term s (PBuiltinList PByteString :--> PBuiltinList PData)
-pbytesListToData = phoistAcyclic $
-  pfix $ \self -> plam $ \xs ->
-    pcaseList xs (pcon PNil) $ \bs rest ->
-      pconsBuiltin # pB bs # (self # rest)
-
--- | Map @LopRaw.pdescriptorRole@ over @attach_roles : List<Int>@ into @List<Data>@ of @B@ role names.
-pdescriptorRolesData :: Term s (PBuiltinList PData :--> PBuiltinList PData)
-pdescriptorRolesData = phoistAcyclic $
-  pfix $ \self -> plam $ \xs ->
-    pcaseList xs (pcon PNil) $ \rD rest ->
-      pconsBuiltin # pB (LopRaw.pdescriptorRole # (pasInt # rD)) # (self # rest)
 
 -- | @resolved_output_rejection(class, source_kind)@.
 presolvedOutputRejection :: Term s PInteger -> Term s PInteger -> Term s PData
@@ -169,16 +158,7 @@ vtResolveInputsV1 env = prepareSelectedValidator env phaseResolveInputs
 -- | @fraud_proofs/validation_trace/resolve_inputs_initial_semantic_v1.main@.
 vtResolveInputsInitialSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtResolveInputsInitialSemanticV1 env =
-  semanticWinningActionValidator env phaseResolveInputs $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (PD.Constr auxNoAuxiliaryWitness []))
-          (\pre -> pverifyResolveInputsInitialSemanticsV1 # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+  semanticWinningNoAuxValidator env phaseResolveInputs pverifyResolveInputsInitialSemanticsV1
 
 -- 3. resolve_inputs_membership_begin_semantic_v1.main -------------------------
 
@@ -383,13 +363,4 @@ vtResolveInputsNonMembershipSemanticV1 env =
 -- | @fraud_proofs/validation_trace/resolve_inputs_finish_semantic_v1.main@.
 vtResolveInputsFinishSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
 vtResolveInputsFinishSemanticV1 env =
-  semanticWinningActionValidator env phaseResolveInputs $ \action _ k ->
-    pfieldsN 3 (pconstrFields action) $ \case
-      [inIdxD, outIdxD, transition] -> \_ ->
-        k
-          (pasInt # inIdxD)
-          (pasInt # outIdxD)
-          transition
-          (pconstant (PD.Constr auxNoAuxiliaryWitness []))
-          (\pre -> pverifyResolveInputsFinishSemanticsV1 # pre # transition)
-      _ -> \_ -> error "pfieldsN 3 binds three fields"
+  semanticWinningNoAuxValidator env phaseResolveInputs pverifyResolveInputsFinishSemanticsV1
