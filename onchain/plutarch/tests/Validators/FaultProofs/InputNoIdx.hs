@@ -20,7 +20,6 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Capture (capturedCases)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCase, finalizeCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
@@ -700,13 +699,13 @@ familyTests :: Ledger -> String -> Text -> Int -> TestTree
 familyTests ledger label prefix fieldIdx =
   testGroup
     label
-    [ differentialPort ledger (prefix <> "/step_01.main.spend") (step1Cases <> capturedCases (prefix <> "/step_01.main.spend"))
+    [ differentialPort ledger (prefix <> "/step_01.main.spend") step1Cases
     , differentialPort ledger (prefix <> "/step_01.main.else") (purposeCases (nativeParams threadCs))
-    , differentialPort ledger (prefix <> "/step_02.main.spend") (step2Cases fieldIdx <> capturedCases (prefix <> "/step_02.main.spend"))
+    , differentialPort ledger (prefix <> "/step_02.main.spend") (step2Cases fieldIdx)
     , differentialPort ledger (prefix <> "/step_02.main.else") (purposeCases (selectParams threadCs))
-    , differentialPort ledger (prefix <> "/step_03.main.spend") (step3Cases <> capturedCases (prefix <> "/step_03.main.spend"))
+    , differentialPort ledger (prefix <> "/step_03.main.spend") step3Cases
     , differentialPort ledger (prefix <> "/step_03.main.else") (purposeCases (nativeParams threadCs))
-    , differentialPort ledger (prefix <> "/step_04.main.spend") (step4Cases <> capturedCases (prefix <> "/step_04.main.spend"))
+    , differentialPort ledger (prefix <> "/step_04.main.spend") step4Cases
     , differentialPort ledger (prefix <> "/step_04.main.else") (purposeCases (finalParams roles))
     ]
 

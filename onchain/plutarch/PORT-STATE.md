@@ -19,7 +19,7 @@ the initial port:
   `ProvenRedundant`, and `AikenDefect` (hardened rejection) cases plus PV11
   Plutus V3 deserialisation, `< 15,872 B` script size limits, and variant-E
   CPU/memory budget accounting. Kernel libraries are verified via
-  `tests/Kernels/` and real emulator transactions via `tests/Captured.hs`.
+  `tests/Kernels/`.
 - **A check is removed only with a citation.** Ledger facts are documented in
   [docs/ledger-invariants.md](docs/ledger-invariants.md) (ids `L1`–`L18`).
   State-token and co-execution facts are documented in
@@ -106,14 +106,10 @@ Consequences applied across the port:
   writes `onchain/plutarch/plutus.json` (gitignored) alongside its
   `.deployment.json` stamp.
 - **Standalone Haskell test suite:** `cabal test midgard-tests` runs all
-  54,714 validator, kernel, expiry, L1-completability, adversarial-matrix, and
-  captured-transaction tests directly on Plutarch with zero external blueprint
-  dependency.
-- **Captured emulator transactions:** `tests/fixtures/captured/` holds real
-  transactions captured from the emulator suites (`tools/capture/`).
-  `tests/Captured.hs` replays all 450 real redeemers across 44 titles (plus 29
-  always-succeeds stubs, 0 unmapped) directly on Plutarch within recorded tx
-  limits and evaluates bounded structure-preserving mutants.
+  validator, kernel, expiry, L1-completability, and adversarial-matrix tests
+  directly on Plutarch with zero external blueprint dependency. (Live emulator
+  transactions run directly against freshly exported Plutarch blueprints in
+  `demo/midgard-fault-proofs` via `midgard-node-ci.yml`.)
 
 ```sh
 cabal build all
@@ -320,14 +316,14 @@ PV11 Plutus V3 deserialisation):
   - All **54** fault-proof families (**266** adversarial worst-case rows
     spanning maximal field sizes, deep MPF trees, multi-hop streaming loops,
     compound Dir-B precedence, and staged CEK builtins): peak **48.7% CPU**,
-    **51.0% MEM**, **87.6% TX size**, **0 failures** across **54,714**
-    standalone Haskell tests.
+    **51.0% MEM**, **87.6% TX size**, **0 failures** across the
+    standalone Haskell test suite.
 - **Off-chain SDK CEK core wiring:** `demo/midgard-sdk/src/fraud-proof/contracts/cek-core-chain.ts`
   and `cek-core.ts` expose the unified 51-role, 17-group (incl. Group-16
   `cek_core_staged_bls_final_loop`), 19-semantic-slot, 2-parameter
   8-failure-slot CEK core chain.
-- **Standalone validator, kernel, and captured-tx coverage:**
-  - `midgard-tests` (**54,714** tests, 0 failures): 0 GHC warnings across
+- **Standalone validator and kernel coverage:**
+  - `midgard-tests` (0 failures): 0 GHC warnings across
     `src/`, `app/`, and `tests/`, including the 54-family (266-row) adversarial
     ExUnits/tx-size matrix, Group-16 `cek_core_staged_bls_final_loop` E2E DAG
     folding and Fp12 fallback tests, universal all-209 VT expiry sweep, 6-stage
@@ -335,6 +331,5 @@ PV11 Plutus V3 deserialisation):
     MSM, Wave-5 full reachability, full semantic/staged CEK failure coverage
     (`constrData` 37, `G1/G2_uncompress`, `G1/G2_hashToGroup`, O(1) nested list
     builtins, `dropList` huge `count`), `native_script_invalid` staged & Dir-B
-    Plutus witness suites, oversized leaf / `> 32,768 B` preimage / Arm-3
-    counted-root L1 completability suites, and 450 / 450 real emulator redeemer
-    replays across 44 / 44 titles.
+    Plutus witness suites, and oversized leaf / `> 32,768 B` preimage / Arm-3
+    counted-root L1 completability suites.

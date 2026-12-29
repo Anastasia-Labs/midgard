@@ -11,7 +11,6 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Capture (capturedCases)
 import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
@@ -661,7 +660,7 @@ tests ledger =
     [ differentialPort
         ledger
         "fraud_proofs/committed_field_shape/step_01.main.spend"
-        (cancels <> capturedCases "fraud_proofs/committed_field_shape/step_01.main.spend" <> shapeCases <> walkCases <> carriageAndChecks <> skeleton <> shapes)
+        (cancels <> shapeCases <> walkCases <> carriageAndChecks <> skeleton <> shapes)
     , differentialPort ledger "fraud_proofs/committed_field_shape/step_01.main.else" (purposeCases (stepParams threadCs))
     , negativeCursor
     , oversizedCertifiedTests

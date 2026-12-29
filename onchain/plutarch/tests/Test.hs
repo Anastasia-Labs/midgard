@@ -4,7 +4,6 @@ import AdversarialMatrix.Slice1 qualified as AdversarialMatrixSlice1
 import AdversarialMatrix.Slice2 qualified as AdversarialMatrixSlice2
 import AdversarialMatrix.Slice3 qualified as AdversarialMatrixSlice3
 import AdversarialMatrix.Slice4 qualified as AdversarialMatrixSlice4
-import Captured qualified as Captured
 import Control.Exception (finally)
 import Data.Aeson (FromJSON (parseJSON), eitherDecodeFileStrict, withObject, (.:))
 import Data.ByteString.Short qualified as SBS
@@ -276,7 +275,6 @@ main = do
         , FaultProofsL2TxMistag.tests ledger
         , FieldGrammarCertificate.tests ledger
         , KernelsValidationMerkle.tests ledger
-        , Captured.tests ledger
         , FaultProofsMissingScriptSource.tests ledger
         , KernelsFaultProofCommon.tests ledger
         , KernelsCanonicalPlutusData.tests ledger
@@ -410,4 +408,4 @@ main = do
             ]
         ]
     )
-    `finally` (renderLedger ledger >>= putStr >> Captured.report >>= putStr)
+    `finally` (renderLedger ledger >>= putStr)

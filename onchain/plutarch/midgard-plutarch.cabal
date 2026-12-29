@@ -399,11 +399,9 @@ test-suite midgard-tests
     AdversarialMatrix.Slice2
     AdversarialMatrix.Slice3
     AdversarialMatrix.Slice4
-    Testing.Capture
     Testing.Differential
     Testing.Probe
     Testing.Tx
-    Captured
     Kernels.Blake2bTrace
     Kernels.CanonicalPlutusData
     Kernels.Cbor
@@ -629,10 +627,7 @@ test-suite midgard-tests
     , base16-bytestring
     , cborg
     , containers
-    , directory
-    , filepath
     , midgard-plutarch
-    , mtl
     , serialise
     , tasty
     , crypton
