@@ -16,7 +16,6 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Char8 qualified as Char8
-import Data.ByteString.Short qualified as SBS
 import Data.Maybe (fromMaybe)
 import Data.Word (Word8)
 import Kernels.Cbor.Batch (Family, probes)
@@ -24,12 +23,10 @@ import Kernels.Cbor.Goldens
 import Kernels.Cbor.Model
 import Midgard.Lib.Cbor.Deserialise (dataBound, envelopeBound, pdecode, pdeserialise)
 import Midgard.Lib.Data (pat, pconstrOf)
-import Midgard.Scripts (compiled)
 import Plutarch.Prelude
-import Plutarch.Script (serialiseScript)
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, testCase, testCaseInfo)
+import Test.Tasty.HUnit (assertBool, testCase)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 -- Inputs -------------------------------------------------------------------------
@@ -356,35 +353,16 @@ modelChecks =
         mapM_
           (\b -> assertBool (hexName b) (decode (Just 64) b == ledgerDecode b))
           (map snd (mainCases <> heads <> tags <> strings <> chunkHeads <> edges <> concatMap snd grid) <> map input rows <> refusedMutatedRows)
-    , testCaseInfo "the grid" $ do
-        let inputs = concatMap snd grid
-            accepted = length [() | (_, b) <- inputs, decode (Just 64) b /= Nothing]
-        pure (show (length inputs) <> " inputs, " <> show accepted <> " accepted by the Data entry")
-    , testCaseInfo "what the added chunk and bignum heads decode to" $
-        pure (unlines [label <> ": Data " <> show (decode (Just 64) b) <> ", envelope " <> show (decode Nothing b) | (label, b) <- chunkHeads])
     ]
 
 str :: Integer -> Term s (PBuiltinList PData) -> Term s PByteString
 str n xs = pasByteStr # pat n xs
-
--- | The compiled sizes: each entry alone, and both failing entries in one script.
-sizes :: TestTree
-sizes = testCaseInfo "compiled sizes" $ do
-  let size :: (forall s. Term s a) -> Int
-      size t = SBS.length (serialiseScript (compiled t))
-  pure . unlines $
-    [ "expect_deserialise alone: " <> show (size (plam $ \b -> pdecode # pconstant dataBound # b)) <> " bytes"
-    , "expect_deserialise_envelope alone: " <> show (size (plam $ \b -> pdecode # pconstant envelopeBound # b)) <> " bytes"
-    , "both in one script: " <> show (size (plam $ \b c -> pif (c #== (0 :: Term _ PInteger)) (pdecode # pconstant dataBound # b) (pdecode # pconstant envelopeBound # b))) <> " bytes"
-    , "deserialise alone: " <> show (size (plam $ \b -> pmatch (pdeserialise # b) (\case PJust d -> d; PNothing -> pconstant (Constr 1 [])))) <> " bytes"
-    ]
 
 tests :: TestTree
 tests =
   testGroup
     "cbor_deserialise"
     [ modelChecks
-    , sizes
     , probes
         "cbor_deserialise.deserialise.mint"
         ( plam $ \a -> pmatch (pdeserialise # str 0 a) $ \case

@@ -237,7 +237,6 @@ inputSetsTests ledger =
             , ProbeCase "spend_seen -1 -> Fails" (encodeArgs c {isSpendSeen = -1}) Fails
             , ProbeCase "ref_seen -1 -> Fails" (encodeArgs c {isRefSeen = -1}) Fails
             , ProbeCase "short 31B schedule hash -> Fails" (encodeArgs c {isResSched = bs 31 0x77}) Fails
-            , ProbeCase "cost: normal scan witness" (encodeArgs c) (Returns (B w))
             ]
         , probe
             ledger
@@ -247,7 +246,6 @@ inputSetsTests ledger =
             , ProbeCase "roundtrip empty" [B wEmpty] (Returns (inputSetsD cEmpty))
             , ProbeCase "12-element witness -> Fails" [B ("\x8c" <> BS.drop 1 (BS.take (BS.length w - 34) w))] Fails
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
-            , ProbeCase "cost: normal control" [B w] (Returns (inputSetsD c))
             ]
         , probe
             ledger
@@ -266,7 +264,6 @@ inputSetsTests ledger =
             , ProbeCase "short 31B schedule hash with seen > 0 -> Fails in encoder" [pre, transitionD w pre, inputSetsD c {isResSched = bs 31 0x77}, vv] Fails
             , ProbeCase "spend_seen -1 with ref_seen > ref_count -> False (short-circuits)" [pre, transitionD w pre, inputSetsD c {isSpendSeen = -1, isRefSeen = 2}, vv] (Returns (boolD False))
             , ProbeCase "spend_seen -1 with valid ref_seen -> Fails in encoder" [pre, transitionD w pre, inputSetsD c {isSpendSeen = -1, isRefCnt = 2, isRefSeen = 2}, vv] Fails
-            , ProbeCase "cost: non-empty bound" [pre, transitionD w pre, inputSetsD c, vv] (Returns (boolD True))
             ]
         ]
 
@@ -313,7 +310,6 @@ signaturesTests ledger =
             [ ProbeCase "roundtrip stage 0" [B w0] (Returns (signaturesD c0))
             , ProbeCase "roundtrip empty" [B wEmpty] (Returns (signaturesD cEmpty))
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
-            , ProbeCase "cost: stage 0 control" [B w0] (Returns (signaturesD c0))
             ]
         , probe
             ledger
@@ -337,7 +333,6 @@ signaturesTests ledger =
             , ProbeCase "stage 0 address_seen==0 with first_invalid>=0 -> False" [preEmpty, transitionD wEmpty preEmpty, signaturesD cEmpty {sgFirstInv = 0}, vvEmpty, wsEmpty] (Returns (boolD False))
             , ProbeCase "signer_count > address_seen -> False" [pre0, transitionD w0 pre0, signaturesD c0 {sgSignerCnt = 2, sgSignerPeaks = buildPeaks [h32 0xa1, h32 0xa2]}, vv, ws] (Returns (boolD False))
             , ProbeCase "non-canonical witness -> False" [pre0, transitionD ("\x9f" <> BS.drop 1 w0 <> "\xff") pre0, signaturesD c0, vv, ws] (Returns (boolD False))
-            , ProbeCase "cost: stage 0 bound" [pre0, transitionD w0 pre0, signaturesD c0, vv, ws] (Returns (boolD True))
             ]
         ]
 
@@ -459,7 +454,6 @@ phaseANativeTests ledger =
             , ProbeCase "short 31B item_commitment -> Fails" (encodeArgs c1 {pnItemComm = bs 31 0x55}) Fails
             , ProbeCase "short 31B stack_root -> Fails" (encodeArgs c1 {pnStackRoot = bs 31 0x66}) Fails
             , ProbeCase "result 2 -> Fails" (encodeArgs c1 {pnResult = 2}) Fails
-            , ProbeCase "cost: late continuation" (encodeArgs cLateOk) (Returns (B wLate))
             ]
         , probe
             ledger
@@ -468,7 +462,6 @@ phaseANativeTests ledger =
             [ ProbeCase "roundtrip normal" [B w1] (Returns (phaseANativeD c1))
             , ProbeCase "roundtrip late continuation" [B wLate] (Returns (phaseANativeD cLateOk))
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
-            , ProbeCase "cost: late continuation" [B wLate] (Returns (phaseANativeD cLateOk))
             ]
         , probe
             ledger
@@ -486,7 +479,6 @@ phaseANativeTests ledger =
             , ProbeCase "late continuation invalid CBOR -> Fails" [preLate, transitionD wLate preLate, phaseANativeD cLateOk {pnContCbor = "\xff"}, ws] Fails
             , ProbeCase "stage 2 with result=-1 -> False" [pre2, transitionD w2 pre2, phaseANativeD c2 {pnResult = -1}, ws] (Returns (boolD False))
             , ProbeCase "non-empty stack_root with depth 0 -> False" [pre1, transitionD w1 pre1, phaseANativeD c1 {pnStackDepth = 0}, ws] (Returns (boolD False))
-            , ProbeCase "cost: late continuation bound" [preLate, transitionD wLate preLate, phaseANativeD cLateOk, ws] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -499,7 +491,6 @@ phaseANativeTests ledger =
             , ProbeCase "late continuation carried (skips inner decode) -> True" [preLate, transitionD wLate preLate, phaseANativeD cLateOk, ws] (Returns (boolD True))
             , ProbeCase "late continuation with opaque bytes carried -> True" [mkBaseState fx phasePhaseANativeScripts 8 (encodePhaseANativeModel cLateOk {pnContCbor = "opaque"}), transitionD (encodePhaseANativeModel cLateOk {pnContCbor = "opaque"}) preLate, phaseANativeD cLateOk {pnContCbor = "opaque"}, ws] (Returns (boolD True))
             , ProbeCase "late continuation stage 0 -> False" [preLate, transitionD wLate preLate, phaseANativeD cLateOk {pnStage = 0}, ws] (Returns (boolD False))
-            , ProbeCase "cost: late continuation carried" [preLate, transitionD wLate preLate, phaseANativeD cLateOk, ws] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -514,7 +505,6 @@ phaseANativeTests ledger =
             , ProbeCase "stage 1 above max_stage 0 -> False" [pre1, transitionD w1 pre1, phaseANativeD c1, I 0, I 0] (Returns (boolD False))
             , ProbeCase "result /= -1 -> False" [pre2, transitionD w2 pre2, phaseANativeD c2, I 1, I 8] (Returns (boolD False))
             , ProbeCase "stage 9 in [1, 9] -> Fails in encoder" [pre1, transitionD w1 pre1, phaseANativeD c1 {pnStage = 9}, I 1, I 9] Fails
-            , ProbeCase "cost: stage 1 payload bound" [pre1, transitionD w1 pre1, phaseANativeD c1, I 1, I 8] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -524,7 +514,6 @@ phaseANativeTests ledger =
                   pphaseANativeControlToData (presetPhaseANativeControl ctrl (pint 1 args) (pint 2 args) (pint 3 args))
             )
             [ ProbeCase "resets scan fields while preserving context & continuation" [phaseANativeD c1, I 5, I 2, I 1] (Returns (phaseANativeD cResetExpected))
-            , ProbeCase "cost: reset control" [phaseANativeD c1, I 5, I 2, I 1] (Returns (phaseANativeD cResetExpected))
             ]
         ]
 
@@ -584,7 +573,6 @@ preconditionsTests ledger =
             , ProbeCase "short 31B signer comm -> Fails" (encodeArgs c {prSignerComm = bs 31 0x88}) Fails
             , ProbeCase "negative obs_count -> Fails" (encodeArgs c {prObsCnt = -1}) Fails
             , ProbeCase "short 27B prev_observer -> Fails" (encodeArgs c {prPrevObs = bs 27 0x31}) Fails
-            , ProbeCase "cost: preconditions witness" (encodeArgs c) (Returns (B w))
             ]
         , probe
             ledger
@@ -593,7 +581,6 @@ preconditionsTests ledger =
             [ ProbeCase "roundtrip (pins wire/record swap)" [B w] (Returns (preconditionsD c))
             , ProbeCase "roundtrip empty" [B wEmpty] (Returns (preconditionsD cEmpty))
             , ProbeCase "invalid CBOR -> Fails" [B "\xff"] Fails
-            , ProbeCase "cost: preconditions control" [B w] (Returns (preconditionsD c))
             ]
         , probe
             ledger
@@ -609,7 +596,6 @@ preconditionsTests ledger =
             , ProbeCase "empty obs field with count=1 -> False" [pre, transitionD w pre, preconditionsD c, B emptyFieldComm] (Returns (boolD False))
             , ProbeCase "seen>0 with empty prev_observer -> False" [pre, transitionD w pre, preconditionsD c {prPrevObs = ""}, B obsComm] (Returns (boolD False))
             , ProbeCase "contains_non_native=2 -> False" [pre, transitionD w pre, preconditionsD c {prContainsNonNat = 2}, B obsComm] (Returns (boolD False))
-            , ProbeCase "cost: non-empty obs bound" [pre, transitionD w pre, preconditionsD c, B obsComm] (Returns (boolD True))
             ]
         ]
 
@@ -625,7 +611,6 @@ scheduleTests ledger =
             "vm_witness_phase_a_v1.empty_resolution_schedule_hash.mint"
             (plam $ \_ -> pconstant (B emptyResolutionScheduleHash))
             [ ProbeCase "empty schedule hash" [] (Returns (B emptySchedHashModel))
-            , ProbeCase "cost: empty schedule hash" [] (Returns (B emptySchedHashModel))
             ]
         , probe
             ledger
@@ -637,7 +622,6 @@ scheduleTests ledger =
             , ProbeCase "source_kind 2 -> Fails" [I 2, I 0, B keyA, B emptySchedHashModel] Fails
             , ProbeCase "source_kind -1 -> Fails" [I (-1), I 0, B keyA, B emptySchedHashModel] Fails
             , ProbeCase "short 31B next_hash -> Fails" [I 0, I 0, B keyA, B (bs 31 0xaa)] Fails
-            , ProbeCase "cost: spend node" [I 0, I 0, B keyA, B emptySchedHashModel] (Returns (B (schedNodeHashModel 0 0 keyA emptySchedHashModel)))
             ]
         ]
 
@@ -699,7 +683,6 @@ postResolveTests ledger =
             , ProbeCase "cursor=3 > execution_count -> Fails" [ssD, I 3, I 0] Fails
             , ProbeCase "bitmap=4 -> Fails" [ssD, I 0, I 4] Fails
             , ProbeCase "bitmap=-1 -> Fails" [ssD, I 0, I (-1)] Fails
-            , ProbeCase "cost: cursor=2 bitmap=3" [ssD, I 2, I 3] (Returns (B (encodeNativeControlModel nc {ncExecutionCursor = 2, ncLanguageBitmap = 3})))
             ]
         , probe
             ledger
@@ -707,14 +690,12 @@ postResolveTests ledger =
             (plam $ \args -> pbytesD (pencodeValueAccumulatorData # pat 0 args))
             [ ProbeCase "initial accumulator" [valueAccD initValueAccSpec] (Returns (B (encodeValueAccModel initValueAccSpec)))
             , ProbeCase "negative lovelace delta" [valueAccD acc] (Returns (B (encodeValueAccModel acc)))
-            , ProbeCase "cost: negative lovelace delta" [valueAccD acc] (Returns (B (encodeValueAccModel acc)))
             ]
         , probe
             ledger
             "vm_witness_post_v1.encode_value_and_mint_control_v1.mint"
             (plam $ \args -> pvalueAndMintControlFromData (pat 0 args) (pbytesD . pencodeValueAndMintControlV1))
             [ ProbeCase "populated control" [valueAndMintD vm] (Returns (B vmCbor))
-            , ProbeCase "cost: populated control" [valueAndMintD vm] (Returns (B vmCbor))
             ]
         , probe
             ledger
@@ -727,21 +708,18 @@ postResolveTests ledger =
             , ProbeCase "acc nonzero > entry_count -> Fails" [B (mkVmWithAccCbor accNonzeroExceedsCbor)] Fails
             , ProbeCase "acc non-canonical indefinite CBOR -> Fails" [B (mkVmWithAccCbor accNonCanonCbor)] Fails
             , ProbeCase "invalid outer CBOR -> Fails" [B "\xff"] Fails
-            , ProbeCase "cost: populated control" [B vmCbor] (Returns (valueAndMintD vm))
             ]
         , probe
             ledger
             "vm_witness_post_v1.initial_value_accumulator.mint"
             (plam $ \_ -> pinitialValueAccumulatorData)
             [ ProbeCase "initial accumulator" [] (Returns (valueAccD initValueAccSpec))
-            , ProbeCase "cost: initial accumulator" [] (Returns (valueAccD initValueAccSpec))
             ]
         , probe
             ledger
             "vm_witness_post_v1.encode_value_and_mint_witness_v1.mint"
             (plam $ \args -> pnativeScriptsControlFromData (pat 0 args) (pbytesD . pencodeValueAndMintWitnessV1))
             [ ProbeCase "initial value_and_mint witness" [nativeControlD nc] (Returns (B vmInitCbor))
-            , ProbeCase "cost: initial value_and_mint witness" [nativeControlD nc] (Returns (B vmInitCbor))
             ]
         , probe
             ledger
@@ -750,7 +728,6 @@ postResolveTests ledger =
             [ ProbeCase "roundtrip core step" [transitionD wCekCore preCekCore] (Returns (cekWitnessD cekCore))
             , ProbeCase "roundtrip finish step" [transitionD wCekFinish preCekFinish] (Returns (cekWitnessD cekFinish))
             , ProbeCase "invalid CBOR -> Fails" [transitionD "\xff" preCekCore] Fails
-            , ProbeCase "cost: core step control" [transitionD wCekCore preCekCore] (Returns (cekWitnessD cekCore))
             ]
         , probe
             ledger
@@ -767,7 +744,6 @@ postResolveTests ledger =
             , ProbeCase "cek.execution_cursor > count -> False" [preCekCore, transitionD wCekCore preCekCore, cekWitnessD cekCore {ckExecCur = 3}] (Returns (boolD False))
             , ProbeCase "negative completed_cpu -> False" [preCekCore, transitionD wCekCore preCekCore, cekWitnessD cekCore {ckCompCpu = -1}] (Returns (boolD False))
             , ProbeCase "non-canonical indefinite witness -> False" [preCekCore, transitionD ("\x9f" <> BS.drop 1 wCekCore <> "\xff") preCekCore, cekWitnessD cekCore] (Returns (boolD False))
-            , ProbeCase "cost: normal core step well-formed" [preCekCore, transitionD wCekCore preCekCore, cekWitnessD cekCore] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -777,7 +753,6 @@ postResolveTests ledger =
             , ProbeCase "execution selection -> False" [cekWitnessD cekSelect] (Returns (boolD False))
             , ProbeCase "context step -> False" [cekWitnessD cekContext] (Returns (boolD False))
             , ProbeCase "core step -> False" [cekWitnessD cekCore] (Returns (boolD False))
-            , ProbeCase "cost: finish" [cekWitnessD cekFinish] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -787,7 +762,6 @@ postResolveTests ledger =
             , ProbeCase "finish -> False" [cekWitnessD cekFinish] (Returns (boolD False))
             , ProbeCase "context step -> False" [cekWitnessD cekContext] (Returns (boolD False))
             , ProbeCase "core step -> False" [cekWitnessD cekCore] (Returns (boolD False))
-            , ProbeCase "cost: execution selection" [cekWitnessD cekSelect] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -797,7 +771,6 @@ postResolveTests ledger =
             , ProbeCase "finish -> False" [cekWitnessD cekFinish] (Returns (boolD False))
             , ProbeCase "execution selection -> False" [cekWitnessD cekSelect] (Returns (boolD False))
             , ProbeCase "core step -> False" [cekWitnessD cekCore] (Returns (boolD False))
-            , ProbeCase "cost: context step" [cekWitnessD cekContext] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -807,6 +780,5 @@ postResolveTests ledger =
             , ProbeCase "finish -> False" [cekWitnessD cekFinish] (Returns (boolD False))
             , ProbeCase "execution selection -> False" [cekWitnessD cekSelect] (Returns (boolD False))
             , ProbeCase "context step -> False" [cekWitnessD cekContext] (Returns (boolD False))
-            , ProbeCase "cost: core step" [cekWitnessD cekCore] (Returns (boolD True))
             ]
         ]

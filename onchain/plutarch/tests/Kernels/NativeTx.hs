@@ -14,7 +14,6 @@ module Kernels.NativeTx (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Text (Text)
 import Kernels.NativeTxSupport
 import Kernels.ProbeInputs (RefCase (..), probeWithInputs)
@@ -22,13 +21,9 @@ import Midgard.Lib.Data (pat, pconstrOf)
 import Midgard.Lib.NativeTx.Components (MidgardTxInput (..), pdecodeDefiniteBytesAt, pdecodeMidgardTxInputCbor)
 import Midgard.Lib.NativeTx.FieldAccess.Views
 import Midgard.Lib.NativeTx.MachineWalk.Opening
-import Midgard.Scripts (compiled)
 import Plutarch.Prelude
-import Plutarch.Script (Script, serialiseScript)
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List), TxInInfo)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCaseInfo)
-import Text.Printf (printf)
 import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
@@ -587,72 +582,11 @@ definiteBytesCases =
       ]
   ]
 
-{- | The bytes of each function compiled alone. The source, the witness set
-and a view given as data are read by the adapters of
-"Kernels.NativeTxSupport", which are counted; a door's result is its
-commitment, total and count.
--}
-sizes :: TestTree
-sizes =
-  testCaseInfo "sizes of the functions alone, in bytes" . pure . unlines $
-    [printf "%-60s %6d" label (SBS.length (serialiseScript script)) | (label, script) <- entries]
-  where
-    opened :: Term s PByteString -> FieldView s -> Term s PData
-    opened c v = pconstrOf 0 [pbytesD c, pforgetData (pdata (v.fvTotal + v.fvDeclared))]
-    doorAlone half door = compiled $ plam $ \verified ws fi carriage refs policy ->
-      pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w -> pfieldView half door v w fi carriage refs policy opened
-    withView :: (forall s. FieldView s -> Term s PData) -> Script
-    withView f = compiled $ plam $ \view -> pviewOf view f
-    encodedWith :: (forall s. Verified s -> WitnessSet s -> Term s PData) -> Script
-    encodedWith f = compiled $ plam $ \verified ws -> pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w -> f v w
-    entries :: [(String, Script)]
-    entries =
-      [ ("the adapters alone (source, witness set)", encodedWith (\v _ -> pbytesD v.verifiedTxId))
-      , ("authenticated_field_view_with_commitment", doorAlone AnyField Walked)
-      , ("authenticated_resumable_field_view_with_commitment", doorAlone AnyField Resumable)
-      , ("authenticated_resumable_body_field_view_with_commitment", doorAlone BodyField Resumable)
-      , ("authenticated_resumable_witness_field_view_with_commitment", doorAlone WitnessField Resumable)
-      , ("the view adapter alone", withView (\v -> pforgetData (pdata v.fvTotal)))
-      , ("field_item_at", compiled $ plam $ \view i -> pviewOf view $ \v -> pbytesD (pfieldItemAt v i))
-      , ("field_item_count", withView (\v -> pforgetData (pdata (pfieldItemCount v))))
-      , ("field_item_extent", compiled $ plam $ \view i -> pviewOf view $ \v -> pfieldItemExtent v i $ \o l -> pforgetData (pdata (o + l)))
-      , ( "open_field_grammar_certification"
-        , compiled $ plam $ \verified ws fi carriage refs policy -> pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w ->
-            popenFieldGrammarCertification v w fi carriage refs policy $ \_ gc -> pbytesD (pencodeFieldGrammarCheckpoint gc)
-        )
-      , ( "resume_field_grammar_certification_from_commitment"
-        , compiled $ plam $ \verified ws committed cp carriage refs policy -> pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w ->
-            presumeFieldGrammarCertificationFromCommitment v w committed cp carriage refs policy $ \_ gc -> pforgetData (pdata gc.gcNext)
-        )
-      , ( "certify_field_grammar (a view and a position as data)"
-        , compiled $ plam $ \view fi t c total declared next offset budget -> pviewOf view $ \v ->
-            pcertifyFieldGrammarBudget v (FieldGrammarCheckpoint t fi c total declared next offset) budget $ \gc -> pforgetData (pdata gc.gcOffset)
-        )
-      , ( "open_certified_field_walk_from_grammar_commitment"
-        , compiled $ plam $ \verified ws committed cp carriage refs policy -> pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w ->
-            popenCertifiedFieldWalkFromGrammarCommitment v w committed cp carriage refs policy $ \_ wc -> pforgetData (pdata wc.wcItemCount)
-        )
-      , ( "open_field_walk"
-        , compiled $ plam $ \verified ws fi carriage refs policy -> pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w ->
-            popenFieldWalk v w fi carriage refs policy $ \_ wc -> pforgetData (pdata wc.wcItemCount)
-        )
-      , ( "resume_field_walk_from_commitment"
-        , compiled $ plam $ \verified ws committed cp carriage refs policy -> pverifiedOf verified $ \v -> pwitnessSetOf ws $ \w ->
-            presumeFieldWalkFromCommitment v w committed cp carriage refs policy $ \_ wc -> pforgetData (pdata wc.wcNext)
-        )
-      , ( "encode_field_walk_checkpoint and its hash"
-        , compiled $ plam $ \t fi total count next offset -> pbytesD (pfieldWalkCheckpointHash (FieldWalkCheckpoint t fi total count next offset))
-        )
-      , ("decode_midgard_tx_input_cbor", compiled $ plam $ \b -> pdecodeMidgardTxInputCbor b $ \i -> pconstrOf 0 [pbytesD i.inputTxId, pforgetData (pdata i.inputOutputIndex)])
-      , ("decode_definite_bytes_at", compiled $ plam $ \b o -> pdecodeDefiniteBytesAt b o $ \next payload -> pconstrOf 0 [pforgetData (pdata next), pbytesD payload])
-      ]
-
 tests :: Ledger -> TestTree
 tests ledger =
   testGroup
     "native_tx_field_access_v1, native_tx_machine_walk_v1"
-    [ sizes
-    , door "authenticated_field_view" (doorPort AnyField Walked False) (summaryOnly <$> doorCases False (const True) openedD)
+    [ door "authenticated_field_view" (doorPort AnyField Walked False) (summaryOnly <$> doorCases False (const True) openedD)
     , door "authenticated_field_view_with_commitment" (doorPort AnyField Walked True) (doorCases False (const True) openedD)
     , door "authenticated_resumable_field_view_with_commitment" (doorPort AnyField Resumable True) (doorCases True (const True) openedD)
     , door "authenticated_resumable_body_field_view_with_commitment" bodyPort (dropWitness <$> doorCases True (< 6) openedD)

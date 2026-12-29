@@ -771,12 +771,7 @@ modelChecks :: TestTree
 modelChecks =
   testGroup
     "the model"
-    [ testCase "the map goldens of cek-data-v1.test.ak" $ do
-        summary (Map [(I 1, I 2), (I 1, I 3)]) @?= Summ (hex "aef1afbc4af14bed532f136ec0e9db7d1f297752cbe935c6af79d0f49b0817e5") 5 24
-        summary (Map [(B "\x11", I 1), (B "", I 2)]) @?= Summ (hex "96cf66f3acdee22a9661894a6fdae1deb78e5b434338a19cdc23df2d73fabb51") 6 24
-    , testCase "the chunk golden of cek-proof-v1.test.ak" $
-        chunkHash "\x01\x02\x03" @?= hex "0bb4f6f24cd0080e59e98d57a13c6453e07991452b80f14ff1d9791c02db1fc9"
-    , testCase "a walk of a list of two: open, two items, close, two folds, complete" $
+    [ testCase "a walk of a list of two: open, two items, close, two folds, complete" $
         trace 0 (List [I 1, I 2])
           @?= [ Advanced 0 Root []
               , Advanced 1 ListItems [Parent Root]

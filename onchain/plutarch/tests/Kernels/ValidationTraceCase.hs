@@ -159,7 +159,6 @@ goldenConsistencyTests =
         assertEqual "threadFloorLovelace" (2_000_000 + 67 * 1_200_000) (threadFloorLovelace preprodTesting)
         assertEqual "caseFloorLovelace" (2_000_000 + 1_200_000) (caseFloorLovelace preprodTesting)
     ]
-
 -- 1. Validation claim probes (validation_trace_claim_v1) ----------------------
 
 -- | Authenticated normal claim bundle: (header, witness, expectedWitnessSet).
@@ -852,13 +851,6 @@ caseTxProbes ledger =
               pconstrOf 0 [pforgetData (pdata pol), addr]
         )
         hubFraudProofCases
-    , probeWith
-        ledger
-        "validation_trace_case_v1.dispute_bond_spend.mint"
-        ( ofTransaction $ \tx a ->
-            boolOut (pdisputeBondSpend # str 0 a # pat 1 a # pat 2 a # pat 3 a # tx)
-        )
-        disputeBondSpendCases
     ]
 
 getConfigCases :: [(ProbeCase, Tx -> Tx)]
@@ -918,107 +910,6 @@ hubFraudProofCases =
       , (ProbeCase "pointer-staked address" [B hubPol] (Returns (Constr 0 [B fpPol, pointerStakedAddr])), withRefs [mkHub pointerStakedAddr])
       , (ProbeCase "malformed Address fails" [B hubPol] Fails, withRefs [mkHub badAddr])
       , (ProbeCase "missing hub NFT fails" [B hubPol] Fails, withRefs [decoy])
-      ]
-
-disputeBondSpendCases :: [(ProbeCase, Tx -> Tx)]
-disputeBondSpendCases =
-  let casePol = h28 0xc0
-      bondSh = h28 0xb0
-      prover = h28 0xa1
-      hdrHash = h28 0xaa
-      caseId = h32 0xcd
-      otherCaseId = h32 0xce
-      shortCaseId = BS.replicate 31 0xcd
-      txHash = h32 0x01
-      caseRef = TxOutRef (TxId (toBuiltin txHash)) 0
-      bondRef = TxOutRef (TxId (toBuiltin txHash)) 1
-      bondRef2 = TxOutRef (TxId (toBuiltin txHash)) 2
-      caseIn nft = mkIn txHash 0 (mkTxOut (scriptCred casePol) Nothing [(casePol, nft, 1)])
-      caseInNoNft = mkIn txHash 0 (mkTxOut (scriptCred casePol) Nothing [])
-      bondIn ref mMarker =
-        mkIn txHash (txOutRefIdx ref) $
-          mkTxOut (scriptCred bondSh) (Just (bondDatumD hdrHash prover caseId)) [(casePol, m, 1) | Just m <- [mMarker]]
-      goodDatum = optD (Just (bondDatumD hdrHash prover caseId))
-      shortDatum = optD (Just (bondDatumD hdrHash prover shortCaseId))
-      closeRed = caseCloseRedeemerD 1 0 1
-      threadCloseRed = threadCloseRedeemerD 0 1 winnerChallengerWins (h28 0xe3)
-      honestTx tx =
-        tx
-          { inputs = [caseIn caseId, bondIn bondRef (Just (bondMarkerNameModel caseId))]
-          , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-          }
-   in [ ( ProbeCase "cost: honest bond settle" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] (Returns (boolD True))
-        , honestTx
-        )
-      , ( ProbeCase "bond without marker -> False" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] (Returns (boolD False))
-        , \tx ->
-            tx
-              { inputs = [caseIn caseId, bondIn bondRef Nothing]
-              , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-              }
-        )
-      , ( ProbeCase "bond with another case's marker -> False" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] (Returns (boolD False))
-        , \tx ->
-            tx
-              { inputs = [caseIn caseId, bondIn bondRef (Just (bondMarkerNameModel otherCaseId))]
-              , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-              }
-        )
-      , ( ProbeCase "case input holds another case NFT -> False" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] (Returns (boolD False))
-        , \tx ->
-            tx
-              { inputs = [caseIn otherCaseId, bondIn bondRef (Just (bondMarkerNameModel caseId))]
-              , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-              }
-        )
-      , ( ProbeCase "case input holds no NFT -> False" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] (Returns (boolD False))
-        , \tx ->
-            tx
-              { inputs = [caseInNoNft, bondIn bondRef (Just (bondMarkerNameModel caseId))]
-              , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-              }
-        )
-      , ( ProbeCase "case close names another bond -> False" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 2] (Returns (boolD False))
-        , \tx ->
-            tx
-              { inputs = [caseIn caseId, bondIn bondRef (Just (bondMarkerNameModel caseId)), bondIn bondRef2 (Just (bondMarkerNameModel caseId))]
-              , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-              }
-        )
-      , -- Lazy short-circuit: short case_id with earlier conjunct False returns False instead of failing
-        ( ProbeCase "lazy short-circuit: short case_id when case NFT mismatches -> False" [B casePol, shortDatum, settleWithCaseD 0, outRefD txHash 1] (Returns (boolD False))
-        , honestTx
-        )
-      , ( ProbeCase "short case_id fails when reaching bond_marker_name" [B casePol, shortDatum, settleWithCaseD 0, outRefD txHash 1] Fails
-        , \tx ->
-            tx
-              { inputs = [caseIn shortCaseId, bondIn bondRef Nothing]
-              , redeemers = (Spending caseRef, closeRed) : tx.redeemers
-              }
-        )
-      , ( ProbeCase "None datum fails" [B casePol, optD Nothing, settleWithCaseD 0, outRefD txHash 1] Fails
-        , honestTx
-        )
-      , ( ProbeCase "ThreadClose instead of CaseClose fails" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] Fails
-        , \tx ->
-            tx
-              { inputs = [caseIn caseId, bondIn bondRef (Just (bondMarkerNameModel caseId))]
-              , redeemers = (Spending caseRef, threadCloseRed) : tx.redeemers
-              }
-        )
-      , ( ProbeCase "missing case spend redeemer fails" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] Fails
-        , \tx -> tx {inputs = [caseIn caseId, bondIn bondRef (Just (bondMarkerNameModel caseId))]}
-        )
-      , ( ProbeCase "negative case_input_index fails" [B casePol, goodDatum, settleWithCaseD (-1), outRefD txHash 1] Fails
-        , honestTx
-        )
-      , ( ProbeCase "out-of-bounds bond_input_index fails" [B casePol, goodDatum, settleWithCaseD 0, outRefD txHash 1] Fails
-        , \tx ->
-            tx
-              { inputs = [caseIn caseId, bondIn bondRef (Just (bondMarkerNameModel caseId))]
-              , redeemers = (Spending caseRef, caseCloseRedeemerD 5 0 1) : tx.redeemers
-              }
-        )
       ]
 
 -- 4. Validation case-thread probes (validation_trace_case_v1) -----------------

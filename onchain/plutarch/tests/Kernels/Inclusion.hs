@@ -12,7 +12,6 @@ module Kernels.Inclusion (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Kernels.NativeTxSupport (blake, bs, encItem, zero32)
 import Kernels.ProbeInputs (RefCase (..), probeWithInputs)
 import Midgard.Env (Env (..), preprodTesting)
@@ -27,16 +26,14 @@ import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
 import Midgard.Lib.TransitionTrace (pdomainTag)
 import Midgard.Scripts (compiled)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Script (serialiseScript)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertEqual, testCase, testCaseInfo)
+import Test.Tasty.HUnit (assertEqual, testCase)
 import Testing.Differential (Ledger, evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, emptyTx, value)
-import Text.Printf (printf)
 
 -- Independent helpers ---------------------------------------------------------
 
@@ -75,11 +72,6 @@ data TxCase = TxCase
 
 txCases :: [TxCase] -> [(ProbeCase, Tx -> Tx)]
 txCases cs = [(ProbeCase c.tcName c.tcArgs c.tcWant, const c.tcTx) | c <- cs]
-
-sizeOf :: String -> (forall s. Term s (PBuiltinList PData :--> PData)) -> TestTree
-sizeOf label port =
-  testCaseInfo (label <> ", size") $
-    pure (printf "port alone: %d bytes" (SBS.length (serialiseScript (compiled port))))
 
 rewarding :: ByteString -> ScriptPurpose
 rewarding = Rewarding . ScriptCredential . ScriptHash . Builtins.toBuiltin
@@ -754,12 +746,4 @@ tests ledger =
                   (pconstant (Constr 1 []))
         )
         (txCases passCommittedLeafCases)
-    , testGroup
-        "sizes"
-        [ sizeOf "pdelegatedChunkMembership" (plam $ \a -> boolOut (pdelegatedChunkMembership (str 0 a) (pasMap # pat 5 a) (pat 1 a) (str 2 a) (str 3 a) (str 4 a)))
-        , sizeOf "pdelegatedChunkNonMembership" (plam $ \a -> boolOut (pdelegatedChunkNonMembership (str 0 a) (pasMap # pat 4 a) (pat 1 a) (str 2 a) (str 3 a)))
-        , sizeOf "pverifyMembershipCarried" (plam $ \a -> boolOut (pverifyMembershipCarried preprodTesting (pat 0 a) (str 1 a) (str 2 a) (str 3 a) (pasMap # pat 4 a)))
-        , sizeOf "pverifyCarriedCountedMembershipV1" (plam $ \a -> boolOut (pverifyCarriedCountedMembershipV1 preprodTesting (pat 0 a) (pdomainTag (pat 1 a)) (str 2 a) (int 3 a) (str 4 a) (str 5 a) (pasMap # pat 6 a)))
-        , sizeOf "pverifiedSourceCompactCbor" (plam $ \a -> bytesOut (pverifiedSourceCompactCbor # str 0 a))
-        ]
     ]

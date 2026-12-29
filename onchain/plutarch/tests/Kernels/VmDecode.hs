@@ -332,7 +332,6 @@ fieldSlotSharedTests ledger =
             , ProbeCase "field 7 len 101 -> Some 103" [I 7, I 101] (Returns (optionD (Just (I 103))))
             , ProbeCase "field 8 len 300 -> Some 303" [I 8, I 300] (Returns (optionD (Just (I 303))))
             , ProbeCase "negative len -1 fails" [I 0, I (-1)] Fails
-            , ProbeCase "cost: field 2 at cap 16384" [I 2, I 16_384] (Returns (optionD (Just (I 16_387))))
             ]
         ]
 
@@ -407,7 +406,6 @@ fieldDoorTests ledger =
             , RefCase "reject: CertifiedFieldItem on fixed field 0" [vSmall, wSmall, I 0, I 0, inlineC f0.fBytes, certRouteD 0, B fpH, B grammarH] [gCertF0] Fails
             , RefCase "reject: CertifiedFieldItem with InProgress cert" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertInProg] Fails
             , RefCase "reject: CertifiedFieldItem without grammar token" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertNoTok] Fails
-            , RefCase "cost: CertifiedFieldItem on 40-item field 2 item 35" [vMany, wMany, I 2, I 35, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 35))
             ]
         , probeWithInputs
             ledger
@@ -419,7 +417,6 @@ fieldDoorTests ledger =
             , RefCase "CertifiedFieldItem by commitment on 40-item field 2 item 17" [B sMany.txId, B (commitmentOf sMany 2), I 2, I 17, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 17))
             , RefCase "reject: wrong commitment" [B sSmall.txId, B zero32, I 2, I 0, inlineC f2.fBytes, walkRouteD, B fpH, B grammarH] [] Fails
             , RefCase "reject: CertifiedFieldItem on fixed field 0" [B sSmall.txId, B (commitmentOf sSmall 0), I 0, I 0, inlineC f0.fBytes, certRouteD 0, B fpH, B grammarH] [gCertF0] Fails
-            , RefCase "cost: CertifiedFieldItem by commitment item 17" [B sMany.txId, B (commitmentOf sMany 2), I 2, I 17, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 17))
             ]
         , probeWithInputs
             ledger
@@ -432,7 +429,6 @@ fieldDoorTests ledger =
             , RefCase "certified 40-item field 2 item 39" [vMany, wMany, I 2, I 39, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 39))
             , RefCase "reject: fixed field 0" [vSmall, wSmall, I 0, I 0, inlineC f0.fBytes, I 0, B fpH, B grammarH] [gCertF0] Fails
             , RefCase "reject: wrong grammar policy" [vMany, wMany, I 2, I 0, inlineC f2Many.fBytes, I 0, B fpH, B otherH] [gCertMany] Fails
-            , RefCase "cost: certified field 2 item 39" [vMany, wMany, I 2, I 39, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] (Returns (itemSum f2Many 2 39))
             ]
         , probeWithInputs
             ledger
@@ -446,7 +442,6 @@ fieldDoorTests ledger =
             , RefCase "certified payload miscounted trailing field (cert settles)" [B sBad.txId, B (commitmentOf sBad 2), I 2, I 1, inlineC f2Trailing.fBytes, I 0, B fpH, B grammarH] [gCertBad] (Returns (payloadResultD 3 (f2Trailing.fItems !! 1)))
             , RefCase "reject: fixed field 0" [B sSmall.txId, B (commitmentOf sSmall 0), I 0, I 0, inlineC f0.fBytes, I 0, B fpH, B grammarH] [gCertF0] Fails
             , RefCase "reject: field 9 out of range" [B sMany.txId, B (commitmentOf sMany 2), I 9, I 0, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] Fails
-            , RefCase "cost: certified payload field 2 item 32" [B sMany.txId, B (commitmentOf sMany 2), I 2, I 32, inlineC f2Many.fBytes, I 0, B fpH, B grammarH] [gCertMany] (Returns (payloadResultD 40 (f2Many.fItems !! 32)))
             ]
         , probeWithInputs
             ledger
@@ -474,7 +469,6 @@ fieldDoorTests ledger =
             , RefCase "20B item chunk 0" [vBig, wBig, I 2, I 1, inlineC f2BigChunked.fBytes, B fpH, I 0] [] (Returns (B (f2BigChunked.fItems !! 1)))
             , RefCase "reject: chunk 2 out of range" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH, I 2] [] Fails
             , RefCase "reject: negative chunk -1" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH, I (-1)] [] Fails
-            , RefCase "cost: 4500B item chunk 1" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH, I 1] [] (Returns (B (BS.drop 4095 (head f2BigChunked.fItems))))
             ]
         , probeWithInputs
             ledger
@@ -487,7 +481,6 @@ fieldDoorTests ledger =
             [ RefCase "single-chunk field 2 item 1" [vSmall, wSmall, I 2, I 1, inlineC f2.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 2 1 (f2.fItems !! 1))))
             , RefCase "empty payload field 6 item 1" [vSmall, wSmall, I 6, I 1, inlineC f6.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 6 1 "")))
             , RefCase "2-chunk 4500B field 2 item 0" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 2 0 (head f2BigChunked.fItems))))
-            , RefCase "cost: 2-chunk 4500B commitment" [vBig, wBig, I 2, I 0, inlineC f2BigChunked.fBytes, B fpH] [] (Returns (B (boundedItemCommitment 2 0 (head f2BigChunked.fItems))))
             ]
         , probeWithInputs
             ledger
@@ -502,7 +495,6 @@ fieldDoorTests ledger =
             , RefCase "reject: variable field 2 refused" [vSmall, wSmall, I 2, I 0, inlineC f2.fBytes, B fpH] [] Fails
             , RefCase "reject: variable field 6 refused" [vSmall, wSmall, I 6, I 0, inlineC f6.fBytes, B fpH] [] Fails
             , RefCase "reject: item index out of range" [vSmall, wSmall, I 0, I 3, inlineC f0.fBytes, B fpH] [] Fails
-            , RefCase "cost: fixed field 7 item 0" [vSmall, wSmall, I 7, I 0, inlineC f7.fBytes, B fpH] [] (Returns (fixedSum f7 0))
             ]
         , probeWithInputs
             ledger
@@ -517,7 +509,6 @@ fieldDoorTests ledger =
             , RefCase "reject: seen == count (index -1)" [vSmall, wSmall, I 0, I 3, inlineC f0.fBytes, B fpH] [] Fails
             , RefCase "reject: negative seen (index == count)" [vSmall, wSmall, I 0, I (-1), inlineC f0.fBytes, B fpH] [] Fails
             , RefCase "reject: variable field 2 refused" [vSmall, wSmall, I 2, I 0, inlineC f2.fBytes, B fpH] [] Fails
-            , RefCase "cost: field 0 seen 0" [vSmall, wSmall, I 0, I 0, inlineC f0.fBytes, B fpH] [] (Returns (fixedSum f0 2))
             ]
         ]
 
@@ -579,7 +570,6 @@ stagingTests ledger =
             (plam $ \args -> pauthenticate # pat 0 args # pat 1 args)
             [ ProbeCase "accept CanonicalDecode phase" [baseOk, trans] (Returns authOk)
             , ProbeCase "reject non-CanonicalDecode phase" [baseBad, trans] Fails
-            , ProbeCase "cost: authenticate" [baseOk, trans] (Returns authOk)
             ]
         , probe
             ledger
@@ -588,7 +578,6 @@ stagingTests ledger =
             [ ProbeCase "valid -> True" [authOk] (Returns (boolD True))
             , ProbeCase "bad version -> False" [authBadVer] (Returns (boolD False))
             , ProbeCase "bad phase -> False" [authBadPhase] (Returns (boolD False))
-            , ProbeCase "cost: authenticated_is_well_formed" [authOk] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -596,7 +585,6 @@ stagingTests ledger =
             (plam $ \args -> pprepare # pat 0 args # pat 1 args)
             [ ProbeCase "prepare valid" [authOk, src] (Returns prepOk)
             , ProbeCase "prepare does not check input" [authBadPhase, src] (Returns (Constr 0 [I 1, authBadPhase, src]))
-            , ProbeCase "cost: prepare" [authOk, src] (Returns prepOk)
             ]
         , probe
             ledger
@@ -605,14 +593,12 @@ stagingTests ledger =
             [ ProbeCase "valid -> True" [prepOk] (Returns (boolD True))
             , ProbeCase "bad outer version -> False" [prepBadVer] (Returns (boolD False))
             , ProbeCase "bad inner authenticated -> False" [prepBadInner] (Returns (boolD False))
-            , ProbeCase "cost: prepared_is_well_formed" [prepOk] (Returns (boolD True))
             ]
         , probe
             ledger
             "vm_canonical_decode_v1.staging_observe.mint"
             (plam $ \args -> pobserve # pat 0 args # pat 1 args)
             [ ProbeCase "observe valid" [prepOk, obs] (Returns obsOk)
-            , ProbeCase "cost: observe" [prepOk, obs] (Returns obsOk)
             ]
         , probe
             ledger
@@ -621,14 +607,12 @@ stagingTests ledger =
             [ ProbeCase "valid -> True" [obsOk] (Returns (boolD True))
             , ProbeCase "bad outer version -> False" [obsBadVer] (Returns (boolD False))
             , ProbeCase "bad nested inner -> False" [obsBadInner] (Returns (boolD False))
-            , ProbeCase "cost: observed_is_well_formed" [obsOk] (Returns (boolD True))
             ]
         , probe
             ledger
             "vm_canonical_decode_v1.staging_verify.mint"
             (plam $ \args -> pverify # pat 0 args # pat 1 args)
             [ ProbeCase "verify valid" [obsOk, prf] (Returns verOk)
-            , ProbeCase "cost: verify" [obsOk, prf] (Returns verOk)
             ]
         , probe
             ledger
@@ -637,7 +621,6 @@ stagingTests ledger =
             [ ProbeCase "valid -> True" [verOk] (Returns (boolD True))
             , ProbeCase "bad outer version -> False" [verBadVer] (Returns (boolD False))
             , ProbeCase "bad deep inner -> False" [verBadInner] (Returns (boolD False))
-            , ProbeCase "cost: verified_is_well_formed" [verOk] (Returns (boolD True))
             ]
         ]
 
@@ -683,7 +666,6 @@ witnessControlTests ledger =
             , ProbeCase "reject: trailing byte" [B (wCan <> "\x00")] Fails
             , ProbeCase "reject: 8-element list" [B ("\x88" <> defBytes fx.fxCompactCbor <> defBytes fx.fxWitnessSetCbor <> defBytes fx.fxLengthsCbor <> defBytes defaultCtxCbor <> "\x00\x00\x00\x00")] Fails
             , ProbeCase "reject: wrong element type (int for compact)" [B ("\x89\x00" <> defBytes fx.fxWitnessSetCbor <> defBytes fx.fxLengthsCbor <> defBytes defaultCtxCbor <> "\x00\x00\x00\x20\x00")] Fails
-            , ProbeCase "cost: canonical 9-element witness" [B wCan] (Returns ctrl)
             ]
         , probe
             ledger
@@ -700,7 +682,6 @@ witnessControlTests ledger =
             , ProbeCase "out-of-range field_index = 9 -> False" [preN, trCan, controlD fx.fxCompactCbor fx.fxWitnessSetCbor fx.fxLengthsCbor defaultCtxCbor 9 0 0 (-1) 0] (Returns (boolD False))
             , ProbeCase "out-of-range item_count = -2 -> False" [preN, trCan, controlD fx.fxCompactCbor fx.fxWitnessSetCbor fx.fxLengthsCbor defaultCtxCbor 0 0 0 (-2) 0] (Returns (boolD False))
             , ProbeCase "out-of-range encoded_length = -1 -> False" [preN, trCan, controlD fx.fxCompactCbor fx.fxWitnessSetCbor fx.fxLengthsCbor defaultCtxCbor 0 0 0 (-1) (-1)] (Returns (boolD False))
-            , ProbeCase "cost: normal bound control" [preN, trCan, ctrl] (Returns (boolD True))
             ]
         ]
 
@@ -844,7 +825,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "field 7 duplicate payload -> False" [wholeItemD f7Duplicate.fBytes 2 103 7 1 off7Dup_1 len7Dup_1] (Returns (boolD False))
             , ProbeCase "canonical-decode.ak:184 pin: short field-7 item (<35B) ascending clamped vkey -> True" [shortItemOk] (Returns (boolD True))
             , ProbeCase "canonical-decode.ak:184 pin: short field-7 item (<35B) descending clamped vkey -> False" [shortItemBad] (Returns (boolD False))
-            , ProbeCase "cost: field 7 same vkey ascending" [wholeItemD f7.fBytes 3 103 7 2 off7_2 len7_2] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -860,7 +840,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "reject: field_index 9 out of range" [preF0I0, transitionD (encodeFieldScanW fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 9 0 0 (-1) 0) postF0I1] Fails
             , ProbeCase "reject: wrong pre.tx_commitment" [stateD (mkState fxStd phaseCanonicalDecode 0 (h32 0x01) verdictPending noRejectionCodeHash) {stTxComm = h32 0x99}, transitionD wF0I0 postF0I1] Fails
             , ProbeCase "reject: wrong pre.ctx_hash" [stateD (mkState fxStd phaseCanonicalDecode 0 (h32 0x01) verdictPending noRejectionCodeHash) {stCtxHash = h32 0x99}, transitionD wF0I0 postF0I1] Fails
-            , ProbeCase "cost: normal field 0 source bind" [preF0I0, transitionD wF0I0 postF0I1] (Returns srcF0)
             ]
         , probeWithInputs
             ledger
@@ -886,7 +865,6 @@ canonicalDecodeTests ledger =
             , RefCase "WalkFieldItem on 40-item field 2 item 35" [preMany35, transitionD wMany35 postF0I1, inlineC f2Many.fBytes, walkRouteD, B fpH, B grammarH] [] (Returns (observationD 40 (toInteger (BS.length (f2Many.fItems !! 35))) True))
             , RefCase "CertifiedFieldItem on 40-item field 2 item 35" [preMany35, transitionD wMany35 postF0I1, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (observationD 40 (toInteger (BS.length (f2Many.fItems !! 35))) True))
             , RefCase "reject: CertifiedFieldItem on fixed field 0" [preF0I0, transitionD wF0I0 postF0I1, inlineC f0.fBytes, certRouteD 0, B fpH, B grammarH] [grammarCertIn grammarH 1 (grammarCompleteD fxStd.fxTxId 0 f0)] Fails
-            , RefCase "cost: CertifiedFieldItem on 40-item field 2 item 35" [preMany35, transitionD wMany35 postF0I1, inlineC f2Many.fBytes, certRouteD 0, B fpH, B grammarH] [gCertMany] (Returns (observationD 40 (toInteger (BS.length (f2Many.fItems !! 35))) True))
             ]
         , probe
             ledger
@@ -902,7 +880,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "reject: first item with obs.item_count == 0" [transitionD wF0I0 postF0I1, srcF0, observationD 0 38 True] Fails
             , ProbeCase "reject: continuing item count mismatch" [transitionD wF0I1 postF0I2, srcF0, observationD 4 38 True] Fails
             , ProbeCase "reject: non-zero chunk_index" [transitionD (encodeFieldScanW fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 0 0 1 (-1) 0) postF0I1, srcF0, observationD 3 38 True] Fails
-            , ProbeCase "cost: first item valid" [transitionD wF0I0 postF0I1, srcF0, observationD 3 38 True] (Returns (proofD 3 True 41))
             ]
         , probe
             ledger
@@ -915,7 +892,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "illegal item width -> FieldItemWidthIllegal -> True" [preOver2, transitionD wOver2 postOver2Rej, srcOver2, proofD 1 False 0] (Returns (boolD True))
             , ProbeCase "wrong successor work_root -> False" [preF0I0, transitionD wF0I0 postF0I2, srcF0, proofD 3 True 41] (Returns (boolD False))
             , ProbeCase "wrong rejection phase (advancing instead of rejecting) -> False" [preF8BadLen, transitionD wF8BadLen postF8LastCB, srcF8BadLen, proofD 1 True (fTotal f8)] (Returns (boolD False))
-            , ProbeCase "cost: last item field 8 -> CompactBinding" [preF8Last, transitionD wF8Last postF8LastCB, srcF8, proofD 1 True (fTotal f8)] (Returns (boolD True))
             ]
         , probeWithInputs
             ledger
@@ -931,7 +907,6 @@ canonicalDecodeTests ledger =
             , RefCase "field 5 empty item -> FieldItemWidthIllegal -> True" [preEmpty5Item, transitionD wEmpty5Item postEmpty5ItemRej, srcEmpty5Item, inlineC f5WithEmpty.fBytes, B fpH] [] (Returns (boolD True))
             , RefCase "field 7 bad order -> FieldItemWidthIllegal -> True" [preBad7, transitionD wBad7 postBad7Rej, srcBad7, inlineC f7BadOrder.fBytes, B fpH] [] (Returns (boolD True))
             , RefCase "inconsistent source (empty commitment) returns False (not fail)" [preF0I0, transitionD wF0I0 postF0I1, srcEmpty, inlineC f0.fBytes, B fpH] [] (Returns (boolD False))
-            , RefCase "cost: field 0 item 0 -> item 1" [preF0I0, transitionD wF0I0 postF0I1, srcF0, inlineC f0.fBytes, B fpH] [] (Returns (boolD True))
             ]
         , probe
             ledger
@@ -943,7 +918,6 @@ canonicalDecodeTests ledger =
             , ProbeCase "non-empty field 0 -> False" [preF0I0, transitionD wF0I0 postF1I0] (Returns (boolD False))
             , ProbeCase "non-canonical indefinite witness returns False (not fail)" [preF5Empty, transitionD (encodeFieldScanWIndef fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 5 0 0 (-1) 0) postF6Start] (Returns (boolD False))
             , ProbeCase "wrong cursor (item_index=1) -> False" [preF5Empty, transitionD (encodeFieldScanW fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 5 1 0 (-1) 0) postF6Start] (Returns (boolD False))
-            , ProbeCase "cost: empty field 5 -> field 6" [preF5Empty, transitionD wF5Empty postF6Start] (Returns (boolD True))
             ]
         , probeWithInputs
             ledger
@@ -959,6 +933,5 @@ canonicalDecodeTests ledger =
             , RefCase "unsupported auxiliary constructor -> False" [preF0I0, transitionD wF0I0 postF0I1, otherAuxD, B fpH] [] (Returns (boolD False))
             , RefCase "reject: malformed witness fails even on unsupported aux" [preF0I0, transitionD "\xff" postF0I1, otherAuxD, B fpH] [] Fails
             , RefCase "reject: TransactionFieldItemWitness with non-canonical witness fails" [preF0I0, transitionD (encodeFieldScanWIndef fxStd.fxCompactCbor fxStd.fxWitnessSetCbor fxStd.fxLengthsCbor defaultCtxCbor 0 0 0 (-1) 0) postF0I1, fieldItemAuxD (inlineC f0.fBytes), B fpH] [] Fails
-            , RefCase "cost: TransactionFieldItemWitness field 0 item 0" [preF0I0, transitionD wF0I0 postF0I1, fieldItemAuxD (inlineC f0.fBytes), B fpH] [] (Returns (boolD True))
             ]
         ]

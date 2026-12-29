@@ -17,7 +17,6 @@ import Control.Monad (guard)
 import Data.Bits (xor)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.List (nub)
 import Data.Text (Text)
 import Kernels.NativeTxSupport
@@ -30,14 +29,11 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening
 import Midgard.Scripts (compiled)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude
-import Plutarch.Script (Script, serialiseScript)
 import PlutusLedgerApi.V3 (CurrencySymbol (CurrencySymbol), Data (B, Constr, I), ScriptPurpose (Minting), TokenName (TokenName), TxInInfo)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCaseInfo)
 import Testing.Differential (Case (..), Expect (AikenDefect), Ledger, differential)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 import Testing.Tx (Tx (..), emptyTx, mintingContext)
-import Text.Printf (printf)
 
 -- The model ---------------------------------------------------------------------
 
@@ -476,33 +472,6 @@ inputCountCases =
   , ProbeCase "a provisional view of the input stride" [provisionalD inputs296 296 40] Fails
   ]
 
--- Sizes -------------------------------------------------------------------------
-
-{- | The bytes of each function compiled alone, over a view and a position
-given as data: the view adapter of "Kernels.NativeTxSupport" is counted in
-every row and given first.
--}
-sizes :: TestTree
-sizes =
-  testCaseInfo "sizes of the functions alone, in bytes" . pure . unlines $
-    [printf "%-44s %6d" label (SBS.length (serialiseScript script)) | (label, script) <- entries]
-  where
-    walked :: (forall s. FieldView s -> FieldWalkCheckpoint s -> Term s PInteger -> Term s PData) -> Script
-    walked f = compiled $ plam $ \view t fi size' n i o x -> pviewOf view $ \v -> f v (FieldWalkCheckpoint t fi size' n i o) x
-    sumOf :: FieldWalkCheckpoint s -> Term s PData
-    sumOf wc = int (wc.wcNext + wc.wcOffset)
-    entries :: [(String, Script)]
-    entries =
-      [ ("the view adapter and a position alone", walked (\v wc _ -> int (v.fvTotal + wc.wcNext + wc.wcOffset)))
-      , ("walk_is_complete and walk_remaining", walked (\_ wc _ -> int (pif (pwalkIsComplete wc) 0 (pwalkRemaining wc))))
-      , ("walk_next_extent", walked (\v wc _ -> pwalkNextExtent v wc $ \o l advanced -> pconstrOf 0 [int (o + l), sumOf advanced]))
-      , ("walk_next", walked (\v wc _ -> pwalkNext v wc $ \item advanced -> pconstrOf 0 [pbytesD item, sumOf advanced]))
-      , ("walk_fold", walked (\v wc x -> pwalkFold v wc x 7 ptally $ \state advanced -> pconstrOf 0 [int state, sumOf advanced]))
-      , ("walk_skip", walked (\v wc x -> pwalkSkip v wc x sumOf))
-      , ("spend_input_at", compiled $ plam $ \view i -> pviewOf view $ \v -> pspendInputAt v i $ \input -> pconstrOf 0 [pbytesD input.inputTxId, int input.inputOutputIndex])
-      , ("spend_input_count", compiled $ plam $ \view -> pviewOf view $ \v -> int (pspendInputCount v))
-      ]
-
 {- | 'pastCount' under a probe that reads no wire form: the port refuses.
 -}
 stepAtCount :: Ledger -> Text -> Port -> Data -> TestTree
@@ -538,8 +507,7 @@ tests :: Ledger -> TestTree
 tests ledger =
   testGroup
     "native_tx_machine_walk_v1, advancing"
-    [ sizes
-    , walk "walk_readers" readersPort (pastCountCase "complete" [] (Returns (Constr 0 [boolD True, I 0, I 2, I 0, B (txOf pastCount)])) : readersCases)
+    [ walk "walk_readers" readersPort (pastCountCase "complete" [] (Returns (Constr 0 [boolD True, I 0, I 2, I 0, B (txOf pastCount)])) : readersCases)
     , walk "walk_next_extent" extentPort (pastCountCase "no wire form of the step" [] Fails : extentCases)
     , walk "walk_next_extent_tx_id" extentTxIdPort extentTxIdCases
     , walk "walk_next" nextPort (pastCountCase "no wire form of the step" [] Fails : nextCases)

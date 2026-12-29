@@ -11,7 +11,6 @@ module Kernels.ProofThreadSubstrate (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Text (Text)
 import Kernels.NativeTxSupport (blake, bs, encItem)
 import Midgard.Env (Env (..), preprodTesting)
@@ -23,16 +22,14 @@ import Midgard.Lib.Mpf (emptyMerkleTreeRoot)
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..), ValidationSourceKind (Normal), pverifyTxCompactCborV1Of)
 import Midgard.Scripts (compiled)
 import Plutarch.Prelude
-import Plutarch.Script (serialiseScript)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertEqual, testCase, testCaseInfo)
+import Test.Tasty.HUnit (assertEqual, testCase)
 import Testing.Differential (Ledger, evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), emptyTx)
-import Text.Printf (printf)
 
 -- Independent helpers ---------------------------------------------------------
 
@@ -88,11 +85,6 @@ data TxCase = TxCase
 
 txCases :: [TxCase] -> [(ProbeCase, Tx -> Tx)]
 txCases cs = [(ProbeCase c.tcName c.tcArgs c.tcWant, const c.tcTx) | c <- cs]
-
-sizeOf :: String -> (forall s. Term s (PBuiltinList PData :--> PData)) -> TestTree
-sizeOf label port =
-  testCaseInfo (label <> ", size") $
-    pure (printf "port alone: %d bytes" (SBS.length (serialiseScript (compiled port))))
 
 rewarding :: ByteString -> ScriptPurpose
 rewarding = Rewarding . ScriptCredential . ScriptHash . Builtins.toBuiltin
@@ -644,11 +636,6 @@ tests ledger =
     , run "proof_thread_substrate_v1_ext.opened_rejection_reason_v1" (plam $ \a -> popenedRejectionReasonV1 # pat 0 a) openedReasonCases
     , run "proof_thread_substrate_v1_ext.bind_opened_rejection_reason_v1" (plam $ \a -> pbindOpenedRejectionReasonV1 # pat 0 a # pat 1 a) bindOpenedReasonCases
     , run "proof_thread_substrate_v1_ext.terminal_contradiction_v1" (plam $ \a -> boolOut (pterminalContradictionV1 # pat 0 a # pconstr (pat 1 a) (\t _ -> t #== 1))) terminalCases
-    , testGroup
-        "sizes"
-        [ sizeOf "psubjectEventStepIndexV1" (plam $ \a -> intOut (psubjectEventStepIndexV1 preprodTesting (pat 0 a) (pat 1 a) (pat 2 a) (pasMap # pat 3 a)))
-        , sizeOf "psubjectSelectedEventPreStateV1" (plam $ \a -> psubjectSelectedEventPreStateV1 preprodTesting (pat 0 a) (pat 1 a) (int 2 a) (pat 3 a) (pasMap # pat 4 a) peventPreStateData)
-        ]
     ]
   where
     run :: Text -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [ProbeCase] -> TestTree

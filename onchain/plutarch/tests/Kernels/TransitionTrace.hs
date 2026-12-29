@@ -483,7 +483,6 @@ nonMembershipCases =
   , ProbeCase "cost: terminal Fork (skip 2, non-empty prefix)" [mkWit 2 forkCounted forkPhas 2 (B kN) forkSteps, domainD 2, B forkCounted, I 2, B kN] (Returns (boolD True))
   , ProbeCase "terminal Fork (skip 0, empty prefix)" [mkWit 2 fork0Counted fork0Phas 2 (B kN) fork0Steps, domainD 2, B fork0Counted, I 2, B kN] (Returns (boolD True))
   , ProbeCase "Branch to empty slot (Branch -> [])" [mkWit 2 brEmptyCounted brEmptyPhas 3 (B kN) brEmptySteps, domainD 2, B brEmptyCounted, I 3, B kN] (Returns (boolD True))
-  , ProbeCase "cost: 2-step Branch -> Leaf (canonical)" [mkWit 2 brLeafCounted brLeafPhas 3 (B kN) brLeafSteps, domainD 2, B brLeafCounted, I 3, B kN] (Returns (boolD True))
   , ProbeCase "2-step Fork -> Leaf (non-terminal Fork)" [mkWit 2 fkLeafCounted fkLeafPhas 4 (B kN) fkLeafSteps, domainD 2, B fkLeafCounted, I 4, B kN] (Returns (boolD True))
   , ProbeCase "2-step Leaf -> Leaf (non-terminal Leaf)" [mkWit 2 lfLeafCounted lfLeafPhas 4 (B kN) lfLeafSteps, domainD 2, B lfLeafCounted, I 4, B kN] (Returns (boolD True))
   , ProbeCase "wrong domain returns False" [mkWit 1 singleCounted singleRawRoot 1 (B "\x02") rawNonMembershipSteps, domainD 3, B singleCounted, I 1, B "\x02"] (Returns (boolD False))

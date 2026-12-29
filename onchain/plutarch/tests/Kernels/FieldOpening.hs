@@ -16,7 +16,6 @@ module Kernels.FieldOpening (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.List (nub)
 import Data.Text (Text)
 import Kernels.NativeTxSupport
@@ -27,12 +26,12 @@ import Midgard.Lib.NativeTx.FieldAccess.Doors hiding (Source)
 import Midgard.Lib.NativeTx.FieldAccess.Doors qualified as Doors
 import Midgard.Lib.NativeTx.FieldAccess.Views (FieldView (..), Half (AnyField), pfieldItemExtent)
 import Midgard.Lib.NativeTx.FieldGrammarCertificateReader
-import Midgard.Lib.NativeTx.MachineWalk.Opening (FieldGrammarCheckpoint (..), FieldWalkCheckpoint (..), pencodeFieldGrammarCheckpoint, pencodeFieldWalkCheckpoint)
+import Midgard.Lib.NativeTx.MachineWalk.Opening (pencodeFieldGrammarCheckpoint, pencodeFieldWalkCheckpoint)
 import Midgard.Scripts (compiled)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude
 import Plutarch.Evaluate (applyArguments, evalScript)
-import Plutarch.Script (Script (Script), serialiseScript)
+import Plutarch.Script (Script (Script))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (
@@ -55,12 +54,11 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, testCaseInfo, (@?=))
+import Test.Tasty.HUnit (testCase, (@?=))
 import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 import Testing.Tx (adaValue, value)
 import UntypedPlutusCore qualified as UPLC
-import Text.Printf (printf)
 
 -- Fields ------------------------------------------------------------------------
 
@@ -973,59 +971,6 @@ atPort = plam $ \a refs ->
     pcertifiedFieldGrammarAt refs (pint 0 a) (pbytes 1 a) (pbytes 0 fields) (pint 1 fields) (pbytes 2 fields) (pint 3 fields) $ \grammar ->
       int (pcertifiedFieldItemCount grammar)
 
--- Sizes -------------------------------------------------------------------------
-
-{- | Each function compiled alone, for one half of the field table: a script
-takes its anchor's half when it is built. The probes' own ports hold both
-halves and the adapters, so their sizes say nothing of a script's.
--}
-sizes :: TestTree
-sizes =
-  testCaseInfo "sizes of the functions alone, in bytes" . pure . unlines $
-    [printf "%-64s %6d" label (SBS.length (serialiseScript script)) | (label, script) <- entries]
-  where
-    seen :: FieldView s -> Term s PData
-    seen view = int (view.fvTotal + view.fvDeclared)
-    halves :: String -> (forall s. Anchor s -> Term s PData -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PByteString -> Term s PData) -> [(String, Script)]
-    halves label g =
-      [ (label <> ", body anchor", compiled $ plam $ \t kind o fi refs policy -> g (BodyAnchor t kind) o fi refs policy)
-      , (label <> ", witness anchor", compiled $ plam $ \t h kind o fi refs policy -> g (WitnessAnchor t h kind) o fi refs policy)
-      ]
-    resumes :: String -> (forall s. Anchor s -> Term s PData -> Term s PInteger -> Term s PByteString -> Term s PByteString -> Term s (PBuiltinList PData) -> Term s PByteString -> Term s PData) -> [(String, Script)]
-    resumes label g =
-      [ (label <> ", body anchor", compiled $ plam $ \t kind o fi committed cp refs policy -> g (BodyAnchor t kind) o fi committed cp refs policy)
-      , (label <> ", witness anchor", compiled $ plam $ \t h kind o fi committed cp refs policy -> g (WitnessAnchor t h kind) o fi committed cp refs policy)
-      ]
-    entries :: [(String, Script)]
-    entries =
-      concat
-        [ halves "anchored_native_tx alone (the compact decode and the tx-id)" (\an o _ _ _ -> pfieldOpening an o $ \opening _ -> panchoredNativeTx opening an $ \_ -> int 0)
-        , halves "opened_field_view" (\an o fi refs policy -> popenedFieldView o an fi refs policy seen)
-        , halves "opened_field_walk" (\an o fi refs policy -> popenedFieldWalk o an fi refs policy $ \_ wc -> int wc.wcItemCount)
-        , halves "fold_opened_field" (\an o fi refs policy -> popenedFieldWalk o an fi refs policy $ \view wc -> pfoldOpenedField (view, wc) 7 ptally int)
-        , halves "opened_whole_field_view" (\an o fi refs policy -> popenedWholeFieldView o an fi refs policy seen)
-        , halves "opened_committed_preimage" (\an o fi refs policy -> pbytesD (popenedCommittedPreimage o an fi refs policy))
-        , halves "opened_field_grammar_certification" (\an o fi refs policy -> popenedFieldGrammarCertification o an fi refs policy $ \_ gc -> int gc.gcDeclared)
-        , resumes "resume_opened_field_walk" (\an o fi committed cp refs policy -> presumeOpenedFieldWalk o an fi committed cp refs policy $ \_ wc -> int wc.wcNext)
-        , resumes "resume_opened_field_grammar_certification" (\an o fi committed cp refs policy -> presumeOpenedFieldGrammarCertification o an fi committed cp refs policy $ \_ gc -> int gc.gcNext)
-        , resumes "opened_certified_field_walk_from_grammar" (\an o fi committed cp refs policy -> popenedCertifiedFieldWalkFromGrammar o an fi committed cp refs policy $ \_ wc -> int wc.wcItemCount)
-        , halves "opened_certified_field" (\an o fi refs policy -> popenedCertifiedField o an fi 0 refs policy policy $ \view grammar -> int (view.fvTotal + pcertifiedFieldItemCount grammar))
-        , halves "opened_certified_field_item" (\an o fi refs policy -> pbytesD (popenedCertifiedFieldItem o an fi 0 (pat 0 refs) refs policy policy))
-        , halves "opened_certified_field_item_count" (\an o fi refs policy -> int (popenedCertifiedFieldItemCount o an fi (pat 0 refs) refs policy policy))
-        ,
-          [ ("certified_field_grammar_at", compiled $ plam $ \refs i policy t fi h total -> pcertifiedFieldGrammarAt refs i policy t fi h total $ \grammar -> int (pcertifiedFieldItemCount grammar))
-          , ("the view adapter alone", compiled $ plam $ \view -> pviewOf view seen)
-          , ( "certified_field_item_at, with the view adapter and the binding"
-            , compiled $ plam $ \view cert t fi h total i -> pviewOf view $ \v -> pbindCertifiedFieldGrammar cert t fi h total $ \grammar -> pbytesD (pcertifiedFieldItemAt v grammar i)
-            )
-          , ("fixed_stride_item_batch, with the view adapter", compiled $ plam $ \view start n -> pviewOf view $ \v -> listD (pfixedStrideItemBatch v start n))
-          , ("authenticated_whole_field_view_by_commitment", compiled $ plam $ \t fi h c refs policy -> pmaterialisedFieldView EnvelopeWalked (Commitment t h) fi c refs policy $ \_ view -> seen view)
-          , ("authenticated_materialised_resumable_field_view_by_commitment", compiled $ plam $ \t fi h c refs policy -> pmaterialisedFieldView EnvelopeProvisional (Commitment t h) fi c refs policy $ \_ view -> seen view)
-          , ("authenticated_materialised_field_preimage_by_commitment", compiled $ plam $ \t fi h c refs policy -> pbytesD (pmaterialisedFieldPreimage (Commitment t h) fi c refs policy))
-          , ("encode_field_preimage", compiled $ plam $ \items -> pbytesD (pencodeFieldPreimage # items))
-          ]
-        ]
-
 -- | A port's result on arguments, evaluated on its own; nothing when it fails.
 portAlone :: Script -> [Data] -> Maybe Data
 portAlone script arguments = case evalScript (applyArguments script arguments) of
@@ -1038,8 +983,7 @@ tests :: Ledger -> TestTree
 tests ledger =
   testGroup
     "field opening, the rest of the field doors and the grammar certificate reader"
-    [ sizes
-    , testCase "empty_field_commitment_matches_the_producer" $ emptyFieldCommitment @?= blake "\x80"
+    [ testCase "empty_field_commitment_matches_the_producer" $ emptyFieldCommitment @?= blake "\x80"
     , testGroup
         "ProvenRedundant S3: the port alone accepts the token away from the script"
         [ testCase label $ portAlone (compiled (plam $ \a refs -> atPort # (pasList # a) # (pasList # refs))) [List [I 0, B grammarH, bindingD wide 2 many], List [toData cert]] @?= Just (I 40)
