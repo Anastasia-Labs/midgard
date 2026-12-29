@@ -191,10 +191,12 @@ redesign.
 
 ### Classic fault-proof families
 
-- **Two output-commitment decoders disagree at lengths `>= 2^64`.**
-  `ledger_output_commitment_v1.decode` accepts a bignum where
-  `decode_canonical_schema` refuses it (only reachable on an operator-forged
-  root).
+- **Two output-commitment decoders disagree at lengths `>= 2^64` (resolved).**
+  `pdescriptorIsWellFormed` strictly bounds every integer field to
+  `[-1, 2^64 - 1]` (including `totalLength <= 16_384` and
+  `pisUint64 referenceScriptTotalLength`) and every byte string to `<= 57 B`,
+  so `pdecodeCommitment` is unified with `pdecodeCanonicalSchema` (dropping
+  `Cbor.Deserialise.pdecode`).
 - **Negative `atLeast` thresholds (resolved).** Both L2 decoders
   (`uplc-evaluator/src/native_script.rs:40-43,197` and
   `validation-machine/native-script-frame.ts:141`) and

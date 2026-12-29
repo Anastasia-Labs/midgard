@@ -869,7 +869,17 @@ decodeCases =
        , ProbeCase "not CBOR" [B "\x88\x01"] Fails
        , ProbeCase "the empty bytes" [B ""] Fails
        , ProbeCase "a version of 2" [B "\x88\x02\x03\x00\x18\x28\x18\x28\x40\x00\x03"] Fails
+       , ProbeCase "a non-minimal stage" [B "\x88\x01\x18\x03\x00\x18\x28\x18\x28\x40\x00\x03"] Fails
+       , ProbeCase "a stage of 4" [B "\x88\x01\x04\x00\x18\x28\x18\x28\x40\x00\x03"] Fails
+       , ProbeCase "a non-minimal root length" [B ("\x88\x01\x01\x00\x01\x0a\x59\x00\x20" <> BS.replicate 32 1 <> "\x01\x01")] Fails
+       , ProbeCase "a chunked root" [B ("\x88\x01\x01\x00\x01\x0a\x5f\x58\x20" <> BS.replicate 32 1 <> "\xff\x01\x01")] Fails
+       , ProbeCase "a root of 31 bytes" [B ("\x88\x01\x01\x00\x01\x0a\x58\x1f" <> BS.replicate 31 1 <> "\x01\x01")] Fails
+       , ProbeCase "a bignum with leading zero" [B "\x88\x01\x00\x03\x04\xc2\x4a\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00"] Fails
+       , ProbeCase "a bignum below 2^64" [B "\x88\x01\x00\x03\x04\xc2\x41\x0a\x40\x00\x00"] Fails
+       , ProbeCase "a bignum depth" [B ("\x88\x01\x01\x00\x01\x0a\x58\x20" <> BS.replicate 32 1 <> "\xc2\x49\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01")] Fails
        , ProbeCase "a bignum end, as serialiseData writes it" [B (fst bignum)] (Returns (controlD (snd bignum)))
+       , ProbeCase "a chunked >64B bignum end, as serialiseData writes it" [B (fst bigChunked)] (Returns (controlD (snd bigChunked)))
        ]
   where
     bignum = let c = Control 1 0 3 4 18_446_744_073_709_551_616 "" 0 0 in (maybe "" id (encodeM c), c)
+    bigChunked = let c = Control 1 0 3 4 (2 ^ (520 :: Integer)) "" 0 0 in (maybe "" id (encodeM c), c)

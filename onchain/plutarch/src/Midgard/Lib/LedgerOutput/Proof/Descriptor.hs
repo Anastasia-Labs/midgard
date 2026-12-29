@@ -41,7 +41,6 @@ module Midgard.Lib.LedgerOutput.Proof.Descriptor (
   -- * Descriptor yield dispatch (@midgard/ledger_output_descriptor_yield@)
   PDescriptorClaim (..),
   pdispatchDescriptor,
-  pdispatchDescriptorDeserialise,
 
   -- * Step yield dispatch, witnesses & attestation (@midgard/ledger_output_proof_yield@)
   PClaim (..),
@@ -100,7 +99,6 @@ import Midgard.Lib.LedgerOutput.Proof.Raw (
   pencode,
   pfact,
   popen,
-  popenDeserialise,
  )
 import Midgard.Lib.LedgerOutput.Proof.Stages (PStepResult (..))
 import Midgard.Lib.LedgerOutput.Scan qualified as Scan
@@ -389,28 +387,6 @@ pcheckOptDataSummary = phoistAcyclic $ plam $ \d ->
       , pnoMore fs (pconstant ())
       ]
 
-pdispatchDescriptorWith ::
-  Term s (PByteString :--> PFrame) ->
-  Term s (PBuiltinList PData) ->
-  Term s (PBuiltinList PData) ->
-  (PDescriptorClaim s -> Term s r) ->
-  Term s r
-pdispatchDescriptorWith openFn dispatcherHashes txFields k =
-  puniqueSemanticDispatchV1 dispatcherHashes txFields $ \_ _ extra ->
-    pfieldsN 7 extra $ \case
-      [descD, _, ctrlD, valSumD, datSumD, _, _] -> \more ->
-        pnoMore more $
-          pevaluated (pcheckDataSummary # valSumD) $
-            pevaluated (pcheckOptDataSummary # datSumD) $
-              k
-                PDescriptorClaim
-                  { dcControl = openFn # (pasByteStr # ctrlD)
-                  , dcDescriptorCbor = pasByteStr # descD
-                  , dcClaimedValueSummary = valSumD
-                  , dcClaimedDatumSummary = datSumD
-                  }
-      _ -> \_ -> perror
-
 {- | @ledger_output_descriptor_yield.dispatch(dispatcher_script_hashes, tx)@.
 Takes @txFields@ (unpacked transaction info fields).
 -}
@@ -419,17 +395,21 @@ pdispatchDescriptor ::
   Term s (PBuiltinList PData) ->
   (PDescriptorClaim s -> Term s r) ->
   Term s r
-pdispatchDescriptor = pdispatchDescriptorWith popen
-
-{- | Variant of 'pdispatchDescriptor' using 'popenDeserialise' for descriptor
-yields that already link @Cbor.Deserialise.pdecode@ via 'pdecodeCommitment'.
--}
-pdispatchDescriptorDeserialise ::
-  Term s (PBuiltinList PData) ->
-  Term s (PBuiltinList PData) ->
-  (PDescriptorClaim s -> Term s r) ->
-  Term s r
-pdispatchDescriptorDeserialise = pdispatchDescriptorWith popenDeserialise
+pdispatchDescriptor dispatcherHashes txFields k =
+  puniqueSemanticDispatchV1 dispatcherHashes txFields $ \_ _ extra ->
+    pfieldsN 7 extra $ \case
+      [descD, _, ctrlD, valSumD, datSumD, _, _] -> \more ->
+        pnoMore more $
+          pevaluated (pcheckDataSummary # valSumD) $
+            pevaluated (pcheckOptDataSummary # datSumD) $
+              k
+                PDescriptorClaim
+                  { dcControl = popen # (pasByteStr # ctrlD)
+                  , dcDescriptorCbor = pasByteStr # descD
+                  , dcClaimedValueSummary = valSumD
+                  , dcClaimedDatumSummary = datSumD
+                  }
+      _ -> \_ -> perror
 
 -- Step yield dispatch, witnesses & attestation (@midgard/ledger_output_proof_yield@) --
 

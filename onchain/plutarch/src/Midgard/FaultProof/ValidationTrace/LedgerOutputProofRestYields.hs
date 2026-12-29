@@ -51,7 +51,6 @@ import Midgard.Lib.LedgerOutput.Proof.Descriptor (
   pchunkWitness,
   pdatumSummaryIsPinned,
   pdispatchDescriptor,
-  pdispatchDescriptorDeserialise,
   pdispatchStage,
   pnativeWitness,
   preferenceScriptIsPinned,
@@ -76,20 +75,14 @@ import Plutarch.Prelude
 
 -- Shared withdraw-only yield wrappers ------------------------------------------
 
-pdescriptorYieldWith ::
-  (forall s' r. Term s' (PBuiltinList PData) -> Term s' (PBuiltinList PData) -> (PDescriptorClaim s' -> Term s' r) -> Term s' r) ->
-  (forall s'. PDescriptorClaim s' -> Term s' PBool) ->
-  Term s (PData :--> PData :--> PUnit)
-pdescriptorYieldWith dispatchFn checkFn = plam $ \dispatchersD ctx ->
-  pscriptContext ctx $ \tx _redeemer purpose _purposeFields ->
-    pguard (purpose #== pconstant purposeRewarding) $
-      pcheck $
-        dispatchFn (pasList # dispatchersD) tx checkFn
-
 pdescriptorYield ::
   (forall s'. PDescriptorClaim s' -> Term s' PBool) ->
   Term s (PData :--> PData :--> PUnit)
-pdescriptorYield = pdescriptorYieldWith pdispatchDescriptor
+pdescriptorYield checkFn = plam $ \dispatchersD ctx ->
+  pscriptContext ctx $ \tx _redeemer purpose _purposeFields ->
+    pguard (purpose #== pconstant purposeRewarding) $
+      pcheck $
+        pdispatchDescriptor (pasList # dispatchersD) tx checkFn
 
 pstageYield ::
   Integer ->
@@ -115,12 +108,12 @@ vtLoDescDatumSummaryYield = pdescriptorYield $ \cl ->
 
 -- | @fraud_proofs/validation_trace/ledger_output_descriptor_reference_script_yield.main@.
 vtLoDescReferenceScriptYield :: Term s (PData :--> PData :--> PUnit)
-vtLoDescReferenceScriptYield = pdescriptorYieldWith pdispatchDescriptorDeserialise $ \cl ->
+vtLoDescReferenceScriptYield = pdescriptorYield $ \cl ->
   preferenceScriptIsPinned # cl.dcControl # cl.dcDescriptorCbor
 
 -- | @fraud_proofs/validation_trace/ledger_output_descriptor_scan_facts_yield.main@.
 vtLoDescScanFactsYield :: Term s (PData :--> PData :--> PUnit)
-vtLoDescScanFactsYield = pdescriptorYieldWith pdispatchDescriptorDeserialise $ \cl ->
+vtLoDescScanFactsYield = pdescriptorYield $ \cl ->
   pscanFactsArePinned # cl.dcControl # cl.dcDescriptorCbor # cl.dcClaimedValueSummary # cl.dcClaimedDatumSummary
 
 -- | @fraud_proofs/validation_trace/ledger_output_descriptor_value_summary_yield.main@.
