@@ -399,6 +399,7 @@ test-suite midgard-tests
     AdversarialMatrix.Slice2
     AdversarialMatrix.Slice3
     AdversarialMatrix.Slice4
+    Testing.Blake2b
     Testing.Differential
     Testing.Probe
     Testing.Tx
@@ -424,6 +425,7 @@ test-suite midgard-tests
     Kernels.CekStaged2Model
     Kernels.CekStaged2
     Kernels.CekData
+    Kernels.CekDataModel
     Kernels.CekData1
     Kernels.CekData2
     Kernels.CekData3

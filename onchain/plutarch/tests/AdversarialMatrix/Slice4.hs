@@ -23,14 +23,20 @@ module AdversarialMatrix.Slice4 (tests) where
 import AdversarialMatrix.Common (
   ScriptRun (..),
   blake256,
+  chunkCred,
+  chunkProofAtN,
+  grammarCpAt,
+  merkle16,
   mkBranch64Neighbors,
   mkBranch64Root,
   mkBranch64StepChunks,
+  mmrSiblings,
+  nibbleAt,
   runMatrixCase,
   serialise,
   splitBy,
+  walkCpAt,
  )
-import Data.Bits (testBit, xor)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex, sortOn)
@@ -54,7 +60,6 @@ import Kernels.LoProof1Model (
   cborBytes,
   cborUint,
   frontierCommitmentM,
-  hashChunkM,
   peaksOfM,
  )
 import Kernels.NativeTxSupport (
@@ -65,7 +70,6 @@ import Kernels.NativeTxSupport (
   encItem,
   fieldOf,
   fpH,
-  grammarCheckpoint,
   grammarDigest,
   split,
   walkCheckpoint,
@@ -177,26 +181,10 @@ proofMintParams :: [Data]
 proofMintParams = [B (SF.symbolBytes roles.threadPolicy)]
 
 chunkVerifyCred :: Credential
-chunkVerifyCred =
-  ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
+chunkVerifyCred = chunkCred
 
 nullHash32 :: ByteString
 nullHash32 = BS.replicate 32 0
-
-nibbleAt :: ByteString -> Int -> Int
-nibbleAt bs idx =
-  let b = fromIntegral (BS.index bs (idx `div` 2))
-   in if even idx then b `div` 16 else b `mod` 16
-
-merkle16 :: [ByteString] -> Int -> ByteString -> ByteString
-merkle16 sibs branch me =
-  case sibs of
-    [s8, s4, s2, s1] ->
-      let h0 = if testBit branch 0 then blake256 (s1 <> me) else blake256 (me <> s1)
-          h1 = if testBit branch 1 then blake256 (s2 <> h0) else blake256 (h0 <> s2)
-          h2 = if testBit branch 2 then blake256 (s4 <> h1) else blake256 (h1 <> s4)
-       in if testBit branch 3 then blake256 (s8 <> h2) else blake256 (h2 <> s8)
-    _ -> error "Slice4.merkle16: expected 4 siblings"
 
 -- | Even-depth Branch MPF neighbors (@k@ layers of 128 B).
 mkBranchKNeighbors :: Int -> Int -> [ByteString]
@@ -230,40 +218,6 @@ mkTwoLeafBranch64 (k1, v1) s1 (k2, v2) s2 =
     k2
     v2
     (TTM.mkBranch64Neighbors (fromIntegral s2))
-
--- | General Validation-Merkle MMR siblings for @leafIdx@ among @leaves@.
-mmrSiblings :: [ByteString] -> Int -> [ByteString]
-mmrSiblings leaves0 idx0 = go leaves0 idx0
-  where
-    hashBr l r = blake256 ("MidgardValidationMerkleBranchV1" <> l <> r)
-    pairUp (a : b : rest) = hashBr a b : pairUp rest
-    pairUp _ = []
-    go xs idx =
-      let n = length xs
-       in if odd n && idx == n - 1
-            then []
-            else
-              let sib = xs !! (idx `xor` 1)
-                  evenPart = if odd n then take (n - 1) xs else xs
-               in sib : go (pairUp evenPart) (idx `div` 2)
-
--- | General @ChunkProofV1@ supporting any number of 4,095 B chunks (e.g. 8 chunks = 32 KB).
-chunkProofAtN :: Integer -> Integer -> ByteString -> Int -> Data
-chunkProofAtN fieldIdx itemIdx raw idx =
-  let (_, peaks, chunks) = boundedItemCommitmentM fieldIdx itemIdx raw
-      leaves = [hashChunkM fieldIdx itemIdx (toInteger i) c | (i, c) <- zip [0 :: Int ..] chunks]
-      sibs = mmrSiblings leaves idx
-   in Constr
-        0
-        [ I 1
-        , I fieldIdx
-        , I itemIdx
-        , I (toInteger (BS.length raw))
-        , I (toInteger idx)
-        , B (chunks !! idx)
-        , List [Constr 0 [I h, B d] | (h, d) <- peaks]
-        , List (B <$> sibs)
-        ]
 
 -- | Reference input holding an arbitrary inline @Data@ datum.
 dataRefIn :: Word8 -> Integer -> Data -> TxInInfo
@@ -401,24 +355,6 @@ mkTier3Field tf fi =
       cRef = txInInfoOutRef cIn
       mkCarr tx = certifiedC (refIdxOf tx cRef) (refIdxOf tx <$> chunkRefs)
    in (cIn : chunkIns, mkCarr)
-
--- | Independent checkpoint helpers.
-fieldOffsets :: [ByteString] -> [Integer]
-fieldOffsets items =
-  let hdrLen = toInteger (BS.length (arrayHeader (length items)))
-   in scanl (\acc item -> acc + toInteger (BS.length (encItem item))) hdrLen items
-
-grammarCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
-grammarCpAt tid fi items idx =
-  let raw = fieldOf items
-      offs = fieldOffsets items
-   in grammarCheckpoint tid fi (blake256 raw) (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
-
-walkCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
-walkCpAt tid fi items idx =
-  let raw = fieldOf items
-      offs = fieldOffsets items
-   in walkCheckpoint tid fi (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
 
 -- | Canonical @MidgardVersionedScript@ item: @[langTag, bytes(body)]@.
 versionedScriptItem :: Integer -> ByteString -> ByteString

@@ -23,18 +23,22 @@ module AdversarialMatrix.Slice1 (tests) where
 import AdversarialMatrix.Common (
   ScriptRun (..),
   blake256,
+  chunkCred,
+  chunkPurpose,
+  forced64Membership,
   mkBranch64Neighbors,
+  mkBranch64NonMemRoot,
   mkBranch64Root,
-  mkBranch64StepChunks,
+  mpfChunkRefInsAt,
   runMatrixCase,
+  tier3FieldRefsAt,
  )
-import Data.Bits (complement, rotateR, shiftL, shiftR, testBit, xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex)
 import Data.Maybe (fromJust)
 import Data.Text (Text)
-import Data.Word (Word64, Word8)
+import Data.Word (Word8)
 import Kernels.LedgerOutput.Model (
   Desc (..),
   Summary (..),
@@ -55,7 +59,6 @@ import Kernels.NativeTxSupport (
   walkCheckpoint,
   walkDigest,
  )
-import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.MinAda (minAdaTxYieldRole)
 import Midgard.FaultProof.TransactionOutputNonCanonical (
   outcomeCanonical,
@@ -68,6 +71,7 @@ import Midgard.Lib.CanonicalPlutusData (emptyStackRoot)
 import Midgard.Lib.NativeTx.FieldAccess (fieldPreimageCertificateAssetName)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
+import Testing.Blake2b (advanceBlake2b256)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -84,12 +88,6 @@ import Validators.FaultProofs.StepCases (
 import Validators.FaultProofs.SubjectFixture
 
 -- Shared script & context helpers ---------------------------------------------
-
-chunkCred :: Credential
-chunkCred = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
-
-chunkPurpose :: ScriptPurpose
-chunkPurpose = Rewarding chunkCred
 
 fraudProofMintParams :: [Data]
 fraudProofMintParams = [B (symbolBytes roles.threadPolicy)]
@@ -125,9 +123,7 @@ fraudMintRun txFull = ScriptRun "fraud_proof.mint.mint" fraudProofMintParams (mi
 mpfChunkRefs :: Int -> ([ByteString], [TxOutRef], [TxInInfo])
 mpfChunkRefs seed =
   let neighs = mkBranch64Neighbors seed
-      chunks = mkBranch64StepChunks neighs
-      refs = [refAt 0x63 n | n <- [0 .. 3 :: Integer]]
-      ins = zipWith (\r d -> TxInInfo r (TxOut wallet (adaValue 2_000_000) (inline d) Nothing)) refs chunks
+      (refs, ins) = mpfChunkRefInsAt wallet 0x63 neighs
    in (neighs, refs, ins)
 
 -- | Build an @AcceptedSource@ step-01 tx + @PublishedChunkInclusion@ with a real
@@ -173,143 +169,12 @@ accepted64Tx cat4 seed tf inState outState =
           ]
    in (tx, incl, txRoot)
 
--- | Build a 64-depth all-Branch inline MPF forced membership witness (for @popenForcedSubjectV1@).
-forced64Membership :: Int -> Data -> Data -> (ByteString, Data)
-forced64Membership seed keyD leafD =
-  let neighs = mkBranch64Neighbors seed
-      fRoot = mkBranch64Root (serialise keyD) (serialise leafD) neighs
-      steps = List [Constr 0 [I 0, B n] | n <- neighs]
-   in (fRoot, Constr 0 [B fRoot, keyD, leafD, steps])
-
 -- | Build Tier-3 certificate + raw chunk reference inputs for any field preimage (> 15,148 B).
 tier3FieldRefs :: Word8 -> ByteString -> Integer -> ByteString -> (TxOutRef, [TxOutRef], [TxInInfo])
-tier3FieldRefs salt tid fIdx preimage =
-  let chunks = split preimage
-      cRef = refAt salt 0
-      chRefs = [refAt (salt + 1) n | (n, _) <- zip [0 ..] chunks]
-      cDat =
-        Constr
-          0
-          [ B (hash28 0x66)
-          , B tid
-          , I fIdx
-          , B (blake256 preimage)
-          , I (toInteger (BS.length preimage))
-          , List (B . blake256 <$> chunks)
-          ]
-      cIn =
-        TxInInfo
-          cRef
-          (TxOut (scriptAddress fpPolicy) (value 2_000_000 [(cs fpPolicy, tn fieldPreimageCertificateAssetName, 1)]) (inline cDat) Nothing)
-      chIns = zipWith (\r c -> TxInInfo r (TxOut wallet (adaValue 2_000_000) (inline (B c)) Nothing)) chRefs chunks
-   in (cRef, chRefs, cIn : chIns)
+tier3FieldRefs salt = tier3FieldRefsAt (refAt salt 0) (salt + 1) fpPolicy wallet
 
 tier3Carriage :: Tx -> TxOutRef -> [TxOutRef] -> Data
 tier3Carriage tx cRef chRefs = Constr 2 [I (refAtIdx tx cRef), List [I (refAtIdx tx r) | r <- chRefs]]
-
--- | Non-membership root for 64 all-Branch steps ending at @nullHash@ (32 zero bytes).
-mkBranch64NonMemRoot :: ByteString -> [ByteString] -> ByteString
-mkBranch64NonMemRoot keyBytes neighs =
-  let path = blake256 keyBytes
-      nibbleAt idx =
-        let b = fromIntegral (BS.index path (idx `div` 2)) :: Int
-         in if even idx then b `div` 16 else b `mod` 16
-      side bit x sib = if bit then blake256 (sib <> x) else blake256 (x <> sib)
-      merkle16 nib node n128 =
-        let s8 = BS.take 32 n128
-            s4 = BS.take 32 (BS.drop 32 n128)
-            s2 = BS.take 32 (BS.drop 64 n128)
-            s1 = BS.drop 96 n128
-            p = side (testBit nib 0) node s1
-            f = side (testBit nib 1) p s2
-            e = side (testBit nib 2) f s4
-         in side (testBit nib 3) e s8
-      stepAt cur (idx, n128) = blake256 (merkle16 (nibbleAt idx) cur n128)
-   in foldl stepAt (BS.replicate 32 0) (reverse (zip [0 .. 63 :: Int] neighs))
-
--- | Pure Haskell Blake2b-256 block compressor (matches @Midgard.Lib.Blake2bTrace@).
-blake2bIv :: [Word64]
-blake2bIv =
-  [ 0x6a09e667f3bcc908
-  , 0xbb67ae8584caa73b
-  , 0x3c6ef372fe94f82b
-  , 0xa54ff53a5f1d36f1
-  , 0x510e527fade682d1
-  , 0x9b05688c2b3e6c1f
-  , 0x1f83d9abfb41bd6b
-  , 0x5be0cd19137e2179
-  ]
-
-blake2bSigma :: [[Int]]
-blake2bSigma =
-  [ [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-  , [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3]
-  , [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4]
-  , [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8]
-  , [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13]
-  , [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9]
-  , [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11]
-  , [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10]
-  , [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5]
-  , [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0]
-  ]
-
-advanceBlake2b256 :: ByteString -> Integer -> Integer -> ByteString -> (ByteString, Integer)
-advanceBlake2b256 cv0 cur0 totalLen batch = go 0 cur0 cv0
-  where
-    batchLen = BS.length batch
-    getW64LE bs off = foldr (\i acc -> (acc `shiftL` 8) .|. fromIntegral (BS.index bs (off + i))) (0 :: Word64) [0 .. 7]
-    putW64LE w = BS.pack [fromIntegral (w `shiftR` (8 * i)) | i <- [0 .. 7]]
-    gMix a b c d x y =
-      let a1 = a + b + x
-          d1 = rotateR (d `xor` a1) 32
-          c1 = c + d1
-          b1 = rotateR (b `xor` c1) 24
-          a2 = a1 + b1 + y
-          d2 = rotateR (d1 `xor` a2) 16
-          c2 = c1 + d2
-          b2 = rotateR (b1 `xor` c2) 63
-       in (a2, b2, c2, d2)
-    compressBlock cv blk compressed isFinal =
-      let h = [getW64LE cv (8 * i) | i <- [0 .. 7]]
-          m = [getW64LE blk (8 * i) | i <- [0 .. 15]]
-          tLo = fromIntegral compressed :: Word64
-          tHi = fromIntegral (compressed `shiftR` 64) :: Word64
-          vInit =
-            ( h !! 0, h !! 1, h !! 2, h !! 3
-            , h !! 4, h !! 5, h !! 6, h !! 7
-            , blake2bIv !! 0, blake2bIv !! 1, blake2bIv !! 2, blake2bIv !! 3
-            , (blake2bIv !! 4) `xor` tLo
-            , (blake2bIv !! 5) `xor` tHi
-            , if isFinal then complement (blake2bIv !! 6) else blake2bIv !! 6
-            , blake2bIv !! 7
-            )
-          stepRound (v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15) r =
-            let s = blake2bSigma !! (r `mod` 10)
-                mi i = m !! (s !! i)
-                (a0, b0, c0, d0) = gMix v0 v4 v8 v12 (mi 0) (mi 1)
-                (a1, b1, c1, d1) = gMix v1 v5 v9 v13 (mi 2) (mi 3)
-                (a2, b2, c2, d2) = gMix v2 v6 v10 v14 (mi 4) (mi 5)
-                (a3, b3, c3, d3) = gMix v3 v7 v11 v15 (mi 6) (mi 7)
-                (e0, f5, g10, h15) = gMix a0 b1 c2 d3 (mi 8) (mi 9)
-                (e1, f6, g11, h12) = gMix a1 b2 c3 d0 (mi 10) (mi 11)
-                (e2, f7, g8, h13) = gMix a2 b3 c0 d1 (mi 12) (mi 13)
-                (e3, f4, g9, h14) = gMix a3 b0 c1 d2 (mi 14) (mi 15)
-             in (e0, e1, e2, e3, f4, f5, f6, f7, g8, g9, g10, g11, h12, h13, h14, h15)
-          (w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15) =
-            foldl stepRound vInit [0 .. 11]
-       in mconcat [putW64LE (hi `xor` lo `xor` hiW) | (hi, lo, hiW) <- zip3 h [w0, w1, w2, w3, w4, w5, w6, w7] [w8, w9, w10, w11, w12, w13, w14, w15]]
-    go off cur cv
-      | off == batchLen = (cv, cur)
-      | cur + 128 < totalLen =
-          let blk = BS.take 128 (BS.drop off batch)
-              cv' = compressBlock cv blk (cur + 128) False
-           in go (off + 128) (cur + 128) cv'
-      | otherwise =
-          let remBs = BS.drop off batch
-              padded = remBs <> BS.replicate (128 - BS.length remBs) 0
-              cv' = compressBlock cv padded totalLen True
-           in (cv', totalLen)
 
 -- Canonical 16,384 B / 1,200-asset output & scan control ----------------------
 
