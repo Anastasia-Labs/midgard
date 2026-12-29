@@ -595,6 +595,10 @@ insertCoinTests =
 
       -- Negative 2: off-by-one CPU budget rejected
       badCpuTx = mkOkLoopTx 94 insTokArgs (vmSemVal vInsTok) (insCpu - 1) insMem Nothing Nothing 4 (valHopD (Just insTokStart) insTokSteps Nothing)
+
+      -- Negative 3 & 4: wrong argument counts (3 args and 5 args) rejected
+      ins3ArgsTx = mkOkLoopTx 94 [semBytesV p1, semBytesV "b", vmSemVal vBase] (vmSemVal vInsTok) insCpu insMem Nothing Nothing 4 (valHopD (Just insTokStart) insTokSteps Nothing)
+      ins5ArgsTx = mkOkLoopTx 94 (insTokArgs <> [semIntV 0]) (vmSemVal vInsTok) insCpu insMem Nothing Nothing 4 (valHopD (Just insTokStart) insTokSteps Nothing)
    in [ portSpendCase valCoinLoopTitle "insertCoin: insert mid-policy token accepted" params2 insTokTx True
       , portSpendCase valCoinLoopTitle "insertCoin: update existing token accepted" params2 updTx True
       , portSpendCase valCoinLoopTitle "insertCoin: delete sole token drops policy" params2 delPolTx True
@@ -607,6 +611,8 @@ insertCoinTests =
       , portSpendCase valCoinLoopTitle "insertCoin: arm 36 failure (huge 2^256 O(1) mem >= 7) accepted" params2 failHugeTx True
       , portSpendCase valCoinLoopTitle "insertCoin: arm 36 failure with qty == 0 rejected" params2 badFailZeroTx False
       , portSpendCase valCoinLoopTitle "insertCoin: off-by-one CPU budget rejected" params2 badCpuTx False
+      , portSpendCase valCoinLoopTitle "insertCoin: 3 arguments rejected" params2 ins3ArgsTx False
+      , portSpendCase valCoinLoopTitle "insertCoin: 5 arguments rejected" params2 ins5ArgsTx False
       ]
 
 -- 95 lookupCoin ----------------------------------------------------------------
@@ -647,10 +653,16 @@ lookupCoinTests =
 
       -- Negative: wrong returned qty (26 instead of 25)
       badTx = mkOkLoopTx 95 [semBytesV p1, semBytesV "b", vmSemVal vm] (semIntV 26) lkCpu lkMem Nothing Nothing 4 (valHopD (Just fStart) fSteps Nothing)
+
+      -- Negative: wrong argument counts (2 args and 4 args) rejected
+      lk2ArgsTx = mkOkLoopTx 95 [semBytesV p1, semBytesV "b"] (semIntV 25) lkCpu lkMem Nothing Nothing 4 (valHopD (Just fStart) fSteps Nothing)
+      lk4ArgsTx = mkOkLoopTx 95 [semBytesV p1, semBytesV "b", vmSemVal vm, semIntV 0] (semIntV 25) lkCpu lkMem Nothing Nothing 4 (valHopD (Just fStart) fSteps Nothing)
    in [ portSpendCase valCoinLoopTitle "lookupCoin: found token returns exact qty" params2 fTx True
       , portSpendCase valCoinLoopTitle "lookupCoin: absent policy returns 0" params2 absTx True
       , portSpendCase valCoinLoopTitle "lookupCoin: >32B token returns 0" params2 longTx True
       , portSpendCase valCoinLoopTitle "lookupCoin: wrong returned qty rejected" params2 badTx False
+      , portSpendCase valCoinLoopTitle "lookupCoin: 2 arguments rejected" params2 lk2ArgsTx False
+      , portSpendCase valCoinLoopTitle "lookupCoin: 4 arguments rejected" params2 lk4ArgsTx False
       ]
 
 -- 96 unionValue ----------------------------------------------------------------

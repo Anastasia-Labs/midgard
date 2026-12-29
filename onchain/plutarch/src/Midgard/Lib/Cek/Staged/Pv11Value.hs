@@ -633,134 +633,130 @@ prunKeyed isSuccess tag bound args resRoot resVal hop fromOpt end =
               pfieldsN 5 (pconstrFields startD) $ \case
                 [inPolD, inPairRootD, outPolD, outPairRootD, extraD] -> \sMore ->
                   pnoMore sMore $
-                    let initWith currV tokV qtyOpt valV =
-                          pwithTypedSem # pconstant byteStringType # currV # plam
-                            ( \currPay currMem ->
-                                pguard (pcheckLeafMem currPay currMem) $
-                                  pwithTypedSem # pconstant byteStringType # tokV # plam
-                                    ( \tokPay tokMem ->
-                                        pguard (pcheckLeafMem tokPay tokMem) $
-                                          pwithTypedSem # pconstant valueTypeCbor # valV # plam
-                                            ( \valPay valMem ->
-                                                plet (pasInt # inPolD) $ \inPol ->
-                                                  plet (popenMap # valPay # inPol # (pasByteStr # inPairRootD)) $ \inOuter ->
-                                                    pconstr extraD $ \eTag eFs ->
-                                                      pcaseInt
-                                                        eTag
-                                                        [ -- 0: normal (curr, tok <= 32B)
-                                                          pguard isSuccess $
-                                                            pfieldsN 3 eFs $ \case
-                                                              [cD, tD, qD] -> \eMore ->
-                                                                pnoMore eMore $
-                                                                  plet (pasByteStr # cD) $ \cBs ->
-                                                                    plet (pasByteStr # tD) $ \tBs ->
-                                                                      plet (pasInt # qD) $ \q ->
-                                                                        pguard (pcheckKey # currPay # cBs #&& pcheckKey # tokPay # tBs) $
-                                                                          withOpt
-                                                                            qtyOpt
-                                                                            ( runFrom
-                                                                                # 0
-                                                                                # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 0, pI 0, pconstrOf 0 [cD, tD, pI 0, pI valMem, pI 3], pnone]
-                                                                            )
-                                                                            ( \qtyV ->
-                                                                                pwithTypedSem # pconstant integerType # qtyV # plam
-                                                                                  ( \qtyPay qtyMem ->
-                                                                                      pguard (pcheckLeafMem qtyPay qtyMem #&& pcheckInt # qtyPay # q #&& pinQtyBound # q) $
-                                                                                        pwithTypedSem # pconstant valueTypeCbor # resVal # plam
-                                                                                          ( \resPay _ ->
-                                                                                              plet (popenMap # resPay # (pasInt # outPolD) # (pasByteStr # outPairRootD)) $ \outOuter ->
-                                                                                                runFrom
-                                                                                                  # 0
-                                                                                                  # pconstrOf 0 [inOuter, outOuter, pI inPol, pI 0, pI 0, pI 0, pconstrOf 0 [cD, tD, pI q, pI valMem, pI 0], pnone]
-                                                                                          )
-                                                                                  )
-                                                                            )
-                                                              _ -> \_ -> perror
-                                                        , -- 1: long key (> 32B) no-op (94 qty==0 or 95 -> 0)
-                                                          pguard isSuccess $
-                                                            pfieldsN 2 eFs $ \case
-                                                              [currNodeOpt, tokNodeOpt] -> \eMore ->
-                                                                pnoMore eMore $
-                                                                  pguard
-                                                                    ( withOpt currNodeOpt (pconstant False) (\n -> pbytesLongerThan32 # currPay # n)
-                                                                        #|| withOpt tokNodeOpt (pconstant False) (\n -> pbytesLongerThan32 # tokPay # n)
-                                                                    )
-                                                                    $ withOpt
-                                                                      qtyOpt
-                                                                      ( runFrom
-                                                                          # 0
-                                                                          # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 1, pI 0, pconstrOf 0 [pB (pconstant ""), pB (pconstant ""), pI 0, pI valMem, pI 4], pnone]
-                                                                      )
-                                                                      ( \qtyV ->
-                                                                          pwithTypedSem # pconstant integerType # qtyV # plam
-                                                                            ( \qtyPay qtyMem ->
-                                                                                pguard (pcheckLeafMem qtyPay qtyMem #&& pcheckInt # qtyPay # 0) $
-                                                                                  pwithTypedSem # pconstant valueTypeCbor # resVal # plam
-                                                                                    ( \resPay resMem ->
-                                                                                        pguard (psameSummary # resPay # valPay #&& resMem #== valMem) $
-                                                                                          runFrom
-                                                                                            # 0
-                                                                                            # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 1, pI 0, pconstrOf 0 [pB (pconstant ""), pB (pconstant ""), pI 0, pI valMem, pI 1], pnone]
-                                                                                    )
-                                                                            )
-                                                                      )
-                                                              _ -> \_ -> perror
-                                                        , -- 2: arm 36 failure for 94 (qty /= 0 && (len curr > 32 || len tok > 32 || qty OOB))
-                                                          pguard (pinvert isSuccess #&& tag #== 94) $
-                                                            expectSome qtyOpt $ \qtyV ->
-                                                              pwithTypedSem # pconstant integerType # qtyV # plam
-                                                                ( \qtyPay qtyMem ->
-                                                                    pguard (pcheckLeafMem qtyPay qtyMem) $
-                                                                      pfieldsN 3 eFs $ \case
-                                                                        [badKindD, badNodeD, qtyWitnessOpt] -> \eMore ->
-                                                                          pnoMore eMore $
-                                                                            plet (pasInt # badKindD) $ \badKind ->
-                                                                              plet
-                                                                                ( withOpt
-                                                                                    qtyWitnessOpt
-                                                                                    (7 #<= pasInt # pat 2 (pconstrFields qtyPay))
-                                                                                    ( \qD ->
-                                                                                        plet (pasInt # qD) $ \q ->
-                                                                                          pcheckInt # qtyPay # q
-                                                                                            #&& q #/= 0
-                                                                                            #&& pif (badKind #== 2) (pinvert (pinQtyBound # q)) (pconstant True)
+                    pfieldsN 3 args $ \case
+                      [currV, tokV, third] -> \rest ->
+                        plet (tag #== 94) $ \isInsert ->
+                          plet
+                            ( pif
+                                isInsert
+                                (pnonEmpty rest $ \val more -> pnoMore more val)
+                                (pguard (isSuccess #&& tag #== 95) (pnoMore rest third))
+                            )
+                            $ \valV ->
+                              pwithTypedSem # pconstant byteStringType # currV # plam
+                                ( \currPay currMem ->
+                                    pguard (pcheckLeafMem currPay currMem) $
+                                      pwithTypedSem # pconstant byteStringType # tokV # plam
+                                        ( \tokPay tokMem ->
+                                            pguard (pcheckLeafMem tokPay tokMem) $
+                                              pwithTypedSem # pconstant valueTypeCbor # valV # plam
+                                                ( \valPay valMem ->
+                                                    plet (pasInt # inPolD) $ \inPol ->
+                                                      plet (popenMap # valPay # inPol # (pasByteStr # inPairRootD)) $ \inOuter ->
+                                                        pconstr extraD $ \eTag eFs ->
+                                                          pcaseInt
+                                                            eTag
+                                                            [ -- 0: normal (curr, tok <= 32B)
+                                                              pguard isSuccess $
+                                                                pfieldsN 3 eFs $ \case
+                                                                  [cD, tD, qD] -> \eMore ->
+                                                                    pnoMore eMore $
+                                                                      plet (pasByteStr # cD) $ \cBs ->
+                                                                        plet (pasByteStr # tD) $ \tBs ->
+                                                                          plet (pasInt # qD) $ \q ->
+                                                                            pguard (pcheckKey # currPay # cBs #&& pcheckKey # tokPay # tBs) $
+                                                                              pif
+                                                                                isInsert
+                                                                                ( pwithTypedSem # pconstant integerType # third # plam
+                                                                                    ( \qtyPay qtyMem ->
+                                                                                        pguard (pcheckLeafMem qtyPay qtyMem #&& pcheckInt # qtyPay # q #&& pinQtyBound # q) $
+                                                                                          pwithTypedSem # pconstant valueTypeCbor # resVal # plam
+                                                                                            ( \resPay _ ->
+                                                                                                plet (popenMap # resPay # (pasInt # outPolD) # (pasByteStr # outPairRootD)) $ \outOuter ->
+                                                                                                  runFrom
+                                                                                                    # 0
+                                                                                                    # pconstrOf 0 [inOuter, outOuter, pI inPol, pI 0, pI 0, pI 0, pconstrOf 0 [cD, tD, pI q, pI valMem, pI 0], pnone]
+                                                                                            )
                                                                                     )
                                                                                 )
-                                                                                $ \qtyOk ->
-                                                                                  pguard
-                                                                                    ( qtyOk
-                                                                                        #&& pcaseInt
-                                                                                          badKind
-                                                                                          [ pbytesLongerThan32 # currPay # badNodeD
-                                                                                          , pbytesLongerThan32 # tokPay # badNodeD
-                                                                                          , withOpt
-                                                                                              qtyWitnessOpt
-                                                                                              ( ptopNodeMatches # qtyPay # badNodeD # pnone # pnone
-                                                                                                  #&& pconstr badNodeD (\nt _ -> nt #== 4)
-                                                                                              )
-                                                                                              (const (pconstant True))
-                                                                                          ]
-                                                                                    )
-                                                                                    $ runFrom
-                                                                                      # 0
-                                                                                      # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 1, pI 0, pconstrOf 0 [pB (pconstant ""), pB (pconstant ""), pI 0, pI valMem, pI 2], pnone]
-                                                                        _ -> \_ -> perror
-                                                                )
-                                                        ]
-                                            )
-                                    )
-                            )
-                     in pif
-                          (tag #== 94)
-                          ( pfieldsN 4 args $ \case
-                              [currV, tokV, qtyV, valV] -> \aMore -> pnoMore aMore (initWith currV tokV (psome qtyV) valV)
-                              _ -> \_ -> perror
-                          )
-                          ( pguard (isSuccess #&& tag #== 95) $
-                              pfieldsN 3 args $ \case
-                                [currV, tokV, valV] -> \aMore -> pnoMore aMore (initWith currV tokV pnone valV)
-                                _ -> \_ -> perror
-                          )
+                                                                                ( runFrom
+                                                                                    # 0
+                                                                                    # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 0, pI 0, pconstrOf 0 [cD, tD, pI 0, pI valMem, pI 3], pnone]
+                                                                                )
+                                                                  _ -> \_ -> perror
+                                                            , -- 1: long key (> 32B) no-op (94 qty==0 or 95 -> 0)
+                                                              pguard isSuccess $
+                                                                pfieldsN 2 eFs $ \case
+                                                                  [currNodeOpt, tokNodeOpt] -> \eMore ->
+                                                                    pnoMore eMore $
+                                                                      pguard
+                                                                        ( withOpt currNodeOpt (pconstant False) (\n -> pbytesLongerThan32 # currPay # n)
+                                                                            #|| withOpt tokNodeOpt (pconstant False) (\n -> pbytesLongerThan32 # tokPay # n)
+                                                                        )
+                                                                        $ pif
+                                                                          isInsert
+                                                                          ( pwithTypedSem # pconstant integerType # third # plam
+                                                                              ( \qtyPay qtyMem ->
+                                                                                  pguard (pcheckLeafMem qtyPay qtyMem #&& pcheckInt # qtyPay # 0) $
+                                                                                    pwithTypedSem # pconstant valueTypeCbor # resVal # plam
+                                                                                      ( \resPay resMem ->
+                                                                                          pguard (psameSummary # resPay # valPay #&& resMem #== valMem) $
+                                                                                            runFrom
+                                                                                              # 0
+                                                                                              # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 1, pI 0, pconstrOf 0 [pB (pconstant ""), pB (pconstant ""), pI 0, pI valMem, pI 1], pnone]
+                                                                                      )
+                                                                              )
+                                                                          )
+                                                                          ( runFrom
+                                                                              # 0
+                                                                              # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 1, pI 0, pconstrOf 0 [pB (pconstant ""), pB (pconstant ""), pI 0, pI valMem, pI 4], pnone]
+                                                                          )
+                                                                  _ -> \_ -> perror
+                                                            , -- 2: arm 36 failure for 94 (qty /= 0 && (len curr > 32 || len tok > 32 || qty OOB))
+                                                              pguard (pinvert isSuccess #&& isInsert) $
+                                                                pwithTypedSem # pconstant integerType # third # plam
+                                                                  ( \qtyPay qtyMem ->
+                                                                      pguard (pcheckLeafMem qtyPay qtyMem) $
+                                                                        pfieldsN 3 eFs $ \case
+                                                                          [badKindD, badNodeD, qtyWitnessOpt] -> \eMore ->
+                                                                            pnoMore eMore $
+                                                                              plet (pasInt # badKindD) $ \badKind ->
+                                                                                plet
+                                                                                  ( withOpt
+                                                                                      qtyWitnessOpt
+                                                                                      (7 #<= pasInt # pat 2 (pconstrFields qtyPay))
+                                                                                      ( \qD ->
+                                                                                          plet (pasInt # qD) $ \q ->
+                                                                                            pcheckInt # qtyPay # q
+                                                                                              #&& q #/= 0
+                                                                                              #&& pif (badKind #== 2) (pinvert (pinQtyBound # q)) (pconstant True)
+                                                                                      )
+                                                                                  )
+                                                                                  $ \qtyOk ->
+                                                                                    pguard
+                                                                                      ( qtyOk
+                                                                                          #&& pcaseInt
+                                                                                            badKind
+                                                                                            [ pbytesLongerThan32 # currPay # badNodeD
+                                                                                            , pbytesLongerThan32 # tokPay # badNodeD
+                                                                                            , withOpt
+                                                                                                qtyWitnessOpt
+                                                                                                ( ptopNodeMatches # qtyPay # badNodeD # pnone # pnone
+                                                                                                    #&& pconstr badNodeD (\nt _ -> nt #== 4)
+                                                                                                )
+                                                                                                (const (pconstant True))
+                                                                                            ]
+                                                                                      )
+                                                                                      $ runFrom
+                                                                                        # 0
+                                                                                        # pconstrOf 0 [inOuter, pemptyCursor, pI inPol, pI 0, pI 1, pI 0, pconstrOf 0 [pB (pconstant ""), pB (pconstant ""), pI 0, pI valMem, pI 2], pnone]
+                                                                          _ -> \_ -> perror
+                                                                  )
+                                                            ]
+                                                )
+                                        )
+                                )
+                      _ -> \_ -> perror
                 _ -> \_ -> perror
           PJust pair ->
             pmatch pair $ \case
@@ -800,11 +796,12 @@ pmergeStep = phoistAcyclic $ plam $ \st step ->
                 isContains = mode #== 2
                 isContainsFail = mode #== 3
                 checkOrd = isUnion #|| isContains
-                closeIfDone oA oB oR ax hf iA iB iR =
-                  pif
-                    (pisEmptyCursor # iA #&& pisEmptyCursor # iB)
-                    (pguard (pinvert isUnion #|| pisEmptyCursor # iR) (mkSt oA oB oR ax hf pnone))
-                    (mkSt oA oB oR ax hf (psome (pconstrOf 0 [iA, iB, iR])))
+                closeIfDone ax iA iB iR =
+                  mkSt outA outB outR ax 0 $
+                    pif
+                      (pisEmptyCursor # iA #&& pisEmptyCursor # iB)
+                      (pif isUnion (pguard (pisEmptyCursor # iR) pnone) pnone)
+                      (psome (pconstrOf 0 [iA, iB, iR]))
              in pconstr step $ \sTag sFs ->
                   pcaseInt
                     sTag
@@ -912,14 +909,14 @@ pmergeStep = phoistAcyclic $ plam $ \st step ->
                                                 ppeelPair # inR # pairR # plam
                                                   ( \tkR qR inR' ->
                                                       pguard (psameSummary # tkR # tkSumA #&& psameSummary # qR # qSumA) $
-                                                        closeIfDone outA outB outR (acc + 1) 0 inA' inB inR'
+                                                        closeIfDone (acc + 1) inA' inB inR'
                                                   )
                                             )
                                             ( pif
                                                 isContains
                                                 ( plet (pasInt # qAD) $ \qA ->
                                                     pguard (pcheckInt # qSumA # qA #&& 0 #< qA) $
-                                                      closeIfDone outA outB outR acc 0 inA' inB inR
+                                                      closeIfDone acc inA' inB inR
                                                 )
                                                 ( pif
                                                     isContainsFail
@@ -927,9 +924,9 @@ pmergeStep = phoistAcyclic $ plam $ \st step ->
                                                         pif
                                                           (qA #< 0)
                                                           (pguard (pcheckInt # qSumA # qA) (mkSt outA outB outR acc 1 pnone))
-                                                          (closeIfDone outA outB outR acc 0 inA' inB inR)
+                                                          (closeIfDone acc inA' inB inR)
                                                     )
-                                                    (closeIfDone outA outB outR acc 0 inA' inB inR)
+                                                    (closeIfDone acc inA' inB inR)
                                                 )
                                             )
                                     )
@@ -951,16 +948,16 @@ pmergeStep = phoistAcyclic $ plam $ \st step ->
                                                 ppeelPair # inR # pairR # plam
                                                   ( \tkR qR inR' ->
                                                       pguard (psameSummary # tkR # tkSumB #&& psameSummary # qR # qSumB) $
-                                                        closeIfDone outA outB outR (acc + 1) 0 inA inB' inR'
+                                                        closeIfDone (acc + 1) inA inB' inR'
                                                   )
                                             )
                                             ( pif
                                                 isContains
                                                 ( plet (pasInt # qBD) $ \qB ->
                                                     pguard (pcheckInt # qSumB # qB #&& 0 #< qB) $
-                                                      closeIfDone outA outB outR 0 0 inA inB' inR
+                                                      closeIfDone 0 inA inB' inR
                                                 )
-                                                (closeIfDone outA outB outR acc 0 inA inB' inR)
+                                                (closeIfDone acc inA inB' inR)
                                             )
                                     )
                               _ -> \_ -> perror
@@ -989,12 +986,12 @@ pmergeStep = phoistAcyclic $ plam $ \st step ->
                                                           pguard (pinQtyBound # qS) $
                                                             pif
                                                               (qS #== 0)
-                                                              (closeIfDone outA outB outR acc 0 inA' inB' inR)
+                                                              (closeIfDone acc inA' inB' inR)
                                                               ( expectSome pairROpt $ \pairR ->
                                                                   ppeelPair # inR # pairR # plam
                                                                     ( \tkR qR inR' ->
                                                                         pguard (psameSummary # tkR # tkSumA #&& pcheckInt # qR # qS) $
-                                                                          closeIfDone outA outB outR (acc + 1) 0 inA' inB' inR'
+                                                                          closeIfDone (acc + 1) inA' inB' inR'
                                                                     )
                                                               )
                                                       )
@@ -1004,7 +1001,7 @@ pmergeStep = phoistAcyclic $ plam $ \st step ->
                                                               mkSt outA outB outR acc 1 pnone
                                                           )
                                                           ( pguard (isContains #&& 0 #< qA #&& 0 #< qB) $
-                                                              closeIfDone outA outB outR (pif (qA #< qB) 0 acc) 0 inA' inB' inR
+                                                              closeIfDone (pif (qA #< qB) 0 acc) inA' inB' inR
                                                           )
                                                       )
                                           )
