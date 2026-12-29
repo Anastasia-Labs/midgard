@@ -25,16 +25,16 @@ import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek kernel, fourth slice"
     [ testGroup "model and private helpers" helperChecks
-    , testGroup "cek_builtin_failure_v1" (failureProbes ledger)
-    , testGroup "cek_builtin_case_constant_v1" (caseConstantProbes ledger)
+    , testGroup "cek_builtin_failure_v1" failureProbes
+    , testGroup "cek_builtin_case_constant_v1" caseConstantProbes
     ]
 
 -- Port wrappers -----------------------------------------------------------------
@@ -667,10 +667,9 @@ helperChecks =
 
 -- cek_builtin_failure_v1 probes -------------------------------------------------
 
-failureProbes :: Ledger -> [TestTree]
-failureProbes ledger =
+failureProbes :: [TestTree]
+failureProbes =
   [ probe
-      ledger
       "cek_builtin_failure_v1.verify_builtin_type_failure.mint"
       (plam $ \r -> pbool (pverifyBuiltinTypeFailure # intAt 0 r # bytesAt 1 r # (pasList # pat 2 r)))
       [ let args = [rtConstV TInt (I 1), rtConstV TBytes (B "x")]
@@ -708,7 +707,6 @@ failureProbes ledger =
          in c "revealed payload > 9215 fails" [I 0, B (h 1), List args] Fails
       ]
   , probe
-      ledger
       "cek_builtin_failure_v1.is_valid_utf8.mint"
       (plam $ \r -> pbool (pisValidUtf8 # bytesAt 0 r))
       [ c "empty" [B ""] (Returns (boolD True))
@@ -737,7 +735,6 @@ failureProbes ledger =
       , c "cost: 64-byte mixed UTF-8" [B (mconcat (replicate 8 "a\xc2\xa2\xe2\x82\xac\xf0\x90\x8d\x88"))] (Returns (boolD True))
       ]
   , probe
-      ledger
       "cek_builtin_failure_v1.secp256k1_public_key_is_valid.mint"
       (plam $ \r -> pbool (psecp256k1PublicKeyIsValid # intAt 0 r # bytesAt 1 r))
       [ c "cost: ECDSA valid 02 generator" [I 52, B secpG02] (Returns (boolD True))
@@ -753,7 +750,6 @@ failureProbes ledger =
       , c "invalid tag 21 fails" [I 21, B secpGx] Fails
       ]
   , probe
-      ledger
       "cek_builtin_failure_v1.known_builtin_failure.mint"
       (plam $ \r -> pbool (pknownBuiltinFailure # intAt 0 r # (pasList # pat 1 r)))
       [ -- Tags 3..6: division by zero + semantic dividend memory < 4096 boundary
@@ -857,7 +853,6 @@ failureProbes ledger =
       , c "never-fail PV10 tag 0" [I 0, List [intV 1, intV 2]] (Returns (boolD False))
       ]
   , probe
-      ledger
       "cek_builtin_failure_v1.verify_direct_builtin_failure.mint"
       (plam $ \r -> pbool (pverifyDirectBuiltinFailure # intAt 0 r # bytesAt 1 r # (pasList # pat 2 r)))
       [ let args = [intV 7, intV 0]
@@ -879,7 +874,6 @@ failureProbes ledger =
          in c "PV11 tag 87 rejected by ppv10ArgumentCount" [I 87, B root, List args] Fails
       ]
   , probe
-      ledger
       "cek_builtin_failure_v1.verify_pv11_builtin_failure.mint"
       (plam $ \r -> pbool (pverifyPv11BuiltinFailure # intAt 0 r # bytesAt 1 r # (pasList # pat 2 r)))
       [ let args = [intV 2, intV (-1), intV 4]
@@ -901,7 +895,6 @@ failureProbes ledger =
          in c "PV10 tag 3 rejected by ppv11ArgumentCount" [I 3, B root, List args] Fails
       ]
   , probe
-      ledger
       "cek_builtin_failure_v1.verify_bls_uncompress_failure.mint"
       (plam $ \r -> pbool (pverifyBlsUncompressFailure # intAt 0 r # bytesAt 1 r # (pasList # pat 2 r)))
       [ let args = [bytesV "short"]
@@ -928,10 +921,9 @@ failureProbes ledger =
 
 -- cek_builtin_case_constant_v1 probes -------------------------------------------
 
-caseConstantProbes :: Ledger -> [TestTree]
-caseConstantProbes ledger =
+caseConstantProbes :: [TestTree]
+caseConstantProbes =
   [ probe
-      ledger
       "cek_builtin_case_constant_v1.semantic_constant_type.mint"
       (plam $ \r -> psemanticConstantType # pat 0 r)
       [ c "cost: inline list<int>" [listV TInt [I 1, I 2]] (Returns (tyD (TList TInt)))
@@ -945,7 +937,6 @@ caseConstantProbes ledger =
       , c "Miller loop fails" [mlV (h 1)] Fails
       ]
   , probe
-      ledger
       "cek_builtin_case_constant_v1.semantic_constant_payload.mint"
       (plam $ \r -> psemanticConstantPayload # pat 0 r)
       [ c "cost: inline list<int>" [listV TInt [I 1, I 2]] (Returns (sumToData (dataSumModel (List [I 1, I 2]))))
@@ -955,7 +946,6 @@ caseConstantProbes ledger =
       , c "opaque fails" [opaqueV (h 1)] Fails
       ]
   , probe
-      ledger
       "cek_builtin_case_constant_v1.semantic_constant_memory.mint"
       (plam $ \r -> pI (psemanticConstantMemory # pat 0 r))
       [ c "cost: inline list<int>" [listV TInt [I 1, I 2, I 3]] (Returns (I 3))
@@ -966,7 +956,6 @@ caseConstantProbes ledger =
       , c "opaque fails" [opaqueV (h 1)] Fails
       ]
   , probe
-      ledger
       "cek_builtin_case_constant_v1.compact_semantic_value.mint"
       (plam $ \r -> pcompactSemanticValue # pat 0 r)
       [ let payload = List [I 1, I 2]
@@ -979,7 +968,6 @@ caseConstantProbes ledger =
       , c "invalid inline witness fails" [rawConstV "\x9f\x00\xff" "\x40"] Fails
       ]
   , probe
-      ledger
       "cek_builtin_case_constant_v1.case_constant_selection.mint"
       (plam $ \r -> pcaseConstantSelection # pat 0 r # pat 1 r # intAt 2 r # plam (\root sel -> pconstrOf 0 [pB root, sel]))
       [ -- Inline Unit

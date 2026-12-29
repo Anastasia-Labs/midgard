@@ -25,16 +25,16 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek machine kernel, first slice (K146)"
     [ testGroup "aiken golden vectors" goldenVectorTests
-    , testGroup "cek_proof_machine_v1" (proofProbes ledger)
-    , testGroup "cek_machine_core_v1" (machineCoreProbes ledger)
+    , testGroup "cek_proof_machine_v1" proofProbes
+    , testGroup "cek_machine_core_v1" machineCoreProbes
     , testGroup "machine core helpers" helperUnitTests
     ]
 
@@ -257,14 +257,13 @@ goldenVectorTests =
 
 -- cek_proof_machine_v1 probes (23 probes) ---------------------------------------
 
-proofProbes :: Ledger -> [TestTree]
-proofProbes ledger =
+proofProbes :: [TestTree]
+proofProbes =
   let goldenTerm = hex "2a37aa5b923cf90c6f3c8849e8fe2b28adcda97ccd736af6bf35b8312035f431"
       goldenVal = hex "a103975a15b084afa3e69e3f71ff66b57d3ce83f992df1325d0958245d337941"
       goldenEnv = hex "4c2bb324a912cff2fc99c9056faa7d8bb72ab5dd512362fbd6a7383fe9c71a5c"
       goldenCont = hex "7082fd0df1eb9680517dd87620f9fa94e5ea4598a56676e224f20a833bea3513"
    in [ probe
-          ledger
           "cek_proof_machine_v1.hash_variable_term.mint"
           (plam $ \xs -> pbytes (phashVariableTerm # intAt 0 xs))
           [ c "index 0" [I 0] (Returns (B (varTermH 0)))
@@ -276,7 +275,6 @@ proofProbes ledger =
           , c "cost: small index" [I 2] (Returns (B (varTermH 2)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_delay_term.mint"
           (plam $ \xs -> pbytes (phashDelayTerm # bsAt 0 xs))
           [ c "32B body" [B h01] (Returns (B (delayTermH h01)))
@@ -285,7 +283,6 @@ proofProbes ledger =
           , c "cost: delay term" [B h02] (Returns (B (delayTermH h02)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_lambda_term.mint"
           (plam $ \xs -> pbytes (phashLambdaTerm # bsAt 0 xs))
           [ c "32B body" [B h01] (Returns (B (lambdaTermH h01)))
@@ -294,7 +291,6 @@ proofProbes ledger =
           , c "cost: lambda term" [B h02] (Returns (B (lambdaTermH h02)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_application_term.mint"
           (plam $ \xs -> pbytes (phashApplicationTerm # bsAt 0 xs # bsAt 1 xs))
           [ c "golden vector" [B h01, B h02] (Returns (B goldenTerm))
@@ -302,7 +298,6 @@ proofProbes ledger =
           , c "33B arg fails" [B h01, B longHash] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_constant_term.mint"
           (plam $ \xs -> pbytes (phashConstantTerm # bsAt 0 xs))
           [ c "32B value" [B h01] (Returns (B (constTermH h01)))
@@ -310,7 +305,6 @@ proofProbes ledger =
           , c "cost: constant term" [B h02] (Returns (B (constTermH h02)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_context_constant_term.mint"
           (plam $ \xs -> pbytes (phashContextConstantTerm # bsAt 0 xs))
           [ c "32B value" [B h01] (Returns (B (ctxConstTermH h01)))
@@ -318,7 +312,6 @@ proofProbes ledger =
           , c "cost: context constant term" [B h02] (Returns (B (ctxConstTermH h02)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_force_term.mint"
           (plam $ \xs -> pbytes (phashForceTerm # bsAt 0 xs))
           [ c "32B term" [B h01] (Returns (B (forceTermH h01)))
@@ -326,13 +319,11 @@ proofProbes ledger =
           , c "cost: force term" [B h02] (Returns (B (forceTermH h02)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_error_term.mint"
           (plam $ \_ -> pbytes phashErrorTerm)
           [ c "error term constant" [] (Returns (B errTerm))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_builtin_term.mint"
           (plam $ \xs -> pbytes (phashBuiltinTerm # intAt 0 xs))
           [ c "tag 0" [I 0] (Returns (B (builtinTermH 0)))
@@ -345,7 +336,6 @@ proofProbes ledger =
           , c "tag 101 fails" [I 101] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_constr_term.mint"
           (plam $ \xs -> pbytes (phashConstrTerm # intAt 0 xs # intAt 1 xs # bsAt 2 xs))
           [ c "tag 0 empty" [I 0, I 0, B emptySeq] (Returns (B (constrTermH 0 0 emptySeq)))
@@ -358,7 +348,6 @@ proofProbes ledger =
           , c "cost: constr term" [I 3, I 2, B h01] (Returns (B (constrTermH 3 2 h01)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_case_term.mint"
           (plam $ \xs -> pbytes (phashCaseTerm # bsAt 0 xs # intAt 1 xs # bsAt 2 xs))
           [ c "0 branches" [B h01, I 0, B emptySeq] (Returns (B (caseTermH h01 0 emptySeq)))
@@ -370,7 +359,6 @@ proofProbes ledger =
           , c "cost: case term" [B h01, I 4, B h02] (Returns (B (caseTermH h01 4 h02)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_sequence_node.mint"
           (plam $ \xs -> pbytes (phashSequenceNode # bsAt 0 xs # bsAt 1 xs # intAt 2 xs))
           [ c "golden vector" [B goldenTerm, B emptySeq, I 1] (Returns (B (hex "854e2610e77c03a89283632923ddb99af0f276bedae48865036e85c2ed1f23cb")))
@@ -382,7 +370,6 @@ proofProbes ledger =
           , c "31B tail fails" [B h01, B shortHash, I 1] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_environment_node.mint"
           (plam $ \xs -> pbytes (phashEnvironmentNode # bsAt 0 xs # bsAt 1 xs # intAt 2 xs))
           [ c "golden vector" [B goldenVal, B emptyEnv, I 1] (Returns (B goldenEnv))
@@ -394,14 +381,12 @@ proofProbes ledger =
           , c "31B tail fails" [B h01, B shortHash, I 1] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_force_continuation.mint"
           (plam $ \xs -> pbytes (phashForceContinuation # bsAt 0 xs))
           [ c "empty tail" [B emptyCont] (Returns (B (forceContH emptyCont)))
           , c "31B tail fails" [B shortHash] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_apply_argument_continuation.mint"
           (plam $ \xs -> pbytes (phashApplyArgumentContinuation # bsAt 0 xs # bsAt 1 xs # bsAt 2 xs))
           [ c "golden vector" [B h04, B goldenEnv, B emptyCont] (Returns (B goldenCont))
@@ -410,7 +395,6 @@ proofProbes ledger =
           , c "31B tail fails" [B h04, B goldenEnv, B shortHash] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_apply_function_continuation.mint"
           (plam $ \xs -> pbytes (phashApplyFunctionContinuation # bsAt 0 xs # bsAt 1 xs))
           [ c "valid hashes" [B h01, B emptyCont] (Returns (B (applyFnContH h01 emptyCont)))
@@ -418,7 +402,6 @@ proofProbes ledger =
           , c "31B tail fails" [B h01, B shortHash] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_constr_continuation.mint"
           (plam $ \xs -> pbytes (phashConstrContinuation # intAt 0 xs # intAt 1 xs # bsAt 2 xs # intAt 3 xs # bsAt 4 xs # bsAt 5 xs # bsAt 6 xs))
           [ c "zeros" [I 0, I 0, B emptySeq, I 0, B emptySeq, B emptyEnv, B emptyCont] (Returns (B (constrContH 0 0 emptySeq 0 emptySeq emptyEnv emptyCont)))
@@ -435,7 +418,6 @@ proofProbes ledger =
           , c "cost: constr continuation" [I 2, I 1, B h01, I 3, B h02, B emptyEnv, B emptyCont] (Returns (B (constrContH 2 1 h01 3 h02 emptyEnv emptyCont)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_case_continuation.mint"
           (plam $ \xs -> pbytes (phashCaseContinuation # intAt 0 xs # bsAt 1 xs # bsAt 2 xs # bsAt 3 xs))
           [ c "0 branches" [I 0, B emptySeq, B emptyEnv, B emptyCont] (Returns (B (caseContH 0 emptySeq emptyEnv emptyCont)))
@@ -448,7 +430,6 @@ proofProbes ledger =
           , c "cost: case continuation" [I 3, B h01, B emptyEnv, B emptyCont] (Returns (B (caseContH 3 h01 emptyEnv emptyCont)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_apply_value_continuation.mint"
           (plam $ \xs -> pbytes (phashApplyValueContinuation # bsAt 0 xs # bsAt 1 xs))
           [ c "golden vector" [B h01, B h02] (Returns (B (hex "facc375c9390b9503ccb80c0500bb3b88dc62c5da62c05599e6035938535fe61")))
@@ -456,7 +437,6 @@ proofProbes ledger =
           , c "31B tail fails" [B h01, B shortHash] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_case_select_continuation.mint"
           (plam $ \xs -> pbytes (phashCaseSelectContinuation # bsAt 0 xs # bsAt 1 xs # intAt 2 xs))
           [ c "golden vector" [B h01, B h02, I 3] (Returns (B (hex "e71825335e324be2d099381365d5bc42c769bb334df509e5adae883842b9c1ea")))
@@ -467,7 +447,6 @@ proofProbes ledger =
           , c "31B tail fails" [B h01, B shortHash, I 3] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_case_apply_continuation.mint"
           (plam $ \xs -> pbytes (phashCaseApplyContinuation # bsAt 0 xs # bsAt 1 xs))
           [ c "golden vector" [B h01, B h02] (Returns (B (hex "12aedf8df3ce9e44db4cc847cd52d0cff0b9b832ff4425954fa7c38c523e9888")))
@@ -475,7 +454,6 @@ proofProbes ledger =
           , c "31B built fails" [B h01, B shortHash] Fails
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_blob_branch.mint"
           (plam $ \xs -> pbytes (phashBlobBranchChecked # bsAt 0 xs # bsAt 1 xs # intAt 2 xs))
           [ c "4096B branch" [B h01, B h02, I 4096] (Returns (B (blobBranchH h01 h02 4096)))
@@ -487,7 +465,6 @@ proofProbes ledger =
           , c "cost: blob branch" [B h01, B h02, I 8190] (Returns (B (blobBranchH h01 h02 8190)))
           ]
       , probe
-          ledger
           "cek_proof_machine_v1.hash_machine_state.mint"
           (plam $ \xs -> pbytes (phashMachineState # intAt 0 xs # intAt 1 xs # bsAt 2 xs # bsAt 3 xs # bsAt 4 xs # intAt 5 xs # intAt 6 xs # intAt 7 xs))
           [ c "golden mode 0" [I 0, I 2, B goldenTerm, B goldenEnv, B goldenCont, I 0, I 16000, I 100] (Returns (B (hex "8a475241923d49a38fa1d6376dd1c40ebb8d16adc87f51bc4a6dea7d954f88d1")))
@@ -509,8 +486,8 @@ proofProbes ledger =
 
 -- cek_machine_core_v1 probes (10 probes) ----------------------------------------
 
-machineCoreProbes :: Ledger -> [TestTree]
-machineCoreProbes ledger =
+machineCoreProbes :: [TestTree]
+machineCoreProbes =
   let validSt = stateD 0 2 h01 emptyEnv emptyCont 0 100 100
       goldenTerm = hex "2a37aa5b923cf90c6f3c8849e8fe2b28adcda97ccd736af6bf35b8312035f431"
       goldenEnv = hex "4c2bb324a912cff2fc99c9056faa7d8bb72ab5dd512362fbd6a7383fe9c71a5c"
@@ -552,7 +529,6 @@ machineCoreProbes ledger =
       lookupPre1 aux = stateD 2 0 envTail1 envTail1 emptyCont aux 16100 200
       lookupPreEmpty = stateD 2 0 emptyEnv emptyEnv emptyCont 0 16100 200
    in [ probe
-          ledger
           "cek_machine_core_v1.initial_state.mint"
           (plam $ \xs -> pinitialState # intAt 0 xs # bsAt 1 xs)
           [ c "index 0" [I 0, B h01] (Returns (stateD 0 0 h01 emptyEnv emptyCont 0 100 100))
@@ -561,7 +537,6 @@ machineCoreProbes ledger =
           , c "cost: initial state" [I 1, B h01] (Returns (stateD 0 1 h01 emptyEnv emptyCont 0 100 100))
           ]
       , probe
-          ledger
           "cek_machine_core_v1.state_is_well_formed.mint"
           (plam $ \xs -> pbool (pstateIsWellFormed # pat 0 xs))
           [ c "valid mode 0" [validSt] (Returns (boolD True))
@@ -581,7 +556,6 @@ machineCoreProbes ledger =
           , c "mem 2^64 false" [stateD 0 0 h01 h02 h03 0 0 (uint64Max + 1)] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_machine_core_v1.hash_state.mint"
           (plam $ \xs -> pbytes (phashState # pat 0 xs))
           [ c "golden state" [goldenSt] (Returns (B goldenStHash))
@@ -594,7 +568,6 @@ machineCoreProbes ledger =
           , c "mem 2^64 fails" [stateD 0 0 h01 h02 h03 0 0 (uint64Max + 1)] Fails
           ]
       , probe
-          ledger
           "cek_machine_core_v1.builtin_force_count.mint"
           (plam $ \xs -> pint (pbuiltinForceCount # intAt 0 xs))
           [ c "tag 0 -> 0" [I 0] (Returns (I 0))
@@ -617,7 +590,6 @@ machineCoreProbes ledger =
           , c "tag 101 fails" [I 101] Fails
           ]
       , probe
-          ledger
           "cek_machine_core_v1.builtin_argument_count.mint"
           (plam $ \xs -> pint (pbuiltinArgumentCount # intAt 0 xs))
           [ c "tag 0 -> 2" [I 0] (Returns (I 2))
@@ -632,14 +604,12 @@ machineCoreProbes ledger =
           , c "tag 101 fails" [I 101] Fails
           ]
       , probe
-          ledger
           "cek_machine_core_v1.exact_state.mint"
           (plam $ \xs -> pexactState # pat 0 xs # intAt 1 xs # bsAt 2 xs # bsAt 3 xs # bsAt 4 xs # intAt 5 xs # intAt 6 xs # intAt 7 xs)
           [ c "compute step delta" [validSt, I 1, B h02, B emptyEnv, B h03, I 7, I 16000, I 100] (Returns (stateD 1 2 h02 emptyEnv h03 7 16100 200))
           , c "zero delta" [validSt, I 5, B errTerm, B emptyEnv, B emptyCont, I 1, I 0, I 0] (Returns (stateD 5 2 errTerm emptyEnv emptyCont 1 100 100))
           ]
       , probe
-          ledger
           "cek_machine_core_v1.encode_map_conversion_control.mint"
           (plam $ \xs -> pbytes (pencodeMapConversionControl # pat 0 xs))
           [ c "tag 38 non-empty" [ctrl38NonEmpty] (Returns (B (encodeControlModel 38 h03 h01 1 12 20 h02 1 10 18 111 222)))
@@ -647,7 +617,6 @@ machineCoreProbes ledger =
           , c "negative ints, bignum > uint64 & 70B definite bytes" [ctrlNegativeAndLong] (Returns (B (encodeControlModel (-5) longBytes h01 (-1) 0 0 h02 bigInt 0 0 (-7) bigInt)))
           ]
       , probe
-          ledger
           "cek_machine_core_v1.hash_map_conversion_control.mint"
           (plam $ \xs -> pbytes (phashMapConversionControl # pat 0 xs))
           [ c "tag 38 non-empty" [ctrl38NonEmpty] (Returns (B (hashControlModel 38 h03 h01 1 12 20 h02 1 10 18 111 222)))
@@ -673,7 +642,6 @@ machineCoreProbes ledger =
           , c "empty tag 43 swapped roots fails" [controlD 43 h03 emptyDataListHash 0 0 0 emptyDataPairHash 0 0 0 111 222] Fails
           ]
       , probe
-          ledger
           "cek_machine_core_v1.verify_compute_step.mint"
           (plam $ \xs -> pbool (pverifyComputeStep # pat 0 xs # pat 1 xs # pat 2 xs))
           [ -- 0: ComputeVariable
@@ -818,7 +786,6 @@ machineCoreProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_core_v1.verify_lookup_step.mint"
           (plam $ \xs -> pbool (pverifyLookupStep # pat 0 xs # pat 1 xs # pat 2 xs))
           [ -- 11: LookupEnvironment

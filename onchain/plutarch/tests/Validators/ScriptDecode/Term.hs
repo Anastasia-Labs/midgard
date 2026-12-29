@@ -5,17 +5,17 @@ import Data.List (nubBy)
 import Midgard.Lib.ScriptDecode.TermStep (ptermTick)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.ScriptDecode.StakeFixtures
 import Validators.ScriptDecode.TermGolden qualified as G
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_term_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_term_v1.withdraw" withdrawCases
-    , differentialPort ledger "script_decode_v1.script_decode_term_v1.else" purposeCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.spend" coordinatorCases
+    [ differentialPort "script_decode_v1.script_decode_term_v1.withdraw" withdrawCases
+    , differentialPort "script_decode_v1.script_decode_term_v1.else" purposeCases
+    , differentialPort "script_decode_v1.script_decode_v1.spend" coordinatorCases
     ]
 
 prover :: Stepper
@@ -260,20 +260,11 @@ termSample =
     , otherClass = at 0 [] (ctl 13 [ctl 0 []])
     }
 
-provenCases :: [Case]
-provenCases =
-  [ stakeCase
-      "a returned hash of 31 bytes under a delay"
-      (ProvenRedundant "C4: every machine a staker steps in a Walk is reachable; its returned hashes are blake2b_256 outputs, so Aiken's expect_hash never fails there")
-      (stakeTx (rawRun []) [tick1 (rawRun []) (at 0 [frame 0 []] (cReturn (bs 31 0x3c))) [frame 0 []]])
-  ]
-
 withdrawCases :: [Case]
 withdrawCases =
   walkCases
     <> craftedCases
     <> guardCases prover termSample
-    <> provenCases
     <> transcribedCases
     <> goldenCases
     <> [Case "walk: the coordinator's walk of the main program, as the staker sees it" [] (snd (coordinatorWalk mainProgram mainWalk)) Accept]

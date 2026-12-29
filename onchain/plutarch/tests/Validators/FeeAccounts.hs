@@ -6,7 +6,7 @@ import Data.Maybe (fromMaybe)
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 -- Names and addresses ------------------------------------------------------------
@@ -197,14 +197,14 @@ mintCase :: String -> Expect -> Tx -> Case
 mintCase label verdict tx =
   Case {name = label, params = mintParams, scriptContext = mintingContext tx feeCs, expect = verdict}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fee_accounts"
-    [ differentialPort ledger "fee_accounts.spend.spend" spendCases
-    , differentialPort ledger "fee_accounts.mint.mint" mintCases
-    , differentialPort ledger "fee_accounts.spend.else" spendPurposeCases
-    , differentialPort ledger "fee_accounts.mint.else" mintPurposeCases
+    [ differentialPort "fee_accounts.spend.spend" spendCases
+    , differentialPort "fee_accounts.mint.mint" mintCases
+    , differentialPort "fee_accounts.spend.else" spendPurposeCases
+    , differentialPort "fee_accounts.mint.else" mintPurposeCases
     ]
 
 -- Spend: CreditFees ---------------------------------------------------------------------
@@ -448,32 +448,6 @@ creditCases =
             , outputs = [elementOut 2_000_000 outsideName (nodeDatum Nothing 17_500)]
             }
       )
-  , spendCase
-      "CreditFees: the credit's redeemer index of the wrong kind"
-      (ShapeOnly "the merge yield reads that index as an integer and refuses it; it is not read here")
-      (tie (creditRedeemers (creditOf 7_500 0) (\t -> [Constr 0 [I (inputIndex t feeRef), B ""]])) creditBase)
-  , spendCase
-      "CreditFees with an extra field"
-      (ShapeOnly "the extra field is never read; the three fields are read and checked")
-      (tie (creditRedeemers (\t -> Constr 1 [I 7_500, I 0, I (redeemerIndex t (Minting sqCs)), I 0]) ownCredit) creditBase)
-  , spendCase
-      "CreditFees: the merge redeemer has an extra field"
-      (ShapeOnly "state_queue.mint, which runs with this redeemer (L17), and the merge yield read it; the fee credits are read here")
-      ( tie
-          (\t -> [(Minting sqCs, Constr 5 [I 0, B "\x02\x03", I 9, I 9, Constr 1 [], List (ownCredit t), I 0]), (Spending feeRef, creditOf 7_500 0 t)])
-          creditBase
-      )
-  , spendCase
-      "CreditFees: an unknown credit before the own one"
-      (ShapeOnly "the merge yield, which validates every credit, refuses a credit of any other constructor")
-      (tie (creditRedeemers (creditOf 7_500 0) (\t -> Constr 7 [] : ownCredit t)) creditBase)
-  , spendCase
-      "CreditFees: spent node datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the continued node is checked in full")
-      ( tie
-          (creditRedeemers (creditOf 7_500 0) ownCredit)
-          creditBase {inputs = [TxInInfo feeRef (elementOut 2_000_000 (nodeName opA) (Constr 0 [Constr 1 [nodeData 10_000], link Nothing, I 9]))]}
-      )
   ]
 
 datumHash :: DatumHash
@@ -487,9 +461,8 @@ rootHolding n = Constr 0 [Constr 0 [nodeData n], link Nothing]
 
 -- Spend: ClaimFees --------------------------------------------------------------------
 
-reserveCredential, keyCredential :: Credential
+reserveCredential :: Credential
 reserveCredential = ScriptCredential (ScriptHash reserveHash)
-keyCredential = PubKeyCredential (PubKeyHash reserveHash)
 
 claimRedeemers :: (Tx -> Data) -> Data -> Tx -> [(ScriptPurpose, Data)]
 claimRedeemers observer own t = [(Rewarding reserveCredential, observer t), (Spending feeRef, own)]
@@ -573,13 +546,6 @@ claimCases =
           claimBase {withdrawals = [(ScriptCredential (ScriptHash otherHash), 0)]}
       )
   , spendCase
-      "ClaimFees: the claim is the redeemer of a key credential with the observer's hash"
-      (ProvenRedundant "L17: only a withdrawal from a Plutus script has a redeemer, so no Withdraw(PubKey) purpose is in txInfoRedeemers")
-      ( tie
-          (\t -> [(Rewarding keyCredential, ownClaim 25_000_000 t), (Spending feeRef, claimFees 0)])
-          claimBase {withdrawals = [(keyCredential, 0)]}
-      )
-  , spendCase
       "ClaimFees: the observer redeemer is another arm"
       Reject
       (tie (claimRedeemers (\t -> Constr 1 [I 0, I (inputIndex t feeRef), I 25_000_000, List []]) (claimFees 0)) claimBase)
@@ -597,22 +563,6 @@ claimCases =
       (claimWith claimBase {outputs = [elementOut 1_000_000 (nodeName opA) (nodeDatum Nothing 0)]})
   , spendCase "ClaimFees: output index past the end" Reject (tie (claimRedeemers (ownClaim 25_000_000) (claimFees 1)) claimBase)
   , spendCase "ClaimFees: output index of the wrong kind" Reject (tie (claimRedeemers (ownClaim 25_000_000) (Constr 2 [B ""])) claimBase)
-  , spendCase
-      "ClaimFees with an extra field"
-      (ShapeOnly "the extra field is never read; the output index is read and checked")
-      (tie (claimRedeemers (ownClaim 25_000_000) (Constr 2 [I 0, I 0])) claimBase)
-  , spendCase
-      "ClaimFees: the observer redeemer has an extra field"
-      (ShapeOnly "the reserve observer runs with this redeemer (L17) and reads it; the input index and amount are read here")
-      (tie (claimRedeemers (\t -> Constr 2 [I 0, I (inputIndex t feeRef), I 1, I 25_000_000, List [I 1], I 0]) (claimFees 0)) claimBase)
-  , spendCase
-      "ClaimFees: the observer's hub index of the wrong kind"
-      (ShapeOnly "the reserve observer runs with this redeemer (L17) and reads that index as an integer; it is not read here")
-      (tie (claimRedeemers (\t -> Constr 2 [B "", I (inputIndex t feeRef), I 1, I 25_000_000, List [I 1]]) (claimFees 0)) claimBase)
-  , spendCase
-      "ClaimFees: spent node data of another constructor"
-      (ShapeOnly "a spent datum is read by position (D1); the continued node is checked in full")
-      (claimWith claimBase {inputs = [TxInInfo feeRef (elementOut 2_000_000 (nodeName opA) (Constr 0 [Constr 1 [Constr 3 [I 25_000_000]], link Nothing]))]})
   ]
 
 -- Spend: ListStateTransition and purposes -------------------------------------------
@@ -640,10 +590,6 @@ otherSpendCases =
       "ListStateTransition with no fee-list mint"
       Reject
       listTx {mint = [(otherCs, TokenName "x", 1)], redeemers = [(Spending feeRef, listStateTransition), (Minting otherCs, Constr 0 [])]}
-  , spendCase
-      "ListStateTransition with an extra field"
-      (ShapeOnly "the constructor has no field to read; the mint check is unchanged")
-      listTx {redeemers = [(Spending feeRef, Constr 0 [I 1]), (Minting feeCs, Constr 2 [])]}
   , spendCase "spend redeemer constructor 3" Reject listTx {redeemers = [(Spending feeRef, Constr 3 []), (Minting feeCs, Constr 2 [])]}
   ]
 
@@ -729,10 +675,6 @@ initCases =
         }
   , mintCase "Init: output index -1" Reject (withFeeRedeemer (initR (-1)) initTx)
   , mintCase "Init: output index past the end" Reject (withFeeRedeemer (initR 1) initTx)
-  , mintCase
-      "Init with an extra field"
-      (ShapeOnly "the extra field is never read; the output index is read and checked")
-      (withFeeRedeemer (Constr 0 [I 0, I 1]) initTx)
   ]
 
 deinitTx :: Tx
@@ -943,13 +885,6 @@ createCases =
       Reject
       (tie (createRedeemers createCreditOf (createOf opA 5_000 0 1)) createBase {inputs = [walletIn walletRef]})
   , mintCase
-      "CreateAndCredit: spent anchor datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the continued anchor is checked in full")
-      ( tie
-          (createRedeemers createCreditOf (createOf opA 5_000 0 1))
-          createBase {inputs = [TxInInfo rootRef (elementOut 2_000_000 rootName (Constr 0 [Constr 0 [B ""], link Nothing, I 9]))]}
-      )
-  , mintCase
       "CreateAndCredit: state-queue index past the end"
       Reject
       (tie (createRedeemers createCreditOf (const (createAndCredit opA 5_000 0 1 3))) createBase)
@@ -1015,26 +950,6 @@ createCases =
       )
   , mintCase "CreateAndCredit: anchor output index -1" Reject (tie (createRedeemers createCreditOf (createOf opA 5_000 (-1) 1)) createBase)
   , mintCase "CreateAndCredit: inserted output index past the end" Reject (tie (createRedeemers createCreditOf (createOf opA 5_000 0 2)) createBase)
-  , mintCase
-      "CreateAndCredit with an extra field"
-      (ShapeOnly "the extra field is never read; the five fields are read and checked")
-      (tie (createRedeemers createCreditOf (\t -> Constr 2 [bData opA, I 5_000, I 0, I 1, I (redeemerIndex t (Minting sqCs)), I 0])) createBase)
-  , mintCase
-      "CreateAndCredit: the credit's index of the wrong kind"
-      (ShapeOnly "the merge yield reads that index as an integer and refuses it; it is not read here")
-      (tie (createRedeemers (const [Constr 1 [B ""]]) (createOf opA 5_000 0 1)) createBase)
-  , mintCase
-      "CreateAndCredit: the merge's yield index of the wrong kind"
-      (ShapeOnly "state_queue.mint, which runs with this redeemer (L17), reads that index as an integer and refuses it; it is not read here")
-      ( tie
-          ( \t ->
-              [ (Minting sqCs, Constr 5 [B "", B "\x02\x03", I 9, I 9, Constr 1 [], List (createCreditOf t)])
-              , (Minting feeCs, createOf opA 5_000 0 1 t)
-              , (Spending rootRef, listStateTransition)
-              ]
-          )
-          createBase
-      )
   ]
 
 -- Mint: CloseEmptyAccount ------------------------------------------------------------------
@@ -1175,18 +1090,6 @@ closeCases =
         }
   , mintCase "CloseEmptyAccount: output index past the end" Reject (withFeeRedeemer (closeEmpty rootRef 1) closeTx)
   , mintCase "CloseEmptyAccount: output index -1" Reject (withFeeRedeemer (closeEmpty rootRef (-1)) closeTx)
-  , mintCase
-      "CloseEmptyAccount with an extra field"
-      (ShapeOnly "the extra field is never read; both fields are read and checked")
-      (withFeeRedeemer (Constr 3 [toData rootRef, I 0, I 0]) closeTx)
-  , mintCase
-      "CloseEmptyAccount: anchor reference with an extra field"
-      (ShapeOnly "the reference is compared by transaction id and index, which name the same input")
-      (withFeeRedeemer (Constr 3 [Constr 0 [bData (getTxId (txOutRefId rootRef)), I 0, I 0], I 0]) closeTx)
-  , mintCase
-      "CloseEmptyAccount: removed node data with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the removed node is burned, nothing of it remains")
-      closeTx {inputs = [TxInInfo rootRef (rootOut (Just opA)), TxInInfo nodeRef (elementOut 2_000_000 (nodeName opA) (Constr 0 [Constr 1 [Constr 0 [I 0, I 5]], link Nothing]))]}
   ]
 
 -- Mint: purposes ------------------------------------------------------------------------

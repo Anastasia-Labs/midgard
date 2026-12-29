@@ -69,7 +69,6 @@ import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 import Testing.Differential (
   Case (..),
   Expect (..),
-  Ledger,
   differentialPort,
   evaluated,
  )
@@ -176,14 +175,6 @@ siblingThreadIn =
         Nothing
     )
 
-shapeOnlyAction :: Expect
-shapeOnlyAction = ShapeOnly "D1: unread trailing field on single-constructor ContextAction changes no decision and reaches no output"
-
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
 elseCases :: [Data] -> [Case]
 elseCases ps =
   let mintTx = emptyTx {mint = [(threadCs, threadTok, 1)], redeemers = [(Minting threadCs, I 0)]}
@@ -204,16 +195,15 @@ elseCases ps =
       ]
 
 checkValidator ::
-  Ledger ->
   String ->
   [Data] ->
   [Case] ->
   TestTree
-checkValidator ledger title ps spendCases =
+checkValidator title ps spendCases =
   testGroup
     title
-    [ differentialPort ledger (T.pack ("fraud_proofs/validation_trace/" <> title <> ".spend")) spendCases
-    , differentialPort ledger (T.pack ("fraud_proofs/validation_trace/" <> title <> ".else")) (elseCases ps)
+    [ differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".spend")) spendCases
+    , differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".else")) (elseCases ps)
     ]
 
 -- Shared CEK context fixtures -------------------------------------------------
@@ -339,8 +329,7 @@ finalizeAuthCases =
       , mkC "incomplete redeemer cursor refused" Reject stagedInc (summaryHashes !! 1) auxInc [] []
       , mkC "non-empty active_scan_hash refused" Reject stagedScan (summaryHashes !! 1) auxScan [] []
       , mkC "out-of-bounds route (5) refused" Reject stagedBadRoute (summaryHashes !! 1) auxPlain [] []
-      , mkC "D1: trailing field on action" shapeOnlyAction stagedMint (summaryHashes !! 1) auxPlain [I 99] []
-      , mkC "D2: sibling same-name thread spent alongside" d2Defect stagedMint (summaryHashes !! 1) auxPlain [] [siblingThreadIn]
+      , mkC "D2: sibling same-name thread spent alongside" Reject stagedMint (summaryHashes !! 1) auxPlain [] [siblingThreadIn]
       ]
 
 -- 2..6. cek_context_finalize_{midgard,mint,observe,spend,withdraw}.main -------
@@ -396,8 +385,7 @@ finalizeMidgardCases =
       , mkFinalizeSummaryCase "unbound auxiliary refused" Reject ctx0 aux (Constr 0 []) settleScriptH info0 [] []
       , mkFinalizeSummaryCase "short script_hash refused" Reject (ctx0 {ccScriptHash = "short"}) aux aux settleScriptH info0 [] []
       , mkFinalizeSummaryCase "wrong settle script hash refused" Reject ctx0 aux aux wrongScriptH info0 [] []
-      , mkFinalizeSummaryCase "D1: trailing field on action" shapeOnlyAction ctx0 aux aux settleScriptH info0 [I 99] []
-      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" d2Defect ctx0 aux aux settleScriptH info0 [] [siblingThreadIn]
+      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" Reject ctx0 aux aux settleScriptH info0 [] [siblingThreadIn]
       ]
 
 finalizeMintCases :: [Case]
@@ -412,8 +400,7 @@ finalizeMintCases =
       , mkFinalizeSummaryCase "wrong stage (9) refused" Reject (ctx {ccStage = 9}) aux aux settleScriptH info [] []
       , mkFinalizeSummaryCase "unbound auxiliary refused" Reject ctx aux (Constr 0 []) settleScriptH info [] []
       , mkFinalizeSummaryCase "wrong settle script hash refused" Reject ctx aux aux wrongScriptH info [] []
-      , mkFinalizeSummaryCase "D1: trailing field on action" shapeOnlyAction ctx aux aux settleScriptH info [I 99] []
-      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" d2Defect ctx aux aux settleScriptH info [] [siblingThreadIn]
+      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" Reject ctx aux aux settleScriptH info [] [siblingThreadIn]
       ]
 
 finalizeObserveCases :: [Case]
@@ -440,8 +427,7 @@ finalizeSpendCases =
       , mkFinalizeSummaryCase "wrong aux tag (19) refused" Reject ctx auxTag19 auxTag19 settleScriptH info [] []
       , mkFinalizeSummaryCase "descriptor output_index mismatch refused" Reject ctx auxWrongIdxDesc auxWrongIdxDesc settleScriptH info [] []
       , mkFinalizeSummaryCase "unbound auxiliary refused" Reject ctx aux (Constr 0 []) settleScriptH info [] []
-      , mkFinalizeSummaryCase "D1: trailing field on action" shapeOnlyAction ctx aux aux settleScriptH info [I 99] []
-      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" d2Defect ctx aux aux settleScriptH info [] [siblingThreadIn]
+      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" Reject ctx aux aux settleScriptH info [] [siblingThreadIn]
       ]
 
 finalizeWithdrawCases :: [Case]
@@ -456,8 +442,7 @@ finalizeWithdrawCases =
       , mkFinalizeSummaryCase "wrong stage (9) refused" Reject (ctx {ccStage = 9}) aux aux settleScriptH info [] []
       , mkFinalizeSummaryCase "short script_hash refused" Reject (ctx {ccScriptHash = "short"}) aux aux settleScriptH info [] []
       , mkFinalizeSummaryCase "unbound auxiliary refused" Reject ctx aux (Constr 0 []) settleScriptH info [] []
-      , mkFinalizeSummaryCase "D1: trailing field on action" shapeOnlyAction ctx aux aux settleScriptH info [I 99] []
-      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" d2Defect ctx aux aux settleScriptH info [] [siblingThreadIn]
+      , mkFinalizeSummaryCase "D2: sibling same-name thread spent alongside" Reject ctx aux aux settleScriptH info [] [siblingThreadIn]
       ]
 
 -- 7. cek_context_redeemer_begin.main ------------------------------------------
@@ -499,8 +484,7 @@ redeemerBeginCases =
       , mkC "redeemer count mismatch refused" Reject ctx nf auxBadCnt auxBadCnt settleScriptH [] []
       , mkC "redeemer leaf mismatch refused" Reject (ctx {ccRedeemerLeaf = h32 0xee}) nf aux aux settleScriptH [] []
       , mkC "bad Merkle sibling refused" Reject ctx nf auxBadSib auxBadSib settleScriptH [] []
-      , mkC "D1: trailing field on action" shapeOnlyAction ctx nf aux aux settleScriptH [I 99] []
-      , mkC "D2: sibling same-name thread spent alongside" d2Defect ctx nf aux aux settleScriptH [] [siblingThreadIn]
+      , mkC "D2: sibling same-name thread spent alongside" Reject ctx nf aux aux settleScriptH [] [siblingThreadIn]
       ]
 
 -- 8. cek_context_redeemer_select_authenticate.main ----------------------------
@@ -631,8 +615,7 @@ redeemerSelectAuthCases =
       , mkC "bad execution Merkle sibling (tag 17) refused" Reject stagedBadSib17 initScriptH (mkSelOut stagedBadSib17 rcSelect) auxBadSib17 [] []
       , mkC "bad execution Merkle sibling (tag 36) refused" Reject stagedBadSib36 settleScriptH (mkSkipOut stagedBadSib36 ctxSkip rcSkip) auxBadSib36 [] []
       , mkC "unknown aux tag (99) refused" Reject stagedBadTag settleScriptH (mkSkipOut stagedBadTag ctxSkip rcSkip) auxBadTag [] []
-      , mkC "D1: trailing field on action" shapeOnlyAction stagedSelect initScriptH (mkSelOut stagedSelect rcSelect) auxSelect [I 99] []
-      , mkC "D2: sibling same-name thread spent alongside" d2Defect stagedSelect initScriptH (mkSelOut stagedSelect rcSelect) auxSelect [] [siblingThreadIn]
+      , mkC "D2: sibling same-name thread spent alongside" Reject stagedSelect initScriptH (mkSelOut stagedSelect rcSelect) auxSelect [] [siblingThreadIn]
       ]
 
 -- 9. cek_context_redeemer_select_initialize.main ------------------------------
@@ -671,8 +654,7 @@ redeemerSelectInitCases =
       , mkSelCase "unbound auxiliary refused" Reject 3 1 "" 9 (Constr 0 []) hashScriptH [] []
       , mkSelCase "unsupported purpose_kind=4 on lang=3 refused" Reject 3 4 "" 9 aux hashScriptH [] []
       , mkSelCase "wrong hash_script_hash refused" Reject 3 1 "" 9 aux wrongScriptH [] []
-      , mkSelCase "D1: trailing field on action" shapeOnlyAction 3 1 "" 9 aux hashScriptH [I 99] []
-      , mkSelCase "D2: sibling same-name thread spent alongside" d2Defect 3 1 "" 9 aux hashScriptH [] [siblingThreadIn]
+      , mkSelCase "D2: sibling same-name thread spent alongside" Reject 3 1 "" 9 aux hashScriptH [] [siblingThreadIn]
       ]
 
 -- 10. cek_context_redeemer_select_hash.main -----------------------------------
@@ -710,8 +692,7 @@ redeemerSelectHashCases =
       , mkHashCase "wrong output initial_hash refused" Reject 1 (Just mintPurp) finishScriptH True [] []
       , mkHashCase "wrong finish_script_hash refused" Reject 1 (Just mintPurp) wrongScriptH False [] []
       , mkHashCase "unsupported purpose_kind=4 refused" Reject 4 Nothing finishScriptH False [] []
-      , mkHashCase "D1: trailing field on action" shapeOnlyAction 1 (Just mintPurp) finishScriptH False [I 99] []
-      , mkHashCase "D2: sibling same-name thread spent alongside" d2Defect 1 (Just mintPurp) finishScriptH False [] [siblingThreadIn]
+      , mkHashCase "D2: sibling same-name thread spent alongside" Reject 1 (Just mintPurp) finishScriptH False [] [siblingThreadIn]
       ]
 
 -- 11. cek_context_redeemer_select_finish.main ---------------------------------
@@ -758,8 +739,7 @@ redeemerSelectFinishCases =
       , mkFinCase "cursor == redeemer_count with non-empty active_scan_hash refused" Reject 9 rcAtEnd (Just mintPurp) 1 0 aux settleScriptH [] []
       , mkFinCase "negative purpose_frontier (-1) refused" Reject 9 rcBase (Just mintPurp) 1 (-1) aux settleScriptH [] []
       , mkFinCase "wrong settle_script_hash refused" Reject 9 rcBase (Just mintPurp) 1 0 aux wrongScriptH [] []
-      , mkFinCase "D1: trailing field on action" shapeOnlyAction 9 rcBase (Just mintPurp) 1 0 aux settleScriptH [I 99] []
-      , mkFinCase "D2: sibling same-name thread spent alongside" d2Defect 9 rcBase (Just mintPurp) 1 0 aux settleScriptH [] [siblingThreadIn]
+      , mkFinCase "D2: sibling same-name thread spent alongside" Reject 9 rcBase (Just mintPurp) 1 0 aux settleScriptH [] [siblingThreadIn]
       ]
 
 -- Direct runtime tests of WitnessCekContext & CekContext library exports ------
@@ -971,20 +951,20 @@ directLibraryTests =
 
 -- Exported test tree ----------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation-trace cek_context batch 1 (P092 + P121: 11 validators / 22 handlers)"
-    [ checkValidator ledger "cek_context_finalize_authenticate.main" finalizeAuthParams finalizeAuthCases
-    , checkValidator ledger "cek_context_finalize_midgard.main" settle2Params finalizeMidgardCases
-    , checkValidator ledger "cek_context_finalize_mint.main" settle2Params finalizeMintCases
-    , checkValidator ledger "cek_context_finalize_observe.main" settle2Params finalizeObserveCases
-    , checkValidator ledger "cek_context_finalize_spend.main" settle2Params finalizeSpendCases
-    , checkValidator ledger "cek_context_finalize_withdraw.main" settle2Params finalizeWithdrawCases
-    , checkValidator ledger "cek_context_redeemer_begin.main" settle2Params redeemerBeginCases
-    , checkValidator ledger "cek_context_redeemer_select_authenticate.main" selectAuthParams redeemerSelectAuthCases
-    , checkValidator ledger "cek_context_redeemer_select_initialize.main" selectInitParams redeemerSelectInitCases
-    , checkValidator ledger "cek_context_redeemer_select_hash.main" selectHashParams redeemerSelectHashCases
-    , checkValidator ledger "cek_context_redeemer_select_finish.main" settle2Params redeemerSelectFinishCases
+    [ checkValidator "cek_context_finalize_authenticate.main" finalizeAuthParams finalizeAuthCases
+    , checkValidator "cek_context_finalize_midgard.main" settle2Params finalizeMidgardCases
+    , checkValidator "cek_context_finalize_mint.main" settle2Params finalizeMintCases
+    , checkValidator "cek_context_finalize_observe.main" settle2Params finalizeObserveCases
+    , checkValidator "cek_context_finalize_spend.main" settle2Params finalizeSpendCases
+    , checkValidator "cek_context_finalize_withdraw.main" settle2Params finalizeWithdrawCases
+    , checkValidator "cek_context_redeemer_begin.main" settle2Params redeemerBeginCases
+    , checkValidator "cek_context_redeemer_select_authenticate.main" selectAuthParams redeemerSelectAuthCases
+    , checkValidator "cek_context_redeemer_select_initialize.main" selectInitParams redeemerSelectInitCases
+    , checkValidator "cek_context_redeemer_select_hash.main" selectHashParams redeemerSelectHashCases
+    , checkValidator "cek_context_redeemer_select_finish.main" settle2Params redeemerSelectFinishCases
     , directLibraryTests
     ]

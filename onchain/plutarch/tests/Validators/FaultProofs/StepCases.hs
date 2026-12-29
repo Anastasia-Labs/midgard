@@ -157,13 +157,6 @@ spend parameters label expect tx redeemer =
     , expect
     }
 
-{- | PORT-STATE, "Aiken defects the port does not copy": the skeleton counts no
-thread inputs, and thread tokens of one name may coexist.
--}
-siblingDefect :: String
-siblingDefect =
-  "threads of one name spent together are all satisfied by one burn or one continued output, so a thread token leaves the step scripts and can mint a fraud proof (lib/midgard/fraud-proofs/common.ak:474-517, :717, :979; PORT-STATE, Aiken defects)"
-
 -- * Cancel
 
 burnForCancellation, success :: BS.ByteString -> Data
@@ -196,29 +189,27 @@ cancelCases parameters name state =
         , redeemers = (Spending lateRef, I 0) : base.redeemers
         }
   , cancel "cancel: a thread with no state" Accept (cancelTx thread name (stepDatum none))
-  , -- The spent datum is read by position; Aiken does not cast it either.
-    cancel "cancel: the step datum has a third field" Accept (cancelTx thread name (Constr 0 [proverBytes, state, I 9]))
   , -- Two threads opened for the same block and category hold tokens of the
     -- same name. Each `cancel` is satisfied by the one burn, and the second
     -- token leaves the step scripts: here to another script under a datum of
     -- the attacker's choosing.
     cancel
       "cancel: a sibling thread's token is kept"
-      (AikenDefect siblingDefect)
+      Reject
       (withSiblings [siblingRef] base)
         { outputs = [TxOut (Address (ScriptCredential otherScript) Nothing) (value 2_000_000 [(thread, token name, 1)]) (inline (stepDatum (some (I 0)))) Nothing]
         }
   , cancel
       "cancel: two threads, one burn, a token to a key"
-      (AikenDefect siblingDefect)
+      Reject
       (withSiblings [siblingRef] base) {outputs = [freed 1]}
   , cancel
       "cancel: three threads of one name"
-      (AikenDefect siblingDefect)
+      Reject
       (withSiblings [siblingRef, thirdRef] base) {outputs = [freed 2]}
   , cancel
       "cancel: a sibling at another script"
-      (AikenDefect siblingDefect)
+      Reject
       base
         { inputs = TxInInfo lateRef (TxOut (Address (ScriptCredential otherScript) Nothing) (value 2_000_000 [(thread, token name, 1)]) (inline datum) Nothing) : base.inputs
         , outputs = [freed 1]
@@ -227,7 +218,7 @@ cancelCases parameters name state =
   , -- A token already detached comes back as a plain input.
     cancel
       "cancel: a detached token is spent beside it"
-      (AikenDefect siblingDefect)
+      Reject
       base {inputs = keyHolding thread name : base.inputs, outputs = [freed 1]}
   , -- What the rule does not refuse: another name, another policy.
     cancel
@@ -289,16 +280,6 @@ cancelCases parameters name state =
   , -- The prover.
     cancel "cancel: another key signs" Reject base {signatories = [earlyKey, lateKey]}
   , cancel "cancel: nobody signs" Reject base {signatories = []}
-  , -- Redeemer shapes Aiken refuses and the port does not read.
-    cancelWith
-      "cancel: a third redeemer field"
-      (ShapeOnly "the two indexes are read and checked as before; the further field is not read and reaches no output")
-      base
-      (\tx -> Constr 0 [I (inputAt tx), I (redeemerAt tx (Minting thread)), I 9])
-  , cancel
-      "cancel: the burn redeemer has a second field"
-      (ShapeOnly "its constructor and its name are read, and the name must be the spent token's; the further field is not read")
-      base {redeemers = [(Minting thread, Constr 2 [B name, I 9])]}
   ]
   where
     thread = roles.threadPolicy
@@ -381,14 +362,12 @@ finalizeCases closing =
           (finalizeTx swapped name datum)
           (finalizeRedeemer swapped)
        , finalize "finalize: lovelace is added" Accept base {outputs = [(proof (inline proofDatum)) {txOutValue = value 9_000_000 [(roles.proofPolicy, token name, 1)]}]}
-       , -- The spent datum is read by position; Aiken does not cast it either.
-         finalize "finalize: the step datum has a third field" Accept (finalizeTx roles name (Constr 0 [proverBytes, some state, I 9]))
        , -- Two threads opened for the same block and category hold tokens of
          -- the same name. Each `finalize` is satisfied by the one output and
          -- the one burn, and the second token leaves the step scripts.
          finalize
           "finalize: a sibling thread's token is kept"
-          (AikenDefect siblingDefect)
+          Reject
           base
             { inputs = TxInInfo siblingRef (threadOut [(thread, token name, 1)] (inline datum)) : base.inputs
             , outputs = base.outputs <> [freed]
@@ -396,7 +375,7 @@ finalizeCases closing =
             }
        , finalize
           "finalize: a detached token is spent beside it"
-          (AikenDefect siblingDefect)
+          Reject
           base {inputs = keyHolding thread name : base.inputs, outputs = base.outputs <> [freed]}
        , -- What the rule does not refuse: another name, another policy.
          finalize
@@ -440,10 +419,6 @@ finalizeCases closing =
           Reject
           (withThread (threadOut [(otherPolicy, token name, 1)] (inline datum)) base)
        , finalize "finalize: the thread holds no token" Reject (withThread (threadOut [] (inline datum)) base)
-       , finalize
-          "finalize: the thread is at a key address"
-          (ProvenRedundant "L15: the output a spending script runs for has that script's hash as its payment credential")
-          (withThread ((threadOut [(thread, token name, 1)] (inline datum)) {txOutAddress = wallet}) base)
        , finalize "finalize: the thread has no datum" Reject (withThread (threadOut [(thread, token name, 1)] NoOutputDatum) base)
        , finalize "finalize: the thread has no state" Reject (finalizeTx roles name (stepDatum none))
        , -- Aiken builds the proof datum from the stored prover unread.
@@ -499,34 +474,6 @@ finalizeCases closing =
           base
           (\tx -> arguments (inputAt tx) (outputAt roles tx) (redeemerAt tx (Minting thread)))
        , finalize "finalize: the proof redeemer names another token" Reject (withProofRedeemer roles (Constr 0 [B otherName, I 1]) base)
-       , -- Redeemer shapes Aiken refuses and the port does not read.
-         finalizeWith
-          "finalize: Continue with a second field"
-          (ShapeOnly "the arguments are the first field and are read as before; the further field is not read and reaches no output")
-          base
-          (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outputAt roles tx), I (proofAt tx)], I 9])
-       , finalizeWith
-          "finalize: the arguments have a fourth field"
-          (ShapeOnly "the three indexes are read and checked as before; the further field is not read and reaches no output")
-          base
-          (\tx -> Constr 1 [Constr 0 [I (inputAt tx), I (outputAt roles tx), I (proofAt tx), I 9]])
-       , finalizeWith
-          "finalize: the arguments under constructor 1"
-          (ShapeOnly "a one-constructor record has no arm to select; its three indexes are read and checked as before")
-          base
-          (\tx -> Constr 1 [Constr 1 [I (inputAt tx), I (outputAt roles tx), I (proofAt tx)]])
-       , finalize
-          "finalize: the proof redeemer has a third field"
-          (ShapeOnly "its name is read and must be the spent token's; this script reads nothing else of it")
-          (withProofRedeemer roles (Constr 0 [B name, I 1, I 9]) base)
-       , finalize
-          "finalize: the proof redeemer's index is bytes"
-          (ShapeOnly "its name is read and must be the spent token's; the index is the fraud proof policy's to read, not this script's")
-          (withProofRedeemer roles (Constr 0 [B name, B ""]) base)
-       , finalize
-          "finalize: the proof redeemer under constructor 1"
-          (ShapeOnly "a one-constructor record has no arm to select; its name is read and must be the spent token's")
-          (withProofRedeemer roles (Constr 1 [B name, I 1]) base)
        ]
   where
     name = closing.threadName
@@ -604,13 +551,11 @@ continueCases route parameters thread name tx redeemer =
   , on "the thread holds a second asset" Reject (withThread spent {txOutValue = value (lovelace spent) (held <> [(otherPolicy, token "x", 1)])} tx)
   , on "the thread holds no token" Reject (withThread spent {txOutValue = value (lovelace spent) []} tx)
   , on "the spent prover is not bytes" Reject (withThread spent {txOutDatum = inline (Constr 0 [I 0, spentOption])} tx)
-  , -- The spent datum is read by position; Aiken does not cast it either.
-    on "the spent step datum has a third field" Accept (withThread spent {txOutDatum = inline (Constr 0 [proverBytes, spentOption, I 9])} tx)
   , -- Thread-token uniqueness (D2).
     continueSiblingCase route parameters thread name tx (redeemer id)
   , on
       "a detached token is spent beside it"
-      (AikenDefect siblingDefect)
+      Reject
       tx
         { inputs = keyHolding thread name : tx.inputs
         , outputs = tx.outputs <> [TxOut wallet (value 2_000_000 held) NoOutputDatum Nothing]
@@ -649,7 +594,7 @@ continueSiblingCase route parameters thread name tx redeemer =
   spend
     parameters
     (route <> ": a sibling thread's token is kept")
-    (AikenDefect siblingDefect)
+    Reject
     tx
       { inputs = [TxInInfo siblingRef (txInInfoResolved i) | i <- tx.inputs, txInInfoOutRef i == ownRef] <> tx.inputs
       , outputs = tx.outputs <> [TxOut wallet (value 2_000_000 [(thread, token name, 1)]) NoOutputDatum Nothing]

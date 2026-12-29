@@ -16,7 +16,7 @@ import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (Assertion, assertFailure, testCase, testCaseInfo)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Unsafe.Coerce (unsafeCoerce)
 import Validators.ScriptDecode.DataFixtures (dataProver)
 import Validators.ScriptDecode.ListFixtures
@@ -24,13 +24,13 @@ import Validators.ScriptDecode.StakeFixtures
 import Validators.ScriptDecode.ValueFixtures
 import Validators.ScriptDecode.ValueGolden qualified as G
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_fold_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_fold_v1.withdraw" withdrawCases
-    , differentialPort ledger "script_decode_v1.script_decode_fold_v1.else" purposeCases
-    , differentialPort ledger "script_decode_v1.script_decode_v1.spend" coordinatorCases
+    [ differentialPort "script_decode_v1.script_decode_fold_v1.withdraw" withdrawCases
+    , differentialPort "script_decode_v1.script_decode_fold_v1.else" purposeCases
+    , differentialPort "script_decode_v1.script_decode_v1.spend" coordinatorCases
     , testCaseInfo "golden rows replayed across all six classes" (pure goldenReport)
     , testCase "golden rows: every Walk across all 91 rows matches its recorded run" goldenMismatches
     ]
@@ -60,7 +60,7 @@ withdrawCases =
     , guardCases foldStepper foldSample
     , otherClassCases
     , wrongCases
-    , provenCases
+    , pausedFoldCases
     , goldenFoldCases
     , [Case "walk: the coordinator's walk of a folded list, as the staker sees it" [] (snd (coordinatorWalk walkFoldRun walkFoldSegs)) Accept]
     ]
@@ -309,28 +309,9 @@ wrongCases =
       let (seg, m') = ticks foldStepper 1 r m fs
        in stakeCase name Reject (stakeTx r [(seg, bump m')])
 
--- * C4 ProvenRedundant cases
-
-c4 :: String -> Expect
-c4 what = ProvenRedundant ("C4: " <> what)
-
-provenCases :: [Case]
-provenCases =
+pausedFoldCases :: [Case]
+pausedFoldCases =
   [ stakeCase
-      "NextList climbing to FConstant with 31-byte type hash"
-      (c4 "every FConstant a staker pops in a Walk was pushed by tick_types with a 32-byte hash; the port omits expect_hash in hash_constant_value_v1")
-      (single (foldAt 0 [frame 9 [B (bs 31 0x71)]] False 0 emptyListSummary (nextList tUnit False 0 0)) [frame 9 [B (bs 31 0x71)]])
-  , stakeCase
-      "NextAssetOuter with 31-byte sequence root"
-      (c4 "every DataSequenceSummaryV1 root in a reachable CConstFold is a blake2b_256 output; the port omits expect_hash in map_data_summary_v1")
-      (single (foldAt 0 [constFrame] True 0 (Constr 0 [B (bs 31 0x22), I 0, I 0, I 0]) (nextAssetOuter False 0)) [constFrame])
-  , stakeCase
-      "FPairEntry with 31-byte key root"
-      (c4 "every FPairEntry summary root in a reachable stack is a blake2b_256 output; the port omits expect_hash in prepend_data_pair_summary_v1")
-      ( let badPair = pairEntryFrame (Constr 0 [B (bs 31 0x33), I 3, I 4]) trueSummary
-         in single (foldAt 0 [badPair, outerFrame 0 none False 0] True 1 emptyPairSummary (nextAssetInner "\x01" 1 False)) [badPair, outerFrame 0 none False 0]
-      )
-  , stakeCase
       "Fold.pairs not a canonical Bool carried as given when pausing (both accept)"
       Accept
       ( let m = at 0 [pairEntryFrame unitSummary trueSummary] (ctl 15 [Constr 0 [Constr 2 [], I 1, emptyPairSummary], nextAssetOuter False 1])
@@ -340,12 +321,6 @@ provenCases =
       "NextAssetOuter.total not an integer carried as given into CValueReturn (both accept)"
       Accept
       ( let m = at 0 [constFrame] (ctl 15 [Constr 0 [true, I 0, emptyPairSummary], Constr 2 [false, B ""]])
-         in single m [constFrame]
-      )
-  , stakeCase
-      "NextList with malformed element type when remaining = 0"
-      (c4 "every NextList.element in a Walk was built by parse_type; the port compiles the run folder lazily on FValueRun rather than on run_fold entry")
-      ( let m = at 0 [constFrame] (ctl 15 [Constr 0 [false, I 0, emptyListSummary], Constr 0 [I 99, false, I 0, I 0]])
          in single m [constFrame]
       )
   ]

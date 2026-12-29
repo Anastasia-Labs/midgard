@@ -22,7 +22,6 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 -- Local aliases onto Kernels.CekDataModel -----------------------------------------
@@ -448,8 +447,8 @@ goldenActiveBytesCtrl = TravCtrl 1 2 17 70 0 "" Nothing (Just (BytesCtrl 2 17 1 
 -- Test tree
 -- =================================================================================
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "k-cekdata3 (K117: cek_data_traverse_v1)"
     [ modelSanityTests

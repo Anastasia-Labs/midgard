@@ -16,7 +16,6 @@ module Validators.FaultProofs.ValidationTraceResolveInputsModel (
   lopStageRoleName,
   lopDescRoleName,
   lopScalarIntAttestRole,
-  l17Redundant,
   sem2Params,
   auth3Params,
   prep2Params,
@@ -86,7 +85,6 @@ import PlutusLedgerApi.V3 (
   TxOutRef (..),
   toBuiltin,
  )
-import Testing.Differential (Expect (..))
 import Testing.Tx (Tx (..))
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTracePhaseACoreModel (
@@ -137,11 +135,6 @@ lopDescRoleName = \case
 
 lopScalarIntAttestRole :: ByteString
 lopScalarIntAttestRole = "V1VtLopScalarIntegerYield"
-
-l17Redundant :: Expect
-l17Redundant =
-  ProvenRedundant
-    "L17: a Plutus withdrawal always carries a withdraw redeemer (docs/cross-validator-facts.md, The yield's redeemer)"
 
 sem2Params, auth3Params, prep2Params :: [Data]
 sem2Params = [B awardH, B threadPolicy]

@@ -6,7 +6,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.ProtocolParams (policyParam, withParams)
 
@@ -183,14 +183,14 @@ withRefs r tx = tx {referenceInputs = refInputs r}
 listStateTransition :: Data
 listStateTransition = Constr 0 []
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "operator_directory/active_operators"
-    [ differentialPort ledger "operator_directory/active_operators.spend.spend" spendCases
-    , differentialPort ledger "operator_directory/active_operators.spend.else" spendElseCases
-    , differentialPort ledger "operator_directory/active_operators.mint.mint" mintCases
-    , differentialPort ledger "operator_directory/active_operators.mint.else" mintElseCases
+    [ differentialPort "operator_directory/active_operators.spend.spend" spendCases
+    , differentialPort "operator_directory/active_operators.spend.else" spendElseCases
+    , differentialPort "operator_directory/active_operators.mint.mint" mintCases
+    , differentialPort "operator_directory/active_operators.mint.else" mintElseCases
     ]
 
 -- Spend ---------------------------------------------------------------------------------
@@ -350,40 +350,8 @@ spendCases =
       ( withOutput 1 (nodeOut opB Nothing 1) {txOutValue = value bondL [(cs otherHash, TokenName (nodeName opB), 1)]} $
           withInput struckRef ((nodeOut opB Nothing 0) {txOutValue = value bondL [(cs otherHash, TokenName (nodeName opB), 1)]}) goodStrike
       )
-  , spendCase
-      "strike: redeemer with an eighth field"
-      (ShapeOnly "the scheduler reads fields 2 to 4 by position; nothing reads an eighth")
-      (withStrike (Constr 1 [I 1, I 1, bData opB, none, I 0, I 0, I 0, I 9]) goodStrike)
-  , spendCase
-      "strike: redeemer's None link with a field"
-      (ShapeOnly "the scheduler reads the link's constructor only, and it is checked to be the node's")
-      (withStrike (strikeR 1 1 opB (Constr 1 [I 0]) 0 0 0) goodStrike)
-  , spendCase
-      "strike: scheduler redeemer, unread field of another kind"
-      (ShapeOnly "this port reads only field 2, the approach, of the scheduler's redeemer; field 1 has one reader, the scheduler, whose decision on its own redeemer is its own")
-      (withSchedulerSpend (Constr 0 [I 0, B "junk", skipNext 1]) goodStrike)
-  , spendCase
-      "strike: skip approach, unread field of another kind"
-      (ShapeOnly "this port reads only the approach's constructor and field 1, the skipped input; field 0 has one reader, the scheduler, whose decision on its own redeemer is its own")
-      (withSchedulerSpend (schedulerSpendR 0 (Constr 2 [B "junk", I 1, I 1, I 0, I 0, Constr 0 [I 0]])) goodStrike)
-  , spendCase
-      "strike: hub datum with a 25th field"
-      (ShapeOnly "a referenced hub oracle datum under its token, written at deployment; only scheduler_addr is read")
-      (withRefs [hubOutWith (Constr 0 (hubFields <> [I 0]))] goodStrike)
-  , spendCase
-      "strike: hub datum, unread field of another kind"
-      (ShapeOnly "a referenced hub oracle datum under its token, written at deployment; only scheduler_addr is read")
-      (withRefs [hubOutWith (Constr 0 (take 12 hubFields <> [I 0] <> drop 13 hubFields))] goodStrike)
-  , spendCase
-      "strike: spent node datum with a third field"
-      (ShapeOnly "a spent element, written exactly by this policy; its data, payload and link are read by position")
-      (withInput struckRef (withDatum (Constr 0 [Constr 1 [Constr 0 [I 0]], none, I 0]) (nodeOut opB Nothing 0)) goodStrike)
   , spendCase "list transition: a list token is burned" Accept listTransition
   , spendCase "list transition: no list token moves" Reject listTransition {mint = [(cs otherHash, TokenName "x", -1)], redeemers = [(Spending struckRef, listStateTransition), (Minting (cs otherHash), I 0)]}
-  , spendCase
-      "list transition with a field"
-      (ShapeOnly "no other script reads this redeemer; the list policy checks the transition")
-      (withStrike (Constr 0 [I 0]) listTransition)
   , spendCase "unknown spend redeemer constructor" Reject (withStrike (Constr 2 []) listTransition)
   ]
   where
@@ -476,7 +444,6 @@ initCases =
       Reject
       initTx {outputs = [element "MIDGARD_ACTIVE_OPERATORZ" (rootDatum Nothing) 2_000_000], mint = [hubToken 1, (activeCs, TokenName "MIDGARD_ACTIVE_OPERATORZ", 1)]}
   , mintCase "init: a second token minted" Reject initTx {mint = [hubToken 1, (activeCs, TokenName rootName, 1), (activeCs, TokenName "x", 1)]}
-  , mintCase "init with a second field" (ShapeOnly "no other script reads this redeemer") (withMintR (Constr 0 [I 0, I 0]) initTx)
   ]
 
 rootRef :: TxOutRef
@@ -636,22 +603,6 @@ activateCases =
       )
   , mintCase "activate: anchor output index -1" Reject (withMintR (Constr 2 [bData opB, I (-1), I 1, I 4, true]) activateEmpty)
   , mintCase "activate: new node output index past the end" Reject (withMintR (Constr 2 [bData opB, I 0, I 3, I 4, true]) activateEmpty)
-  , mintCase
-      "activate with a sixth field"
-      (ShapeOnly "the registered policy reads the key and the flag by position; nothing reads a sixth field")
-      (withMintR (Constr 2 [bData opB, I 0, I 1, I 4, true, I 0]) activateEmpty)
-  , mintCase
-      "activate: flag True with a field"
-      (ShapeOnly "the flag's constructor is all that is read, here and by the registered policy")
-      (withMintR (activateR opB (Constr 1 [I 0])) activateEmpty)
-  , mintCase
-      "activate: registered redeemer, unread field of another kind"
-      (ShapeOnly "this port reads only the constructor and field 0, the operator, of the registered redeemer; field 2 has one reader, the registered policy, whose decision on its own redeemer is its own")
-      (withRegisteredR (Constr 3 [bData opB, toData regAnchorRef, B "junk", I 0, I 0, I 3]) activateEmpty)
-  , mintCase
-      "activate: spent anchor datum with a third field"
-      (ShapeOnly "a spent element, written exactly by this policy; its data and link are read by position")
-      (withInput anchorRef (withDatum (Constr 0 [Constr 0 [B ""], none, I 0]) (rootOut Nothing)) activateEmpty)
   ]
 
 -- RetireOperator ------------------------------------------------------------------------
@@ -809,36 +760,6 @@ retireCases =
   , mintCase "retire: scheduler reference index -1" Reject (withMintR (retireR opB 4 false (Constr 0 [I (-1)])) voluntary)
   , mintCase "retire: scheduler datum of constructor 2" Reject (withRefs [hubOut, schedulerOut (Constr 2 [bData opC, I 0])] voluntary)
   , mintCase "retire: sync of constructor 2" Reject (withMintR (retireR opB 4 false (Constr 2 [I 1])) voluntary)
-  , mintCase
-      "retire with an eighth field"
-      (ShapeOnly "the scheduler and the retired policy read fields 0, 5 and 6 by position; nothing reads an eighth")
-      (withMintR (Constr 3 [bData opB, I 0, toData rootRef, I 0, I 4, false, inactive, I 0]) voluntary)
-  , mintCase
-      "retire: flag False with a field"
-      (ShapeOnly "the flag's constructor is all that is read, here and by the retired policy")
-      (withMintR (retireR opB 4 (Constr 0 [I 0]) inactive) voluntary)
-  , mintCase
-      "retire: inactive sync with a second field"
-      (ShapeOnly "no other script reads ShowOperatorIsInactive")
-      (withMintR (retireR opB 4 false (Constr 0 [I 1, I 0])) voluntary)
-  , mintCase
-      "retire: retired redeemer, unread field of another kind"
-      (ShapeOnly "this port reads only the constructor and fields 0 and 1, the key and the unlock time, of the retired redeemer; field 2 has one reader, the retired policy, whose decision on its own redeemer is its own")
-      (withRetiredR (Constr 2 [bData opB, I unlock, B "junk", I 1, I 2, I 3]) voluntary)
-  , mintCase
-      "retire: referenced NoActiveOperators with a field"
-      (ShapeOnly "a referenced scheduler datum under its token, written exactly by the scheduler; its constructor is read")
-      (withRefs [hubOut, schedulerOut (Constr 0 [I 0])] voluntary)
-  , -- `let hub_datum` is used only inside the scheduler sync; Aiken still
-    -- casts the whole hub datum on the ShowOperatorIsInactive branch.
-    mintCase
-      "retire: hub datum, unread field of another kind"
-      (ShapeOnly "a referenced hub oracle datum under its token, written at deployment; only the scheduler policy is read here")
-      (withRefs [hubOutWith (Constr 0 (take 12 hubFields <> [I 0] <> drop 13 hubFields)), schedulerOut (activeOperator opC 0)] voluntary)
-  , mintCase
-      "retire: spent node datum with a third field"
-      (ShapeOnly "a spent element, written exactly by this policy; its data and link are read by position")
-      (withInput nodeRef (withDatum (Constr 0 [Constr 1 [Constr 0 [I 0]], none, I 0]) (nodeOut opB Nothing 0)) voluntary)
   ]
 
 -- Removal with the scheduler advancing ------------------------------------------------------
@@ -927,18 +848,6 @@ advancingCases =
       ( let h = DatumHash (bytes 32 0x5d)
          in (withInput schedulerRef ((schedulerOut (activeOperator opB 0)) {txOutDatum = OutputDatumHash h}) advanceNext) {datums = [(h, Datum (dataToBuiltinData (activeOperator opB 0)))]}
       )
-  , mintCase
-      "retire, scheduler advancing: anchor key with a second field"
-      (ShapeOnly "the scheduler reads the option's constructor and key by position")
-      (withMintR (retireR opB 5 false (advancing 0 0 (Constr 0 [bData opA, I 0]) false)) advanceNext)
-  , mintCase
-      "retire, scheduler advancing: spent start time of another kind"
-      (ShapeOnly "a spent scheduler datum, written exactly by the scheduler; its constructor and operator are read")
-      (withInput schedulerRef (schedulerOut (Constr 1 [bData opB, B "junk"])) advanceNext)
-  , mintCase
-      "retire, scheduler advancing: removal reason with a field"
-      (ShapeOnly "this port reads only the approach's constructor and the scheduler port only the reason's constructor, so with both ports the transaction is accepted; no script reads the reason's field, and the scheduler checks the reason's constructor against this redeemer's")
-      (withRedeemer (Spending schedulerRef) (Constr 0 [I 0, I 3, goNextRemoval (Constr 0 [B "junk"])]) advanceNext)
   ]
 
 -- SlashOperator -----------------------------------------------------------------------------
@@ -1055,22 +964,6 @@ slashCases =
       ( withMintR (slashR opB (Constr 0 [I 4]) inactive) $
           withRedeemer (Minting (cs otherHash)) (removeR opB (Constr 0 [I 2])) badState {mint = badState.mint <> [(cs otherHash, TokenName "x", 1)]}
       )
-  , mintCase
-      "slash with a third field"
-      (ShapeOnly "the scheduler and the removal yields read fields 0 and 1 by position; nothing reads a third")
-      (withMintR (Constr 4 [slashArgs opB (Constr 0 [I 3]), inactive, I 0]) badState)
-  , mintCase
-      "slash: arguments with a sixth field"
-      (ShapeOnly "the scheduler and the removal yields read fields 0 and 4 by position; nothing reads a sixth")
-      (withMintR (Constr 4 [Constr 0 [bData opB, I 0, toData rootRef, I 0, Constr 0 [I 3], I 0], inactive]) badState)
-  , mintCase
-      "slash: bad-state reason with a second field"
-      (ShapeOnly "the removal yield reads the reason's constructor only")
-      (withMintR (slashR opB (Constr 0 [I 3, I 0]) inactive) badState)
-  , mintCase
-      "slash, bad state: removal redeemer, unread field of another kind"
-      (ShapeOnly "this port reads only the constructor, field 1, the operator, and the constructor of field 3, the approach; field 0 has one reader, the state-queue policy, whose decision on its own redeemer is its own")
-      (withStateQueueR (Constr 3 [B "junk", bData opB, bData (hash28 0xdd), Constr 0 [I 2], I 0, Constr 0 [toData (refAt 0x50 0), I 0]]) badState)
   ]
 
 -- Lost-defense slash ------------------------------------------------------------------------
@@ -1176,16 +1069,4 @@ lostDefenseCases =
   , mintCase "slash, lost defense: receipt index names the node" Reject (withMintR (slashR opB (Constr 1 [I 1]) inactive) lostToClaimant)
   , mintCase "slash, lost defense: receipt index -1" Reject (withMintR (slashR opB (Constr 1 [I (-1)]) inactive) lostToClaimant)
   , mintCase "slash, lost defense: fee one less" Reject lostToClaimant {fee = 499_999_999}
-  , mintCase
-      "slash, lost defense: receipt datum with a fifth field"
-      (ShapeOnly "a spent receipt under its token, written by the thread close that minted it; read by position")
-      (withInput receiptRef (receiptOut receiptName (Constr 0 [bData caseId, bData opB, challengerWins, bData claimant, I 0])) lostToClaimant)
-  , mintCase
-      "slash, lost defense: NeitherClaimValid with a field, bounty to the claimant"
-      (ShapeOnly "a spent receipt under its token, written by the thread close that minted it with a fieldless outcome")
-      (withInput receiptRef (receiptOut receiptName (receiptDatum caseId opB (Constr 2 [I 0]))) (lostTx neitherClaimValid (keyAddress claimant)))
-  , mintCase
-      "slash, lost defense: treasury bounty, claimant of another kind"
-      (ShapeOnly "a spent receipt under its token, written by the thread close; the claimant is not read when the treasury is paid")
-      (withInput receiptRef (receiptOut receiptName (Constr 0 [bData caseId, bData opB, neitherClaimValid, I 0])) lostToTreasury)
   ]

@@ -48,7 +48,7 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, emptyTx, mintingContext, txInfo, value)
 
@@ -135,138 +135,114 @@ runTxDirect title fn cases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K079 validation-trace core"
-    [ pureProbes ledger
-    , txProbes ledger
+    [ pureProbes
+    , txProbes
     , d2SiblingUniquenessTests
     ]
 
 -- 1. Pure/data probes (validation_trace_core_v1) ------------------------------
 
-pureProbes :: Ledger -> TestTree
-pureProbes ledger =
+pureProbes :: TestTree
+pureProbes =
   testGroup
     "validation_trace_core_v1"
     [ probe
-        ledger
         "validation_trace_core_v1.machine_state_is_well_formed.mint"
         (plam $ \a -> boolOut (pmachineStateIsWellFormed # pat 0 a))
         machineStateWellFormedCases
     , probe
-        ledger
         "validation_trace_core_v1.encode_machine_state.mint"
         (plam $ \a -> bsOut (pencodeMachineState # pat 0 a))
         encodeMachineStateCases
     , probe
-        ledger
         "validation_trace_core_v1.hash_machine_state.mint"
         (plam $ \a -> bsOut (phashMachineState # pat 0 a))
         hashMachineStateCases
     , probe
-        ledger
         "validation_trace_core_v1.hash_work_witness.mint"
         (plam $ \a -> bsOut (phashWorkWitness # pconstrTag (pat 0 a) # int 1 a # str 2 a))
         hashWorkWitnessCases
     , probe
-        ledger
         "validation_trace_core_v1.hash_rejection_code.mint"
         (plam $ \a -> bsOut (phashRejectionCode (pat 0 a)))
         hashRejectionCodeCases
     , probe
-        ledger
         "validation_trace_core_v1.hash_validation_context.mint"
         (plam $ \a -> bsOut (phashValidationContext (str 0 a)))
         hashValidationContextCases
     , probe
-        ledger
         "validation_trace_core_v1.trace_leaf_hash.mint"
         (plam $ \a -> bsOut (ptraceLeafHash (str 0 a)))
         traceLeafHashCases
     , probe
-        ledger
         "validation_trace_core_v1.trace_branch_hash.mint"
         (plam $ \a -> bsOut (ptraceBranchHash # str 0 a # str 1 a))
         traceBranchHashCases
     , probe
-        ledger
         "validation_trace_core_v1.trace_depth.mint"
         (plam $ \a -> intOut (ptraceDepth # int 0 a))
         traceDepthCases
     , probe
-        ledger
         "validation_trace_core_v1.verify_trace_proof_against_root.mint"
         (plam $ \a -> boolOut (pverifyTraceProofAgainstRoot # str 0 a # int 1 a # pat 2 a))
         verifyTraceProofCases
     , probe
-        ledger
         "validation_trace_core_v1.case_can_open.mint"
         (plam $ \a -> boolOut (pcaseCanOpen preprodTesting # int 0 a # int 1 a))
         caseCanOpenCases
     , probe
-        ledger
         "validation_trace_core_v1.next_turn.mint"
         (plam $ \a -> pnextTurn # int 0 a # int 1 a)
         nextTurnCases
     , probe
-        ledger
         "validation_trace_core_v1.charge.mint"
         (plam $ \a -> intOut (pcharge # int 0 a # int 1 a # int 2 a))
         chargeCases
     , probe
-        ledger
         "validation_trace_core_v1.structural_transition_is_valid.mint"
         (plam $ \a -> boolOut (pstructuralTransitionIsValid # pat 0 a # pat 1 a))
         structuralTransitionCases
     , probe
-        ledger
         "validation_trace_core_v1.hash_one_step_evidence.mint"
         (plam $ \a -> bsOut (phashOneStepEvidence (pat 0 a) (pat 1 a)))
         hashOneStepEvidenceCases
     , probe
-        ledger
         "validation_trace_core_v1.resolver_index.mint"
         (plam $ \a -> intOut (presolverIndex (pconstrTag (pat 0 a))))
         resolverIndexCases
     , probe
-        ledger
         "validation_trace_core_v1.one_step_boundary_is_authenticated.mint"
         (plam $ \a -> boolOut (poneStepBoundaryIsAuthenticated # pat 0 a # pat 1 a))
         oneStepBoundaryCases
     , probe
-        ledger
         "validation_trace_core_v1.terminal_fixed_point_winner.mint"
         (plam $ \a -> pterminalFixedPointWinner # pat 0 a # pat 1 a)
         terminalFixedPointCases
     , probe
-        ledger
         "validation_trace_core_v1.prepare_resolution.mint"
         (plam $ \a -> pprepareResolution # pat 0 a # pat 1 a)
         prepareResolutionCases
     , probe
-        ledger
         "validation_trace_core_v1.resolution_state_is_well_formed.mint"
         (plam $ \a -> boolOut (presolutionStateIsWellFormed # pat 0 a))
         resolutionStateWellFormedCases
     , probe
-        ledger
         "validation_trace_core_v1.prepare_semantic_resolution.mint"
         (plam $ \a -> pprepareSemanticResolution # pat 0 a # pat 1 a # pat 2 a)
         prepareSemanticResolutionCases
     , probe
-        ledger
         "validation_trace_core_v1.prepared_resolution_is_well_formed.mint"
         (plam $ \a -> boolOut (ppreparedResolutionIsWellFormed # pat 0 a))
         preparedResolutionWellFormedCases
     , probe
-        ledger
         "validation_trace_core_v1.winning_resolution.mint"
         (plam $ \_ -> pwinningResolution)
         [ProbeCase "cost: winning_resolution" [] (Returns (Constr 0 [I 1]))]
     , probe
-        ledger
         "validation_trace_core_v1.winning_resolution_is_well_formed.mint"
         (plam $ \a -> boolOut (pwinningResolutionIsWellFormed (pat 0 a)))
         [ ProbeCase "cost: version 1" [Constr 0 [I 1]] (Returns (boolD True))
@@ -274,12 +250,10 @@ pureProbes ledger =
         , ProbeCase "version 2" [Constr 0 [I 2]] (Returns (boolD False))
         ]
     , probe
-        ledger
         "validation_trace_core_v1.middle_role.mint"
         (plam $ \a -> bsOut (pmiddleRole # int 0 a))
         middleRoleCases
     , probe
-        ledger
         "validation_trace_core_v1.middle_stage.mint"
         (plam $ \a -> intOut (pmiddleStage # int 0 a))
         middleStageCases
@@ -640,8 +614,8 @@ threadHeaderOfCases =
 
 -- 2. Transaction-context probes (validation_trace_tx_v1) ----------------------
 
-txProbes :: Ledger -> TestTree
-txProbes ledger =
+txProbes :: TestTree
+txProbes =
   testGroup
     "validation_trace_tx_v1"
     [ runTxDirect
@@ -679,21 +653,18 @@ txProbes ledger =
         )
         continueWinningCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.require_semantic_yield_v1.mint"
         ( ofTransaction $ \info a ->
             bsOut (prequireSemanticYieldV1 info (str 0 a) (str 1 a) (int 2 a))
         )
         requireSemanticYieldCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.require_semantic_yields_v1.mint"
         ( ofTransaction $ \info a ->
             boolOut (prequireSemanticYieldsV1 info (str 0 a) (pasList # pat 1 a) (pasList # pat 2 a))
         )
         requireSemanticYieldsCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.unique_semantic_dispatch_v1.mint"
         ( ofTransaction $ \info a ->
             puniqueSemanticDispatchV1 (pasList # pat 0 a) info $ \st tr ex ->
@@ -701,7 +672,6 @@ txProbes ledger =
         )
         uniqueSemanticDispatchCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.middle_dispatch.mint"
         ( ofTransaction $ \info a ->
             pmiddleDispatch (pasList # pat 0 a) info (int 1 a) (int 2 a) $ \pre tr fs ->
@@ -709,7 +679,6 @@ txProbes ledger =
         )
         middleDispatchCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.unique_phase_a_dispatch.mint"
         ( ofTransaction $ \info a ->
             puniquePhaseADispatch (str 0 a) (pasList # pat txInputs info) (pasMap # pat txRedeemers info) $ \dat red ref ->
@@ -717,7 +686,6 @@ txProbes ledger =
         )
         uniquePhaseADispatchCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.unique_asset_fold_dispatch.mint"
         ( ofTransaction $ \info a ->
             puniqueAssetFoldDispatch (str 0 a) (str 1 a) (str 2 a) (pasList # pat txInputs info) (pasMap # pat txRedeemers info) $ \h claim ->
@@ -725,7 +693,6 @@ txProbes ledger =
         )
         uniqueAssetFoldDispatchCases
     , probeWith
-        ledger
         "validation_trace_tx_v1.holder_releases_to_expiry.mint"
         ( ofTransaction $ \info a ->
             boolOut (pholderReleasesToExpiry # str 0 a # str 1 a # pat 2 a # info)

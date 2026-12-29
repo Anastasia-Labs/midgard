@@ -12,14 +12,12 @@ validators:
   arbitrary nested Plutus V3 constant types, semantic list\/pair builtins, and
   PV11 @CaseConstant@).
 
-Asserts Plutus V3 PV11 deserialisation, script size @< 15,872 B@, and Cardano
-L1 ExUnits ceilings (@<= 10B CPU@ and @<= 14M MEM@) on every accepting hop.
+Asserts Cardano L1 ExUnits ceilings (@<= 10B CPU@ and @<= 14M MEM@) on every accepting hop.
 -}
 module Validators.FaultProofs.ValidationTraceCekPv11SeqMem (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Kernels.VmWitness1Model qualified as VmW
@@ -30,23 +28,21 @@ import Midgard.FaultProof.ValidationTrace.CekCorePv11SeqMem (
  )
 import Midgard.FaultProof.ValidationTrace.Core (phaseCek)
 import Midgard.Scripts (compiled)
-import Plutarch.Script (Script, serialiseScript)
+import Plutarch.Script (Script)
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusLedgerApi.V3 (
   Data (..),
-  MajorProtocolVersion (MajorProtocolVersion),
   ScriptHash (..),
   ScriptPurpose (Spending),
   TxInInfo (..),
   TxOut (..),
-  deserialiseScript,
   toBuiltin,
   toData,
  )
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
+import Test.Tasty.HUnit (assertBool, testCase)
 import Testing.Differential (evaluated, preprodScripts, units)
 import Testing.Tx (Tx (..), spendingContext)
 import Validators.FaultProofs.SubjectFixture qualified as SF
@@ -64,17 +60,6 @@ memLoopScript = compiled (vtCekCoreSemanticMemoryLoop preprodTesting)
 
 params2 :: [Data]
 params2 = [B settleHashBS, B threadPolicyBS]
-
-checkScriptValid :: String -> Script -> TestTree
-checkScriptValid label scr = testCase (label <> ": PV11 V3 decode & size < 15,872 B") $ do
-  let bytes = serialiseScript scr
-      sz = SBS.length bytes
-  case deserialiseScript (MajorProtocolVersion 11) bytes of
-    Left err -> assertFailure (label <> " failed PV11 V3 deserialise: " <> show err)
-    Right _ -> pure ()
-  assertBool
-    (label <> " exceeds 15,872 B size bound: " <> show sz <> " B")
-    (sz < 15_872)
 
 runScriptWith :: Script -> String -> [Data] -> Tx -> Bool -> TestTree
 runScriptWith scr label ps tx expectAccept = testCase label $ do
@@ -1510,12 +1495,7 @@ tests :: TestTree
 tests =
   testGroup
     "Wave-5 CEK loops: pv11_seq_loop (88/91) & semantic_memory_loop (6c)"
-    [ testGroup
-        "Script PV11 V3 deserialisation & size bounds"
-        [ checkScriptValid "cek_core_staged_pv11_seq_loop" seqLoopScript
-        , checkScriptValid "cek_core_semantic_memory_loop" memLoopScript
-        ]
-    , testGroup "cek_core_staged_pv11_seq_loop: dropList (88)" dropListTests
+    [ testGroup "cek_core_staged_pv11_seq_loop: dropList (88)" dropListTests
     , testGroup "cek_core_staged_pv11_seq_loop: indexArray (91)" indexArrayTests
     , testGroup "cek_core_semantic_memory_loop (6c Mode A & Mode B)" semanticMemoryTests
     , testGroup "End-to-end reachability (step/budget/failure_roots -> loops -> settle)" reachabilityTests

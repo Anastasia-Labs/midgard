@@ -31,7 +31,7 @@ import Kernels.NativeTxSupport (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -551,8 +551,8 @@ terminalCases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "distinct_asset_accumulation_limit (P058)"
     [ diff "fraud_proofs/distinct_asset_accumulation_limit/family_entry.main" familyEntryCases (purposeCases (familyEntryParams threadCs))
@@ -569,6 +569,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]

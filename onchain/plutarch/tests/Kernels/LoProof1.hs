@@ -47,7 +47,6 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), value)
 
@@ -84,20 +83,20 @@ pstepOutD = pmaybeD $ \r ->
 
 -- Main test tree ---------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K127-lo-proof Part 1 (57 probes: raw, roles, control, stages, descriptor, yield)"
-    [ testGroup "Raw & Roles (11 probes)" (rawAndRolesTests ledger)
-    , testGroup "Control & Window/Fact Helpers (14 probes)" (controlTests ledger)
-    , testGroup "Stages (16 probes)" (stagesTests ledger)
-    , testGroup "Descriptor & Yield (16 probes)" (descriptorAndYieldTests ledger)
+    [ testGroup "Raw & Roles (11 probes)" (rawAndRolesTests)
+    , testGroup "Control & Window/Fact Helpers (14 probes)" (controlTests)
+    , testGroup "Stages (16 probes)" (stagesTests)
+    , testGroup "Descriptor & Yield (16 probes)" (descriptorAndYieldTests)
     ]
 
 -- 1. Raw & Roles (11 probes) ---------------------------------------------------
 
-rawAndRolesTests :: Ledger -> [TestTree]
-rawAndRolesTests ledger =
+rawAndRolesTests :: [TestTree]
+rawAndRolesTests =
   let (noRefCD, noRefW, noRefCbor, descD0, descCbor0, valSum0) = noRefFixture
       (_, noRefWAll, noRefCborAll, f0, f1, _, _) = withAllFacts noRefW descCbor0 descD0 noRefCD valSum0 Nothing
       winDig = h32 0xab
@@ -106,7 +105,6 @@ rawAndRolesTests ledger =
       replacedIdxW = take 2 noRefW <> [I 7] <> drop 3 noRefW
       replacedIdxCbor = encodeRawFrameM replacedIdxW
    in [ probe
-          ledger
           "lo_proof_core_v1.raw_encode_item.mint"
           (plam $ \args -> pB (pencodeItem # pat 0 args))
           [ ProbeCase "None -> d87a80" [Constr 1 []] (Returns (B "\xd8\x7a\x80"))
@@ -118,7 +116,6 @@ rawAndRolesTests ledger =
           , ProbeCase "Some with 2 fields refused" [Constr 0 [I 0, I 1]] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_open_encode.mint"
           (plam $ \args -> pB (pencode # (popen # (pasByteStr # pat 0 args))))
           [ ProbeCase "cost: long_terminal golden roundtrip" [B longTerminalCbor] (Returns (B longTerminalCbor))
@@ -131,7 +128,6 @@ rawAndRolesTests ledger =
           , ProbeCase "31B item_commitment refused" [B (encodeRawFrameM (take 4 noRefW <> [B (BS.replicate 31 1)] <> drop 5 noRefW))] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_item.mint"
           (plam $ \args -> pitem # (popen # (pasByteStr # pat 0 args)) # (pasInt # pat 1 args))
           [ ProbeCase "cost: stage item (index 1)" [B longTerminalCbor, I 1] (Returns (I 6))
@@ -140,7 +136,6 @@ rawAndRolesTests ledger =
           , ProbeCase "index 17 out of bounds refused" [B noRefCbor, I 17] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_span_window.mint"
           ( plam $ \args ->
               pspanWindow
@@ -152,13 +147,11 @@ rawAndRolesTests ledger =
           , ProbeCase "cost: Some window (4, 16, digest)" [B noRefWithWinCbor] (Returns (Constr 0 [List [I 4, I 16, B winDig]]))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_span_window_data.mint"
           (plam $ \args -> pspanWindowData # (pasInt # pat 0 args) # (pasInt # pat 1 args) # (pasByteStr # pat 2 args))
           [ ProbeCase "cost: encode span window data" [I 10, I 64, B winDig] (Returns (Constr 0 [List [I 10, I 64, B winDig]]))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_fact.mint"
           (plam $ \args -> pmaybeD pB (pfact # (popen # (pasByteStr # pat 0 args)) # (pasInt # pat 1 args)))
           [ ProbeCase "empty fact role 0 -> None" [B noRefCbor, I 0] (Returns (Constr 1 []))
@@ -168,20 +161,17 @@ rawAndRolesTests ledger =
           , ProbeCase "role 4 out of range refused" [B noRefCborAll, I 4] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_fact_data.mint"
           (plam $ \args -> pfactData # (pasByteStr # pat 0 args))
           [ ProbeCase "cost: wrap commitment" [B f0] (Returns (Constr 0 [B f0]))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.raw_replace.mint"
           (plam $ \args -> pB (pencode # (preplace # (popen # (pasByteStr # pat 0 args)) # (pasInt # pat 1 args) # pat 2 args)))
           [ ProbeCase "cost: replace output_index with 7" [B noRefCbor, I 2, I 7] (Returns (B replacedIdxCbor))
           , ProbeCase "replace fact 0" [B noRefCbor, I 13, Constr 0 [B f0]] (Returns (B (encodeRawFrameM (take 13 noRefW <> [Constr 0 [B f0]] <> drop 14 noRefW))))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.roles_stage_role.mint"
           (plam $ \args -> pB (pstageRole # (pasInt # pat 0 args)))
           [ ProbeCase "role 0 structure" [I 0] (Returns (B "V1VtLopStructureYield"))
@@ -192,7 +182,6 @@ rawAndRolesTests ledger =
           , ProbeCase "role 24 refused" [I 24] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.roles_descriptor_role.mint"
           (plam $ \args -> pB (pdescriptorRole # (pasInt # pat 0 args)))
           [ ProbeCase "role 0 scan facts" [I 0] (Returns (B "V1VtLopDescScanFactsYield"))
@@ -201,7 +190,6 @@ rawAndRolesTests ledger =
           , ProbeCase "role 4 refused" [I 4] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.roles_stage_attestation_roles.mint"
           (plam $ \args -> plistBS (pstageAttestationRoles # (pasInt # pat 0 args)))
           [ ProbeCase "role 5 integer attach" [I 5] (Returns (List [B "V1VtLopScalarIntegerYield"]))
@@ -214,8 +202,8 @@ rawAndRolesTests ledger =
 
 -- 2. Control & Window/Fact Helpers (14 probes) ---------------------------------
 
-controlTests :: Ledger -> [TestTree]
-controlTests ledger =
+controlTests :: [TestTree]
+controlTests =
   let (noRefCD, noRefW, noRefCbor, noRefDescD, noRefDescCbor, noRefValSum) = noRefFixture
       (smallRefCD, _, smallRefCbor, smallRefDescD, smallRefDescCbor, smallRefValSum, _, _) = smallRefFixture
       (smallDatCD, _, smallDatCbor, _, smallDatDescCbor, smallDatValSum, smallDatSum) = smallDatumFixture
@@ -239,7 +227,6 @@ controlTests ledger =
       winBs = "0123456789abcdef"
       winRec = Constr 0 [Constr 0 [I 10, I 16, B (blake256 winBs)]]
    in [ probe
-          ledger
           "lo_proof_core_v1.control_is_well_formed.mint"
           (plam $ \args -> pboolD (pcontrolIsWellFormed # pfromProofControlData (pat 0 args)))
           [ ProbeCase "initial control valid" [initCD] (Returns (boolD True))
@@ -252,7 +239,6 @@ controlTests ledger =
           , ProbeCase "span_window in stage 0 rejected" [badWinCD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_terminal_is_exact.mint"
           (plam $ \args -> pboolD (pterminalIsExact # pfromProofControlData (pat 0 args)))
           [ ProbeCase "cost: terminal control -> True" [smallRefCD] (Returns (boolD True))
@@ -260,7 +246,6 @@ controlTests ledger =
           , ProbeCase "malformed terminal -> False" [badStageCD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_initial.mint"
           (plam $ \args -> ptoProofControlData (pinitialControl # (pasInt # pat 0 args) # (pasInt # pat 1 args) # (pasByteStr # pat 2 args)))
           [ ProbeCase "cost: valid initial (3, 100, comm)" [I 3, I 100, B (h32 0xaa)] (Returns initCD)
@@ -269,7 +254,6 @@ controlTests ledger =
           , ProbeCase "short commitment refused" [I 0, I 10, B "short"] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_encode_initial.mint"
           (plam $ \args -> pB (pencodeInitialControl # (pasInt # pat 0 args) # (pasInt # pat 1 args) # (pasByteStr # pat 2 args)))
           [ ProbeCase "cost: matches raw frame encoding" [I 3, I 100, B (h32 0xaa)] (Returns (B initCbor))
@@ -277,7 +261,6 @@ controlTests ledger =
           , ProbeCase "zero total_length refused" [I 0, I 0, B (h32 0xaa)] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_encode.mint"
           (plam $ \args -> pB (pencodeControl # pfromProofControlData (pat 0 args)))
           [ ProbeCase "initial control" [initCD] (Returns (B initCbor))
@@ -288,7 +271,6 @@ controlTests ledger =
           , ProbeCase "ill-formed control refused" [badStageCD] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_decode.mint"
           (plam $ \args -> ptoProofControlData (pdecodeControl # (pasByteStr # pat 0 args)))
           [ ProbeCase "initial control roundtrip" [B initCbor] (Returns initCD)
@@ -300,7 +282,6 @@ controlTests ledger =
           , ProbeCase "truncated CBOR refused" [B (BS.take 10 noRefCbor)] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_auth_chunk_window.mint"
           ( plam $ \args ->
               pmaybeD
@@ -321,7 +302,6 @@ controlTests ledger =
           , ProbeCase "wrong witness tag -> None" [I 0, I (toInteger (BS.length oneChunkBs)), B oneComm, I 0, Constr 0 [], boolD False] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_auth_output_span.mint"
           ( plam $ \args ->
               pmaybeD
@@ -341,7 +321,6 @@ controlTests ledger =
           , ProbeCase "past end -> None" [I 0, I (toInteger (BS.length oneChunkBs)), B oneComm, I 40, I 10, Constr 1 [cpOne, Constr 1 []]] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_bound_window_bytes.mint"
           (plam $ \args -> pmaybeD pB (pboundWindowBytes # pat 0 args # (pasInt # pat 1 args) # (pasInt # pat 2 args) # (pasByteStr # pat 3 args)))
           [ ProbeCase "cost: valid digest & slice [12, 4)" [winRec, I 12, I 4, B winBs] (Returns (Constr 0 [B "2345"]))
@@ -350,7 +329,6 @@ controlTests ledger =
           , ProbeCase "None window -> None" [Constr 1 [], I 12, I 4, B winBs] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_ref_script_chunk_span.mint"
           ( plam $ \args ->
               pmatch (preferenceScriptChunkSpan # (pasInt # pat 0 args) # (pasInt # pat 1 args) # (pasInt # pat 2 args)) $ \(PPair s l) ->
@@ -361,7 +339,6 @@ controlTests ledger =
           , ProbeCase "chunk index out of bounds fails" [I 38, I 6, I 1] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_script_hash_content_span.mint"
           ( plam $ \args ->
               pmatch (pscriptHashContentSpan # (pasInt # pat 0 args) # (pasInt # pat 1 args) # (pasInt # pat 2 args)) $ \(PPair s l) ->
@@ -373,14 +350,12 @@ controlTests ledger =
           , ProbeCase "empty script (total 1, cursor 0)" [I 41, I 0, I 1] (Returns (List [I 41, I 0]))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_attach_window_length.mint"
           (plam $ \args -> pI (pattachWindowLength # (pasInt # pat 0 args) # (pasInt # pat 1 args)))
           [ ProbeCase "short remaining (100 - 38 = 62)" [I 100, I 38] (Returns (I 62))
           , ProbeCase "cost: clamped to chunk_bytes 4095" [I 10000, I 100] (Returns (I 4095))
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_fact_commitment.mint"
           (plam $ \args -> pB (pfactCommitment # (pasInt # pat 0 args) # (pasByteStr # pat 1 args) # pat 2 args # pat 3 args))
           [ ProbeCase "role 0 descriptor" [I 0, B smallRefDescCbor, sumD smallRefValSum, Constr 1 []] (Returns (B (factDigestM [B smallRefDescCbor])))
@@ -390,7 +365,6 @@ controlTests ledger =
           , ProbeCase "role 4 refused" [I 4, B noRefDescCbor, sumD noRefValSum, Constr 1 []] Fails
           ]
       , probe
-          ledger
           "lo_proof_core_v1.control_facts_are_exact.mint"
           (plam $ \args -> pboolD (Ctrl.pfactsAreExact # pfromProofControlData (pat 0 args) # (pasByteStr # pat 1 args)))
           [ ProbeCase "cost: exact role-0 fact -> True" [noRefCDAll, B noRefDescCbor] (Returns (boolD True))
@@ -401,8 +375,8 @@ controlTests ledger =
 
 -- 3. Stages (16 probes) --------------------------------------------------------
 
-stagesTests :: Ledger -> [TestTree]
-stagesTests ledger =
+stagesTests :: [TestTree]
+stagesTests =
   let (noRefCD, noRefW, noRefCbor, noRefDescD, noRefDescCbor, noRefValSum) = noRefFixture
       (_, _, noRefCborAll, _, f1, f2, f3) = withAllFacts noRefW noRefDescCbor noRefDescD noRefCD noRefValSum Nothing
       noRefW23 = take 15 noRefW <> [Constr 0 [B f2], Constr 0 [B f3]]
@@ -481,14 +455,12 @@ stagesTests ledger =
       natTermCtrl = mkNativeCtrl 3 42 74 74 "" 0 1
       (_, _, natTermCbor) = mkProofCtrl 5 0 natLen natComm natScanTerm (Just nrValTerm) Nothing 1 natRefPeaks (Just natHashTerm) (Just natTermCtrl) Nothing Nothing Nothing Nothing Nothing
    in [ probe
-          ledger
           "lo_proof_stages_v1.stages_facts_empty.mint"
           (plam $ \args -> pboolD (pfactsEmpty # (popen # (pasByteStr # pat 0 args))))
           [ ProbeCase "cost: empty facts -> True" [B noRefCbor] (Returns (boolD True))
           , ProbeCase "non-empty facts -> False" [B noRefCborAll] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_extension_items_empty.mint"
           (plam $ \args -> pboolD (pextensionItemsEmpty # (popen # (pasByteStr # pat 0 args))))
           [ ProbeCase "cost: all extension items None -> True" [B noRefCbor] (Returns (boolD True))
@@ -496,7 +468,6 @@ stagesTests ledger =
           , ProbeCase "facts set -> False" [B noRefCborAll] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_fact_attach.mint"
           ( plam $ \args ->
               pmaybeD
@@ -517,7 +488,6 @@ stagesTests ledger =
           , ProbeCase "half-populated [2, 3] fails" [B noRefCborHalf23, List [I 2, I 3], B noRefDescCbor, sumD noRefValSum, Constr 1 []] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_facts_are_exact.mint"
           (plam $ \args -> pboolD (Stg.pfactsAreExact # (popen # (pasByteStr # pat 0 args)) # (pasByteStr # pat 1 args)))
           [ ProbeCase "cost: exact role-0 digest -> True" [B noRefCborAll, B noRefDescCbor] (Returns (boolD True))
@@ -525,7 +495,6 @@ stagesTests ledger =
           , ProbeCase "unattached -> False" [B noRefCbor, B noRefDescCbor] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_initial_datum_data.mint"
           (plam $ \args -> pinitialDatumData # (pasInt # pat 0 args) # (pasInt # pat 1 args))
           [ ProbeCase "cost: valid (39, 3)" [I 39, I 3] (Returns (List [I 1, I 0, I 39, I 3, I 0, B "", Constr 1 [], Constr 1 [], Constr 1 []]))
@@ -533,21 +502,18 @@ stagesTests ledger =
           , ProbeCase "negative offset refused" [I (-1), I 3] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_initial_value_data.mint"
           (plam $ \args -> pinitialValueData # (pasInt # pat 0 args))
           [ ProbeCase "cost: valid count 2" [I 2] (Returns (List [I 1, I 0, I 2, B "", seqWireD emptyPairSeqM, seqWireD emptyPairSeqM, Constr 1 []]))
           , ProbeCase "negative count refused" [I (-1)] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_window_from_frame.mint"
           (plam $ \args -> pwindowFromFrame # (popen # (pasByteStr # pat 0 args)))
           [ ProbeCase "None window" [B noRefCbor] (Returns (Constr 1 []))
           , ProbeCase "cost: Some window" [B noRefWithWinCbor] (Returns (Constr 0 [fst winData]))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_bound_window_span.mint"
           (plam $ \args -> pmaybeD pB (pboundWindowSpan # (popen # (pasByteStr # pat 0 args)) # (pasInt # pat 1 args) # (pasInt # pat 2 args) # pat 3 args))
           [ ProbeCase "cost: valid window witness slice [41, 3)" [B noRefWithWinCbor, I 41, I 3, Constr 6 [B winBs]] (Returns (Constr 0 [B "kkk"]))
@@ -555,7 +521,6 @@ stagesTests ledger =
           , ProbeCase "bad digest -> None" [B noRefWithWinCbor, I 41, I 3, Constr 6 [B "badwin"]] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_value_fold.mint"
           (plam $ \args -> pstepOutD (pvalueFold # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: asset step on multiAssetOutput" [B maValStepCbor, Constr 2 [B assetPol1, B "abc", I 5, List []]] Succeeds
@@ -564,7 +529,6 @@ stagesTests ledger =
           , ProbeCase "wrong witness on terminal -> None" [B nrValTermCbor, Constr 6 [B "x"]] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_reference_script.mint"
           (plam $ \args -> pstepOutD (preferenceScript # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: append chunk 0 of smallRefOutput" [B srRef0Cbor, Constr 6 [B winBs]] (Returns (Constr 0 [Constr 0 [B srRef1Cbor]]))
@@ -572,7 +536,6 @@ stagesTests ledger =
           , ProbeCase "wrong witness on complete -> None" [B srRef1Cbor, Constr 6 [B winBs]] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_script_hash.mint"
           (plam $ \args -> pstepOutD (pscriptHash # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: ready block with language tag 3" [B srHashReadyCbor, Constr 6 [B winBs]] Succeeds
@@ -581,7 +544,6 @@ stagesTests ledger =
           , ProbeCase "wrong witness on terminal -> None" [B srHashTermCbor, Constr 6 [B winBs]] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_native_script.mint"
           (plam $ \args -> pstepOutD (pnativeScript # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: token step on Sig native script" [B natTokCbor, Constr 1 [natCp, Constr 1 []]] (Returns (Constr 0 [Constr 0 [B natFinCbor]]))
@@ -590,28 +552,24 @@ stagesTests ledger =
           , ProbeCase "wrong witness on terminal -> None" [B natTermCbor, Constr 1 [natCp, Constr 1 []]] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_structure_headers.mint"
           (plam $ \args -> pstepOutD (pstructureHeaders # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: required fields step on multiAssetOutput" [B maInitCbor, Constr 1 [maCp, Constr 1 []]] Succeeds
           , ProbeCase "wrong witness -> None" [B maInitCbor, Constr 0 []] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_structure_assets.mint"
           (plam $ \args -> pstepOutD (pstructureAssets # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: policy header step on multiAssetOutput" [B maPolCbor, Constr 1 [maCp, Constr 1 []]] Succeeds
           , ProbeCase "wrong witness -> None" [B maPolCbor, Constr 0 []] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_structure_optional.mint"
           (plam $ \args -> pstepOutD (pstructureOptional # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: optional field (ref script) step on smallRefOutput" [B srOptCbor, Constr 1 [srCp, Constr 1 []]] Succeeds
           , ProbeCase "wrong witness -> None" [B srOptCbor, Constr 0 []] (Returns (Constr 1 []))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.stages_structure_finish.mint"
           (plam $ \args -> pstepOutD (pstructureFinish # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: finish scan optional_field -> stage 7" [B nrOptEndCbor, Constr 0 []] (Returns (Constr 0 [Constr 0 [B nrScanTermCbor]]))
@@ -622,8 +580,8 @@ stagesTests ledger =
 
 -- 4. Descriptor & Yield (16 probes) --------------------------------------------
 
-descriptorAndYieldTests :: Ledger -> [TestTree]
-descriptorAndYieldTests ledger =
+descriptorAndYieldTests :: [TestTree]
+descriptorAndYieldTests =
   let (noRefCD, noRefW, noRefCbor, noRefDescD, noRefDescCbor, noRefValSum) = noRefFixture
       (smallRefCD, smallRefW, smallRefCbor, smallRefDescD, smallRefDescCbor, smallRefValSum, _, _) = smallRefFixture
       (smallDatCD, smallDatW, smallDatCbor, smallDatDescD, smallDatDescCbor, smallDatValSum, smallDatSum) = smallDatumFixture
@@ -738,7 +696,6 @@ descriptorAndYieldTests ledger =
       natFrameD = Constr 0 [B "", I 1, I 2, I 1, I 0, I 0]
       natWitD = Constr 4 [natFrameD]
    in [ probe
-          ledger
           "lo_proof_stages_v1.desc_terminal_scan.mint"
           (plam $ \args -> Scan.ptoControlData (pterminalScan # (popen # (pasByteStr # pat 0 args))))
           [ ProbeCase "cost: noRef terminal scan" [B noRefCbor] Succeeds
@@ -746,14 +703,12 @@ descriptorAndYieldTests ledger =
           , ProbeCase "non-terminal stage 0 refused" [B initCbor] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.desc_value_summary_is_pinned.mint"
           (plam $ \args -> pboolD (pvalueSummaryIsPinned # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "cost: honest noRef value summary -> True" [B noRefCbor, sumD noRefValSum] (Returns (boolD True))
           , ProbeCase "forged value summary -> False" [B noRefCbor, sumD wrongSum] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.desc_datum_summary_is_pinned.mint"
           (plam $ \args -> pboolD (pdatumSummaryIsPinned # (popen # (pasByteStr # pat 0 args)) # pat 1 args))
           [ ProbeCase "no datum claimed None -> True" [B noRefCbor, Constr 1 []] (Returns (boolD True))
@@ -762,7 +717,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "inline datum claimed forged -> False" [B smallDatCbor, Constr 0 [sumD wrongSum]] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.desc_reference_script_is_pinned.mint"
           (plam $ \args -> pboolD (preferenceScriptIsPinned # (popen # (pasByteStr # pat 0 args)) # (pasByteStr # pat 1 args)))
           [ ProbeCase "no ref script -> True" [B noRefCbor, B noRefDescCbor] (Returns (boolD True))
@@ -771,7 +725,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "mismatched descriptor -> False" [B smallRefCbor, B noRefDescCbor] (Returns (boolD False))
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.desc_scan_facts_are_pinned.mint"
           (plam $ \args -> pboolD (pscanFactsArePinned # (popen # (pasByteStr # pat 0 args)) # (pasByteStr # pat 1 args) # pat 2 args # pat 3 args))
           [ ProbeCase "protected enterprise noRef -> True" [B noRefCborAll, B noRefDescCbor, sumD noRefValSum, Constr 1 []] (Returns (boolD True))
@@ -784,7 +737,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "missing recorded facts -> False" [B noRefCbor, B noRefDescCbor, sumD noRefValSum, Constr 1 []] (Returns (boolD False))
           ]
       , probeWith
-          ledger
           "lo_proof_stages_v1.desc_yield_dispatch.mint"
           ( ofTransaction $ \txFields args ->
               pdispatchDescriptor (pasList # pat 0 args) txFields $ \c ->
@@ -801,7 +753,6 @@ descriptorAndYieldTests ledger =
             )
           ]
       , probeWith
-          ledger
           "lo_proof_stages_v1.yield_dispatch.mint"
           ( ofTransaction $ \txFields args ->
               pdispatchStage (pasList # pat 0 args) (pasInt # pat 1 args) (pasList # pat txInputs txFields) (pasMap # pat txRedeemers txFields) $ \c ->
@@ -818,7 +769,6 @@ descriptorAndYieldTests ledger =
             )
           ]
       , probeWith
-          ledger
           "lo_proof_stages_v1.yield_dispatch_attestation.mint"
           ( ofTransaction $ \txFields args ->
               pdispatchAttestation (pasList # pat 0 args) (pasList # pat txInputs txFields) (pasMap # pat txRedeemers txFields) $ \c ->
@@ -832,7 +782,6 @@ descriptorAndYieldTests ledger =
             )
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_span_attach_witness.mint"
           (plam $ \args -> pspanAttachWitness # pat 0 args)
           [ ProbeCase "cost: valid span attach witness" [spanWitD] (Returns spanWitD)
@@ -840,7 +789,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "malformed ChunkProof refused" [Constr 5 [Constr 0 [I 1], Constr 1 []]] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_window_witness.mint"
           (plam $ \args -> pwindowWitness # pat 0 args)
           [ ProbeCase "NoWitness" [Constr 0 []] (Returns (Constr 0 []))
@@ -848,7 +796,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "wrong tag 2 refused" [valWitD] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_chunk_witness.mint"
           (plam $ \args -> pchunkWitness # pat 0 args)
           [ ProbeCase "NoWitness" [Constr 0 []] (Returns (Constr 0 []))
@@ -856,7 +803,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "wrong tag 5 refused" [spanWitD] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_value_witness.mint"
           (plam $ \args -> pvalueWitness # pat 0 args)
           [ ProbeCase "NoWitness" [Constr 0 []] (Returns (Constr 0 []))
@@ -864,7 +810,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "wrong tag 6 refused" [Constr 6 [B "x"]] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_native_witness.mint"
           (plam $ \args -> pnativeWitness # pat 0 args)
           [ ProbeCase "cost: NativeFrame witness" [natWitD] (Returns natWitD)
@@ -873,7 +818,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "wrong tag 2 refused" [valWitD] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_rejection_class_of.mint"
           (plam $ \args -> pmaybeD pI (prejectionClassOf # (pasByteStr # pat 0 args)))
           [ ProbeCase "cost: marker 0x02 -> Some 2" [B "\x02"] (Returns (Constr 0 [I 2]))
@@ -883,7 +827,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "marker 0x04 out of range fails" [B "\x04"] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_rejection_class_marker.mint"
           ( plam $ \args ->
               let k = pasInt # pat 1 args
@@ -909,7 +852,6 @@ descriptorAndYieldTests ledger =
           , ProbeCase "Advanced fails" [B noRefCbor, I 0] Fails
           ]
       , probe
-          ledger
           "lo_proof_stages_v1.yield_attest.mint"
           ( plam $ \args ->
               let frame = popen # (pasByteStr # pat 0 args)

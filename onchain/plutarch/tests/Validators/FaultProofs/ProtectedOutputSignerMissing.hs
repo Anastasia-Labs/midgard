@@ -10,7 +10,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (bytes, cancelCases, continueCases, none, purposeCases, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
@@ -162,7 +162,7 @@ step02Cases =
       , run "wrong next hash (terminal instead of scan) rejected" Reject inAcc0 terminalHash outScanAcc [] openNorm False none
       , run
           "forced rejection: unprotected output with malformed value/datum tail -> terminal direct exit"
-          (ProvenRedundant "7c: protected_output_signer_missing/step_02 decodes only the output address prefix; Aiken calls full decode_midgard_tx_output_cbor and crashes on a malformed value/datum tail")
+          Accept
           (step02State forSubBadTail 0 txBadTail.tfWitnessSetHash)
           terminalHash
           (directVerdictState forSubBadTail)
@@ -194,12 +194,12 @@ step02Cases =
         <> cancelCases step2Params name (some inAcc0)
         <> continueSkeleton
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "protected_output_signer_missing"
-    [ differentialPort ledger "fraud_proofs/protected_output_signer_missing/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/protected_output_signer_missing/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/protected_output_signer_missing/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/protected_output_signer_missing/step_02.main.else" (purposeCases (step2Params threadCs))
+    [ differentialPort "fraud_proofs/protected_output_signer_missing/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/protected_output_signer_missing/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/protected_output_signer_missing/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/protected_output_signer_missing/step_02.main.else" (purposeCases (step2Params threadCs))
     ]

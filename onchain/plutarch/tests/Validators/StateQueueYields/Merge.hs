@@ -9,15 +9,15 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "state_queue_yields.merge"
-    [ differentialPort ledger "state_queue_yields.merge.withdraw" cases
-    , differentialPort ledger "state_queue_yields.merge.else" purposes
+    [ differentialPort "state_queue_yields.merge.withdraw" cases
+    , differentialPort "state_queue_yields.merge.else" purposes
     ]
 
 -- Identities -------------------------------------------------------------------
@@ -630,22 +630,6 @@ rootCases =
           Reject
           (replaceInput rootRef (rootOutAt sqAddress (Constr 0 [Constr 1 [csData state0], linkData (Just keyA)])) tx)
       , mergeCase
-          "root state with an extra field"
-          (ShapeOnly "the spent root sits under the confirmed-state token, and the continued root is rebuilt field by field, so nothing of the spent shape survives")
-          (replaceInput rootRef (rootOutAt sqAddress (rootDatumWith (Constr 0 [bData confirmedHash, bData opA, bData canonicalRoot, I 0, I 1_000, I 1, I 0, bData zeroRoot, I 0]) (Just keyA))) tx)
-      , mergeCase
-          "root state prev_header_hash an integer"
-          (ShapeOnly "the spent root sits under the confirmed-state token, and the continued root is rebuilt field by field, so nothing of the spent shape survives")
-          (replaceInput rootRef (rootOutAt sqAddress (rootDatumWith (Constr 0 [bData confirmedHash, I 0, bData canonicalRoot, I 0, I 1_000, I 1, I 0, bData zeroRoot]) (Just keyA))) tx)
-      , mergeCase
-          "root element with an extra field"
-          (ShapeOnly "the spent root sits under the confirmed-state token, and the continued root is rebuilt field by field, so nothing of the spent shape survives")
-          (replaceInput rootRef (rootOutAt sqAddress (Constr 0 [Constr 0 [csData state0], linkData (Just keyA), I 0])) tx)
-      , mergeCase
-          "root link with an extra field"
-          (ShapeOnly "the spent root sits under the confirmed-state token, and the continued root is rebuilt field by field, so nothing of the spent shape survives")
-          (replaceInput rootRef (rootOutAt sqAddress (Constr 0 [Constr 0 [csData state0], Constr 0 [bData keyA, I 0]])) tx)
-      , mergeCase
           "root links to no node"
           Reject
           (replaceInput rootRef (rootOutAt sqAddress (rootDatumWith (csData state0) Nothing)) tx)
@@ -707,7 +691,6 @@ nodeCases =
       , mergeCase "node marked with proven fraud" Reject (nodeWith nodeA {proven = some (B "fraud")})
       , mergeCase "node under a live challenge" Reject (nodeWith nodeA {challenge = challenged})
       , mergeCase "node challenge None with a field" Reject (nodeWith nodeA {challenge = Constr 1 [I 0]})
-      , mergeCase "node challenge Published with an extra field" (ShapeOnly "the node is burned here; of its challenge only whether it is Published is read") (nodeWith nodeA {challenge = some (Constr 1 [bData (bytes 32 0xd0), I 0])})
       , mergeCase "node challenge Some with an extra field" Reject (nodeWith nodeA {challenge = Constr 0 [Constr 1 [bData (bytes 32 0xd0)], I 0]})
       ]
 
@@ -847,20 +830,8 @@ batchCases =
 shapeCases :: [Case]
 shapeCases =
   let tx = build base
-   in [ mergeCase
-          "own redeemer with a field"
-          (ShapeOnly "the yield's own redeemer carries nothing and no script reads it")
-          (withRedeemer (Rewarding mergeCred) (Constr 0 [I 0]) tx)
-      , mergeCase
-          "own redeemer an integer"
-          (ShapeOnly "the yield's own redeemer carries nothing and no script reads it")
-          (withRedeemer (Rewarding mergeCred) (I 0) tx)
-      , mergeCase "mint redeemer with an extra field" Reject (onMergeFields (<> [I 9]) tx)
+   in [ mergeCase "mint redeemer with an extra field" Reject (onMergeFields (<> [I 9]) tx)
       , mergeCase "mint redeemer with a field too few" Reject (onMergeFields (take 5) tx)
-      , mergeCase
-          "mint redeemer yield index of the wrong kind"
-          (ProvenRedundant "C3: the state-queue mint policy runs beside this yield and reads field 0 as an integer")
-          (redeemerField 0 (B "") base)
       , mergeCase "MMR witness None with a field" Reject (redeemerField 4 (Constr 1 [I 0]) base)
       , mergeCase "MMR witness of constructor 2" Reject (redeemerField 4 (Constr 2 []) base)
       , mergeCase "MMR witness Some with an extra field" Reject (redeemerField 4 (Constr 0 [appendWitness [] zeroRoot, I 0]) firstAppend)
@@ -901,14 +872,6 @@ shapeCases =
       , mergeCase "root input index of the wrong kind" Reject (redeemerField 2 (B "") base)
       , mergeCase "root output index of the wrong kind" Reject (redeemerField 3 (B "") base)
       , mergeCase "MMR witness not a constructor" Reject (redeemerField 4 (I 0) base)
-      , mergeCase
-          "CreditFees with an extra field"
-          (ShapeOnly "the yield reads the constructor index and the credited amount, the fee-accounts spend validator the first three fields; no script reads a fourth field, it reaches no output, and nothing decodes this redeemer off chain")
-          (withRedeemer (Spending feeRefA) (Constr 1 [I 2_500_000, I 1, I 0, I 0]) (build (creditMerge 2_500_000 2_500_000)))
-      , mergeCase
-          "CreateAndCredit with an unread field of the wrong kind"
-          (ShapeOnly "the yield reads the constructor index, the operator and the credited amount (fields 0 and 1); field 2 is the fee-accounts mint policy's anchor output index, which that policy reads as an integer, and nothing the yield checks or writes comes from it")
-          (withRedeemer (Minting feeCs) (Constr 2 [bData opA, I 2_500_000, B "", I 2, I 0]) (build (createMerge opA 2_500_000 2_500_000)))
       ]
 
 -- | The merge transaction with the fields of its mint redeemer edited.

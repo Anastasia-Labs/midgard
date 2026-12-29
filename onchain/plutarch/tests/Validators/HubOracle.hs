@@ -2,7 +2,7 @@ module Validators.HubOracle (tests) where
 
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 ownPolicy :: CurrencySymbol
@@ -41,12 +41,12 @@ mintTx spent minted =
 both :: Integer -> [(CurrencySymbol, TokenName, Integer)]
 both q = [(ownPolicy, lockName, q), (ownPolicy, hubName, q)]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "hub_oracle"
-    [ differentialPort ledger "hub_oracle.mint.mint" mintCases
-    , differentialPort ledger "hub_oracle.mint.else" otherPurposes
+    [ differentialPort "hub_oracle.mint.mint" mintCases
+    , differentialPort "hub_oracle.mint.else" otherPurposes
     ]
 
 parameters :: [Data]

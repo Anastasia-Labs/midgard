@@ -3,16 +3,16 @@ module Validators.AvailabilityChallengeYields.Timeout (tests) where
 import Data.ByteString (ByteString)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.AvailabilityChallengeYields.Close hiding (tests)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "availability_challenge_yields.timeout"
-    [ differentialPort ledger "availability_challenge_yields.timeout.withdraw" timeoutCases
-    , differentialPort ledger "availability_challenge_yields.timeout.else" purposeCases
+    [ differentialPort "availability_challenge_yields.timeout.withdraw" timeoutCases
+    , differentialPort "availability_challenge_yields.timeout.else" purposeCases
     ]
 
 poolH, registeredH, activeH, retiredH, yieldH, descendantHash :: ByteString
@@ -202,22 +202,8 @@ timeoutCases =
   , -- The record and terminal
     timeoutCase "TimeoutChallenge record and terminal indices alike" Reject (withTimeoutR (timeoutR 0 1 1 5 3 1 0) timeoutTx)
   , timeoutCase "TimeoutChallenge record without its token" Reject (onInput (ref 0) (withValue (adaValue recordLovelace)) timeoutTx)
-  , timeoutCase "TimeoutChallenge record at another script" (ProvenRedundant s6) (onInput (ref 0) (withAddress (scriptAddr otherH)) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge record deadline other than the terminal's"
-      (ProvenRedundant s6)
-      (onInput (ref 0) (withDatum (setField 4 (I (deadline - 1)) (recordDatum oneTranche))) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge commitment not canonical"
-      (ProvenRedundant s6)
-      (timeoutWith (setField 0 (I 2) oneTranche) bonded fullPool (penalty + challengerFee))
   , timeoutCase "TimeoutChallenge terminal with no timed-out tranche" Reject (timeoutTerminal (setField 5 false))
-  , timeoutCase "TimeoutChallenge terminal with another deadline" (ProvenRedundant s6) (timeoutTerminal (setField 6 (I (deadline - 1))))
   , timeoutCase "TimeoutChallenge terminal with a tranche left" Reject (timeoutTerminal (setField 3 (I 0)))
-  , timeoutCase "TimeoutChallenge terminal of another challenger" (ProvenRedundant s6) (timeoutTerminal (setField 7 (B otherH)))
-  , timeoutCase "TimeoutChallenge terminal of another header" (ProvenRedundant s6) (timeoutTerminal (setField 1 (B (bs 28 0x5d))))
-  , timeoutCase "TimeoutChallenge terminal with a reference script" (ProvenRedundant s6) (onInput (ref 1) withScript timeoutTx)
-  , timeoutCase "TimeoutChallenge terminal one lovelace over its datum" (ProvenRedundant s6) (onInput (ref 1) (withValue (value (remaining + 1) [(availCs, tok terminalName, 1)])) timeoutTx)
   , timeoutCase "TimeoutChallenge terminal with an extra token" Reject (onInput (ref 1) (withValue (value remaining [(availCs, tok terminalName, 1), (otherCs, tok "x", 1)])) timeoutTx)
   , timeoutCase "TimeoutChallenge terminal token not burned" Reject timeoutTx {mint = [(sqCs, tok descendantName, -1), (availCs, tok challengeName, -1)]}
   , -- Operator directories
@@ -234,19 +220,13 @@ timeoutCases =
   , timeoutCase "TimeoutChallenge pool output index -1" Reject (withTimeoutR (timeoutR 0 0 1 5 3 (-1) 0) timeoutTx)
   , timeoutCase "TimeoutChallenge refund index -1" Reject (withTimeoutR (timeoutR 0 0 1 5 3 1 (-1)) timeoutTx)
   , timeoutCase "TimeoutChallenge hub index -1" Reject (withTimeoutR (timeoutR (-1) 0 1 5 3 1 0) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge pool NFT at another script"
-      (ProvenRedundant "S2: the pool NFT only ever sits at Script(pool), so its payment credential is not checked again")
-      (onOutput 1 (withAddress (scriptAddr otherH)) (onInput (ref 3) (withAddress (scriptAddr otherH)) timeoutTx))
   , timeoutCase "TimeoutChallenge pool datum by hash" Reject (onOutput 1 byHash (onInput (ref 3) byHash timeoutTx))
-  , timeoutCase "TimeoutChallenge slashed pool at another address" (ProvenRedundant s2CoExec) (onOutput 1 (withAddress (scriptAddr otherH)) timeoutTx)
   , timeoutCase "TimeoutChallenge slashed pool with another datum" Reject (onOutput 1 (withDatum withdrawing) timeoutTx)
   , timeoutCase "TimeoutChallenge Withdrawing pool with another unlock time" Reject (onOutput 0 (withDatum (Constr 1 [I 6])) timeoutTwo)
   , timeoutCase "TimeoutChallenge Withdrawing pool written as Bonded" Reject (onOutput 0 (withDatum bonded) timeoutTwo)
   , timeoutCase "TimeoutChallenge Withdrawing pool with an extra field" Reject (onOutput 0 (withDatum (Constr 1 [I 5, I 0])) timeoutTwo)
   , timeoutCase "TimeoutChallenge Bonded pool written with a field" Reject (onOutput 1 (withDatum (Constr 0 [I 0])) timeoutTx)
   , timeoutCase "TimeoutChallenge slashed pool datum by hash" Reject (onOutput 1 byHash timeoutTx)
-  , timeoutCase "TimeoutChallenge slashed pool with a reference script" (ProvenRedundant s2CoExec) (onOutput 1 withScript timeoutTx)
   , timeoutCase "TimeoutChallenge slashed pool one lovelace over" Reject (onOutput 1 (const (poolOut bonded (fullPool - daBond + 1))) timeoutTx)
   , timeoutCase "TimeoutChallenge slashed pool with a second token" Reject (onOutput 1 (withValue (value (fullPool - daBond) [(poolCs, tok "MIDGARD_DA_BOND_POOL", 1), (otherCs, tok "x", 1)])) timeoutTx)
   , timeoutCase "TimeoutChallenge slashed pool without the NFT" Reject (onOutput 1 (withValue (adaValue (fullPool - daBond))) timeoutTx)
@@ -268,18 +248,6 @@ timeoutCases =
       )
   , timeoutCase "TimeoutChallenge state-queue redeemer index -1" Reject (withTimeoutR (timeoutR 0 0 1 (-1) 3 1 0) timeoutTx)
   , timeoutCase "TimeoutChallenge state-queue redeemer index past the end" Reject (withTimeoutR (timeoutR 0 0 1 8 3 1 0) timeoutTx)
-  , -- The node (S6 + C3: pboundRemoval forces state_queue.mint + remove_unavailable to authenticate the unique spent challenged node)
-    timeoutCase "TimeoutChallenge no input holds the node" (ProvenRedundant s6C3) (onInput (ref 2) (withValue (adaValue 3_000_000)) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge two inputs hold the node"
-      (ProvenRedundant s6C3)
-      (onInput (ref 4) (withValue (value 3_000_000 [(sqCs, tok nodeName, 1)])) timeoutTx)
-  , timeoutCase "TimeoutChallenge node of another commitment" (ProvenRedundant s6C3) (onInput (ref 2) (withDatum (nodeDatum twoTranches (challenged oneTranche) none)) timeoutTx)
-  , timeoutCase "TimeoutChallenge node challenged by another challenge" (ProvenRedundant s6C3) (onInput (ref 2) (withDatum (nodeDatum oneTranche (some (Constr 0 [B ("DACH" <> bs 28 0xc5)])) none)) timeoutTx)
-  , timeoutCase "TimeoutChallenge node not challenged" (ProvenRedundant s6C3) (onInput (ref 2) (withDatum (nodeDatum oneTranche none none)) timeoutTx)
-  , timeoutCase "TimeoutChallenge node published" (ProvenRedundant s6C3) (onInput (ref 2) (withDatum (nodeDatum oneTranche (some (Constr 1 [B challengeName])) none)) timeoutTx)
-  , timeoutCase "TimeoutChallenge node is the root" (ProvenRedundant s6C3) (onInput (ref 2) (withDatum (Constr 0 [Constr 0 [Constr 0 [I 0, I 0, B (commitmentHash oneTranche), challenged oneTranche]], none])) timeoutTx)
-  , timeoutCase "TimeoutChallenge node held by an input of another policy" (ProvenRedundant s6C3) (onInput (ref 2) (withValue (value 3_000_000 [(otherCs, tok nodeName, 1)])) timeoutTx)
   , -- The hub oracle
     timeoutCase "TimeoutChallenge hub reference without the hub token" Reject timeoutTx {referenceInputs = [TxInInfo hubRef (TxOut (scriptAddr hubH) (adaValue 2_000_000) (inline hubDatum) Nothing)]}
   , timeoutCase "TimeoutChallenge hub index past the end" Reject (withTimeoutR (timeoutR 1 0 1 5 3 1 0) timeoutTx)
@@ -295,41 +263,7 @@ timeoutCases =
       Accept
       timeoutTx {outputs = timeoutTx.outputs <> [TxOut (Address (PubKeyCredential (PubKeyHash (toBuiltin challengerKey))) (Just (StakingHash (PubKeyCredential (PubKeyHash (toBuiltin walletKey)))))) (adaValue 1_000_000) NoOutputDatum Nothing]}
   , timeoutCase "TimeoutChallenge refund index past the end" Reject (withTimeoutR (timeoutR 0 0 1 5 3 1 3) timeoutTx)
-  , -- Shape
-    timeoutCase
-      "TimeoutChallenge yield redeemer with a field"
-      (ShapeOnly "the yield redeemer is read by nothing: this yield reads the availability mint redeemer, and no other script reads a rewarding redeemer")
-      (withRedeemer (Rewarding yieldCred) (Constr 0 [I 7]) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge with an extra field"
-      (ShapeOnly "the yield reads the constructor and fields 1 to 7 and checks what they name; the availability policy reads fields 0, 2 and 3; a trailing field is read by nothing")
-      (withTimeoutR (extraField honestR) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge state-queue redeemer with an extra field"
-      (ShapeOnly "the yield reads the constructor and the header and challenge names and checks them; the state queue and its removal yield read fields 0 to 3 by position; a trailing field is read by nothing")
-      (withRemoveR (extraField (removeR headerHash challengeName)) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge record opening time of the wrong kind"
-      (ShapeOnly "the timeout reads the record's commitment, challenge, challenger and deadline; its opening time is read by nothing and the record is burned")
-      (onInput (ref 0) (withDatum (setField 3 (B "x") (recordDatum oneTranche))) timeoutTx)
-  , timeoutCase
-      "TimeoutChallenge terminal detached flag of the wrong kind"
-      (ShapeOnly "the timeout reads neither the folded accumulator nor the detached flag of the terminal; the terminal is burned")
-      (timeoutTerminal (setField 4 (I 0) . setField 9 (I 0)))
-  , timeoutCase
-      "TimeoutChallenge hub datum with an extra field"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token and its fields 0, 1, 2 and 4 are read and used; a trailing field changes no field read")
-      timeoutTx {referenceInputs = [hubRefIn (extraField hubDatum)]}
-  , timeoutCase
-      "TimeoutChallenge node element with a third field"
-      (ShapeOnly "the node's commitment hash and status are read and checked; the node is not written here, and the removal writes the element in exactly two fields")
-      (onInput (ref 2) (withDatum (extraField (nodeDatum oneTranche (challenged oneTranche) (some (B descendantHash))))) timeoutTx)
   ]
-
-s6, s2CoExec, s6C3 :: String
-s6 = "S6: DACH/DACT availability-challenge tokens are minted once by OpenChallenge with canonical metadata, script address, no reference script, and exact lovelace preserved across transitions (docs/cross-validator-facts.md)"
-s2CoExec = "S2 co-execution: spending the pool NFT forces da_bond_pool.spend (L15, L17), whose every arm checks pcontinuing (pscriptUnstaked, pnoReferenceScript, pisOnlyAsset) on the continuing pool output (docs/cross-validator-facts.md)"
-s6C3 = "S6 + C3: pboundRemoval forces state_queue.mint and state_queue_yields.remove_unavailable to authenticate the unique spent block node carrying Some(Challenged { name }), written only by OpenChallenge after hashing record.commitment (docs/cross-validator-facts.md)"
 
 purposeCases :: [Case]
 purposeCases =

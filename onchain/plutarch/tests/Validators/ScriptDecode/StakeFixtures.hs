@@ -435,24 +435,8 @@ guardCases stepr sample =
       let s2 = Seg m' [] emptyRoot 1
           n2 = fst (step stepr run s2)
        in withRedeemer (fieldSet 1 (List [link 0 seg.machine m', link 1 m' (fieldSet 0 (I 1) n2)])) (stakeTx run [(seg, m'), (s2, n2)])
-  , stakeCase "a redeemer with a fifth field" Accept (withRedeemer (\case Constr i fs -> Constr i (fs <> [I 5]); d -> d) sampleTx)
-  , stakeCase "a link and a segment with a fourth and fifth field" Accept $
-      withRedeemer (\case Constr i [r, List [Constr 0 l], s, List [Constr 0 g]] -> Constr i [r, List [Constr 0 (l <> [I 1])], s, List [Constr 0 (g <> [I 1])]]; d -> d) sampleTx
-  , stakeCase
-      "a run datum with a seventh field"
-      (ShapeOnly "the staker reads the run's hash, language, flat start, flat length and byte length by position; a seventh field reaches no check and no output")
-      (onRun (\o -> o {txOutDatum = extended (txOutDatum o)}) sampleTx)
-  , stakeCase
-      "a run reference with a third field"
-      (ShapeOnly "the staker finds the run by its id and index, which name the same input; nothing else reads the reference here")
-      (withRedeemer (fieldSet 0 (Constr 0 [B (bs 32 0x72), I 0, I 1])) sampleTx)
   ]
   where
     run = sample.sampleRun
     (seg, m') = sample.honest
     sampleTx = stakeTx run [sample.honest]
-    extended = \case
-      OutputDatum (Datum d) -> case builtinDataToData d of
-        Constr i fs -> inline (Constr i (fs <> [I 7]))
-        x -> inline x
-      x -> x

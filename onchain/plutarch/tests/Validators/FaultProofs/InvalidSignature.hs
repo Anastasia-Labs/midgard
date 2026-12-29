@@ -10,7 +10,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, purposeCases, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
@@ -115,12 +115,12 @@ step02Cases =
         <> finalizeChecks params name (some (accSt txMixed)) [] (\i o p -> mkRed i o p (openNorm txMixed) 1)
         <> cancelCases (\r -> step2Params roles {threadPolicy = r}) name (some (accSt txMixed))
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "invalid_signature"
-    [ differentialPort ledger "fraud_proofs/invalid_signature/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/invalid_signature/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/invalid_signature/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/invalid_signature/step_02.main.else" (purposeCases (step2Params roles))
+    [ differentialPort "fraud_proofs/invalid_signature/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/invalid_signature/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/invalid_signature/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/invalid_signature/step_02.main.else" (purposeCases (step2Params roles))
     ]

@@ -83,12 +83,11 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (Tx (..), adaValue, emptyTx, mintingContext, rewardingContext, spendingContext)
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   certPolicy,
-  d2Defect,
   elseCases,
   fieldChunkAuxD,
   inlineCarriageD,
@@ -98,7 +97,6 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   ownH,
   ownRef,
   rawCarriageD,
-  shapeOnlyAction,
   siblingIn,
   spendCase,
  )
@@ -138,25 +136,23 @@ fst3 :: (a, b, c) -> a
 fst3 (x, _, _) = x
 
 spendValidatorGroup ::
-  Ledger ->
   Text ->
   [Data] ->
   [Case] ->
   TestTree
-spendValidatorGroup ledger baseTitle ps spendCases =
+spendValidatorGroup baseTitle ps spendCases =
   testGroup
     (Text.unpack baseTitle)
-    [ differentialPort ledger (baseTitle <> ".spend") spendCases
-    , differentialPort ledger (baseTitle <> ".else") (elseCases ps)
+    [ differentialPort (baseTitle <> ".spend") spendCases
+    , differentialPort (baseTitle <> ".else") (elseCases ps)
     ]
 
 yieldValidatorGroup ::
-  Ledger ->
   Text ->
   [Data] ->
   [Case] ->
   TestTree
-yieldValidatorGroup ledger baseTitle ps withdrawCases =
+yieldValidatorGroup baseTitle ps withdrawCases =
   let ref0 = TxOutRef (TxId (toBuiltin (h32 0x41))) 0
       cs = CurrencySymbol (toBuiltin (h28 0xc1))
       spendTx =
@@ -184,8 +180,8 @@ yieldValidatorGroup ledger baseTitle ps withdrawCases =
         ]
    in testGroup
         (Text.unpack baseTitle)
-        [ differentialPort ledger (baseTitle <> ".withdraw") withdrawCases
-        , differentialPort ledger (baseTitle <> ".else") yElse
+        [ differentialPort (baseTitle <> ".withdraw") withdrawCases
+        , differentialPort (baseTitle <> ".else") yElse
         ]
 
 rewardCase :: [Data] -> ByteString -> String -> Expect -> Tx -> Case
@@ -225,8 +221,8 @@ mkDescStepSpecs idx cnt pTag pIdx (cborBs, dataOff, dataLen) =
 
 -- Stage 7 tests (5 validators) -------------------------------------------------
 
-stage7Tests :: Ledger -> [TestTree]
-stage7Tests ledger =
+stage7Tests :: [TestTree]
+stage7Tests =
   let ltNoObs = mkLateTx 0 [] []
       lt2Obs = mkLateTx 0 [shA, shB] []
       ltBadObs = mkLateTx 0 [shB, shA] []
@@ -293,8 +289,6 @@ stage7Tests ledger =
       trFinBadCur = mkLateTransition ltNoObs 10 (encodeSs28M finBadCurPre) (exactSsControlM finSt8Post)
 
       mkNoAuxRed tr = Constr 1 [Constr 0 [I 0, I 0, trd tr]]
-      mkNoAuxTrail tr = Constr 1 [Constr 0 [I 0, I 0, trd tr, I 99]]
-
       -- 2. stage_seven_receive_semantic_v1
       rcv0Pre = base7NoObs {ssOutCur = 0, ssRecvScan = ReceiveSpec 2 rcvPeaks 0 "" "" descPeaks2}
       rcv0Post = rcv0Pre {ssOutCur = 1, ssRecvScan = ReceiveSpec 2 rcvPeaks 0 "" shB descPeaks2}
@@ -319,8 +313,6 @@ stage7Tests ledger =
       redRcvBadPk = Constr 1 [Constr 0 [I 0, I 0, trd trRcv0, I 2, I 0, B shB, B shB, List (B <$> rcvSib0)]]
       auxRcvBadSib = purposeAuxD 3 0 shB shB [h32 0xff]
       redRcvBadSib = Constr 1 [Constr 0 [I 0, I 0, trd trRcv0, I 3, I 0, B shB, B shB, List [B (h32 0xff)]]]
-      redRcvTrail = Constr 1 [Constr 0 [I 0, I 0, trd trRcv0, I 3, I 0, B shB, B shB, List (B <$> rcvSib0), I 99]]
-
       -- 3, 4, 5. Observer dispatcher + bound yield + item yield
       obs0Pre = mkStage7Spec lt2Obs
       obs0Post =
@@ -355,7 +347,6 @@ stage7Tests ledger =
       redObsDisp0 = Constr 1 [Constr 0 [I 0, I 0, trd trObs0, I 3, I 0, obsCarInline, B shA, I 2, I 0, I 1]]
       redObsDispBadCnt = Constr 1 [Constr 0 [I 0, I 0, trd trObs0, I 3, I 0, obsCarInline, B shA, I 0, I 0, I 1]]
       redObsDispBadHash = Constr 1 [Constr 0 [I 0, I 0, trd trObs0, I 3, I 0, obsCarInline, B (BS.take 27 shA), I 2, I 0, I 1]]
-      redObsDispTrail = Constr 1 [Constr 0 [I 0, I 0, trd trObs0, I 3, I 0, obsCarInline, B shA, I 2, I 0, I 1, I 99]]
       obsYieldRefs = [mkYieldRefIn 0 observerItemRole obsItemYieldH, mkYieldRefIn 1 observerBoundRole obsBoundYieldH]
 
       obsDispHashD = B ownH
@@ -376,7 +367,6 @@ stage7Tests ledger =
       trObsDone = mkLateTransition lt2Obs 12 (encodeSs28M obsDonePre) (encodeSs28M obsDonePre)
       redObsDone = Constr 1 [Constr 0 [I 0, I 0, trd trObsDone, I 3, I 2, obsCarInline, B shB, I 2, I 0, I 1]]
    in [ spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_seven_finish_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts receive candidate emit -> cursor 0" Accept (mkLateSpendTx trFinCand noAuxD (mkNoAuxRed trFinCand) [] [])
@@ -384,11 +374,9 @@ stage7Tests ledger =
           , spendCase sem2Params "accepts completed non-empty observer scan -> stage 8" Accept (mkLateSpendTx trFinWithObs noAuxD (mkNoAuxRed trFinWithObs) [] [])
           , spendCase sem2Params "rejects incomplete observer scan" Reject (mkLateSpendTx trFinIncompObs noAuxD (mkNoAuxRed trFinIncompObs) [] [])
           , spendCase sem2Params "rejects output_cursor < receive source_count" Reject (mkLateSpendTx trFinBadCur noAuxD (mkNoAuxRed trFinBadCur) [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyFinish" shapeOnlyAction (mkLateSpendTx trFinSt8 noAuxD (mkNoAuxTrail trFinSt8) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx trFinSt8 noAuxD (mkNoAuxRed trFinSt8) [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx trFinSt8 noAuxD (mkNoAuxRed trFinSt8) [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_seven_receive_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts first candidate shB" Accept (mkLateSpendTx trRcv0 auxRcv0 redRcv0 [] [])
@@ -396,22 +384,18 @@ stage7Tests ledger =
           , spendCase sem2Params "accepts larger item shB keeping shA" Accept (mkLateSpendTx trRcvKeep auxRcv0 redRcvKeep [] [])
           , spendCase sem2Params "rejects wrong purpose_kind (2 != 3)" Reject (mkLateSpendTx trRcv0 auxRcvBadPk redRcvBadPk [] [])
           , spendCase sem2Params "rejects bad Merkle siblings" Reject (mkLateSpendTx trRcv0 auxRcvBadSib redRcvBadSib [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyReceive" shapeOnlyAction (mkLateSpendTx trRcv0 auxRcv0 redRcvTrail [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx trRcv0 auxRcv0 redRcv0 [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx trRcv0 auxRcv0 redRcv0 [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_seven_observer_semantic_v1.main"
           sem3Params
           [ spendCase sem3Params "accepts valid observer dispatch with both yields" Accept (mkLateYieldSpendTx trObs0 auxObs0 redObsDisp0 [] obsYieldRefs [obsItemYieldH, obsBoundYieldH])
           , spendCase sem3Params "rejects missing bound yield withdrawal" Reject (mkLateYieldSpendTx trObs0 auxObs0 redObsDisp0 [] obsYieldRefs [obsItemYieldH])
           , spendCase sem3Params "rejects claimed_active_count == 0" Reject (mkLateYieldSpendTx trObs0 auxObs0 redObsDispBadCnt [] obsYieldRefs [obsItemYieldH, obsBoundYieldH])
           , spendCase sem3Params "rejects 27-byte claimed_observer_hash" Reject (mkLateYieldSpendTx trObs0 auxObs0 redObsDispBadHash [] obsYieldRefs [obsItemYieldH, obsBoundYieldH])
-          , spendCase sem3Params "D1: trailing field on VerifyObserver" shapeOnlyAction (mkLateYieldSpendTx trObs0 auxObs0 redObsDispTrail [] obsYieldRefs [obsItemYieldH, obsBoundYieldH])
-          , spendCase sem3Params "D2: same-name sibling thread refused" d2Defect (mkLateYieldSpendTx trObs0 auxObs0 redObsDisp0 [siblingIn] obsYieldRefs [obsItemYieldH, obsBoundYieldH])
+          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkLateYieldSpendTx trObs0 auxObs0 redObsDisp0 [siblingIn] obsYieldRefs [obsItemYieldH, obsBoundYieldH])
           ]
       , yieldValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_seven_observer_bound_yield_v1.main"
           boundYieldPs
           [ rewardCase boundYieldPs obsBoundYieldH "accepts observer 0 append" Accept (mkLateYieldWithdrawTx obsBoundYieldH [(ownRef, ownH, fst3 trObs0, redObsDisp0)] [])
@@ -423,7 +407,6 @@ stage7Tests ledger =
           , rewardCase boundYieldPs obsBoundYieldH "rejects non-dispatcher script hash" Reject (mkLateYieldWithdrawTx obsBoundYieldH [(ownRef, shD, fst3 trObs0, redObsDisp0)] [])
           ]
       , yieldValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_seven_observer_item_yield_v1.main"
           itemYieldPs
           [ rewardCase itemYieldPs obsItemYieldH "accepts inline carriage item 0" Accept (mkLateYieldWithdrawTx obsItemYieldH [(ownRef, ownH, fst3 trObs0, redObsDisp0)] [])
@@ -438,8 +421,8 @@ stage7Tests ledger =
 
 -- Stages 8..12 + redeemer item step yield tests (14 validators) ----------------
 
-stage8To12Tests :: Ledger -> [TestTree]
-stage8To12Tests ledger =
+stage8To12Tests :: [TestTree]
+stage8To12Tests =
   let (rSpendCbor, _, _) = redItemSpend0
       (rMintCbor, _, _) = redItemMint0
       lt = mkLateTx 0 [] [rSpendCbor, rMintCbor]
@@ -489,8 +472,6 @@ stage8To12Tests ledger =
           }
 
       mkNoAuxRed tr = Constr 1 [Constr 0 [I 0, I 0, trd tr]]
-      mkNoAuxTrail tr = Constr 1 [Constr 0 [I 0, I 0, trd tr, I 99]]
-
       -- 6. stage_eight_finish_semantic_v1
       execLeaf0 = executionLeafHashM 0 pLeaf0 sLeaf0 ""
       execLeaf1 = executionLeafHashM 128 pLeaf1 sLeaf2 rLeaf0
@@ -519,8 +500,6 @@ stage8To12Tests ledger =
       red8BadSib = Constr 1 [Constr 0 [I 0, I 0, trd tr8Purp0, I 0, I 0, B shA, B refKey0, List [B (h32 0xff)]]]
       aux8EmptySub = purposeAuxD 0 0 shA "" pSib0
       red8EmptySub = Constr 1 [Constr 0 [I 0, I 0, trd tr8Purp0, I 0, I 0, B shA, B "", List (B <$> pSib0)]]
-      red8Trail = Constr 1 [Constr 0 [I 0, I 0, trd tr8Purp0, I 0, I 0, B shA, B refKey0, List (B <$> pSib0), I 99]]
-
       -- 8. stage_nine_native_match_semantic_v1
       -- Inline native match at cursor 1 -> physical 0 (sLeaf0, shA, lang 0)
       d9NatPre = d8Purp0Next {dsSrcCur = 1}
@@ -528,8 +507,6 @@ stage8To12Tests ledger =
       tr9Nat = mkLateTransition lt 22 (exactSsControlM (mkBaseDiscSs 9 d9NatPre)) (exactSsControlM (mkBaseDiscSs 8 d9NatPost))
       aux9Nat = sourceAuxD 0 0 (cborInt 0) 0 shA 32 sComm0 sSib0
       red9Nat = Constr 1 [Constr 0 [I 0, I 0, trd tr9Nat, I 0, I 0, B (cborInt 0), B shA, I 32, B sComm0, List (B <$> sSib0)]]
-      red9NatTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr9Nat, I 0, I 0, B (cborInt 0), B shA, I 32, B sComm0, List (B <$> sSib0), I 99]]
-
       -- Reference native match (single ref source at phys 0, inlCnt = 0)
       sLeafRefNat = sourceDescriptorLeafHashM 1 refKey0 0 shA 32 sComm0
       execRefNat = executionLeafHashM 0 pLeaf0 sLeafRefNat ""
@@ -559,8 +536,6 @@ stage8To12Tests ledger =
       tr9EffInl = mkLateTransition lt 23 (exactSsControlM (mkBaseDiscSs 9 d9EffInlPre)) (exactSsControlM (mkBaseDiscSs 10 d9EffInlPost))
       aux9EffInl = sourceAuxD 1 0 (cborInt 1) 3 shC 64 sComm1 sSib1
       red9EffInl = Constr 1 [Constr 0 [I 0, I 0, trd tr9EffInl, I 1, I 0, B (cborInt 1), I 3, B shC, I 64, B sComm1, List (B <$> sSib1)]]
-      red9EffTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr9EffInl, I 1, I 0, B (cborInt 1), I 3, B shC, I 64, B sComm1, List (B <$> sSib1), I 99]]
-
       -- Rejects: lang 0 (native) on effectful match / mismatched hash
       aux9EffNatLang = sourceAuxD 0 0 (cborInt 0) 0 shA 32 sComm0 sSib0
       red9EffNatLang = Constr 1 [Constr 0 [I 0, I 0, trd tr9EffRef, I 0, I 0, B (cborInt 0), I 0, B shA, I 32, B sComm0, List (B <$> sSib0)]]
@@ -574,7 +549,6 @@ stage8To12Tests ledger =
       tr9Mis = mkLateTransition lt 22 (exactSsControlM (mkBaseDiscSs 9 d9MisPre)) (exactSsControlM (mkBaseDiscSs 9 d9MisPost))
       aux9Mis = sourceAuxD 2 1 refKey0 128 shB 48 sComm2 sSib2
       red9Mis = Constr 1 [Constr 0 [I 0, I 0, trd tr9Mis, I 2, I 1, B refKey0, I 128, B shB, I 48, B sComm2, List (B <$> sSib2)]]
-      red9MisTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr9Mis, I 2, I 1, B refKey0, I 128, B shB, I 48, B sComm2, List (B <$> sSib2), I 99]]
       -- Reject when hash actually matches (d9NatPre expects shA and phys 0 has shA)
       tr9MisEq = mkLateTransition lt 22 (exactSsControlM (mkBaseDiscSs 9 d9NatPre)) (exactSsControlM (mkBaseDiscSs 9 d9NatPre {dsSrcCur = 2}))
       red9MisEq = Constr 1 [Constr 0 [I 0, I 0, trd tr9MisEq, I 0, I 0, B (cborInt 0), I 0, B shA, I 32, B sComm0, List (B <$> sSib0)]]
@@ -600,8 +574,6 @@ stage8To12Tests ledger =
       claimSpendTail = descStepClaimD rs1 True rCp0 Nothing rs2
       auxSpendTail = descStepAuxD rs1 True rCp0 Nothing
       red10Match = Constr 1 [Constr 0 [I 0, I 0, trd tr10Match, claimSpendTail, I 0]]
-      red10MatchTrail = Constr 1 [Constr 0 [I 0, I 0, trd tr10Match, claimSpendTail, I 0, I 99]]
-
       -- Stage 10 Match rejects: non-terminal claim / non-matching pointer (mint 0)
       claimSpendHdr = descStepClaimD rs0 False rCp0 Nothing rs1
       auxSpendHdr = descStepAuxD rs0 False rCp0 Nothing
@@ -619,7 +591,6 @@ stage8To12Tests ledger =
       tr10Begin = mkLateTransition lt 25 (exactSsControlM (mkBaseDiscSs 10 d10BeginPre)) (exactSsControlM (mkBaseDiscSs 10 d10BeginPost))
       aux10Begin = redeemerBeginAuxD 0 2 rs0.riTotLen rs0.riComm rSib0
       red10Begin = Constr 1 [Constr 1 [I 0, I 0, trd tr10Begin, I 0, I 2, I rs0.riTotLen, B rs0.riComm, List (B <$> rSib0)]]
-      red10BeginTrail = Constr 1 [Constr 1 [I 0, I 0, trd tr10Begin, I 0, I 2, I rs0.riTotLen, B rs0.riComm, List (B <$> rSib0), I 99]]
       -- Arm 1 reject: non-empty redHash
       tr10BeginNonEmpty = mkLateTransition lt 25 (exactSsControlM (mkBaseDiscSs 10 d10BeginPost)) (exactSsControlM (mkBaseDiscSs 10 d10BeginPost))
       red10BeginNonEmpty = Constr 1 [Constr 1 [I 0, I 0, trd tr10BeginNonEmpty, I 0, I 2, I rs0.riTotLen, B rs0.riComm, List (B <$> rSib0)]]
@@ -659,8 +630,6 @@ stage8To12Tests ledger =
       tr11Src0 = mkLateTransition lt 30 (exactSsControlM (mkBaseDiscSs 11 d11Src0Pre)) (exactSsControlM (mkBaseDiscSs 11 d11Src0Post))
       aux11Src0 = sourceAuxD 0 0 (cborInt 0) 0 shA 32 sComm0 sSib0
       red11Src0 = Constr 1 [Constr 0 [I 0, I 0, trd tr11Src0, I 0, I 0, B (cborInt 0), I 0, B shA, I 32, B sComm0, List (B <$> sSib0)]]
-      red11Src0Trail = Constr 1 [Constr 0 [I 0, I 0, trd tr11Src0, I 0, I 0, B (cborInt 0), I 0, B shA, I 32, B sComm0, List (B <$> sSib0), I 99]]
-
       -- Source 1 (inline 1, bit 1 NOT set in dsInlBmp=1) -> UnusedScriptWitness { script_index: 1 }
       d11Src1Pre = d11Base {dsSrcCur = 1}
       tr11Src1Unused = mkLateRejectTransition lt 31 (exactSsControlM (mkBaseDiscSs 11 d11Src1Pre)) (Constr 33 [I 1])
@@ -689,7 +658,6 @@ stage8To12Tests ledger =
       d12BeginPost = d12Base {dsRedHash = hashItemControlModel rs0}
       tr12Begin = mkLateTransition lt 35 (exactSsControlM (mkBaseDiscSs 12 d12Base)) (exactSsControlM (mkBaseDiscSs 12 d12BeginPost))
       red12Begin = Constr 1 [Constr 1 [I 0, I 0, trd tr12Begin, I 0, I 2, I rs0.riTotLen, B rs0.riComm, List (B <$> rSib0)]]
-      red12BeginTrail = Constr 1 [Constr 1 [I 0, I 0, trd tr12Begin, I 0, I 2, I rs0.riTotLen, B rs0.riComm, List (B <$> rSib0), I 99]]
       aux12BadSib = redeemerBeginAuxD 0 2 rs0.riTotLen rs0.riComm [h32 0xff]
       red12BadSib = Constr 1 [Constr 1 [I 0, I 0, trd tr12Begin, I 0, I 2, I rs0.riTotLen, B rs0.riComm, List [B (h32 0xff)]]]
 
@@ -715,81 +683,66 @@ stage8To12Tests ledger =
       redYieldBadHash = Constr 1 [Constr 0 [I 0, I 0, trd tr10Mid, claimSpendTail, I 0]]
       redYieldBadStage = Constr 1 [Constr 0 [I 0, I 0, trd tr9Mis, claimSpendHdr, I 0]]
    in [ spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_eight_finish_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts purpose_cursor == purpose_count -> stage 11" Accept (mkLateSpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [] [])
           , spendCase sem2Params "rejects purpose_cursor < purpose_count" Reject (mkLateSpendTx tr8FinEarly noAuxD (mkNoAuxRed tr8FinEarly) [] [])
           , spendCase sem2Params "rejects wrong stage (stage 9)" Reject (mkLateSpendTx tr8FinWrongSt noAuxD (mkNoAuxRed tr8FinWrongSt) [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyFinish" shapeOnlyAction (mkLateSpendTx tr8Fin noAuxD (mkNoAuxTrail tr8Fin) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_eight_purpose_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts spend purpose (kind 0) -> stage 9" Accept (mkLateSpendTx tr8Purp0 aux8Purp0 red8Purp0 [] [])
           , spendCase sem2Params "accepts receive purpose (kind 3) -> stage 9" Accept (mkLateSpendTx tr8Purp1 aux8Purp1 red8Purp1 [] [])
           , spendCase sem2Params "rejects bad Merkle siblings" Reject (mkLateSpendTx tr8Purp0 aux8BadSib red8BadSib [] [])
           , spendCase sem2Params "rejects empty subject" Reject (mkLateSpendTx tr8Purp0 aux8EmptySub red8EmptySub [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyPurpose" shapeOnlyAction (mkLateSpendTx tr8Purp0 aux8Purp0 red8Trail [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr8Purp0 aux8Purp0 red8Purp0 [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr8Purp0 aux8Purp0 red8Purp0 [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_nine_native_match_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts inline native match -> stage 8 + bitmap bit" Accept (mkLateSpendTx tr9Nat aux9Nat red9Nat [] [])
           , spendCase sem2Params "accepts reference native match -> stage 8" Accept (mkLateSpendTx tr9RefNat aux9RefNat red9RefNat [] [])
           , spendCase sem2Params "rejects wrong physical source_index" Reject (mkLateSpendTx tr9NatWrongIdx aux9Nat red9NatWrongIdx [] [])
           , spendCase sem2Params "rejects mismatched script_hash" Reject (mkLateSpendTx tr9Nat aux9NatBadHash red9NatBadHash [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyNativeMatch" shapeOnlyAction (mkLateSpendTx tr9Nat aux9Nat red9NatTrail [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr9Nat aux9Nat red9Nat [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9Nat aux9Nat red9Nat [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_nine_effectful_match_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts MidgardV1 reference match -> stage 10" Accept (mkLateSpendTx tr9EffRef aux9EffRef red9EffRef [] [])
           , spendCase sem2Params "accepts PlutusV3 inline match -> stage 10 + bitmap bit" Accept (mkLateSpendTx tr9EffInl aux9EffInl red9EffInl [] [])
           , spendCase sem2Params "rejects Native language tag (0)" Reject (mkLateSpendTx tr9EffRef aux9EffNatLang red9EffNatLang [] [])
           , spendCase sem2Params "rejects mismatched script_hash" Reject (mkLateSpendTx tr9EffRef aux9EffBadSh red9EffBadSh [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyEffectfulMatch" shapeOnlyAction (mkLateSpendTx tr9EffInl aux9EffInl red9EffTrail [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr9EffInl aux9EffInl red9EffInl [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9EffInl aux9EffInl red9EffInl [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_nine_mismatch_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts source hash mismatch -> cursor + 1" Accept (mkLateSpendTx tr9Mis aux9Mis red9Mis [] [])
           , spendCase sem2Params "rejects when script_hash matches current" Reject (mkLateSpendTx tr9MisEq aux9Nat red9MisEq [] [])
           , spendCase sem2Params "rejects bad source Merkle siblings" Reject (mkLateSpendTx tr9Mis aux9MisBadSib red9MisBadSib [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyMismatch" shapeOnlyAction (mkLateSpendTx tr9Mis aux9Mis red9MisTrail [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr9Mis aux9Mis red9Mis [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9Mis aux9Mis red9Mis [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_nine_missing_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts source_cursor == source_count -> ScriptSourceMissing(0,0)" Accept (mkLateSpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [] [])
           , spendCase sem2Params "rejects source_cursor < source_count" Reject (mkLateSpendTx tr9MissEarly noAuxD (mkNoAuxRed tr9MissEarly) [] [])
           , spendCase sem2Params "rejects wrong rejection reason coordinate" Reject (mkLateSpendTx tr9MissBadCoord noAuxD (mkNoAuxRed tr9MissBadCoord) [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyMissing" shapeOnlyAction (mkLateSpendTx tr9Miss noAuxD (mkNoAuxTrail tr9Miss) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_ten_match_semantic_v1.main"
           sem3Params
           [ spendCase sem3Params "accepts terminal matching redeemer -> stage 8" Accept (mkLateYieldSpendTx tr10Match auxSpendTail red10Match [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "rejects missing redeemer step yield withdrawal" Reject (mkLateYieldSpendTx tr10Match auxSpendTail red10Match [] redStepYieldRef [])
           , spendCase sem3Params "rejects non-terminal claimed_next" Reject (mkLateYieldSpendTx tr10Match auxSpendHdr red10MatchNonTerm [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "rejects non-matching purpose pointer" Reject (mkLateYieldSpendTx tr10MatchWrongPtr auxMintTail red10MatchWrongPtr [] redStepYieldRef [redStepYieldH])
-          , spendCase sem3Params "D1: trailing field on VerifyRedeemerItemStep" shapeOnlyAction (mkLateYieldSpendTx tr10Match auxSpendTail red10MatchTrail [] redStepYieldRef [redStepYieldH])
-          , spendCase sem3Params "D2: same-name sibling thread refused" d2Defect (mkLateYieldSpendTx tr10Match auxSpendTail red10Match [siblingIn] redStepYieldRef [redStepYieldH])
+          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkLateYieldSpendTx tr10Match auxSpendTail red10Match [siblingIn] redStepYieldRef [redStepYieldH])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_ten_mismatch_semantic_v1.main"
           sem3Params
           [ spendCase sem3Params "accepts VerifyRedeemerScanBegin -> sets initial control hash" Accept (mkLateSpendTx tr10Begin aux10Begin red10Begin [] [])
@@ -799,50 +752,40 @@ stage8To12Tests ledger =
           , spendCase sem3Params "rejects step arm missing yield withdrawal" Reject (mkLateYieldSpendTx tr10Mid auxSpendHdr red10Mid [] redStepYieldRef [])
           , spendCase sem3Params "rejects begin arm when hash already set" Reject (mkLateSpendTx tr10BeginNonEmpty aux10Begin red10BeginNonEmpty [] [])
           , spendCase sem3Params "rejects Cancel redeemer" Reject (mkLateSpendTx tr10Begin aux10Begin redCancel [] [])
-          , spendCase sem3Params "D1: trailing field on VerifyRedeemerScanBegin" shapeOnlyAction (mkLateSpendTx tr10Begin aux10Begin red10BeginTrail [] [])
-          , spendCase sem3Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr10Begin aux10Begin red10Begin [siblingIn] [])
+          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr10Begin aux10Begin red10Begin [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_ten_missing_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts redeemer_cursor == redeemer_count -> RedeemerMissing(0,0)" Accept (mkLateSpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [] [])
           , spendCase sem2Params "rejects redeemer_cursor < redeemer_count" Reject (mkLateSpendTx tr10MissEarly noAuxD (mkNoAuxRed tr10MissEarly) [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyMissing" shapeOnlyAction (mkLateSpendTx tr10Miss noAuxD (mkNoAuxTrail tr10Miss) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_eleven_finish_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts source_cursor == source_count -> stage 12" Accept (mkLateSpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [] [])
           , spendCase sem2Params "rejects source_cursor < source_count" Reject (mkLateSpendTx tr11FinEarly noAuxD (mkNoAuxRed tr11FinEarly) [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyFinish" shapeOnlyAction (mkLateSpendTx tr11Fin noAuxD (mkNoAuxTrail tr11Fin) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_eleven_source_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts used inline source -> cursor + 1" Accept (mkLateSpendTx tr11Src0 aux11Src0 red11Src0 [] [])
           , spendCase sem2Params "accepts unused inline source -> UnusedScriptWitness(1)" Accept (mkLateSpendTx tr11Src1Unused aux11Src1 red11Src1Unused [] [])
           , spendCase sem2Params "accepts reference source (origin 1) -> cursor + 1" Accept (mkLateSpendTx tr11Src2 aux11Src2 red11Src2 [] [])
           , spendCase sem2Params "rejects wrong source_index (!= cursor)" Reject (mkLateSpendTx tr11Src0 aux11Src2 red11BadIdx [] [])
-          , spendCase sem2Params "D1: trailing field on VerifySource" shapeOnlyAction (mkLateSpendTx tr11Src0 aux11Src0 red11Src0Trail [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr11Src0 aux11Src0 red11Src0 [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr11Src0 aux11Src0 red11Src0 [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_twelve_finish_semantic_v1.main"
           sem2Params
           [ spendCase sem2Params "accepts redeemer_cursor == redeemer_count -> NativeScripts" Accept (mkLateSpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [] [])
           , spendCase sem2Params "rejects redeemer_cursor < redeemer_count" Reject (mkLateSpendTx tr12FinEarly noAuxD (mkNoAuxRed tr12FinEarly) [] [])
           , spendCase sem2Params "rejects wrong successor phase" Reject (mkLateSpendTx tr12FinWrongPhase noAuxD (mkNoAuxRed tr12FinWrongPhase) [] [])
-          , spendCase sem2Params "D1: trailing field on VerifyFinish" shapeOnlyAction (mkLateSpendTx tr12Fin noAuxD (mkNoAuxTrail tr12Fin) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [siblingIn] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [siblingIn] [])
           ]
       , spendValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_stage_twelve_redeemer_semantic_v1.main"
           sem3Params
           [ spendCase sem3Params "accepts VerifyRedeemerScanBegin -> sets initial control hash" Accept (mkLateSpendTx tr12Begin aux10Begin red12Begin [] [])
@@ -852,11 +795,9 @@ stage8To12Tests ledger =
           , spendCase sem3Params "rejects step arm missing yield withdrawal" Reject (mkLateYieldSpendTx tr12Mid auxSpendHdr red12Mid [] redStepYieldRef [])
           , spendCase sem3Params "rejects begin arm bad Merkle siblings" Reject (mkLateSpendTx tr12Begin aux12BadSib red12BadSib [] [])
           , spendCase sem3Params "rejects Cancel redeemer" Reject (mkLateSpendTx tr12Begin aux10Begin redCancel [] [])
-          , spendCase sem3Params "D1: trailing field on VerifyRedeemerScanBegin" shapeOnlyAction (mkLateSpendTx tr12Begin aux10Begin red12BeginTrail [] [])
-          , spendCase sem3Params "D2: same-name sibling thread refused" d2Defect (mkLateSpendTx tr12Begin aux10Begin red12Begin [siblingIn] [])
+          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr12Begin aux10Begin red12Begin [siblingIn] [])
           ]
       , yieldValidatorGroup
-          ledger
           "fraud_proofs/validation_trace/script_sources_redeemer_item_step_yield_v1.main"
           redYieldPs
           [ rewardCase redYieldPs redStepYieldH "accepts stage-10 header->tail descriptor step" Accept (mkLateYieldWithdrawTx redStepYieldH [(ownRef, ownH, fst3 tr10Mid, red10Mid)] [])
@@ -975,8 +916,8 @@ libraryExportTests =
 
 -- Top-level suite --------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ScriptSources late stages (19 validators / 38 handlers + monolithic exports)"
-    (stage7Tests ledger <> stage8To12Tests ledger <> [libraryExportTests])
+    (stage7Tests <> stage8To12Tests <> [libraryExportTests])

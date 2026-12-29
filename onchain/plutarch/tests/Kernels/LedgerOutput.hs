@@ -27,7 +27,6 @@ import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 import Testing.Tx (value)
 
@@ -110,8 +109,8 @@ addressD a =
   where
     credential isScript hash = pif isScript (pconstrOf 1 [pB hash]) (pconstrOf 0 [pB hash])
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ledger-output kernel"
     [ Value.tests
@@ -137,7 +136,6 @@ tests ledger =
             (plam $ \a -> pmapData # (psortUniquePolicies # entries 0 a))
             [("orders and repeated keys", sortCases)]
         , probeWithInputs
-            ledger
             "bridged_asset_v1.project_l1_non_ada_policies.mint"
             (plam $ \_ references -> pmapData # (pprojectL1NonAdaPolicies # (pasMap # pat 1 (pconstrFields (pat 1 (pconstrFields (pat 0 references)))))))
             projectCases

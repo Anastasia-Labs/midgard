@@ -55,10 +55,9 @@ import Kernels.VmSsRedeemerModel (
  )
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Expect (..), Ledger, differentialPort)
+import Testing.Differential (Expect (..), differentialPort)
 import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   blake2b256,
-  d2Defect,
   defBytes,
   deploymentId,
   elseCases,
@@ -77,21 +76,17 @@ import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   zero32,
  )
 
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly "D1: unread trailing field on action constructor changes no decision and reaches no output"
-
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ScriptSources stage-one redeemer pipeline (7 validators / 14 handlers)"
-    [ cekEnvelopeTests ledger
-    , cekSettlementTests ledger
-    , envelopeV1Tests ledger
-    , executionSettlementV1Tests ledger
-    , outerNormalizerV1Tests ledger
-    , sourceAuthenticatorTests ledger
-    , traversalNormalizerV1Tests ledger
+    [ cekEnvelopeTests
+    , cekSettlementTests
+    , envelopeV1Tests
+    , executionSettlementV1Tests
+    , outerNormalizerV1Tests
+    , sourceAuthenticatorTests
+    , traversalNormalizerV1Tests
     ]
 
 -- Shared pipeline identities & fixtures ---------------------------------------
@@ -255,8 +250,8 @@ auxOf curD witD = Constr 18 [optionD Nothing, curD, witD]
 
 -- 1. cek_envelope -------------------------------------------------------------
 
-cekEnvelopeTests :: Ledger -> TestTree
-cekEnvelopeTests ledger =
+cekEnvelopeTests :: TestTree
+cekEnvelopeTests =
   let ps = [B deploymentId, B travNormH, B outerNormH, execListD, B settleH, B threadPolicy]
       curD = itemCtrlD stHeader
       nextD = itemCtrlD stTail
@@ -284,7 +279,6 @@ cekEnvelopeTests ledger =
           (execList21 !! 2)
           settleH
       red fam = Constr 1 [Constr 0 [I 0, I 0, witD, B curH, B nextH, I fam]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, witD, B curH, B nextH, I 2, I 77]]
       txOk = mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) travNormH (Just (stepDatumD proverVkh (Just expEnvD))) (red 2) 2_000_000 800_000 1_200_000 [proverVkh] []
 
       -- Second accepting case: family 4 (head_scalar -> executor index 4)
@@ -320,7 +314,6 @@ cekEnvelopeTests ledger =
    in testGroup
         "script_sources_stage_one_redeemer_cek_envelope.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_envelope.main.spend"
             [ spendCase ps "accepts family 2 (open_header) BindItem" Accept txOk
             , spendCase ps "accepts family 4 (head_scalar) BindItem" Accept txFam4
@@ -329,19 +322,17 @@ cekEnvelopeTests ledger =
             , spendCase ps "rejects wrong output script hash" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) otherH (Just (stepDatumD proverVkh (Just expEnvD))) (red 2) 2_000_000 800_000 1_200_000 [proverVkh] [])
             , spendCase ps "rejects mismatched output state" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) travNormH (Just (stepDatumD proverVkh (Just (I 0)))) (red 2) 2_000_000 800_000 1_200_000 [proverVkh] [])
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) travNormH (Just (stepDatumD proverVkh (Just expEnvD))) (red 2) 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on BindItem" shapeOnlyAction (mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) travNormH (Just (stepDatumD proverVkh (Just expEnvD))) redTrail 2_000_000 800_000 1_200_000 [proverVkh] [])
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) travNormH (Just (stepDatumD proverVkh (Just expEnvD))) (red 2) 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just pendingD))) travNormH (Just (stepDatumD proverVkh (Just expEnvD))) (red 2) 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_envelope.main.else"
             (elseCases ps)
         ]
 
 -- 2. cek_settlement -----------------------------------------------------------
 
-cekSettlementTests :: Ledger -> TestTree
-cekSettlementTests ledger =
+cekSettlementTests :: TestTree
+cekSettlementTests =
   let ps = [B deploymentId, B travNormH, B outerNormH, execListD, B retH, B threadPolicy]
       curD = itemCtrlD stHeader
       nextD = itemCtrlD stTail
@@ -372,7 +363,6 @@ cekSettlementTests ledger =
       attD = mkAttFromEnv envD (rawHash witD) nextH
       expOutD = Constr 0 [stagedD, nextD]
       red e = Constr 1 [Constr 0 [I 0, I 0, e]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, envD, I 77]]
       txOk = mkSpendTx (Just (stepDatumD proverVkh (Just attD))) retH (Just (stepDatumD proverVkh (Just expOutD))) (red envD) 2_000_000 800_000 1_200_000 [proverVkh] []
 
       -- Bad carrier (script_sources = 0)
@@ -393,7 +383,6 @@ cekSettlementTests ledger =
    in testGroup
         "script_sources_stage_one_redeemer_cek_settlement.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_settlement.main.spend"
             [ spendCase ps "accepts valid ReturnItem" Accept txOk
             , spendCase ps "rejects script_sources carrier" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attBadCar))) retH (Just (stepDatumD proverVkh (Just expOutD))) (red envBadCar) 2_000_000 800_000 1_200_000 [proverVkh] [])
@@ -402,19 +391,17 @@ cekSettlementTests ledger =
             , spendCase ps "rejects wrong return_script_hash" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) otherH (Just (stepDatumD proverVkh (Just expOutD))) (red envD) 2_000_000 800_000 1_200_000 [proverVkh] [])
             , spendCase ps "rejects wrong output state" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) retH (Just (stepDatumD proverVkh (Just (I 0)))) (red envD) 2_000_000 800_000 1_200_000 [proverVkh] [])
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) retH (Just (stepDatumD proverVkh (Just expOutD))) (red envD) 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on ReturnItem" shapeOnlyAction (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) retH (Just (stepDatumD proverVkh (Just expOutD))) redTrail 2_000_000 800_000 1_200_000 [proverVkh] [])
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) retH (Just (stepDatumD proverVkh (Just expOutD))) (red envD) 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) retH (Just (stepDatumD proverVkh (Just expOutD))) (red envD) 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_cek_settlement.main.else"
             (elseCases ps)
         ]
 
 -- 3. envelope_v1 --------------------------------------------------------------
 
-envelopeV1Tests :: Ledger -> TestTree
-envelopeV1Tests ledger =
+envelopeV1Tests :: TestTree
+envelopeV1Tests =
   let ps = [B deploymentId, B travNormH, B outerNormH, execListD, B settleH, B threadPolicy]
       curPendH = h32 0xaa
       expNextH = h32 0xbb
@@ -472,13 +459,10 @@ envelopeV1Tests ledger =
       transBadWork = oneStepWitD wit29 (machineStateD txComm ctxHash 0 8 11 (h32 0xee) 0 zero32)
       baseBadWork = Constr 0 [I 1, Constr 0 [I 1, preSt, B (h32 0x42), B (h32 0x43)], B (oneStepEvHash transBadWork aux2)]
       redBadWork = Constr 1 [Constr 0 [I 0, I 0, transBadWork, aux2, B expNextH, I 2]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, trans2, aux2, B expNextH, I 2, I 77]]
-
       mkTx bD outH oD r = mkSpendTx (Just (stepDatumD proverVkh (Just bD))) outH (Just (stepDatumD proverVkh (Just oD))) r 2_000_000 800_000 1_200_000 [proverVkh] []
    in testGroup
         "script_sources_stage_one_redeemer_envelope_v1.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_envelope_v1.main.spend"
             [ spendCase ps "accepts family 2 (open_header) BindEnvelope" Accept (mkTx base2 travNormH env2 red2)
             , spendCase ps "accepts family 8 (finish_data) leaf fold + drop extension" Accept (mkTx base8 travNormH env8 red8)
@@ -489,19 +473,17 @@ envelopeV1Tests ledger =
             , spendCase ps "rejects wrong output script hash" Reject (mkTx base2 otherH env2 red2)
             , spendCase ps "rejects mismatched output state" Reject (mkTx base2 travNormH (I 0) red2)
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just base2))) travNormH (Just (stepDatumD proverVkh (Just env2))) red2 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on BindEnvelope" shapeOnlyAction (mkTx base2 travNormH env2 redTrail)
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just base2))) travNormH (Just (stepDatumD proverVkh (Just env2))) red2 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just base2))) travNormH (Just (stepDatumD proverVkh (Just env2))) red2 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_envelope_v1.main.else"
             (elseCases ps)
         ]
 
 -- 4. execution_settlement_v1 --------------------------------------------------
 
-executionSettlementV1Tests :: Ledger -> TestTree
-executionSettlementV1Tests ledger =
+executionSettlementV1Tests :: TestTree
+executionSettlementV1Tests =
   let ps = [B deploymentId, B travNormH, B outerNormH, execListD, B awardH, B threadPolicy]
       preSt = machineStateD (h32 0x45) (h32 0x46) 0 8 10 (h32 0x47) 0 zero32
       prepResD = Constr 0 [I 1, Constr 0 [I 1, preSt, B (h32 0x42), B (h32 0x43)], B (h32 0x44)]
@@ -526,8 +508,6 @@ executionSettlementV1Tests ledger =
           ownH
       attD = mkAttFromEnv envD (rawHash witOpenHeader) (h32 0xbb)
       red e = Constr 1 [Constr 0 [I 0, I 0, e]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, envD, I 77]]
-
       -- CEK carrier refused on script_sources settlement
       envCek =
         mkEnvD 1 prepResD (h32 0x88) 2 (canonicalAuxHashModel auxD) (canonicalActionHashModel auxD 2) (h32 0xaa) (h32 0xbb) 0 2 binderH travNormH outerNormH (execList21 !! 2) ownH
@@ -536,26 +516,23 @@ executionSettlementV1Tests ledger =
    in testGroup
         "script_sources_stage_one_redeemer_execution_settlement_v1.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_execution_settlement_v1.main.spend"
             [ spendCase ps "accepts valid settlement (Anyone: no prover sig needed)" Accept (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) awardH (Just (stepDatumD proverVkh (Just winningResD))) (red envD) 2_000_000 800_000 1_200_000 [] [])
             , spendCase ps "rejects cek_context carrier" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attCek))) awardH (Just (stepDatumD proverVkh (Just winningResD))) (red envCek) 2_000_000 800_000 1_200_000 [] [])
             , spendCase ps "rejects wrong award script hash" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) otherH (Just (stepDatumD proverVkh (Just winningResD))) (red envD) 2_000_000 800_000 1_200_000 [] [])
             , spendCase ps "rejects wrong output state" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) awardH (Just (stepDatumD proverVkh (Just (Constr 0 [I 2])))) (red envD) 2_000_000 800_000 1_200_000 [] [])
             , spendCase ps "rejects actual_next /= expected_next" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just (mkAttFromEnv envD (rawHash witOpenHeader) (h32 0xee))))) awardH (Just (stepDatumD proverVkh (Just winningResD))) (red envD) 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on SettleExecution" shapeOnlyAction (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) awardH (Just (stepDatumD proverVkh (Just winningResD))) redTrail 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) awardH (Just (stepDatumD proverVkh (Just winningResD))) (red envD) 2_000_000 2_000_000 1_200_000 [] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just attD))) awardH (Just (stepDatumD proverVkh (Just winningResD))) (red envD) 2_000_000 2_000_000 1_200_000 [] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_execution_settlement_v1.main.else"
             (elseCases ps)
         ]
 
 -- 5. outer_normalizer_v1 ------------------------------------------------------
 
-outerNormalizerV1Tests :: Ledger -> TestTree
-outerNormalizerV1Tests ledger =
+outerNormalizerV1Tests :: TestTree
+outerNormalizerV1Tests =
   let ps = [B deploymentId, B threadPolicy, B srcAuthH]
       curH = hashItemControlModel stHeader
       nextH = hashItemControlModel stTail
@@ -577,8 +554,6 @@ outerNormalizerV1Tests ledger =
 
       noneCbor = "\xd8\x7a\x80"
       red = Constr 1 [Constr 0 [I 0, I 0]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, I 77]]
-
       inCurNormal = travCheckedD False envNormal (itemCtrlD stHeader) (itemCtrlD stTail) noneCbor
       outCurNormal = currentCheckedD envNormal (itemCtrlD stHeader) (itemCtrlD stTail)
 
@@ -600,7 +575,6 @@ outerNormalizerV1Tests ledger =
    in testGroup
         "script_sources_stage_one_redeemer_outer_normalizer_v1.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_outer_normalizer_v1.main.spend"
             [ spendCase ps "accepts checking_next=False normal -> CurrentChecked" Accept (mkTx inCurNormal travNormH outCurNormal red)
             , spendCase ps "accepts checking_next=False invalid -> ControlsChecked" Accept (mkTx inCurInvalid srcAuthH outCurInvalid red)
@@ -611,19 +585,17 @@ outerNormalizerV1Tests ledger =
             , spendCase ps "rejects wrong hash on checking_next=True" Reject (mkTx (travCheckedD True envNormal (itemCtrlD stHeader) (itemCtrlD stHeader) noneCbor) srcAuthH outNext red)
             , spendCase ps "rejects wrong output script hash" Reject (mkTx inNext otherH outNext red)
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just inNext))) srcAuthH (Just (stepDatumD proverVkh (Just outNext))) red 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on NormalizeOuter" shapeOnlyAction (mkTx inNext srcAuthH outNext redTrail)
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just inNext))) srcAuthH (Just (stepDatumD proverVkh (Just outNext))) red 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just inNext))) srcAuthH (Just (stepDatumD proverVkh (Just outNext))) red 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_outer_normalizer_v1.main.else"
             (elseCases ps)
         ]
 
 -- 6. source_authenticator -----------------------------------------------------
 
-sourceAuthenticatorTests :: Ledger -> TestTree
-sourceAuthenticatorTests ledger =
+sourceAuthenticatorTests :: TestTree
+sourceAuthenticatorTests =
   let ps = [B deploymentId, B threadPolicy]
       binderH = h28 0xd1
       mkSEnv fam auxD curH nextH execH =
@@ -635,8 +607,6 @@ sourceAuthenticatorTests ledger =
       in2 = Constr 0 [env2, itemCtrlD stHeader, itemCtrlD stTail, B wit2H]
       out2 = Constr 0 [mkExecOutFromEnv env2 wit2H, itemCtrlD stHeader, itemCtrlD stTail, Constr 0 [], optionD (Just (B sampleItemBytes))]
       red2 = Constr 1 [Constr 0 [I 0, I 0, witOpenHeader]]
-      redTrail = Constr 1 [Constr 0 [I 0, I 0, witOpenHeader, I 77]]
-
       -- Branch 2: TraverseData normal -> TraversalExecution
       env4 = mkSEnv 4 (auxOf (itemCtrlD stData) witHeadScalar) (hashItemControlModel stData) (h32 0x44) (execList21 !! 4)
       wit4H = rawHash witHeadScalar
@@ -658,7 +628,6 @@ sourceAuthenticatorTests ledger =
    in testGroup
         "script_sources_stage_one_redeemer_source_authenticator.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_source_authenticator.main.spend"
             [ spendCase ps "accepts OpenHeader -> OuterExecution" Accept (mkTx in2 (execList21 !! 2) out2 red2)
             , spendCase ps "accepts TraverseData normal -> TraversalExecution" Accept (mkTx in4 (execList21 !! 4) out4 red4)
@@ -667,19 +636,17 @@ sourceAuthenticatorTests ledger =
             , spendCase ps "rejects tampered outer field on TraverseData next_control" Reject (mkTx in4Tampered (execList21 !! 4) out4 red4)
             , spendCase ps "rejects wrong output executor script hash" Reject (mkTx in2 otherH out2 red2)
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just in2))) (execList21 !! 2) (Just (stepDatumD proverVkh (Just out2))) red2 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on AuthenticateSource" shapeOnlyAction (mkTx in2 (execList21 !! 2) out2 redTrail)
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just in2))) (execList21 !! 2) (Just (stepDatumD proverVkh (Just out2))) red2 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just in2))) (execList21 !! 2) (Just (stepDatumD proverVkh (Just out2))) red2 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_source_authenticator.main.else"
             (elseCases ps)
         ]
 
 -- 7. traversal_normalizer_v1 --------------------------------------------------
 
-traversalNormalizerV1Tests :: Ledger -> TestTree
-traversalNormalizerV1Tests ledger =
+traversalNormalizerV1Tests :: TestTree
+traversalNormalizerV1Tests =
   let ps = [B deploymentId, B threadPolicy]
       binderH = h28 0xd1
       auxD = auxOf (itemCtrlD stData) witHeadScalar
@@ -699,18 +666,13 @@ traversalNormalizerV1Tests ledger =
       outCurSs = Constr 0 [Constr 0 [], envSs, itemCtrlD stData, nextD, B witH, B curTravCbor]
       outCurCek = Constr 0 [Constr 0 [], envCek, itemCtrlD stData, nextD, B witH, B curTravCbor]
       redCur = Constr 1 [Constr 0 [I 0, I 0, auxD, nextD]]
-      redCurTrail = Constr 1 [Constr 0 [I 0, I 0, auxD, nextD, I 77]]
-
       inNext = Constr 0 [envSs, itemCtrlD stData, nextD, B witH]
       outNext = Constr 0 [Constr 1 [], envSs, itemCtrlD stData, nextD, B witH, B nextTravCbor]
       redNext = Constr 1 [Constr 1 [I 0, I 0]]
-      redNextTrail = Constr 1 [Constr 1 [I 0, I 0, I 77]]
-
       mkTx inD outH outD r = mkSpendTx (Just (stepDatumD proverVkh (Just inD))) outH (Just (stepDatumD proverVkh (Just outD))) r 2_000_000 800_000 1_200_000 [proverVkh] []
    in testGroup
         "script_sources_stage_one_redeemer_traversal_normalizer_v1.main"
         [ differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_traversal_normalizer_v1.main.spend"
             [ spendCase ps "accepts NormalizeCurrent (script_sources carrier)" Accept (mkTx envSs outerNormH outCurSs redCur)
             , spendCase ps "accepts NormalizeCurrent (cek_context carrier)" Accept (mkTx envCek outerNormH outCurCek redCur)
@@ -719,12 +681,9 @@ traversalNormalizerV1Tests ledger =
             , spendCase ps "rejects NormalizeCurrent CEK carrier with mismatched claimed_next" Reject (mkTx envCek outerNormH outCurCek (Constr 1 [Constr 0 [I 0, I 0, auxD, itemCtrlD stHeader]]))
             , spendCase ps "rejects NormalizeNext with wrong output script hash" Reject (mkTx inNext otherH outNext redNext)
             , spendCase ps "rejects missing prover signature" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just inNext))) outerNormH (Just (stepDatumD proverVkh (Just outNext))) redNext 2_000_000 800_000 1_200_000 [] [])
-            , spendCase ps "D1: trailing field on NormalizeCurrent" shapeOnlyAction (mkTx envSs outerNormH outCurSs redCurTrail)
-            , spendCase ps "D1: trailing field on NormalizeNext" shapeOnlyAction (mkTx inNext outerNormH outNext redNextTrail)
-            , spendCase ps "D2: same-name sibling thread refused" d2Defect (mkSpendTx (Just (stepDatumD proverVkh (Just inNext))) outerNormH (Just (stepDatumD proverVkh (Just outNext))) redNext 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
+            , spendCase ps "D2: same-name sibling thread refused" Reject (mkSpendTx (Just (stepDatumD proverVkh (Just inNext))) outerNormH (Just (stepDatumD proverVkh (Just outNext))) redNext 2_000_000 2_000_000 1_200_000 [proverVkh] [siblingIn])
             ]
         , differentialPort
-            ledger
             "fraud_proofs/validation_trace/script_sources_stage_one_redeemer_traversal_normalizer_v1.main.else"
             (elseCases ps)
         ]

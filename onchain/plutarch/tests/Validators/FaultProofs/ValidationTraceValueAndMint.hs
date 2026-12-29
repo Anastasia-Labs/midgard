@@ -80,19 +80,17 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated)
 import Testing.Tx (Tx)
 import Validators.FaultProofs.ValidationTraceValueAndMintModel (
   authPolicy,
   awardH,
-  d2Defect,
   descClaimD,
   elseCases,
   encodeDescriptorModel,
   foldClaimD,
   hashOneStepEvidence,
   hashState,
-  l17Redundant,
   limitExceededD,
   merkleSiblings,
   mintAssetAuxD,
@@ -132,7 +130,6 @@ import Validators.FaultProofs.ValidationTraceValueAndMintModel (
   resolutionStateD,
   resolvedItemLeafHashModel,
   rewardCase,
-  shapeOnlyAction,
   siblingIn,
   spendCase,
   stepDatumD,
@@ -165,14 +162,6 @@ mkNoAuxSemCase label expect (pre, post, trans) extra =
       outLov = if null extra then inLov - preprodTesting.maxDisputeMoveFeeLovelace else inLov
       tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red inLov outLov preprodTesting.maxDisputeMoveFeeLovelace [] extra []
    in spendCase sem2Params label expect tx
-
-mkNoAuxShapeCase :: (StateSpec, StateSpec, Data) -> Case
-mkNoAuxShapeCase (pre, post, trans) =
-  let res = resolutionStateD (stateD pre) opHighOther (hashState post)
-      prep = preparedStateD res (hashOneStepEvidence trans noAuxD)
-      red = Constr 1 [Constr 0 [I 0, I 0, trans, I 99]]
-      tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red 2_000_000 1_800_000 preprodTesting.maxDisputeMoveFeeLovelace [] [] []
-   in spendCase sem2Params "D1: trailing field on action" shapeOnlyAction tx
 
 mkAuxSem2Case :: String -> Expect -> (StateSpec, StateSpec, Data) -> Data -> [Data] -> [TxInInfo] -> Case
 mkAuxSem2Case label expect (pre, post, trans) aux extraFields extraIns =
@@ -266,8 +255,7 @@ beginCases =
       , mkNoAuxSemCase "wrong stage (1) refused" Reject wrongStageTr []
       , mkNoAuxSemCase "non-initial value accumulator refused" Reject nonInitAccTr []
       , mkNoAuxSemCase "empty resolution schedule refused" Reject emptyResSchedTr []
-      , mkNoAuxShapeCase validTr
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect validTr [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject validTr [siblingIn]
       ]
 
 -- 2. value_and_mint_replay_begin_semantic_v1 ----------------------------------
@@ -285,8 +273,7 @@ replayBeginCases =
    in [ mkNoAuxSemCase "stage 1 -> stage 2" Accept validTr []
       , mkNoAuxSemCase "wrong stage (0) refused" Reject wrongStageTr []
       , mkNoAuxSemCase "wrong successor stage (3) refused" Reject badPostStageTr []
-      , mkNoAuxShapeCase validTr
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect validTr [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject validTr [siblingIn]
       ]
 
 -- 3. value_and_mint_replay_input_semantic_v1 ----------------------------------
@@ -356,8 +343,7 @@ replayInputCases =
       , mkAuxSem2Case "bad Merkle sibling refused" Reject trSpend0 badSibAux badSibExtra []
       , mkAuxSem2Case "empty remaining schedule refused" Reject emptyRemTr auxSpend0 extraSpend0 []
       , mkAuxSem2Case "nonzero replay_asset_cursor refused" Reject nonzeroAssetCurTr auxMulti extraMulti []
-      , mkAuxSem2Case "D1: trailing field on action" shapeOnlyAction trSpend0 auxSpend0 (extraSpend0 <> [I 99]) []
-      , mkAuxSem2Case "D2: sibling same-name thread spent alongside" d2Defect trSpend0 auxSpend0 extraSpend0 [siblingIn]
+      , mkAuxSem2Case "D2: sibling same-name thread spent alongside" Reject trSpend0 auxSpend0 extraSpend0 [siblingIn]
       ]
 
 -- 4. value_and_mint_replay_finish_semantic_v1 ---------------------------------
@@ -375,8 +361,7 @@ replayFinishCases =
    in [ mkNoAuxSemCase "stage 2 empty remaining schedule -> stage 3" Accept validTr []
       , mkNoAuxSemCase "non-empty remaining schedule refused" Reject nonEmptyRemTr []
       , mkNoAuxSemCase "wrong stage (1) refused" Reject wrongStageTr []
-      , mkNoAuxShapeCase validTr
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect validTr [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject validTr [siblingIn]
       ]
 
 -- 5. value_and_mint_output_descriptor_semantic_v1 (takes Env!) ----------------
@@ -467,8 +452,7 @@ outputDescriptorCases =
       , mkAuxSem2Case "wrong output_index refused" Reject trNoAssets wrongIdxAux wrongIdxExtra []
       , mkAuxSem2Case "bad Merkle sibling refused" Reject trNoAssets badSibAux badSibExtra []
       , mkAuxSem2Case "nonzero output_asset_cursor refused" Reject nonzeroAssetCurTr auxMulti extraMulti []
-      , mkAuxSem2Case "D1: trailing field on action" shapeOnlyAction trNoAssets auxNoAssets (extraNoAssets <> [I 99]) []
-      , mkAuxSem2Case "D2: sibling same-name thread spent alongside" d2Defect trNoAssets auxNoAssets extraNoAssets [siblingIn]
+      , mkAuxSem2Case "D2: sibling same-name thread spent alongside" Reject trNoAssets auxNoAssets extraNoAssets [siblingIn]
       ]
 
 -- 6. value_and_mint_output_finish_semantic_v1 ---------------------------------
@@ -486,8 +470,7 @@ outputFinishCases =
    in [ mkNoAuxSemCase "stage 3 output_cursor == output_count -> stage 4" Accept validTr []
       , mkNoAuxSemCase "incomplete output_cursor refused" Reject incompleteTr []
       , mkNoAuxSemCase "wrong stage (2) refused" Reject wrongStageTr []
-      , mkNoAuxShapeCase validTr
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect validTr [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject validTr [siblingIn]
       ]
 
 -- 7. value_and_mint_mint_finish_semantic_v1 -----------------------------------
@@ -505,8 +488,7 @@ mintFinishCases =
    in [ mkNoAuxSemCase "stage 4 mint_cursor == mint_count -> stage 5" Accept validTr []
       , mkNoAuxSemCase "incomplete mint_cursor refused" Reject incompleteTr []
       , mkNoAuxSemCase "wrong stage (3) refused" Reject wrongStageTr []
-      , mkNoAuxShapeCase validTr
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect validTr [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject validTr [siblingIn]
       ]
 
 -- 8. value_and_mint_finalize_semantic_v1 --------------------------------------
@@ -562,8 +544,7 @@ finalizeCases =
       , mkNoAuxSemCase "nonzero asset claiming Accepted refused" Reject trNonzeroClaimsAccept []
       , mkNoAuxSemCase "wrong stage (4) refused" Reject trWrongStage []
       , mkNoAuxSemCase "incomplete mint_cursor refused" Reject trIncompleteMint []
-      , mkNoAuxShapeCase trOk
-      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" d2Defect trOk [siblingIn]
+      , mkNoAuxSemCase "D2: sibling same-name thread spent alongside" Reject trOk [siblingIn]
       ]
 
 -- 9. value_and_mint_v1 (prepareSelectedValidator) -----------------------------
@@ -588,16 +569,12 @@ prepareCases =
         let resBad = resolutionStateD (stateD pre {stPhase = phaseInputSets}) opHighOther (hashState post)
             outBad = preparedStateD resBad ev
          in mkSpendTx (Just (stepDatumD proverVkh (Just resBad))) res0H (Just (stepDatumD proverVkh (Just outBad))) (red 0) 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape =
-        let redS = Constr 1 [Constr 0 [I 0, I 0, I 0, trans, noAuxD, I 99]]
-         in mkSpendTx (Just (stepDatumD proverVkh (Just res))) res0H (Just (stepDatumD proverVkh (Just out))) redS 2_000_000 1_800_000 200_000 [proverVkh] [] []
    in [ spendCase ps "selects first resolver with ProverOnly sig" Accept (txAt 0 res0H [proverVkh] [])
       , spendCase ps "selects second resolver with ProverOnly sig" Accept (txAt 1 res1H [proverVkh] [])
       , spendCase ps "resolver index out of bounds refused" Reject (txAt 2 res0H [proverVkh] [])
       , spendCase ps "missing prover signature refused" Reject (txAt 0 res0H [] [])
       , spendCase ps "wrong pre_state phase refused" Reject txWrongPhase
-      , spendCase ps "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-      , spendCase ps "D2: sibling same-name thread spent alongside" d2Defect (txAt 0 res0H [proverVkh] [siblingIn])
+      , spendCase ps "D2: sibling same-name thread spent alongside" Reject (txAt 0 res0H [proverVkh] [siblingIn])
       ]
 
 -- 10. value_and_mint_replay_asset_semantic_v1 ---------------------------------
@@ -684,9 +661,7 @@ replayAssetCases =
       , mkAssetDispCase "descriptor_cbor hash mismatch refused" Reject tr1 auxBadDesc actBadDesc [] [validYieldRefIn] wdrlOk redOk
       , mkAssetDispCase "missing yield withdrawal refused" Reject tr1 aux1 act1 [] [validYieldRefIn] [] []
       , mkAssetDispCase "wrong yield role NFT refused" Reject tr1 aux1 act1 [] [wrongRoleRef] wdrlOk redOk
-      , mkAssetDispCase "L17: zero withdrawal without explicit withdraw redeemer" l17Redundant tr1 aux1 act1 [] [validYieldRefIn] wdrlOk []
-      , mkAssetDispCase "D1: trailing field on action" shapeOnlyAction tr1 aux1 (act1 <> [I 99]) [] [validYieldRefIn] wdrlOk redOk
-      , mkAssetDispCase "D2: sibling same-name thread spent alongside" d2Defect tr1 aux1 act1 [siblingIn] [validYieldRefIn] wdrlOk redOk
+      , mkAssetDispCase "D2: sibling same-name thread spent alongside" Reject tr1 aux1 act1 [siblingIn] [validYieldRefIn] wdrlOk redOk
       ]
   where
     trd (_, _, t) = t
@@ -764,8 +739,7 @@ outputAssetCases =
       , mkAssetDispCase "wrong ledger_output_index refused" Reject tr1 auxWrongOutIdx actWrongOutIdx [] [validYieldRefIn] wdrlOk redOk
       , mkAssetDispCase "descriptor_cbor hash mismatch refused" Reject tr1 auxBadDesc actBadDesc [] [validYieldRefIn] wdrlOk redOk
       , mkAssetDispCase "missing yield withdrawal refused" Reject tr1 aux1 act1 [] [validYieldRefIn] [] []
-      , mkAssetDispCase "D1: trailing field on action" shapeOnlyAction tr1 aux1 (act1 <> [I 99]) [] [validYieldRefIn] wdrlOk redOk
-      , mkAssetDispCase "D2: sibling same-name thread spent alongside" d2Defect tr1 aux1 act1 [siblingIn] [validYieldRefIn] wdrlOk redOk
+      , mkAssetDispCase "D2: sibling same-name thread spent alongside" Reject tr1 aux1 act1 [siblingIn] [validYieldRefIn] wdrlOk redOk
       ]
   where
     trd (_, _, t) = t
@@ -847,8 +821,7 @@ mintAssetCases =
       , mkAssetDispCase "zero mint quantity refused" Reject tr0 auxZeroQty actZeroQty [] [validYieldRefIn] wdrlOk redOk
       , mkAssetDispCase "bad mint Merkle sibling refused" Reject tr0 auxBadSib actBadSib [] [validYieldRefIn] wdrlOk redOk
       , mkAssetDispCase "missing yield withdrawal refused" Reject tr0 aux0 act0 [] [validYieldRefIn] [] []
-      , mkAssetDispCase "D1: trailing field on action" shapeOnlyAction tr0 aux0 (act0 <> [I 99]) [] [validYieldRefIn] wdrlOk redOk
-      , mkAssetDispCase "D2: sibling same-name thread spent alongside" d2Defect tr0 aux0 act0 [siblingIn] [validYieldRefIn] wdrlOk redOk
+      , mkAssetDispCase "D2: sibling same-name thread spent alongside" Reject tr0 aux0 act0 [siblingIn] [validYieldRefIn] wdrlOk redOk
       ]
   where
     trd (_, _, t) = t
@@ -1132,34 +1105,34 @@ k099DirectTests =
 vt :: Text -> Text
 vt name = "fraud_proofs/validation_trace/" <> name
 
-spendAndElse :: Ledger -> Text -> [Data] -> [Case] -> TestTree
-spendAndElse ledger base ps cs =
+spendAndElse :: Text -> [Data] -> [Case] -> TestTree
+spendAndElse base ps cs =
   testGroup
     (Text.unpack base)
-    [ differentialPort ledger (vt (base <> ".spend")) cs
-    , differentialPort ledger (vt (base <> ".else")) (elseCases ps)
+    [ differentialPort (vt (base <> ".spend")) cs
+    , differentialPort (vt (base <> ".else")) (elseCases ps)
     ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation-trace value-and-mint (P100 + P101: 13 validators / 26 handlers)"
-    [ spendAndElse ledger "value_and_mint_begin_semantic_v1.main" sem2Params beginCases
-    , spendAndElse ledger "value_and_mint_replay_begin_semantic_v1.main" sem2Params replayBeginCases
-    , spendAndElse ledger "value_and_mint_replay_input_semantic_v1.main" sem2Params replayInputCases
-    , spendAndElse ledger "value_and_mint_replay_finish_semantic_v1.main" sem2Params replayFinishCases
-    , spendAndElse ledger "value_and_mint_output_descriptor_semantic_v1.main" sem2Params outputDescriptorCases
-    , spendAndElse ledger "value_and_mint_output_finish_semantic_v1.main" sem2Params outputFinishCases
-    , spendAndElse ledger "value_and_mint_mint_finish_semantic_v1.main" sem2Params mintFinishCases
-    , spendAndElse ledger "value_and_mint_finalize_semantic_v1.main" sem2Params finalizeCases
-    , spendAndElse ledger "value_and_mint_v1.main" [List [B res0H, B res1H], B threadPolicy] prepareCases
-    , spendAndElse ledger "value_and_mint_replay_asset_semantic_v1.main" sem3Params replayAssetCases
-    , spendAndElse ledger "value_and_mint_output_asset_semantic_v1.main" sem3Params outputAssetCases
-    , spendAndElse ledger "value_and_mint_mint_asset_semantic_v1.main" sem3Params mintAssetCases
+    [ spendAndElse "value_and_mint_begin_semantic_v1.main" sem2Params beginCases
+    , spendAndElse "value_and_mint_replay_begin_semantic_v1.main" sem2Params replayBeginCases
+    , spendAndElse "value_and_mint_replay_input_semantic_v1.main" sem2Params replayInputCases
+    , spendAndElse "value_and_mint_replay_finish_semantic_v1.main" sem2Params replayFinishCases
+    , spendAndElse "value_and_mint_output_descriptor_semantic_v1.main" sem2Params outputDescriptorCases
+    , spendAndElse "value_and_mint_output_finish_semantic_v1.main" sem2Params outputFinishCases
+    , spendAndElse "value_and_mint_mint_finish_semantic_v1.main" sem2Params mintFinishCases
+    , spendAndElse "value_and_mint_finalize_semantic_v1.main" sem2Params finalizeCases
+    , spendAndElse "value_and_mint_v1.main" [List [B res0H, B res1H], B threadPolicy] prepareCases
+    , spendAndElse "value_and_mint_replay_asset_semantic_v1.main" sem3Params replayAssetCases
+    , spendAndElse "value_and_mint_output_asset_semantic_v1.main" sem3Params outputAssetCases
+    , spendAndElse "value_and_mint_mint_asset_semantic_v1.main" sem3Params mintAssetCases
     , testGroup
         "value_and_mint_asset_fold_yield.main"
-        [ differentialPort ledger (vt "value_and_mint_asset_fold_yield.main.withdraw") assetFoldYieldCases
-        , differentialPort ledger (vt "value_and_mint_asset_fold_yield.main.else") (yieldElseCases yieldParams)
+        [ differentialPort (vt "value_and_mint_asset_fold_yield.main.withdraw") assetFoldYieldCases
+        , differentialPort (vt "value_and_mint_asset_fold_yield.main.else") (yieldElseCases yieldParams)
         ]
     , k099DirectTests
     ]

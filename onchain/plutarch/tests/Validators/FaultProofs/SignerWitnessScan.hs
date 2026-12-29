@@ -11,7 +11,7 @@ import Data.Word (Word8)
 import Kernels.NativeTxSupport (arrayHeader, walkCheckpoint, walkDigest)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCases, none, purposeCases, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
@@ -132,12 +132,12 @@ terminalCases =
   cancelCases (\thread -> terminalClosing.parameters roles {threadPolicy = thread}) terminalClosing.threadName (some (snd (head terminalClosing.established)))
     <> finalizeCases terminalClosing
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "signer_witness_scan"
-    [ differentialPort ledger "fraud_proofs/signer_witness_scan/scan.main.spend" scanCases
-    , differentialPort ledger "fraud_proofs/signer_witness_scan/scan.main.else" (purposeCases (scanParams threadCs))
-    , differentialPort ledger "fraud_proofs/signer_witness_scan/terminal.main.spend" terminalCases
-    , differentialPort ledger "fraud_proofs/signer_witness_scan/terminal.main.else" (purposeCases (terminalClosing.parameters roles))
+    [ differentialPort "fraud_proofs/signer_witness_scan/scan.main.spend" scanCases
+    , differentialPort "fraud_proofs/signer_witness_scan/scan.main.else" (purposeCases (scanParams threadCs))
+    , differentialPort "fraud_proofs/signer_witness_scan/terminal.main.spend" terminalCases
+    , differentialPort "fraud_proofs/signer_witness_scan/terminal.main.else" (purposeCases (terminalClosing.parameters roles))
     ]

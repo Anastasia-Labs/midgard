@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 policyBytes :: Word8 -> BS.ByteString
@@ -37,12 +37,12 @@ unit = I 0
 mintTx :: Data -> Minted -> Tx
 mintTx redeemer minted = emptyTx {mint = minted, redeemers = [(Minting own, redeemer)]}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud_proof_catalogue"
-    [ differentialPort ledger "fraud_proof_catalogue.mint.mint" mintCases
-    , differentialPort ledger "fraud_proof_catalogue.mint.else" otherPurposes
+    [ differentialPort "fraud_proof_catalogue.mint.mint" mintCases
+    , differentialPort "fraud_proof_catalogue.mint.else" otherPurposes
     ]
 
 parameters :: CurrencySymbol -> [Data]

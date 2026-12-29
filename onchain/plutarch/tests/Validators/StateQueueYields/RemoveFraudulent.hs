@@ -6,16 +6,16 @@ import Data.Maybe (fromMaybe)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.StateQueueYields.RemoveFixtures
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "state_queue_yields.remove_fraudulent"
-    [ differentialPort ledger "state_queue_yields.remove_fraudulent.withdraw" cases
-    , differentialPort ledger "state_queue_yields.remove_fraudulent.else" purposes
+    [ differentialPort "state_queue_yields.remove_fraudulent.withdraw" cases
+    , differentialPort "state_queue_yields.remove_fraudulent.else" purposes
     ]
 
 -- Identities -------------------------------------------------------------------
@@ -304,7 +304,6 @@ cases =
     <> burnCases
     <> armCases
     <> challengeCases
-    <> shapeCases
 
 accepting :: [Case]
 accepting =
@@ -707,10 +706,6 @@ challengeCases =
             }
       )
   , removal
-      "terminal datum of another shape"
-      (ProvenRedundant "every DACT terminal accumulator output is written only by availability_challenge_yields.{open,settle} or availability_challenge.spend (DetachTerminal), each enforcing the exact 10-field TerminalAccumulatorDatumV1 shape")
-      (build challengedChild {others = [terminalOut challengeName (Constr 0 [bData (h28 0x01), bData childKey, bData challengeName, I 0, bData (bytes 32 0), Constr 0 [], I 0, I 0, I 0, Constr 1 []])]})
-  , removal
       "terminal datum by hash"
       Reject
       ( (build challengedChild {others = [(terminalOut challengeName (terminalDatum challengeName True)) {txOutDatum = OutputDatumHash (DatumHash (bytes 32 0x0f))}]})
@@ -718,44 +713,3 @@ challengeCases =
       )
   , removalWith "unchallenged successor with no availability policy" Accept (paramsWith none) (build linkAlready)
   ]
-
-shapeCases :: [Case]
-shapeCases =
-  let tx = build lastActive
-      ownRedeemer = "the yield's own redeemer carries nothing and no script reads it"
-      removedNode = "the removed node is burned and nothing is written from it; of it only the header's operator and the challenge are read, each as its kind"
-   in [ removal "own redeemer with a field" (ShapeOnly ownRedeemer) (withRedeemer (Rewarding yieldCred) (Constr 0 [I 0]) tx)
-      , removal "own redeemer an integer" (ShapeOnly ownRedeemer) (withRedeemer (Rewarding yieldCred) (I 0) tx)
-      , removal
-          "mint redeemer yield index of the wrong kind"
-          (ProvenRedundant "C3: the state-queue mint policy runs beside this yield and reads field 0 as an integer")
-          (mintField 0 (B "") tx)
-      , removal
-          "active redeemer with an extra field"
-          (ShapeOnly "the directory redeemer's constructor, slashed operator and reason constructor are read; a field after the two SlashOperator has is not read here and changes no decision here")
-          (withDirectory activeCs (Constr 4 [slashingArgs faultyOp badStateReason, Constr 0 [I 1], I 0]) tx)
-      , removal
-          "slashing arguments hub index of the wrong kind"
-          (ShapeOnly "the hub index is not read here; the active-operators policy reads it to find the hub oracle, and that read refuses the transaction")
-          (withDirectory activeCs (Constr 4 [Constr 0 [bData faultyOp, B "", toData (refAt 0x70 0), I 1, badStateReason], Constr 0 [I 1]]) tx)
-      , removal
-          "proof datum with an extra field"
-          (ShapeOnly "the fraud-proof UTxO is referenced, not spent, and only its datum's field 0 is read, as bytes; nothing is written from it")
-          (replaceRef proofRef (proofOut badProof) {txOutDatum = inline (Constr 0 [bData prover, I 0])} tx)
-      , removal
-          "removed node with an extra field"
-          (ShapeOnly removedNode)
-          (build lastActive {removed = TxInInfo faultyRef (nodeOut faultyKey (Constr 0 [Constr 1 [Constr 0 [headerData faultyOp, I 5_000, bData (bytes 32 0xc0), none, none, I 0]], none]))})
-      , removal
-          "removed node block time of the wrong kind"
-          (ShapeOnly removedNode)
-          (build lastActive {removed = TxInInfo faultyRef (nodeOut faultyKey (Constr 0 [Constr 1 [Constr 0 [headerData faultyOp, B "", bData (bytes 32 0xc0), none, none]], none]))})
-      , removal
-          "anchor element with an extra field"
-          (ShapeOnly "of the spent anchor's element only its data and link are read; the continued anchor must have exactly two fields, so the extra one is not carried over")
-          (build lastActive {anchor = TxInInfo parentRef (nodeOut parentKey (Constr 0 [Constr 1 [nodeData anchorOp none none], linkData (Just faultyKey), I 0]))})
-      , removal
-          "directory element with an extra field"
-          (ShapeOnly "the directory element is referenced, not spent; only its NFT, data constructor and link are read, and nothing is written from it")
-          (build linkAlready {slash = AlreadySlashed (directoryEl activeElRef activeHash activeCs activeRootName (Constr 0 [Constr 0 [Constr 0 []], linkData (Just aboveOp), I 0])) (retiredNodeEl belowOp Nothing)})
-      ]

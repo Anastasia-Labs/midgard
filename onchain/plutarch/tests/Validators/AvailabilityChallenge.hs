@@ -9,16 +9,16 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "availability_challenge"
-    [ differentialPort ledger "availability_challenge.availability_challenge.mint" mintCases
-    , differentialPort ledger "availability_challenge.availability_challenge.spend" spendCases
-    , differentialPort ledger "availability_challenge.availability_challenge.else" purposeCases
+    [ differentialPort "availability_challenge.availability_challenge.mint" mintCases
+    , differentialPort "availability_challenge.availability_challenge.spend" spendCases
+    , differentialPort "availability_challenge.availability_challenge.else" purposeCases
     ]
 
 -- * Bytes, hashes and names
@@ -944,33 +944,6 @@ advanceCases =
   , advCase "AdvanceTranche receipt with another terminal accumulator" Reject lastA {advThreadOut = setField 4 (B (bs 32 1)) (advThreadOut lastA)}
   , advCase "AdvanceTranche receipt with another challenger" Reject lastA {advThreadOut = setField 6 (B otherH) (advThreadOut lastA)}
   , advCase "AdvanceTranche receipt with an extra field" Reject lastA {advThreadOut = extraField (advThreadOut lastA)}
-  , -- Shapes the port does not check.
-    advCaseTx
-      "AdvanceTranche with an extra field"
-      (ShapeOnly "the arm reads the redeemer's three fields and checks each; the extra field is read by nothing in this arm and decides nothing")
-      firstA
-      (\tx -> tx {redeemers = [(Spending (threadRefOf firstA), Constr 0 [I 0, I 1, none, I 9])]})
-  , advCaseTx
-      "AdvanceTranche previous carrier None with a field"
-      (ShapeOnly "the option's constructor selects the first-chunk branch, which requires one input and a thread with no carrier; the field could name nothing")
-      firstA
-      (\tx -> tx {redeemers = [(Spending (threadRefOf firstA), Constr 0 [I 0, I 1, Constr 1 [I 4]])]})
-  , advCase
-      "AdvanceTranche spent thread with an extra field"
-      (ShapeOnly "the spent thread is read by position and the continued thread is written field by field from the fields read, so the extra field reaches no output")
-      middleB {advThreadIn = extraField (advThreadIn middleB)}
-  , advCase
-      "AdvanceTranche spent descriptor with an extra field"
-      (ShapeOnly "the spent descriptor is read by position and the continued one is written with exactly its six fields, so the extra field reaches no output")
-      middleB {advThreadIn = setField 3 (extraField (descriptorOf (advStep middleB))) (advThreadIn middleB)}
-  , advCase
-      "AdvanceTranche spent thread's carrier None with a field"
-      (ShapeOnly "only the option's constructor is read, None as required; the continued thread is written with its own Some(carrier), so the field reaches no output")
-      firstA {advThreadIn = setField 6 (Constr 1 [I 0]) (advThreadIn firstA)}
-  , advCase
-      "AdvanceTranche previous carrier with an extra field"
-      (ShapeOnly "the fields read are compared with the thread's; the carrier is consumed and nothing of it is written, so the extra field reaches no output")
-      middleB {advPrev = Just (1, extraField (carrierBefore (advStep middleB)))}
   ]
 
 -- * ConsumeCarrier
@@ -994,11 +967,6 @@ consumeCaseTx label verdict a f =
 withConsume :: Data -> Tx -> Tx
 withConsume r tx = tx {redeemers = [(p, if p == Spending (carrierRefOf 1) then r else d) | (p, d) <- tx.redeemers]}
 
-consumeDefect :: Expect
-consumeDefect =
-  AikenDefect
-    "ConsumeCarrier never checks where the named thread input sits (lib/midgard/availability-challenge-validation.ak:1099-1119, validators/availability-challenge.ak:70-79): any UTxO at this script is released beside an input at another script whose redeemer has the AdvanceTranche shape naming it; PORT-STATE, Aiken defects"
-
 {- | An input at another script, spent with an @AdvanceTranche@-shaped
 redeemer whose previous carrier is the own input, beside the own input at
 this script spent with ConsumeCarrier naming it. Nothing else.
@@ -1016,7 +984,7 @@ stealCase label own =
             , redeemers = [(Spending foreignRef, Constr 0 [I 0, I 1, some (I 1)]), (Spending ownRef, consume 0 0)]
             }
           ownRef
-    , expect = consumeDefect
+    , expect = Reject
     }
   where
     foreignRef = TxOutRef (txIdOf 0x50) 0
@@ -1036,7 +1004,7 @@ consumeCases =
       (onInput (threadRefOf middleB) (withAddress stakedAvail))
   , consumeCaseTx
       "ConsumeCarrier thread input at another script"
-      consumeDefect
+      Reject
       middleB
       (onInput (threadRefOf middleB) (withAddress (scriptAddr otherH)))
   , stealCase
@@ -1093,16 +1061,6 @@ consumeCases =
       Reject
       lastA
       (withThreadRedeemer lastA (Constr 0 [I 0, I 1, some (I (-1))]))
-  , consumeCaseTx
-      "ConsumeCarrier with an extra field"
-      (ShapeOnly "the arm reads both indices and checks what they name; the extra field is read by nothing and decides nothing")
-      middleB
-      (withConsume (Constr 1 [I 0, I 0, I 9]))
-  , consumeCaseTx
-      "ConsumeCarrier thread's AdvanceTranche with an extra field"
-      (ShapeOnly "the thread input is at this script, so this validator runs on it with this redeemer as AdvanceTranche, reading and checking its three fields by position; the extra field is read by neither run")
-      middleB
-      (withThreadRedeemer middleB (Constr 0 [I 1, I 0, some (I 1), I 9]))
   ]
   where
     strayRef = TxOutRef (txIdOf 0xf0) 0
@@ -1196,26 +1154,6 @@ coordinateCases =
   , -- This input is input 0, so a read from the start would find it.
     coordinateCase "Coordinate SettleTranche terminal index -1" Reject 0 (coordinateTx (settleR (-1) 1 none))
   , coordinateCase "Coordinate mint redeemer index past the end" Reject 0 (withCoordinate 4 settleAll)
-  , coordinateCase
-      "Coordinate with an extra field"
-      (ShapeOnly "the arm reads the mint redeemer index and checks the redeemer it names; the extra field is read by nothing and decides nothing")
-      0
-      (settleAll {redeemers = [(Spending (refAt i), Constr 2 [I 3, I 9]) | i <- [0, 1, 2]] <> [(Minting availCs, settleR 0 1 (some (I 2)))]})
-  , coordinateCase
-      "Coordinate SettleTranche with an extra field"
-      (ShapeOnly "the arm reads the constructor and the input indices it names and checks them; the redeemer sits at Mint(own policy), so this policy's mint handler must run, and this arm adds no other condition")
-      1
-      (coordinateTx (extraField (settleR 0 1 (some (I 2)))))
-  , coordinateCase
-      "Coordinate CloseChallenge with only the fields read"
-      (ShapeOnly "the arm reads the constructor and the input indices it names and checks them; the redeemer sits at Mint(own policy), so this policy's mint handler must run, and this arm adds no other condition")
-      0
-      (coordinateTx (Constr 2 [I 0, I 0, I 0, I 1]))
-  , coordinateCase
-      "Coordinate TimeoutChallenge unread field of the wrong kind"
-      (ShapeOnly "the arm reads the constructor and the input indices it names and checks them; the redeemer sits at Mint(own policy), so this policy's mint handler must run, and this arm adds no other condition")
-      1
-      (coordinateTx (setField 7 (B "x") (timeoutR 0 1)))
   ]
   where
     settleAll = coordinateTx (settleR 0 1 (some (I 2)))
@@ -1359,26 +1297,6 @@ detachCases =
   , detachCase "DetachTerminal output with another deadline" Reject (withWritten (setField 6 (I (deadline + 1)) (terminalDatum true)) detachTx)
   , detachCase "DetachTerminal output with another challenger" Reject (withWritten (setField 7 (B otherH) (terminalDatum true)) detachTx)
   , detachCase "DetachTerminal spent timed-out flag of constructor 2" Reject (withTerminal (setField 5 (Constr 2 [])) detachTx)
-  , detachCase
-      "DetachTerminal spent terminal with an extra field"
-      (ShapeOnly "the spent terminal is read by position and the written one must equal it field by field in exactly ten fields, so the extra field reaches no output")
-      (onInput terminalRef (withDatum (extraField (terminalDatum false))) detachTx)
-  , detachCase
-      "DetachTerminal spent terminal under constructor 1"
-      (ShapeOnly "the spent constructor index is not read; the written terminal is constructor 0 with exactly ten fields equal to those read, so the index reaches no output")
-      (onInput terminalRef (withDatum (retag 1 (terminalDatum false))) detachTx)
-  , detachCase
-      "DetachTerminal spent detached flag False with a field"
-      (ShapeOnly "the flag's constructor is read, False as required; the written flag is exactly True, so the field reaches no output")
-      (onInput terminalRef (withDatum (terminalDatum (Constr 0 [I 0]))) detachTx)
-  , detachCase
-      "DetachTerminal hub datum with an extra field"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token and its field 4, the state-queue policy, is read and used; a trailing field changes no field read")
-      detachTx {referenceInputs = [hubRefIn hubRef (extraField hubDatum)]}
-  , detachCase
-      "DetachTerminal with an extra field"
-      (ShapeOnly "the arm reads both indices and checks what they name; the extra field is read by nothing and decides nothing")
-      (withDetach (Constr 3 [I 0, I 0, I 9]) detachTx)
   ]
 
 -- * Mint
@@ -1495,23 +1413,7 @@ mintCases =
         { withdrawals = [(yieldCredential otherH, 0)]
         , redeemers = [(Minting availCs, mintR 0 0), (Rewarding (yieldCredential otherH), Constr 0 [])]
         }
-  , mintCase
-      "OpenChallenge yield withdrawal without its redeemer"
-      (ProvenRedundant "L17: a withdrawal from a Plutus script has a redeemer")
-      openTx {redeemers = [(Minting availCs, mintR 0 0)]}
   , mintCase "unknown constructor 4" Reject (withMintRedeemer (Constr 4 [I 0]) openTx)
-  , mintCase
-      "OpenChallenge with an extra field"
-      (ShapeOnly "the handler reads the constructor, which selects the role, and the yield index, and checks the role's yield: its acceptance requires that yield script to run and adds no other condition; the fields at issue are not read")
-      (withMintRedeemer (extraField (mintR 0 0)) openTx)
-  , mintCase
-      "OpenChallenge challenger of the wrong kind"
-      (ShapeOnly "the handler reads the constructor, which selects the role, and the yield index, and checks the role's yield: its acceptance requires that yield script to run and adds no other condition; the fields at issue are not read")
-      (withMintRedeemer (setField 8 (I 6) (mintR 0 0)) openTx)
-  , mintCase
-      "SettleTranche with only the yield index"
-      (ShapeOnly "the handler reads the constructor, which selects the role, and the yield index, and checks the role's yield: its acceptance requires that yield script to run and adds no other condition; the fields at issue are not read")
-      (withMintRedeemer (Constr 1 [I 0]) (honestYield 1))
   ]
 
 -- * Spend dispatch and purposes

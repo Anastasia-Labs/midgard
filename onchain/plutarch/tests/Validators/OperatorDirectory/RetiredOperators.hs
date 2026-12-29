@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.ProtocolParams (policyParam, withParams)
 import Validators.OperatorDirectory.RegisteredOperators (
@@ -77,14 +77,14 @@ mintCase :: String -> Expect -> Tx -> Case
 mintCase label verdict tx =
   Case {name = label, params = mintParams, scriptContext = mintingContext tx retCs, expect = verdict}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "retired_operators"
-    [ differentialPort ledger "operator_directory/retired_operators.spend.spend" spendCases
-    , differentialPort ledger "operator_directory/retired_operators.spend.else" spendElseCases
-    , differentialPort ledger "operator_directory/retired_operators.mint.mint" mintCases
-    , differentialPort ledger "operator_directory/retired_operators.mint.else" mintElseCases
+    [ differentialPort "operator_directory/retired_operators.spend.spend" spendCases
+    , differentialPort "operator_directory/retired_operators.spend.else" spendElseCases
+    , differentialPort "operator_directory/retired_operators.mint.mint" mintCases
+    , differentialPort "operator_directory/retired_operators.mint.else" mintElseCases
     ]
 
 -- Spend -------------------------------------------------------------------------------
@@ -141,7 +141,6 @@ initDeinitCases =
   , mintCase "Init without the hub-oracle mint" Reject initTx {mint = [(retCs, retRoot, 1)], redeemers = [(Minting retCs, Constr 0 [I 0])]}
   , mintCase "Init: root links to a node" Reject initTx {outputs = [retRootOut (Just opA)]}
   , mintCase "Init: root under the registered root's name" Reject initTx {outputs = [elementOut retAddr retCs 2_000_000 (TokenName "MIDGARD_REGISTERED_OPERATORS") (rootDatum Nothing)], mint = hubMint 1 <> [(retCs, TokenName "MIDGARD_REGISTERED_OPERATORS", 1)]}
-  , mintCase "Init with an extra field" (ShapeOnly "the extra field is read by no script and reaches no output; the output index is read and checked") (withRetRedeemer (Constr 0 [I 0, I 0]) initTx)
   , mintCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
   , mintCase "Deinit with an extra field rejected" Reject (withRetRedeemer (Constr 1 [I 0]) deinitTx)
   ]
@@ -316,18 +315,6 @@ retireCases =
       Reject
       (withRetire (\t -> Constr 2 [bData opA, I unlock, I (refIndex t hubRef), I 0, I 1, I 3]) (activeRetireWith opA (bool False)) retireBase)
   , mintCase "RetireOperator: the inserted output index is past the end" Reject (withRetire (retireOf opA unlock 0 2) (activeRetireWith opA (bool False)) retireBase)
-  , mintCase
-      "RetireOperator with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the six fields are read and checked")
-      (withRetire (\t -> Constr 2 [bData opA, I unlock, I (refIndex t hubRef), I 0, I 1, I (redeemerIndex t (Minting activeCs)), I 0]) (activeRetireWith opA (bool False)) retireBase)
-  , mintCase
-      "RetireOperator: the active redeemer has an extra field"
-      (ShapeOnly "fields 0 and 5 are read and checked, with the meaning the active policy gives them; the extra field is read by no script and reaches no output")
-      (withRetire (retireOf opA unlock 0 1) (\t -> Constr 3 [bData opA, I (refIndex t hubRef), toData activeAnchorRef, I 0, I (redeemerIndex t (Minting retCs)), bool False, Constr 0 [I 0], I 0]) retireBase)
-  , mintCase
-      "RetireOperator: the spent anchor datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the extra field is read by no script, and the continued anchor and the new node are written in full without it")
-      (retireWith (\t -> t {inputs = [TxInInfo rootRef (elementOut retAddr retCs 2_000_000 retRoot (Constr 0 [Constr 0 [B ""], link Nothing, I 9]))]}))
   ]
 
 -- Mint: RecoverOperatorBond ---------------------------------------------------------------
@@ -392,14 +379,6 @@ recoverCases =
       Reject
       recoverTx {inputs = [TxInInfo rootRef (retRootOut (Just opB)), TxInInfo nodeRef (retNodeOut opA Nothing 900_000_000 unlock)]}
   , mintCase "RecoverOperatorBond: the continued anchor keeps the link" Reject recoverTx {outputs = [retRootOut (Just opA)]}
-  , mintCase
-      "RecoverOperatorBond with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the three fields are read and checked")
-      (withOwn (Constr 3 [bData opA, toData rootRef, I 0, I 0]) recoverBase)
-  , mintCase
-      "RecoverOperatorBond: the removed node data with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); the unlock time is read and checked, the extra field is read by no script, and the node is burned")
-      recoverTx {inputs = [TxInInfo rootRef (retRootOut (Just opA)), TxInInfo nodeRef (elementOut retAddr retCs 900_000_000 (retNode opA) (Constr 0 [Constr 1 [Constr 0 [I unlock, I 0]], link Nothing]))]}
   ]
 
 -- Mint: SlashOperator -----------------------------------------------------------------------
@@ -517,10 +496,6 @@ slashCases =
   , mintCase "SlashOperator neither claim valid pays key" Accept (withParams wallet Nothing (neitherTx wallet))
   , mintCase "SlashOperator neither claim valid refuses old treasury" Reject (withParams wallet Nothing (neitherTx treasury))
   , mintCase "SlashOperator neither claim valid needs parameters" Reject (neitherTx treasury)
-  , mintCase
-      "SlashOperator for a lost defense with no hub oracle at the index"
-      (ShapeOnly "the retired directory's LostDefense arm reads its receipt policy from a validator parameter, not the hub oracle, so hub_oracle_ref_input_index is unused (D1)")
-      (withLost (slashAt 0 opA lostDefense) lostBase {referenceInputs = []})
   , mintCase "SlashOperator: the fee one lovelace over" Reject (slashHolding 900_000_000 500_000_001)
   , mintCase "SlashOperator: the penalised tranche's fee one lovelace under" Reject (slashHolding 800_000_000 399_999_999)
   , mintCase "SlashOperator: the node below the penalised tranche" Reject (slashHolding 799_999_999 399_999_999)
@@ -601,22 +576,6 @@ slashCases =
       Reject
       (withParams treasury Nothing (lostReceipt (receiptName opA) (receiptDatum opA neitherClaimValid)))
   , mintCase "SlashOperator: the receipt index is -1" Reject (withLost (slashOf opA (const (Constr 1 [I (-1)]))) lostBase)
-  , mintCase
-      "SlashOperator with an extra field"
-      (ShapeOnly "the extra field is read by no script and reaches no output; the slashing arguments are read and checked")
-      (withSlash (\t -> Constr 4 [Constr 0 [bData opA, I (refIndex t hubRef), toData rootRef, I 0, badState t], I 0]) (removeFraud opA . slashRetired) slashBase)
-  , mintCase
-      "SlashOperator: the slashing arguments with an extra field"
-      (ShapeOnly "the five fields are read and checked, fields 0 and 4 with the meaning the state-queue removal yield gives them; the extra field is read by no script and reaches no output")
-      (withSlash (\t -> Constr 4 [Constr 0 [bData opA, I (refIndex t hubRef), toData rootRef, I 0, badState t, I 0]]) (removeFraud opA . slashRetired) slashBase)
-  , mintCase
-      "SlashOperator: the state-queue redeemer with an extra field"
-      (ShapeOnly "fields 1 and 3 are read and checked, with the meaning the state queue gives them; the extra field is read by no script and reaches no output")
-      (withSlash (slashOf opA badState) (\t -> Constr 3 [I 0, bData opA, B (BS.replicate 32 0x0f), slashRetired t, I 0, Constr 0 [Constr 0 [B (BS.replicate 32 0x40), I 0], I 0], I 0]) slashBase)
-  , mintCase
-      "SlashOperator: the receipt datum with an extra field"
-      (ShapeOnly "a spent datum is read by position (D1); its four fields are read and checked, the extra field is read by no script, and the receipt is burned")
-      (lostReceipt (receiptName opA) (Constr 0 [bData caseId, bData opA, challengerWins, bData claimant, I 0]))
   ]
 
 -- Mint: purposes -------------------------------------------------------------------

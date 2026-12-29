@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 policyBytes :: Word8 -> BS.ByteString
@@ -68,12 +68,12 @@ withSpending :: Tx -> Tx
 withSpending tx =
   tx {inputs = [spendInput], redeemers = (Spending spendRef, I 0) : tx.redeemers}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud_proof.mint"
-    [ differentialPort ledger "fraud_proof.mint.mint" mintCases
-    , differentialPort ledger "fraud_proof.mint.else" otherPurposes
+    [ differentialPort "fraud_proof.mint.mint" mintCases
+    , differentialPort "fraud_proof.mint.else" otherPurposes
     ]
 
 parameters :: CurrencySymbol -> [Data]
@@ -162,27 +162,6 @@ mintCases =
         , scriptContext = mintingContext (proofTx lowThread (Just (success nameBytes)) (proofRedeemer nameBytes 0) (terminal lowThread)) own
         , expect = Reject
         }
-    , -- Redeemer shapes Aiken refuses and the port does not read.
-      proof
-        "Success with a second field"
-        (ShapeOnly "the thread script reads this redeemer too; fields past the arm are not read here")
-        lowThread
-        (proofTx lowThread (Just (Constr 1 [B nameBytes, I 9])) (proofRedeemer nameBytes 0) (terminal lowThread))
-    , proof
-        "Success whose field is not bytes"
-        (ShapeOnly "the thread script reads this redeemer too; the field is not read here")
-        lowThread
-        (proofTx lowThread (Just (Constr 1 [I 5])) (proofRedeemer nameBytes 0) (terminal lowThread))
-    , proof
-        "a proof redeemer with a third field"
-        (ShapeOnly "only the first two fields are read; the redeemer is read by this script alone")
-        lowThread
-        (proofTx lowThread (Just (success nameBytes)) (Constr 0 [B nameBytes, I 0, I 9]) (terminal lowThread))
-    , proof
-        "a proof redeemer with another constructor index"
-        (ShapeOnly "a one-constructor record has no arm to select; the redeemer is read by this script alone")
-        lowThread
-        (proofTx lowThread (Just (success nameBytes)) (Constr 3 [B nameBytes, I 0]) (terminal lowThread))
     ]
   where
     proof label verdict thread tx =

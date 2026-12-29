@@ -29,16 +29,16 @@ import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Ledger, evaluated, units)
+import Testing.Differential (evaluated, units)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek kernel, third slice"
     [ testGroup "model and private helpers" helperChecks
-    , testGroup "cek_builtin_bls_v1" (blsProbes ledger)
-    , testGroup "cek_builtin_direct_v1" (directProbes ledger)
+    , testGroup "cek_builtin_bls_v1" blsProbes
+    , testGroup "cek_builtin_direct_v1" directProbes
     ]
 
 -- Port wrappers -----------------------------------------------------------------
@@ -432,9 +432,9 @@ helperChecks =
 
 -- Probes: cek_builtin_bls_v1.ak -------------------------------------------------
 
-blsProbes :: Ledger -> [TestTree]
-blsProbes ledger =
-  [ probe ledger "cek_builtin_bls_v1.verify_direct_bls_final.mint"
+blsProbes :: [TestTree]
+blsProbes =
+  [ probe "cek_builtin_bls_v1.verify_direct_bls_final.mint"
       (plam $ \a -> pbool (pverifyDirectBlsFinal # bytesAt 0 a # pat 1 a # pat 2 a # pat 3 a))
       [ c "cost: 2-leaf generator equality -> True"
           [B (finalBuiltinRoot mlLeafRoot mlLeafRoot), expr1, expr1, boolV True]
@@ -479,7 +479,7 @@ blsProbes ledger =
           [B (h 1), mlLeafD g1GenWitness (Constr 0 [B (tyCbor TG2), B ("\x58\x60" <> g2GenBytes)]), expr1, boolV True]
           Fails
       ]
-  , probe ledger "cek_builtin_bls_v1.verify_direct_bls_final_roots.mint"
+  , probe "cek_builtin_bls_v1.verify_direct_bls_final_roots.mint"
       (plam $ \a -> pbool (pverifyDirectBlsFinalRoots # bytesAt 0 a # bytesAt 1 a # bytesAt 2 a # pat 3 a # pat 4 a # pat 5 a))
       [ c "cost: 2-leaf matching roots -> True"
           [B (finalBuiltinRoot mlLeafRoot mlLeafRoot), B mlLeafRoot, B mlLeafRoot, expr1, expr1, boolV True]
@@ -506,7 +506,7 @@ blsProbes ledger =
           [B (finalBuiltinRoot mlSixRoot mlSixRoot), B mlSixRoot, B mlSixRoot, expr6, expr6, boolV True]
           Fails
       ]
-  , probe ledger "cek_builtin_bls_v1.verify_authenticated_bls_final.mint"
+  , probe "cek_builtin_bls_v1.verify_authenticated_bls_final.mint"
       (plam $ \a -> pbool (pverifyAuthenticatedBlsFinal # pat 0 a # pat 1 a # pat 2 a))
       [ c "cost: 2-leaf generator equality -> True"
           [expr1, expr1, boolV True]
@@ -534,8 +534,8 @@ blsProbes ledger =
 
 -- Probes: cek_builtin_direct_v1.ak ----------------------------------------------
 
-directProbes :: Ledger -> [TestTree]
-directProbes ledger =
+directProbes :: [TestTree]
+directProbes =
   let sha2, sha3, b2b256, keccak, b2b224, ripemd :: ByteString -> ByteString
       sha2 = Builtins.fromBuiltin . Builtins.sha2_256 . Builtins.toBuiltin
       sha3 = Builtins.fromBuiltin . Builtins.sha3_256 . Builtins.toBuiltin
@@ -559,7 +559,7 @@ directProbes ledger =
       g1MinScalar = g1CompressB (Builtins.bls12_381_G1_scalarMul (-two4095) g1Gen)
       g2MaxScalar = g2CompressB (Builtins.bls12_381_G2_scalarMul (two4095 - 1) g2Gen)
       g2MinScalar = g2CompressB (Builtins.bls12_381_G2_scalarMul (-two4095) g2Gen)
-   in [ probe ledger "cek_builtin_direct_v1.verify_direct_scalar_semantics.mint"
+   in [ probe "cek_builtin_direct_v1.verify_direct_scalar_semantics.mint"
           (plam $ \a -> pbool (pverifyDirectScalarSemantics # intAt 0 a # (pasList # pat 1 a) # pat 2 a))
           [ -- Integer binary 0..9
             c "cost: addInteger (0)" [I 0, List [intV 41, intV 1], intV 42] (Returns (boolD True))
@@ -653,7 +653,7 @@ directProbes ledger =
           , c "refuses revealed payload over 9215" revOver9215 Fails
           , c "refuses revealed payload over 9215 even on unsupported tag" [I 70, List [bigPayload 4608, bigPayload 4608], intV 0] Fails
           ]
-      , probe ledger "cek_builtin_direct_v1.verify_direct_structured_semantics.mint"
+      , probe "cek_builtin_direct_v1.verify_direct_structured_semantics.mint"
           (plam $ \a -> pbool (pverifyDirectStructuredSemantics # intAt 0 a # (pasList # pat 1 a) # pat 2 a))
           [ -- Pair & List 29..35
             c "cost: fstPair (29)" [I 29, List [pairV TInt TBytes (I 7) (B "a")], intV 7] (Returns (boolD True))
@@ -729,7 +729,7 @@ directProbes ledger =
           , c "refuses millerLoop invalid G1 point" [I 68, List [g1V (BS.replicate 48 0), g2V g2GenBytes], mlV mlLeafRoot] Fails
           , c "refuses revealed payload over 9215" [I 29, List [bigPayload 4608, bigPayload 4608], intV 0] Fails
           ]
-      , probe ledger "cek_builtin_direct_v1.verify_pv11_semantics.mint"
+      , probe "cek_builtin_direct_v1.verify_pv11_semantics.mint"
           (plam $ \a -> pbool (pverifyPv11Semantics # intAt 0 a # (pasList # pat 1 a) # pat 2 a))
           [ c "cost: expModInteger (87) power" [I 87, List [intV 3, intV 5, intV 7], intV 5] (Returns (boolD True))
           , c "expModInteger (87) modular inverse" [I 87, List [intV 3, intV (-1), intV 7], intV 5] (Returns (boolD True))
@@ -774,7 +774,7 @@ directProbes ledger =
           , c "refuses tag 101 (outside PV11)" [I 101, List [], boolV True] Fails
           , c "refuses revealed payload over 9215" [I 87, List [bigPayload 4608, bigPayload 4608, intV 7], intV 0] Fails
           ]
-      , probe ledger "cek_builtin_direct_v1.verify_direct_builtin.mint"
+      , probe "cek_builtin_direct_v1.verify_direct_builtin.mint"
           (plam $ \a -> pbool (pverifyDirectBuiltin # intAt 0 a # (pasList # pat 1 a) # pat 2 a))
           [ c "cost: addInteger (0)" [I 0, List [intV 41, intV 1], intV 42] (Returns (boolD True))
           , c "cost: sha2_256 (18)" [I 18, List [bytesV "midgard"], bytesV (sha2 "midgard")] (Returns (boolD True))

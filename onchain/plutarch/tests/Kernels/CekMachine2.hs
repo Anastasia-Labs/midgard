@@ -27,14 +27,13 @@ import Midgard.Lib.Data (pat, pats)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek machine kernel, final slice (K147)"
-    [ testGroup "cek_machine_steps_v1" (machineStepProbes ledger)
+    [ testGroup "cek_machine_steps_v1" machineStepProbes
     ]
 
 -- Port wrappers -----------------------------------------------------------------
@@ -293,8 +292,8 @@ narrowMapStepHex =
 
 -- Probes (all 7 remaining pub fns of cek-machine-v1.ak) -------------------------
 
-machineStepProbes :: Ledger -> [TestTree]
-machineStepProbes ledger =
+machineStepProbes :: [TestTree]
+machineStepProbes =
   let -- Halting constant fixtures
       unitConstW = Constr 0 [B unitTypeRoot, B h02, I 1, B h03, I 1]
       unitConstR = constantHash unitTypeRoot h02 1 h03 1
@@ -459,7 +458,6 @@ machineStepProbes ledger =
       -- expModInteger sizes [1, 1, 1]: 607153 + 231697 + 53144 = 891994, mem = 1
       expModPost = st0 5 errTerm emptyEnv emptyCont 7 (100 + 891994) 101
    in [ probe
-          ledger
           "cek_machine_steps_v1.verify_return_case_constant.mint"
           (plam $ \xs -> pbool (pverifyReturnCaseConstant # pat 0 xs # pat 1 xs # pat 2 xs # pat 3 xs # intAt 4 xs # bsAt 5 xs # bsAt 6 xs # bsAt 7 xs))
           [ c "bool True selects branch 1"
@@ -485,7 +483,6 @@ machineStepProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_steps_v1.verify_return_step.mint"
           (plam $ \xs -> pbool (pverifyReturnStep # pat 0 xs # pat 1 xs # pat 2 xs))
           [ -- 13: ReturnEmptyContinuation
@@ -630,7 +627,6 @@ machineStepProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_steps_v1.verify_case_select_step.mint"
           (plam $ \xs -> pbool (pverifyCaseSelectStep # pat 0 xs # pat 1 xs # pat 2 xs))
           [ c "SelectCaseBranch aux 1 -> advance branch"
@@ -662,7 +658,6 @@ machineStepProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_steps_v1.verify_case_apply_step.mint"
           (plam $ \xs -> pbool (pverifyCaseApplyStep # pat 0 xs # pat 1 xs # pat 2 xs))
           [ c "ApplyCaseValue len 2 -> advance"
@@ -688,7 +683,6 @@ machineStepProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_steps_v1.verify_semantic_builtin_control_step.mint"
           (plam $ \xs -> pbool (pverifySemanticBuiltinControlStep # pat 0 xs # pat 1 xs # pat 2 xs))
           [ c "StepBuiltinListToMap golden 1-pair scan"
@@ -735,7 +729,6 @@ machineStepProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_steps_v1.verify_authenticated_map_conversion_nodes.mint"
           (plam $ \xs -> pbool (pverifyAuthenticatedMapConversionNodes # pat 0 xs # pat 1 xs # intAt 2 xs # listAt 3 xs # pat 4 xs # pat 5 xs # pat 6 xs))
           [ c "golden empty_unmap (tag 43)"
@@ -767,7 +760,6 @@ machineStepProbes ledger =
               (Returns (boolD True))
           ]
       , probe
-          ledger
           "cek_machine_steps_v1.verify_core_step.mint"
           (plam $ \xs -> pats [0, 1, 2] xs $ \case [a, b, w] -> pbool (pverifyCoreStep # a # b # w); _ -> perror)
           [ -- Mode 0: compute

@@ -22,7 +22,7 @@ import Midgard.FaultProof.ResolvedOutputNonCanonical (inputSpentOutputNonCanonic
 import Midgard.Lib.CanonicalPlutusData (emptyStackRoot)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -604,8 +604,8 @@ step05Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "resolved_output_non_canonical (P064)"
     [ diff "fraud_proofs/resolved_output_non_canonical/step_01.main" step01Cases (purposeCases (step1Params threadCs))
@@ -620,6 +620,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]

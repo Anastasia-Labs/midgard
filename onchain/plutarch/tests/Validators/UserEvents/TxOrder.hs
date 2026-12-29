@@ -10,17 +10,17 @@ import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "user_events/tx_order_v1"
-    [ differentialPort ledger "user_events/tx_order_v1.spend.spend" spendCases
-    , differentialPort ledger "user_events/tx_order_v1.spend.else" spendPurposeCases
-    , differentialPort ledger "user_events/tx_order_v1.mint.mint" mintCases
-    , differentialPort ledger "user_events/tx_order_v1.mint.else" mintPurposeCases
+    [ differentialPort "user_events/tx_order_v1.spend.spend" spendCases
+    , differentialPort "user_events/tx_order_v1.spend.else" spendPurposeCases
+    , differentialPort "user_events/tx_order_v1.mint.mint" mintCases
+    , differentialPort "user_events/tx_order_v1.mint.else" mintPurposeCases
     ]
 
 -- * Bytes, hashes and names
@@ -899,14 +899,6 @@ mintShapeCases =
   , shape "a certified carriage entry whose certificate index is bytes" (certified 0 bigInputs id (\m -> m {mCarriage = List [Constr 2 [B "\x03", List [I 1, I 2]]]}))
   , shape "a certified carriage entry whose chunk indices are not a list" (certified 0 bigInputs id (\m -> m {mCarriage = List [Constr 2 [I 3, I 1]]}))
   , shape "a certified carriage entry with a chunk index that is bytes" (certified 0 bigInputs id (\m -> m {mCarriage = List [Constr 2 [I 3, List [I 1, B "\x02"]]]}))
-  , mintCase
-      "the hub datum has a 25th field and an integer where an unread address was"
-      (ShapeOnly "the hub UTxO is authenticated by its token and address; only the tx-order address (field 19) is read, and it must still equal the order output's address")
-      simple {mHub = hubWith (scriptAddr hubH) hubValue (inlineD (appended (setField 11 (I 0) hubDatum) (I 0)))}
-  , mintCase
-      "the certificate datum has a seventh field and an owner that is not bytes"
-      (ShapeOnly "the certificate is authenticated by its token; the transaction id, field index, field hash, length and digest count are read and checked, and the joined chunks must still hash to the committed field")
-      (certified 0 bigInputs (\d -> appended (setField 0 (I 0) d) (I 0)) id)
   ]
   where
     shape why = mintCase ("redeemer shape: " <> why) Reject
@@ -1260,7 +1252,6 @@ spendCases =
        , spendCase "an unrelated script withdrawal is permitted alongside tx-order settlement" Accept settled {sWithdrawals = [(ScriptCredential (ScriptHash (toBuiltin otherH)), 0)]}
        ]
     <> spendRejects
-    <> spendShapeCases
 
 spendRejects :: [Case]
 spendRejects =
@@ -1370,52 +1361,6 @@ spendRejects =
     richOut why assets = spendCase why Reject rich {sOutput = TxOut richAddress (value 7_000_000 assets) (inlineD (List [I 1, B "refund"])) Nothing}
     deep = baseS d0 validVerdict p0 {bits = 2, siblings = [bs 32 0xb1, bs 32 0xb2]}
     withSteps ss = settled {sMembership = setField 2 (List ss) settled.sMembership}
-
-spendShapeCases :: [Case]
-spendShapeCases =
-  [ spendCase
-      "the spend redeemer has a ninth field"
-      (ShapeOnly "the eight fields are read and each is checked as before; a ninth is read by no script and reaches no output")
-      (withRedeemer (\r -> appended r (I 0)) settled)
-  , spendCase
-      "the spend redeemer is constructor 1"
-      (ShapeOnly "the redeemer has one constructor, so its index selects nothing; every field is read and checked as before")
-      (withRedeemer (reconstructed 1) settled)
-  , let odd = Constr 77 [B "not a reason", List []]
-     in spendCase
-          "a verdict of no known constructor, as the block recorded it"
-          (ShapeOnly "the verdict is only hashed into the leaf the membership proof must open in the confirmed root; whatever the block recorded settles the order, and nothing else reads it")
-          (baseS d0 odd p0)
-  , spendCase
-      "a block proof and a membership with an extra field each"
-      (ShapeOnly "the six and the three fields are read and the proofs must still reach the confirmed root; an extra field is read by no script")
-      settled {sBlockProof = appended settled.sBlockProof (I 0), sMembership = appended settled.sMembership (I 0)}
-  , spendCase
-      "a branch step with a third field"
-      (ShapeOnly "the skip and the neighbours are read and the proof must still give the membership root; a third field is read by no script")
-      (let s = baseS d0 validVerdict p0 {steps = [Branch 0 neighbors4]} in s {sMembership = setField 2 (List [Constr 0 [I 0, B neighbors4, I 0]]) s.sMembership})
-  , spendCase
-      "the burn redeemer's carriage is not a list"
-      (ShapeOnly "of the tx-order policy's redeemer the spend reads the event's constructor and the token name, which fix the token whose removal the refund value is held to; the carriage decides nothing here")
-      settled {sBurnRedeemer = Constr 0 [Constr 1 [B nonce, I 2], I 0]}
-  , spendCase
-      "the order datum has a sixth field and its payload a fourth"
-      (ShapeOnly "the order id, transaction id, source, refund address and refund datum are read by position and bind the leaf and the refund output exactly as before; the mint lets no such datum exist under the token")
-      settled {sOrderDatum = inlineD (Constr 0 [Constr 0 [d0.dId, Constr 0 [d0.dTxId, d0.dCommitment, d0.dSource, I 0]], d0.dInclusion, d0.dWitness, d0.dAddress, d0.dRefundDatum, I 0])}
-  , spendCase
-      "the hub datum has a 25th field and an integer where an unread address was"
-      (ShapeOnly "the hub UTxO is authenticated by its token and address; only the state-queue, deposit-history, withdrawal-history and tx-order policies (fields 4, 7, 8 and 9) are read")
-      settled {sHub = hubWith (scriptAddr hubH) hubValue (inlineD (appended (setField 11 (I 0) hubDatum) (I 0)))}
-  , spendCase
-      "the confirmed state has a ninth field and its element a third"
-      (ShapeOnly "the state UTxO is authenticated by the state queue's root token; only the MMR root (field 7) is read, and the block proof must still reach it")
-      ( settled
-          { sState = stateWith stateValue (case stateDatum settledMmr of Constr 0 [Constr 0 [Constr 0 fs], link] -> Constr 0 [Constr 0 [Constr 0 (fs <> [I 0])], link, I 0]; d -> d)
-          }
-      )
-  ]
-  where
-    withRedeemer f s = s {sRedeemer = Just (f (fromMaybe (error "no redeemer") (lookup (Spending s.sOrderRef) (spendTx s).redeemers)))}
 
 spendPurposeCases :: [Case]
 spendPurposeCases =

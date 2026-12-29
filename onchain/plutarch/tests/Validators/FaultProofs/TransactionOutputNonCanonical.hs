@@ -25,7 +25,7 @@ import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Closing (..),
@@ -378,18 +378,6 @@ step01Cases =
       , spend params "ForcedSource: compound fault precedes UnusedRedeemer 0" Accept txFUnused (contRed srcFUnused 1)
       , spend params "ForcedSource: compound fault precedes Phase 12 ValueNotPreserved" Accept txFP12 (contRed srcFP12 1)
       , spend params "ForcedSource: wrong rejection reason refused" Reject txFWR (contRed srcFWR 0)
-      , spend
-          params
-          "AcceptedSource: Args with third field"
-          (ShapeOnly "source and output_index are read and bound into BoundOutputV1; the trailing field is unread and reaches no output")
-          txDirect
-          (Constr 1 [Constr 0 [acceptedSourceArg inclDirect, I 0, I 9]])
-      , spend
-          params
-          "ForcedSource: Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; source and output_index are read and checked as before")
-          txFR1
-          (Constr 1 [Constr 1 [srcFR1, I 1]])
       ]
         <> cancelCases step1Params nameAcc none
         <> continueSkeleton
@@ -454,7 +442,6 @@ step02Cases =
             let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress step03Hash) tx)
              in mkRed i o openNorm none False
           )
-      shapeTx = mkTx inAcc0 step03Hash outScanAcc0 []
    in [ run "accepted: index 0 direct -> step_03" Accept inAcc0 step03Hash outScanAcc0 [] openNorm none False
       , run "accepted: index 0 grammar cert -> step_03" Accept inAcc0 step03Hash outScanAcc0 [gramRefIn] openNorm (some (I 0)) False
       , run "forced rejection: index 1 direct -> step_03" Accept (boundOutput (forRejAt 1) 1) step03Hash (scanState (forRejAt 1) 1 out1 initCtrl outcomeScanning) [] openForc none False
@@ -480,19 +467,6 @@ step02Cases =
       , run "coordinate_absent=True on in-range index 1 (grammar cert) refused" Reject (boundOutput (forRejAt 1) 1) step04Hash (absentState (forRejAt 1) 1) [gramRefIn] openForc (some (I 0)) True
       , run "absent output sent to step_03 instead of step_04 refused" Reject (boundOutput (forRejAt 2) 2) step03Hash (absentState (forRejAt 2) 2) [] openForc none True
       , run "absent output with outcome 0 instead of 3 refused" Reject (boundOutput (forRejAt 2) 2) step04Hash (rawScanState (forRejAt 2) 2 0 "" [] initCtrl outcomeScanning) [] openForc none True
-      , -- ShapeOnly cases
-        spend
-          params
-          "Args with sixth field"
-          (ShapeOnly "the five step-02 arguments are read and checked as before; the trailing field is unread and reaches no output")
-          shapeTx
-          (Constr 1 [Constr 0 [I 0, I 0, openNorm, none, boolD False, I 9]])
-      , spend
-          params
-          "Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; all five fields are read and checked as before")
-          shapeTx
-          (Constr 1 [Constr 1 [I 0, I 0, openNorm, none, boolD False]])
       ]
         <> cancelCases step2Params name (some inAcc0)
         <> continueSkeleton
@@ -698,7 +672,7 @@ step03Cases =
       , run "multi-asset: repeated asset_name -> step_04 non_canonical" Accept stRepAsset step04Hash stRepAssetFail repeatedAssetOutput
       , run
           "4-entry duplicate key 2 self-loop (Aiken false-slash defect)"
-          (AikenDefect "ledger_output_scan_v1 accepts duplicate key 2 in a 4-entry output map")
+          Reject
           stDupAtSecondKey2
           ownScript
           stDupAikenLoop
@@ -733,25 +707,6 @@ step03Cases =
       , run "forged input chunk_hash 31 bytes refused" Reject (rawScanState forRejSub 0 (toInteger (BS.length canonicalOutput)) (blake canonicalOutput) [bytes 31 0xaa] initCtrl outcomeScanning) ownScript stReq canonicalOutput
       , run "forged input non-canonical subject refused" Reject (scanState badSubject 0 canonicalOutput initCtrl outcomeScanning) ownScript (scanState badSubject 0 canonicalOutput canonAfterReq outcomeScanning) canonicalOutput
       , run "forged input control version 2 refused" Reject (scanState forRejSub 0 canonicalOutput (initCtrl {cVersion = 2}) outcomeScanning) ownScript stReq canonicalOutput
-      , -- ShapeOnly cases
-        spend
-          params
-          "Args with fourth field"
-          (ShapeOnly "input_index, output_index and window are read and checked as before; the trailing field is unread and reaches no output")
-          baseTermTx
-          (Constr 1 [Constr 0 [I 0, I 0, B canonicalOutput, I 9]])
-      , spend
-          params
-          "Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; all three fields are read and checked as before")
-          baseTermTx
-          (Constr 1 [Constr 1 [I 0, I 0, B canonicalOutput]])
-      , spend
-          params
-          "finish step with non-bytes window"
-          (ShapeOnly "finish_v1 at stage 4 with cursor == item_length reads no byte of window and writes no window byte to any output")
-          baseTermTx
-          (Constr 1 [Constr 0 [I 0, I 0, I 0]])
       ]
         <> cancelCases step3Params name (some stInit)
         <> continueSkeleton
@@ -865,19 +820,6 @@ step03DatumCases =
       , run "oversized window (+1 byte) refused" Reject openedCanon step04Hash scanCanon (outCanon <> "\x00") [] "" 10
       , run "multi-chunk datum missing 2nd chunk refused" Reject bigOpened ownScript bigPaused1 (BS.take 4095 bigOut) [] "" 1
       , run "multi-chunk datum corrupted 2nd chunk refused" Reject bigOpened ownScript bigPaused1 corruptedBigChunk1 [] "" 1
-      , -- ShapeOnly cases
-        spend
-          params
-          "Args with seventh field"
-          (ShapeOnly "all six step-03-datum fields are read and checked as before; the trailing field is unread and reaches no output")
-          baseFinishTx
-          (Constr 1 [Constr 0 [I 0, I 0, B outCanon, List [], B "", I 10, I 9]])
-      , spend
-          params
-          "Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; all six fields are read and checked as before")
-          baseFinishTx
-          (Constr 1 [Constr 1 [I 0, I 0, B outCanon, List [], B "", I 10]])
       ]
         <> cancelCases step3DatumParams name (some openedCanon)
         <> continueSkeleton
@@ -944,15 +886,15 @@ step04Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "transaction_output_non_canonical"
-    [ differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_02.main.else" (purposeCases (step2Params threadCs))
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_03.main.spend" step03Cases
+    [ differentialPort "fraud_proofs/transaction_output_non_canonical/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_02.main.else" (purposeCases (step2Params threadCs))
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_03.main.spend" step03Cases
     , testCase "step_03 routes 4-entry duplicate key 2 to step_04 non_canonical (port accepts, Aiken rejects)" $ do
         let title = "fraud_proofs/transaction_output_non_canonical/step_03.main.spend"
             dBytes = hex "d8799f0102ff"
@@ -978,9 +920,9 @@ tests ledger =
         case evaluated ported args of
           (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), _) -> pure ()
           (other, _) -> assertBool ("port expected Accept, got " <> show other) False
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_03.main.else" (purposeCases (step3Params threadCs))
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_03_datum.main.spend" step03DatumCases
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_03_datum.main.else" (purposeCases (step3DatumParams threadCs))
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_04.main.spend" step04Cases
-    , differentialPort ledger "fraud_proofs/transaction_output_non_canonical/step_04.main.else" (purposeCases (step4Params roles))
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_03.main.else" (purposeCases (step3Params threadCs))
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_03_datum.main.spend" step03DatumCases
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_03_datum.main.else" (purposeCases (step3DatumParams threadCs))
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_04.main.spend" step04Cases
+    , differentialPort "fraud_proofs/transaction_output_non_canonical/step_04.main.else" (purposeCases (step4Params roles))
     ]

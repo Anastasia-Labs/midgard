@@ -48,9 +48,6 @@ module Validators.FaultProofs.ValidationTraceValueAndMintModel (
   elseCases,
   yieldElseCases,
   siblingIn,
-  d2Defect,
-  shapeOnlyAction,
-  l17Redundant,
 
   -- * ValueAndMint state & work-witness builders
   baseTxFixture,
@@ -359,21 +356,6 @@ yieldElseCases ps =
 
 siblingIn :: TxInInfo
 siblingIn = TxInInfo otherRef (mkOut ownH 2_000_000 [(threadPolicy, threadTokenName, 1)] Nothing)
-
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly
-    "D1: unread trailing field on single-constructor action changes no decision and reaches no output"
-
-l17Redundant :: Expect
-l17Redundant =
-  ProvenRedundant
-    "L17: a withdrawal from a Plutus script always carries a withdraw redeemer (docs/cross-validator-facts.md, The yield's redeemer)"
 
 -- ValueAndMint state & work-witness builders ----------------------------------
 

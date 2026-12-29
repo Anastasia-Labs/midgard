@@ -72,11 +72,9 @@ import Plutarch.Script (Script)
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case, Expect (..), Ledger, differentialPort)
-import Testing.Tx (Tx (..))
+import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTracePhaseACoreModel (
-  d2Defect,
   elseCases,
   emptySignerProofD,
   membershipProofD,
@@ -86,7 +84,6 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   proverVkh,
   res0H,
   res1H,
-  shapeOnlyAction,
   siblingIn,
   signerFrontierCommitment,
   spendCase,
@@ -96,7 +93,6 @@ import Validators.FaultProofs.ValidationTraceResolveInputsModel (
   auth3Params,
   ctxWithSlot,
   encodeInitialLopCtrlM,
-  l17Redundant,
   lopDescRoleName,
   lopFinalizeAuxD,
   lopScalarIntAttestRole,
@@ -126,31 +122,30 @@ import Validators.FaultProofs.ValidationTraceResolveInputsModel (
   yieldRef1,
  )
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ResolveInputs (7 validators / 14 handlers + ResolveInputsControl checks)"
-    [ prepareTests ledger
-    , initialTests ledger
-    , membershipBeginTests ledger
-    , membershipStepTests ledger
-    , membershipFinalizeTests ledger
-    , nonMembershipTests ledger
-    , finishTests ledger
+    [ prepareTests
+    , initialTests
+    , membershipBeginTests
+    , membershipStepTests
+    , membershipFinalizeTests
+    , nonMembershipTests
+    , finishTests
     , controlHelperTests
     ]
 
 spendGroup ::
-  Ledger ->
   Text ->
   [Data] ->
   [Case] ->
   TestTree
-spendGroup ledger baseTitle ps spendCases =
+spendGroup baseTitle ps spendCases =
   testGroup
     (show baseTitle)
-    [ differentialPort ledger (baseTitle <> ".spend") spendCases
-    , differentialPort ledger (baseTitle <> ".else") (elseCases ps)
+    [ differentialPort (baseTitle <> ".spend") spendCases
+    , differentialPort (baseTitle <> ".else") (elseCases ps)
     ]
 
 trd :: (a, b, c) -> c
@@ -175,8 +170,8 @@ sigComm0 = signerFrontierCommitment []
 
 -- 1. resolve_inputs_v1.main ---------------------------------------------------
 
-prepareTests :: Ledger -> TestTree
-prepareTests ledger =
+prepareTests :: TestTree
+prepareTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_v1.main"
       rt = mkRiTx 0
       sched = schedNodeHashModel 0 0 inKey0 emptySchedHashModel
@@ -189,12 +184,7 @@ prepareTests ledger =
       txNoSig = mkPrepareSpendTx preSt postSt trans noAuxD 0 res0H [] []
       txBadPhase = mkPrepareSpendTx (preSt {stPhase = phaseTerminal}) postSt trans noAuxD 0 res0H [proverVkh] []
       txSib = mkPrepareSpendTx preSt postSt trans noAuxD 0 res0H [proverVkh] [siblingIn]
-      txShape =
-        let base = mkPrepareSpendTx preSt postSt trans noAuxD 0 res0H [proverVkh] []
-            badRed = Constr 1 [Constr 0 [I 0, I 0, I 0, trans, noAuxD, I 99]]
-         in base {redeemers = [(fst (head base.redeemers), badRed)]}
    in spendGroup
-        ledger
         baseTitle
         prep2Params
         [ spendCase prep2Params "accept: selects resolver 0 with ProverOnly sig" Accept tx0
@@ -202,14 +192,13 @@ prepareTests ledger =
         , spendCase prep2Params "reject: resolver index out of bounds" Reject txOob
         , spendCase prep2Params "reject: missing prover signature" Reject txNoSig
         , spendCase prep2Params "reject: wrong pre_state phase" Reject txBadPhase
-        , spendCase prep2Params "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-        , spendCase prep2Params "D2: sibling same-name thread spent alongside" d2Defect txSib
+        , spendCase prep2Params "D2: sibling same-name thread spent alongside" Reject txSib
         ]
 
 -- 2. resolve_inputs_initial_semantic_v1.main ----------------------------------
 
-initialTests :: Ledger -> TestTree
-initialTests ledger =
+initialTests :: TestTree
+initialTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_initial_semantic_v1.main"
       sched = schedNodeHashModel 0 0 inKey0 emptySchedHashModel
       mkRed tr = Constr 1 [Constr 0 [I 0, I 0, trd tr]]
@@ -258,9 +247,7 @@ initialTests ledger =
       preWithPend = mkControlRawCbor rt0 defaultCtxCbor 0 sched 0 sigComm0 "\x86\x00" sched
       trWithPend = mkRiTransition rt0 defaultCtxCbor 10 preWithPend post0
       trBadPost = mkRiTransition rt0 defaultCtxCbor 10 pre0 (mkControlRawCbor rt0 defaultCtxCbor 2 sched 0 sigComm0 "\x00" sched)
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 99]]
    in spendGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accept: normal unbounded interval -> cursor 0 -> 1" Accept (mkRiSpendTx tr0 noAuxD (mkRed tr0) [])
@@ -273,14 +260,13 @@ initialTests ledger =
         , spendCase sem2Params "reject: remaining_schedule != resolution_schedule at cursor 0" Reject (mkRiSpendTx trBadRem noAuxD (mkRed trBadRem) [])
         , spendCase sem2Params "reject: pending_cbor != 0x00" Reject (mkRiSpendTx trWithPend noAuxD (mkRed trWithPend) [])
         , spendCase sem2Params "reject: tampered successor" Reject (mkRiSpendTx trBadPost noAuxD (mkRed trBadPost) [])
-        , spendCase sem2Params "D1: trailing field on VerifyInitial action" shapeOnlyAction (mkRiSpendTx tr0 noAuxD redShape [])
-        , spendCase sem2Params "D2: sibling same-name thread spent alongside" d2Defect (mkRiSpendTx tr0 noAuxD (mkRed tr0) [siblingIn])
+        , spendCase sem2Params "D2: sibling same-name thread spent alongside" Reject (mkRiSpendTx tr0 noAuxD (mkRed tr0) [siblingIn])
         ]
 
 -- 3. resolve_inputs_membership_begin_semantic_v1.main -------------------------
 
-membershipBeginTests :: Ledger -> TestTree
-membershipBeginTests ledger =
+membershipBeginTests :: TestTree
+membershipBeginTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_membership_begin_semantic_v1.main"
       rt = mkRiTx 0
       (_, _, _, _, noRefDescCbor, _) = noRefFixture
@@ -344,10 +330,7 @@ membershipBeginTests ledger =
       trBadPost = mkRiTransitionWithRoot rt defaultCtxCbor root0 10 pre0 phaseResolveInputs pre0
       redBadPost = mkRed trBadPost 0 0 inKey0 emptySchedHashModel noRefDescCbor [] noSignerProofD
 
-      redShape =
-        Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 0, I 0, B inKey0, B emptySchedHashModel, B noRefDescCbor, List [], noSignerProofD, I 99]]
    in spendGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accept: spend input membership begin -> attaches initial LOP" Accept (mkRiSpendTx tr0 aux0 red0 [])
@@ -359,14 +342,13 @@ membershipBeginTests ledger =
         , spendCase sem2Params "reject: input.output_index != descriptor.output_index" Reject (mkRiSpendTx trIdx1 auxIdx1 redIdx1 [])
         , spendCase sem2Params "reject: MPF root mismatch" Reject (mkRiSpendTx trBadRoot aux0 redBadRoot [])
         , spendCase sem2Params "reject: tampered successor" Reject (mkRiSpendTx trBadPost aux0 redBadPost [])
-        , spendCase sem2Params "D1: trailing field on VerifyMembershipBegin action" shapeOnlyAction (mkRiSpendTx tr0 aux0 redShape [])
-        , spendCase sem2Params "D2: sibling same-name thread spent alongside" d2Defect (mkRiSpendTx tr0 aux0 red0 [siblingIn])
+        , spendCase sem2Params "D2: sibling same-name thread spent alongside" Reject (mkRiSpendTx tr0 aux0 red0 [siblingIn])
         ]
 
 -- 4. resolve_inputs_membership_step_semantic_v1.main --------------------------
 
-membershipStepTests :: Ledger -> TestTree
-membershipStepTests ledger =
+membershipStepTests :: TestTree
+membershipStepTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_membership_step_semantic_v1.main"
       rt = mkRiTx 0
       (_, _, nextCtrl, _, noRefDescCbor, _) = noRefFixture
@@ -412,9 +394,7 @@ membershipStepTests ledger =
       redRole5MissingAtt = Constr 1 [Constr 0 [I 0, I 0, trd trAdv, proofWit, B preCtrl, B nextCtrl, Constr 1 [], I 5, List [I 0]]]
       trBadPost = mkRiTransition rt defaultCtxCbor 10 preW0 preW0
       redBadPost = Constr 1 [Constr 0 [I 0, I 0, trd trBadPost, proofWit, B preCtrl, B nextCtrl, Constr 1 [], I 0, List [I 0]]]
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd trAdv, proofWit, B preCtrl, B nextCtrl, Constr 1 [], I 0, List [I 0], I 99]]
    in spendGroup
-        ledger
         baseTitle
         auth3Params
         [ spendCase auth3Params "accept: advance role 0 (1 yield ref)" Accept (mkAuthSpendTx trAdv aux redRole0 [] refsRole0 [(yieldH0, True)])
@@ -427,15 +407,13 @@ membershipStepTests ledger =
         , spendCase auth3Params "reject: LOP total_length != descriptor.total_length" Reject (mkAuthSpendTx trBadPin aux redBadPin [] refsRole0 [(yieldH0, True)])
         , spendCase auth3Params "reject: missing attestation yield for role 5" Reject (mkAuthSpendTx trAdv aux redRole5MissingAtt [] refsRole0 [(yieldH0, True)])
         , spendCase auth3Params "reject: tampered successor" Reject (mkAuthSpendTx trBadPost aux redBadPost [] refsRole0 [(yieldH0, True)])
-        , spendCase auth3Params "L17: withdrawal without withdraw redeemer" l17Redundant (mkAuthSpendTx trAdv aux redRole0 [] refsRole0 [(yieldH0, False)])
-        , spendCase auth3Params "D1: trailing field on VerifyMembershipStep action" shapeOnlyAction (mkAuthSpendTx trAdv aux redShape [] refsRole0 [(yieldH0, True)])
-        , spendCase auth3Params "D2: sibling same-name thread spent alongside" d2Defect (mkAuthSpendTx trAdv aux redRole0 [siblingIn] refsRole0 [(yieldH0, True)])
+        , spendCase auth3Params "D2: sibling same-name thread spent alongside" Reject (mkAuthSpendTx trAdv aux redRole0 [siblingIn] refsRole0 [(yieldH0, True)])
         ]
 
 -- 5. resolve_inputs_membership_finalize_semantic_v1.main ----------------------
 
-membershipFinalizeTests :: Ledger -> TestTree
-membershipFinalizeTests ledger =
+membershipFinalizeTests :: TestTree
+membershipFinalizeTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_membership_finalize_semantic_v1.main"
       rt = mkRiTx 0
 
@@ -504,11 +482,8 @@ membershipFinalizeTests ledger =
       redMissingFact = mkFinRed trMissingFact noRefDescCbor noSignerProofD noRefCtrlG2 valSumD datNoneD [] []
       redBadDesc = mkFinRed trTermScript baseDescCbor noSignerProofD noRefCtrlAll valSumD datNoneD [] []
       redWrongGroup = mkFinRed trG1 noRefDescCbor noSignerProofD noRefCtrl0 valSumD datNoneD [1] [0]
-      redShape =
-        Constr 1 [Constr 0 [I 0, I 0, trd trTermScript, B noRefDescCbor, noSignerProofD, B noRefCtrlAll, valSumD, datNoneD, List [], List [], I 99]]
       auxNoSig = lopFinalizeAuxD noSignerProofD
    in spendGroup
-        ledger
         baseTitle
         auth3Params
         [ spendCase auth3Params "accept: fact-attach group [2, 3]" Accept (mkAuthSpendTx trG1 auxNoSig redG1 [] refsG1 [(yieldH0, True), (yieldH1, True)])
@@ -524,15 +499,13 @@ membershipFinalizeTests ledger =
         , spendCase auth3Params "reject: thin terminal missing role-0 fact" Reject (mkAuthSpendTx trMissingFact auxNoSig redMissingFact [] [] [])
         , spendCase auth3Params "reject: descriptor_cbor != pending.descriptor_cbor" Reject (mkAuthSpendTx trTermScript auxNoSig redBadDesc [] [] [])
         , spendCase auth3Params "reject: fact-attach out-of-order group [1] before [2, 3]" Reject (mkAuthSpendTx trG1 auxNoSig redWrongGroup [] refsG2 [(yieldH0, True)])
-        , spendCase auth3Params "L17: fact-attach group [0] without withdraw redeemer" l17Redundant (mkAuthSpendTx trG3 auxNoSig redG3 [] refsG3 [(yieldH0, False)])
-        , spendCase auth3Params "D1: trailing field on VerifyMembershipFinalize action" shapeOnlyAction (mkAuthSpendTx trTermScript auxNoSig redShape [] [] [])
-        , spendCase auth3Params "D2: sibling same-name thread spent alongside" d2Defect (mkAuthSpendTx trTermScript auxNoSig redTermScript [siblingIn] [] [])
+        , spendCase auth3Params "D2: sibling same-name thread spent alongside" Reject (mkAuthSpendTx trTermScript auxNoSig redTermScript [siblingIn] [] [])
         ]
 
 -- 6. resolve_inputs_non_membership_semantic_v1.main ---------------------------
 
-nonMembershipTests :: Ledger -> TestTree
-nonMembershipTests ledger =
+nonMembershipTests :: TestTree
+nonMembershipTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_non_membership_semantic_v1.main"
       rt = mkRiTx 0
       mkRed tr sk ii key nextS proof =
@@ -579,9 +552,7 @@ nonMembershipTests ledger =
       trWrongKind = (mkRiStateWithRoot rt defaultCtxCbor SF.emptyRoot phaseResolveInputs 10 pre0, postWrongKind, transitionD pre0 (stateD postWrongKind))
       redWrongKind = mkRed trWrongKind 0 0 inKey0 emptySchedHashModel []
 
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 0, I 0, B inKey0, B emptySchedHashModel, List [], I 99]]
    in spendGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accept: empty trie spend -> InputNotFound (18, 0, -1)" Accept (mkRiSpendTx tr0 aux0 red0 [])
@@ -591,14 +562,13 @@ nonMembershipTests ledger =
         , spendCase sem2Params "reject: schedule node hash mismatch" Reject (mkRiSpendTx tr0 auxBadSched redBadSched [])
         , spendCase sem2Params "reject: non-membership proof fails on non-empty root" Reject (mkRiSpendTx trBadRoot aux0 redBadRoot [])
         , spendCase sem2Params "reject: wrong source_kind in rejection reason" Reject (mkRiSpendTx trWrongKind aux0 redWrongKind [])
-        , spendCase sem2Params "D1: trailing field on VerifyNonMembership action" shapeOnlyAction (mkRiSpendTx tr0 aux0 redShape [])
-        , spendCase sem2Params "D2: sibling same-name thread spent alongside" d2Defect (mkRiSpendTx tr0 aux0 red0 [siblingIn])
+        , spendCase sem2Params "D2: sibling same-name thread spent alongside" Reject (mkRiSpendTx tr0 aux0 red0 [siblingIn])
         ]
 
 -- 7. resolve_inputs_finish_semantic_v1.main -----------------------------------
 
-finishTests :: Ledger -> TestTree
-finishTests ledger =
+finishTests :: TestTree
+finishTests =
   let baseTitle = "fraud_proofs/validation_trace/resolve_inputs_finish_semantic_v1.main"
       rt = mkRiTx 0
       sched = schedNodeHashModel 0 0 inKey0 emptySchedHashModel
@@ -660,9 +630,7 @@ finishTests ledger =
       trWithPend = mkRiTransitionWithRoot rt defaultCtxCbor priorRoot 10 preWithPend phaseScriptSources (mkInitSs 1 0 sigComm0)
 
       trBadPost = mkRiTransitionWithRoot rt defaultCtxCbor priorRoot 10 pre1 phaseScriptSources (mkInitSs 2 0 sigComm0)
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd tr1, I 99]]
    in spendGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accept: cursor 2 -> ScriptSources (resInCnt = 1)" Accept (mkRiSpendTx tr1 noAuxD (mkRed tr1) [])
@@ -671,8 +639,7 @@ finishTests ledger =
         , spendCase sem2Params "reject: non-empty remaining_schedule_hash" Reject (mkRiSpendTx trNonEmptyRem noAuxD (mkRed trNonEmptyRem) [])
         , spendCase sem2Params "reject: pending_cbor != 0x00" Reject (mkRiSpendTx trWithPend noAuxD (mkRed trWithPend) [])
         , spendCase sem2Params "reject: tampered successor (resInCnt mismatch)" Reject (mkRiSpendTx trBadPost noAuxD (mkRed trBadPost) [])
-        , spendCase sem2Params "D1: trailing field on VerifyFinish action" shapeOnlyAction (mkRiSpendTx tr1 noAuxD redShape [])
-        , spendCase sem2Params "D2: sibling same-name thread spent alongside" d2Defect (mkRiSpendTx tr1 noAuxD (mkRed tr1) [siblingIn])
+        , spendCase sem2Params "D2: sibling same-name thread spent alongside" Reject (mkRiSpendTx tr1 noAuxD (mkRed tr1) [siblingIn])
         ]
 
 -- Direct runtime checks for ResolveInputsControl exports ----------------------

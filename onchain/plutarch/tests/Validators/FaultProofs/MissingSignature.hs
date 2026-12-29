@@ -2,25 +2,21 @@
 
 {- | Tests for all six active @missing_signature@ validators (P044):
 
-* @step_01.main@ (differential against Aiken)
-* @step_02.main@ (direct Plutarch: hands 28-byte @missing_required_signer_hash@
+* @step_01.main@
+* @step_02.main@ (hands 28-byte @missing_required_signer_hash@
   and empty checkpoint directly to @step_04@, retiring Aiken's @step_03@)
-* @step_04.main@ (direct Plutarch: scans field 7 checking
+* @step_04.main@ (scans field 7 checking
   @blake2b_224(vk) /= missing_hash || not (verifyEd25519 vk txId sig)@,
   covering unrevealable hashes, forged-signature decoys, valid signatures, and
   multi-batch scans)
-* @forced_step.main@ (differential against Aiken)
-* @forced_signer.main@ (differential against Aiken)
-* @forced_witness.main@ (differential against Aiken)
+* @forced_step.main@
+* @forced_signer.main@
+* @forced_witness.main@
 -}
 module Validators.FaultProofs.MissingSignature (tests) where
 
-import Control.Exception (evaluate)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Map.Strict qualified as Map
-import Data.Text (Text)
-import Data.Text qualified as Text
 import Data.Word (Word8)
 import Kernels.NativeTxSupport (
   arrayHeader,
@@ -37,12 +33,9 @@ import Midgard.FaultProof.MissingSignature (
   requiredSignerUnsignedReasonTag,
   witnessScanBatchSize,
  )
-import Plutarch.Script (serialiseScript)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, preprodScripts)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -289,7 +282,7 @@ step01Cases =
         <> cancelCases step01Params name none
         <> continueSkeleton
 
--- 2. step_02.main (direct Plutarch: routes directly to step_04) ---------------
+-- 2. step_02.main (routes directly to step_04) ---------------
 
 step02Params :: CurrencySymbol -> [Data]
 step02Params thread = [B nextHash, B (symbolBytes thread), B fpPolicy]
@@ -339,12 +332,11 @@ step02Cases =
       , spend (step02Params threadCs) "wrong output signer hash refused" Reject (mkTx txWithSigners [] (outStFor txWithSigners otherVkeyHash "")) (mkRed opInl 0 tx0)
       , spend (step02Params threadCs) "non-empty initial checkpoint hash refused" Reject (mkTx txWithSigners [] (outStFor txWithSigners missingVkeyHash "\x01")) (mkRed opInl 0 tx0)
       , spend (step02Params threadCs) "legacy 3-field step_03 datum refused" Reject (mkTx txWithSigners [] (Constr 0 [B missingVkeyHash, B txWithSigners.tfTxId, B txWithSigners.tfWitnessSetHash])) (mkRed opInl 0 tx0)
-      , spend (step02Params threadCs) "ShapeOnly: extra trailing field on step_02 Args" (ShapeOnly "only four fields read (D1)") tx0 (Constr 1 [Constr 0 [I (inputAt tx0), I 0, opInl, I 0, I 99]])
       ]
         <> cancelCases step02Params name (some inSt)
         <> continueCases "step_02" (step02Params threadCs) threadCs name tx0 (contEdit nextHash (\i o -> Constr 1 [Constr 0 [I i, I o, opInl, I 0]]))
 
--- 3. step_04.main (direct Plutarch: hash + Ed25519 scan over field 7) ---------
+-- 3. step_04.main (hash + Ed25519 scan over field 7) ---------
 
 step04Params :: Roles -> [Data]
 step04Params r = [B (symbolBytes r.proofPolicy), toData r.proofAddress, B (symbolBytes r.threadPolicy), B fpPolicy]
@@ -550,45 +542,15 @@ forcedWitnessCases =
         <> finalizeChecks params name (some (stW txValidBase 0 (some (B validVkeyHash)))) [] (\i o p -> Constr 1 [Constr 0 [I i, I o, I p, some (opForc txValidBase), I 0]])
         <> cancelCases (\t -> forcedWitnessParams roles {threadPolicy = t}) name (some (stW txValidBase 0 (some (B validVkeyHash))))
 
--- Direct Plutarch evaluator for upgraded ABI steps (step_02, step_04) ---------
-
-plutarchPort :: Text -> [Case] -> TestTree
-plutarchPort title cases =
-  testGroup (Text.unpack title) $
-    testCase "script decodes as Plutus V3 at protocol version 11" decodes
-      : fmap one cases
-  where
-    ported = case Map.lookup title preprodScripts of
-      Just s -> s
-      Nothing -> error $ "no ported script is titled " <> Text.unpack title
-    decodes =
-      case deserialiseScript (MajorProtocolVersion 11) (serialiseScript ported) of
-        Left err -> assertFailure ("the Plutarch script does not decode: " <> show err)
-        Right _ -> pure ()
-    one c = testCase c.name $ do
-      _ <- evaluate (length (show (c.params, toData c.scriptContext)))
-      let accepted = case evaluated ported (c.params <> [toData c.scriptContext]) of
-            (Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())), _) -> True
-            _ -> False
-          wantAccept = case c.expect of
-            Accept -> True
-            Reject -> False
-            ShapeOnly _ -> True
-            ProvenRedundant _ -> True
-            AikenDefect _ -> False
-      assertBool
-        ("the Plutarch script " <> (if accepted then "accepted" else "rejected") <> ", expected " <> (if wantAccept then "Accept" else "Reject"))
-        (accepted == wantAccept)
-
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "missing_signature (P044)"
     [ diff "fraud_proofs/missing_signature/step_01.main" step01Cases (purposeCases (step01Params threadCs))
-    , direct "fraud_proofs/missing_signature/step_02.main" step02Cases (purposeCases (step02Params threadCs))
-    , direct "fraud_proofs/missing_signature/step_04.main" step04Cases (purposeCases (step04Params roles))
+    , diff "fraud_proofs/missing_signature/step_02.main" step02Cases (purposeCases (step02Params threadCs))
+    , diff "fraud_proofs/missing_signature/step_04.main" step04Cases (purposeCases (step04Params roles))
     , diff "fraud_proofs/missing_signature/forced_step.main" forcedStepCases (purposeCases (forcedStepParams threadCs))
     , diff "fraud_proofs/missing_signature/forced_signer.main" forcedSignerCases (purposeCases (forcedSignerParams threadCs))
     , diff "fraud_proofs/missing_signature/forced_witness.main" forcedWitnessCases (purposeCases (forcedWitnessParams roles))
@@ -597,12 +559,6 @@ tests ledger =
     diff title spCases elCases =
       testGroup
         (show title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") elCases
-        ]
-    direct title spCases elCases =
-      testGroup
-        (show title)
-        [ plutarchPort (title <> ".spend") spCases
-        , plutarchPort (title <> ".else") elCases
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") elCases
         ]

@@ -2,16 +2,16 @@ module Validators.StateQueueYields.RemoveUnavailable (tests) where
 
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.StateQueueYields.RemoveFixtures
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "state_queue_yields.remove_unavailable"
-    [ differentialPort ledger "state_queue_yields.remove_unavailable.withdraw" cases
-    , differentialPort ledger "state_queue_yields.remove_unavailable.else" purposes
+    [ differentialPort "state_queue_yields.remove_unavailable.withdraw" cases
+    , differentialPort "state_queue_yields.remove_unavailable.else" purposes
     ]
 
 -- Identities -------------------------------------------------------------------
@@ -178,7 +178,6 @@ cases =
     <> lastCases
     <> pruneCases
     <> removalCases
-    <> shapeCases
 
 accepting :: [Case]
 accepting =
@@ -348,28 +347,4 @@ removalCases =
       , removal "an extra mint under the queue policy" Reject (build lastAfterNode {burns = [(sqCs, blockName targetKey, -1), (sqCs, TokenName "extra", 1)], others = [TxOut wallet (value 2_000_000 [(sqCs, TokenName "extra", 1)]) NoOutputDatum Nothing]})
       , removal "a third queue input" Reject (build lastAfterNode {extraInputs = [TxInInfo grandRef (nodeOut grandKey (element 1 (node none) Nothing))]})
       , removal "removed element is a root" Reject (build lastAfterNode {removed = TxInInfo targetRef (nodeOut targetKey (element 0 (node (challenged challengeName)) Nothing))})
-      ]
-
-shapeCases :: [Case]
-shapeCases =
-  let tx = build lastAfterNode
-      ownRedeemer = "the yield's own redeemer carries nothing and no script reads it"
-   in [ removal "own redeemer with a field" (ShapeOnly ownRedeemer) (withRedeemer (Rewarding yieldCred) (Constr 0 [I 0]) tx)
-      , removal "own redeemer an integer" (ShapeOnly ownRedeemer) (withRedeemer (Rewarding yieldCred) (I 0) tx)
-      , removal
-          "mint redeemer yield index of the wrong kind"
-          (ProvenRedundant "C3: the state-queue mint policy runs beside this yield and reads field 0 as an integer")
-          (mintField 0 (B "") tx)
-      , removal
-          "lock Idle with a field"
-          (ShapeOnly "of the lock's datum only the constructor is read, so this takes the Idle path in full: the challenge must be burned here, which only its timeout allows")
-          (build lastAfterRoot {lockDatum = Constr 0 [I 0]})
-      , removal
-          "removed node with an extra field"
-          (ShapeOnly "the removed node is burned and nothing is written from it; of it only the challenge is read, compared exactly")
-          (build lastAfterRoot {removed = TxInInfo targetRef (nodeOut targetKey (Constr 0 [Constr 1 [Constr 0 [headerData operatorKey, I 5_000, bData (bytes 32 0xc0), challenged challengeName, none, I 0]], none]))})
-      , removal
-          "anchor element with an extra field"
-          (ShapeOnly "of the spent anchor's element only its data and link are read; the continued anchor must have exactly two fields, so the extra one is not carried over")
-          (build lastAfterNode {anchor = TxInInfo parentRef (nodeOut parentKey (Constr 0 [Constr 1 [node none], linkData (Just targetKey), I 0]))})
       ]

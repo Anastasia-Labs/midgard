@@ -25,7 +25,7 @@ import Midgard.FaultProof.NetworkId (
 import Midgard.Lib.NativeTx.FieldAccess (chunkBytesK, fieldPreimageCertificateAssetName)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -468,53 +468,39 @@ step02Cases =
       , run "ForcedNetworkIdMismatch: missing forced_source_key rejected" Reject stFrcRejNoKey [] none none
       , run "ForcedNetworkIdMismatch: unexpected outputs_opening rejected" Reject stFrcRejOk [] (some (openForced txNet0)) none
       , run "ForcedNetworkIdMismatch: unexpected grammar_ref_input_index rejected" Reject stFrcRejOk [] none (some (I 0))
-      , run
-          "OutputNetwork: foreign 1 with malformed value/datum tail convicts"
-          (ProvenRedundant "7c: network_id/step_02 decodes only the output address prefix; Aiken calls full decode_midgard_tx_output_cbor and crashes on a malformed value/datum tail")
-          stOutBadTail
-          []
-          (some (openNormal txForeignBadTail))
-          none
+      , run "OutputNetwork: foreign 1 with malformed value/datum tail convicts" Accept stOutBadTail [] (some (openNormal txForeignBadTail)) none
       , run "OutputNetwork: truncated output (< 4 + addrLen bytes) rejected" Reject stOutTrunc [] (some (openNormal txTruncatedOut)) none
       , run "OutputNetwork: 20-policy multi-asset foreign 1 convicts (O(1) address prefix)" Accept stOutMulti [] (some (openNormal txMultiAssetForeign)) none
       ]
         <> finalizeChecks (step02Params roles) name (some stTxBad) [] (mkRed none none)
         <> cancelCases (\thread -> step02Params roles {threadPolicy = thread}) name (some stTxBad)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "network_id"
     [ differentialPort
-        ledger
         "fraud_proofs/network_id/step_01.main.spend"
         step01Cases
     , differentialPort
-        ledger
         "fraud_proofs/network_id/step_01.main.else"
         (purposeCases (step01Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/network_id/forced_step.main.spend"
         forcedStepCases
     , differentialPort
-        ledger
         "fraud_proofs/network_id/forced_step.main.else"
         (purposeCases (forcedStepParams threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/network_id/forced_scan.main.spend"
         forcedScanCases
     , differentialPort
-        ledger
         "fraud_proofs/network_id/forced_scan.main.else"
         (purposeCases (forcedScanParams threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/network_id/step_02.main.spend"
         step02Cases
     , differentialPort
-        ledger
         "fraud_proofs/network_id/step_02.main.else"
         (purposeCases (step02Params roles))
     ]

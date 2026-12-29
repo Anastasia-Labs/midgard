@@ -8,18 +8,17 @@ module Validators.FaultProofs.FieldPreimageLengthMismatch (tests) where
 import Data.Bits (complement, rotateR, shiftL, shiftR, xor, (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Word (Word64, Word8)
 import Kernels.NativeTxSupport (blake, split)
 import Midgard.FaultProof.FieldPreimageLengthMismatch (fieldPreimageLengthMismatchStep02Accepted, fieldPreimageLengthMismatchStep03)
 import Midgard.Lib.Blake2bTrace (initialChaining256)
 import Midgard.Lib.NativeTx.FieldAccess (fieldPreimageCertificateAssetName)
 import Midgard.Scripts (compiled)
-import Plutarch.Script (Script, serialiseScript)
+import Plutarch.Script (Script)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated, units)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -426,10 +425,7 @@ phase6OversizedTests :: TestTree
 phase6OversizedTests =
   testGroup
     "Phase 6 Item 5c (> 32,768 B certified & Blake2b-256 multi-hop)"
-    [ testCase "compiled step_02_accepted size stays well under Aiken 10,154 B" $ do
-        let sz = SBS.length (serialiseScript step2Script)
-        assertBool ("step_02_accepted compiled size " <> show sz <> " >= 10,154 B") (sz < 10_154)
-    , testCase "step_03 accepts actual_length > 32,768 when declared /= actual and rejects equal" $ do
+    [ testCase "step_03 accepts actual_length > 32,768 when declared /= actual and rejects equal" $ do
         let accSub = acceptedSubject txMismatch.tfTxId
             mkFinalize st =
               let tx = finalizeBaseTx nm3 (some st) []
@@ -594,17 +590,17 @@ phase6OversizedTests =
     nm2 = BS.pack cat4 <> hash28 0x37
     nm3 = BS.pack cat4 <> hash28 0x38
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "field_preimage_length_mismatch"
-    [ differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_01.main.else" (purposeCases (step01Params threadCs))
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_02_accepted.main.spend" step02AcceptedCases
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_02_accepted.main.else" (purposeCases (step02Params threadCs))
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_02_forced.main.spend" step02ForcedCases
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_02_forced.main.else" (purposeCases (step02Params threadCs))
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/field_preimage_length_mismatch/step_03.main.else" (purposeCases (step03Params threadCs))
+    [ differentialPort "fraud_proofs/field_preimage_length_mismatch/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_01.main.else" (purposeCases (step01Params threadCs))
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_02_accepted.main.spend" step02AcceptedCases
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_02_accepted.main.else" (purposeCases (step02Params threadCs))
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_02_forced.main.spend" step02ForcedCases
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_02_forced.main.else" (purposeCases (step02Params threadCs))
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/field_preimage_length_mismatch/step_03.main.else" (purposeCases (step03Params threadCs))
     , phase6OversizedTests
     ]

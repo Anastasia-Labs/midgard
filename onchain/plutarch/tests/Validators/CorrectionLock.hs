@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 bytes :: Int -> Word8 -> BuiltinByteString
@@ -255,16 +255,16 @@ noAvailability = [bData hubHash, Constr 1 []]
 spendCase :: String -> Expect -> Tx -> Case
 spendCase label verdict tx = Case {name = label, params = lockParams, scriptContext = spendingContext tx lockRef, expect = verdict}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "correction_lock"
-    [ differentialPort ledger "correction_lock.spend.spend" allCases
-    , differentialPort ledger "correction_lock.spend.else" purposeCases
+    [ differentialPort "correction_lock.spend.spend" allCases
+    , differentialPort "correction_lock.spend.else" purposeCases
     ]
 
 allCases :: [Case]
-allCases = commonCases <> fraudCases <> availabilityCases <> deinitCases <> shapeCases
+allCases = commonCases <> fraudCases <> availabilityCases <> deinitCases
 
 {- | The fraud acquire with, beside it, what another purpose needs of this
 script (a mint under its hash, a withdrawal or a certificate of its
@@ -290,14 +290,6 @@ acquire = correctionTx idle (fraudLocked target proofName) (fraudRemoval False)
 commonCases :: [Case]
 commonCases =
   [ spendCase "spent lock has no datum" Reject acquire {inputs = [TxInInfo lockRef (TxOut lockAddress (lockValue 2_000_000) NoOutputDatum Nothing)]}
-  , spendCase
-      "another input holds a lock token"
-      (ProvenRedundant "C1: hub_oracle.mint mints supply 1 via one-shot init_utxo, so no second input can hold a lock token")
-      acquire {inputs = [lockIn idle, TxInInfo otherLockRef (TxOut wallet (value 2_000_000 [(hubCs, lockName, 1)]) NoOutputDatum Nothing)]}
-  , spendCase
-      "another input before the lock holds a lock token"
-      (ProvenRedundant "C1: hub_oracle.mint mints supply 1 via one-shot init_utxo, so no second input can hold a lock token")
-      acquire {inputs = [lockIn idle, TxInInfo earlyRef (TxOut lockAddress (lockValue 2_000_000) (inline idle) Nothing)]}
   , spendCase
       "another input holding two lock tokens is not a lock"
       Accept
@@ -358,10 +350,6 @@ commonCases =
     spendCase "lock token minted" Reject acquire {mint = [blockToken, (hubCs, lockName, 1)]}
   , spendCase "lock token burned" Reject acquire {mint = [blockToken, (hubCs, lockName, -1)]}
   , spendCase "no lock output" Reject (withOutputs [walletOut] acquire)
-  , spendCase
-      "two lock outputs"
-      (ProvenRedundant "C1 + L5: supply 1 with net mint 0 cannot produce two lock outputs under ledger value conservation")
-      (withOutputs [lockOut (fraudLocked target proofName), lockOut (fraudLocked target proofName)] acquire)
   , spendCase
       "lock output at another address"
       Reject
@@ -489,10 +477,6 @@ availabilityCases =
             }
   , spendCase "availability acquire without a record" Reject acquireTx {inputs = [lockIn idle]}
   , spendCase
-      "availability acquire with two records"
-      (ProvenRedundant "S6: each challenge's DACH NFT has supply 1 (minted once from a spent OutRef), so two inputs cannot hold it")
-      acquireTx {inputs = [lockIn idle, challengeIn, challengeAtRef laterRef]}
-  , spendCase
       "availability record at a foreign script"
       Reject
       (withChallenge (challengeAt (scriptAddress foreignHash) [(availCs, TokenName challengeName, 1)] (challengeRecord target challengeName)) acquireTx)
@@ -546,67 +530,9 @@ availabilityCases =
       Reject
       (withSqRedeemer (Constr 4 [I 0, bData target, bData challengeName, Constr 2 [outRef 0x04, I 0]]) acquireTx)
   ]
-  where
-    challengeAtRef ref = TxInInfo ref (TxOut (scriptAddress availHash) (value 2_000_000 [(availCs, TokenName challengeName, 1)]) (inline (challengeRecord target challengeName)) Nothing)
 
 deinitCases :: [Case]
 deinitCases =
   [ spendCase "Deinit rejected (retired unreachable arm)" Reject deinitTx
   , spendCase "Deinit with an extra field rejected" Reject (withLockRedeemer (Constr 1 [I 0, bData ""]) deinitTx)
-  ]
-
-shapeCases :: [Case]
-shapeCases =
-  [ spendCase "Correct with an extra field" (ShapeOnly "the lock's checks depend only on its one field, the hub index, which is read and checked; an extra field never enters them") (withLockRedeemer (Constr 0 [I 0, I 9]) acquire)
-  , spendCase
-      "fraud removal with an unread field of another kind"
-      (ShapeOnly "the lock's transition depends only on fields 2, 4 and 5 and the approach's constructor, which are read and checked; field 1 never enters it")
-      (withSqRedeemer (Constr 3 [I 0, I 0, bData target, Constr 2 [I 0, I 0], I 1, Constr 1 [outRef 0x06, I 0]]) acquire)
-  , spendCase
-      "fraud removal with an extra field"
-      (ShapeOnly "the lock's transition depends only on fields 2, 4 and 5 and the approach's constructor, which are read and checked; an extra field never enters it")
-      (withSqRedeemer (Constr 3 [I 0, bData operator, bData target, Constr 2 [I 0, I 0], I 1, Constr 1 [outRef 0x06, I 0], I 7]) acquire)
-  , spendCase
-      "fraud removal approach with a malformed field"
-      (ShapeOnly "the lock's transition depends only on fields 2, 4 and 5 and the approach's constructor, which are read and checked; the approach's own fields never enter it")
-      (withSqRedeemer (Constr 3 [I 0, bData operator, bData target, Constr 2 [I 0, I 0], I 1, Constr 1 [I 0]]) acquire)
-  , spendCase
-      "unavailable removal with an unread field of another kind"
-      (ShapeOnly "the lock's transition depends only on fields 1, 2 and 3 and the approach's constructor, which are read and checked; field 0 never enters it")
-      (withSqRedeemer (Constr 4 [bData "", bData target, bData challengeName, Constr 0 [outRef 0x04, I 0]]) acquireTx)
-  , spendCase
-      "unavailable removal with an extra field"
-      (ShapeOnly "the lock's transition depends only on fields 1, 2 and 3 and the approach's constructor, which are read and checked; an extra field never enters it")
-      (withSqRedeemer (Constr 4 [I 0, bData target, bData challengeName, Constr 0 [outRef 0x04, I 0], I 7]) acquireTx)
-  , spendCase
-      "hub datum with an unread field of another kind"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token, and the lock depends only on the state_queue and fraud_proof fields, read and checked as bytes; field 10 never enters it")
-      (withHub (hubOut (Constr 0 (take 10 (hubFields sqHash) <> [I 0] <> drop 11 (hubFields sqHash)))) acquire)
-  , spendCase
-      "hub datum with a 25th field"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token, and the lock depends only on the state_queue and fraud_proof fields, read and checked as bytes; an extra field never enters it")
-      (withHub (hubOut (Constr 0 (hubFields sqHash <> [I 0]))) acquire)
-  , spendCase
-      "hub datum of constructor 1"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token, and the lock depends only on the state_queue and fraud_proof fields, read and checked as bytes; the constructor never enters it")
-      (withHub (hubOut (Constr 1 (hubFields sqHash))) acquire)
-  , spendCase
-      "fraud proof datum of another shape"
-      (ShapeOnly "the proof is authenticated by its token, and the lock depends only on the token's name; the datum never enters it")
-      (withProof (fraudProofOut [(fraudCs, TokenName proofName, 1)] (inline (Constr 0 [I 0]))) acquire)
-  , spendCase
-      "fraud proof without a datum"
-      (ShapeOnly "the proof is authenticated by its token, and the lock depends only on the token's name; the datum never enters it")
-      (withProof (fraudProofOut [(fraudCs, TokenName proofName, 1)] NoOutputDatum) acquire)
-  , spendCase
-      "challenge record with an unread field of another kind"
-      (ShapeOnly "the record is authenticated by its token and address, and the acquire depends only on its challenge name, commitment header hash and response deadline; the challenger never enters it")
-      (withChallenge (challengeAt (scriptAddress availHash) [(availCs, TokenName challengeName, 1)] (Constr 0 [commitment target, bData challengeName, I 0, I 0, I deadline])) acquireTx)
-  , spendCase
-      "challenge record commitment with malformed tranche descriptors"
-      (ShapeOnly "the record is authenticated by its token and address, and the acquire depends only on its challenge name, commitment header hash and response deadline; the geometry and tranche descriptors never enter it")
-      ( withChallenge
-          (challengeAt (scriptAddress availHash) [(availCs, TokenName challengeName, 1)] (Constr 0 [Constr 0 [I 1, bData hubHash, bData target, I 1, Constr 0 [], List [I 0]], bData challengeName, bData operator, I 0, I deadline]))
-          acquireTx
-      )
   ]

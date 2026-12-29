@@ -24,7 +24,7 @@ import Kernels.NativeTxSupport (blake)
 import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -409,18 +409,18 @@ step05Cases =
         <> cancelCases step05Params name (some stGood)
         <> finalizeChecks params name (some stGood) [] (\i o r -> Constr 1 [Constr 0 [I i, I o, I r]])
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "withdrawal_mistag"
-    [ differentialPort ledger "fraud_proofs/withdrawal_mistag/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_02.main.else" (purposeCases (s2Params threadCs))
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_03.main.else" (purposeCases (s2Params threadCs))
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_04.main.spend" step04Cases
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_04.main.else" (purposeCases (s2Params threadCs))
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_05.main.spend" step05Cases
-    , differentialPort ledger "fraud_proofs/withdrawal_mistag/step_05.main.else" (purposeCases (step05Params threadCs))
+    [ differentialPort "fraud_proofs/withdrawal_mistag/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_02.main.else" (purposeCases (s2Params threadCs))
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_03.main.else" (purposeCases (s2Params threadCs))
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_04.main.spend" step04Cases
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_04.main.else" (purposeCases (s2Params threadCs))
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_05.main.spend" step05Cases
+    , differentialPort "fraud_proofs/withdrawal_mistag/step_05.main.else" (purposeCases (step05Params threadCs))
     ]

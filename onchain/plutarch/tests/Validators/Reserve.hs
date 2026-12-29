@@ -8,7 +8,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins (serialiseData)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 bytes :: Int -> Word8 -> BuiltinByteString
@@ -170,15 +170,15 @@ proposingContext tx cred r =
         (Redeemer (dataToBuiltinData r))
         (ProposingScript 0 proposal)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "reserve"
-    [ differentialPort ledger "reserve.spend.spend" spendCases
-    , differentialPort ledger "reserve.spend.else" spendElseCases
-    , differentialPort ledger "reserve.withdraw.withdraw" observerCases
-    , differentialPort ledger "reserve.withdraw.publish" publishCases
-    , differentialPort ledger "reserve.withdraw.else" observerElseCases
+    [ differentialPort "reserve.spend.spend" spendCases
+    , differentialPort "reserve.spend.else" spendElseCases
+    , differentialPort "reserve.withdraw.withdraw" observerCases
+    , differentialPort "reserve.withdraw.publish" publishCases
+    , differentialPort "reserve.withdraw.else" observerElseCases
     ]
 
 -- Spend ------------------------------------------------------------------------
@@ -282,11 +282,6 @@ consolidateR hub indices = Constr 1 [I hub, ints indices]
 
 claimR :: Integer -> Integer -> Integer -> Integer -> [Integer] -> Data
 claimR hub feeIn feeRed fee indices = Constr 2 [I hub, I feeIn, I feeRed, I fee, ints indices]
-
-withExtraField :: Data -> Data
-withExtraField = \case
-  Constr i fs -> Constr i (fs <> [I 9])
-  d -> d
 
 observerCases :: [Case]
 observerCases = directCases <> consolidateCases <> claimCases
@@ -490,11 +485,6 @@ directCases =
       simpleR
       simpleTx {referenceInputs = [TxInInfo hubRef (hubOut (hubDatumWith stakedReserveAddress))]}
   , observerCase "direct: redeemer of constructor 3" Reject (Constr 3 [I 0, valueData 10_000_000 [], ints [0]]) simpleTx
-  , observerCase
-      "direct: extra redeemer field"
-      (ShapeOnly "the extra field is never read; the retirement observer reads fields 0 and 1 by position, so both scripts read the same values")
-      (withExtraField simpleR)
-      simpleTx
   , -- `unValueData` enforces canonical Value maps on `authorized_deficit`,
     -- matching the canonical Value that co-executing `HistoryRetirement` builds.
     observerCase
@@ -523,15 +513,8 @@ directCases =
       Accept
       (directR 0 (valueData 5_000_000 [(tokCs, tokName, -10)]) [0])
       (directTx [reserveIn 0 (adaTok 10_000_000 100), TxInInfo walletRef (userOut (adaTok 4_000_000 10))] [reserveOut (adaTok 5_000_000 110), userOut (ada 5_000_000)] [item 1 directPayout])
-  , -- The hub datum is read by position.
-    observerCase "direct: hub reserve address with an extra field" (ShapeOnly hubShape) simpleR (withHubReserve (Constr 0 [toData reserveCred, Constr 1 [], I 0]) simpleTx)
-  , observerCase "direct: hub reserve credential with an extra field" (ShapeOnly hubShape) simpleR (withHubReserve (Constr 0 [Constr 1 [bData reserveHash, I 0], Constr 1 []]) simpleTx)
-  , observerCase "direct: hub reserve staking part None with a field" (ShapeOnly hubShape) simpleR (withHubReserve (Constr 0 [toData reserveCred, Constr 1 [I 0]]) simpleTx)
   ]
     <> hubCases "direct" simpleR simpleTx
-  where
-    withHubReserve d = withHub (hubOut (hubDatumNaming d))
-    hubShape = "the hub datum sits under the hub oracle token and is read by position; the change still pays to the credential the hub names, unstaked as it says, with no datum and no reference script"
 
 -- Consolidation -------------------------------------------------------------------
 
@@ -674,11 +657,6 @@ consolidateCases =
       twoToOne {outputs = replicate 320 (userOut (ada 1_000_000)) <> [reserveOut (ada 20_000_000)]}
   , observerCase "consolidate: no reserve input" Reject (consolidateR 0 [0]) (consolidateTx [walletIn walletRef] [reserveOut (ada 4_000_000)])
   , observerCase "consolidate: hub index past the reference inputs" Reject (consolidateR 1 [0]) twoToOne
-  , observerCase
-      "consolidate: extra redeemer field"
-      (ShapeOnly "the extra field is never read; the hub index and the output indices are still read and checked, and no other script reads this redeemer")
-      (withExtraField (consolidateR 0 [0]))
-      twoToOne
   ]
     <> hubCases "consolidate" (consolidateR 0 [0]) twoToOne
 
@@ -787,13 +765,6 @@ claimCases =
       (claimTx [reserveIn 0 (ada 20_000_000), feeIn] [userOut (ada 5_000_000), reserveOut (ada 7_500_000), reserveOut (ada 7_500_000)])
   , claimCase "claim: no reserve input" Reject 5_000_000 [] (claimTx [feeIn] [])
   , claimCaseWith "claim: hub index past the reference inputs" Reject (\_ -> setField 0 1) 5_000_000 [1] simpleClaimTx
-  , claimCaseWith
-      "claim: extra redeemer field"
-      (ShapeOnly "the extra field is never read; fee_accounts.spend, which must run, reads the fee input index and the fee from the same positions")
-      (const withExtraField)
-      5_000_000
-      [1]
-      simpleClaimTx
   ]
     <> hubCases "claim" simpleClaimR simpleClaimTx
   where

@@ -27,7 +27,7 @@ import PlutusLedgerApi.V3 (CurrencySymbol (CurrencySymbol), Data (B, Constr, I, 
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..))
 import Testing.Tx (Tx (..), emptyTx, mintingContext)
 
@@ -1573,8 +1573,8 @@ dupKey2DefectTests =
             , checkOne "stage 4 4-entry second optional key 2: port returns None" [controlD c4SecondOf4', I 500, B "\x02\x45", I 0] c4SecondOf4AikenNext
             ]
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "ledger_output_scan_v1"
     [ modelSanityTests

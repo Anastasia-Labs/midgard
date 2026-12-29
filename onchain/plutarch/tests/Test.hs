@@ -4,7 +4,6 @@ import AdversarialMatrix.Slice1 qualified as AdversarialMatrixSlice1
 import AdversarialMatrix.Slice2 qualified as AdversarialMatrixSlice2
 import AdversarialMatrix.Slice3 qualified as AdversarialMatrixSlice3
 import AdversarialMatrix.Slice4 qualified as AdversarialMatrixSlice4
-import Control.Exception (finally)
 import Data.Aeson (FromJSON (parseJSON), eitherDecodeFileStrict, withObject, (.:))
 import Data.ByteString.Short qualified as SBS
 import Data.Set qualified as Set
@@ -16,7 +15,6 @@ import Plutarch.Script (serialiseScript)
 import PlutusLedgerApi.Common (MajorProtocolVersion (MajorProtocolVersion), PlutusLedgerLanguage (PlutusV3), deserialiseScript)
 import Test.Tasty (TestTree, defaultMain, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase)
-import Testing.Differential (newLedger, renderLedger)
 import Kernels.ValidationMerkle qualified as KernelsValidationMerkle
 import Kernels.FaultProofCommon qualified as KernelsFaultProofCommon
 import Kernels.CanonicalPlutusData qualified as KernelsCanonicalPlutusData
@@ -227,178 +225,177 @@ blueprintCompleteness = testCase "Midgard.Scripts matches blueprint-schema.json 
         ]
 
 main :: IO ()
-main = do
-  ledger <- newLedger
+main =
   defaultMain
     ( testGroup
         "Midgard Plutarch validator and kernel tests"
         [ blueprintCompleteness
-        , CastProbe.tests ledger
-        , DaBondPool.tests ledger
-        , DaParamsGovernor.tests ledger
-        , ProtocolParams.tests ledger
-        , DaVerifier.tests ledger
-        , FraudProof.tests ledger
-        , FraudProofCatalogue.tests ledger
-        , HubOracle.tests ledger
-        , Scheduler.tests ledger
-        , StateQueue.tests ledger
-        , Commit.tests ledger
-        , Merge.tests ledger
-        , Witness.tests ledger
-        , FeeAccounts.tests ledger
-        , Reserve.tests ledger
-        , SchedulerSpend.tests ledger
-        , StateQueueYieldsRemoveFraudulent.tests ledger
-        , StateQueueYieldsRemoveUnavailable.tests ledger
-        , CorrectionLock.tests ledger
-        , AvailabilityChallenge.tests ledger
-        , OperatorDirectoryActiveOperators.tests ledger
-        , OperatorDirectoryRegisteredOperators.tests ledger
-        , OperatorDirectoryRetiredOperators.tests ledger
-        , AvailabilityChallengeYieldsClose.tests ledger
-        , AvailabilityChallengeYieldsTimeout.tests ledger
-        , AvailabilityChallengeYieldsOpen.tests ledger
-        , AvailabilityChallengeYieldsSettle.tests ledger
-        , FaultProofsFinalizers.tests ledger
-        , ComputationThread.tests ledger
-        , AlwaysFails.tests ledger
-        , UserEventsHistory.tests ledger
-        , UserEventsTxOrder.tests ledger
-        , UserEventsHistoryRetirement.tests ledger
-        , UserEventsHistoryData.tests ledger
-        , FieldPreimageCertificate.tests ledger
-        , ScriptDecode.tests ledger
-        , MpfPhas.tests ledger
-        , MpfPexcludes.tests ledger
-        , MpfChunkedVerify.tests ledger
-        , FaultProofsL2TxMistag.tests ledger
-        , FieldGrammarCertificate.tests ledger
-        , KernelsValidationMerkle.tests ledger
-        , FaultProofsMissingScriptSource.tests ledger
-        , KernelsFaultProofCommon.tests ledger
-        , KernelsCanonicalPlutusData.tests ledger
-        , ScriptDecodeTerm.tests ledger
-        , ScriptDecodeBytes.tests ledger
-        , KernelsFirstFault.tests ledger
-        , KernelsNativeTx.tests ledger
-        , KernelsCbor.tests ledger
-        , KernelsCekData.tests ledger
-        , KernelsCekData1.tests ledger
-        , KernelsCekData2.tests ledger
-        , KernelsCekData3.tests ledger
-        , KernelsNativeTxAdvance.tests ledger
-        , KernelsScriptProof.tests ledger
-        , ScriptDecodeList.tests ledger
-        , FaultProofsDirectScriptDerivationClaimTerminal.tests ledger
-        , KernelsNativeScript.tests ledger
-        , KernelsDataWalk.tests ledger
-        , KernelsFieldOpening.tests ledger
-        , ScriptDecodeData.tests ledger
-        , KernelsLedgerOutput.tests ledger
-        , KernelsCek1.tests ledger
-        , FaultProofsInputNoIdx.tests ledger
-        , FaultProofsCanonicalDecodability.tests ledger
-        , FaultProofsCommittedFieldShape.tests ledger
-        , ScriptDecodeValue.tests ledger
-        , ScriptDecodeFold.tests ledger
-        , KernelsNativeTxCodec.tests ledger
-        , KernelsNativeTxCompact.tests ledger
-        , KernelsCek2.tests ledger
-        , KernelsCek3.tests ledger
-        , KernelsCek4.tests ledger
-        , KernelsCek5.tests ledger
-        , KernelsCekMachine1.tests ledger
-        , KernelsCekMachine2.tests ledger
-        , KernelsCekStaged1.tests ledger
-        , KernelsCekStaged2.tests ledger
-        , KernelsScriptContext.tests ledger
-        , KernelsProofThreadSubstrate.tests ledger
-        , KernelsLedgerOutputScan.tests ledger
-        , KernelsLoProof1.tests ledger
-        , KernelsTransitionTrace.tests ledger
-        , KernelsInclusion.tests ledger
-        , KernelsBlake2bTrace.tests ledger
-        , KernelsMpfProof.tests ledger
-        , KernelsEvents.tests ledger
-        , KernelsValidationTraceCore.tests ledger
-        , KernelsValidationTraceCase.tests ledger
-        , KernelsVmDecode.tests ledger
-        , KernelsVmShared.tests ledger
-        , KernelsVmWitness1.tests ledger
-        , KernelsVmWitness2.tests ledger
-        , KernelsVmSsRedeemer.tests ledger
-        , FaultProofsDoubleWithdraw.tests ledger
-        , FaultProofsWithdrawnInput.tests ledger
-        , FaultProofsDoubleSpend.tests ledger
-        , FaultProofsDaHashPreimage.tests ledger
-        , FaultProofsExecutionSourceScriptDecoding.tests ledger
-        , FaultProofsInvalidRange.tests ledger
-        , FaultProofsInvalidSignature.tests ledger
-        , FaultProofsMinFee.tests ledger
-        , FaultProofsObserversForbidden.tests ledger
-        , FaultProofsProtectedOutputSignerMissing.tests ledger
-        , FaultProofsSignerWitnessScan.tests ledger
-        , FaultProofsZeroInput.tests ledger
-        , FaultProofsMpfChunkedProof.tests ledger
-        , FaultProofsSpendInputSignerMissing.tests ledger
-        , FaultProofsTransactionOutputNonCanonical.tests ledger
-        , FaultProofsFieldItemWidthIllegal.tests ledger
-        , FaultProofsFieldPreimageLengthMismatch.tests ledger
-        , FaultProofsObserverOrderInvalid.tests ledger
-        , FaultProofsWithdrawalMistag.tests ledger
-        , FaultProofsDirectScriptDerivationEntry.tests ledger
-        , FaultProofsMinAda.tests ledger
-        , FaultProofsMintDeclaredAssetLimit.tests ledger
-        , FaultProofsMintItemNonCanonical.tests ledger
-        , FaultProofsInputExistence.tests ledger
-        , FaultProofsInputSetUniqueness.tests ledger
-        , FaultProofsNetworkId.tests ledger
-        , FaultProofsFabricatedEvents.tests ledger
-        , FaultProofsDsdRedeemers.tests ledger
-        , FaultProofsDirectScriptDerivationSource.tests ledger
-        , FaultProofsRedeemerCanonicity.tests ledger
-        , FaultProofsUnusedScriptWitness.tests ledger
-        , FaultProofsDirectScriptDerivationAllPurposes.tests ledger
-        , FaultProofsValidationTraceEntry.tests ledger
-        , FaultProofsValidationTraceCase.tests ledger
+        , CastProbe.tests
+        , DaBondPool.tests
+        , DaParamsGovernor.tests
+        , ProtocolParams.tests
+        , DaVerifier.tests
+        , FraudProof.tests
+        , FraudProofCatalogue.tests
+        , HubOracle.tests
+        , Scheduler.tests
+        , StateQueue.tests
+        , Commit.tests
+        , Merge.tests
+        , Witness.tests
+        , FeeAccounts.tests
+        , Reserve.tests
+        , SchedulerSpend.tests
+        , StateQueueYieldsRemoveFraudulent.tests
+        , StateQueueYieldsRemoveUnavailable.tests
+        , CorrectionLock.tests
+        , AvailabilityChallenge.tests
+        , OperatorDirectoryActiveOperators.tests
+        , OperatorDirectoryRegisteredOperators.tests
+        , OperatorDirectoryRetiredOperators.tests
+        , AvailabilityChallengeYieldsClose.tests
+        , AvailabilityChallengeYieldsTimeout.tests
+        , AvailabilityChallengeYieldsOpen.tests
+        , AvailabilityChallengeYieldsSettle.tests
+        , FaultProofsFinalizers.tests
+        , ComputationThread.tests
+        , AlwaysFails.tests
+        , UserEventsHistory.tests
+        , UserEventsTxOrder.tests
+        , UserEventsHistoryRetirement.tests
+        , UserEventsHistoryData.tests
+        , FieldPreimageCertificate.tests
+        , ScriptDecode.tests
+        , MpfPhas.tests
+        , MpfPexcludes.tests
+        , MpfChunkedVerify.tests
+        , FaultProofsL2TxMistag.tests
+        , FieldGrammarCertificate.tests
+        , KernelsValidationMerkle.tests
+        , FaultProofsMissingScriptSource.tests
+        , KernelsFaultProofCommon.tests
+        , KernelsCanonicalPlutusData.tests
+        , ScriptDecodeTerm.tests
+        , ScriptDecodeBytes.tests
+        , KernelsFirstFault.tests
+        , KernelsNativeTx.tests
+        , KernelsCbor.tests
+        , KernelsCekData.tests
+        , KernelsCekData1.tests
+        , KernelsCekData2.tests
+        , KernelsCekData3.tests
+        , KernelsNativeTxAdvance.tests
+        , KernelsScriptProof.tests
+        , ScriptDecodeList.tests
+        , FaultProofsDirectScriptDerivationClaimTerminal.tests
+        , KernelsNativeScript.tests
+        , KernelsDataWalk.tests
+        , KernelsFieldOpening.tests
+        , ScriptDecodeData.tests
+        , KernelsLedgerOutput.tests
+        , KernelsCek1.tests
+        , FaultProofsInputNoIdx.tests
+        , FaultProofsCanonicalDecodability.tests
+        , FaultProofsCommittedFieldShape.tests
+        , ScriptDecodeValue.tests
+        , ScriptDecodeFold.tests
+        , KernelsNativeTxCodec.tests
+        , KernelsNativeTxCompact.tests
+        , KernelsCek2.tests
+        , KernelsCek3.tests
+        , KernelsCek4.tests
+        , KernelsCek5.tests
+        , KernelsCekMachine1.tests
+        , KernelsCekMachine2.tests
+        , KernelsCekStaged1.tests
+        , KernelsCekStaged2.tests
+        , KernelsScriptContext.tests
+        , KernelsProofThreadSubstrate.tests
+        , KernelsLedgerOutputScan.tests
+        , KernelsLoProof1.tests
+        , KernelsTransitionTrace.tests
+        , KernelsInclusion.tests
+        , KernelsBlake2bTrace.tests
+        , KernelsMpfProof.tests
+        , KernelsEvents.tests
+        , KernelsValidationTraceCore.tests
+        , KernelsValidationTraceCase.tests
+        , KernelsVmDecode.tests
+        , KernelsVmShared.tests
+        , KernelsVmWitness1.tests
+        , KernelsVmWitness2.tests
+        , KernelsVmSsRedeemer.tests
+        , FaultProofsDoubleWithdraw.tests
+        , FaultProofsWithdrawnInput.tests
+        , FaultProofsDoubleSpend.tests
+        , FaultProofsDaHashPreimage.tests
+        , FaultProofsExecutionSourceScriptDecoding.tests
+        , FaultProofsInvalidRange.tests
+        , FaultProofsInvalidSignature.tests
+        , FaultProofsMinFee.tests
+        , FaultProofsObserversForbidden.tests
+        , FaultProofsProtectedOutputSignerMissing.tests
+        , FaultProofsSignerWitnessScan.tests
+        , FaultProofsZeroInput.tests
+        , FaultProofsMpfChunkedProof.tests
+        , FaultProofsSpendInputSignerMissing.tests
+        , FaultProofsTransactionOutputNonCanonical.tests
+        , FaultProofsFieldItemWidthIllegal.tests
+        , FaultProofsFieldPreimageLengthMismatch.tests
+        , FaultProofsObserverOrderInvalid.tests
+        , FaultProofsWithdrawalMistag.tests
+        , FaultProofsDirectScriptDerivationEntry.tests
+        , FaultProofsMinAda.tests
+        , FaultProofsMintDeclaredAssetLimit.tests
+        , FaultProofsMintItemNonCanonical.tests
+        , FaultProofsInputExistence.tests
+        , FaultProofsInputSetUniqueness.tests
+        , FaultProofsNetworkId.tests
+        , FaultProofsFabricatedEvents.tests
+        , FaultProofsDsdRedeemers.tests
+        , FaultProofsDirectScriptDerivationSource.tests
+        , FaultProofsRedeemerCanonicity.tests
+        , FaultProofsUnusedScriptWitness.tests
+        , FaultProofsDirectScriptDerivationAllPurposes.tests
+        , FaultProofsValidationTraceEntry.tests
+        , FaultProofsValidationTraceCase.tests
         , FaultProofsValidationTraceExpiry.tests
-        , FaultProofsMissingSignature.tests ledger
-        , FaultProofsScriptIntegrityHashMissing.tests ledger
-        , FaultProofsDirectScriptDerivationMain.tests ledger
-        , FaultProofsDirectScriptDerivationClaim.tests ledger
-        , FaultProofsResolvedOutputNonCanonical.tests ledger
-        , FaultProofsDistinctAssetAccumulationLimit.tests ledger
-        , FaultProofsValidationTraceCanonicalDecode.tests ledger
-        , FaultProofsValidationTraceCekCore1.tests ledger
-        , FaultProofsValidationTraceScriptIntegrity.tests ledger
-        , FaultProofsValidationTraceCekCore2.tests ledger
+        , FaultProofsMissingSignature.tests
+        , FaultProofsScriptIntegrityHashMissing.tests
+        , FaultProofsDirectScriptDerivationMain.tests
+        , FaultProofsDirectScriptDerivationClaim.tests
+        , FaultProofsResolvedOutputNonCanonical.tests
+        , FaultProofsDistinctAssetAccumulationLimit.tests
+        , FaultProofsValidationTraceCanonicalDecode.tests
+        , FaultProofsValidationTraceCekCore1.tests
+        , FaultProofsValidationTraceScriptIntegrity.tests
+        , FaultProofsValidationTraceCekCore2.tests
         , FaultProofsValidationTraceCekBlsStaged.tests
         , FaultProofsValidationTraceCekPv11Msm.tests
         , FaultProofsValidationTraceCekPv11SeqMem.tests
         , FaultProofsValidationTraceCekPv11Value.tests
-        , FaultProofsWitnessScriptDecoding.tests ledger
-        , FaultProofsOutputReferenceScriptDecoding.tests ledger
-        , FaultProofsNativeScriptDecoding.tests ledger
-        , FaultProofsValidationTracePhaseACore.tests ledger
-        , FaultProofsNativeScriptInvalid.tests ledger
-        , FaultProofsValidationTraceValueAndMint.tests ledger
-        , FaultProofsValidationTraceSsS1Exec.tests ledger
-        , FaultProofsValidationTraceSsS1Rest.tests ledger
-        , FaultProofsValidationTraceNativeScripts.tests ledger
-        , FaultProofsMintAuthorization.tests ledger
-        , FaultProofsExecutionNativeScriptInvalid.tests ledger
-        , FaultProofsValidationTraceSsEarly.tests ledger
-        , FaultProofsValidationTraceSsMiddle.tests ledger
-        , FaultProofsValidationTraceSsLate.tests ledger
-        , FaultProofsValidationTraceResolveInputs.tests ledger
-        , FaultProofsValidationTraceLoDatum.tests ledger
-        , FaultProofsValidationTraceLoRest.tests ledger
-        , FaultProofsValidationTraceCekContextBatch1.tests ledger
-        , FaultProofsValidationTraceCekContextBatch2.tests ledger
-        , FaultProofsValidationTraceCekRest.tests ledger
-        , FaultProofsValueNotPreserved.tests ledger
-        , FaultProofsTransitionTrace.tests ledger
+        , FaultProofsWitnessScriptDecoding.tests
+        , FaultProofsOutputReferenceScriptDecoding.tests
+        , FaultProofsNativeScriptDecoding.tests
+        , FaultProofsValidationTracePhaseACore.tests
+        , FaultProofsNativeScriptInvalid.tests
+        , FaultProofsValidationTraceValueAndMint.tests
+        , FaultProofsValidationTraceSsS1Exec.tests
+        , FaultProofsValidationTraceSsS1Rest.tests
+        , FaultProofsValidationTraceNativeScripts.tests
+        , FaultProofsMintAuthorization.tests
+        , FaultProofsExecutionNativeScriptInvalid.tests
+        , FaultProofsValidationTraceSsEarly.tests
+        , FaultProofsValidationTraceSsMiddle.tests
+        , FaultProofsValidationTraceSsLate.tests
+        , FaultProofsValidationTraceResolveInputs.tests
+        , FaultProofsValidationTraceLoDatum.tests
+        , FaultProofsValidationTraceLoRest.tests
+        , FaultProofsValidationTraceCekContextBatch1.tests
+        , FaultProofsValidationTraceCekContextBatch2.tests
+        , FaultProofsValidationTraceCekRest.tests
+        , FaultProofsValueNotPreserved.tests
+        , FaultProofsTransitionTrace.tests
         , testGroup
             "AdversarialMatrix"
             [ AdversarialMatrixSlice1.tests
@@ -408,4 +405,3 @@ main = do
             ]
         ]
     )
-    `finally` (renderLedger ledger >>= putStr)

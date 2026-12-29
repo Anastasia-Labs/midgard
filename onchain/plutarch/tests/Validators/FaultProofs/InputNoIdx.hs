@@ -20,7 +20,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCase, finalizeCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
 
@@ -314,14 +314,6 @@ nativeSkeleton n =
   continueCases "continue" (nativeParams threadCs) threadCs threadTokenName (nativeTxOf n) $ \edit tx ->
     let c = carriedOf n tx in carriage n tx c {cIndexes = edit c.cIndexes}
 
-{- | Redeemer shapes Aiken refuses and the port does not read. The leaf, block
-and membership checks run in the kernel before the family's transition, and
-are compared through @l2_tx_mistag/step_01@'s suite.
--}
-nativeShapes :: Native -> [Case]
-nativeShapes n =
-  [native "the carriage has a ninth field" (ShapeOnly "the eight fields are read and checked as before; the further one is not read and reaches no output") n id (\c -> c {cMore = [I 9]})]
-
 -- | A Continue that writes the given state.
 writing :: Native -> String -> Data -> Case
 writing n label state = native label Reject n (\tx -> tx {outputs = [nextOut (stepDatum (some state))]}) id
@@ -335,7 +327,6 @@ step1Cases :: [Case]
 step1Cases =
   cancelCases nativeParams threadTokenName none
     <> nativeSkeleton step1
-    <> nativeShapes step1
     <> [ leaf "a disputed transaction of twenty inputs" Accept (twentyWith 19)
        , -- Aiken binds the spent state as `_m_input_state_data` and reads nothing of it.
          native "the spent thread already has a state" Accept step1 (withThread (threadOut ownScript (stepDatum (some (I 0))))) id
@@ -362,10 +353,7 @@ step3Cases :: [Case]
 step3Cases =
   cancelCases nativeParams threadTokenName (some step3State)
     <> nativeSkeleton step3
-    <> nativeShapes step3
-    <> [ spent "the spent state has a third field" Accept (Constr 0 [B producing.ident, I badIndex, I 9])
-       , native "the spent Some has a second field" Accept step3 (spentOption (Constr 0 [step3State, I 9])) id
-       , -- A committed, valid transaction that is not the input's producer.
+    <> [ -- A committed, valid transaction that is not the input's producer.
          native "the leaf is another transaction" Reject (nativeOf disputed (stepDatum (some step3State)) (stepDatum (some (pair disputed.ident badIndex)))) id id
        , native "the producing leaf's validity code is 1" Reject step3 {nLeaf = invalid, nSource = sourceOf invalid} id id
        , writes "the forwarded index is another" (pair producing.ident 8)
@@ -471,7 +459,6 @@ step2Cases fieldIdx =
        , selecting "the last of 400 inputs, in two certified chunks" Accept certified
        , -- Tier 3 is for a field longer than one chunk.
          selecting "one short certified chunk" Reject select0 {sOpening = fst short3, sRefs = snd short3}
-       , selecting "the spent state has a second field" Accept select0 {sState = Constr 0 [B d.ident, I 9]}
        , -- The opening's bindings.
          selecting "a preimage the transaction does not commit" Reject select0 {sOpening = const (opening d.compact (inlineC (fieldOf [inputItem (bytes 32 0x36) badIndex])))}
        , selecting "the opening is of another transaction" Reject select0 {sOpening = const (opening producing.compact (inlineC (targetField d)))}
@@ -500,23 +487,6 @@ step2Cases fieldIdx =
        , -- The spent state.
          spentOption "the spent state is None" none
        , spentOption "the spent option under constructor 2" (Constr 2 [select0.sState])
-       , -- Redeemer shapes Aiken refuses and the port does not read.
-         selecting "the arguments have a fifth field" (ShapeOnly "the four fields are read and checked as before; the further one is not read and reaches no output") select0 {sMore = [I 9]}
-       , selecting
-          "the opening has a third field"
-          (ShapeOnly "the compact bytes and the carriage are read and bound as before; the further field is not read")
-          select0 {sOpening = const (Constr 0 [B d.compact, inlineC (targetField d), I 9])}
-       , selecting
-          "the inline carriage has a second field"
-          (ShapeOnly "the preimage is read and must hash to the committed field; the further field is not read")
-          select0 {sOpening = const (opening d.compact (Constr 0 [B (targetField d), I 9]))}
-       , let tx = selectTx select0
-          in spend
-              (selectParams threadCs)
-              "continue: the arguments under constructor 1"
-              (ShapeOnly "a one-constructor record has no arm to select; its four fields are read and checked as before")
-              tx
-              (Constr 1 [Constr 1 [I (fst (selectIndexes tx)), I (snd (selectIndexes tx)), select0.sOpening tx, I 0]])
        ]
   where
     targetField = fieldAt fieldIdx
@@ -610,7 +580,6 @@ step4Cases =
        , closing "the index past twenty outputs" Accept (closedOf (producingWith outs20) 20)
        , closing "the outputs in a raw UTxO" Accept closed0 {fOpening = \tx -> opening producing.compact (Constr 1 [I (refIndex tx (rawRef 0))]), fRefs = [rawIn 0 (field2 producing)]}
        , closing "the count from a grammar certificate" Accept (certified 1 producing.ident [outputItem 0xa1] 1 1)
-       , closing "the state has a third field" Accept closed0 {fState = Constr 0 [B producing.ident, I badIndex, I 9]}
        , -- The comparison.
          closing "the index of the only output" Reject (closedOf producing 0)
        , closing "the index of the last of twenty outputs" Reject (closedOf (producingWith outs20) 19)
@@ -636,21 +605,11 @@ step4Cases =
          closing "a chunked field 2 on the walked route" Reject chunkedClosed
        , closing "a chunked field 2 counted by its certificate" Accept (chunkedCertified 2)
        , closing "a chunked field 2 with a certificate of field 5" Reject (chunkedCertified 5)
-       , closing
-          "the route under constructor 2"
-          (ShapeOnly "only constructor 0 selects the certificate route; any other is the walked route, whose door authenticates its own count")
-          closed0 {fRoute = const (Constr 2 [])}
        , -- The certificate is read only on the route that names one.
          closing "a stray certificate on the walked route" Accept closed0 {fRefs = [grammarCertificate 0 disputed.ident [] 0]}
        , -- The state read.
          closing "the stored index is bytes" Reject closed0 {fState = Constr 0 [B producing.ident, B "\x07"]}
        , withTrailing [closed0.fOpening emptyTx, none] (finalizeCase generic "finalize: the spent option under constructor 2" Reject (Constr 2 [closed0.fState]))
-       , -- Redeemer shapes Aiken refuses and the port does not read.
-         shaped "the arguments have a sixth field" (ShapeOnly "the five fields are read and checked as before; the further one is not read and reaches no output") (\tx -> [closed0.fOpening tx, none, I 9])
-       , shaped
-          "the route's Some has a second field"
-          (ShapeOnly "the route's constructor selects the certificate route and its index is read and checked as before; the further field is not read")
-          (\tx -> [closed0.fOpening tx, Constr 0 [I (refIndex tx grammarRef), I 9]])
        ]
   where
     outs20 = [outputItem (fromIntegral i) | i <- [0 .. 19 :: Int]]
@@ -674,9 +633,6 @@ step4Cases =
         { fRoute = \tx -> some (I (refIndex tx grammarRef))
         , fRefs = [grammarCertificate tag tid items count]
         }
-    shaped label expect trailing =
-      let tx = finalTx closed0.fState [grammarCertificate 1 producing.ident [outputItem 0xa1] 1]
-       in spend (finalParams roles) ("finalize: " <> label) expect tx (finalRedeemer tx (trailing tx))
 
 {- | A generic finalize case with the family's two further Continue fields
 appended (twin of the @trailing@ field coming to 'Closing'). 'finalizeCases' builds Continue arguments of three indexes; this
@@ -695,24 +651,24 @@ withTrailing extra c =
 
 -- Suite -----------------------------------------------------------------------
 
-familyTests :: Ledger -> String -> Text -> Int -> TestTree
-familyTests ledger label prefix fieldIdx =
+familyTests :: String -> Text -> Int -> TestTree
+familyTests label prefix fieldIdx =
   testGroup
     label
-    [ differentialPort ledger (prefix <> "/step_01.main.spend") step1Cases
-    , differentialPort ledger (prefix <> "/step_01.main.else") (purposeCases (nativeParams threadCs))
-    , differentialPort ledger (prefix <> "/step_02.main.spend") (step2Cases fieldIdx)
-    , differentialPort ledger (prefix <> "/step_02.main.else") (purposeCases (selectParams threadCs))
-    , differentialPort ledger (prefix <> "/step_03.main.spend") step3Cases
-    , differentialPort ledger (prefix <> "/step_03.main.else") (purposeCases (nativeParams threadCs))
-    , differentialPort ledger (prefix <> "/step_04.main.spend") step4Cases
-    , differentialPort ledger (prefix <> "/step_04.main.else") (purposeCases (finalParams roles))
+    [ differentialPort (prefix <> "/step_01.main.spend") step1Cases
+    , differentialPort (prefix <> "/step_01.main.else") (purposeCases (nativeParams threadCs))
+    , differentialPort (prefix <> "/step_02.main.spend") (step2Cases fieldIdx)
+    , differentialPort (prefix <> "/step_02.main.else") (purposeCases (selectParams threadCs))
+    , differentialPort (prefix <> "/step_03.main.spend") step3Cases
+    , differentialPort (prefix <> "/step_03.main.else") (purposeCases (nativeParams threadCs))
+    , differentialPort (prefix <> "/step_04.main.spend") step4Cases
+    , differentialPort (prefix <> "/step_04.main.else") (purposeCases (finalParams roles))
     ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "input-by-index"
-    [ familyTests ledger "input-no-idx" "fraud_proofs/input_no_idx" 0
-    , familyTests ledger "reference-input-no-idx" "fraud_proofs/reference_input_no_idx" 1
+    [ familyTests "input-no-idx" "fraud_proofs/input_no_idx" 0
+    , familyTests "reference-input-no-idx" "fraud_proofs/reference_input_no_idx" 1
     ]

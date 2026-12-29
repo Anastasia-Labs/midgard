@@ -17,14 +17,13 @@ import Midgard.Lib.Data (pat)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek kernel, fifth slice"
-    [ testGroup "cek_builtin_semantic_v1" (semanticProbes ledger)
+    [ testGroup "cek_builtin_semantic_v1" semanticProbes
     ]
 
 -- Port wrappers -----------------------------------------------------------------
@@ -349,8 +348,8 @@ emptyDataListNode = listNodeD emptyDataSeq
 
 -- All 10 probes of cek_builtin_semantic_v1.ak -----------------------------------
 
-semanticProbes :: Ledger -> [TestTree]
-semanticProbes ledger =
+semanticProbes :: [TestTree]
+semanticProbes =
   let (wpSrc, wpMat, wpFirst, wpSecond) = widePairData
       (mapSum, mapNode, mapPairNodes) = mapSumAndNode [(intSum 1, wideBsSum)]
       smallConstrSq = prependSeq wideBsSum emptyDataSeq
@@ -364,7 +363,6 @@ semanticProbes ledger =
             ps = smallConstrSum 0 (prependSeq cs (prependSeq fs emptyDataSeq))
          in semV (tyCbor (TPair TInt (TList TData))) (sumToData ps) (sumMem cs - 4 + seqMem sq)
    in [ probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_choose_data.mint"
           (plam $ \r -> pbool (pverifySemanticChooseData # (pasList # pat 0 r) # pat 1 r # pat 2 r))
           [ let branches = [intV 10, intV 20, intV 30, intV 40, intV 50]
@@ -393,7 +391,6 @@ semanticProbes ledger =
              in c "mismatched node fails" [List (semDataV (intSum 7) : branches), intV 40, mat] Fails
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_pair.mint"
           (plam $ \r -> pbool (pverifySemanticPair # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ c "cost: fstPair wide semantic pair" [I 29, List [wpSrc], wpFirst, wpMat] (Returns (boolD True))
@@ -408,7 +405,6 @@ semanticProbes ledger =
           , c "invalid tag 31 fails" [I 31, List [wpSrc], wpFirst, wpMat] Fails
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_data_construct.mint"
           (plam $ \r -> pbool (pverifySemanticDataConstruct # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ let mat = materialD [wideDataListNode] [wideDataListLink] [] []
@@ -446,7 +442,6 @@ semanticProbes ledger =
           , c "other tag 38 returns False" [I 38, List [], unitV, noMaterialD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_data_scalar.mint"
           (plam $ \r -> pbool (pverifySemanticDataScalar # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ let mat = materialD [wideDataListNode] [wideDataListLink] [] []
@@ -470,7 +465,6 @@ semanticProbes ledger =
           , c "other tag 43 returns False" [I 43, List [], unitV, noMaterialD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_data_misc.mint"
           (plam $ \r -> pbool (pverifySemanticDataMisc # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ c "cost: equalsData equal wide semantic" [I 47, List [semDataV wideBsSum, semDataV wideBsSum], boolV True, noMaterialD] (Returns (boolD True))
@@ -483,7 +477,6 @@ semanticProbes ledger =
           , c "other tag 51 returns False" [I 51, List [], unitV, noMaterialD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_list_construct.mint"
           (plam $ \r -> pbool (pverifySemanticListConstruct # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ let mat = materialD [emptyDataListNode] [] [] []
@@ -510,7 +503,6 @@ semanticProbes ledger =
           , c "other tag 33 returns False" [I 33, List [], unitV, noMaterialD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_list_select.mint"
           (plam $ \r -> pbool (pverifySemanticListSelect # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ let mat = materialD [wideDataListNode, wideBsNode] [wideDataListLink] [] []
@@ -528,7 +520,6 @@ semanticProbes ledger =
           , c "other tag 31 returns False" [I 31, List [], unitV, noMaterialD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_builtin.mint"
           (plam $ \r -> pbool (pverifySemanticBuiltin # intAt 0 r # (pasList # pat 1 r) # pat 2 r # pat 3 r))
           [ c "cost: tag 29 fstPair" [I 29, List [wpSrc], wpFirst, wpMat] (Returns (boolD True))
@@ -545,7 +536,6 @@ semanticProbes ledger =
           , c "tag 52 returns False" [I 52, List [], unitV, noMaterialD] (Returns (boolD False))
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_builtin_failure.mint"
           (plam $ \r -> pbool (pverifySemanticBuiltinFailure # intAt 0 r # (pasList # pat 1 r) # pat 2 r))
           [ let mat = materialD [intNodeD (uint64Max + 1)] [] [] []
@@ -584,7 +574,6 @@ semanticProbes ledger =
              in c "tag 37 opaque index fails" [I 37, List [opaqueV (h 1), emptyDataListV], mat] Fails
           ]
       , probe
-          ledger
           "cek_builtin_semantic_v1.verify_semantic_failure_material.mint"
           (plam $ \r -> pbool (pverifySemanticFailureMaterial # intAt 0 r # (pasList # pat 1 r) # pat 2 r))
           [ let mat = materialD [emptyDataListNode] [] [] []

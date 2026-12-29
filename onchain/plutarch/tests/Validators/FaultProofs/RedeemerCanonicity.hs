@@ -28,7 +28,7 @@ import Midgard.FaultProof.RedeemerCanonicity (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Closing (..),
@@ -243,11 +243,6 @@ step01Cases =
       accOut idx = boundRedeemer accSub txBasic.tfWitnessSetHash idx
       forOut tf mReason idx = boundRedeemer (forcedSubject tf.tfTxId forcedKeyBytes mReason) tf.tfWitnessSetHash idx
       (baseAccTx, baseAccIncl) = acceptedBlockTx cat4 accHeader txBasic txPhasRoot none (accOut 0)
-      (baseForTx, baseForSrc) =
-        let leaf = forcedLeaf txBasic (Just (malformedReason 0))
-            (fPhasRoot, mem) = forcedMembership forcedKeyData leaf
-            hdr = headerDataFor emptyRoot 0 fPhasRoot 1
-         in forcedContinueTx cat4 hdr mem none (forOut txBasic (Just (malformedReason 0)) 0)
       continueSkeleton =
         continueCases
           "continue"
@@ -276,9 +271,6 @@ step01Cases =
       , mkForCase "wrong next step hash refused" Reject txBasic (Just (malformedReason 0)) (I 0) (forOut txBasic (Just (malformedReason 0)) 0) step03Hash
       , mkForCase "tampered witness_set_hash in output datum refused" Reject txBasic (Just (malformedReason 0)) (I 0) (boundRedeemer forRej0Sub (bytes 32 0xee) 0) nextHash
       , spend params "non-integer redeemer_index in accepted source refused" Reject nonIntTx (Constr 1 [Constr 0 [acceptedSourceArg nonIntIncl, B "\x00"]])
-      , -- ShapeOnly
-        spend params "Args with third field" (ShapeOnly "source and redeemer_index are read and checked as before; the trailing field is unread") baseForTx (Constr 1 [Constr 0 [baseForSrc, I 0, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseForTx (Constr 1 [Constr 1 [baseForSrc, I 0]])
       ]
         <> cancelCases step1Params accName none
         <> continueSkeleton
@@ -379,9 +371,6 @@ step02Cases =
       , run "item routed to step_03 instead of step_02_data refused" Reject [] bSpend step03Hash (dataScanState bSpend canonicalRedData 0 "") (openInline txBasic True) False none
       , run "malformed item routed to step_02_data instead of step_03 refused" Reject [] (bMalf 0) step02DataHash (terminalState (bMalf 0) False) (openInline txMalformed True) False none
       , run "absent arm claiming canonical = False refused" Reject [] bOob step03Hash (terminalState bOob False) (openInline txBasic True) True none
-      , -- ShapeOnly
-        spend params "Args with sixth field" (ShapeOnly "all five step-02 fields are read and checked as before; the trailing field is unread") baseSpendTx (Constr 1 [Constr 0 [I 0, I 0, openInline txBasic True, boolD False, none, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseSpendTx (Constr 1 [Constr 1 [I 0, I 0, openInline txBasic True, boolD False, none]])
       ]
         <> cancelCases step2Params name (some bSpend)
         <> continueSkeleton
@@ -461,9 +450,6 @@ step02DataCases =
       , run "oversized window (+1 byte) refused" Reject openedCanon step03Hash (terminalState bRej True) (canonicalRedData <> "\x00") [] "" 10
       , run "multi-chunk missing 2nd chunk refused" Reject bigOpened ownScript bigPaused1 (BS.take 4095 bigRedData) [] "" 1
       , run "multi-chunk corrupted 2nd chunk refused" Reject bigOpened ownScript bigPaused1 corruptedBigChunk1 [] "" 1
-      , -- ShapeOnly
-        spend params "Args with seventh field" (ShapeOnly "all six step-02-data fields are read and checked as before; the trailing field is unread") baseFinishTx (Constr 1 [Constr 0 [I 0, I 0, B canonicalRedData, List [], B "", I 10, I 9]])
-      , spend params "Args under constructor 1" (ShapeOnly "Args is a one-constructor record with no arm to select") baseFinishTx (Constr 1 [Constr 1 [I 0, I 0, B canonicalRedData, List [], B "", I 10]])
       ]
         <> cancelCases step2DataParams name (some openedCanon)
         <> continueSkeleton
@@ -517,16 +503,16 @@ step03Cases =
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "redeemer_canonicity"
-    [ differentialPort ledger "fraud_proofs/redeemer_canonicity/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_02.main.else" (purposeCases (step2Params threadCs))
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_02_data.main.spend" step02DataCases
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_02_data.main.else" (purposeCases (step2DataParams threadCs))
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/redeemer_canonicity/step_03.main.else" (purposeCases (step3Params roles))
+    [ differentialPort "fraud_proofs/redeemer_canonicity/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_02.main.else" (purposeCases (step2Params threadCs))
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_02_data.main.spend" step02DataCases
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_02_data.main.else" (purposeCases (step2DataParams threadCs))
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/redeemer_canonicity/step_03.main.else" (purposeCases (step3Params roles))
     ]

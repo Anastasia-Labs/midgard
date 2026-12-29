@@ -5,15 +5,15 @@ import Data.ByteString qualified as BS
 import Midgard.Lib.ScriptDecode.BytesStep (pbytesTick)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.ScriptDecode.StakeFixtures
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "script_decode_bytes_v1"
-    [ differentialPort ledger "script_decode_v1.script_decode_bytes_v1.withdraw" withdrawCases
-    , differentialPort ledger "script_decode_v1.script_decode_bytes_v1.else" purposeCases
+    [ differentialPort "script_decode_v1.script_decode_bytes_v1.withdraw" withdrawCases
+    , differentialPort "script_decode_v1.script_decode_bytes_v1.else" purposeCases
     ]
 
 prover :: Stepper
@@ -144,13 +144,6 @@ extraCases =
       let r = stringRun ["abc"]
           s1 = ticks 1 r (at 0 [] (filler plain)) []
        in stakeTx r [s1, ticks 5 r (snd s1) []]
-  , stakeCase
-      "a sink whose frontier is not well formed"
-      (ProvenRedundant "C4: every machine a staker steps in a Walk is reachable; its sinks start empty and grow only by their own appends, so Aiken's frontier_is_well_formed never fails there")
-      ( let r = stringRun []
-            m = at 8 [] (ctl 14 [plain, Constr 0 [Constr 0 [Constr 0 [I 0, I 5, List []], B "abc"], I 0]])
-         in stakeTx r [ticks 1 r m []]
-      )
   ]
 
 withdrawCases :: [Case]

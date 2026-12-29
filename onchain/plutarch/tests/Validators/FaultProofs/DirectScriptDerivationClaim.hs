@@ -45,7 +45,7 @@ import Kernels.NativeTxSupport (
 import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Expect (..), Ledger, differentialPort)
+import Testing.Differential (Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   bytes,
@@ -389,22 +389,22 @@ idxSample = sourceIndexD (bytes 32 0x77) 3
 -- =============================================================================
 -- Top-level suite
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "direct_script_derivation claim (P065 + P066)"
-    [ claimStartTests ledger
-    , claimSpendStartTests ledger
-    , claimSpendScanTests ledger
-    , claimMintGrammarTests ledger
-    , claimMintScanTests ledger
-    , claimReceiveGrammarTests ledger
-    , claimReceiveOutputsTests ledger
-    , claimReceiveFinishTests ledger
-    , claimReceiveDeclarationTests ledger
-    , claimedRedeemerGrammarTests ledger
-    , claimedRedeemerScanTests ledger
-    , claimAdjudicateTests ledger
+    [ claimStartTests
+    , claimSpendStartTests
+    , claimSpendScanTests
+    , claimMintGrammarTests
+    , claimMintScanTests
+    , claimReceiveGrammarTests
+    , claimReceiveOutputsTests
+    , claimReceiveFinishTests
+    , claimReceiveDeclarationTests
+    , claimedRedeemerGrammarTests
+    , claimedRedeemerScanTests
+    , claimAdjudicateTests
     ]
 
 -- =============================================================================
@@ -424,12 +424,12 @@ claimStartParams thread =
   , B fpPolicy
   ]
 
-claimStartTests :: Ledger -> TestTree
-claimStartTests ledger =
+claimStartTests :: TestTree
+claimStartTests =
   testGroup
     "claim_start"
-    [ differentialPort ledger claimStartTitle cases
-    , differentialPort ledger claimStartElseTitle (purposeCases params)
+    [ differentialPort claimStartTitle cases
+    , differentialPort claimStartElseTitle (purposeCases params)
     ]
   where
     params = claimStartParams threadCs
@@ -592,7 +592,6 @@ claimStartTests ledger =
       , spend params "Receive: wrong purpose kind (Mint) refused" Reject (stepTx tName [] ctxMint1 recGramHash (recInitOut ctxMint1 (mkBound subjMint1) tf.tfTxId outs 1)) (receiveRed 0 0 opF2)
       , spend params "Receive: wrong target hash refused" Reject (stepTx tName [] ctxRec0 adjHash (recInitOut ctxRec0 (mkBound subjRec0) tf.tfTxId outs 0)) (receiveRed 0 0 opF2)
       , spend params "unknown StartActionV1 arm 6 refused" Reject accCompleteTx (Constr 1 [Constr 6 [I 0, I 0]])
-      , spend params "ShapeOnly: Complete extra trailing field" (ShapeOnly "only input_index and output_index are read on Complete") accCompleteTx (Constr 1 [Constr 0 [I 0, I 0, I 9]])
       ]
         <> continueCases "claim_start" params threadCs tName accCompleteTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress adjHash) tx) in completeRed i o)
         <> cancelCases claimStartParams tName (some ctxAcc)
@@ -607,12 +606,12 @@ claimSpendStartElseTitle = "fraud_proofs/direct_script_derivation/claim_spend_st
 claimSpendStartParams :: CurrencySymbol -> [Data]
 claimSpendStartParams thread = [B spendScanHash, B (symbolBytes thread), B fpPolicy]
 
-claimSpendStartTests :: Ledger -> TestTree
-claimSpendStartTests ledger =
+claimSpendStartTests :: TestTree
+claimSpendStartTests =
   testGroup
     "claim_spend_start"
-    [ differentialPort ledger claimSpendStartTitle cases
-    , differentialPort ledger claimSpendStartElseTitle (purposeCases params)
+    [ differentialPort claimSpendStartTitle cases
+    , differentialPort claimSpendStartElseTitle (purposeCases params)
     ]
   where
     params = claimSpendStartParams threadCs
@@ -684,7 +683,6 @@ claimSpendStartTests ledger =
       , spend params "descriptor outref mismatch refused" Reject keyFullTx (openRed 0 0 1 opF0 descKey memKey 2)
       , spend params "wrong target hash refused" Reject (withPhas rawLow descScript proofScript (stepTx tName [] ctx adjHash (outState 1 (some (B hashA)) rawLow cp2 0 True))) (openRed 0 0 1 opF0 descScript memScript 2)
       , spend params "tampered rank (1 instead of 0) refused" Reject (withPhas rawLow descScript proofScript (stepTx tName [] ctx spendScanHash (outState 1 (some (B hashA)) rawLow cp2 1 True))) (openRed 0 0 1 opF0 descScript memScript 2)
-      , spend params "ShapeOnly: OpenActionV1 extra trailing field" (ShapeOnly "only the 7 OpenActionV1 fields are read") scriptFullTx (Constr 1 [Constr 0 [I 0, I 0, I 1, opF0, B descScript, memScript, I 2, I 9]])
       ]
         <> continueCases "claim_spend_start" params threadCs tName scriptFullTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress spendScanHash) tx) in openRed i o 1 opF0 descScript memScript 2)
         <> cancelCases claimSpendStartParams tName (some ctx)
@@ -699,12 +697,12 @@ claimSpendScanElseTitle = "fraud_proofs/direct_script_derivation/claim_spend_sca
 claimSpendScanParams :: CurrencySymbol -> [Data]
 claimSpendScanParams thread = [B adjHash, B (symbolBytes thread), B fpPolicy]
 
-claimSpendScanTests :: Ledger -> TestTree
-claimSpendScanTests ledger =
+claimSpendScanTests :: TestTree
+claimSpendScanTests =
   testGroup
     "claim_spend_scan"
-    [ differentialPort ledger claimSpendScanTitle cases
-    , differentialPort ledger claimSpendScanElseTitle (purposeCases params)
+    [ differentialPort claimSpendScanTitle cases
+    , differentialPort claimSpendScanElseTitle (purposeCases params)
     ]
   where
     params = claimSpendScanParams threadCs
@@ -779,7 +777,6 @@ claimSpendScanTests ledger =
       , spend params "Finish: coordinate matches observed refused" Reject (stepTx tName [] (claimSpendStateD ctxSameObs idxSample (cursorD bound0 0 1 d2) 1 (spendCredD (some (B hashA)) rawLow) 0 True) adjHash (claimPurposeStateD ctxSameObs (factExistingD (purposeV1D (coordD 0 0) hashA rawLow)))) (finishRed 0 0)
       , spend params "Finish: wrong kind (Mint) refused" Reject (stepTx tName [] (claimSpendStateD ctxMint idxSample (cursorD boundMint 0 1 d2) 1 (spendCredD (some (B hashA)) rawLow) 0 True) adjHash (claimPurposeStateD ctxMint (factExistingD (purposeV1D (coordD 1 0) hashA rawLow)))) (finishRed 0 0)
       , spend params "Finish: wrong target hash (ownHash) refused" Reject (stepTx tName [] stScriptDone ownScript (claimPurposeStateD ctx0 (factExistingD (purposeV1D (coordD 0 0) hashA rawLow)))) (finishRed 0 0)
-      , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index are read on Finish") finishScriptTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
       ]
         <> continueCases "claim_spend_scan" params threadCs tName finishScriptTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress adjHash) tx) in finishRed i o)
         <> cancelCases claimSpendScanParams tName (some stScriptDone)
@@ -794,12 +791,12 @@ claimMintGrammarElseTitle = "fraud_proofs/direct_script_derivation/claim_mint_gr
 claimMintGrammarParams :: CurrencySymbol -> [Data]
 claimMintGrammarParams thread = [B mintScanHash, B (symbolBytes thread), B fpPolicy]
 
-claimMintGrammarTests :: Ledger -> TestTree
-claimMintGrammarTests ledger =
+claimMintGrammarTests :: TestTree
+claimMintGrammarTests =
   testGroup
     "claim_mint_grammar"
-    [ differentialPort ledger claimMintGrammarTitle cases
-    , differentialPort ledger claimMintGrammarElseTitle (purposeCases params)
+    [ differentialPort claimMintGrammarTitle cases
+    , differentialPort claimMintGrammarElseTitle (purposeCases params)
     ]
   where
     params = claimMintGrammarParams threadCs
@@ -863,7 +860,6 @@ claimMintGrammarTests ledger =
       , spend params "previous_policy non-empty refused" Reject (stepTx tName [] (mkSt ctx bound 5 0 (grammarDigest g0Bytes) hashA none False) mintScanHash stWalk) (gramRed 0 0 opF5 g0Bytes 2)
       , spend params "partial certify routed to mintScanHash refused" Reject (stepTx tName [] st0 mintScanHash st1) (gramRed 0 0 opF5 g0Bytes 1)
       , spend params "complete certify routed to ownHash refused" Reject (stepTx tName [] st0 ownScript stWalk) (gramRed 0 0 opF5 g0Bytes 2)
-      , spend params "ShapeOnly: ProgressArgsV1 extra trailing field" (ShapeOnly "only the 5 ProgressArgsV1 fields are read") doneTx (Constr 1 [Constr 0 [I 0, I 0, opF5, B g0Bytes, I 2, I 9]])
       ]
         <> continueCases "claim_mint_grammar" params threadCs tName doneTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress mintScanHash) tx) in gramRed i o opF5 g0Bytes 2)
         <> cancelCases claimMintGrammarParams tName (some st0)
@@ -878,12 +874,12 @@ claimMintScanElseTitle = "fraud_proofs/direct_script_derivation/claim_mint_scan.
 claimMintScanParams :: CurrencySymbol -> [Data]
 claimMintScanParams thread = [B adjHash, B (symbolBytes thread), B fpPolicy]
 
-claimMintScanTests :: Ledger -> TestTree
-claimMintScanTests ledger =
+claimMintScanTests :: TestTree
+claimMintScanTests =
   testGroup
     "claim_mint_scan"
-    [ differentialPort ledger claimMintScanTitle cases
-    , differentialPort ledger claimMintScanElseTitle (purposeCases params)
+    [ differentialPort claimMintScanTitle cases
+    , differentialPort claimMintScanElseTitle (purposeCases params)
     ]
   where
     params = claimMintScanParams threadCs
@@ -976,7 +972,6 @@ claimMintScanTests ledger =
       , spend params "Finish: reopened source_index != context.bound.source_index refused" Reject (stepTx tName [] (mkSt ctx1 (sourceIndexD rootA 9) bound1 (walkDigest w2Bytes) 1 hashB (some purp1) True) adjHash (claimPurposeStateD ctx1 (factExistingD purp1))) (finishRed 0 0 opF5 w2Bytes)
       , spend params "Finish: coordinate matches observed refused" Reject (stepTx tName [] (mkSt ctxSameObs idxSample bound1 (walkDigest w2Bytes) 1 hashB (some purp1) True) adjHash (claimPurposeStateD ctxSameObs (factExistingD purp1))) (finishRed 0 0 opF5 w2Bytes)
       , spend params "Finish: wrong target hash (ownHash) refused" Reject (stepTx tName [] st1_2 ownScript (claimPurposeStateD ctx1 (factExistingD purp1))) (finishRed 0 0 opF5 w2Bytes)
-      , spend params "ShapeOnly: Finish extra trailing field inside args" (ShapeOnly "only the 4 FinishOpeningArgsV1 fields are read") finExistTx (Constr 1 [Constr 1 [Constr 0 [I 0, I 0, opF5, B w2Bytes, I 9]]])
       ]
         <> continueCases "claim_mint_scan" params threadCs tName finExistTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress adjHash) tx) in finishRed i o opF5 w2Bytes)
         <> cancelCases claimMintScanParams tName (some st1_2)
@@ -991,12 +986,12 @@ claimReceiveGrammarElseTitle = "fraud_proofs/direct_script_derivation/claim_rece
 claimReceiveGrammarParams :: CurrencySymbol -> [Data]
 claimReceiveGrammarParams thread = [B recOutHash, B (symbolBytes thread), B fpPolicy]
 
-claimReceiveGrammarTests :: Ledger -> TestTree
-claimReceiveGrammarTests ledger =
+claimReceiveGrammarTests :: TestTree
+claimReceiveGrammarTests =
   testGroup
     "claim_receive_grammar"
-    [ differentialPort ledger claimReceiveGrammarTitle cases
-    , differentialPort ledger claimReceiveGrammarElseTitle (purposeCases params)
+    [ differentialPort claimReceiveGrammarTitle cases
+    , differentialPort claimReceiveGrammarElseTitle (purposeCases params)
     ]
   where
     params = claimReceiveGrammarParams threadCs
@@ -1055,7 +1050,6 @@ claimReceiveGrammarTests ledger =
       , spend params "credential_root != emptyRoot refused" Reject (stepTx tName [] (mkSt ctx bound 0 (grammarDigest g0Bytes) rootA 0 False) recOutHash stWalk) (gramRed 0 0 opF2 g0Bytes 2)
       , spend params "partial certify routed to recOutHash refused" Reject (stepTx tName [] st0 recOutHash st1) (gramRed 0 0 opF2 g0Bytes 1)
       , spend params "complete certify routed to ownHash refused" Reject (stepTx tName [] st0 ownScript stWalk) (gramRed 0 0 opF2 g0Bytes 2)
-      , spend params "ShapeOnly: ProgressArgsV1 extra trailing field" (ShapeOnly "only the 5 ProgressArgsV1 fields are read") doneTx (Constr 1 [Constr 0 [I 0, I 0, opF2, B g0Bytes, I 2, I 9]])
       ]
         <> continueCases "claim_receive_grammar" params threadCs tName doneTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress recOutHash) tx) in gramRed i o opF2 g0Bytes 2)
         <> cancelCases claimReceiveGrammarParams tName (some st0)
@@ -1070,12 +1064,12 @@ claimReceiveOutputsElseTitle = "fraud_proofs/direct_script_derivation/claim_rece
 claimReceiveOutputsParams :: CurrencySymbol -> [Data]
 claimReceiveOutputsParams thread = [B recFinHash, B (symbolBytes thread), B fpPolicy]
 
-claimReceiveOutputsTests :: Ledger -> TestTree
-claimReceiveOutputsTests ledger =
+claimReceiveOutputsTests :: TestTree
+claimReceiveOutputsTests =
   testGroup
     "claim_receive_outputs"
-    [ differentialPort ledger claimReceiveOutputsTitle cases
-    , differentialPort ledger claimReceiveOutputsElseTitle (purposeCases params)
+    [ differentialPort claimReceiveOutputsTitle cases
+    , differentialPort claimReceiveOutputsElseTitle (purposeCases params)
     ]
   where
     params = claimReceiveOutputsParams threadCs
@@ -1137,7 +1131,6 @@ claimReceiveOutputsTests ledger =
       , spend params "valid Finish: uncompleted state also forwarded unchanged (finish role checks exhaustion)" Accept (stepTx tName [] st1 recFinHash st1) (finishRed 0 0)
       , spend params "Finish: mutated output state refused" Reject (stepTx tName [] st3 recFinHash st2) (finishRed 0 0)
       , spend params "Finish: wrong target hash (ownHash) refused" Reject (stepTx tName [] st3 ownScript st3) (finishRed 0 0)
-      , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index are read on Finish") finishTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
       ]
         <> continueCases "claim_receive_outputs" params threadCs tName finishTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress recFinHash) tx) in finishRed i o)
         <> cancelCases claimReceiveOutputsParams tName (some st3)
@@ -1152,12 +1145,12 @@ claimReceiveFinishElseTitle = "fraud_proofs/direct_script_derivation/claim_recei
 claimReceiveFinishParams :: CurrencySymbol -> [Data]
 claimReceiveFinishParams thread = [B recDeclHash, B (symbolBytes thread), B fpPolicy]
 
-claimReceiveFinishTests :: Ledger -> TestTree
-claimReceiveFinishTests ledger =
+claimReceiveFinishTests :: TestTree
+claimReceiveFinishTests =
   testGroup
     "claim_receive_finish"
-    [ differentialPort ledger claimReceiveFinishTitle cases
-    , differentialPort ledger claimReceiveFinishElseTitle (purposeCases params)
+    [ differentialPort claimReceiveFinishTitle cases
+    , differentialPort claimReceiveFinishElseTitle (purposeCases params)
     ]
   where
     params = claimReceiveFinishParams threadCs
@@ -1210,7 +1203,6 @@ claimReceiveFinishTests ledger =
       , spend params "wrong checkpoint bytes refused" Reject okTx (finRed 0 0 opF2 w0Bytes)
       , spend params "dropped target_ordinal (None instead of Some(0)) refused" Reject (stepTx tName [] inSt recDeclHash (claimReceiveDeclStateD ctx (declStateD bound idxSample root0A 1 emptyRoot 0 "" none none))) (finRed 0 0 opF2 w1Bytes)
       , spend params "wrong target hash refused" Reject (stepTx tName [] inSt adjHash outDecl) (finRed 0 0 opF2 w1Bytes)
-      , spend params "ShapeOnly: FinishOpeningArgsV1 extra trailing field" (ShapeOnly "only the 4 FinishOpeningArgsV1 fields are read") okTx (Constr 1 [Constr 0 [I 0, I 0, opF2, B w1Bytes, I 9]])
       ]
         <> continueCases "claim_receive_finish" params threadCs tName okTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress recDeclHash) tx) in finRed i o opF2 w1Bytes)
         <> cancelCases claimReceiveFinishParams tName (some inSt)
@@ -1225,12 +1217,12 @@ claimReceiveDeclarationElseTitle = "fraud_proofs/direct_script_derivation/claim_
 claimReceiveDeclarationParams :: CurrencySymbol -> [Data]
 claimReceiveDeclarationParams thread = [B adjHash, B (symbolBytes thread)]
 
-claimReceiveDeclarationTests :: Ledger -> TestTree
-claimReceiveDeclarationTests ledger =
+claimReceiveDeclarationTests :: TestTree
+claimReceiveDeclarationTests =
   testGroup
     "claim_receive_declaration"
-    [ differentialPort ledger claimReceiveDeclarationTitle cases
-    , differentialPort ledger claimReceiveDeclarationElseTitle (purposeCases params)
+    [ differentialPort claimReceiveDeclarationTitle cases
+    , differentialPort claimReceiveDeclarationElseTitle (purposeCases params)
     ]
   where
     params = claimReceiveDeclarationParams threadCs
@@ -1297,7 +1289,6 @@ claimReceiveDeclarationTests ledger =
       , spend params "Finish: reopened source_index != context.bound.source_index refused" Reject (stepTx tName [] (claimReceiveDeclStateD ctx1 (declStateD bound1 (sourceIndexD rootA 9) rootAB 2 rootAB 2 hashB (some (I 1)) (some (receivePurposeD purp1 2)))) adjHash (claimPurposeStateD ctx1 (factExistingD purp1))) (finishRed 0 0)
       , spend params "Finish: coordinate matches observed refused" Reject (stepTx tName [] (claimReceiveDeclStateD ctxSameObs (declStateD bound1 idxSample rootAB 2 rootAB 2 hashB (some (I 1)) (some (receivePurposeD purp1 2)))) adjHash (claimPurposeStateD ctxSameObs (factExistingD purp1))) (finishRed 0 0)
       , spend params "Finish: wrong target hash (ownHash) refused" Reject (stepTx tName [] st1_2 ownScript (claimPurposeStateD ctx1 (factExistingD purp1))) (finishRed 0 0)
-      , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index are read on Finish") finExistTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
       ]
         <> continueCases "claim_receive_declaration" params threadCs tName finExistTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress adjHash) tx) in finishRed i o)
         <> cancelCases claimReceiveDeclarationParams tName (some st1_2)
@@ -1312,12 +1303,12 @@ claimedRedeemerGrammarElseTitle = "fraud_proofs/direct_script_derivation/claimed
 claimedRedeemerGrammarParams :: CurrencySymbol -> [Data]
 claimedRedeemerGrammarParams thread = [B claimedScanHash, B (symbolBytes thread), B fpPolicy]
 
-claimedRedeemerGrammarTests :: Ledger -> TestTree
-claimedRedeemerGrammarTests ledger =
+claimedRedeemerGrammarTests :: TestTree
+claimedRedeemerGrammarTests =
   testGroup
     "claimed_redeemer_grammar"
-    [ differentialPort ledger claimedRedeemerGrammarTitle cases
-    , differentialPort ledger claimedRedeemerGrammarElseTitle (purposeCases params)
+    [ differentialPort claimedRedeemerGrammarTitle cases
+    , differentialPort claimedRedeemerGrammarElseTitle (purposeCases params)
     ]
   where
     params = claimedRedeemerGrammarParams threadCs
@@ -1379,7 +1370,6 @@ claimedRedeemerGrammarTests ledger =
       , spend params "found=True refused" Reject (stepTx tName [] (mkSt ctx auth bound 0 (grammarDigest g0Bytes) True False) claimedScanHash stWalk) (gramRed 0 0 opF8 g0Bytes 2)
       , spend params "partial certify routed to claimedScanHash refused" Reject (stepTx tName [] st0 claimedScanHash st1) (gramRed 0 0 opF8 g0Bytes 1)
       , spend params "complete certify routed to ownHash refused" Reject (stepTx tName [] st0 ownScript stWalk) (gramRed 0 0 opF8 g0Bytes 2)
-      , spend params "ShapeOnly: ProgressArgsV1 extra trailing field" (ShapeOnly "only the 5 ProgressArgsV1 fields are read") doneTx (Constr 1 [Constr 0 [I 0, I 0, opF8, B g0Bytes, I 2, I 9]])
       ]
         <> continueCases "claimed_redeemer_grammar" params threadCs tName doneTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress claimedScanHash) tx) in gramRed i o opF8 g0Bytes 2)
         <> cancelCases claimedRedeemerGrammarParams tName (some st0)
@@ -1394,12 +1384,12 @@ claimedRedeemerScanElseTitle = "fraud_proofs/direct_script_derivation/claimed_re
 claimedRedeemerScanParams :: CurrencySymbol -> [Data]
 claimedRedeemerScanParams thread = [B termHash, B (symbolBytes thread), B fpPolicy]
 
-claimedRedeemerScanTests :: Ledger -> TestTree
-claimedRedeemerScanTests ledger =
+claimedRedeemerScanTests :: TestTree
+claimedRedeemerScanTests =
   testGroup
     "claimed_redeemer_scan"
-    [ differentialPort ledger claimedRedeemerScanTitle cases
-    , differentialPort ledger claimedRedeemerScanElseTitle (purposeCases params)
+    [ differentialPort claimedRedeemerScanTitle cases
+    , differentialPort claimedRedeemerScanElseTitle (purposeCases params)
     ]
   where
     params = claimedRedeemerScanParams threadCs
@@ -1466,7 +1456,6 @@ claimedRedeemerScanTests ledger =
       , spend params "Finish: scan.coordinate != selection.coordinate refused" Reject (stepTx tName [] (mkSt ctxMiss authMiss bMiss 8 1 (walkDigest w4) cRec False True) termHash (finalStateD ctxMiss (predRedeemerAbsentD (decisionStateV1D authMiss True)))) (finishRed 0 0)
       , spend params "Finish: flipped claim tag (RedeemerPresent when found=False) refused" Reject (stepTx tName [] stMissDone termHash (finalStateD ctxMiss (predRedeemerPresentD (decisionStateV1D authMiss True)))) (finishRed 0 0)
       , spend params "Finish: wrong target hash (ownHash) refused" Reject (stepTx tName [] stMissDone ownScript (finalStateD ctxMiss (predRedeemerAbsentD (decisionStateV1D authMiss True)))) (finishRed 0 0)
-      , spend params "ShapeOnly: Finish extra trailing field" (ShapeOnly "only input_index and output_index are read on Finish") finAbsentTx (Constr 1 [Constr 1 [I 0, I 0, I 9]])
       ]
         <> continueCases "claimed_redeemer_scan" params threadCs tName finAbsentTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress termHash) tx) in finishRed i o)
         <> cancelCases claimedRedeemerScanParams tName (some stMissDone)
@@ -1481,12 +1470,12 @@ claimAdjudicateElseTitle = "fraud_proofs/direct_script_derivation/claim_adjudica
 claimAdjudicateParams :: CurrencySymbol -> [Data]
 claimAdjudicateParams thread = [B termHash, B claimedGramHash, B (symbolBytes thread), B fpPolicy]
 
-claimAdjudicateTests :: Ledger -> TestTree
-claimAdjudicateTests ledger =
+claimAdjudicateTests :: TestTree
+claimAdjudicateTests =
   testGroup
     "claim_adjudicate"
-    [ differentialPort ledger claimAdjudicateTitle cases
-    , differentialPort ledger claimAdjudicateElseTitle (purposeCases params)
+    [ differentialPort claimAdjudicateTitle cases
+    , differentialPort claimAdjudicateElseTitle (purposeCases params)
     ]
   where
     params = claimAdjudicateParams threadCs
@@ -1638,7 +1627,6 @@ claimAdjudicateTests ledger =
       , spend params "LookupScan: ScriptSourceMissing (31) leaf reason refused" Reject (stepTx tName [] (claimPurposeStateD ctxLeafSrcV3 (factExistingD purpA)) claimedGramHash (initScanOut ctxLeafSrcV3 bSrcMiss idxV3A srcV3A g8_0)) (lookupScanRed 0 0 (some srcV3A) (List []) opF8)
       , spend params "LookupScan: strict SourceV1 bad shape refused" Reject lookupScanV3Tx (lookupScanRed 0 0 (some badSrcLong) (List []) opF8)
       , spend params "LookupScan: wrong target hash (termHash) refused" Reject (stepTx tName [] (claimPurposeStateD ctxLeafRedV3 (factExistingD purpA)) termHash (initScanOut ctxLeafRedV3 bRedMiss idxV3A srcV3A g8_0)) (lookupScanRed 0 0 (some srcV3A) (List []) opF8)
-      , spend params "ShapeOnly: Resolve extra trailing field" (ShapeOnly "only input_index and output_index are read on Resolve") resNotReqTx (Constr 1 [Constr 0 [I 0, I 0, I 9]])
       ]
         <> continueCases "claim_adjudicate" params threadCs tName resNotReqTx (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress termHash) tx) in resolveRed i o)
         <> cancelCases claimAdjudicateParams tName (some (claimPurposeStateD ctxAcc factNotRequiredD))

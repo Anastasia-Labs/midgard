@@ -24,7 +24,6 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..))
 
 -- Local helpers -------------------------------------------------------------------
@@ -554,8 +553,8 @@ goldenChunkedIntSummaryRoot = hx "cab3184095fef7e4d8b95617d827cbda628b6d97fe3d6c
 -- Test tree
 -- =================================================================================
 
-tests :: Ledger -> TestTree
-tests _ =
+tests :: TestTree
+tests =
   testGroup
     "k-cekdata2 (K116: cek_data_bytes_v1, cek_data_integer_v1)"
     [ modelSanityTests

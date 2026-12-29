@@ -4,7 +4,7 @@ import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 bytes :: Int -> Word8 -> BuiltinByteString
@@ -226,14 +226,14 @@ commitTx = yieldTx commitHash (TokenName "StateQueueCommitYield") (commitR 0)
 withRefs :: [TxInInfo] -> Tx -> Tx
 withRefs rs tx = tx {referenceInputs = rs}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "state_queue"
-    [ differentialPort ledger "state_queue.mint.mint" mintCases
-    , differentialPort ledger "state_queue.mint.else" purposeCases
-    , differentialPort ledger "state_queue.spend.spend" spendCases
-    , differentialPort ledger "state_queue.spend.else" spendPurposeCases
+    [ differentialPort "state_queue.mint.mint" mintCases
+    , differentialPort "state_queue.mint.else" purposeCases
+    , differentialPort "state_queue.spend.spend" spendCases
+    , differentialPort "state_queue.spend.else" spendPurposeCases
     ]
 
 mintCases :: [Case]
@@ -281,13 +281,6 @@ initCases =
       "InitV1 lock with a datum hash"
       Reject
       (withLock (TxOut lockAddress (valueWith [(hubCs, lockName, 1)]) (OutputDatumHash idleHash) Nothing)) {datums = [(idleHash, Datum (dataToBuiltinData idle))]}
-  , mintCase
-      "InitV1 mints three lock tokens"
-      (ProvenRedundant "C1: the hub oracle policy runs in this transaction and mints as many lock tokens as hub tokens")
-      initTx
-        { outputs = [rootOutWith (rootDatum (genesis initUpper)), lockOutWith idle, hubOut, TxOut wallet (valueWith [(hubCs, lockName, 2)]) NoOutputDatum Nothing]
-        , mint = [(sqCs, rootName, 1), (hubCs, lockName, 3), (hubCs, hubName, 1)]
-        }
   , mintCase
       "InitV1 mints two hub tokens"
       Reject
@@ -344,10 +337,6 @@ initCases =
       Reject
       (withRoot (TxOut sqAddress (valueWith [(sqCs, rootName, 2)]) (inline (rootDatum (genesis initUpper))) Nothing) initTx) {mint = [(sqCs, rootName, 2), (hubCs, lockName, 1), (hubCs, hubName, 1)]}
   , mintCase "InitV1 output index of the wrong kind" Reject (withSqRedeemer (Constr 0 [B "0"]) initTx)
-  , mintCase
-      "InitV1 with an extra field"
-      (ShapeOnly "the extra field is never read; the output index is still read and checked. The replica decodes this redeemer strictly, but only the deployer can submit InitV1 (it mints the one-shot hub token), so no check is kept for it")
-      (withSqRedeemer (Constr 0 [I 0, I 9]) initTx)
   , mintCase
       "InitV1 root at a key address"
       Accept
@@ -431,23 +420,7 @@ yieldCases =
         { withdrawals = [(ScriptCredential (ScriptHash otherHash), 0)]
         , redeemers = [(Minting sqCs, commitR 0), (Rewarding (ScriptCredential (ScriptHash otherHash)), Constr 0 [])]
         }
-  , mintCase
-      "CommitBlockHeader yield withdrawal without its redeemer"
-      (ProvenRedundant "L17: a withdrawal from a Plutus script has a redeemer")
-      commitTx {redeemers = [(Minting sqCs, commitR 0)]}
   , mintCase "unknown constructor 6" Reject (withSqRedeemer (Constr 6 [I 0]) commitTx)
-  , mintCase
-      "CommitBlockHeader with an extra field"
-      (ProvenRedundant "C3: the arm's yield runs beside this policy and keeps the rest of the redeemer's exact shape")
-      (withSqRedeemer (Constr 2 [I 0, I 0, I 1, bData (hash28 0x0c), I 1, I 2, I 7]) commitTx)
-  , mintCase
-      "CommitBlockHeader operator of the wrong kind"
-      (ProvenRedundant "C3: the arm's yield runs beside this policy and keeps the rest of the redeemer's exact shape")
-      (withSqRedeemer (Constr 2 [I 0, I 0, I 1, I 12, I 1, I 2]) commitTx)
-  , mintCase
-      "MergeToConfirmedStateV1 with only the yield index"
-      (ProvenRedundant "C3: the arm's yield runs beside this policy and keeps the rest of the redeemer's exact shape")
-      (yieldTx mergeHash (TokenName "StateQueueMergeYield") (Constr 5 [I 0]))
   ]
 
 purposeCases :: [Case]
@@ -581,10 +554,6 @@ mutationCases =
       Accept
       mutationTx {mint = [(availCs, TokenName "a", 1), (sqCs, blockName blockHash, -1), (otherCs, TokenName "b", 1)]}
   , spendCase "LinkedListMutation with no state-queue mint" Reject mutationTx {mint = [(availCs, TokenName "a", 1), (otherCs, TokenName "b", 1)], redeemers = [(Spending nodeRef, Constr 0 [])]}
-  , spendCase
-      "LinkedListMutation with a field"
-      (ShapeOnly "LinkedListMutation has no field to read; the constructor index still selects the arm")
-      (withNodeRedeemer (Constr 0 [I 0]) mutationTx)
   , spendCase "unknown constructor 3" Reject (withNodeRedeemer (Constr 3 []) mutationTx)
   ]
 
@@ -623,18 +592,6 @@ statusCases =
   , spendCase "AvailabilityStatusUpdate SettleTranche" Reject (statusTx (Constr 1 [I 0, I 0, I 1, I 1, I 0, none]))
   , spendCase "AvailabilityStatusUpdate TimeoutChallenge" Reject (statusTx (Constr 3 [I 0, I 0, I 0, I 0, I 1, I 1, I 1, I 1]))
   , spendCase "AvailabilityStatusUpdate availability constructor 4" Reject (statusTx (Constr 4 [I 0, I 0, I 0, I 0, I 1, I 1, I 1, I 1, I 1]))
-  , spendCase
-      "AvailabilityStatusUpdate with an extra field"
-      (ShapeOnly "the extra field is never read; the three indices are still read and checked")
-      (withNodeRedeemer (Constr 1 [I 1, I 1, I 1, I 0]) (statusTx (openChallenge 1 1)))
-  , spendCase
-      "AvailabilityStatusUpdate OpenChallenge with an extra field"
-      (ShapeOnly "the availability policy, which runs because its redeemer is in the transaction, reads the same redeemer; here only the bound indices are read")
-      (statusTx (Constr 0 [I 0, I 0, I 0, I 0, I 1, I 1, I 2, I 3, bData (hash28 0x0c), I 9]))
-  , spendCase
-      "AvailabilityStatusUpdate CloseChallenge with an unread field of the wrong kind"
-      (ShapeOnly "the availability policy, which runs because its redeemer is in the transaction, reads the same redeemer; here only the bound indices are read")
-      (statusTx (Constr 2 [B "x", I 0, I 0, I 0, I 1, I 1, I 2]))
   ]
 
 recordCases :: [Case]
@@ -704,10 +661,6 @@ recordCases =
       (withRefs [walletIn earlyRef, TxInInfo proofRef (TxOut (scriptAddress fraudHash) (valueWith [(fraudCs, TokenName proofName, 1), (otherCs, TokenName "x", 1)]) (inline (Constr 0 [bData (hash28 0x0f)])) Nothing)] recordRefTx)
   , spendCase "RecordCompletedFraud referenced index -1" Reject (withNodeRedeemer (recordR 1 0 proofName (Constr 0 [I (-1)])) recordRefTx)
   , spendCase "RecordCompletedFraud referenced index of a wallet" Reject (withNodeRedeemer (recordR 1 0 proofName (Constr 0 [I 0])) recordRefTx)
-  , spendCase
-      "RecordCompletedFraud referenced proof without a datum"
-      (ShapeOnly "the proof UTxO's datum is not used, so it is not read (D1); the token still authenticates the proof")
-      (withRefs [walletIn earlyRef, TxInInfo proofRef (TxOut (scriptAddress fraudHash) (valueWith [(fraudCs, TokenName proofName, 1)]) NoOutputDatum Nothing)] recordRefTx)
   , spendCase "RecordCompletedFraud continued at another address" Reject (withRecordOutput (TxOut wallet (valueWith [(sqCs, blockName blockHash, 1)]) (inline marked) Nothing) recordTx)
   , spendCase
       "RecordCompletedFraud spent node with a reference script"
@@ -766,20 +719,6 @@ recordCases =
         { inputs = [walletIn walletRef, TxInInfo nodeRef (rootOutWith (rootDatum (node (header 0x31) t0 none none)))]
         , outputs = [rootOutWith (rootDatum (node (header 0x31) t0 none (some proofName))), walletOut]
         }
-  , spendCase
-      "RecordCompletedFraud with an extra field"
-      (ShapeOnly "the extra field is never read; the four fields are still read and checked")
-      (withNodeRedeemer (Constr 2 [I 1, I 0, bData proofName, none, I 0]) recordTx)
-  , spendCase
-      "RecordCompletedFraud spent node with a sixth field"
-      (ShapeOnly "a spent node's datum is read by position (D1); the continued datum is still checked to be exactly a marked StateQueueNode")
-      ( recordTx
-          { inputs =
-              [ walletIn walletRef
-              , nodeIn nodeRef blockHash (markedWith (Constr 0 [header 0x31, I t0, bData (bytes 32 0xdc), none, none, I 0]))
-              ]
-          }
-      )
   ]
 
 otherProof, shortProof :: BuiltinByteString

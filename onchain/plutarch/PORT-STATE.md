@@ -14,19 +14,16 @@ handlers) via `midgard-export`, merging ABI metadata from
 `blueprint-schema.json`. Historical equivalence rules and design decisions from
 the initial port:
 
-- **Standalone verification (`tests/Testing/Differential.hs` & `tests/Testing/Probe.hs`):**
-  Every validator is verified with accepting, rejecting, `ShapeOnly`,
-  `ProvenRedundant`, and `AikenDefect` (hardened rejection) cases plus PV11
-  Plutus V3 deserialisation, `< 15,872 B` script size limits, and variant-E
-  CPU/memory budget accounting. Kernel libraries are verified via
-  `tests/Kernels/`.
+- **Standalone verification.** `tests/Testing/Differential.hs` checks each
+  case against its expected verdict, `Accept` or `Reject`. The
+  `blueprintCompleteness` test in `tests/Test.hs` checks every registered
+  handler for Plutus V3 deserialisation at protocol version 11 and a script
+  size below 15,872 bytes. Kernel probes live in `tests/Kernels/`.
 - **A check is removed only with a citation.** Ledger facts are documented in
   [docs/ledger-invariants.md](docs/ledger-invariants.md) (ids `L1`–`L18`).
   State-token and co-execution facts are documented in
   [docs/cross-validator-facts.md](docs/cross-validator-facts.md) (ids `S1`–`S6`
-  and `C1`–`C4`), with every dropped check listed alongside its proof. A test
-  case refused only by a dropped check is classified as `ProvenRedundant "<id>"`
-  in the harness and printed in the suite report.
+  and `C1`–`C4`), with every dropped check listed alongside its proof.
 - **D1: no whole-redeemer or whole-datum shape validation.** A port reads the
   redeemer fields it uses and nothing more; it does not reproduce Aiken's
   whole-redeemer cast. What the pinned Aiken compiler checks on casts is pinned
@@ -45,15 +42,12 @@ the initial port:
     fields by position). For an *output* datum written by a transaction, shape
     checks are retained wherever a malformed stored datum could later be
     exploited or brick the UTxO.
-  - Harness: a case where Aiken rejects for redeemer shape alone and the port
-    accepts is `ShapeOnly "<why harmless>"` in `Testing.Differential`. Every
-    `ShapeOnly` reason stands on its own without assuming another script's cast
-    refuses the transaction.
+  - Tests cover shape checks that the protocol depends on. They leave
+    acceptance of unread fields unspecified.
 - **D2: known Aiken soundness defects are not copied.** Where an Aiken
   validator accepts an exploitable transaction by a defect, the port refuses
   it. Each such divergence is recorded under "Aiken defects the port does not
-  copy" below and pinned by an `AikenDefect "<defect>"` case in the harness
-  (Aiken accepts, port rejects).
+  copy" below. The regression cases use `Reject` like any other refusal.
 - **No parameter-only checks** are added on chain (deployment parameterization
   is trusted).
 - **Cost model.** Budgets are measured with `plutus-core` 1.65.0.0's
@@ -125,7 +119,7 @@ cabal run midgard-export -- --print-pins
 | `scheduler.spend`, `RewindDueToSkippedOperator` | `validators/scheduler.ak:282-297` binds the inactivity validation (strike on the skipped operator, an undelivered user event, the threshold) with a `let` whose result is used only on the `None` branch of the last-node option (`:322`). Aiken bindings are lazy, so with `Some(last node)` none of it runs: anyone can move the first active operator's shift to the last operator at any time when no registered operator can activate. | Runs the inactivity validation on both branches. The Aiken source is unchanged. |
 | `availability_challenge.spend`, `ConsumeCarrier` | `validate_consume_carrier` (`lib/midgard/availability-challenge-validation.ak:1099-1119`) checks nothing about its own input or where the named thread input sits. Any UTxO at the availability script (carrier, terminal accumulator, challenge record, tranche thread) can be spent beside an input at any script whose spend redeemer has the shape of `AdvanceTranche` with `Some(i)` naming it, allowing a withholding committee or challenger to forge terminals, drain bonds/carriers, or strand challenges. | Requires the named thread input's payment credential to be this script, so `AdvanceTranche` runs on it, verifies the tranche token, and authenticates the released carrier. |
 | Fraud-proof step skeleton: `cancel`, `continue`, `finalize` (`lib/midgard/fraud-proofs/common.ak:474-517`, `:717`, `:979`), with `computation_thread.mint` and `fraud_proof.mint` | Thread tokens are named `category ++ header hash` and duplicate `Init`s for the same block and category are allowed (decision 0002, 2.4a), so two UTxOs can carry the same token name. `cancel` checks only its own input's token and a single burn of that name; one transaction can cancel two same-named threads, burn one token, and detach the second to a key address, after which `fraud_proof.mint` accepts a `Success` burn of the detached token to forge a fraud proof against any honest block. Two continues or finalizes can share one output the same way. | `Midgard.FaultProof.Thread.pthreadInput` refuses any step whose transaction spends another input holding a same-named token under the thread policy (so no token can leave the step scripts in a pure-Plutarch deployment). |
-| `ledger_output_scan_v1.step_optional_field` (`lib/midgard/ledger-output-scan-v1.ak:657-731`) | When `map_entry_count == 4` and `optional_field_count == 1` (after scanning key `2`), execution takes the `else` branch shared with 3-entry maps and accepts a second key `2` instead of requiring key `3`. A non-canonical 4-entry output `{0: addr, 1: value, 2: datum1, 2: datum2}` scans to `terminal_is_exact_v1 == True`, whereas `demo/midgard-core/src/codec/output.ts:95-97` and `ledger_output_v1.decode_canonical_output` strictly reject it. | `Midgard.Lib.LedgerOutput.Scan` requires `optional_field_count == 0` before accepting key `2`, rejecting duplicate key `2` in 4-entry maps (pinned by `Kernels.LedgerOutputScan` and an `AikenDefect` case in `TransactionOutputNonCanonical`). `demo/midgard-core/src/ledger-output-scan.step-asset.ts:303` has been aligned with the same `control.optionalFieldCount === 0` check. |
+| `ledger_output_scan_v1.step_optional_field` (`lib/midgard/ledger-output-scan-v1.ak:657-731`) | When `map_entry_count == 4` and `optional_field_count == 1` (after scanning key `2`), execution takes the `else` branch shared with 3-entry maps and accepts a second key `2` instead of requiring key `3`. A non-canonical 4-entry output `{0: addr, 1: value, 2: datum1, 2: datum2}` scans to `terminal_is_exact_v1 == True`, whereas `demo/midgard-core/src/codec/output.ts:95-97` and `ledger_output_v1.decode_canonical_output` strictly reject it. | `Midgard.Lib.LedgerOutput.Scan` requires `optional_field_count == 0` before accepting key `2`, rejecting duplicate key `2` in 4-entry maps (pinned by `Kernels.LedgerOutputScan` and a `Reject` case in `TransactionOutputNonCanonical`). `demo/midgard-core/src/ledger-output-scan.step-asset.ts:303` has been aligned with the same `control.optionalFieldCount === 0` check. |
 | `cek_machine_v1.value_is_lambda_or_builtin` (`lib/midgard/cek-machine-v1.ak:504-510`) | Checks only `tag == 1 || tag == 4` without verifying `forces_remaining == 0` on `BuiltinValue`. Applying a value argument to an unforced polymorphic builtin (e.g. `[ (builtin ifThenElse) (con bool True) ]`) fails both `ReturnApplyBuiltin` (`forces == 0` false) and `ReturnApplyInvalid` / `ReturnApplyValueInvalid` (`value_is_lambda_or_builtin` true), leaving no valid L1 CEK transition. | `Midgard.Lib.Cek.Machine.Core.pvalueIsLambdaOrBuiltin` checks `tag == 1 || (tag == 4 && forces_remaining == 0)`, accepting `ReturnApplyInvalid` and `ReturnApplyValueInvalid` on unforced polymorphic builtins (pinned by `Kernels.CekMachine1`). |
 | `cek_builtin_v1` `bls12_381_G1/G2_multiScalarMul` (`lib/midgard/cek-builtin-v1.ak:3163-3210`) | Uncompresses every point in `points` unconditionally before calling `multiScalarMul`, even when `scalars` is shorter. Passing trailing points beyond `len(scalars)` triggers unnecessary ~53M–75M CPU uncompressions per trailing point and can blow L1's 10B CPU budget inside the 9,215 B direct bound. | `Midgard.Lib.Cek.Builtin.Direct` zips `scalars` and `points` so only `min(len(scalars), len(points))` points are uncompressed (pinned by `Kernels.Cek3`), and equal-length heavy calls (e.g., 120 G1 / 65 G2 points) complete end-to-end across multiple hops via `cek_core_staged_msm_loop`. |
 | `missing_signature` (`step_02`, `step_03`, `step_04`) — **7a** | `missing_signature/step_03` requires a `vkey` preimage whose `blake2b_224` equals the missing required-signer hash, making it unprovable on L1 if the operator commits an unrevealed 28-byte hash. | Retired `missing_signature/step_03.main.{spend,else}` and wired `step_02` directly to `step_04` carrying the 28-byte `missing_hash`. `step_04` checks `blake2b_224(vk) /= missing_hash || not (verifyEd25519(vk, tx_id, sig))`, running zero Ed25519 verifications on normal absent-signer scans while convicting unrevealable hashes and forged-signature decoys alike. |

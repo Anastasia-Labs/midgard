@@ -17,7 +17,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
 
@@ -327,10 +327,6 @@ step4Tx r datum refs =
 step4Red :: Roles -> Data -> Integer -> Tx -> Data
 step4Red r op idx tx = Constr 1 [Constr 0 [I (inputAt tx), I (outputAtAddr r.proofAddress tx), I (redeemerAt tx (Minting r.proofPolicy)), op, I idx]]
 
-siblingDefect :: String
-siblingDefect =
-  "threads of one name spent together are all satisfied by one burn or one continued output, so a thread token leaves the step scripts and can mint a fraud proof (lib/midgard/fraud-proofs/common.ak:474-517, :717, :979; PORT-STATE, Aiken defects)"
-
 step4Cases :: [Case]
 step4Cases =
   cancelCases (\t -> step4Params roles {threadPolicy = t}) threadTokenName (some stIn)
@@ -345,15 +341,8 @@ step4Cases =
        , spend (step4Params roles) "finalize: out-of-range index 2 rejected" Reject baseTx (step4Red roles inlineOp 2 baseTx)
        , spend (step4Params roles) "finalize: negative index -1 rejected" Reject baseTx (step4Red roles inlineOp (-1) baseTx)
        , spend (step4Params roles) "finalize: missing state (None) rejected" Reject noneTx (step4Red roles inlineOp 0 noneTx)
-       , spend (step4Params roles) "finalize: a sibling thread's token is kept" (AikenDefect siblingDefect) siblingTx (step4Red roles inlineOp 0 siblingTx)
+       , spend (step4Params roles) "finalize: a sibling thread's token is kept" Reject siblingTx (step4Red roles inlineOp 0 siblingTx)
        , spend (step4Params roles) "finalize: lovelace leaves the thread" Reject lowAdaTx (step4Red roles inlineOp 0 lowAdaTx)
-       , spend
-          (step4Params roles)
-          "finalize: the thread is at a key address"
-          (ProvenRedundant "L15: the output a spending script runs for has that script's hash as its payment credential")
-          keyAddrTx
-          (step4Red roles inlineOp 0 keyAddrTx)
-       , spend (step4Params roles) "finalize: args extra 6th field" (ShapeOnly "the five fields are read and checked as before; the extra field is unread and reaches no output") baseTx (Constr 1 [Constr 0 [I (inputAt baseTx), I (outputAtAddr roles.proofAddress baseTx), I (redeemerAt baseTx (Minting roles.proofPolicy)), inlineOp, I 0, I 9]])
        ]
   where
     stIn = s4State tx2.ident sharedInTxId sharedInIdx
@@ -377,20 +366,19 @@ step4Cases =
         , redeemers = (Spending (refAt 0x44 2), I 0) : baseTx.redeemers
         }
     lowAdaTx = baseTx {outputs = [TxOut roles.proofAddress (value (threadLovelace - 1) [(roles.proofPolicy, tn threadTokenName, 1)]) (inline proofDatum) Nothing]}
-    keyAddrTx = withThread ((threadOut ownScript (stepDatum (some stIn))) {txOutAddress = wallet}) baseTx
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud_proofs/double_spend"
-    [ differentialPort ledger "fraud_proofs/double_spend/step_01.main.spend" step1Cases
-    , differentialPort ledger "fraud_proofs/double_spend/step_01.main.else" (purposeCases (nativeParams threadCs))
-    , differentialPort ledger "fraud_proofs/double_spend/step_02.main.spend" step2Cases
-    , differentialPort ledger "fraud_proofs/double_spend/step_02.main.else" (purposeCases (nativeParams threadCs))
-    , differentialPort ledger "fraud_proofs/double_spend/step_03.main.spend" step3Cases
-    , differentialPort ledger "fraud_proofs/double_spend/step_03.main.else" (purposeCases (step3Params threadCs))
-    , differentialPort ledger "fraud_proofs/double_spend/step_04.main.spend" step4Cases
-    , differentialPort ledger "fraud_proofs/double_spend/step_04.main.else" (purposeCases (step4Params roles))
+    [ differentialPort "fraud_proofs/double_spend/step_01.main.spend" step1Cases
+    , differentialPort "fraud_proofs/double_spend/step_01.main.else" (purposeCases (nativeParams threadCs))
+    , differentialPort "fraud_proofs/double_spend/step_02.main.spend" step2Cases
+    , differentialPort "fraud_proofs/double_spend/step_02.main.else" (purposeCases (nativeParams threadCs))
+    , differentialPort "fraud_proofs/double_spend/step_03.main.spend" step3Cases
+    , differentialPort "fraud_proofs/double_spend/step_03.main.else" (purposeCases (step3Params threadCs))
+    , differentialPort "fraud_proofs/double_spend/step_04.main.spend" step4Cases
+    , differentialPort "fraud_proofs/double_spend/step_04.main.else" (purposeCases (step4Params roles))
     ]

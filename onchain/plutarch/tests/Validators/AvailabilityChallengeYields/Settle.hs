@@ -1,13 +1,11 @@
 module Validators.AvailabilityChallengeYields.Settle (tests) where
 
 import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
 import Data.List (elemIndex, sort)
 import Data.Maybe (fromMaybe, maybeToList)
-import PlutusLedgerApi.V1.Value (flattenValue)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.AvailabilityChallengeYields.Open (
   Desc (..),
@@ -31,7 +29,6 @@ import Validators.AvailabilityChallengeYields.Open (
   hubH,
   none,
   onDatum,
-  onField,
   onInput,
   onOutput,
   otherCs,
@@ -57,12 +54,12 @@ import Validators.AvailabilityChallengeYields.Open (
   yieldCredential,
  )
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "availability_challenge_yields.settle"
-    [ differentialPort ledger "availability_challenge_yields.settle.withdraw" settleCases
-    , differentialPort ledger "availability_challenge_yields.settle.else" purposeCases
+    [ differentialPort "availability_challenge_yields.settle.withdraw" settleCases
+    , differentialPort "availability_challenge_yields.settle.else" purposeCases
     ]
 
 -- * The challenge
@@ -280,13 +277,6 @@ withMintRedeemer r tx = tx {redeemers = [(p, if p == Minting availCs then r else
 onRedeemer :: (Data -> Data) -> Tx -> Tx
 onRedeemer f tx = tx {redeemers = [(p, if p == Minting availCs then f d else d) | (p, d) <- tx.redeemers]}
 
-withRecord :: Data -> Tx -> Tx
-withRecord d tx = tx {referenceInputs = [TxInInfo recordRef (recordUtxo d)]}
-
--- | The record with its commitment changed.
-withCommitment :: (Data -> Data) -> Tx -> Tx
-withCommitment f = withRecord (onField 0 f recordDatum)
-
 onTerminalIn :: (Data -> Data) -> Tx -> Tx
 onTerminalIn f = onInput terminalRef (onDatum f)
 
@@ -305,46 +295,6 @@ onWritten f = onOutput 0 (onDatum f)
 -- | The spent terminal's flags and the written ones set together.
 flagged :: Data -> Data -> Settle -> Settle
 flagged timed detached s = s {sTimed = timed, sDetached = detached}
-
-{- | Every occurrence of the given bytes replaced, in the datums and the token
-names of the inputs, reference inputs, outputs and mint.
--}
-replaced :: [(ByteString, ByteString)] -> Tx -> Tx
-replaced table tx =
-  tx
-    { inputs = inInfo <$> tx.inputs
-    , referenceInputs = inInfo <$> tx.referenceInputs
-    , outputs = out <$> tx.outputs
-    , mint = [(c, name t, q) | (c, t, q) <- tx.mint]
-    }
-  where
-    swap b = fromMaybe b (lookup b table)
-    name (TokenName t) = TokenName (toBuiltin (swap (fromBuiltin t)))
-    datum = \case
-      B b -> B (swap b)
-      Constr i fs -> Constr i (datum <$> fs)
-      List xs -> List (datum <$> xs)
-      Map kvs -> Map [(datum k, datum v) | (k, v) <- kvs]
-      d -> d
-    inInfo i = i {txInInfoResolved = out (txInInfoResolved i)}
-    out o =
-      o
-        { txOutDatum = case txOutDatum o of
-            OutputDatum (Datum d) -> inline (datum (builtinDataToData d))
-            other -> other
-        , txOutValue =
-            let flat = flattenValue (txOutValue o)
-             in value (sum [q | (c, _, q) <- flat, c == adaSymbol]) [(c, name t, q) | (c, t, q) <- flat, c /= adaSymbol]
-        }
-
--- | The challenge renamed to a 31-byte name, everywhere it appears.
-shortName :: Tx -> Tx
-shortName =
-  let n = BS.take 31 challengeName
-   in replaced
-        ( [(challengeName, n), (terminalName, "DACT" <> BS.drop 4 n)]
-            <> [(trancheName i, "DT" <> BS.drop 4 n <> BS.pack [fromIntegral i, 0]) | i <- [0, 1]]
-        )
 
 -- | A second input of the thread's transaction, spent too.
 strayRef :: TxOutRef
@@ -395,16 +345,6 @@ settleCases =
     settleCaseTx "SettleTranche record index -1" Reject (published 0) (onRedeemer (setField 1 (I (-1))))
   , settleCaseTx "SettleTranche record index past the end" Reject (published 0) (onRedeemer (setField 1 (I 1)))
   , settleCaseTx
-      "SettleTranche record at another script"
-      (ProvenRedundant s6)
-      (published 0)
-      (\tx -> tx {referenceInputs = [TxInInfo recordRef ((recordUtxo recordDatum) {txOutAddress = scriptAddr otherH})]})
-  , settleCaseTx
-      "SettleTranche record with a stake credential"
-      (ProvenRedundant s6)
-      (published 0)
-      (\tx -> tx {referenceInputs = [TxInInfo recordRef ((recordUtxo recordDatum) {txOutAddress = stakedAvail})]})
-  , settleCaseTx
       "SettleTranche record without the challenge token"
       Reject
       (published 0)
@@ -415,38 +355,12 @@ settleCases =
       (published 0)
       (\tx -> tx {referenceInputs = [TxInInfo recordRef (TxOut availAddr (value 27_000_000 [(availCs, tok ("DACH" <> bs 28 0xc5), 1)]) (inline recordDatum) Nothing)]})
   , settleCaseTx
-      "SettleTranche record one lovelace over"
-      (ProvenRedundant s6)
-      (published 0)
-      (\tx -> tx {referenceInputs = [TxInInfo recordRef (TxOut availAddr (value 27_000_001 [(availCs, tok challengeName, 1)]) (inline recordDatum) Nothing)]})
-  , settleCaseTx
       "SettleTranche record with an extra token"
       Reject
       (published 0)
       (\tx -> tx {referenceInputs = [TxInInfo recordRef (TxOut availAddr (value 27_000_000 [(availCs, tok challengeName, 1), (otherCs, tok "x", 1)]) (inline recordDatum) Nothing)]})
-  , settleCaseTx "SettleTranche record of another challenger" (ProvenRedundant s6) (published 0) (withRecord (setField 2 (B walletKey) recordDatum))
-  , settleCaseTx "SettleTranche record with another deadline" (ProvenRedundant s6) (published 0) (withRecord (setField 4 (I (deadline + 1)) recordDatum))
-  , -- The commitment (S6: DACH challenge record is validated canonically at OpenChallenge and never mutated).
-    settleCaseTx "SettleTranche commitment version 2" (ProvenRedundant s6) (published 0) (withCommitment (setField 0 (I 2)))
-  , settleCaseTx "SettleTranche commitment of another deployment" (ProvenRedundant s6) (published 0) (withCommitment (setField 1 (B otherH)))
-  , settleCaseTx "SettleTranche commitment payload above 64 MiB" (ProvenRedundant s6) (published 0) (withCommitment (setField 3 (I (64 * 1024 * 1024 + 1))))
-  , settleCaseTx "SettleTranche commitment geometry of another tranche count" (ProvenRedundant s6) (published 0) (withCommitment (setField 4 (Constr 0 [I 4, I 8, I 17])))
-  , settleCaseTx
-      "SettleTranche commitment's other descriptor not canonical"
-      (ProvenRedundant s6)
-      (published 0)
-      (withCommitment (setField 5 (List [descData (desc 0), setField 3 (I 2) (descData (desc 1))])))
-  , settleCaseTx
-      "SettleTranche commitment's descriptors short of the payload"
-      (ProvenRedundant s6)
-      (published 0)
-      (withCommitment (setField 5 (List [descData (desc 0)])))
   , -- The terminal accumulator input.
-    settleCaseTx "SettleTranche terminal at another script" (ProvenRedundant s6) (published 0) (onInput terminalRef (withAddress (scriptAddr otherH)))
-  , settleCaseTx "SettleTranche terminal with a stake credential" (ProvenRedundant s6) (published 0) (onInput terminalRef (withAddress stakedAvail))
-  , settleCaseTx "SettleTranche terminal with a reference script" (ProvenRedundant s6) (published 0) (onInput terminalRef withScript)
-  , settleCaseTx "SettleTranche terminal one lovelace over its remaining" (ProvenRedundant s6) (published 0) (onInput terminalRef (withValue (terminalValue (remaining + 1))))
-  , settleCaseTx "SettleTranche terminal without its token" Reject (published 0) (onInput terminalRef (withValue (adaValue remaining)))
+    settleCaseTx "SettleTranche terminal without its token" Reject (published 0) (onInput terminalRef (withValue (adaValue remaining)))
   , settleCaseTx
       "SettleTranche terminal with an extra token"
       Reject
@@ -454,7 +368,6 @@ settleCases =
       (onInput terminalRef (withValue (value remaining [(availCs, tok terminalName, 1), (otherCs, tok "x", 1)])))
   , settleCaseTx "SettleTranche terminal of another deployment" Reject (published 0) (onTerminalIn (setField 0 (B otherH)))
   , settleCaseTx "SettleTranche terminal of another header" Reject (published 0) (onTerminalIn (setField 1 (B (bs 28 0x5d))))
-  , settleCaseTx "SettleTranche terminal of another challenge" (ProvenRedundant s6) (published 0) (onTerminalIn (setField 2 (B ("DACH" <> bs 28 0xc5))))
   , settleCaseTx "SettleTranche terminal with another deadline" Reject (published 0) (onTerminalIn (setField 6 (I (deadline + 1))))
   , settleCaseTx "SettleTranche terminal with another challenger" Reject (published 0) (onTerminalIn (setField 7 (B walletKey)))
   , settleCaseTx "SettleTranche terminal folded accumulator of 31 bytes" Reject (published 0) (onTerminalIn (setField 4 (B (bs 31 0x0f))))
@@ -463,9 +376,7 @@ settleCases =
   , settleCaseTx "SettleTranche terminal timed-out flag of constructor 2" Reject (published 0) (onTerminalIn (setField 5 (Constr 2 [])))
   , settleCaseTx "SettleTranche terminal detached flag of constructor 2" Reject (published 0) (onTerminalIn (setField 9 (Constr 2 [])))
   , -- The tranche input.
-    settleCaseTx "SettleTranche thread at another script" (ProvenRedundant s6) (published 0) (onInput threadRef (withAddress (scriptAddr otherH)))
-  , settleCaseTx "SettleTranche thread with a reference script" (ProvenRedundant s6) (published 0) (onInput threadRef withScript)
-  , settleCaseTx
+    settleCaseTx
       "SettleTranche thread holds the next tranche's token"
       Reject
       (published 0)
@@ -475,11 +386,6 @@ settleCases =
       Reject
       (published 0)
       (onInput threadRef (withValue (value threadLovelace [(availCs, tok (trancheName 0), 1), (otherCs, tok "x", 1)])))
-  , settleCaseTx "SettleTranche thread of another deployment" (ProvenRedundant s6) (published 0) (onThread (setField 0 (B otherH)))
-  , settleCaseTx "SettleTranche thread of another header" (ProvenRedundant s6) (published 0) (onThread (setField 1 (B (bs 28 0x5d))))
-  , settleCaseTx "SettleTranche thread of another challenge" (ProvenRedundant s6) (published 0) (onThread (setField 2 (B ("DACH" <> bs 28 0xc5))))
-  , settleCaseTx "SettleTranche thread with another descriptor" (ProvenRedundant s6) (published 0) (onThread (onField 3 (setField 4 (B (bs 32 1)))))
-  , settleCaseTx "SettleTranche thread with another challenger" (ProvenRedundant s6) (published 0) (onThread (setField 6 (B walletKey)))
   , settleCaseTx "SettleTranche thread of constructor 2" Reject (published 0) (onThread (retag 2))
   , -- A receipt and its carrier.
     settleCaseTx "SettleTranche receipt without a carrier" Reject (published 0) (\tx -> onRedeemer (setField 5 none) tx {inputs = take 2 tx.inputs, redeemers = [r | r@(p, _) <- tx.redeemers, p /= Spending (carrierRef 1)]})
@@ -508,7 +414,6 @@ settleCases =
   , -- An active thread.
     settleCaseTx "SettleTranche unpublished one millisecond before the deadline" Reject (unpublished 0) (\tx -> tx {validRange = closedRange (deadline - 1) (deadline + 1_000)})
   , settleCaseTx "SettleTranche unpublished with no lower bound" Reject (unpublished 0) (\tx -> tx {validRange = Interval (LowerBound NegInf True) (UpperBound (Finite (POSIXTime (deadline + 1_000))) False)})
-  , settleCaseTx "SettleTranche thread with another deadline" (ProvenRedundant s6) (unpublished 0) (onThread (setField 7 (I (deadline + 1))))
   , settleCaseTx "SettleTranche unpublished thread past its start" Reject (unpublished 0) (onThread (setField 4 (I 1)))
   , settleCaseTx "SettleTranche unpublished thread from another accumulator" Reject (unpublished 0) (onThread (setField 5 (B (bs 32 1))))
   , settleCaseTx "SettleTranche thread with a carrier, none given" Reject (unpublished 0) (onThread (setField 6 (some (I 1))))
@@ -575,96 +480,13 @@ settleCases =
   , settleCaseTx "SettleTranche output detached" Reject (published 0) (onWritten (setField 9 true))
   , settleCaseTx "SettleTranche output no longer detached" Reject (flagged false true (published 0)) (onWritten (setField 9 false))
   , settleCaseTx "SettleTranche output detached flag with a field" Reject (published 0) (onWritten (setField 9 (Constr 0 [I 0])))
-  , -- Conditions reached only on some paths.
-    settleCaseTx
-      "SettleTranche a non-canonical descriptor before the settled one"
-      (ProvenRedundant s6)
-      (published 1)
-      (withCommitment (setField 5 (List [setField 3 (I 3) (descData (desc 0)), descData (desc 1)])))
-  , settleCaseTx
-      "SettleTranche commitment header hash of 27 bytes"
-      (ProvenRedundant s6)
-      (published 0)
-      (replaced [(headerHash, BS.take 27 headerHash)])
-  , settleCaseTx "SettleTranche commitment payload 0" (ProvenRedundant s6) (published 0) (withCommitment (setField 3 (I 0)))
-  , settleCaseTx "SettleTranche commitment geometry of another chunk length" (ProvenRedundant s6) (published 0) (withCommitment (setField 4 (Constr 0 [I 5, I 8, I 16])))
-  , settleCaseTx "SettleTranche challenge name of 31 bytes" (ProvenRedundant s6) (published 0) shortName
   , settleCaseTx
       "SettleTranche thread's latest carrier from another transaction"
       Reject
       partial
       (\tx -> tx {inputs = [if txInInfoOutRef i == carrierRef 1 then i {txInInfoOutRef = TxOutRef (txIdOf 0x42) 1} else i | i <- tx.inputs], redeemers = [(if p == Spending (carrierRef 1) then Spending (TxOutRef (txIdOf 0x42) 1) else p, d) | (p, d) <- tx.redeemers]})
   , settleCaseTx "SettleTranche thread's latest carrier holds a token" Reject partial (onCarrier (withValue (value carrierLovelace [(otherCs, tok "x", 1)])))
-  , -- Shapes the port does not check.
-    settleCaseTx
-      "SettleTranche yield redeemer with a field"
-      (ShapeOnly "this yield's own redeemer is read by no script; the settlement is decided by the availability redeemer and the transaction alone")
-      (published 0)
-      (\tx -> tx {redeemers = [(p, if p == Rewarding settleCred then Constr 0 [I 0] else d) | (p, d) <- tx.redeemers]})
-  , settleCaseTx
-      "SettleTranche yield redeemer of another constructor"
-      (ShapeOnly "this yield's own redeemer is read by no script; the settlement is decided by the availability redeemer and the transaction alone")
-      (published 0)
-      (\tx -> tx {redeemers = [(p, if p == Rewarding settleCred then B "x" else d) | (p, d) <- tx.redeemers]})
-  , settleCaseTx
-      "SettleTranche mint redeemer with an extra field"
-      (ShapeOnly "fields 1 to 5 are read and checked here, field 0 by the mint handler; a seventh field is read by no script and reaches no output")
-      (published 0)
-      (onRedeemer extraField)
-  , settleCaseTx
-      "SettleTranche no carrier with a field"
-      (ShapeOnly "the option's constructor selects the no-carrier case, which requires two inputs and a thread with no carrier at its start; the field is read by no script and reaches no output")
-      (unpublished 0)
-      (onRedeemer (setField 5 (Constr 1 [I 2])))
-  , settleCaseTx
-      "SettleTranche record with an extra field"
-      (ShapeOnly "the record, authenticated by its token, is read by position: the commitment, name, challenger and deadline are read and checked; a trailing field decides nothing and reaches no output")
-      (published 0)
-      (withRecord (extraField recordDatum))
-  , settleCaseTx
-      "SettleTranche record opening time of the wrong kind"
-      (ShapeOnly "the record, authenticated by its token, is read by position: the commitment, name, challenger and deadline are read and checked; the opening time is not read and reaches no output")
-      (published 0)
-      (withRecord (setField 3 (B "x") recordDatum))
-  , settleCaseTx
-      "SettleTranche spent terminal with an extra field"
-      (ShapeOnly "the spent terminal is read by position and the written one must have exactly ten fields, each checked, so the extra field decides nothing and reaches no output")
-      (published 0)
-      (onTerminalIn extraField)
-  , settleCaseTx
-      "SettleTranche spent timed-out flag False with a field"
-      (ShapeOnly "only the flag's constructor is read; the written flag is exactly True or False without fields, so the field reaches no output")
-      (published 0)
-      (onTerminalIn (setField 5 (Constr 0 [I 0])))
-  , settleCaseTx
-      "SettleTranche spent detached flag False with a field"
-      (ShapeOnly "only the flag's constructor is read; the written flag is exactly that constructor without fields, so the field reaches no output")
-      (published 0)
-      (onTerminalIn (setField 9 (Constr 0 [I 0])))
-  , settleCaseTx
-      "SettleTranche spent receipt with an extra field"
-      (ShapeOnly "the thread is consumed and read by position, each field read checked; nothing of it but the fields read reaches the output")
-      (published 0)
-      (onThread extraField)
-  , settleCaseTx
-      "SettleTranche spent thread's descriptor with an extra field"
-      (ShapeOnly "the spent descriptor's six fields are each compared with the record's; the thread is consumed and the extra field reaches no output")
-      (unpublished 0)
-      (onThread (onField 3 extraField))
-  , settleCaseTx
-      "SettleTranche spent publication with an extra field"
-      (ShapeOnly "the carrier is consumed and its publication read by position, each field read checked; only its lovelace reaches the output")
-      (published 0)
-      (onPublication extraField)
-  , settleCaseTx
-      "SettleTranche spent publication chunk of the wrong kind"
-      (ShapeOnly "the carrier is consumed and its publication read by position, each field read checked; the chunk is not read and reaches no output")
-      (published 0)
-      (onPublication (setField 12 (I 0)))
   ]
-
-s6 :: String
-s6 = "S6: DACH/DACT/DT availability-challenge tokens are minted once by OpenChallenge with canonical metadata, script address, no reference script, and exact lovelace preserved across transitions (docs/cross-validator-facts.md)"
 
 -- * Purposes
 

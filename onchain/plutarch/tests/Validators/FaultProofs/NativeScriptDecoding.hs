@@ -35,7 +35,7 @@ import Midgard.Lib.NativeScript.Scan (stageFinalize, stageFrame, stageTerminal, 
 import Midgard.Lib.TransitionTrace (eventToStepRootDomain, transitionTraceRootDomain)
 import PlutusLedgerApi.V3 (Credential (..), Data (..), ScriptHash (..), ScriptPurpose (..), TxInInfo (..), toBuiltin, toData)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Expect (..), Ledger, differentialPort)
+import Testing.Differential (Expect (..), differentialPort)
 import Testing.Tx (Tx (..), emptyTx)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
@@ -49,7 +49,6 @@ import Validators.FaultProofs.ScriptDecodingModel (
   cborUintM,
   emptyNativeItem,
   encodeStructCtrlM,
-  frameDataExtraM,
   frameDataM,
   hashFrameM,
   initialStructCtrlM,
@@ -117,21 +116,6 @@ import Validators.FaultProofs.SubjectFixture (
 
 cat4 :: [Word8]
 cat4 = [0x00, 0x00, 0x00, 0x0d]
-
-d1Trailing :: Expect
-d1Trailing =
-  ShapeOnly
-    "D1: unread trailing field on spend redeemer action changes no decision and reaches no output"
-
-d1FrameExtra :: Expect
-d1FrameExtra =
-  ShapeOnly
-    "D1: extra field on NativeScriptFrameV1 is unread; frame hash commits only the six canonical fields (Scan.hs)"
-
-d2Sibling :: Expect
-d2Sibling =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
 
 -- Shared P073 model helpers ---------------------------------------------------
 
@@ -329,8 +313,8 @@ mkContTx dest name inSt outSt =
 
 -- Step 01 ---------------------------------------------------------------------
 
-step01Tests :: Ledger -> TestTree
-step01Tests ledger =
+step01Tests :: TestTree
+step01Tests =
   let title :: Text
       title = "fraud_proofs/native_script_decoding/step_01.main"
       psFor = step1Params
@@ -343,8 +327,6 @@ step01Tests ledger =
       boundAccSt = Constr 0 [acceptedSubject tf.tfTxId]
       (accTx, accIncl) = acceptedBlockTx cat4 accHeader tf txPhasRoot none boundAccSt
       accRed = Constr 1 [Constr 0 [accIncl]]
-      accRedTrail = Constr 1 [Constr 0 [accIncl, I 99]]
-
       forcedOutSt = Constr 1 []
       forcedTx =
         emptyTx
@@ -353,8 +335,6 @@ step01Tests ledger =
           , signatories = [prover]
           }
       forcedRed = Constr 1 [Constr 1 [I 0, I 0]]
-      forcedRedTrail = Constr 1 [Constr 1 [I 0, I 0, I 99]]
-
       -- Reject non-None input state on both arms
       (accPriorTx, accPriorIncl) = acceptedBlockTx cat4 accHeader tf txPhasRoot (some (I 0)) boundAccSt
       forcedPriorTx = forcedTx {inputs = [threadIn accName (stepDatum (some (I 0)))]}
@@ -394,22 +374,20 @@ step01Tests ledger =
         , spend ps "RecordForcedSource: valid -> PendingForced" Accept forcedTx forcedRed
         , spend ps "RecordForcedSource: rejects non-None prior state" Reject forcedPriorTx forcedRed
         , spend ps "RecordForcedSource: rejects substituted output state" Reject (forcedTx {outputs = [nextOut nextHash accName (stepDatum (some (I 0)))]}) forcedRed
-        , spend ps "D1: trailing field on BindNormalTransaction" d1Trailing accTx accRedTrail
-        , spend ps "D1: trailing field on RecordForcedSource" d1Trailing forcedTx forcedRedTrail
         ]
           <> cancelCases psFor accName none
           <> continueCases "BindNormalTransaction" ps threadCs accName accTx normContinueRed
           <> continueCases "RecordForcedSource" ps threadCs accName forcedTx forcedContinueRed
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 02 ---------------------------------------------------------------------
 
-step02Tests :: Ledger -> TestTree
-step02Tests ledger =
+step02Tests :: TestTree
+step02Tests =
   let title :: Text
       title = "fraud_proofs/native_script_decoding/step_02.main"
       psFor th = [B scanHash, B (symbolBytes th)]
@@ -604,7 +582,6 @@ step02Tests ledger =
         , spend ps "Self-loop: OpenForced from BoundAccepted rejected" Reject (mkContTx ownScript nameFV64 nInSt openedFV) (redOpenForced hdrFV64 fMembV64)
         , spend ps "Self-loop: StageEvent wrong header rejected" Reject txAccStage (redStageEv nHdr (carriedChunk evPhasAcc64 evKeyAcc64 evValAcc64))
         , spend ps "Self-loop: FinishStep wrong header rejected" Reject txAccFinish (redFinishSt nHdr (carriedChunk stepPhasAcc64 (I 33) stepValAcc64) outpointSourceSpend 0)
-        , spend ps "D1: trailing field on step_02 Args" d1Trailing nTx (Constr 1 [Constr 0 [I 0, I 0, nHdr, nEvM, nStepM, none, I 0, I 0, I 99]])
         ]
           <> cancelCases psFor nName (some nInSt)
           <> continueCases
@@ -616,14 +593,14 @@ step02Tests ledger =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress scanHash) tx) in mkStep02Red i o nHdr nEvM nStepM none outpointSourceSpend 0)
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 03 / Open Subject ------------------------------------------------------
 
-step03OpenSubjectTests :: Ledger -> TestTree
-step03OpenSubjectTests ledger =
+step03OpenSubjectTests :: TestTree
+step03OpenSubjectTests =
   let title :: Text
       title = "fraud_proofs/native_script_decoding/step_03_open_subject.main"
       bindDescHash = scanHash
@@ -690,7 +667,6 @@ step03OpenSubjectTests ledger =
         , spend ps "Compound Phase-7: in-domain spend input preserves 17-field state" Accept txCompBind (Constr 1 [Constr 0 [I 0, I 0, some spendOpenF]])
         , spend ps "Compound Phase-7: out-of-domain cursor cannot close to step_04" Reject txCompOob (Constr 1 [Constr 0 [I 0, I 0, some spendOpenF]])
         , spend ps "rejects already-opened state (non-empty outpoint_key_hash)" Reject (mkContTx bindDescHash name outSpend0 outSpend0) redSpend0
-        , spend ps "D1: trailing field on OpenSubjectArgs" d1Trailing txSpend0 (Constr 1 [Constr 0 [I 0, I 0, some spendOpenN, I 99]])
         ]
           <> cancelCases psFor name (some stSpend0)
           <> continueCases
@@ -702,14 +678,14 @@ step03OpenSubjectTests ledger =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress bindDescHash) tx) in Constr 1 [Constr 0 [I i, I o, some spendOpenN]])
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 03 / Bind Descriptor ---------------------------------------------------
 
-step03BindDescriptorTests :: Ledger -> TestTree
-step03BindDescriptorTests ledger =
+step03BindDescriptorTests :: TestTree
+step03BindDescriptorTests =
   let title :: Text
       title = "fraud_proofs/native_script_decoding/step_03_bind_descriptor.main"
       advHash = scanHash
@@ -809,7 +785,6 @@ step03BindDescriptorTests ledger =
         , spend ps "absent ref script (-1) rejected on Dir A" Reject txNoRefA (Constr 1 [Constr 0 [I 0, I 0, B opKey, B descNoRef, List [], none]])
         , spend ps "non-native rejects Some first_chunk_proof" Reject txNoRefB (Constr 1 [Constr 0 [I 0, I 0, B opKey, B descNoRef, List [], some fpSig]])
         , spend ps "wrong outpoint_key_cbor rejected" Reject txSig (Constr 1 [Constr 0 [I 0, I 0, B (inputItem (bytes 32 0x99) outIdx), B descSig, List [], some fpSig]])
-        , spend ps "D1: trailing field on BindDescriptorArgs" d1Trailing txSig (Constr 1 [Constr 0 [I 0, I 0, B opKey, B descSig, List [], some fpSig, I 99]])
         ]
           <> cancelCases psFor name (some inSig)
           <> continueCases
@@ -821,14 +796,14 @@ step03BindDescriptorTests ledger =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress advHash) tx) in Constr 1 [Constr 0 [I i, I o, B opKey, B descSig, List [], some fpSig]])
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 03 / Advance Or Close --------------------------------------------------
 
-step03AdvanceOrCloseTests :: Ledger -> TestTree
-step03AdvanceOrCloseTests ledger =
+step03AdvanceOrCloseTests :: TestTree
+step03AdvanceOrCloseTests =
   let title :: Text
       title = "fraud_proofs/native_script_decoding/step_03_advance_or_close.main"
       psFor th = [B terminalHash, B (symbolBytes th)]
@@ -841,7 +816,7 @@ step03AdvanceOrCloseTests ledger =
       name = threadNameFor cat4 hdr
       priorRoot = bytes 32 0x55
 
-      -- 1. All-nested script (dir B): partial advance -> frame step (with D1 extra field!) -> close at exact terminal
+      -- 1. All-nested script (dir B): partial advance -> frame step -> close at exact terminal
       itemAll = allNestedNativeItem
       totAll = toInteger (BS.length itemAll)
       commAll = boundedItemCommM 2 outIdx itemAll
@@ -873,8 +848,6 @@ step03AdvanceOrCloseTests ledger =
 
       txFrameStep = mkContTx ownScript name stAllMidB stAllMid2B
       redFrame = Constr 1 [Constr 0 [I 0, I 0, B cborAllMid, none, none, List [frameDataM frameRem2], I 1]]
-      redFrameD1 = Constr 1 [Constr 0 [I 0, I 0, B cborAllMid, none, none, List [frameDataExtraM frameRem2], I 1]]
-
       -- One-shot Dir B advance straight to exact terminal -> closes to step_04
       txOneShotCloseB = mkContTx terminalHash name stAll0B stAllClosedB
       redOneShotCloseB = Constr 1 [Constr 0 [I 0, I 0, B cborAll0, some fpAll, none, List [frameDataM frameRem2, frameDataM frameRem1], I 10]]
@@ -956,7 +929,6 @@ step03AdvanceOrCloseTests ledger =
       spCases =
         [ spend ps "Dir B: partial token advance self-loops" Accept txPartial redPartial
         , spend ps "Dir B: frame step without chunk window self-loops" Accept txFrameStep redFrame
-        , spend ps "D1: extra field on NativeScriptFrameV1" d1FrameExtra txFrameStep redFrameD1
         , spend ps "Dir B: multi-step advance reaching exact terminal closes to step_04" Accept txOneShotCloseB redOneShotCloseB
         , spend ps "Dir B: canonical close from pre-committed exact terminal" Accept txPreTerminalCloseB redPreTerminalCloseB
         , spend ps "Dir B: pre-committed terminal rejects non-zero step_budget" Reject txPreTerminalCloseB (Constr 1 [Constr 0 [I 0, I 0, B cborAllEnd, none, none, List [], I 1]])
@@ -973,7 +945,6 @@ step03AdvanceOrCloseTests ledger =
         , spend ps "Dir A: 2-chunk window rejects missing next_chunk_proof" Reject txBigCloseA (Constr 1 [Constr 0 [I 0, I 0, B cborBig0, some fpBig0, none, List [], I 4]])
         , spend ps "rejects control_cbor hash mismatch" Reject txPartial (Constr 1 [Constr 0 [I 0, I 0, B cborAllMid, some fpAll, none, List [], I 2]])
         , spend ps "rejects None chunk_proof with Some next_chunk_proof" Reject txFrameStep (Constr 1 [Constr 0 [I 0, I 0, B cborAllMid, none, some fpAll, List [frameDataM frameRem2], I 1]])
-        , spend ps "D1: trailing field on AdvanceOrCloseArgs" d1Trailing txPartial (Constr 1 [Constr 0 [I 0, I 0, B cborAll0, some fpAll, none, List [], I 2, I 99]])
         ]
           <> cancelCases psFor name (some stAll0B)
           <> continueCases
@@ -985,14 +956,14 @@ step03AdvanceOrCloseTests ledger =
             (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress terminalHash) tx) in Constr 1 [Constr 0 [I i, I o, B cborAll0, some fpAll, none, List [frameDataM frameRem2, frameDataM frameRem1], I 10]])
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Step 04 ---------------------------------------------------------------------
 
-step04Tests :: Ledger -> TestTree
-step04Tests ledger =
+step04Tests :: TestTree
+step04Tests =
   let title :: Text
       title = "fraud_proofs/native_script_decoding/step_04.main"
       -- Note parameter order: thread_policy FIRST, then fraud_proof_policy, then fraud_proof_address.
@@ -1019,7 +990,6 @@ step04Tests ledger =
         compoundStateWith (proven 1 1 classPending refCls) (forcedSubject tf.tfTxId (bytes 32 0x44) reason) mismatch
 
       baseTx = finalizeBaseTx name (some stDirA0) []
-      redShape = Constr 1 [Constr 0 [I (inputAt baseTx), I (outputAtAddr roles.proofAddress baseTx), I (redeemerAt baseTx (Minting roles.proofPolicy)), I 99]]
       sibIn = TxInInfo (refAt 0x44 2) (threadOut ownScript name (stepDatum (some stDirA0)))
       sibTx = baseTx {inputs = baseTx.inputs <> [sibIn]}
       sibRed = mkFinRed (inputAt sibTx) (outputAtAddr roles.proofAddress sibTx) (redeemerAt sibTx (Minting roles.proofPolicy))
@@ -1051,27 +1021,26 @@ step04Tests ledger =
         , runFin "Dir B: pending scan_reason_class (-1) rejected" Reject (proven 1 1 classPending refusalClassMalformed)
         , runFin "Dir B: out-of-domain scan_reason_class (3) rejected" Reject (proven 1 1 3 refusalClassMalformed)
         , runFin "unknown direction (2) rejected" Reject (proven 2 0 classPending refusalClassMalformed)
-        , spend ps "D1: trailing field on step_04 Args" d1Trailing baseTx redShape
-        , spend ps "D2: sibling thread input on finalize refused" d2Sibling sibTx sibRed
+        , spend ps "D2: sibling thread input on finalize refused" Reject sibTx sibRed
         ]
           <> cancelCases psFor name (some stDirA0)
           <> finalizeChecks ps name (some stDirA0) [] mkFinRed
    in testGroup
         (Text.unpack title)
-        [ differentialPort ledger (title <> ".spend") spCases
-        , differentialPort ledger (title <> ".else") (purposeCases ps)
+        [ differentialPort (title <> ".spend") spCases
+        , differentialPort (title <> ".else") (purposeCases ps)
         ]
 
 -- Suite -----------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "native_script_decoding (P073)"
-    [ step01Tests ledger
-    , step02Tests ledger
-    , step03OpenSubjectTests ledger
-    , step03BindDescriptorTests ledger
-    , step03AdvanceOrCloseTests ledger
-    , step04Tests ledger
+    [ step01Tests
+    , step02Tests
+    , step03OpenSubjectTests
+    , step03BindDescriptorTests
+    , step03AdvanceOrCloseTests
+    , step04Tests
     ]

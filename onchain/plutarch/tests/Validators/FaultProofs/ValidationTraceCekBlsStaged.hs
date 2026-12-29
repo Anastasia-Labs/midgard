@@ -5,7 +5,7 @@
 folding and exact $F_{p^{12}}$ pairing fallback
 (@fraud_proofs/validation_trace/cek_core_staged_bls_final_loop.main@):
 
-* Compiled script size @< 14,500 B@, PV11 decodability, and @.else@ rejection;
+* @.else@ rejection;
 * Direct differential check of Plutarch 'pmillerLoopFp12' + 'pfp12FinalExpAll'
   against Cardano's native UPLC @bls12_381_millerLoop@ \/ @bls12_381_finalVerify@
   across non-trivial generator, scalar-multiplied, negated, and @hashToGroup@
@@ -25,7 +25,6 @@ module Validators.FaultProofs.ValidationTraceCekBlsStaged (tests) where
 import Data.Bits ((.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Short qualified as SBS
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Kernels.VmWitness1Model qualified as VmW
@@ -51,16 +50,15 @@ import Midgard.Lib.Data (pfieldsN, pnoMore)
 import Midgard.Lib.ScriptDecode.Exec (pI)
 import Midgard.Scripts (compiled)
 import Plutarch.Prelude hiding ((#&&), (#||))
+import Data.ByteString.Short qualified as SBS
 import Plutarch.Script (Script, serialiseScript)
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusLedgerApi.V3 (
   Credential (ScriptCredential),
   Data (..),
-  MajorProtocolVersion (MajorProtocolVersion),
   ScriptHash (..),
   ScriptPurpose (Minting, Rewarding),
-  deserialiseScript,
   toBuiltin,
   toData,
  )
@@ -662,8 +660,8 @@ runFp12Pipeline label lr rr exps leafMap expectedRes maxCpu maxMem = do
 
 -- Test groups ------------------------------------------------------------------
 
-sizeAndElseTests :: [TestTree]
-sizeAndElseTests =
+elseTests :: [TestTree]
+elseTests =
   let title = "fraud_proofs/validation_trace/cek_core_staged_bls_final_loop.main"
       mintTx = emptyTx {mint = [(threadPolicyCs, tokName, 1)], redeemers = [(Minting threadPolicyCs, cancelRed)]}
       rewardTx = emptyTx {withdrawals = [(ScriptCredential inHash, 0)], redeemers = [(Rewarding (ScriptCredential inHash), cancelRed)]}
@@ -676,13 +674,9 @@ sizeAndElseTests =
                   Just (PLC.Some (PLC.ValueOf PLC.DefaultUniUnit ())) -> True
                   _ -> False
             assertBool ("expected .else reject on " <> label) (not accepted)
-   in [ testCase "cek_core_staged_bls_final_loop size < 14,500 B and PV11-decodable" $ do
-          let sbs = serialiseScript blsStagedScript
-              sz = SBS.length sbs
+   in [ testCase "cek_core_staged_bls_final_loop size < 14,500 B" $ do
+          let sz = SBS.length (serialiseScript blsStagedScript)
           assertBool ("script size " <> show sz <> " B >= 14,500 B") (sz < 14_500)
-          case deserialiseScript (MajorProtocolVersion 11) sbs of
-            Left err -> assertFailure ("PV11 decode failed: " <> show err)
-            Right _ -> pure ()
       , elseReject ".else rejects minting" (mintingContext mintTx threadPolicyCs)
       , elseReject ".else rejects rewarding" (rewardingContext rewardTx (ScriptCredential inHash))
       ]
@@ -978,7 +972,7 @@ tests :: TestTree
 tests =
   testGroup
     "Group 16 cek_core_staged_bls_final_loop (DAG fold + Fp12 pairing fallback)"
-    [ testGroup "Size, PV11 decode & .else" sizeAndElseTests
+    [ testGroup ".else" elseTests
     , testGroup "Direct differential Fp12 MillerLoop + FinalExp vs native BLS" differentialFp12Tests
     , testGroup "Phase 0 DAG fold + Phase 1a native finish" dagAndNativeTests
     , testGroup "Phase 1b Fp12 Miller loop + Phase 2 FinalExp (25 & 38 leaves)" distinctPairingFp12Tests

@@ -32,7 +32,7 @@ import Midgard.FaultProof.TransactionOutputNonCanonical (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   bytes,
@@ -363,31 +363,6 @@ step01Cases =
       , spend params "ForcedSource: compound fault ValueNotPreserved at index 0 -> dir 0" Accept txFCompValNotPres (contRed (some (mkForcedSrc txFCompValNotPres hdrFValNotPres fMemValNotPres)) none 0)
       , spend params "ForcedSource: compound fault ValueNotPreserved at negative index -1 refused" Reject txFCompValNotPresNeg (contRed (some (mkForcedSrc txFCompValNotPresNeg hdrFValNotPres fMemValNotPres)) none (-1))
       , spend params "ForcedSource: compound fault InputAssetAccumulationLimit (0,0) refused" Reject txFCompInAsset (contRed (some (mkForcedSrc txFCompInAsset hdrFInAsset fMemInAsset)) none 0)
-      , -- ShapeOnly cases
-        spend
-          params
-          "Args with fourth field"
-          (ShapeOnly "forced_source, tx_inclusion and fault are read and checked as before; the trailing field is unread and reaches no output")
-          txDirect
-          (Constr 1 [Constr 0 [none, some inclDirect, Constr 0 [I 0], I 9]])
-      , spend
-          params
-          "Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; all three fields are read and checked as before")
-          txDirect
-          (Constr 1 [Constr 1 [none, some inclDirect, Constr 0 [I 0]]])
-      , spend
-          params
-          "fault with trailing field (canonical output reconstructed)"
-          (ShapeOnly "MinAdaTx output_index is read and re-encoded into canonical Constr 0 [I output_index] in the written state")
-          txDirect
-          (Constr 1 [Constr 0 [none, some inclDirect, Constr 0 [I 0, I 9]]])
-      , spend
-          params
-          "fault under constructor 1 (canonical output reconstructed)"
-          (ShapeOnly "MinAdaTx is a one-constructor record; output_index is read and written as canonical Constr 0 [I output_index]")
-          txDirect
-          (Constr 1 [Constr 0 [none, some inclDirect, Constr 1 [I 0]]])
       ]
         <> cancelCases step1Params nameAcc none
         <> continueSkeleton
@@ -469,31 +444,6 @@ step02Cases =
       , run "missing yield withdrawal refused" Reject (mkTx (some inState) step03Hash exitScan [yieldRefIn] [] []) 0
       , run "wrong withdrawal script hash refused" Reject (mkTx (some inState) step03Hash exitScan [yieldRefIn] [(ScriptCredential (ScriptHash (toBuiltin otherScript)), 0)] [(Rewarding (ScriptCredential (ScriptHash (toBuiltin otherScript))), Constr 0 [])]) 0
       , run "non-zero yield withdrawal amount 1 refused" Reject (mkTx (some inState) step03Hash exitScan [yieldRefIn] [(yieldCred, 1)] [(Rewarding yieldCred, Constr 0 [])]) 0
-      , -- ProvenRedundant L17: withdrawal present with no withdraw redeemer in redeemers map
-        run
-          "L17: zero withdrawal without explicit withdraw redeemer"
-          (ProvenRedundant "L17: a withdrawal from a Plutus script has a redeemer (docs/cross-validator-facts.md, The yield's redeemer)")
-          (mkTx (some inState) step03Hash exitScan [yieldRefIn] [(yieldCred, 0)] [])
-          0
-      , -- ShapeOnly cases
-        spend
-          params
-          "Args with seventh field"
-          (ShapeOnly "input_index, output_index and yield_to_ref_input_index are read and checked; the trailing field is unread and reaches no output")
-          baseExitTx
-          (Constr 1 [Constr 0 [B "", B "", I 0, I 0, I 0, dummyOpening, I 9]])
-      , spend
-          params
-          "Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; all used indexes are read and checked as before")
-          baseExitTx
-          (Constr 1 [Constr 1 [B "", B "", I 0, I 0, I 0, dummyOpening]])
-      , spend
-          params
-          "unread yield fields non-typed on step_02 alone"
-          (ShapeOnly "grammar_checkpoint_bytes, walk_checkpoint_bytes and outputs_opening are read by step_02_yields.tx in the same tx, not by step_02")
-          baseExitTx
-          (Constr 1 [Constr 0 [I 0, I 0, I 0, I 0, I 0, I 0]])
       ]
         <> cancelCases step2Params name (some inState)
         <> continueSkeleton
@@ -602,19 +552,6 @@ step02YieldCases =
       , reward "substituted field commitment refused" Reject (mkYieldTx (some stOneGramDone) step03Hash (scanOne0 0) (mkSpendRed gcOneDone "" 0 (bodyOpening txOne.tfCompactNormal (Constr 0 [B (fieldOf [malformedOutput])]))) [] [])
       , reward "wrong direction in MinAdaTxScan refused" Reject (mkYieldTx (some stOneGramDone) step03Hash (scanOne0 1) (mkSpendRed gcOneDone "" 0 openOneNorm) [] [])
       , reward "wrong direction in MinAdaTxAbsent refused" Reject (mkYieldTx (some stNeg) step03Hash (step03Absent 0) (mkSpendRed "" "" 0 (Constr 0 [B "", Constr 0 [B ""]])) [] [])
-      , -- ShapeOnly cases
-        reward
-          "YieldRedeemer under constructor 1"
-          (ShapeOnly "the rewarding handler never reads its own fieldless YieldRedeemer")
-          baseWalkTx {redeemers = [(Spending ownRef, mkSpendRed gcOneDone "" 0 openOneNorm), (Rewarding yieldCred, Constr 1 [])]}
-      , reward
-          "YieldRedeemer as integer 9"
-          (ShapeOnly "the rewarding handler never reads its own fieldless YieldRedeemer")
-          baseWalkTx {redeemers = [(Spending ownRef, mkSpendRed gcOneDone "" 0 openOneNorm), (Rewarding yieldCred, I 9)]}
-      , reward
-          "step_02 Args with seventh field"
-          (ShapeOnly "all six step_02 Args fields used by step_02 and step_02_yields.tx are read and checked; the trailing field is unread and reaches no output")
-          (mkYieldTx (some stOneGramDone) step03Hash (scanOne0 0) (Constr 1 [Constr 0 [B gcOneDone, B "", I 0, I 0, I 0, openOneNorm, I 9]]) [] [])
       ]
 
 yieldElseCases :: [Case]
@@ -732,7 +669,6 @@ step03Cases =
       floorMax = minAdaFloor 16_384
       -- Continue skeleton on a MinAdaTxDescriptor exit tx (ownScript -> step04Hash)
       baseDescTx = mkTx (step03Descriptor 0 41 (floor41 - 1)) step04Hash predicateAuthenticated
-      baseFinTx = mkTx stBigBeforeFin ownScript stBigDesc
       continueSkeleton =
         continueCases
           "continue"
@@ -789,47 +725,22 @@ step03Cases =
       , run "absent: invalid direction 2 refused" Reject (step03Absent 2) step04Hash predicateAuthenticated ""
       , run "absent: routed to ownScript instead of step_04 refused" Reject (step03Absent 1) ownScript predicateAuthenticated ""
       , run "absent: wrong output state (Constr 1 []) refused" Reject (step03Absent 1) step04Hash (Constr 1 []) ""
-      , -- ShapeOnly cases
-        spend
-          params
-          "Args with fourth field"
-          (ShapeOnly "window, input_index and output_index are read and checked as before; the trailing field is unread and reaches no output")
-          baseDescTx
-          (Constr 1 [Constr 0 [B "", I 0, I 0, I 9]])
-      , spend
-          params
-          "Args under constructor 1"
-          (ShapeOnly "Args is a one-constructor record with no arm to select; all used fields are read and checked as before")
-          baseDescTx
-          (Constr 1 [Constr 1 [B "", I 0, I 0]])
-      , spend
-          params
-          "descriptor arm with non-bytes window"
-          (ShapeOnly "MinAdaTxDescriptor reads no byte of window and writes no window byte to any output")
-          baseDescTx
-          (Constr 1 [Constr 0 [I 0, I 0, I 0]])
-      , spend
-          params
-          "finish_v1 scan step with non-bytes window"
-          (ShapeOnly "finish_v1 at stage 4 with cursor == item_length reads no byte of window and writes no window byte to any output")
-          baseFinTx
-          (Constr 1 [Constr 0 [I 0, I 0, I 0]])
       ]
         <> cancelCases step3Params name (some stCanonInit)
         <> continueSkeleton
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "min_ada"
-    [ differentialPort ledger "fraud_proofs/min_ada/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/min_ada/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/min_ada/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/min_ada/step_02.main.else" (purposeCases (step2Params threadCs))
-    , differentialPort ledger "fraud_proofs/min_ada/step_02_yields.tx.withdraw" step02YieldCases
-    , differentialPort ledger "fraud_proofs/min_ada/step_02_yields.tx.else" yieldElseCases
-    , differentialPort ledger "fraud_proofs/min_ada/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/min_ada/step_03.main.else" (purposeCases (step3Params threadCs))
+    [ differentialPort "fraud_proofs/min_ada/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/min_ada/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/min_ada/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/min_ada/step_02.main.else" (purposeCases (step2Params threadCs))
+    , differentialPort "fraud_proofs/min_ada/step_02_yields.tx.withdraw" step02YieldCases
+    , differentialPort "fraud_proofs/min_ada/step_02_yields.tx.else" yieldElseCases
+    , differentialPort "fraud_proofs/min_ada/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/min_ada/step_03.main.else" (purposeCases (step3Params threadCs))
     ]

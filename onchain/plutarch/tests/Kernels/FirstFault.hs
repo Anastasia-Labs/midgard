@@ -23,7 +23,6 @@ import Midgard.Lib.NativeTx.MachineWalk (pbe2)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List))
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- The model ---------------------------------------------------------------------
@@ -684,8 +683,8 @@ leafAdmitsPhaseCases exclusive =
     admits _ Nothing _ = Just False
     admits c (Just r) obs = (`cmp` obs) <$> phaseOf c r
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "first_fault_v1"
     [ run "network_order_context" (plam $ \a -> pconstrOf 0 [pboolD (pnetworkOrderContext preprodTesting (bodyOf (pat 0 a)))]) networkCases
@@ -710,10 +709,10 @@ tests ledger =
     , run "leaf_admits_later_fault" (plam $ \a -> pboolD (pleafAdmitsLaterFaultOf a)) (laterRows <> laterGrid)
     , run "leaf_admits_phase" (plam $ \a -> pboolD (pleafAdmitsPhase (pat 0 a) (pcontextOf (pat 1 a)) (pasInt # pat 2 a))) (leafAdmitsPhaseCases False)
     , run "leaf_admits_phase_exclusive" (plam $ \a -> pboolD (pleafAdmitsPhaseExclusive (pat 0 a) (pcontextOf (pat 1 a)) (pasInt # pat 2 a))) (leafAdmitsPhaseCases True)
-    , probe ledger "proof_thread_substrate_v1.subject_is_canonical.mint" (plam $ \a -> pboolD (psubjectIsCanonical # pat 0 a)) subjectCases
+    , probe "proof_thread_substrate_v1.subject_is_canonical.mint" (plam $ \a -> pboolD (psubjectIsCanonical # pat 0 a)) subjectCases
     ]
   where
-    run function = probe ledger ("first_fault_v1." <> function <> ".mint")
+    run function = probe ("first_fault_v1." <> function <> ".mint")
     bodyOf compact =
       let body = pconstrFields (pat 0 (pconstrFields compact))
        in NativeTxBodyCompact perror perror perror perror perror perror perror perror perror perror perror (pasInt # pat 11 body)

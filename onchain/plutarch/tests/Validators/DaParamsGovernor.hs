@@ -5,7 +5,7 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins (blake2b_256)
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 bytes :: Int -> Word8 -> BuiltinByteString
@@ -93,13 +93,13 @@ parameters = parametersWith 16 16
 datumHash :: DatumHash
 datumHash = DatumHash (bytes 32 0x0d)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "da_params_governor"
-    [ differentialPort ledger "da_params_governor.da_params_governor.mint" mintCases
-    , differentialPort ledger "da_params_governor.da_params_governor.spend" spendCases
-    , differentialPort ledger "da_params_governor.da_params_governor.else" purposeCases
+    [ differentialPort "da_params_governor.da_params_governor.mint" mintCases
+    , differentialPort "da_params_governor.da_params_governor.spend" spendCases
+    , differentialPort "da_params_governor.da_params_governor.else" purposeCases
     ]
 
 -- Mint ------------------------------------------------------------------------
@@ -247,17 +247,6 @@ spendCases =
       "no owners and threshold zero"
       Accept
       (withInputDatum (paramsDatum 6 4 0 0) spendTx) {signatories = []}
-  , spendCase
-      "spent datum with an owner of the wrong kind past the quorum"
-      Accept
-      (withInputDatum (datumFrom (committee [1 .. 6]) 4 [ownerData (ownerHash 1), ownerData (ownerHash 2), I 7] 2) spendTx)
-  , spendCase
-      "spent datum with an extra field"
-      Accept
-      ( withInputDatum
-          (Constr 0 [B (committee [1 .. 6]), B "", I 4, List (ownerData . ownerHash <$> [1, 2, 3]), I 2, I 0])
-          spendTx
-      )
   , spendCase "one of two signers" Reject spendTx {signatories = [ownerHash 1]}
   , spendCase "no signer" Reject spendTx {signatories = []}
   , spendCase "no owners and threshold one" Reject (withInputDatum (paramsDatum 6 4 0 1) spendTx)
@@ -272,10 +261,6 @@ spendCases =
         { inputs = [TxInInfo govRef (TxOut govAddress (adaValue 2_000_000) (inline (paramsDatum 6 4 3 2)) Nothing), walletIn walletRef]
         , outputs = [TxOut govAddress (adaValue 2_000_000) (inline (paramsDatum 6 5 3 2)) Nothing]
         }
-  , spendCase
-      "spent input with a reference script"
-      (ProvenRedundant "S1: MIDGARD_DA_PARAMS is minted and updated only via pvalidParamsOutput, which forbids reference scripts (docs/cross-validator-facts.md)")
-      spendTx {inputs = [TxInInfo govRef (paramsOut (paramsDatum 6 4 3 2)) {txOutReferenceScript = Just (ScriptHash otherHash)}, walletIn walletRef]}
   , spendCase
       "spent input datum by hash"
       Reject

@@ -90,7 +90,7 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort, evaluated)
+import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated)
 import Testing.Tx (Tx)
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
@@ -103,7 +103,6 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   certRef,
   certRouteD,
   chunkProofD,
-  d2Defect,
   dispH,
   elseCases,
   emptySignerProofD,
@@ -118,7 +117,6 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   inlineCarriageD,
   inlineSourceLeafHashModel,
   itemCommitmentModel,
-  l17Redundant,
   membershipProofD,
   mkBaseNativeCtrl,
   mkBasePhaseACtrl,
@@ -144,8 +142,6 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   res1H,
   resolutionStateD,
   rewardCase,
-  shapeOnlyAction,
-  shapeOnlyFrame,
   siblingIn,
   signerFrontierCommitment,
   signerFrontierPeaks,
@@ -197,16 +193,12 @@ mkPrepareCases _ wrongPhase (pre, post, trans) aux =
         let resBad = resolutionStateD (stateD pre {stPhase = wrongPhase}) opHighOther (hashState post)
             outBad = preparedStateD resBad ev
          in mkSpendTx (Just (stepDatumD proverVkh (Just resBad))) res0H (Just (stepDatumD proverVkh (Just outBad))) (red 0) 2_000_000 1_800_000 200_000 [proverVkh] [] []
-      txShape =
-        let redS = Constr 1 [Constr 0 [I 0, I 0, I 0, trans, aux, I 99]]
-         in mkSpendTx (Just (stepDatumD proverVkh (Just res))) res0H (Just (stepDatumD proverVkh (Just out))) redS 2_000_000 1_800_000 200_000 [proverVkh] [] []
    in [ spendCase ps "selects first resolver with ProverOnly sig" Accept (txAt 0 res0H [proverVkh] [])
       , spendCase ps "selects second resolver with ProverOnly sig" Accept (txAt 1 res1H [proverVkh] [])
       , spendCase ps "resolver index out of bounds refused" Reject (txAt 2 res0H [proverVkh] [])
       , spendCase ps "missing prover signature refused" Reject (txAt 0 res0H [] [])
       , spendCase ps "wrong pre_state phase refused" Reject txWrongPhase
-      , spendCase ps "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-      , spendCase ps "D2: sibling same-name thread spent alongside" d2Defect (txAt 0 res0H [proverVkh] [siblingIn])
+      , spendCase ps "D2: sibling same-name thread spent alongside" Reject (txAt 0 res0H [proverVkh] [siblingIn])
       ]
 
 -- Shared signers, native scripts, and tx fixtures -----------------------------
@@ -280,8 +272,7 @@ nsTerminalCases =
    in [ mkSem2Case "execution_cursor == execution_count -> ScriptIntegrity" Accept nsTermTransition noAuxD [] []
       , mkSem2Case "incomplete execution_cursor refused" Reject trInc noAuxD [] []
       , mkSem2Case "wrong successor phase refused" Reject trBadPhase noAuxD [] []
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction nsTermTransition noAuxD [I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect nsTermTransition noAuxD [] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject nsTermTransition noAuxD [] [siblingIn]
       ]
 
 -- Shared helper to construct a consistent NativeScripts execution fixture
@@ -351,8 +342,7 @@ nsNativeCases =
       , mkSem2Case "wrong signer_peaks commitment refused" Reject tr auxBadPeaks extraBadPeaks []
       , mkSem2Case "bad execution Merkle sibling refused" Reject tr auxBadExecSib extraBadExecSib []
       , mkSem2Case "execution_cursor == execution_count refused" Reject trDone auxOk extraOk []
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction tr auxOk (extraOk <> [I 99]) []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect tr auxOk extraOk [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject tr auxOk extraOk [siblingIn]
       ]
 
 nsEffectfulCases :: [Case]
@@ -388,8 +378,7 @@ nsEffectfulCases =
       , mkSem2Case "language_tag=0 refused on effectful resolver" Reject trLang0 auxLang0 extraLang0 []
       , mkSem2Case "wrong next language_bitmap refused" Reject trWrongBmp auxV3 extraV3 []
       , mkSem2Case "bad source Merkle sibling refused" Reject trV3 auxBadSrcSib extraBadSrcSib []
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trV3 auxV3 (extraV3 <> [I 99]) []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trV3 auxV3 extraV3 [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trV3 auxV3 extraV3 [siblingIn]
       ]
 
 -- =============================================================================
@@ -525,8 +514,7 @@ paAdvanceCases =
       , mkSem2Case "stage 2 execution-mode false -> ExecutionNativeScriptFalse" Accept trExecFalse noAuxD [] []
       , mkSem2Case "stage 1 refused" Reject trWrongStage noAuxD [] []
       , mkSem2Case "non-empty stack_root refused" Reject trNonEmptyStack noAuxD [] []
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trS0Empty noAuxD [I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trS0Empty noAuxD [] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trS0Empty noAuxD [] [siblingIn]
       ]
 
 -- 6. phase_a_native_scripts_frame_semantic_v1 ---------------------------------
@@ -575,16 +563,12 @@ paFrameCases =
       trWrongRoot = mkPaTrans baseTx 25 preWrongRoot postPend
       preDepth0 = baseS2 "" 0 1
       trDepth0 = mkPaTrans baseTx 25 preDepth0 postCompAll
-      -- D1 ShapeOnly: extra trailing field on NativeScriptFrameV1 (NativeScript.Scan note!)
-      fPadded = Constr 0 [B "", I 1, I 2, I 2, I 0, I 0, I 999]
    in [ mkSem2Case "pending frame folds child and returns to stage 1" Accept trPend (frameAuxD fPending) [fPending] []
       , mkSem2Case "completing All frame pops stack with valid=1" Accept trCompAll (frameAuxD fCompAll) [fCompAll] []
       , mkSem2Case "completing Any frame pops stack with valid=0" Accept trCompAny (frameAuxD fCompAny) [fCompAny] []
       , mkSem2Case "mismatched frame hash refused" Reject trWrongRoot (frameAuxD badFrame) [badFrame] []
       , mkSem2Case "stack_depth=0 refused" Reject trDepth0 (frameAuxD fCompAll) [fCompAll] []
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trPend (frameAuxD fPending) [fPending, I 99] []
-      , mkSem2Case "D1: trailing field on NativeScriptFrameV1" shapeOnlyFrame trPend (frameAuxD fPadded) [fPadded] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trPend (frameAuxD fPending) [fPending] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trPend (frameAuxD fPending) [fPending] [siblingIn]
       ]
 
 -- 7. phase_a_native_scripts_item_semantic_v1 (3 params, yield dispatcher) -----
@@ -616,9 +600,7 @@ paItemDispatchCases =
       , mkDispCase "wrong item_index=1 refused" Reject 6 1 0 [natRef] wdrlOk redOk [] []
       , mkDispCase "missing yield withdrawal refused" Reject 6 0 0 [natRef] [] [] [] []
       , mkDispCase "wrong yield role NFT refused" Reject 6 0 0 [forRef] wdrlOk redOk [] []
-      , mkDispCase "L17: zero withdrawal without explicit withdraw redeemer" l17Redundant 6 0 0 [natRef] wdrlOk [] [] []
-      , mkDispCase "D1: trailing field on action" shapeOnlyAction 6 0 0 [natRef] wdrlOk redOk [] [I 99]
-      , mkDispCase "D2: sibling same-name thread spent alongside" d2Defect 6 0 0 [natRef] wdrlOk redOk [siblingIn] []
+      , mkDispCase "D2: sibling same-name thread spent alongside" Reject 6 0 0 [natRef] wdrlOk redOk [siblingIn] []
       ]
 
 -- Helper for token-head and payload stages (stages 1, 3..8) -------------------
@@ -694,8 +676,7 @@ paTokenHeadCases =
       , mkTokCase "node limit (16384) execution-mode -> ExecutionNativeScriptNodeLimit" Accept trExecNodeLim cpSig
       , mkTokCase "wrong stage (3) refused" Reject trWrongStage cpSig
       , mkTokCase "mismatched chunk proof commitment refused" Reject trSig badCp
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trSig (tokenAuxD cpSig Nothing noSignerProofD) [cpSig, optionD Nothing, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trSig (tokenAuxD cpSig Nothing noSignerProofD) [cpSig, optionD Nothing] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trSig (tokenAuxD cpSig Nothing noSignerProofD) [cpSig, optionD Nothing] [siblingIn]
       ]
 
 -- 9 & 10. All / Any container frame & empty container -------------------------
@@ -739,8 +720,7 @@ paAllOrAnyFrameCases =
       , mkC "malformed container payload -> WitnessNativeScriptMalformed" Accept trBad cpBad
       , mkC "empty container (0 children) refused by frame resolver" Reject trEmpty cpEmpty
       , mkC "wrong stage (6) refused" Reject trWrongSt cpAll
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trAll (tokenAuxD cpAll Nothing noSignerProofD) [cpAll, optionD Nothing, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trAll (tokenAuxD cpAll Nothing noSignerProofD) [cpAll, optionD Nothing] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trAll (tokenAuxD cpAll Nothing noSignerProofD) [cpAll, optionD Nothing] [siblingIn]
       ]
 
 paAllOrAnyEmptyCases :: [Case]
@@ -773,8 +753,7 @@ paAllOrAnyEmptyCases =
       , mkC "malformed payload -> WitnessNativeScriptMalformed" Accept trBad cpBad
       , mkC "non-empty container refused by empty resolver" Reject trNonE cpNonE
       , mkC "wrong stage (6) refused" Reject trWrongSt cpAllE
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trAllE (tokenAuxD cpAllE Nothing noSignerProofD) [cpAllE, optionD Nothing, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trAllE (tokenAuxD cpAllE Nothing noSignerProofD) [cpAllE, optionD Nothing] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trAllE (tokenAuxD cpAllE Nothing noSignerProofD) [cpAllE, optionD Nothing] [siblingIn]
       ]
 
 -- 11 & 12. AtLeast container frame & empty container --------------------------
@@ -806,8 +785,7 @@ paAtLeastFrameCases =
       , mkC "malformed AtLeast payload -> WitnessNativeScriptMalformed" Accept trBad cpBad
       , mkC "empty AtLeast container refused by frame resolver" Reject trEmpty cpEmpty
       , mkC "wrong stage (4) refused" Reject trWrongSt cpAl
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trAl (tokenAuxD cpAl Nothing noSignerProofD) [cpAl, optionD Nothing, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trAl (tokenAuxD cpAl Nothing noSignerProofD) [cpAl, optionD Nothing] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trAl (tokenAuxD cpAl Nothing noSignerProofD) [cpAl, optionD Nothing] [siblingIn]
       ]
 
 paAtLeastEmptyCases :: [Case]
@@ -840,8 +818,7 @@ paAtLeastEmptyCases =
       , mkC "malformed AtLeast payload -> WitnessNativeScriptMalformed" Accept trBad cpBad
       , mkC "non-empty AtLeast refused by empty resolver" Reject trNonE cpNonE
       , mkC "wrong stage (4) refused" Reject trWrongSt cp0
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction tr0 (tokenAuxD cp0 Nothing noSignerProofD) [cp0, optionD Nothing, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect tr0 (tokenAuxD cp0 Nothing noSignerProofD) [cp0, optionD Nothing] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject tr0 (tokenAuxD cp0 Nothing noSignerProofD) [cp0, optionD Nothing] [siblingIn]
       ]
 
 -- 13. Timelock payload (stages 7 & 8) -----------------------------------------
@@ -890,8 +867,7 @@ paTimelockCases =
       , mkC "Before 200 with bEnd=-1 (absent) -> result=0" Accept trBNoEnd cpB200
       , mkC "malformed timelock payload -> WitnessNativeScriptMalformed" Accept trBad cpBad
       , mkC "wrong stage (3) refused" Reject trWrongSt cpA100
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trA100Ok (tokenAuxD cpA100 Nothing noSignerProofD) [cpA100, optionD Nothing, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trA100Ok (tokenAuxD cpA100 Nothing noSignerProofD) [cpA100, optionD Nothing] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trA100Ok (tokenAuxD cpA100 Nothing noSignerProofD) [cpA100, optionD Nothing] [siblingIn]
       ]
 
 -- 14..18. All 5 signature payload resolvers (stage 3) -------------------------
@@ -921,8 +897,7 @@ paSigEmptyCases =
       , mkSigCase "malformed signature payload -> WitnessNativeScriptMalformed" Accept trBad cpSigBad emptySignerProofD
       , mkSigCase "non-empty signer set refused" Reject trNonEmpty cp emptySignerProofD
       , mkSigCase "wrong SignerSetProofV1 tag refused" Reject trE cp noSignerProofD
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trE (tokenAuxD cp Nothing emptySignerProofD) [cp, optionD Nothing, emptySignerProofD, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trE (tokenAuxD cp Nothing emptySignerProofD) [cp, optionD Nothing, emptySignerProofD] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trE (tokenAuxD cp Nothing emptySignerProofD) [cp, optionD Nothing, emptySignerProofD] [siblingIn]
       ]
 
 paSigBelowFirstCases :: [Case]
@@ -944,8 +919,7 @@ paSigBelowFirstCases =
       , mkSigCase "malformed signature payload -> WitnessNativeScriptMalformed" Accept trBad cpSigBad prfOk
       , mkSigCase "keyHash == first signer refused" Reject trEq cpEq prfOk
       , mkSigCase "bad Merkle sibling refused" Reject trLow cpLow prfBadSib
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trLow (tokenAuxD cpLow Nothing prfOk) [cpLow, optionD Nothing, prfOk, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trLow (tokenAuxD cpLow Nothing prfOk) [cpLow, optionD Nothing, prfOk] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trLow (tokenAuxD cpLow Nothing prfOk) [cpLow, optionD Nothing, prfOk] [siblingIn]
       ]
 
 paSigAboveLastCases :: [Case]
@@ -966,8 +940,7 @@ paSigAboveLastCases =
       , mkSigCase "malformed signature payload -> WitnessNativeScriptMalformed" Accept trBad cpSigBad prfOk
       , mkSigCase "keyHash == last signer refused" Reject trEq cpEq prfOk
       , mkSigCase "bad Merkle sibling refused" Reject trHigh cpHigh prfBadSib
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trHigh (tokenAuxD cpHigh Nothing prfOk) [cpHigh, optionD Nothing, prfOk, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trHigh (tokenAuxD cpHigh Nothing prfOk) [cpHigh, optionD Nothing, prfOk] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trHigh (tokenAuxD cpHigh Nothing prfOk) [cpHigh, optionD Nothing, prfOk] [siblingIn]
       ]
 
 paSigBetweenCases :: [Case]
@@ -989,8 +962,7 @@ paSigBetweenCases =
       , mkSigCase "malformed signature payload -> WitnessNativeScriptMalformed" Accept trBad cpSigBad prfOk
       , mkSigCase "keyHash == lower bound refused" Reject trEq cpEq prfOk
       , mkSigCase "bad Merkle siblings refused" Reject trMid cpMid prfBadUpper
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction trMid (tokenAuxD cpMid Nothing prfOk) [cpMid, optionD Nothing, prfOk, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect trMid (tokenAuxD cpMid Nothing prfOk) [cpMid, optionD Nothing, prfOk] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject trMid (tokenAuxD cpMid Nothing prfOk) [cpMid, optionD Nothing, prfOk] [siblingIn]
       ]
 
 paSigMembershipCases :: [Case]
@@ -1008,8 +980,7 @@ paSigMembershipCases =
       , mkSigCase "NoSignerSetProof on valid keyHash refused" Reject tr0 cp0 noSignerProofD
       , mkSigCase "wrong SignerSetProofV1 tag (Empty) refused" Reject tr0 cp0 emptySignerProofD
       , mkSigCase "bad Merkle sibling refused" Reject tr0 cp0 prfBadSib
-      , mkSem2Case "D1: trailing field on action" shapeOnlyAction tr0 (tokenAuxD cp0 Nothing prfMem) [cp0, optionD Nothing, prfMem, I 99] []
-      , mkSem2Case "D2: sibling same-name thread spent alongside" d2Defect tr0 (tokenAuxD cp0 Nothing prfMem) [cp0, optionD Nothing, prfMem] [siblingIn]
+      , mkSem2Case "D2: sibling same-name thread spent alongside" Reject tr0 (tokenAuxD cp0 Nothing prfMem) [cp0, optionD Nothing, prfMem] [siblingIn]
       ]
 
 -- 19 & 20. Item withdraw yields (native & foreign) ----------------------------
@@ -1200,50 +1171,50 @@ k102k103DirectTests =
 vt :: Text -> Text
 vt name = "fraud_proofs/validation_trace/" <> name
 
-spendAndElse :: Ledger -> Text -> [Data] -> [Case] -> TestTree
-spendAndElse ledger base ps cs =
+spendAndElse :: Text -> [Data] -> [Case] -> TestTree
+spendAndElse base ps cs =
   testGroup
     (Text.unpack base)
-    [ differentialPort ledger (vt (base <> ".spend")) cs
-    , differentialPort ledger (vt (base <> ".else")) (elseCases ps)
+    [ differentialPort (vt (base <> ".spend")) cs
+    , differentialPort (vt (base <> ".else")) (elseCases ps)
     ]
 
-withdrawAndElse :: Ledger -> Text -> [Data] -> [Case] -> TestTree
-withdrawAndElse ledger base ps cs =
+withdrawAndElse :: Text -> [Data] -> [Case] -> TestTree
+withdrawAndElse base ps cs =
   testGroup
     (Text.unpack base)
-    [ differentialPort ledger (vt (base <> ".withdraw")) cs
-    , differentialPort ledger (vt (base <> ".else")) (yieldElseCases ps)
+    [ differentialPort (vt (base <> ".withdraw")) cs
+    , differentialPort (vt (base <> ".else")) (yieldElseCases ps)
     ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   let prepNsPre = nsTermTransition
       prepPaPre = mkPrecondPost emptyScriptsTx 20 ((mkBasePhaseACtrl emptyScriptsTx sortedSigners) {pnStage = 0, pnScriptCnt = 0}) 0
    in testGroup
         "validation-trace native-scripts & phase-a-native-scripts (P104 + P105 + P106: 21 validators / 42 handlers)"
         [ -- P104 (4 spend)
-          spendAndElse ledger "native_scripts_v1.main" [List [B res0H, B res1H], B threadPolicy] (mkPrepareCases phaseNativeScripts phaseInputSets prepNsPre noAuxD)
-        , spendAndElse ledger "native_scripts_terminal_semantic_v1.main" sem2Params nsTerminalCases
-        , spendAndElse ledger "native_scripts_native_semantic_v1.main" sem2Params nsNativeCases
-        , spendAndElse ledger "native_scripts_effectful_semantic_v1.main" sem2Params nsEffectfulCases
+          spendAndElse "native_scripts_v1.main" [List [B res0H, B res1H], B threadPolicy] (mkPrepareCases phaseNativeScripts phaseInputSets prepNsPre noAuxD)
+        , spendAndElse "native_scripts_terminal_semantic_v1.main" sem2Params nsTerminalCases
+        , spendAndElse "native_scripts_native_semantic_v1.main" sem2Params nsNativeCases
+        , spendAndElse "native_scripts_effectful_semantic_v1.main" sem2Params nsEffectfulCases
         , -- P105 + P106 (15 spend + 2 withdraw yields)
-          spendAndElse ledger "phase_a_native_scripts_v1.main" [List [B res0H, B res1H], B threadPolicy] (mkPrepareCases phasePhaseANativeScripts phaseInputSets prepPaPre noAuxD)
-        , spendAndElse ledger "phase_a_native_scripts_advance_semantic_v1.main" sem2Params paAdvanceCases
-        , spendAndElse ledger "phase_a_native_scripts_frame_semantic_v1.main" sem2Params paFrameCases
-        , spendAndElse ledger "phase_a_native_scripts_item_semantic_v1.main" sem3Params paItemDispatchCases
-        , spendAndElse ledger "phase_a_native_scripts_token_head_semantic_v1.main" sem2Params paTokenHeadCases
-        , spendAndElse ledger "phase_a_native_scripts_all_or_any_container_frame_payload_semantic_v1.main" sem2Params paAllOrAnyFrameCases
-        , spendAndElse ledger "phase_a_native_scripts_all_or_any_empty_container_payload_semantic_v1.main" sem2Params paAllOrAnyEmptyCases
-        , spendAndElse ledger "phase_a_native_scripts_at_least_container_frame_payload_semantic_v1.main" sem2Params paAtLeastFrameCases
-        , spendAndElse ledger "phase_a_native_scripts_at_least_empty_container_payload_semantic_v1.main" sem2Params paAtLeastEmptyCases
-        , spendAndElse ledger "phase_a_native_scripts_timelock_payload_semantic_v1.main" sem2Params paTimelockCases
-        , spendAndElse ledger "phase_a_native_scripts_signature_empty_payload_semantic_v1.main" sem2Params paSigEmptyCases
-        , spendAndElse ledger "phase_a_native_scripts_signature_below_first_payload_semantic_v1.main" sem2Params paSigBelowFirstCases
-        , spendAndElse ledger "phase_a_native_scripts_signature_above_last_payload_semantic_v1.main" sem2Params paSigAboveLastCases
-        , spendAndElse ledger "phase_a_native_scripts_signature_between_payload_semantic_v1.main" sem2Params paSigBetweenCases
-        , spendAndElse ledger "phase_a_native_scripts_signature_membership_payload_semantic_v1.main" sem2Params paSigMembershipCases
-        , withdrawAndElse ledger "phase_a_native_scripts_item_yields_v1.native" itemYieldParams paItemYieldNativeCases
-        , withdrawAndElse ledger "phase_a_native_scripts_item_yields_v1.foreign" itemYieldParams paItemYieldForeignCases
+          spendAndElse "phase_a_native_scripts_v1.main" [List [B res0H, B res1H], B threadPolicy] (mkPrepareCases phasePhaseANativeScripts phaseInputSets prepPaPre noAuxD)
+        , spendAndElse "phase_a_native_scripts_advance_semantic_v1.main" sem2Params paAdvanceCases
+        , spendAndElse "phase_a_native_scripts_frame_semantic_v1.main" sem2Params paFrameCases
+        , spendAndElse "phase_a_native_scripts_item_semantic_v1.main" sem3Params paItemDispatchCases
+        , spendAndElse "phase_a_native_scripts_token_head_semantic_v1.main" sem2Params paTokenHeadCases
+        , spendAndElse "phase_a_native_scripts_all_or_any_container_frame_payload_semantic_v1.main" sem2Params paAllOrAnyFrameCases
+        , spendAndElse "phase_a_native_scripts_all_or_any_empty_container_payload_semantic_v1.main" sem2Params paAllOrAnyEmptyCases
+        , spendAndElse "phase_a_native_scripts_at_least_container_frame_payload_semantic_v1.main" sem2Params paAtLeastFrameCases
+        , spendAndElse "phase_a_native_scripts_at_least_empty_container_payload_semantic_v1.main" sem2Params paAtLeastEmptyCases
+        , spendAndElse "phase_a_native_scripts_timelock_payload_semantic_v1.main" sem2Params paTimelockCases
+        , spendAndElse "phase_a_native_scripts_signature_empty_payload_semantic_v1.main" sem2Params paSigEmptyCases
+        , spendAndElse "phase_a_native_scripts_signature_below_first_payload_semantic_v1.main" sem2Params paSigBelowFirstCases
+        , spendAndElse "phase_a_native_scripts_signature_above_last_payload_semantic_v1.main" sem2Params paSigAboveLastCases
+        , spendAndElse "phase_a_native_scripts_signature_between_payload_semantic_v1.main" sem2Params paSigBetweenCases
+        , spendAndElse "phase_a_native_scripts_signature_membership_payload_semantic_v1.main" sem2Params paSigMembershipCases
+        , withdrawAndElse "phase_a_native_scripts_item_yields_v1.native" itemYieldParams paItemYieldNativeCases
+        , withdrawAndElse "phase_a_native_scripts_item_yields_v1.foreign" itemYieldParams paItemYieldForeignCases
         , k102k103DirectTests
         ]

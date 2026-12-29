@@ -70,7 +70,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (
   Tx (..),
   adaValue,
@@ -212,15 +212,14 @@ mkElseCases =
       ]
 
 yieldGroup ::
-  Ledger ->
   Text ->
   [Case] ->
   TestTree
-yieldGroup ledger baseTitle withdrawCases =
+yieldGroup baseTitle withdrawCases =
   testGroup
     (Text.unpack baseTitle)
-    [ differentialPort ledger (baseTitle <> ".withdraw") withdrawCases
-    , differentialPort ledger (baseTitle <> ".else") mkElseCases
+    [ differentialPort (baseTitle <> ".withdraw") withdrawCases
+    , differentialPort (baseTitle <> ".else") mkElseCases
     ]
 
 -- Small local model helpers for value_fold & blake224 working value ------------
@@ -297,8 +296,8 @@ blake224InitWorking cv compressed isFinal =
 
 -- 4 Descriptor yield test groups -----------------------------------------------
 
-descriptorTests :: Ledger -> [TestTree]
-descriptorTests ledger =
+descriptorTests :: [TestTree]
+descriptorTests =
   let (noRefCD, noRefW, noRefCbor, noRefDescD, noRefDescCbor, noRefValSum) = noRefFixture
       (smallRefCD, smallRefW, smallRefCbor, smallRefDescD, smallRefDescCbor, smallRefValSum, _, _) = smallRefFixture
       (smallDatCD, smallDatW, smallDatCbor, smallDatDescD, smallDatDescCbor, smallDatValSum, smallDatSum) = smallDatumFixture
@@ -338,7 +337,6 @@ descriptorTests ledger =
           Reject
           [(ref0, otherDispatcherHash, descInlineDatum, redNoRef)]
    in [ yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_descriptor_datum_summary_yield.main"
           [ mkDescCase "accepts no datum -> None" Accept noRefDescCbor noRefCbor (sumD noRefValSum) (Constr 1 [])
           , mkDescCase "accepts inline datum exact summary" Accept smallDatDescCbor smallDatCbor (sumD smallDatValSum) (Constr 0 [sumD smallDatSum])
@@ -350,7 +348,6 @@ descriptorTests ledger =
           , badValShapeCase
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_descriptor_reference_script_yield.main"
           [ mkDescCase "accepts no reference script" Accept noRefDescCbor noRefCbor (sumD noRefValSum) (Constr 1 [])
           , mkDescCase "accepts Plutus V3 reference script" Accept smallRefDescCbor smallRefCbor (sumD smallRefValSum) (Constr 1 [])
@@ -360,7 +357,6 @@ descriptorTests ledger =
           , badDescDCase
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_descriptor_scan_facts_yield.main"
           [ mkDescCase "accepts protected enterprise address (noRef)" Accept noRefDescCbor noRefCborAll (sumD noRefValSum) (Constr 1 [])
           , mkDescCase "accepts inline datum output" Accept smallDatDescCbor smallDatCborAll (sumD smallDatValSum) (Constr 0 [sumD smallDatSum])
@@ -370,7 +366,6 @@ descriptorTests ledger =
           , mkDescCase "rejects missing attached facts" Reject noRefDescCbor noRefCbor (sumD noRefValSum) (Constr 1 [])
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_descriptor_value_summary_yield.main"
           [ mkDescCase "accepts exact value summary" Accept noRefDescCbor noRefCbor (sumD noRefValSum) (Constr 1 [])
           , mkDescCase "rejects forged value summary" Reject noRefDescCbor noRefCbor (sumD wrongSum) (Constr 1 [])
@@ -380,8 +375,8 @@ descriptorTests ledger =
 
 -- 8 Proof stage yield test groups ----------------------------------------------
 
-stageTests :: Ledger -> [TestTree]
-stageTests ledger =
+stageTests :: [TestTree]
+stageTests =
   let -- maOut (len 77):
       --   0..32: a2 00 581d <29B entUnprotAddr> (33B)
       --   33..40: 01 82 1a 001e8480 a1 (8B) -> stage 2 policy_header at off 41, valSz = 7, pRem = 1
@@ -521,7 +516,6 @@ stageTests ledger =
       badNatTok = mkNativeCtrl 0 41 41 42 "" 0 0
       (_, _, badNatTokCbor) = mkProofCtrl 5 0 badNatLen badNatComm badNatScan (Just nrValTerm) Nothing 1 badNatPeaks (Just badNatHash) (Just badNatTok) Nothing Nothing Nothing Nothing Nothing
    in [ yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_structure_yield.main"
           [ mkStageCase "accepts stage 0 required_fields -> stage 1 value_header" Accept chunkWitMa maInitCbor maSt1Cbor 0
           , mkStageCase "accepts stage 1 value_header -> stage 2 policy_header" Accept chunkWitMa maSt1Cbor maSt2Cbor 0
@@ -530,7 +524,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject chunkWitMa maInitCbor maSt1Cbor 11
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_value_yield.main"
           [ mkStageCase "accepts multi-asset fold step" Accept valAssetWit maValStepPre maValStepNext 1
           , mkStageCase "accepts terminal value_fold -> stage 6 (noRef)" Accept (Constr 0 []) nrValTermCbor noRefCbor 1
@@ -539,7 +532,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject (Constr 0 []) nrValTermCbor noRefCbor 0
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_reference_script_yield.main"
           [ mkStageCase "accepts chunk 0 commitment append" Accept (Constr 6 [B winSrBs]) srRef0Cbor srRef1Cbor 8
           , mkStageCase "accepts complete frontier -> stage 4 (script_hash)" Accept (Constr 0 []) srRef1Cbor srHashReadyCbor 8
@@ -547,7 +539,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject (Constr 0 []) srRef1Cbor srHashReadyCbor 9
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_script_hash_yield.main"
           [ mkStageCase "accepts ready block -> Blake2b-224 round 0" Accept (Constr 6 [B winSrBs]) srHashReadyCbor srHashRound0Cbor 9
           , mkStageCase "accepts terminal Plutus V3 -> stage 6" Accept (Constr 0 []) srHashTermCbor srTermCbor 9
@@ -557,7 +548,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject (Constr 0 []) srHashTermCbor srTermCbor 8
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_native_script_yield.main"
           [ mkStageCase "accepts token step on Sig native script" Accept (Constr 1 [natCp, Constr 1 []]) natTokCbor natFinCbor 10
           , mkStageCase "accepts finalize step -> native terminal" Accept (Constr 0 []) natFinCbor natTermCbor 10
@@ -567,7 +557,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject (Constr 0 []) natTermCbor natLopTermCbor 9
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_structure_assets_yield.main"
           [ mkStageCase "accepts stage 2 policy_header -> stage 3 asset" Accept chunkWitMa maSt2Cbor maSt3Cbor 11
           , mkStageCase "accepts stage 3 asset -> stage 4 optional_field" Accept chunkWitMa maSt3Cbor maSt4Cbor 11
@@ -575,7 +564,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject chunkWitMa maSt2Cbor maSt3Cbor 0
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_structure_optional_yield.main"
           [ mkStageCase "accepts stage 4 optional_field (ref script header) -> stage 6 payload" Accept chunkWitSr srOptCbor srPayCbor 12
           , mkStageCase "accepts stage 6 ref script payload -> stage 4 optional_field end" Accept chunkWitSr srPayCbor srOptEndCbor 12
@@ -583,7 +571,6 @@ stageTests ledger =
           , mkStageCase "rejects wrong role" Reject chunkWitSr srOptCbor srPayCbor 13
           ]
       , yieldGroup
-          ledger
           "fraud_proofs/validation_trace/ledger_output_proof_structure_finish_yield.main"
           [ mkStageCase "accepts scan optional_field end -> scan stage 7" Accept (Constr 0 []) nrOptEndCbor nrScanTermCbor 13
           , mkStageCase "accepts scan stage 7 -> LOP stage 1 (value_fold)" Accept (Constr 0 []) nrScanTermCbor nrValInitCbor 13
@@ -594,8 +581,8 @@ stageTests ledger =
 
 -- Top-level group --------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "Ledger-output descriptor & non-datum proof yields (12 validators / 24 handlers)"
-    (descriptorTests ledger <> stageTests ledger)
+    (descriptorTests <> stageTests)

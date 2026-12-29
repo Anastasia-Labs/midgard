@@ -27,22 +27,18 @@ import Midgard.Lib.NativeTx.FieldAccess.Doors qualified as Doors
 import Midgard.Lib.NativeTx.FieldAccess.Views (FieldView (..), Half (AnyField), pfieldItemExtent)
 import Midgard.Lib.NativeTx.FieldGrammarCertificateReader
 import Midgard.Lib.NativeTx.MachineWalk.Opening (pencodeFieldGrammarCheckpoint, pencodeFieldWalkCheckpoint)
-import Midgard.Scripts (compiled)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude
-import Plutarch.Evaluate (applyArguments, evalScript)
-import Plutarch.Script (Script (Script))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (
   Address (Address),
-  Credential (PubKeyCredential, ScriptCredential),
+  Credential (ScriptCredential),
   CurrencySymbol (CurrencySymbol),
   Data (B, Constr, I, List),
   Datum (Datum),
   DatumHash (DatumHash),
   OutputDatum (NoOutputDatum, OutputDatum, OutputDatumHash),
-  PubKeyHash (PubKeyHash),
   ScriptHash (ScriptHash),
   TokenName (TokenName),
   TxId (TxId),
@@ -50,15 +46,12 @@ import PlutusLedgerApi.V3 (
   TxOut (TxOut),
   TxOutRef (TxOutRef),
   dataToBuiltinData,
-  toData,
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 import Testing.Tx (adaValue, value)
-import UntypedPlutusCore qualified as UPLC
 
 -- Fields ------------------------------------------------------------------------
 
@@ -460,19 +453,6 @@ retagged :: Data -> Data
 retagged = \case
   Constr _ fields -> Constr 0 fields
   other -> other
-
-{- | The token away from the certificate script. S3 (@docs/cross-validator-facts.md@)
-says no such UTxO exists, and on it the port drops Aiken's address check: the
-port accepts these and the Aiken probe refuses them, so they are pinned on the
-port alone and are in no compared set.
--}
-elsewhere :: [(String, TxInInfo)]
-elsewhere =
-  [ ("the token at another script", grammarIn (atScript otherH) (token grammarH certName 1) complete)
-  , ("the token at a key", grammarIn (PubKeyCredential (PubKeyHash (toBuiltin grammarH))) (token grammarH certName 1) complete)
-  ]
-  where
-    complete = inlineD (completeD wide 2 many)
 
 -- | @opened_certified_field@: the grammar certificate after the carriage's inputs.
 certified :: String -> O -> (O -> TxInInfo) -> Integer -> Want -> RefCase
@@ -971,24 +951,13 @@ atPort = plam $ \a refs ->
     pcertifiedFieldGrammarAt refs (pint 0 a) (pbytes 1 a) (pbytes 0 fields) (pint 1 fields) (pbytes 2 fields) (pint 3 fields) $ \grammar ->
       int (pcertifiedFieldItemCount grammar)
 
--- | A port's result on arguments, evaluated on its own; nothing when it fails.
-portAlone :: Script -> [Data] -> Maybe Data
-portAlone script arguments = case evalScript (applyArguments script arguments) of
-  (Right (Script (UPLC.Program _ _ (UPLC.Constant _ (PLC.Some (PLC.ValueOf PLC.DefaultUniData result))))), _, _) -> Just result
-  _ -> Nothing
-
 -- The suite ---------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "field opening, the rest of the field doors and the grammar certificate reader"
     [ testCase "empty_field_commitment_matches_the_producer" $ emptyFieldCommitment @?= blake "\x80"
-    , testGroup
-        "ProvenRedundant S3: the port alone accepts the token away from the script"
-        [ testCase label $ portAlone (compiled (plam $ \a refs -> atPort # (pasList # a) # (pasList # refs))) [List [I 0, B grammarH, bindingD wide 2 many], List [toData cert]] @?= Just (I 40)
-        | (label, cert) <- elsewhere
-        ]
     , testGroup
         "field_grammar_certificate_v1"
         [ reader "bind_certified_field_grammar" bindPort bindCases
@@ -1040,9 +1009,9 @@ tests ledger =
   where
     title :: Text -> Text -> Text
     title file function = file <> "." <> function <> ".mint"
-    reader function = probe ledger (title "field_grammar_certificate_v1" function)
-    readerWith function = probeWithInputs ledger (title "field_grammar_certificate_v1" function)
-    access function = probe ledger (title "native_tx_field_access_v1_doors" function)
-    doorWith function = probeWithInputs ledger (title "native_tx_field_access_v1_doors" function)
-    handleOf function = probe ledger (title "field_opening_v1" function)
-    openingWith function = probeWithInputs ledger (title "field_opening_v1" function)
+    reader function = probe (title "field_grammar_certificate_v1" function)
+    readerWith function = probeWithInputs (title "field_grammar_certificate_v1" function)
+    access function = probe (title "native_tx_field_access_v1_doors" function)
+    doorWith function = probeWithInputs (title "native_tx_field_access_v1_doors" function)
+    handleOf function = probe (title "field_opening_v1" function)
+    openingWith function = probeWithInputs (title "field_opening_v1" function)

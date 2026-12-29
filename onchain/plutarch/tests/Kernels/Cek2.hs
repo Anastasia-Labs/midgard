@@ -37,16 +37,16 @@ import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Ledger, evaluated, units)
+import Testing.Differential (evaluated, units)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek kernel, second slice"
     [ testGroup "oracle and model" (oracleChecks <> privateHelperChecks)
-    , testGroup "cek_budget_v1" (budgetProbes ledger)
-    , testGroup "cek_builtin_scalar_v1" (scalarProbes ledger)
+    , testGroup "cek_budget_v1" budgetProbes
+    , testGroup "cek_builtin_scalar_v1" scalarProbes
     ]
 
 -- Port wrappers -----------------------------------------------------------------
@@ -677,9 +677,9 @@ privateHelperChecks =
 
 -- Budget probes (cek_budget_v1) -------------------------------------------------
 
-budgetProbes :: Ledger -> [TestTree]
-budgetProbes ledger =
-  [ probe ledger "cek_budget_v1.signature_budget.mint" (plam $ \a -> psignatureBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
+budgetProbes :: [TestTree]
+budgetProbes =
+  [ probe "cek_budget_v1.signature_budget.mint" (plam $ \a -> psignatureBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
       [ c "cost: ed25519 (21)" [I 21, ints [4, 8, 8]] (Returns (budgetD (costTag 21 [4, 8, 8])))
       , c "ecdsa (52)" [I 52, ints [5, 4, 8]] (Returns (budgetD (costTag 52 [5, 4, 8])))
       , c "schnorr (53)" [I 53, ints [4, 10, 8]] (Returns (budgetD (costTag 53 [4, 10, 8])))
@@ -694,34 +694,34 @@ budgetProbes ledger =
                , ("negative size", [I 52, ints [1, -1, 1]])
                ]
            ]
-  , probe ledger "cek_budget_v1.integer_to_bytes_budget.mint" (plam $ \a -> pintegerToBytesBudget # pintList (pasList # pat 0 a) # pbudget) $
+  , probe "cek_budget_v1.integer_to_bytes_budget.mint" (plam $ \a -> pintegerToBytesBudget # pintList (pasList # pat 0 a) # pbudget) $
       [ c "cost: width 0 uses input memory" [ints [1, 0, 5]] (Returns (budgetD (costTag 73 [1, 0, 5])))
       , c "cost: nonzero width uses width words" [ints [1, 4, 5]] (Returns (budgetD (costTag 73 [1, 4, 5])))
       , c "negative size accepted as in Aiken" [ints [-1, 3, 2]] (Returns (budgetD (1293828 + 28716 * 2 + 63 * 4, 3)))
       , c "refuses two sizes" [ints [1, 2]] Fails
       , c "refuses four sizes" [ints [1, 2, 3, 4]] Fails
       ]
-  , probe ledger "cek_budget_v1.write_bits_budget.mint" (plam $ \a -> pwriteBitsBudget # pintList (pasList # pat 0 a) # pbudget) $
+  , probe "cek_budget_v1.write_bits_budget.mint" (plam $ \a -> pwriteBitsBudget # pintList (pasList # pat 0 a) # pbudget) $
       [ c "cost: 12 words, 5 indices" [ints [12, 5, 1]] (Returns (budgetD (costTag 80 [12, 5, 1])))
       , c "zero sizes" [ints [0, 0, 0]] (Returns (budgetD (costTag 80 [0, 0, 0])))
       , c "negative size accepted as in Aiken" [ints [4, 2, -1]] (Returns (budgetD (281145 + 2 * 18848, 4)))
       , c "refuses two sizes" [ints [1, 2]] Fails
       , c "refuses four sizes" [ints [1, 2, 3, 4]] Fails
       ]
-  , probe ledger "cek_budget_v1.pv11_argument_count.mint" (plam $ \a -> pI (ppv11ArgumentCount # intAt 0 a)) $
+  , probe "cek_budget_v1.pv11_argument_count.mint" (plam $ \a -> pI (ppv11ArgumentCount # intAt 0 a)) $
       [c ((if tag == 94 then "cost: " else "") <> "tag " <> show tag) [I tag] (Returns (I (arityOf tag))) | tag <- [87 .. 100]]
         <> [c ("refuses tag " <> show t) [I t] Fails | t <- [-1, 0, 86, 101]]
-  , probe ledger "cek_budget_v1.pv10_argument_count.mint" (plam $ \a -> pI (ppv10ArgumentCount # intAt 0 a)) $
+  , probe "cek_budget_v1.pv10_argument_count.mint" (plam $ \a -> pI (ppv10ArgumentCount # intAt 0 a)) $
       [ c ((if tag `elem` [0, 36, 86] then "cost: " else "") <> "tag " <> show tag) [I tag] (Returns (I (arityOf tag)))
       | tag <- [0, 12, 13, 21, 26, 36, 51, 70, 73, 80, 86]
       ]
         <> [c ("refuses tag " <> show t) [I t] Fails | t <- [-1, 87, 100]]
-  , probe ledger "cek_budget_v1.builtin_argument_count.mint" (plam $ \a -> pI (pbuiltinArgumentCount # intAt 0 a)) $
+  , probe "cek_budget_v1.builtin_argument_count.mint" (plam $ \a -> pI (pbuiltinArgumentCount # intAt 0 a)) $
       [ c ((if tag `elem` [36, 86, 94] then "cost: " else "") <> "tag " <> show tag) [I tag] (Returns (I (arityOf tag)))
       | tag <- [0, 13, 21, 36, 73, 86, 87, 94, 100]
       ]
         <> [c ("refuses tag " <> show t) [I t] Fails | t <- [-1, 101]]
-  , probe ledger "cek_budget_v1.pv10_builtin_budget.mint" (plam $ \a -> ppv10BuiltinBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.pv10_builtin_budget.mint" (plam $ \a -> ppv10BuiltinBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
       [ c label [I tag, ints sizes] (Returns (budgetD (costTag tag sizes)))
       | (label, tag, sizes) <-
           [ ("cost: addInteger (0)", 0, [2, 10])
@@ -775,7 +775,7 @@ budgetProbes ledger =
                , ("negative size on tag 36", [I 36, ints [1, 1, 1, 1, 1, -1]])
                ]
            ]
-  , probe ledger "cek_budget_v1.pv11_builtin_budget.mint" (plam $ \a -> ppv11BuiltinBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.pv11_builtin_budget.mint" (plam $ \a -> ppv11BuiltinBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
       [ c label [I tag, ints sizes] (Returns (budgetD (costTag tag sizes)))
       | (label, tag, sizes) <-
           [ ("cost: expModInteger x <= z (87)", 87, [2, 3, 4])
@@ -807,7 +807,7 @@ budgetProbes ledger =
                , ("three sizes on unionValue", [I 96, ints [1, 2, 3]])
                ]
            ]
-  , probe ledger "cek_budget_v1.builtin_budget.mint" (plam $ \a -> pbuiltinBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.builtin_budget.mint" (plam $ \a -> pbuiltinBudget # intAt 0 a # pintList (pasList # pat 1 a) # pbudget) $
       [ c "cost: addInteger (0)" [I 0, ints [1, 2]] (Returns (budgetD (101628, 3)))
       , c "cost: insertCoin (94)" [I 94, ints [0, 0, 0, 5]] (Returns (budgetD (costTag 94 [0, 0, 0, 5])))
       , c "scaleValue (100)" [I 100, ints [0, 9]] (Returns (budgetD (costTag 100 [0, 9])))
@@ -817,7 +817,7 @@ budgetProbes ledger =
       , c "refuses negative size on PV11 tag 94" [I 94, ints [0, -1, 0, 5]] Fails
       , c "refuses negative size on PV10 tag 0" [I 0, ints [-1, 2]] Fails
       ]
-  , probe ledger "cek_budget_v1.direct_builtin_budget.mint" (plam $ \a -> pdirectBuiltinBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.direct_builtin_budget.mint" (plam $ \a -> pdirectBuiltinBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
       [ c "cost: addInteger on witnesses" [I 0, List [intV 1, intV (2 ^ (64 :: Int))]] (Returns (budgetD (costTag 0 [1, 2])))
       , c "cost: integerToByteString" [I 73, List [boolV True, intV 17, intV 70000]] (Returns (budgetD (costTag 73 [1, 3, 1])))
       , c "ifThenElse with opaque branches" [I 26, List [boolV True, opaqueV (B (h 1)), opaqueV (B (h 2))]] (Returns (budgetD (costTag 26 [1, 1, 1])))
@@ -828,7 +828,7 @@ budgetProbes ledger =
       , c "refuses opaque argument on addInteger" [I 0, List [opaqueV (B (h 1)), intV 1]] Fails
       , c "refuses wrong arity" [I 0, List [intV 1]] Fails
       ]
-  , probe ledger "cek_budget_v1.staged_builtin_budget.mint" (plam $ \a -> pstagedBuiltinBudget # intAt 0 a # (pasList # pat 1 a) # pat 2 a # pbudget) $
+  , probe "cek_budget_v1.staged_builtin_budget.mint" (plam $ \a -> pstagedBuiltinBudget # intAt 0 a # (pasList # pat 1 a) # pat 2 a # pbudget) $
       [ c "cost: shiftByteString ignores opaque amount" [I 82, List [bytesV (BS.replicate 9 0), opaqueV (B (h 1))], bytesV ""] (Returns (budgetD (costTag 82 [2, 0])))
       , c "rotateByteString ignores opaque amount" [I 83, List [bytesV (BS.replicate 17 0), opaqueV (B (h 1))], bytesV ""] (Returns (budgetD (costTag 83 [3, 0])))
       , c "cost: integerToByteString uses result memory, ignores opaque width" [I 73, List [boolV True, opaqueV (B (h 1)), intV (2 ^ (64 :: Int))], semanticV (tyCbor TBytes) (summaryD (h 2) 10 3) 4] (Returns (budgetD (costTag 73 [1, 4, 2])))
@@ -836,7 +836,7 @@ budgetProbes ledger =
       , c "refuses integerToByteString with opaque endianness" [I 73, List [opaqueV (B (h 1)), opaqueV (B (h 2)), intV 1], bytesV ""] Fails
       , c "refuses wrong arity on shiftByteString" [I 82, List [bytesV ""], bytesV ""] Fails
       ]
-  , probe ledger "cek_budget_v1.pv11_direct_budget.mint" (plam $ \a -> ppv11DirectBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.pv11_direct_budget.mint" (plam $ \a -> ppv11DirectBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
       let val = [("", [("", 100)]), ("\xaa", [("\x01", 2), ("\x02", 3)])]
           nested = Constr 0 [Map [(I 1, B "ab")], List [I 2]]
        in [ c "cost: expModInteger (87)" [I 87, List [intV (2 ^ (130 :: Int)), intV 7, intV 17]] (Returns (budgetD (costTag 87 [3, 1, 1])))
@@ -858,7 +858,7 @@ budgetProbes ledger =
           , c "refuses dropList with one argument" [I 88, List [intV 1]] Fails
           , c "refuses expModInteger with opaque arg" [I 87, List [opaqueV (B (h 1)), intV 1, intV 1]] Fails
           ]
-  , probe ledger "cek_budget_v1.pv11_failure_budget.mint" (plam $ \a -> ppv11FailureBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.pv11_failure_budget.mint" (plam $ \a -> ppv11FailureBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
       [ c "cost: indexArray in int64 range is charged" [I 91, List [opaqueV (B (h 1)), intV int64Max]] (Returns (budgetD (232010, 32)))
       , c "indexArray at int64Min is charged" [I 91, List [opaqueV (B (h 1)), intV int64Min]] (Returns (budgetD (232010, 32)))
       , c "cost: indexArray above int64Max is uncharged" [I 91, List [opaqueV (B (h 1)), intV (int64Max + 1)]] (Returns (budgetD (0, 0)))
@@ -867,7 +867,7 @@ budgetProbes ledger =
       , c "refuses indexArray with non-int index" [I 91, List [opaqueV (B (h 1)), bytesV ""]] Fails
       , c "refuses indexArray with one argument" [I 91, List [opaqueV (B (h 1))]] Fails
       ]
-  , probe ledger "cek_budget_v1.authenticated_builtin_failure_budget.mint" (plam $ \a -> pauthenticatedBuiltinFailureBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
+  , probe "cek_budget_v1.authenticated_builtin_failure_budget.mint" (plam $ \a -> pauthenticatedBuiltinFailureBudget # intAt 0 a # (pasList # pat 1 a) # pbudget) $
       [ c "cost: divideInteger (3) paid" [I 3, List [intV 10, intV 0]] (Returns (budgetD (costTag 3 [1, 1])))
       , c "verifyEd25519 (21) paid" [I 21, List [bytesV (BS.replicate 31 0), bytesV "msg", bytesV (BS.replicate 64 0)]] (Returns (budgetD (costTag 21 [4, 1, 8])))
       , c "G1 scalarMul (56) paid" [I 56, List [intV (2 ^ (4096 :: Int)), constantV (witness TG1 (B g1Gen))]] (Returns (budgetD (costTag 56 [65, 18])))
@@ -888,13 +888,13 @@ budgetProbes ledger =
 
 -- Scalar probes (cek_builtin_scalar_v1) -----------------------------------------
 
-scalarProbes :: Ledger -> [TestTree]
-scalarProbes ledger =
-  [ probe ledger "cek_builtin_scalar_v1.encode_constant_type.mint" (plam $ \a -> pB (pencodeConstantType # pat 0 a)) $
+scalarProbes :: [TestTree]
+scalarProbes =
+  [ probe "cek_builtin_scalar_v1.encode_constant_type.mint" (plam $ \a -> pB (pencodeConstantType # pat 0 a)) $
       [ c ((if t == TPair (TList TBool) (TPair TG1 TG2) then "cost: " else "") <> show t) [tyD t] (Returns (B (tyCbor t)))
       | t <- leaves <> [TList TInt, TArray TBytes, TPair TInt TData, TPair (TList TBool) (TPair TG1 TG2), iterate TList TInt !! 20]
       ]
-  , probe ledger "cek_builtin_scalar_v1.constant_semantic_projection.mint" (plam $ \a -> pconstantSemanticProjection # pat 0 a # plam (\s m -> pconstrD [s, pI m])) $
+  , probe "cek_builtin_scalar_v1.constant_semantic_projection.mint" (plam $ \a -> pconstantSemanticProjection # pat 0 a # plam (\s m -> pconstrD [s, pI m])) $
       [ c "cost: integer constant" [witness TInt (I 42)] (Returns (Constr 0 [leafIntSummary 42, I 1]))
       , c "byte string constant" [witness TBytes (B "hello")] (Returns (Constr 0 [leafBytesSummary "hello", I 1]))
       , c "boolean constant" [witness TBool (boolD True)] (Returns (Constr 0 [leafBoolSummary True, I 1]))
@@ -902,7 +902,7 @@ scalarProbes ledger =
       , c "refuses mistyped witness" [witness TInt (B "x")] Fails
       , c "refuses unknown type" [rawWitness "\x9f\x07\xff" (serialiseD (I 0))] Fails
       ]
-  , probe ledger "cek_builtin_scalar_v1.semantic_data_constant_root.mint" (plam $ \a -> pB (psemanticDataConstantRoot # pat 0 a)) $
+  , probe "cek_builtin_scalar_v1.semantic_data_constant_root.mint" (plam $ \a -> pB (psemanticDataConstantRoot # pat 0 a)) $
       [ c "cost: typical summary" [summaryD (h 5) 12 9] (Returns (B (constantHash (chunkHash (tyCbor TData)) (h 5) 12 (h 5) 9)))
       , c "zero length and memory" [summaryD (h 1) 0 0] (Returns (B (constantHash (chunkHash (tyCbor TData)) (h 1) 0 (h 1) 0)))
       , c "u64 length and memory" [summaryD (h 2) u64 u64] (Returns (B (constantHash (chunkHash (tyCbor TData)) (h 2) u64 (h 2) u64)))
@@ -913,13 +913,13 @@ scalarProbes ledger =
       , c "refuses negative memory" [summaryD (h 1) 1 (-1)] Fails
       , c "refuses memory 2^64" [summaryD (h 1) 1 (u64 + 1)] Fails
       ]
-  , probe ledger "cek_builtin_scalar_v1.proof_bounded_blob_root.mint" (plam $ \a -> pB (pproofBoundedBlobRoot # bytesAt 0 a)) $
+  , probe "cek_builtin_scalar_v1.proof_bounded_blob_root.mint" (plam $ \a -> pB (pproofBoundedBlobRoot # bytesAt 0 a)) $
       [ c ((if n `elem` [32, 5000, 9215] then "cost: " else "") <> "length " <> show n) [B bs] (Returns (B (proofBlobRoot bs)))
       | n <- [0, 1, 32, 4095, 4096, 5000, 8190, 8191, 9215]
       , let bs = BS.pack (take n (cycle [0 .. 250]))
       ]
         <> [c "refuses 9216 bytes" [B (BS.replicate 9216 0x11)] Fails]
-  , probe ledger "cek_builtin_scalar_v1.scalar_operands.mint" (plam $ \a -> pscalarOperands # intAt 0 a # (pasList # pat 1 a) # plam (\bs is -> pconstrD [plistData # bs, plistData # is])) $
+  , probe "cek_builtin_scalar_v1.scalar_operands.mint" (plam $ \a -> pscalarOperands # intAt 0 a # (pasList # pat 1 a) # plam (\bs is -> pconstrD [plistData # bs, plistData # is])) $
       [ c "cost: consByteString (11)" [I 11, ints [10, 20]] (Returns (Constr 0 [ints [20], ints [10]]))
       , c "cost: sliceByteString (12)" [I 12, ints [1, 2, 3]] (Returns (Constr 0 [ints [3], ints [1, 2]]))
       , c "indexByteString (14)" [I 14, ints [7, 8]] (Returns (Constr 0 [ints [7], ints [8]]))
@@ -928,11 +928,11 @@ scalarProbes ledger =
       , c "refuses tag 12 with two args" [I 12, ints [1, 2]] Fails
       , c "refuses tag 14 with three args" [I 14, ints [1, 2, 3]] Fails
       ]
-  , probe ledger "cek_builtin_scalar_v1.string_operands.mint" (plam $ \a -> pbool (pstringOperands # intAt 0 a)) $
+  , probe "cek_builtin_scalar_v1.string_operands.mint" (plam $ \a -> pbool (pstringOperands # intAt 0 a)) $
       [ c ((if t == 22 then "cost: " else "") <> "tag " <> show t) [I t] (Returns (boolD (t >= 22 && t <= 24)))
       | t <- [-1, 10, 21, 22, 23, 24, 25, 86, 100]
       ]
-  , probe ledger "cek_builtin_scalar_v1.bytes_relation.mint" (plam $ \a -> pbytesRelation # intAt 0 a # (pasList # pat 1 a) # pintList (pasList # pat 2 a)) $
+  , probe "cek_builtin_scalar_v1.bytes_relation.mint" (plam $ \a -> pbytesRelation # intAt 0 a # (pasList # pat 1 a) # pintList (pasList # pat 2 a)) $
       let ops xs = List (List . fmap B <$> xs)
           bRes xs = Constr 0 [List (B <$> xs)]
           sRes xs = Constr 1 [List (B <$> xs)]
@@ -988,7 +988,7 @@ scalarProbes ledger =
                    , ("tag 13 with two operands", [I 13, ops [["a"], ["b"]], ints []])
                    ]
                ]
-  , probe ledger "cek_builtin_scalar_v1.integer_order_relation.mint" (plam $ \a -> pbool (pconstr (pat 1 a) (\o _ -> pintegerOrderRelation # intAt 0 a # o))) $
+  , probe "cek_builtin_scalar_v1.integer_order_relation.mint" (plam $ \a -> pbool (pconstr (pat 1 a) (\o _ -> pintegerOrderRelation # intAt 0 a # o))) $
       [ c ((if tag == 9 && ord == 1 then "cost: " else "") <> "tag " <> show tag <> " ord " <> show ord) [I tag, Constr ord []] (Returns (boolD expected))
       | (tag, ord, expected) <-
           [ (7, 0, False), (7, 1, True), (7, 2, False)
@@ -997,7 +997,7 @@ scalarProbes ledger =
           ]
       ]
         <> [c "refuses tag 6" [I 6, Constr 0 []] Fails, c "refuses tag 10" [I 10, Constr 0 []] Fails]
-  , probe ledger "cek_builtin_scalar_v1.result_is_scalar.mint" (plam $ \a -> pbool (presultIsScalar # pat 0 a # pat 1 a)) $
+  , probe "cek_builtin_scalar_v1.result_is_scalar.mint" (plam $ \a -> pbool (presultIsScalar # pat 0 a # pat 1 a)) $
       let bRes xs = Constr 0 [List (B <$> xs)]
           sRes xs = Constr 1 [List (B <$> xs)]
           iRes n = Constr 2 [I n]
@@ -1021,7 +1021,7 @@ scalarProbes ledger =
           , c "refuses invalid type_cbor on SemanticConstantValue" [semanticV "\x9f\x07\xff" (leafIntSummary 1) 1, iRes 1] Fails
           , c "refuses StringResult invalid UTF-8 on matching SemanticConstantValue" [semanticV (tyCbor TStr) (leafBytesSummary "\xff") 0, sRes ["\xff"]] Fails
           ]
-  , probe ledger "cek_builtin_scalar_v1.bls_scalar_in_bound.mint" (plam $ \a -> pbool (pblsScalarInBound # intAt 0 a)) $
+  , probe "cek_builtin_scalar_v1.bls_scalar_in_bound.mint" (plam $ \a -> pbool (pblsScalarInBound # intAt 0 a)) $
       let b255 = 2 ^ (255 :: Int)
           b4095 = 2 ^ (4095 :: Int)
        in [ c label [I n] (Returns (boolD (n >= -b4095 && n < b4095)))
@@ -1039,7 +1039,7 @@ scalarProbes ledger =
               , ("2^5000 (way out)", 2 ^ (5000 :: Int))
               ]
           ]
-  , probe ledger "cek_builtin_scalar_v1.bls_uncompress_failure.mint" (plam $ \a -> pbool (pblsUncompressFailure # intAt 0 a # (pasList # pat 1 a))) $
+  , probe "cek_builtin_scalar_v1.bls_uncompress_failure.mint" (plam $ \a -> pbool (pblsUncompressFailure # intAt 0 a # (pasList # pat 1 a))) $
       let g1OffCurve = BS.cons 0x80 (BS.replicate 46 0 <> "\x05")
           g1PastP = BS.cons 0x9f (BS.replicate 47 0xff)
           g2OffCurve = BS.cons 0x80 (BS.replicate 94 0 <> "\x05")
@@ -1060,7 +1060,7 @@ scalarProbes ledger =
           , c "refuses non-bytes constant" [I 59, List [intV 1]] Fails
           , c "refuses semantic constant" [I 59, List [semanticV (tyCbor TBytes) (summaryD (h 1) 50 10) 6]] Fails
           ]
-  , probe ledger "cek_builtin_scalar_v1.builtin_arguments_are_well_typed.mint" (plam $ \a -> pbool (pbuiltinArgumentsAreWellTyped # intAt 0 a # (pasList # pat 1 a))) $
+  , probe "cek_builtin_scalar_v1.builtin_arguments_are_well_typed.mint" (plam $ \a -> pbool (pbuiltinArgumentsAreWellTyped # intAt 0 a # (pasList # pat 1 a))) $
       let rInt = rConst (witness TInt (I 1))
           rBs = rConst (witness TBytes (B "a"))
           rStr = rConst (witness TStr (B "a"))
@@ -1123,7 +1123,7 @@ scalarProbes ledger =
                    , ("semantic constant with negative memory", [I 0, List [rSem (tyCbor TInt) (summaryD (h 1) 1 1) (-1), rInt]])
                    ]
                ]
-  , probe ledger "cek_builtin_scalar_v1.revealed_runtime_payload_bytes.mint" (plam $ \a -> pI (prevealedRuntimePayloadBytes # (pasList # pat 0 a))) $
+  , probe "cek_builtin_scalar_v1.revealed_runtime_payload_bytes.mint" (plam $ \a -> pI (prevealedRuntimePayloadBytes # (pasList # pat 0 a))) $
       let w1 = witness TInt (I 1)
           w2 = witness TBytes (B (BS.replicate 20 0xab))
           l1 = toInteger (BS.length (serialiseD (I 1)))

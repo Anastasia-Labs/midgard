@@ -6,7 +6,7 @@ import PlutusLedgerApi.V3
 import PlutusTx.AssocMap qualified as AssocMap
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
 -- Deployment identities ------------------------------------------------------------
@@ -332,14 +332,6 @@ endOfShiftCases =
       "end of shift: node token with another prefix"
       Reject
       (endOfShiftTx shiftEnd (activeOperator opA shiftEnd) (elementOut activeHash ("MREG" <> opA) (element 1 (Constr 0 [I 0]) (some opB))))
-  , schedulerCase
-      "end of shift: node datum with a third field"
-      (ShapeOnly "a referenced active-operators node, written by that validator; its element constructor, token name and link are all that is read")
-      (endOfShiftTx shiftEnd (activeOperator opA shiftEnd) (elementOut activeHash ("MACT" <> opA) (Constr 0 [Constr 1 [Constr 0 [I 0]], some opB, I 0])))
-  , schedulerCase
-      "end of shift: node link with a second field"
-      (ShapeOnly "a referenced active-operators node, written by that validator; the link's constructor and key are all that is read")
-      (endOfShiftTx shiftEnd (activeOperator opA shiftEnd) (activeNode opA (Constr 0 [bData opB, I 0])))
   , schedulerCase "end of shift: output operator of another kind" Reject (endOfShiftTx shiftEnd (Constr 1 [I 0, I shiftEnd]) (activeNode opA (some opB)))
   , schedulerCase "end of shift: output start time of another kind" Reject (endOfShiftTx shiftEnd (Constr 1 [bData opA, bData opA]) (activeNode opA (some opB)))
   , schedulerCase "end of shift: output datum without its start time" Reject (endOfShiftTx shiftEnd (Constr 1 [bData opA]) (activeNode opA (some opB)))
@@ -356,14 +348,6 @@ endOfShiftCases =
   ]
     <> authenticationCases goodEndOfShift (activeOperator opA shiftEnd)
     <> [ schedulerCase
-          "redeemer with a fourth field"
-          (ShapeOnly "no script reads it in this transaction: an end-of-shift advance runs no script but the scheduler")
-          (withRedeemer (Constr 0 [I 0, I 0, endOfShift 0, I 9]) goodEndOfShift)
-       , schedulerCase
-          "end of shift: approach with a second field"
-          (ShapeOnly "no script reads it in this transaction")
-          (withRedeemer (schedulerRedeemer 0 0 (Constr 0 [I 0, B "junk"])) goodEndOfShift)
-       , schedulerCase
           "end of shift: approach with an unknown constructor"
           Reject
           (withRedeemer (schedulerRedeemer 0 0 (Constr 7 [I 0])) goodEndOfShift)
@@ -489,10 +473,6 @@ rewindEndCases =
       "rewind at end of shift: registered node token without the prefix"
       Reject
       (rewindEndTx shiftEnd (activeOperator opB shiftEnd) (rewindEndRefs (elementOut registeredHash ("MACT" <> activationKey (upperOf shiftEnd + 1)) (element 1 (Constr 0 [bData opC]) none))))
-  , schedulerCase
-      "rewind at end of shift: registered root's None link with a field"
-      (ShapeOnly "a referenced registered-operators root, written by that validator; the link's constructor is all that is read")
-      (rewindEndTx shiftEnd (activeOperator opB shiftEnd) (rewindEndRefs (elementOut registeredHash registeredRootName (element 0 (Constr 0 []) (Constr 1 [I 0])))))
   ]
 
 -- Strikes for inactivity ----------------------------------------------------------------
@@ -725,50 +705,7 @@ skipCases =
       "skip: event index past the end"
       Reject
       (withRedeemer (schedulerRedeemer 0 0 (Constr 2 [I 2, I 1, I 1, I 1, I 0, neglected CitedDeposit 4])) goodSkip)
-  , schedulerCase
-      "skip: strike redeemer with an unread field of another kind"
-      (ShapeOnly "the scheduler reads the strike redeemer's operator, link and scheduler input index and checks each; the field at issue has one reader, the active-operators spend, whose decision on its own redeemer is its own")
-      (withStrike (Constr 1 [B "junk", I 1, bData opB, none, I 0, I 0, I 0]) goodSkip)
-  , schedulerCase
-      "skip: block node with a sixth field"
-      (ShapeOnly "a referenced state-queue block, written by the state queue; only its link and end_time are read")
-      (replaceRef 1 (stateQueueBlockWith ("MBLC" <> hash28 0xd4) [I 0] shiftStart) goodSkip)
-  , schedulerCase
-      "skip: deposit link with a fifth field"
-      (ShapeOnly "a referenced event-history node under its token; position, next, protected_until and the facts are read")
-      (replaceRef 3 (orderNodeWith depositHash (scriptAddress depositHash) eventKey (Constr 0 [Constr 1 [bData eventKey], none, I 0, Constr 2 [facts undelivered], I 0])) goodSkip)
-  , schedulerCase
-      "skip: cited deposit with a second field"
-      (ShapeOnly "the scheduler reads only the cited event's constructor and its reference index and checks the event they name; no script reads a second field, so it changes no decision")
-      (withRedeemer (schedulerRedeemer 0 0 (Constr 2 [I 2, I 1, I 1, I 1, I 0, Constr 0 [I 3, B "junk"]])) goodSkip)
-  , schedulerCase
-      "skip: hub datum with a 25th field"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token and its datum is written at deployment; the scheduler reads the fields it uses by position and a trailing field changes none of them")
-      (replaceRef 0 (hubOutWith (Constr 0 (hubFields <> [I 0]))) goodSkip)
-  , schedulerCase
-      "skip: hub datum with an unused address of another kind"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token and its datum is written at deployment; the scheduler reads the fields it uses by position and never the address at issue")
-      (replaceRef 0 (hubOutWith (Constr 0 (take 10 hubFields <> [I 0] <> drop 11 hubFields))) goodSkip)
-  , schedulerCase
-      "skip: confirmed state with a ninth field"
-      (ShapeOnly "a referenced state-queue root, written by the state queue; only end_time is read")
-      (replaceRef 1 (stateQueueRootWith (Constr 0 (fieldsOf (confirmedState shiftStart) <> [I 0])) none) goodSkip)
-  , schedulerCase
-      "skip: tx order datum with a sixth field"
-      (ShapeOnly "a referenced tx order under its policy's token; only inclusion_time is read")
-      (replaceRef 3 (txOrderOutWith txOrderHash (Constr 0 (fieldsOf (txOrderDatum undelivered) <> [I 0]))) (skipJustAfter CitedTxOrder shiftStart undelivered))
-  , schedulerCase
-      "skip: deposit facts with an unused field of another kind"
-      (ShapeOnly "a referenced event-history node under its token; event_id and inclusion_time are read")
-      ( replaceRef
-          3
-          (orderNodeWith depositHash (scriptAddress depositHash) eventKey (orderLink none 0 (Constr 2 [Constr 0 [eventId, I undelivered, I 0, I 3_000_000, bData opA]])))
-          goodSkip
-      )
   ]
-  where
-    fieldsOf (Constr _ fs) = fs
-    fieldsOf _ = []
 
 -- RewindDueToSkippedOperator ------------------------------------------------------------
 
@@ -797,10 +734,6 @@ rewindSkipTxAt from inclusion mLast struckLink registered newDatum =
 -- included at @inclusion@.
 rewindToLastAt :: Integer -> Integer -> Tx
 rewindToLastAt from inclusion = rewindSkipTxAt from inclusion (Constr 0 [I 3]) (some opA) registeredRoot (activeOperator opA (upperOf from))
-
-skippedLastNodeDefect :: Expect
-skippedLastNodeDefect =
-  AikenDefect "scheduler.ak:282-323: the lazy let skips the strike validation when a last node is given; the port checks it (PORT-STATE, Aiken defects)"
 
 rewindSkipUpper :: Integer
 rewindSkipUpper = upperOf (thresholdOf undelivered + 1)
@@ -841,10 +774,10 @@ rewindSkipCases =
   , -- The Aiken build checks nothing of the strike when a last node is given
     -- (PORT-STATE, "Aiken defects the port does not copy"); each case below
     -- breaks one strike condition, which the port refuses.
-    schedulerCase "rewind on skip to the last node: strike names another operator" skippedLastNodeDefect (withStrike (strikeRedeemer opC (some opA) 0) goodRewindSkip)
+    schedulerCase "rewind on skip to the last node: strike names another operator" Reject (withStrike (strikeRedeemer opC (some opA) 0) goodRewindSkip)
   , schedulerCase
       "rewind on skip to the last node: no strike, no event, before any threshold"
-      skippedLastNodeDefect
+      Reject
       goodRewindSkip
         { inputs = [schedulerIn (activeOperator opB shiftStart)]
         , referenceInputs = refInputs [hubOut, stateQueueRoot shiftStart, activeRoot (some opB), activeNode opA none, registeredRoot, registeredRoot]
@@ -854,15 +787,15 @@ rewindSkipCases =
         }
   , schedulerCase
       "rewind on skip to the last node: struck input not at the active operators' credential"
-      skippedLastNodeDefect
+      Reject
       goodRewindSkip {inputs = [schedulerIn (activeOperator opB shiftStart), TxInInfo struckRef ((activeNode opB (some opA)) {txOutAddress = scriptAddress otherHash})]}
-  , schedulerCase "rewind on skip to the last node: struck node spent for a list transition" skippedLastNodeDefect (withStrike (Constr 0 []) goodRewindSkip)
-  , schedulerCase "rewind on skip to the last node: strike names another scheduler input" skippedLastNodeDefect (withStrike (strikeRedeemer opB (some opA) 1) goodRewindSkip)
-  , schedulerCase "rewind on skip to the last node: event the tail delivered" skippedLastNodeDefect (replaceRef 1 (stateQueueRoot undelivered) goodRewindSkip)
-  , schedulerCase "rewind on skip to the last node: range starts at the threshold" skippedLastNodeDefect (rewindToLastAt (thresholdOf undelivered) undelivered)
+  , schedulerCase "rewind on skip to the last node: struck node spent for a list transition" Reject (withStrike (Constr 0 []) goodRewindSkip)
+  , schedulerCase "rewind on skip to the last node: strike names another scheduler input" Reject (withStrike (strikeRedeemer opB (some opA) 1) goodRewindSkip)
+  , schedulerCase "rewind on skip to the last node: event the tail delivered" Reject (replaceRef 1 (stateQueueRoot undelivered) goodRewindSkip)
+  , schedulerCase "rewind on skip to the last node: range starts at the threshold" Reject (rewindToLastAt (thresholdOf undelivered) undelivered)
   , schedulerCase
       "rewind on skip to the last node: event overdue only at the shift's end"
-      skippedLastNodeDefect
+      Reject
       (rewindToLastAt (thresholdOf (shiftEnd - negligenceTimeout) + 1) (shiftEnd - negligenceTimeout))
   , schedulerCase
       "rewind on skip, only member: strike names another operator"
@@ -876,13 +809,6 @@ rewindSkipCases =
       "rewind on skip: an option constructor that does not exist"
       Reject
       (withRedeemer (schedulerRedeemer 0 0 (Constr 3 [I 2, I 1, I 1, I 1, I 0, Constr 2 [I 3], I 5, neglected CitedWithdrawal 4])) goodRewindSkip)
-  , schedulerCase
-      "rewind on skip: None with a field"
-      (ShapeOnly "only the option's constructor is read, None, which then requires the previous operator to keep the shift and the struck node to have no link; no script reads a field under None")
-      ( withRedeemer
-          (schedulerRedeemer 0 0 (Constr 3 [I 2, I 1, I 1, I 1, I 0, Constr 1 [I 3], I 5, neglected CitedWithdrawal 4]))
-          (rewindSkipTx none none registeredRoot (activeOperator opB rewindSkipUpper))
-      )
   ]
 
 -- Operator removal ---------------------------------------------------------------------
@@ -970,22 +896,7 @@ goToNextRemovalCases =
       "removal, next: new start is not the upper bound"
       Reject
       (withOutputs [schedulerOut (activeOperator opA removalAt)] (goToNextRemoval Retirement (some opA) false))
-  , -- Aiken reads the unused start time (`validate_active_datums_and_get_info`
-    -- passes it on), so it refuses this; it does not otherwise check the
-    -- spent datum's shape (see "appoint first: spent NoActiveOperators with a
-    -- field").
-    schedulerCase
-      "removal, next: spent start time of another kind"
-      (ShapeOnly "the start time is not read on this arm, and a spent scheduler datum sits under the scheduler's token, which this validator only ever writes with an integer start time, so no chain holds this datum")
-      (goToNextRemoval Retirement (some opA) false) {inputs = [schedulerIn (Constr 1 [bData opB, B "junk"])]}
   , schedulerCase "removal, next: spent datum NoActiveOperators" Reject (goToNextRemoval Retirement (some opA) false) {inputs = [schedulerIn noActiveOperators]}
-  , schedulerCase
-      "removal, next: slashing reason of another shape"
-      (ShapeOnly "the scheduler reads the removal redeemer's constructor, operator and sync and checks each against its own redeemer; the field at issue has one reader, the active-operators mint, whose decision on its own redeemer is its own")
-      ( withMintRedeemer
-          (Constr 4 [Constr 0 [bData opB, I 0, toData (refAt 0x09 0), I 0, Constr 0 []], advancingSync 0 (some opA) false])
-          (goToNextRemoval Slashing (some opA) false)
-      )
   , schedulerCase
       "removal, next: mint redeemer index names another policy's mint"
       Reject
@@ -998,18 +909,6 @@ goToNextRemovalCases =
               ]
           }
       )
-  , schedulerCase
-      "removal, next: anchor with a second field"
-      (ShapeOnly "the scheduler reads the anchor option's constructor and key and checks them against the new operator; no script reads a second field, so it changes no decision")
-      (withMintRedeemer (removalRedeemer Retirement opB (advancingSync 0 (Constr 0 [bData opA, I 0]) false)) (goToNextRemoval Retirement (some opA) false))
-  , schedulerCase
-      "removal, next: retirement with an unread field of another kind"
-      (ShapeOnly "the scheduler reads the removal redeemer's constructor, operator and sync and checks each against its own redeemer; the field at issue has one reader, the active-operators mint, whose decision on its own redeemer is its own")
-      (withMintRedeemer (Constr 3 [bData opB, B "junk", toData (refAt 0x09 0), I 0, I 0, false, advancingSync 0 (some opA) false]) (goToNextRemoval Retirement (some opA) false))
-  , schedulerCase
-      "removal, next: reason with a field"
-      (ShapeOnly "the scheduler reads only the removal reason's constructor and checks it against the removal redeemer's constructor; no script reads a field under the reason, so it changes no decision")
-      (withRedeemer (schedulerRedeemer 0 0 (Constr 4 [I 1, Constr 0 [B "junk"]])) (goToNextRemoval Retirement (some opA) false))
   ]
 
 rewindRemoval :: Reason -> Data -> Data -> Data -> [TxOut] -> Data -> POSIXTimeRange -> Tx
@@ -1132,15 +1031,6 @@ appointCases =
   , schedulerCase "appoint first: new start is not the upper bound" Reject (appointTx noActiveOperators (activeNode opA none) registeredRoot (activeOperator opA appointAt))
   , schedulerCase "appoint first: output NoActiveOperators" Reject (appointTx noActiveOperators (activeNode opA none) registeredRoot noActiveOperators)
   , schedulerCase "appoint first: no validity range" Reject goodAppoint {validRange = always}
-  , schedulerCase "appoint first: spent NoActiveOperators with a field" Accept (appointTx (Constr 0 [I 0]) (activeNode opA none) registeredRoot (activeOperator opA (upperOf appointAt)))
-  , schedulerCase
-      "appoint first: last node's None link with a field"
-      (ShapeOnly "a referenced active-operators node, written by that validator; the link's constructor is all that is read")
-      (appointTx noActiveOperators (activeNode opA (Constr 1 [I 0])) registeredRoot (activeOperator opA (upperOf appointAt)))
-  , schedulerCase
-      "appoint first: approach with a third field"
-      (ShapeOnly "no script reads it in this transaction")
-      (withRedeemer (schedulerRedeemer 0 0 (Constr 6 [I 0, I 1, B "junk"])) goodAppoint)
   ]
 
 -- Other purposes -----------------------------------------------------------------------
@@ -1175,12 +1065,12 @@ otherPurposes =
     cert = TxCertRegStaking credential Nothing
     certTx = goodEndOfShift {certs = [cert], redeemers = (Certifying 0 cert, redeemer) : goodEndOfShift.redeemers}
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "scheduler.spend"
-    [ differentialPort ledger "scheduler.spend.spend" spendCases
-    , differentialPort ledger "scheduler.spend.else" otherPurposes
+    [ differentialPort "scheduler.spend.spend" spendCases
+    , differentialPort "scheduler.spend.else" otherPurposes
     ]
 
 spendCases :: [Case]

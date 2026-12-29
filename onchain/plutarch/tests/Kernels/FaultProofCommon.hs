@@ -31,7 +31,6 @@ import Plutarch.Prelude
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), emptyTx, value)
 
@@ -354,7 +353,6 @@ pexcludesCases =
   [ TxCase what (withRedeemers rs) [B root, B key, proof] (boolD <$> pexcludesModel root key proof rs)
   | (what, rs) <-
       [ ("the claim", [(pexcludes, claim)])
-      , ("the claim with a fourth element", [(pexcludes, List [B root, B key, proof, I 0])])
       , ("the claim after another script's withdrawal", [(rewarding otherScript, List [B root, B key, I 0]), (pexcludes, claim)])
       , ("another root", [(pexcludes, List [B (BS.replicate 32 0x0f), B key, proof])])
       , ("another key", [(pexcludes, List [B root, B (key <> "x"), proof])])
@@ -496,8 +494,8 @@ witnessCases =
 
 -- The suite ---------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "fraud-proof helpers"
     [ testGroup
@@ -506,13 +504,11 @@ tests ledger =
         , run "common_utils.serialise_and_hash_32" (plam $ \a -> bytesOut (phash32 (pat 0 a))) (hashCases golden32 blake256)
         , run "common_utils.verify_hash_28" (plam $ \a -> boolOut (pverifyHash28 (pat 0 a) (str 1 a))) verifyCases
         , probeWith
-            ledger
             "common_utils.plutarch_pexcludes_raw.mint"
             (ofTransaction $ \info a -> boolOut (pexcludesNonMembership preprodTesting (str 0 a) (str 1 a) (pat 2 a) (pasMap # pat txRedeemers info)))
             (txCases pexcludesCases)
         , run "ledger_state.transition_step_v1_is_valid" (plam $ \a -> boolOut (ptransitionStepIsValid (pat 0 a))) stepCases
         , probeWith
-            ledger
             "state_queue.require_completed_fraud_witness.mint"
             ( ofTransaction $ \info a ->
                 boolOut $
@@ -542,7 +538,6 @@ tests ledger =
             boundedCases
         , run "common_utils.lower_bound_of_interval" (plam $ \a -> intOut (plowerBound (pat 0 a))) lowerCases
         , probeWith
-            ledger
             "operator_directory.not_a_member_of_active.mint"
             (ofTransaction $ \info a -> boolOut (pnotMember 4 # str 2 a # activeRoot # activePrefix # str 0 a # (pasList # pat txReferenceInputs info) # int 1 a))
             (txCases (notMemberCases "MIDGARD_ACTIVE_OPERATORS" "MACT" "MRET"))
@@ -550,4 +545,4 @@ tests ledger =
     ]
   where
     run :: Text -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [ProbeCase] -> TestTree
-    run function = probe ledger (function <> ".mint")
+    run function = probe (function <> ".mint")

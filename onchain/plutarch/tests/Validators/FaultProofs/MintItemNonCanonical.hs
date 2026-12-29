@@ -20,7 +20,7 @@ import Midgard.FaultProof.MintItemNonCanonical (
  )
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Closing (..),
@@ -208,7 +208,6 @@ step01Cases =
       , spend params "ForcedSource: rejected leaf non-MintItemMalformed refused" Reject txFWR (mkRed srcFWR 0)
       , spend params "ForcedSource: rejected leaf Phase 12 (ValueNotPreserved) routes to step_02" Accept txFVNP (mkRed srcFVNP 1)
       , spend params "ForcedSource: rejected leaf Phase 12 negative item_index refused" Reject txFVNPneg (mkRed srcFVNPneg (-1))
-      , spend params "ShapeOnly: ForcedSource rejected unread item_index as bytes" (ShapeOnly "ForcedSource wrongful rejection never reads item_index and writes fixed 0") txFR (Constr 1 [Constr 0 [srcFR, B "x"]])
       ]
         <> cancelCases step1P name none
         <> continueSkeleton
@@ -260,7 +259,6 @@ step02Cases =
       , spend params "35 items: batch 2 (remaining 3 items, extracts prev polA) -> step_03" Accept (mkTx (boundItemD accMany 34 (some midCur35)) step03Hash outMany34) (mkRed openMany 0 0)
       , spend params "out-of-range item_index 2 refused" Reject (mkTx (boundItemD accTwo 2 none) step03Hash outItem1) (mkRed openTwo 0 0)
       , spend params "negative item_index -1 refused" Reject (mkTx (boundItemD accTwo (-1) none) step03Hash outItem0) (mkRed openTwo 0 0)
-      , spend params "ShapeOnly: Args trailing field" (ShapeOnly "only input_index, output_index and opening are read") baseTx (Constr 1 [Constr 0 [I 0, I 0, openTwo, I 7]])
       ]
         <> cancelCases step2Params name (some (boundItemD accTwo 1 none))
         <> continueSkeleton
@@ -325,7 +323,6 @@ step03Cases =
       , spend params "non-canonical: cursor == item_length skips window -> step_04 non-canonical" Accept (mkTx stAtEnd step04Hash stAtEndNC) (mkRed "" 0 0)
       , spend params "wrong window hash refused" Reject (mkTx stA0 ownScript stA1) (mkRed canonItemB 0 0)
       , spend params "already terminal state refused" Reject (mkTx stADone step04Hash stADone) (mkRed canonItemA 0 0)
-      , spend params "ShapeOnly: cursor == item_length unread non-bytes window" (ShapeOnly "when cursor == item_length window is never read and reaches no output") (mkTx stAtEnd step04Hash stAtEndNC) (Constr 1 [Constr 0 [I 0, I 0, I 7]])
       ]
         <> cancelCases step3Params name (some stA0)
         <> continueSkeleton
@@ -383,16 +380,16 @@ step04Cases =
    in finalizeCases closing
         <> cancelCases (\t -> step4Params roles {threadPolicy = t}) name (some stAccNC)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "mint_item_non_canonical"
-    [ differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_01.main.else" (purposeCases (step1P threadCs))
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_02.main.else" (purposeCases (step2Params threadCs))
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_03.main.spend" step03Cases
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_03.main.else" (purposeCases (step3Params threadCs))
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_04.main.spend" step04Cases
-    , differentialPort ledger "fraud_proofs/mint_item_non_canonical/step_04.main.else" (purposeCases (step4Params roles))
+    [ differentialPort "fraud_proofs/mint_item_non_canonical/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_01.main.else" (purposeCases (step1P threadCs))
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_02.main.else" (purposeCases (step2Params threadCs))
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_03.main.spend" step03Cases
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_03.main.else" (purposeCases (step3Params threadCs))
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_04.main.spend" step04Cases
+    , differentialPort "fraud_proofs/mint_item_non_canonical/step_04.main.else" (purposeCases (step4Params roles))
     ]

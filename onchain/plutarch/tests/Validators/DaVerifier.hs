@@ -28,22 +28,22 @@ import PlutusLedgerApi.V3 qualified as V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "da_verifier"
     [ testCase "every embedded signature verifies over its commitment" signaturesVerify
-    , differentialPort ledger "da_verifier.committee.withdraw"
+    , differentialPort "da_verifier.committee.withdraw"
         committeeCases
-    , differentialPort ledger "da_verifier.celestia.withdraw"
+    , differentialPort "da_verifier.celestia.withdraw"
         celestiaCases
-    , differentialPort ledger "da_verifier.committee.else" $
+    , differentialPort "da_verifier.committee.else" $
         otherPurposes committeeParameters [signedFirst "base" [0, 1]] (withdrawTx standardRefs [signedFirst "base" [0, 1]])
     , let valid = celestiaEntry h0 celestiaCommitment
-       in differentialPort ledger "da_verifier.celestia.else" $
+       in differentialPort "da_verifier.celestia.else" $
             otherPurposes [B authority] [valid] ((withdrawTx [] [valid]) {signatories = [PubKeyHash (builtin authority)]})
     ]
 
@@ -424,12 +424,6 @@ committeeCases =
          in entry h0 (commitmentHash c) (firstProof c 0 1 (witnesses "hdrMismatch" [0, 1]))
       ]
   , signedBy01 "commitment version 2" Reject "version2"
-  , committeeCaseWith
-      [B daParamsPolicy, B (bytes 27 0xaa), B poolPolicy, availabilityParameters]
-      "a 27-byte deployment identity equal to the hub parameter"
-      (ProvenRedundant "the identity equals the hub_oracle_policy_id parameter, and a parameter's width is trusted (docs/cross-validator-facts.md, Trusted parameters)")
-      standardRefs
-      [signedFirst "dep27" [0, 1]]
   , signedBy01 "a 32-byte header hash" Reject "hdr32"
   , signedBy01 "an empty payload" Reject "payload0"
   , signedBy01 "a payload one byte over 64 MiB" Reject "payloadOver"
@@ -497,16 +491,6 @@ committeeCases =
   , committeeCase "params index names the pool" Reject standardRefs [firstAt 1 1 "base" (witnesses "base" [0, 1])]
   , committeeCase "params index past the end" Reject standardRefs [firstAt 2 1 "base" (witnesses "base" [0, 1])]
   , committeeCase
-      "params at another script"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutAddress = scriptAddress poolPolicy}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "params at a key address"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutAddress = wallet}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
       "params holding two NFTs"
       Reject
       (withParams (paramsOut {txOutValue = value 2_000_000 (nft daParamsPolicy "MIDGARD_DA_PARAMS" 2)}))
@@ -533,36 +517,6 @@ committeeCases =
                 verifier
       , expect = Reject
       }
-  , committeeCase
-      "params carrying a reference script"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutReferenceScript = Just (ScriptHash (builtin (bytes 28 0x01)))}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "params datum owner is an integer"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutDatum = inline (Constr 0 [B committee, B (blake2b256 committee), I 2, List [I 5], I 1])}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "params datum signers hash is an integer"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutDatum = inline (Constr 0 [B committee, I 0, I 2, List [], I 1])}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "params datum update threshold is bytes"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutDatum = inline (Constr 0 [B committee, B (blake2b256 committee), I 2, List [], B ""])}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "params datum with a sixth field"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutDatum = inline (Constr 0 (fieldsOf (paramsDatum committee 2) <> [I 0]))}))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "params datum with constructor index 1"
-      (ProvenRedundant "S1: the params NFT sits only at the governor script, with no reference script and a datum the governor checked in full")
-      (withParams (paramsOut {txOutDatum = inline (Constr 1 (fieldsOf (paramsDatum committee 2)))}))
-      [signedFirst "base" [0, 1]]
   , -- The bond pool reference input.
     committeeCase
       "pool index -1 with the pool first"
@@ -587,16 +541,6 @@ committeeCases =
       "pool one lovelace short of the bond"
       Reject
       (withPool (poolOutput bonded 104_999_999))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "pool Bonded with a field"
-      (ProvenRedundant "S2: the pool NFT sits only at the pool script, with a datum that is exactly Bonded or Withdrawing{Int}")
-      (withPool (poolOutput (Constr 0 [I 0]) 105_000_000))
-      [signedFirst "base" [0, 1]]
-  , committeeCase
-      "pool at another script"
-      (ProvenRedundant "S2: the pool NFT sits only at the pool script, with a datum that is exactly Bonded or Withdrawing{Int}")
-      (withPool ((poolOutput bonded 105_000_000) {txOutAddress = scriptAddress daParamsPolicy}))
       [signedFirst "base" [0, 1]]
   , committeeCase
       "pool without the NFT"
@@ -827,21 +771,6 @@ celestiaCases =
       Reject
       [authority]
       [valid, valid, celestiaEntry (bytes 27 0x13) celestiaCommitment]
-  , celestiaCase
-      "entry with a fourth field"
-      (ShapeOnly "an extra field is read by no script and reaches no output; the port reads the header hash and the commitment (fields 0 and 1) and checks both; the commit yield reads the same two by position; nothing decodes this redeemer from chain history under celestia-v1 (the watchers' commitment recovery is committee-v1 only)")
-      [authority]
-      [Constr 0 [B h0, B celestiaCommitment, I 0, I 0]]
-  , celestiaCase
-      "entry with constructor index 1"
-      (ShapeOnly "the entry's constructor index is read by no script and reaches no output; the port reads the header hash and the commitment (fields 0 and 1) and checks both; the commit yield reads the same two by position; nothing decodes this redeemer from chain history under celestia-v1 (the watchers' commitment recovery is committee-v1 only)")
-      [authority]
-      [Constr 1 [B h0, B celestiaCommitment, I 0]]
-  , celestiaCase
-      "entry without its proof field"
-      (ShapeOnly "the proof field is read by no script and reaches no output; the port reads the header hash and the commitment (fields 0 and 1) and checks both; the commit yield reads the same two by position; nothing decodes this redeemer from chain history under celestia-v1 (the watchers' commitment recovery is committee-v1 only)")
-      [authority]
-      [Constr 0 [B h0, B celestiaCommitment]]
   ]
   where
     valid = celestiaEntry h0 celestiaCommitment

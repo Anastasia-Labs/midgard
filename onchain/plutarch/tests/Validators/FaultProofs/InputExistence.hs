@@ -13,7 +13,7 @@ import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.InputExistence (inputNotFoundReasonTag)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -450,72 +450,56 @@ step04Cases =
         <> finalizeChecks (step04Params roles) name (some stOodConvict) [] (\i o m -> mkRed i o m evOutOfDomain)
         <> cancelCases (\thread -> step04Params roles {threadPolicy = thread}) name (some stOodConvict)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "input_existence"
     [ differentialPort
-        ledger
         "fraud_proofs/no_input/step_01.main.spend"
         step01Cases
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_01.main.else"
         (purposeCases (step1Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_02.main.spend"
         (step02Cases 0)
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_02.main.else"
         (purposeCases (step02Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_03.main.spend"
         step03Cases
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_03.main.else"
         (purposeCases (step03Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_04.main.spend"
         step04Cases
     , differentialPort
-        ledger
         "fraud_proofs/no_input/step_04.main.else"
         (purposeCases (step04Params roles))
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_01.main.spend"
         step01Cases
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_01.main.else"
         (purposeCases (step1Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_02.main.spend"
         (step02Cases 1)
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_02.main.else"
         (purposeCases (step02Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_03.main.spend"
         step03Cases
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_03.main.else"
         (purposeCases (step03Params threadCs))
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_04.main.spend"
         step04Cases
     , differentialPort
-        ledger
         "fraud_proofs/no_reference_input/step_04.main.else"
         (purposeCases (step04Params roles))
     ]

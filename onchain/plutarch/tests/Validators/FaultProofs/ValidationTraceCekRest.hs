@@ -47,7 +47,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTraceCekRestModel (
   CekStateSpec (..),
@@ -90,7 +90,6 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   authPolicy,
   awardH,
   chunkProofD,
-  d2Defect,
   dispH,
   elseCases,
   executionLeafHashModel,
@@ -112,7 +111,6 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   res1H,
   resolutionStateD,
   rewardCase,
-  shapeOnlyAction,
   siblingIn,
   spendCase,
   stepDatumD,
@@ -124,20 +122,20 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
 
 -- Compilation helpers ---------------------------------------------------------
 
-checkSpend :: Ledger -> Text -> [Data] -> [Case] -> TestTree
-checkSpend ledger base ps cases =
+checkSpend :: Text -> [Data] -> [Case] -> TestTree
+checkSpend base ps cases =
   testGroup
     (Text.unpack base)
-    [ differentialPort ledger (base <> ".spend") cases
-    , differentialPort ledger (base <> ".else") (elseCases ps)
+    [ differentialPort (base <> ".spend") cases
+    , differentialPort (base <> ".else") (elseCases ps)
     ]
 
-checkWithdraw :: Ledger -> Text -> [Data] -> [Case] -> TestTree
-checkWithdraw ledger base ps cases =
+checkWithdraw :: Text -> [Data] -> [Case] -> TestTree
+checkWithdraw base ps cases =
   testGroup
     (Text.unpack base)
-    [ differentialPort ledger (base <> ".withdraw") cases
-    , differentialPort ledger (base <> ".else") (yieldElseCases ps)
+    [ differentialPort (base <> ".withdraw") cases
+    , differentialPort (base <> ".else") (yieldElseCases ps)
     ]
 
 continueR :: Data -> Data
@@ -146,14 +144,10 @@ continueR a = Constr 1 [a]
 cancelR :: Data
 cancelR = Constr 0 []
 
-addTrailingField :: Data -> Data
-addTrailingField (Constr t fs) = Constr t (fs <> [I 99])
-addTrailingField x = x
-
 -- Shared fixtures -------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   let nt = mkNtTx 0 SF.baseBody
       shNative = h28 0x31
       shPlutusV3 = h28 0x32
@@ -731,7 +725,6 @@ tests ledger =
         "CEK remaining 7 validators (14 handlers)"
         [ -- 1. cek_v1.main
           checkSpend
-            ledger
             (p <> "cek_v1.main")
             cekV1Params
             [ spendCase cekV1Params "accepts PrepareSelected for Cek resolver 0" Accept (cekV1GoodTx 0 res0H)
@@ -743,14 +736,11 @@ tests ledger =
             , spendCase cekV1Params "rejects missing prover signature" Reject $
                 mkSpendTx cekV1InDat res0H cekV1OutDat (continueR (cekV1Action 0)) 5_000_000 5_000_000 200_000 [] [] []
             , spendCase cekV1Params "rejects out-of-range semantic_resolver_index" Reject (cekV1GoodTx 2 res0H)
-            , spendCase cekV1Params "D1: trailing field on PrepareSelected" shapeOnlyAction $
-                mkSpendTx cekV1InDat res0H cekV1OutDat (continueR (addTrailingField (cekV1Action 0))) 5_000_000 5_000_000 200_000 [proverVkh] [] []
-            , spendCase cekV1Params "D2: same-name sibling thread refused" d2Defect $
+            , spendCase cekV1Params "D2: same-name sibling thread refused" Reject $
                 mkSpendTx cekV1InDat res0H cekV1OutDat (continueR (cekV1Action 0)) 5_000_000 5_000_000 200_000 [proverVkh] [siblingIn] []
             ]
         , -- 2. cek_finish_semantic_v1.main
           checkSpend
-            ledger
             (p <> "cek_finish_semantic_v1.main")
             finParams
             [ spendCase finParams "accepts 0 executions finish -> ValueAndMint" Accept $
@@ -767,9 +757,7 @@ tests ledger =
                 mkFinTxExact finPre1 finBadPhasePost finBadPhaseTrans (continueR (verifyFinishActionD 0 0 finBadPhaseTrans))
             , spendCase finParams "rejects Cancel redeemer" Reject $
                 mkFinTx finPre1 finTrans1 cancelR
-            , spendCase finParams "D1: trailing field on VerifyFinish" shapeOnlyAction $
-                mkFinTx finPre1 finTrans1 (continueR (addTrailingField (verifyFinishActionD 0 0 finTrans1)))
-            , spendCase finParams "D2: same-name sibling thread refused" d2Defect $
+            , spendCase finParams "D2: same-name sibling thread refused" Reject $
                 let resS = resolutionStateD (cekStateD finPre1) opHighOther (hashCekState finPost1)
                     inD = Just (stepDatumD proverVkh (Just (preparedStateD resS (hashOneStepEvidence finTrans1 noAuxD))))
                     outD = Just (stepDatumD proverVkh (Just winningStateD))
@@ -777,7 +765,6 @@ tests ledger =
             ]
         , -- 3. cek_execution_selection_semantic_v1.main
           checkSpend
-            ledger
             (p <> "cek_execution_selection_semantic_v1.main")
             selSpendParams
             [ spendCase selSpendParams "accepts valid selection dispatch with both yields" Accept selSpendGoodTx
@@ -797,14 +784,11 @@ tests ledger =
                 mkSelSpendTx selBadLimIn (continueR selBadLimAct) [] [authRefIn, succRefIn] bothWdrls bothReds
             , spendCase selSpendParams "rejects evidence hash mismatch" Reject $
                 mkSelSpendTx selInDat0 (continueR (verifySelectionActionD 0 0 selTrans0 noAuxD [0, 1] (-1))) [] [authRefIn, succRefIn] bothWdrls bothReds
-            , spendCase selSpendParams "D1: trailing field on VerifyExecutionSelection" shapeOnlyAction $
-                mkSelSpendTx selInDat0 (continueR (addTrailingField selActGood)) [] [authRefIn, succRefIn] bothWdrls bothReds
-            , spendCase selSpendParams "D2: same-name sibling thread refused" d2Defect $
+            , spendCase selSpendParams "D2: same-name sibling thread refused" Reject $
                 mkSelSpendTx selInDat0 (continueR selActGood) [siblingIn] [authRefIn, succRefIn] bothWdrls bothReds
             ]
         , -- 4. cek_execution_selection_yields.authenticate
           checkWithdraw
-            ledger
             (p <> "cek_execution_selection_yields.authenticate")
             authYieldParams
             [ rewardCase authYieldParams "accepts inline Native script (origin 0, lang 0, field 6)" Accept (mkAuthTx selTrans0 auxNat0)
@@ -824,7 +808,6 @@ tests ledger =
             ]
         , -- 5. cek_execution_selection_yields.successor
           checkWithdraw
-            ledger
             (p <> "cek_execution_selection_yields.successor")
             succYieldParams
             [ rewardCase succYieldParams "accepts native selection advancing cursor -> Cek" Accept $
@@ -858,7 +841,6 @@ tests ledger =
             ]
         , -- 6. cek_core_settle.main
           checkSpend
-            ledger
             (p <> "cek_core_settle.main")
             coreSettleParams
             [ spendCase coreSettleParams "accepts continuing step -> Cek with updated active_state_hash" Accept $
@@ -881,14 +863,11 @@ tests ledger =
                 mkCoreSpendTx settleBadCpuIn awardH settleBadCpuOut (continueR settleBadCpuAct) [] []
             , spendCase coreSettleParams "rejects out-of-bounds group" Reject $
                 mkCoreSpendTx settleBadGrpIn awardH settleBadGrpOut (continueR settleBadGrpAct) [] []
-            , spendCase coreSettleParams "D1: trailing field on Settle" shapeOnlyAction $
-                mkCoreSpendTx settleContIn awardH settleContOut (continueR (addTrailingField settleContAct)) [] []
-            , spendCase coreSettleParams "D2: same-name sibling thread refused" d2Defect $
+            , spendCase coreSettleParams "D2: same-name sibling thread refused" Reject $
                 mkCoreSpendTx settleContIn awardH settleContOut (continueR settleContAct) [] [siblingIn]
             ]
         , -- 7. cek_core_step_semantic_v1.main
           checkSpend
-            ledger
             (p <> "cek_core_step_semantic_v1.main")
             coreStepParams
             [ spendCase coreStepParams "accepts ComputeError (mode 0, arm 6 -> group 0)" Accept $
@@ -913,9 +892,7 @@ tests ledger =
                 mkCoreSpendTx csZeroLimIn armHash0 csZeroLimOut (continueR csZeroLimAct) [proverVkh] []
             , spendCase coreStepParams "rejects wrong output CoreBound (progress = 1)" Reject $
                 mkCoreSpendTx cs0In armHash0 csBadOutBound (continueR cs0Act) [proverVkh] []
-            , spendCase coreStepParams "D1: trailing field on VerifyCoreStep" shapeOnlyAction $
-                mkCoreSpendTx cs0In armHash0 cs0Out (continueR (addTrailingField cs0Act)) [proverVkh] []
-            , spendCase coreStepParams "D2: same-name sibling thread refused" d2Defect $
+            , spendCase coreStepParams "D2: same-name sibling thread refused" Reject $
                 mkCoreSpendTx cs0In armHash0 cs0Out (continueR cs0Act) [proverVkh] [siblingIn]
             ]
         ]

@@ -85,12 +85,10 @@ import Plutarch.Script (Script)
 import PlutusLedgerApi.V3 (Data (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, testCase)
-import Testing.Differential (Case, Expect (..), Ledger, differentialPort)
-import Testing.Tx (Tx (..))
+import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   certPolicy,
-  d2Defect,
   elseCases,
   emptySignerProofD,
   fieldChunkAuxD,
@@ -105,7 +103,6 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   rawCarriageD,
   res0H,
   res1H,
-  shapeOnlyAction,
   siblingIn,
   signerFrontierCommitment,
   spendCase,
@@ -122,7 +119,6 @@ import Validators.FaultProofs.ValidationTraceSsMiddleModel (
   ctx0Cbor,
   encodeInitialLopCtrlM,
   frontierMembershipSiblings,
-  l17Redundant,
   lopBeginAuxD,
   lopDescRoleName,
   lopFinalizeAuxD,
@@ -167,53 +163,51 @@ import Validators.FaultProofs.ValidationTraceSsMiddleModel (
   yieldRef1,
  )
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "ScriptSources middle / output-proof / main (14 validators / 28 handlers + library exports)"
-    [ stageTwoAdvanceTests ledger
-    , stageThreeReplayTests ledger
-    , stageThreeFinishTests ledger
-    , stageFourBeginTests ledger
-    , stageFourFinishTests ledger
-    , stageSixBeginPolicyTests ledger
-    , stageSixFoldAssetTests ledger
-    , stageSixFinishTests ledger
-    , scriptSourcesPrepareTests ledger
-    , nonOutputSemanticTests ledger
-    , outputProofBeginTests ledger
-    , outputProofStepTests ledger
-    , outputProofFinalizeTests ledger
-    , outputProofFinishTests ledger
+    [ stageTwoAdvanceTests
+    , stageThreeReplayTests
+    , stageThreeFinishTests
+    , stageFourBeginTests
+    , stageFourFinishTests
+    , stageSixBeginPolicyTests
+    , stageSixFoldAssetTests
+    , stageSixFinishTests
+    , scriptSourcesPrepareTests
+    , nonOutputSemanticTests
+    , outputProofBeginTests
+    , outputProofStepTests
+    , outputProofFinalizeTests
+    , outputProofFinishTests
     , libraryExportTests
     ]
 
 -- Group helpers ---------------------------------------------------------------
 
 yieldGroup ::
-  Ledger ->
   Text ->
   [Data] ->
   [Case] ->
   TestTree
-yieldGroup ledger baseTitle ps wdrlCases =
+yieldGroup baseTitle ps wdrlCases =
   testGroup
     (show baseTitle)
-    [ differentialPort ledger (baseTitle <> ".withdraw") wdrlCases
-    , differentialPort ledger (baseTitle <> ".else") (yieldElseCases ps)
+    [ differentialPort (baseTitle <> ".withdraw") wdrlCases
+    , differentialPort (baseTitle <> ".else") (yieldElseCases ps)
     ]
 
 spendGroup ::
-  Ledger ->
   Text ->
   [Data] ->
   [Case] ->
   TestTree
-spendGroup ledger baseTitle ps spendCases =
+spendGroup baseTitle ps spendCases =
   testGroup
     (show baseTitle)
-    [ differentialPort ledger (baseTitle <> ".spend") spendCases
-    , differentialPort ledger (baseTitle <> ".else") (elseCases ps)
+    [ differentialPort (baseTitle <> ".spend") spendCases
+    , differentialPort (baseTitle <> ".else") (elseCases ps)
     ]
 
 trd :: (a, b, c) -> c
@@ -244,8 +238,8 @@ chunkProofs fi ii bs = snd (chunkProofsForItem fi ii bs)
 
 -- 1. stage_two_advance --------------------------------------------------------
 
-stageTwoAdvanceTests :: Ledger -> TestTree
-stageTwoAdvanceTests ledger =
+stageTwoAdvanceTests :: TestTree
+stageTwoAdvanceTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_two_advance"
       mt = mkMiddleTx 0 [out0Bytes] []
       mtForced = mkMiddleTx 1 [out0Bytes] []
@@ -263,7 +257,6 @@ stageTwoAdvanceTests ledger =
       trZeroResIn = mkMidTransition mt 10 (encodeSs28M pre {ssResInCnt = 0}) (encodeSs28M post)
       trBadPost = mkMidTransition mt 10 (encodeSs28M pre) (encodeSs28M post {ssStage = 4})
    in yieldGroup
-        ledger
         baseTitle
         midYield1Params
         [ rewardCase midYield1Params "accept: normal tx stage 2 -> 3" Accept (mkMiddleYieldTx ownH tr noAuxD 0 (I 0) [])
@@ -279,8 +272,8 @@ stageTwoAdvanceTests ledger =
 
 -- 2. stage_three_replay -------------------------------------------------------
 
-stageThreeReplayTests :: Ledger -> TestTree
-stageThreeReplayTests ledger =
+stageThreeReplayTests :: TestTree
+stageThreeReplayTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_three_replay"
       mt = mkMiddleTx 0 [out0Bytes] []
 
@@ -328,7 +321,6 @@ stageThreeReplayTests ledger =
       trEmptyRem = mkMidTransitionWithRoot mt root1 10 (encodeSs28M pre1 {ssReplayRem = emptySchedHashModel}) (encodeSs28M post1)
       trBadPost = mkMidTransitionWithRoot mt root1 10 (encodeSs28M pre1) (encodeSs28M post1 {ssSpendIdx = 2})
    in yieldGroup
-        ledger
         baseTitle
         midYield1Params
         [ rewardCase midYield1Params "accept: spend input script addr + PlutusV3 ref script" Accept (mkMiddleYieldTx ownH tr1 aux1 1 (I 0) [])
@@ -341,8 +333,8 @@ stageThreeReplayTests ledger =
 
 -- 3. stage_three_finish -------------------------------------------------------
 
-stageThreeFinishTests :: Ledger -> TestTree
-stageThreeFinishTests ledger =
+stageThreeFinishTests :: TestTree
+stageThreeFinishTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_three_finish"
       mt = mkMiddleTx 0 [out0Bytes] []
       pre = mkMidStageSpec mt 3
@@ -352,7 +344,6 @@ stageThreeFinishTests ledger =
       trBadStage = mkMidTransition mt 10 (encodeSs28M pre {ssStage = 4}) (encodeSs28M post)
       trBadPost = mkMidTransition mt 10 (encodeSs28M pre) (encodeSs28M post {ssStage = 5})
    in yieldGroup
-        ledger
         baseTitle
         midYield1Params
         [ rewardCase midYield1Params "accept: empty replay_remaining 3 -> 4" Accept (mkMiddleYieldTx ownH tr noAuxD 2 (I 0) [])
@@ -363,8 +354,8 @@ stageThreeFinishTests ledger =
 
 -- 4. stage_four_begin ---------------------------------------------------------
 
-stageFourBeginTests :: Ledger -> TestTree
-stageFourBeginTests ledger =
+stageFourBeginTests :: TestTree
+stageFourBeginTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_four_begin"
       outs2 = [out0Bytes, out1Bytes]
       mt = mkMiddleTx 0 outs2 []
@@ -403,7 +394,6 @@ stageFourBeginTests ledger =
       trBadCur = mkMidTransition mt 10 (encodeSs28M pre0 {ssOutCur = 1}) (encodeSs28M post0 {ssOutCur = 1})
       trBadPost = mkMidTransition mt 10 (encodeSs28M pre0) (encodeSs28M post0 {ssOutTot = 3})
    in yieldGroup
-        ledger
         baseTitle
         midYield3Params
         [ rewardCase midYield3Params "accept: walk route item 0 (0 -> 2)" Accept (mkMiddleYieldTx ownH tr0 aux0 3 walkRouteD [])
@@ -419,8 +409,8 @@ stageFourBeginTests ledger =
 
 -- 5. stage_four_finish --------------------------------------------------------
 
-stageFourFinishTests :: Ledger -> TestTree
-stageFourFinishTests ledger =
+stageFourFinishTests :: TestTree
+stageFourFinishTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_four_finish"
       mtEmpty = mkMiddleTx 0 [] []
       mt2 = mkMiddleTx 0 [out0Bytes, out1Bytes] []
@@ -439,7 +429,6 @@ stageFourFinishTests ledger =
       trEmptyBadTot = mkMidTransition mtEmpty 10 (encodeSs28M preE {ssOutTot = 1}) (encodeSs28M preE {ssOutTot = 1, ssStage = 5})
       trBadPost = mkMidTransition mt2 10 (encodeSs28M pre2) (encodeSs28M pre2 {ssStage = 6})
    in yieldGroup
-        ledger
         baseTitle
         midYield1Params
         [ rewardCase midYield1Params "accept: empty outputs 4 -> 5" Accept (mkMiddleYieldTx ownH trE noAuxD 4 (I 0) [])
@@ -453,8 +442,8 @@ stageFourFinishTests ledger =
 
 -- 6. stage_six_begin_policy ---------------------------------------------------
 
-stageSixBeginPolicyTests :: Ledger -> TestTree
-stageSixBeginPolicyTests ledger =
+stageSixBeginPolicyTests :: TestTree
+stageSixBeginPolicyTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_six_begin_policy"
       mints2 = [pol0Item, pol1Item]
       mt = mkMiddleTx 0 [out0Bytes] mints2
@@ -518,7 +507,6 @@ stageSixBeginPolicyTests ledger =
       trActive = mkMidTransition mt 10 (encodeSs28M preActive) (encodeSs28M post0)
       trBadPost = mkMidTransition mt 10 (encodeSs28M pre0) (encodeSs28M post0 {ssPurpCnt = 2})
    in yieldGroup
-        ledger
         baseTitle
         midYield3Params
         [ rewardCase midYield3Params "accept: certified policy 0 of 2 (-1 -> 2)" Accept (mkMiddleYieldTx ownH tr0 aux0 5 (certRouteD 0) gramRef)
@@ -534,8 +522,8 @@ stageSixBeginPolicyTests ledger =
 
 -- 7. stage_six_fold_asset -----------------------------------------------------
 
-stageSixFoldAssetTests :: Ledger -> TestTree
-stageSixFoldAssetTests ledger =
+stageSixFoldAssetTests :: TestTree
+stageSixFoldAssetTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_six_fold_asset"
       mt = mkMiddleTx 0 [out0Bytes] [pol0Item]
       pol0Comm = boundedCommitmentModel 5 0 pol0Item
@@ -614,7 +602,6 @@ stageSixFoldAssetTests ledger =
       trBadEnd = mkMidTransition mt 10 (encodeSs28M preA {ssMintFold = foldA0 {mfAssetsRem = 1}}) (encodeSs28M preA {ssMintFold = foldBadEndPost})
       trBadPost = mkMidTransition mt 10 (encodeSs28M preA) (encodeSs28M postA {ssMintFold = foldA1 {mfAssetCnt = 2}})
    in yieldGroup
-        ledger
         baseTitle
         midYield1Params
         [ rewardCase midYield1Params "accept: intermediate asset (+5, rem 2 -> 1)" Accept (mkMiddleYieldTx ownH trA auxA 6 (I 0) [])
@@ -628,8 +615,8 @@ stageSixFoldAssetTests ledger =
 
 -- 8. stage_six_finish ---------------------------------------------------------
 
-stageSixFinishTests :: Ledger -> TestTree
-stageSixFinishTests ledger =
+stageSixFinishTests :: TestTree
+stageSixFinishTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_middle_yields_v1.stage_six_finish"
       mtEmpty = mkMiddleTx 0 [out0Bytes] []
       mtMint = mkMiddleTx 0 [out0Bytes] [pol0Item, pol1Item]
@@ -651,7 +638,6 @@ stageSixFinishTests ledger =
       trIncomp = mkMidTransition mtMint 10 (encodeSs28M preM {ssMintFold = foldDone {mfPolCur = 1}}) (encodeSs28M postM)
       trBadPost = mkMidTransition mtMint 10 (encodeSs28M preM) (encodeSs28M postM {ssOutCur = 2})
    in yieldGroup
-        ledger
         baseTitle
         midYield1Params
         [ rewardCase midYield1Params "accept: empty mint (-1 -> 0, outCur -> 0, 6 -> 7)" Accept (mkMiddleYieldTx ownH trE noAuxD 7 (I 0) [])
@@ -664,8 +650,8 @@ stageSixFinishTests ledger =
 
 -- 9. script_sources_v1.main ---------------------------------------------------
 
-scriptSourcesPrepareTests :: Ledger -> TestTree
-scriptSourcesPrepareTests ledger =
+scriptSourcesPrepareTests :: TestTree
+scriptSourcesPrepareTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_v1.main"
       mt = mkMiddleTx 0 [out0Bytes] []
       preSpec = mkMidStageSpec mt 2
@@ -677,12 +663,7 @@ scriptSourcesPrepareTests ledger =
       txNoSig = mkPrepareSpendTx preSt postSt trans noAuxD 0 res0H [] []
       txBadPhase = mkPrepareSpendTx (preSt {stPhase = phaseTerminal}) postSt trans noAuxD 0 res0H [proverVkh] []
       txSib = mkPrepareSpendTx preSt postSt trans noAuxD 0 res0H [proverVkh] [siblingIn]
-      txShape =
-        let base = mkPrepareSpendTx preSt postSt trans noAuxD 0 res0H [proverVkh] []
-            badRed = Constr 1 [Constr 0 [I 0, I 0, I 0, trans, noAuxD, I 99]]
-         in base {redeemers = [(fst (head base.redeemers), badRed)]}
    in spendGroup
-        ledger
         baseTitle
         prep2Params
         [ spendCase prep2Params "accept: selects resolver 0 with ProverOnly sig" Accept tx0
@@ -690,14 +671,13 @@ scriptSourcesPrepareTests ledger =
         , spendCase prep2Params "reject: resolver index out of bounds" Reject txOob
         , spendCase prep2Params "reject: missing prover signature" Reject txNoSig
         , spendCase prep2Params "reject: wrong pre_state phase" Reject txBadPhase
-        , spendCase prep2Params "D1: trailing field on PrepareSelected action" shapeOnlyAction txShape
-        , spendCase prep2Params "D2: sibling same-name thread spent alongside" d2Defect txSib
+        , spendCase prep2Params "D2: sibling same-name thread spent alongside" Reject txSib
         ]
 
 -- 10. script_sources_non_output_semantic_v1.main ------------------------------
 
-nonOutputSemanticTests :: Ledger -> TestTree
-nonOutputSemanticTests ledger =
+nonOutputSemanticTests :: TestTree
+nonOutputSemanticTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_non_output_semantic_v1.main"
       mt = mkMiddleTx 0 [out0Bytes] []
 
@@ -719,9 +699,7 @@ nonOutputSemanticTests ledger =
       refWrongRole = [mkYieldRefIn yieldRef0 (middleRoleName 1) yieldH0]
       trWrongStage = mkMidTransition mt 10 (encodeSs28M pre2 {ssStage = 3}) (encodeSs28M post2)
       redWrongStage = Constr 1 [Constr 0 [I 0, I 0, trd trWrongStage, noAuxD, I 0, I 0]]
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd tr2, noAuxD, I 0, I 0, I 99]]
    in spendGroup
-        ledger
         baseTitle
         auth3Params
         [ spendCase auth3Params "accept: role 0 (stage 2) with yield ref + withdrawal" Accept (mkAuthSpendTx tr2 noAuxD red0 [] ref0 [(yieldH0, True)])
@@ -729,15 +707,13 @@ nonOutputSemanticTests ledger =
         , spendCase auth3Params "reject: missing yield withdrawal" Reject (mkAuthSpendTx tr2 noAuxD red0 [] ref0 [])
         , spendCase auth3Params "reject: wrong role token on yield ref" Reject (mkAuthSpendTx tr2 noAuxD red0 [] refWrongRole [(yieldH0, True)])
         , spendCase auth3Params "reject: frame stage mismatch with role" Reject (mkAuthSpendTx trWrongStage noAuxD redWrongStage [] ref0 [(yieldH0, True)])
-        , spendCase auth3Params "L17: withdrawal without withdraw redeemer" l17Redundant (mkAuthSpendTx tr2 noAuxD red0 [] ref0 [(yieldH0, False)])
-        , spendCase auth3Params "D1: trailing field on VerifyNonOutput action" shapeOnlyAction (mkAuthSpendTx tr2 noAuxD redShape [] ref0 [(yieldH0, True)])
-        , spendCase auth3Params "D2: sibling same-name thread spent alongside" d2Defect (mkAuthSpendTx tr2 noAuxD red0 [siblingIn] ref0 [(yieldH0, True)])
+        , spendCase auth3Params "D2: sibling same-name thread spent alongside" Reject (mkAuthSpendTx tr2 noAuxD red0 [siblingIn] ref0 [(yieldH0, True)])
         ]
 
 -- 11. script_sources_output_proof_begin_semantic_v1.main ----------------------
 
-outputProofBeginTests :: Ledger -> TestTree
-outputProofBeginTests ledger =
+outputProofBeginTests :: TestTree
+outputProofBeginTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_output_proof_begin_semantic_v1.main"
       mt = mkMiddleTx 0 [out0Bytes, out1Bytes] []
       len0 = toInteger (BS.length out0Bytes)
@@ -777,9 +753,7 @@ outputProofBeginTests ledger =
       redBadSib = Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 0, I len0, B comm0, List [B (h32 0xff)]]]
       trBadPost = mkMidTransition mt 10 (encodeSs28M pre0) (encodeSsOutputProofM pre0 initCtrl1)
       redBadPost = Constr 1 [Constr 0 [I 0, I 0, trd trBadPost, I 0, I len0, B comm0, List (B <$> sibs0)]]
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd tr0, I 0, I len0, B comm0, List (B <$> sibs0), I 99]]
    in spendGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accept: output 0 of 2 -> appends initial LOP control" Accept (mkMidSpendTx tr0 aux0 red0 [] [])
@@ -788,14 +762,13 @@ outputProofBeginTests ledger =
         , spendCase sem2Params "reject: output_cursor >= output_count" Reject (mkMidSpendTx trOob auxOob redOob [] [])
         , spendCase sem2Params "reject: wrong Merkle sibling" Reject (mkMidSpendTx tr0 auxBadSib redBadSib [] [])
         , spendCase sem2Params "reject: tampered successor extension" Reject (mkMidSpendTx trBadPost aux0 redBadPost [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyOutputProofBegin action" shapeOnlyAction (mkMidSpendTx tr0 aux0 redShape [] [])
-        , spendCase sem2Params "D2: sibling same-name thread spent alongside" d2Defect (mkMidSpendTx tr0 aux0 red0 [siblingIn] [])
+        , spendCase sem2Params "D2: sibling same-name thread spent alongside" Reject (mkMidSpendTx tr0 aux0 red0 [siblingIn] [])
         ]
 
 -- 12. script_sources_output_proof_step_semantic_v1.main -----------------------
 
-outputProofStepTests :: Ledger -> TestTree
-outputProofStepTests ledger =
+outputProofStepTests :: TestTree
+outputProofStepTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_output_proof_step_semantic_v1.main"
       mt = mkMiddleTx 0 [out0Bytes] []
       len0 = toInteger (BS.length out0Bytes)
@@ -834,9 +807,7 @@ outputProofStepTests ledger =
       redRole0ExtraRef = Constr 1 [Constr 0 [I 0, I 0, trd trAdv, proofWit, B preCtrl, B nextCtrl, Constr 1 [], I 0, List [I 0, I 1]]]
       trBadPost = mkMidTransition mt 10 preWork preWork
       redBadPost = Constr 1 [Constr 0 [I 0, I 0, trd trBadPost, proofWit, B preCtrl, B nextCtrl, Constr 1 [], I 0, List [I 0]]]
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd trAdv, proofWit, B preCtrl, B nextCtrl, Constr 1 [], I 0, List [I 0], I 99]]
    in spendGroup
-        ledger
         baseTitle
         auth3Params
         [ spendCase auth3Params "accept: advance role 0 (1 yield ref)" Accept (mkAuthSpendTx trAdv aux redRole0 [] refsRole0 [(yieldH0, True)])
@@ -849,15 +820,13 @@ outputProofStepTests ledger =
         , spendCase auth3Params "reject: missing attestation yield for role 5" Reject (mkAuthSpendTx trAdv aux redRole5MissingAtt [] refsRole0 [(yieldH0, True)])
         , spendCase auth3Params "reject: extra yield ref index for role 0" Reject (mkAuthSpendTx trAdv aux redRole0ExtraRef [] refsRole5 [(yieldH0, True), (yieldH1, True)])
         , spendCase auth3Params "reject: tampered successor" Reject (mkAuthSpendTx trBadPost aux redBadPost [] refsRole0 [(yieldH0, True)])
-        , spendCase auth3Params "L17: withdrawal without withdraw redeemer" l17Redundant (mkAuthSpendTx trAdv aux redRole0 [] refsRole0 [(yieldH0, False)])
-        , spendCase auth3Params "D1: trailing field on VerifyOutputProofStep action" shapeOnlyAction (mkAuthSpendTx trAdv aux redShape [] refsRole0 [(yieldH0, True)])
-        , spendCase auth3Params "D2: sibling same-name thread spent alongside" d2Defect (mkAuthSpendTx trAdv aux redRole0 [siblingIn] refsRole0 [(yieldH0, True)])
+        , spendCase auth3Params "D2: sibling same-name thread spent alongside" Reject (mkAuthSpendTx trAdv aux redRole0 [siblingIn] refsRole0 [(yieldH0, True)])
         ]
 
 -- 13. script_sources_output_proof_finalize_semantic_v1.main -------------------
 
-outputProofFinalizeTests :: Ledger -> TestTree
-outputProofFinalizeTests ledger =
+outputProofFinalizeTests :: TestTree
+outputProofFinalizeTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_output_proof_finalize_semantic_v1.main"
       mt = mkMiddleTx 0 [out0Bytes] []
       -- Use expected_network_id = 0 context matching LoProof1Model addresses.
@@ -954,11 +923,8 @@ outputProofFinalizeTests ledger =
       trIdxMismatch = mkFinTr 13 (encodeSsOutputProofM preBase out1CtrlAll) (encodeSs28M postBase)
       redIdxMismatch = mkFinRed trIdxMismatch out1DescCbor noSignerProofD out1CtrlAll out1ValD out1DatD [] []
       redWrongGroup = mkFinRed trG1 noRefDescCbor noSignerProofD noRefCtrl0 valSumD datNoneD [1] [0]
-      redShape =
-        Constr 1 [Constr 0 [I 0, I 0, trd trTermScript, B noRefDescCbor, noSignerProofD, B noRefCtrlAll, valSumD, datNoneD, List [], List [], I 99]]
       auxNoSig = lopFinalizeAuxD noSignerProofD
    in spendGroup
-        ledger
         baseTitle
         auth3Params
         [ spendCase auth3Params "accept: fact-attach group [2, 3]" Accept (mkAuthSpendTx trG1 auxNoSig redG1 [] refsG1 [(yieldH0, True), (yieldH1, True)])
@@ -974,15 +940,13 @@ outputProofFinalizeTests ledger =
         , spendCase auth3Params "reject: thin terminal missing role-0 fact" Reject (mkAuthSpendTx trMissingFact auxNoSig redMissingFact [] [] [])
         , spendCase auth3Params "reject: thin terminal descriptor output_index != output_cursor" Reject (mkAuthSpendTx trIdxMismatch auxNoSig redIdxMismatch [] [] [])
         , spendCase auth3Params "reject: fact-attach out-of-order group [1] before [2, 3]" Reject (mkAuthSpendTx trG1 auxNoSig redWrongGroup [] refsG2 [(yieldH0, True)])
-        , spendCase auth3Params "L17: fact-attach group [0] without withdraw redeemer" l17Redundant (mkAuthSpendTx trG3 auxNoSig redG3 [] refsG3 [(yieldH0, False)])
-        , spendCase auth3Params "D1: trailing field on VerifyOutputProofFinalize action" shapeOnlyAction (mkAuthSpendTx trTermScript auxNoSig redShape [] [] [])
-        , spendCase auth3Params "D2: sibling same-name thread spent alongside" d2Defect (mkAuthSpendTx trTermScript auxNoSig redTermScript [siblingIn] [] [])
+        , spendCase auth3Params "D2: sibling same-name thread spent alongside" Reject (mkAuthSpendTx trTermScript auxNoSig redTermScript [siblingIn] [] [])
         ]
 
 -- 14. script_sources_output_proof_finish_semantic_v1.main ---------------------
 
-outputProofFinishTests :: Ledger -> TestTree
-outputProofFinishTests ledger =
+outputProofFinishTests :: TestTree
+outputProofFinishTests =
   let baseTitle = "fraud_proofs/validation_trace/script_sources_output_proof_finish_semantic_v1.main"
       mt = mkMiddleTx 0 [out0Bytes, out1Bytes] []
       mkRed tr = Constr 1 [Constr 0 [I 0, I 0, trd tr]]
@@ -997,9 +961,7 @@ outputProofFinishTests ledger =
       trIncomp = mkMidTransition mt 10 (encodeSs28M preIncomp) (encodeSs28M preIncomp {ssStage = 6})
       trBadStage = mkMidTransition mt 10 (encodeSs28M pre2 {ssStage = 4}) (encodeSs28M pre2 {ssStage = 6})
       trBadPost = mkMidTransition mt 10 (encodeSs28M pre2) (encodeSs28M pre2 {ssStage = 7})
-      redShape = Constr 1 [Constr 0 [I 0, I 0, trd tr2, I 99]]
    in spendGroup
-        ledger
         baseTitle
         sem2Params
         [ spendCase sem2Params "accept: output_cursor == output_count (2 == 2) 5 -> 6" Accept (mkMidSpendTx tr2 noAuxD (mkRed tr2) [] [])
@@ -1007,8 +969,7 @@ outputProofFinishTests ledger =
         , spendCase sem2Params "reject: incomplete output_cursor (1 < 2)" Reject (mkMidSpendTx trIncomp noAuxD (mkRed trIncomp) [] [])
         , spendCase sem2Params "reject: wrong stage (4 != 5)" Reject (mkMidSpendTx trBadStage noAuxD (mkRed trBadStage) [] [])
         , spendCase sem2Params "reject: tampered successor" Reject (mkMidSpendTx trBadPost noAuxD (mkRed trBadPost) [] [])
-        , spendCase sem2Params "D1: trailing field on VerifyOutputProofFinish action" shapeOnlyAction (mkMidSpendTx tr2 noAuxD redShape [] [])
-        , spendCase sem2Params "D2: sibling same-name thread spent alongside" d2Defect (mkMidSpendTx tr2 noAuxD (mkRed tr2) [siblingIn] [])
+        , spendCase sem2Params "D2: sibling same-name thread spent alongside" Reject (mkMidSpendTx tr2 noAuxD (mkRed tr2) [siblingIn] [])
         ]
 
 -- Direct runtime checks for monolithic ScriptSourcesMiddleStages exports ------

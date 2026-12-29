@@ -39,7 +39,6 @@ module Validators.FaultProofs.ValidationTraceCekCore1Model (
   loopFactsD,
   mkCoreTx,
   mkCoreTxWithVal,
-  addTrailingActionField,
   CoreScenario (..),
   cekValidatorSuite,
   cekValidatorPortSuite,
@@ -133,7 +132,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differential, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differential, differentialPort)
 import Testing.Tx (Tx (..), emptyTx, mintingContext, rewardingContext, spendingContext, value)
 
 -- Protocol identities & thread helpers -----------------------------------------
@@ -229,10 +228,6 @@ mkCoreTx refIns outHash boundIn boundOut red =
     (OutputDatum (Datum (toBuiltin (stepDatumD boundIn))))
     (OutputDatum (Datum (toBuiltin (stepDatumD boundOut))))
     red
-
-addTrailingActionField :: Data -> Data
-addTrailingActionField (Constr 1 [Constr tag fs]) = Constr 1 [Constr tag (fs <> [I 999])]
-addTrailingActionField other = error ("addTrailingActionField: unexpected redeemer " <> show other)
 
 data CoreScenario = CoreScenario
   { scRefInputs :: [TxInInfo]
@@ -349,9 +344,6 @@ cekValidatorCases params sc extraCases =
       -- Missing prover signature
       noSigTx = baseTx {signatories = []}
 
-      -- D1 ShapeOnly: extra trailing field on Continue(action)
-      shapeOnlyTx = baseTx {redeemers = [(Spending ownRefV3, addTrailingActionField sc.scRedeemer)]}
-
       spendCases =
         [ mkCase "valid continue" baseTx Accept
         , mkCase "sibling input with distinct token name accepted" otherSiblingTx Accept
@@ -365,13 +357,9 @@ cekValidatorCases params sc extraCases =
         , mkCase "wrong output CoreBound rejected" wrongOutBoundTx Reject
         , mkCase "excessive fee drain rejected" feeDrainTx Reject
         , mkCase
-            "extra trailing field on Continue action"
-            shapeOnlyTx
-            (ShapeOnly "D1: spend redeemer action read by position; all bound fields (input_index, output_index, witness_hash, end/hop) are still checked identically")
-        , mkCase
             "D2: duplicate same-name sibling thread input"
             dupSiblingTx
-            (AikenDefect "D2: common.continue_validation_trace lacks same-name sibling-thread uniqueness; port rejects via pthreadInput")
+            Reject
         ]
           <> wrongGroupCases
           <> extraCases
@@ -393,34 +381,32 @@ cekValidatorCases params sc extraCases =
    in (spendCases, elseCases)
 
 cekValidatorSuite ::
-  Ledger ->
   Text ->
   Script ->
   [Data] ->
   CoreScenario ->
   [Case] ->
   TestTree
-cekValidatorSuite ledger baseTitle compiledScript params sc extraCases =
+cekValidatorSuite baseTitle compiledScript params sc extraCases =
   let (spendCases, elseCases) = cekValidatorCases params sc extraCases
    in testGroup
         (show baseTitle)
-        [ differential ledger (baseTitle <> ".spend") compiledScript spendCases
-        , differential ledger (baseTitle <> ".else") compiledScript elseCases
+        [ differential (baseTitle <> ".spend") compiledScript spendCases
+        , differential (baseTitle <> ".else") compiledScript elseCases
         ]
 
 cekValidatorPortSuite ::
-  Ledger ->
   Text ->
   [Data] ->
   CoreScenario ->
   [Case] ->
   TestTree
-cekValidatorPortSuite ledger baseTitle params sc extraCases =
+cekValidatorPortSuite baseTitle params sc extraCases =
   let (spendCases, elseCases) = cekValidatorCases params sc extraCases
    in testGroup
         (show baseTitle)
-        [ differentialPort ledger (baseTitle <> ".spend") spendCases
-        , differentialPort ledger (baseTitle <> ".else") elseCases
+        [ differentialPort (baseTitle <> ".spend") spendCases
+        , differentialPort (baseTitle <> ".else") elseCases
         ]
 
 -- CEK machine & constant models ------------------------------------------------

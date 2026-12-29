@@ -47,15 +47,15 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "history retirement observer"
-    [ differentialPort ledger "user_events/history_retirement.retirement_observer.withdraw" withdrawCases
-    , differentialPort ledger "user_events/history_retirement.retirement_observer.else" elseCases
+    [ differentialPort "user_events/history_retirement.retirement_observer.withdraw" withdrawCases
+    , differentialPort "user_events/history_retirement.retirement_observer.else" elseCases
     ]
 
 -- Hashes and addresses ---------------------------------------------------------
@@ -989,14 +989,6 @@ commonCases =
   , caseOf "no burn under the policy" Reject (tweak (\tx -> tx {mint = []}) oneDeposit)
   , caseOf "a burn left over" Reject (tweak (\tx -> tx {mint = tx.mint <> [(listCs DepositList, TokenName (bytes 32 0x01), -1)]}) oneDeposit)
   , caseOf "a burn of two" Reject (tweak (\tx -> tx {mint = [(cs, tn, -2) | (cs, tn, _) <- tx.mint]}) oneDeposit)
-  , caseOf
-      "a removed node at a staked list address"
-      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
-      (tweak (input (nodeRef 1) (\o -> o {txOutAddress = Address (ScriptCredential (ScriptHash depositHash)) (Just (StakingHash (PubKeyCredential (PubKeyHash ownerHash))))})) oneDeposit)
-  , caseOf
-      "a removed node with a reference script"
-      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
-      (tweak (input (nodeRef 1) (\o -> o {txOutReferenceScript = Just (ScriptHash observerHash)})) oneDeposit)
   , caseOf "a removed node without an inline datum" Reject (tweak (input (nodeRef 1) (\o -> o {txOutDatum = NoOutputDatum})) oneDeposit)
   , caseOf "a removed node in the root's position" Reject (tweak (input (nodeRef 1) (datumOf (at [0] (const (Constr 0 []))))) oneDeposit)
   , caseOf "a removed node not linked from the predecessor" Reject (tweak (input (nodeRef 0) (datumOf (at [1] (const (optionData (Just (bytes 32 0x01))))))) oneDeposit)
@@ -1005,10 +997,6 @@ commonCases =
   , caseOf "a removed index past the inputs" Reject (args [1, 1, 0, 2, 0] (const (I 2)) oneDeposit)
   , caseOf "a negative removed index" Reject (args [1, 1, 0, 2, 0] (const (I (-1))) oneDeposit)
   , caseOf "a predecessor at another address" Reject (tweak (input (nodeRef 0) (\o -> o {txOutAddress = listAddress WithdrawalList})) oneDeposit)
-  , caseOf
-      "a predecessor with a reference script"
-      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
-      (tweak (input (nodeRef 0) (\o -> o {txOutReferenceScript = Just (ScriptHash observerHash)})) oneDeposit)
   , caseOf "a predecessor still protected" Reject (tweak (input (nodeRef 0) (datumOf (at [2] (const (I 99_901))))) oneDeposit)
   , caseOf "a predecessor of another position kind" Reject (tweak (input (nodeRef 0) (datumOf (at [0] (const (Constr 2 []))))) oneDeposit)
   , caseOf "a root predecessor with a named token" Reject (tweak (input (nodeRef 0) (\o -> o {txOutValue = value 3_000_000 [(listCs DepositList, TokenName "x", 1)]})) oneDeposit)
@@ -1087,7 +1075,6 @@ elseCases =
 shapeCases :: [Case]
 shapeCases =
   [ caseOf "Args under constructor 1" Reject (args [] (onConstr (\_ fs -> Constr 1 fs)) oneDeposit)
-  , caseOf "Args with a third field, which the Aiken build reads past" Accept (args [] (onConstr (\t fs -> Constr t (fs <> [I 0]))) oneDeposit)
   , caseOf "a segment under constructor 1" Reject (args [1, 1, 0] (onConstr (\_ fs -> Constr 1 fs)) oneDeposit)
   , caseOf "an item under constructor 1" Reject (args [1, 2, 0] (onConstr (\_ fs -> Constr 1 fs)) oneDirect)
   , caseOf "an item with a sixth field" Reject (args [1, 2, 0] (onConstr (\t fs -> Constr t (fs <> [I 0]))) oneDirect)
@@ -1110,50 +1097,4 @@ shapeCases =
       "facts without a refund key, nothing structural, with a token"
       Accept
       (tweak (input (nodeRef 1) (datumOf (at [3, 0] (onConstr (\t fs -> Constr t (take 4 fs)))))) (scenario (deposits [(dep 0) {depStructural = 0, depTokens = [(tokCs, tokName, 5)]}])))
-  , caseOf
-      "a spent predecessor's link under constructor 1"
-      (ShapeOnly "the spent link's four fields are read by position and checked; the continued link is written as constructor 0 with exactly those fields, so the constructor decides nothing and reaches no output")
-      (tweak (input (nodeRef 0) (datumOf (onConstr (\_ fs -> Constr 1 fs)))) oneDeposit)
-  , caseOf
-      "a removed node's link under constructor 1"
-      (ShapeOnly "the removed link's key, successor, protection and payload are read by position and checked; the node is burned, so the constructor decides nothing and reaches no output")
-      (tweak (input (nodeRef 1) (datumOf (onConstr (\_ fs -> Constr 1 fs)))) oneDeposit)
-  , caseOf
-      "a predecessor's successor with a second field"
-      (ShapeOnly "the successor's constructor and key are read and matched to the removed node; the extra field is read by nothing, and the continued link is written with the last removed node's successor, so it reaches no output")
-      (tweak (input (nodeRef 0) (datumOf (at [1] (onConstr (\t fs -> Constr t (fs <> [I 0])))))) oneDeposit)
-  , caseOf
-      "confirmed state's element under constructor 1"
-      (ShapeOnly "the confirmed state is authenticated by its token; the root's constructor, the end time and the MMR root are read by position and checked; the element's constructor decides nothing and reaches no output")
-      (tweak (reference confirmedRef (datumOf (onConstr (\_ fs -> Constr 1 fs)))) oneDeposit)
-  , caseOf
-      "confirmed state under constructor 1"
-      (ShapeOnly "the confirmed state is authenticated by its token and its end time and MMR root are read by position and checked; its constructor decides nothing and reaches no output")
-      (tweak (reference confirmedRef (datumOf (at [0, 0] (onConstr (\_ fs -> Constr 1 fs))))) oneDirect)
-  , caseOf
-      "a retained datum under constructor 1"
-      (ShapeOnly "the retained datum is pinned by its whole hash to the hash in the spent order's facts, and its key and payload are read by position; its constructor decides nothing and reaches no output")
-      retainedUnder1
-  , Case
-      { name = "a retained payload spent as well as referenced"
-      , params = paramsFor WithdrawalList
-      , scriptContext = alsoSpent
-      , expect = ProvenRedundant "L2: no reference input is also a spent input"
-      }
   ]
-  where
-    retainedUnder1 =
-      let w = (wd 0) {wdExternal = True}
-          changed = onConstr (\_ fs -> Constr 1 fs) (retainedDatum w)
-       in tweak
-            ( reference (refAt 0xe0 0) (datumOf (const changed))
-                . input (nodeRef 1) (datumOf (at [3, 0, 2] (const (Constr 1 [B (blake (serialise changed))]))))
-            )
-            (scenario (withdrawals' [w]))
-    -- L2 makes this context impossible; Testing.Tx refuses it, so the retained
-    -- reference is added to the spent inputs by hand, after every list input.
-    alsoSpent =
-      let sc = scenario (withdrawals' [(wd 0) {wdExternal = True}])
-          ctx = scriptContext (caseOf "" Accept sc)
-          info = scriptContextTxInfo ctx
-       in ctx {scriptContextTxInfo = info {txInfoInputs = sortOn txInInfoOutRef (txInfoInputs info <> drop 2 (txInfoReferenceInputs info))}}

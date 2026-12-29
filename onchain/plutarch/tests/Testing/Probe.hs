@@ -26,7 +26,7 @@ import PlutusLedgerApi.Common (MajorProtocolVersion (MajorProtocolVersion), Plut
 import PlutusLedgerApi.V3 (CurrencySymbol (CurrencySymbol), Data (B, Constr, I, List, Map), ScriptPurpose (Minting), TokenName (TokenName))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
-import Testing.Differential (Case (..), Expect (Accept, Reject), Ledger, differential, evaluated)
+import Testing.Differential (Case (..), Expect (Accept, Reject), differential, evaluated)
 import Testing.Tx (Tx (..), emptyTx, mintingContext)
 
 data Want
@@ -92,8 +92,8 @@ evalAlone script arguments = case evaluated script [List arguments] of
 {- | The cases of one pure kernel probe, evaluated directly on the compiled
 kernel without a minting-script @ScriptContext@ wrapper.
 -}
-probe :: Ledger -> Text -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [ProbeCase] -> TestTree
-probe _ledger title port cases =
+probe :: Text -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [ProbeCase] -> TestTree
+probe title port cases =
   testGroup
     (Text.unpack title <> ", probed")
     ( testCase "decodes as Plutus V3 at protocol version 11" decodes
@@ -120,11 +120,11 @@ probe _ledger title port cases =
 {- | 'probe' for any transaction-reading 'Port', each case with a change to the
 probe's transaction.
 -}
-probeWith :: Ledger -> Text -> Port -> [(ProbeCase, Tx -> Tx)] -> TestTree
-probeWith ledger title (Port opening) cases =
+probeWith :: Text -> Port -> [(ProbeCase, Tx -> Tx)] -> TestTree
+probeWith title (Port opening) cases =
   testGroup
     (Text.unpack title <> ", probed")
-    [ differential ledger title wrapped (fmap verdict cases)
+    [ differential title wrapped (fmap verdict cases)
     ]
   where
     wrapped = compiled $ plam $ \ctx ->

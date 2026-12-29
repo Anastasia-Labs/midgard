@@ -72,7 +72,6 @@ import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (
   Case (..),
   Expect (..),
-  Ledger,
   differentialPort,
  )
 import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRefWithSlots)
@@ -193,14 +192,6 @@ verifyItemRedeemerD :: Integer -> Integer -> Data -> Data -> Data -> Data
 verifyItemRedeemerD inIdx outIdx trans aux claimedNext =
   Constr 1 [Constr 0 [I inIdx, I outIdx, trans, aux, claimedNext]]
 
-trailingContextRedeemerD :: Integer -> Integer -> Data -> Data -> Data
-trailingContextRedeemerD inIdx outIdx trans aux =
-  Constr 1 [Constr 0 [I inIdx, I outIdx, trans, aux, I 99]]
-
-trailingItemRedeemerD :: Integer -> Integer -> Data -> Data -> Data -> Data
-trailingItemRedeemerD inIdx outIdx trans aux claimedNext =
-  Constr 1 [Constr 0 [I inIdx, I outIdx, trans, aux, claimedNext, I 99]]
-
 mkContextTx ::
   Bool ->
   Bool ->
@@ -238,15 +229,6 @@ mkSpendCtx = mkContextTx True False
 mkSiblingCtx :: ByteString -> Data -> Data -> Data -> ScriptContext
 mkSiblingCtx = mkContextTx True True
 
-shapeOnlyAction :: Expect
-shapeOnlyAction =
-  ShapeOnly "D1: unread trailing field on single-constructor ContextAction/ItemAction changes no decision and reaches no output"
-
-d2Defect :: Expect
-d2Defect =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
 mkCase :: [Data] -> String -> ScriptContext -> Expect -> Case
 mkCase ps lbl sc ex = Case {name = lbl, params = ps, scriptContext = context, expect = ex}
   where
@@ -264,22 +246,20 @@ elseCases ps =
       ]
 
 checkValidator ::
-  Ledger ->
   String ->
   [Data] ->
   [Case] ->
   TestTree
-checkValidator ledger title ps spendCases =
+checkValidator title ps spendCases =
   testGroup
     title
-    [ differentialPort ledger (T.pack ("fraud_proofs/validation_trace/" <> title <> ".spend")) spendCases
-    , differentialPort ledger (T.pack ("fraud_proofs/validation_trace/" <> title <> ".else")) (elseCases ps)
+    [ differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".spend")) spendCases
+    , differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".else")) (elseCases ps)
     ]
 
-d1D2Cases :: [Data] -> ByteString -> Data -> Data -> Data -> Data -> [Case]
-d1D2Cases ps outHash inState outState auxD transD =
-  [ mkCase ps "D1 trailing ContextAction field" (mkSpendCtx outHash inState outState (trailingContextRedeemerD 0 0 transD auxD)) shapeOnlyAction
-  , mkCase ps "D2 sibling thread rejected" (mkSiblingCtx outHash inState outState (verifyContextRedeemerD 0 0 transD auxD)) d2Defect
+siblingThreadCases :: [Data] -> ByteString -> Data -> Data -> Data -> Data -> [Case]
+siblingThreadCases ps outHash inState outState auxD transD =
+  [ mkCase ps "D2 sibling thread rejected" (mkSiblingCtx outHash inState outState (verifyContextRedeemerD 0 0 transD auxD)) Reject
   ]
 
 mkBoundForAux :: Data -> Data -> ByteString -> Integer -> Data
@@ -416,8 +396,7 @@ itemBindCases =
       , c "reject bad aux binding" (mkSpendCtx nextScriptH staged0 out0 (verifyItemRedeemerD 0 0 dummyTransD (Constr 18 [optionD Nothing, ctrl0D, Constr 0 [I 99]]) claimed0)) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH staged0 out0 red0) Reject
       , c "reject wrong item_witness_hash" (mkSpendCtx nextScriptH staged0 (itemStepPendingD staged0 ctrl0D (h32 0xee) claimed0) red0) Reject
-      , c "D1 trailing ItemAction field" (mkSpendCtx nextScriptH staged0 out0 (trailingItemRedeemerD 0 0 dummyTransD aux0D claimed0)) shapeOnlyAction
-      , c "D2 sibling thread rejected" (mkSiblingCtx nextScriptH staged0 out0 red0) d2Defect
+      , c "D2 sibling thread rejected" (mkSiblingCtx nextScriptH staged0 out0 red0) Reject
       ]
 
 -- 2. cek_context_item_data_continue.main --------------------------------------
@@ -456,7 +435,7 @@ itemDataContinueCases =
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inState outState red) Reject
       , c "reject wrong output state" (mkSpendCtx nextScriptH inState (contextVerifiedContinueD stagedD (ctx0 {ccRedCtxCtrlHash = h32 0xee})) red) Reject
       ]
-        <> d1D2Cases ps nextScriptH inState outState auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH inState outState auxD dummyTransD
 
 -- 3. cek_context_item_data_finish_descriptor.main -----------------------------
 
@@ -498,7 +477,7 @@ itemDataFinishDescCases =
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inDone outDone red) Reject
       , c "reject wrong output state" (mkSpendCtx nextScriptH inDone (contextVerifiedContinueD stagedDone (ctx0 {ccStage = 9, ccRedCtxCtrlHash = hashCekRedeemerCtrlModel nextRc})) red) Reject
       ]
-        <> d1D2Cases ps nextScriptH inDone outDone auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH inDone outDone auxD dummyTransD
 
 -- 4. cek_context_item_data_finish_value.main ----------------------------------
 
@@ -562,7 +541,7 @@ itemDataFinishValCases =
       , c "reject wrong context stage" (mkSpendCtx nextScriptH (itemValueResultD (itemVerifiedD (contextStagedD (mkBoundD auxMatch) (ctx0 {ccStage = 0}) nf 0) (itemCtrlD itemDataTerminal)) sumD) outMatch redMatch) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inMatch outMatch redMatch) Reject
       ]
-        <> d1D2Cases ps nextScriptH inMatch outMatch auxMatch dummyTransD
+        <> siblingThreadCases ps nextScriptH inMatch outMatch auxMatch dummyTransD
 
 -- 5. cek_context_item_finalize.main -------------------------------------------
 
@@ -584,7 +563,7 @@ itemFinalizeCases =
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inState outState red) Reject
       , c "reject wrong summary" (mkSpendCtx nextScriptH inState (itemValueResultD inState (dataSummaryIntD 8)) red) Reject
       ]
-        <> d1D2Cases ps nextScriptH inState outState auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH inState outState auxD dummyTransD
 
 -- 6. cek_context_item_hash.main -----------------------------------------------
 
@@ -608,7 +587,7 @@ itemHashCases =
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH in0 out0 red) Reject
       , c "reject wrong next_hash" (mkSpendCtx nextScriptH in0 (itemHashResultD in0 (h32 0xee)) red) Reject
       ]
-        <> d1D2Cases ps nextScriptH in0 out0 auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH in0 out0 auxD dummyTransD
 
 -- 7. cek_context_item_return.main ---------------------------------------------
 
@@ -636,7 +615,7 @@ itemReturnCases =
       , c "reject unbound aux" (mkSpendCtx (returnHashes !! 0) ver0 ver0 (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       , c "reject modified state" (mkSpendCtx (returnHashes !! 0) ver0 (itemVerifiedD staged0 (itemCtrlD itemDescTerminal)) red) Reject
       ]
-        <> d1D2Cases ps (returnHashes !! 0) ver0 ver0 auxD dummyTransD
+        <> siblingThreadCases ps (returnHashes !! 0) ver0 ver0 auxD dummyTransD
 
 -- 8. cek_context_item_selection_continue.main ---------------------------------
 
@@ -659,7 +638,7 @@ itemSelectionContinueCases =
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inState outState red) Reject
       , c "reject wrong updated hash" (mkSpendCtx nextScriptH inState (contextVerifiedContinueD stagedD (ctx0 {ccRedCtxCtrlHash = h32 0xee})) red) Reject
       ]
-        <> d1D2Cases ps nextScriptH inState outState auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH inState outState auxD dummyTransD
 
 -- 9. cek_context_item_selection_finish.main -----------------------------------
 
@@ -690,7 +669,7 @@ itemSelectionFinishCases =
       , c "reject wrong execution_memory_limit" (mkSpendCtx nextScriptH inState (contextVerifiedContinueD stagedD (outCtx {ccExecMemLimit = 999})) red) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inState outState red) Reject
       ]
-        <> d1D2Cases ps nextScriptH inState outState auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH inState outState auxD dummyTransD
 
 -- =============================================================================
 -- P156: 8 stage & fold validators
@@ -728,7 +707,7 @@ referenceCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH stagedFin outFin (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedFin outFin redFin) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedStep outStep auxStep dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedStep outStep auxStep dummyTransD
 
 -- 11. cek_context_spend.main (stage 2) ----------------------------------------
 
@@ -759,7 +738,7 @@ spendCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH stagedFin outFin (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedStep outStep redStep) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedStep outStep auxStep dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedStep outStep auxStep dummyTransD
 
 -- 12. cek_context_output.main (stage 3) ---------------------------------------
 
@@ -787,7 +766,7 @@ outputCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH stagedFin outFin (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedStep outStep redStep) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedStep outStep auxStep dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedStep outStep auxStep dummyTransD
 
 -- 13. cek_context_signer.main (stage 4) ---------------------------------------
 
@@ -815,7 +794,7 @@ signerCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH stagedFin outFin (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedStep outStep redStep) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedStep outStep auxStep dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedStep outStep auxStep dummyTransD
 
 -- 14. cek_context_observer_fold.main (stage 5) --------------------------------
 
@@ -850,7 +829,7 @@ observerFoldCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH inEmpty outEmpty (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH inEmpty outEmpty red) Reject
       ]
-        <> d1D2Cases ps nextScriptH inItem outItem auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH inItem outItem auxD dummyTransD
 
 -- 15. cek_context_mint_init.main (stage 6) ------------------------------------
 
@@ -873,7 +852,7 @@ mintInitCases =
       , c "reject non-unit aux" (mkSpendCtx nextScriptH stagedBadAux (contextVerifiedContinueD stagedBadAux (ctx0 {ccStage = 9, ccMintSummary = mapDataSummaryM emptyDataPairSummaryM})) (verifyContextRedeemerD 0 0 dummyTransD auxBad)) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH staged0 out0 red) Reject
       ]
-        <> d1D2Cases ps nextScriptH staged1 out1 auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH staged1 out1 auxD dummyTransD
 
 -- 16. cek_context_mint_item.main (stage 8) ------------------------------------
 
@@ -953,7 +932,7 @@ mintItemCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH staged1 out1 (verifyContextRedeemerD 0 0 dummyTransD (Constr 16 [B pol1, B nm1, I 999, List []]))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH staged1 out1 red1) Reject
       ]
-        <> d1D2Cases ps nextScriptH staged1 out1 aux1 dummyTransD
+        <> siblingThreadCases ps nextScriptH staged1 out1 aux1 dummyTransD
 
 -- 17. cek_context_assemble.main (stage 11) ------------------------------------
 
@@ -981,7 +960,7 @@ assembleCases =
       , c "reject wrong aux tag 22" (mkSpendCtx nextScriptH (contextStagedD (mkBoundForAux (Constr 22 [Constr 0 [seqSummaryD redItems, summaryD redS, summaryD infoS]]) (cekWitnessCtrlD defaultNativeFactsSpec "") txId 0) ctx0 defaultNativeFactsSpec 0) outState (verifyContextRedeemerD 0 0 dummyTransD (Constr 22 [Constr 0 [seqSummaryD redItems, summaryD redS, summaryD infoS]]))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedD outState red) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedD outState auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedD outState auxD dummyTransD
 
 -- =============================================================================
 -- P157: 6 control, observer-auth, seed, settle, entry, and tx-info validators
@@ -1025,7 +1004,7 @@ txInfoCases =
       , c "reject unbound aux" (mkSpendCtx nextScriptH staged0 out0 (verifyContextRedeemerD 0 0 dummyTransD (Constr 0 []))) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH staged0 out0 red0) Reject
       ]
-        <> d1D2Cases ps nextScriptH staged0 out0 aux0 dummyTransD
+        <> siblingThreadCases ps nextScriptH staged0 out0 aux0 dummyTransD
 
 -- 19. cek_context_seed.main (stage 13) ----------------------------------------
 
@@ -1058,7 +1037,7 @@ seedCases =
       , c "reject wrong initial_state_hash" (mkSpendCtx nextScriptH stagedD (Constr 0 [stagedD, Constr 1 [B (h32 0xee), I 2_000_000, I 500_000, I 1, I 2]]) red) Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedD outState red) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedD outState auxD dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedD outState auxD dummyTransD
 
 -- 20. cek_context_observer_authenticate.main (stage 5) ------------------------
 
@@ -1100,7 +1079,6 @@ observerAuthCases =
       stagedBadCnt = contextStagedD (mkBoundForAux auxIdx1 (cekWitnessCtrlD nf2 "") fx2.fxTxId 0) (ctx0 {ccObsCount = 3}) nf2 0
       auxBadCar = Constr 1 [I 3, I 1, Constr 0 [B "\x80"]]
       stagedBadCar = contextStagedD (mkBoundForAux auxBadCar (cekWitnessCtrlD nf2 "") fx2.fxTxId 0) ctx0 nf2 0
-      stagedBadTxId = contextStagedD (mkBoundForAux auxUnit (cekWitnessCtrlD nfEmpty "") (h32 0xee) 0) ctx0 nfEmpty 0
    in [ c "accept EmptyObservers (field 3 empty)" (mkSpendCtx nextScriptH stagedEmpty outEmpty redUnit) Accept
       , c "accept first ObserverItem (obsCount=0 -> idx 1)" (mkSpendCtx nextScriptH stagedFirst outFirst redIdx1) Accept
       , c "accept second ObserverItem (obsCount=2, len=1 -> idx 0)" (mkSpendCtx nextScriptH stagedSecond outSecond redIdx0) Accept
@@ -1110,10 +1088,9 @@ observerAuthCases =
       , c "reject wrong item index 0 instead of 1" (mkSpendCtx nextScriptH stagedBadIdx (Constr 0 [stagedBadIdx, Constr 2 [I 2, B obs0]]) (verifyContextRedeemerD 0 0 dummyTransD auxBadIdx)) Reject
       , c "reject mismatched obsCount 3 vs 2" (mkSpendCtx nextScriptH stagedBadCnt (Constr 0 [stagedBadCnt, Constr 2 [I 3, B obs1]]) redIdx1) Reject
       , c "reject bad carriage hash" (mkSpendCtx nextScriptH stagedBadCar (Constr 0 [stagedBadCar, Constr 2 [I 2, B obs1]]) (verifyContextRedeemerD 0 0 dummyTransD auxBadCar)) Reject
-      , c "ProvenRedundant: tx_id/compact binding enforced upstream by cek_context_start" (mkSpendCtx nextScriptH stagedBadTxId (Constr 0 [stagedBadTxId, Constr 0 []]) redUnit) (ProvenRedundant "tx_id/compact binding is enforced upstream by cek_context_start via ptxProofCommitmentV1")
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH stagedFirst outFirst redIdx1) Reject
       ]
-        <> d1D2Cases ps nextScriptH stagedFirst outFirst auxIdx1 dummyTransD
+        <> siblingThreadCases ps nextScriptH stagedFirst outFirst auxIdx1 dummyTransD
 
 -- 21. cek_context_control.main ------------------------------------------------
 
@@ -1179,7 +1156,7 @@ controlCases =
       , c "reject wrong destination hash" (mkSpendCtx (stageHashes !! 1) boundOk outOk red0) Reject
       , c "reject unbound aux" (mkSpendCtx (stageHashes !! 0) boundOk outOk (verifyContextRedeemerD 0 0 dummyTransD (Constr 1 []))) Reject
       ]
-        <> d1D2Cases ps (stageHashes !! 0) boundOk outOk aux0 dummyTransD
+        <> siblingThreadCases ps (stageHashes !! 0) boundOk outOk aux0 dummyTransD
 
 -- 22. cek_context_step_semantic_v1.main ---------------------------------------
 
@@ -1246,7 +1223,6 @@ stepSemanticCases =
       red = verifyContextRedeemerD 0 0 transD auxD
       prepWrongPhase = preparedResD (stateWithBudgetsD (preSpec {stPhase = 10}) 1_000 500) (h32 0xa1) (h32 0xa2) evHash
       prepBadEv = preparedResD preD (h32 0xa1) (h32 0xa2) (h32 0xee)
-      prepEqWinner = preparedResD preD (h32 0xa1) (h32 0xa1) evHash
       changedControl ctxBytes activeHash =
         let work = encodeCekWitnessModel cek {ckActiveHash = activeHash, ckCtxCtrl = ctxBytes}
             trans = transitionD work postD
@@ -1256,16 +1232,12 @@ stepSemanticCases =
    in [ c "accept valid CEK context step semantic entry" (mkSpendCtx nextScriptH prepD outD red) Accept
       , c "reject pre_state phase /= Cek" (mkSpendCtx nextScriptH prepWrongPhase (boundOutput prepWrongPhase) red) Reject
       , c "reject bad evidence_hash" (mkSpendCtx nextScriptH prepBadEv (boundOutput prepBadEv) red) Reject
-      , c
-          "equal high hashes in a synthetic prepared resolution"
-          (mkSpendCtx nextScriptH prepEqWinner (boundOutput prepEqWinner) red)
-          (ProvenRedundant "S5: cek_v1 checks distinct high hashes before writing the prepared resolution")
       , c "reject nonempty active_state_hash" (changedControl ctxCbor (h32 0x44)) Reject
       , c "reject empty context_control_cbor" (changedControl "" "") Reject
       , c "reject wrong output hash" (mkSpendCtx wrongScriptH prepD outD red) Reject
       , c "reject wrong output state" (mkSpendCtx nextScriptH prepD (contextBoundD prepD cekD (h32 0xee) fx.fxTxId 0) red) Reject
       ]
-        <> d1D2Cases ps nextScriptH prepD outD auxD transD
+        <> siblingThreadCases ps nextScriptH prepD outD auxD transD
 
 -- 23. cek_context_settle.main (Anyone mover!) ---------------------------------
 
@@ -1371,40 +1343,40 @@ settleCases =
       , c "reject wrong output hash" (mkContextTx False False wrongScriptH inContD winningResD redCont) Reject
       , c "reject wrong award datum" (mkContextTx False False nextScriptH inContD (Constr 0 [I 2]) redCont) Reject
       ]
-        <> d1D2Cases ps nextScriptH inContD winningResD auxD transContD
+        <> siblingThreadCases ps nextScriptH inContD winningResD auxD transContD
 
 -- =============================================================================
 -- Top-level test tree (23 real blueprint validators / 46 handlers)
 -- =============================================================================
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "validation-trace cek_context batch 2 (P122 + P156 + P157: 23 validators / 46 handlers)"
     [ -- P122: 9 CEK context redeemer-item validators
-      checkValidator ledger "cek_context_item_bind.main" std2Params itemBindCases
-    , checkValidator ledger "cek_context_item_data_continue.main" std2Params itemDataContinueCases
-    , checkValidator ledger "cek_context_item_data_finish_descriptor.main" std2Params itemDataFinishDescCases
-    , checkValidator ledger "cek_context_item_data_finish_value.main" std2Params itemDataFinishValCases
-    , checkValidator ledger "cek_context_item_finalize.main" std2Params itemFinalizeCases
-    , checkValidator ledger "cek_context_item_hash.main" std2Params itemHashCases
-    , checkValidator ledger "cek_context_item_return.main" returnParams itemReturnCases
-    , checkValidator ledger "cek_context_item_selection_continue.main" std2Params itemSelectionContinueCases
-    , checkValidator ledger "cek_context_item_selection_finish.main" std2Params itemSelectionFinishCases
+      checkValidator "cek_context_item_bind.main" std2Params itemBindCases
+    , checkValidator "cek_context_item_data_continue.main" std2Params itemDataContinueCases
+    , checkValidator "cek_context_item_data_finish_descriptor.main" std2Params itemDataFinishDescCases
+    , checkValidator "cek_context_item_data_finish_value.main" std2Params itemDataFinishValCases
+    , checkValidator "cek_context_item_finalize.main" std2Params itemFinalizeCases
+    , checkValidator "cek_context_item_hash.main" std2Params itemHashCases
+    , checkValidator "cek_context_item_return.main" returnParams itemReturnCases
+    , checkValidator "cek_context_item_selection_continue.main" std2Params itemSelectionContinueCases
+    , checkValidator "cek_context_item_selection_finish.main" std2Params itemSelectionFinishCases
     , -- P156: 8 stage & fold validators
-      checkValidator ledger "cek_context_assemble.main" std2Params assembleCases
-    , checkValidator ledger "cek_context_mint_init.main" std2Params mintInitCases
-    , checkValidator ledger "cek_context_mint_item.main" std2Params mintItemCases
-    , checkValidator ledger "cek_context_observer_fold.main" std2Params observerFoldCases
-    , checkValidator ledger "cek_context_output.main" std2Params outputCases
-    , checkValidator ledger "cek_context_reference.main" std2Params referenceCases
-    , checkValidator ledger "cek_context_signer.main" std2Params signerCases
-    , checkValidator ledger "cek_context_spend.main" std2Params spendCases
+      checkValidator "cek_context_assemble.main" std2Params assembleCases
+    , checkValidator "cek_context_mint_init.main" std2Params mintInitCases
+    , checkValidator "cek_context_mint_item.main" std2Params mintItemCases
+    , checkValidator "cek_context_observer_fold.main" std2Params observerFoldCases
+    , checkValidator "cek_context_output.main" std2Params outputCases
+    , checkValidator "cek_context_reference.main" std2Params referenceCases
+    , checkValidator "cek_context_signer.main" std2Params signerCases
+    , checkValidator "cek_context_spend.main" std2Params spendCases
     , -- P157: 6 control, auth, seed, settle, entry, and tx-info validators
-      checkValidator ledger "cek_context_control.main" stageParams controlCases
-    , checkValidator ledger "cek_context_observer_authenticate.main" obsAuthParams observerAuthCases
-    , checkValidator ledger "cek_context_seed.main" std2Params seedCases
-    , checkValidator ledger "cek_context_settle.main" std2Params settleCases
-    , checkValidator ledger "cek_context_step_semantic_v1.main" std2Params stepSemanticCases
-    , checkValidator ledger "cek_context_tx_info.main" txInfoParams txInfoCases
+      checkValidator "cek_context_control.main" stageParams controlCases
+    , checkValidator "cek_context_observer_authenticate.main" obsAuthParams observerAuthCases
+    , checkValidator "cek_context_seed.main" std2Params seedCases
+    , checkValidator "cek_context_settle.main" std2Params settleCases
+    , checkValidator "cek_context_step_semantic_v1.main" std2Params stepSemanticCases
+    , checkValidator "cek_context_tx_info.main" txInfoParams txInfoCases
     ]

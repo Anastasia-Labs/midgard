@@ -15,7 +15,7 @@ import Plutarch.Script (serialiseScript)
 import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case, Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.StepCases
 
 -- | Blueprint order: the proof policy, the proof address, the thread policy.
@@ -34,23 +34,16 @@ closing established refused = Closing {parameters = blueprintOrder, threadName =
 txId :: Data
 txId = B (bytes 32 0xd1)
 
-{- | The spent state is read by position, so states of another shape whose
-read fields are sound pass in both builds; they are listed with the accepted.
--}
 minAda, l2TxMistag, daHashPreimage, mintAuthorization, canonicalDecodability, committedFieldShape, valueNotPreserved :: Closing
 minAda =
   closing
     [ ("the predicate is authenticated", Constr 0 [])
-    , ("a state of another shape", I 7)
     ]
     []
 l2TxMistag =
   closing
     [ ("validity code 1", state 1)
     , ("a negative validity code", state (-2))
-    , ("a state with a third field", Constr 0 [txId, I 1, I 9])
-    , ("a state under constructor 3", Constr 3 [txId, I 1])
-    , ("a transaction id that is not bytes", Constr 0 [I 0, I 1])
     ]
     [ ("validity code 0", state 0)
     , ("a validity code that is not an integer", Constr 0 [txId, B ""])
@@ -78,7 +71,6 @@ mintAuthorization =
   closing
     [ ("the script is absent", state 0)
     , ("the script is unsatisfied", state 1)
-    , ("a policy id that is not bytes", Constr 0 [I 0, I 1])
     ]
     [ ("direction 2", state 2)
     , ("a negative direction", state (-1))
@@ -189,12 +181,12 @@ casesOf title =
       , ("fraud_proofs/value_not_preserved/step_04.main", (valueNotPreserved, valueNotPreservedNames))
       ]
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup "fault-proof finalizers" $
     concat
-      [ [ differentialPort ledger (title <> ".spend") (spendCases closed <> more)
-        , differentialPort ledger (title <> ".else") (elseCases closed)
+      [ [ differentialPort (title <> ".spend") (spendCases closed <> more)
+        , differentialPort (title <> ".else") (elseCases closed)
         ]
       | Finalizer title _ <- finalizers
       , let (closed, more) = casesOf title

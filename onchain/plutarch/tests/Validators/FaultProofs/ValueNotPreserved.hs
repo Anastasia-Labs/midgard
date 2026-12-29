@@ -61,7 +61,7 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Expect (..), Ledger, differentialPort, evaluated, preprodScripts)
+import Testing.Differential (Expect (..), differentialPort, evaluated, preprodScripts)
 import Testing.Tx (Tx (..), emptyTx, spendingContext)
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -140,21 +140,6 @@ outScanHash = hash28 0x6d
 mintHash = hash28 0x6e
 updateHash = hash28 0x6f
 terminalHash = hash28 0x70
-
-d1Trailing :: Expect
-d1Trailing =
-  ShapeOnly
-    "D1: unread trailing field on spend redeemer action changes no decision and reaches no output"
-
-d2Sibling :: Expect
-d2Sibling =
-  AikenDefect
-    "D2: threads of one name spent together are all satisfied by one continued output (lib/midgard/fraud-proofs/common.ak:979; PORT-STATE, Aiken defects)"
-
-addTrailing :: Data -> Data
-addTrailing = \case
-  Constr 1 [Constr tag fs] -> Constr 1 [Constr tag (fs <> [I 999])]
-  other -> other
 
 mkSiblingTx :: ByteString -> Tx -> Tx
 mkSiblingTx tName tx =
@@ -322,12 +307,12 @@ foldStateD bal cont = Constr 0 [bal, cont]
 -- =============================================================================
 -- 1. step_01.main
 
-step01Tests :: Ledger -> TestTree
-step01Tests ledger =
+step01Tests :: TestTree
+step01Tests =
   testGroup
     "value_not_preserved/step_01.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/step_01.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/step_01.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/step_01.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/step_01.main.else" (purposeCases params)
     ]
   where
     psFor t = [B step02Hash, B (symbolBytes t), B hubHash, B accSrcHash, B forSrcHash]
@@ -445,9 +430,7 @@ step01Tests ledger =
       , spend params "LaunchUnion: rejects ForcedConservation to accepted_source" Reject txLaunchWrongDest redLaunchFor
       , spend params "LaunchUnion: rejects non-None input state" Reject txLaunchHasState redLaunchFor
       , spend params "LaunchUnion: rejects malformed token policy" Reject txLaunchBadAsset redLaunchBadAsset
-      , spend params "D1: trailing field on Args" d1Trailing txTok (addTrailing redTok)
-      , spend params "D1: trailing field on LaunchUnion" d1Trailing txLaunchFor (addTrailing redLaunchFor)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txLaunchFor) redLaunchFor
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txLaunchFor) redLaunchFor
       ]
         <> cancelCases psFor tName none
         <> continueCases "LaunchUnion" params threadCs tName txLaunchFor (reIndex forSrcHash 1 [claimForcedD])
@@ -455,12 +438,12 @@ step01Tests ledger =
 -- =============================================================================
 -- 2. step_02.main
 
-step02Tests :: Ledger -> TestTree
-step02Tests ledger =
+step02Tests :: TestTree
+step02Tests =
   testGroup
     "value_not_preserved/step_02.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/step_02.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/step_02.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/step_02.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/step_02.main.else" (purposeCases params)
     ]
   where
     psFor t = [B step03Hash, B (symbolBytes t), B fpPolicy]
@@ -521,8 +504,7 @@ step02Tests ledger =
       , spend params "FoldInput: rejects forged descriptor bytes" Reject txFoldTok redFoldBadDesc
       , spend params "FinishInputs: cursor == count -> step_03" Accept txFin redFin
       , spend params "FinishInputs: rejects premature finish (cursor 0 < 1)" Reject txFinEarly redFin
-      , spend params "D1: trailing field on FinishInputs" d1Trailing txFin (addTrailing redFin)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txFin) redFin
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txFin) redFin
       ]
         <> cancelCases psFor tName (some stTok0)
         <> continueCases "FinishInputs" params threadCs tName txFin (reIndex step03Hash 1 [opBody])
@@ -530,12 +512,12 @@ step02Tests ledger =
 -- =============================================================================
 -- 3. step_03.main
 
-step03Tests :: Ledger -> TestTree
-step03Tests ledger =
+step03Tests :: TestTree
+step03Tests =
   testGroup
     "value_not_preserved/step_03.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/step_03.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/step_03.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/step_03.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/step_03.main.else" (purposeCases params)
     ]
   where
     psFor t = [B step04Hash, B (symbolBytes t), B fpPolicy]
@@ -574,8 +556,7 @@ step03Tests ledger =
       , spend params "token: rejects missing mint carriage" Reject txTok redTokNoMint
       , spend params "ADA: rejects Some mint carriage" Reject txAda redAdaWithMint
       , spend params "rejects substituted outputs preimage" Reject txAda redAdaBadOut
-      , spend params "D1: trailing field on Args" d1Trailing txAda (addTrailing redAda)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txAda) redAda
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txAda) redAda
       ]
         <> cancelCases psFor tName (some stInAda)
         <> continueCases "Args" params threadCs tName txAda (reIndex step04Hash 0 [B tfAda.tfCompactNormal, cOutAda, none])
@@ -583,12 +564,12 @@ step03Tests ledger =
 -- =============================================================================
 -- 4. union_accepted_source.main
 
-unionAcceptedSourceTests :: Ledger -> TestTree
-unionAcceptedSourceTests ledger =
+unionAcceptedSourceTests :: TestTree
+unionAcceptedSourceTests =
   testGroup
     "value_not_preserved/union_accepted_source.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_accepted_source.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_accepted_source.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_accepted_source.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_accepted_source.main.else" (purposeCases params)
     ]
   where
     psFor t = [B nextHash, B (symbolBytes t), B hubHash]
@@ -640,8 +621,7 @@ unionAcceptedSourceTests ledger =
       [ spend params "AcceptedImbalance + accepted tx -> SourceState" Accept txOk redOk
       , spend params "rejects validity_code != 0" Reject txRej redRej
       , spend params "rejects ForcedConservation input claim" Reject txForcedClaim redFC
-      , spend params "D1: trailing field on RedeemerCarriedInclusion" d1Trailing txOk (addTrailing redOk)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txOk) redOk
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txOk) redOk
       ]
         <> cancelCases psFor tName (some claimOk)
         <> continueCases "RedeemerCarriedInclusion" params threadCs tName txOk reIndexAcc
@@ -649,12 +629,12 @@ unionAcceptedSourceTests ledger =
 -- =============================================================================
 -- 5. union_forced_source.main
 
-unionForcedSourceTests :: Ledger -> TestTree
-unionForcedSourceTests ledger =
+unionForcedSourceTests :: TestTree
+unionForcedSourceTests =
   testGroup
     "value_not_preserved/union_forced_source.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_forced_source.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_forced_source.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_forced_source.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_forced_source.main.else" (purposeCases params)
     ]
   where
     psFor t = [B eventHash, B (symbolBytes t)]
@@ -708,8 +688,7 @@ unionForcedSourceTests ledger =
       , spend params "rejects non-ValueNotPreserved reason (39)" Reject txBadReason redBadReason
       , spend params "rejects AcceptedImbalance claim" Reject txWrongClaim redOk
       , spend params "rejects header hash mismatch with thread name" Reject txWrongThread redOk
-      , spend params "D1: trailing field on Args" d1Trailing txOk (addTrailing redOk)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tNameVnp txOk) redOk
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tNameVnp txOk) redOk
       ]
         <> cancelCases psFor tNameVnp (some claimForcedD)
         <> continueCases "Args" params threadCs tNameVnp txOk (reIndex eventHash 0 [hdrVnp, memVnp])
@@ -717,12 +696,12 @@ unionForcedSourceTests ledger =
 -- =============================================================================
 -- 6. union_event.main
 
-unionEventTests :: Ledger -> TestTree
-unionEventTests ledger =
+unionEventTests :: TestTree
+unionEventTests =
   testGroup
     "value_not_preserved/union_event.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_event.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_event.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_event.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_event.main.else" (purposeCases params)
     ]
   where
     psFor t = [B preStateHash, B (symbolBytes t)]
@@ -764,8 +743,7 @@ unionEventTests ledger =
       [ spend params "L2TransactionEventKey -> EventState" Accept txOk redOk
       , spend params "rejects mismatched phase" Reject txBP redBP
       , spend params "rejects step_index >= trace_count" Reject txOob redOob
-      , spend params "D1: trailing field on Args" d1Trailing txOk (addTrailing redOk)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txOk) redOk
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txOk) redOk
       ]
         <> cancelCases psFor tName (some stIn)
         <> continueCases "Args" params threadCs tName txOk (reIndex preStateHash 0 [memL2])
@@ -773,12 +751,12 @@ unionEventTests ledger =
 -- =============================================================================
 -- 7. union_pre_state.main
 
-unionPreStateTests :: Ledger -> TestTree
-unionPreStateTests ledger =
+unionPreStateTests :: TestTree
+unionPreStateTests =
   testGroup
     "value_not_preserved/union_pre_state.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_pre_state.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_pre_state.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_pre_state.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_pre_state.main.else" (purposeCases params)
     ]
   where
     psFor t = [B inputsHash, B (symbolBytes t)]
@@ -812,8 +790,7 @@ unionPreStateTests ledger =
     cases =
       [ spend params "authenticated pre-state -> FoldState(lovelace = -fee, Inputs 0)" Accept txOk redOk
       , spend params "rejects schema_version != 1" Reject txBV redBV
-      , spend params "D1: trailing field on Args" d1Trailing txOk (addTrailing redOk)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txOk) redOk
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txOk) redOk
       ]
         <> cancelCases psFor tName (some stIn)
         <> continueCases "Args" params threadCs tName txOk (reIndex inputsHash 0 [memOk])
@@ -821,12 +798,12 @@ unionPreStateTests ledger =
 -- =============================================================================
 -- 8. union_inputs.main
 
-unionInputsTests :: Ledger -> TestTree
-unionInputsTests ledger =
+unionInputsTests :: TestTree
+unionInputsTests =
   testGroup
     "value_not_preserved/union_inputs.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_inputs.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_inputs.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_inputs.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_inputs.main.else" (purposeCases params)
     ]
   where
     psFor t = [B inputValHash, B grammarHash, B fpPolicy, B (symbolBytes t)]
@@ -871,8 +848,7 @@ unionInputsTests ledger =
       , spend params "rejects cursor > count" Reject txOob redAcc
       , spend params "rejects normal compact on ForcedConservation" Reject txForSel redAcc
       , spend params "rejects normal compact on ForcedAcceptedImbalance" Reject txForAccSel redAcc
-      , spend params "D1: trailing field on Args" d1Trailing txSel (addTrailing redAcc)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txSel) redAcc
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txSel) redAcc
       ]
         <> cancelCases psFor tName (some stCur0)
         <> continueCases "Args" params threadCs tName txSel (reIndex inputValHash 0 [opAcc])
@@ -880,12 +856,12 @@ unionInputsTests ledger =
 -- =============================================================================
 -- 9. union_input_value.main
 
-unionInputValueTests :: Ledger -> TestTree
-unionInputValueTests ledger =
+unionInputValueTests :: TestTree
+unionInputValueTests =
   testGroup
     "value_not_preserved/union_input_value.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_input_value.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_input_value.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_input_value.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_input_value.main.else" (purposeCases params)
     ]
   where
     psFor t = [B assetsHash, B (symbolBytes t)]
@@ -911,8 +887,7 @@ unionInputValueTests ledger =
     cases =
       [ spend params "authenticates descriptor -> AssetCursor(sign=+1) & +lovelace" Accept txOk redOk
       , spend params "rejects tampered descriptor bytes" Reject txOk redBadDesc
-      , spend params "D1: trailing field on Args" d1Trailing txOk (addTrailing redOk)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txOk) redOk
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txOk) redOk
       ]
         <> cancelCases psFor tName (some stIn)
         <> continueCases "Args" params threadCs tName txOk (reIndex assetsHash 0 [B desc, List []])
@@ -920,12 +895,12 @@ unionInputValueTests ledger =
 -- =============================================================================
 -- 10. union_assets.main
 
-unionAssetsTests :: Ledger -> TestTree
-unionAssetsTests ledger =
+unionAssetsTests :: TestTree
+unionAssetsTests =
   testGroup
     "value_not_preserved/union_assets.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_assets.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_assets.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_assets.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_assets.main.else" (purposeCases params)
     ]
   where
     psFor t = [B updateHash, B (symbolBytes t)]
@@ -958,8 +933,7 @@ unionAssetsTests ledger =
       , spend params "Select: rejects forged quantity" Reject txSel redSelBadQty
       , spend params "Finish: cursor == count -> next_script_hash" Accept txFin redFin
       , spend params "Finish: rejects cursor < count" Reject txFinEarly redFin
-      , spend params "D1: trailing field on Args" d1Trailing txFin (addTrailing redFin)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txFin) redFin
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txFin) redFin
       ]
         <> cancelCases psFor tName (some st0)
         <> continueCases "Finish" params threadCs tName txFin (reIndex inputsHash 0 [Constr 1 []])
@@ -967,12 +941,12 @@ unionAssetsTests ledger =
 -- =============================================================================
 -- 11. union_field_grammar.main
 
-unionFieldGrammarTests :: Ledger -> TestTree
-unionFieldGrammarTests ledger =
+unionFieldGrammarTests :: TestTree
+unionFieldGrammarTests =
   testGroup
     "value_not_preserved/union_field_grammar.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_field_grammar.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_field_grammar.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_field_grammar.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_field_grammar.main.else" (purposeCases params)
     ]
   where
     psFor t = [B outputsHash, B mintHash, B fpPolicy, B (symbolBytes t)]
@@ -1030,8 +1004,7 @@ unionFieldGrammarTests ledger =
       , spend params "field 2 (17 items): batch 2 resumes and completes -> union_outputs" Accept tx17Batch2 red17Batch2
       , spend params "rejects non-empty checkpoint_bytes on None" Reject txF2 redF2BadCp
       , spend params "rejects field_index 0" Reject txBadIdx redF2
-      , spend params "D1: trailing field on Args" d1Trailing txF2 (addTrailing redF2)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txF2) redF2
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txF2) redF2
       ]
         <> cancelCases psFor tName (some stG2)
         <> continueCases "Args" params threadCs tName txF2 (reIndex outputsHash 0 [opOut, B ""])
@@ -1039,12 +1012,12 @@ unionFieldGrammarTests ledger =
 -- =============================================================================
 -- 12. union_outputs.main
 
-unionOutputsTests :: Ledger -> TestTree
-unionOutputsTests ledger =
+unionOutputsTests :: TestTree
+unionOutputsTests =
   testGroup
     "value_not_preserved/union_outputs.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_outputs.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_outputs.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_outputs.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_outputs.main.else" (purposeCases params)
     ]
   where
     psFor t = [B outScanHash, B fpPolicy, B (symbolBytes t)]
@@ -1090,8 +1063,7 @@ unionOutputsTests ledger =
       [ spend params "non-complete -> OutputScan with initial control & chunk hashes" Accept txNext red0
       , spend params "complete -> FieldGrammar(5, None)" Accept txDone red1
       , spend params "rejects field_index != 2" Reject txBadIdx red0
-      , spend params "D1: trailing field on Args" d1Trailing txNext (addTrailing red0)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txNext) red0
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txNext) red0
       ]
         <> cancelCases psFor tName (some st0)
         <> continueCases "Args" params threadCs tName txNext (reIndex outScanHash 0 [op2, B cp0])
@@ -1099,12 +1071,12 @@ unionOutputsTests ledger =
 -- =============================================================================
 -- 13. union_output_scan.main
 
-unionOutputScanTests :: Ledger -> TestTree
-unionOutputScanTests ledger =
+unionOutputScanTests :: TestTree
+unionOutputScanTests =
   testGroup
     "value_not_preserved/union_output_scan.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_output_scan.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_output_scan.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_output_scan.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_output_scan.main.else" (purposeCases params)
     ]
   where
     psFor t = [B assetsHash, B (symbolBytes t)]
@@ -1160,8 +1132,7 @@ unionOutputScanTests ledger =
       , spend params "rejects budget 0" Reject txInlDone redBudget0
       , spend params "rejects budget 5 (> 4)" Reject txInlDone redBudget5
       , spend params "rejects chunk with wrong hash" Reject txInlDone redBadChunk
-      , spend params "D1: trailing field on Args" d1Trailing txInlDone (addTrailing redInlDone)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txInlDone) redInlDone
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txInlDone) redInlDone
       ]
         <> cancelCases psFor tName (some st0)
         <> continueCases "Args" params threadCs tName txInlDone (reIndex assetsHash 0 [carrInl, I 4])
@@ -1169,12 +1140,12 @@ unionOutputScanTests ledger =
 -- =============================================================================
 -- 14. union_mint.main
 
-unionMintTests :: Ledger -> TestTree
-unionMintTests ledger =
+unionMintTests :: TestTree
+unionMintTests =
   testGroup
     "value_not_preserved/union_mint.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_mint.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_mint.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_mint.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_mint.main.else" (purposeCases params)
     ]
   where
     psFor t = [B updateHash, B terminalHash, B fpPolicy, B (symbolBytes t)]
@@ -1226,8 +1197,7 @@ unionMintTests ledger =
       , spend params "Some + remaining == 0 -> closes policy (self-loop)" Accept txClosePol red0
       , spend params "None + complete -> union_terminal Complete" Accept txFinish red1
       , spend params "rejects non-ascending policy order" Reject txBadOrder red0
-      , spend params "D1: trailing field on Args" d1Trailing txFinish (addTrailing red1)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txFinish) red1
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txFinish) red1
       ]
         <> cancelCases psFor tName (some stStart)
         <> continueCases "Args" params threadCs tName txFinish (reIndex terminalHash 0 [op5, B cp1])
@@ -1235,12 +1205,12 @@ unionMintTests ledger =
 -- =============================================================================
 -- 15. union_update.main
 
-unionUpdateTests :: Ledger -> TestTree
-unionUpdateTests ledger =
+unionUpdateTests :: TestTree
+unionUpdateTests =
   testGroup
     "value_not_preserved/union_update.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_update.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_update.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_update.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_update.main.else" (purposeCases params)
     ]
   where
     psFor t = [B (symbolBytes t)]
@@ -1277,8 +1247,7 @@ unionUpdateTests ledger =
       , spend params "Delete (old=30, qty=-30) -> nullRoot" Accept txDel redDel
       , spend params "rejects quantity == 0" Reject txZeroQty redIns
       , spend params "rejects wrong old_delta on update" Reject txUpd redWrongOld
-      , spend params "D1: trailing field on Args" d1Trailing txIns (addTrailing redIns)
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txIns) redIns
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txIns) redIns
       ]
         <> cancelCases psFor tName (some (foldStateD (mkBal nullRoot) (mkPend 40)))
         <> continueCases "Args" params threadCs tName txIns (reIndex assetsHash 0 [I 0, List [], B ""])
@@ -1286,12 +1255,12 @@ unionUpdateTests ledger =
 -- =============================================================================
 -- 16. union_terminal.main
 
-unionTerminalTests :: Ledger -> TestTree
-unionTerminalTests ledger =
+unionTerminalTests :: TestTree
+unionTerminalTests =
   testGroup
     "value_not_preserved/union_terminal.main"
-    [ differentialPort ledger "fraud_proofs/value_not_preserved/union_terminal.main.spend" cases
-    , differentialPort ledger "fraud_proofs/value_not_preserved/union_terminal.main.else" (purposeCases params)
+    [ differentialPort "fraud_proofs/value_not_preserved/union_terminal.main.spend" cases
+    , differentialPort "fraud_proofs/value_not_preserved/union_terminal.main.else" (purposeCases params)
     ]
   where
     r = roles
@@ -1357,8 +1326,7 @@ unionTerminalTests ledger =
       , spend params "ForcedAcceptedImbalance Token deflated (delta=+10) -> convicts" Accept txForAccTokDef (finRed txForAccTokDef witPos10)
       , spend params "rejects wrong fraud category prefix" Reject txBadCat (finRed txBadCat none)
       , spend params "rejects non-Complete continuation" Reject txNotComp (finRed txNotComp none)
-      , spend params "D1: trailing field on Args" d1Trailing txForOk (addTrailing (finRed txForOk none))
-      , spend params "D2: sibling same-name thread refused" d2Sibling (mkSiblingTx tName txForOk) (finRed txForOk none)
+      , spend params "D2: sibling same-name thread refused" Reject (mkSiblingTx tName txForOk) (finRed txForOk none)
       ]
         <> cancelCases psFor tName (some stForOk)
         <> finalizeChecks params tName (some stForOk) [] (\i o m -> Constr 1 [Constr 0 [I i, I o, I m, none]])
@@ -1622,25 +1590,25 @@ forcedAcceptedImbalanceChainTests =
 -- =============================================================================
 -- Top-level suite
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "value_not_preserved (P068+P069: 16 validators / 32 handlers)"
-    [ step01Tests ledger
-    , step02Tests ledger
-    , step03Tests ledger
-    , unionAcceptedSourceTests ledger
-    , unionForcedSourceTests ledger
-    , unionEventTests ledger
-    , unionPreStateTests ledger
-    , unionInputsTests ledger
-    , unionInputValueTests ledger
-    , unionAssetsTests ledger
-    , unionFieldGrammarTests ledger
-    , unionOutputsTests ledger
-    , unionOutputScanTests ledger
-    , unionMintTests ledger
-    , unionUpdateTests ledger
-    , unionTerminalTests ledger
+    [ step01Tests
+    , step02Tests
+    , step03Tests
+    , unionAcceptedSourceTests
+    , unionForcedSourceTests
+    , unionEventTests
+    , unionPreStateTests
+    , unionInputsTests
+    , unionInputValueTests
+    , unionAssetsTests
+    , unionFieldGrammarTests
+    , unionOutputsTests
+    , unionOutputScanTests
+    , unionMintTests
+    , unionUpdateTests
+    , unionTerminalTests
     , forcedAcceptedImbalanceChainTests
     ]

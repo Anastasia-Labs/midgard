@@ -34,19 +34,19 @@ import PlutusCore.Evaluation.Machine.CostingFun.Core
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
-import Testing.Differential (Ledger, evaluated)
+import Testing.Differential (evaluated)
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "cek kernel, first slice"
     [ testGroup "model and oracle" (modelChecks <> oracleChecks)
-    , testGroup "cek_proof_v1" (proofProbes ledger)
-    , testGroup "cek_constant_v1" (constantProbes ledger)
-    , testGroup "bls12_381_point_v1" (blsProbes ledger)
-    , testGroup "cek_cost_v1" (costProbes ledger)
-    , testGroup "cek_builtin_v1" (builtinProbes ledger)
+    , testGroup "cek_proof_v1" proofProbes
+    , testGroup "cek_constant_v1" constantProbes
+    , testGroup "bls12_381_point_v1" blsProbes
+    , testGroup "cek_cost_v1" costProbes
+    , testGroup "cek_builtin_v1" builtinProbes
     ]
 
 -- Port wrappers -------------------------------------------------------------------
@@ -131,33 +131,33 @@ modelChecks =
 
 -- Proof -------------------------------------------------------------------------
 
-proofProbes :: Ledger -> [TestTree]
-proofProbes ledger =
-  [ probe ledger "cek_proof_v1.hash_constant_value.mint" (plam $ \a -> pB (phashConstantValue # bytesAt 0 a # bytesAt 1 a # intAt 2 a # bytesAt 3 a # intAt 4 a)) $
+proofProbes :: [TestTree]
+proofProbes =
+  [ probe "cek_proof_v1.hash_constant_value.mint" (plam $ \a -> pB (phashConstantValue # bytesAt 0 a # bytesAt 1 a # intAt 2 a # bytesAt 3 a # intAt 4 a)) $
       [ c "cost: a constant value" (args (h 1) (h 2) 5 (h 3) 7) (Returns (B (constantHash (h 1) (h 2) 5 (h 3) 7)))
       , c "the widest length and memory" (args (h 1) (h 2) u64 (h 3) u64) (Returns (B (constantHash (h 1) (h 2) u64 (h 3) u64)))
       , c "zero length and memory" (args (h 1) (h 2) 0 (h 3) 0) (Returns (B (constantHash (h 1) (h 2) 0 (h 3) 0)))
       ]
         <> [c ("refuses " <> label) a Fails | (label, a) <- [("a short type root", args short (h 2) 5 (h 3) 7), ("a long payload root", args (h 1) long 5 (h 3) 7), ("a short semantic root", args (h 1) (h 2) 5 short 7), ("a negative length", args (h 1) (h 2) (-1) (h 3) 7), ("a length of 2^64", args (h 1) (h 2) (u64 + 1) (h 3) 7), ("a negative memory", args (h 1) (h 2) 5 (h 3) (-1)), ("a memory of 2^64", args (h 1) (h 2) 5 (h 3) (u64 + 1))]]
-  , probe ledger "cek_proof_v1.hash_lambda_value.mint" (plam $ \a -> pB (phashLambdaValue # bytesAt 0 a # bytesAt 1 a)) (pairCases "\x83\x01")
-  , probe ledger "cek_proof_v1.hash_delay_value.mint" (plam $ \a -> pB (phashDelayValue # bytesAt 0 a # bytesAt 1 a)) (pairCases "\x83\x02")
-  , probe ledger "cek_proof_v1.hash_constr_value.mint" (plam $ \a -> pB (phashConstrValue # intAt 0 a # intAt 1 a # bytesAt 2 a)) $
+  , probe "cek_proof_v1.hash_lambda_value.mint" (plam $ \a -> pB (phashLambdaValue # bytesAt 0 a # bytesAt 1 a)) (pairCases "\x83\x01")
+  , probe "cek_proof_v1.hash_delay_value.mint" (plam $ \a -> pB (phashDelayValue # bytesAt 0 a # bytesAt 1 a)) (pairCases "\x83\x02")
+  , probe "cek_proof_v1.hash_constr_value.mint" (plam $ \a -> pB (phashConstrValue # intAt 0 a # intAt 1 a # bytesAt 2 a)) $
       [ c ("cost: tag " <> show t <> ", count " <> show n) [I t, I n, B (h 4)] (Returns (B (valueHash ("\x84\x03" <> uint t <> uint n <> item (h 4)))))
       | (t, n) <- [(0, 0), (7, 3), (u64, u32)]
       ]
         <> [c ("refuses " <> label) a Fails | (label, a) <- [("a tag of 2^64", [I (u64 + 1), I 1, B (h 4)]), ("a negative tag", [I (-1), I 1, B (h 4)]), ("a count of 2^32", [I 0, I (u32 + 1), B (h 4)]), ("a negative count", [I 0, I (-1), B (h 4)]), ("a short root", [I 0, I 1, B short])]]
-  , probe ledger "cek_proof_v1.hash_builtin_value.mint" (plam $ \a -> pB (phashBuiltinValue # intAt 0 a # intAt 1 a # intAt 2 a # bytesAt 3 a)) $
+  , probe "cek_proof_v1.hash_builtin_value.mint" (plam $ \a -> pB (phashBuiltinValue # intAt 0 a # intAt 1 a # intAt 2 a # bytesAt 3 a)) $
       [ c ("cost: tag " <> show t) [I t, I f, I n, B (h 5)] (Returns (B (valueHash ("\x85\x04" <> uint t <> uint f <> uint n <> item (h 5)))))
       | (t, f, n) <- [(0, 0, 0), (100, 2, 3), (28, u32, u32)]
       ]
         <> [c ("refuses " <> label) a Fails | (label, a) <- [("tag 101", [I 101, I 0, I 0, B (h 5)]), ("tag -1", [I (-1), I 0, I 0, B (h 5)]), ("forces of 2^32", [I 0, I (u32 + 1), I 0, B (h 5)]), ("a negative count", [I 0, I 0, I (-1), B (h 5)]), ("a long root", [I 0, I 0, I 0, B long])]]
-  , probe ledger "cek_proof_v1.hash_bls_miller_loop_value.mint" (plam $ \a -> pB (phashBlsMillerLoopValue # bytesAt 0 a)) $
+  , probe "cek_proof_v1.hash_bls_miller_loop_value.mint" (plam $ \a -> pB (phashBlsMillerLoopValue # bytesAt 0 a)) $
       [ c "cost: the golden of cek-proof-v1.test.ak" [B (expressionHash 0 (h 1) (h 2))] (Returns (B (hex "d93762ca25b0c585073f9e97f50873b76e13de1290182f6bb4744d29d9fb3fb7")))
       , c "refuses a short root" [B short] Fails
       , c "refuses an empty root" [B ""] Fails
       ]
-  , probe ledger "cek_proof_v1.hash_bls_miller_loop_expression.mint" (plam $ \a -> pB (phashBlsMillerLoopExpression # bytesAt 0 a # bytesAt 1 a)) (expressionCases 0 "6bd7d80222a87e5a09102534274099c501f82c5d898fe75f24fdc951c2fb3cc0")
-  , probe ledger "cek_proof_v1.hash_bls_multiply_expression.mint" (plam $ \a -> pB (phashBlsMultiplyExpression # bytesAt 0 a # bytesAt 1 a)) (expressionCases 1 "be5de65e45ff867ca8394e227ee30e4f8cfaee0d4cb1d2834fe1af943b806082")
+  , probe "cek_proof_v1.hash_bls_miller_loop_expression.mint" (plam $ \a -> pB (phashBlsMillerLoopExpression # bytesAt 0 a # bytesAt 1 a)) (expressionCases 0 "6bd7d80222a87e5a09102534274099c501f82c5d898fe75f24fdc951c2fb3cc0")
+  , probe "cek_proof_v1.hash_bls_multiply_expression.mint" (plam $ \a -> pB (phashBlsMultiplyExpression # bytesAt 0 a # bytesAt 1 a)) (expressionCases 1 "be5de65e45ff867ca8394e227ee30e4f8cfaee0d4cb1d2834fe1af943b806082")
   ]
   where
     args tr pr l sr m = [B tr, B pr, I l, B sr, I m]
@@ -377,30 +377,30 @@ payloads =
   , ("constructor 2^64 - 1", serialiseD (Constr u64 []))
   ]
 
-constantProbes :: Ledger -> [TestTree]
-constantProbes ledger =
-  [ probe ledger "cek_constant_v1.decode_constant_type.mint" (plam $ \a -> pdecodeConstantType # bytesAt 0 a) $
+constantProbes :: [TestTree]
+constantProbes =
+  [ probe "cek_constant_v1.decode_constant_type.mint" (plam $ \a -> pdecodeConstantType # bytesAt 0 a) $
       [c ((if t `elem` [TInt, TList (TPair TStr (TArray TValue)), last types] then "cost: " else "") <> tyLabel t) [B (tyCbor t)] (Returns (tyD t)) | t <- types]
         <> [c ("refuses " <> label) [B b] Fails | (label, b) <- badTypes]
-  , probe ledger "cek_constant_v1.constant_type_is_known.mint" (plam $ \a -> pbool (pconstantTypeIsKnown # bytesAt 0 a)) $
+  , probe "cek_constant_v1.constant_type_is_known.mint" (plam $ \a -> pbool (pconstantTypeIsKnown # bytesAt 0 a)) $
       [c ("cost: " <> tyLabel t) [B (tyCbor t)] (Returns (boolD True)) | t <- [TInt, TList (TPair TStr (TArray TValue))]]
         <> [c ("refuses " <> label) [B b] Fails | (label, b) <- badTypes]
-  , probe ledger "cek_constant_v1.decode_constant_payload.mint" (plam $ \a -> pdecodeConstantPayload # bytesAt 0 a) $
+  , probe "cek_constant_v1.decode_constant_payload.mint" (plam $ \a -> pdecodeConstantPayload # bytesAt 0 a) $
       [ c ((if label `elem` costed then "cost: " else "") <> label) [B b] (maybe Fails Returns (Oracle.ledgerPayload b))
       | (label, b) <- payloads
       ]
-  , probe ledger "cek_constant_v1.value_data_is_canonical.mint" (plam $ \a -> pbool (pvalueDataIsCanonical # pat 0 a)) $
+  , probe "cek_constant_v1.value_data_is_canonical.mint" (plam $ \a -> pbool (pvalueDataIsCanonical # pat 0 a)) $
       [c ((if label == "the quantity bounds" then "cost: " else "") <> label) [d] (Returns (boolD (valueCanonical d))) | (label, d) <- values]
-  , probe ledger "cek_constant_v1.decode_constant_witness.mint" (plam $ \a -> pdecodeConstantWitness (pat 0 a) (\t p -> pconstrData t p)) $
+  , probe "cek_constant_v1.decode_constant_witness.mint" (plam $ \a -> pdecodeConstantWitness (pat 0 a) (\t p -> pconstrData t p)) $
       [c ((if label == "a pair" then "cost: " else "") <> label) [witness t d] (Returns (Constr 0 [tyD t, d])) | (label, t, d) <- typed]
         <> [c ("refuses " <> label) [witness t d] Fails | (label, t, d) <- mistyped]
         <> [c "refuses a type of tag 7" [rawWitness "\x9f\x07\xff" "\x00"] Fails, c "refuses a noncanonical payload" [rawWitness "\x9f\x00\xff" "\x19\x00\x17"] Fails]
-  , probe ledger "cek_constant_v1.witness_payload.mint" (plam $ \a -> pdecodeConstantWitness (pat 0 a) (\_ p -> p)) $
+  , probe "cek_constant_v1.witness_payload.mint" (plam $ \a -> pdecodeConstantWitness (pat 0 a) (\_ p -> p)) $
       [ c "cost: a pair, the payload read alone" [witness (TPair TInt TBytes) (Constr 0 [I 1, B "\x02"])] (Returns (Constr 0 [I 1, B "\x02"]))
       , c "refuses a type of tag 7, which the payload does not read" [rawWitness "\x9f\x07\xff" "\x00"] Fails
       , c "refuses a payload of another type" [witness TBool (I 1)] Fails
       ]
-  , probe ledger "cek_constant_v1.constant_root.mint" (plam $ \a -> pB (pconstantRoot # pat 0 a)) $
+  , probe "cek_constant_v1.constant_root.mint" (plam $ \a -> pB (pconstantRoot # pat 0 a)) $
       [c ((if label `elem` ["integer 41", "a list [1, 2]", "8,800 zero bytes"] then "cost: " else "") <> label) [w] (Returns (B (hex r))) | (label, w, r, _) <- rootGoldens]
         <> [c label [witness t d] Succeeds | (label, t, d) <- typed]
         <> [c ("sweep " <> show k) [witness TData d] Succeeds | (k, d) <- zip [0 :: Int ..] sweepData]
@@ -410,7 +410,7 @@ constantProbes ledger =
            , c "refuses the spelling d866820780 of constructor 7" [rawWitness "\x9f\x08\xff" (hex "d866820780")] Fails
            , c "refuses a mistyped payload" [witness TInt (B "")] Fails
            ]
-  , probe ledger "cek_constant_v1.semantic_constant_root.mint" (plam $ \a -> pB (psemanticConstantRoot # bytesAt 0 a # pat 1 a # intAt 2 a)) $
+  , probe "cek_constant_v1.semantic_constant_root.mint" (plam $ \a -> pB (psemanticConstantRoot # bytesAt 0 a # pat 1 a # intAt 2 a)) $
       [ c "cost: a data constant" [B (tyCbor TData), summaryD (h 6) 12 9, I 9] (Returns (B (constantHash (chunkHash (tyCbor TData)) (h 6) 12 (h 6) 9)))
       , c "a list type, zero lengths" [B (tyCbor (TList TInt)), summaryD (h 6) 0 0, I 0] (Returns (B (constantHash (chunkHash (tyCbor (TList TInt))) (h 6) 0 (h 6) 0)))
       , c "the widest length and memory" [B (tyCbor TBytes), summaryD (h 6) u64 u64, I u64] (Returns (B (constantHash (chunkHash (tyCbor TBytes)) (h 6) u64 (h 6) u64)))
@@ -419,22 +419,22 @@ constantProbes ledger =
         <> [ c ("refuses " <> label) a Fails
            | (label, a) <- [("an unknown type", [B "\x9f\x07\xff", summaryD (h 6) 1 1, I 1]), ("a 65-byte type", [B (BS.pack (0x9f : replicate 62 5 <> [0, 0xff])), summaryD (h 6) 1 1, I 1]), ("a short root", [B (tyCbor TData), summaryD short 1 1, I 1]), ("a negative length", [B (tyCbor TData), summaryD (h 6) (-1) 1, I 1]), ("a length of 2^64", [B (tyCbor TData), summaryD (h 6) (u64 + 1) 1, I 1]), ("a negative summary memory", [B (tyCbor TData), summaryD (h 6) 1 (-1), I 1]), ("a negative memory", [B (tyCbor TData), summaryD (h 6) 1 1, I (-1)]), ("a memory of 2^64", [B (tyCbor TData), summaryD (h 6) 1 1, I (u64 + 1)])]
            ]
-  , probe ledger "cek_constant_v1.constant_type.mint" (plam $ \a -> pconstantType # pat 0 a) $
+  , probe "cek_constant_v1.constant_type.mint" (plam $ \a -> pconstantType # pat 0 a) $
       [c ((if label == "a nested pair" then "cost: " else "") <> label) [witness t d] (Returns (tyD t)) | (label, t, d) <- typed]
         <> [c ("refuses " <> label) [witness t d] Fails | (label, t, d) <- take 6 mistyped]
-  , probe ledger "cek_constant_v1.constant_payload.mint" (plam $ \a -> pconstantPayload # pat 0 a) $
+  , probe "cek_constant_v1.constant_payload.mint" (plam $ \a -> pconstantPayload # pat 0 a) $
       [c ((if label == "a list of integers" then "cost: " else "") <> label) [witness t d] (Returns d) | (label, t, d) <- typed]
         <> [c ("refuses " <> label) [witness t d] Fails | (label, t, d) <- drop 6 mistyped]
-  , probe ledger "cek_constant_v1.integer_memory_size.mint" (plam $ \a -> pI (pintegerMemory # intAt 0 a)) $
+  , probe "cek_constant_v1.integer_memory_size.mint" (plam $ \a -> pI (pintegerMemory # intAt 0 a)) $
       [c ((if n == u64 + 1 then "cost: " else "") <> "integer " <> show n) [I n] (Returns (I (integerMemory n))) | n <- [-(2 ^ (64 :: Int)), -u64, -1, 0, u64, u64 + 1, 2 ^ (128 :: Int), -(2 ^ (128 :: Int)) - 1]]
-  , probe ledger "cek_constant_v1.bytearray_memory_size.mint" (plam $ \a -> pI (pbytearrayMemorySize # bytesAt 0 a)) $
+  , probe "cek_constant_v1.bytearray_memory_size.mint" (plam $ \a -> pI (pbytearrayMemorySize # bytesAt 0 a)) $
       [c ((if n == 9 then "cost: " else "") <> "bytes of " <> show n) [B (BS.replicate n 1)] (Returns (I (bytesMemory (toInteger n)))) | n <- [0, 1, 8, 9, 16, 17, 4096]]
-  , probe ledger "cek_constant_v1.string_memory_size.mint" (plam $ \a -> pI (pstringMemorySize # bytesAt 0 a)) $
+  , probe "cek_constant_v1.string_memory_size.mint" (plam $ \a -> pI (pstringMemorySize # bytesAt 0 a)) $
       [c ((if n == 5 then "cost: " else "") <> "bytes of " <> show n) [B (BS.replicate n 0x61)] (Returns (I (toInteger n `div` 4))) | n <- [0, 3, 4, 5, 8]]
-  , probe ledger "cek_constant_v1.data_memory_size.mint" (plam $ \a -> pI (pdataMemorySize # pat 0 a)) $
+  , probe "cek_constant_v1.data_memory_size.mint" (plam $ \a -> pI (pdataMemorySize # pat 0 a)) $
       c "cost: the golden of cek-constant-v1.test.ak" [Map [(I 1, List [B "\x00\x00"])]] (Returns (I 18))
         : [c ("sweep " <> show k) [d] (Returns (I (dataMemory d))) | (k, d) <- zip [0 :: Int ..] sweepData]
-  , probe ledger "cek_constant_v1.semantic_memory_size.mint" (plam $ \a -> pI (psemanticMemorySize # pat 0 a # pat 1 a)) $
+  , probe "cek_constant_v1.semantic_memory_size.mint" (plam $ \a -> pI (psemanticMemorySize # pat 0 a # pat 1 a)) $
       [c ((if label == "a nested pair" then "cost: " else "") <> label) [tyD t, d] (Returns (I (semMemory t d))) | (label, t, d) <- typed]
         <> [ c "does not read a unit's payload" [tyD TUnit, I 5] (Returns (I 1))
            , c "does not read a G1 payload" [tyD TG1, B ""] (Returns (I 18))
@@ -444,10 +444,10 @@ constantProbes ledger =
            , c "refuses a pair under constructor 1" [tyD (TPair TInt TInt), Constr 1 [I 1, I 2]] Fails
            , c "refuses a value whose tokens are a list" [tyD TValue, Map [(B "", List [])]] Fails
            ]
-  , probe ledger "cek_constant_v1.constant_payload_memory_size.mint" (plam $ \a -> pI (pconstantPayloadMemorySize # pat 0 a # pat 1 a)) $
+  , probe "cek_constant_v1.constant_payload_memory_size.mint" (plam $ \a -> pI (pconstantPayloadMemorySize # pat 0 a # pat 1 a)) $
       [c ((if label == "a value" then "cost: " else "") <> label) [tyD t, d] (Returns (I (semMemory t d))) | (label, t, d) <- typed]
         <> [c ("refuses " <> label) [tyD t, d] Fails | (label, t, d) <- mistyped]
-  , probe ledger "cek_constant_v1.constant_memory_size.mint" (plam $ \a -> pI (pconstantMemorySize # pat 0 a)) $
+  , probe "cek_constant_v1.constant_memory_size.mint" (plam $ \a -> pI (pconstantMemorySize # pat 0 a)) $
       [ c "cost: the list golden of cek-constant-v1.test.ak" [rawWitness "\x9f\x05\x00\xff" "\x9f\x01\x19\x01\x00\xff"] (Returns (I 2))
       ]
         <> [c label [w] (Returns (I m)) | (label, w, _, Just m) <- rootGoldens]
@@ -531,21 +531,21 @@ g2Xs =
     pairs (a : b : rest) = (a, b) : pairs rest
     pairs _ = []
 
-blsProbes :: Ledger -> [TestTree]
-blsProbes ledger =
-  [ probe ledger "bls12_381_point_v1.field_prime.mint" (plam $ \_ -> pI (pconstant fieldPrime)) [c "cost: the prime" [] (Returns (I fieldPrime))]
-  , probe ledger "bls12_381_point_v1.g1_point_is_invalid.mint" (plam $ \a -> pbool (pg1PointIsInvalid # intAt 0 a)) $
+blsProbes :: [TestTree]
+blsProbes =
+  [ probe "bls12_381_point_v1.field_prime.mint" (plam $ \_ -> pI (pconstant fieldPrime)) [c "cost: the prime" [] (Returns (I fieldPrime))]
+  , probe "bls12_381_point_v1.g1_point_is_invalid.mint" (plam $ \a -> pbool (pg1PointIsInvalid # intAt 0 a)) $
       [c ((if label == "[1]G" || label == "x = 1" then "cost: " else "") <> label) [I x] (Returns (boolD (Oracle.g1Invalid (g1Encoding False x)))) | (label, x) <- g1Xs]
         <> [c "x = p + 4: the header check (K142) refuses x >= p first" [I (fieldPrime + 4)] (Returns (boolD True)), c "x = -1" [I (-1)] (Returns (boolD True))]
-  , probe ledger "bls12_381_point_v1.g2_point_is_invalid.mint" (plam $ \a -> pbool (pg2PointIsInvalid # intAt 0 a # intAt 1 a)) $
+  , probe "bls12_381_point_v1.g2_point_is_invalid.mint" (plam $ \a -> pbool (pg2PointIsInvalid # intAt 0 a # intAt 1 a)) $
       [c ((if label == "[1]G" || label == "x = (1, 0)" then "cost: " else "") <> label) [I x0, I x1] (Returns (boolD (Oracle.g2Invalid (g2Encoding False x0 x1)))) | (label, x0, x1) <- g2Xs]
   ]
 
 -- Cost --------------------------------------------------------------------------
 
-costProbes :: Ledger -> [TestTree]
-costProbes ledger =
-  [ probe ledger "cek_cost_v1.division_budget.mint" (plam $ \a -> pdivisionBudget (intAt 0 a) (pintList (pasList # pat 1 a)) (\cpu mem -> pconstrBuiltinData [pI cpu, pI mem])) $
+costProbes :: [TestTree]
+costProbes =
+  [ probe "cek_cost_v1.division_budget.mint" (plam $ \a -> pdivisionBudget (intAt 0 a) (pintList (pasList # pat 1 a)) (\cpu mem -> pconstrBuiltinData [pI cpu, pI mem])) $
       [ c "cost: divideInteger [2, 10], the golden" [I 3, ints [2, 10]] (Returns (budgetD (176273, 1)))
       , c "modInteger [2, 10], the golden" [I 6, ints [2, 10]] (Returns (budgetD (176273, 10)))
       , c "quotientInteger [2, 10], the golden" [I 4, ints [2, 10]] (Returns (budgetD (85848, 1)))
@@ -571,9 +571,9 @@ sizeGrid = [(0, 0), (1, 1), (1, 2), (2, 1), (4096, 1), (1, 4096), (300, 299), (2
 
 -- Builtin -------------------------------------------------------------------------
 
-builtinProbes :: Ledger -> [TestTree]
-builtinProbes ledger =
-  [ probe ledger "cek_builtin_v1.arguments_root.mint" (plam $ \a -> pargumentsRoot # (pasList # pat 0 a) # plam (\r n -> pconstrD [pB r, pI n])) $
+builtinProbes :: [TestTree]
+builtinProbes =
+  [ probe "cek_builtin_v1.arguments_root.mint" (plam $ \a -> pargumentsRoot # (pasList # pat 0 a) # plam (\r n -> pconstrD [pB r, pI n])) $
       [ c "no argument" [List []] (Returns (rootD emptySeq 0))
       , c "cost: an opaque root and a Miller-loop value" [List [opaqueV (B (h 1)), millerV (B (h 2))]] (Returns (rootD (seqHash (mlHash (h 2)) (seqHash (h 1) emptySeq 1) 2) 2))
       , c "cost: two integers" [List [intV 41, intV 1]] Succeeds
@@ -584,7 +584,7 @@ builtinProbes ledger =
       , c "refuses a semantic constant of an unknown type" [List [semanticV "\x9f\x07\xff" (summaryD (h 6) 1 1) 1]] Fails
       , c "refuses a mistyped constant after a good one" [List [intV 1, constantV (witness TInt (B ""))]] Fails
       ]
-  , probe ledger "cek_builtin_v1.runtime_arguments_root.mint" (plam $ \a -> pruntimeArgumentsRoot # (pasList # pat 0 a) # plam (\r n -> pconstrD [pB r, pI n])) $
+  , probe "cek_builtin_v1.runtime_arguments_root.mint" (plam $ \a -> pruntimeArgumentsRoot # (pasList # pat 0 a) # plam (\r n -> pconstrD [pB r, pI n])) $
       [ c "no argument" [List []] (Returns (rootD emptySeq 0))
       , c "cost: a lambda and a delay" [List [Constr 2 [B (h 1), B (h 2)], Constr 3 [B (h 3), B (h 4)]]] (Returns (rootD (seqHash (valueHash ("\x83\x02" <> item (h 3) <> item (h 4))) (seqHash (valueHash ("\x83\x01" <> item (h 1) <> item (h 2))) emptySeq 1) 2) 2))
       , c "a constr and a builtin" [List [Constr 4 [I 7, I 2, B (h 5)], Constr 5 [I 100, I 1, I 2, B (h 6)]]] (Returns (rootD (seqHash (valueHash ("\x85\x04" <> uint 100 <> uint 1 <> uint 2 <> item (h 6))) (seqHash (valueHash ("\x84\x03" <> uint 7 <> uint 2 <> item (h 5))) emptySeq 1) 2) 2))
@@ -596,7 +596,7 @@ builtinProbes ledger =
       , c "refuses a short lambda body" [List [Constr 2 [B short, B (h 2)]]] Fails
       , c "refuses a long delay environment" [List [Constr 3 [B (h 3), B long]]] Fails
       ]
-  , probe ledger "cek_builtin_v1.value_memory_size.mint" (plam $ \a -> pI (pvalueMemorySize # pat 0 a)) $
+  , probe "cek_builtin_v1.value_memory_size.mint" (plam $ \a -> pI (pvalueMemorySize # pat 0 a)) $
       [c ((if label == "a list of integers" then "cost: " else "") <> label) [constantV (witness t d)] (Returns (I (semMemory t d))) | (label, t, d) <- typed]
         <> [ c "a semantic constant" [semanticV (tyCbor TData) (summaryD (h 6) 12 9) 7] (Returns (I 7))
            , c "a semantic constant of zeros" [semanticV (tyCbor TData) (summaryD (h 6) 0 0) 0] (Returns (I 0))
@@ -610,12 +610,12 @@ builtinProbes ledger =
            , c "refuses a negative memory" [semanticV (tyCbor TData) (summaryD (h 6) 1 1) (-1)] Fails
            , c "refuses a mistyped constant" [constantV (witness TBool (Constr 2 []))] Fails
            ]
-  , probe ledger "cek_builtin_v1.width_cost_size.mint" (plam $ \a -> pI (pwidthCostSize # intAt 0 a)) $
+  , probe "cek_builtin_v1.width_cost_size.mint" (plam $ \a -> pI (pwidthCostSize # intAt 0 a)) $
       [c ((if w == 9 then "cost: " else "") <> "width " <> show w) [I w] (Returns (I (if w <= 0 then 0 else (w - 1) `div` 8 + 1))) | w <- [-5, 0, 1, 8, 9, 16, 17, 8192]]
-  , probe ledger "cek_builtin_v1.builtin_cost_sizes.mint" (plam $ \a -> pints (pbuiltinCostSizes # intAt 0 a # (pasList # pat 1 a))) $
+  , probe "cek_builtin_v1.builtin_cost_sizes.mint" (plam $ \a -> pints (pbuiltinCostSizes # intAt 0 a # (pasList # pat 1 a))) $
       [c ((if label `elem` costedTags then "cost: " else "") <> label) [I tag, List vs] (Returns (ints sizes)) | (label, tag, vs, sizes, _) <- costCases]
         <> [c ("refuses " <> label) [I tag, List vs] Fails | (label, tag, vs) <- refusedCosts]
-  , probe ledger "cek_builtin_v1.verify_bls_expression_roots.mint" (plam $ \a -> pbool (pverifyBlsExpressionRoots # pat 0 a # pat 1 a # bytesAt 2 a # bytesAt 3 a)) $
+  , probe "cek_builtin_v1.verify_bls_expression_roots.mint" (plam $ \a -> pbool (pverifyBlsExpressionRoots # pat 0 a # pat 1 a # bytesAt 2 a # bytesAt 3 a)) $
       [ c "cost: two Miller loops" [ml, ml, B mlRoot, B mlRoot] (Returns (boolD True))
       , c "a product of five against one" [five, ml, B (blsRoot five), B mlRoot] (Returns (boolD True))
       , c "ten leaves" [five, five, B (blsRoot five), B (blsRoot five)] (Returns (boolD True))
@@ -625,7 +625,7 @@ builtinProbes ledger =
       , c "refuses a leaf whose constant is not canonical" [Constr 0 [rawWitness "\x9f\x09\xff" "\x00", g2W], ml, B mlRoot, B mlRoot] Fails
       , c "eleven leaves, one not canonical: False, its root is not computed" [mul six (Constr 0 [rawWitness "\x9f\x09\xff" "\x00", g2W]), five, B mlRoot, B mlRoot] (Returns (boolD False))
       ]
-  , probe ledger "cek_builtin_v1.arguments_count.mint" (plam $ \a -> pargumentsRoot # (pasList # pat 0 a) # plam (\_ n -> pI n)) $
+  , probe "cek_builtin_v1.arguments_count.mint" (plam $ \a -> pargumentsRoot # (pasList # pat 0 a) # plam (\_ n -> pI n)) $
       [ c "cost: two integers, the count read alone" [List [intV 41, intV 1]] (Returns (I 2))
       , c "refuses a short opaque root, which the count does not read" [List [intV 1, opaqueV (B short)]] Fails
       ]

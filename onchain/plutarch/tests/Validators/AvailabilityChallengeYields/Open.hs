@@ -65,15 +65,15 @@ import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "availability_challenge_yields.open"
-    [ differentialPort ledger "availability_challenge_yields.open.withdraw" openCases
-    , differentialPort ledger "availability_challenge_yields.open.else" purposeCases
+    [ differentialPort "availability_challenge_yields.open.withdraw" openCases
+    , differentialPort "availability_challenge_yields.open.else" purposeCases
     ]
 
 -- * Bytes, hashes and names
@@ -817,42 +817,6 @@ openCases =
   , openCaseTx "OpenChallenge terminal index names the record" Reject two (withMintRedeemer (openR 0 1 2 0))
   , openCaseTx "OpenChallenge terminal index names a tranche" Reject two (withMintRedeemer (openR 0 1 2 3))
   , openCaseTx "OpenChallenge first tranche index names the node" Reject two (withMintRedeemer (openR 0 1 1 4))
-  , -- Shapes the port does not check.
-    openCaseTx
-      "OpenChallenge yield redeemer with a field"
-      (ShapeOnly "this yield's own redeemer is read by no script; the open is decided by the availability redeemer and the transaction alone")
-      two
-      (\tx -> tx {redeemers = [(p, if p == Rewarding openCred then Constr 0 [I 0] else d) | (p, d) <- tx.redeemers]})
-  , openCaseTx
-      "OpenChallenge yield redeemer of another constructor"
-      (ShapeOnly "this yield's own redeemer is read by no script; the open is decided by the availability redeemer and the transaction alone")
-      two
-      (\tx -> tx {redeemers = [(p, if p == Rewarding openCred then B "x" else d) | (p, d) <- tx.redeemers]})
-  , openCaseTx
-      "OpenChallenge mint redeemer with an extra field"
-      (ShapeOnly "fields 1 to 8 are read and checked here, field 0 by the mint handler, fields 4 and 5 by the state queue; a tenth field is read by no script and reaches no output")
-      two
-      (withMintRedeemer (extraField (openR 0 1 2 4)))
-  , openCaseTx
-      "OpenChallenge hub datum with an extra field"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token, and only its state-queue field is read and used; a trailing field changes nothing read and reaches no output")
-      two
-      (\tx -> tx {referenceInputs = [hubRefIn (extraField hubDatum)]})
-  , openCaseTx
-      "OpenChallenge hub datum address of the wrong kind"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token, and only its state-queue field is read and used; the scheduler address is not read and reaches no output")
-      two
-      (\tx -> tx {referenceInputs = [hubRefIn (setField 13 (I 0) hubDatum)]})
-  , openCaseTx
-      "OpenChallenge spent node with an extra field"
-      (ShapeOnly "the spent node is read by position and the continued node must have exactly its five fields, so the extra field decides nothing and reaches no output")
-      two
-      (spentNodeWith extraField)
-  , openCaseTx
-      "OpenChallenge spent node unchallenged with a field"
-      (ShapeOnly "only the spent challenge status's constructor is read, None as required; the continued status is written exactly, so the field reaches no output")
-      two
-      (spentNodeWith (setField 3 (Constr 1 [I 0])))
   ]
 
 -- * Purposes

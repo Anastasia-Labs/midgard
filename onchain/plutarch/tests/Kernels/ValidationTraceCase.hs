@@ -64,7 +64,6 @@ import PlutusLedgerApi.V3 (
  )
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase)
-import Testing.Differential (Ledger)
 import Testing.Probe (ProbeCase (..), Want (..), ofTransaction, probe, probeWith)
 import Testing.Tx (Tx (..), adaValue, value)
 
@@ -108,15 +107,15 @@ pkhCred = PubKeyCredential . PubKeyHash . toBuiltin
 
 -- Test tree -------------------------------------------------------------------
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "K080 validation-trace claim, case, config, bond, and thread"
     [ goldenConsistencyTests
-    , claimProbes ledger
-    , casePureProbes ledger
-    , caseTxProbes ledger
-    , threadProbes ledger
+    , claimProbes
+    , casePureProbes
+    , caseTxProbes
+    , threadProbes
     ]
 
 -- 0. Independent golden sanity checks -----------------------------------------
@@ -222,12 +221,11 @@ mkForcedClaim2 =
       src = forcedValidationSourceD (rootMembershipD forcedTransactionsV1RootDomain fRoot fPhas 1 forcedSpendOrderRef forcedVal [])
    in (hdr, claimWitnessD 1 tsm ets src, witnessSetDataOf forcedSpendWitnessSet)
 
-claimProbes :: Ledger -> TestTree
-claimProbes ledger =
+claimProbes :: TestTree
+claimProbes =
   testGroup
     "validation_trace_claim_v1"
     [ probe
-        ledger
         "validation_trace_claim_v1.encode_transaction_field_scan_witness.mint"
         ( plam $ \a ->
             bsOut $
@@ -244,42 +242,34 @@ claimProbes ledger =
         )
         fieldScanWitnessCases
     , probe
-        ledger
         "validation_trace_claim_v1.claim_event_key.mint"
         (plam $ \a -> pclaimEventKey (pat 0 a))
         claimEventKeyCases
     , probe
-        ledger
         "validation_trace_claim_v1.derive_validation_context_cbor.mint"
         (plam $ \a -> bsOut (pderiveValidationContextCbor # pat 1 a # pat 2 a # pat 3 a # pat 0 a # int 4 a))
         deriveContextCases
     , probe
-        ledger
         "validation_trace_claim_v1.derive_initial_state.mint"
         (plam $ \a -> pderiveInitialState # pat 4 a # pat 5 a # pat 6 a # pat 0 a # int 7 a # pat 1 a # pat 2 a # str 3 a)
         deriveInitialStateCases
     , probe
-        ledger
         "validation_trace_claim_v1.committed_claim_structure_is_valid.mint"
         (plam $ \a -> boolOut (pcommittedClaimStructureIsValid # pat 0 a # pat 1 a))
         claimStructureCases
     , probe
-        ledger
         "validation_trace_claim_v1.committed_claim_source_witness_set.mint"
         (plam $ \a -> pcommittedClaimSourceWitnessSet # pat 0 a # pat 1 a)
         claimSourceWitnessSetCases
     , probe
-        ledger
         "validation_trace_claim_v1.committed_claim_source_is_authenticated.mint"
         (plam $ \a -> boolOut (pcommittedClaimSourceIsAuthenticated # pat 0 a # pat 1 a))
         claimSourceAuthCases
     , probe
-        ledger
         "validation_trace_claim_v1.source_requires_trace.mint"
         (plam $ \a -> boolOut (psourceRequiresTrace (pat 0 a) (pat 1 a)))
         sourceRequiresTraceCases
     , probe
-        ledger
         "validation_trace_claim_v1.committed_claim_is_valid.mint"
         (plam $ \a -> boolOut (pcommittedClaimIsValid # pat 0 a # pat 1 a))
         committedClaimIsValidCases
@@ -526,82 +516,67 @@ committedClaimIsValidCases =
 
 -- 2. Validation case pure probes (validation_trace_case_v1) -------------------
 
-casePureProbes :: Ledger -> TestTree
-casePureProbes ledger =
+casePureProbes :: TestTree
+casePureProbes =
   testGroup
     "validation_trace_case_v1 (pure)"
     [ probe
-        ledger
         "validation_trace_case_v1.case_nft_name.mint"
         (plam $ \a -> bsOut (pcaseNftName # str 0 a # pat 1 a # pat 2 a))
         caseNftNameCases
     , probe
-        ledger
         "validation_trace_case_v1.bond_marker_name.mint"
         (plam $ \a -> bsOut (pbondMarkerName (str 0 a)))
         bondMarkerNameCases
     , probe
-        ledger
         "validation_trace_case_v1.thread_token_name.mint"
         (plam $ \a -> bsOut (pthreadTokenName (str 0 a) (str 1 a)))
         threadTokenNameCases
     , probe
-        ledger
         "validation_trace_case_v1.receipt_token_name.mint"
         (plam $ \a -> bsOut (preceiptTokenName (str 0 a) (str 1 a)))
         threadTokenNameCases
     , probe
-        ledger
         "validation_trace_case_v1.defense_deadline.mint"
         (plam $ \a -> intOut (pdefenseDeadline preprodTesting (pat 0 a)))
         defenseDeadlineCases
     , probe
-        ledger
         "validation_trace_case_v1.open_case.mint"
         (plam $ \a -> popenCase # pat 0 a # pat 1 a # pat 2 a # pat 3 a # pat 4 a # pat 5 a # pat 6 a # pat 7 a)
         openCaseCases
     , probe
-        ledger
         "validation_trace_case_v1.defense_is_valid.mint"
         (plam $ \a -> boolOut (pdefenseIsValid # pat 0 a # str 1 a # pat 2 a # pat 3 a))
         defenseIsValidCases
     , probe
-        ledger
         "validation_trace_case_v1.defend.mint"
         (plam $ \a -> pdefend # pat 0 a # str 1 a # (pasList # pat 2 a))
         defendCases
     , probe
-        ledger
         "validation_trace_case_v1.open_thread.mint"
         (plam $ \a -> popenThread preprodTesting # pat 0 a # pat 1 a # pat 2 a # pat 3 a # pat 4 a # int 5 a # pat 6 a)
         openThreadCases
     , probe
-        ledger
         "validation_trace_case_v1.close_thread.mint"
         (plam $ \a -> pcloseThread # pat 0 a # pat 1 a)
         closeThreadCases
     , probe
-        ledger
         "validation_trace_case_v1.lost_defense_receipt.mint"
         (plam $ \a -> plostDefenseReceipt # pat 0 a # pat 1 a # pat 2 a # pat 3 a)
         lostDefenseReceiptCases
     , probe
-        ledger
         "validation_trace_case_v1.thread_leftover_address.mint"
         (plam $ \a -> pthreadLeftoverAddress (ptreasuryAddressFromCred (pconstant (Constr 1 [B goldenTreasuryScriptHash]))) # pat 0 a # pat 1 a # pat 2 a)
         threadLeftoverAddressCases
     , probe
-        ledger
         "validation_trace_case_v1.case_can_close.mint"
         (plam $ \a -> boolOut (pcaseCanClose preprodTesting # pat 0 a # int 1 a))
         caseCanCloseCases
     , probe
-        ledger
         "validation_trace_case_v1.case_outcome.mint"
         (plam $ \a -> pcaseOutcome (pat 0 a))
         caseOutcomeCases
     , probe
-        ledger
         "validation_trace_case_v1.challenger_bond_address.mint"
         (plam $ \a -> pchallengerBondAddress (ptreasuryAddressFromCred (pconstant (Constr 1 [B goldenTreasuryScriptHash]))) # pat 0 a)
         challengerBondAddressCases
@@ -829,22 +804,19 @@ challengerBondAddressCases =
 
 -- 3. Case config, hub, and dispute bond tx-context probes ---------------------
 
-caseTxProbes :: Ledger -> TestTree
-caseTxProbes ledger =
+caseTxProbes :: TestTree
+caseTxProbes =
   testGroup
     "validation_trace_case_v1 (tx context)"
     [ probeWith
-        ledger
         "validation_trace_case_v1.get_config.mint"
         (ofTransaction $ \tx a -> pgetConfig # (pasList # pat txReferenceInputs tx) # str 0 a)
         getConfigCases
     , probeWith
-        ledger
         "validation_trace_case_v1.hub_active_operators.mint"
         (ofTransaction $ \tx a -> bsOut (phubActiveOperators # (pasList # pat txReferenceInputs tx) # str 0 a))
         hubActiveOperatorsCases
     , probeWith
-        ledger
         "validation_trace_case_v1.hub_fraud_proof.mint"
         ( ofTransaction $ \tx a ->
             phubFraudProof (pasList # pat txReferenceInputs tx) (str 0 a) $ \pol addr ->
@@ -914,32 +886,27 @@ hubFraudProofCases =
 
 -- 4. Validation case-thread probes (validation_trace_case_v1) -----------------
 
-threadProbes :: Ledger -> TestTree
-threadProbes ledger =
+threadProbes :: TestTree
+threadProbes =
   testGroup
     "validation_case_thread_v1"
     [ probe
-        ledger
         "validation_trace_case_v1.reveal_defender_midpoint.mint"
         (plam $ \a -> prevealDefenderMidpoint # pat 0 a # pat 1 a # int 2 a # pat 3 a)
         revealDefenderMidpointCases
     , probe
-        ledger
         "validation_trace_case_v1.reveal_challenger_midpoint.mint"
         (plam $ \a -> prevealChallengerMidpoint preprodTesting # pat 0 a # pat 1 a # int 2 a # pat 3 a)
         revealChallengerMidpointCases
     , probe
-        ledger
         "validation_trace_case_v1.enter_resolution.mint"
         (plam $ \a -> penterResolution # pat 0 a # int 1 a # pat 2 a)
         enterResolutionCases
     , probe
-        ledger
         "validation_trace_case_v1.timeout_winner.mint"
         (plam $ \a -> ptimeoutWinner # pat 0 a # int 1 a)
         timeoutWinnerCases
     , probeWith
-        ledger
         "validation_trace_case_v1.closes_into_case.mint"
         ( ofTransaction $ \tx a ->
             boolOut (pclosesIntoCase # str 0 a # int 1 a # int 2 a # pat 3 a # pat 4 a # tx)

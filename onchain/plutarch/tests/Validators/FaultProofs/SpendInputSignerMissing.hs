@@ -14,7 +14,7 @@ import Kernels.NativeTxSupport (blake)
 import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
-import Testing.Differential (Case (..), Expect (..), Ledger, differentialPort)
+import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.FaultProofs.StepCases (bytes, cancelCases, continueCases, none, purposeCases, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
@@ -357,14 +357,14 @@ step02Cases =
         <> cancelCases step2Params name (some inAcc0)
         <> continueSkeleton
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "spend_input_signer_missing"
-    [ differentialPort ledger "fraud_proofs/spend_input_signer_missing/step_01.main.spend" step01Cases
-    , differentialPort ledger "fraud_proofs/spend_input_signer_missing/step_01.main.else" (purposeCases (step1Params threadCs))
-    , differentialPort ledger "fraud_proofs/spend_input_signer_missing/step_01_pre_state.main.spend" step01PreStateCases
-    , differentialPort ledger "fraud_proofs/spend_input_signer_missing/step_01_pre_state.main.else" (purposeCases (preStateParams threadCs))
-    , differentialPort ledger "fraud_proofs/spend_input_signer_missing/step_02.main.spend" step02Cases
-    , differentialPort ledger "fraud_proofs/spend_input_signer_missing/step_02.main.else" (purposeCases (step2Params threadCs))
+    [ differentialPort "fraud_proofs/spend_input_signer_missing/step_01.main.spend" step01Cases
+    , differentialPort "fraud_proofs/spend_input_signer_missing/step_01.main.else" (purposeCases (step1Params threadCs))
+    , differentialPort "fraud_proofs/spend_input_signer_missing/step_01_pre_state.main.spend" step01PreStateCases
+    , differentialPort "fraud_proofs/spend_input_signer_missing/step_01_pre_state.main.else" (purposeCases (preStateParams threadCs))
+    , differentialPort "fraud_proofs/spend_input_signer_missing/step_02.main.spend" step02Cases
+    , differentialPort "fraud_proofs/spend_input_signer_missing/step_02.main.else" (purposeCases (step2Params threadCs))
     ]

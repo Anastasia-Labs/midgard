@@ -29,18 +29,18 @@ import PlutusLedgerApi.V3 (
 import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
-import Testing.Differential (Case (..), Expect (..), Ledger, evaluated, preprodScripts, units)
+import Testing.Differential (Case (..), Expect (..), evaluated, preprodScripts, units)
 import Testing.Tx (Tx (..), emptyTx, mintingContext, rewardingContext, spendingContext)
 import Validators.FaultProofs.ValidationTraceCekCore1Model
 
-tests :: Ledger -> TestTree
-tests ledger =
+tests :: TestTree
+tests =
   testGroup
     "P148+P149+P150+P160 validation_trace CEK core validators (21 validators)"
-    [ testGroup "P148 cek_core_arm_* (4)" (armTests ledger)
-    , testGroup "P149+P150 cek_core_semantic_* (10 Aiken-differential)" (semanticTests ledger)
+    [ testGroup "P148 cek_core_arm_* (4)" armTests
+    , testGroup "P149+P150 cek_core_semantic_* (10 Aiken-differential)" semanticTests
     , testGroup "P149 cek_core_semantic_failure_roots (2-param 8-slot dispatch)" failureRootsV2Tests
-    , testGroup "P160 cek_core_staged_* (6)" (stagedTests ledger)
+    , testGroup "P160 cek_core_staged_* (6)" stagedTests
     , testGroup "O(1) semantic builtin & failure routes (Plutarch extensions)" semanticExtensionTests
     ]
 
@@ -58,8 +58,8 @@ params2FailureRoots = [List (map B failHashes8), B threadPolicyBS]
 
 -- P148: cek_core_arm_* (4 validators) ------------------------------------------
 
-armTests :: Ledger -> [TestTree]
-armTests ledger =
+armTests :: [TestTree]
+armTests =
   let h01 = h32 1
       h02 = h32 2
       h03 = h32 3
@@ -150,14 +150,12 @@ armTests ledger =
       mcBadIn = coreBoundD mcBadPre mcPost (blake (serialiseD mcWit)) 2 35 0 (Constr 0 [])
       mcBadOut = coreBoundD mcBadPre mcPost (blake (serialiseD mcWit)) 2 35 1 (Constr 0 [])
    in [ cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_arm_case_constant.main"
           params2
           (CoreScenario [] settleHash ccBoundIn ccBoundOut ccRed False)
           [ Case "wrong post branch tag rejected" params2 (spendingContext (mkCoreTx [] settleHash ccBadIn ccBadOut ccRed) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_arm_compute.main"
           params2
           (CoreScenario [] settleHash compBoundIn compBoundOut compRed True)
@@ -165,7 +163,6 @@ armTests ledger =
           , Case "wrong pre.mode rejected" params2 (spendingContext (mkCoreTx [] settleHash compBadIn compBadOut compRed) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_arm_machine.main"
           params2
           (CoreScenario [] settleHash lkpBoundIn lkpBoundOut lkpRed True)
@@ -175,7 +172,6 @@ armTests ledger =
           , Case "unsupported pre.mode rejected" params2 (spendingContext (mkCoreTx [] settleHash machBadIn machBadOut lkpRed) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_arm_map_conversion.main"
           params2
           (CoreScenario [] settleHash mcBoundIn mcBoundOut mcRed True)
@@ -185,8 +181,8 @@ armTests ledger =
 
 -- P149 + P150: cek_core_semantic_* (11 validators) -----------------------------
 
-semanticTests :: Ledger -> [TestTree]
-semanticTests ledger =
+semanticTests :: [TestTree]
+semanticTests =
   let wideBs = BS.replicate 9000 0x2a
       wideBsSum = bytesSum 9000 (flatRootModel wideBs)
       wideBsNode = bytesNodeD wideBs
@@ -298,63 +294,53 @@ semanticTests ledger =
       rejectSc sc' nm =
         Case nm params2 (spendingContext (mkCoreTx sc'.scRefInputs sc'.scOutHash sc'.scBoundIn sc'.scBoundOut sc'.scRedeemer) ownRefV3) Reject
    in [ cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_failure_material.main"
           params2
           (CoreScenario [] settleHash fmBoundIn fmBoundOut fmRed True)
           [ Case "non-failing unBData on BytesData rejected" params2 (spendingContext (mkCoreTx [] settleHash fmBadIn fmBadOut (continueRed (verifyArm 0 0 fmBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_choose.main"
           params2
           chooseSc
           [rejectSc chooseBad "wrong selected branch rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_data_construct.main"
           params2
           dcSc
           [rejectSc dcBad "mismatched constr tag rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_data_misc.main"
           params2
           dmSc
           [rejectSc dmBad "wrong equalsData verdict rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_data_scalar.main"
           params2
           dsSc
           [rejectSc dsBad "mismatched scalar node type rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_list_construct.main"
           params2
           lcSc
           [rejectSc lcBad "wrong chooseList branch rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_list_select.main"
           params2
           lsSc
           [rejectSc lsBad "wrong headList result rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_pair.main"
           params2
           pairSc
           [rejectSc pairBad "wrong fstPair result rejected"]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_result.main"
           params2
           resSc
           [ Case "swapped BuiltinRoots fields rejected" params2 (spendingContext (mkCoreTx [] settleHash resBoundIn resWrongOut resSc.scRedeemer) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_semantic_serialise_loop.main"
           params2
           serSc
@@ -364,8 +350,8 @@ semanticTests ledger =
 
 -- P160: cek_core_staged_* (6 validators) ---------------------------------------
 
-stagedTests :: Ledger -> [TestTree]
-stagedTests ledger =
+stagedTests :: [TestTree]
+stagedTests =
   let -- 16. cek_core_staged_bytes (group 5, progress 3)
       p9216 = patternBytes 9216 11
       stB = stageOperands [p9216]
@@ -499,21 +485,18 @@ stagedTests ledger =
       wbBadIn = coreBoundD wbBadPre wbPostS (blake (serialiseD wbWitS)) 5 31 3 wbFactsS
       wbBadOut = coreBoundD wbBadPre wbPostS (blake (serialiseD wbWitS)) 5 31 4 wbFactsS
    in [ cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_staged_bytes.main"
           params2
           bSc
           [ Case "tampered appendByteString result rejected" params2 (spendingContext (mkCoreTx (stRefInputs stB) settleHash bBadIn bBadOut (continueRed (verifyArm 0 0 bBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_staged_conversion.main"
           params2
           cSc
           [ Case "off-by-one byteStringToInteger rejected" params2 (spendingContext (mkCoreTx [] settleHash cBadIn cBadOut (continueRed (verifyArm 0 0 cBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_staged_failure.main"
           params2
           sfSc
@@ -521,14 +504,12 @@ stagedTests ledger =
           , Case "off-by-one post CPU budget rejected" params2 (spendingContext (mkCoreTx [] settleHash sfBadIn sfBadOut sfSc.scRedeemer) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_staged_integer.main"
           params2
           iSc
           [ Case "off-by-one addInteger result rejected" params2 (spendingContext (mkCoreTx (stRefInputs stI) settleHash iBadIn iBadOut (continueRed (verifyArm 0 0 iBadWit))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_staged_product.main"
           params2
           pSc
@@ -536,7 +517,6 @@ stagedTests ledger =
           , Case "wrong product result rejected" params2 (spendingContext (mkCoreTx [] settleHash pBadIn pBadOut (continueRed (loopArm 0 0 pBadWit 2))) ownRefV3) Reject
           ]
       , cekValidatorPortSuite
-          ledger
           "fraud_proofs/validation_trace/cek_core_staged_write_bits_loop.main"
           params2
           wbScS
