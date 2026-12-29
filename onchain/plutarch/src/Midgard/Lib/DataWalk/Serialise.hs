@@ -47,7 +47,8 @@ import Midgard.Lib.Data (pat, pats, pcaseList, pconstrFields, pconstrOf, pguard,
 import Midgard.Lib.DataWalk.Summary (Adv, Env (..), Variant (..), magnitudeMemory, pallOnes, pbyteAtOr, pbytesNode, pwalk)
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI, pbool, pboolOf)
-import Midgard.Lib.ScriptDecode.Summary (phashBlobBranch, pintegerNode)
+import Midgard.Lib.ScriptDecode.Sink (paggregate, pappendPeak, pflushChunks)
+import Midgard.Lib.ScriptDecode.Summary (pintegerNode)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusLedgerApi.V3 (Data (Constr, I, List))
 
@@ -57,33 +58,10 @@ import PlutusLedgerApi.V3 (Data (Constr, I, List))
 emptyFrontier :: Term s PData
 emptyFrontier = pconstant (Constr 0 [I 0, I 0, List []])
 
-{- | @merge(peaks, node)@, the node given by its parts.
-
-Twin of the unexported @pmergePeak@ of "Midgard.Lib.ScriptDecode.Sink"; to be
-folded after landing.
--}
-pmerge :: Term s (PBuiltinList PData :--> PInteger :--> PByteString :--> PInteger :--> PBuiltinList PData)
-pmerge = phoistAcyclic $ pfix $ \self -> plam $ \peaks height root len ->
-  pcaseList peaks (pconsBuiltin # peak height root len # pcon PNil) $ \left rest ->
-    pats [0, 1, 2] (pconstrFields left) $ \case
-      [leftHeight, leftRoot, leftLength] ->
-        pif
-          (pasInt # leftHeight #== height)
-          ( plet (pasInt # leftLength + len) $ \merged ->
-              self # rest # (height + 1) # (phashBlobBranch # (pasByteStr # leftRoot) # root # merged) # merged
-          )
-          (pconsBuiltin # peak height root len # peaks)
-      _ -> perror
-  where
-    peak height root len = pconstrOf 0 [pI height, pB root, pI len]
-
 {- | @append_chunk(frontier, chunk)@: appends a chunk of 1 to 4,095 bytes.
 Fails for an empty or a longer chunk, and when a chunk before it was not full
 (the frontier's length is not 4,095 times its count). The peaks' roots are
 hashed as given: the caller takes the frontier from state it has checked.
-
-Twin of the unexported, unchecked @pappendChunk@ of
-"Midgard.Lib.ScriptDecode.Sink"; a fold follows.
 -}
 pappendChunk :: Term s (PData :--> PByteString :--> PData)
 pappendChunk = phoistAcyclic $ plam $ \frontier chunk ->
@@ -93,12 +71,7 @@ pappendChunk = phoistAcyclic $ plam $ \frontier chunk ->
         plet (pasInt # countD) $ \count ->
           plet (pasInt # lenD) $ \len ->
             pguard (0 #< size #&& len #== count * pconstant chunkBytes) $
-              pconstrOf
-                0
-                [ pI (count + 1)
-                , pI (len + size)
-                , pforgetData (pdata (pmerge # (pasList # peaks) # 0 # (pchunkRoot # chunk) # size))
-                ]
+              pappendPeak count len (pasList # peaks) (pchunkRoot # chunk) size
       _ -> perror
 
 -- | @append_chunks(frontier, chunks)@: appends the chunks, @B@ items, in order.
@@ -110,50 +83,19 @@ pappendChunks = phoistAcyclic $ pfix $ \self -> plam $ \frontier chunks ->
 Fails for a frontier of no chunk. The peaks are hashed as given, and a lone
 peak's root is returned as it is: the caller takes the frontier from state
 it has checked, or from 'pappendChunk' over such state.
-
-Its fold is the unexported @paggregate@ of "Midgard.Lib.ScriptDecode.Sink";
-to be folded after landing.
 -}
 pfrontierRoot :: Term s (PData :--> PByteString)
 pfrontierRoot = phoistAcyclic $ plam $ \frontier ->
-  pnonEmpty (pasList # pat 2 (pconstrFields frontier)) $ \smallest rest ->
-    pats [1, 2] (pconstrFields smallest) $ \case
-      [rootD, lenD] ->
-        ( pfix $ \self -> plam $ \root len peaks ->
-            pcaseList peaks root $ \left more ->
-              pats [1, 2] (pconstrFields left) $ \case
-                [leftRoot, leftLength] ->
-                  plet (pasInt # leftLength + len) $ \merged ->
-                    self # (phashBlobBranch # (pasByteStr # leftRoot) # root # merged) # merged # more
-                _ -> perror
-        )
-          # (pasByteStr # rootD)
-          # (pasInt # lenD)
-          # rest
-      _ -> perror
+  pnonEmpty (pasList # pat 2 (pconstrFields frontier)) paggregate
 
 {- | @flush(leaf, pending, last)@: the full chunks of @pending@ enter the
 leaf, and what is left too when @last@; gives the leaf and what stays pending.
-
-Twin of the unexported @pflushSink@ of "Midgard.Lib.ScriptDecode.Sink", which
-never takes the rest; a fold follows.
 -}
 pflush :: Term s (PData :--> PByteString :--> PBool :--> (PData :--> PByteString :--> r) :--> r)
 pflush = phoistAcyclic $ plam $ \leaf0 pending0 final k ->
-  ( pfix $ \self -> plam $ \leaf pending ->
-      plet (plengthBS # pending) $ \size ->
-        pif
-          (pconstant chunkBytes #<= size)
-          ( self
-              # (pappendChunk # leaf # (psliceBS # 0 # pconstant chunkBytes # pending))
-              # (psliceBS # pconstant chunkBytes # (size - pconstant chunkBytes) # pending)
-          )
-          (pif (final #&& 0 #< size) (k # (pappendChunk # leaf # pending) # pconstant "") (k # leaf # pending))
-  )
-    # leaf0
-    # pending0
-
--- Leaves ------------------------------------------------------------------------
+  let finish leaf pending size =
+        pif (final #&& 0 #< size) (k # (pappendChunk # leaf # pending) # pconstant "") (k # leaf # pending)
+   in pflushChunks (\leaf chunk -> pappendChunk # leaf # chunk) finish # leaf0 # pending0
 
 {- | @bytes_leaf(root, length, cbor_length)@: the summary of a byte string of
 @length@ bytes whose content has flat root @root@ and whose CBOR has

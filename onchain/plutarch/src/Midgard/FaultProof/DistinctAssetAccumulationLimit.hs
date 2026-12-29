@@ -59,6 +59,7 @@ import Midgard.FaultProof.FieldOpening (
   Anchor (BodyAnchor),
   mintFieldIndex,
   outputsFieldIndex,
+  pbodyGrammarCursor,
   popenedFieldView,
   referenceInputsFieldIndex,
   spendInputsFieldIndex,
@@ -86,6 +87,7 @@ import Midgard.Lib.Data (
   pconstrOf,
   pfieldsN,
   pguard,
+  plistToData,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -94,48 +96,15 @@ import Midgard.Lib.Data (
 import Midgard.Lib.LedgerOutput.Commitment (PCommitment (..), pdecodeCanonicalSchema)
 import Midgard.Lib.Mpf.Proof (phas)
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
-import Midgard.Lib.NativeTx.Compact (pverifyTxCompactCborV1)
 import Midgard.Lib.NativeTx.Components (pdecodeMidgardTxInputCbor)
-import Midgard.Lib.NativeTx.FieldAccess.Views (
-  Door (Resumable),
-  FieldView (..),
-  Half (BodyField),
-  Verified (Verified),
-  noWitnessSet,
-  pfieldItemAt,
-  pfieldItemCount,
-  pfieldItemHeaderAt,
-  pfieldView,
-  pprovisionalFieldItemCount,
- )
-import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
+import Midgard.Lib.NativeTx.FieldAccess.Views (FieldView (..), pfieldItemAt, pfieldItemCount)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkIsComplete, pwalkNext, pwalkNextExtent)
-import Midgard.Lib.NativeTx.MachineWalk.Opening (
-  FieldGrammarCheckpoint (..),
-  FieldWalkCheckpoint (..),
-  pcertifyFieldGrammarBudget,
-  pdecodeFieldGrammarCheckpoint,
-  pfieldGrammarCheckpointHash,
-  pfieldGrammarIsComplete,
-  pfieldWalkCheckpointHash,
-  pwalkAtStartWithCount,
- )
+import Midgard.Lib.NativeTx.MachineWalk.Opening (FieldWalkCheckpoint (..))
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
-import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (Constr, I))
 
-plistToData :: Term s (PBuiltinList PData :--> PData)
-plistToData = punsafeBuiltin PLC.ListData
-
 -- Shared grammar step for WalkV1 (fields 2 and 5) -----------------------------
-
-pgrammarCheckpointHashFn ::
-  Term s (PByteString :--> PInteger :--> PByteString :--> PInteger :--> PInteger :--> PInteger :--> PInteger :--> PByteString)
-pgrammarCheckpointHashFn = phoistAcyclic $ plam $ \txId fieldIdx commitment total declared next offset ->
-  pfieldGrammarCheckpointHash (FieldGrammarCheckpoint txId fieldIdx commitment total declared next offset)
 
 {- | Shared body-field grammar step (@Open@ arm 0 / @Certify@ arm 1) over
 @WalkV1@, compiling a single body-only resumable door for both arms.
@@ -154,94 +123,8 @@ pdaalGrammarStepV1 ::
 pdaalGrammarStepV1 prevField targetField arm rest stateD refs certPolicy k =
   pfieldsN 5 (pconstrFields stateD) $ \case
     [cursorD, completeD, entryCountD, resumeD, mintIndexD] -> \_ ->
-      pfieldsN 4 (pconstrFields cursorD) $ \case
-        [boundD, curFieldIdxD, curPhaseD, curCpHashD] -> \_ ->
-          pats [2, 3] (pconstrFields (pat 0 (pconstrFields boundD))) $ \case
-            [sourceKindD, txIdD] ->
-              plet (pasByteStr # txIdD) $ \txId ->
-                plet (pasInt # sourceKindD) $ \sourceKind ->
-                  plet
-                    ( plam $ \nextCursor isWalking complete ->
-                        k
-                          (pconstrOf 0 [nextCursor, pboolData complete, entryCountD, resumeD, mintIndexD])
-                          boundD
-                          isWalking
-                          complete
-                    )
-                    $ \done ->
-                      plet
-                        ( plam $ \openingD onOpened ->
-                            pconstr openingD $ \oTag oFields ->
-                              pguard (oTag #== 0) $
-                                pfieldsN 2 oFields $ \case
-                                  [compactD, carriageD] -> \_ ->
-                                    pverifyTxCompactCborV1 sourceKind txId (pasByteStr # compactD) $ \compactView ->
-                                      pfieldView BodyField Resumable (Verified txId compactView) noWitnessSet (pconstant targetField) carriageD refs certPolicy $ \commitment view ->
-                                        plet (pprovisionalFieldItemCount view) $ \declared ->
-                                          onOpened # commitment # view.fvHeaderLen # view.fvTotal # declared # view.fvRead # view.fvByteAt
-                                  _ -> \_ -> perror
-                        )
-                        $ \openBodyResumable ->
-                          pcaseInt
-                            arm
-                            [ -- 0: Open { opening }
-                              pguard (pfromBoolData # completeD #&& pasInt # curFieldIdxD #== pconstant prevField) $
-                                openBodyResumable
-                                  # pat 0 rest
-                                  # plam
-                                    ( \commitment headerLen total declared _ _ ->
-                                        let gcHash = pgrammarCheckpointHashFn # txId # pconstant targetField # commitment # total # declared # 0 # headerLen
-                                         in done
-                                              # pconstrOf 0 [boundD, pconstant (I targetField), pconstant (Constr 0 []), pB gcHash]
-                                              # pconstant False
-                                              # pconstant False
-                                    )
-                            , -- 1: Certify { opening, checkpoint_bytes, budget }
-                              pfieldsN 3 rest $ \case
-                                [openingD, cpBytesD, budgetD] -> \_ ->
-                                  plet (pasInt # budgetD) $ \budget ->
-                                    pguard (0 #< budget #&& pasInt # curFieldIdxD #== pconstant targetField #&& pconstr curPhaseD (\t _ -> t #== 0)) $
-                                      plet (pasByteStr # cpBytesD) $ \cpBytes ->
-                                        pdecodeFieldGrammarCheckpoint cpBytes $ \gc ->
-                                          pguard
-                                            ( gc.gcFieldIndex #== pconstant targetField
-                                                #&& gc.gcTxId #== txId
-                                                #&& pblake2b_256 # (pconstant grammarCheckpointDomain <> cpBytes) #== pasByteStr # curCpHashD
-                                            )
-                                            $ openBodyResumable
-                                              # openingD
-                                              # plam
-                                                ( \commitment headerLen total declared readRange byteAt ->
-                                                    let view = FieldView 0 declared headerLen total (pconstant True) readRange byteAt
-                                                     in pguard
-                                                          ( gc.gcCommitment #== commitment
-                                                              #&& gc.gcTotal #== total
-                                                              #&& gc.gcDeclared #== declared
-                                                              #&& headerLen #<= gc.gcOffset
-                                                              #&& pif
-                                                                (gc.gcNext #== declared)
-                                                                (gc.gcOffset #== gc.gcTotal)
-                                                                (pfieldItemHeaderAt view gc.gcOffset $ \payload len -> payload + len #<= gc.gcTotal)
-                                                          )
-                                                          $ pcertifyFieldGrammarBudget view gc budget $ \advanced ->
-                                                            pif
-                                                              (pfieldGrammarIsComplete advanced)
-                                                              ( let semantic = pwalkAtStartWithCount txId (pconstant targetField) view declared
-                                                                 in done
-                                                                      # pconstrOf 0 [boundD, pconstant (I targetField), pconstant (Constr 1 []), pB (pfieldWalkCheckpointHash semantic)]
-                                                                      # pconstant True
-                                                                      # pwalkIsComplete semantic
-                                                              )
-                                                              ( done
-                                                                  # pconstrOf 0 [boundD, pconstant (I targetField), pconstant (Constr 0 []), pB (pfieldGrammarCheckpointHash advanced)]
-                                                                  # pconstant False
-                                                                  # pconstant False
-                                                              )
-                                                )
-                                _ -> \_ -> perror
-                            ]
-            _ -> perror
-        _ -> \_ -> perror
+      pbodyGrammarCursor prevField targetField arm rest cursorD completeD refs certPolicy $ \bound nextCursor isWalking complete ->
+        k (pconstrOf 0 [nextCursor, pboolData complete, entryCountD, resumeD, mintIndexD]) bound isWalking complete
     _ -> \_ -> perror
 
 -- Output value entry counting helpers (@fold.ak:367-477@) ---------------------

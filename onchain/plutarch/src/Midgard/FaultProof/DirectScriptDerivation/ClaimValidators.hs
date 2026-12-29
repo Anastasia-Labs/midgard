@@ -54,7 +54,7 @@ import Midgard.FaultProof.DirectScriptDerivation.ClaimWork (
   pclaimedCertifyV1,
   pclaimedDecisionV1,
  )
-import Midgard.FaultProof.Step (Move (..), classicStep, indexedStep)
+import Midgard.FaultProof.Step (Move (..), classicStep, indexedStep, scanToStep)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txRedeemers, txReferenceInputs)
 import Midgard.Lib.Data (
@@ -67,58 +67,6 @@ import Midgard.Lib.Data (
   pguard,
  )
 import Plutarch.Prelude hiding ((#&&), (#||))
-
-{- | Shared helper for two-arm validators whose @Scan { args: ProgressArgsV1 }@
-nests @(input_index, output_index)@ inside @args@ while @Finish { input_index,
-output_index }@ carries them directly (@claim_spend_scan@,
-@claimed_redeemer_scan@).
--}
-nestedScanFlatFinishStep ::
-  ( Term s PData ->
-    Term s PData ->
-    Term s PByteString ->
-    Term s PInteger ->
-    Term s (PBuiltinList PData) ->
-    Term s PByteString ->
-    Term s PData
-  ) ->
-  (Term s PData -> Term s PData) ->
-  Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-nestedScanFlatFinishStep advanceFn finishFn = plam $ \nextHashData threadPolicy certPolicyData ctx ->
-  plet (pasByteStr # nextHashData) $ \nextHash ->
-    plet (pasByteStr # certPolicyData) $ \certPolicy ->
-      classicStep
-        threadPolicy
-        [txReferenceInputs]
-        ( \args continue ->
-            pconstr args $ \aTag aFields ->
-              pguard (0 #<= aTag #&& aTag #<= 1) $
-                plet (pif (aTag #== 0) (pconstrFields (pat 0 aFields)) aFields) $ \idxFields ->
-                  pfieldsN 2 idxFields $ \case
-                    [inIdxD, outIdxD] -> \rest ->
-                      continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                        pconstr move.thread.state $ \sTag sFields ->
-                          pguard (sTag #== 0) $
-                            plet (pat 0 sFields) $ \stateD ->
-                              pif
-                                (aTag #== 0)
-                                ( pfieldsN 3 rest $ \case
-                                    [openingD, cpBytesD, budgetD] -> \_ ->
-                                      move.nextHash #== move.thread.ownHash
-                                        #&& move.nextState
-                                          #== advanceFn
-                                            stateD
-                                            openingD
-                                            (pasByteStr # cpBytesD)
-                                            (pasInt # budgetD)
-                                            (pasList # move.field txReferenceInputs)
-                                            certPolicy
-                                    _ -> \_ -> perror
-                                )
-                                (move.nextHash #== nextHash #&& move.nextState #== finishFn stateD)
-                    _ -> \_ -> perror
-        )
-        ctx
 
 -- 1. claim_start.main ---------------------------------------------------------
 
@@ -180,7 +128,7 @@ claimSpendStartMain env = plam $ \spendScanHashData threadPolicy certPolicyData 
 
 -- | @fraud_proofs/direct_script_derivation/claim_spend_scan.main@.
 claimSpendScanMain :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-claimSpendScanMain = nestedScanFlatFinishStep pclaimSpendAdvanceV1 pclaimSpendFinishV1
+claimSpendScanMain = scanToStep pclaimSpendAdvanceV1 pclaimSpendFinishV1
 
 -- 4. claim_mint_grammar.main --------------------------------------------------
 
@@ -385,7 +333,7 @@ claimedRedeemerGrammarMain = plam $ \scanHashData threadPolicy certPolicyData ct
 
 -- | @fraud_proofs/direct_script_derivation/claimed_redeemer_scan.main@.
 claimedRedeemerScanMain :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-claimedRedeemerScanMain = nestedScanFlatFinishStep pclaimedAdvanceV1 pclaimedDecisionV1
+claimedRedeemerScanMain = scanToStep pclaimedAdvanceV1 pclaimedDecisionV1
 
 -- 12. claim_adjudicate.main ---------------------------------------------------
 

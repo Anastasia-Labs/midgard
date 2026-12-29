@@ -119,6 +119,7 @@ import Midgard.Lib.Blake2bTrace qualified as Blake2b
 import Midgard.Lib.Cbor.BoundedItem qualified as BoundedItem
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pcaseList,
@@ -213,12 +214,6 @@ stageZeroFixedTailCbor =
 
 noneD :: Term s PData
 noneD = pconstant (PD.Constr 1 [])
-
--- | Balanced concatenation of byte-string chunks.
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 -- | Encode an already-validated @InlineSourceHashControlV1@ with a new @PBlake2bControl@.
 pencodeInlineHashWithNextHc ::

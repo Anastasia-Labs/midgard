@@ -75,6 +75,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pminInt,
   pnonEmpty,
   (#&&),
   (#/=),
@@ -107,9 +108,6 @@ policyPrefix :: ByteString
 policyPrefix = "\x82\x58\x1c"
 
 -- Helpers ---------------------------------------------------------------------
-
-pminInt :: Term s PInteger -> Term s PInteger -> Term s PInteger
-pminInt a b = plet a $ \a' -> plet b $ \b' -> pif (a' #< b') a' b'
 
 -- | Chunk hashes of @item@ in 4,095-byte slices, matching @chunk_hashes_v1@.
 pchunkHashesV1 :: Term s (PByteString :--> PInteger :--> PInteger :--> PBuiltinList PData)

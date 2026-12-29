@@ -42,11 +42,11 @@ module Midgard.FaultProof.ValidationTrace.Yields (
 
 import Data.ByteString (ByteString)
 import Midgard.Lib.Context (
+  pfindSpendRedeemer,
   pindexFrom0,
   pinlineDatum,
   pinput,
   pisSingleToken,
-  poutRefEq,
   poutput,
   ptokens,
   pzeroWithdrawalOf,
@@ -69,7 +69,6 @@ import Midgard.Lib.Data (
   pisEmpty,
   pnoMore,
   pnonEmpty,
-  punpair,
   (#&&),
   (#||),
  )
@@ -93,17 +92,6 @@ assetFoldRole :: ByteString
 assetFoldRole = "V1VtVamAssetFoldYield"
 
 -- Shared helpers --------------------------------------------------------------
-
-{- | Look up the @Spend(ownRef)@ redeemer in @tx.redeemers@. L10: each
-@ScriptPurpose@ appears at most once, so the first match is unique.
--}
-pfindSpendRedeemer :: Term s (PData :--> PBuiltinList (PBuiltinPair PData PData) :--> PData)
-pfindSpendRedeemer = phoistAcyclic $ plam $ \ownRef ->
-  pfix $ \self -> plam $ \redeemers ->
-    pnonEmpty redeemers $ \entry rest ->
-      punpair entry $ \purpose redeemer ->
-        pconstr purpose $ \tag fields ->
-          pif (tag #== 1 #&& poutRefEq # pat 0 fields # ownRef) redeemer (self # rest)
 
 pmemberBytes :: Term s (PByteString :--> PBuiltinList PData :--> PBool)
 pmemberBytes = phoistAcyclic $ plam $ \needle ->

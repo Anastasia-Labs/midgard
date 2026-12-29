@@ -64,6 +64,7 @@ import Midgard.Lib.Data (
   pinvert,
   pisEmpty,
   pnonEmpty,
+  preplicateByte,
   (#&&),
   (#/=),
   (#||),
@@ -95,8 +96,6 @@ import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.TransitionTrace (pdoesNotHave, pwalkTotal)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 
 -- Constants -------------------------------------------------------------------
 
@@ -106,9 +105,6 @@ pathNibbleCount = 64
 
 pemptyRoot :: Term s PByteString
 pemptyRoot = phoistAcyclic $ pconstant emptyMerkleTreeRoot
-
-preplicateByte :: Term s PInteger -> Term s PInteger -> Term s PByteString
-preplicateByte count byte = punsafeBuiltin PLC.ReplicateByte # count # byte
 
 -- | Flat SOP result of a strict paired-fold traversal (no @Data@ wrapping).
 data POptPair (s :: S)
@@ -188,7 +184,7 @@ pforkNeighborIsWellFormed = phoistAcyclic $ plam $ \nextCursor neighbor ->
                     #&& pif
                       (len #== 0)
                       (pconstant True)
-                      (pandBS # ptruncation # prefix # preplicateByte len 0x0f #== prefix)
+                      (pandBS # ptruncation # prefix # (preplicateByte # len # 0x0f) #== prefix)
               )
 
 -- | @mpf_proof_v1.terminal_leaf_neighbor_is_canonical(path, key, cursor, next_cursor)@.

@@ -98,6 +98,7 @@ import Midgard.Lib.Data (
   pisNone,
   pnoMore,
   pnonEmpty,
+  pverifyEd25519,
   (#&&),
   (#||),
  )
@@ -116,8 +117,6 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening (
 import Midgard.Lib.ScriptDecode.Exec (pB)
 import Plutarch.Builtin.Crypto (pblake2b_224, pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (B, Constr, I))
 
 -- Constants -------------------------------------------------------------------
@@ -129,9 +128,6 @@ requiredSignerUnsignedReasonTag = 8
 -- | Fixed scan batch size in @missing_signature/step_04@.
 witnessScanBatchSize :: Integer
 witnessScanBatchSize = 32
-
-pverifyEd25519 :: Term s (PByteString :--> PByteString :--> PByteString :--> PBool)
-pverifyEd25519 = punsafeBuiltin PLC.VerifyEd25519Signature
 
 -- 1. missing_signature/step_01.main -------------------------------------------
 

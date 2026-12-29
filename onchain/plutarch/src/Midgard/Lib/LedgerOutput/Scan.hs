@@ -103,7 +103,7 @@ import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Cbor.CanonicalScan (PCborHeadV1 (..), pheadAtMajor)
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcaseList, pconsByte, pconstrFields, pdropList, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.Data (catBS, pat, pats, pcaseInt, pcaseList, pconsByte, pconstrFields, pdropList, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
 import Midgard.Lib.LedgerOutput (pisCanonicalAddress)
 import Midgard.Lib.LedgerOutput.Commitment (maxCardanoValueCborBytes)
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborNat)
@@ -259,12 +259,6 @@ someList = pcon . PJust . pcon . PScanControl
 -- | The result when the condition holds, and no result otherwise.
 provided :: Term s PBool -> Term s (PMaybe a) -> Term s (PMaybe a)
 provided condition result = pif condition result none
-
--- | Balanced concatenation of byte-string chunks (reduces bytes copied by @appendByteString@).
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 -- | @initial_control_v1@: a single compile-time constant list.
 pinitialControl :: Term s PScanControl

@@ -81,6 +81,7 @@ import Midgard.FaultProof.ValidationTrace.Core (
   phaseScriptSources,
  )
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pconstrFields,
@@ -140,11 +141,6 @@ emptyScriptSourcesMidBytes =
     <> "\x00\x00"
     <> "\x83\x00\x40\x00"
     <> "\x8c\x20\x00\x40\x40\x00\x40\x00\x00\x00\x40\x00\x80"
-
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 -- | Single-pass MPF membership (@mpf_proof_v1.has@).
 pmpfHas :: Term s (PByteString :--> PByteString :--> PByteString :--> PBuiltinList PData :--> PBool)

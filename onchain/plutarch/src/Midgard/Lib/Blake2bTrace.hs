@@ -82,7 +82,7 @@ import Data.Word (Word8)
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Cbor.CanonicalScan (PCborNonNeg (..), preadCanonicalNonNeg)
-import Midgard.Lib.Data (pconsByte, pconstr, pconstrFields, pfieldsN, pguard, pnoMore, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.Data (catBS, pconsByte, pconstr, pconstrFields, pfieldsN, pguard, pnoMore, pnonEmpty, preplicateByte, (#&&), (#||))
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pcborNat)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pintegerToByteString, pmostSignificantLast)
@@ -199,9 +199,6 @@ pxorBytes = phoistAcyclic $ plam $ \a b -> punsafeBuiltin PLC.XorByteString # pc
 protateBytes :: Term s (PByteString :--> PInteger :--> PByteString)
 protateBytes = punsafeBuiltin PLC.RotateByteString
 
-preplicateByte :: Term s (PInteger :--> PInteger :--> PByteString)
-preplicateByte = punsafeBuiltin PLC.ReplicateByte
-
 int :: Term s PData -> Term s PInteger
 int d = pasInt # d
 
@@ -222,11 +219,6 @@ someList = pcon . PJust . pcon . PBlake2bControl
 
 provided :: Term s PBool -> Term s (PMaybe a) -> Term s (PMaybe a)
 provided cond res = pif cond res none
-
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 toLE8 :: Term s PInteger -> Term s PByteString
 toLE8 n = pintegerToByteString # pmostSignificantLast # 8 # n

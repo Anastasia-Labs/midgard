@@ -20,14 +20,10 @@ module Midgard.Lib.NativeTx.Codec (
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Midgard.Lib.Data (pcaseInt, pconsByte, pguard)
+import Midgard.Lib.Data (pconsByte)
+import Midgard.Lib.NativeTx.Codec.Heads (pbyteAt, pdecodeDefiniteBytesAt)
 import Plutarch.Builtin.ByteString (pintegerToByteString, pmostSignificantFirst)
 import Plutarch.Prelude
-import Plutarch.Unsafe (punsafeCoerce)
-
--- | @byte_at@: the byte at an index as an integer; an index out of range fails.
-pbyteAt :: Term s PByteString -> Term s PInteger -> Term s PInteger
-pbyteAt bytes offset = punsafeCoerce (pindexBS # bytes # offset)
 
 {- | Whether the bytes from an index on are exactly these, as @expect_byte@ of
 each in turn: one slice compared with a constant. A slice that runs past the
@@ -36,33 +32,6 @@ end is shorter, so unequal, where @byte_at@ fails.
 pbytesAre :: Term s PByteString -> Term s PInteger -> ByteString -> Term s PBool
 pbytesAre bytes offset expected =
   psliceBS # offset # pconstant (toInteger (BS.length expected)) # bytes #== pconstant expected
-
-{- | @decode_definite_bytes_at@: the offset after a byte string's head and
-payload, and the payload. Heads @40@ to @57@, @58 LL@, @59 LLLL@ and
-@5a LLLLLLLL@, of any width (no minimality); any other head fails, as does a
-head that runs past the bytes. The payload is a clamping slice, as
-@slice_len@'s is: a payload past the end is cut short, not refused.
--}
-pdecodeDefiniteBytesAt :: Term s PByteString -> Term s PInteger -> (Term s PInteger -> Term s PByteString -> Term s r) -> Term s r
-pdecodeDefiniteBytesAt bytesTerm offsetTerm k =
-  plet bytesTerm $ \bytes ->
-    plet offsetTerm $ \offset ->
-      plet (pbyteAt bytes offset) $ \tag ->
-        plet (pif (tag #< 88) (pguard (63 #< tag) 1) (pif (tag #== 88) 2 (pif (tag #== 89) 3 (pguard (tag #== 90) 5)))) $ \width ->
-          let at i = pbyteAt bytes (offset + i)
-           in plet
-                ( pcaseInt
-                    (width - 1)
-                    [ tag - 64
-                    , at 1
-                    , at 1 * 256 + at 2
-                    , perror
-                    , ((at 1 * 256 + at 2) * 256 + at 3) * 256 + at 4
-                    ]
-                )
-                $ \len ->
-                  plet (offset + width) $ \payload ->
-                    k (payload + len) (psliceBS # payload # len # bytes)
 
 -- Heads -------------------------------------------------------------------------
 

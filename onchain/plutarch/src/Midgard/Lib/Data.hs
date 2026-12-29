@@ -23,6 +23,8 @@ module Midgard.Lib.Data (
   pnoMore,
   pevaluated,
   pfieldsN,
+  pexpectSome,
+  pminInt,
 
   -- * Booleans
   (#&&),
@@ -43,9 +45,14 @@ module Midgard.Lib.Data (
   pconsPair,
   pnilPairs,
   pmapData,
+  pmkPairData,
+  plistToData,
 
   -- * Bytes
   pconsByte,
+  catBS,
+  pverifyEd25519,
+  preplicateByte,
 ) where
 
 import Plutarch.Internal.Case (punsafeCase)
@@ -150,6 +157,13 @@ pfieldsN n xs k = go n xs []
     go 0 rest acc = k (reverse acc) rest
     go i list acc = pnonEmpty list $ \x rest -> go (i - 1) rest (x : acc)
 
+pminInt :: Term s PInteger -> Term s PInteger -> Term s PInteger
+pminInt a b = plet a $ \a' -> plet b $ \b' -> pif (a' #< b') a' b'
+
+-- | Read the first field of Some by position, as for a thread state.
+pexpectSome :: Term s PData -> (Term s PData -> Term s r) -> Term s r
+pexpectSome optD k = pconstr optD $ \tag fs -> pguard (tag #== 0) (k (pat 0 fs))
+
 -- Booleans --------------------------------------------------------------------
 
 {- | Lazy conjunction by a @case@ on the first operand: the second is
@@ -247,6 +261,24 @@ pnilPairs = punsafeBuiltin PLC.MkNilPairData # pconstant @PUnit ()
 pmapData :: Term s (PBuiltinList (PBuiltinPair PData PData) :--> PData)
 pmapData = punsafeBuiltin PLC.MapData
 
+plistToData :: Term s (PBuiltinList PData :--> PData)
+plistToData = punsafeBuiltin PLC.ListData
+
+pmkPairData :: Term s (PData :--> PData :--> PBuiltinPair PData PData)
+pmkPairData = punsafeBuiltin PLC.MkPairData
+
 -- | @builtin.cons_bytearray@: the byte is an integer, refused outside 0 to 255.
 pconsByte :: Term s (PInteger :--> PByteString :--> PByteString)
 pconsByte = punsafeBuiltin PLC.ConsByteString
+
+preplicateByte :: Term s (PInteger :--> PInteger :--> PByteString)
+preplicateByte = punsafeBuiltin PLC.ReplicateByte
+
+pverifyEd25519 :: Term s (PByteString :--> PByteString :--> PByteString :--> PBool)
+pverifyEd25519 = punsafeBuiltin PLC.VerifyEd25519Signature
+
+-- | Balanced concatenation limits the bytes copied by appendByteString.
+catBS :: [Term s PByteString] -> Term s PByteString
+catBS [] = pconstant ""
+catBS [x] = x
+catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r

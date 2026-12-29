@@ -114,6 +114,7 @@ import Midgard.FaultProof.ValidationTrace.Yields (
  )
 import Midgard.Lib.Context (txReferenceInputs)
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pcaseInt,
@@ -143,11 +144,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
 
 -- Shared builders -------------------------------------------------------------
-
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 -- | 1-param @NoAuxiliaryWitness@ middle withdraw yield.
 middleNoAuxYield ::

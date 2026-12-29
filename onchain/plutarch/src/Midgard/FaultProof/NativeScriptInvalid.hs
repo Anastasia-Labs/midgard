@@ -40,7 +40,9 @@ import Midgard.FaultProof.FieldOpening (
   Anchor (..),
   addressWitnessesFieldIndex,
   pfoldOpenedField,
+  popenResumable,
   popenedFieldWalk,
+  presumeGrammarAt,
   presumeOpenedFieldWalk,
   scriptWitnessesFieldIndex,
  )
@@ -71,29 +73,24 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pconstrOf,
+  pexpectSome,
   pfieldsN,
   pguard,
   pinvert,
   pnonEmpty,
+  pverifyEd25519,
   (#&&),
   (#||),
  )
 import Midgard.Lib.NativeScript.Scan (PVersionedScriptHeaderV1 (..), pversionedScriptHeaderV1)
 import Midgard.Lib.NativeTx.Codec (pbytesAre)
-import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..), pverifyTxCompactCborV1)
+import Midgard.Lib.NativeTx.Compact (NativeTxBodyCompact (..), TxCompactView (..))
 import Midgard.Lib.NativeTx.FieldAccess (pitemsEnd)
 import Midgard.Lib.NativeTx.FieldAccess.Views (
-  Door (..),
   FieldView (..),
-  Half (..),
-  Verified (..),
   pfieldItemAt,
   pfieldItemCount,
-  pfieldItemHeaderAt,
-  pfieldView,
-  pwitnessSetFromData,
  )
-import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete, pwalkNext, pwalkSkip)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
   FieldGrammarCheckpoint (..),
@@ -101,7 +98,6 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening (
   checkpointDomain,
   pcertifyFieldGrammarBudget,
   pcheckpointIsBoundToView,
-  pdecodeFieldGrammarCheckpoint,
   pdecodeFieldWalkCheckpoint,
   pfieldGrammarCheckpointHash,
   pfieldGrammarIsComplete,
@@ -113,8 +109,6 @@ import Midgard.Lib.ScriptProof (psignerLeafHash)
 import Midgard.Lib.ValidationMerkle (pappendLeaf, pemptyFrontier, pverifyMembership)
 import Plutarch.Builtin.Crypto (pblake2b_224, pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (B, Constr, I))
 
 -- Constants -------------------------------------------------------------------
@@ -132,12 +126,6 @@ stagedSignerResumeBatchLimit = 16
 stagedSignerFinalizeBatchLimit = 16
 
 -- Shared rule & accumulator helpers (plain non-hoisted lambdas) ---------------
-
-pverifyEd25519 :: Term s (PByteString :--> PByteString :--> PByteString :--> PBool)
-pverifyEd25519 = punsafeBuiltin PLC.VerifyEd25519Signature
-
-pexpectSome :: Term s PData -> (Term s PData -> Term s r) -> Term s r
-pexpectSome optD k = pconstr optD $ \tag fs -> pguard (tag #== 0) (k (pat 0 fs))
 
 {- | @rule.bind_script_index(subject, script_index)@. -}
 pbindScriptIndex :: Term s PData -> Term s PInteger -> Term s PBool
@@ -261,172 +249,151 @@ nativeScriptInvalidStep02 = plam $ \step03HashD threadPolicy certPolD ctx ->
                                   plet (pasList # move.field txReferenceInputs) $ \refs ->
                                     plet (pasByteStr # certPolD) $ \certPol ->
                                       plet (pif (arm #== 1) arg0 arg1) $ \openingD ->
-                                        pconstr openingD $ \oTag oFs ->
-                                          pguard (oTag #== 1) $
-                                            pfieldsN 3 oFs $ \case
-                                              [compactD, wsDataD, carriage] -> \_ ->
-                                                pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \cView ->
-                                                  pguard (cView.witnessSetHash #== wsHash) $
-                                                    pwitnessSetFromData wsDataD $ \ws ->
-                                                      let f6 = pconstant scriptWitnessesFieldIndex
-                                                       in pfieldView WitnessField Resumable (Verified txId cView) ws f6 carriage refs certPol $ \comm view ->
-                                                            plet
-                                                              ( plam $ \idx bs ->
-                                                                  pmatch (pversionedScriptHeaderV1 # bs # (plengthBS # bs)) $ \case
-                                                                    PNothing -> perror
-                                                                    PJust hdr -> pmatch hdr $ \(PVersionedScriptHeaderV1 lang _ payLen) ->
-                                                                      pif
-                                                                        (lang #== 0)
-                                                                        ( toStep03
-                                                                            # pB (BoundedItem.pfromBytes # f6 # idx # bs)
-                                                                            # pI idx
-                                                                            # pI payLen
-                                                                        )
-                                                                        ( pguard
-                                                                            (pasInt # pat 1 (pconstrFields subjD) #== pconstant directionWrongfulRejection)
-                                                                            (pforce absentOk)
-                                                                        )
-                                                              )
-                                                              $ \selectedOk ->
-                                                                plet (pfromBoolData # gramCompD) $ \gramComp ->
-                                                                  plet (pasByteStr # gramHashD) $ \gramHash ->
-                                                                      plet
-                                                                        ( plam $ \chkBytes onGc ->
-                                                                            pdecodeFieldGrammarCheckpoint chkBytes $ \gc ->
-                                                                              pguard
-                                                                                ( pblake2b_256 # (pconstant grammarCheckpointDomain <> chkBytes) #== gramHash
-                                                                                    #&& gc.gcTxId #== txId
-                                                                                    #&& gc.gcFieldIndex #== f6
-                                                                                    #&& gc.gcCommitment #== comm
-                                                                                    #&& gc.gcTotal #== view.fvTotal
-                                                                                    #&& gc.gcDeclared #== view.fvDeclared
-                                                                                    #&& view.fvHeaderLen #<= gc.gcOffset
-                                                                                    #&& pif
-                                                                                      (gc.gcNext #== gc.gcDeclared)
-                                                                                      (gc.gcOffset #== gc.gcTotal)
-                                                                                      (pfieldItemHeaderAt view gc.gcOffset $ \payload len -> payload + len #<= gc.gcTotal)
-                                                                                )
-                                                                                (onGc # gc.gcNext # gc.gcOffset)
-                                                                        )
-                                                                        $ \resumeGram ->
-                                                                          plet
-                                                                            ( plam $ \wcNext wcOff idx bud ->
-                                                                                let prior = FieldWalkCheckpoint txId f6 view.fvTotal view.fvDeclared wcNext wcOff
-                                                                                 in plet (idx - wcNext) $ \remIdx ->
-                                                                                      pguard (0 #<= remIdx) $
-                                                                                        plet (remIdx #< bud) $ \reaches ->
-                                                                                          pwalkSkip view prior (pif reaches remIdx bud) $ \next ->
-                                                                                            pif
-                                                                                              reaches
-                                                                                              (pwalkNext view next $ \sel _ -> selectedOk # idx # sel)
-                                                                                              ( move.nextHash #== move.thread.ownHash
-                                                                                                  #&& move.nextState
-                                                                                                    #== pconstrOf
-                                                                                                      0
-                                                                                                      [ subjD
-                                                                                                      , txIdD
-                                                                                                      , wsHashD
-                                                                                                      , valStartD
-                                                                                                      , valEndD
-                                                                                                      , gramHashD
-                                                                                                      , gramCompD
-                                                                                                      , pB (pfieldWalkCheckpointHash next)
-                                                                                                      ]
-                                                                                              )
+                                        let f6 = pconstant scriptWitnessesFieldIndex
+                                         in popenResumable (WitnessAnchor txId wsHash srcKind) openingD f6 refs certPol $ \carriage comm view ->
+                                              plet
+                                                ( plam $ \idx bs ->
+                                                    pmatch (pversionedScriptHeaderV1 # bs # (plengthBS # bs)) $ \case
+                                                      PNothing -> perror
+                                                      PJust hdr -> pmatch hdr $ \(PVersionedScriptHeaderV1 lang _ payLen) ->
+                                                        pif
+                                                          (lang #== 0)
+                                                          ( toStep03
+                                                              # pB (BoundedItem.pfromBytes # f6 # idx # bs)
+                                                              # pI idx
+                                                              # pI payLen
+                                                          )
+                                                          ( pguard
+                                                              (pasInt # pat 1 (pconstrFields subjD) #== pconstant directionWrongfulRejection)
+                                                              (pforce absentOk)
+                                                          )
+                                                )
+                                                $ \selectedOk ->
+                                                  plet (pfromBoolData # gramCompD) $ \gramComp ->
+                                                    plet (pasByteStr # gramHashD) $ \gramHash ->
+                                                      plet
+                                                        ( plam $ \chkBytes onGc ->
+                                                            presumeGrammarAt txId f6 comm view gramHash chkBytes $ \gc ->
+                                                              onGc # gc.gcNext # gc.gcOffset
+                                                        )
+                                                        $ \resumeGram ->
+                                                          plet
+                                                            ( plam $ \wcNext wcOff idx bud ->
+                                                                let prior = FieldWalkCheckpoint txId f6 view.fvTotal view.fvDeclared wcNext wcOff
+                                                                 in plet (idx - wcNext) $ \remIdx ->
+                                                                      pguard (0 #<= remIdx) $
+                                                                        plet (remIdx #< bud) $ \reaches ->
+                                                                          pwalkSkip view prior (pif reaches remIdx bud) $ \next ->
+                                                                            pif
+                                                                              reaches
+                                                                              (pwalkNext view next $ \sel _ -> selectedOk # idx # sel)
+                                                                              ( move.nextHash #== move.thread.ownHash
+                                                                                  #&& move.nextState
+                                                                                    #== pconstrOf
+                                                                                      0
+                                                                                      [ subjD
+                                                                                      , txIdD
+                                                                                      , wsHashD
+                                                                                      , valStartD
+                                                                                      , valEndD
+                                                                                      , gramHashD
+                                                                                      , gramCompD
+                                                                                      , pB (pfieldWalkCheckpointHash next)
+                                                                                      ]
+                                                                              )
+                                                            )
+                                                            $ \runWalk ->
+                                                              pif
+                                                                (arm #== 0 #|| (arm #== 3 #&& pinvert gramComp))
+                                                                ( plet (pasInt # arg0) $ \idx ->
+                                                                    pguard (bindIndex # idx) $
+                                                                      plet (pconstr carriage (\t _ -> t #== 2)) $ \isTier3 ->
+                                                                        let walkedOk = pitemsEnd # (view.fvRead # 0 # view.fvTotal) # view.fvHeaderLen # view.fvDeclared #== view.fvTotal
+                                                                         in pif
+                                                                              (arm #== 0)
+                                                                              ( gramHash #== mempty
+                                                                                  #&& (isTier3 #|| walkedOk)
+                                                                                  #&& selectedOk # idx # pfieldItemAt view idx
+                                                                              )
+                                                                              ( pinvert isTier3
+                                                                                  #&& walkedOk
+                                                                                  #&& pasByteStr # pat 0 after1 #== mempty
+                                                                                  #&& view.fvDeclared #<= idx
+                                                                                  #&& pforce absentOk
+                                                                              )
+                                                                )
+                                                                ( pif
+                                                                    (arm #== 1)
+                                                                    ( plet (pasInt # pat 0 after1) $ \bud ->
+                                                                        pguard
+                                                                          ( pinvert gramComp
+                                                                              #&& pasByteStr # scriptChkD #== mempty
+                                                                              #&& 0 #< bud
+                                                                              #&& bud #<= 32
+                                                                          )
+                                                                          $ plet
+                                                                            ( plam $ \gcNext gcOff ->
+                                                                                pcertifyFieldGrammarBudget view (FieldGrammarCheckpoint txId f6 comm view.fvTotal view.fvDeclared gcNext gcOff) bud $ \next ->
+                                                                                  move.nextHash #== move.thread.ownHash
+                                                                                    #&& move.nextState
+                                                                                      #== pconstrOf
+                                                                                        0
+                                                                                        [ subjD
+                                                                                        , txIdD
+                                                                                        , wsHashD
+                                                                                        , valStartD
+                                                                                        , valEndD
+                                                                                        , pB (pfieldGrammarCheckpointHash next)
+                                                                                        , pboolData (pfieldGrammarIsComplete next)
+                                                                                        , scriptChkD
+                                                                                        ]
                                                                             )
-                                                                            $ \runWalk ->
-                                                                              pif
-                                                                                (arm #== 0 #|| (arm #== 3 #&& pinvert gramComp))
-                                                                                ( plet (pasInt # arg0) $ \idx ->
-                                                                                    pguard (bindIndex # idx) $
-                                                                                      plet (pconstr carriage (\t _ -> t #== 2)) $ \isTier3 ->
-                                                                                        let walkedOk = pitemsEnd # (view.fvRead # 0 # view.fvTotal) # view.fvHeaderLen # view.fvDeclared #== view.fvTotal
-                                                                                         in pif
-                                                                                              (arm #== 0)
-                                                                                              ( gramHash #== mempty
-                                                                                                  #&& (isTier3 #|| walkedOk)
-                                                                                                  #&& selectedOk # idx # pfieldItemAt view idx
-                                                                                              )
-                                                                                              ( pinvert isTier3
-                                                                                                  #&& walkedOk
-                                                                                                  #&& pasByteStr # pat 0 after1 #== mempty
-                                                                                                  #&& view.fvDeclared #<= idx
-                                                                                                  #&& pforce absentOk
-                                                                                              )
-                                                                                )
-                                                                                ( pif
-                                                                                    (arm #== 1)
-                                                                                    ( plet (pasInt # pat 0 after1) $ \bud ->
-                                                                                        pguard
-                                                                                          ( pinvert gramComp
-                                                                                              #&& pasByteStr # scriptChkD #== mempty
-                                                                                              #&& 0 #< bud
-                                                                                              #&& bud #<= 32
-                                                                                          )
-                                                                                          $ plet
-                                                                                            ( plam $ \gcNext gcOff ->
-                                                                                                pcertifyFieldGrammarBudget view (FieldGrammarCheckpoint txId f6 comm view.fvTotal view.fvDeclared gcNext gcOff) bud $ \next ->
-                                                                                                  move.nextHash #== move.thread.ownHash
-                                                                                                    #&& move.nextState
-                                                                                                      #== pconstrOf
-                                                                                                        0
-                                                                                                        [ subjD
-                                                                                                        , txIdD
-                                                                                                        , wsHashD
-                                                                                                        , valStartD
-                                                                                                        , valEndD
-                                                                                                        , pB (pfieldGrammarCheckpointHash next)
-                                                                                                        , pboolData (pfieldGrammarIsComplete next)
-                                                                                                        , scriptChkD
-                                                                                                        ]
-                                                                                            )
-                                                                                          $ \onGc ->
-                                                                                            pif
-                                                                                              (gramHash #== mempty)
-                                                                                              (pguard (pasByteStr # arg1 #== mempty) (onGc # 0 # view.fvHeaderLen))
-                                                                                              (resumeGram # (pasByteStr # arg1) # onGc)
-                                                                                    )
-                                                                                    ( pguard (arm #== 2 #|| arm #== 3) $
-                                                                                        plet (pasInt # arg0) $ \idx ->
-                                                                                          pguard (gramComp #&& bindIndex # idx) $
-                                                                                            plet (pasByteStr # scriptChkD) $ \scriptChk ->
-                                                                                              pnonEmpty after1 $ \gramChkD afterGram ->
+                                                                          $ \onGc ->
+                                                                            pif
+                                                                              (gramHash #== mempty)
+                                                                              (pguard (pasByteStr # arg1 #== mempty) (onGc # 0 # view.fvHeaderLen))
+                                                                              (resumeGram # (pasByteStr # arg1) # onGc)
+                                                                    )
+                                                                    ( pguard (arm #== 2 #|| arm #== 3) $
+                                                                        plet (pasInt # arg0) $ \idx ->
+                                                                          pguard (gramComp #&& bindIndex # idx) $
+                                                                            plet (pasByteStr # scriptChkD) $ \scriptChk ->
+                                                                              pnonEmpty after1 $ \gramChkD afterGram ->
+                                                                                pif
+                                                                                  (arm #== 3 #|| scriptChk #== mempty)
+                                                                                  ( pguard (arm #== 3 #|| pasByteStr # pat 0 afterGram #== mempty) $
+                                                                                      resumeGram
+                                                                                        # (pasByteStr # gramChkD)
+                                                                                        # plam
+                                                                                          ( \gcNext gcOff ->
+                                                                                              pguard (gcNext #== view.fvDeclared #&& gcOff #== view.fvTotal) $
                                                                                                 pif
-                                                                                                  (arm #== 3 #|| scriptChk #== mempty)
-                                                                                                  ( pguard (arm #== 3 #|| pasByteStr # pat 0 afterGram #== mempty) $
-                                                                                                      resumeGram
-                                                                                                        # (pasByteStr # gramChkD)
-                                                                                                        # plam
-                                                                                                          ( \gcNext gcOff ->
-                                                                                                              pguard (gcNext #== view.fvDeclared #&& gcOff #== view.fvTotal) $
-                                                                                                                pif
-                                                                                                                  (arm #== 3)
-                                                                                                                  (view.fvDeclared #<= idx #&& pforce absentOk)
-                                                                                                                  ( plet (pasInt # pat 1 afterGram) $ \bud ->
-                                                                                                                      pguard (0 #< bud #&& bud #<= 32) $
-                                                                                                                        let startWc = pwalkAtStartWithCount txId f6 view view.fvDeclared
-                                                                                                                         in runWalk # startWc.wcNext # startWc.wcOffset # idx # bud
-                                                                                                                  )
-                                                                                                          )
+                                                                                                  (arm #== 3)
+                                                                                                  (view.fvDeclared #<= idx #&& pforce absentOk)
+                                                                                                  ( plet (pasInt # pat 1 afterGram) $ \bud ->
+                                                                                                      pguard (0 #< bud #&& bud #<= 32) $
+                                                                                                        let startWc = pwalkAtStartWithCount txId f6 view view.fvDeclared
+                                                                                                         in runWalk # startWc.wcNext # startWc.wcOffset # idx # bud
                                                                                                   )
-                                                                                                  ( pfieldsN 2 afterGram $ \case
-                                                                                                      [walkChkBytesD, budD] -> \_ ->
-                                                                                                        plet (pasInt # budD) $ \bud ->
-                                                                                                          pguard (0 #< bud #&& bud #<= 32) $
-                                                                                                            plet (pasByteStr # walkChkBytesD) $ \walkBytes ->
-                                                                                                              pdecodeFieldWalkCheckpoint walkBytes $ \wc ->
-                                                                                                                pguard
-                                                                                                                  ( pblake2b_256 # (pconstant checkpointDomain <> walkBytes) #== scriptChk
-                                                                                                                      #&& wc.wcTxId #== txId
-                                                                                                                      #&& wc.wcFieldIndex #== f6
-                                                                                                                      #&& pcheckpointIsBoundToView view wc
-                                                                                                                  )
-                                                                                                                  (runWalk # wc.wcNext # wc.wcOffset # idx # bud)
-                                                                                                      _ -> \_ -> perror
+                                                                                          )
+                                                                                  )
+                                                                                  ( pfieldsN 2 afterGram $ \case
+                                                                                      [walkChkBytesD, budD] -> \_ ->
+                                                                                        plet (pasInt # budD) $ \bud ->
+                                                                                          pguard (0 #< bud #&& bud #<= 32) $
+                                                                                            plet (pasByteStr # walkChkBytesD) $ \walkBytes ->
+                                                                                              pdecodeFieldWalkCheckpoint walkBytes $ \wc ->
+                                                                                                pguard
+                                                                                                  ( pblake2b_256 # (pconstant checkpointDomain <> walkBytes) #== scriptChk
+                                                                                                      #&& wc.wcTxId #== txId
+                                                                                                      #&& wc.wcFieldIndex #== f6
+                                                                                                      #&& pcheckpointIsBoundToView view wc
                                                                                                   )
-                                                                                    )
-                                                                                )
-                                              _ -> \_ -> perror
+                                                                                                  (runWalk # wc.wcNext # wc.wcOffset # idx # bud)
+                                                                                      _ -> \_ -> perror
+                                                                                  )
+                                                                    )
+                                                                )
                         )
           _ -> \_ -> perror
     )

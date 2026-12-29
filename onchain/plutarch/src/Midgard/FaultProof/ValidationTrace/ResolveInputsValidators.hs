@@ -90,6 +90,7 @@ import Midgard.FaultProof.ValidationTrace.Resolution (
  )
 import Midgard.FaultProof.ValidationTrace.Yields (prequireSemanticYieldsV1)
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pcaseInt,
@@ -110,11 +111,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
 
 -- Shared helpers --------------------------------------------------------------
-
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 -- | Convert a @PBuiltinList PByteString@ to @PBuiltinList PData@ of @B@ items.
 pbytesListToData :: Term s (PBuiltinList PByteString :--> PBuiltinList PData)

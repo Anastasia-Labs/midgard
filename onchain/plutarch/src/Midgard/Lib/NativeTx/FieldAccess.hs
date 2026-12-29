@@ -36,6 +36,7 @@ module Midgard.Lib.NativeTx.FieldAccess (
   pitemsEnd,
   pcertifiedTotal,
   pchunkWalk,
+  pmaterialisedPreimage,
 
   -- * The materialised resumable door
   ProvisionalView (..),

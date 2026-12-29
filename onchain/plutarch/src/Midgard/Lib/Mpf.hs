@@ -45,12 +45,10 @@ import Data.ByteString qualified as BS
 import GHC.Generics (Generic)
 import Generics.SOP qualified as SOP
 import Midgard.Lib.Context (pscriptContext)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pinvert, pisEmpty, pnonEmpty, (#&&))
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsByte, pconstr, pconstrFields, pguard, pinvert, pisEmpty, pnonEmpty, preplicateByte, (#&&))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusTx.Builtins qualified as Builtins
 
 -- Profile constants -------------------------------------------------------------
@@ -174,7 +172,7 @@ pforkPrefixOk bodd bq otherPrefix =
       (prefixLength #== 0)
       (pif bodd (bq #< 31) (pconstant True))
       ( bq + bq + prefixLength #< pif bodd 62 63
-          #&& pandBS # ptruncation # otherPrefix # preplicateByte prefixLength 0x0f #== otherPrefix
+          #&& pandBS # ptruncation # otherPrefix # (preplicateByte # prefixLength # 0x0f) #== otherPrefix
       )
 
 -- The sixteen-slot merkle tree of a branch node -------------------------------------
@@ -336,6 +334,3 @@ pwalk collapse path end = pfix $ \self -> plam $ \odd q steps ->
                       plet (pif odd (q + q + 1) (q + q) + skip) $ \cursor ->
                         at # pdelay (pnibbles # path # odd # q # skip) # (pmod # cursor # 2 #== 1) # (pquot # cursor # 2)
                   )
-
-preplicateByte :: Term s PInteger -> Term s PInteger -> Term s PByteString
-preplicateByte count byte = punsafeBuiltin PLC.ReplicateByte # count # byte

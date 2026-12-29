@@ -56,9 +56,9 @@ import Midgard.FaultProof.FieldOpening (
 import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
 import Midgard.Lib.Cbor.BoundedItem (pfromBytes)
 import Midgard.Lib.Data (
+  pat,
   (#&&),
   (#||),
-  pat,
   pats,
   pcaseInt,
   pcaseList,
@@ -71,6 +71,7 @@ import Midgard.Lib.Data (
   pguardNot,
   pinvert,
   pisEmpty,
+  plistToData,
   pnoMore,
   pisNone,
   pnonEmpty,
@@ -97,12 +98,7 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening (
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ScriptDecode.Machine (pscriptHash)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (B, Constr, I))
-
-plistToData :: Term s (PBuiltinList PData :--> PData)
-plistToData = punsafeBuiltin PLC.ListData
 
 -- Strict SourceV1 shape validation (PORT-STATE.md obligation for source_lookup)
 

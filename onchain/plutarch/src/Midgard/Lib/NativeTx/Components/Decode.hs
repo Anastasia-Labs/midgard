@@ -37,12 +37,10 @@ module Midgard.Lib.NativeTx.Components.Decode (
   pmkPairData,
 ) where
 
-import Midgard.Lib.Data (pconsPair, pconstrOf, pguard, pnilPairs, (#&&), (#||))
+import Midgard.Lib.Data (pconsPair, pconstrOf, pguard, pmkPairData, pnilPairs, (#&&), (#||))
 import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesAre)
 import Midgard.Lib.NativeTx.Codec.Heads (pdecodeDefiniteBytesAt, pdecodeDefiniteBytesHeadAt, pdecodeDefiniteMapHeaderAt, pdecodeUintAt)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (Constr))
 
 -- Addresses -----------------------------------------------------------------------
@@ -232,10 +230,6 @@ ppolicyAssets = phoistAcyclic $ pfix $ \self -> plam $ \bytes policy assetsLeft 
         )
         (pcon (PPair offset pnilPairs))
     )
-
--- | @mkPairData@, which "Midgard.Lib.Data" lacks beside 'pconsPair' (owed there).
-pmkPairData :: Term s (PData :--> PData :--> PBuiltinPair PData PData)
-pmkPairData = punsafeBuiltin PLC.MkPairData
 
 {- | Reads only the output map head (@a2@ to @a4@), key @00@ and the address
 entry (@58 LL@ and its 29- or 57-byte payload), verifying that the address

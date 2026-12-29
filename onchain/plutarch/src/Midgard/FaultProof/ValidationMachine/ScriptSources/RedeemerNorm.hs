@@ -89,6 +89,7 @@ import Midgard.Lib.Data (
   pguard,
   pisEmpty,
   pisNone,
+  plistToData,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -101,8 +102,6 @@ import Midgard.Lib.ScriptProof (predeemerItemLeafHash)
 import Midgard.Lib.ValidationMerkle (pappendLeaf, pencodeFrontier)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (B, I))
 
 -- Constants -------------------------------------------------------------------
@@ -149,9 +148,6 @@ zeroHash32 :: ByteString
 zeroHash32 = BS.replicate 32 0
 
 -- Internal helpers ------------------------------------------------------------
-
-plistToData :: Term s (PBuiltinList PData :--> PData)
-plistToData = punsafeBuiltin PLC.ListData
 
 pencodeDefiniteBytes :: Term s PByteString -> Term s PByteString
 pencodeDefiniteBytes bs = pbytesHead # (plengthBS # bs) <> bs

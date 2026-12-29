@@ -10,7 +10,7 @@ module Midgard.Lib.ScriptDecode.BytesStep (
   putf8Push,
 ) where
 
-import Midgard.Lib.Data (pats, pcaseInt, pconstr, pconstrOf, pguard, pinvert, pnonEmpty, (#&&), (#/=), (#||))
+import Midgard.Lib.Data (pats, pcaseInt, pconstr, pconstrOf, pguard, pinvert, pnonEmpty, preplicateByte, (#&&), (#/=), (#||))
 import Midgard.Lib.ScriptDecode.Exec
 import Midgard.Lib.ScriptDecode.Machine (controlBytes, controlData, controlFiller, controlNat, controlValueReturn)
 import Midgard.Lib.ScriptDecode.Sink (pemptySink, psinkLength, psinkPush, psinkRoot)
@@ -200,8 +200,6 @@ putf8Push = phoistAcyclic $ plam $ \state chunk ->
   where
     pandBytes :: Term s (PBool :--> PByteString :--> PByteString :--> PByteString)
     pandBytes = punsafeBuiltin PLC.AndByteString
-    preplicateByte :: Term s (PInteger :--> PInteger :--> PByteString)
-    preplicateByte = punsafeBuiltin PLC.ReplicateByte
 
 -- | @utf8_byte(state, byte)@.
 putf8Byte :: Term s (PInteger :--> PInteger :--> PInteger)

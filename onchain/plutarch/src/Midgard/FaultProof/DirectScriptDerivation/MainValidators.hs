@@ -71,7 +71,7 @@ import Midgard.FaultProof.DirectScriptDerivation.Receive (
  )
 import Midgard.FaultProof.DirectScriptDerivation.RedeemerScan (scanBatch)
 import Midgard.FaultProof.FieldOpening (mintFieldIndex, outputsFieldIndex)
-import Midgard.FaultProof.Step (Move (..), classicStep, indexedStep)
+import Midgard.FaultProof.Step (Move (..), indexedStep, scanToStep)
 import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txRedeemers, txReferenceInputs)
@@ -183,50 +183,6 @@ dsdSpendSelect env = plam $ \spendScanHashD threadPolicy certPolicyD ctx ->
     )
     ctx
 
-{- | Shared driver for @spend_scan.main@ and @mint_scan.main@ whose redeemer is
-@MintActionV1 = Scan { args: ProgressArgsV1 } | Finish { input_index, output_index }@.
--}
-mintActionStep ::
-  Term s PData ->
-  ( Term s PData ->
-    Term s PData ->
-    Term s PByteString ->
-    Term s PInteger ->
-    Term s (PBuiltinList PData) ->
-    Term s PData
-  ) ->
-  (Term s PData -> Term s PData) ->
-  Term s PData ->
-  Term s PData ->
-  Term s PUnit
-mintActionStep lookupHashD onScan onFinish threadPolicy ctx =
-  classicStep
-    threadPolicy
-    [txReferenceInputs]
-    ( \action continue ->
-        pconstr action $ \aTag aFields ->
-          plet (pcaseInt aTag [pconstrFields (pnonEmpty aFields const), aFields]) $ \fields ->
-            pnonEmpty fields $ \inIdxD afterIn ->
-              pnonEmpty afterIn $ \outIdxD rest ->
-                continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                  pconstr move.thread.state $ \sTag sFields ->
-                    pguard (sTag #== 0) $
-                      pnonEmpty sFields $ \stD _ ->
-                        pif
-                          (aTag #== 0)
-                          ( pfieldsN 3 rest $ \case
-                              [openingD, cpBytesD, budgetD] -> \_ ->
-                                move.nextHash #== move.thread.ownHash
-                                  #&& move.nextState
-                                    #== onScan stD openingD (pasByteStr # cpBytesD) (pasInt # budgetD) (pasList # move.field txReferenceInputs)
-                              _ -> \_ -> perror
-                          )
-                          ( move.nextHash #== pasByteStr # lookupHashD
-                              #&& move.nextState #== onFinish stD
-                          )
-    )
-    ctx
-
 {- | @fraud_proofs/direct_script_derivation/spend_scan.main@.
 
 Parameters in blueprint order: @source_lookup_script_hash@,
@@ -234,13 +190,7 @@ Parameters in blueprint order: @source_lookup_script_hash@,
 @ctx@.
 -}
 dsdSpendScan :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-dsdSpendScan = plam $ \lookupHashD threadPolicy certPolicyD ctx ->
-  mintActionStep
-    lookupHashD
-    (\stD op cp bgt refs -> padvanceSpendV1 stD op cp bgt refs (pasByteStr # certPolicyD))
-    pfinishSpendV1
-    threadPolicy
-    ctx
+dsdSpendScan = scanToStep padvanceSpendV1 pfinishSpendV1
 
 {- | @fraud_proofs/direct_script_derivation/mint_grammar.main@.
 
@@ -296,20 +246,15 @@ Parameters in blueprint order: @source_lookup_script_hash@,
 @ctx@.
 -}
 dsdMintScan :: Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
-dsdMintScan = plam $ \lookupHashD threadPolicy certPolicyD ctx ->
-  mintActionStep
-    lookupHashD
-    ( \stD op cp bgt refs ->
-        plet bgt $ \budget ->
-          pguard (budget #<= pconstant scanBatch) $
-            pfieldsN 2 (pconstrFields stD) $ \case
-              [sourceIndexD, scanD] -> \_ ->
-                pconstrOf 0 [sourceIndexD, pmintPurposeAdvanceV1 scanD op cp budget refs (pasByteStr # certPolicyD)]
-              _ -> \_ -> perror
-    )
-    pfinishMintV1
-    threadPolicy
-    ctx
+dsdMintScan = scanToStep advance pfinishMintV1
+  where
+    advance stD op cp bgt refs certPolicy =
+      plet bgt $ \budget ->
+        pguard (budget #<= pconstant scanBatch) $
+          pfieldsN 2 (pconstrFields stD) $ \case
+            [sourceIndexD, scanD] -> \_ ->
+              pconstrOf 0 [sourceIndexD, pmintPurposeAdvanceV1 scanD op cp budget refs certPolicy]
+            _ -> \_ -> perror
 
 {- | @fraud_proofs/direct_script_derivation/receive_start.main@.
 

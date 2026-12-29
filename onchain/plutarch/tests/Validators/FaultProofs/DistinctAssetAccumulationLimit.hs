@@ -356,6 +356,7 @@ outputsGrammarCases =
       , spend (outputsGrammarParams threadCs) "Certify partial (0 -> 1) -> ownScript" Accept txCertPart (certRed opFull g0 1 (inputAt txCertPart) 0)
       , spend (outputsGrammarParams threadCs) "Certify complete nonempty (1 -> 2) -> outputs" Accept txCertDone (certRed opFull g1 1 (inputAt txCertDone) 0)
       , spend (outputsGrammarParams threadCs) "Certify complete empty -> mint_grammar" Accept txCertEmpty (certRed opEmpty gEmpty0 1 (inputAt txCertEmpty) 0)
+      , spend (outputsGrammarParams threadCs) "Certify empty field with zero budget refused" Reject txCertEmpty (certRed opEmpty gEmpty0 0 (inputAt txCertEmpty) 0)
       ]
         <> cancelCases outputsGrammarParams name (some (stCert bFull g0))
         <> continueCases "outputs_grammar" (outputsGrammarParams threadCs) threadCs name txCertDone (contEdit outputsHash (certRed opFull g1 1))

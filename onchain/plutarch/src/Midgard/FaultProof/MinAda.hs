@@ -44,7 +44,7 @@ module Midgard.FaultProof.MinAda (
 
 import Data.ByteString (ByteString)
 import Midgard.Env (Env (..))
-import Midgard.FaultProof.FieldOpening (outputsFieldIndex)
+import Midgard.FaultProof.FieldOpening (Anchor (BodyAnchor), outputsFieldIndex, popenResumableView, presumeGrammarView)
 import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
 import Midgard.FaultProof.Step (Move (..), classicStep)
 import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
@@ -64,11 +64,11 @@ import Midgard.FaultProof.TransactionOutputNonCanonical (
  )
 import Midgard.Lib.Cast (Shape (..), pcast, pthen, record)
 import Midgard.Lib.Context (
+  pfindSpendRedeemer,
   pindexFrom0,
   pinlineDatum,
   pinput,
   poutput,
-  poutRefEq,
   pscriptContext,
   pscriptHashOf,
   prequireYield,
@@ -93,9 +93,9 @@ import Midgard.Lib.Data (
   pinvert,
   pisBare,
   pisNone,
+  pminInt,
   pnoMore,
   pnonEmpty,
-  punpair,
   (#&&),
   (#||),
  )
@@ -107,18 +107,11 @@ import Midgard.Lib.LedgerOutput.Scan (
   ptoControlData,
   stageOptionalField,
  )
-import Midgard.Lib.NativeTx.Compact (TxCompactView (..), pverifyTxCompactCborV1)
+import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
 import Midgard.Lib.NativeTx.FieldAccess.Views (
-  Door (Resumable),
   FieldView (..),
-  Half (BodyField),
-  Verified (Verified),
-  noWitnessSet,
-  pfieldItemHeaderAt,
-  pfieldView,
   pprovisionalFieldItemCount,
  )
-import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkNext, pwalkRemaining, pwalkSkip)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
   FieldGrammarCheckpoint (..),
@@ -126,7 +119,6 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening (
   checkpointDomain,
   pcertifyFieldGrammarBudget,
   pcheckpointIsBoundToView,
-  pdecodeFieldGrammarCheckpoint,
   pdecodeFieldWalkCheckpoint,
   pfieldGrammarCheckpointHash,
   pfieldGrammarIsComplete,
@@ -163,9 +155,6 @@ step02StateShape :: Shape
 step02StateShape = record [SBytes, SBool, SBytes, SInt, SInt, SBytes, record [SInt]]
 
 -- Helpers ---------------------------------------------------------------------
-
-pminInt :: Term s PInteger -> Term s PInteger -> Term s PInteger
-pminInt a b = plet a $ \a' -> plet b $ \b' -> pif (a' #< b') a' b'
 
 pverifyScanWindow ::
   Term s (PBuiltinList PData) ->
@@ -214,17 +203,6 @@ puniqueDispatch dispatcherHash inputs k =
                 (pguard (noneLeft # rest) (k ref (pinlineDatum (pat 1 afterAddr))))
                 (self # rest)
    in findOne # inputs
-
-{- | Find the spend redeemer for @ownRef@. L10: a transaction's redeemers carry at
-most one entry per @ScriptPurpose@, so the first @Spending(ownRef)@ match is unique.
--}
-pfindSpendRedeemer :: Term s (PData :--> PBuiltinList (PBuiltinPair PData PData) :--> PData)
-pfindSpendRedeemer = phoistAcyclic $ plam $ \ownRef ->
-  pfix $ \self -> plam $ \redeemers ->
-    pnonEmpty redeemers $ \entry rest ->
-      punpair entry $ \purpose redeemer ->
-        pconstr purpose $ \tag fields ->
-          pif (tag #== 1 #&& poutRefEq # pat 0 fields # ownRef) redeemer (self # rest)
 
 -- Step 01 ---------------------------------------------------------------------
 
@@ -412,42 +390,13 @@ minAdaStep02YieldTx = plam $ \dispatcherHashData certPolicyData ctx ->
                                                                     let mkLoopState gHashD gDoneD wHashD =
                                                                           pconstrOf 0 [gHashD, gDoneD, wHashD, dirD, srcKindD, badTxIdD, pconstrOf 0 [badOutputIndexD]]
                                                                      in plet
-                                                                          ( plam $ \fIdx onOpened ->
-                                                                              pconstr openingD $ \oTag oFields ->
-                                                                                pguard (oTag #== 0) $
-                                                                                  pfieldsN 2 oFields $ \case
-                                                                                    [compactD, carriageD] -> \_ ->
-                                                                                      pverifyTxCompactCborV1 srcKind badTxId (pasByteStr # compactD) $ \compactView ->
-                                                                                        pfieldView BodyField Resumable (Verified badTxId compactView) noWitnessSet fIdx carriageD refs certPolicy $ \commitment view ->
-                                                                                          onOpened # commitment # view.fvStride # view.fvDeclared # view.fvHeaderLen # view.fvTotal # view.fvProvisional # view.fvRead # view.fvByteAt
-                                                                                    _ -> \_ -> perror
-                                                                          )
+                                                                          (plam $ \fIdx onOpened -> popenResumableView (BodyAnchor badTxId srcKind) openingD fIdx refs certPolicy onOpened)
                                                                           $ \openBodyResumable ->
                                                                             plet
                                                                               ( plam $ \onGrammar ->
                                                                                   plet (pasByteStr # gramCpBytesD) $ \cpBytes ->
-                                                                                    pdecodeFieldGrammarCheckpoint cpBytes $ \gc ->
-                                                                                      pguard
-                                                                                        ( pblake2b_256 # (pconstant grammarCheckpointDomain <> cpBytes) #== gramCpHash
-                                                                                            #&& gc.gcTxId #== badTxId
-                                                                                        )
-                                                                                        $ openBodyResumable
-                                                                                          # gc.gcFieldIndex
-                                                                                          # plam
-                                                                                            ( \commitment stride declared headerLen total provisional readRange byteAt ->
-                                                                                                let view = FieldView stride declared headerLen total provisional readRange byteAt
-                                                                                                 in pguard
-                                                                                                      ( pprovisionalFieldItemCount view #== gc.gcDeclared
-                                                                                                          #&& gc.gcCommitment #== commitment
-                                                                                                          #&& gc.gcTotal #== total
-                                                                                                          #&& headerLen #<= gc.gcOffset
-                                                                                                          #&& pif
-                                                                                                            (gc.gcNext #== gc.gcDeclared)
-                                                                                                            (gc.gcOffset #== gc.gcTotal)
-                                                                                                            (pfieldItemHeaderAt view gc.gcOffset $ \payload len -> payload + len #<= gc.gcTotal)
-                                                                                                      )
-                                                                                                      (onGrammar # stride # headerLen # readRange # byteAt # gc.gcFieldIndex # commitment # total # gc.gcDeclared # gc.gcNext # gc.gcOffset)
-                                                                                            )
+                                                                                    presumeGrammarView badTxId gramCpHash cpBytes openBodyResumable $ \view gc ->
+                                                                                      onGrammar # view.fvStride # view.fvHeaderLen # view.fvRead # view.fvByteAt # gc.gcFieldIndex # gc.gcCommitment # gc.gcTotal # gc.gcDeclared # gc.gcNext # gc.gcOffset
                                                                               )
                                                                               $ \resumeGrammar ->
                                                                                 pif
