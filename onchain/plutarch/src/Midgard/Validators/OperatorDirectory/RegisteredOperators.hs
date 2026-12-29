@@ -27,7 +27,7 @@ import Midgard.Env (Env (..))
 import Midgard.Lib.Context (phasPolicy, pindexFrom0, pinput, pmintPurpose, pscriptContext, psignedBy)
 import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pguard, pinvert, pnonEmpty, punpair, pwrapsBytes, (#&&), (#||))
 import Midgard.Lib.Hub (phubFieldsShared)
-import Midgard.Lib.Interval (pbound, pentirelyAfter)
+import Midgard.Lib.Interval (pentirelyAfter, pupperBound)
 import Midgard.Lib.LinkedList (Order (..), pdeinitByHub, pinsert, pisNoLink, pnodeInfoShared, pnodeKey, pnotMember, premove)
 import Midgard.Lib.OperatorDirectory (activePrefix, activeRoot, directoryPrefixLength, pbounty, pinitArm, registeredPrefix, registeredRoot, retiredPrefix, retiredRoot)
 import Midgard.Lib.ProtocolParams (padmitsOperator, pfindProtocolParamsAllowList)
@@ -120,7 +120,7 @@ pregister env protocolParams hub retired ownPolicy tx fields =
                           #&& newLovelace #== pconstant env.requiredBond
                           -- 8-9. The scheduler reads the activation time
                           -- back from this key.
-                          #&& newKey #== pintegerToByteString # pmostSignificantFirst # 0 # (pconstant env.registrationDuration + pinclusiveUpper rangeD)
+                          #&& newKey #== pintegerToByteString # pmostSignificantFirst # 0 # (pconstant env.registrationDuration + pupperBound rangeD)
                           -- 11. Written exactly: the duplicate slash reads it
                           -- by position.
                           #&& pwrapsBytes # operator # newPayload
@@ -289,22 +289,3 @@ whose key is the operator. A root fails.
 pnodeIs :: Term s (PByteString :--> PByteString :--> PData :--> PByteString :--> PBool)
 pnodeIs = phoistAcyclic $ plam $ \policy prefix element operator ->
   pnodeInfoShared policy prefix directoryPrefixLength element (\_ _ name _ _ _ -> pnodeKey directoryPrefixLength name #== operator)
-
--- Validity range ------------------------------------------------------------------
-
-{- | @utils.get_inclusive_upper_bound_of_interval@: the upper bound is finite,
-moved one inward when exclusive; a finite lower bound, moved one inward when
-exclusive, is below it; a lower bound at positive infinity fails.
--}
-pinclusiveUpper :: Term s PData -> Term s PInteger
-pinclusiveUpper range =
-  pnonEmpty (pconstrFields range) $ \lowerBound afterLower ->
-    pbound (pat 0 afterLower) $ \upperTag upperFields upperInclusive ->
-      pguard (upperTag #== 1) $
-        plet (pasInt # pat 0 upperFields - pif upperInclusive 0 1) $ \upper ->
-          pbound lowerBound $ \lowerTag lowerFields lowerInclusive ->
-            pcaseInt
-              lowerTag
-              [ upper
-              , pguard (pasInt # pat 0 lowerFields + pif lowerInclusive 0 1 #< upper) upper
-              ]

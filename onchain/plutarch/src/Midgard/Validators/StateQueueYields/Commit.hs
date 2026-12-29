@@ -7,6 +7,8 @@ The state queue's minting policy requires this script's zero withdrawal under
 -}
 module Midgard.Validators.StateQueueYields.Commit (stateQueueYieldsCommit) where
 
+import GHC.Generics (Generic)
+import Generics.SOP qualified as SOP
 import Midgard.Env (Env (..))
 import Midgard.Lib.Context (
   pindexFrom0,
@@ -509,21 +511,15 @@ panchor input k =
                               pguard (pisNone # link) $
                                 k address (pasByteStr # name) elementData
 
-{- | @authenticate_element_utxo_and_get_info@ of an output, with the
-@reference_script == None@ both callers require: the value is Ada and one
-asset of the policy with quantity one, and the datum is an inline
-@Element { data, link }@. Passes the address, asset name, element data and
-link on.
+data PElement (s :: S)
+  = PElement (Term s PData) (Term s PByteString) (Term s PData) (Term s PData)
+  deriving stock (Generic)
+  deriving anyclass (SOP.Generic)
 
-The element's constructor index and field count are checked: the output is a
-queue element this transaction writes, and every later reader casts it.
--}
-pelement ::
-  Term s PByteString ->
-  Term s PData ->
-  (Term s PData -> Term s PByteString -> Term s PData -> Term s PData -> Term s PUnit) ->
-  Term s PUnit
-pelement policy output k =
+deriving via DeriveAsSOPStruct PElement instance PlutusType PElement
+
+pelementShared :: Term s (PByteString :--> PData :--> PElement)
+pelementShared = phoistAcyclic $ plam $ \policy output ->
   poutput output $ \address value datum referenceScript ->
     pguard (pnoReferenceScript referenceScript) $
       -- L3: the Ada entry is first.
@@ -541,7 +537,25 @@ pelement policy output k =
                             pnonEmpty fields $ \elementData afterData ->
                               pnonEmpty afterData $ \link afterLink ->
                                 pnoMore afterLink $
-                                  k address (pasByteStr # name) elementData link
+                                  pcon (PElement address (pasByteStr # name) elementData link)
+
+{- | @authenticate_element_utxo_and_get_info@ of an output, with the
+@reference_script == None@ both callers require: the value is Ada and one
+asset of the policy with quantity one, and the datum is an inline
+@Element { data, link }@. Passes the address, asset name, element data and
+link on.
+
+The element's constructor index and field count are checked: the output is a
+queue element this transaction writes, and every later reader casts it.
+-}
+pelement ::
+  Term s PByteString ->
+  Term s PData ->
+  (Term s PData -> Term s PByteString -> Term s PData -> Term s PData -> Term s PUnit) ->
+  Term s PUnit
+pelement policy output k =
+  pmatch (pelementShared # policy # output) $ \(PElement address name elementData link) ->
+    k address name elementData link
 
 -- Headers ---------------------------------------------------------------------
 

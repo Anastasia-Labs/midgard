@@ -183,30 +183,10 @@ pfeeTransitionValid = phoistAcyclic $ plam $ \delay range inFeeA inFeeB inPendin
         pconstr outPendingD $ \outTag outFields ->
           pcaseInt
             outTag
-            [ pfieldsN 3 (pconstrFields (pat 0 outFields)) $ \case
-                [outPaD, outPbD, outActD] -> \_ ->
-                  plet (pasInt # outActD) $ \outAct ->
-                    pif
-                      ( allowKeep
-                          #&& pconstr
-                            inPendingD
-                            ( \inTag inFields ->
-                                inTag #== 0
-                                  #&& pfieldsN
-                                    3
-                                    (pconstrFields (pat 0 inFields))
-                                    ( \case
-                                        [inPaD, inPbD, inActD] -> \_ ->
-                                          pasInt # outPaD #== pasInt # inPaD
-                                            #&& pasInt # outPbD #== pasInt # inPbD
-                                            #&& outAct #== pasInt # inActD
-                                        _ -> const (pconstant False)
-                                    )
-                            )
-                      )
-                      (pconstant True)
-                      (pupperBound range + delay #<= outAct)
-                _ -> const (pconstant False)
+            [ pif
+                (allowKeep #&& outPendingD #== inPendingD)
+                (pconstant True)
+                (pupperBound range + delay #<= pasInt # pat 2 (pconstrFields (pat 0 outFields)))
             , pconstant True
             ]
     )

@@ -512,16 +512,19 @@ pcredential :: Term s PData -> (Term s PInteger -> Term s PByteString -> Term s 
 pcredential address k =
   pconstr (pat 0 (pconstrFields address)) $ \tag fields -> k tag (pasByteStr # pat 0 fields)
 
+data PElementInput (s :: S)
+  = PElementInput (Term s PData) (Term s PByteString) (Term s PData) (Term s PData)
+  deriving stock (Generic)
+  deriving anyclass (SOP.Generic)
+
+deriving via DeriveAsSOPStruct PElementInput instance PlutusType PElementInput
+
 {- | An element input the walk found, with its tokens under the policy: exactly
-one, in quantity one, and an inline datum. Passes the address, the token's
-name, the element's data and its link on; the datum is read by position.
+one, in quantity one, and an inline datum. Returns the address, the token's
+name, the element's data and its link; the datum is read by position.
 -}
-pelementInput ::
-  Term s PData ->
-  Term s PData ->
-  (Term s PData -> Term s PByteString -> Term s PData -> Term s PData -> Term s PUnit) ->
-  Term s PUnit
-pelementInput input tokens k =
+pelementInput :: Term s (PData :--> PData :--> PElementInput)
+pelementInput = phoistAcyclic $ plam $ \input tokens ->
   pinput input $ \_ output ->
     poutput output $ \address _ datum _ ->
       pnonEmpty (pasMap # tokens) $ \token more ->
@@ -530,7 +533,7 @@ pelementInput input tokens k =
             pguard (pasInt # quantity #== 1) $
               plet (pasByteStr # name) $ \name' ->
                 pnonEmpty (pconstrFields (pinlineDatum datum)) $ \elementData afterData ->
-                  plet (pat 0 afterData) $ \link -> k address name' elementData link
+                  pcon (PElementInput address name' elementData (pat 0 afterData))
 
 {- | @linked_list.remove@: the two authentic list inputs are the anchor, named
 by its output reference, and the node it links to, which is burned, and the
@@ -558,10 +561,10 @@ premove sq anchorRef continued inputs mint k =
     PTwoElements first firstTokens second secondTokens _ _ ->
       plet (poutRefEq # pat 0 (pconstrFields first) # anchorRef) $ \firstIsAnchor ->
         pguard (firstIsAnchor #|| poutRefEq # pat 0 (pconstrFields second) # anchorRef) $
-          pelementInput (pif firstIsAnchor first second) (pif firstIsAnchor firstTokens secondTokens) $
-            \anchorAddress anchorName anchorData anchorLink ->
-              pelementInput (pif firstIsAnchor second first) (pif firstIsAnchor secondTokens firstTokens) $
-                \_ removedName removedData removedLink ->
+          plet (pelementInput # first # firstTokens) $ \firstElem ->
+            plet (pelementInput # second # secondTokens) $ \secondElem ->
+              pmatch (pif firstIsAnchor firstElem secondElem) $ \(PElementInput anchorAddress anchorName anchorData anchorLink) ->
+                pmatch (pif firstIsAnchor secondElem firstElem) $ \(PElementInput _ removedName removedData removedLink) ->
                   poutput continued $ \address value datum referenceScript ->
                     pnftOf sq value $ \_ name ->
                       pconstr (pinlineDatum datum) $ \elementTag elementFields ->
