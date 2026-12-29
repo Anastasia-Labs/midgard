@@ -53,6 +53,7 @@ module Midgard.Lib.NativeTx.FieldAccess.Views (
 
   -- * The door
   pfieldView,
+  pwholeView,
   pauthenticatedResumableBodyFieldViewWithCommitment,
 
   -- * Accessors
@@ -244,11 +245,12 @@ pfieldView half door verified ws fieldIndexTerm carriage refsTerm policy k =
                   pcertifiedView verified.verifiedTxId fieldIndex expected stride refs (pasInt # certIndex) (pasList # pnonEmpty afterCert const) policy rest
               )
               ( pwholeView
+                  parrayHeader
                   door
                   (pcaseInt tier [pasByteStr # pnonEmpty fields const, prawCarriageBytes refs (pasInt # pnonEmpty fields const)])
                   expected
                   stride
-                  rest
+                  (\view -> rest # view.fvDeclared # view.fvHeaderLen # view.fvTotal # view.fvProvisional # view.fvRead # view.fvByteAt)
               )
 
 -- | @authenticated_resumable_body_field_view_with_commitment@: no witness set.
@@ -298,13 +300,20 @@ type Rest s r = Term s (PInteger :--> PInteger :--> PInteger :--> PBool :--> (PI
 length: by arithmetic for a fixed stride, by the full walk for a walked
 variable-width field, as @header_len + count <= total@ for a resumable one.
 -}
-pwholeView :: Door -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Rest s r -> Term s r
-pwholeView door preimage expected stride rest =
+pwholeView ::
+  (Term s PByteString -> (Term s PInteger -> Term s PInteger -> Term s r) -> Term s r) ->
+  Door ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PInteger ->
+  (FieldView s -> Term s r) ->
+  Term s r
+pwholeView header door preimage expected stride k =
   plet preimage $ \bytes ->
     pguard (pblake2b_256 # bytes #== expected) $
       plet (plengthBS # bytes) $ \total ->
         pguard (total #<= pconstant maxTransactionAggregateFieldBytes) $
-          parrayHeader bytes $ \headerLen count ->
+          header bytes $ \headerLen count ->
             pguard
               ( pif
                   (0 #< stride)
@@ -314,13 +323,16 @@ pwholeView door preimage expected stride rest =
                       Resumable -> headerLen + count #<= total
                   )
               )
-              $ rest
-                # count
-                # headerLen
-                # total
-                # (case door of Walked -> pconstant False; Resumable -> stride #== 0)
-                # (pwholeReadRange # bytes # total)
-                # punsafeCoerce (pindexBS # bytes)
+              $ k
+                FieldView
+                  { fvStride = stride
+                  , fvDeclared = count
+                  , fvHeaderLen = headerLen
+                  , fvTotal = total
+                  , fvProvisional = case door of Walked -> pconstant False; Resumable -> stride #== 0
+                  , fvRead = pwholeReadRange # bytes # total
+                  , fvByteAt = punsafeCoerce (pindexBS # bytes)
+                  }
 
 {- | @decode_field_array_header@: the header's width and count. Minimal width
 only, at most @99 NNNN@; anything else fails.

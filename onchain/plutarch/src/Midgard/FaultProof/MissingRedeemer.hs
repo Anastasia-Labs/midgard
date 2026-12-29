@@ -44,7 +44,7 @@ import Midgard.FaultProof.DirectScriptDerivation.RedeemerScan (
   predeemerScanDecisionV1,
   predeemerScanInitialV1,
  )
-import Midgard.FaultProof.Step (Move (..), classicStep, indexedStep)
+import Midgard.FaultProof.Step (Move (..), indexedStep, nestedScanFlatFinishStep)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txReferenceInputs)
 import Midgard.Lib.Data (
@@ -158,39 +158,9 @@ Parameters in blueprint order: @claim_start_hash@, @computation_thread_policy@,
 missingRedeemerStep04 ::
   Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 missingRedeemerStep04 = plam $ \claimStartHashD threadPolicy certPolicyD ctx ->
-  classicStep
-    threadPolicy
-    [txReferenceInputs]
-    ( \action continue ->
-        pconstr action $ \arm armFields ->
-          pcaseInt
-            arm
-            [ -- 0: Scan { args: ProgressArgsV1 }
-              pfieldsN 5 (pconstrFields (pat 0 armFields)) $ \case
-                [inIdxD, outIdxD, openingD, cpBytesD, budgetD] -> \_ ->
-                  continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pconstr move.thread.state $ \opt optFields ->
-                      pguard (opt #== 0) $
-                        move.nextHash #== move.thread.ownHash
-                          #&& move.nextState
-                            #== predeemerScanAdvanceV1
-                              (pat 0 optFields)
-                              openingD
-                              (pasByteStr # cpBytesD)
-                              (pasInt # budgetD)
-                              (pasList # move.field txReferenceInputs)
-                              (pasByteStr # certPolicyD)
-                _ -> \_ -> perror
-            , -- 1: Finish { input_index, output_index }
-              pfieldsN 2 armFields $ \case
-                [inIdxD, outIdxD] -> \_ ->
-                  continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pconstr move.thread.state $ \opt optFields ->
-                      pguard (opt #== 0) $
-                        predeemerScanDecisionV1 (pat 0 optFields) $ \authenticated redeemerMissing ->
-                          move.nextHash #== pasByteStr # claimStartHashD
-                            #&& move.nextState #== pobservedContext authenticated redeemerMissing
-                _ -> \_ -> perror
-            ]
-    )
-    ctx
+  nestedScanFlatFinishStep threadPolicy certPolicyD predeemerScanAdvanceV1 (finish claimStartHashD) ctx
+  where
+    finish claimStartHashD state move =
+      predeemerScanDecisionV1 state $ \authenticated redeemerMissing ->
+        move.nextHash #== pasByteStr # claimStartHashD
+          #&& move.nextState #== pobservedContext authenticated redeemerMissing

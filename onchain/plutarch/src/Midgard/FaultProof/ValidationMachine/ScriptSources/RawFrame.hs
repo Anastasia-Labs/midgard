@@ -58,6 +58,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pisEmpty,
+  plistToData,
   pnonEmpty,
   (#&&),
   (#||),
@@ -80,9 +81,6 @@ emptyMintFoldCbor = "\x8c\x20\x00\x40\x40\x00\x40\x00\x00\x00\x40\x00\x80"
 
 pencodeDefiniteBytes :: Term s PByteString -> Term s PByteString
 pencodeDefiniteBytes bs = pbytesHead # (plengthBS # bs) <> bs
-
-plistToData :: Term s (PBuiltinList PData :--> PData)
-plistToData = punsafeBuiltin PLC.ListData
 
 pchooseDataBuiltin :: Term s (PData :--> a :--> a :--> a :--> a :--> a :--> a)
 pchooseDataBuiltin = pforce (punsafeBuiltin PLC.ChooseData)

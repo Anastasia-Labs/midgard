@@ -60,6 +60,7 @@ import Midgard.FaultProof.ValidationMachine.WitnessPhaseA (
 import Midgard.FaultProof.ValidationTrace.Core (pconstrTag, phashValidationContext)
 import Midgard.Lib.Cbor.Deserialise (envelopeBound, pdecode)
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pconstrFields,
@@ -103,11 +104,6 @@ data PendingRaw s = PendingRaw
   }
 
 -- Shared helpers --------------------------------------------------------------
-
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 pencodePrefix4 :: ResolveInputsControlRaw s -> Term s PByteString
 pencodePrefix4 c =

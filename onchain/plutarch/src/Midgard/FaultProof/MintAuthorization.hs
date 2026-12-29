@@ -76,6 +76,7 @@ import Midgard.Lib.Data (
   pguard,
   pinvert,
   pisEmpty,
+  plistToData,
   pnoMore,
   pnonEmpty,
   (#&&),
@@ -140,8 +141,6 @@ import Midgard.Lib.ScriptDecode.Machine (pscriptHash)
 import Midgard.Lib.ScriptProof (pencodeMidgardTxInput)
 import Plutarch.Builtin.Crypto (pblake2b_224, pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 
 -- Constants -------------------------------------------------------------------
 
@@ -160,9 +159,6 @@ l2TransactionEventKeyTag :: Integer
 l2TransactionEventKeyTag = 2
 
 -- Shared low-level helpers (non-hoisted for zero Cancel cost) -----------------
-
-plistToData :: Term s (PBuiltinList PData :--> PData)
-plistToData = punsafeBuiltin PLC.ListData
 
 paddrWitnessKeyHash101 :: Term s PByteString -> Term s PByteString
 paddrWitnessKeyHash101 item =

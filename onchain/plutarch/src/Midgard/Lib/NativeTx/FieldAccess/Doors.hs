@@ -60,23 +60,18 @@ module Midgard.Lib.NativeTx.FieldAccess.Doors (
 ) where
 
 import Data.ByteString (ByteString)
-import Midgard.Lib.Data (pcaseInt, pcaseList, pconsByte, pconstr, pguard, pinvert, pnonEmpty, (#&&), (#||))
+import Midgard.Lib.Data (pcaseInt, pcaseList, pconsByte, pconstr, pguard, pinvert, (#&&), (#||))
 import Midgard.Lib.NativeTx.Codec (pbytesHead)
 import Midgard.Lib.NativeTx.FieldAccess (
   fieldStrides,
-  maxTransactionAggregateFieldBytes,
-  pcertifiedTotal,
-  pchunkWalk,
   pcommitmentFor,
   pdecodeArrayHeader,
-  pitemsEnd,
-  prawCarriageBytes,
+  pmaterialisedPreimage,
  )
 import Midgard.Lib.NativeTx.FieldAccess.Views
 import Midgard.Lib.NativeTx.MachineWalk (pbe2)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeCoerce)
 
 -- Constants ---------------------------------------------------------------------
 
@@ -186,27 +181,6 @@ psourceCommitment served source fieldIndex k = case source of
     pwitnessSetData witnessSet $ \fields encoding ->
       pcommitmentFor served verified.verifiedCompact fields encoding fieldIndex (k verified.verifiedTxId)
 
-{- | @materialised_field_preimage@: the bytes a carriage names, tier 3's
-chunks joined after @certified_chunks@' checks, before any check of the bytes
-themselves.
--}
--- Twin of `FieldAccess.pmaterialisedPreimage` (private there): fold into it.
-pcarried :: Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s PByteString -> Term s PData -> Term s (PBuiltinList PData) -> Term s PByteString
-pcarried policy txId fieldIndex expected carriage refs =
-  pconstr carriage $ \tier fields ->
-    pcaseInt
-      tier
-      [ pasByteStr # pnonEmpty fields const
-      , prawCarriageBytes refs (pasInt # pnonEmpty fields const)
-      , pnonEmpty fields $ \certIndex afterCertIndex ->
-          pcertifiedTotal policy txId fieldIndex expected refs (pasInt # certIndex) $ \total digests ->
-            pchunkWalk (pasByteStr #) (\chunk k -> k (plengthBS # chunk)) (\_ _ rest -> rest) (<>) id
-              # refs
-              # total
-              # (pasList # pnonEmpty afterCertIndex const)
-              # (pasList # digests)
-      ]
-
 {- | The preimage of a field, materialised and held to the §4 commitment and
 to nothing else: no aggregate bound on tiers 1 and 2, no header, no stride.
 
@@ -234,7 +208,7 @@ pmaterialisedFieldPreimage source fieldIndexTerm carriage refsTerm policy =
     plet refsTerm $ \refs ->
       psourceCommitment (const True) source fieldIndex $ \txId expectedTerm ->
         plet expectedTerm $ \expected ->
-          plet (pcarried policy txId fieldIndex expected carriage refs) $ \preimage ->
+          plet (pmaterialisedPreimage policy txId fieldIndex expected carriage refs) $ \preimage ->
             pguard (pblake2b_256 # preimage #== expected) preimage
 
 {- | A field opened as whole bytes under every tier, with the commitment it
@@ -265,37 +239,16 @@ pmaterialisedFieldView envelope source fieldIndexTerm carriage refsTerm policy k
       psourceCommitment served source fieldIndex $ \txId expectedTerm ->
         plet expectedTerm $ \expected ->
           plet (pcaseInt fieldIndex [if served i then pconstant stride else perror | (i, stride) <- zip [0 ..] fieldStrides]) $ \stride ->
-            -- From here the checks repeat `Views.pwholeView` (private there): fold into it.
-            plet (pcarried policy txId fieldIndex expected carriage refs) $ \bytes ->
-              pguard (pblake2b_256 # bytes #== expected) $
-                plet (plengthBS # bytes) $ \total ->
-                  pguard (total #<= pconstant maxTransactionAggregateFieldBytes) $
-                    pdecodeArrayHeader bytes $ \headerLen countTerm ->
-                      plet countTerm $ \count ->
-                        pguard
-                          ( pif
-                              (0 #< stride)
-                              (headerLen + stride * count #== total)
-                              ( case envelope of
-                                  EnvelopeProvisional -> headerLen + count #<= total
-                                  -- 'EnvelopeFixed' has failed in the stride's case by here.
-                                  _ -> pitemsEnd # bytes # headerLen # count #== total
-                              )
-                          )
-                          $ plet (pwholeReadRange # bytes # total)
-                          $ \readRange ->
-                            plet (punsafeCoerce (pindexBS # bytes)) $ \byteAt ->
-                              k expected $
-                                FieldView
-                                  { fvStride = stride
-                                  , fvDeclared = count
-                                  , fvHeaderLen = headerLen
-                                  , fvTotal = total
-                                  , fvProvisional = case envelope of EnvelopeProvisional -> stride #== 0; _ -> pconstant False
-                                  , fvRead = readRange
-                                  , fvByteAt = byteAt
-                                  }
+            pwholeView header door (pmaterialisedPreimage policy txId fieldIndex expected carriage refs) expected stride $ \view ->
+              plet view.fvRead $ \readRange ->
+                plet view.fvByteAt $ \byteAt ->
+                  k expected view {fvRead = readRange, fvByteAt = byteAt}
   where
+    -- Unlike the tiered door, this path decodes just one header.
+    header bytes next = pdecodeArrayHeader bytes $ \width count -> plet count (next width)
+    door = case envelope of
+      EnvelopeProvisional -> Resumable
+      _ -> Walked
     served i = case envelope of
       EnvelopeFixed -> fieldStrides !! fromInteger i > 0
       _ -> True

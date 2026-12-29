@@ -48,18 +48,20 @@ module Midgard.FaultProof.ScriptIntegrityHashMissing (
 import Midgard.Env (Env)
 import Midgard.FaultProof.FieldOpening (
   Anchor (WitnessAnchor),
+  bindAcceptedOrRecordForced,
+  popenResumableView,
+  presumeGrammarView,
   presumeOpenedFieldGrammarCertification,
   presumeOpenedFieldWalk,
   redeemersFieldIndex,
   scriptWitnessesFieldIndex,
  )
 import Midgard.FaultProof.FirstFault (pbindPhaseReason, pterminalPhaseContradictionV1)
-import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
-import Midgard.FaultProof.Step (Final (..), Finish (..), Move (..), classicStep, finalStep, indexedStep)
+import Midgard.FaultProof.NativeTx (NativeTxMove (..))
+import Midgard.FaultProof.Step (Final (..), Finish (..), Move (..), finalStep, indexedStep)
 import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
 import Midgard.FaultProof.Substrate.Proof (
   directionWrongfulRejection,
-  popenAcceptedSubjectV1Of,
   popenForcedSubjectV1,
   popenedRejectionReasonV1,
  )
@@ -98,18 +100,15 @@ import Midgard.Lib.NativeTx.FieldAccess.Views (
   Half (WitnessField),
   Verified (Verified),
   pfieldItemCount,
-  pfieldItemHeaderAt,
   pfieldView,
   pprovisionalFieldItemCount,
   pwitnessSetFromData,
  )
-import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete, pwalkNext)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
   FieldGrammarCheckpoint (..),
   FieldWalkCheckpoint (..),
   pcertifyFieldGrammarBudget,
-  pdecodeFieldGrammarCheckpoint,
   pfieldGrammarCheckpointHash,
   pfieldGrammarIsComplete,
   pfieldWalkCheckpointHash,
@@ -118,7 +117,6 @@ import Midgard.Lib.NativeTx.MachineWalk.Opening (
  )
 import Midgard.Lib.ScriptDecode.Exec (pB)
 import Midgard.Lib.ScriptLanguageViews (emptyScriptIntegrityHash)
-import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusLedgerApi.V3 (Data (Constr))
 
@@ -186,29 +184,7 @@ scriptIntegrityHashMissingStep01 ::
   Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 scriptIntegrityHashMissingStep01 env = plam $ \step02HashD threadPolicy hubOracle ctx ->
   plet (pasByteStr # step02HashD) $ \step02Hash ->
-    classicStep
-      threadPolicy
-      [txReferenceInputs]
-      ( \args continue ->
-          pconstr args $ \arm armFs ->
-            pcaseInt
-              arm
-              [ -- 0: BindAccepted { carriage }
-                nativeTxContinue env hubOracle (pat 0 armFs) continue $ \ntx ->
-                  pisNone # ntx.move.thread.state
-                    #&& ntx.move.nextHash #== step02Hash
-                    #&& ntx.move.nextState #== pconstrOf 0 [popenAcceptedSubjectV1Of ntx.txId ntx.view, pB ntx.view.witnessSetHash]
-              , -- 1: RecordForced { input_index, output_index }
-                pfieldsN 2 armFs $ \case
-                  [inIdxD, outIdxD] -> \_ ->
-                    continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                      pisNone # move.thread.state
-                        #&& move.nextHash #== step02Hash
-                        #&& pisNone # move.nextState
-                  _ -> \_ -> perror
-              ]
-      )
-      ctx
+    bindAcceptedOrRecordForced env hubOracle threadPolicy step02Hash step02Hash (\ntx -> ntx.view.witnessSetHash) ctx
 
 -- 2. script_integrity_hash_missing/step_02.main -------------------------------
 
@@ -468,44 +444,12 @@ scriptIntegrityHashMissingRedeemerGrammar = plam $ \step04HashD threadPolicy cer
                       plet (pasList # move.field txReferenceInputs) $ \refs ->
                         plet (pasByteStr # certPolicyD) $ \certPolicy ->
                           plet
-                            ( plam $ \openingD fIdx onOpened ->
-                                pconstr openingD $ \oTag oFs ->
-                                  pguard (oTag #== 1) $
-                                    pfieldsN 3 oFs $ \case
-                                      [compactD, wsD, carriageD] -> \_ ->
-                                        pverifyTxCompactCborV1 srcKind txId (pasByteStr # compactD) $ \compactView ->
-                                          pguard (compactView.witnessSetHash #== wsHash) $
-                                            pwitnessSetFromData wsD $ \ws ->
-                                              pfieldView WitnessField Resumable (Verified txId compactView) ws fIdx carriageD refs certPolicy $ \commitment fv ->
-                                                  onOpened # commitment # fv.fvStride # fv.fvDeclared # fv.fvHeaderLen # fv.fvTotal # fv.fvProvisional # fv.fvRead # fv.fvByteAt
-                                      _ -> \_ -> perror
-                            )
+                            (plam $ \openingD fIdx onOpened -> popenResumableView (WitnessAnchor txId wsHash srcKind) openingD fIdx refs certPolicy onOpened)
                             $ \openWitnessResumable ->
                               plet
                                 ( plam $ \openingD cpHash cpBytes onGrammar ->
-                                    pdecodeFieldGrammarCheckpoint cpBytes $ \gc ->
-                                      pguard
-                                        ( pblake2b_256 # (pconstant grammarCheckpointDomain <> cpBytes) #== cpHash
-                                            #&& gc.gcTxId #== txId
-                                        )
-                                        $ openWitnessResumable
-                                          # openingD
-                                          # gc.gcFieldIndex
-                                          # plam
-                                            ( \commitment stride declared headerLen total provisional readRange byteAt ->
-                                                let view = FieldView stride declared headerLen total provisional readRange byteAt
-                                                 in pguard
-                                                      ( pprovisionalFieldItemCount view #== gc.gcDeclared
-                                                          #&& gc.gcCommitment #== commitment
-                                                          #&& gc.gcTotal #== total
-                                                          #&& headerLen #<= gc.gcOffset
-                                                          #&& pif
-                                                            (gc.gcNext #== gc.gcDeclared)
-                                                            (gc.gcOffset #== gc.gcTotal)
-                                                            (pfieldItemHeaderAt view gc.gcOffset $ \payload len -> payload + len #<= gc.gcTotal)
-                                                      )
-                                                      (onGrammar # stride # readRange # byteAt # gc.gcFieldIndex # commitment # total # gc.gcDeclared # gc.gcNext # gc.gcOffset)
-                                            )
+                                    presumeGrammarView txId cpHash cpBytes (openWitnessResumable # openingD) $ \view gc ->
+                                      onGrammar # view.fvStride # view.fvRead # view.fvByteAt # gc.gcFieldIndex # gc.gcCommitment # gc.gcTotal # gc.gcDeclared # gc.gcNext # gc.gcOffset
                                 )
                                 $ \resumeGrammar ->
                                   plet

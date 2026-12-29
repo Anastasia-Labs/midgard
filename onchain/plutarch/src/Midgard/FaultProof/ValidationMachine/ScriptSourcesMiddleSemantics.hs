@@ -86,6 +86,7 @@ import Midgard.FaultProof.ValidationTrace.Core (pconstrTag)
 import Midgard.Lib.Cbor.BoundedItem qualified as BoundedItem
 import Midgard.Lib.Cbor.FixedItemLegality (maxSerializedOutputPreimageBytes)
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pconstr,
@@ -116,11 +117,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
 
 -- Helpers ---------------------------------------------------------------------
-
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 {- | Compute @(start, end)@ byte span for @[firstIdx .. firstIdx + count)@
 where @firstIdx >= 8@, walking from @itemsFrom8@ at @acc = prefixLen@ so

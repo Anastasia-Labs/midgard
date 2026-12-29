@@ -30,6 +30,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pverifyEd25519,
   (#&&),
   (#||),
  )
@@ -39,16 +40,11 @@ import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkRemaining)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (FieldWalkCheckpoint (..), pfieldWalkCheckpointHash)
 import Plutarch.Builtin.Crypto (pblake2b_224)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (Data (Constr))
 
 -- | @witness_scan_batch_size@: witnesses visited per scan transaction.
 witnessScanBatchSize :: Integer
 witnessScanBatchSize = 32
-
-pverifyEd25519 :: Term s (PByteString :--> PByteString :--> PByteString :--> PBool)
-pverifyEd25519 = punsafeBuiltin PLC.VerifyEd25519Signature
 
 {- | @signer_witness_scan/scan@. Parameters, in blueprint order:
 @terminal_hash@, @thread_policy@, @certificate_policy@.

@@ -78,9 +78,9 @@ import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Cbor.BoundedItem (pfromBytes)
 import Midgard.Lib.Context (txReferenceInputs)
 import Midgard.Lib.Data (
-  pcaseInt,
   pat,
   pats,
+  pcaseInt,
   pcaseList,
   pconstr,
   pconstrFields,
@@ -90,6 +90,7 @@ import Midgard.Lib.Data (
   pinvert,
   pisEmpty,
   pisNone,
+  pminInt,
   (#&&),
   (#/=),
   (#||),
@@ -159,9 +160,6 @@ pclassIsFault :: Term s PInteger -> Term s PBool
 pclassIsFault cls =
   (pconstant resultMalformed #<= cls #&& cls #<= pconstant resultDepthLimit)
     #|| pconstant resultPlutusRefusedBase #< cls
-
-pminInt :: Term s PInteger -> Term s PInteger -> Term s PInteger
-pminInt a b = plet a $ \x -> plet b $ \y -> pif (x #< y) x y
 
 -- | @output_reference_script_decoding/rule.bind_output_v1@.
 pbindOutputV1 :: Term s PData -> Term s PInteger -> Term s PData

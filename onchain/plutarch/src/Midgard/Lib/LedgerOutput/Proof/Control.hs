@@ -78,6 +78,7 @@ import Midgard.Lib.Cbor.BoundedItem (
 import Midgard.Lib.Cbor.Deserialise (dataBound, pdecode)
 import Midgard.Lib.CekData.Traverse qualified as Traverse
 import Midgard.Lib.Data (
+  catBS,
   pat,
   pats,
   pcaseInt,
@@ -195,12 +196,6 @@ pencodeOpt enc optD =
       (tag #== 1)
       (pconstant "\xd8\x7a\x80")
       (pconstant "\xd8\x79\x9f" <> enc (pat 0 fs) <> pconstant "\xff")
-
--- | Balanced concatenation of byte-string chunks.
-catBS :: [Term s PByteString] -> Term s PByteString
-catBS [] = pconstant ""
-catBS [x] = x
-catBS xs = let (l, r) = splitAt (length xs `div` 2) xs in catBS l <> catBS r
 
 -- Well-formedness & terminal predicate -----------------------------------------
 

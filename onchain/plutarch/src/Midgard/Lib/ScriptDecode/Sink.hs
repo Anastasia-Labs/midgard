@@ -11,6 +11,9 @@ the result of these appends (C4, @docs/cross-validator-facts.md@), so every
 check holds.
 -}
 module Midgard.Lib.ScriptDecode.Sink (
+  pappendPeak,
+  paggregate,
+  pflushChunks,
   pemptySink,
   psinkLength,
   psinkPush,
@@ -65,30 +68,43 @@ pmergePeak = phoistAcyclic $ pfix $ \self -> plam $ \peaks height root len ->
   where
     peak height root len = pconstrOf 0 [pI height, pB root, pI len]
 
--- | @append_chunk_v1(frontier, chunk)@, the frontier given by its fields.
-pappendChunk :: Term s (PInteger :--> PInteger :--> PBuiltinList PData :--> PByteString :--> PData)
-pappendChunk = phoistAcyclic $ plam $ \count len peaks chunk ->
-  plet (plengthBS # chunk) $ \chunkLength ->
-    pconstrOf
-      0
-      [ pI (count + 1)
-      , pI (len + chunkLength)
-      , pforgetData (pdata (pmergePeak # peaks # 0 # (phashBlobChunk # chunk) # chunkLength))
-      ]
+-- | Append a chunk whose hash and length the caller has established.
+pappendPeak :: Term s PInteger -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PByteString -> Term s PInteger -> Term s PData
+pappendPeak count len peaks root size =
+  pconstrOf
+    0
+    [ pI (count + 1)
+    , pI (len + size)
+    , pforgetData (pdata (pmergePeak # peaks # 0 # root # size))
+    ]
+
+-- | Drain full chunks. Each consumer chooses how to check a chunk and
+-- whether to commit the last short chunk or carry it to the next window.
+pflushChunks ::
+  (Term s PData -> Term s PByteString -> Term s PData) ->
+  (Term s PData -> Term s PByteString -> Term s PInteger -> Term s r) ->
+  Term s (PData :--> PByteString :--> r)
+pflushChunks append finish = pfix $ \self -> plam $ \frontier pending ->
+  plet (plengthBS # pending) $ \size ->
+    pif
+      (pconstant maxChunk #<= size)
+      ( self
+          # append frontier (psliceBS # 0 # pconstant maxChunk # pending)
+          # (psliceBS # pconstant maxChunk # (size - pconstant maxChunk) # pending)
+      )
+      (finish frontier pending size)
 
 -- | @flush_sink(frontier, pending)@.
 pflushSink :: Term s (PData :--> PByteString :--> PData)
-pflushSink = phoistAcyclic $ pfix $ \self -> plam $ \frontier pending ->
-  pif
-    (plengthBS # pending #< pconstant maxChunk)
-    (pconstrOf 0 [frontier, pB pending])
-    ( pats [0, 1, 2] (pconstrFields frontier) $ \case
+pflushSink = phoistAcyclic $ pflushChunks append (\frontier pending _ -> pconstrOf 0 [frontier, pB pending])
+  where
+    append frontier bytes =
+      pats [0, 1, 2] (pconstrFields frontier) $ \case
         [count, len, peaks] ->
-          self
-            # (pappendChunk # (pasInt # count) # (pasInt # len) # (pasList # peaks) # (psliceBS # 0 # pconstant maxChunk # pending))
-            # pdropBytes (pconstant maxChunk) pending
+          plet bytes $ \chunk ->
+            plet (plengthBS # chunk) $ \size ->
+              pappendPeak (pasInt # count) (pasInt # len) (pasList # peaks) (phashBlobChunk # chunk) size
         _ -> perror
-    )
 
 -- | @sink_push(sink, bytes)@.
 psinkPush :: Term s (PData :--> PByteString :--> PData)
@@ -116,13 +132,13 @@ psinkRoot = phoistAcyclic $ plam $ \sink ->
                         (pmergePeak # peaks # 0 # (phashBlobChunk # pending) # plen)
                         peaks
                     )
-                    (\right left -> paggregate # right # left)
+                    paggregate
         _ -> perror
     _ -> perror
 
 -- | @aggregate_peaks(right, left).root@: the peaks folded from the right; only the root is read.
-paggregate :: Term s (PData :--> PBuiltinList PData :--> PByteString)
-paggregate = phoistAcyclic $ plam $ \right left ->
+paggregate :: Term s PData -> Term s (PBuiltinList PData) -> Term s PByteString
+paggregate right left =
   pats [1, 2] (pconstrFields right) $ \case
     [rootD, lenD] ->
       ( pfix $ \self -> plam $ \root len peaks ->

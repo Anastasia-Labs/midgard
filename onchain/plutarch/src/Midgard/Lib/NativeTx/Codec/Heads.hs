@@ -9,14 +9,14 @@ additional-information value so major 0 skips the subtraction and lower-bound
 check, and shared between 'pdecodeCanonicalUintAt' and 'pdecodeCanonicalIntAt'),
 and two for major types up to four bytes ('pheadOf', taking the major type's
 initial byte). A hoisted 'pdecodeDefiniteBytesAt' rides on @pheadOf AnyWidth@
-so modules that decode both maps and byte strings carry one head reader instead
-of inlining "Midgard.Lib.NativeTx.Codec"'s copy.
+so modules that decode both maps and byte strings carry one head reader.
 
 A head whose additional information is none of the accepted ones fails, as does
 a head that runs past the bytes (Aiken reads each argument byte with
 @byte_at@). None checks what follows the head.
 -}
 module Midgard.Lib.NativeTx.Codec.Heads (
+  pbyteAt,
   pdecodeUintAt,
   pdecodeCanonicalUintAt,
   pdecodeCanonicalIntAt,
@@ -29,9 +29,13 @@ module Midgard.Lib.NativeTx.Codec.Heads (
 ) where
 
 import Midgard.Lib.Data (pcaseInt, pguard)
-import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude hiding ((#&&), (#||))
+import Plutarch.Unsafe (punsafeCoerce)
+
+-- | @byte_at@: the byte at an index as an integer; an index out of range fails.
+pbyteAt :: Term s PByteString -> Term s PInteger -> Term s PInteger
+pbyteAt bytes offset = punsafeCoerce (pindexBS # bytes # offset)
 
 -- | Whether a reader refuses an argument a narrower width could hold.
 data Form = AnyWidth | Minimal
@@ -139,9 +143,11 @@ slicing.
 pdecodeDefiniteBytesHeadAt :: Term s PByteString -> Term s PInteger -> (Term s PInteger -> Term s PInteger -> Term s r) -> Term s r
 pdecodeDefiniteBytesHeadAt = headAt (pheadOf AnyWidth) 64
 
-{- | Hoisted twin of 'Midgard.Lib.NativeTx.Codec.pdecodeDefiniteBytesAt' sharing
-@pheadOf AnyWidth@ with the definite array and map header readers. Fold into
-"Midgard.Lib.NativeTx.Codec" in the shared library pass.
+{- | @decode_definite_bytes_at@: the offset after a byte string's head and
+payload, and the payload. Heads @40@ to @57@, @58 LL@, @59 LLLL@ and
+@5a LLLLLLLL@, of any width (no minimality); any other head fails, as does a
+head that runs past the bytes. The payload is a clamping slice, as
+@slice_len@'s is: a payload past the end is cut short, not refused.
 -}
 pdecodeDefiniteBytesAt :: Term s PByteString -> Term s PInteger -> (Term s PInteger -> Term s PByteString -> Term s r) -> Term s r
 pdecodeDefiniteBytesAt bytes offset k =

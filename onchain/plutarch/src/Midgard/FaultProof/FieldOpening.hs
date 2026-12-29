@@ -51,6 +51,7 @@ module Midgard.FaultProof.FieldOpening (
   firstWitnessSetFieldIndex,
 
   -- * Anchors and handles
+  bindAcceptedOrRecordForced,
   Anchor (..),
   TxOpening (..),
   Anchored,
@@ -77,27 +78,50 @@ module Midgard.FaultProof.FieldOpening (
   popenedCertifiedFieldItemCount,
 
   -- * Grammar certification in the thread
+  popenResumable,
+  popenResumableView,
+  presumeGrammarAt,
+  presumeGrammarView,
+  pbodyGrammarCursor,
+  pcertifyBodyGrammar,
   popenedFieldGrammarCertification,
   presumeOpenedFieldGrammarCertification,
   popenedCertifiedFieldWalkFromGrammar,
 ) where
 
-import Midgard.Lib.Data (pconstr, pguard, pnonEmpty)
+import Midgard.Env (Env)
+import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
+import Midgard.FaultProof.Step (Move (..), classicStep)
+import Midgard.FaultProof.SubjectStep (pfromBoolData)
+import Midgard.FaultProof.Substrate.Proof (popenAcceptedSubjectV1Of)
+import Midgard.FaultProof.Thread (Thread (..))
+import Midgard.Lib.Context (txReferenceInputs)
+import Midgard.Lib.Data (pat, pats, pcaseInt, pconstr, pconstrFields, pconstrOf, pfieldsN, pguard, pisNone, pnonEmpty, (#&&))
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..), pverifyTxCompactCborV1)
 import Midgard.Lib.NativeTx.FieldAccess.Doors (Envelope (..), Source (..), pfieldViewBy, pmaterialisedFieldPreimage, pmaterialisedFieldView)
 import Midgard.Lib.NativeTx.FieldAccess.Views (Door (..), FieldView (..), Half (..), Verified (..), WitnessSet, noWitnessSet, pfieldItemAt, pfieldItemCount, pfieldView, pprovisionalFieldItemCount, punreadWitnessSet, pwitnessSetFromData, pwitnessSetFromDataLazy)
 import Midgard.Lib.NativeTx.FieldGrammarCertificateReader (CertifiedFieldGrammar, pcertifiedFieldGrammarAt, pcertifiedFieldItemAt, pcertifiedFieldItemCount)
+import Midgard.Lib.NativeTx.MachineWalk (grammarCheckpointDomain)
 import Midgard.Lib.NativeTx.MachineWalk.Advance (pwalkFold, pwalkIsComplete)
 import Midgard.Lib.NativeTx.MachineWalk.Opening (
   FieldGrammarCheckpoint (..),
   FieldWalkCheckpoint,
+  pcertifyFieldGrammarBudget,
+  pdecodeFieldGrammarCheckpoint,
+  pfieldGrammarCheckpointHash,
+  pfieldGrammarIsComplete,
+  pfieldWalkCheckpointHash,
   popenCertifiedFieldWalkFromGrammarCommitment,
   presumeBodyFieldWalkFromCommitment,
   presumeFieldGrammarCertificationFromCommitment,
   presumeFieldWalkFromCommitment,
   pwalkAtStart,
+  pwalkAtStartWithCount,
  )
-import Plutarch.Prelude
+import Midgard.Lib.ScriptDecode.Exec (pB)
+import Plutarch.Builtin.Crypto (pblake2b_256)
+import Plutarch.Prelude hiding ((#&&), (#||))
+import PlutusLedgerApi.V3 (Data (Constr, I))
 
 -- §2.5's field table ------------------------------------------------------------
 
@@ -117,6 +141,33 @@ redeemersFieldIndex = 8
 -- | @first_witness_set_field_index@: fields 0 to 5 are the body's, 6 to 8 the witness set's.
 firstWitnessSetFieldIndex :: Integer
 firstWitnessSetFieldIndex = scriptWitnessesFieldIndex
+
+-- | Bind an accepted transaction now, or leave its forced counterpart
+-- pending. The next step needs either the source or the witness-set hash.
+bindAcceptedOrRecordForced ::
+  Env ->
+  Term s PData ->
+  Term s PData ->
+  Term s PByteString ->
+  Term s PByteString ->
+  (NativeTxMove s -> Term s PByteString) ->
+  Term s PData ->
+  Term s PUnit
+bindAcceptedOrRecordForced env hub threadPolicy acceptedHash forcedHash evidence =
+  classicStep threadPolicy [txReferenceInputs] $ \args continue ->
+    pconstr args $ \arm fields ->
+      pcaseInt
+        arm
+        [ nativeTxContinue env hub (pat 0 fields) continue $ \ntx ->
+            pguard (pisNone # ntx.move.thread.state) $
+              ntx.move.nextHash #== acceptedHash
+                #&& ntx.move.nextState #== pconstrOf 0 [popenAcceptedSubjectV1Of ntx.txId ntx.view, pB (evidence ntx)]
+        , pnonEmpty fields $ \input rest ->
+            pnonEmpty rest $ \output _ ->
+              continue (pasInt # input) (pasInt # output) $ \move ->
+                pguard (pisNone # move.thread.state) $
+                  move.nextHash #== forcedHash #&& pisNone # move.nextState
+        ]
 
 -- Anchors and handles -----------------------------------------------------------
 
@@ -507,6 +558,172 @@ popenedCertifiedFieldItemCount opening anchor fieldIndex route refs policy gramm
   popenedByRoute opening anchor fieldIndex route refs policy grammarPolicy pfieldItemCount (\_ certified -> pcertifiedFieldItemCount certified)
 
 -- Grammar certification in the thread -------------------------------------------
+
+-- | Open a half known at build time. Also pass the carriage to callers
+-- that distinguish certified bytes from a whole preimage.
+popenResumable ::
+  Anchor s ->
+  Term s PData ->
+  Term s PInteger ->
+  Term s (PBuiltinList PData) ->
+  Term s PByteString ->
+  (Term s PData -> Term s PByteString -> FieldView s -> Term s r) ->
+  Term s r
+popenResumable anchor opening field refs policy k =
+  popened opening anchor $ \anchored carriage ->
+    phalf anchored $ \half witnessSet ->
+      pfieldView half Resumable anchored.anchoredVerified witnessSet field carriage refs policy (k carriage)
+
+type OpenView r =
+  PByteString :--> PInteger :--> PInteger :--> PInteger :--> PInteger :--> PBool :--> (PInteger :--> PInteger :--> PByteString) :--> (PInteger :--> PInteger) :--> r
+
+-- | Pass the view across a shared UPLC lambda without reopening the field.
+popenResumableView ::
+  Anchor s ->
+  Term s PData ->
+  Term s PInteger ->
+  Term s (PBuiltinList PData) ->
+  Term s PByteString ->
+  Term s (OpenView r) ->
+  Term s r
+popenResumableView anchor opening field refs policy next =
+  popenResumable anchor opening field refs policy $ \_ commitment view ->
+    next # commitment # view.fvStride # view.fvDeclared # view.fvHeaderLen # view.fvTotal # view.fvProvisional # view.fvRead # view.fvByteAt
+
+-- | Bind the decoded checkpoint to the reopened field. Each continuation
+-- must either require exact completion or certify with a positive budget.
+-- The latter reads the next header and checks its end in the walk itself.
+pgrammarMatchesView :: Term s PByteString -> FieldView s -> FieldGrammarCheckpoint s -> Term s PBool
+pgrammarMatchesView commitment view gc =
+  gc.gcCommitment #== commitment
+    #&& gc.gcTotal #== view.fvTotal
+    #&& gc.gcDeclared #== view.fvDeclared
+    #&& view.fvHeaderLen #<= gc.gcOffset
+
+pgrammarDigest :: Term s PByteString -> Term s PByteString
+pgrammarDigest bytes = pblake2b_256 # (pconstant grammarCheckpointDomain <> bytes)
+
+-- | Authenticate the checkpoint before opening the field it names.
+-- The caller must advance with a positive budget or check completion.
+presumeGrammarView ::
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s (PInteger :--> OpenView r :--> r) ->
+  (FieldView s -> FieldGrammarCheckpoint s -> Term s r) ->
+  Term s r
+presumeGrammarView txId committed bytes open k =
+  pdecodeFieldGrammarCheckpoint bytes $ \gc ->
+    pguard (pgrammarDigest bytes #== committed #&& gc.gcTxId #== txId) $
+      open # gc.gcFieldIndex # plam
+        ( \commitment stride declared headerLen total provisional readRange byteAt ->
+            let view = FieldView stride declared headerLen total provisional readRange byteAt
+             in pguard
+                  (pgrammarMatchesView commitment view {fvDeclared = pprovisionalFieldItemCount view} gc)
+                  -- Reuse the bound values instead of slicing the bytes again.
+                  (k view gc {gcCommitment = commitment, gcTotal = total})
+        )
+
+-- | Resume a field already opened by a fixed-index witness step.
+-- The caller must advance with a positive budget or check completion.
+presumeGrammarAt ::
+  Term s PByteString ->
+  Term s PInteger ->
+  Term s PByteString ->
+  FieldView s ->
+  Term s PByteString ->
+  Term s PByteString ->
+  (FieldGrammarCheckpoint s -> Term s r) ->
+  Term s r
+presumeGrammarAt txId field commitment view committed bytes k =
+  pdecodeFieldGrammarCheckpoint bytes $ \gc ->
+    pguard
+      ( pgrammarDigest bytes #== committed
+          #&& gc.gcTxId #== txId
+          #&& gc.gcFieldIndex #== field
+          #&& pgrammarMatchesView commitment view gc
+      )
+      (k gc)
+
+-- | The certification-only step opens the field directly. The two-arm
+-- step supplies its shared door instead. Both give a provisional count.
+pcertifyBodyGrammar ::
+  Term s PByteString ->
+  Term s PInteger ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PInteger ->
+  ((Term s PByteString -> FieldView s -> Term s r) -> Term s r) ->
+  (Term s PByteString -> FieldView s -> FieldGrammarCheckpoint s -> Term s r) ->
+  Term s r
+pcertifyBodyGrammar txId field digest bytes budget open k =
+  pdecodeFieldGrammarCheckpoint bytes $ \gc ->
+    pguard (0 #< budget #&& gc.gcFieldIndex #== field #&& gc.gcTxId #== txId #&& pgrammarDigest bytes #== digest) $
+      open $ \commitment view ->
+        pguard (pgrammarMatchesView commitment view gc)
+          $ pcertifyFieldGrammarBudget view gc budget (k commitment view)
+
+-- | Open or certify a variable-width body field. Both arms share one door
+-- and one continuation. Families supply their own state around the cursor.
+pbodyGrammarCursor ::
+  Integer ->
+  Integer ->
+  Term s PInteger ->
+  Term s (PBuiltinList PData) ->
+  Term s PData ->
+  Term s PData ->
+  Term s (PBuiltinList PData) ->
+  Term s PByteString ->
+  (Term s PData -> Term s PData -> Term s PBool -> Term s PBool -> Term s r) ->
+  Term s r
+pbodyGrammarCursor prev target arm rest cursor completeD refs policy k =
+  pfieldsN 4 (pconstrFields cursor) $ \case
+    [bound, current, phase, digest] -> \_ ->
+      pats [2, 3] (pconstrFields (pat 0 (pconstrFields bound))) $ \case
+        [kindD, txIdD] ->
+          plet (pasByteStr # txIdD) $ \txId ->
+            plet (pasInt # kindD) $ \kind ->
+              plet (plam (k bound)) $ \done ->
+                let field = pconstant target
+                    next tag hash = pconstrOf 0 [bound, pconstant (I target), pconstant (Constr tag []), pB hash]
+                    certifying commitment total declared index offset =
+                      let hash = pgrammarCheckpointHashFn # txId # field # commitment # total # declared # index # offset
+                       in done # next 0 hash # pconstant False # pconstant False
+                    open opening onOpened =
+                      popenResumable (BodyAnchor txId kind) opening field refs policy $ \_ commitment view ->
+                        plet (pprovisionalFieldItemCount view) $ \declared ->
+                          onOpened # commitment # view.fvHeaderLen # view.fvTotal # declared # view.fvRead # view.fvByteAt
+                 in plet (plam open) $ \openBody ->
+                      pcaseInt
+                        arm
+                        [ pguard (pfromBoolData # completeD #&& pasInt # current #== pconstant prev) $
+                            openBody # pat 0 rest # plam (\commitment headerLen total declared _ _ -> certifying commitment total declared 0 headerLen)
+                        , pfieldsN 3 rest $ \case
+                            [opening, bytesD, budgetD] -> \_ ->
+                              plet (pasInt # budgetD) $ \budget ->
+                                pguard (pasInt # current #== field #&& pconstr phase (\t _ -> t #== 0)) $
+                                  plet (pasByteStr # bytesD) $ \bytes ->
+                                    let reopen use =
+                                          openBody # opening # plam
+                                            (\commitment headerLen total declared readRange byteAt ->
+                                              use commitment (FieldView 0 declared headerLen total (pconstant True) readRange byteAt)
+                                            )
+                                     in pcertifyBodyGrammar txId field (pasByteStr # digest) bytes budget reopen $ \commitment view advanced ->
+                                          pif
+                                            (pfieldGrammarIsComplete advanced)
+                                            ( let walk = pwalkAtStartWithCount txId field view view.fvDeclared
+                                               in done # next 1 (pfieldWalkCheckpointHash walk) # pconstant True # pwalkIsComplete walk
+                                            )
+                                            (certifying commitment view.fvTotal view.fvDeclared advanced.gcNext advanced.gcOffset)
+                            _ -> \_ -> perror
+                        ]
+        _ -> perror
+    _ -> \_ -> perror
+
+pgrammarCheckpointHashFn ::
+  Term s (PByteString :--> PInteger :--> PByteString :--> PInteger :--> PInteger :--> PInteger :--> PInteger :--> PByteString)
+pgrammarCheckpointHashFn = phoistAcyclic $ plam $ \txId fieldIdx commitment total declared next offset ->
+  pfieldGrammarCheckpointHash (FieldGrammarCheckpoint txId fieldIdx commitment total declared next offset)
 
 {- | @opened_field_grammar_certification@: the field through the resumable
 door, which must leave its count provisional, and the grammar position at

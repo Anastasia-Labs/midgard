@@ -10,7 +10,7 @@ module Midgard.FaultProof.StructuredDataCarriage (
 ) where
 
 import Midgard.Lib.Context (pinlineDatum, pinput)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsPair, pconstr, pconstrFields, pmapData, pnilPairs, pnonEmpty, punpair)
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pconsPair, pconstr, pconstrFields, pmapData, pmkPairData, pnilPairs, pnonEmpty, punpair)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
@@ -112,6 +112,3 @@ pflatMapPairList = phoistAcyclic $ plam $ \f ->
         pcaseList parts pnilPairs $ \part rest ->
           plet (pasMap # (f # part)) $ \pairs ->
             pcaseList rest pairs $ \_ _ -> append # pairs # (self # rest)
-
-pmkPairData :: Term s (PData :--> PData :--> PBuiltinPair PData PData)
-pmkPairData = punsafeBuiltin PLC.MkPairData

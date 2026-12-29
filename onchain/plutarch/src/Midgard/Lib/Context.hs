@@ -49,6 +49,7 @@ module Midgard.Lib.Context (
 
   -- * Redeemers, withdrawals, signatories
   pmintRedeemer,
+  pfindSpendRedeemer,
   pmintPurpose,
   prewardingRedeemer,
   pwithdrawalOf,
@@ -292,6 +293,17 @@ predeemerOf purpose = phoistAcyclic $ pfix $ \self -> plam $ \wanted redeemers -
 -- | The redeemer the given minting policy runs with.
 pmintRedeemer :: Term s (PByteString :--> PBuiltinList (PBuiltinPair PData PData) :--> PData)
 pmintRedeemer = predeemerOf purposeMinting
+
+{- | Look up the @Spend(ownRef)@ redeemer in @tx.redeemers@. L10: each
+@ScriptPurpose@ appears at most once, so the first match is unique.
+-}
+pfindSpendRedeemer :: Term s (PData :--> PBuiltinList (PBuiltinPair PData PData) :--> PData)
+pfindSpendRedeemer = phoistAcyclic $ plam $ \ownRef ->
+  pfix $ \self -> plam $ \redeemers ->
+    pnonEmpty redeemers $ \entry rest ->
+      punpair entry $ \purpose redeemer ->
+        pconstr purpose $ \tag fields ->
+          pif (tag #== 1 #&& poutRefEq # pat 0 fields # ownRef) redeemer (self # rest)
 
 -- | A ledger-built purpose is @Mint(policy)@.
 pmintPurpose :: Term s PByteString -> Term s PData -> Term s PBool

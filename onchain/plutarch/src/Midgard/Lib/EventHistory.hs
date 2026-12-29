@@ -42,11 +42,11 @@ import Midgard.Lib.Context (
   txReferenceInputs,
  )
 import Midgard.Lib.Data (
+  pat,
+  pats,
   (#&&),
   (#/=),
   (#||),
-  pat,
-  pats,
   pcaseInt,
   pconsPair,
   pconstr,
@@ -58,6 +58,7 @@ import Midgard.Lib.Data (
   pisEmpty,
   pisNone,
   pmapData,
+  pmkPairData,
   pnilPairs,
   pnoMore,
   pnonEmpty,
@@ -77,9 +78,6 @@ pbData = punsafeBuiltin PLC.BData
 
 piData :: Term s (PInteger :--> PData)
 piData = punsafeBuiltin PLC.IData
-
-pmkPairData :: Term s (PData :--> PData :--> PBuiltinPair PData PData)
-pmkPairData = punsafeBuiltin PLC.MkPairData
 
 -- Nonce derivation (midgard/user_events) --------------------------------------
 

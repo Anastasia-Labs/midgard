@@ -72,9 +72,9 @@ import Midgard.Lib.CekData.Integer qualified as DI
 import Midgard.Lib.CekData.SourceBlob qualified as SB
 import Midgard.Lib.CekData.Traverse qualified as Traverse
 import Midgard.Lib.Data (
+  pcaseList,
   pcaseInt,
   pat,
-  pcaseList,
   pconstr,
   pconstrFields,
   pconstrOf,
@@ -96,6 +96,7 @@ import Midgard.Lib.LedgerOutput.Proof.Control (
  )
 import Midgard.Lib.LedgerOutput.Proof.Raw (
   PFrame,
+  pfromFrameData,
   pinteger,
   pitem,
   preplace,
@@ -147,23 +148,12 @@ padvancedDatumItems frame items =
   pcon . PJust . pcon . PAdvanced $
     preplace # frame # 7 # pconstrOf 0 [plistData # consAll items]
 
--- | Replace element at runtime index @target@ in a @PBuiltinList PData@.
-preplaceListAt :: Term s (PBuiltinList PData :--> PInteger :--> PData :--> PBuiltinList PData)
-preplaceListAt = phoistAcyclic $ plam $ \xs target val -> go # 0 # xs # target # val
-  where
-    go = pfix $ \self -> plam $ \i ys t v ->
-      pcaseList ys (pcon PNil) $ \h rest ->
-        pif
-          (i #== t)
-          (pconsBuiltin # v # rest)
-          (pconsBuiltin # h # (self # (i + 1) # rest # t # v))
-
 -- | Replace item @idx@ of frame item 7's traverse list with @Some(next)@.
 preplaceScalar :: Term s PFrame -> Integer -> Term s PData -> Term s (PMaybe PStepResult)
 preplaceScalar frame idx nextVal =
   plet (pexpectSome (pitem # frame # 7)) $ \d ->
     pcon . PJust . pcon . PAdvanced $
-      preplace # frame # 7 # pconstrOf 0 [plistData # (preplaceListAt # (pasList # d) # pconstant idx # pconstrOf 0 [nextVal])]
+      preplace # frame # 7 # pconstrOf 0 [plistData # pto (preplace # pfromFrameData d # pconstant idx # pconstrOf 0 [nextVal])]
 
 -- | Shared datum-stage header check: LOP stage == 2, facts empty, item 7 is @Some(List [9 items])@.
 pdatumControl9 ::

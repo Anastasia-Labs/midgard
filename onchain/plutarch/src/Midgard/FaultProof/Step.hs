@@ -27,12 +27,14 @@ module Midgard.FaultProof.Step (
   Move (..),
   classicStep,
   indexedStep,
+  nestedScanFlatFinishStep,
+  scanToStep,
 ) where
 
 import Data.List (nub, sort)
 import Midgard.FaultProof.Thread (Mover (..), Thread (..), ValueRule (..), pcancels, pcontinues, pfinalizes, pthreadInput)
-import Midgard.Lib.Context (pindexFrom0, pscriptContext, pscriptHashOf, txFee, txInputs, txOutputs, txRedeemers, txSignatories)
-import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pdropList, pguard, pnonEmpty, (#&&))
+import Midgard.Lib.Context (pindexFrom0, pscriptContext, pscriptHashOf, txFee, txInputs, txOutputs, txRedeemers, txReferenceInputs, txSignatories)
+import Midgard.Lib.Data (pat, pats, pcaseInt, pcheck, pconstr, pconstrFields, pdropList, pfieldsN, pguard, pnonEmpty, (#&&))
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 -- | What every step reads of its spending context before it looks at the arm.
@@ -343,6 +345,55 @@ indexedStep threadPolicyData reads transition ctx =
                                                 transition payloadArm restArgs state Move {thread, nextHash, nextState, field = txField}
                                     )
                             ]
+
+type Advance s =
+  Term s PData ->
+  Term s PData ->
+  Term s PByteString ->
+  Term s PInteger ->
+  Term s (PBuiltinList PData) ->
+  Term s PByteString ->
+  Term s PData
+
+-- | Scan nests the two indexes in ProgressArgsV1. Finish carries them
+-- directly. Select the fields before entering the thread transition once.
+nestedScanFlatFinishStep ::
+  Term s PData ->
+  Term s PData ->
+  Advance s ->
+  (Term s PData -> Move s -> Term s PBool) ->
+  Term s PData ->
+  Term s PUnit
+nestedScanFlatFinishStep threadPolicy certPolicy advance finish =
+  classicStep threadPolicy [txReferenceInputs] $ \action continue ->
+    pconstr action $ \arm args ->
+      plet (pcaseInt arm [pconstrFields (pnonEmpty args const), args]) $ \fields ->
+        pnonEmpty fields $ \input afterInput ->
+          pnonEmpty afterInput $ \output rest ->
+            continue (pasInt # input) (pasInt # output) $ \move ->
+              pconstr move.thread.state $ \tag fields' ->
+                pguard (tag #== 0) $
+                  pnonEmpty fields' $ \state _ ->
+                    pif
+                      (arm #== 0)
+                      ( pfieldsN 3 rest $ \case
+                          [opening, checkpoint, budget] -> \_ ->
+                            move.nextHash #== move.thread.ownHash
+                              #&& move.nextState
+                                #== advance state opening (pasByteStr # checkpoint) (pasInt # budget) (pasList # move.field txReferenceInputs) (pasByteStr # certPolicy)
+                          _ -> \_ -> perror
+                      )
+                      (finish state move)
+
+-- | A scan whose finish arm has a fixed successor.
+scanToStep ::
+  Advance s ->
+  (Term s PData -> Term s PData) ->
+  Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
+scanToStep advance finish = plam $ \nextHash threadPolicy certPolicy ctx ->
+  nestedScanFlatFinishStep threadPolicy certPolicy advance
+    (\state move -> move.nextHash #== pasByteStr # nextHash #&& move.nextState #== finish state)
+    ctx
 
 {- | @Continue(Args { input_index, output_index,
 fraud_proof_mint_redeemer_index })@: @finalize@, then the family's check.

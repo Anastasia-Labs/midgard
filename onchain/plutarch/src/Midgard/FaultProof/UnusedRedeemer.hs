@@ -44,7 +44,7 @@ import Midgard.FaultProof.DirectScriptDerivation.RedeemerScan (
   scanBatch,
  )
 import Midgard.FaultProof.FieldOpening (redeemersFieldIndex)
-import Midgard.FaultProof.Step (Move (..), classicStep, indexedStep)
+import Midgard.FaultProof.Step (Move (..), indexedStep, nestedScanFlatFinishStep)
 import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txReferenceInputs)
@@ -52,7 +52,6 @@ import Midgard.Lib.Data (
   (#&&),
   (#||),
   pat,
-  pcaseInt,
   pconstr,
   pconstrFields,
   pconstrOf,
@@ -263,63 +262,33 @@ Parameters in blueprint order: @claim_start_hash@, @terminal_hash@,
 unusedRedeemerScan ::
   Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
 unusedRedeemerScan = plam $ \claimStartHashD terminalHashD threadPolicy certPolicyD ctx ->
-  classicStep
-    threadPolicy
-    [txReferenceInputs]
-    ( \action continue ->
-        pconstr action $ \arm armFields ->
-          pcaseInt
-            arm
-            [ -- 0: Scan { args: ProgressArgsV1 }
-              pfieldsN 5 (pconstrFields (pat 0 armFields)) $ \case
-                [inIdxD, outIdxD, openingD, cpBytesD, budgetD] -> \_ ->
-                  continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pconstr move.thread.state $ \opt optFields ->
-                      pguard (opt #== 0) $
-                        move.nextHash #== move.thread.ownHash
-                          #&& move.nextState
-                            #== pwalkAdvanceV1
-                              (pat 0 optFields)
-                              openingD
-                              (pasByteStr # cpBytesD)
-                              (pasInt # budgetD)
-                              (pasList # move.field txReferenceInputs)
-                              (pasByteStr # certPolicyD)
-                _ -> \_ -> perror
-            , -- 1: Finish { input_index, output_index }
-              pfieldsN 2 armFields $ \case
-                [inIdxD, outIdxD] -> \_ ->
-                  continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pconstr move.thread.state $ \opt optFields ->
-                      pguard (opt #== 0) $
-                        pfieldsN 8 (pconstrFields (pat 0 optFields)) $ \case
-                          [boundIndexD, redeemerIdxD, ptrTagD, ptrIdxD, cursorD, repeatedD, reachedD, completeD] -> \_ ->
-                            -- Both claim_context_v1 and final_state_v1 require cursor.phase == Walking (1).
-                            pguard (pconstr (pat 2 (pconstrFields cursorD)) (\t _ -> t #== 1)) $
-                              plet (pfromBoolData # reachedD) $ \reached ->
-                                plet (pfromBoolData # repeatedD) $ \repeated ->
-                                  plet
-                                    ( pconstrOf
-                                        0
-                                        [ boundIndexD
-                                        , pconstant (Constr 1 []) -- observed: None
-                                        , pconstrOf 1 [redeemerIdxD, pcoordinateOfPointerV1 (pasInt # ptrTagD) ptrIdxD]
-                                        ]
-                                    )
-                                    $ \claimCtx ->
-                                      pif
-                                        (reached #&& pinvert repeated)
-                                        (move.nextHash #== pasByteStr # claimStartHashD #&& move.nextState #== claimCtx)
-                                        ( let fact =
-                                                pif
-                                                  reached
-                                                  (pconstant (Constr 7 [])) -- RedeemerRepeated (repeated already True)
-                                                  (pguard (pfromBoolData # completeD) (pconstant (Constr 8 []))) -- RedeemerOutOfRange
-                                           in move.nextHash #== pasByteStr # terminalHashD
-                                                #&& move.nextState #== pconstrOf 0 [claimCtx, fact]
-                                        )
-                          _ -> \_ -> perror
-                _ -> \_ -> perror
-            ]
-    )
-    ctx
+  nestedScanFlatFinishStep threadPolicy certPolicyD pwalkAdvanceV1 (finish claimStartHashD terminalHashD) ctx
+  where
+    finish claimStartHashD terminalHashD state move =
+      pfieldsN 8 (pconstrFields state) $ \case
+        [boundIndexD, redeemerIdxD, ptrTagD, ptrIdxD, cursorD, repeatedD, reachedD, completeD] -> \_ ->
+          -- Both claim_context_v1 and final_state_v1 require cursor.phase == Walking (1).
+          pguard (pconstr (pat 2 (pconstrFields cursorD)) (\t _ -> t #== 1)) $
+            plet (pfromBoolData # reachedD) $ \reached ->
+              plet (pfromBoolData # repeatedD) $ \repeated ->
+                plet
+                  ( pconstrOf
+                      0
+                      [ boundIndexD
+                      , pconstant (Constr 1 []) -- observed: None
+                      , pconstrOf 1 [redeemerIdxD, pcoordinateOfPointerV1 (pasInt # ptrTagD) ptrIdxD]
+                      ]
+                  )
+                  $ \claimCtx ->
+                    pif
+                      (reached #&& pinvert repeated)
+                      (move.nextHash #== pasByteStr # claimStartHashD #&& move.nextState #== claimCtx)
+                      ( let fact =
+                              pif
+                                reached
+                                (pconstant (Constr 7 [])) -- RedeemerRepeated (repeated already True)
+                                (pguard (pfromBoolData # completeD) (pconstant (Constr 8 []))) -- RedeemerOutOfRange
+                         in move.nextHash #== pasByteStr # terminalHashD
+                              #&& move.nextState #== pconstrOf 0 [claimCtx, fact]
+                      )
+        _ -> \_ -> perror

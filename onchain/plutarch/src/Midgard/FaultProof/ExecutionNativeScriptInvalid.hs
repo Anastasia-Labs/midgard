@@ -80,7 +80,7 @@ import Midgard.FaultProof.NativeScriptEval (
   pfoldrFramesV1,
   prunNativeScriptEval,
  )
-import Midgard.FaultProof.Step (Move (..), classicStep, finalizer, indexedStep)
+import Midgard.FaultProof.Step (Move (..), finalizer, indexedStep, nestedScanFlatFinishStep)
 import Midgard.FaultProof.SubjectStep (pboolData, pfromBoolData)
 import Midgard.FaultProof.Substrate.Proof (pterminalContradictionV1)
 import Midgard.FaultProof.Thread (Thread (..))
@@ -520,57 +520,28 @@ executionNativeScriptInvalidSpendKey env = plam $ \spendRankHashD threadPolicy c
 executionNativeScriptInvalidSpendRank ::
   Term s (PData :--> PData :--> PData :--> PData :--> PUnit)
 executionNativeScriptInvalidSpendRank = plam $ \terminalHashD threadPolicy certPolicyD ctx ->
-  classicStep
-    threadPolicy
-    [txReferenceInputs]
-    ( \action continue ->
-        pconstr action $ \arm args ->
-          pcaseInt
-            arm
-            [ -- 0: Scan { args: ProgressArgsV1 { input_index, output_index, opening, checkpoint_bytes, budget } }
-              pfieldsN 5 (pconstrFields (pat 0 args)) $ \case
-                [inIdxD, outIdxD, openingD, cpBytesD, budgetD] -> \_ ->
-                  continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pconstr move.thread.state $ \optTag optFs ->
-                      pguard (optTag #== 0) $
-                        pfieldsN 4 (pconstrFields (pat 0 optFs)) $ \case
-                          [cursorD, subjectD, rankD, completeD] -> \_ ->
-                            pguard (pinvert (pfromBoolData # completeD)) $
-                              padvanceSpendRankV1
-                                cursorD
-                                (pasByteStr # subjectD)
-                                (pasInt # rankD)
-                                openingD
-                                (pasByteStr # cpBytesD)
-                                (pasInt # budgetD)
-                                (pasList # move.field txReferenceInputs)
-                                (pasByteStr # certPolicyD)
-                                $ \nextCursor newRank newComplete ->
-                                  move.nextHash #== move.thread.ownHash
-                                    #&& move.nextState
-                                      #== pconstrOf 0 [nextCursor, subjectD, pI newRank, pboolData newComplete]
-                          _ -> \_ -> perror
-                _ -> \_ -> perror
-            , -- 1: Finish { input_index, output_index }
-              pfieldsN 2 args $ \case
-                [inIdxD, outIdxD] -> \_ ->
-                  continue (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pconstr move.thread.state $ \optTag optFs ->
-                      pguard (optTag #== 0) $
-                        pfieldsN 4 (pconstrFields (pat 0 optFs)) $ \case
-                          [cursorD, _subjectD, rankD, completeD] -> \_ ->
-                            plet (pat 0 (pconstrFields cursorD)) $ \boundD ->
-                              precordedCoordinateV1 boundD $ \coordD cKind cIdx ->
-                                pfromBoolData # completeD
-                                  #&& cKind #== pconstant purposeSpend
-                                  #&& pasInt # rankD #== cIdx
-                                  #&& move.nextHash #== pasByteStr # terminalHashD
-                                  #&& move.nextState #== pfinalNoExecution boundD coordD
-                          _ -> \_ -> perror
-                _ -> \_ -> perror
-            ]
-    )
-    ctx
+  nestedScanFlatFinishStep threadPolicy certPolicyD advance (finish terminalHashD) ctx
+  where
+    advance state opening checkpoint budget refs certPolicy =
+      pfieldsN 4 (pconstrFields state) $ \case
+        [cursorD, subjectD, rankD, completeD] -> \_ ->
+          pguard (pinvert (pfromBoolData # completeD)) $
+            padvanceSpendRankV1 cursorD (pasByteStr # subjectD) (pasInt # rankD) opening checkpoint budget refs certPolicy $
+              \nextCursor newRank newComplete ->
+                pconstrOf 0 [nextCursor, subjectD, pI newRank, pboolData newComplete]
+        _ -> \_ -> perror
+
+    finish terminalHashD state move =
+      pfieldsN 4 (pconstrFields state) $ \case
+        [cursorD, _subjectD, rankD, completeD] -> \_ ->
+          plet (pat 0 (pconstrFields cursorD)) $ \boundD ->
+            precordedCoordinateV1 boundD $ \coordD cKind cIdx ->
+              pfromBoolData # completeD
+                #&& cKind #== pconstant purposeSpend
+                #&& pasInt # rankD #== cIdx
+                #&& move.nextHash #== pasByteStr # terminalHashD
+                #&& move.nextState #== pfinalNoExecution boundD coordD
+        _ -> \_ -> perror
 
 -- =============================================================================
 -- 7. terminal.main

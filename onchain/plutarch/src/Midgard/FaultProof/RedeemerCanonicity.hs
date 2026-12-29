@@ -78,6 +78,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pminInt,
   pnonEmpty,
   (#&&),
   (#||),
@@ -104,9 +105,6 @@ redeemerMalformedReasonTag = 24
 plutusExecutionFailedReasonTag = 41
 
 -- Shared helpers --------------------------------------------------------------
-
-pminInt :: Term s PInteger -> Term s PInteger -> Term s PInteger
-pminInt a b = plet a $ \a' -> plet b $ \b' -> pif (a' #< b') a' b'
 
 pchunkAt ::
   Term s PInteger ->

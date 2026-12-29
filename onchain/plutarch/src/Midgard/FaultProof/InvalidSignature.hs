@@ -21,16 +21,11 @@ import Midgard.FaultProof.Substrate.Proof (
  )
 import Midgard.FaultProof.Thread (Thread (..))
 import Midgard.Lib.Context (txReferenceInputs)
-import Midgard.Lib.Data (pat, pats, pconstr, pconstrFields, pconstrOf, pfieldsN, pguard, pinvert, (#&&), (#||))
+import Midgard.Lib.Data (pat, pats, pconstr, pconstrFields, pconstrOf, pfieldsN, pguard, pinvert, pverifyEd25519, (#&&), (#||))
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
 import Midgard.Lib.NativeTx.Components.Decode (MidgardAddressWitness (..), pdecodeMidgardAddressWitnessCbor)
 import Midgard.Lib.NativeTx.FieldAccess.Views (pfieldItemAt, pfieldItemCount)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
-
-pverifyEd25519 :: Term s (PByteString :--> PByteString :--> PByteString :--> PBool)
-pverifyEd25519 = punsafeBuiltin PLC.VerifyEd25519Signature
 
 {- | @invalid_signature/step_01@. Parameters, in blueprint order:
 @step_02_validator_script_hash@, @computation_thread_token_policy_id@, @hub_oracle@.

@@ -49,12 +49,10 @@ module Midgard.Lib.Cbor.Deserialise (
 ) where
 
 import Data.Kind (Type)
-import Midgard.Lib.Data (pcaseInt, pconsPair, pmapData, pnilPairs, (#&&))
+import Midgard.Lib.Data (pcaseInt, pconsPair, pmapData, pmkPairData, pnilPairs, (#&&))
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 
 -- | @data_bytes_bound@: the most bytes a definite byte string, or one chunk, may hold under the Data entry.
 dataBound :: Integer
@@ -148,9 +146,6 @@ int n = pforgetData (pdata n)
 
 constr :: Term s PInteger -> Term s (PBuiltinList PData) -> Term s PData
 constr ix xs = pforgetData (pconstrBuiltin # ix # xs)
-
-pmkPairData :: Term s (PData :--> PData :--> PBuiltinPair PData PData)
-pmkPairData = punsafeBuiltin PLC.MkPairData
 
 -- | Whether the byte at an offset is there, in the option variant.
 present :: Env s r -> Term s PInteger -> Term s r -> Term s r

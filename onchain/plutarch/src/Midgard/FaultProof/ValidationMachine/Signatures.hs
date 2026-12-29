@@ -69,6 +69,7 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
+  pverifyEd25519,
   (#&&),
  )
 import Midgard.Lib.NativeTx.Codec (pbytesAre)
@@ -96,8 +97,6 @@ import Midgard.Lib.ValidationMerkle (
  )
 import Plutarch.Builtin.Crypto (pblake2b_224)
 import Plutarch.Prelude hiding ((#&&), (#||))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 
 -- Constants -------------------------------------------------------------------
 
@@ -107,9 +106,6 @@ reasonRequiredSignerUnsigned = 8
 
 auxRequiredSignerItemWitness :: Integer
 auxRequiredSignerItemWitness = 2
-
-pverifyEd25519 :: Term s (PByteString :--> PByteString :--> PByteString :--> PBool)
-pverifyEd25519 = punsafeBuiltin PLC.VerifyEd25519Signature
 
 -- Fixed-stride field opener by authenticated commitment -----------------------
 

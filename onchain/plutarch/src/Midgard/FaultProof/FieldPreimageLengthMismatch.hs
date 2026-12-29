@@ -33,12 +33,12 @@ module Midgard.FaultProof.FieldPreimageLengthMismatch (
 
 import Midgard.Env (Env)
 import Midgard.FaultProof.CanonicalDecodability.Rule (pclaimedPreimage)
+import Midgard.FaultProof.FieldOpening (bindAcceptedOrRecordForced)
 import Midgard.FaultProof.FirstFault (pleafAdmitsPhase)
-import Midgard.FaultProof.NativeTx (NativeTxMove (..), nativeTxContinue)
+import Midgard.FaultProof.NativeTx (NativeTxMove (..))
 import Midgard.FaultProof.Step (Move (..), classicStep, finalizer, indexedStep)
 import Midgard.FaultProof.Substrate.Proof (
   directionWrongfulRejection,
-  popenAcceptedSubjectV1Of,
   popenForcedSubjectV1,
   popenedRejectionReasonV1,
   psubjectIsCanonical,
@@ -55,7 +55,6 @@ import Midgard.Lib.Data (
   pfieldsN,
   pguard,
   pinvert,
-  pisNone,
   pnonEmpty,
   (#&&),
   (#/=),
@@ -106,30 +105,7 @@ pfieldPreimageLengthAt lens fieldIdx =
 -- @computation_thread_token_policy_id@, @hub_oracle@.
 fieldPreimageLengthMismatchStep01 :: Env -> Term s (PData :--> PData :--> PData :--> PData :--> PData :--> PUnit)
 fieldPreimageLengthMismatchStep01 env = plam $ \accStep02Hash forcedStep02Hash threadPolicy hub ctx ->
-  classicStep
-    threadPolicy
-    [txReferenceInputs]
-    ( \args cont ->
-        pconstr args $ \argTag argFields ->
-          pcaseInt
-            argTag
-            [ -- 0: BindAccepted { inclusion, claim: _ }
-              nativeTxContinue env hub (pat 0 argFields) cont $ \ntx ->
-                pguard (pisNone # ntx.move.thread.state) $
-                  ntx.move.nextHash #== pasByteStr # accStep02Hash
-                    #&& ntx.move.nextState
-                      #== pconstrOf 0 [popenAcceptedSubjectV1Of ntx.txId ntx.view, pB ntx.source]
-            , -- 1: RecordForced { input_index, output_index }
-              pfieldsN 2 argFields $ \case
-                [inIdxD, outIdxD] -> \_ ->
-                  cont (pasInt # inIdxD) (pasInt # outIdxD) $ \move ->
-                    pguard (pisNone # move.thread.state) $
-                      move.nextHash #== pasByteStr # forcedStep02Hash
-                        #&& pisNone # move.nextState
-                _ -> \_ -> perror
-            ]
-    )
-    ctx
+  bindAcceptedOrRecordForced env hub threadPolicy (pasByteStr # accStep02Hash) (pasByteStr # forcedStep02Hash) source ctx
 
 -- | @field_preimage_length_mismatch/step_02_accepted.main@.
 -- Parameters: @step_03_validator_script_hash@, @computation_thread_token_policy_id@,
