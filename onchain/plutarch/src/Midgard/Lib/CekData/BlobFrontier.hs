@@ -8,7 +8,7 @@ to leftmost/largest subtree.
 
 Optimisations over the Aiken source:
 
-* 'ppow2' computes @2^h@ for @0 <= h <= 31@ in 5 branch steps with no recursion.
+* 'ppow2' computes @2^h@ for @0 <= h <= 31@ via bounded 'pexpModInteger'.
 * 'pappendChunkRoot' validates the input frontier once and omits the redundant
   post-append well-formedness walk (the merged frontier is well-formed by
   construction).
@@ -55,6 +55,7 @@ import Midgard.Lib.NativeTx.Codec (pcborUint)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Lib.ScriptDecode.Summary (phashBlobBranch)
 import Midgard.Lib.ValidationMerkle (maximumLeafCount)
+import Plutarch.Builtin.Integer (pexpModInteger)
 import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusCore.Data qualified as PD
 
@@ -75,18 +76,12 @@ makePeak h r bl = pconstrOf 0 [pI h, pB r, pI bl]
 makeFrontier :: Term s PInteger -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PData
 makeFrontier count bl peaks = pconstrOf 0 [pI count, pI bl, plistData # peaks]
 
--- | O(1) @2^h@ for @0 <= h <= 31@ (5 branch steps, no recursion).
+-- | O(1) @2^h@ for @0 <= h <= 31@ via bounded @expModInteger@.
+-- Sole caller 'ppeaksWellFormed' enforces @0 <= h <= 31@, so @2^h < 2^32@
+-- and @2^h mod 2^32 == 2^h@.
 ppow2 :: Term s (PInteger :--> PInteger)
 ppow2 = phoistAcyclic $ plam $ \n ->
-  plet (pif (16 #<= n) (n - 16) n) $ \n1 ->
-    plet (pif (16 #<= n) 65_536 (pconstant 1)) $ \a1 ->
-      plet (pif (8 #<= n1) (n1 - 8) n1) $ \n2 ->
-        plet (pif (8 #<= n1) (a1 * 256) a1) $ \a2 ->
-          plet (pif (4 #<= n2) (n2 - 4) n2) $ \n3 ->
-            plet (pif (4 #<= n2) (a2 * 16) a2) $ \a3 ->
-              plet (pif (2 #<= n3) (n3 - 2) n3) $ \n4 ->
-                plet (pif (2 #<= n3) (a3 * 4) a3) $ \a4 ->
-                  pif (1 #<= n4) (a4 + a4) a4
+  pexpModInteger # 2 # n # 4_294_967_296
 
 ppeakLengthsSum :: Term s (PBuiltinList PData :--> PInteger)
 ppeakLengthsSum = phoistAcyclic $ pfix $ \self -> plam $ \peaks ->
