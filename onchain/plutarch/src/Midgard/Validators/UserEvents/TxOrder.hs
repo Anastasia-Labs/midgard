@@ -55,7 +55,7 @@ import Midgard.Lib.Data (
 import Midgard.Lib.Hub (phubFields)
 import Midgard.Lib.Interval (pclosedUpperBound)
 import Midgard.Lib.LinkedList (pelementInfo, pnftOf)
-import Midgard.Lib.Mpf (emptyMerkleTreeRoot, pcombine, pmerkle16, psparse16)
+import Midgard.Lib.Mpf qualified as Mpf
 import Midgard.Lib.NativeTx.Codec (pbyteAt)
 import Midgard.Lib.NativeTx.FieldAccess (
   FieldPreimageCertificateV1 (..),
@@ -65,6 +65,7 @@ import Midgard.Lib.NativeTx.FieldAccess (
   pfieldPreimageCertificateV1,
   prawCarriageBytes,
  )
+import Midgard.Validators.UserEvents.HistoryRetirement (pbagStep, pclimb, pfoldPeaks, pleafHash)
 import Plutarch.Builtin.ByteString (pbyteStringToInteger, pmostSignificantFirst)
 import Plutarch.Builtin.Crypto (pblake2b_224, pblake2b_256)
 import Plutarch.Builtin.Value (pinsertCoin, plookupCoin, punValueData, pvalueData)
@@ -186,7 +187,7 @@ txOrderSpend = plam $ \hubOracle ctx ->
                                                                 -- 6. `counted_root_is_consistent` for a
                                                                 --    positive count.
                                                                 #&& 0 #< count
-                                                                #&& pinvert (phasRoot #== pconstant emptyMerkleTreeRoot)
+                                                                #&& pinvert (phasRoot #== pconstant Mpf.emptyMerkleTreeRoot)
                                                                 -- 7. The block is in the confirmed state's MMR
                                                                 --    and commits to that counted root.
                                                                 #&& pblockProof
@@ -205,6 +206,7 @@ txOrderSpend = plam $ \hubOracle ctx ->
                                                                 #&& pincluding
                                                                   # (pblake2b_256 # (pserialiseData # orderId))
                                                                   # (pblake2b_256 # (pserialiseData # pconstrOf 0 [txId, source, verdict]))
+                                                                  # pconstant False
                                                                   # 0
                                                                   # (pasList # proof)
                                                                   #== phasRoot
@@ -242,9 +244,6 @@ pconfirmedMmrRoot stateQueuePolicy input =
 
 -- MMR (lib/midgard/common/mmr.ak) -------------------------------------------------
 
-phash3 :: ByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
-phash3 tag left right = pblake2b_256 # (pconstant tag <> left <> right)
-
 {- | @mmr.mmr_verify_leaf@ with the leaf's forced-transactions root held to the
 given value: both roots are 32 bytes, and the leaf climbs its peak and bags
 into the expected MMR root. Arguments: the expected MMR root, the fields of
@@ -259,113 +258,73 @@ pblockProof = phoistAcyclic $ plam $ \mmrRoot proof wanted ->
           -- The forced root's 32 bytes are those of the hash it equals.
           plengthBS # withdrawals #== 32
             -- `root != empty_merkle_tree_root`, `root == commit_counted_root(..)`.
-            #&& pinvert (forced #== pconstant emptyMerkleTreeRoot)
+            #&& pinvert (forced #== pconstant Mpf.emptyMerkleTreeRoot)
             #&& forced #== wanted
             #&& pfoldPeaks
               # (pasList # prefixPeaks)
-              # phash3
-                "\x02"
-                (pclimb # phash3 "\x00" withdrawals forced # (pasInt # pathBits) # (pasList # siblings))
+              # pbagStep
+                (pclimb # pleafHash withdrawals forced # (pasInt # pathBits) # (pasList # siblings))
                 (pasByteStr # tailBag)
               #== mmrRoot
     _ -> perror
 
--- | @mmr.climb_merkle@.
-pclimb :: Term s (PByteString :--> PInteger :--> PBuiltinList PData :--> PByteString)
-pclimb = phoistAcyclic $ pfix $ \self -> plam $ \node bits siblings ->
-  pcaseList siblings (pguard (bits #== 0) node) $ \siblingD rest ->
-    plet (pasByteStr # siblingD) $ \sibling ->
-      plet (pdiv # bits # 2) $ \half ->
-        self
-          # pif (half + half #== bits) (phash3 "\x01" node sibling) (phash3 "\x01" sibling node)
-          # half
-          # rest
-
--- | @mmr.fold_prefix_peaks@.
-pfoldPeaks :: Term s (PBuiltinList PData :--> PByteString :--> PByteString)
-pfoldPeaks = phoistAcyclic $ pfix $ \self -> plam $ \peaks acc ->
-  pcaseList peaks acc $ \peak rest -> phash3 "\x02" (pasByteStr # peak) (self # rest # acc)
-
 -- Merkle Patricia Forestry (aiken/merkle_patricia_forestry) ------------------------
 
--- | @helpers.nibble@.
-pnibble :: Term s (PByteString :--> PInteger :--> PInteger)
-pnibble = phoistAcyclic $ plam $ \bytes index ->
-  plet (pbyteAt bytes (pdiv # index # 2)) $ \byte ->
-    pif (pmod # index # 2 #== 0) (pdiv # byte # 16) (pmod # byte # 16)
-
--- | @helpers.nibbles@.
-pnibbles :: Term s (PByteString :--> PInteger :--> PInteger :--> PByteString)
-pnibbles = phoistAcyclic $ pfix $ \self -> plam $ \path start end ->
-  pif (end #<= start) (pconstant "") (pconsByte # (pnibble # path # start) # (self # path # (start + 1) # end))
-
--- | @bytearray.drop@.
-pdropBytes :: Term s PInteger -> Term s PByteString -> Term s PByteString
-pdropBytes n bytes = psliceBS # n # (plengthBS # bytes - n) # bytes
-
--- | @helpers.suffix@.
-psuffix :: Term s (PByteString :--> PInteger :--> PByteString)
-psuffix = phoistAcyclic $ plam $ \path cursor ->
-  pif
-    (pmod # cursor # 2 #== 0)
-    (pconsByte # 0xff # pdropBytes (pdiv # cursor # 2) path)
-    (pconsByte # 0x10 # (pconsByte # (pnibble # path # cursor) # pdropBytes (pdiv # (cursor + 1) # 2) path))
-
-{- | @do_fork@: the step's neighbour is on another nibble than the path's.
-Arguments: path, cursor, next cursor, the root below, then the neighbour's
-nibble, prefix and root.
+{- | @do_including@ over @(odd, byteIndex)@ cursor using "Midgard.Lib.Mpf":
+the root a membership proof gives for a hashed key and a hashed value. A step
+is @Branch { skip, neighbors }@ (0), @Fork { skip, neighbor: Neighbor {
+nibble, prefix, root } }@ (1) or @Leaf { skip, key, value }@ (2), read by
+position. Rejects negative skips, out-of-range fork nibbles, and neighbours on
+the path's own nibble.
 -}
-pfork ::
-  Term
-    s
-    (PByteString :--> PInteger :--> PInteger :--> PByteString :--> PInteger :--> PByteString :--> PByteString :--> PByteString)
-pfork = phoistAcyclic $ plam $ \path cursor next root neighborNibble neighborPrefix neighborRoot ->
-  plet (pnibble # path # next) $ \branch ->
-    pguard (branch #/= neighborNibble) $
-      pcombine
-        (pnibbles # path # cursor # next)
-        (psparse16 # branch # root # neighborNibble # pcombine neighborPrefix neighborRoot)
-
-{- | @do_including@: the root a membership proof gives for a hashed key and a
-hashed value. A step is @Branch { skip, neighbors }@ (0), @Fork { skip,
-neighbor: Neighbor { nibble, prefix, root } }@ (1) or @Leaf { skip, key,
-value }@ (2), read by position.
--}
-pincluding :: Term s (PByteString :--> PByteString :--> PInteger :--> PBuiltinList PData :--> PByteString)
-pincluding = phoistAcyclic $ pfix $ \self -> plam $ \path value cursor proof ->
-  pcaseList proof (pcombine (psuffix # path # cursor) value) $ \step steps ->
+pincluding :: Term s (PByteString :--> PByteString :--> PBool :--> PInteger :--> PBuiltinList PData :--> PByteString)
+pincluding = phoistAcyclic $ pfix $ \self -> plam $ \path value odd q proof ->
+  pcaseList proof (Mpf.pcombine (Mpf.psuffix path odd q) value) $ \step steps ->
     pconstr step $ \tag fields ->
-      pnonEmpty fields $ \skip afterSkip ->
-        plet (cursor + pasInt # skip) $ \next ->
-          plet (self # path # value # (next + 1) # steps) $ \root ->
-            pcaseInt
-              tag
-              [ plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
-                  pcombine
-                    (pnibbles # path # cursor # next)
-                    ( pmerkle16
-                        # (pnibble # path # next)
-                        # root
-                        # (psliceBS # 0 # 32 # neighbors)
-                        # (psliceBS # 32 # 32 # neighbors)
-                        # (psliceBS # 64 # 32 # neighbors)
-                        # (psliceBS # 96 # 32 # neighbors)
-                    )
-              , pats [0, 1, 2] (pconstrFields (pat 0 afterSkip)) $ \case
-                  [nibble, prefix, neighborRoot] ->
-                    pfork # path # cursor # next # root # (pasInt # nibble) # (pasByteStr # prefix) # (pasByteStr # neighborRoot)
-                  _ -> perror
-              , pnonEmpty afterSkip $ \keyD afterKey ->
-                  plet (pasByteStr # keyD) $ \key ->
-                    pfork
-                      # path
-                      # cursor
-                      # next
-                      # root
-                      # (pnibble # key # next)
-                      # (psuffix # key # (next + 1))
-                      # (pasByteStr # pat 0 afterKey)
-              ]
+      pnonEmpty fields $ \skipD afterSkip ->
+        plet (pasInt # skipD) $ \skip ->
+          plet
+            ( plam $ \prefix bodd bq ->
+                plet (pif bodd (self # path # value # pconstant False # (bq + 1) # steps) (self # path # value # pconstant True # bq # steps)) $ \root ->
+                  plet (Mpf.pnibbleAt path bodd bq) $ \branch ->
+                    Mpf.pcombine prefix $
+                      pcaseInt
+                        tag
+                        [ plet (pasByteStr # pat 0 afterSkip) $ \neighbors ->
+                            Mpf.pmerkle16
+                              # branch
+                              # root
+                              # (psliceBS # 0 # 32 # neighbors)
+                              # (psliceBS # 32 # 32 # neighbors)
+                              # (psliceBS # 64 # 32 # neighbors)
+                              # (psliceBS # 96 # 32 # neighbors)
+                        , pats [0, 1, 2] (pconstrFields (pat 0 afterSkip)) $ \case
+                            [nibble, neighborPrefix, neighborRoot] ->
+                              Mpf.psparse16
+                                # branch
+                                # root
+                                # (pasInt # nibble)
+                                # Mpf.pcombine (pasByteStr # neighborPrefix) (pasByteStr # neighborRoot)
+                            _ -> perror
+                        , pnonEmpty afterSkip $ \keyD afterKey ->
+                            plet (pasByteStr # keyD) $ \key ->
+                              Mpf.psparse16
+                                # branch
+                                # root
+                                # Mpf.pnibbleAt key bodd bq
+                                # Mpf.pcombine
+                                  (pif bodd (Mpf.psuffixEven key (bq + 1)) (Mpf.psuffixOdd key bq))
+                                  (pasByteStr # pat 0 afterKey)
+                        ]
+            )
+            $ \at ->
+              pif
+                (skip #== 0)
+                (at # mempty # odd # q)
+                ( pguard (0 #< skip) $
+                    plet (pif odd (q + q + 1) (q + q) + skip) $ \nextCursor ->
+                      at # (Mpf.pnibbles # path # odd # q # skip) # (pmod # nextCursor # 2 #== 1) # (pquot # nextCursor # 2)
+                )
 
 -- The mint validator --------------------------------------------------------------
 
@@ -777,7 +736,7 @@ pmaterial certificatePolicy refs carriage txIdD commitment compactD witnessSetD 
                           , (observers, 30, Optional phash28Items)
                           , (phash32 # compact # (afterEnd + 34), 30, Optional phash28Items)
                           , -- Rule 6.
-                            (phash32 # compact # (afterEnd + 68), 0, Optional (plam $ \bytes start -> pmintItems # bytes # (plengthBS # bytes) # start # pconstant ""))
+                            (phash32 # compact # (afterEnd + 68), 0, Optional pmintItems)
                           , -- Rule 1: native scripts only.
                             (phash32 # witnessSet # 35, 0, Optional (pvariableItems # pscriptNative))
                           , (phash32 # witnessSet # 1, 103, Optional pwitnessItems)
@@ -788,11 +747,13 @@ pmaterial certificatePolicy refs carriage txIdD commitment compactD witnessSetD 
                         # carriage
 
 -- | Whether the forced path needs a field, takes it or leaves it, or refuses it.
+type FieldRule = PByteString :--> PInteger :--> PInteger :--> PInteger :--> PBool
+
 data Field s
   = -- | The field must hold material, which satisfies the rule.
-    Present (Term s (PByteString :--> PInteger :--> PBool))
+    Present (Term s FieldRule)
   | -- | An empty field is admitted; material satisfies the rule.
-    Optional (Term s (PByteString :--> PInteger :--> PBool))
+    Optional (Term s FieldRule)
   | -- | The field must be empty.
     Absent
 
@@ -804,7 +765,7 @@ carriage are both used up exactly. A carriage entry past the last would let
 two redeemers authenticate one order.
 -}
 pfieldsFrom ::
-  Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> PData :--> (PByteString :--> PInteger :--> PBool) :--> PBool) ->
+  Term s (PByteString :--> PInteger :--> PInteger :--> PInteger :--> PData :--> FieldRule :--> PBool) ->
   Term s PByteString ->
   Term s PInteger ->
   Integer ->
@@ -833,11 +794,11 @@ pfieldsFrom open lengths lengthsLength index ((commitmentTerm, stride, field) : 
 {- | @authenticated_whole_field_view_by_commitment@ and the declared length:
 the preimage a carriage entry names, which hashes to the commitment, is at
 most the field bound and exactly the declared length, whose item count agrees
-with its bytes (by the stride for a fixed-width field, by walking the items
-for the others), and which satisfies the field's admission rule from the item
-offset @headerEnd@. A carriage is @Inline { preimage }@ (0), @RawUtxo {
-ref_input_index }@ (1) or @Certified { cert_ref_input_index,
-chunk_ref_input_indices }@ (2).
+with its bytes (by the stride for a fixed-width field; variable-width rules
+fuse @walk_to_end@ into their single item pass), and which satisfies the
+field's admission rule from the item offset @headerEnd@. A carriage is @Inline
+{ preimage }@ (0), @RawUtxo { ref_input_index }@ (1) or @Certified {
+cert_ref_input_index, chunk_ref_input_indices }@ (2).
 
 The witness-set fields need no second hash of the witness set: the three
 hashes were read out of the very bytes whose hash is the compact
@@ -852,7 +813,7 @@ popened ::
   Term s PInteger ->
   Term s PInteger ->
   Term s PData ->
-  Term s (PByteString :--> PInteger :--> PBool) ->
+  Term s FieldRule ->
   Term s PBool
 popened certificatePolicy refs txId expected stride declared index entry rule =
   pconstr entry $ \tag fields ->
@@ -880,11 +841,8 @@ popened certificatePolicy refs txId expected stride declared index entry rule =
               # 0
               # plam
                 ( \headerEnd count ->
-                    pif
-                      (0 #< stride)
-                      (headerEnd + stride * count #== total)
-                      (pwalkToEnd # preimage # headerEnd # count #== total)
-                      #&& rule # preimage # headerEnd
+                    (stride #== 0 #|| headerEnd + stride * count #== total)
+                      #&& rule # preimage # total # headerEnd # count
                 )
 
 {- | 'prawCarriageBytes' as one shared function, for the two sites that read
@@ -944,25 +902,6 @@ pjoinChunks = phoistAcyclic $ pfix $ \self -> plam $ \refs indices remaining ->
         pguard (plengthBS # chunk #== pconstant chunkBytesK) $
           chunk <> self # refs # rest # (remaining - pconstant chunkBytesK)
 
-{- | @walk_to_end@: the offset past the given number of byte-string items,
-each under a minimal head of at most two argument bytes.
--}
-pwalkToEnd :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger)
-pwalkToEnd = phoistAcyclic $ plam $ \bytes ->
-  pfix $ \self -> plam $ \offset remaining ->
-    pif (remaining #<= 0) offset $
-      plet (pbyteAt bytes offset) $ \tag ->
-        self
-          # pif
-            (tag #< 88)
-            (pguard (64 #<= tag) (offset + tag - 63))
-            ( pif
-                (tag #== 88)
-                (plet (pbyteAt bytes (offset + 1)) $ \size -> pguard (24 #<= size) (offset + 2 + size))
-                (pguard (tag #== 89) (plet (pbe2 # bytes # (offset + 1)) $ \size -> pguard (256 #<= size) (offset + 3 + size)))
-            )
-          # (remaining - 1)
-
 {- | Every item of a fixed-width field, from an offset to the field's end,
 passes a check at its own offset. The field's count already agrees with its
 length, so the walk lands on the end.
@@ -970,50 +909,36 @@ length, so the walk lands on the end.
 pitemsEvery ::
   Integer ->
   (Term s PByteString -> Term s PInteger -> Term s PBool) ->
-  Term s (PByteString :--> PInteger :--> PBool)
-pitemsEvery stride check = plam $ \bytes start ->
-  plet (plengthBS # bytes) $ \end ->
-    ( pfix $ \self -> plam $ \offset ->
-        pif
-          (offset #== end)
-          (pconstant True)
-          (pif (check bytes offset) (self # (offset + pconstant stride)) (pconstant False))
-    )
-      # start
+  Term s FieldRule
+pitemsEvery stride check = plam $ \bytes end start _ ->
+  ( pfix $ \self -> plam $ \offset ->
+      pif
+        (offset #== end)
+        (pconstant True)
+        (pif (check bytes offset) (self # (offset + pconstant stride)) (pconstant False))
+  )
+    # start
 
 {- | @input_items_from@: every input item is @58 26@, then @82 58 20@ before
 the transaction id, with the output index under the head @19@.
 -}
-pinputItems :: Term s (PByteString :--> PInteger :--> PBool)
+pinputItems :: Term s FieldRule
 pinputItems = phoistAcyclic $ pitemsEvery 40 $ \bytes offset ->
   psliceBS # offset # 5 # bytes #== pconstant "\x58\x26\x82\x58\x20"
     #&& pbyteAt bytes (offset + 37) #== 0x19
 
 -- | @hash28_items_from@: every item is a 28-byte string.
-phash28Items :: Term s (PByteString :--> PInteger :--> PBool)
+phash28Items :: Term s FieldRule
 phash28Items = phoistAcyclic $ pitemsEvery 30 $ \bytes offset ->
   psliceBS # offset # 2 # bytes #== pconstant "\x58\x1c"
 
 {- | @address_witness_items_from@: every witness item is @58 65@, then
 @82 58 20@ before the key, with the signature under the head @58 40@.
 -}
-pwitnessItems :: Term s (PByteString :--> PInteger :--> PBool)
+pwitnessItems :: Term s FieldRule
 pwitnessItems = phoistAcyclic $ pitemsEvery 103 $ \bytes offset ->
   psliceBS # offset # 5 # bytes #== pconstant "\x58\x65\x82\x58\x20"
     #&& psliceBS # (offset + 37) # 2 # bytes #== pconstant "\x58\x40"
-
--- | @head_width@, with the major type's first tag.
-pheadWidth :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger)
-pheadWidth = phoistAcyclic $ plam $ \bytes offset base ->
-  plet (pbyteAt bytes offset - base) $ \additional ->
-    pif (additional #< 24) (pguard (0 #<= additional) 1) (pcaseInt (additional - 24) [2, 3, 5, 9])
-
--- | @head_argument@.
-pheadArgument :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger)
-pheadArgument = phoistAcyclic $ plam $ \bytes offset width ->
-  pif (width #== 1) (pmod # (pbyteAt bytes offset) # 32) $
-    pif (width #== 2) (pbyteAt bytes (offset + 1)) $
-      pif (width #== 3) (pbe2 # bytes # (offset + 1)) (pbe # bytes # (offset + 1) # (width - 1))
 
 -- | @skip_bytes@.
 pskipBytes :: Term s (PByteString :--> PInteger :--> PInteger)
@@ -1021,56 +946,80 @@ pskipBytes = phoistAcyclic $ plam $ \bytes offset ->
   plet (pbyteAt bytes offset) $ \tag ->
     pif (tag #< 0x58) (offset + tag - 0x3f) $
       pif (tag #== 0x58) (offset + 2 + pbyteAt bytes (offset + 1)) $
-        plet (pheadWidth # bytes # offset # 64) $ \width ->
-          offset + width + pheadArgument # bytes # offset # width
+        plet (offset + 1) $ \start ->
+          pcaseInt
+            (tag - 0x59)
+            [ start + 2 + pbe2 # bytes # start
+            , start + 4 + pbe # bytes # start # 4
+            , start + 8 + pbe # bytes # start # 8
+            ]
 
 -- | @skip_unsigned@.
 pskipUnsigned :: Term s (PByteString :--> PInteger :--> PInteger)
 pskipUnsigned = phoistAcyclic $ plam $ \bytes offset ->
-  pif (pbyteAt bytes offset #< 24) (offset + 1) (offset + pheadWidth # bytes # offset # 0)
+  plet (pbyteAt bytes offset) $ \tag ->
+    pif (tag #< 24) (offset + 1) (offset + pcaseInt (tag - 24) [2, 3, 5, 9])
 
 {- | @skip_assets@: the offset past a number of assets, each a name and a
 quantity. Short and 1-byte-length names and all unsigned quantity heads are
-stepped over in place.
+stepped over in place, 4x-unrolled to amortise recursion overhead on dense
+outputs.
 -}
 pskipAssets :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger)
 pskipAssets = phoistAcyclic $ plam $ \bytes ->
-  pfix $ \self -> plam $ \offset count ->
-    pif (count #== 0) offset $
-      plet (pbyteAt bytes offset) $ \tag ->
-        plet
-          ( pif
-              (tag #< 0x58)
-              (offset + tag - 0x3f)
-              (pif (tag #== 0x58) (offset + 2 + pbyteAt bytes (offset + 1)) (pskipBytes # bytes # offset))
-          )
-          $ \quantity ->
-            self
-              # pif
-                (pbyteAt bytes quantity #< 24)
-                (quantity + 1)
-                (quantity + pcaseInt (pbyteAt bytes quantity - 24) [2, 3, 5, 9])
-              # (count - 1)
+  let step1With bind off k =
+        plet (pbyteAt bytes off) $ \tag ->
+          plet
+            ( pif
+                (tag #< 0x58)
+                (off + tag - 0x3f)
+                (pif (tag #== 0x58) (off + 2 + pbyteAt bytes (off + 1)) (pskipBytes # bytes # off))
+            )
+            $ \quantity ->
+              plet (pbyteAt bytes quantity) $ \qTag ->
+                bind
+                  ( pif
+                      (qTag #< 24)
+                      (quantity + 1)
+                      (quantity + pcaseInt (qTag - 24) [2, 3, 5, 9])
+                  )
+                  k
+      step1 = step1With plet
+      step1Tail = step1With (\x k -> k x)
+   in pfix $ \self -> plam $ \offset count ->
+        pif
+          (4 #<= count)
+          (step1 offset $ \o1 -> step1 o1 $ \o2 -> step1 o2 $ \o3 -> step1Tail o3 $ \o4 -> self # o4 # (count - 4))
+          (pif (count #== 0) offset (step1Tail offset $ \o1 -> self # o1 # (count - 1)))
 
-{- | The offset past a map head at @offset@ and the entries it counts, handed
-to a skipper: the shared tail of @skip_value@ and @skip_policies@.
+{- | Single-pass CPS map-header reader handing @(bodyOffset, count)@ to @k@
+without double-reading the head byte.
 -}
-pskipMap ::
-  Term s (PByteString :--> PInteger :--> PInteger :--> PInteger) ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PInteger
-pskipMap skipper bytes offset =
-  plet (pheadWidth # bytes # offset # 160) $ \width ->
-    skipper # bytes # (offset + width) # (pheadArgument # bytes # offset # width)
+pwithMapHead :: Term s (PByteString :--> PInteger :--> (PInteger :--> PInteger :--> r) :--> r)
+pwithMapHead = phoistAcyclic $ plam $ \bytes offset k ->
+  plet (pbyteAt bytes offset - 160) $ \additional ->
+    pif
+      (additional #< 24)
+      (pguard (0 #<= additional) (k # (offset + 1) # additional))
+      ( plet (offset + 1) $ \start ->
+          pcaseInt
+            (additional - 24)
+            [ k # (start + 1) # pbyteAt bytes start
+            , k # (start + 2) # (pbe2 # bytes # start)
+            , k # (start + 4) # (pbe # bytes # start # 4)
+            , k # (start + 8) # (pbe # bytes # start # 8)
+            ]
+      )
 
--- | @skip_policies@.
+-- | @skip_policies@. Closes over @bytes@ and @pskipAssets # bytes@.
 pskipPolicies :: Term s (PByteString :--> PInteger :--> PInteger :--> PInteger)
-pskipPolicies = phoistAcyclic $ pfix $ \self -> plam $ \bytes offset count ->
-  pif
-    (count #== 0)
-    offset
-    (self # bytes # plet (pskipBytes # bytes # offset) (pskipMap pskipAssets bytes) # (count - 1))
+pskipPolicies = phoistAcyclic $ plam $ \bytes ->
+  plet (pskipAssets # bytes) $ \skipA ->
+    pfix $ \self -> plam $ \offset count ->
+      pif
+        (count #== 0)
+        offset
+        (pwithMapHead # bytes # (pskipBytes # bytes # offset) # plam (\body n -> self # (skipA # body # n) # (count - 1)))
 
 {- | @output_is_admissible@: the output item @[start, end)@ is a two-entry map
 whose value, which runs to the item's end, is at most 5,000 bytes; or a
@@ -1087,7 +1036,7 @@ poutputAdmissible = phoistAcyclic $ plam $ \bytes start end ->
         ( mapHead #== 0xa3
             #&& pguard
               (pbyteAt bytes value #== 0x82)
-              ( plet (plet (pskipUnsigned # bytes # (value + 1)) (pskipMap pskipPolicies bytes)) $ \valueEnd ->
+              ( plet (pwithMapHead # bytes # (pskipUnsigned # bytes # (value + 1)) # (pskipPolicies # bytes)) $ \valueEnd ->
                   valueEnd - value #<= 5000 #&& pbyteAt bytes valueEnd #== 2
               )
         )
@@ -1113,48 +1062,69 @@ pscriptNative = phoistAcyclic $ plam $ \bytes start end ->
                 )
       )
 
-{- | @variable_items_admitted@: every item of a variable-width field, from the
-offset to the field's end, passes the rule. The field's walk already proved
-every item head.
+-- | Minimal byte-string item header (at most 2-byte length), handing @(itemStart, itemEnd)@.
+pvarItem ::
+  Term s (PByteString :--> PInteger :--> (PInteger :--> PInteger :--> r) :--> r)
+pvarItem = phoistAcyclic $ plam $ \bytes offset k ->
+  plet (pbyteAt bytes offset) $ \tag ->
+    pif
+      (tag #< 88)
+      (pguard (64 #<= tag) (k # (offset + 1) # (offset + tag - 63)))
+      ( pif
+          (tag #== 88)
+          (plet (pbyteAt bytes (offset + 1)) $ \size -> pguard (24 #<= size) (k # (offset + 2) # (offset + 2 + size)))
+          (pguard (tag #== 89) (plet (pbe2 # bytes # (offset + 1)) $ \size -> pguard (256 #<= size) (k # (offset + 3) # (offset + 3 + size))))
+      )
+
+{- | @variable_items_admitted@ fused with @walk_to_end@: checks each item's
+minimal byte-string head, bounds, and admission rule in a single pass, and
+verifies exact field-end alignment when @count@ reaches 0.
 -}
 pvariableItems ::
-  Term s ((PByteString :--> PInteger :--> PInteger :--> PBool) :--> PByteString :--> PInteger :--> PBool)
-pvariableItems = phoistAcyclic $ plam $ \admits bytes start ->
-  plet (plengthBS # bytes) $ \end ->
-    ( pfix $ \self -> plam $ \offset ->
-        pif
-          (offset #== end)
-          (pconstant True)
-          ( plet (pbyteAt bytes offset) $ \tag ->
-              plet (pskipBytes # bytes # offset) $ \itemEnd ->
-                admits # bytes # (offset + pif (tag #< 0x58) 1 (pif (tag #== 0x58) 2 3)) # itemEnd
-                  #&& self # itemEnd
-          )
-    )
-      # start
+  Term s ((PByteString :--> PInteger :--> PInteger :--> PBool) :--> FieldRule)
+pvariableItems = phoistAcyclic $ plam $ \admits bytes end start count ->
+  ( pfix $ \self -> plam $ \offset remaining ->
+      pif
+        (remaining #== 0)
+        (offset #== end)
+        ( pvarItem # bytes # offset #$ plam $ \itemStart itemEnd ->
+            itemEnd #<= end
+              #&& admits # bytes # itemStart # itemEnd
+              #&& self # itemEnd # (remaining - 1)
+        )
+  )
+    # start
+    # count
 
-{- | @mint_items_from@: every mint item is @82@, a 28-byte policy id after the
-previous item's, and a non-empty map of assets that ends with the item. The
-first item follows the empty policy id, which sorts before every 28-byte one.
+{- | @mint_items_from@ fused with @walk_to_end@: every mint item is @82@, a
+28-byte policy id after the previous item's, and a non-empty map of assets
+that ends with the item. The first item follows the empty policy id, which
+sorts before every 28-byte one.
 -}
-pmintItems :: Term s (PByteString :--> PInteger :--> PInteger :--> PByteString :--> PBool)
-pmintItems = phoistAcyclic $ pfix $ \self -> plam $ \bytes end offset previous ->
-  pif
-    (offset #== end)
-    (pconstant True)
-    ( plet (pbyteAt bytes offset) $ \tag ->
-        plet (pskipBytes # bytes # offset) $ \itemEnd ->
-          plet (offset + pif (tag #< 0x58) 1 (pif (tag #== 0x58) 2 3)) $ \start ->
-            pguard (pbyteAt bytes start #== 0x82) $
-              pcanonicalHead # 64 # 26 # bytes # (start + 1) #$ plam $ \policyStart policyLength ->
-                plet (psliceBS # policyStart # policyLength # bytes) $ \policy ->
-                  pcanonicalHead # 160 # 26 # bytes # (policyStart + policyLength) #$ plam $ \assets count ->
-                    plengthBS # policy #== 28
-                      #&& 0 #< count
-                      #&& previous #< policy
-                      #&& pmintAssets # bytes # itemEnd # assets # count # pconstant True # pconstant ""
-                      #&& self # bytes # end # itemEnd # policy
-    )
+pmintItems :: Term s FieldRule
+pmintItems = phoistAcyclic $ plam $ \bytes end start count ->
+  ( pfix $ \self -> plam $ \offset remaining previous ->
+      pif
+        (remaining #== 0)
+        (offset #== end)
+        ( pvarItem # bytes # offset #$ plam $ \itemStart itemEnd ->
+            itemEnd #<= end
+              #&& pguard
+                (pbyteAt bytes itemStart #== 0x82)
+                ( pcanonicalHead # 64 # 26 # bytes # (itemStart + 1) #$ plam $ \policyStart policyLength ->
+                    plet (psliceBS # policyStart # policyLength # bytes) $ \policy ->
+                      pcanonicalHead # 160 # 26 # bytes # (policyStart + policyLength) #$ plam $ \assets assetCount ->
+                        plengthBS # policy #== 28
+                          #&& 0 #< assetCount
+                          #&& previous #< policy
+                          #&& pmintAssets # bytes # itemEnd # assets # assetCount # pconstant True # pconstant ""
+                          #&& self # itemEnd # (remaining - 1) # policy
+                )
+        )
+  )
+    # start
+    # count
+    # pconstant ""
 
 {- | @mint_assets_are_valid@: each of the remaining assets is a name of at
 most 32 bytes after the previous one and a non-zero quantity, both canonical,

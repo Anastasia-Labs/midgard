@@ -152,25 +152,58 @@ spendCases =
   , spendCase "script owner not withdrawing" Reject reclaim {owner = scriptOwner}
   , spendCase "an owner credential of a third kind" Reject reclaim {owner = Constr 2 [bData ownerHash]}
   , spendCase "a witness of the other kind's list" Reject (withWitness (node WithdrawalList Nothing Nothing rootContent))
-  , spendCase "a witness at a staked list address" Reject (withWitness ((node DepositList Nothing Nothing rootContent) {txOutAddress = Address (ScriptCredential (ScriptHash (listPolicy DepositList))) (Just (StakingHash (PubKeyCredential (PubKeyHash ownerHash))))}))
-  , spendCase "a witness with a reference script" Reject (withWitness ((node DepositList Nothing Nothing rootContent) {txOutReferenceScript = Just (ScriptHash ownerScript)}))
+  , spendCase
+      "a witness at a staked list address"
+      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
+      (withWitness ((node DepositList Nothing Nothing rootContent) {txOutAddress = Address (ScriptCredential (ScriptHash (listPolicy DepositList))) (Just (StakingHash (PubKeyCredential (PubKeyHash ownerHash))))}))
+  , spendCase
+      "a witness with a reference script"
+      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
+      (withWitness ((node DepositList Nothing Nothing rootContent) {txOutReferenceScript = Just (ScriptHash ownerScript)}))
   , spendCase "a witness without an inline datum" Reject (withWitness ((node DepositList Nothing Nothing rootContent) {txOutDatum = NoOutputDatum}))
   , spendCase "a witness NFT of another name" Reject (withWitness ((node DepositList (Just before) Nothing orderContent) {txOutValue = value 3_000_000 [(CurrencySymbol (listPolicy DepositList), TokenName after, 1)]}))
   , spendCase "a witness NFT twice" Reject (withWitness ((node DepositList Nothing Nothing rootContent) {txOutValue = value 3_000_000 [(CurrencySymbol (listPolicy DepositList), TokenName "", 2)]}))
   , spendCase "a witness with a second list token" Reject (withWitness ((node DepositList Nothing Nothing rootContent) {txOutValue = value 3_000_000 [(CurrencySymbol (listPolicy DepositList), TokenName "", 1), (CurrencySymbol (listPolicy DepositList), TokenName before, 1)]}))
   , spendCase "a witness without the NFT" Reject (withWitness ((node DepositList Nothing Nothing rootContent) {txOutValue = adaValue 3_000_000}))
-  , spendCase "a root with filler content" Reject (withWitness (node DepositList Nothing Nothing fillerContent))
-  , spendCase "a root content with a field" Reject (withWitness (node DepositList Nothing Nothing (Constr 0 [I 0])))
-  , spendCase "a node with root content" Reject (withWitness (node DepositList (Just before) Nothing rootContent))
-  , spendCase "a node key of 31 bytes" Reject (withWitness (node DepositList (Just (bytes 31 0x40)) Nothing orderContent))
+  , spendCase
+      "a root with filler content"
+      (ProvenRedundant "S8: every history list root carries RootContent")
+      (withWitness (node DepositList Nothing Nothing fillerContent))
+  , spendCase
+      "a root content with a field"
+      (ProvenRedundant "S8: every history list root carries exact RootContent (Constr 0 [])")
+      (withWitness (node DepositList Nothing Nothing (Constr 0 [I 0])))
+  , spendCase
+      "a node with root content"
+      (ProvenRedundant "S8: every Key node in a history list carries Filler or Order content")
+      (withWitness (node DepositList (Just before) Nothing rootContent))
+  , spendCase
+      "a node key of 31 bytes"
+      (ProvenRedundant "S8: every Key node in a history list has a 32-byte key")
+      (withWitness (node DepositList (Just (bytes 31 0x40)) Nothing orderContent))
   , spendCase "a reclaimed key of 31 bytes" Reject reclaim {datum = Just (Constr 0 [bData (bytes 31 0x80), I 0, keyOwner])}
-  , spendCase "a filler at a reclaimed key of 31 bytes" Reject reclaim {datum = Just (Constr 0 [bData (bytes 31 0x80), I 0, keyOwner]), witness = node DepositList (Just (bytes 31 0x80)) Nothing fillerContent}
-  , spendCase "a successor of 31 bytes" Reject (withWitness (node DepositList (Just before) (Just (bytes 31 0xc0)) orderContent))
-  , spendCase "a root successor of 31 bytes" Reject (withWitness (node DepositList Nothing (Just (bytes 31 0xc0)) rootContent))
+  , spendCase
+      "a filler at a reclaimed key of 31 bytes"
+      (ProvenRedundant "S8: every Key node in a history list has a 32-byte key")
+      reclaim {datum = Just (Constr 0 [bData (bytes 31 0x80), I 0, keyOwner]), witness = node DepositList (Just (bytes 31 0x80)) Nothing fillerContent}
+  , spendCase
+      "a successor of 31 bytes"
+      (ProvenRedundant "S8: every Some successor in a history list has a 32-byte key")
+      (withWitness (node DepositList (Just before) (Just (bytes 31 0xc0)) orderContent))
+  , spendCase
+      "a root successor of 31 bytes"
+      (ProvenRedundant "S8: every Some successor in a history list has a 32-byte key")
+      (withWitness (node DepositList Nothing (Just (bytes 31 0xc0)) rootContent))
   , spendCase "a successor not after its node" Reject (withWitness (node DepositList (Just before) (Just (bytes 32 0x20)) orderContent))
-  , spendCase "a negative protection" Reject (withWitness (withDatum (at [2] (const (I (-1)))) (node DepositList Nothing Nothing rootContent)))
+  , spendCase
+      "a negative protection"
+      (ProvenRedundant "S8: every history list node has 0 <= protected_until <= max_protection_time")
+      (withWitness (withDatum (at [2] (const (I (-1)))) (node DepositList Nothing Nothing rootContent)))
   , spendCase "protection at the largest time" Accept (withWitness (withDatum (at [2] (const (I 9_223_372_036_854_775_807))) (node DepositList Nothing Nothing rootContent)))
-  , spendCase "protection past the largest time" Reject (withWitness (withDatum (at [2] (const (I 9_223_372_036_854_775_808))) (node DepositList Nothing Nothing rootContent)))
+  , spendCase
+      "protection past the largest time"
+      (ProvenRedundant "S8: every history list node has 0 <= protected_until <= max_protection_time")
+      (withWitness (withDatum (at [2] (const (I 9_223_372_036_854_775_808))) (node DepositList Nothing Nothing rootContent)))
   , spendCase "a position of a third kind" Reject (withWitness (withDatum (at [0] (const (Constr 2 []))) (node DepositList Nothing Nothing rootContent)))
   , spendCase "a successor of a third kind" Reject (withWitness (withDatum (at [1] (const (Constr 2 []))) (node DepositList Nothing Nothing rootContent)))
   , spendCase "absence index on the hub" Reject reclaim {redeemer = Constr 0 [I 0, I 0]}
@@ -179,10 +212,13 @@ spendCases =
   , spendCase "hub index on the witness" Reject reclaim {redeemer = Constr 0 [I 1, I 1]}
   , spendCase "hub without its token" Reject reclaim {tx = (reclaim.tx) {referenceInputs = [TxInInfo (refAt 0x03 0) ((hubOut hubDatum) {txOutValue = value 2_000_000 [(CurrencySymbol hubHash, TokenName "MIDGARD", 1)]}), TxInInfo witnessRef reclaim.witness]}}
   , spendCase "hub at a key address" Reject reclaim {tx = (reclaim.tx) {referenceInputs = [TxInInfo (refAt 0x03 0) ((hubOut hubDatum) {txOutAddress = keyAddress hubHash}), TxInInfo witnessRef reclaim.witness]}}
-  , spendCase "a hub datum cut short of field 17" Reject (withHubDatum (onConstr (\t fs -> Constr t (take 17 fs)) hubDatum))
+  , spendCase
+      "a hub datum cut short of field 17"
+      (ShapeOnly "S8: the hub oracle UTxO is authenticated by its token and under S8 the validator reads only the list policies (fields 7 and 8) by position; fields 17 and 18 are no longer read")
+      (withHubDatum (onConstr (\t fs -> Constr t (take 17 fs)) hubDatum))
   , spendCase
       "a hub datum of 20 fields"
-      (ShapeOnly "the hub oracle UTxO is authenticated by its token and the validator reads fields 7, 8, 17 and 18 by position and checks what they name; the fields it lacks are read by nothing")
+      (ShapeOnly "the hub oracle UTxO is authenticated by its token and the validator reads fields 7 and 8 by position and checks what they name; the fields it lacks are read by nothing")
       (withHubDatum (onConstr (\t fs -> Constr t (take 20 fs)) hubDatum))
   , Case
       { name = "no datum"

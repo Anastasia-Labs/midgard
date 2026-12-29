@@ -157,9 +157,6 @@ data Ctx s = Ctx
   , intLength :: Term s (PInteger :--> PInteger)
   , ownInputs :: Term s (PByteString :--> PBuiltinList PData :--> PInteger)
   , writtenLink :: Term s WrittenLink
-  , others :: Term s (PByteString :--> PByteString :--> Entries :--> Entries :--> PInteger :--> (PBuiltinList PInteger :--> PInteger :--> PUnit) :--> PUnit)
-  , distinct :: Term s (PBuiltinList PInteger :--> PInteger :--> PInteger :--> PBool)
-  , rewardingRedeemer :: Term s (PByteString :--> Entries :--> PData)
   , inputs :: Term s (PBuiltinList PData)
   , refs :: Term s (PBuiltinList PData)
   , outputs :: Term s (PBuiltinList PData)
@@ -168,6 +165,12 @@ data Ctx s = Ctx
   , range :: Term s PData
   , signatories :: Term s (PBuiltinList PData)
   , redeemers :: Term s Entries
+  }
+
+data ApplyCtx s = ApplyCtx
+  { others :: Term s (PByteString :--> PByteString :--> Entries :--> Entries :--> PInteger :--> (PBuiltinList PInteger :--> PInteger :--> PUnit) :--> PUnit)
+  , distinct :: Term s (PBuiltinList PInteger :--> PInteger :--> PInteger :--> PBool)
+  , rewardingRedeemer :: Term s (PByteString :--> Entries :--> PData)
   }
 
 {- | @user_events/history.history@: spend, mint, withdraw and publish; every
@@ -244,30 +247,24 @@ pwithCtx inputsD refsD outputsD mintD withdrawalsD range signatoriesD redeemersD
               plet pintLength $ \intLength ->
                 plet pownInputs $ \ownInputs ->
                   plet (pwrittenLink scriptUnstaked) $ \writtenLink ->
-                    plet prewardingRedeemer $ \rewardingRedeemer ->
-                      plet (pothers rewardingRedeemer) $ \others ->
-                        plet pdistinct $ \distinct ->
-                          k
-                            Ctx
-                              { scriptUnstaked
-                              , tokens
-                              , singleToken
-                              , onlyAsset
-                              , intLength
-                              , ownInputs
-                              , writtenLink
-                              , others
-                              , distinct
-                              , rewardingRedeemer
-                              , inputs
-                              , refs = pasList # refsD
-                              , outputs
-                              , mint = pasMap # mintD
-                              , withdrawals = pasMap # withdrawalsD
-                              , range
-                              , signatories = pasList # signatoriesD
-                              , redeemers = pasMap # redeemersD
-                              }
+                    k
+                      Ctx
+                        { scriptUnstaked
+                        , tokens
+                        , singleToken
+                        , onlyAsset
+                        , intLength
+                        , ownInputs
+                        , writtenLink
+                        , inputs
+                        , refs = pasList # refsD
+                        , outputs
+                        , mint = pasMap # mintD
+                        , withdrawals = pasMap # withdrawalsD
+                        , range
+                        , signatories = pasList # signatoriesD
+                        , redeemers = pasMap # redeemersD
+                        }
 
 -- Initialize ------------------------------------------------------------------
 
@@ -327,11 +324,15 @@ papply env p t own fields =
                   )
                   $ plet (pasByteStr # pif isDeposit withdrawalPolicy depositPolicy)
                   $ \other ->
-                    pconstr (pat 0 afterHubIndex) $ \operation operationFields ->
-                      pif
-                        (operation #== 4)
-                        (pretireOrders p t own other hubIndex operationFields)
-                        (pmutate env p t own other kindTag operation operationFields)
+                    plet prewardingRedeemer $ \rewardingRedeemer ->
+                      plet (pothers rewardingRedeemer) $ \others ->
+                        plet pdistinct $ \distinct ->
+                          let a = ApplyCtx {others, distinct, rewardingRedeemer}
+                           in pconstr (pat 0 afterHubIndex) $ \operation operationFields ->
+                                pif
+                                  (operation #== 4)
+                                  (pretireOrders p t a own other hubIndex operationFields)
+                                  (pmutate env p t a own other kindTag operation operationFields)
 
 -- | The helpers only the list mutations use, bound when one runs.
 data Mut s = Mut
@@ -350,8 +351,8 @@ same fields 0 to 2 and share one insert; @PromoteFiller@ (2) and
 for @ReclaimFiller@), checked against the other kind's claims first. Any other
 operation fails.
 -}
-pmutate :: Env -> Params s -> Ctx s -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PUnit
-pmutate env p t own other kindTag operation fields =
+pmutate :: Env -> Params s -> Ctx s -> ApplyCtx s -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PUnit
+pmutate env p t a own other kindTag operation fields =
   pnonEmpty fields $ \f0 afterF0 ->
     pnonEmpty afterF0 $ \f1 afterF1 ->
       pnonEmpty afterF1 $ \f2 afterF2 ->
@@ -362,9 +363,9 @@ pmutate env p t own other kindTag operation fields =
               -- != new_output_index`, `refund_output_index !=
               -- order_output_index` and `predecessor_output_index !=
               -- refund_output_index` hold.
-              pexclusive t own other claimA claimB
+              pexclusive t a own other claimA claimB
                 `pthen` pprotection env p t (\lower upper protectedUntil ->
-                  plet (pspentNode t) $ \spent ->
+                  plet (pspentNode t.tokens t.singleToken) $ \spent ->
                     plet (pcontinued t.writtenLink) $ \continued ->
                       plet (padmit env t.intLength t.singleToken t.onlyAsset) $ \admitOrder ->
                         plet (ppaysRefund t.onlyAsset) $ \refundPaid ->
@@ -497,19 +498,19 @@ and its redeemer names the same hub reference and claims the same outputs, in
 order. The claims of both kinds are distinct and inside the outputs. The
 retirement observer checks the retirement itself.
 -}
-pretireOrders :: Params s -> Ctx s -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PUnit
-pretireOrders p t own other hubIndex fields =
+pretireOrders :: Params s -> Ctx s -> ApplyCtx s -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s (PBuiltinList PData) -> Term s PUnit
+pretireOrders p t a own other hubIndex fields =
   pats [0, 1, 2] fields $ \case
     [predsD, fundsD, structuralD] ->
       plet (pasByteStr # p.retireObserver) $ \retire ->
         pguard (pzeroWithdrawalOf # retire # t.withdrawals) $
           plet (pforce (punsafeBuiltin PLC.LengthOfArray) # (pforce (punsafeBuiltin PLC.ListToArray) # t.outputs)) $ \outputCount ->
-            t.others # own # other # t.withdrawals # t.redeemers # outputCount
+            a.others # own # other # t.withdrawals # t.redeemers # outputCount
               #$ plam
               $ \others otherCount ->
                 -- `retirement.Args { hub_reference_index, action }`, read by
                 -- position as the retirement observer reads it.
-                pconstr (t.rewardingRedeemer # retire # t.redeemers) $ \argsTag args ->
+                pconstr (a.rewardingRedeemer # retire # t.redeemers) $ \argsTag args ->
                   pguard (argsTag #== 0) $
                     pnonEmpty args $ \argsHubIndex afterArgsHubIndex ->
                       pguard (pasInt # argsHubIndex #== hubIndex) $
@@ -517,7 +518,7 @@ pretireOrders p t own other hubIndex fields =
                           -- [confirmed_reference_index, segments, ..]
                           pnonEmpty action $ \_ afterConfirmed ->
                             pnonEmpty afterConfirmed $ \segmentsD afterSegments ->
-                              plet (plam $ \claimed count -> pcheck (t.distinct # claimed # count # outputCount)) $ \done ->
+                              plet (plam $ \claimed count -> pcheck (a.distinct # claimed # count # outputCount)) $ \done ->
                                 pmatchPredecessors # (pasList # segmentsD) # (pasList # predsD) # outputCount # others # otherCount
                                   #$ plam
                                   $ \claimed count ->
@@ -561,34 +562,27 @@ pnode m own output k =
   m.spent # own # output #$ plam $ \posTag name nextTag nextFields prot payload value ->
     k Node {posTag, name, nextTag, nextKey = pasByteStr # pat 0 nextFields, prot, payload, value}
 
-{- | @ordering.authenticate@ of an output this transaction spends. Its datum is
-read by position (the cast is not repeated: this script wrote it); its address,
-reference script, @valid_link@ and token checks are kept. Passes on the
-position's tag and token name, the successor's tag and fields, the protection,
-the payload and the value.
+{- | @ordering.authenticate@ of an output this transaction spends.
+S8: the token @(own, name, 1)@ authenticates a node written by this script or
+the retirement observer, so its enterprise address, absence of reference script
+and @valid_link@ bounds already hold. Passes on the position's tag and token
+name, the successor's tag and fields, the protection, the payload and the value.
 -}
-pspentNode :: Ctx s -> Term s SpentNode
-pspentNode t = plam $ \own output k ->
-  poutput output $ \address value datum referenceScript ->
-    pguard (t.scriptUnstaked # own # address #&& pnoReferenceScript referenceScript) $
-      pnonEmpty (pconstrFields (pinlineDatum datum)) $ \positionD afterPosition ->
-        pnonEmpty afterPosition $ \nextD afterNext ->
-          pnonEmpty afterNext $ \protD afterProt ->
-            pconstr positionD $ \posTag positionFields ->
-              pconstr nextD $ \nextTag nextFields ->
-                plet (pcaseInt posTag [pconstant "", pasByteStr # pat 0 positionFields]) $ \name ->
-                  plet (pasInt # protD) $ \prot ->
-                    pguard
-                      ( -- `valid_link`
-                        0 #<= prot
-                          #&& prot #<= pconstant maxProtectionTime
-                          #&& (posTag #== 0 #|| plengthBS # name #== 32)
-                          #&& pcaseInt nextTag [plet (pasByteStr # pat 0 nextFields) (\successor -> plengthBS # successor #== 32 #&& (posTag #== 0 #|| name #< successor)), pconstant True]
-                          -- The policy's tokens are exactly [(name, 1)]. L3: the
-                          -- Ada entry is first.
-                          #&& pnonEmpty (pasMap # value) (\_ rest -> t.singleToken # name # 1 # (t.tokens # own # rest))
-                      )
-                      $ k # posTag # name # nextTag # nextFields # prot # pat 0 afterProt # value
+pspentNode ::
+  Term s (PByteString :--> Entries :--> Entries) ->
+  Term s (PByteString :--> PInteger :--> Entries :--> PBool) ->
+  Term s SpentNode
+pspentNode tokens singleToken = plam $ \own output k ->
+  poutput output $ \_ value datum _ ->
+    pnonEmpty (pconstrFields (pinlineDatum datum)) $ \positionD afterPosition ->
+      pnonEmpty afterPosition $ \nextD afterNext ->
+        pnonEmpty afterNext $ \protD afterProt ->
+          pconstr positionD $ \posTag positionFields ->
+            pconstr nextD $ \nextTag nextFields ->
+              plet (pcaseInt posTag [pconstant "", pasByteStr # pat 0 positionFields]) $ \name ->
+                -- The policy's tokens are exactly [(name, 1)]. L3: Ada is first.
+                pguard (pnonEmpty (pasMap # value) (\_ rest -> singleToken # name # 1 # (tokens # own # rest))) $
+                  k # posTag # name # nextTag # nextFields # (pasInt # protD) # pat 0 afterProt # value
 
 type WrittenLink = PByteString :--> PData :--> (PData :--> PData :--> PData :--> PData :--> PData :--> PBool) :--> PBool
 
@@ -1182,18 +1176,18 @@ pintLength = plam $ \n ->
 outputs of the transaction and distinct from each other and from the other
 kind's claims.
 -}
-pexclusive :: Ctx s -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s PUnit
-pexclusive t own other a b =
+pexclusive :: Ctx s -> ApplyCtx s -> Term s PByteString -> Term s PByteString -> Term s PInteger -> Term s PInteger -> Term s PUnit
+pexclusive t a own other aIdx bIdx =
   plet (pforce (punsafeBuiltin PLC.LengthOfArray) # (pforce (punsafeBuiltin PLC.ListToArray) # t.outputs)) $ \outputCount ->
-    pguard (pinRange a outputCount #&& pinRange b outputCount) $
-      t.others # own # other # t.withdrawals # t.redeemers # outputCount
+    pguard (pinRange aIdx outputCount #&& pinRange bIdx outputCount) $
+      a.others # own # other # t.withdrawals # t.redeemers # outputCount
         #$ plam
         $ \others count ->
           pcheck $
             pif
               (count #== 0)
-              (a #/= b)
-              (t.distinct # (pconsBuiltin # a # (pconsBuiltin # b # others)) # (count + 2) # outputCount)
+              (aIdx #/= bIdx)
+              (a.distinct # (pconsBuiltin # aIdx # (pconsBuiltin # bIdx # others)) # (count + 2) # outputCount)
 
 {- | @resolve_other_outputs_data@ with @collect_bounded_ints@: the other kind's
 claims, each inside the outputs. When its observer withdraws, it withdraws

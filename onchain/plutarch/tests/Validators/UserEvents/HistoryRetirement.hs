@@ -989,8 +989,14 @@ commonCases =
   , caseOf "no burn under the policy" Reject (tweak (\tx -> tx {mint = []}) oneDeposit)
   , caseOf "a burn left over" Reject (tweak (\tx -> tx {mint = tx.mint <> [(listCs DepositList, TokenName (bytes 32 0x01), -1)]}) oneDeposit)
   , caseOf "a burn of two" Reject (tweak (\tx -> tx {mint = [(cs, tn, -2) | (cs, tn, _) <- tx.mint]}) oneDeposit)
-  , caseOf "a removed node at a staked list address" Reject (tweak (input (nodeRef 1) (\o -> o {txOutAddress = Address (ScriptCredential (ScriptHash depositHash)) (Just (StakingHash (PubKeyCredential (PubKeyHash ownerHash))))})) oneDeposit)
-  , caseOf "a removed node with a reference script" Reject (tweak (input (nodeRef 1) (\o -> o {txOutReferenceScript = Just (ScriptHash observerHash)})) oneDeposit)
+  , caseOf
+      "a removed node at a staked list address"
+      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
+      (tweak (input (nodeRef 1) (\o -> o {txOutAddress = Address (ScriptCredential (ScriptHash depositHash)) (Just (StakingHash (PubKeyCredential (PubKeyHash ownerHash))))})) oneDeposit)
+  , caseOf
+      "a removed node with a reference script"
+      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
+      (tweak (input (nodeRef 1) (\o -> o {txOutReferenceScript = Just (ScriptHash observerHash)})) oneDeposit)
   , caseOf "a removed node without an inline datum" Reject (tweak (input (nodeRef 1) (\o -> o {txOutDatum = NoOutputDatum})) oneDeposit)
   , caseOf "a removed node in the root's position" Reject (tweak (input (nodeRef 1) (datumOf (at [0] (const (Constr 0 []))))) oneDeposit)
   , caseOf "a removed node not linked from the predecessor" Reject (tweak (input (nodeRef 0) (datumOf (at [1] (const (optionData (Just (bytes 32 0x01))))))) oneDeposit)
@@ -999,7 +1005,10 @@ commonCases =
   , caseOf "a removed index past the inputs" Reject (args [1, 1, 0, 2, 0] (const (I 2)) oneDeposit)
   , caseOf "a negative removed index" Reject (args [1, 1, 0, 2, 0] (const (I (-1))) oneDeposit)
   , caseOf "a predecessor at another address" Reject (tweak (input (nodeRef 0) (\o -> o {txOutAddress = listAddress WithdrawalList})) oneDeposit)
-  , caseOf "a predecessor with a reference script" Reject (tweak (input (nodeRef 0) (\o -> o {txOutReferenceScript = Just (ScriptHash observerHash)})) oneDeposit)
+  , caseOf
+      "a predecessor with a reference script"
+      (ProvenRedundant "S8: every UTxO holding a history list token sits at the unstaked list address with no reference script")
+      (tweak (input (nodeRef 0) (\o -> o {txOutReferenceScript = Just (ScriptHash observerHash)})) oneDeposit)
   , caseOf "a predecessor still protected" Reject (tweak (input (nodeRef 0) (datumOf (at [2] (const (I 99_901))))) oneDeposit)
   , caseOf "a predecessor of another position kind" Reject (tweak (input (nodeRef 0) (datumOf (at [0] (const (Constr 2 []))))) oneDeposit)
   , caseOf "a root predecessor with a named token" Reject (tweak (input (nodeRef 0) (\o -> o {txOutValue = value 3_000_000 [(listCs DepositList, TokenName "x", 1)]})) oneDeposit)

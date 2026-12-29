@@ -14,7 +14,6 @@ import Midgard.Lib.Context (
   pinlineDatum,
   pinput,
   pisSingleToken,
-  pnoReferenceScript,
   poutput,
   pscriptContext,
   psignedBy,
@@ -22,7 +21,6 @@ import Midgard.Lib.Context (
  )
 import Midgard.Lib.Data (
   (#&&),
-  (#/=),
   (#||),
   pat,
   pats,
@@ -31,11 +29,9 @@ import Midgard.Lib.Data (
   pconstr,
   pconstrFields,
   pdropStatic,
-  pguard,
-  pisEmpty,
   pnonEmpty,
  )
-import Midgard.Validators.UserEvents.HistoryRetirement (maxProtectionTime, phasZeroWithdrawal, phubFields)
+import Midgard.Validators.UserEvents.HistoryRetirement (phasZeroWithdrawal, phubFields)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
 {- | @user_events/history_data.retention@. Parameters, in blueprint order:
@@ -68,26 +64,24 @@ preclaim hubOracle kind tx redeemer datum =
                 -- Reclaim { absence_reference_index, hub_reference_index }
                 pnonEmpty (pconstrFields redeemer) $ \absenceIndexD afterAbsenceIndex ->
                   plet (pasInt # pat 0 afterAbsenceIndex) $ \hubIndex ->
-                    -- Hub oracle fields 7 (deposit), 8 (withdrawal), 17
-                    -- (deposit_addr) and 18 (withdrawal_addr).
+                    -- Hub oracle fields 7 (deposit), 8 (withdrawal).
+                    -- S8: list address (fields 17, 18) is guaranteed by the node's NFT.
                     pnonEmpty (pdropStatic 7 (phubFields # hubOracle # refs # hubIndex)) $ \depositPolicy after7 ->
-                      pnonEmpty after7 $ \withdrawalPolicy after8 ->
-                        pnonEmpty (pdropStatic 8 after8) $ \depositAddress after17 ->
-                          -- `kind`: Deposit is constructor 0, Withdrawal 1.
-                          plet (pconstr kind (\tag _ -> tag #== 0)) $ \isDeposit ->
-                            plet (pasInt # absenceIndexD) $ \absenceIndex ->
-                              -- `list.at`: a negative index fails. L2: a reference
-                              -- input is never also spent, which is what
-                              -- `!list.any(tx.inputs, ..)` refuses.
-                              pinput (pindexFrom0 absenceIndex refs) $ \_ witness ->
-                                pcheck
-                                  ( pownerAuthorized reclaimAuth (pasList # signatories) (pasMap # withdrawals)
-                                      #&& pabsent
-                                        # witness
-                                        # (pasByteStr # pif isDeposit depositPolicy withdrawalPolicy)
-                                        # pif isDeposit depositAddress (pat 0 after17)
-                                        # (pasByteStr # eventKey)
-                                  )
+                      pnonEmpty after7 $ \withdrawalPolicy _ ->
+                        -- `kind`: Deposit is constructor 0, Withdrawal 1.
+                        plet (pconstr kind (\tag _ -> tag #== 0)) $ \isDeposit ->
+                          plet (pasInt # absenceIndexD) $ \absenceIndex ->
+                            -- `list.at`: a negative index fails. L2: a reference
+                            -- input is never also spent, which is what
+                            -- `!list.any(tx.inputs, ..)` refuses.
+                            pinput (pindexFrom0 absenceIndex refs) $ \_ witness ->
+                              pcheck
+                                ( pownerAuthorized reclaimAuth (pasList # signatories) (pasMap # withdrawals)
+                                    #&& pabsent
+                                      # witness
+                                      # (pasByteStr # pif isDeposit depositPolicy withdrawalPolicy)
+                                      # (pasByteStr # eventKey)
+                                )
             _ -> perror
     _ -> perror
 
@@ -100,60 +94,47 @@ pownerAuthorized credential signatories withdrawals =
     plet (pasByteStr # pat 0 fields) $ \hash ->
       pcaseInt tag [psignedBy # hash # signatories, phasZeroWithdrawal # hash # withdrawals]
 
-{- | @node_role.authenticated_absence@: the witness is a node of the list
-(@ordering.authenticate@: the list address, no reference script, an inline
-link that @valid_link@ accepts, and exactly the position's NFT under the
-policy), whose content fits its position, and either the target falls in the
-gap after it, or the witness is a filler at the target itself.
-
-The link is read by position (D1); its position, successor and content are
-read by constructor index, and a node's content must not be @RootContent@,
-which is constructor 0.
+{- | @node_role.authenticated_absence@: the witness is a node of the list,
+authenticated by its NFT under the policy (S8 guarantees the list's enterprise
+address, no reference script, inline Link with valid protection, 32-byte keys
+with @key < successor@, and @Root <=> RootContent@ / @Key <=> Filler|Order@),
+and either the target falls in the gap after it, or the witness is a filler at
+the target itself.
 -}
-pabsent :: Term s (PData :--> PByteString :--> PData :--> PByteString :--> PBool)
-pabsent = phoistAcyclic $ plam $ \witness policy listAddress target ->
-  poutput witness $ \address value datum referenceScript ->
-    pguard (address #== listAddress #&& pnoReferenceScript referenceScript) $
-      -- Link { position, next, protected_until, payload }
-      pats [0, 1, 2, 3] (pconstrFields (pinlineDatum datum)) $ \case
-        [position, next, protectedD, payload] ->
-          plet (pasInt # protectedD) $ \protectedUntil ->
-            pguard (0 #<= protectedUntil #&& protectedUntil #<= pconstant maxProtectionTime) $
-              plet (plengthBS # target #== 32) $ \validTarget ->
-                -- L3: the Ada entry is first, so the tail is the non-Ada assets.
-                -- The NFT of the position: `assets.tokens(value, policy) == [(name, 1)]`.
-                pnonEmpty (pasMap # value) $ \_ nonAda ->
-                  plet (ptokens # policy # nonAda) $ \tokens ->
-                    let nft name = pisSingleToken # name # 1 # tokens
-                     in pconstr next $ \nextTag nextFields ->
-                      pconstr payload $ \contentTag contentFields ->
-                        pconstr position $ \positionTag positionFields ->
-                          pcaseInt
-                            positionTag
-                            [ -- Root: its content is exactly `RootContent`, and only a gap
-                              -- proves absence.
-                              contentTag #== 0
-                                #&& pisEmpty contentFields
-                                #&& nft (pconstant BS.empty)
+pabsent :: Term s (PData :--> PByteString :--> PByteString :--> PBool)
+pabsent = phoistAcyclic $ plam $ \witness policy target ->
+  poutput witness $ \_ value datum _ ->
+    -- Link { position, next, protected_until, payload }
+    pats [0, 1, 3] (pconstrFields (pinlineDatum datum)) $ \case
+      [position, next, payload] ->
+        plet (plengthBS # target #== 32) $ \validTarget ->
+          -- L3: the Ada entry is first, so the tail is the non-Ada assets.
+          -- The NFT of the position: `assets.tokens(value, policy) == [(name, 1)]`.
+          pnonEmpty (pasMap # value) $ \_ nonAda ->
+            plet (ptokens # policy # nonAda) $ \tokens ->
+              let nft name = pisSingleToken # name # 1 # tokens
+               in pconstr next $ \nextTag nextFields ->
+                pconstr payload $ \contentTag _ ->
+                  pconstr position $ \positionTag positionFields ->
+                    pcaseInt
+                      positionTag
+                      [ -- Root: S8 guarantees RootContent; only a gap proves absence.
+                        nft (pconstant BS.empty)
+                          #&& validTarget
+                          #&& pcaseInt
+                            nextTag
+                            [ target #< pasByteStr # pat 0 nextFields
+                            , pconstant True
+                            ]
+                      , -- Key(key): S8 guarantees 32-byte key/successor, Filler/Order
+                        -- content, and key < successor.
+                        plet (pasByteStr # pat 0 positionFields) $ \key ->
+                          let filler = contentTag #== 1 #&& key #== target
+                           in nft key
                                 #&& pcaseInt
                                   nextTag
-                                  [ plet (pasByteStr # pat 0 nextFields) $ \successor ->
-                                      plengthBS # successor #== 32 #&& validTarget #&& target #< successor
-                                  , validTarget
+                                  [ validTarget #&& key #< target #&& target #< pasByteStr # pat 0 nextFields #|| filler
+                                  , validTarget #&& key #< target #|| filler
                                   ]
-                            , -- Key(key): its content is a filler or an order.
-                              plet (pasByteStr # pat 0 positionFields) $ \key ->
-                                let filler = contentTag #== 1 #&& key #== target
-                                 in plengthBS # key #== 32
-                                      #&& contentTag #/= 0
-                                      #&& nft key
-                                      #&& pcaseInt
-                                        nextTag
-                                        [ plet (pasByteStr # pat 0 nextFields) $ \successor ->
-                                            plengthBS # successor #== 32
-                                              #&& key #< successor
-                                              #&& (validTarget #&& key #< target #&& target #< successor #|| filler)
-                                        , validTarget #&& key #< target #|| filler
-                                        ]
-                            ]
-        _ -> pconstant False
+                      ]
+      _ -> pconstant False
