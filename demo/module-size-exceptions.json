@@ -10,11 +10,6 @@
     "reason": "A suite shares temporary Git-repository fixtures and process assertions across commit-path refusal/success cases. Preserve fixture lifetime and cleanup; dividing it needs a separately reviewed test-harness extraction."
   },
   {
-    "file": "../.agents/skills/fixing-flaky-tests/scripts/diff-test-reds.test.mjs",
-    "max": 729,
-    "reason": "The suite shares scratch repository creation, command execution, cleanup and red/green classification assertions. Splitting individual cases requires an explicit common fixture harness rather than moving independent top-level declarations."
-  },
-  {
     "file": "lucid-midgard/src/builder.complete-tx.ts",
     "max": 909,
     "reason": "The transaction builder, trusted completion factories and validation callbacks form a mutually dependent ownership group. They share branded construction and transaction lifecycle invariants; separating the group requires redesigning those boundaries rather than moving independent declarations."

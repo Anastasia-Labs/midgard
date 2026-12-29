@@ -18,7 +18,7 @@ process: extra machinery is itself a risk to the four lines above.
 ## The test a mechanism has to pass
 
 Write the answers in the change description; a reviewer rejects a mechanism
-that lacks one. [review]
+that lacks one.
 
 1. **Trigger.** Who does what, in a sequence that really occurs. A chain of
    coincidences (a restart at one instant while a peer still holds a
@@ -28,10 +28,12 @@ that lacks one. [review]
 3. **Nothing else covers it.** Not the ledger rules, a validator, an earlier
    layer, or the chain read again.
 4. **Smallest form.** Bound the work under the existing limit; never raise a
-   limit or add a knob to make a case fit. [review]
+   limit or add a knob to make a case fit.
 
 A specification row or review finding that asks for a mechanism failing this
-test is wrong: change the row instead of building the mechanism.
+test is wrong: change the row instead of building the mechanism. Before acting
+on a finding, find the real caller and the earlier check that may already cover
+it.
 
 ## Facts that remove whole classes of handling
 
@@ -39,19 +41,19 @@ test is wrong: change the row instead of building the mechanism.
   node's mempool; if it is in neither, we did not send it. Derive progress
   from the ledger plus the mempool on every pass: no journal, remembered
   sends, reservations, reconciliation, or waiting for confirmation before
-  building on a pending output. A restart is one more read. [review]
+  building on a pending output. A restart is one more read.
 - **Our transaction cannot land script-invalid.** The node rejects it in
   phase 1 unless we set the validity flag false, which we never do. No
-  handling, accounting, alert or test for forfeited collateral. [review]
+  handling, accounting, alert or test for forfeited collateral.
 
 ## Observability
 
 A log line, metric, readiness reason or alert exists for a condition that
-occurs and that an operator acts on; otherwise delete it. [review]
+occurs and that an operator acts on; otherwise delete it.
 
 ## Non-Goals
 
-Unless explicitly requested and isolated, do not introduce: [review]
+Unless explicitly requested and isolated, do not introduce:
 
 - Benchmark, demo or throughput shortcuts that weaken a guarantee by default
 - Silent data rewrites that hide integrity issues

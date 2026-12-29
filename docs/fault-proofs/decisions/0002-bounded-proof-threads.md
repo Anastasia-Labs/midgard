@@ -1,7 +1,6 @@
 # 0002 — Bounded non-interactive proof threads
 
-- Status: Accepted; implemented in the current catalogue. Persisting signed
-  submission intent is superseded by chain-derived progress (#798).
+- Status: Accepted; implemented in the current catalogue.
 - Scope: deterministic fault families and both applicable verdict directions
 - Recorded: 2026-09-07, extracted from delivered plans and checked against source;
   this date is not a new protocol acceptance or measurement receipt.
@@ -35,8 +34,8 @@ single-party even when their computation spans multiple resumable transactions.
 classification refuses missing direct-family installations instead of silently
 routing deterministic reasons to an interactive fallback.
 
-Persist authenticated cursor/checkpoint state and signed submission intent.
-Recovery reopens public L1 state and retained evidence and verifies that they
+Derive proof progress from the ledger and the mempool; persist no signed
+submission intent. Recovery reopens public L1 state and retained evidence and verifies that they
 identify the same source and continuation. Cancellation is explicit; a restart
 must not silently cancel or change a claim.
 

@@ -1,37 +1,114 @@
-# Deterministic contributor workflows
+# Contributor commands
 
-Use `node scripts/contrib.mjs --help` before assembling a focused test, build,
-artifact regeneration, integration packet, program handoff or diagnostic query.
-The commands route to the existing owners. Their receipts record execution;
-they do not decide whether an assertion proves a protocol property. [review]
+`node scripts/contrib.mjs` prepares what a command needs (dists, blueprint,
+native programs, the test Postgres), runs it, and prints a short result with
+the path of the full log. Run it with `--help` for every flag. It works from
+any directory of a checkout.
 
-Successful commands print compact results and retain bounded logs. Set
-`MIDGARD_CONTRIB_VERBOSE=1` to stream child output while diagnosing a failure.
+`--package` takes a `demo` package by directory or package name. Set
+`MIDGARD_CONTRIB_VERBOSE=1` to stream the child output, and `--output FILE` to
+save the full JSON result.
 
-## Focused tests and builds
+| Exit | Meaning                                                       |
+| ---- | ------------------------------------------------------------- |
+| 0    | It ran and passed.                                            |
+| 1    | It ran and failed.                                            |
+| 2    | The command line was wrong; nothing ran.                      |
+| 3    | It ran but some selected tests were skipped. Not a full pass. |
+| 4    | A named test file was not run. Not a pass.                    |
 
-Read [focused tests and builds](contrib/tests-and-builds.md) for the commands, ownership and limits.
+## Tests
 
-## Lane worktrees
+```sh
+node scripts/contrib.mjs test --package mg-sequencer --file tests/database.test.ts
+node scripts/contrib.mjs test --package mg-sequencer --changed HEAD
+node scripts/contrib.mjs test --package midgard-fault-proofs --tier fast
+```
 
-Read [lane worktrees](contrib/worktrees.md) to create, set up and remove a lane's checkout.
+- `--file` (repeatable) runs named files, `--name REGEX` runs matching tests,
+  and neither runs the whole package.
+- `--changed REF` runs the test files that import something changed since `REF`;
+  `HEAD` means uncommitted work. It follows static imports only, so it misses a
+  test that reads the changed file (a blueprint, a fixture) at run time.
+- `--tier fast` runs files under a minute, in the packages that record file
+  times; `--tier slow` runs the rest.
+- `--maxWorkers N` limits memory. `--seed N` repeats a file order that failed.
+- `--config FILE`, with `--file`, selects another Vitest configuration. When a
+  named file belongs to a different configuration or script, it is reported as
+  `SKIPPED` with the command that runs it.
+- `--source-only` skips the builds, for a suite that starts no built program.
 
-## Evidence and ownership
+Each run gets its own databases and drops them at the end. Watcher tests refuse
+a checkout under `/tmp`.
 
-Read [evidence and ownership](contrib/evidence-and-resources.md) for the commands, ownership and limits.
+## Mutation checks
 
-## Reusable behavior gates and fixtures
+```sh
+node scripts/contrib.mjs mutate --target demo/midgard-core/src/da-request-deadline.ts \
+  --from '}, timeoutMs);' --to '}, timeoutMs * 1000);' --expect 'deadline'
+node scripts/contrib.mjs mutate restore
+```
 
-Read [reusable behavior gates and fixtures](contrib/gates-and-fixtures.md) for the commands, ownership and limits.
+This breaks the code on purpose, runs the related tests and puts the file back.
+`--from` must match exactly once. Exit 0 means a test caught the break (with
+`--expect`, a failure matching the expression), 1 means none did, and 3 means the
+run cannot say. If the process is killed outright, run `mutate restore`. The
+broken file is in the tree while the tests run, so use a worktree nobody else is
+editing.
 
-## Artifact regeneration
+## Builds
 
-Read [artifact regeneration](contrib/artifact-regeneration.md) for the commands, ownership and limits.
+```sh
+node scripts/contrib.mjs build --package midgard-sdk
+node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native
+node scripts/contrib.mjs boundary --package midgard-core
+```
 
-## Integration and program resumes
+`build` rebuilds a dist and the dists it depends on when they are stale;
+`--force` rebuilds regardless. `test` already does this. `boundary` installs the
+built package on its own and loads every export, which catches a missing
+production dependency or an unexported file. It does not prove that a service
+starts.
 
-Read [integration and program resumes](contrib/integration-and-programs.md) for the commands, ownership and limits.
+## Generated files
 
-## Devnets, acceptance and read-only diagnostics
+```sh
+node scripts/contrib.mjs artifacts list
+node scripts/contrib.mjs artifacts check --channel da-commitment-v1
+node scripts/contrib.mjs artifacts sync --channel da-commitment-v1
+```
 
-Read [devnets, acceptance and read-only diagnostics](contrib/devnets-and-diagnostics.md) for the commands, ownership and limits.
+`check` regenerates a channel and compares; `sync` writes the regenerated files
+into the checkout. The `regenerating-goldens-and-ledgers` skill says which
+channels a change reaches.
+
+## Worktrees
+
+```sh
+node scripts/contrib.mjs worktree create --branch lane/name --base origin/tx-validation
+node scripts/contrib.mjs worktree setup
+node scripts/contrib.mjs worktree remove --root /path/to/worktree
+```
+
+`create` puts the worktree beside the main checkout and runs `setup`, which
+installs dependencies and supplies a blueprint. `remove` drops the worktree's
+test databases with it, keeps the branch, and refuses while there are
+uncommitted changes or commits no other branch holds; `--force` overrides.
+
+## Results and leases
+
+Two runs that write the same outputs take turns. A run that waits prints who it
+is waiting for, and takes over by itself once that process is gone. `resources
+list` shows the holders. If a wait never ends, find the process named in the
+message before using `resources reclaim --resource ID`; do not delete lease
+directories by hand.
+
+`receipts verify --input FILE` checks that a saved result and its logs are
+unchanged, and `receipts render` prints one.
+
+## Devnet campaigns
+
+`devnet campaign run --input FILE [--plan]` runs an ordered list of devnet
+stages at one commit and resumes at the first stage that did not pass. The
+example is `demo/midgard-node-tools/config/devnet-campaign.example.json`. For a
+single devnet, use the `running-the-devnet` skill instead.

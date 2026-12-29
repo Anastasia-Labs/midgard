@@ -35,10 +35,10 @@ vertical split, not a repository instance of this yielding pattern.
 
 ## Yield Handshake
 
-For a redeemer arm carrying `yield_to_index`, the spending validator performs
+For a redeemer arm carrying `yield_to_ref_input_index`, the spending validator performs
 this handshake:
 
-1. Resolve `reference_inputs[yield_to_index]`. An out-of-range index fails the
+1. Resolve `reference_inputs[yield_to_ref_input_index]`. An out-of-range index fails the
    transaction; `list.at` and `head(drop(...))` express the same fail-closed
    lookup.
 2. Authenticate the selected output as the intended yield target by requiring
@@ -55,7 +55,7 @@ this handshake:
 The reference input does two jobs: its NFT authenticates the deployed yield
 target, and its `reference_script` field supplies the code hash that the
 withdrawal must invoke. Merely supplying some script witness with the same
-hash is harmless; the hash identifies the same program. [review]
+hash is harmless; the hash identifies the same program.
 
 The rewarding validator then validates the arm-specific predicate against the
 same `Transaction`. It may identify the thread transition through a unique
@@ -64,7 +64,7 @@ rule is part of the protocol, not an off-chain convention.
 
 ## Binding Invariants
 
-Every yielding design must account for all of these invariants. [review]
+Every yielding design must account for all of these invariants.
 
 ### Target
 
@@ -127,7 +127,7 @@ not themselves perform the NFT reference-input handshake above. The chunked
 proof helpers accept an already authenticated verifier hash and bind its exact
 withdrawal redeemer claim. Review their callers for target selection and
 withdrawal construction; invoking a helper alone does not establish all of the
-handshake's requirements. [review]
+handshake's requirements.
 
 - `onchain/plutarch/src/Midgard/Lib/Context.hs`:
   withdraw-redeemer lookup and delegated `phas` / `pexcludes` helpers.

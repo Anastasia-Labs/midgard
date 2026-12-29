@@ -1,13 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  createTree,
-  globToRegExp,
-  workflowStep,
-} from "./affected-channels.mjs";
+import { globToRegExp, workflowStep } from "./affected-channels.mjs";
 import {
   git,
   invoke,
@@ -212,39 +208,5 @@ describe("the real table", () => {
         `${channel.id} missing from references/channels.md`,
       );
     }
-  });
-
-  test("every [ci: ...] tag in the skill names a real workflow step", () => {
-    const tree = createTree(repositoryRoot);
-    const workflows = new Map();
-    for (const file of readdirSync(join(repositoryRoot, ".github/workflows"))) {
-      const source = tree.read(`.github/workflows/${file}`);
-      const name = /^name:\s*(.+?)\s*$/mu.exec(source ?? "")?.[1];
-      if (name) workflows.set(name, source);
-    }
-    const markdown = [
-      join(skillRoot, "SKILL.md"),
-      ...readdirSync(join(skillRoot, "references")).map((f) =>
-        join(skillRoot, "references", f),
-      ),
-    ];
-    let tags = 0;
-    for (const file of markdown) {
-      for (const match of readFileSync(file, "utf8").matchAll(
-        /\[ci: ([^/\]]+)\/([^\]]+)\]/gu,
-      )) {
-        tags += 1;
-        const source = workflows.get(match[1]);
-        assert.ok(source, `${file}: no workflow named "${match[1]}"`);
-        assert.ok(
-          workflowStep(source, match[2]),
-          `${file}: no step "${match[2]}" in ${match[1]}`,
-        );
-      }
-    }
-    assert.ok(
-      tags > 0,
-      "the skill cites no CI steps, so this check proved nothing",
-    );
   });
 });

@@ -1,4 +1,4 @@
 interface:
   display_name: "Editing Agent Instructions"
-  short_description: "Decide where a rule lives, and write it so it holds."
-  default_prompt: "Use $editing-agent-instructions to place this rule or lesson on the lowest rung that can carry it, tag what enforces it, and check the edited file for the six smells."
+  short_description: "Decide whether a rule needs text, where it goes, and what it replaces."
+  default_prompt: "Use $editing-agent-instructions to decide whether this needs to be written down, where it belongs, and what to delete in exchange."

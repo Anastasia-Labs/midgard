@@ -1,164 +1,106 @@
 ---
 name: running-the-devnet
-description: Launch, relaunch, redeploy and wait on a local Midgard devnet, decide whether a change leaves a running deployment stale, and read a service crash. Use when starting or restarting the devnet or a node or DA committee process, on a readiness timeout or restart loop, or when a devnet service exited.
+description: Start, relaunch, reset and wait on a local Midgard devnet, decide whether a change needs a new deployment, and read a service crash. Use when starting or restarting a devnet, node or DA committee; on a readiness timeout or restart loop; when a service exited; or when a service is ready but makes no progress.
 ---
 
 # Running the devnet
 
-Before assembling allocation, process cleanup or status scripts, read
-[the deterministic devnet and diagnostics commands](../../../docs/agents/contrib.md#devnets-acceptance-and-read-only-diagnostics).
-`contrib devnet plan` derives an invocation identity and ports; `generate`
-checks ownership/availability and calls the existing generator. Inspect
-`contrib resources list` and `workspace inspect` for other owners. Diagnosis
-collects redacted observations without opening protocol stores.
-For an acceptance rerun at one pinned commit (devnet-stack stages, isolated-chain
-`up.sh`/`down.sh`, watcher journeys), write a campaign file and use
-`contrib devnet campaign run --input FILE` (`--plan` first) instead of
-hand-written stage scripts; it builds once, freezes the blueprint, bounds and
-logs each stage, and resumes.
+`devnet-stack` runs a whole deployment on its own private chain: it generates
+and funds the chain, deploys, and keeps the sequencer, node, DA committee and
+watcher running. Everything lives in one absolute run directory. For live
+Preprod runs use [midgard-e2e-acceptance](../midgard-e2e-acceptance/SKILL.md).
 
-A local devnet is **four stacks**, and the first job is naming which one you
-mean. Live Preprod acceptance is a different job: use
-[midgard-e2e-acceptance](../midgard-e2e-acceptance/SKILL.md) for it, and do
-not repeat its runbook here. [review]
+## Prove the whole lifecycle
 
-| Stack                  | Chain                                   | Entry point                                                             |
-| ---------------------- | --------------------------------------- | ----------------------------------------------------------------------- |
-| Devnet stack           | Isolated chain plus node, DA, watcher   | `node demo/midgard-node-tools/dist/devnet-stack.js up --run-dir DIR`    |
-| Isolated-chain devnet  | Private `Custom` chain, one pool        | `demo/midgard-node-tools/devnet/isolated-chain/scripts/*.sh`            |
-| Watcher-journey devnet | Same generator, host paths for watcher  | `demo/midgard-node-tools/devnet/watcher-journeys/scripts/generate.sh`   |
-| Demo-node Docker stack | Follows `NETWORK` (Preprod) via Mithril | `demo/mg-sequencer/docker-compose.yaml` + `docker-compose.kupmios.yaml` |
-
-Commands, relaunch and reset for each are in
-[references/stacks.md](references/stacks.md). Read it before you start, stop
-or reset anything.
-
-Other sessions and worktrees on this machine can run their own
-devnets. A devnet you did not start is not yours to stop, restart, reset or
-probe.
-
-## Before touching a running devnet
-
-1. **Find out whose it is.** Isolated-chain compose projects are
-   `midgard_isolated_chain_<run id>` and their ports come from the run's
-   `run.env` (`require_run_dir` in
-   `demo/midgard-node-tools/devnet/isolated-chain/scripts/common.sh`). Work
-   only on a run directory you generated. [review]
-2. **Pick your own ports and run id.** Prefer `node scripts/contrib.mjs devnet generate --run-id <id>`.
-   It derives all three ports from checkout plus invocation and refuses occupied
-   ports. The underlying generator
-   (`demo/midgard-node-tools/devnet/isolated-chain/scripts/generate.sh`)
-   keeps the main checkout on Ogmios 2337, Kupo 2442 (harness services; the
-   node, watcher and committee do not read them), Postgres 5544 and project
-   `midgard_isolated_chain_<run id>`; a linked worktree gets
-   `midgard_isolated_chain_<hash>_<run id>` and ports shifted by its own
-   offset, and it prints both. Two runs in one checkout still collide: set
-   `MIDGARD_ISOLATED_CHAIN_RUN_ID` and all three `MIDGARD_ISOLATED_CHAIN_*_PORT` variables. [review]
-3. **The demo-node stack binds host port 5433 for Postgres in the main
-   checkout** (`demo/mg-sequencer/docker-compose.yaml`), the same port as the
-   test Postgres from `scripts/start-test-postgres.sh`; only one of them can
-   run there. In a linked worktree, run the stack through
-   `demo/mg-sequencer/scripts/operator-compose.sh`, which gives it its own
-   project, container names and host ports; bare `docker compose` there takes
-   the main checkout's. [review]
-4. **Never wipe part of a run's stores.** Never delete a
-   Postgres volume, `db/`, or part of a run directory while keeping the chain
-   state it belongs to. Read [state-reset](../../../docs/agents/state-reset.md)
-   before deleting any store: it names the one wipe a deployment survives.
-   Nothing blocks `docker compose down -v`. [review]
-
-## Stale or not: relaunch versus redeploy
-
-A **relaunch** rebuilds and restarts processes against the same on-chain
-deployment. A **redeploy** creates a new deployment (new genesis or `init`, new
-manifest, clean local state). Decide which one a change needs before you
-restart anything:
-
-| What changed                                                                                                                             | Needs                                                              | What catches it                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any field of `MIDGARD_CONSENSUS_PROFILE` in `demo/midgard-core/src/consensus-profile.ts` (for example `forcedTransactionSourceEncoding`) | Redeploy                                                           | [runtime: `parseDeploymentManifest`] every manifest records `consensusProfileDigest`; a changed profile makes every existing manifest fail with "consensusProfileDigest must exactly match canonical V1" and the node refuses it as a contract source                                                                                                                                              |
-| A deployment profile in `config/deployments/*.yaml` (timings, economics, confirmation depth)                                             | Rebuild with `deployment:build`, then redeploy                     | [runtime: `verifyDeploymentProfileBinding`] manifests carry `deploymentProfileDigest`; [runtime: `requireSelectedDeploymentProfile`] `MIDGARD_DEPLOYMENT_PROFILE` must name the compiled profile; [ci: Plutarch CI/Check deployment profiles] catches stale generated files                                                                                                                        |
-| Any validator source, or any `midgard-export` build                                                                                      | Rebuild with `deployment:build`, then redeploy to exercise it      | [runtime: `verifyBlueprintDeploymentProfile`] the node refuses a `plutus.json` whose hash differs from `plutus.json.deployment.json`. **Blind spot:** once the build record matches, nothing at `listen` compares the manifest's `artifacts.blueprintHash` with the blueprint on disk; the node keeps running the scripts the manifest recorded, so a changed validator is silently not under test |
-| Node, DA committee or watcher TypeScript only                                                                                            | Relaunch                                                           | `[review]`                                                                                                                                                                                                                                                                                                                                                                                         |
-| A change to a database schema                                                                                                            | Recreate the database (drop it and create it empty), then relaunch | [runtime: `NodeSchema.ensure`] `listen` creates the schema on an empty database and refuses one created by a different schema                                                                                                                                                                                                                                                                      |
-| Anything in an isolated-chain run's images or config                                                                                     | A new isolated-chain run                                           | [script: `isolated-chain/scripts/generate.sh`] generation refuses an existing run directory; nothing compares a generated run with the tree `[review]`                                                                                                                                                                                                                                             |
-
-The detail behind each row, with file references, is in
-[references/staleness.md](references/staleness.md). Read it when a change is
-not obviously one row, or when a node refuses to attach.
-
-## Readiness has four bars
-
-"It's up" can mean four different things. Say which bar you checked.
-
-1. **Process up**: the container is running or the PID is alive. Proves
-   nothing about the service.
-2. **Live**: `/healthz` answers. The node returns 200 `{"status":"ok"}` as
-   soon as its HTTP server runs, the DA committee 200 `{"ok":true}`. Neither
-   looks at the chain or the database.
-3. **Ready**: `/readyz` answers 200 with `"ready": true`; otherwise 503 with
-   `reasons`. The node's check covers workers, pending pool, database,
-   its L1 follower and node transport, and the MPF owner.
-4. **Working**: ready, and the thing you care about is advancing. Blocks
-   committing, DA members attesting and merges landing are absent from
-   `/readyz`. Watch the node's `/pipeline-status` and the DA committee's
-   `/readyz` `counts` (`signatures`, `verifiedPayloads`).
-
-Ports, paths, response fields and the metrics endpoint are in
-[references/endpoints-and-logs.md](references/endpoints-and-logs.md). Read it
-when you need a URL.
-
-### Waiting: `devnet-wait`
+From the repository root, with Node 24 (`demo/.nvmrc`):
 
 ```bash
-node .agents/skills/running-the-devnet/scripts/devnet-wait.mjs \
-  --url http://127.0.0.1:3000/readyz --url http://127.0.0.1:8787/readyz \
-  --timeout 300 --log /path/to/node.log --pid "$NODE_PID"
+run=/absolute/path/that/does/not/exist
+make devnet-up RUN_DIR="$run" FURTHER_NODES=1
+make devnet-join-node RUN_DIR="$run" NODE=2
+make devnet-fault-journey RUN_DIR="$run" FAMILIES=invalidSignature
+make devnet-down RUN_DIR="$run"
 ```
 
-It polls every `--url` until all are ready, and exits with:
+The fault journey commits a faulty block as one operator, checks that the
+watcher proves the fault and removes the block, that the other operator
+continues, and that the removed operator can rejoin. It exits non-zero at the
+first step that fails. For deposits, transfers and withdrawals without a fault,
+run `make devnet-journey`.
 
-| Exit | Meaning                                                                                                                                                         |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Ready: every URL answered HTTP 200 and no body said `ready: false` or a disconnected harness Kupo                                                               |
-| 1    | Crashed: a `--pid` is gone, a `--log` gained a known fatal line, or a DA committee is held on an L1 follower intervention. The tail of every `--log` is printed |
-| 2    | Timed out: every URL answered, not all became ready. The last reasons are printed                                                                               |
-| 3    | Unreachable: a URL never answered, no `--url` was given, or the arguments were unusable. Never a pass                                                           |
+- `up` builds what is stale, resumes a partial run, and returns only once every
+  service is ready and stays up. You need no separate wait command.
+- `make devnet-status RUN_DIR="$run"` prints each service's readiness and its
+  reasons. Logs are in `<run>/stack/logs/<service>.log`, and a further node's in
+  `<run>/stack/node-<n>/`.
+- `down` keeps all state. To discard a run, `down` it and delete the whole run
+  directory, never a part of it.
+- Allow about 13 GB of free memory. Keep the run directory's path short and off
+  `/tmp`: a socket path has a length limit, and the watcher refuses `/tmp`.
 
-Enforced by `.agents/skills/running-the-devnet/scripts/devnet-wait.mjs` and its
-tests [ci: Agent Skills CI/Test scripts shipped inside skills]. Blind spots, stated
-so you do not over-read a result:
+Every verb and option is in the
+[tools README](../../../demo/midgard-node-tools/README.md) under "Devnet stack".
+The bare private chain, the watcher journeys and the Docker stack are in
+[references/stacks.md](references/stacks.md).
 
-- It sends no credentials; the watcher operations server checks none. The
-  watcher's compose healthcheck proves bar 2 only; `/readyz` shows watcher
-  readiness.
-- Log scanning starts at each file's size when the wait starts, and matches
-  only the fatal lines listed in the script (`DEFAULT_FATAL_PATTERNS`), plus
-  any `--fatal-pattern`. A `listen` that dies on another error leaves no
-  distinctive line; pass `--pid` to catch it.
-- A URL pointed at `/healthz` reaches bar 2 only.
+## Ports and other people's runs
 
-When you start the process yourself, `e2e-start-service` in
-`midgard-node-tools` already writes a PID file and raw log and waits on a
-ready URL. Use `devnet-wait` for services that are already running or that
-something else started.
+`generate.sh` prints the ports it chose. In the main checkout they start at
+Ogmios 2337, Kupo 2442 and Postgres 5544; a linked worktree shifts every port,
+service ports included, by its own offset. Two runs in one checkout collide, so
+give the second its own `MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT`,
+`MIDGARD_ISOLATED_CHAIN_KUPO_PORT` and `MIDGARD_ISOLATED_CHAIN_POSTGRES_PORT`.
+Service ports follow the Ogmios port.
+
+Do not stop, reset or probe a devnet you did not start: `docker compose ls`
+shows its run in the project name `midgard_isolated_chain_...`.
+
+## Relaunch or redeploy
+
+A relaunch restarts processes on the same deployment. A redeploy makes a new
+one; for `devnet-stack` that means a new run directory.
+
+| What changed                                                                | Do                                                          |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Service TypeScript                                                          | `up` again; it rebuilds and restarts                        |
+| A database schema                                                           | New run, or drop the database, create it empty, relaunch    |
+| A validator, or a profile in `config/deployments/`                          | `pnpm --dir demo deployment:build <profile>`, then redeploy |
+| `MIDGARD_CONSENSUS_PROFILE` in `demo/midgard-core/src/consensus-profile.ts` | Redeploy; every existing manifest is refused                |
+
+Nothing compares a running deployment's scripts with the blueprint on disk. After
+a validator change, a relaunch looks healthy and still runs the old script.
+
+Local devnets use the `local-devnet-testing` profile. A long run keeps reading
+the checkout, so do not edit `demo/*/src` in it while a journey is running; use a
+second worktree.
+
+## Ready is not working
+
+`/healthz` says the process answers. `/readyz` says its dependencies are up. A
+service can pass both and do nothing. To see progress, read twice, a block or
+more apart, and compare pending work with completed work: `/pipeline-status` on
+the sequencer, `counts` on a DA member's `/readyz`, `/v1/status` on the watcher.
+An empty queue is idle, not stuck.
+
+What each `/readyz` reason means, the default URLs and the log locations are in
+[references/endpoints-and-logs.md](references/endpoints-and-logs.md).
 
 ## Reading a crash
 
-1. Find the log. Where each service writes is listed in
-   [references/endpoints-and-logs.md](references/endpoints-and-logs.md#logs).
-2. **Copy it out first.** The demo-node container keeps one 1 MB json-file
-   log (`max-size: "1m"`, `max-file: "1"`), and `restart: always` restarts it
-   into the same file, so a crash loop overwrites the first failure within
-   minutes. `[review]`
-3. Read the first fatal line, not the last. The node logs startup refusals as
-   `Startup protocol check failed: …` with the mismatch list;
-   `This database was created by a different node schema` means recreate the
-   database (drop it and create it empty); a manifest
-   refusal says `cannot be used as contract source`. A failed startup step
-   logs `node_startup_failed stage=… step=… reason=…; <outcome>`: the node
-   stays up and unready (`startup_failed`, which `devnet-wait` reports as
-   crashed) unless a transient outlived its budget, when it exits. A DA
-   committee that lost its L1 view stays up: its `/readyz` reports
-   `l1_view_unavailable:<ms>` and it keeps ticking until a view returns.
-4. Decide relaunch or redeploy from the table above before restarting.
+1. Look before you restart: save `status` and copy the log. A restart loop
+   overwrites the small Docker logs within minutes.
+2. Read the first fatal line, not the last. For the sequencer that is
+   `Startup protocol check failed:` or `node_startup_failed stage=... reason=...`.
+3. Exit 78 means the service refused its configuration or deployment, and the
+   supervisor does not retry it. Fix the cause, then run
+   `node demo/midgard-node-tools/dist/devnet-stack.js recover-service --run-dir "$run" --service <name> --refusal-id <id from status> --note "<what you fixed>"`.
+4. `held` in `status` is an operator's node that stopped after its removal.
+   Bring it back with
+   `node demo/midgard-node-tools/dist/devnet-stack.js join-node --run-dir "$run" --node <n> --rejoin`.
+5. "All predefined address pools have been fully subnetted" means Docker is out
+   of networks: remove unused networks from runs that are yours.
+6. After rebuilding the L1 transport, a watcher-journey run still holds its old
+   copy in `work/midgard-l1-node-transport`; start a new run.
+
+Wiping stores to clear an error is not debugging. Read
+[state-reset](../../../docs/agents/state-reset.md) first.

@@ -1,131 +1,59 @@
 ---
 name: writing-reports-and-prs
-description: Write Midgard PR descriptions, commit bodies and hand-back reports that separate claims from evidence and state what was not checked. Use when opening or editing a pull request, reporting to an orchestrator or the owner, or about to write "green", "passes", "verified" or "tested".
+description: Write a Midgard pull request description or a report of finished work in plain English, with the context a reader who was not there needs, and with what was and was not checked. Use when opening or editing a pull request, reporting results, or explaining a problem or a decision to someone.
 ---
 
-# Writing reports and PRs
+# Writing reports and pull requests
 
-A PR description, a commit body and a hand-back report are read by someone who
-will act on them without re-running your work. Each is an **evidence ledger**:
-every claim that something works points at the run that showed it, and every
-place you did not look is written down as such.
+**Write for someone who was not there.** The reader does not know the names you made
+up, the steps you took or what was said earlier.
 
-Nothing checks the prose. CI runs the code, not the description; the only
-automated check on any of this text is the attribution refusal in the
-`committing-safely` script, and it sees only commits made through it. Every
-rule below is `[review]` unless it says otherwise, and you are the review.
+- **Start with the outcome** in one or two sentences: what is now true, what it means
+  for the reader, and anything they must do or decide.
+- **Give the context before the detail.** For a problem: what should happen, what
+  happens instead, who notices, and why.
+- **Use plain English and full sentences.** Explain a term the first time you use it. No
+  ticket labels, no invented names, no chains of abbreviations. A file name or symbol is
+  a pointer for whoever wants to look; it does not explain anything.
+- **Keep it short.** A report fits on one screen, and a pull request description is
+  shorter than its diff. Leave out the story of how you got there.
+- **For a decision**, describe the choices by what each one leads to, and recommend one.
 
-## The evidence ledger
+## Say what you checked, exactly
 
-When a run emitted a receipt, read [receipt validation and rendering](../../../docs/agents/contrib.md#evidence-and-ownership)
-before reconstructing commands/counts with scripts. `contrib receipts verify`
-checks execution identity and freshness; `render` supplies evidence rows.
-Add interpretation and limitations yourself. A receipt is not a review of the
-assertions, and an execution receipt is not automatically live acceptance.
+- For each check: the command, how many tests passed, failed and were skipped, and
+  whether it exited 0. "Green" without a count says nothing, because a filter that
+  matches no test also exits 0.
+- A skipped test, a missing tool or a timeout means "not checked". It is not a pass.
+- List what you did not check and why, so the reader can judge the gap.
+- Report every failure, including one you did not cause. Say how you know that it was
+  there before.
+- Separate what you saw from what you conclude.
 
-Every PR description, commit body that claims verification, and hand-back
-report carries these five things. They are rules; each is `[review]`.
+## Pull requests
 
-1. **What was checked, as evidence lines.** One line per run: the exact
-   command, where it ran, the collected count, the exit code, and the date.
-   `node scripts/contrib.mjs test --package midgard-fault-proofs --file tests/foo.test.ts`
-   — `passed (42 passed, 0 failed, 0 skipped, in 1 file(s), seed 1)`, exit 0,
-   2026-09-25. "Suite green" is a claim, not
-   an evidence line.
-2. **What was not checked, and why.** Name each required or obviously
-   relevant check you did not run and the reason: no devnet on this box, the
-   Postgres suites need 5433, the full suite takes 45 minutes and only the
-   touched files ran. The reader can then decide whether that gap matters;
-   silence decides for them. [AGENTS.md](../../../AGENTS.md) "Always-On
-   Rules" asks you to report exactly what ran and says a smoke test does not
-   replace a required acceptance check. [review]
-3. **"Could not look" apart from "looked and it passed".** A skipped test, a
-   `skipIf` without its environment variable, a tool that was missing, a
-   check that timed out: each is _could not look_, and goes under "Not
-   checked", never inside a pass count. A run reporting
-   `203 passed | 108 skipped` passed 203 tests and did not look at 108. [review]
-4. **Measurements carry their date** and, where it varies, the machine state
-   (quiet, or concurrent with another suite). Timings, test counts, line
-   counts and sizes all go stale.
-5. **Claims apart from evidence.** Write what the change does as a claim
-   ("the watcher now refuses X"), then point at the evidence line or test
-   that shows it. A claim with no evidence behind it is labelled as untested,
-   not left to read as verified.
+```markdown
+## Summary
 
-### Green needs a count
+- <what changes, and for whom>
+- <anything a reviewer would not expect from the title>
 
-A green claim names the command, the number of tests collected and the exit
-code. A run that collected zero tests is not a pass: a tasty `-p` pattern or a
-vitest `-t` filter that matches nothing exits 0 having run nothing. Read the
-collected count before you write "passed". The traps and the guarded runner are
-in [writing-tests §5 and §8](../writing-tests/SKILL.md#5-keep-it-able-to-fail).
+## Verification
 
-A red that is not yours is still reported: name it, say why you believe it
-pre-exists (the baseline run, or the same failure on the base branch), and
-how you checked. `[review]`
+- `<command>`: <N> passed, <N> failed, <N> skipped, exit <code>
 
-## Pull request descriptions
+Not checked: <what, and why>
+```
 
-Shape (see [references/pr-template.md](references/pr-template.md)): `##
-Summary` bullets of what changed and for whom, an optional `## Why` when the
-motivation is not obvious from the summary, then `## Verification` with the
-evidence ledger and a "Not checked" list. `[review]`
+- The title is an imperative sentence. Add a "Why" paragraph when the summary does not
+  make it obvious.
+- Working branches target `tx-validation` unless you were told otherwise.
+- The repository is public. Leave out secrets, private repository names, and the names of
+  people.
+- Open, merge or comment only when asked.
 
-- **Title**: the same imperative-sentence style as a commit subject
-  (committing-safely rule 9, below). `[review]`
-- **Size tracks the diff.** A nine-file type change needs a paragraph, not a
-  page; a 14,000-character body on a small diff hides its one important line.
-  `[review]`
-- **Mention every change a reviewer would not expect** from the title, such
-  as an unrelated config or lockfile edit that rode along. `[review]`
-- **GitHub checks are evidence too.** Cite the workflow, its result and the
-  commit it ran on; a PR with no checks attached says so. `[review]`
-- **Base branch.** No document fixes the base: on 2026-11-23 the 30 open PRs
-  targeted `tx-validation` (10), `main` (9), `staging` (4), stacked `fp/*`
-  branches and feature branches. Ask whoever requested the PR. `[review]`
-- **Opening, editing, commenting on or merging a PR** happens only when you
-  were asked to. Pushing is covered by committing-safely rule 10. `[review]`
+## Handing work back
 
-## Commit messages
-
-The style is measured once, in
-[committing-safely rule 9](../committing-safely/SKILL.md#rules): imperative
-subject, no period, no `type:` prefix, a body that says why the change exists
-and what was wrong before, issue links as `(#NNN)` or `Closes #NNN`. This
-skill adds one thing: a body that says something was verified carries an
-evidence line, or points to where the evidence lines live (the issue comment
-or PR). [review]
-
-## Hand-back reports
-
-A report to an orchestrator or the owner is the same ledger, with more
-structure, because the reader decides from it whether to commit, dispatch
-more work or ask the owner. Use
-[references/hand-back-template.md](references/hand-back-template.md). It
-separates: what changed (files), what was checked (evidence lines), what was
-not checked, rulings or instructions received and how each was applied, facts
-you could not verify, and open questions. Never report work as done that you
-did not do, and never fold an unanswered question into a default choice
-without saying so. [review]
-
-## No attribution
-
-No tool attribution anywhere: no co-author trailers naming a
-tool, no "Generated with" lines, no mention in PR titles, descriptions,
-comments or report text meant for the repository. For commits made through
-`commit-paths` this is `[script: .agents/skills/committing-safely/scripts/commit-paths.mjs]`
-(committing-safely rule 8); blind spot: it matches a fixed list of tool names.
-Plain `git commit`, PR text and issue comments:
-`[review]`.
-
-## Before you send
-
-Read your text as the reviewer who will not re-run anything. Every "passes",
-"green", "verified" or "works" has an evidence line with a count and exit
-code; every environment you lacked appears under "Not checked"; every number
-has a date. The completion criterion: no sentence claims more than an
-evidence line shows.
-
-For a before-and-after rewrite of a real commit body and a real PR body, read
-[references/examples.md](references/examples.md) when you want to see what
-the rules change in practice.
+In this order: the outcome, the files changed and whether they are committed or pushed,
+what you checked, what you did not check, decisions you took, and open questions. Leave
+out a section that would be empty, except "not checked".
