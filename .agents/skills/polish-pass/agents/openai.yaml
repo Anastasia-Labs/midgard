@@ -1,0 +1,4 @@
+interface:
+  display_name: "Polish Pass"
+  short_description: "Delete redundant checks, needless layers and low-value tests from a finished diff"
+  default_prompt: "Use $polish-pass on the current diff and report what was deleted."
