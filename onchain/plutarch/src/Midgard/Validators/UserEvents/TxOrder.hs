@@ -30,6 +30,7 @@ import Midgard.Lib.Context (
   pquantityIn,
   pscriptContext,
   ptokensPresent,
+  pwithdrawalOf,
  )
 import Midgard.Lib.Data (
   (#&&),
@@ -104,15 +105,16 @@ txOrderSpend = plam $ \hubOracle ctx ->
       purpose
       [ perror
       , pnonEmpty purposeFields $ \ownRef afterRef ->
-          pats [0, 1, 2, 9] tx $ \case
-            [inputs, refsD, outputs, redeemers] ->
+          pats [0, 1, 2, 6, 9] tx $ \case
+            [inputs, refsD, outputs, withdrawalsD, redeemers] ->
               pats [0, 1, 2, 3, 4, 5, 6, 7] (pconstrFields redeemer) $ \case
                 [inputIndex, outputIndex, hubIndex, stateIndex, burnIndex, blockProof, membership, verdict] ->
                   plet (pasList # refsD) $ \refs ->
-                    -- 1. The hub oracle names the state queue (field 4) and
-                    --    the tx-order policy (field 9).
-                    pats [4, 9] (phubFields (pasByteStr # hubOracle) refs (pasInt # hubIndex)) $ \case
-                      [stateQueuePolicy, orderPolicyD] ->
+                    -- 1. The hub oracle names the state queue (field 4), the
+                    --    deposit and withdrawal history policies (fields 7, 8),
+                    --    and the tx-order policy (field 9).
+                    pats [4, 7, 8, 9] (phubFields (pasByteStr # hubOracle) refs (pasInt # hubIndex)) $ \case
+                      [stateQueuePolicy, depositPolicy, withdrawalPolicy, orderPolicyD] ->
                         plet (pasByteStr # orderPolicyD) $ \orderPolicy ->
                           -- 2. The order's datum: `Some`, read by position.
                           --    The mint fixed its shape.
@@ -142,6 +144,19 @@ txOrderSpend = plam $ \hubOracle ctx ->
                                                                 #&& pasByteStr # pat 0 burnPurposeFields #== orderPolicy
                                                                 #&& burnTag #== 1
                                                                 #&& poutRefEq # ownRef # inputRef
+                                                                -- C2: no history or retirement operation can run without its
+                                                                -- observer withdrawal (docs/cross-validator-facts.md); forbid
+                                                                -- both history observer withdrawals so a tx-order refund output
+                                                                -- cannot overlap a history-retirement refund output.
+                                                                #&& plet
+                                                                  (pasMap # withdrawalsD)
+                                                                  ( \withdrawals ->
+                                                                      pisEmpty withdrawals
+                                                                        #|| pinvert
+                                                                          ( pwithdrawalOf # (pasByteStr # depositPolicy) # withdrawals
+                                                                              #|| pwithdrawalOf # (pasByteStr # withdrawalPolicy) # withdrawals
+                                                                          )
+                                                                  )
                                                                 -- 5. The refund output. A write: the address
                                                                 --    and datum the order names, no reference
                                                                 --    script, the order's value less its NFT.
