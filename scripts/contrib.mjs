@@ -242,20 +242,13 @@ export const main = async (argv) => {
       ].includes(execution.proofKind)
     )
       throw new Error("unknown or non-synthetic proof kind");
-    if (
-      options.plan &&
-      command !== "prepare" &&
-      !campaign
-    )
+    if (options.plan && command !== "prepare" && !campaign)
       throw new Error(
         `--plan is not supported for ${command}; no command was executed`,
       );
     if (options.execute && command !== "prepare")
       throw new Error(`--execute is not supported for ${command}`);
-    if (
-      options["source-only"] &&
-      !["prepare", "test"].includes(command)
-    )
+    if (options["source-only"] && !["prepare", "test"].includes(command))
       throw new Error(`--source-only is not supported for ${command}`);
     const vitestOption = vitestOptions.find((key) =>
       key === "exclude" ? options.excludes.length : options[key] !== undefined,
@@ -385,7 +378,10 @@ export const main = async (argv) => {
     else if (command === "resources" && action === "reclaim") {
       reclaimResource(required("resource"));
       result = { reclaimed: options.resource };
-    } else if (command === "receipts" && ["verify", "render"].includes(action)) {
+    } else if (
+      command === "receipts" &&
+      ["verify", "render"].includes(action)
+    ) {
       result = verifyReceipt(root, required("input"));
       if (action === "render")
         result = result.steps.map((step) => ({
@@ -409,8 +405,7 @@ export const main = async (argv) => {
         : await runCampaign(root, required("input"), execution);
     else
       throw new Error(`unknown command ${options.words.join(" ")}; use --help`);
-    if (options.output)
-      atomicJson(resolve(options.output), result);
+    if (options.output) atomicJson(resolve(options.output), result);
     if (result?.schema === "midgard-contrib-changed/v1")
       console.error(
         `contrib test ${result.package}: no test file relates to the changes since ${result.changed.since}; nothing to run`,

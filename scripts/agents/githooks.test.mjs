@@ -29,9 +29,6 @@ const repositoryRoot = resolve(
 );
 const hooksSource = join(repositoryRoot, ".githooks");
 
-const hasCommand = (name) =>
-  spawnSync("sh", ["-c", `command -v ${name}`]).status === 0;
-
 // A git environment that cannot see the developer's global or system config,
 // or any GIT_* variables inherited from a hook this test runs under.
 const sandbox = () => {
@@ -55,8 +52,6 @@ const sandbox = () => {
     GIT_CONFIG_NOSYSTEM: "1",
   });
   delete env.MIDGARD_SKIP_HOOKS;
-  delete env.MIDGARD_GRAPHIFY_SKIP_POST_COMMIT;
-  delete env.MIDGARD_GRAPHIFY_STATE_ROOT;
   const run = (cwd, command, args, extraEnv = {}) =>
     spawnSync(command, args, {
       cwd,
@@ -133,13 +128,13 @@ test("install points every checkout at its own .githooks copy", () => {
     assert.equal(first.status, 0, first.stderr);
     assert.deepEqual(readFileSync(shimLog, "utf8").trim().split("\n"), [main]);
 
-    // A linked worktree has no config: the shim is skipped, visibly, and the
-    // commit still succeeds.
+    // A linked worktree has no config: the shim is skipped and the commit
+    // says nothing about it.
     const linked = join(context.base, "linked");
     context.git(main, "worktree", "add", "-q", "-b", "side", linked);
     const second = commit(context, linked, "two.txt");
     assert.equal(second.status, 0, second.stderr);
-    assert.match(second.stderr, /pre-commit\.local .* skipped/u);
+    assert.equal(second.stderr, "");
     assert.deepEqual(readFileSync(shimLog, "utf8").trim().split("\n"), [main]);
 
     // The linked worktree runs ITS copy: change it there and only there.

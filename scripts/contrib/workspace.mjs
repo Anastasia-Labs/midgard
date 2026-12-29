@@ -14,13 +14,7 @@ import {
 import { dirname, relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 
-import {
-  atomicJson,
-  inside,
-  json,
-  sha256,
-  sourceInput,
-} from "./files.mjs";
+import { atomicJson, inside, json, sha256, sourceInput } from "./files.mjs";
 import { withResource } from "./resources.mjs";
 
 export const git = (root, ...args) =>

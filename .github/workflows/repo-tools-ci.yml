@@ -24,11 +24,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Only the demo workspace root: it carries `yaml` and `typescript`, which
-      # the workflow linter and the pure-move check load.
+      # The workspace root carries `yaml`, for the workflow linter, and
+      # midgard-core the TypeScript compiler, for the pure-move check.
       - uses: ./.github/actions/demo-setup
         with:
           install-filter: midgard-demo
+      - run: pnpm --dir demo install --frozen-lockfile --filter @al-ft/midgard-core
       # `node --test` given a glob that matches nothing runs zero tests and
       # exits 0, so a moved directory would turn this job into a silent pass.
       - name: Every test glob matches a file

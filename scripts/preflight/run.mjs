@@ -420,8 +420,7 @@ export const runPreflight = async ({
           run.status === 3 &&
           step.skippedTestsPass
         ) {
-          outcome.reason =
-            "some tests were skipped by their own conditions";
+          outcome.reason = "some tests were skipped by their own conditions";
           continue;
         }
         if (run.error !== undefined || run.status !== 0) {

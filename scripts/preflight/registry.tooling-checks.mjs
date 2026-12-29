@@ -299,7 +299,8 @@ export const toolingChecks = (root) => [
   },
   {
     id: "repo-tooling-tests",
-    title: "Self-tests of the repository's tooling and of the scripts skills ship",
+    title:
+      "Self-tests of the repository's tooling and of the scripts skills ship",
     triggers: ["scripts/**", ".githooks/**", ".agents/skills/*/scripts/**"],
     display: `node --test ${TOOLING_TESTS.map((glob) => `"${glob}"`).join(" ")}`,
     plan: () => [step(["node", "--test", ...TOOLING_TESTS])],

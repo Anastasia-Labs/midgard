@@ -62,10 +62,7 @@ const scenarios = {
     event: "pull_request",
     branch: "main",
     files: ["docs/exec-plans/l1-architecture-plan.md"],
-    runs: [
-      "docs-site-ci:build",
-      "repo-tools-ci:repo-tools",
-    ],
+    runs: ["docs-site-ci:build", "repo-tools-ci:repo-tools"],
   },
   "onchain/** pull request": {
     event: "pull_request",
@@ -146,10 +143,7 @@ const scenarios = {
     files: [
       "demo/midgard-fault-proofs/tests/resolved-output-non-canonical-lifecycle.test.ts",
     ],
-    runs: [
-      "midgard-node-ci:*",
-      "repo-tools-ci:repo-tools",
-    ],
+    runs: ["midgard-node-ci:*", "repo-tools-ci:repo-tools"],
   },
   // Node CI runs checks by id, so a change to any module of the by-id runner
   // re-runs it (preflight-runner-filters.test.mjs derives the list).
@@ -159,10 +153,7 @@ const scenarios = {
     event: "pull_request",
     branch: workingBranch,
     files: ["scripts/preflight/runtime-owner.mjs"],
-    runs: [
-      "midgard-node-ci:*",
-      "repo-tools-ci:repo-tools",
-    ],
+    runs: ["midgard-node-ci:*", "repo-tools-ci:repo-tools"],
   },
   // A preflight change the runner does not load (a spawned check command, a
   // test) stays off them.

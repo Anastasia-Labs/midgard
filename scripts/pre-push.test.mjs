@@ -1,0 +1,288 @@
+// The pre-push hook: when it runs the checks, what they compare with, and
+// which outcomes stop a push.
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// A hook running these tests exports GIT_DIR, which would point the temporary
+// repositories below at the one being pushed.
+for (const key of Object.keys(process.env))
+  if (key.startsWith("GIT_")) delete process.env[key];
+Object.assign(process.env, {
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.invalid",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.invalid",
+  MIDGARD_SKIP_HOOKS: "",
+  MIDGARD_SKIP_PREFLIGHT: "",
+});
+
+const { BLOCKED, planPush, pushedSince, runPush } = await import(
+  "./pre-push.mjs"
+);
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const hook = join(root, ".githooks/pre-push");
+const ZERO = "0".repeat(40);
+
+const repository = (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "pre-push-test-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => {
+    const run = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  git("init", "--quiet", "--initial-branch", "work");
+  const commit = (path, content = path) => {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), content);
+    git("add", "-A");
+    git("commit", "--quiet", "-m", path);
+    return git("rev-parse", "HEAD");
+  };
+  return { repo, git, commit };
+};
+
+// --- the hook ----------------------------------------------------------------
+
+test("only a defect stops the push; a fault in the checks lets it go", (t) => {
+  const { repo, commit } = repository(t);
+  const head = commit(
+    "scripts/pre-push.mjs",
+    `import { appendFileSync } from "node:fs";
+appendFileSync(process.env.RAN, process.argv.slice(2).join(" "));
+process.exit(Number(process.env.STUB_EXIT));`,
+  );
+  const push = (exit, { sha = head, env = {} } = {}) => {
+    const ran = join(repo, "ran.log");
+    writeFileSync(ran, "");
+    const run = spawnSync("bash", [hook, "origin", "url"], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, STUB_EXIT: String(exit), RAN: ran, ...env },
+      input: `refs/heads/b ${sha} refs/heads/b ${ZERO}\n`,
+    });
+    const args = spawnSync("cat", [ran], { encoding: "utf8" }).stdout;
+    return { status: run.status, stderr: run.stderr, args };
+  };
+  const blocked = push(BLOCKED);
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.args, `--remote ${ZERO}`);
+  assert.match(blocked.stderr, /MIDGARD_SKIP_HOOKS=1 git push/u);
+  assert.equal(push(0).status, 0);
+  const crashed = push(1);
+  assert.equal(crashed.status, 0);
+  assert.match(crashed.stderr, /checks themselves failed \(exit 1\)/u);
+  // Another branch, a tag and a deletion are not the checked-out tree.
+  for (const sha of ["1".repeat(40), ZERO])
+    assert.deepEqual(
+      [push(BLOCKED, { sha }).status, push(BLOCKED, { sha }).args],
+      [0, ""],
+    );
+  assert.equal(push(BLOCKED, { env: { MIDGARD_SKIP_HOOKS: "1" } }).args, "");
+});
+
+// --- what is compared --------------------------------------------------------
+
+test("a second push is judged on its new commits, and a merge of the base on the branch's own", (t) => {
+  const { repo, git, commit } = repository(t);
+  const start = commit("start");
+  git("update-ref", "refs/remotes/origin/tx-validation", start);
+  const first = commit("first");
+  commit("second");
+  assert.equal(pushedSince(repo, ZERO), start);
+  assert.equal(pushedSince(repo, undefined), start);
+  assert.equal(pushedSince(repo, first), first);
+  // The remote holds a commit this branch no longer has: a forced push.
+  git("checkout", "--quiet", "-b", "rewritten", start);
+  commit("rewritten");
+  assert.equal(pushedSince(repo, first), start);
+  // The base moved and was merged in: its commits are not this branch's.
+  git("checkout", "--quiet", "-b", "base", start);
+  const base = commit("landed-by-others");
+  git("update-ref", "refs/remotes/origin/tx-validation", base);
+  git("checkout", "--quiet", "work");
+  git("merge", "--quiet", "--no-edit", "base");
+  assert.equal(pushedSince(repo, first), base);
+});
+
+// --- which outcomes stop a push ----------------------------------------------
+
+const passed = { exitCode: 0, output: "" };
+const failed = { exitCode: 1, output: "broken" };
+const step = (name, extra = {}) => ({
+  name,
+  argv: ["x"],
+  affects: (path) => path.startsWith("src/"),
+  defect: ({ output }) => (output === "broken" ? `FAIL ${name}` : undefined),
+  ...extra,
+});
+const push = async (steps, runs, options = {}) => {
+  const lines = [];
+  const ran = [];
+  const code = await runPush(
+    root,
+    { steps },
+    {
+      say: (line) => lines.push(line),
+      dirty: new Set(),
+      install: undefined,
+      typeChecks: 2,
+      run: async (_root, { name }) => {
+        ran.push(name);
+        const outcomes = runs[name] ?? [passed];
+        return outcomes.length > 1 ? outcomes.shift() : outcomes[0];
+      },
+      ...options,
+    },
+  );
+  return { code, ran, said: lines.join("\n") };
+};
+
+test("a defect stops the push, ends the run and is the last thing printed", async () => {
+  const { code, ran, said } = await push([step("a"), step("b"), step("c")], {
+    b: [failed],
+  });
+  assert.equal(code, BLOCKED);
+  assert.deepEqual(ran, ["a", "b"]);
+  assert.ok(said.endsWith("push BLOCKED by b\nFAIL b"), said);
+});
+
+test("a failure that says nothing about the push is left to CI", async () => {
+  for (const run of [
+    { exitCode: 1, output: "connect ECONNREFUSED 127.0.0.1:5433" },
+    { exitCode: 1, output: "broken", reason: "deadline exceeded after 180 s" },
+    { exitCode: null, output: "", reason: "spawn cabal ENOENT" },
+  ]) {
+    const { code, said } = await push([step("a"), step("b")], { a: [run] });
+    assert.equal(code, 0, run.output);
+    assert.match(said, /left to CI:\n {4}a /u);
+    assert.match(said, /ok {6}b/u);
+  }
+});
+
+test("a check whose prerequisite is missing does not run", async () => {
+  const { code, ran, said } = await push(
+    [step("a", { needs: ["install"] }), step("b", { cannot: "no blueprint" })],
+    {},
+    { install: "demo/node_modules is not installed" },
+  );
+  assert.deepEqual([code, ran], [0, []]);
+  assert.match(said, /a \(demo\/node_modules is not installed\)/u);
+  assert.match(said, /b \(no blueprint\)/u);
+});
+
+test("a test that passes when rerun is reported as flaky; one that fails twice stops the push", async () => {
+  const retried = (name) => step(name, { retry: () => step(`${name} again`) });
+  const flaky = await push([retried("t")], { t: [failed] });
+  assert.equal(flaky.code, 0);
+  assert.match(flaky.said, /flaky {3}t: .*\nFAIL t/u);
+  const real = await push([retried("t")], {
+    t: [failed],
+    "t again": [failed],
+  });
+  assert.equal(real.code, BLOCKED);
+});
+
+test("a failure that uncommitted work could explain is reported, not enforced", async () => {
+  const dirty = async (path) =>
+    push([step("t")], { t: [failed] }, { dirty: new Set([path]) });
+  const explained = await dirty("src/other-session.ts");
+  assert.equal(explained.code, 0);
+  assert.match(explained.said, /src\/other-session\.ts.*uncommitted/u);
+  assert.equal((await dirty("elsewhere/x.ts")).code, BLOCKED);
+});
+
+test("checks stop at the time limit, and a retry repeats nothing that passed", async () => {
+  let clock = 0;
+  const done = [];
+  const options = {
+    now: () => clock,
+    onPassed: (name) => {
+      done.push(name);
+      clock += 200_000;
+    },
+  };
+  const steps = [step("a"), step("b"), step("c")];
+  const first = await push(steps, {}, options);
+  assert.equal(first.code, 0);
+  assert.match(first.said, /c \(out of time\)/u);
+  clock = 0;
+  const second = await push(steps, {}, { ...options, passed: new Set(done) });
+  assert.deepEqual(second.ran, ["c"]);
+});
+
+test("neighbouring type checks run together and one failure stops the rest", async () => {
+  let running = 0;
+  let most = 0;
+  const types = ["a", "b", "c", "d"].map((name) =>
+    step(name, { parallel: true }),
+  );
+  const { code } = await push(
+    [...types, step("tests")],
+    {},
+    {
+      run: async (_root, { name }) => {
+        most = Math.max(most, (running += 1));
+        await new Promise((settle) => setTimeout(settle, 5));
+        running -= 1;
+        return name === "c" ? failed : passed;
+      },
+    },
+  );
+  assert.equal(code, BLOCKED);
+  assert.equal(most, 2);
+});
+
+// --- the plan for this repository ---------------------------------------------
+
+test("a change is checked where it reaches, and nowhere else", (t) => {
+  const { repo, git } = repository(t);
+  const names = (paths) => {
+    git("rm", "-rq", "--ignore-unmatch", ".");
+    git("commit", "--quiet", "--allow-empty", "-m", "empty");
+    for (const [path, content] of Object.entries({
+      "demo/pnpm-workspace.yaml": "packages:\n  - lib\n  - app\n",
+      "demo/lib/package.json": JSON.stringify({
+        name: "lib",
+        scripts: { typecheck: "tsc --noEmit" },
+      }),
+      "demo/app/package.json": JSON.stringify({
+        name: "app",
+        dependencies: { lib: "workspace:*" },
+        scripts: { typecheck: "tsc --noEmit" },
+      }),
+    })) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), content);
+    }
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "base");
+    git("update-ref", "refs/remotes/origin/tx-validation", "HEAD");
+    for (const path of paths) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), "changed");
+    }
+    git("add", "-A");
+    git("commit", "--quiet", "-m", "change");
+    return planPush(repo).steps.map(({ name }) => name);
+  };
+  assert.deepEqual(names(["docs/a.md", "demo/lib/README.md"]), [
+    "formatting of 1 pushed file(s)",
+  ]);
+  const source = names(["demo/lib/src/a.ts"]);
+  assert.ok(source.includes("types of lib"));
+  assert.ok(source.includes("types of app"), "a dependent can break");
+  const tests = names(["demo/lib/tests/a.test.ts"]);
+  assert.ok(tests.includes("types of lib"));
+  assert.ok(!tests.includes("types of app"), "no package sees another's tests");
+  assert.ok(!names(["demo/app/src/a.ts"]).includes("types of lib"));
+});

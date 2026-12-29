@@ -13,11 +13,7 @@ import test from "node:test";
 
 import { atomicJson, sha256 } from "./files.mjs";
 import { fixture } from "./fixture.test-support.mjs";
-import {
-  applyPacket,
-  createPacket,
-  verifyPacket,
-} from "./workspace.mjs";
+import { applyPacket, createPacket, verifyPacket } from "./workspace.mjs";
 
 test("packets refuse modified destinations, altered contents and symlink escapes before writes", async (t) => {
   const source = fixture(t);

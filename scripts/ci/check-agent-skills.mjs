@@ -92,7 +92,7 @@ const rawVitestCommands = (file, root) => {
       if (fence === null || !RAW_VITEST.test(line)) return;
       if (RAW_VITEST_ALLOWED.test(line)) return;
       problems.push(
-        `${relative(root, file)}:${index + 1}: raw Vitest command; use \`node scripts/contrib.mjs test --package NAME --file PATH\` (docs/agents/contrib/tests-and-builds.md), or end the line with \`# raw-vitest-ok: <reason>\` if contrib cannot run it`,
+        `${relative(root, file)}:${index + 1}: raw Vitest command; use \`node scripts/contrib.mjs test --package NAME --file PATH\` (docs/agents/contrib.md), or end the line with \`# raw-vitest-ok: <reason>\` if contrib cannot run it`,
       );
     });
   return problems;

@@ -39,10 +39,14 @@ const portableBootId = () => {
 };
 
 const portableProcessIdentity = (pid) => {
-  const probe = spawnSync("ps", ["-o", "ppid=,pgid=,state=,lstart=", "-p", String(pid)], {
-    encoding: "utf8",
-    timeout: 5_000,
-  });
+  const probe = spawnSync(
+    "ps",
+    ["-o", "ppid=,pgid=,state=,lstart=", "-p", String(pid)],
+    {
+      encoding: "utf8",
+      timeout: 5_000,
+    },
+  );
   if (probe.error || probe.status !== 0) return undefined;
   const line = probe.stdout.trim();
   if (!line) return undefined;
