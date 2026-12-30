@@ -259,7 +259,9 @@ describe("replayOrder", () => {
 
   it("places a pending producer before a transaction reading its output by reference", () => {
     const producer = pending("parent", [], 1);
-    const reader = pending("child", [], 0, [producer.produced[0]!.outref]);
+    const reader = pending("child", [E0.outref], 0, [
+      producer.produced[0]!.outref,
+    ]);
     expect(ids(replayOrder([reader, producer]))).toEqual(
       ids([producer, reader]),
     );

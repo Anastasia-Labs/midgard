@@ -137,9 +137,10 @@ export const replayOrder = (pending: readonly PendingTx[]): PendingTx[] => {
     visiting.add(root);
     while (stack.length > 0) {
       const top = stack[stack.length - 1]!;
-      const reads = readsOf(top.tx);
-      if (top.next < reads.length) {
-        const producer = producerOf.get(hex(reads[top.next]!));
+      const { spent, referenced } = top.tx;
+      if (top.next < spent.length + referenced.length) {
+        const read = spent[top.next] ?? referenced[top.next - spent.length]!;
+        const producer = producerOf.get(hex(read));
         top.next += 1;
         if (
           producer !== undefined &&
