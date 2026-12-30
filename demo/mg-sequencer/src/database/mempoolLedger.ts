@@ -40,6 +40,12 @@ export type EntryWithTimeStamp = EntryNoTimeStamp & {
 
 export type Entry = EntryNoTimeStamp | EntryWithTimeStamp;
 
+/** An output and the outref it sits at: all validation reads of a row. */
+export type OutputEntry = Pick<
+  EntryNoTimeStamp,
+  Columns.OUTREF | Columns.OUTPUT
+>;
+
 export type DepositEntry = EntryNoTimeStamp & {
   [Columns.SOURCE_EVENT_ID]: Buffer;
 };
@@ -189,15 +195,15 @@ export const spendablePredicate = (sql: SqlClient.SqlClient) => sql`
 `;
 
 export const retrieveSpendable: Effect.Effect<
-  readonly EntryWithTimeStamp[],
+  readonly OutputEntry[],
   DatabaseError,
   Database
 > = Effect.gen(function* () {
   yield* Effect.logDebug(`${tableName} db: attempt to retrieve spendable`);
   const sql = yield* SqlClient.SqlClient;
-  return yield* sql<EntryWithTimeStamp>`SELECT ${sql(tableName)}.* FROM ${sql(
-    tableName,
-  )}
+  return yield* sql<OutputEntry>`SELECT ${sql(Columns.OUTREF)}, ${sql(
+    Columns.OUTPUT,
+  )} FROM ${sql(tableName)}
     LEFT JOIN ${sql(DepositsDB.tableName)}
       ON ${sql(DepositsDB.tableName)}.${sql(DepositsDB.Columns.ID)}
        = ${sql(tableName)}.${sql(Columns.SOURCE_EVENT_ID)}
@@ -254,15 +260,15 @@ export const retrieveSpendableByAddress = (
 
 export const retrieveSpendableByTxOutRefs = (
   outrefs: readonly Buffer[],
-): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
+): Effect.Effect<readonly OutputEntry[], DatabaseError, Database> =>
   Effect.gen(function* () {
     if (outrefs.length === 0) {
       return [];
     }
     const sql = yield* SqlClient.SqlClient;
-    return yield* sql<EntryWithTimeStamp>`SELECT ${sql(
-      tableName,
-    )}.* FROM ${sql(tableName)}
+    return yield* sql<OutputEntry>`SELECT ${sql(Columns.OUTREF)}, ${sql(
+      Columns.OUTPUT,
+    )} FROM ${sql(tableName)}
       LEFT JOIN ${sql(DepositsDB.tableName)}
         ON ${sql(DepositsDB.tableName)}.${sql(DepositsDB.Columns.ID)}
          = ${sql(tableName)}.${sql(Columns.SOURCE_EVENT_ID)}
@@ -293,10 +299,7 @@ export const spendableAt = (
       for (const row of yield* retrieveSpendableByTxOutRefs(
         outRefs.slice(start, start + 1_000),
       ))
-        spendable.set(
-          row[Columns.OUTREF].toString("hex"),
-          Buffer.from(row[Columns.OUTPUT]),
-        );
+        spendable.set(row[Columns.OUTREF].toString("hex"), row[Columns.OUTPUT]);
     return spendable;
   });
 

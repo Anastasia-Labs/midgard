@@ -20,7 +20,7 @@ import { makeWorkingLedger } from "./mempool-ledger-cache.working-ledger.js";
 export const makeMempoolLedgerCacheService = (
   globals: Globals,
   loadSpendable: Effect.Effect<
-    readonly MempoolLedgerDB.EntryWithTimeStamp[],
+    readonly MempoolLedgerDB.OutputEntry[],
     DatabaseError
   >,
   /** The spendable outputs at hex outrefs; a key with none is absent. */

@@ -276,7 +276,7 @@ export const openProductionLifecycle = async (
         cache.withPhaseBLock(
           Effect.gen(function* () {
             const state = yield* cache.currentState;
-            const outref = (row: MempoolLedgerDB.Entry) =>
+            const outref = (row: MempoolLedgerDB.OutputEntry) =>
               row[MempoolLedgerDB.Columns.OUTREF].toString("hex");
             const rows = yield* MempoolLedgerDB.retrieveSpendable;
             const durable = new Map(rows.map((row) => [outref(row), row]));
