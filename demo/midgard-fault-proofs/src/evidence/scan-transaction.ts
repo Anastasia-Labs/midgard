@@ -1,4 +1,8 @@
-import { deriveMidgardNativeTxFaultEvidenceIdentity } from "@al-ft/midgard-core";
+import {
+  decodeMidgardFieldPreimage,
+  deriveMidgardNativeTxFaultEvidenceIdentity,
+} from "@al-ft/midgard-core";
+import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 
 import type { DecodedTransactionEntry } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import type { CanonicalBlockTransaction } from "./canonical-block-evidence.js";
@@ -65,6 +69,30 @@ export const nativeScanFields = (input: Transaction) => {
     ),
   );
 };
+
+const openOutputs = <
+  Material extends { fieldPreimages: { readonly [index: number]: Buffer } },
+>(
+  canonicalTransactionCbor: Uint8Array,
+  material: Material,
+) => ({
+  canonicalTransactionCbor,
+  material,
+  outputItems: decodeMidgardFieldPreimage(material.fieldPreimages[2]!),
+});
+
+/** A transaction and its output items, opened once for every output read. */
+export const openAcceptedTransaction = (input: Transaction) => {
+  const material = nativeScanFields(input);
+  return openOutputs(material.bytes, material);
+};
+
+export const openForcedTransaction = (bytes: Uint8Array) =>
+  openOutputs(bytes, deriveMidgardForcedTxFaultEvidenceMaterial(bytes));
+
+export type OpenedTransaction = ReturnType<
+  typeof openAcceptedTransaction | typeof openForcedTransaction
+>;
 
 export const canonicalTransaction = (
   entry: DecodedTransactionEntry,

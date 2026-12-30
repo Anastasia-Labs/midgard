@@ -59,10 +59,9 @@ export const detectTransactionOutputNonCanonicalCompleteReplay = (
       return decodeMidgardFieldPreimage(fieldPreimage).flatMap(
         (item, itemIndex) => {
           if (item.length > 16_384) return [];
-          const canonical = transactionOutputCanonical(item);
           // Refuses a field over the aggregate bound, which no proof can carry.
           selectMidgardFieldCarriageTier(fieldPreimage.length);
-          return canonical
+          return transactionOutputCanonical(item)
             ? []
             : [
                 {
