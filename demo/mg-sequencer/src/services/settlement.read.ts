@@ -98,10 +98,13 @@ export const readReadyLiveOrders = async <K extends "Deposit" | "Withdrawal">(
     ? await lucid.utxosAt(deployment.retentionAddress)
     : [];
 
+  const openOrder = SDKUsers.historyOrderOpener(deployment, retained);
   const ready: (SDKUsers.DepositUTxO | SDKUsers.WithdrawalUTxO)[] = [];
   for (const anchor of eligibleAnchors) {
-    const presence = SDKUsers.openHistoryOrder(anchor, deployment, retained);
-    const event = SDKUsers.historyEventFromPresence(presence, deployment);
+    const event = SDKUsers.historyEventFromPresence(
+      openOrder(anchor),
+      deployment,
+    );
     if (event.kind === kind) ready.push(event);
   }
   return ready as unknown as readonly (K extends "Deposit"
