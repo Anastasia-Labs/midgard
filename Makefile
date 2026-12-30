@@ -19,6 +19,7 @@ NODE ?=
         build build-ts build-contracts build-native clean clean-all \
         test test-unit test-pkg test-emulator test-plutarch test-tx-prep test-devnet \
         lint lint-fix fmt fmt-check typecheck check check-diff \
+        verify-pr verify-quick verify-release bench-fast \
         devnet-run-dir devnet-up devnet-down devnet-status devnet-join-node \
         devnet-journey devnet-fault-journey \
         spec spec-clean
@@ -60,6 +61,10 @@ help:
 	@echo "  make typecheck       Typecheck all TypeScript workspace packages"
 	@echo "  make check           Run full local preflight suite (scripts/preflight.mjs --full-local)"
 	@echo "  make check-diff [BASE=<ref>]  Run diff-selected preflight checks"
+	@echo "  make verify-pr       Run RAM-bounded pre-PR verification (~10 min: offline CI + live devnet + perf gate)"
+	@echo "  make verify-quick    Run offline CI parity + fast perf regression gate (skips live devnet)"
+	@echo "  make verify-release  Run pre-PR verification + full live journey + sharded 52-family fault campaign"
+	@echo "  make bench-fast      Run the 4 uncontended fast perf regression benchmarks"
 	@echo ""
 	@echo "Local Devnet Stack:"
 	@echo "  make devnet-up RUN_DIR=<path> [FURTHER_NODES=<n>]  Start local isolated Cardano + Midgard devnet stack"
@@ -188,6 +193,18 @@ check:
 
 check-diff:
 	node scripts/preflight.mjs $(if $(BASE),--base "$(BASE)",)
+
+verify-pr:
+	node scripts/verify-pr.mjs --mode pre-pr $(if $(FAMILIES),--families "$(FAMILIES)",)
+
+verify-quick:
+	node scripts/verify-pr.mjs --mode quick
+
+verify-release:
+	node scripts/verify-pr.mjs --mode release $(if $(FAMILIES),--families "$(FAMILIES)",)
+
+bench-fast:
+	$(PNPM) --dir demo run bench:fast
 
 # --- Local Devnet Stack ------------------------------------------------------
 

@@ -24,4 +24,10 @@ are built, funded or timed, run `test:tx-prep:sdk`, `:node` and `:emulator` with
 None of this runs a live node. After a change to a service, its stores or its startup,
 also run a devnet (`running-the-devnet` skill).
 
+For RAM-bounded local CI parity, overlapping live devnet smoke, and the
+uncontended fast perf regression gate, run `make verify-pr`
+(`node scripts/verify-pr.mjs --mode quick|pre-pr|release`, `--dry-run`). Run
+`make bench-fast` (`pnpm --dir demo run bench:fast`) for the fast perf suite
+alone.
+
 Say what you ran and what you did not.
