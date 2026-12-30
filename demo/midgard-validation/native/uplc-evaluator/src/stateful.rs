@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ahash::{AHashMap, AHashSet};
 use rayon::prelude::*;
-use uplc::{ast::Data, protocol::VAN_ROSSEM_PROTOCOL_VERSION, Fragment, PlutusData};
+use uplc::{ast::Data, protocol::VAN_ROSSEM_PROTOCOL_VERSION, Fragment};
 
 use crate::native_script::{verify_native_script, NativeScript, ScriptLanguage};
 use crate::plutus_decode::{classify_stored_plutus_script, PlutusDecodeOutcome};
@@ -145,23 +145,23 @@ struct PreparedPlutusTask<'a> {
     enforce_budget: bool,
 }
 
+fn decode_tx_info(cbor: &[u8], tx_id: [u8; 32]) -> Result<Data, Rejection> {
+    Data::decode_fragment(cbor).map_err(|e| {
+        Rejection::new(
+            tx_id,
+            RejectCode::PlutusEvaluationUnavailable,
+            Some(format!("Invalid txInfo Data: {e}")),
+            ConsensusPhase::Cek,
+            None,
+        )
+    })
+}
+
 fn task_context(
     task: &PreparedPlutusTask<'_>,
     tx_id: [u8; 32],
-    shared_tx_info: Option<&PlutusData>,
+    tx_info_data: Data,
 ) -> Result<Data, Rejection> {
-    let tx_info_data = match shared_tx_info {
-        Some(pd) => Data::from(pd),
-        None => Data::decode_fragment(&task.tx_info_cbor).map_err(|e| {
-            Rejection::new(
-                tx_id,
-                RejectCode::PlutusEvaluationUnavailable,
-                Some(format!("Invalid txInfo Data: {e}")),
-                ConsensusPhase::Cek,
-                None,
-            )
-        })?,
-    };
     let redeemer_data = Data::decode_fragment(task.redeemer_cbor).map_err(|e| {
         Rejection::new(
             tx_id,
@@ -194,7 +194,7 @@ fn task_context(
 fn execute_plutus_task(
     task: &PreparedPlutusTask<'_>,
     tx_id: [u8; 32],
-    shared_tx_info: Option<&PlutusData>,
+    tx_info_data: Data,
 ) -> Result<ScriptExUnits, Rejection> {
     if task.phase2_class != 0 {
         return Err(Rejection::new(
@@ -214,7 +214,7 @@ fn execute_plutus_task(
         ));
     }
 
-    let context = task_context(task, tx_id, shared_tx_info)?;
+    let context = task_context(task, tx_id, tx_info_data)?;
     let (budget_cpu, budget_mem) = if task.enforce_budget {
         (task.declared_cpu, task.declared_mem)
     } else {
@@ -301,46 +301,23 @@ fn execute_tx_plutus_tasks(
     if tasks.is_empty() {
         return Ok(Vec::new());
     }
-    let mut cached_v3: Option<PlutusData> = None;
-    let mut cached_mg: Option<PlutusData> = None;
+    // `Data` shares its children, so each further task only clones a pointer.
+    let mut tx_info_v3: Option<Data> = None;
+    let mut tx_info_mg: Option<Data> = None;
     let mut results = Vec::with_capacity(tasks.len());
     for task in tasks {
-        let shared = match task.language {
-            ScriptLanguage::PlutusV3 => {
-                if cached_v3.is_none() {
-                    cached_v3 = Some(PlutusData::decode_fragment(&task.tx_info_cbor).map_err(
-                        |e| {
-                            Rejection::new(
-                                tx_id,
-                                RejectCode::PlutusEvaluationUnavailable,
-                                Some(format!("Invalid txInfo Data: {e}")),
-                                ConsensusPhase::Cek,
-                                None,
-                            )
-                        },
-                    )?);
-                }
-                cached_v3.as_ref()
-            }
-            ScriptLanguage::MidgardV1 => {
-                if cached_mg.is_none() {
-                    cached_mg = Some(PlutusData::decode_fragment(&task.tx_info_cbor).map_err(
-                        |e| {
-                            Rejection::new(
-                                tx_id,
-                                RejectCode::PlutusEvaluationUnavailable,
-                                Some(format!("Invalid txInfo Data: {e}")),
-                                ConsensusPhase::Cek,
-                                None,
-                            )
-                        },
-                    )?);
-                }
-                cached_mg.as_ref()
-            }
+        let slot = match task.language {
+            ScriptLanguage::PlutusV3 => &mut tx_info_v3,
+            ScriptLanguage::MidgardV1 => &mut tx_info_mg,
             ScriptLanguage::NativeCardano => unreachable!(),
         };
-        results.push(execute_plutus_task(task, tx_id, shared)?);
+        let tx_info = match slot {
+            Some(tx_info) => tx_info.clone(),
+            None => slot
+                .insert(decode_tx_info(&task.tx_info_cbor, tx_id)?)
+                .clone(),
+        };
+        results.push(execute_plutus_task(task, tx_id, tx_info)?);
     }
     Ok(results)
 }
@@ -1719,7 +1696,12 @@ fn script_context_bytes_match_typescript() {
         )
         .unwrap();
         for task in &prepared.plutus_tasks {
-            let context = task_context(task, tx.tx_id, None).unwrap();
+            let context = task_context(
+                task,
+                tx.tx_id,
+                decode_tx_info(&task.tx_info_cbor, tx.tx_id).unwrap(),
+            )
+            .unwrap();
             let bytes = context.encode_fragment().unwrap();
             actual.push(hex::encode(Sha256::digest(bytes)));
         }
