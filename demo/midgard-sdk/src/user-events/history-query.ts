@@ -159,73 +159,87 @@ export type EventHistoryPresence = Extract<
   { kind: "Present" }
 >;
 
-/** Open only a node authenticated by its complete list NFT. Payload bytes and
- * operator archives alone never confer authority. */
-export const openHistoryOrder = (
-  anchor: AuthenticatedHistoryNode,
+/** Opens Orders against one retention snapshot, hashing each retained datum at
+ * most once. It opens only a node authenticated by its complete list NFT:
+ * payload bytes and operator archives alone never confer authority. */
+export const historyOrderOpener = (
   deployment: EventHistoryDeployment,
   retainedUtxos: readonly UTxO[],
-): EventHistoryPresence => {
-  if (
-    anchor.key === null ||
-    anchor.node.payload === "RootContent" ||
-    !("Order" in anchor.node.payload)
-  )
-    throw invalid("History presence requires an authenticated Order");
-  const facts = anchor.node.payload.Order.facts;
-  if (datumToHash(Data.to(facts.event_id, OutputReference)) !== anchor.key) {
-    throw invalid("History order identity differs from its authenticated key");
-  }
-  let loaded: { payload: EventHistoryPayload; retainedDataUtxo?: UTxO };
-  let rawPayload: string;
-  if ("Inline" in facts.location) {
-    rawPayload = plutusConstrFieldCbor(anchor.utxo.datum!, [3, 0, 2, 0]);
-    loaded = { payload: Data.from(rawPayload, EventHistoryPayload) };
-  } else {
-    const expectedHash = facts.location.External.storage_datum_hash;
-    const candidates = retainedUtxos;
-    const utxo = candidates.find(
-      (candidate) =>
-        candidate.address === deployment.retentionAddress &&
-        candidate.scriptRef == null &&
-        candidate.datum != null &&
-        datumToHash(
-          aikenSerialisedPlutusDataCborPreservingMapOrder(candidate.datum),
-        ) === expectedHash,
-    );
-    if (utxo?.datum == null) throw stale(RETAINED_DATA_UNAVAILABLE);
-    const retained = Data.from(utxo.datum, EventHistoryData);
-    if (retained.event_key !== anchor.key)
-      throw invalid(
-        "Retained event data does not bind its authenticated order",
+): ((anchor: AuthenticatedHistoryNode) => EventHistoryPresence) => {
+  const hashes = new Map<UTxO, string>();
+  const storageDatumHash = (utxo: UTxO, datum: string): string => {
+    let hash = hashes.get(utxo);
+    if (hash === undefined) {
+      hash = datumToHash(
+        aikenSerialisedPlutusDataCborPreservingMapOrder(datum),
       );
-    rawPayload = plutusConstrFieldCbor(utxo.datum, [1]);
-    loaded = {
-      payload: Data.from(rawPayload, EventHistoryPayload),
-      retainedDataUtxo: utxo,
-    };
-  }
-  const { payload } = loaded;
-  // Definite maps match the validators' serialiseData commitments and bound.
-  const payloadCbor =
-    aikenSerialisedPlutusDataCborPreservingMapOrder(rawPayload);
-  if (
-    "Inline" in facts.location &&
-    BigInt(payloadCbor.length / 2) > deployment.inlineLimitBytes
-  ) {
-    throw invalid("Authenticated inline payload exceeds the deployment bound");
-  }
-  const payloadId =
-    "DepositPayload" in payload
-      ? payload.DepositPayload.event.id
-      : payload.WithdrawalPayload.event.id;
-  if (
-    payloadId.transactionId !== facts.event_id.transactionId ||
-    payloadId.outputIndex !== facts.event_id.outputIndex
-  ) {
-    throw invalid("Payload identity differs from the authenticated order");
-  }
-  return { kind: "Present", anchor, payloadCbor, ...loaded };
+      hashes.set(utxo, hash);
+    }
+    return hash;
+  };
+  return (anchor) => {
+    if (
+      anchor.key === null ||
+      anchor.node.payload === "RootContent" ||
+      !("Order" in anchor.node.payload)
+    )
+      throw invalid("History presence requires an authenticated Order");
+    const facts = anchor.node.payload.Order.facts;
+    if (datumToHash(Data.to(facts.event_id, OutputReference)) !== anchor.key) {
+      throw invalid(
+        "History order identity differs from its authenticated key",
+      );
+    }
+    let loaded: { payload: EventHistoryPayload; retainedDataUtxo?: UTxO };
+    let rawPayload: string;
+    if ("Inline" in facts.location) {
+      rawPayload = plutusConstrFieldCbor(anchor.utxo.datum!, [3, 0, 2, 0]);
+      loaded = { payload: Data.from(rawPayload, EventHistoryPayload) };
+    } else {
+      const expectedHash = facts.location.External.storage_datum_hash;
+      const utxo = retainedUtxos.find(
+        (candidate) =>
+          candidate.address === deployment.retentionAddress &&
+          candidate.scriptRef == null &&
+          candidate.datum != null &&
+          storageDatumHash(candidate, candidate.datum) === expectedHash,
+      );
+      if (utxo?.datum == null) throw stale(RETAINED_DATA_UNAVAILABLE);
+      const retained = Data.from(utxo.datum, EventHistoryData);
+      if (retained.event_key !== anchor.key)
+        throw invalid(
+          "Retained event data does not bind its authenticated order",
+        );
+      rawPayload = plutusConstrFieldCbor(utxo.datum, [1]);
+      loaded = {
+        payload: Data.from(rawPayload, EventHistoryPayload),
+        retainedDataUtxo: utxo,
+      };
+    }
+    const { payload } = loaded;
+    // Definite maps match the validators' serialiseData commitments and bound.
+    const payloadCbor =
+      aikenSerialisedPlutusDataCborPreservingMapOrder(rawPayload);
+    if (
+      "Inline" in facts.location &&
+      BigInt(payloadCbor.length / 2) > deployment.inlineLimitBytes
+    ) {
+      throw invalid(
+        "Authenticated inline payload exceeds the deployment bound",
+      );
+    }
+    const payloadId =
+      "DepositPayload" in payload
+        ? payload.DepositPayload.event.id
+        : payload.WithdrawalPayload.event.id;
+    if (
+      payloadId.transactionId !== facts.event_id.transactionId ||
+      payloadId.outputIndex !== facts.event_id.outputIndex
+    ) {
+      throw invalid("Payload identity differs from the authenticated order");
+    }
+    return { kind: "Present", anchor, payloadCbor, ...loaded };
+  };
 };
 
 /** Opens the one authenticated Order `orderUtxo` holds, for a caller that
@@ -239,7 +253,7 @@ export const readEventHistoryOrder = (
   const nodes = authenticateHistoryNodes([orderUtxo], deployment);
   if (nodes.length !== 1)
     throw invalid("History presence requires an authenticated Order");
-  return openHistoryOrder(nodes[0]!, deployment, retainedUtxos);
+  return historyOrderOpener(deployment, retainedUtxos)(nodes[0]!);
 };
 
 /** A full event scan must not silently accept a partial provider snapshot. */
@@ -278,7 +292,7 @@ export const readEventHistoryOrders = (
       (entry) =>
         entry.node.payload !== "RootContent" && "Order" in entry.node.payload,
     )
-    .map((anchor) => openHistoryOrder(anchor, deployment, retainedUtxos));
+    .map(historyOrderOpener(deployment, retainedUtxos));
 
 type HistoryProvider = { utxosAt(address: string): Promise<UTxO[]> };
 
@@ -341,9 +355,7 @@ export const fetchEventHistoryOrders = async (
       ? await provider.utxosAt(deployment.retentionAddress)
       : [];
     try {
-      return orders.map((anchor) =>
-        openHistoryOrder(anchor, deployment, retained),
-      );
+      return orders.map(historyOrderOpener(deployment, retained));
     } catch (refusal) {
       listUtxos = await relistAfterRetentionMiss(
         provider,
@@ -378,7 +390,7 @@ export const fetchEventHistoryWitness = async (
         ? await provider.utxosAt(deployment.retentionAddress)
         : [];
     try {
-      return openHistoryOrder(anchor, deployment, retained);
+      return historyOrderOpener(deployment, retained)(anchor);
     } catch (refusal) {
       listUtxos = await relistAfterRetentionMiss(
         provider,

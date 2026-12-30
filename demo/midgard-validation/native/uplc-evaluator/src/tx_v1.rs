@@ -1,7 +1,7 @@
 //! Canonical Midgard V1 transaction & forced-transaction CBOR codec,
 //! consensus bounds, field commitments, and script-integrity hash computation.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use ahash::AHashSet;
 
@@ -201,18 +201,18 @@ pub fn decode_midgard_address(bytes: &[u8]) -> Result<DecodedAddress, CborError>
 /// Multi-asset policy entry inside a `MidgardValue`, preserving canonical
 /// plain-byte-sorted policy and asset-name order.
 #[derive(Debug, Clone)]
-pub struct ValuePolicyAssets {
+pub struct ValuePolicyAssets<'a> {
     pub policy_id: [u8; 28],
-    pub assets: Vec<(Vec<u8>, u64)>,
+    pub assets: Vec<(&'a [u8], u64)>,
 }
 
 #[derive(Debug, Clone)]
-pub struct MidgardValue {
+pub struct MidgardValue<'a> {
     pub lovelace: u64,
-    pub policies: Vec<ValuePolicyAssets>,
+    pub policies: Vec<ValuePolicyAssets<'a>>,
 }
 
-impl MidgardValue {
+impl MidgardValue<'_> {
     pub fn asset_count(&self) -> usize {
         self.policies.iter().map(|p| p.assets.len()).sum()
     }
@@ -239,7 +239,7 @@ impl MidgardValue {
 pub fn decode_midgard_value_at(
     bytes: &[u8],
     offset: usize,
-) -> Result<(MidgardValue, usize), CborError> {
+) -> Result<(MidgardValue<'_>, usize), CborError> {
     let (arr_len, next) = read_array_header(bytes, offset, "value")?;
     if arr_len != 2 {
         return Err(CborError::new("Midgard value must be [coin, assets]"));
@@ -296,7 +296,7 @@ pub fn decode_midgard_value_at(
             if qty == 0 {
                 return Err(CborError::new("Value asset quantity cannot be zero"));
             }
-            assets.push((name_slice.to_vec(), qty));
+            assets.push((name_slice, qty));
         }
         policies.push(ValuePolicyAssets { policy_id, assets });
     }
@@ -310,13 +310,14 @@ pub fn decode_midgard_value_at(
     ))
 }
 
+/// Borrows its variable-length parts from the CBOR it was decoded from.
 #[derive(Debug, Clone)]
-pub struct DecodedOutput {
-    pub raw_cbor: Vec<u8>,
+pub struct DecodedOutput<'a> {
+    pub raw_cbor: &'a [u8],
     pub address: DecodedAddress,
-    pub value: MidgardValue,
-    pub inline_datum_cbor: Option<Vec<u8>>,
-    pub script_ref: Option<VersionedScript>,
+    pub value: MidgardValue<'a>,
+    pub inline_datum_cbor: Option<&'a [u8]>,
+    pub script_ref: Option<VersionedScript<'a>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -380,12 +381,12 @@ impl ForcedOutputFault {
 
 /// Decodes a canonical Midgard transaction output CBOR.
 /// Also classifies exact forced-output faults when decoding fails.
-pub fn decode_midgard_tx_output(bytes: &[u8]) -> Result<DecodedOutput, ForcedOutputFaultClass> {
+pub fn decode_midgard_tx_output(bytes: &[u8]) -> Result<DecodedOutput<'_>, ForcedOutputFaultClass> {
     let (map_len, mut cursor) =
         read_map_header(bytes, 0, "output").map_err(|_| ForcedOutputFaultClass::InvalidOutput)?;
     let mut address: Option<DecodedAddress> = None;
-    let mut value: Option<MidgardValue> = None;
-    let mut inline_datum_cbor: Option<Vec<u8>> = None;
+    let mut value: Option<MidgardValue<'_>> = None;
+    let mut inline_datum_cbor: Option<&[u8]> = None;
     let mut script_ref_span: Option<(usize, usize)> = None;
     let mut prev_key: Option<u64> = None;
 
@@ -421,7 +422,7 @@ pub fn decode_midgard_tx_output(bytes: &[u8]) -> Result<DecodedOutput, ForcedOut
                 cursor = next;
                 validate_canonical_plutus_data(datum_slice)
                     .map_err(|_| ForcedOutputFaultClass::InvalidOutput)?;
-                inline_datum_cbor = Some(datum_slice.to_vec());
+                inline_datum_cbor = Some(datum_slice);
             }
             3 => {
                 // Note: in `ledger-output-proof`, an invalid key-3 script ref
@@ -466,7 +467,7 @@ pub fn decode_midgard_tx_output(bytes: &[u8]) -> Result<DecodedOutput, ForcedOut
     };
 
     Ok(DecodedOutput {
-        raw_cbor: bytes.to_vec(),
+        raw_cbor: bytes,
         address,
         value,
         inline_datum_cbor,
@@ -483,10 +484,7 @@ pub fn classify_forced_output_item(item_index: usize, bytes: &[u8]) -> Option<Fo
             if let Some(script_ref) = &decoded.script_ref {
                 if script_ref.language != ScriptLanguage::NativeCardano {
                     if let PlutusDecodeOutcome::Refused { class, .. } =
-                        classify_stored_plutus_script(
-                            script_ref.language as u8,
-                            &script_ref.script_bytes,
-                        )
+                        classify_stored_plutus_script(&script_ref.hash, script_ref.script_bytes)
                     {
                         return Some(ForcedOutputFault {
                             item_index,
@@ -934,26 +932,26 @@ pub struct VKeyWitness {
 }
 
 #[derive(Debug, Clone)]
-pub struct MintAsset {
+pub struct MintAsset<'a> {
     pub policy_id: [u8; 28],
-    pub asset_name: Vec<u8>,
+    pub asset_name: &'a [u8],
     pub quantity: i128,
 }
 
 #[derive(Debug, Clone)]
-pub struct LedgerRedeemer {
+pub struct LedgerRedeemer<'a> {
     pub tag: u8,
     pub index: u64,
-    pub data_cbor: Vec<u8>,
+    pub data_cbor: &'a [u8],
     pub mem: u64,
     pub steps: u64,
 }
 
 #[derive(Debug, Clone)]
-pub struct ScriptWitness {
+pub struct ScriptWitness<'a> {
     pub index: usize,
     pub language: ScriptLanguage,
-    pub script_bytes: Vec<u8>,
+    pub script_bytes: &'a [u8],
     pub hash: [u8; 28],
     pub native_script: Option<crate::native_script::NativeScript>,
     /// True only for the malformed-native-witness raw projection case.
@@ -961,7 +959,7 @@ pub struct ScriptWitness {
 }
 
 #[derive(Debug, Clone)]
-pub struct DecodedLedgerTx {
+pub struct DecodedLedgerTx<'a> {
     #[allow(dead_code)]
     pub source_kind: SourceKind,
     pub tx_id: [u8; 32],
@@ -976,16 +974,16 @@ pub struct DecodedLedgerTx {
     pub auxiliary_data_hash: [u8; 32],
     pub spend_inputs: Vec<[u8; 38]>,
     pub reference_inputs: Vec<[u8; 38]>,
-    pub outputs: Vec<DecodedOutput>,
+    pub outputs: Vec<Arc<DecodedOutput<'a>>>,
     pub required_signers: Vec<[u8; 28]>,
     pub required_observers: Vec<[u8; 28]>,
-    pub mint_assets: Vec<MintAsset>,
+    pub mint_assets: Vec<MintAsset<'a>>,
     pub mint_policies: Vec<[u8; 28]>,
     pub vkey_witnesses: Vec<VKeyWitness>,
     pub witness_key_hashes: Vec<[u8; 28]>,
     pub witness_key_set: AHashSet<[u8; 28]>,
-    pub script_witnesses: Vec<ScriptWitness>,
-    pub redeemers: Vec<LedgerRedeemer>,
+    pub script_witnesses: Vec<ScriptWitness<'a>>,
+    pub redeemers: Vec<LedgerRedeemer<'a>>,
     pub redeemer_witness_hash: [u8; 32],
     pub requires_plutus_evaluation: bool,
     pub held_output_fault: Option<ForcedOutputFault>,
@@ -1018,7 +1016,9 @@ pub fn decode_vkey_witness_item(
     })
 }
 
-pub fn decode_mint_field(items: &[&[u8]]) -> Result<(Vec<MintAsset>, Vec<[u8; 28]>), CborError> {
+pub fn decode_mint_field<'a>(
+    items: &[&'a [u8]],
+) -> Result<(Vec<MintAsset<'a>>, Vec<[u8; 28]>), CborError> {
     let mut assets = Vec::new();
     let mut policies = Vec::with_capacity(items.len());
     let mut prev_policy: Option<[u8; 28]> = None;
@@ -1065,7 +1065,7 @@ pub fn decode_mint_field(items: &[&[u8]]) -> Result<(Vec<MintAsset>, Vec<[u8; 28
             }
             assets.push(MintAsset {
                 policy_id,
-                asset_name: name_slice.to_vec(),
+                asset_name: name_slice,
                 quantity: qty,
             });
             cursor = next;
@@ -1080,7 +1080,7 @@ pub fn decode_mint_field(items: &[&[u8]]) -> Result<(Vec<MintAsset>, Vec<[u8; 28
 pub fn decode_redeemer_item(
     item: &[u8],
     require_canonical_data: bool,
-) -> Result<LedgerRedeemer, CborError> {
+) -> Result<LedgerRedeemer<'_>, CborError> {
     if item.first().copied() != Some(0x84) {
         return Err(CborError::new("§5.3 redeemer item must start with 0x84"));
     }
@@ -1108,7 +1108,7 @@ pub fn decode_redeemer_item(
     Ok(LedgerRedeemer {
         tag: purpose_tag as u8,
         index,
-        data_cbor: data_slice.to_vec(),
+        data_cbor: data_slice,
         mem,
         steps,
     })
@@ -1135,7 +1135,7 @@ pub fn decode_observer_item(item: &[u8]) -> Result<[u8; 28], CborError> {
 pub fn check_consensus_limits(
     envelope: &RawEnvelope<'_>,
     tx_cbor_len: usize,
-    decoded: &DecodedLedgerTx,
+    decoded: &DecodedLedgerTx<'_>,
 ) -> Option<(RejectCode, String)> {
     if tx_cbor_len > MAX_TX_CANONICAL_CBOR_BYTES {
         return Some((

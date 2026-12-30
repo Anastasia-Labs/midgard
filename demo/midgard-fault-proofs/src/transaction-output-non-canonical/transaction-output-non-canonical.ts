@@ -201,6 +201,28 @@ export const deriveTransactionOutputScan = (item: Buffer) => {
   });
 };
 
+const outputDatumPlan = (
+  item: Buffer,
+  terminal: MidgardLedgerOutputScanControl,
+): TransactionOutputDatumPlan | null =>
+  terminal.datumOffset >= 0
+    ? planTransactionOutputDatum({
+        item,
+        datumOffset: terminal.datumOffset,
+        datumLength: terminal.datumLength,
+      })
+    : null;
+
+/** The `canonical` verdict of the evidence below, for a scan of outputs that
+ * keeps none of it. */
+export const transactionOutputCanonical = (item: Buffer): boolean => {
+  const terminal = transactionOutputTerminal(item);
+  return (
+    terminal !== undefined &&
+    (outputDatumPlan(item, terminal)?.canonical ?? true)
+  );
+};
+
 export const prepareTransactionOutputEvidence = ({
   finding: rawFinding,
   fieldPreimage,
@@ -244,15 +266,9 @@ export const prepareTransactionOutputEvidence = ({
   if (item.length > TRANSACTION_OUTPUT_NON_CANONICAL_MAX_OUTPUT_BYTES)
     fail("output item belongs to fieldItemWidthIllegal");
   const scan = deriveTransactionOutputScan(item);
-  const terminal = scan.controls.at(-1)!;
-  const datumPlan =
-    scan.canonical && terminal.datumOffset >= 0
-      ? planTransactionOutputDatum({
-          item,
-          datumOffset: terminal.datumOffset,
-          datumLength: terminal.datumLength,
-        })
-      : null;
+  const datumPlan = scan.canonical
+    ? outputDatumPlan(item, scan.controls.at(-1)!)
+    : null;
   const canonical = scan.canonical && (datumPlan?.canonical ?? true);
   return Object.freeze({
     ...finding,

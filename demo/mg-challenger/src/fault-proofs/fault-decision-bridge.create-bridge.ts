@@ -197,7 +197,6 @@ export const createBridge = (input: {
               "state-queue authority changed before fault classification",
             );
           }
-          const deadline = input.dependencies.deadlineForHeader(header);
           if (
             allAvailable &&
             sameQueueEvidence &&
@@ -211,8 +210,14 @@ export const createBridge = (input: {
               targetClassification.predecessor ?? null,
               predecessor ?? null,
             ) &&
-            watcherSameCanonicalJson(targetClassification.deadline, deadline) &&
-            watcherSameCanonicalJson(targetDeadline, deadline)
+            watcherSameCanonicalJson(
+              targetClassification.deadline,
+              input.dependencies.deadlineForHeader(header),
+            ) &&
+            watcherSameCanonicalJson(
+              targetClassification.deadline,
+              targetDeadline,
+            )
           ) {
             assertRetainedTargetAuthority();
             classifications.push(targetDecision);
@@ -244,7 +249,10 @@ export const createBridge = (input: {
                 decision,
               );
               if (decision.decision === "fault_detected")
-                classifiedBindings.set(headerHash, { predecessor, deadline });
+                classifiedBindings.set(headerHash, {
+                  predecessor,
+                  deadline: input.dependencies.deadlineForHeader(header),
+                });
               skippedRecorder.decided(headerHash, decision);
               misses.classified(headerHash);
             }

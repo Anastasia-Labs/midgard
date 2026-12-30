@@ -24,7 +24,10 @@ import {
   type FabricatedWithdrawalL1Witness,
   FabricatedWithdrawalRejection,
 } from "../prepare-fabricated-withdrawal.classify-fabricated-withdrawal-fault.js";
-import { prepareFabricatedWithdrawalFromCommittedLeaves } from "../prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
+import {
+  openCommittedWithdrawalLeaves,
+  prepareFabricatedWithdrawalFromCommittedLeaves,
+} from "../prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
 import type { CanonicalViolationDetection } from "./classification.js";
 import { withdrawalSubject } from "./detection-subject.js";
 
@@ -197,6 +200,7 @@ const prepareAt = async ({
   evidence,
   owner,
   withdrawalIndex,
+  openLeaves,
 }: {
   readonly lucid: LucidEvolution;
   readonly network: Network;
@@ -206,6 +210,7 @@ const prepareAt = async ({
   readonly evidence: CanonicalBlockEvidence;
   readonly owner: string;
   readonly withdrawalIndex: number;
+  readonly openLeaves?: typeof openCommittedWithdrawalLeaves;
 }): Promise<FabricatedWithdrawalArtifact> => {
   if (
     !HEX_28.test(owner) ||
@@ -244,6 +249,7 @@ const prepareAt = async ({
     witness,
     committedWithdrawalIdCbor: selected.keyBytes.toString("hex"),
     minimumConfirmationDepth,
+    openLeaves,
   });
   const body = {
     schemaVersion: FABRICATED_WITHDRAWAL_ARTIFACT,
@@ -303,6 +309,10 @@ export const createFabricatedWithdrawalEvidenceAuthority = ({
         withdrawalIndex,
       }),
     detect: async (evidence, owner) => {
+      // Every event of the block is checked against the same committed leaves.
+      let opened: ReturnType<typeof openCommittedWithdrawalLeaves> | undefined;
+      const openLeaves: typeof openCommittedWithdrawalLeaves = (committed) =>
+        (opened ??= openCommittedWithdrawalLeaves(committed));
       const detections: FabricatedWithdrawalDetection[] = [];
       for (
         let index = 0;
@@ -319,6 +329,7 @@ export const createFabricatedWithdrawalEvidenceAuthority = ({
             evidence,
             owner,
             withdrawalIndex: index,
+            openLeaves,
           });
           detections.push(
             Object.freeze({

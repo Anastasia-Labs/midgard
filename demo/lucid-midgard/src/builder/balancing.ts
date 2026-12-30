@@ -209,50 +209,61 @@ const assetCoverageScore = (
   };
 };
 
-const compareUtxosByCoverage = (
-  left: MidgardUtxo,
-  right: MidgardUtxo,
+/** Wallet inputs that may fund the transaction, best token coverage first.
+ * The order does not depend on the fee: `lovelace` ranks by what an input
+ * holds, never by what is required. */
+const rankCandidateInputs = (
+  candidateInputs: readonly MidgardUtxo[],
   required: Assets,
-): number => {
-  const leftScore = assetCoverageScore(utxoOutputAssets(left), required);
-  const rightScore = assetCoverageScore(utxoOutputAssets(right), required);
-  if (leftScore.tokenKinds !== rightScore.tokenKinds) {
-    return rightScore.tokenKinds - leftScore.tokenKinds;
-  }
-  if (leftScore.tokenQuantity !== rightScore.tokenQuantity) {
-    return leftScore.tokenQuantity > rightScore.tokenQuantity ? -1 : 1;
-  }
-  if (leftScore.extraTokenKinds !== rightScore.extraTokenKinds) {
-    return leftScore.extraTokenKinds - rightScore.extraTokenKinds;
-  }
-  if (leftScore.lovelace !== rightScore.lovelace) {
-    return leftScore.lovelace > rightScore.lovelace ? -1 : 1;
-  }
-  return compareOutRefs(left, right);
-};
+): readonly MidgardUtxo[] =>
+  candidateInputs
+    .filter((candidate) => !utxoProtectedAddress(candidate))
+    .map((candidate) => ({
+      candidate,
+      score: assetCoverageScore(utxoOutputAssets(candidate), required),
+    }))
+    .sort((left, right) => {
+      if (left.score.tokenKinds !== right.score.tokenKinds) {
+        return right.score.tokenKinds - left.score.tokenKinds;
+      }
+      if (left.score.tokenQuantity !== right.score.tokenQuantity) {
+        return left.score.tokenQuantity > right.score.tokenQuantity ? -1 : 1;
+      }
+      if (left.score.extraTokenKinds !== right.score.extraTokenKinds) {
+        return left.score.extraTokenKinds - right.score.extraTokenKinds;
+      }
+      if (left.score.lovelace !== right.score.lovelace) {
+        return left.score.lovelace > right.score.lovelace ? -1 : 1;
+      }
+      return compareOutRefs(left.candidate, right.candidate);
+    })
+    .map(({ candidate }) => candidate);
 
 const selectDeterministicInputs = (
   explicitInputs: readonly MidgardUtxo[],
-  candidateInputs: readonly MidgardUtxo[],
+  rankedCandidates: readonly MidgardUtxo[],
   required: Assets,
   fee: bigint,
 ): readonly MidgardUtxo[] => {
   const selected = [...explicitInputs].sort(compareOutRefs);
   const selectedLabels = new Set(selected.map(outRefLabel));
-  const candidates = [...candidateInputs]
-    .filter((candidate) => !selectedLabels.has(outRefLabel(candidate)))
-    .filter((candidate) => !utxoProtectedAddress(candidate))
-    .sort((left, right) => compareUtxosByCoverage(left, right, required));
+  let total = utxoAssets(selected);
+  let covered = trySubtractAssets(total, required) !== undefined;
 
-  for (const candidate of candidates) {
-    if (trySubtractAssets(utxoAssets(selected), required) !== undefined) {
+  for (const candidate of rankedCandidates) {
+    if (covered) {
       break;
     }
+    if (selectedLabels.has(outRefLabel(candidate))) {
+      continue;
+    }
     selected.push(candidate);
+    total = addAssets(total, utxoOutputAssets(candidate));
+    covered = trySubtractAssets(total, required) !== undefined;
   }
 
-  if (trySubtractAssets(utxoAssets(selected), required) === undefined) {
-    subtractAssetsWithFeeContext(utxoAssets(selected), required, fee);
+  if (!covered) {
+    subtractAssetsWithFeeContext(total, required, fee);
   }
 
   return selected;
@@ -318,23 +329,27 @@ export const buildBalancedCompletion = ({
   readonly metadata: Omit<CompleteTxMetadata, "localValidation">;
 } => {
   const { changeAddress, feePolicy, walletInputs } = resolved;
-  const candidateInputs = walletInputs.inputs;
   const outputsTotal = sumAssets(state.outputs.map((output) => output.assets));
   const mintDelta = mintDeltaAssets(state.scripts.mints);
   const mint = splitSignedAssets(mintDelta);
+  const requiredWithFee = (fee: bigint): Assets =>
+    subtractAssetsFloor(
+      addAssets(addFeeToAssets(outputsTotal, fee), mint.negative),
+      mint.positive,
+    );
+  const rankedCandidates = rankCandidateInputs(
+    walletInputs.inputs,
+    requiredWithFee(0n),
+  );
   let selectedInputs = [...state.spendInputs].sort(compareOutRefs);
   let fee = initialFee;
 
   for (let iteration = 1; iteration <= maxFeeIterations; iteration += 1) {
-    const required = subtractAssetsFloor(
-      addAssets(addFeeToAssets(outputsTotal, fee), mint.negative),
-      mint.positive,
-    );
     selectedInputs = [
       ...selectDeterministicInputs(
         selectedInputs,
-        candidateInputs,
-        required,
+        rankedCandidates,
+        requiredWithFee(fee),
         fee,
       ),
     ];
@@ -397,7 +412,7 @@ export const buildBalancedCompletion = ({
           expectedAddrWitnessKeyHashes: expectedWitnessKeyHashes,
           estimatedSignedTxByteLength: estimatedSignedLength,
           walletInputSource: walletInputs.source,
-          walletInputCount: candidateInputs.length,
+          walletInputCount: walletInputs.inputs.length,
           utxoOverrideGeneration: walletInputs.overrideGeneration,
         },
       };

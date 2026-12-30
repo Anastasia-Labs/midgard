@@ -17,6 +17,7 @@ import {
 } from "@al-ft/midgard-core/consensus-profile";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import { wallSlotAt } from "@al-ft/midgard-core/l1-slot-config";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
 
@@ -34,7 +35,6 @@ import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   createDefaultEdgeStatelessPreCheck,
   type EdgeStatelessPreCheck,
-  wallSlotAt,
 } from "../submit/edge-precheck.js";
 import type { MultiOperatorSubmitRouter } from "../submit/router.js";
 import { formatLandedHead, type MgNodeSyncHealth } from "../sync-health.js";

@@ -13,6 +13,7 @@
  * Named networks only: a Custom network has no public slot mapping here.
  */
 import { blockfrostTipPointOf } from "@al-ft/midgard-core/l1-provider-tip";
+import { wallSlotAt } from "@al-ft/midgard-core/l1-slot-config";
 import * as LE from "@lucid-evolution/lucid";
 
 import {
@@ -84,9 +85,7 @@ export const openBlockfrostAccess = (
     submitSlotSnapshot: async () => {
       const tip = await ledgerTip();
       const now = nowMs();
-      const wallSlot =
-        slotConfig.zeroSlot +
-        Math.floor((now - slotConfig.zeroTime) / slotConfig.slotLength);
+      const wallSlot = wallSlotAt(slotConfig, now);
       const lagMs = Math.max(0, (wallSlot - tip.slot) * slotConfig.slotLength);
       if (lagMs > behindMaxMs)
         throw new Error(

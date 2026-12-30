@@ -14,6 +14,7 @@ import {
   MIDGARD_SPEND_INPUT_STRIDE,
   MIDGARD_WALK_DERIVED_STRIDE,
   type MidgardFieldArrayHeader,
+  sliceExact,
   wholeReader,
 } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 
@@ -69,7 +70,7 @@ export const decodeMidgardFieldArrayHeader = (
  * `59 LLLL`. The twin of the door's `item_header_at`.
  */
 export const decodeItemHeaderAt = (
-  read: (offset: number, length: number) => Buffer,
+  read: (offset: number, length: number) => Uint8Array,
   offset: number,
 ): { readonly payloadOffset: number; readonly length: number } => {
   const tag = read(offset, 1)[0];
@@ -135,7 +136,7 @@ export const decodeMidgardFieldPreimage = (
   let cursor = nextOffset;
   for (let index = 0; index < count; index += 1) {
     const { payloadOffset, length } = decodeItemHeaderAt(read, cursor);
-    items.push(read(payloadOffset, length));
+    items.push(sliceExact(preimage, payloadOffset, length));
     cursor = payloadOffset + length;
   }
   if (cursor !== preimage.length) {

@@ -203,11 +203,12 @@ export const detectResolvedOutputNonCanonicalEvent = async ({
       ? deriveMidgardForcedTxFaultEvidenceMaterial
       : nativeScanFields
   )(event.transactionCbor);
+  const inputs: Partial<Record<0 | 1, readonly Buffer[]>> = {};
   const selectedByCoordinate = event.coordinates.map((coordinate) => ({
     coordinate,
-    selected: decodeMidgardFieldPreimage(
+    selected: (inputs[coordinate.sourceKind] ??= decodeMidgardFieldPreimage(
       material.fieldPreimages[coordinate.sourceKind]!,
-    )[coordinate.inputIndex]!,
+    ))[coordinate.inputIndex]!,
   }));
   const read = await readingLedger(
     EVENT_LEDGER,

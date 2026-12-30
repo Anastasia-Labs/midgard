@@ -66,14 +66,16 @@ export const sortStateQueueUTxOs = (
 ): Effect.Effect<StateQueueUTxO[], LinkedListError> =>
   Effect.gen(function* () {
     const filteredForConfirmedState = yield* Effect.allSuccesses(
-      stateQueueUTxOs.map((u) =>
-        Effect.gen(function* () {
-          const dataAndLink = yield* getConfirmedStateFromStateQueueDatum(
-            u.datum,
-          );
-          return { ...dataAndLink, utxo: u };
-        }),
-      ),
+      stateQueueUTxOs
+        .filter((u) => u.datum.key === "Empty")
+        .map((u) =>
+          Effect.gen(function* () {
+            const dataAndLink = yield* getConfirmedStateFromStateQueueDatum(
+              u.datum,
+            );
+            return { ...dataAndLink, utxo: u };
+          }),
+        ),
     );
     if (filteredForConfirmedState.length !== 1) {
       return yield* Effect.fail(

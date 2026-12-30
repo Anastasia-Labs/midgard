@@ -260,11 +260,11 @@ export const outputIn = async (
 export const OUTPUTS_IN_CHUNK = 512;
 
 /**
- * `chunk` with its last outref repeated up to a power of two, so a
+ * `chunk` with its last key repeated up to a power of two, so a
  * statement's text is one of ten and the SQLite backend's cache of
  * prepared statements stays small. A repeat matches the same row once.
  */
-const paddedChunk = (chunk: readonly OutRef[]): readonly OutRef[] => {
+const paddedChunk = <T>(chunk: readonly T[]): readonly T[] => {
   const last = chunk.at(-1);
   if (last === undefined) return chunk;
   const size = 2 ** Math.ceil(Math.log2(chunk.length));
@@ -388,6 +388,23 @@ export const txByHashIn = async (
   );
   const row = rows[0];
   return row === undefined ? null : storedTxFromRow(dialect, row);
+};
+
+/** The ids (hex) among `hashes` that name a stored tx. */
+export const storedTxHashesIn = async (
+  tx: SqlTx,
+  hashes: readonly Buffer[],
+): Promise<ReadonlySet<string>> => {
+  const stored = new Set<string>();
+  for (let start = 0; start < hashes.length; start += OUTPUTS_IN_CHUNK) {
+    const chunk = paddedChunk(hashes.slice(start, start + OUTPUTS_IN_CHUNK));
+    for (const row of await tx.query(
+      `SELECT tx_hash FROM l1_txs WHERE tx_hash IN (${chunk.map(() => "?").join(", ")})`,
+      chunk,
+    ))
+      stored.add(asBuffer(row.tx_hash).toString("hex"));
+  }
+  return stored;
 };
 
 /** Whether a block hash is on the stored chain (blocks below the window are not stored). */

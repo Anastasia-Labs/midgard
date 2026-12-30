@@ -1,5 +1,3 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-
 import { MidgardTxCodecErrorCodes } from "./codec/errors.js";
 import {
   DA_PUBLIC_RETAINED_DA_ACCESS_POLICY,
@@ -25,6 +23,7 @@ import {
   parseDaLibp2pRuntimeCommittee,
   parseDaLibp2pRuntimeTransport,
 } from "./da-transport.parse-da-libp2p-runtime-transport.js";
+import { sha256 } from "./sha256.js";
 
 const parsePublicRetainedDaProfile = (
   value: unknown,

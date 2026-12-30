@@ -1203,7 +1203,7 @@ fn dispatch_replay(
     run: impl FnOnce(
             &rayon::ThreadPool,
             &[block_replay::BlockReplayEventInput<'_>],
-            &ahash::AHashMap<Vec<u8>, stateful::UtxoEntry>,
+            &stateful::UtxoSnapshot<'_>,
         ) -> Result<Vec<u8>, String>
         + Send
         + 'static,

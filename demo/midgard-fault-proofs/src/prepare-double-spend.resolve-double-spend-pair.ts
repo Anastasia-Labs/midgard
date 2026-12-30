@@ -1,22 +1,17 @@
 import {
-  computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxWithProofSource,
   decodeMidgardSpendInputItem,
   formatUnknownError,
   type MidgardTxInput,
 } from "@al-ft/midgard-core";
-import {
-  encodeL2TransactionSource,
-  type OutputReference as OutputReferenceData,
-} from "@al-ft/midgard-sdk/core";
+import { type OutputReference as OutputReferenceData } from "@al-ft/midgard-sdk/core";
 
+import { decodeListedTransaction } from "./decode-listed-transaction.js";
 import { parseHex } from "./json-file.js";
 import {
   type DecodedTransactionMaterial,
   type NodeTransactionPayload,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
-import { nativeTxFromCoreCompact } from "./step-support.js";
 
 /**
  * Decodes the §5.3 field-0/1 item form — `82 ‖ 58 20 tx_id(32) ‖ 19
@@ -58,24 +53,8 @@ const decodedTransactionMaterialCache = new WeakMap<
 const decodeTransactionMaterialUncached = async (
   payload: NodeTransactionPayload,
 ): Promise<DecodedTransactionMaterial> => {
-  const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
-  const txCbor = parseHex(payload.txCbor, `tx ${nodeTxId} CBOR`);
-  let decoded: ReturnType<typeof decodeMidgardNativeTxWithProofSource>;
-  try {
-    decoded = decodeMidgardNativeTxWithProofSource(Buffer.from(txCbor, "hex"));
-  } catch (cause) {
-    throw new Error(
-      `Failed to decode native Midgard tx ${nodeTxId}: ${formatUnknownError(cause)}`,
-    );
-  }
-  const { tx: nativeTx, proofSource } = decoded;
-  const transactionId = computeMidgardNativeTxId(nativeTx);
-  const computedNodeTxId = transactionId.toString("hex");
-  if (computedNodeTxId !== nodeTxId) {
-    throw new Error(
-      `Node tx id mismatch: listed=${nodeTxId}, computed=${computedNodeTxId}.`,
-    );
-  }
+  const listed = decodeListedTransaction(payload);
+  const { nodeTxId, nativeTx, l2TransactionSourceCbor } = listed;
   const spendLabel = `tx ${nodeTxId} spend_inputs`;
   const referenceLabel = `tx ${nodeTxId} reference_inputs`;
   const spendItems = decodeMidgardNativeByteListPreimage(
@@ -90,10 +69,6 @@ const decodeTransactionMaterialUncached = async (
     ),
     referenceLabel,
   );
-  const l2TransactionSourceCbor = encodeL2TransactionSource(
-    transactionId,
-    proofSource,
-  ).toString("hex");
   if (
     payload.l2TransactionSourceCbor !== undefined &&
     parseHex(
@@ -106,15 +81,10 @@ const decodeTransactionMaterialUncached = async (
     );
   }
   return {
-    nodeTxId,
-    txCbor,
-    nativeTx,
-    nativeTxCompact: nativeTxFromCoreCompact(nativeTx.compact),
+    ...listed,
     inputs,
     referenceInputs,
     spendInputCbors: spendItems.map((item) => item.toString("hex")),
-    nativeCompactCbor: proofSource.compactCbor.toString("hex"),
-    l2TransactionSourceCbor,
   };
 };
 

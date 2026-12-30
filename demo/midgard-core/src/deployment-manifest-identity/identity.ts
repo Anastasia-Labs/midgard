@@ -1,4 +1,3 @@
-import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 import {
@@ -19,6 +18,7 @@ import {
   parseL1SlotConfig,
 } from ".././l1-slot-config.js";
 import { prototypeOf } from ".././narrowing.js";
+import { sha256 } from ".././sha256.js";
 import {
   parseDeploymentManifestAvailabilityChallenge,
   parseDeploymentManifestEconomics,
@@ -108,10 +108,16 @@ export const stableJson = (value: DeploymentManifestJsonValue): string => {
   if (Array.isArray(value)) {
     return `[${value.map(stableJson).join(",")}]`;
   }
-  return `{${Object.entries(value)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
-    .join(",")}}`;
+  const entries = Object.entries(value).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  // Appended, not joined: a join copies every nested member at each level.
+  let members = "";
+  for (const [key, entry] of entries) {
+    const separator = members === "" ? "" : ",";
+    members += `${separator}${JSON.stringify(key)}:${stableJson(entry)}`;
+  }
+  return `{${members}}`;
 };
 
 export const computeDeploymentManifestJsonDigest = (value: unknown): string => {

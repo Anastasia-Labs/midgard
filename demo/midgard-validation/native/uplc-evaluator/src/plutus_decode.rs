@@ -2,13 +2,11 @@
 //! `demo/midgard-validation/src/script-decode.step-*.ts` bit-for-bit on all 17
 //! phase-1 refusal classes and both phase-2 refusal classes (5, 11).
 //!
-//! Includes a thread-local LRU cache keyed by `blake2b_256(language || script_bytes)`
+//! Includes a thread-local LRU cache keyed by the script's ledger hash
 //! so repeated validator scripts across 100k+ txs validate in O(1).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-
-use crate::hash::blake2b_256_parts;
 
 pub const CLASS_CBOR_NOT_BYTES: u8 = 1;
 pub const CLASS_CBOR_TRAILING_BYTES: u8 = 2;
@@ -1025,7 +1023,7 @@ fn classify_stored_plutus_script_uncached(script_bytes: &[u8]) -> PlutusDecodeOu
 const DECODE_CACHE_MAX: usize = 256;
 
 struct DecodeCache {
-    entries: HashMap<[u8; 32], (PlutusDecodeOutcome, u64)>,
+    entries: HashMap<[u8; 28], (PlutusDecodeOutcome, u64)>,
     clock: u64,
 }
 
@@ -1037,10 +1035,9 @@ impl DecodeCache {
         }
     }
 
-    fn classify(&mut self, language_tag: u8, script_bytes: &[u8]) -> PlutusDecodeOutcome {
+    fn classify(&mut self, script_hash: &[u8; 28], script_bytes: &[u8]) -> PlutusDecodeOutcome {
         self.clock += 1;
-        let key = blake2b_256_parts(&[&[language_tag], script_bytes]);
-        if let Some((outcome, last_used)) = self.entries.get_mut(&key) {
+        if let Some((outcome, last_used)) = self.entries.get_mut(script_hash) {
             *last_used = self.clock;
             return *outcome;
         }
@@ -1055,7 +1052,7 @@ impl DecodeCache {
                 self.entries.remove(&oldest_key);
             }
         }
-        self.entries.insert(key, (outcome, self.clock));
+        self.entries.insert(*script_hash, (outcome, self.clock));
         outcome
     }
 }
@@ -1064,14 +1061,17 @@ thread_local! {
     static PLUTUS_DECODE_CACHE: RefCell<DecodeCache> = RefCell::new(DecodeCache::new());
 }
 
-/// Classifies a stored Plutus script (`PlutusV3` = 3, `MidgardV1` = 128)
-/// with thread-local caching.
-pub fn classify_stored_plutus_script(language_tag: u8, script_bytes: &[u8]) -> PlutusDecodeOutcome {
+/// Classifies a stored Plutus script with thread-local caching. `script_hash`
+/// must be the ledger hash of `script_bytes`.
+pub fn classify_stored_plutus_script(
+    script_hash: &[u8; 28],
+    script_bytes: &[u8],
+) -> PlutusDecodeOutcome {
     PLUTUS_DECODE_CACHE
         .try_with(|cell| {
             cell.try_borrow_mut()
                 .ok()
-                .map(|mut cache| cache.classify(language_tag, script_bytes))
+                .map(|mut cache| cache.classify(script_hash, script_bytes))
         })
         .ok()
         .flatten()
@@ -1082,6 +1082,7 @@ pub fn classify_stored_plutus_script(language_tag: u8, script_bytes: &[u8]) -> P
 mod tests {
     use super::*;
     use crate::cbor::write_cbor_bytes;
+    use crate::hash::blake2b_224_prefixed;
     use uplc::ast::{DeBruijn, Name, Program};
 
     fn wrap_flat(src: &str) -> Vec<u8> {
@@ -1095,11 +1096,15 @@ mod tests {
         out
     }
 
+    fn classify_v3(script_bytes: &[u8]) -> PlutusDecodeOutcome {
+        classify_stored_plutus_script(&blake2b_224_prefixed(3, script_bytes), script_bytes)
+    }
+
     #[test]
     fn accepts_valid_v110_and_detects_refusals() {
         let ok_script = wrap_flat("(program 1.1.0 (lam ctx (con unit ())))");
         assert!(matches!(
-            classify_stored_plutus_script(3, &ok_script),
+            classify_v3(&ok_script),
             PlutusDecodeOutcome::Decoded {
                 phase2_class: 0,
                 ..
@@ -1108,7 +1113,7 @@ mod tests {
 
         // Not bytes
         assert!(matches!(
-            classify_stored_plutus_script(3, &[0x00]),
+            classify_v3(&[0x00]),
             PlutusDecodeOutcome::Refused {
                 class: CLASS_CBOR_NOT_BYTES,
                 ..
@@ -1119,7 +1124,7 @@ mod tests {
         let mut trailing = ok_script.clone();
         trailing.push(0x00);
         assert!(matches!(
-            classify_stored_plutus_script(3, &trailing),
+            classify_v3(&trailing),
             PlutusDecodeOutcome::Refused {
                 class: CLASS_CBOR_TRAILING_BYTES,
                 ..
@@ -1131,7 +1136,7 @@ mod tests {
         let mut open_wrapped = Vec::new();
         write_cbor_bytes(&mut open_wrapped, &open_flat);
         assert!(matches!(
-            classify_stored_plutus_script(3, &open_wrapped),
+            classify_v3(&open_wrapped),
             PlutusDecodeOutcome::Decoded {
                 phase2_class: CLASS_OPEN_TERM,
                 ..
@@ -1141,7 +1146,7 @@ mod tests {
         // Version 1.2.0 -> phase2_class 5
         let bad_ver = wrap_flat("(program 1.2.0 (con unit ()))");
         assert!(matches!(
-            classify_stored_plutus_script(3, &bad_ver),
+            classify_v3(&bad_ver),
             PlutusDecodeOutcome::Decoded {
                 phase2_class: CLASS_VERSION_UNAVAILABLE,
                 ..

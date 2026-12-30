@@ -84,23 +84,11 @@ impl Arena {
             _ => return Err("Architecture F update source is not a branch".to_owned()),
         };
         children[branch] = child;
-        let mut index = 16 + branch;
-        let mut current = child.unwrap_or(ZERO_HASH);
-        while index > 1 {
-            let sibling_index = index ^ 1;
-            let sibling = if sibling_index >= 16 {
-                children[sibling_index - 16].unwrap_or(ZERO_HASH)
-            } else {
-                merkle[sibling_index - 1]
-            };
-            current = if index % 2 == 0 {
-                digest(&[&current, &sibling])
-            } else {
-                digest(&[&sibling, &current])
-            };
-            index >>= 1;
-            merkle[index - 1] = current;
-        }
+        update_branch_merkle(
+            &mut merkle,
+            &children.map(|child| child.unwrap_or(ZERO_HASH)),
+            1 << branch,
+        );
         let hash = branch_hash(&prefix, &merkle);
         self.append(Node::Branch {
             hash,

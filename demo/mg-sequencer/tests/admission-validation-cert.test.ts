@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import * as Ledger from "../src/database/utils/ledger.js";
 import * as Tx from "../src/database/utils/tx.js";
+import { admissionCertRulesKey } from "../src/mpf/admission-rules-key.js";
 import {
   acceptCertifiedNormalPrefix,
-  admissionCertRulesKey,
   type AdmittedTxValidationCert,
 } from "../src/mpf/admission-validation-cert.js";
 import { ledgerPointState } from "../src/mpf/ledger-point-state.js";

@@ -139,11 +139,11 @@ export const exactMidgardFieldIndex = (fieldIndex: number): number => {
  * fabricate equality evidence out of a perfectly valid block. The bound is
  * checked first and the read fails closed.
  */
-export const sliceExact = (
+const viewExact = (
   bytes: Uint8Array,
   offset: number,
   length: number,
-): Buffer => {
+): Uint8Array => {
   if (!Number.isSafeInteger(offset) || offset < 0) {
     return failGrammar("slice offset must be non-negative", `offset=${offset}`);
   }
@@ -156,14 +156,21 @@ export const sliceExact = (
       `offset=${offset},length=${length},available=${bytes.length}`,
     );
   }
-  return Buffer.from(bytes.subarray(offset, offset + length));
+  return bytes.subarray(offset, offset + length);
 };
 
-/** A `(offset, length) -> bytes` reader over one contiguous buffer. */
+/** The bytes of {@link viewExact} as the caller's own copy. */
+export const sliceExact = (
+  bytes: Uint8Array,
+  offset: number,
+  length: number,
+): Buffer => Buffer.from(viewExact(bytes, offset, length));
+
+/** A `(offset, length) -> bytes` reader of views into one contiguous buffer. */
 export const wholeReader =
   (bytes: Uint8Array) =>
-  (offset: number, length: number): Buffer =>
-    sliceExact(bytes, offset, length);
+  (offset: number, length: number): Uint8Array =>
+    viewExact(bytes, offset, length);
 
 // §5.1 envelope grammar
 

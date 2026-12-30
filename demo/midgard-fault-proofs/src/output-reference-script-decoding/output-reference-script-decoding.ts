@@ -4,7 +4,6 @@ import {
   buildMidgardLedgerOutputScanTrace,
   buildMidgardNativeScriptDecodingTrace,
   computeHash32,
-  decodeMidgardFieldPreimage,
   encodeMidgardNativeScriptStructureControl,
   type MidgardLedgerOutputScanControl,
   MidgardNativeScriptDecodingBindKinds,
@@ -12,7 +11,6 @@ import {
   MidgardNativeScriptDecodingTraceOutcomeKinds,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
-import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
@@ -25,7 +23,11 @@ import {
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedItem } from "../evidence/claimed-coordinate.js";
-import { nativeScanFields } from "../evidence/scan-transaction.js";
+import {
+  openAcceptedTransaction,
+  type OpenedTransaction,
+  openForcedTransaction,
+} from "../evidence/scan-transaction.js";
 import {
   PLUTUS_SCRIPT_ITEM_KIND_REFERENCE_SCRIPT,
   PLUTUS_SCRIPT_REFUSED_RESULT_BASE,
@@ -251,18 +253,17 @@ const inspectReferenceScript = ({
   subject,
   outputIndex,
   canonicalTransactionCbor,
+  material,
+  outputItems,
   admitHonestVerdict = false,
-}: DecoderInput): OutputReferenceScriptDecodingEvidence | string => {
+}: DecoderInput & OpenedTransaction):
+  | OutputReferenceScriptDecodingEvidence
+  | string => {
   classifyOutputReferenceScriptDecodingFinding({ subject, outputIndex });
-  const material = (
-    subject.source_kind === 1n
-      ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : nativeScanFields
-  )(canonicalTransactionCbor);
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
   const field = material.fieldPreimages[2]!;
-  const output = claimedItem(decodeMidgardFieldPreimage(field), outputIndex);
+  const output = claimedItem(outputItems, outputIndex);
   const dirB = subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
   const noFault = (outputBytes: Buffer, includeEmptyHash = false) =>
     buildNoFaultEvidenceBase({
@@ -373,7 +374,14 @@ const inspectReferenceScript = ({
 export const prepareOutputReferenceScriptDecodingEvidence = (
   input: DecoderInput,
 ): OutputReferenceScriptDecodingEvidence => {
-  const result = inspectReferenceScript(input);
+  const open =
+    input.subject.source_kind === 1n
+      ? openForcedTransaction
+      : openAcceptedTransaction;
+  const result = inspectReferenceScript({
+    ...input,
+    ...open(input.canonicalTransactionCbor),
+  });
   return typeof result === "string" ? fail(result) : result;
 };
 
@@ -393,25 +401,18 @@ export const detectOutputReferenceScriptDecodingCompleteReplay = (
 ): readonly OutputReferenceScriptDecodingEvidence[] => {
   const results: OutputReferenceScriptDecodingEvidence[] = [];
   const inspect = (
-    subject: VerdictSubject,
-    bytes: Uint8Array,
-    outputIndex: bigint,
+    input: Parameters<typeof inspectReferenceScript>[0],
   ): void => {
-    const result = inspectReferenceScript({
-      subject,
-      outputIndex,
-      canonicalTransactionCbor: bytes,
-    });
+    const result = inspectReferenceScript(input);
     if (typeof result !== "string") results.push(result);
   };
   block.transactions.forEach((transaction) => {
-    const material = nativeScanFields(transaction);
+    const opened = openAcceptedTransaction(transaction);
     const subject = acceptedVerdictSubject(
-      material.transactionId.toString("hex"),
+      opened.material.transactionId.toString("hex"),
     );
-    decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-      (_item, outputIndex) =>
-        inspect(subject, material.bytes, BigInt(outputIndex)),
+    opened.outputItems.forEach((_item, outputIndex) =>
+      inspect({ subject, outputIndex: BigInt(outputIndex), ...opened }),
     );
   });
   block.reconstruction.forcedTransactions.forEach((forced) => {
@@ -437,15 +438,15 @@ export const detectOutputReferenceScriptDecodingCompleteReplay = (
           : "OutputReferenceScriptNodeLimit" in reason
             ? reason.OutputReferenceScriptNodeLimit.output_index
             : reason.OutputReferenceScriptDepthLimit.output_index;
-    inspect(
-      forcedVerdictSubject({
+    inspect({
+      subject: forcedVerdictSubject({
         transactionId: forced.value.tx_id,
         sourceKey: forced.key,
         rejectionReason: reason,
       }),
-      forced.fullTransactionCbor,
       outputIndex,
-    );
+      ...openForcedTransaction(forced.fullTransactionCbor),
+    });
   });
   return Object.freeze(results);
 };

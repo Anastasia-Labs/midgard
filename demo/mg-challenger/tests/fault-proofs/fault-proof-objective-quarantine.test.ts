@@ -1,3 +1,5 @@
+import { setTimeout as waitForDisk } from "node:timers/promises";
+
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import {
   authenticatedHeaderObservation,
@@ -47,8 +49,28 @@ vi.mock(
 const closers: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
+  vi.useRealTimers();
   await cleanupClassifiedFaultFixtures();
 });
+
+/** Waits for `assertion`, passing at most 30 seconds of a retry's backoff. */
+const waitFor = async (assertion: () => void) => {
+  let backoffSeconds = 30;
+  await vi.waitFor(
+    async () => {
+      try {
+        assertion();
+      } catch (error) {
+        if (vi.getTimerCount() > 0 && backoffSeconds > 0) {
+          backoffSeconds -= 1;
+          await vi.advanceTimersByTimeAsync(1_000);
+        }
+        throw error;
+      }
+    },
+    { timeout: 30_000, interval: 10 },
+  );
+};
 
 const QUARANTINED = "fault_proof_objective_quarantined";
 
@@ -213,6 +235,7 @@ const setup = async (cause: () => unknown) => {
         ? [(step as { status: string }).status]
         : [],
     );
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   return {
     fixture,
     second,
@@ -282,21 +305,17 @@ describe("an objective that stalls or meets its own integrity error is quarantin
       await test.dispatch();
 
       // The other objective runs to its verified completion.
-      await vi.waitFor(
-        () =>
-          expect(test.queue()).toContainEqual({
-            headerHash: test.fixture.old.headerHash,
-            state: "marked",
-          }),
-        { timeout: 30_000 },
+      await waitFor(() =>
+        expect(test.queue()).toContainEqual({
+          headerHash: test.fixture.old.headerHash,
+          state: "marked",
+        }),
       );
       expect(test.verifyCompleted).toHaveBeenCalled();
 
       // The held objective is named on readiness and alarmed once, is run
       // again on its backoff, and the process never fails.
-      await vi.waitFor(() => expect(test.heldRuns()).toBeGreaterThan(1), {
-        timeout: 30_000,
-      });
+      await waitFor(() => expect(test.heldRuns()).toBeGreaterThan(1));
       expect(test.execution.readiness()).toEqual([
         {
           reason: QUARANTINED,
@@ -312,9 +331,7 @@ describe("an objective that stalls or meets its own integrity error is quarantin
 
       // With the cause gone, the next re-check ends the hold and its alarm.
       test.removeCause();
-      await vi.waitFor(() => expect(test.execution.readiness()).toEqual([]), {
-        timeout: 60_000,
-      });
+      await waitFor(() => expect(test.execution.readiness()).toEqual([]));
       expect(test.alerts(false)).toBe(1);
       expect(test.failed()).toBeUndefined();
       expect(test.supervisor.status().phase).toBe("accepting");
@@ -332,7 +349,8 @@ const goneStall = (detail: string) => ({
 const settledRuns = async (runs: () => number) => {
   const before = runs();
   // Past the quarantine backoff: a run still scheduled would have started.
-  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  await vi.advanceTimersByTimeAsync(2_500);
+  await waitForDisk(250);
   return { before, after: runs() };
 };
 
@@ -358,9 +376,7 @@ describe("an objective whose header left the queue without a conviction of ours"
           ({ headerHash }) => headerHash === test.second.decision.headerHash,
         );
     await test.dispatch();
-    await vi.waitFor(() => expect(test.heldRuns()).toBeGreaterThan(1), {
-      timeout: 30_000,
-    });
+    await waitFor(() => expect(test.heldRuns()).toBeGreaterThan(1));
     expect(test.execution.readiness()).toEqual([
       expect.objectContaining({ reason: QUARANTINED }),
     ]);
@@ -368,9 +384,7 @@ describe("an objective whose header left the queue without a conviction of ours"
 
     // The removal against another record lands and is settled.
     removed = true;
-    await vi.waitFor(() => expect(test.execution.readiness()).toEqual([]), {
-      timeout: 60_000,
-    });
+    await waitFor(() => expect(test.execution.readiness()).toEqual([]));
     expect(test.alerts(false)).toBe(1);
     expect(test.heldSteps()).toContain("cancelled");
     expect(test.heldSteps()).not.toContain("completed");
@@ -379,7 +393,7 @@ describe("an objective whose header left the queue without a conviction of ours"
     const ended = await settledRuns(test.heldRuns);
     expect(ended.after).toBe(ended.before);
     await test.admitOther();
-    await vi.waitFor(() => expect(held()).toEqual([]), { timeout: 30_000 });
+    await waitFor(() => expect(held()).toEqual([]));
 
     await test.restart();
     await test.admitOther();
@@ -398,20 +412,16 @@ describe("an objective whose header left the queue without a conviction of ours"
     );
     await test.dispatch();
     // Its second run has ended quarantined; the next waits on the backoff.
-    await vi.waitFor(
-      () =>
-        expect(
-          test.heldSteps().filter((status) => status === "failed"),
-        ).toHaveLength(2),
-      { timeout: 30_000 },
+    await waitFor(() =>
+      expect(
+        test.heldSteps().filter((status) => status === "failed"),
+      ).toHaveLength(2),
     );
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await waitForDisk(100);
     expect(test.alerts(true)).toBe(1);
 
     await test.depart();
-    await vi.waitFor(() => expect(test.execution.readiness()).toEqual([]), {
-      timeout: 30_000,
-    });
+    await waitFor(() => expect(test.execution.readiness()).toEqual([]));
     // No retry raises it again once the objective has settled.
     const ended = await settledRuns(test.heldRuns);
     expect(ended.after).toBe(ended.before);
@@ -426,9 +436,7 @@ describe("an objective whose header left the queue without a conviction of ours"
       goneStall("fraudulent header disappeared without a retained proof token"),
     );
     await test.dispatch();
-    await vi.waitFor(() => expect(test.heldRuns()).toBeGreaterThan(2), {
-      timeout: 60_000,
-    });
+    await waitFor(() => expect(test.heldRuns()).toBeGreaterThan(2));
     await test.admitOther();
     expect(test.execution.readiness()).toEqual([
       {

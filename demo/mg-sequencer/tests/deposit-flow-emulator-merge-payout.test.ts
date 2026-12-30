@@ -425,7 +425,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         ),
       ).toEqual([withdrawalTargetOutRefHex]);
       const ledgerBeforeLateSpend = await runNodeDatabaseEffect(
-        MempoolLedgerDB.retrieveSpendable,
+        MempoolLedgerDB.retrieve,
       );
       const lateWithdrawalTargetSpend =
         await buildWithdrawalTargetSpend(4_000_000n);
@@ -438,9 +438,9 @@ describe("deposit flow emulator", { concurrent: false }, () => {
           )
         ).map((row) => row[TxRejectionsDB.Columns.REJECT_CODE]),
       ).toEqual([RejectCodes.InputNotFound]);
-      expect(
-        await runNodeDatabaseEffect(MempoolLedgerDB.retrieveSpendable),
-      ).toEqual(ledgerBeforeLateSpend);
+      expect(await runNodeDatabaseEffect(MempoolLedgerDB.retrieve)).toEqual(
+        ledgerBeforeLateSpend,
+      );
 
       const submitted = await runCommitWorkerUntilSubmitted({
         ...context,

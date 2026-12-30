@@ -3,13 +3,11 @@ import { createHash } from "node:crypto";
 import {
   FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
   type FraudProofCatalogueCategoryName,
-  Header,
 } from "@al-ft/midgard-sdk/core";
 import {
-  admitAuthenticatedStateQueueHeaderObservation,
+  admitStateQueueHeaderObservationWithCbor,
   type AuthenticatedStateQueueHeaderObservation,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { type TransitionTraceEventAuthority } from "../transition-trace/l1-events.js";
@@ -119,7 +117,7 @@ export const authenticatedStateQueueObservationDigest = async ({
   readonly observation: AuthenticatedStateQueueHeaderObservation;
   readonly minimumConfirmationDepth: number;
 }): Promise<string> => {
-  const admitted = await admitAuthenticatedStateQueueHeaderObservation({
+  const { admitted, headerCbor } = admitStateQueueHeaderObservationWithCbor({
     observation,
     minimumConfirmationDepth,
   });
@@ -138,7 +136,7 @@ export const authenticatedStateQueueObservationDigest = async ({
     },
     confirmationDepth: admitted.confirmationDepth,
     headerHash: admitted.headerHash,
-    headerCbor: Data.to(admitted.header, Header),
+    headerCbor: headerCbor.toString("hex"),
   });
 };
 

@@ -1,8 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   type BlockSummary,
@@ -29,9 +25,6 @@ import {
   TRACKED,
   tx,
 } from "./support/small-chain.js";
-
-const scratch = mkdtempSync(join(tmpdir(), "l1-follower-heads-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 const EMULATOR: DepthParameters = {
   confirmationDepth: 3,
@@ -322,7 +315,7 @@ describe("level transitions under forks (sqlite)", () => {
     const rng = new Rng(791);
     const store = openSqliteFactStore({
       ...options(K),
-      path: join(scratch, "heads-forks.db"),
+      path: ":memory:",
     });
     const heads = createHeads({ ...PARAMETERS, slotLengthMs: 1_000 });
     const transitions = new Set<string>();
@@ -400,7 +393,7 @@ describe("level transitions under forks (sqlite)", () => {
   it("final is beyond every rollback the store accepts", async () => {
     const store = openSqliteFactStore({
       ...options(K),
-      path: join(scratch, "heads-final.db"),
+      path: ":memory:",
     });
     const rng = new Rng(7);
     const noWatched = null;

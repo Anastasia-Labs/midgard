@@ -1,6 +1,8 @@
 //! Direct canonical PlutusV3 and MidgardV1 `ScriptContext` CBOR encoder,
 //! matching `demo/midgard-validation/src/script-context.encode-cbor.ts` bit-for-bit.
 
+use std::sync::Arc;
+
 use crate::cbor::{write_cbor_map_header, write_plutus_data_bytes, write_plutus_data_int};
 use crate::tx_v1::{Credential, CredentialKind, DecodedAddress, DecodedOutput, LedgerRedeemer};
 
@@ -87,7 +89,7 @@ impl ScriptPurpose {
 
 pub struct ResolvedInputView<'a> {
     pub outref: [u8; 38],
-    pub output: &'a DecodedOutput,
+    pub output: &'a DecodedOutput<'a>,
 }
 
 pub struct ScriptContextMintPolicy<'a> {
@@ -97,14 +99,14 @@ pub struct ScriptContextMintPolicy<'a> {
 
 pub struct ScriptContextRedeemerEntry<'a> {
     pub purpose: &'a ScriptPurpose,
-    pub redeemer: &'a LedgerRedeemer,
+    pub redeemer: &'a LedgerRedeemer<'a>,
 }
 
 pub struct ScriptContextView<'a> {
     pub tx_id: [u8; 32],
     pub inputs: &'a [ResolvedInputView<'a>],
     pub reference_inputs: &'a [ResolvedInputView<'a>],
-    pub outputs: &'a [DecodedOutput],
+    pub outputs: &'a [Arc<DecodedOutput<'a>>],
     pub fee: u64,
     pub validity_interval_start: Option<u64>,
     pub validity_interval_end: Option<u64>,
@@ -149,7 +151,7 @@ fn write_address(out: &mut Vec<u8>, addr: DecodedAddress, encoding: AddressEncod
     out.push(BREAK);
 }
 
-fn write_output_value(out: &mut Vec<u8>, output: &DecodedOutput) {
+fn write_output_value(out: &mut Vec<u8>, output: &DecodedOutput<'_>) {
     let coin = output.value.lovelace;
     let has_coin = coin != 0;
     let map_len = (has_coin as usize) + output.value.policies.len();
@@ -190,7 +192,7 @@ fn write_mint(out: &mut Vec<u8>, mint: &[ScriptContextMintPolicy<'_>]) {
     }
 }
 
-fn write_tx_out(out: &mut Vec<u8>, output: &DecodedOutput, encoding: AddressEncoding) {
+fn write_tx_out(out: &mut Vec<u8>, output: &DecodedOutput<'_>, encoding: AddressEncoding) {
     out.extend_from_slice(CONSTR0_OPEN);
     write_address(out, output.address, encoding);
     write_output_value(out, output);
@@ -238,7 +240,11 @@ fn write_tx_inputs(out: &mut Vec<u8>, inputs: &[ResolvedInputView<'_>], encoding
     out.push(BREAK);
 }
 
-fn write_tx_outputs(out: &mut Vec<u8>, outputs: &[DecodedOutput], encoding: AddressEncoding) {
+fn write_tx_outputs(
+    out: &mut Vec<u8>,
+    outputs: &[Arc<DecodedOutput<'_>>],
+    encoding: AddressEncoding,
+) {
     if outputs.is_empty() {
         out.push(EMPTY_LIST);
         return;
@@ -377,7 +383,7 @@ fn write_redeemers(
         } else {
             write_midgard_purpose(out, entry.purpose);
         }
-        out.extend_from_slice(&entry.redeemer.data_cbor);
+        out.extend_from_slice(entry.redeemer.data_cbor);
     }
 }
 
@@ -462,7 +468,7 @@ pub fn encode_plutus_v3_script_info_cbor(
             .inputs
             .iter()
             .find(|inp| inp.outref == *outref)
-            .and_then(|inp| inp.output.inline_datum_cbor.as_deref());
+            .and_then(|inp| inp.output.inline_datum_cbor);
         match datum_cbor {
             None => out.extend_from_slice(CONSTR1_EMPTY),
             Some(cbor) => {

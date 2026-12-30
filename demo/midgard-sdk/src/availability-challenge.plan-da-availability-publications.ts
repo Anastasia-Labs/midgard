@@ -39,11 +39,14 @@ import {
 /**
  * Reconstructs the exact ordered public response. Each publication carries one
  * inline-datum chunk, while the continued tranche UTxO can remain compact.
+ * The whole payload is always checked against the commitment; `trancheIndex`
+ * plans that tranche alone.
  */
 export const planDaAvailabilityPublications = (input: {
   readonly commitment: DaAvailabilityCommitment;
   readonly payload: Uint8Array;
   readonly challengeAssetName: string;
+  readonly trancheIndex?: bigint;
 }): readonly DaAvailabilityTranchePublicationPlan[] => {
   if (!CHALLENGE_ASSET_NAME.test(input.challengeAssetName)) {
     throw new DaAvailabilityCommitmentError(
@@ -67,7 +70,11 @@ export const planDaAvailabilityPublications = (input: {
     payloadByteLength: input.payload.length,
     responseGeometry: input.commitment.response_geometry,
   });
-  return input.commitment.tranche_descriptors.map((descriptor) => {
+  const descriptors = input.commitment.tranche_descriptors.filter(
+    ({ tranche_index }) =>
+      input.trancheIndex === undefined || tranche_index === input.trancheIndex,
+  );
+  return descriptors.map((descriptor) => {
     const trancheIndex = Number(descriptor.tranche_index);
     const startOffset = Number(descriptor.start_offset);
     const endOffset = startOffset + Number(descriptor.byte_length);

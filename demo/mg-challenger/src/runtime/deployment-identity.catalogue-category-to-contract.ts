@@ -107,12 +107,14 @@ export const exactDynamicHexMap = (
   if (keys.length === 0) {
     fail("missing_field", path);
   }
-  if (
-    requiredKeys !== null &&
-    (keys.length !== requiredKeys.length ||
-      keys.some((key, index) => key !== [...requiredKeys].sort()[index]))
-  ) {
-    fail("mismatched_identity", path);
+  if (requiredKeys !== null) {
+    const required = [...requiredKeys].sort();
+    if (
+      keys.length !== required.length ||
+      keys.some((key, index) => key !== required[index])
+    ) {
+      fail("mismatched_identity", path);
+    }
   }
   const parsed = Object.fromEntries(
     keys.map((key) => {

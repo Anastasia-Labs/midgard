@@ -24,23 +24,18 @@ import {
 } from "./transition-trace/phas.js";
 
 /**
- * Core builder: authenticates the raw committed deposit leaves against the
- * header's counted `deposits_root` **and** `deposit_count`, classifies one leaf
- * against the authenticated L1 witness, then emits the membership proof, the
- * retained content opening, and the exact step-02 state.
+ * Authenticates the raw committed deposit leaves against the header's counted
+ * `deposits_root` **and** `deposit_count`, and decodes every one of them.
  */
-export const prepareFabricatedDepositFromCommittedLeaves = async ({
+export const openCommittedDepositLeaves = async ({
   headerHash,
   committedDepositsRoot,
   depositCount,
-  headerStartTime,
-  headerEndTime,
   entries,
-  witness,
-  committedDepositIdCbor,
-  minimumConfirmationDepth,
-  outputDir,
-}: PrepareFabricatedDepositFromCommittedLeavesOptions): Promise<PreparedFabricatedDepositOutput> => {
+}: Pick<
+  PrepareFabricatedDepositFromCommittedLeavesOptions,
+  "headerHash" | "committedDepositsRoot" | "depositCount" | "entries"
+>) => {
   const phasEntries = entries.map(([keyHex, valueHex], index) => ({
     key: hexOf(keyHex, `deposits[${index.toString()}].key`),
     value: hexOf(valueHex, `deposits[${index.toString()}].value`),
@@ -72,6 +67,35 @@ export const prepareFabricatedDepositFromCommittedLeaves = async ({
       `header_hash=${headerHash.toLowerCase()} commits an empty deposit source set`,
     );
   }
+  return { phas, countedRoot, leaves };
+};
+
+/**
+ * Core builder: opens the committed leaves, classifies one of them against the
+ * authenticated L1 witness, then emits the membership proof, the retained
+ * content opening, and the exact step-02 state.
+ */
+export const prepareFabricatedDepositFromCommittedLeaves = async ({
+  headerHash,
+  committedDepositsRoot,
+  depositCount,
+  headerStartTime,
+  headerEndTime,
+  entries,
+  witness,
+  committedDepositIdCbor,
+  minimumConfirmationDepth,
+  outputDir,
+  openLeaves = openCommittedDepositLeaves,
+}: PrepareFabricatedDepositFromCommittedLeavesOptions & {
+  readonly openLeaves?: typeof openCommittedDepositLeaves;
+}): Promise<PreparedFabricatedDepositOutput> => {
+  const { phas, countedRoot, leaves } = await openLeaves({
+    headerHash,
+    committedDepositsRoot,
+    depositCount,
+    entries,
+  });
   const challengedLeaf =
     committedDepositIdCbor === undefined
       ? leaves[0]

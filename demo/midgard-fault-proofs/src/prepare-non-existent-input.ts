@@ -10,14 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeMidgardNativeTxCompact,
-  formatUnknownError,
-  type MidgardNativeTxFull,
-} from "@al-ft/midgard-core";
+import { decodeMidgardNativeByteListPreimage } from "@al-ft/midgard-core";
 import {
   commitCountedRootProgram,
   EMPTY_MERKLE_TREE_ROOT,
@@ -27,6 +20,7 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
+import { decodeListedTransaction } from "./decode-listed-transaction.js";
 import { parseHex, stringifyJson } from "./json-file.js";
 import type { Ledger } from "./ledger-store/index.js";
 import {
@@ -40,12 +34,9 @@ export type NeInputPreimageEntry = {
   readonly index: bigint;
 };
 import { predecessorNonMembershipProof } from "./predecessor-non-membership.js";
-import {
-  deriveL2TransactionSourceCbor,
-  type NodeTransactionPayload,
-} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import { type NodeTransactionPayload } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
-import { ledgerKeyBytesHex, nativeTxFromCoreCompact } from "./step-support.js";
+import { ledgerKeyBytesHex } from "./step-support.js";
 
 /** step-01 material: the bad tx and its membership proof in the txs trie. */
 export type PreparedNeTxInclusionJson = {
@@ -96,37 +87,13 @@ type DecodedTx = {
 };
 
 const decodeTx = (payload: NodeTransactionPayload): DecodedTx => {
-  const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
-  const txCbor = parseHex(payload.txCbor, `tx ${nodeTxId} CBOR`);
-  let nativeTx: MidgardNativeTxFull;
-  try {
-    nativeTx = decodeMidgardNativeTxFullFromCanonicalCbor(
-      Buffer.from(txCbor, "hex"),
-    );
-  } catch (cause) {
-    throw new Error(
-      `Failed to decode native Midgard tx ${nodeTxId}: ${formatUnknownError(cause)}`,
-    );
-  }
-  const computed = computeMidgardNativeTxId(nativeTx).toString("hex");
-  if (computed !== nodeTxId) {
-    throw new Error(
-      `Node tx id mismatch: listed=${nodeTxId}, computed=${computed}.`,
-    );
-  }
+  const { nativeTx, ...listed } = decodeListedTransaction(payload);
   const spendInputCbors = decodeMidgardNativeByteListPreimage(
     nativeTx.body.spendInputsPreimageCbor,
-    `tx ${nodeTxId} spend_inputs`,
+    `tx ${listed.nodeTxId} spend_inputs`,
   ).map((bytes) => Buffer.from(bytes).toString("hex"));
   return {
-    nodeTxId,
-    nativeTxCompact: nativeTxFromCoreCompact(nativeTx.compact),
-    nativeCompactCbor: encodeMidgardNativeTxCompact(nativeTx.compact).toString(
-      "hex",
-    ),
-    l2TransactionSourceCbor: deriveL2TransactionSourceCbor(
-      Buffer.from(txCbor, "hex"),
-    ),
+    ...listed,
     inputs: spendInputsWitnessFromCbors(spendInputCbors, "spend_inputs").inputs,
   };
 };

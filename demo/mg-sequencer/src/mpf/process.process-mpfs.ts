@@ -25,9 +25,11 @@ import * as WithdrawalsDB from "../database/withdrawals.js";
 import { Database } from "../services/index.js";
 import { type NativeMpfGenerationHandle } from "../services/mpf-native-owner/index.js";
 import {
-  acceptCertifiedNormalPrefix,
   admissionCertRulesKey,
   admissionRulesKey,
+} from "./admission-rules-key.js";
+import {
+  acceptCertifiedNormalPrefix,
   type CertifiedNormalTxMatch,
 } from "./admission-validation-cert.js";
 import {

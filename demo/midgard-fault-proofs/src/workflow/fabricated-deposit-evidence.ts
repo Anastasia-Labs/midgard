@@ -24,7 +24,10 @@ import {
   type FabricatedDepositL1Witness,
   FabricatedDepositRejection,
 } from "../prepare-fabricated-deposit.classify-fabricated-deposit-fault.js";
-import { prepareFabricatedDepositFromCommittedLeaves } from "../prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
+import {
+  openCommittedDepositLeaves,
+  prepareFabricatedDepositFromCommittedLeaves,
+} from "../prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
 import type { CanonicalViolationDetection } from "./classification.js";
 import { depositSubject } from "./detection-subject.js";
 
@@ -196,6 +199,7 @@ const prepareAt = async ({
   evidence,
   owner,
   depositIndex,
+  openLeaves,
 }: {
   readonly lucid: LucidEvolution;
   readonly network: Network;
@@ -205,6 +209,7 @@ const prepareAt = async ({
   readonly evidence: CanonicalBlockEvidence;
   readonly owner: string;
   readonly depositIndex: number;
+  readonly openLeaves?: typeof openCommittedDepositLeaves;
 }): Promise<FabricatedDepositArtifact> => {
   if (
     !HEX_28.test(owner) ||
@@ -243,6 +248,7 @@ const prepareAt = async ({
     witness,
     committedDepositIdCbor: selected.keyBytes.toString("hex"),
     minimumConfirmationDepth,
+    openLeaves,
   });
   const body = {
     schemaVersion: FABRICATED_DEPOSIT_ARTIFACT,
@@ -300,6 +306,10 @@ export const createFabricatedDepositEvidenceAuthority = ({
         depositIndex,
       }),
     detect: async (evidence, owner) => {
+      // Every event of the block is checked against the same committed leaves.
+      let opened: ReturnType<typeof openCommittedDepositLeaves> | undefined;
+      const openLeaves: typeof openCommittedDepositLeaves = (committed) =>
+        (opened ??= openCommittedDepositLeaves(committed));
       const detections: FabricatedDepositDetection[] = [];
       for (
         let index = 0;
@@ -316,6 +326,7 @@ export const createFabricatedDepositEvidenceAuthority = ({
             evidence,
             owner,
             depositIndex: index,
+            openLeaves,
           });
           detections.push(
             Object.freeze({

@@ -19,7 +19,15 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { SETTLEMENT_WORKER_HEAP_MB } from "../src/fibers/settlement.js";
 import { REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT } from "../src/transactions/reference-scripts.fetch-reference-script-utxos-program.js";
@@ -174,6 +182,8 @@ describe("settlement reference-script resolution under the worker heap limit", (
 });
 
 describe("role-token resolution keeps refusing a UTxO without the target's script", () => {
+  afterEach(() => vi.useRealTimers());
+
   const target = {
     name: "reserve observer",
     script: lucidScript(kupoScript(64)),
@@ -215,7 +225,12 @@ describe("role-token resolution keeps refusing a UTxO without the target's scrip
   });
 
   it("refuses a role-token holder with another script", async () => {
-    const { result } = await resolve([imposter]);
+    // The read is retried with growing delays before it is refused. They pass
+    // on a faked timer, up to this suite's time limit for one test.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const refused = resolve([imposter]);
+    await vi.advanceTimersByTimeAsync(420_000);
+    const { result } = await refused;
     expect(result._tag).toBe("Left");
     if (result._tag === "Left") {
       expect(result.left.message).toBe("Missing reference script");

@@ -5,9 +5,8 @@
  */
 import {
   decodeMidgardAddressBytes,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
+  decodeMidgardNativeTxCanonical,
   decodeMidgardOutputFieldPreimage,
-  encodeMidgardNativeTxCompact,
 } from "@al-ft/midgard-core";
 
 export type NetworkIdFaultClaim =
@@ -45,15 +44,11 @@ const exactCanonicalTransaction = (evidence: RetainedDaNetworkIdEvidence) => {
       "network-id evidence must carry canonical full native-V1 CBOR as lowercase hex",
     );
   }
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(
+  const tx = decodeMidgardNativeTxCanonical(
     Buffer.from(evidence.nativeTxCanonicalCbor, "hex"),
   );
   return {
     tx,
-    nativeTxCompactCbor: encodeMidgardNativeTxCompact(tx.compact).toString(
-      "hex",
-    ),
-    outputsPreimageCbor: tx.body.outputsPreimageCbor.toString("hex"),
     outputs: decodeMidgardOutputFieldPreimage(tx.body.outputsPreimageCbor),
   };
 };

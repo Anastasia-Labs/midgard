@@ -38,7 +38,7 @@ export const makeWorkingLedger = () => {
     lookup,
 
     /** Replaces the durable entries with `entries`. */
-    loadAll: (entries: readonly MempoolLedgerDB.EntryWithTimeStamp[]) => {
+    loadAll: (entries: readonly MempoolLedgerDB.OutputEntry[]) => {
       durable.clear();
       for (const entry of entries) {
         durable.set(

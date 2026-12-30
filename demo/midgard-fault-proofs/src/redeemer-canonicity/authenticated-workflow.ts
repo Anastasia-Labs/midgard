@@ -1,6 +1,6 @@
 import {
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
+  decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
   midgardFieldCommitment,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -23,6 +23,7 @@ import {
   REDEEMER_CANONICITY_FIELD_INDEX,
   type RedeemerCanonicityEvidence,
   redeemerCanonicityEvidenceCloses,
+  redeemerIsCanonical,
 } from "./family.js";
 
 export type RedeemerCanonicityDetection = DetectionSubject &
@@ -40,18 +41,15 @@ export const detectRedeemerCanonicityFromCanonicalBlock = (
 ): readonly RedeemerCanonicityDetection[] => {
   const found: RedeemerCanonicityDetection[] = [];
   block.transactions.forEach((transaction, transactionIndex) => {
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(
-      Buffer.from(transaction.txCbor, "hex"),
-    );
-    if (material.canonical.validity !== "TxIsValid") return;
-    const field = material.fieldPreimages[REDEEMER_CANONICITY_FIELD_INDEX];
-    if (field === undefined) return;
-    const items = prepareAllOrNone({
+    const { validity, witnessSet } =
+      decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(
+        Buffer.from(transaction.txCbor, "hex"),
+      );
+    if (validity !== "TxIsValid") return;
+    malformedRedeemers({
       subject: acceptedVerdictSubject(transaction.nodeTxId),
-      field,
-    });
-    items.forEach((evidence) => {
-      if (!redeemerCanonicityEvidenceCloses(evidence)) return;
+      field: witnessSet.redeemerTxWitsPreimageCbor,
+    }).forEach((evidence) => {
       found.push(
         Object.freeze({
           ...acceptedTransactionSubject(transaction.nodeTxId),
@@ -107,7 +105,7 @@ export const detectRedeemerCanonicityFromCanonicalBlock = (
       });
       const items =
         redeemerIndex === undefined
-          ? prepareAllOrNone({ subject, field })
+          ? malformedRedeemers({ subject, field })
           : [
               prepareRedeemerCanonicityEvidence({
                 finding: { subject, redeemerIndex },
@@ -135,10 +133,11 @@ export const detectRedeemerCanonicityFromCanonicalBlock = (
 };
 
 /**
- * Evidence for every item of an accepted source's field 8. A field that does
- * not decode into items yields none here; field-shape families own that case.
+ * Evidence for every malformed item of an accepted source's field 8. A field
+ * that does not decode into items yields none here; field-shape families own
+ * that case.
  */
-const prepareAllOrNone = ({
+const malformedRedeemers = ({
   subject,
   field,
 }: {
@@ -146,12 +145,17 @@ const prepareAllOrNone = ({
   readonly field: Uint8Array;
 }): readonly RedeemerCanonicityEvidence[] => {
   try {
-    return decodeMidgardFieldPreimage(field).map((_item, redeemerIndex) =>
-      prepareRedeemerCanonicityEvidence({
-        finding: { subject, redeemerIndex: BigInt(redeemerIndex) },
-        fieldPreimage: field,
-        committedFieldHashHex: midgardFieldCommitment(field).toString("hex"),
-      }),
+    return decodeMidgardFieldPreimage(field).flatMap((item, redeemerIndex) =>
+      redeemerIsCanonical(item)
+        ? []
+        : [
+            prepareRedeemerCanonicityEvidence({
+              finding: { subject, redeemerIndex: BigInt(redeemerIndex) },
+              fieldPreimage: field,
+              committedFieldHashHex:
+                midgardFieldCommitment(field).toString("hex"),
+            }),
+          ],
     );
   } catch {
     return [];

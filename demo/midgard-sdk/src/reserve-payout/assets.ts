@@ -64,23 +64,6 @@ export const valueToAssets = (value: Value): Assets => {
   return normalizeAssets(assets as Assets);
 };
 
-export const minPositiveAssets = (left: Assets, right: Assets): Assets => {
-  const result: Record<string, bigint> = {};
-  for (const [unit, leftQuantity] of Object.entries(left)) {
-    const rightQuantity = right[unit] ?? 0n;
-    const taken =
-      leftQuantity <= 0n || rightQuantity <= 0n
-        ? 0n
-        : leftQuantity < rightQuantity
-          ? leftQuantity
-          : rightQuantity;
-    if (taken > 0n) {
-      result[unit] = taken;
-    }
-  }
-  return result as Assets;
-};
-
 export const assertAssetsNonNegative = (
   assets: Assets,
   context: string,

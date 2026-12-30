@@ -84,7 +84,7 @@ export const decodeAppliedResponse = (
   const eventRoots: string[] = new Array(eventCount);
   for (let i = 0; i < eventCount; i += 1) {
     const start = 84 + i * HASH_BYTES;
-    eventRoots[i] = payload.subarray(start, start + HASH_BYTES).toString("hex");
+    eventRoots[i] = payload.toString("hex", start, start + HASH_BYTES);
   }
   const proofArenaDurationNs = readSafeU64(
     payload,

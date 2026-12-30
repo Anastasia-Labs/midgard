@@ -9,6 +9,7 @@ import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
+import { wallSlotAt } from "@al-ft/midgard-core/l1-slot-config";
 import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
 import {
@@ -21,7 +22,6 @@ import {
   deriveCommitMaterial,
   encodeCommitMaterial,
 } from "../../mpf/commit-material.js";
-import { wallSlotAt } from "../../services/l1-ledger-tip.js";
 import { publicSubmissionDiagnostic } from "../listen-public-error-presentation.js";
 import {
   decodeSubmitTxCanonicalCbor,

@@ -194,6 +194,7 @@ export const deriveTransitionTraceReplayEvidence = async ({
   // Structural faults already have complete authenticated evidence in the block.
   if ((await detectTransitionTraceFaults(current)).some((d) => d.buildable))
     return evidence;
+  let depositIds: readonly string[] | undefined;
   // The structural checks above do not depend on a mutation witness. A
   // locally derived ledger witness can only expose a false transition at
   // the first mismatching post-root. Verify that prefix there, never again
@@ -309,16 +310,15 @@ export const deriveTransitionTraceReplayEvidence = async ({
         });
       }
     } else {
-      const selected = deposits.filter(({ history }) => {
-        const commitment = Data.from(
-          history.commitmentCbor,
-          SDKUsers.EventHistoryCommitment,
-        );
-        return (
-          Data.to(commitment.event_id, SDK.OutputReference) ===
-          Data.to(source.entry.key, SDK.OutputReference)
-        );
-      });
+      depositIds ??= deposits.map(({ history }) =>
+        Data.to(
+          Data.from(history.commitmentCbor, SDKUsers.EventHistoryCommitment)
+            .event_id,
+          SDK.OutputReference,
+        ),
+      );
+      const id = Data.to(source.entry.key, SDK.OutputReference);
+      const selected = deposits.filter((_, at) => depositIds![at] === id);
       if (selected.length > 1)
         throw new Error(
           "Transition replay captured ambiguous deposit event preimages",

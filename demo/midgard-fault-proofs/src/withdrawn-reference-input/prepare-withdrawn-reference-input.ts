@@ -1,11 +1,7 @@
 import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
 import {
-  computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeMidgardNativeTxCompact,
   formatUnknownError,
-  type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
 import {
   commitCountedRootProgram,
@@ -25,7 +21,7 @@ import {
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { deriveL2TransactionSourceCbor } from "../prepare-double-spend.encode-l2-transaction-source-value.js";
+import { decodeListedTransaction } from "../decode-listed-transaction.js";
 import type { NodeTransactionPayload } from "../prepare-double-spend.js";
 import { spendInputsWitnessFromCbors } from "../spend-input-witness.js";
 import {
@@ -111,36 +107,16 @@ const exactProofInteger = (
 };
 
 const decodeBlockTx = (payload: NodeTransactionPayload): DecodedBlockTx => {
-  const listedTxId = exactHex(payload.nodeTxId, 32, "nodeTxId");
-  let full: MidgardNativeTxFull;
-  try {
-    full = decodeMidgardNativeTxFullFromCanonicalCbor(
-      exactHexBytes(payload.txCbor, `tx ${listedTxId} txCbor`),
-    );
-  } catch (cause) {
-    throw new Error(
-      `Failed to decode native Midgard tx ${listedTxId}: ${formatUnknownError(cause)}`,
-    );
-  }
-  const txId = computeMidgardNativeTxId(full).toString("hex");
-  if (txId !== listedTxId) {
-    throw new Error(
-      `Node tx id mismatch: listed=${listedTxId}, computed=${txId}.`,
-    );
-  }
+  const listed = decodeListedTransaction(payload);
   const referenceInputCbors = decodeMidgardNativeByteListPreimage(
-    full.body.referenceInputsPreimageCbor,
-    `tx ${txId} reference_inputs`,
+    listed.nativeTx.body.referenceInputsPreimageCbor,
+    `tx ${listed.nodeTxId} reference_inputs`,
   ).map((bytes) => Buffer.from(bytes).toString("hex"));
   return {
-    txId,
-    nativeTx: nativeTxFromCoreCompact(full.compact),
-    nativeTxCompactCbor: encodeMidgardNativeTxCompact(full.compact).toString(
-      "hex",
-    ),
-    l2TransactionSourceCbor: deriveL2TransactionSourceCbor(
-      exactHexBytes(payload.txCbor, `tx ${listedTxId} txCbor`),
-    ),
+    txId: listed.nodeTxId,
+    nativeTx: listed.nativeTxCompact,
+    nativeTxCompactCbor: listed.nativeCompactCbor,
+    l2TransactionSourceCbor: listed.l2TransactionSourceCbor,
     referenceInputs: spendInputsWitnessFromCbors(
       referenceInputCbors,
       "reference_inputs",

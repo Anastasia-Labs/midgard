@@ -6,7 +6,6 @@ import {
   MidgardTxCodecErrorCodes,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
-import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
@@ -18,7 +17,11 @@ import {
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { claimedItem } from "../evidence/claimed-coordinate.js";
-import { nativeScanFields } from "../evidence/scan-transaction.js";
+import {
+  openAcceptedTransaction,
+  type OpenedTransaction,
+  openForcedTransaction,
+} from "../evidence/scan-transaction.js";
 import {
   type SignerWitnessScanEvidence,
   signerWitnessVerdictCloses,
@@ -178,16 +181,14 @@ const inspectSigner = ({
   subject,
   outputIndex,
   canonicalTransactionCbor,
-}: SignerInput): ProtectedOutputSignerMissingEvidence | string => {
+  material,
+  outputItems,
+}: ProtectedOutputSignerMissingFinding & OpenedTransaction):
+  | ProtectedOutputSignerMissingEvidence
+  | string => {
   classifyProtectedOutputSignerMissingFinding({ subject, outputIndex });
-  const material = (
-    subject.source_kind === 1n
-      ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : nativeScanFields
-  )(canonicalTransactionCbor);
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
-  const outputItems = decodeMidgardFieldPreimage(material.fieldPreimages[2]!);
   const outputCbor = claimedItem(outputItems, outputIndex);
   const decision = classifyRoute(outputCbor);
   if (
@@ -243,7 +244,14 @@ const inspectSigner = ({
 export const prepareProtectedOutputSignerMissingEvidence = (
   input: SignerInput,
 ): ProtectedOutputSignerMissingEvidence => {
-  const result = inspectSigner(input);
+  const open =
+    input.subject.source_kind === 1n
+      ? openForcedTransaction
+      : openAcceptedTransaction;
+  const result = inspectSigner({
+    ...input,
+    ...open(input.canonicalTransactionCbor),
+  });
   return typeof result === "string" ? fail(result) : result;
 };
 
@@ -254,16 +262,12 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
   const detections: ProtectedOutputSignerMissingEvidence[] = [];
   const inspect = (
     subject: VerdictSubject,
-    transaction: Uint8Array,
+    opened: OpenedTransaction,
     outputIndex: bigint,
   ): void => {
     let result: ProtectedOutputSignerMissingEvidence | string;
     try {
-      result = inspectSigner({
-        subject,
-        outputIndex,
-        canonicalTransactionCbor: transaction,
-      });
+      result = inspectSigner({ subject, outputIndex, ...opened });
     } catch (error) {
       if (error instanceof MidgardTxCodecError) return;
       throw error;
@@ -272,13 +276,12 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
   };
   block.transactions.forEach((transaction) => {
     try {
-      const material = nativeScanFields(transaction);
+      const opened = openAcceptedTransaction(transaction);
       const subject = acceptedVerdictSubject(
-        material.transactionId.toString("hex"),
+        opened.material.transactionId.toString("hex"),
       );
-      decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-        (_output, outputIndex) =>
-          inspect(subject, material.bytes, BigInt(outputIndex)),
+      opened.outputItems.forEach((_output, outputIndex) =>
+        inspect(subject, opened, BigInt(outputIndex)),
       );
     } catch (error) {
       if (error instanceof MidgardTxCodecError) return;
@@ -288,17 +291,14 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
   block.reconstruction.forcedTransactions.forEach((forced) => {
     try {
       if (forced.value.verdict === "ForcedTxValid") {
-        const material = deriveMidgardForcedTxFaultEvidenceMaterial(
-          forced.fullTransactionCbor,
-        );
+        const opened = openForcedTransaction(forced.fullTransactionCbor);
         const subject = forcedVerdictSubject({
           transactionId: forced.value.tx_id,
           sourceKey: forced.key,
           rejectionReason: null,
         });
-        decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-          (_output, outputIndex) =>
-            inspect(subject, forced.fullTransactionCbor, BigInt(outputIndex)),
+        opened.outputItems.forEach((_output, outputIndex) =>
+          inspect(subject, opened, BigInt(outputIndex)),
         );
         return;
       }
@@ -314,7 +314,7 @@ export const detectProtectedOutputSignerMissingCompleteReplay = (
           sourceKey: forced.key,
           rejectionReason: reason,
         }),
-        forced.fullTransactionCbor,
+        openForcedTransaction(forced.fullTransactionCbor),
         reason.ProtectedOutputSignerMissing.output_index,
       );
     } catch (error) {

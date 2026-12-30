@@ -16,8 +16,8 @@ import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 import {
   admissionCertRulesKey,
   admissionRulesKey,
-  type AdmittedTxValidationCert,
-} from "./admission-validation-cert.js";
+} from "./admission-rules-key.js";
+import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import {
   decodeCheckedCandidate,
   encodeCheckedCandidate,

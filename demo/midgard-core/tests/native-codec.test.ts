@@ -623,7 +623,10 @@ describe("Midgard native v1 codec", () => {
     const acceptedBytes = encodeMidgardNativeScript(accepted);
     const decoded = decodeMidgardNativeScript(acceptedBytes);
 
-    expect(encodeMidgardNativeScript(decoded.script)).toEqual(acceptedBytes);
+    // Compared as bytes: `toEqual` walks these 524,261 one by one, in seconds.
+    expect(
+      encodeMidgardNativeScript(decoded.script).equals(acceptedBytes),
+    ).toBe(true);
     expect(
       verifyMidgardNativeScript(decoded.script, {
         witnessSigners: new Set([Buffer.alloc(28, 0xbb).toString("hex")]),

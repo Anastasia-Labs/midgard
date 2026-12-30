@@ -134,8 +134,9 @@ export const deadEntries = (
     for (const source of sources) {
       for (const item of registry.entries(root, source)) {
         counts[registry.name] += 1;
-        const found = item.glob
-          ? files.some((file) => globToRegExp(item.glob).test(file))
+        const pattern = item.glob && globToRegExp(item.glob);
+        const found = pattern
+          ? files.some((file) => pattern.test(file))
           : present.has(item.path) || directories.has(item.path);
         if (!found)
           dead.push({

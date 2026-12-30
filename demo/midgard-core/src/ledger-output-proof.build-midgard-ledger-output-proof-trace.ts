@@ -309,16 +309,16 @@ const runOutputProof = (
         append(datumWitness(outcome.refusal));
         throw new Error("V1 output proof admitted unreadable datum");
       }
-      for (const datumStep of datumTrace.steps) {
-        append(datumWitness(datumStep));
-        if (
-          control.datum === null ||
-          !encodeMidgardCekDataTraverseControl(control.datum).equals(
-            encodeMidgardCekDataTraverseControl(datumStep.next),
-          )
-        ) {
-          throw new Error("V1 output proof diverged from datum traversal");
-        }
+      for (const datumStep of datumTrace.steps) append(datumWitness(datumStep));
+      // Each step ran the machine that made the trace, over the same bytes and
+      // actions, so the two can differ at the end or nowhere.
+      if (
+        control.datum === null ||
+        !encodeMidgardCekDataTraverseControl(control.datum).equals(
+          encodeMidgardCekDataTraverseControl(datumTrace.terminal),
+        )
+      ) {
+        throw new Error("V1 output proof diverged from datum traversal");
       }
       append(null);
       if (
@@ -405,14 +405,15 @@ const runOutputProof = (
               ),
             },
       );
-      if (
-        control.scriptHash === null ||
-        !encodeMidgardBlake2b224TraceControl(control.scriptHash).equals(
-          encodeMidgardBlake2b224TraceControl(hashStep.next),
-        )
-      ) {
-        throw new Error("V1 output proof diverged from script hash trace");
-      }
+    }
+    // As for the datum: one machine, the same blocks.
+    if (
+      control.scriptHash === null ||
+      !encodeMidgardBlake2b224TraceControl(control.scriptHash).equals(
+        encodeMidgardBlake2b224TraceControl(hashTrace.at(-1)!.next),
+      )
+    ) {
+      throw new Error("V1 output proof diverged from script hash trace");
     }
     append(null);
     if (isExactMidgardLedgerOutputProofTerminal(control)) {

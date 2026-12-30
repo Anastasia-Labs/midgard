@@ -230,6 +230,7 @@ export const captureTransitionTraceL1Events = async ({
               ? "deposit_history_data"
               : "withdrawal_history_data",
           )!;
+          const openOrder = SDKUsers.historyOrderOpener(deployment, retained);
           for (const anchor of anchors) {
             const unit = definition.policy + (anchor.key ?? "");
             if (!units.has(unit)) newUnits.add(unit);
@@ -241,10 +242,8 @@ export const captureTransitionTraceL1Events = async ({
               continue;
             // Select against the full list to reject overlapping gaps.
             // Opening the Order binds the event ID to this exact NFT key.
-            const witness = SDKUsers.openHistoryOrder(
+            const witness = openOrder(
               SDKUsers.selectHistoryWitness(anchors, anchor.key!),
-              deployment,
-              retained,
             );
             const captured = SDKUsers.captureEventHistoryWitness(
               witness,

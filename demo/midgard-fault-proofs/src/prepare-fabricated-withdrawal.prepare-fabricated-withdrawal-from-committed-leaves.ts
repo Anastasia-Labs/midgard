@@ -24,23 +24,18 @@ import {
 } from "./transition-trace/phas.js";
 
 /**
- * Core builder: authenticates the raw committed withdrawal leaves against the
- * header's counted `withdrawals_root` **and** `withdrawal_count`, classifies one
- * leaf against the authenticated L1 witness, then emits the membership proof, the
- * retained content opening, and the exact step-02 state.
+ * Authenticates the raw committed withdrawal leaves against the header's counted
+ * `withdrawals_root` **and** `withdrawal_count`, and decodes every one of them.
  */
-export const prepareFabricatedWithdrawalFromCommittedLeaves = async ({
+export const openCommittedWithdrawalLeaves = async ({
   headerHash,
   committedWithdrawalsRoot,
   withdrawalCount,
-  headerStartTime,
-  headerEndTime,
   entries,
-  witness,
-  committedWithdrawalIdCbor,
-  minimumConfirmationDepth,
-  outputDir,
-}: PrepareFabricatedWithdrawalFromCommittedLeavesOptions): Promise<PreparedFabricatedWithdrawalOutput> => {
+}: Pick<
+  PrepareFabricatedWithdrawalFromCommittedLeavesOptions,
+  "headerHash" | "committedWithdrawalsRoot" | "withdrawalCount" | "entries"
+>) => {
   const phasEntries = entries.map(([keyHex, valueHex], index) => ({
     key: hexOf(keyHex, `withdrawals[${index.toString()}].key`),
     value: hexOf(valueHex, `withdrawals[${index.toString()}].value`),
@@ -72,6 +67,35 @@ export const prepareFabricatedWithdrawalFromCommittedLeaves = async ({
       `header_hash=${headerHash.toLowerCase()} commits an empty withdrawal source set`,
     );
   }
+  return { phas, countedRoot, leaves };
+};
+
+/**
+ * Core builder: opens the committed leaves, classifies one of them against the
+ * authenticated L1 witness, then emits the membership proof, the retained
+ * content opening, and the exact step-02 state.
+ */
+export const prepareFabricatedWithdrawalFromCommittedLeaves = async ({
+  headerHash,
+  committedWithdrawalsRoot,
+  withdrawalCount,
+  headerStartTime,
+  headerEndTime,
+  entries,
+  witness,
+  committedWithdrawalIdCbor,
+  minimumConfirmationDepth,
+  outputDir,
+  openLeaves = openCommittedWithdrawalLeaves,
+}: PrepareFabricatedWithdrawalFromCommittedLeavesOptions & {
+  readonly openLeaves?: typeof openCommittedWithdrawalLeaves;
+}): Promise<PreparedFabricatedWithdrawalOutput> => {
+  const { phas, countedRoot, leaves } = await openLeaves({
+    headerHash,
+    committedWithdrawalsRoot,
+    withdrawalCount,
+    entries,
+  });
   const challengedLeaf =
     committedWithdrawalIdCbor === undefined
       ? leaves[0]
