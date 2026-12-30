@@ -44,7 +44,7 @@ export const createWatcherCatalogueReplayer = async (input: {
   const resolveHistory = async (
     categoryName: "fabricatedDeposit" | "fabricatedWithdrawal",
   ) => {
-    // Resolve each chain independently, including its catalogue
+    // Resolve each missing chain independently, including its catalogue
     // proof, every step hash and the reapplied history retention address.
     const resolved = await resolveFaultProofDeploymentContracts({
       blueprint: binding.blueprint,
@@ -61,9 +61,11 @@ export const createWatcherCatalogueReplayer = async (input: {
       );
     return chain.history;
   };
+  const { contracts } = binding.resolvedContracts;
   const [deposit, withdrawal] = await Promise.all([
-    resolveHistory("fabricatedDeposit"),
-    resolveHistory("fabricatedWithdrawal"),
+    contracts.fabricatedDeposit?.history ?? resolveHistory("fabricatedDeposit"),
+    contracts.fabricatedWithdrawal?.history ??
+      resolveHistory("fabricatedWithdrawal"),
   ]);
   const replayer = createCatalogueCompleteCanonicalReplay({
     lucid: input.lucid,
