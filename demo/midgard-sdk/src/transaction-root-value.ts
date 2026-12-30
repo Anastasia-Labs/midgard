@@ -85,7 +85,12 @@ export const encodeValidatedTransactionRootValue = (
 export const decodeCanonicalTransactionLeaf = (bytes: Uint8Array) => {
   const { tx, proofSource } = decodeMidgardNativeTxWithProofSource(bytes);
   const key = computeMidgardNativeTxId(tx);
-  return { tx, key, value: encodeL2TransactionSource(key, proofSource) };
+  return {
+    tx,
+    key,
+    proofSource,
+    value: encodeL2TransactionSource(key, proofSource),
+  };
 };
 
 export const encodeTransactionRootValue = (txCanonicalCbor: Buffer): Buffer => {

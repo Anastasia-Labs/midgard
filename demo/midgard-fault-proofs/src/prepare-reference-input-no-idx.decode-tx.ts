@@ -1,18 +1,12 @@
+import { decodeMidgardNativeByteListPreimage } from "@al-ft/midgard-core";
 import {
-  decodeMidgardNativeByteListPreimage,
-  encodeMidgardNativeTxCompact,
-  formatUnknownError,
-} from "@al-ft/midgard-core";
-import {
-  decodeCanonicalTransactionLeaf,
   type MidgardTxInput,
   type NativeTxCompact as NativeTxCompactData,
 } from "@al-ft/midgard-sdk/core";
 
-import { parseHex } from "./json-file.js";
+import { decodeListedTransaction } from "./decode-listed-transaction.js";
 import { type NodeTransactionPayload } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
-import { nativeTxFromCoreCompact } from "./step-support.js";
 
 /**
  * One reference input of the bad transaction, as committed by its native
@@ -98,38 +92,17 @@ export type ReferenceInputNoIdxDetectedViolation = Readonly<{
 }>;
 
 export const decodeTx = (payload: NodeTransactionPayload): DecodedTx => {
-  const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
-  const txCbor = parseHex(payload.txCbor, `tx ${nodeTxId} CBOR`);
-  let leaf: ReturnType<typeof decodeCanonicalTransactionLeaf>;
-  try {
-    leaf = decodeCanonicalTransactionLeaf(Buffer.from(txCbor, "hex"));
-  } catch (cause) {
-    throw new Error(
-      `Failed to decode native Midgard tx ${nodeTxId}: ${formatUnknownError(cause)}`,
-    );
-  }
-  const nativeTx = leaf.tx;
-  const computed = leaf.key.toString("hex");
-  if (computed !== nodeTxId) {
-    throw new Error(
-      `Node tx id mismatch: listed=${nodeTxId}, computed=${computed}.`,
-    );
-  }
+  const { nativeTx, ...listed } = decodeListedTransaction(payload);
   const referenceInputCbors = decodeMidgardNativeByteListPreimage(
     nativeTx.body.referenceInputsPreimageCbor,
-    `tx ${nodeTxId} reference_inputs`,
+    `tx ${listed.nodeTxId} reference_inputs`,
   ).map((bytes) => Buffer.from(bytes).toString("hex"));
   const outputsPreimageCbor = decodeMidgardNativeByteListPreimage(
     nativeTx.body.outputsPreimageCbor,
-    `tx ${nodeTxId} outputs`,
+    `tx ${listed.nodeTxId} outputs`,
   ).map((bytes) => Buffer.from(bytes).toString("hex"));
   return {
-    nodeTxId,
-    nativeTxCompact: nativeTxFromCoreCompact(nativeTx.compact),
-    nativeCompactCbor: encodeMidgardNativeTxCompact(nativeTx.compact).toString(
-      "hex",
-    ),
-    l2TransactionSourceCbor: leaf.value.toString("hex"),
+    ...listed,
     referenceInputs: spendInputsWitnessFromCbors(
       referenceInputCbors,
       "reference_inputs",
