@@ -376,8 +376,8 @@
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.create-live-da-bond-pool-journey-port.ts",
-    "max": 1602,
-    "reason": "createLiveDaBondPoolJourneyPort is the dominant indivisible declaration (1473 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The journey is a tool, so the availability command flow reads through the Kupmios adapter (anchor, status and the Open commitment's unit history from Kupo and Ogmios) and the CLI it spawns selects the node-ledger access; no role store is opened."
+    "max": 824,
+    "reason": "Assembles the live DA bond pool journey port over one deployment; bond context, challenger funding, committee setup, availability and block commits live in their own modules."
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.test-support.ts",
