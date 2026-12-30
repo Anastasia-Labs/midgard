@@ -353,7 +353,7 @@ Then one command runs the drill:
 node dist/devnet-stack.js fault-journey --run-dir "$run" --families invalidSignature
 ```
 
-It warms the drill's replay store, runs the families (all of them without
+It warms the drill's replay store, runs the families (`transitionTrace` without
 `--families`) and, when a family left the adversary's operator convicted and
 its node stopped, registers that operator again and starts the node
 (`join-node --node <adversary> --rejoin`). It exits non-zero at the first

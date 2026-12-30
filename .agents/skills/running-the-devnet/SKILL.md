@@ -23,8 +23,9 @@ removes it, that another operator continues, and that the removed one can rejoin
 
 - `up` builds what is stale, resumes a partial run, and returns only when every service
   is ready. No separate wait is needed.
-- `down` keeps all state. To discard a run, `down` it and delete the whole directory,
-  never part of it.
+- `make devnet-down` keeps all state and leaves the chain's containers running. To stop
+  those too, run `node demo/midgard-node-tools/dist/devnet-stack.js down --run-dir "$run" --l1`.
+  To discard a run, do that and delete the whole directory, never part of it.
 - It needs about 13 GB of free memory. Keep the run directory's path short and outside
   `/tmp`.
 - A second run in the same checkout needs its own
