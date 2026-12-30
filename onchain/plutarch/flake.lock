@@ -743,7 +743,7 @@
         "iohk-nix": "iohk-nix",
         "nixpkgs": [
           "haskell-nix",
-          "nixpkgs-2411"
+          "nixpkgs-2511"
         ],
         "pre-commit-hooks": "pre-commit-hooks",
         "systems": "systems"
