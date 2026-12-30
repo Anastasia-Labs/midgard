@@ -660,9 +660,14 @@
     "reason": "Test registration “fault-proof contract builder” (1186 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. Its expectations recompute bindings with the pinned WASM API in the shared independent test oracle and name every shared source-authentication and map owner."
   },
   {
-    "file": "midgard-validation/src/cek-executor.structural-executor.ts",
-    "max": 1771,
-    "reason": "StructuralExecutor is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules. Variable lookup refuses Cardano's unbound index 0 at the step it occurs. Case on a constant delegates to cek-executor.case-constant.ts through a host that carries the semantic store; builtin argument presentation is presentMidgardCekDirectArgument in cek-builtin.argument-kinds.ts; a semantic step's arguments and result are presented, and whether a builtin step is semantic is decided, in cek-executor.semantic-presentation.ts."
+    "file": "midgard-validation/src/cek-executor.structural-builtin-steps.ts",
+    "max": 677,
+    "reason": "The staged builtin step rules of the CEK structural executor: one responsibility, held as methods over the shared machine state in cek-executor.structural-machine.ts."
+  },
+  {
+    "file": "midgard-validation/src/cek-executor.structural-return-steps.ts",
+    "max": 515,
+    "reason": "The return, builtin application and case selection rules of the CEK structural executor: one responsibility, held as methods over the shared machine state."
   },
   {
     "file": "midgard-validation/tests/cek-executor.test.ts",
