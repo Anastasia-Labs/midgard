@@ -256,8 +256,9 @@ const integrity = (detail: string): Intervention => ({
   detail,
 });
 
-/** Internal fault seam for the negative property tests (not exported publicly). */
+/** Internal test seams (not exported publicly). */
 export const rewindFaults = new WeakMap<FactStore, RewindFault>();
+export const internalLiveSets = new WeakMap<FactStore, Set<string>>();
 
 const LOAD_PAGE = 10_000;
 const DEFAULT_PRUNE_BUDGET = 5_000;
@@ -310,10 +311,7 @@ export const createFactStore = (
   let lostFrom: WriterLease | null = null;
   let epoch = 0;
   let fenced = false;
-  /**
-   * Set when a seed write's commit outcome is unknown and the store could
-   * not be read back: the live set may lack its rows until a start reloads it.
-   */
+  /** Set when a seed write's commit outcome is unknown and unread back. */
   let liveStale = false;
   const notStarted: StoreError = {
     kind: "error",
@@ -588,5 +586,6 @@ export const createFactStore = (
         }
       }),
   };
+  internalLiveSets.set(store, live);
   return store;
 };

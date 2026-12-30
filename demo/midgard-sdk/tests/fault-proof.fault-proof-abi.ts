@@ -9,8 +9,7 @@ import {
 import { CML, Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import * as SDK from "@/index.js";
-
+import * as SDK from "../src/index.js";
 import {
   acceptedVerdictSubject,
   DoubleSpendStep01Datum,

@@ -99,6 +99,8 @@ export type SeedRun = Readonly<{
   afterPrune(): Promise<void>;
   /** The reference replay's step at `height`: tracks and seeds as the store did. */
   replay(reference: FactStore, height: number): Promise<void>;
+  /** Independent tracked set for the reference store (tracking outlives rewinds). */
+  expectedTrackedSet(base: TrackedSet): TrackedSet;
   /** The model's live tracked keys, as the store can know them now. */
   liveTracked(model: readonly string[]): string[];
   close(): void;
@@ -258,6 +260,8 @@ export const createSeedRun = (
       // Reload the tracked-outref cache with the seed rows.
       await reference.start();
     },
+    expectedTrackedSet: (base) =>
+      addedFrom === null ? base : withTrackedAddresses(base, added),
     liveTracked: (model) =>
       [
         // Before the first seed the store cannot know pre-origin UTxOs; once

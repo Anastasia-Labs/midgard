@@ -126,6 +126,28 @@ export function mixedEntries(
   offset = 0,
   initialRoot = SDK.EMPTY_MERKLE_TREE_ROOT,
 ) {
+  // Derive Plutus Data CBOR envelopes once from SDK schemas instead of
+  // invoking WASM `Data.to` twice per transaction across 10k-tx blocks.
+  const sentinel = Buffer.alloc(32, 0xaa);
+  const evTemplate = Buffer.from(
+    Data.to(
+      { L2TransactionEventKey: { tx_id: sentinel.toString("hex") } },
+      SDK.EventKey,
+    ),
+    "hex",
+  );
+  const evPos = evTemplate.indexOf(sentinel);
+  const evPrefix = evTemplate.subarray(0, evPos);
+  const evSuffix = evTemplate.subarray(evPos + 32);
+
+  const stepTemplate = Buffer.from(
+    Data.to({ step_index: 0n, phase: "L2Transaction" }, SDK.EventToStepValue),
+    "hex",
+  );
+  const stepPos = stepTemplate.indexOf(encodeCborInteger(0n), 3);
+  const stepPrefix = stepTemplate.subarray(0, stepPos);
+  const stepSuffix = stepTemplate.subarray(stepPos + 1);
+
   let state = initialRoot;
   const transactions = [];
   const leaves: Leaf[] = [];
@@ -146,8 +168,9 @@ export function mixedEntries(
       phase: "L2Transaction" as const,
     };
     const event = { L2TransactionEventKey: { tx_id: txId.toString("hex") } };
+    const stepIndexCbor = encodeCborInteger(step.step_index);
     steps.push({
-      key: encodeCborInteger(step.step_index),
+      key: stepIndexCbor,
       value: SDK.encodeTransitionStepCbor({
         ...step,
         schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
@@ -159,8 +182,8 @@ export function mixedEntries(
       }),
     });
     events.push({
-      key: Buffer.from(Data.to(event, SDK.EventKey), "hex"),
-      value: Buffer.from(Data.to(step, SDK.EventToStepValue), "hex"),
+      key: Buffer.concat([evPrefix, txId, evSuffix]),
+      value: Buffer.concat([stepPrefix, stepIndexCbor, stepSuffix]),
     });
     totalFees += fee;
   }

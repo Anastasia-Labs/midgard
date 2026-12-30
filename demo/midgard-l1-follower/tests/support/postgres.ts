@@ -28,6 +28,16 @@ export const withAdmin = async <T>(
 
 export type TestDatabase = Readonly<{ name: string; url: string }>;
 
+const resetPublicSchema = async (database: TestDatabase): Promise<void> => {
+  const client = new pg.Client({ ...admin, database: database.name });
+  await client.connect();
+  try {
+    await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+  } finally {
+    await client.end();
+  }
+};
+
 /**
  * Fresh databases on the workspace test cluster (127.0.0.1:5433,
  * `scripts/start-test-postgres.sh`), named under the per-worktree
@@ -35,22 +45,41 @@ export type TestDatabase = Readonly<{ name: string; url: string }>;
  */
 export const testDatabases = () => {
   const created: string[] = [];
+  let shared: TestDatabase | undefined;
   const prefix = (
     process.env.MIDGARD_TEST_DATABASE_PREFIX ?? "midgard_test_l1_follower"
   )
     .toLowerCase()
     .replace(/[^a-z0-9_]/gu, "_");
+  const create = async (): Promise<TestDatabase> => {
+    const name = `${prefix}_${randomBytes(6).toString("hex")}`;
+    await withAdmin(async (client) => {
+      await client.query(`CREATE DATABASE ${name}`);
+      await client.query(`ALTER DATABASE ${name} SET synchronous_commit = off`);
+    });
+    created.push(name);
+    return {
+      name,
+      url: `postgresql://${admin.user}:${admin.password}@${admin.host}:${String(admin.port)}/${name}`,
+    };
+  };
   return {
-    create: async (): Promise<TestDatabase> => {
-      const name = `${prefix}_${randomBytes(6).toString("hex")}`;
-      await withAdmin((client) => client.query(`CREATE DATABASE ${name}`));
-      created.push(name);
-      return {
-        name,
-        url: `postgresql://${admin.user}:${admin.password}@${admin.host}:${String(admin.port)}/${name}`,
-      };
+    create,
+    /**
+     * Returns one suite-scoped database, resetting its `public` schema
+     * (`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`) between sequential
+     * scenarios instead of repeating `CREATE DATABASE` / `DROP DATABASE`.
+     */
+    reuse: async (): Promise<TestDatabase> => {
+      if (shared === undefined) {
+        shared = await create();
+        return shared;
+      }
+      await resetPublicSchema(shared);
+      return shared;
     },
     dropAll: async (): Promise<void> => {
+      shared = undefined;
       if (created.length === 0) return;
       await withAdmin(async (client) => {
         for (const name of created.splice(0))

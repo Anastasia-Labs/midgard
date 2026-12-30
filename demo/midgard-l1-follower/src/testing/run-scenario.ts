@@ -21,6 +21,7 @@ import {
   type ForkScenario,
   type ForkStep,
 } from "./episodes.js";
+import { createRollingSqliteReference } from "./reference-store.js";
 import { diffDumps, dumpStore, type StoreDump } from "./replay.js";
 import { diffPruned, dumpRetained } from "./retention.js";
 import { Rng } from "./rng.js";
@@ -246,30 +247,24 @@ export const runForkScenario = async (
     origin: SIM_ORIGIN,
     stats,
   });
-  /** A fresh forward-only replay of `canonical`, tracking and seeding where the store did. */
-  const rebuild = async (): Promise<FactStore> => {
-    const reference = openSqliteFactStore({
-      ...optionsFor("sqlite"),
-      path: ":memory:",
-    });
-    // Every result is checked: a refusal here (store_locked included) is a
-    // failed run, never a replay that silently stopped.
-    const started = await reference.start();
-    if (started.kind !== "ready")
-      throw new ForkFailure(`reference start: ${started.kind}`);
-    const init = await reference.initialize(SIM_ORIGIN);
-    if (init.kind !== "initialized")
-      throw new ForkFailure(`reference initialize: ${init.kind}`);
-    await seedRun.replay(reference, SIM_ORIGIN.height);
-    for (const block of canonical) {
-      const applied = await reference.applyBlock(block);
-      if (applied.kind !== "applied")
-        throw new ForkFailure(`reference replay: ${applied.kind}`);
-      await seedRun.replay(reference, block.height);
-    }
-    return reference;
-  };
-  let reference = await rebuild();
+  const reference = await createRollingSqliteReference({
+    optionsFor,
+    k: options.k,
+    bootstrap: async (ref) => {
+      // Every result is checked: a refusal here (store_locked included) is a
+      // failed run, never a replay that silently stopped.
+      const started = await ref.start();
+      if (started.kind !== "ready")
+        throw new ForkFailure(`reference start: ${started.kind}`);
+      const init = await ref.initialize(SIM_ORIGIN);
+      if (init.kind !== "initialized")
+        throw new ForkFailure(`reference initialize: ${init.kind}`);
+      await seedRun.replay(ref, SIM_ORIGIN.height);
+    },
+    ...(walletSeed === undefined
+      ? {}
+      : { afterHeight: (ref, height) => seedRun.replay(ref, height) }),
+  });
   /** Prunes the store under test to completion, in small budgeted steps. */
   const pruneAll = async (): Promise<void> => {
     for (let n = 0; n < SIM_PRUNE_MAX_STEPS; n += 1) {
@@ -298,7 +293,11 @@ export const runForkScenario = async (
     const s = cursor?.prunedThroughSlot ?? SIM_ORIGIN.point.slot;
     if (s === SIM_ORIGIN.point.slot) return diffDumps(actual, expected);
     const pins = optionsFor("sqlite").retentionPins ?? {};
-    return diffPruned(actual, expected, await dumpRetained(reference, pins, s));
+    return diffPruned(
+      actual,
+      expected,
+      await dumpRetained(reference.store, pins, s),
+    );
   };
   let index = 0;
   try {
@@ -328,7 +327,7 @@ export const runForkScenario = async (
       if (event.kind === "roll_forward") {
         const block = decodeBlock(event.block);
         canonical.push(block);
-        const applied = await reference.applyBlock(block);
+        const applied = await reference.applyBlock(block, canonical);
         if (applied.kind !== "applied")
           throw new ForkFailure(`reference apply: ${applied.kind}`);
       } else {
@@ -343,20 +342,22 @@ export const runForkScenario = async (
           )
         )
           canonical.pop();
-        await reference.close();
-        reference = await rebuild();
+        await reference.rollbackTo(canonical.length, canonical);
+        if (walletSeed !== undefined)
+          reference.store.setTrackedSet(
+            seedRun.expectedTrackedSet(optionsFor("sqlite").trackedSet),
+          );
       }
       const seeded = await seedRun.afterEvent(index);
       if (typeof seeded === "string") throw new ForkFailure(seeded);
       if (seeded.rebuild) {
-        await reference.close();
-        reference = await rebuild();
+        await reference.rebuild(canonical);
       }
       if (step.prune === true) {
         await pruneAll();
         await seedRun.afterPrune();
       }
-      const expectedDump = await dumpStore(reference);
+      const expectedDump = await dumpStore(reference.store);
       const diff = await compare(expectedDump);
       if (diff !== null)
         throw new ForkFailure(`state differs from a fresh replay: ${diff}`);
@@ -367,9 +368,9 @@ export const runForkScenario = async (
         throw new ForkFailure(
           `invariants: ${report.violations.map((v) => v.check).join(", ")}`,
         );
-      if (store.liveOutRefCount() !== reference.liveOutRefCount())
+      if (store.liveOutRefCount() !== reference.store.liveOutRefCount())
         throw new ForkFailure(
-          `tracked-outref cache ${store.liveOutRefCount()} vs fresh ${reference.liveOutRefCount()}`,
+          `tracked-outref cache ${store.liveOutRefCount()} vs fresh ${reference.store.liveOutRefCount()}`,
         );
       if (step.checkpoint !== undefined) {
         const failure = await checkpointFailure(store, {
@@ -382,7 +383,7 @@ export const runForkScenario = async (
       for (const projection of projections) {
         const failure = await projection.check?.({
           store,
-          reference,
+          reference: reference.store,
           step,
           chain,
         });
