@@ -301,18 +301,16 @@ export class AvailabilityResponder {
     if (now >= record.response_deadline) return "deadline_passed";
     const payload = await this.deps.payload(record.commitment);
     if (payload === undefined) return undefined;
-    const plans = SDK.planDaAvailabilityPublications({
+    const active = nextTranche.datum.Active;
+    const [plan] = SDK.planDaAvailabilityPublications({
       commitment: record.commitment,
       challengeAssetName: record.challenge_asset_name,
       payload,
+      trancheIndex: active.descriptor.tranche_index,
     });
-    const active = nextTranche.datum.Active;
-    const publication = plans
-      .find(
-        (plan) =>
-          plan.descriptor.tranche_index === active.descriptor.tranche_index,
-      )
-      ?.publications.find((item) => item.chunk_offset === active.next_offset);
+    const publication = plan?.publications.find(
+      (item) => item.chunk_offset === active.next_offset,
+    );
     if (
       publication === undefined ||
       publication.previous_accumulator !== active.accumulator

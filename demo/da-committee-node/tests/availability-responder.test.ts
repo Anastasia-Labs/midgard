@@ -107,6 +107,40 @@ describe("availability responder lifecycle", () => {
     expect(offsets).toEqual([0n, 4_096n]);
   });
 
+  it("publishes the first chunk of the second tranche, as the whole payload's plan has it, once the first tranche has settled", async () => {
+    const bytes = new Uint8Array(4 * 1024 * 1024 + 5_000).fill(9);
+    const { challenge } = challengeFixture(bytes);
+    const published: SDK.DaAvailabilityPublicationDatum[] = [];
+    const responder = new AvailabilityResponder({
+      payload: async () => bytes,
+      discover: async () => [
+        {
+          ...challenge,
+          terminal: {
+            ...challenge.terminal,
+            datum: { ...challenge.terminal.datum, next_tranche_index: 1n },
+          },
+        },
+      ],
+      reconcile: async () => "ready",
+      now: () => 2_000,
+      execute: async (action) => {
+        if (action.kind !== "publish") throw new Error("Expected publication");
+        published.push(action.publication);
+        return "included";
+      },
+    });
+    expect(await responder.tick()).toMatchObject({ action: "publish" });
+    const { commitment, challenge_asset_name } = challenge.record.datum;
+    const plans = SDK.planDaAvailabilityPublications({
+      commitment,
+      payload: bytes,
+      challengeAssetName: challenge_asset_name,
+    });
+    expect(plans).toHaveLength(2);
+    expect(published).toEqual([plans[1]!.publications[0]]);
+  });
+
   it("reconciles an ambiguous transaction before reading payloads or constructing another action", async () => {
     const fixture = challengeFixture();
     const discover = vi.fn(async () => [fixture.challenge]);
