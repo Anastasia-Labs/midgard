@@ -264,7 +264,8 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
     git("rm", "-rq", "--ignore-unmatch", ".");
     git("commit", "--quiet", "--allow-empty", "-m", "empty");
     for (const [path, content] of Object.entries({
-      "demo/pnpm-workspace.yaml": "packages:\n  - lib\n  - app\n  - e2e\n  - far\n",
+      "demo/pnpm-workspace.yaml":
+        "packages:\n  - lib\n  - app\n  - e2e\n  - far\n",
       "demo/lib/package.json": JSON.stringify({
         name: "lib",
         scripts: { typecheck: "tsc --noEmit" },
