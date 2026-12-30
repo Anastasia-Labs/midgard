@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import {
   atomicJson,
   filesUnder,
+  gitIgnored,
   hashFiles,
   identityOf,
   json,
@@ -35,6 +36,7 @@ export const nativeInputs = (root, name) => {
   const pkg = packageByName(root, name);
   const recipe = NATIVE_RECIPES[pkg.name];
   const script = `${recipe.recipe}:contrib-raw`;
+  const ignored = gitIgnored(root);
   return identityOf({
     ...hashFiles(
       root,
@@ -42,7 +44,7 @@ export const nativeInputs = (root, name) => {
         .map((path) => resolve(root, pkg.directory, path))
         .filter(existsSync)
         .flatMap((path) =>
-          statSync(path).isDirectory() ? filesUnder(path) : [path],
+          statSync(path).isDirectory() ? filesUnder(path, { ignored }) : [path],
         ),
     ).files,
     [`${pkg.directory}/package.json ${script}`]: sha256(
