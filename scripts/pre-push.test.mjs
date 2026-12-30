@@ -266,12 +266,12 @@ test("a rerun gets only the time that is left", async () => {
       now: () => clock,
       run: async (_root, _step, { timeoutMs }) => {
         limits.push(timeoutMs);
-        clock += 170_000;
+        clock += 100_000;
         return failed;
       },
     },
   );
-  assert.deepEqual(limits, [180_000, 130_000]);
+  assert.deepEqual(limits, [180_000, 80_000]);
 });
 
 test("a failure that uncommitted work could explain is reported, not enforced", async () => {
@@ -293,7 +293,7 @@ test("checks stop at the time limit, and a retry repeats nothing that passed", a
     now: () => clock,
     onPassed: (name) => {
       done.push(name);
-      clock += 200_000;
+      clock += 100_000;
     },
   };
   const steps = [step("a"), step("b"), step("c")];
@@ -379,6 +379,14 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
   assert.ok(source.includes("types of app"), "a dependent can break");
   assert.ok(source.includes("types of e2e"), "so can tests that use it");
   assert.ok(!source.includes("types of far"), "nobody sees e2e's tests");
+  const both = names(["demo/lib/src/a.ts", "demo/e2e/src/a.ts"]).filter(
+    (name) => /^types|^tests/u.test(name),
+  );
+  assert.deepEqual(
+    both,
+    ["types of lib", "types of e2e", "types of app", "types of far"],
+    "edited packages come before their dependents",
+  );
   const tests = names(["demo/lib/tests/a.test.ts"]);
   assert.ok(tests.includes("types of lib"));
   assert.ok(!tests.includes("types of app"), "no package sees another's tests");

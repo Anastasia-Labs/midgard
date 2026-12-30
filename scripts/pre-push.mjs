@@ -5,16 +5,16 @@
 // Rules this file keeps, so that a stop is always worth the reader's time:
 //   * It blocks only when a check ran and found a defect in what is pushed: a
 //     stale lockfile, a formatting or lint error in a pushed file, a Nix hash
-//     left behind, a type error, a Plutarch test that failed, or any other test
-//     that failed twice.
+//     left behind, a type error, or a test that failed twice.
 //   * A check that cannot run says so in one line and blocks nothing.
 //   * Checks read the working tree. Where uncommitted changes could explain a
 //     result, it is reported as such: a failure does not block, and a pass is
 //     not relied on again.
 //   * It changes nothing in the checkout, except that it copies a blueprint in
 //     where there is none.
-//   * A step stops after STEP_LIMIT_MS and the whole run after TOTAL_LIMIT_MS;
-//     what is left is CI's.
+//   * The packages the push edits come first, because most failures CI finds
+//     are in them. Then the types of the packages that depend on them, for as
+//     long as TOTAL_LIMIT_MS allows. What is left is CI's.
 //
 // Usage: node scripts/pre-push.mjs [--remote SHA] [--list]
 //   --remote  what the pushed branch holds now, so that a second push is
@@ -50,8 +50,7 @@ import { INPUT_GLOBS as NIX_HASH_INPUTS } from "./release/nix-hashes.mjs";
 import { main as syncBlueprintFrom } from "./sync-blueprint-from.mjs";
 
 export const BLOCKED = 10;
-const STEP_LIMIT_MS = 180_000;
-const TOTAL_LIMIT_MS = 300_000;
+const TOTAL_LIMIT_MS = 180_000;
 const ESLINT_BATCH = 150;
 // The largest package's type check needs about 3 GB.
 const TYPES_BYTES = 4 * 1024 ** 3;
@@ -255,6 +254,8 @@ const toolingTests = (root, changed) => {
     if (existsSync(resolve(root, directory)))
       for (const name of readdirSync(resolve(root, directory)))
         if (name.endsWith(".test.mjs")) files.add(`${directory}/${name}`);
+  // Real builds, for longer than a push may wait. Midgard Node CI runs it.
+  files.delete("scripts/contrib/build-freshness.test.mjs");
   if (files.size === 0) return [];
   const step = (paths) => ({
     name: `self-tests of the changed tooling (${String(paths.length)} file(s))`,
@@ -408,36 +409,10 @@ const packageSteps = (root, changed, since) => {
   };
 
   return [
-    ...touched.flatMap((name) => [...typecheck(name), ...tests(name)]),
+    ...touched.flatMap(typecheck),
+    ...touched.flatMap(tests),
     ...dependents.flatMap(typecheck),
-    ...dependents.flatMap(tests),
   ];
-};
-
-// A first compile of the contracts takes far longer than a push may wait, so
-// this runs where they were compiled before.
-const plutarchSteps = (root, changed) => {
-  if (
-    !changed.some((path) => /^onchain\/plutarch\/.*\.(?:hs|cabal)$/u.test(path))
-  )
-    return [];
-  // They run in one process on fixed inputs, so a failure needs no second run.
-  const step = {
-    name: "Plutarch tests",
-    argv: ["cabal", "test", "midgard-tests"],
-    cwd: "onchain/plutarch",
-    cannot: existsSync(resolve(root, "onchain/plutarch/dist-newstyle"))
-      ? undefined
-      : "the contracts were never compiled in this checkout",
-    affects: (path) => path.startsWith("onchain/plutarch/"),
-    // A failed test, or a compiler error in one of our modules.
-    defect: ({ output }) =>
-      matching(
-        output,
-        /\bFAIL\b|^(?:src|app|tests)\/\S+\.hs:\d+:\d+: error/u,
-      ) || undefined,
-  };
-  return [step];
 };
 
 // --- running them -----------------------------------------------------------
@@ -496,7 +471,6 @@ export const planPush = (root, { remote } = {}) => {
       ...nixStep(root, changed),
       ...toolingTests(root, changed),
       ...packageSteps(root, changed, since),
-      ...plutarchSteps(root, changed),
       ...(lintLast ? lint : []),
       ...rules,
     ],
@@ -575,7 +549,7 @@ export const runPush = async (
     const attempt = (candidate) =>
       run(root, candidate, {
         signal: stop.signal,
-        timeoutMs: Math.max(1, Math.min(STEP_LIMIT_MS, left())),
+        timeoutMs: Math.max(1, left()),
       });
     const before = now();
     const first = await attempt(step);
