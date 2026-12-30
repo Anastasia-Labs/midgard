@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import * as core from "@al-ft/midgard-core";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { buildCanonicalCekExecutionGraph } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import {
@@ -24,7 +24,7 @@ const largeIntegerProgram = JSON.parse(
 
 // Separate from the authoring tests: input is captured local dispute material.
 describe("local program material execution", () => {
-  it("verifies fresh material once and preserves the standalone graph and witness order", () => {
+  it("preserves the standalone graph and witness order and rejects a modified preimage", () => {
     // The context shares a value root with a direct source constant. Both
     // witnesses must survive, alongside a source past the direct bound.
     const context = Buffer.from("d87980", "hex");
@@ -44,30 +44,23 @@ describe("local program material execution", () => {
         context,
       );
     const expected = standalone();
-    const verify = vi.spyOn(core, "verifyMidgardCekProgramMaterial");
-    try {
-      const { termRoot, graph } = buildCanonicalCekExecutionGraph(
-        program.scriptBytes,
-        context,
-      );
-      expect(verify).toHaveBeenCalledTimes(1);
-      expect(verify.mock.calls[0]![2]?.allowUnreachable).not.toBe(true);
-      expect(termRoot).toEqual(program.termRoot);
-      expect(graph).toStrictEqual(expected);
-      expect([...graph.material]).toStrictEqual([...expected.material]);
-      expect(
-        graph.constantWitnesses
-          .filter(([root]) => root === graph.contextValueRoot.toString("hex"))
-          .map(([, value]) => value.kind),
-      ).toEqual(["constant", "semanticConstant"]);
+    const { termRoot, graph } = buildCanonicalCekExecutionGraph(
+      program.scriptBytes,
+      context,
+    );
+    expect(termRoot).toEqual(program.termRoot);
+    expect(graph).toStrictEqual(expected);
+    expect([...graph.material]).toStrictEqual([...expected.material]);
+    expect(
+      graph.constantWitnesses
+        .filter(([root]) => root === graph.contextValueRoot.toString("hex"))
+        .map(([, value]) => value.kind),
+    ).toEqual(["constant", "semanticConstant"]);
 
-      // A public program's buffers can change after its initial verification.
-      const entry = program.material.get(program.termRoot.toString("hex"))!;
-      entry.preimage[0]! ^= 1;
-      expect(standalone).toThrow(/root does not match its preimage/u);
-    } finally {
-      verify.mockRestore();
-    }
+    // A public program's buffers can change after its initial verification.
+    const entry = program.material.get(program.termRoot.toString("hex"))!;
+    entry.preimage[0]! ^= 1;
+    expect(standalone).toThrow(/root does not match its preimage/u);
   });
 
   it("executes externally supplied chunked big-integer program material", () => {

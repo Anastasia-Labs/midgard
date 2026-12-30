@@ -36,10 +36,6 @@ import type {
 import type { DirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
 import { publishDirectWalkCarriage } from "./direct-walk-emulator.carriage.js";
 import { network } from "./emulator/blueprints.js";
-import {
-  emulatorOf,
-  placePlainReferenceScriptUtxo,
-} from "./emulator/direct-reference-scripts.js";
 import { registerChunkedVerifyRewardAccount } from "./emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
 import {
@@ -47,7 +43,7 @@ import {
   type CompleteSignedTransactionMeasurement,
   measureCompleteSignedTransaction,
 } from "./emulator/measurement.js";
-import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
+import { placeOrPublishPlainReference } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import {
   submitDirectPurposeTransition,
   submitDirectPurposeTransitions,
@@ -125,11 +121,9 @@ export type RoleReference = {
   readonly role: DirectPurposeRole;
   readonly scriptHash: string;
   readonly utxo: UTxO;
-  readonly publication: CompleteSignedTransactionMeasurement;
 };
 
-/** Publishes every role script of the walk once through the signed
- * publication path, which refuses any publication above 15,872 bytes. */
+/** Reuse one ledger reference per distinct applied role script. */
 export const publishDirectWalkRoles = async (
   harness: DirectWalkHarness,
   { family }: { readonly family: DirectPurposeCustodyFamily },
@@ -137,31 +131,18 @@ export const publishDirectWalkRoles = async (
   const roles = family.roles(harness.direct);
   const byHash = new Map<string, RoleReference>();
   const out = new Map<DirectPurposeRole, RoleReference>();
-  const emulator = emulatorOf(harness.proverLucid);
   for (const role of family.roleOrder) {
     const validator = roles[role];
     if (validator === undefined)
       throw new Error(`${family.label}: ${role} has no validator`);
     let reference = byHash.get(validator.spendingScriptHash);
     if (reference === undefined) {
-      const published =
-        emulator !== undefined
-          ? placePlainReferenceScriptUtxo({
-              emulator,
-              script: validator.spendingScript,
-              label: `${family.label} ${role}`,
-            })
-          : await publishPlainReferenceScriptUtxo({
-              lucid: harness.proverLucid,
-              script: validator.spendingScript,
-              label: `${family.label} ${role}`,
-            });
-      reference = {
-        role,
-        scriptHash: validator.spendingScriptHash,
-        utxo: published.utxo,
-        publication: published.publicationMeasurement,
-      };
+      const utxo = await placeOrPublishPlainReference({
+        lucid: harness.proverLucid,
+        script: validator.spendingScript,
+        label: `${family.label} ${role}`,
+      });
+      reference = { role, scriptHash: validator.spendingScriptHash, utxo };
       byHash.set(validator.spendingScriptHash, reference);
     }
     out.set(role, { ...reference, role });

@@ -50,7 +50,7 @@ import {
   setupNativeScenario,
   signingKey,
 } from "./support/execution-native-script-invalid-emulator.subject.js";
-import { largest } from "./support/unused-script-witness-emulator.deep.js";
+import { largest } from "./support/largest-fitting.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
 

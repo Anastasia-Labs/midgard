@@ -169,21 +169,14 @@ export const setUpScene = async (
   });
   const funder = h.funderAccount;
   const chain = h.contracts.fraudProofContracts.validationTraceDispute;
-  const publish = (script: Script, label: string) =>
-    placePlainReferenceScriptUtxo({
-      emulator: h.emulator,
-      script,
-      label,
-    }).utxo;
-  const caseReference = publish(chain.case.spendingScript, "case");
-  const bondReference = publish(chain.disputeBond.spendingScript, "bond");
-  const caseConfigReference = publish(
-    chain.caseConfig.mintingScript,
-    "validation case configuration",
-  );
-  const gameReference = publish(chain.game.spendingScript, "game");
-  const timeoutReference = publish(chain.timeout.spendingScript, "timeout");
-  const awardReference = publish(chain.award.spendingScript, "award");
+  const publish = (script: Script) =>
+    placePlainReferenceScriptUtxo(h.emulator, script);
+  const caseReference = publish(chain.case.spendingScript);
+  const bondReference = publish(chain.disputeBond.spendingScript);
+  const caseConfigReference = publish(chain.caseConfig.mintingScript);
+  const gameReference = publish(chain.game.spendingScript);
+  const timeoutReference = publish(chain.timeout.spendingScript);
+  const awardReference = publish(chain.award.spendingScript);
   await beforeBlocks?.({ h, chain });
 
   const operatorVkey = await funderPaymentKeyHash(h.funderLucid);

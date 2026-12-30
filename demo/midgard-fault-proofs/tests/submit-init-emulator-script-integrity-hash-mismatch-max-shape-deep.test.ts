@@ -10,18 +10,20 @@ import {
   WRONG_HASH,
 } from "./support/script-integrity-hash-mismatch-emulator.subject.js";
 import {
-  deepShapeOf,
   driveIntegrityMaxShape,
+  pageSizes,
+} from "./support/script-integrity-hash-mismatch-max-shape.js";
+import {
+  deepPurposeShape,
   FIELD_CAP,
   maximumShape,
-  pageSizes,
   SPENT,
-} from "./support/script-integrity-hash-mismatch-max-shape.js";
+} from "./support/script-purpose-max-shape.js";
 
 describe("script-integrity-hash-mismatch consensus-maximum purpose shape (deep tries)", () => {
   it("fits every page to the budget over a deep ledger and source map, and convicts", async () => {
     const dimensions = maximumShape();
-    const shape = deepShapeOf(dimensions, WRONG_HASH);
+    const { shape } = deepPurposeShape(dimensions, WRONG_HASH);
     const tx = buildIntegritySubject(shape);
     for (const bytes of [
       tx.body.spendInputsPreimageCbor,

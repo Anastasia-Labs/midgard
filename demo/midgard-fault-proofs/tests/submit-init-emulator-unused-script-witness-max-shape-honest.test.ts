@@ -8,10 +8,10 @@ import {
 } from "../src/unused-script-witness/prover.js";
 import { expectWithinBounds } from "./support/direct-walk-emulator.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import { maximumShape } from "./support/script-purpose-max-shape.js";
 import {
   driveUnusedWitnessMaxShape,
   honestMaximum,
-  maximumShape,
   witnessCount,
 } from "./support/unused-script-witness-max-shape.js";
 

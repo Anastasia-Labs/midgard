@@ -5,24 +5,26 @@ import { describe, expect, it } from "vitest";
 import { expectWithinBounds } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { WRONG_HASH } from "./support/script-integrity-hash-mismatch-emulator.subject.js";
+import { driveIntegrityMaxShape } from "./support/script-integrity-hash-mismatch-max-shape.js";
 import {
-  driveIntegrityMaxShape,
   FIELD_CAP,
   fieldBytes,
-  type IntegrityDimensions,
   maximumShape,
+  type PurposeDimensions,
   shapeOf,
-} from "./support/script-integrity-hash-mismatch-max-shape.js";
+} from "./support/script-purpose-max-shape.js";
 
 describe("script-integrity-hash-mismatch consensus-maximum purpose shape", () => {
   it("fills every purpose field to its cap, with witnesses and redeemers within theirs", () => {
     const dimensions = maximumShape();
-    const at = fieldBytes(dimensions);
+    const at = fieldBytes(shapeOf(dimensions, WRONG_HASH));
     for (const value of Object.values(at))
       expect(value).toBeLessThanOrEqual(FIELD_CAP);
-    for (const key of Object.keys(dimensions) as (keyof IntegrityDimensions)[])
+    for (const key of Object.keys(dimensions) as (keyof PurposeDimensions)[])
       expect(
-        fieldBytes({ ...dimensions, [key]: dimensions[key] + 1 })[key],
+        fieldBytes(
+          shapeOf({ ...dimensions, [key]: dimensions[key] + 1 }, WRONG_HASH),
+        )[key],
       ).toBeGreaterThan(FIELD_CAP);
   }, 120_000);
 

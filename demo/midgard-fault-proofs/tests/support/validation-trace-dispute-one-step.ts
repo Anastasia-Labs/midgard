@@ -69,12 +69,8 @@ import {
   readBlueprint,
   realBlueprintPath,
 } from "./emulator/blueprints.js";
-import {
-  emulatorOf,
-  placePlainReferenceScriptUtxo,
-} from "./emulator/direct-reference-scripts.js";
 import { publishAuthenticatedValidationDisputeControl } from "./emulator/reference-scripts.js";
-import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
+import { placeOrPublishPlainReference } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { scriptDecodeDeploymentOf } from "./script-decode-emulator.js";
 import type {
   Scene,
@@ -127,23 +123,12 @@ export const oneStepScripts = (
   });
 };
 
-const placeOrPublishPlain = async (
+const placeOrPublishPlain = (
   scene: SceneContracts,
   script: Script,
   label: string,
-): Promise<UTxO> => {
-  const emulator = emulatorOf(scene.h.proverLucid);
-  if (emulator !== undefined) {
-    return placePlainReferenceScriptUtxo({ emulator, script, label }).utxo;
-  }
-  return (
-    await publishPlainReferenceScriptUtxo({
-      lucid: scene.h.proverLucid,
-      script,
-      label,
-    })
-  ).utxo;
-};
+): Promise<UTxO> =>
+  placeOrPublishPlainReference({ lucid: scene.h.proverLucid, script, label });
 
 /** Publishes the reference scripts of the one-step holders. */
 export const publishOneStepReferences = async (

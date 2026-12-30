@@ -7,17 +7,19 @@ import { expectWithinBounds } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { nativeScript } from "./support/script-integrity-hash-mismatch-emulator.subject.js";
 import {
-  deepShapeOf,
-  driveUnusedWitnessMaxShape,
   FIELD_CAP,
   fieldBytes,
+  maximumShape,
+  type PurposeDimensions,
+  shapeOf,
+  SPENT,
+} from "./support/script-purpose-max-shape.js";
+import {
+  deepShapeOf,
+  driveUnusedWitnessMaxShape,
   FILLER_SLOT,
   fillWitnesses,
   honestMaximum,
-  maximumShape,
-  shapeOf,
-  SPENT,
-  type UnusedWitnessDimensions,
   witnessCount,
 } from "./support/unused-script-witness-max-shape.js";
 
@@ -27,9 +29,7 @@ describe("unused-script-witness consensus-maximum shape", () => {
     const base = shapeOf(dimensions);
     for (const value of Object.values(fieldBytes(base)))
       expect(value).toBeLessThanOrEqual(FIELD_CAP);
-    for (const key of Object.keys(
-      dimensions,
-    ) as (keyof UnusedWitnessDimensions)[])
+    for (const key of Object.keys(dimensions) as (keyof PurposeDimensions)[])
       expect(
         fieldBytes(shapeOf({ ...dimensions, [key]: dimensions[key] + 1 }))[key],
       ).toBeGreaterThan(FIELD_CAP);

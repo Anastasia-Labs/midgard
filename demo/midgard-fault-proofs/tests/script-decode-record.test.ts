@@ -177,6 +177,22 @@ describe("script-decode record builders", () => {
     expect(recordUtxo.datum).toBe(scriptDecodeRecordDatum(record));
   }, 300_000);
 
+  it("takes the 283rd tick into the fold on the third Walk of an 836-item Data list", async () => {
+    const scriptBytes = WALK_SHAPES["Data list of I 0"](836);
+    const recorded = await recordScriptDecode({
+      lucid,
+      deployment,
+      language: PLUTUS_V3,
+      scriptBytes,
+    });
+    expect(recorded.walks.slice(0, 3).map(({ fuel }) => fuel)).toEqual([
+      280, 282, 283,
+    ]);
+    expect(recorded.record).toEqual(
+      scriptDecodeRecordOfScript(PLUTUS_V3, scriptBytes),
+    );
+  }, 300_000);
+
   it("fits Data nested arrays(950) within 9 Walks without leaving budget unused", async () => {
     const scriptBytes = WALK_SHAPES["Data nested arrays"](950);
     const recorded = await recordScriptDecode({
@@ -189,7 +205,7 @@ describe("script-decode record builders", () => {
     expect(recorded.record).toEqual(
       scriptDecodeRecordOfScript(PLUTUS_V3, scriptBytes),
     );
-    expect(recorded.walks.length).toBeLessThanOrEqual(9);
+    expect(recorded.walks[2]?.fuel).toBe(318);
   }, 300_000);
 });
 

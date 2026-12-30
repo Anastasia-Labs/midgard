@@ -1,35 +1,29 @@
-/** Direct emulator-ledger placement for bulk plain reference scripts (e.g. the
- * 75–115 validation-trace dispute phase/arm/context/canonical-decode helpers),
- * avoiding sequential publication transactions while computing exact min-ADA
- * from `coinsPerUtxoByte` and enforcing the 15,872-byte Van Rossem publication
- * target. Authenticated and submission-captured publications remain real signed
- * transactions. */
+/** Bulk emulator fixtures need the ledger outputs only. Publication gates
+ * build and measure signed transactions with publishPlainReferenceScriptUtxo. */
 import {
   applyDoubleCborEncoding,
-  CML,
+  calculateMinLovelaceFromUTxO,
   credentialToAddress,
   type Emulator,
   Lucid,
-  PROTOCOL_PARAMETERS_DEFAULT,
   type Script,
   scriptHashToCredential,
   type UTxO,
-  utxoToCore,
 } from "@lucid-evolution/lucid";
 
-import { VAN_ROSSEM_PUBLICATION_TARGET_BYTES } from "../../../src/proof-fit/van-rossem.js";
 import { network } from "./blueprints.js";
-import type { CompleteSignedTransactionMeasurement } from "./measurement.js";
+
+export const parkAddress = credentialToAddress(
+  network,
+  scriptHashToCredential("2f".repeat(28)),
+);
+export const plainReferenceLovelace = 20_000_000n;
 
 /** Distinct from genesis (`00..`) and script-decode (`5d..`) reference hashes.
  * Each script gets its own txHash with `outputIndex: 0` so CBOR reference-input
  * encoding matches real single-script publications (1-byte `0x00`, never 2-byte
  * `0x18 <idx>` for `outputIndex >= 24`). */
 const DIRECT_REFERENCE_TX_PREFIX = "5e".repeat(28);
-
-/** Fixed non-output overhead (1 input, 1 change output, 1 vkey witness, tx
- * framing) of a single-script plain reference publication transaction. */
-const PLAIN_PUBLICATION_TX_OVERHEAD_BYTES = 230;
 
 const nextSlotByEmulator = new WeakMap<Emulator, number>();
 
@@ -67,98 +61,30 @@ export const emulatorOf = (
     : undefined;
 };
 
-const ledgerScriptRef = (script: Script): Script =>
-  script.type === "Native"
-    ? { type: "Native", script: script.script }
-    : { type: script.type, script: applyDoubleCborEncoding(script.script) };
-
-/** Computes the exact min-ADA (at least 20 ADA, matching real plain
- * publications) and CBOR output length for a reference-script UTxO using
- * `emulator.protocolParameters.coinsPerUtxoByte`. */
-const measureReferenceOutput = (
+export const placePlainReferenceScriptUtxo = (
   emulator: Emulator,
-  base: Omit<UTxO, "assets">,
-): Readonly<{ lovelace: bigint; outputBytes: number }> => {
-  const coinsPerUtxoByte = BigInt(emulator.protocolParameters.coinsPerUtxoByte);
-  let lovelace = 20_000_000n;
-  let outputBytes = 0;
-  for (let pass = 0; pass < 3; pass += 1) {
-    const core = utxoToCore({ ...base, assets: { lovelace } });
-    const output = core.output();
-    try {
-      outputBytes = output.to_cbor_bytes().length;
-      const required = CML.min_ada_required(output, coinsPerUtxoByte);
-      if (required <= lovelace) return { lovelace, outputBytes };
-      lovelace = required;
-    } finally {
-      output.free();
-      core.free();
-    }
-  }
-  return { lovelace, outputBytes };
-};
-
-/** Places `script` as a plain reference-script UTxO directly in `emulator`'s
- * ledger at the unspendable park address with exact min-ADA from
- * `coinsPerUtxoByte`, asserting it fits the 15,872 B publication target. */
-export const placePlainReferenceScriptUtxo = ({
-  emulator,
-  script,
-  label,
-}: {
-  readonly emulator: Emulator;
-  readonly script: Script;
-  readonly label: string;
-}): Readonly<{
-  utxo: UTxO;
-  publicationMeasurement: CompleteSignedTransactionMeasurement;
-}> => {
-  const scriptRef = ledgerScriptRef(script);
-  const txHash = allocateReferenceTxHash(emulator);
-  const outputIndex = 0;
-  const base: Omit<UTxO, "assets"> = {
-    txHash,
-    outputIndex,
-    address: credentialToAddress(
-      network,
-      scriptHashToCredential("2f".repeat(28)),
-    ),
+  script: Script,
+): UTxO => {
+  const utxo: UTxO = {
+    txHash: allocateReferenceTxHash(emulator),
+    outputIndex: 0,
+    address: parkAddress,
     datum: null,
     datumHash: null,
-    scriptRef,
+    scriptRef:
+      script.type === "Native"
+        ? script
+        : {
+            type: script.type,
+            script: applyDoubleCborEncoding(script.script),
+          },
+    assets: { lovelace: plainReferenceLovelace },
   };
-  const { lovelace, outputBytes } = measureReferenceOutput(emulator, base);
-  const estimatedBytes = outputBytes + PLAIN_PUBLICATION_TX_OVERHEAD_BYTES;
-  if (estimatedBytes > VAN_ROSSEM_PUBLICATION_TARGET_BYTES) {
-    throw new Error(
-      `${label} reference-script publication (~${estimatedBytes.toString()} bytes) exceeds the 15,872-byte publication target`,
-    );
-  }
-  const utxo: UTxO = {
-    ...base,
-    assets: { lovelace },
-  };
-  emulator.ledger[`${utxo.txHash}${outputIndex.toString()}`] = {
+  const required = calculateMinLovelaceFromUTxO(
+    BigInt(emulator.protocolParameters.coinsPerUtxoByte),
     utxo,
-    spent: false,
-  };
-  return {
-    utxo,
-    publicationMeasurement: {
-      completeSignedBytes: estimatedBytes,
-      l1ByteMargin: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize - estimatedBytes,
-      executionMemory: 0n,
-      executionSteps: 0n,
-      inputCount: 1,
-      referenceInputCount: 0,
-      outputCount: 2,
-      vkeyWitnessCount: 1,
-      nativeScriptCount: 0,
-      redeemerCount: 0,
-      datumCount: 0,
-      plutusV1ScriptCount: 0,
-      plutusV2ScriptCount: 0,
-      plutusV3ScriptCount: 0,
-    },
-  };
+  );
+  if (required > plainReferenceLovelace) utxo.assets.lovelace = required;
+  emulator.ledger[`${utxo.txHash}0`] = { utxo, spent: false };
+  return utxo;
 };

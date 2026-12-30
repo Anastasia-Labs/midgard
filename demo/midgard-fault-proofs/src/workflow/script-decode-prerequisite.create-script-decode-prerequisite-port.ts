@@ -51,8 +51,6 @@ import { scriptDecodeStagedChunks } from "./script-decode-prerequisite.staged-ch
 import {
   rememberScriptDecodeCursor,
   scriptDecodeCursorAtRun,
-  scriptDecodeFuelCeiling,
-  scriptDecodeFuelGuess,
 } from "./script-decode-prerequisite.walk-cursor.js";
 import {
   type LocallyEvaluatedTransaction,
@@ -188,14 +186,14 @@ export const createScriptDecodePrerequisitePort = <
       const run = async () => {
         const runUtxo = await runAt(parsed.runOutRef!);
         if (runUtxo === undefined) throw changed("run");
-        const cursor = scriptDecodeCursorAtRun({
+        const position = scriptDecodeCursorAtRun({
           language,
           scriptBytes,
           scriptHashHex,
           runUtxo,
         });
-        if (cursor === undefined) throw changed("honest run");
-        return { runUtxo, cursor };
+        if (position === undefined) throw changed("honest run");
+        return { runUtxo, ...position };
       };
       let built: ScriptDecodeSignedTx;
       try {
@@ -229,11 +227,11 @@ export const createScriptDecodePrerequisitePort = <
             });
             break;
           case "script_decode_walk": {
-            const { runUtxo, cursor } = await run();
+            const { runUtxo, cursor, fuel, ceiling } = await run();
             const chunks = await staging();
             const fitted = await fitScriptDecodeWalk(
               cursor,
-              scriptDecodeFuelGuess(scriptHashHex),
+              fuel,
               scriptDecodeLedgerLimits(lucid),
               (walk) =>
                 buildScriptDecodeWalk({
@@ -245,14 +243,9 @@ export const createScriptDecodePrerequisitePort = <
                   walk,
                   validTo,
                 }),
-              scriptDecodeFuelCeiling(scriptHashHex),
+              ceiling,
             );
-            rememberScriptDecodeCursor(
-              scriptHashHex,
-              fitted.next,
-              fitted.fuel,
-              fitted.ceiling,
-            );
+            rememberScriptDecodeCursor(scriptHashHex, fitted);
             built = fitted.built.tx;
             break;
           }

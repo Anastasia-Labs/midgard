@@ -1,6 +1,5 @@
 /** Path grinding for deep-trie max-shape subjects: out-refs and native
- * scripts whose trie paths follow or leave a chosen cluster, and a bisection
- * for field caps. */
+ * scripts whose trie paths follow or leave a chosen cluster. */
 import {
   encodeMidgardSpendInputItem,
   hashMidgardVersionedScript,
@@ -13,22 +12,6 @@ import {
 
 import { pathStarts } from "./deep-ledger-trie.js";
 import { nativeScript } from "./script-integrity-hash-mismatch-emulator.subject.js";
-
-/** The largest value in [low, high) for which `fits` holds (`fits(low)`
- * must). */
-export const largest = (
-  low: number,
-  high: number,
-  fits: (value: number) => boolean,
-): number => {
-  let [ok, bad] = [low, high];
-  while (bad - ok > 1) {
-    const mid = Math.floor((ok + bad) / 2);
-    if (fits(mid)) ok = mid;
-    else bad = mid;
-  }
-  return ok;
-};
 
 /** A path that follows `prefix` for exactly `depth` digits, then leaves it. */
 export const leavesAt = (key: Uint8Array, prefix: string, depth: number) =>

@@ -91,15 +91,13 @@ export const recordCrossBlockRawEmulator = (
   const signedCbors = new Map<string, string>();
   // Submission coordinates are diagnostic metadata, separate from the raw
   // rows. Actual inclusion is read from Emulator.getTransactionStatus.
-  const acceptedTransactions = new Map<
-    string,
-    Readonly<{
-      txHash: string;
-      transactionCbor: string;
-      slot: number;
-      unixTimeMs: number;
-    }>
-  >();
+  type AcceptedTransaction = Readonly<{
+    txHash: string;
+    transactionCbor: string;
+    slot: number;
+    unixTimeMs: number;
+  }>;
+  const acceptedTransactions = new Map<string, AcceptedTransaction>();
   // A recorder bound to its emulator captures at that emulator's tip before
   // anything it records has landed, as a follower captures at its applied
   // tip; one on the prototype knows its emulator from the first submission.
@@ -230,18 +228,18 @@ export const recordCrossBlockRawEmulator = (
     latest: ConfirmedMeta | undefined;
     byUnit: Map<string, ConfirmedMeta[]>;
     lastBlockHeight: number;
-    historyExposed: boolean;
+    history: "private" | "replaced" | "exposed";
+    historyDescriptor?: PropertyDescriptor;
     needsResync: boolean;
   };
-  const captureIndices = new WeakMap<Emulator, CaptureIndex>();
-  const historyRestorers: (() => void)[] = [];
+  const captureIndices = new Map<Emulator, CaptureIndex>();
   const watchTransactionHistory = (emulator: Emulator, idx: CaptureIndex) => {
     const desc = Object.getOwnPropertyDescriptor(
       emulator,
       "transactionHistory",
     );
     if (desc?.configurable !== true || desc.get === undefined) {
-      idx.historyExposed = true;
+      idx.history = "exposed";
       return;
     }
     const origGet = desc.get;
@@ -250,17 +248,15 @@ export const recordCrossBlockRawEmulator = (
       configurable: true,
       enumerable: desc.enumerable ?? true,
       get() {
-        idx.historyExposed = true;
+        idx.history = "exposed";
         return origGet.call(this);
       },
       set(value) {
-        idx.historyExposed = true;
+        idx.history = "replaced";
         origSet?.call(this, value);
       },
     });
-    historyRestorers.push(() => {
-      Object.defineProperty(emulator, "transactionHistory", desc);
-    });
+    idx.historyDescriptor = desc;
   };
   const indexFor = (emulator: Emulator): CaptureIndex => {
     let idx = captureIndices.get(emulator);
@@ -271,7 +267,7 @@ export const recordCrossBlockRawEmulator = (
         latest: undefined,
         byUnit: new Map(),
         lastBlockHeight: emulator.blockHeight,
-        historyExposed: false,
+        history: "private",
         needsResync: false,
       };
       captureIndices.set(emulator, idx);
@@ -280,20 +276,53 @@ export const recordCrossBlockRawEmulator = (
     return idx;
   };
   if (options.emulator !== undefined) indexFor(options.emulator);
+  const resetConfirmed = (idx: CaptureIndex) => {
+    idx.scanned = 0;
+    idx.unconfirmed.length = 0;
+    idx.latest = undefined;
+    idx.byUnit.clear();
+    idx.needsResync = false;
+  };
+
+  /** Restore a detached recorder snapshot after replacing the emulator's
+   * history. The caller hands off the replacement and keeps no mutable alias.
+   * A history read through the getter can still change between captures. */
+  const resetRecordedHistory = (seed: {
+    readonly rows: readonly BaseRow[];
+    readonly signedCbors: Iterable<readonly [string, string]>;
+    readonly acceptedTransactions: Iterable<
+      readonly [string, AcceptedTransaction]
+    >;
+  }) => {
+    rows.length = 0;
+    rowsByHash.clear();
+    signedCbors.clear();
+    acceptedTransactions.clear();
+    for (const row of seed.rows) {
+      rows.push(row);
+      rowsByHash.set(row.txHash, row);
+    }
+    for (const [hash, cbor] of seed.signedCbors) signedCbors.set(hash, cbor);
+    for (const [hash, tx] of seed.acceptedTransactions)
+      acceptedTransactions.set(hash, tx);
+    for (const hash of decoded.keys())
+      if (!rowsByHash.has(hash)) decoded.delete(hash);
+    for (const [emulator, idx] of captureIndices) {
+      resetConfirmed(idx);
+      if (emulator === recorded.emulator && idx.history === "replaced")
+        idx.history = "private";
+    }
+  };
+
   const syncConfirmed = async (emulator: Emulator): Promise<CaptureIndex> => {
     const idx = indexFor(emulator);
-    const fullResync =
-      idx.historyExposed ||
+    if (
+      idx.history !== "private" ||
       idx.needsResync ||
-      emulator.blockHeight < idx.lastBlockHeight;
+      emulator.blockHeight < idx.lastBlockHeight
+    )
+      resetConfirmed(idx);
     idx.lastBlockHeight = emulator.blockHeight;
-    if (fullResync) {
-      idx.scanned = 0;
-      idx.unconfirmed = [];
-      idx.latest = undefined;
-      idx.byUnit.clear();
-      idx.needsResync = false;
-    }
     while (idx.scanned < rows.length) {
       idx.unconfirmed.push(idx.scanned);
       idx.scanned += 1;
@@ -456,8 +485,16 @@ export const recordCrossBlockRawEmulator = (
   };
   return {
     authority,
+    resetRecordedHistory,
     restore: () => {
-      for (const undo of historyRestorers.splice(0)) undo();
+      for (const [emulator, { historyDescriptor }] of captureIndices)
+        if (historyDescriptor)
+          Object.defineProperty(
+            emulator,
+            "transactionHistory",
+            historyDescriptor,
+          );
+      captureIndices.clear();
       mempool?.restore();
       submissions.restore();
     },

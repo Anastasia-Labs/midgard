@@ -1,20 +1,14 @@
 import { type MidgardValidators } from "@al-ft/midgard-sdk/core";
 import { type ReferenceScriptPublication } from "@al-ft/midgard-sdk/operators";
-import {
-  CML,
-  credentialToAddress,
-  Lucid,
-  type Script,
-  scriptHashToCredential,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, Lucid, type Script, type UTxO } from "@lucid-evolution/lucid";
 
 import { VAN_ROSSEM_PUBLICATION_TARGET_BYTES } from "../../../src/proof-fit/van-rossem.js";
 import { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "../../../src/runtime.js";
-import { network } from "./blueprints.js";
 import {
   emulatorOf,
+  parkAddress,
   placePlainReferenceScriptUtxo,
+  plainReferenceLovelace,
 } from "./direct-reference-scripts.js";
 import {
   type CompleteSignedTransactionMeasurement,
@@ -40,17 +34,15 @@ export const publishPlainReferenceScriptUtxo = async ({
   readonly utxo: UTxO;
   readonly publicationMeasurement: CompleteSignedTransactionMeasurement;
 }> => {
-  // Park the reference script at an unspendable script credential so no
-  // later wallet coin selection can consume the published UTxO mid-flow.
-  const parkAddress = credentialToAddress(
-    network,
-    scriptHashToCredential("2f".repeat(28)),
-  );
-  const lovelace = 20_000_000n;
   const unsigned = await lucid
     .newTx()
-    .pay.ToAddressWithData(parkAddress, undefined, { lovelace }, script)
-    .complete()
+    .pay.ToAddressWithData(
+      parkAddress,
+      undefined,
+      { lovelace: plainReferenceLovelace },
+      script,
+    )
+    .complete({ localUPLCEval: true })
     .catch((cause: unknown) => {
       throw new Error(
         `${label} reference-script publication failed (applied script CBOR ${(script.script.length / 2).toString()} bytes): ${String(cause)}`,
@@ -97,7 +89,7 @@ export type OperatorLifecycleReferenceScripts = {
   readonly initial: readonly ReferenceScriptPublication[];
 };
 
-const placeOrPublish = async ({
+export const placeOrPublishPlainReference = async ({
   lucid,
   script,
   label,
@@ -105,19 +97,17 @@ const placeOrPublish = async ({
   readonly lucid: Awaited<ReturnType<typeof Lucid>>;
   readonly script: Script;
   readonly label: string;
-}) => {
+}): Promise<UTxO> => {
   const emulator = emulatorOf(lucid);
   return emulator !== undefined
-    ? placePlainReferenceScriptUtxo({ emulator, script, label })
-    : publishPlainReferenceScriptUtxo({ lucid, script, label });
+    ? placePlainReferenceScriptUtxo(emulator, script)
+    : (await publishPlainReferenceScriptUtxo({ lucid, script, label })).utxo;
 };
 
 /**
- * Publish the nine distinct reference scripts consumed by genesis plus the
+ * Publish the distinct reference scripts consumed by genesis plus the
  * genuine register-then-activate setup lifecycle and the authenticated commit
- * reference consumed by the operator. Each script is checked against the
- * 15,872-byte publication target and placed directly in the emulator ledger
- * (falling back to individual publication transactions outside the emulator).
+ * reference consumed by the operator.
  */
 export const publishOperatorLifecycleReferenceScripts = async ({
   lucid,
@@ -151,14 +141,14 @@ export const publishOperatorLifecycleReferenceScripts = async ({
   const registered: ReferenceScriptPublication[] = [];
   const active: ReferenceScriptPublication[] = [];
   for (const entry of roster) {
-    const publication = await placeOrPublish({
+    const utxo = await placeOrPublishPlainReference({
       lucid,
       script: entry.script,
       label: `setup ${entry.name}`,
     });
     (entry.group === "registered" ? registered : active).push({
       name: entry.name,
-      utxo: publication.utxo,
+      utxo,
     });
   }
   const initial: ReferenceScriptPublication[] = [
@@ -188,12 +178,12 @@ export const publishOperatorLifecycleReferenceScripts = async ({
       script: contracts.retiredOperators.mintingScript,
     },
   ] as const) {
-    const publication = await placeOrPublish({
+    const utxo = await placeOrPublishPlainReference({
       lucid,
       script: entry.script,
       label: `setup ${entry.name}`,
     });
-    initial.push({ name: entry.name, utxo: publication.utxo });
+    initial.push({ name: entry.name, utxo });
   }
   // Publish through the explicit deployment funding authority before the
   // header clock is sampled; operator setup consumes this ready reference.
@@ -278,13 +268,11 @@ export const publishHarnessFaultProofReferenceScripts = async ({
         `${entryNames[0]}Step${(stepIndex + 1).toString().padStart(2, "0")}`;
       let utxo = publicationByHash.get(step.spendingScriptHash);
       if (utxo === undefined) {
-        utxo = (
-          await placeOrPublish({
-            lucid,
-            script: step.spendingScript,
-            label: `fault-proof step ${entryName}`,
-          })
-        ).utxo;
+        utxo = await placeOrPublishPlainReference({
+          lucid,
+          script: step.spendingScript,
+          label: `fault-proof step ${entryName}`,
+        });
         publicationByHash.set(step.spendingScriptHash, utxo);
       }
       publications[entryName] = {

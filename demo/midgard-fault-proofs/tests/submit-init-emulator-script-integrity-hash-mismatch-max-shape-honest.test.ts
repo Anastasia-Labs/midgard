@@ -9,11 +9,8 @@ import {
 import { expectWithinBounds } from "./support/direct-walk-emulator.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { expectedHash } from "./support/script-integrity-hash-mismatch-emulator.subject.js";
-import {
-  driveIntegrityMaxShape,
-  maximumShape,
-  shapeOf,
-} from "./support/script-integrity-hash-mismatch-max-shape.js";
+import { driveIntegrityMaxShape } from "./support/script-integrity-hash-mismatch-max-shape.js";
+import { maximumShape, shapeOf } from "./support/script-purpose-max-shape.js";
 
 describe("script-integrity-hash-mismatch consensus-maximum purpose shape (honest refusal)", () => {
   it("refuses the same shape carrying the expected hash", async () => {

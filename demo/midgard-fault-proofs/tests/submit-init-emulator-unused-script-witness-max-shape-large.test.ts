@@ -4,11 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { expectWithinBounds } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
-import { largest } from "./support/unused-script-witness-emulator.deep.js";
+import { largest } from "./support/largest-fitting.js";
+import { FIELD_CAP, fieldBytes } from "./support/script-purpose-max-shape.js";
 import {
   driveUnusedWitnessMaxShape,
-  FIELD_CAP,
-  fieldBytes,
   withUnused,
   witnessCount,
 } from "./support/unused-script-witness-max-shape.js";

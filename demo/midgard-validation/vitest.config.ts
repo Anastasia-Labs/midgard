@@ -32,7 +32,7 @@ const listIsolatedTests = (): string[] => {
         /\.test\.tsx?$/u.test(entry.name) &&
         !entry.name.endsWith(".worker-thread.test.ts") &&
         // Breadth registrations import their Lucid fixtures indirectly.
-        (entry.name.startsWith("data-breadth-boundary-") ||
+        (entry.name.startsWith("data-breadth-boundary") ||
           ISOLATED_PATTERN.test(readFileSync(full, "utf8")))
       ) {
         found.push(`./${relative(PACKAGE_DIR, full).split("\\").join("/")}`);

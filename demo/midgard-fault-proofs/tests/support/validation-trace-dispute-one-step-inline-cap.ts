@@ -22,6 +22,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../../src/proof-fit/van-rossem.js";
 import type { ValidationTracePhase } from "../../src/validation-trace-dispute/one-step-phase.js";
+import { largest as largestFitting } from "./largest-fitting.js";
 import {
   expectReclaimedByKey,
   ownReadsOf,
@@ -124,16 +125,10 @@ export const describeInlineCap = ({
             items * growth.itemBytes + headerBytes(items),
         }
       : growth;
-  const fits = (items: number) => fieldBytes(items) <= limit;
-  let largest = 1;
-  while (fits(largest + 1)) largest += 1;
-  /** The most units whose field is within `bytes`. */
-  const within = (bytes: number) => {
-    let units = largest;
-    while (fieldBytes(units + 1) <= bytes) units += 1;
-    return units;
-  };
-  const tier1 = within(TIER1_MAX_PREIMAGE_BYTES);
+  // Each item or padding byte adds at least one byte to the field.
+  const within = (bytes: number) =>
+    largestFitting(1, bytes + 1, (units) => fieldBytes(units) <= bytes);
+  const largest = within(limit);
   const prepareLabel = `PrepareSelected ${phase}`;
   const verifyLabel = `Verify ${phase} ${semantic.toString()}`;
 
@@ -195,13 +190,13 @@ export const describeInlineCap = ({
       fieldBytes,
       largest,
       field,
-      limit,
+      inline: within(limit - coShape.besideBytes),
     });
 
   if (only.includes("over"))
     describe.each<readonly [label: string, units: number]>([
       [`one ${unit} over the inline ${phase} limit`, largest + 1],
-      ["at the inline carriage's largest", tier1],
+      ["at the inline carriage's largest", within(TIER1_MAX_PREIMAGE_BYTES)],
       ...overAt.map(([label, bytes]) => [label, within(bytes)] as const),
     ])(
       `validation-trace dispute runner: a step of ${phase}, its ${field} %s`,
@@ -288,25 +283,16 @@ const describeCoShape = ({
   fieldBytes,
   largest,
   field,
-  limit,
+  inline,
 }: Pick<
   Parameters<typeof describeInlineCap>[0],
-  | "phase"
-  | "semantic"
-  | "at"
-  | "evidence"
-  | "stepOf"
-  | "installs"
-  | "field"
-  | "limit"
+  "phase" | "semantic" | "at" | "evidence" | "stepOf" | "installs" | "field"
 > & {
   readonly coShape: CoShape;
   readonly fieldBytes: (units: number) => number;
   readonly largest: number;
+  readonly inline: number;
 }) => {
-  let inline = largest;
-  while (inline > 1 && fieldBytes(inline) > limit - coShape.besideBytes)
-    inline -= 1;
   const prepareLabel = `PrepareSelected ${phase}`;
   const verifyLabel = `Verify ${phase} ${semantic.toString()}`;
   describe.each<readonly [label: string, units: number, byReference: boolean]>([
