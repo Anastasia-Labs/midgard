@@ -12,9 +12,9 @@
  * The admitted/prohibited class lists below are the authority. Anything not
  * enumerated is rejected; an unknown class is never treated as admitted.
  */
-import { Effect } from "effect";
+import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
 
-import { hashBlockHeader, type Header } from "../ledger-state.js";
+import { encodeHeaderCbor, type Header } from "../ledger-state.js";
 
 export const CANONICAL_EVIDENCE_SOURCE_SCHEMA_VERSION =
   "midgard-canonical-evidence-source-v1" as const;
@@ -327,18 +327,23 @@ export const admitAuthenticatedL1Observation = ({
   });
 };
 
+type AdmitStateQueueHeaderObservationInput = {
+  readonly observation: AuthenticatedStateQueueHeaderObservation;
+  readonly minimumConfirmationDepth?: number;
+};
+
 /**
  * Admits a header observation and re-derives the header hash with the canonical
  * SDK hasher, so a caller cannot pair an arbitrary header with a real header
- * hash (or vice versa).
+ * hash (or vice versa). Also returns the header CBOR it hashed.
  */
-export const admitAuthenticatedStateQueueHeaderObservation = async ({
+export const admitStateQueueHeaderObservationWithCbor = ({
   observation,
   minimumConfirmationDepth,
-}: {
-  readonly observation: AuthenticatedStateQueueHeaderObservation;
-  readonly minimumConfirmationDepth?: number;
-}): Promise<AuthenticatedStateQueueHeaderObservation> => {
+}: AdmitStateQueueHeaderObservationInput): {
+  readonly admitted: AuthenticatedStateQueueHeaderObservation;
+  readonly headerCbor: Buffer;
+} => {
   const base = admitAuthenticatedL1Observation({
     observation,
     ...(minimumConfirmationDepth === undefined
@@ -351,14 +356,15 @@ export const admitAuthenticatedStateQueueHeaderObservation = async ({
     "malformed_header_hash",
     "observation.headerHash",
   );
-  const derived = await Effect.runPromise(hashBlockHeader(observation.header));
+  const headerCbor = encodeHeaderCbor(observation.header);
+  const derived = computeHash28(headerCbor).toString("hex");
   if (derived !== headerHash) {
     reject(
       "header_hash_mismatch",
       `observation.headerHash=${headerHash} derived=${derived}`,
     );
   }
-  return Object.freeze({
+  const admitted = Object.freeze({
     ...base,
     headerHash,
     header: observation.header,
@@ -369,7 +375,14 @@ export const admitAuthenticatedStateQueueHeaderObservation = async ({
       ? {}
       : { protocolFees: observation.protocolFees }),
   });
+  return { admitted, headerCbor };
 };
+
+/** The admitted observation of {@link admitStateQueueHeaderObservationWithCbor}. */
+export const admitAuthenticatedStateQueueHeaderObservation = async (
+  input: AdmitStateQueueHeaderObservationInput,
+): Promise<AuthenticatedStateQueueHeaderObservation> =>
+  admitStateQueueHeaderObservationWithCbor(input).admitted;
 
 /** Exact authentication of the normative transaction-source MPF root. */
 export type TransactionsInclusionRootAuthentication = {
