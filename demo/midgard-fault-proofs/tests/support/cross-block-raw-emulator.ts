@@ -82,10 +82,12 @@ export const recordCrossBlockRawEmulator = (
     readonly pending?: () => readonly PendingTransaction[];
   } = {},
 ) => {
-  const rows: Omit<
+  type BaseRow = Omit<
     FraudProofRawL1Transaction,
     "confirmationDepth" | "inclusionPoint"
-  >[] = [];
+  >;
+  const rows: BaseRow[] = [];
+  const rowsByHash = new Map<string, BaseRow>();
   const signedCbors = new Map<string, string>();
   // Submission coordinates are diagnostic metadata, separate from the raw
   // rows. Actual inclusion is read from Emulator.getTransactionStatus.
@@ -131,9 +133,13 @@ export const recordCrossBlockRawEmulator = (
       const acceptedTime = this.now();
       const hash = await next.call(this, cbor);
       recorded.emulator = this;
-      // The same bytes sent again, after a mempool dropped them, are the one
-      // transaction already recorded.
-      if (signedCbors.has(hash)) return hash;
+      // The same bytes sent again, after a mempool dropped them or a rollback
+      // reverted them, invalidate cached confirmation status for this emulator.
+      if (signedCbors.has(hash)) {
+        const idx = captureIndices.get(this);
+        if (idx !== undefined) idx.needsResync = true;
+        return hash;
+      }
       signedCbors.set(hash, cbor);
       acceptedTransactions.set(hash, {
         txHash: hash,
@@ -141,7 +147,7 @@ export const recordCrossBlockRawEmulator = (
         slot: acceptedSlot,
         unixTimeMs: acceptedTime,
       });
-      rows.push({
+      const row: BaseRow = {
         txHash: hash,
         bodyCbor: body.to_cbor_hex(),
         witnessSetCbor: tx.witness_set().to_cbor_hex(),
@@ -150,7 +156,9 @@ export const recordCrossBlockRawEmulator = (
         isValid: true,
         resolvedInputs,
         resolvedReferenceInputs,
-      });
+      };
+      rows.push(row);
+      rowsByHash.set(hash, row);
       return hash;
     };
   const submissions =
@@ -205,6 +213,135 @@ export const recordCrossBlockRawEmulator = (
     decoded.set(row.txHash, entry);
     return entry;
   };
+  type ConfirmedMeta = Readonly<{
+    order: number;
+    row: BaseRow;
+    blockHeight: number;
+    inclusionPoint: ReturnType<typeof syntheticEmulatorPoint>;
+  }>;
+  // Incremental per-emulator confirmation & unit index. When a test never
+  // mutates `emulator.transactionHistory`, rewinds `blockHeight`, or resubmits
+  // a recorded hash, each capture only inspects new/unconfirmed rows; once a
+  // rollback or history mutation is detected, every row is re-checked from
+  // `getTransactionStatus` so reverted or re-included txs never stay stale.
+  type CaptureIndex = {
+    scanned: number;
+    unconfirmed: number[];
+    latest: ConfirmedMeta | undefined;
+    byUnit: Map<string, ConfirmedMeta[]>;
+    lastBlockHeight: number;
+    historyExposed: boolean;
+    needsResync: boolean;
+  };
+  const captureIndices = new WeakMap<Emulator, CaptureIndex>();
+  const historyRestorers: (() => void)[] = [];
+  const watchTransactionHistory = (emulator: Emulator, idx: CaptureIndex) => {
+    const desc = Object.getOwnPropertyDescriptor(
+      emulator,
+      "transactionHistory",
+    );
+    if (desc?.configurable !== true || desc.get === undefined) {
+      idx.historyExposed = true;
+      return;
+    }
+    const origGet = desc.get;
+    const origSet = desc.set;
+    Object.defineProperty(emulator, "transactionHistory", {
+      configurable: true,
+      enumerable: desc.enumerable ?? true,
+      get() {
+        idx.historyExposed = true;
+        return origGet.call(this);
+      },
+      set(value) {
+        idx.historyExposed = true;
+        origSet?.call(this, value);
+      },
+    });
+    historyRestorers.push(() => {
+      Object.defineProperty(emulator, "transactionHistory", desc);
+    });
+  };
+  const indexFor = (emulator: Emulator): CaptureIndex => {
+    let idx = captureIndices.get(emulator);
+    if (idx === undefined) {
+      idx = {
+        scanned: 0,
+        unconfirmed: [],
+        latest: undefined,
+        byUnit: new Map(),
+        lastBlockHeight: emulator.blockHeight,
+        historyExposed: false,
+        needsResync: false,
+      };
+      captureIndices.set(emulator, idx);
+      watchTransactionHistory(emulator, idx);
+    }
+    return idx;
+  };
+  if (options.emulator !== undefined) indexFor(options.emulator);
+  const syncConfirmed = async (emulator: Emulator): Promise<CaptureIndex> => {
+    const idx = indexFor(emulator);
+    const fullResync =
+      idx.historyExposed ||
+      idx.needsResync ||
+      emulator.blockHeight < idx.lastBlockHeight;
+    idx.lastBlockHeight = emulator.blockHeight;
+    if (fullResync) {
+      idx.scanned = 0;
+      idx.unconfirmed = [];
+      idx.latest = undefined;
+      idx.byUnit.clear();
+      idx.needsResync = false;
+    }
+    while (idx.scanned < rows.length) {
+      idx.unconfirmed.push(idx.scanned);
+      idx.scanned += 1;
+    }
+    if (idx.unconfirmed.length === 0) return idx;
+    const stillPending: number[] = [];
+    const statuses = await Promise.all(
+      idx.unconfirmed.map((order) =>
+        emulator.getTransactionStatus(rows[order]!.txHash),
+      ),
+    );
+    for (let i = 0; i < idx.unconfirmed.length; i += 1) {
+      const order = idx.unconfirmed[i]!;
+      const status = statuses[i]!;
+      if (status.status !== "confirmed") {
+        stillPending.push(order);
+        continue;
+      }
+      const { blockHeight, slot, confirmations } = status.confirmation;
+      if (
+        blockHeight === undefined ||
+        slot === undefined ||
+        confirmations === undefined
+      )
+        throw new Error(
+          "emulator confirmation lacks actual inclusion coordinates",
+        );
+      const row = rows[order]!;
+      const meta: ConfirmedMeta = {
+        order,
+        row,
+        blockHeight,
+        inclusionPoint: syntheticEmulatorPoint(blockHeight, slot),
+      };
+      if (idx.latest === undefined || blockHeight > idx.latest.blockHeight)
+        idx.latest = meta;
+      for (const unit of decodedOf(row).units) {
+        let list = idx.byUnit.get(unit);
+        if (list === undefined) {
+          list = [];
+          idx.byUnit.set(unit, list);
+        }
+        list.push(meta);
+      }
+    }
+    idx.unconfirmed = stillPending;
+    return idx;
+  };
   const authority: FraudProofRawL1SnapshotAuthority = {
     authorityVersion: FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
     capture: async (request) => {
@@ -213,63 +350,48 @@ export const recordCrossBlockRawEmulator = (
         throw new Error("no emulator transactions captured");
       const tip = syntheticEmulatorPoint(emulator.blockHeight, emulator.slot);
       const sourceId = "local-emulator-recorded-cardano";
-      const statuses = await Promise.all(
-        rows.map((row) => emulator.getTransactionStatus(row.txHash)),
-      );
-      const all = rows.flatMap((row, index) => {
-        const status = statuses[index]!;
-        if (status.status !== "confirmed") return [];
-        const { blockHeight, slot, confirmations } = status.confirmation;
-        if (
-          blockHeight === undefined ||
-          slot === undefined ||
-          confirmations === undefined
-        )
-          throw new Error(
-            "emulator confirmation lacks actual inclusion coordinates",
-          );
-        return [
-          {
-            ...row,
-            inclusionPoint: syntheticEmulatorPoint(blockHeight, slot),
-            confirmationDepth: confirmations,
-          },
-        ];
-      });
-      const latest = all.reduce<(typeof all)[number] | undefined>(
-        (last, row) =>
-          last === undefined ||
-          BigInt(row.inclusionPoint.blockNo) >
-            BigInt(last.inclusionPoint.blockNo)
-            ? row
-            : last,
-        undefined,
-      );
+      const idx = await syncConfirmed(emulator);
+      const { latest } = idx;
       if (latest === undefined && options.emulator === undefined)
         throw new Error("no confirmed emulator transactions captured");
       const boundary = latest?.inclusionPoint ?? tip;
-      const touches = (row: FraudProofRawL1Transaction, unit: string) =>
-        decodedOf(row).units.has(unit);
-      const transactions = all.filter((row) =>
-        request.historyUnits.some((unit) => touches(row, unit)),
-      );
+      const toRawTx = (meta: ConfirmedMeta): FraudProofRawL1Transaction => ({
+        ...meta.row,
+        inclusionPoint: meta.inclusionPoint,
+        confirmationDepth: emulator.blockHeight - meta.blockHeight + 1,
+      });
+      const matched = new Map<number, ConfirmedMeta>();
+      for (const unit of request.historyUnits) {
+        const list = idx.byUnit.get(unit);
+        if (list === undefined) continue;
+        for (const meta of list) matched.set(meta.order, meta);
+      }
+      const transactions = [...matched.values()]
+        .sort((a, b) => a.order - b.order)
+        .map(toRawTx);
       // Ledger entries are removed when their spending transaction is included.
       // A remaining `spent` flag only reserves an input for a mempool transaction;
       // it must not make an authenticated chain snapshot report a rollback.
-      const utxos = Object.values(emulator.ledger).map((row) => row.utxo);
+      const utxosByAddress = new Map<string, UTxO[]>();
+      for (const entry of Object.values(emulator.ledger)) {
+        const list = utxosByAddress.get(entry.utxo.address);
+        if (list === undefined)
+          utxosByAddress.set(entry.utxo.address, [entry.utxo]);
+        else list.push(entry.utxo);
+      }
       const output = (utxo: UTxO) => {
-        const created = rows.find((row) => row.txHash === utxo.txHash);
+        const created = rowsByHash.get(utxo.txHash);
         if (created === undefined)
           return raw(
             `${utxo.txHash}#${utxo.outputIndex}`,
             utxoToCore(utxo).output(),
           );
-        const recorded = decodedOf(created).outputs[utxo.outputIndex];
-        if (recorded === undefined)
+        const recordedOutput = decodedOf(created).outputs[utxo.outputIndex];
+        if (recordedOutput === undefined)
           throw new Error(
             `recorded transaction ${utxo.txHash} has no output ${utxo.outputIndex}`,
           );
-        return { ...recorded };
+        return { ...recordedOutput };
       };
       const snapshot = {
         schemaVersion: FRAUD_PROOF_RAW_L1_SNAPSHOT_SCHEMA_VERSION,
@@ -288,7 +410,10 @@ export const recordCrossBlockRawEmulator = (
         cursor: {
           point: boundary,
           tip,
-          confirmationDepth: latest?.confirmationDepth ?? 1,
+          confirmationDepth:
+            latest === undefined
+              ? 1
+              : emulator.blockHeight - latest.blockHeight + 1,
           rollbackCursor: computeFraudProofRawL1RollbackCursor({
             ...request,
             sourceId,
@@ -296,27 +421,30 @@ export const recordCrossBlockRawEmulator = (
           }),
         },
         // An out-ref scope serves only its out-refs, as the follower does.
-        scopes: request.scopes.map((scope) => ({
-          ...scope,
-          utxos: utxos
-            .filter(
-              (utxo) =>
-                utxo.address === scope.address &&
-                (scope.outRefs === undefined ||
-                  scope.outRefs.includes(
+        scopes: request.scopes.map((scope) => {
+          const atAddress = utxosByAddress.get(scope.address) ?? [];
+          const outRefSet =
+            scope.outRefs === undefined ? undefined : new Set(scope.outRefs);
+          return {
+            ...scope,
+            utxos: (outRefSet === undefined
+              ? atAddress
+              : atAddress.filter((utxo) =>
+                  outRefSet.has(
                     `${utxo.txHash}#${utxo.outputIndex.toString()}`,
-                  )),
-            )
-            .map(output),
-        })),
+                  ),
+                )
+            ).map(output),
+          };
+        }),
         historyUnits: request.historyUnits,
         history: request.historyUnits.map((unit) => ({
           unit,
           fromGenesis: true,
           completeThroughPointId: boundary.pointId,
-          transactionHashes: transactions
-            .filter((row) => touches(row, unit))
-            .map((row) => row.txHash),
+          transactionHashes: (idx.byUnit.get(unit) ?? [])
+            .sort((a, b) => a.order - b.order)
+            .map((meta) => meta.row.txHash),
         })),
         transactions,
       } satisfies FraudProofRawL1Snapshot;
@@ -329,6 +457,7 @@ export const recordCrossBlockRawEmulator = (
   return {
     authority,
     restore: () => {
+      for (const undo of historyRestorers.splice(0)) undo();
       mempool?.restore();
       submissions.restore();
     },

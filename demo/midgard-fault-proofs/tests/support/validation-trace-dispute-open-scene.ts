@@ -15,7 +15,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   type EmulatorAccount,
-  generateEmulatorAccount,
   type LucidEvolution,
   type Script,
   toUnit,
@@ -45,9 +44,9 @@ import {
 } from "../helpers/plutus-execution-block-fixture.js";
 import { recordCrossBlockRawEmulator } from "./cross-block-raw-emulator.js";
 import { network } from "./emulator/blueprints.js";
+import { placePlainReferenceScriptUtxo } from "./emulator/direct-reference-scripts.js";
 import {
   alignUnixTimeToEmulatorSlotBoundary,
-  fundedProverEmulatorAccount,
   funderPaymentKeyHash,
 } from "./emulator/emulator-context.js";
 import { awaitHeaderCommitWindow } from "./emulator/family-history.js";
@@ -55,7 +54,6 @@ import {
   type FaultProofEmulatorHarness,
   makeFaultProofEmulatorHarness,
 } from "./emulator/harness.js";
-import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { submitSuccessorBlockTx } from "./submit-init/successor.js";
 import { depositEventsRetainedBlock } from "./transition-trace-retained.deposit-events-retained-block.js";
@@ -162,39 +160,30 @@ export const setUpScene = async (
     readonly passingSpend?: ScriptSpend;
   } = {},
 ): Promise<Scene> => {
-  const funder = generateEmulatorAccount({ lovelace: 40_000_000_000n });
   const h = await makeFaultProofEmulatorHarness({
     contractOptions: {
       realValidationTraceDispute: true,
       alwaysFraudProofCatalogue: true,
     },
-    accounts: {
-      funder,
-      prover: fundedProverEmulatorAccount(60_000_000_000n),
-      publisher: generateEmulatorAccount({ lovelace: 40_000_000_000n }),
-    },
+    proverLovelace: 60_000_000_000n,
   });
+  const funder = h.funderAccount;
   const chain = h.contracts.fraudProofContracts.validationTraceDispute;
-  const publish = async (script: Script, label: string) =>
-    (
-      await publishPlainReferenceScriptUtxo({
-        lucid: h.proverLucid,
-        script,
-        label,
-      })
-    ).utxo;
-  const caseReference = await publish(chain.case.spendingScript, "case");
-  const bondReference = await publish(chain.disputeBond.spendingScript, "bond");
-  const caseConfigReference = await publish(
+  const publish = (script: Script, label: string) =>
+    placePlainReferenceScriptUtxo({
+      emulator: h.emulator,
+      script,
+      label,
+    }).utxo;
+  const caseReference = publish(chain.case.spendingScript, "case");
+  const bondReference = publish(chain.disputeBond.spendingScript, "bond");
+  const caseConfigReference = publish(
     chain.caseConfig.mintingScript,
     "validation case configuration",
   );
-  const gameReference = await publish(chain.game.spendingScript, "game");
-  const timeoutReference = await publish(
-    chain.timeout.spendingScript,
-    "timeout",
-  );
-  const awardReference = await publish(chain.award.spendingScript, "award");
+  const gameReference = publish(chain.game.spendingScript, "game");
+  const timeoutReference = publish(chain.timeout.spendingScript, "timeout");
+  const awardReference = publish(chain.award.spendingScript, "award");
   await beforeBlocks?.({ h, chain });
 
   const operatorVkey = await funderPaymentKeyHash(h.funderLucid);

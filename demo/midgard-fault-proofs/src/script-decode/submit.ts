@@ -26,7 +26,6 @@ import type {
 import type { ScriptDecodeChainedWalk } from "@al-ft/midgard-validation/script-decode.step-walk";
 import {
   type BuildTxWithRedeemer,
-  CML,
   coreToTxOutput,
   type LucidEvolution,
   type OutRef,
@@ -34,8 +33,6 @@ import {
   type TxOutput,
   type TxSigned,
   type UTxO,
-  validatorToRewardAddress,
-  validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 
 import { plainWalletInputs } from "../funding/plain-funding-output.js";
@@ -52,6 +49,13 @@ import {
   scriptDecodeStakeRedeemer,
   scriptDecodeWalkRedeemer,
 } from "./data.js";
+import {
+  cachedRewardAddress,
+  cachedScriptHash,
+  transactionExUnits,
+} from "./submit-cache.js";
+
+export { transactionExUnits } from "./submit-cache.js";
 
 /** Staged bytes per UTxO, leaving room in a 16,384-byte transaction. */
 export const SCRIPT_DECODE_STAGING_UTXO_BYTES = 12_288;
@@ -92,23 +96,10 @@ const freshWallet = async (
   return await plainWalletInputs(lucid);
 };
 
-export const transactionExUnits = (txCbor: string): ScriptDecodeExUnits => {
-  const transaction = CML.Transaction.from_cbor_hex(txCbor);
-  const redeemers = transaction.witness_set().redeemers()?.to_flat_format();
-  let mem = 0n;
-  let steps = 0n;
-  for (let index = 0; index < (redeemers?.len() ?? 0); index += 1) {
-    const exUnits = redeemers!.get(index).ex_units();
-    mem += exUnits.mem();
-    steps += exUnits.steps();
-  }
-  return { mem, steps };
-};
-
 const requireReference = (reference: UTxO, scriptHash: string): UTxO => {
   if (
     reference.scriptRef == null ||
-    validatorToScriptHash(reference.scriptRef) !== scriptHash
+    cachedScriptHash(reference.scriptRef) !== scriptHash
   ) {
     throw new Error(
       "script decode: the reference UTxO does not carry the script",
@@ -368,7 +359,7 @@ export const buildScriptDecodeWalkTx = async ({
   if (inputs.length > 0) tx = tx.collectFrom([...inputs]);
   for (const { staker, run, segments } of stakes) {
     tx = tx.withdraw(
-      validatorToRewardAddress(network, staker.withdrawalScript),
+      cachedRewardAddress(network, staker.withdrawalScript),
       0n,
       ((ctx) =>
         scriptDecodeStakeRedeemer({

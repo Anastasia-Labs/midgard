@@ -51,6 +51,7 @@ import { scriptDecodeStagedChunks } from "./script-decode-prerequisite.staged-ch
 import {
   rememberScriptDecodeCursor,
   scriptDecodeCursorAtRun,
+  scriptDecodeFuelCeiling,
   scriptDecodeFuelGuess,
 } from "./script-decode-prerequisite.walk-cursor.js";
 import {
@@ -244,8 +245,14 @@ export const createScriptDecodePrerequisitePort = <
                   walk,
                   validTo,
                 }),
+              scriptDecodeFuelCeiling(scriptHashHex),
             );
-            rememberScriptDecodeCursor(scriptHashHex, fitted.next, fitted.fuel);
+            rememberScriptDecodeCursor(
+              scriptHashHex,
+              fitted.next,
+              fitted.fuel,
+              fitted.ceiling,
+            );
             built = fitted.built.tx;
             break;
           }

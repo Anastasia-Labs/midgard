@@ -177,17 +177,21 @@ const plannedHops = new WeakMap<
   Map<string, readonly CekCoreLoopHop[]>
 >();
 
+/** Canonical cache key for staged out-refs (empty when unstaged). */
+export const stagedOutRefsKey = (
+  runs: readonly MidgardCekStagedOutRef[] | undefined,
+): string =>
+  (runs ?? [])
+    .map(
+      ({ transactionId, outputIndex }) =>
+        `${Buffer.from(transactionId).toString("hex")}#${outputIndex.toString()}`,
+    )
+    .join(" ");
+
 const hopsKey = (
   stage: CekCoreLoopStage,
   runs: readonly MidgardCekStagedOutRef[] | undefined,
-): string =>
-  [
-    stage,
-    ...(runs ?? []).map(
-      ({ transactionId, outputIndex }) =>
-        `${Buffer.from(transactionId).toString("hex")}#${outputIndex.toString()}`,
-    ),
-  ].join(" ");
+): string => `${stage} ${stagedOutRefsKey(runs)}`;
 
 const decodePlannedHops = (
   hops: readonly {

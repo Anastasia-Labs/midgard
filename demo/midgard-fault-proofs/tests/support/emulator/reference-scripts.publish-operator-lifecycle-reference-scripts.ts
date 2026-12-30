@@ -13,6 +13,10 @@ import { VAN_ROSSEM_PUBLICATION_TARGET_BYTES } from "../../../src/proof-fit/van-
 import { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "../../../src/runtime.js";
 import { network } from "./blueprints.js";
 import {
+  emulatorOf,
+  placePlainReferenceScriptUtxo,
+} from "./direct-reference-scripts.js";
+import {
   type CompleteSignedTransactionMeasurement,
   measureCompleteSignedTransaction,
 } from "./measurement.js";
@@ -93,12 +97,27 @@ export type OperatorLifecycleReferenceScripts = {
   readonly initial: readonly ReferenceScriptPublication[];
 };
 
+const placeOrPublish = async ({
+  lucid,
+  script,
+  label,
+}: {
+  readonly lucid: Awaited<ReturnType<typeof Lucid>>;
+  readonly script: Script;
+  readonly label: string;
+}) => {
+  const emulator = emulatorOf(lucid);
+  return emulator !== undefined
+    ? placePlainReferenceScriptUtxo({ emulator, script, label })
+    : publishPlainReferenceScriptUtxo({ lucid, script, label });
+};
+
 /**
  * Publish the nine distinct reference scripts consumed by genesis plus the
  * genuine register-then-activate setup lifecycle and the authenticated commit
- * reference consumed by the operator. Each script is deliberately
- * placed in its own bounded transaction so a shared publication cannot hide
- * an individually unpublishable validator.
+ * reference consumed by the operator. Each script is checked against the
+ * 15,872-byte publication target and placed directly in the emulator ledger
+ * (falling back to individual publication transactions outside the emulator).
  */
 export const publishOperatorLifecycleReferenceScripts = async ({
   lucid,
@@ -132,7 +151,7 @@ export const publishOperatorLifecycleReferenceScripts = async ({
   const registered: ReferenceScriptPublication[] = [];
   const active: ReferenceScriptPublication[] = [];
   for (const entry of roster) {
-    const publication = await publishPlainReferenceScriptUtxo({
+    const publication = await placeOrPublish({
       lucid,
       script: entry.script,
       label: `setup ${entry.name}`,
@@ -169,7 +188,7 @@ export const publishOperatorLifecycleReferenceScripts = async ({
       script: contracts.retiredOperators.mintingScript,
     },
   ] as const) {
-    const publication = await publishPlainReferenceScriptUtxo({
+    const publication = await placeOrPublish({
       lucid,
       script: entry.script,
       label: `setup ${entry.name}`,
@@ -260,7 +279,7 @@ export const publishHarnessFaultProofReferenceScripts = async ({
       let utxo = publicationByHash.get(step.spendingScriptHash);
       if (utxo === undefined) {
         utxo = (
-          await publishPlainReferenceScriptUtxo({
+          await placeOrPublish({
             lucid,
             script: step.spendingScript,
             label: `fault-proof step ${entryName}`,

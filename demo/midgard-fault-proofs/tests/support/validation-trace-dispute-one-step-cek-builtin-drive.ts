@@ -65,26 +65,43 @@ export type CekBuiltinGroup = keyof typeof CEK_BUILTIN_STEP_SCRIPTS;
  * hash: in the state the bound carries. */
 const BOUND_CHALLENGER_SUCCESSOR_HASH = [1, 0, 0, 1, 3];
 
-/** The last state of our trace before a CEK core step of `group`. */
+/** The last state of our trace before a CEK core step of `group`, scanned
+ * backwards in growing `stepsAt` batches to avoid one replay per index. */
 export const lastCoreStepOf =
   (group: CekCoreGroup) =>
   async (material: ValidationTraceClaimMaterial): Promise<number> => {
-    for (let index = Number(material.stepCount) - 1; index >= 0; index -= 1) {
-      const { states } = await material.steps(index);
-      const planning = await planValidationTraceOneStep({
-        material,
-        stateIndex: index,
-        challengerHighHash: hashMidgardValidationMachineState(
-          states[index + 1]!,
-        ).toString("hex"),
-        builtins: true,
-      });
-      if (
-        planning.kind === "plan" &&
-        planning.plan.kind === "core" &&
-        planning.plan.core.group === group
-      )
-        return index;
+    let end = Number(material.stepCount) - 1;
+    let batchSize = 32;
+    while (end >= 0) {
+      const start = Math.max(0, end - batchSize + 1);
+      const indices: number[] = [];
+      for (let index = end; index >= start; index -= 1) indices.push(index);
+      const windows = await material.stepsAt(indices);
+      for (let offset = 0; offset < indices.length; offset += 1) {
+        const index = indices[offset]!;
+        const { states, witnesses } = windows[offset]!;
+        if (
+          states[index]?.phase !== "cek" ||
+          witnesses[index]?.auxiliary?.kind !== "cekCoreStep"
+        )
+          continue;
+        const planning = await planValidationTraceOneStep({
+          material,
+          stateIndex: index,
+          challengerHighHash: hashMidgardValidationMachineState(
+            states[index + 1]!,
+          ).toString("hex"),
+          builtins: true,
+        });
+        if (
+          planning.kind === "plan" &&
+          planning.plan.kind === "core" &&
+          planning.plan.core.group === group
+        )
+          return index;
+      }
+      end = start - 1;
+      batchSize = Math.min(batchSize * 2, 256);
     }
     throw new Error(
       `our trace has no CEK core step of group ${group.toString()}`,

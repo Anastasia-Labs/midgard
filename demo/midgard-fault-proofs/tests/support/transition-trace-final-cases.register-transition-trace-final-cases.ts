@@ -57,6 +57,7 @@ import { publishFraudProofChainReferenceScripts } from "./emulator/reference-scr
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { makeIsolatedAlwaysSucceedsAuthenticatedValidator } from "./emulator/validators.js";
+import { lastEmulatorSubmissionCost } from "./emulator/van-rossem-submit-guard.js";
 import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import { expectStateQueueHeaderOrder } from "./submit-init/queue-assertions.js";
 import { submitInit } from "./submit-steps.init.js";
@@ -154,9 +155,10 @@ export const transitionTraceFinalCaseRunner = (
     const submit = emulator.submitTx.bind(emulator);
     emulator.submitTx = async (cbor) => {
       const result = await submit(cbor);
-      expect(
-        measureCompleteSignedTransaction(cbor).executionMemory,
-      ).toBeLessThanOrEqual(13_200_000n);
+      const executionMemory =
+        lastEmulatorSubmissionCost(emulator)?.memoryUnits ??
+        measureCompleteSignedTransaction(cbor).executionMemory;
+      expect(executionMemory).toBeLessThanOrEqual(13_200_000n);
       return result;
     };
     const funderLucid = await Lucid(emulator, "Custom");

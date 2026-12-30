@@ -47,28 +47,60 @@ export type ThreadPlace = Readonly<{
   utxo: UTxO;
 }>;
 
+const lastThreadPlace = new WeakMap<
+  Scene,
+  Map<string, Readonly<{ holder: ThreadPlace["holder"]; address: string }>>
+>();
+
+const rememberPlace = (
+  scene: Scene,
+  unit: string,
+  place: ThreadPlace | undefined,
+): ThreadPlace | undefined => {
+  let byUnit = lastThreadPlace.get(scene);
+  if (place === undefined) {
+    byUnit?.delete(unit);
+    return undefined;
+  }
+  if (byUnit === undefined) {
+    byUnit = new Map();
+    lastThreadPlace.set(scene, byUnit);
+  }
+  byUnit.set(unit, { holder: place.holder, address: place.utxo.address });
+  return place;
+};
+
 /** Where the thread holding `unit` stands now, if it is live. */
 export const threadPlace = async (
   scene: Scene,
   deployment: ValidationTraceDisputeDeployment,
   unit: string,
 ): Promise<ThreadPlace | undefined> => {
+  const cached = lastThreadPlace.get(scene)?.get(unit);
+  if (cached !== undefined) {
+    const [utxo] = await scene.h.proverLucid.utxosAtWithUnit(
+      cached.address,
+      unit,
+    );
+    if (utxo !== undefined) return { holder: cached.holder, utxo };
+  }
   const atGame = await liveThread(scene, unit);
   if (atGame !== undefined)
-    return {
+    return rememberPlace(scene, unit, {
       holder:
         atGame.address === scene.chain.timeout.spendingScriptAddress
           ? "timeout"
           : "game",
       utxo: atGame,
-    };
+    });
   for (const { holder, address } of validationTraceOneStepContracts(
     deployment,
   )) {
+    if (address === cached?.address) continue;
     const [utxo] = await scene.h.proverLucid.utxosAtWithUnit(address, unit);
-    if (utxo !== undefined) return { holder, utxo };
+    if (utxo !== undefined) return rememberPlace(scene, unit, { holder, utxo });
   }
-  return undefined;
+  return rememberPlace(scene, unit, undefined);
 };
 
 export const describeRun = (result: FraudProofWorkflowRunResult) =>

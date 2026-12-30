@@ -26,41 +26,40 @@ import { Constr, Data } from "@lucid-evolution/lucid";
 
 import { plutusItemScriptDecode } from "../script-decode/item-record.js";
 import type { ValidationTraceClaimMaterial } from "./claim-material.js";
-import {
-  commonOf,
-  hashOneStepEvidence,
-  type ValidationTraceOneStepArgument,
-} from "./one-step-argument.js";
+import { commonOf, hashOneStepEvidence } from "./one-step-argument.js";
 import {
   CANONICAL_DECODE_RESOLVER_INDEX,
   canonicalDecodeFieldCarriage,
   planValidationTraceCanonicalDecodeStep,
-  type ValidationTraceCanonicalDecodeStep,
 } from "./one-step-canonical-decode.js";
 import {
   placeholderCarriageResolver,
   type ValidationTraceCarriedField,
 } from "./one-step-carriage.js";
-import type { ValidationTraceContextStep } from "./one-step-context.js";
 import {
   type CekCoreArmHops,
   cekCoreArmHops,
-  type CekCoreGroup,
   isCekCoreBuiltinGroup,
   isCekCoreGroup,
 } from "./one-step-core-chains.js";
+import { isValidationTracePhase } from "./one-step-phase.js";
 import {
-  isValidationTracePhase,
-  type ValidationTracePhase,
-  type ValidationTracePhaseStep,
-} from "./one-step-phase.js";
+  cacheOneStepPlan,
+  cekStepUsesStaging,
+  oneStepPlanBaseKey,
+  oneStepPlanStagedKey,
+  readCachedOneStepPlan,
+  stagedOperandRunsOf,
+  type ValidationTraceOneStepDrives,
+  type ValidationTraceOneStepPlanning,
+  type ValidationTraceSelectionPlan,
+} from "./one-step-plan-cache.js";
 import {
   planCarriedContextStep,
   planCarriedPhaseStep,
 } from "./one-step-plan-carried.js";
 import {
   stagedTraceOf,
-  type ValidationTraceStagedStep,
   type ValidationTraceStagingLookup,
 } from "./one-step-staged.js";
 import { recordedSelectionOf } from "./selected-scripts.js";
@@ -71,6 +70,16 @@ export {
   type ValidationTraceCarriedStep,
   type ValidationTraceOneStepArgument,
 } from "./one-step-argument.js";
+export type {
+  ValidationTraceCanonicalDecodePlan,
+  ValidationTraceContextStepPlan,
+  ValidationTraceCoreStepPlan,
+  ValidationTraceOneStepDrives,
+  ValidationTraceOneStepPlan,
+  ValidationTraceOneStepPlanning,
+  ValidationTracePhasePlan,
+  ValidationTraceSelectionPlan,
+} from "./one-step-plan-cache.js";
 
 /** `resolver_index(Cek)` (validation-resolution-v1). */
 export const CEK_RESOLVER_INDEX = 11;
@@ -83,84 +92,6 @@ export const CEK_CONTEXT_SEMANTIC_RESOLVER_INDEX = 2;
 
 /** The CEK core step's semantic resolver in the CEK group. */
 export const CEK_CORE_SEMANTIC_RESOLVER_INDEX = 3;
-
-/** A CEK core step's resolution, as the runner drives it. */
-export type ValidationTraceCoreStepPlan = ValidationTraceOneStepArgument &
-  Readonly<{
-    kind: "core";
-    /** The CEK core step (the auxiliary's one field) and its arm's witness. */
-    core: Readonly<{
-      stepCbor: string;
-      preCbor: string;
-      postCbor: string;
-      armWitnessCbor: string;
-      arm: number;
-      group: CekCoreGroup;
-      /** The arm chain's holders, in order, and the facts each writes. */
-      hops: CekCoreArmHops;
-      /** A staged step's staged operands and the staging outputs its
-       * evidence names (one-step-staged.ts); undefined for any other. */
-      staged: ValidationTraceStagedStep | undefined;
-    }>;
-  }>;
-
-/** A CEK script selection's resolution, as the runner drives it. */
-export type ValidationTraceSelectionPlan = ValidationTraceOneStepArgument &
-  Readonly<{
-    kind: "selection";
-    /** The selected script, whose decode record the selection reads;
-     * undefined for a selection that reads none. */
-    script:
-      | Readonly<{ scriptHashHex: string; languageTag: 3 | 128; item: Buffer }>
-      | undefined;
-  }>;
-
-/** A CEK context step's resolution, as the runner drives it. */
-export type ValidationTraceContextStepPlan = ValidationTraceOneStepArgument &
-  Readonly<{ kind: "context"; context: ValidationTraceContextStep }>;
-
-/** A canonical-decode step's resolution, as the runner drives it. */
-export type ValidationTraceCanonicalDecodePlan =
-  ValidationTraceOneStepArgument &
-    Readonly<{
-      kind: "canonicalDecode";
-      canonicalDecode: ValidationTraceCanonicalDecodeStep;
-    }>;
-
-/** A phase step's resolution, as the runner drives it. */
-export type ValidationTracePhasePlan = ValidationTraceOneStepArgument &
-  Readonly<{ kind: "phase"; phase: ValidationTracePhaseStep }>;
-
-/** A step's one-step resolution, as the runner drives it. */
-export type ValidationTraceOneStepPlan =
-  | ValidationTraceCoreStepPlan
-  | ValidationTraceSelectionPlan
-  | ValidationTraceContextStepPlan
-  | ValidationTraceCanonicalDecodePlan
-  | ValidationTracePhasePlan;
-
-/** What the deployment lets the runner drive beyond the CEK core steps. */
-export type ValidationTraceOneStepDrives = Readonly<{
-  /** Whether the deployment records scripts' decodes, which a CEK script
-   * selection reads. */
-  decodeRecords?: boolean;
-  /** Whether the deployment installs the CEK context resolution. */
-  contexts?: boolean;
-  /** Whether the deployment installs the builtin arms (core groups 3 to
-   * 10). */
-  builtins?: boolean;
-  /** Whether the deployment installs the canonical-decode resolution. */
-  canonicalDecode?: boolean;
-  /** The phases whose resolution the deployment installs. */
-  phases?: readonly ValidationTracePhase[];
-  /** Whether the deployment installs the script-sources redeemer item
-   * chain. */
-  scriptSourcesRedeemers?: boolean;
-}>;
-
-export type ValidationTraceOneStepPlanning =
-  | Readonly<{ kind: "plan"; plan: ValidationTraceOneStepPlan }>
-  | Readonly<{ kind: "unsupported"; reason: string }>;
 
 const constrOf = (cbor: string): Constr<Data> => {
   const data = Data.from(cbor);
@@ -203,8 +134,27 @@ export const planValidationTraceOneStep = async ({
 }): Promise<ValidationTraceOneStepPlanning> => {
   const stateIndex =
     given ?? (material.stateIndexOf(challengerHighHash) ?? 0) - 1;
+  const baseKey = oneStepPlanBaseKey({
+    stateIndex,
+    agreedLowHash,
+    challengerHighHash,
+    decodeRecords,
+    contexts,
+    builtins,
+    canonicalDecode,
+    phases,
+    scriptSourcesRedeemers,
+  });
   const trace = await material.steps(stateIndex);
   const preState = trace.states[stateIndex];
+  const usesStaging =
+    builtins &&
+    preState?.phase === "cek" &&
+    cekStepUsesStaging(trace, stateIndex);
+  const earlyHit = usesStaging
+    ? undefined
+    : readCachedOneStepPlan(material, baseKey);
+  if (earlyHit !== undefined) return earlyHit;
   const successor = trace.states[stateIndex + 1];
   if (
     preState === undefined ||
@@ -218,10 +168,14 @@ export const planValidationTraceOneStep = async ({
     throw new Error(
       `validation-trace thread's step ${stateIndex.toString()} is not the step of our trace`,
     );
-  const unsupported = (what: string): ValidationTraceOneStepPlanning => ({
-    kind: "unsupported",
-    reason: `the step from state ${stateIndex.toString()} is ${what}, whose resolution the runner does not drive`,
-  });
+  const unsupported = (
+    what: string,
+    key = baseKey,
+  ): ValidationTraceOneStepPlanning =>
+    cacheOneStepPlan(material, key, {
+      kind: "unsupported",
+      reason: `the step from state ${stateIndex.toString()} is ${what}, whose resolution the runner does not drive`,
+    });
   if (preState.phase === "canonicalDecode") {
     if (!canonicalDecode)
       return unsupported(
@@ -244,14 +198,14 @@ export const planValidationTraceOneStep = async ({
       auxiliaryCbor: common.auxiliaryCbor,
       evidenceHash: hashOneStepEvidence,
     });
-    return {
+    return cacheOneStepPlan(material, baseKey, {
       kind: "plan",
       plan: Object.freeze({
         ...common,
         kind: "canonicalDecode" as const,
         canonicalDecode: step,
       }),
-    };
+    });
   }
   if (
     isValidationTracePhase(preState.phase) &&
@@ -268,7 +222,9 @@ export const planValidationTraceOneStep = async ({
           ? undefined
           : trace.witnesses[stateIndex + 1]?.cbor,
     });
-    return "reason" in plan ? unsupported(plan.reason) : { kind: "plan", plan };
+    return "reason" in plan
+      ? unsupported(plan.reason)
+      : cacheOneStepPlan(material, baseKey, { kind: "plan", plan });
   }
   if (preState.phase !== "cek") return unsupported(`a ${preState.phase} step`);
   // A selection whose successor rests on the selected script's decode record
@@ -313,7 +269,7 @@ export const planValidationTraceOneStep = async ({
       ...(resolveFieldCarriage === undefined ? {} : { resolveFieldCarriage }),
     });
   // A staged step's evidence names its staging outputs.
-  const { trace: window, staged } = builtins
+  const { trace: window, staged } = usesStaging
     ? await stagedTraceOf(
         trace,
         stateIndex,
@@ -325,6 +281,17 @@ export const planValidationTraceOneStep = async ({
                 .evidenceHash === committedEvidenceHash(),
       )
     : { trace, staged: undefined };
+  const planKey = usesStaging
+    ? oneStepPlanStagedKey(
+        baseKey,
+        staged,
+        stagedOperandRunsOf(window, stateIndex),
+      )
+    : baseKey;
+  const stagedHit = usesStaging
+    ? readCachedOneStepPlan(material, planKey)
+    : undefined;
+  if (stagedHit !== undefined) return stagedHit;
   // A field past §8.4's tier-1 bound is named at placeholder positions,
   // which only a context step's resolution binds to our publications of it.
   const carried: ValidationTraceCarriedField[] = [];
@@ -337,19 +304,21 @@ export const planValidationTraceOneStep = async ({
   if (carried.length > 0 && !isContext)
     return unsupported(
       `a CEK step for semantic resolver ${argument.semanticResolverIndex.toString()} reading a field by reference`,
+      planKey,
     );
   if (
     argument.resolverIndex === CEK_RESOLVER_INDEX &&
     argument.semanticResolverIndex === CEK_SELECTION_SEMANTIC_RESOLVER_INDEX
   )
-    return {
+    return cacheOneStepPlan(material, planKey, {
       kind: "plan",
       plan: Object.freeze({ ...common, kind: "selection" as const, script }),
-    };
+    });
   if (isContext) {
     if (!contexts)
       return unsupported(
         "a CEK context step, whose resolution the deployment does not install",
+        planKey,
       );
     const plan = planCarriedContextStep({
       build: (resolve) => argumentOf(window, resolve),
@@ -359,7 +328,9 @@ export const planValidationTraceOneStep = async ({
       successorWitnessCbor:
         trace.witnesses[stateIndex + 1]!.cbor.toString("hex"),
     });
-    return "reason" in plan ? unsupported(plan.reason) : { kind: "plan", plan };
+    return "reason" in plan
+      ? unsupported(plan.reason, planKey)
+      : cacheOneStepPlan(material, planKey, { kind: "plan", plan });
   }
   if (
     argument.resolverIndex !== CEK_RESOLVER_INDEX ||
@@ -367,6 +338,7 @@ export const planValidationTraceOneStep = async ({
   )
     return unsupported(
       `a CEK step for semantic resolver ${argument.semanticResolverIndex.toString()}`,
+      planKey,
     );
   const stepCbor = plutusConstrFieldCbor(auxiliaryCbor, [0]);
   const preCbor = plutusConstrFieldCbor(stepCbor, [0]);
@@ -390,15 +362,18 @@ export const planValidationTraceOneStep = async ({
   if (group === undefined || !isCekCoreGroup(group))
     return unsupported(
       `a CEK core step of arm ${arm.toString()}, which no core group takes`,
+      planKey,
     );
   if (isCekCoreBuiltinGroup(group) && !builtins)
     return unsupported(
       `a CEK builtin step of arm ${arm.toString()}, whose resolution the deployment does not install`,
+      planKey,
     );
   const auxiliary = window.witnesses[stateIndex]?.auxiliary;
   if (auxiliary?.kind !== "cekCoreStep")
     return unsupported(
       `a CEK core step of arm ${arm.toString()} whose witness carries no core step`,
+      planKey,
     );
   let hops: CekCoreArmHops;
   try {
@@ -411,9 +386,10 @@ export const planValidationTraceOneStep = async ({
   } catch (error) {
     return unsupported(
       `a CEK core step of arm ${arm.toString()} whose arm chain cannot be built (${error instanceof Error ? error.message : String(error)})`,
+      planKey,
     );
   }
-  return {
+  return cacheOneStepPlan(material, planKey, {
     kind: "plan",
     plan: Object.freeze({
       ...common,
@@ -429,7 +405,7 @@ export const planValidationTraceOneStep = async ({
         staged,
       }),
     }),
-  };
+  });
 };
 
 /**

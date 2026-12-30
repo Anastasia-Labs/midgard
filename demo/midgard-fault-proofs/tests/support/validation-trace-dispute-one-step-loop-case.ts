@@ -84,6 +84,7 @@ export const loopCase = ({
   exUnits,
   hops,
   stagedBytes,
+  operatorResolves = true,
   more,
   ...step
 }: LoopCaseStep & {
@@ -91,6 +92,7 @@ export const loopCase = ({
   readonly exUnits?: readonly [bigint, bigint];
   readonly hops: number;
   readonly stagedBytes: readonly number[];
+  readonly operatorResolves?: boolean;
   readonly more?: (drive: LoopCaseDrive) => void;
 }) => {
   const { before, stage, from, chain } = routeOf(step);
@@ -98,6 +100,7 @@ export const loopCase = ({
     ...before,
     ...Array<ValidationTraceArmHolder>(hops).fill(stage),
   ];
+  const staging = stagedBytes.length > 0;
   const drive = stagedDrive({
     hex,
     from,
@@ -106,8 +109,8 @@ export const loopCase = ({
     // The case may close before every staging output is spent back: the
     // block's removal then goes first, and the spend backs follow it.
     withRemoval: true,
+    operatorResolves,
   });
-  const staging = stagedBytes.length > 0;
 
   /** The signed transaction `hash` the runner landed. */
   const signedOf = (hash: string) =>

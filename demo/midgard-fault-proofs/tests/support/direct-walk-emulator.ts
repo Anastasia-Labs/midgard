@@ -36,6 +36,10 @@ import type {
 import type { DirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
 import { publishDirectWalkCarriage } from "./direct-walk-emulator.carriage.js";
 import { network } from "./emulator/blueprints.js";
+import {
+  emulatorOf,
+  placePlainReferenceScriptUtxo,
+} from "./emulator/direct-reference-scripts.js";
 import { registerChunkedVerifyRewardAccount } from "./emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
 import {
@@ -133,17 +137,25 @@ export const publishDirectWalkRoles = async (
   const roles = family.roles(harness.direct);
   const byHash = new Map<string, RoleReference>();
   const out = new Map<DirectPurposeRole, RoleReference>();
+  const emulator = emulatorOf(harness.proverLucid);
   for (const role of family.roleOrder) {
     const validator = roles[role];
     if (validator === undefined)
       throw new Error(`${family.label}: ${role} has no validator`);
     let reference = byHash.get(validator.spendingScriptHash);
     if (reference === undefined) {
-      const published = await publishPlainReferenceScriptUtxo({
-        lucid: harness.proverLucid,
-        script: validator.spendingScript,
-        label: `${family.label} ${role}`,
-      });
+      const published =
+        emulator !== undefined
+          ? placePlainReferenceScriptUtxo({
+              emulator,
+              script: validator.spendingScript,
+              label: `${family.label} ${role}`,
+            })
+          : await publishPlainReferenceScriptUtxo({
+              lucid: harness.proverLucid,
+              script: validator.spendingScript,
+              label: `${family.label} ${role}`,
+            });
       reference = {
         role,
         scriptHash: validator.spendingScriptHash,

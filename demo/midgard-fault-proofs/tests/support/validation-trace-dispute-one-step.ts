@@ -69,6 +69,10 @@ import {
   readBlueprint,
   realBlueprintPath,
 } from "./emulator/blueprints.js";
+import {
+  emulatorOf,
+  placePlainReferenceScriptUtxo,
+} from "./emulator/direct-reference-scripts.js";
 import { publishAuthenticatedValidationDisputeControl } from "./emulator/reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { scriptDecodeDeploymentOf } from "./script-decode-emulator.js";
@@ -123,18 +127,30 @@ export const oneStepScripts = (
   });
 };
 
+const placeOrPublishPlain = async (
+  scene: SceneContracts,
+  script: Script,
+  label: string,
+): Promise<UTxO> => {
+  const emulator = emulatorOf(scene.h.proverLucid);
+  if (emulator !== undefined) {
+    return placePlainReferenceScriptUtxo({ emulator, script, label }).utxo;
+  }
+  return (
+    await publishPlainReferenceScriptUtxo({
+      lucid: scene.h.proverLucid,
+      script,
+      label,
+    })
+  ).utxo;
+};
+
 /** Publishes the reference scripts of the one-step holders. */
 export const publishOneStepReferences = async (
   scene: SceneContracts,
 ): Promise<ValidationTraceOneStepReferences> => {
-  const publish = async ({ spendingScript }: OneStepScript, label: string) =>
-    (
-      await publishPlainReferenceScriptUtxo({
-        lucid: scene.h.proverLucid,
-        script: spendingScript,
-        label,
-      })
-    ).utxo;
+  const publish = ({ spendingScript }: OneStepScript, label: string) =>
+    placeOrPublishPlain(scene, spendingScript, label);
   const scripts = oneStepScripts(scene);
   return Object.freeze({
     boundary: await publish(scripts.boundary, "boundary"),
@@ -191,7 +207,7 @@ const publishAuthenticated = async (
 export const publishSelectionReferences = async (
   scene: SceneContracts,
 ): Promise<NonNullable<ValidationTraceOneStepReferences["cekSelection"]>> => {
-  const { h, chain } = scene;
+  const { chain } = scene;
   const yield_ = async (
     name:
       | "V1 validation-trace CEK selection authenticate yield"
@@ -199,13 +215,11 @@ export const publishSelectionReferences = async (
     script: Script,
   ) => await publishAuthenticated(scene, name, script);
   return Object.freeze({
-    semantic: (
-      await publishPlainReferenceScriptUtxo({
-        lucid: h.proverLucid,
-        script: oneStepScripts(scene).selection.spendingScript,
-        label: "CEK execution selection",
-      })
-    ).utxo,
+    semantic: await placeOrPublishPlain(
+      scene,
+      oneStepScripts(scene).selection.spendingScript,
+      "CEK execution selection",
+    ),
     authenticate: await yield_(
       "V1 validation-trace CEK selection authenticate yield",
       chain.yields.cekSelectionAuthenticate.withdrawalScript,
@@ -224,14 +238,8 @@ export const publishContextReferences = async (
   scene: SceneContracts,
 ): Promise<NonNullable<ValidationTraceOneStepReferences["cekContext"]>> => {
   const scripts = oneStepScripts(scene);
-  const publish = async ({ spendingScript }: OneStepScript, label: string) =>
-    (
-      await publishPlainReferenceScriptUtxo({
-        lucid: scene.h.proverLucid,
-        script: spendingScript,
-        label,
-      })
-    ).utxo;
+  const publish = ({ spendingScript }: OneStepScript, label: string) =>
+    placeOrPublishPlain(scene, spendingScript, label);
   const stages: Partial<
     Record<(typeof DRIVEN_CEK_CONTEXT_STAGES)[number], UTxO>
   > = {};
@@ -274,13 +282,11 @@ export const publishCanonicalDecodeReferences = async (
     Record<ValidationTraceCanonicalDecodeHolder, UTxO>
   > = {};
   for (const holder of CANONICAL_DECODE_HOLDERS)
-    references[holder] = (
-      await publishPlainReferenceScriptUtxo({
-        lucid: scene.h.proverLucid,
-        script: scripts[holder].spendingScript,
-        label: holder,
-      })
-    ).utxo;
+    references[holder] = await placeOrPublishPlain(
+      scene,
+      scripts[holder].spendingScript,
+      holder,
+    );
   return Object.freeze(
     references as Record<ValidationTraceCanonicalDecodeHolder, UTxO>,
   );
@@ -293,13 +299,11 @@ export const publishPhaseReferences = async (
   const scripts = oneStepScripts(scene);
   const references: Partial<Record<ValidationTracePhaseHolder, UTxO>> = {};
   for (const holder of PHASE_HOLDERS)
-    references[holder] = (
-      await publishPlainReferenceScriptUtxo({
-        lucid: scene.h.proverLucid,
-        script: scripts[holder].spendingScript,
-        label: holder,
-      })
-    ).utxo;
+    references[holder] = await placeOrPublishPlain(
+      scene,
+      scripts[holder].spendingScript,
+      holder,
+    );
   return Object.freeze(references as Record<ValidationTracePhaseHolder, UTxO>);
 };
 
@@ -310,13 +314,11 @@ export const publishBuiltinArmReferences = async (
   const scripts = oneStepScripts(scene);
   const references: Partial<Record<ValidationTraceBuiltinArmHolder, UTxO>> = {};
   for (const holder of CEK_CORE_BUILTIN_ARM_HOLDERS)
-    references[holder] = (
-      await publishPlainReferenceScriptUtxo({
-        lucid: scene.h.proverLucid,
-        script: scripts[holder].spendingScript,
-        label: `CEK ${holder} arm`,
-      })
-    ).utxo;
+    references[holder] = await placeOrPublishPlain(
+      scene,
+      scripts[holder].spendingScript,
+      `CEK ${holder} arm`,
+    );
   return Object.freeze(
     references as Record<ValidationTraceBuiltinArmHolder, UTxO>,
   );
@@ -334,13 +336,11 @@ export const publishScriptSourcesRedeemerReferences = async (
     Record<ValidationTraceScriptSourcesRedeemerHolder, UTxO>
   > = {};
   for (const holder of SCRIPT_SOURCES_REDEEMER_HOLDERS)
-    references[holder] = (
-      await publishPlainReferenceScriptUtxo({
-        lucid: scene.h.proverLucid,
-        script: scripts[holder].spendingScript,
-        label: holder,
-      })
-    ).utxo;
+    references[holder] = await placeOrPublishPlain(
+      scene,
+      scripts[holder].spendingScript,
+      holder,
+    );
   return Object.freeze(
     references as Record<ValidationTraceScriptSourcesRedeemerHolder, UTxO>,
   );
@@ -365,12 +365,12 @@ export const publishFieldPreimageCertificate = async (
 ): Promise<ValidationTraceFieldPreimageCertificate> => {
   const { policyId, mintingScript } =
     scene.h.contracts.fieldPreimageCertificate;
-  const { utxo } = await publishPlainReferenceScriptUtxo({
-    lucid: scene.h.proverLucid,
-    script: mintingScript,
-    label: "field-preimage certificate",
-  });
-  return Object.freeze({ policyId, mintingScript, reference: utxo });
+  const reference = await placeOrPublishPlain(
+    scene,
+    mintingScript,
+    "field-preimage certificate",
+  );
+  return Object.freeze({ policyId, mintingScript, reference });
 };
 
 /** Publishes the field grammar certificate validator, parameterized by the
@@ -386,14 +386,14 @@ export const publishFieldGrammarCertificate = async (
       fieldPreimageCertificatePolicyId:
         scene.h.contracts.fieldPreimageCertificate.policyId,
     });
-  const { utxo } = await publishPlainReferenceScriptUtxo({
-    lucid: scene.h.proverLucid,
-    script: spendingScript,
-    label: "field grammar certificate",
-  });
+  const reference = await placeOrPublishPlain(
+    scene,
+    spendingScript,
+    "field grammar certificate",
+  );
   return Object.freeze({
     validator: { spendingScript, spendingScriptHash },
-    reference: utxo,
+    reference,
   });
 };
 

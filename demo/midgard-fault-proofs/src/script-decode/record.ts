@@ -149,14 +149,46 @@ export const scriptDecodeLedgerLimits = (lucid: LucidEvolution) => {
 
 type Limits = ReturnType<typeof scriptDecodeLedgerLimits>;
 
-/** The larger share of a transaction's budget a Walk used. */
-const budgetShare = (used: ScriptDecodeExUnits, limits: Limits): number =>
+/** The larger share of a transaction's execution or size budget a Walk used. */
+const budgetShare = (
+  used: ScriptDecodeExUnits,
+  txBytes: number,
+  limits: Limits,
+): number =>
   Math.max(
     Number(used.mem) / Number(limits.mem),
     Number(used.steps) / Number(limits.steps),
+    txBytes / limits.bytes,
   );
 
 type Built = Awaited<ReturnType<typeof buildScriptDecodeWalk>>;
+
+/** Proven steady-state ceiling from an earlier Walk of the same run where
+ * `fuel + 1` actually failed against `reason`. A later Walk skips re-probing
+ * `fuel + 1` only when its `fuel` and both current and `+1` segment classes
+ * match and its binding resource usage is at least as high (strict dominance),
+ * so unused budget is never left on the table. */
+export type ScriptDecodeWalkCeiling = Readonly<{
+  fuel: number;
+  segmentKey: string;
+  probeSegmentKey: string;
+  reason: "size" | "exec";
+  mem: number;
+  steps: number;
+  txBytes: number;
+}>;
+
+const walkSegmentKey = (walk: ScriptDecodeChainedWalk): string =>
+  walk.segments.map(({ within }) => within).join(",");
+
+const dominatesCeiling = (
+  built: Built,
+  ceiling: ScriptDecodeWalkCeiling,
+): boolean =>
+  ceiling.reason === "size"
+    ? built.txBytes >= ceiling.txBytes
+    : Number(built.exUnits.mem) >= ceiling.mem &&
+      Number(built.exUnits.steps) >= ceiling.steps;
 
 /** The Walk `fitScriptDecodeWalk` settled on, built and signed. */
 export type ScriptDecodeFittedWalk = Readonly<{
@@ -164,6 +196,7 @@ export type ScriptDecodeFittedWalk = Readonly<{
   walk: ScriptDecodeChainedWalk;
   next: ScriptDecodeWalkCursor;
   built: Built;
+  ceiling?: ScriptDecodeWalkCeiling;
 }>;
 
 /**
@@ -171,6 +204,10 @@ export type ScriptDecodeFittedWalk = Readonly<{
  * ledger's execution and size limits, and accepted by the local evaluation
  * of the validator. The search starts at `guess`, scales up from what a
  * built Walk used, and halves the gap after a Walk that does not build.
+ * When `best` is already at steady-state high utilization (`>= 95%` with
+ * linear scaling predicting `fuel + 1` over budget) or matches a previously
+ * observed `fuel + 1` budget ceiling for the same segment classes without a
+ * drop in utilization, skips the redundant failing `fuel + 1` build.
  * Throws the last build error when not even one tick builds.
  */
 export const fitScriptDecodeWalk = async (
@@ -178,27 +215,36 @@ export const fitScriptDecodeWalk = async (
   guess: number,
   limits: Limits,
   build: (walk: ScriptDecodeChainedWalk) => Promise<Built>,
+  previousCeiling?: ScriptDecodeWalkCeiling,
 ): Promise<ScriptDecodeFittedWalk> => {
   let best: ScriptDecodeFittedWalk | undefined;
+  let bestShare = 0;
   let failed = Number.POSITIVE_INFINITY;
+  let failedReason: "size" | "exec" | undefined;
+  let matchedPreviousCeiling = false;
   let lastError: unknown;
   let fuel = Math.max(1, guess);
   for (let tries = 0; tries < MAX_FUEL_TRIES; tries += 1) {
     const { walk, next } = nextScriptDecodeChainedWalk(cursor, fuel);
     let built: Built | undefined;
+    let attemptFailReason: "size" | "exec" | undefined;
     try {
       built = await build(walk);
       if (BigInt(built.txBytes) > BigInt(limits.bytes)) {
+        attemptFailReason = "size";
         throw new Error("script decode: the Walk exceeds the size limit");
       }
     } catch (error) {
       built = undefined;
+      attemptFailReason ??= "exec";
       lastError = error;
     }
     if (built === undefined) {
       failed = fuel;
+      failedReason = attemptFailReason;
     } else {
       best = { fuel: walk.fuel, walk, next, built };
+      bestShare = budgetShare(built.exUnits, built.txBytes, limits);
       // A finished walk takes no more ticks, whatever the fuel.
       if (scriptDecodeWalkRecord(next) !== undefined) break;
     }
@@ -208,8 +254,20 @@ export const fitScriptDecodeWalk = async (
       fuel = Math.max(1, Math.floor(fuel / 2));
       continue;
     }
-    const share = budgetShare(best.built.exUnits, limits);
-    const scaled = Math.floor(best.fuel / Math.max(share, 1e-6));
+    if (
+      built !== undefined &&
+      previousCeiling !== undefined &&
+      best.fuel === previousCeiling.fuel &&
+      walkSegmentKey(best.walk) === previousCeiling.segmentKey &&
+      dominatesCeiling(built, previousCeiling) &&
+      walkSegmentKey(
+        nextScriptDecodeChainedWalk(cursor, best.fuel + 1).walk,
+      ) === previousCeiling.probeSegmentKey
+    ) {
+      matchedPreviousCeiling = true;
+      break;
+    }
+    const scaled = Math.floor(best.fuel / Math.max(bestShare, 1e-6));
     const ceiling = Number.isFinite(failed) ? failed - 1 : 2 * known;
     fuel =
       built === undefined
@@ -217,7 +275,23 @@ export const fitScriptDecodeWalk = async (
         : Math.min(Math.max(scaled, known + 1), ceiling);
   }
   if (best === undefined) throw lastError;
-  return best;
+  const nextCeiling: ScriptDecodeWalkCeiling | undefined =
+    failed === best.fuel + 1 && failedReason !== undefined
+      ? {
+          fuel: best.fuel,
+          segmentKey: walkSegmentKey(best.walk),
+          probeSegmentKey: walkSegmentKey(
+            nextScriptDecodeChainedWalk(cursor, best.fuel + 1).walk,
+          ),
+          reason: failedReason,
+          mem: Number(best.built.exUnits.mem),
+          steps: Number(best.built.exUnits.steps),
+          txBytes: best.built.txBytes,
+        }
+      : matchedPreviousCeiling
+        ? previousCeiling
+        : undefined;
+  return nextCeiling === undefined ? best : { ...best, ceiling: nextCeiling };
 };
 
 /**
@@ -289,6 +363,7 @@ export const recordScriptDecode = async ({
   let { runUtxo, cursor } = (await resume()) ?? (await bind());
   const walks: ScriptDecodeWalkReport[] = [];
   let fuel = initialFuel;
+  let ceiling: ScriptDecodeWalkCeiling | undefined;
   let rejections: unknown[] = [];
   let record = scriptDecodeWalkRecord(cursor);
   while (record === undefined) {
@@ -298,15 +373,20 @@ export const recordScriptDecode = async ({
       );
     }
     const spent = runUtxo;
-    const fitted = await fitScriptDecodeWalk(cursor, fuel, limits, (walk) =>
-      buildScriptDecodeWalk({
-        lucid,
-        deployment,
-        scriptHashHex,
-        runUtxo: spent,
-        staging,
-        walk,
-      }),
+    const fitted = await fitScriptDecodeWalk(
+      cursor,
+      fuel,
+      limits,
+      (walk) =>
+        buildScriptDecodeWalk({
+          lucid,
+          deployment,
+          scriptHashHex,
+          runUtxo: spent,
+          staging,
+          walk,
+        }),
+      ceiling,
     );
     try {
       runUtxo = await fitted.built.submit();
@@ -317,6 +397,7 @@ export const recordScriptDecode = async ({
       }
       await refreshLedgerParameters();
       limits = scriptDecodeLedgerLimits(lucid);
+      ceiling = undefined;
       // The rejected Walk may yet have landed, or another prover may have
       // walked the run: refit from whatever run is on chain now.
       const recorded = await findRecord();
@@ -343,6 +424,7 @@ export const recordScriptDecode = async ({
     cursor = fitted.next;
     record = scriptDecodeWalkRecord(cursor);
     fuel = fitted.fuel;
+    ceiling = fitted.ceiling;
   }
   const recordUtxo = await finishScriptDecodeRun({
     lucid,

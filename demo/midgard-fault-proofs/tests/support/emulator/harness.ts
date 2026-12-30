@@ -60,8 +60,15 @@ import { buildMinimalFaultProofContracts } from "./contracts.js";
 import {
   alignEmulatorToWholeSecond,
   fundedProverEmulatorAccount,
+  registerChunkedVerifyRewardAccount,
   registerPhasMembershipRewardAccount,
 } from "./emulator-context.js";
+import {
+  captureHarnessSnapshot,
+  harnessSnapshotKey,
+  loadOrCreateHarnessSnapshot,
+  restoreHarnessSnapshot,
+} from "./harness-snapshot.js";
 import { EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG } from "./header-fixtures.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./protocol-parameters.js";
 import {
@@ -287,6 +294,7 @@ export type FaultProofEmulatorHarness = {
   readonly realBlueprint: Blueprint;
   readonly alwaysBlueprint: Blueprint;
   readonly emulator: Emulator;
+  readonly funderAccount: EmulatorAccount;
   readonly funderLucid: Awaited<ReturnType<typeof Lucid>>;
   readonly proverLucid: Awaited<ReturnType<typeof Lucid>>;
   readonly proverSigner: ReturnType<typeof resolveProverSigner>;
@@ -311,21 +319,12 @@ export type FaultProofEmulatorHarness = {
   >;
 };
 
-/**
- * The journey preamble every fault-proof emulator suite opens with, in the
- * exact order the suites performed it: read both blueprints, stand up the
- * funder/prover party and a separate reference-script publisher, register the
- * PHAS membership reward account (then any family-specific reward accounts
- * the caller registers, in the caller's own order), reserve a funder UTxO as
- * the parameterizing nonce, build the minimal contract set for the family
- * under test, then derive the catalogue deployment info.
- *
- * Shared witness scripts are published here exactly once per scenario harness
- * so every downstream submitter sees the same immutable reference UTxOs.
- */
+/** The journey preamble every fault-proof emulator suite opens with; eligible
+ * default calls share a per-run deploy-prefix snapshot (`harness-snapshot.ts`). */
 export const makeFaultProofEmulatorHarness = async ({
   contractOptions = {},
   accounts,
+  proverLovelace = 20_000_000_000n,
   emulatorTimeMs,
   registerAdditionalRewardAccounts,
   lucidOptions,
@@ -339,143 +338,154 @@ export const makeFaultProofEmulatorHarness = async ({
     readonly prover: EmulatorAccount;
     readonly publisher: EmulatorAccount;
   };
+  readonly proverLovelace?: bigint;
   readonly emulatorTimeMs?: number;
   readonly lucidOptions?: Parameters<typeof Lucid>[2];
-  /** The reference-script auth policy's window; the SDK's by default. */
   readonly referenceScriptAuthTimelockMs?: number;
   readonly registerAdditionalRewardAccounts?: (
     funderLucid: Awaited<ReturnType<typeof Lucid>>,
     realBlueprint: Blueprint,
   ) => Promise<void>;
 } = {}): Promise<FaultProofEmulatorHarness> => {
-  const realBlueprint = readBlueprint(realBlueprintPath);
-  const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
-  const funder =
-    accounts?.funder ?? generateEmulatorAccount({ lovelace: 40_000_000_000n });
-  const prover =
-    accounts?.prover ?? fundedProverEmulatorAccount(20_000_000_000n);
-  const publisher = referenceScriptPublisherAccount(accounts?.publisher);
-  const genesis = [funder, prover, publisher];
-  const emulator = new Emulator(genesis, EMULATOR_PROTOCOL_PARAMETERS);
-  if (emulatorTimeMs !== undefined) {
-    emulator.time = emulatorTimeMs;
-  }
-  alignEmulatorToWholeSecond(emulator);
-  // A custom evaluator (Scalus, an isolated-process UPLC evaluator) gets the
-  // exact-request reuse Midgard's Lucid patch gives only the default one; see
-  // `withExactRequestReuse`. Both parties share one bounded cache.
-  const options =
-    lucidOptions?.evaluator === undefined
-      ? lucidOptions
-      : {
-          ...lucidOptions,
-          evaluator: withExactRequestReuse(lucidOptions.evaluator),
-        };
-  const funderLucid = await Lucid(emulator, "Custom", options);
-  const proverLucid = await Lucid(emulator, "Custom", options);
-  funderLucid.selectWallet.fromSeed(funder.seedPhrase);
-  const proverSigner = resolveProverSigner({
-    network,
-    walletSeedPhrase: prover.seedPhrase,
-  });
-  // Selected through the signer so the prover Lucid instance and every
-  // `signer.selectWallet(lucid)` call site address the same funded wallet.
-  proverSigner.selectWallet(proverLucid);
-
-  await registerPhasMembershipRewardAccount(funderLucid, realBlueprint);
-  if (registerAdditionalRewardAccounts !== undefined) {
-    await registerAdditionalRewardAccounts(funderLucid, realBlueprint);
-  }
-  const { nonceUtxo, referenceScriptAuth, referenceScriptPublisher } =
-    await createReferenceScriptPublisher(
-      funderLucid,
-      publisher,
-      emulator,
-      authMs,
+  const canSnapshot =
+    accounts === undefined &&
+    emulatorTimeMs === undefined &&
+    lucidOptions === undefined &&
+    (registerAdditionalRewardAccounts === undefined ||
+      registerAdditionalRewardAccounts === registerChunkedVerifyRewardAccount);
+  const buildFresh = async () => {
+    const realBlueprint = readBlueprint(realBlueprintPath);
+    const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
+    const funder =
+      accounts?.funder ??
+      generateEmulatorAccount({ lovelace: 40_000_000_000n });
+    const prover =
+      accounts?.prover ?? fundedProverEmulatorAccount(proverLovelace);
+    const publisher = referenceScriptPublisherAccount(accounts?.publisher);
+    const emulator = new Emulator(
+      [funder, prover, publisher],
+      EMULATOR_PROTOCOL_PARAMETERS,
     );
-  const baseContracts = {
-    ...(await buildMinimalFaultProofContracts(
-      realBlueprint,
-      alwaysBlueprint,
-      nonceUtxo,
-      {
-        l1SlotConfig: EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG,
-        ...contractOptions,
-        referenceScriptAuthPolicyId: referenceScriptAuth.policyId,
-      },
-    )),
-    // Test/dev scaffold: production deployments use the same native timelock
-    // policy and persist its SDK-derived deployment info. Keeping the complete
-    // policy here lets strict manifest consumers validate the policy id and
-    // canonical role-token map rather than accepting an empty sidecar.
-    referenceScriptAuth,
-    referenceScriptPublisher,
-  };
-  const operatorLifecycleReferenceScripts =
-    await publishOperatorLifecycleReferenceScripts({
-      // Plain references share the prover's witness-publication funding.
-      // Authenticated roles use contracts.referenceScriptPublisher, funded
-      // by the separate reference-script wallet.
-      lucid: proverLucid,
-      contracts: baseContracts,
+    if (emulatorTimeMs !== undefined) emulator.time = emulatorTimeMs;
+    alignEmulatorToWholeSecond(emulator);
+    const options =
+      lucidOptions?.evaluator === undefined
+        ? lucidOptions
+        : {
+            ...lucidOptions,
+            evaluator: withExactRequestReuse(lucidOptions.evaluator),
+          };
+    const funderLucid = await Lucid(emulator, "Custom", options);
+    const proverLucid = await Lucid(emulator, "Custom", options);
+    // Keep at least 60 slots of headroom above slot 0 now that reference
+    // scripts are placed directly instead of advancing ~75–115 blocks.
+    emulator.awaitBlock(3);
+    funderLucid.selectWallet.fromSeed(funder.seedPhrase);
+    const proverSigner = resolveProverSigner({
+      network,
+      walletSeedPhrase: prover.seedPhrase,
     });
-  const stagedContracts = {
-    ...baseContracts,
-    operatorLifecycleReferenceScripts,
-  };
-  const catalogue = await buildCatalogueDeploymentInfo(
-    stagedContracts.fraudProofs,
-  );
-  const witnessReferenceScripts =
-    await publishFaultProofWitnessReferenceScripts({
-      lucid: proverLucid,
-      realBlueprint,
-      computationThreadMintingScript:
-        stagedContracts.computationThread.mintingScript,
-      fraudProofMintingScript: stagedContracts.fraudProof.mintingScript,
-      includeChunkedVerify: true,
-      includePexcludes: true,
-    });
-  const contractsWithWitnesses = {
-    ...stagedContracts,
-    faultProofWitnessReferenceScripts: witnessReferenceScripts,
-  };
-  // Publish authenticated min-Ada yield scripts before fixture code samples
-  // the block-header clock. Setup then only registers their reward accounts,
-  // so deployment traffic cannot expire the bounded commit validity window.
-  const minAdaYieldReferenceScripts =
-    contractsWithWitnesses.minAda === undefined
-      ? undefined
-      : await publishMinAdaYieldReferenceScripts({
+    proverSigner.selectWallet(proverLucid);
+
+    await registerPhasMembershipRewardAccount(funderLucid, realBlueprint);
+    await registerAdditionalRewardAccounts?.(funderLucid, realBlueprint);
+    const { nonceUtxo, referenceScriptAuth, referenceScriptPublisher } =
+      await createReferenceScriptPublisher(
+        funderLucid,
+        publisher,
+        emulator,
+        authMs,
+      );
+    const baseContracts = {
+      ...(await buildMinimalFaultProofContracts(
+        realBlueprint,
+        alwaysBlueprint,
+        nonceUtxo,
+        {
+          l1SlotConfig: EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG,
+          ...contractOptions,
+          referenceScriptAuthPolicyId: referenceScriptAuth.policyId,
+        },
+      )),
+      referenceScriptAuth,
+      referenceScriptPublisher,
+    };
+    const operatorLifecycleReferenceScripts =
+      await publishOperatorLifecycleReferenceScripts({
+        lucid: proverLucid,
+        contracts: baseContracts,
+      });
+    const stagedContracts = {
+      ...baseContracts,
+      operatorLifecycleReferenceScripts,
+    };
+    const catalogue = await buildCatalogueDeploymentInfo(
+      stagedContracts.fraudProofs,
+    );
+    const witnessReferenceScripts =
+      await publishFaultProofWitnessReferenceScripts({
+        lucid: proverLucid,
+        realBlueprint,
+        computationThreadMintingScript:
+          stagedContracts.computationThread.mintingScript,
+        fraudProofMintingScript: stagedContracts.fraudProof.mintingScript,
+        includeChunkedVerify: true,
+        includePexcludes: true,
+      });
+    const contractsWithWitnesses = {
+      ...stagedContracts,
+      faultProofWitnessReferenceScripts: witnessReferenceScripts,
+    };
+    const minAdaYieldReferenceScripts =
+      contractsWithWitnesses.minAda === undefined
+        ? undefined
+        : await publishMinAdaYieldReferenceScripts({
+            lucid: proverLucid,
+            contracts: contractsWithWitnesses,
+          });
+    const contracts = {
+      ...contractsWithWitnesses,
+      ...(minAdaYieldReferenceScripts === undefined
+        ? {}
+        : { minAdaYieldReferenceScripts }),
+    };
+    const faultProofReferenceScripts =
+      await publishHarnessFaultProofReferenceScripts({
+        lucid: proverLucid,
+        contracts,
+      });
+    return {
+      accounts: { funder, prover, publisher },
+      harness: {
+        realBlueprint,
+        alwaysBlueprint,
+        emulator,
+        funderAccount: funder,
+        funderLucid,
+        proverLucid,
+        proverSigner,
+        proverCarriage: {
           lucid: proverLucid,
-          contracts: contractsWithWitnesses,
-        });
-  const contracts = {
-    ...contractsWithWitnesses,
-    ...(minAdaYieldReferenceScripts === undefined
-      ? {}
-      : { minAdaYieldReferenceScripts }),
+          address: proverSigner.proofMaterialsAddress,
+        },
+        nonceUtxo,
+        contracts,
+        catalogue,
+        witnessReferenceScripts,
+        faultProofReferenceScripts,
+      },
+    };
   };
-  const faultProofReferenceScripts =
-    await publishHarnessFaultProofReferenceScripts({
-      lucid: proverLucid,
-      contracts,
-    });
-  return {
-    realBlueprint,
-    alwaysBlueprint,
-    emulator,
-    funderLucid,
-    proverLucid,
-    proverSigner,
-    proverCarriage: {
-      lucid: proverLucid,
-      address: proverSigner.proofMaterialsAddress,
-    },
-    nonceUtxo,
-    contracts,
-    catalogue,
-    witnessReferenceScripts,
-    faultProofReferenceScripts,
-  };
+  if (!canSnapshot) return (await buildFresh()).harness;
+  const key = harnessSnapshotKey({
+    contractOptions: contractOptions as Record<string, unknown>,
+    proverLovelace,
+    chunkedVerify: registerAdditionalRewardAccounts !== undefined,
+    authMs,
+  });
+  const snapshot = await loadOrCreateHarnessSnapshot(key, async () => {
+    const built = await buildFresh();
+    return captureHarnessSnapshot(built.harness, built.accounts);
+  });
+  return await restoreHarnessSnapshot(snapshot);
 };

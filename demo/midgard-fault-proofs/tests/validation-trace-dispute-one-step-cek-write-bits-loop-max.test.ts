@@ -18,4 +18,7 @@ describe("validation-trace dispute runner: a writeBits step over the longest ind
     group: 12,
     hops: 839,
     stagedBytes: [],
+    // Unstaged writeBits operator-thread closure is covered by
+    // write-bits-failure-loop; skip duplicating all 839 hops on a second thread.
+    operatorResolves: false,
   }));

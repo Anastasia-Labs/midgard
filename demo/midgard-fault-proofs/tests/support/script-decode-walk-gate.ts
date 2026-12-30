@@ -45,30 +45,32 @@ const MAX_TX_BYTES = 16_384;
 
 /** The gate's rows by test file. */
 const WALK_GATE_GROUPS = {
-  "terms and Data": [
-    "lambda-delay",
-    "case of error branches",
-    "Data nested arrays",
-    "Data list of I 0",
-  ],
+  "terms and Data": ["lambda-delay", "case of error branches"],
+  "Data constants": ["Data nested arrays", "Data list of I 0"],
   "flat lists": [
     "list bool",
     "list (list unit)",
     "list unit",
     "list (pair unit unit)",
+  ],
+  "flat lists scalars": [
     "list of an 8-leaf unit pair tree",
     "list integer",
     "list bytestring",
   ],
-  "unit pair chains": [
-    "list of a unit pair chain over bool",
+  "unit pair chains": ["list of a unit pair chain over bool"],
+  "unit pair chains over pair of bools": [
     "list of a unit pair chain over a pair of bools",
-    "list of a unit pair chain over value",
-    "list of a unit pair chain over Data",
+  ],
+  "unit pair chains over value": ["list of a unit pair chain over value"],
+  "unit pair chains over Data": ["list of a unit pair chain over Data"],
+  "unit pair chains over empty list unit": [
     "list of a unit pair chain over list unit",
   ],
   "unit pair chains over list unit": [
     "list of a unit pair chain over list unit, every element [()]",
+  ],
+  "unit pair chains over pair of list unit and unit": [
     "list of a unit pair chain over a pair of list unit and unit, every element ([()], ())",
   ],
   // One row each: the two rows in one process walk past a CI job's limit.
@@ -80,6 +82,8 @@ const WALK_GATE_GROUPS = {
   ],
   "unit pair chains over pairs of lists": [
     "list of a unit pair chain over a pair of list unit and list Data",
+  ],
+  "unit pair chains over pairs of lists, every element": [
     "list of a unit pair chain over a pair of list unit, every element ([()], [()])",
   ],
   // One row each: a nested-list row walks for minutes, so rows in one file
@@ -97,19 +101,18 @@ const WALK_GATE_GROUPS = {
   "nested lists 4 deep, a one-path list ahead": [
     "lists 4 deep, a one-path list ahead of each deeper list, over 26 unit pair chains of depth 5 over [()]",
   ],
-  // The application chains walk longest; they are four groups so that no
-  // one test file holds a CI shard past its time limit.
+  // The application chains walk longest; one row per file keeps shards even.
   "application chains of unit": ["apply chain of unit"],
-  "application chains of integers": [
-    "apply chain of integer 0",
-    "apply chain of 200-bit integer",
-  ],
+  "application chains of integers": ["apply chain of integer 0"],
+  "application chains of 200-bit integers": ["apply chain of 200-bit integer"],
   "application chains of empty value and list unit": [
     "apply chain of empty value",
-    "apply chain of list unit [()]",
   ],
+  "application chains of list unit": ["apply chain of list unit [()]"],
   "alternating application chains": [
     "apply chain of Data I 0 and list unit [()], alternating",
+  ],
+  "alternating application chains of integer and empty value": [
     "apply chain of integer 0 and empty value, alternating",
   ],
 } as const satisfies Record<string, readonly WalkShape[]>;
