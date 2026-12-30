@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cardanoCli } from "./chain.js";
-import { writeDurableJson } from "./durable.js";
+import { cardanoCli, cardanoCliShell } from "./chain.js";
 import { requireSuccess } from "./exec.js";
 import {
   ROLE_COLLATERAL_LOVELACE,
@@ -109,62 +108,61 @@ export const ensureFunded = async (
   mkdirSync(work, { recursive: true, mode: 0o700 });
   const magic = ["--testnet-magic", String(run.networkMagic)];
   const socket = ["--socket-path", "/run/cardano/ipc/node.socket"];
-  const cli = async (args: readonly string[], label: string) =>
+  const cliShell = async (
+    script: string,
+    label: string,
+    args: readonly string[],
+  ) =>
     requireSuccess(
-      await cardanoCli(layout, run, args, label),
+      await cardanoCliShell(layout, run, script, label, args),
       `cardano-cli ${label}`,
     ).stdout.trim();
 
   let record = journal.get<FundingRecord>("funding");
   if (record === undefined) {
-    const vkey = GENESIS_VKEY;
-    const genesisAddress = await cli(
-      [
-        "latest",
-        "genesis",
-        "initial-addr",
-        "--verification-key-file",
-        vkey,
-        ...magic,
-      ],
-      "genesis-address",
-    );
-    const keyHash = await cli(
-      [
-        "latest",
-        "address",
-        "key-hash",
-        "--payment-verification-key-file",
-        vkey,
-      ],
-      "genesis-key-hash",
-    );
-    const policies = {
-      a: { type: "sig", keyHash },
-      b: { type: "any", scripts: [{ type: "sig", keyHash }] },
-    };
-    const policyIds: Record<string, string> = {};
-    for (const [name, script] of Object.entries(policies)) {
-      const file = join(work, `policy-${name}.json`);
-      writeDurableJson(file, script, 0o644);
-      policyIds[name] = await cli(
-        ["hash", "script", "--script-file", containerPath(layout, file)],
-        `policy-${name}-id`,
-      );
-    }
+    const policyAFile = join(work, "policy-a.json");
+    const policyBFile = join(work, "policy-b.json");
+    const utxoFile = join(work, "genesis-utxos.json");
+    const prepared = (
+      await cliShell(
+        [
+          'vkey="$1"; magic="$2"; socket="$3"; policy_a="$4"; policy_b="$5"; utxo_out="$6"',
+          'addr=$(cardano-cli latest genesis initial-addr --verification-key-file "$vkey" --testnet-magic "$magic")',
+          'kh=$(cardano-cli latest address key-hash --payment-verification-key-file "$vkey")',
+          'printf \'{"type":"sig","keyHash":"%s"}\\n\' "$kh" > "$policy_a"',
+          'printf \'{"type":"any","scripts":[{"type":"sig","keyHash":"%s"}]}\\n\' "$kh" > "$policy_b"',
+          'pid_a=$(cardano-cli hash script --script-file "$policy_a")',
+          'pid_b=$(cardano-cli hash script --script-file "$policy_b")',
+          'cardano-cli latest query utxo --socket-path "$socket" --testnet-magic "$magic" --address "$addr" --out-file "$utxo_out"',
+          'printf \'%s\\n%s\\n%s\\n\' "$addr" "$pid_a" "$pid_b"',
+        ].join("\n"),
+        "funding-prepare",
+        [
+          GENESIS_VKEY,
+          String(run.networkMagic),
+          "/run/cardano/ipc/node.socket",
+          containerPath(layout, policyAFile),
+          containerPath(layout, policyBFile),
+          containerPath(layout, utxoFile),
+        ],
+      )
+    ).split("\n");
+    const [genesisAddress, policyAId, policyBId] = prepared;
+    if (!genesisAddress || !policyAId || !policyBId)
+      throw new Error("failed to prepare genesis funding metadata");
     const assets: TestAsset[] = [
       {
-        policyId: policyIds.a!,
+        policyId: policyAId,
         assetNameHex: hexName("tALPHA"),
         label: "tALPHA",
       },
       {
-        policyId: policyIds.a!,
+        policyId: policyAId,
         assetNameHex: hexName("tBETA"),
         label: "tBETA",
       },
       {
-        policyId: policyIds.b!,
+        policyId: policyBId,
         assetNameHex: hexName("tGAMMA"),
         label: "tGAMMA",
       },
@@ -181,21 +179,6 @@ export const ensureFunded = async (
       )
       .join("+");
 
-    const utxoFile = join(work, "genesis-utxos.json");
-    await cli(
-      [
-        "latest",
-        "query",
-        "utxo",
-        ...socket,
-        ...magic,
-        "--address",
-        genesisAddress,
-        "--out-file",
-        containerPath(layout, utxoFile),
-      ],
-      "genesis-utxos",
-    );
     const utxos = JSON.parse(readFileSync(utxoFile, "utf8")) as Record<
       string,
       { value: { lovelace: number } }
@@ -212,11 +195,19 @@ export const ensureFunded = async (
     ];
     const body = join(work, "funding.txbody");
     const signed = join(work, "funding.signed");
-    await cli(
+    const txId = await cliShell(
       [
-        "latest",
-        "transaction",
-        "build",
+        'body="$1"; signed="$2"; skey="$3"; magic="$4"; shift 4',
+        'cardano-cli latest transaction build "$@" --out-file "$body" >&2',
+        'cardano-cli latest transaction sign --tx-body-file "$body" --signing-key-file "$skey" --testnet-magic "$magic" --out-file "$signed"',
+        'cardano-cli latest transaction txid --tx-file "$signed" --output-text',
+      ].join("\n"),
+      "funding-build-sign",
+      [
+        containerPath(layout, body),
+        containerPath(layout, signed),
+        GENESIS_SKEY,
+        String(run.networkMagic),
         ...socket,
         ...magic,
         "--tx-in",
@@ -225,41 +216,12 @@ export const ensureFunded = async (
         "--mint",
         minted,
         "--mint-script-file",
-        containerPath(layout, join(work, "policy-a.json")),
+        containerPath(layout, policyAFile),
         "--mint-script-file",
-        containerPath(layout, join(work, "policy-b.json")),
+        containerPath(layout, policyBFile),
         "--change-address",
         genesisAddress,
-        "--out-file",
-        containerPath(layout, body),
       ],
-      "funding-build",
-    );
-    await cli(
-      [
-        "latest",
-        "transaction",
-        "sign",
-        "--tx-body-file",
-        containerPath(layout, body),
-        "--signing-key-file",
-        GENESIS_SKEY,
-        ...magic,
-        "--out-file",
-        containerPath(layout, signed),
-      ],
-      "funding-sign",
-    );
-    const txId = await cli(
-      [
-        "latest",
-        "transaction",
-        "txid",
-        "--tx-file",
-        containerPath(layout, signed),
-        "--output-text",
-      ],
-      "funding-txid",
     );
     record = { txId, signedTx: signed, assets };
     journal.set("funding", record);
@@ -292,7 +254,7 @@ export const ensureFunded = async (
     while (!(await fundingConfirmed(layout, run, record.txId))) {
       if (Date.now() > deadline)
         throw new Error(`funding transaction ${record.txId} did not confirm`);
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
   return record;

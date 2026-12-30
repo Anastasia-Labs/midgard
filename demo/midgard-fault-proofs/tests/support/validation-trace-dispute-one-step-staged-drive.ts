@@ -1,14 +1,9 @@
 /** The validation-trace dispute runner at a staged builtin step (arm 31,
- * semantics groups 7 to 12), or at a builtin failure past group 7's roots
- * (arm 36: a staged failure, or a writeBits failure the writeBits loop
- * proves), on the emulator: the failing transaction runs a script whose
- * trace takes one such step, the successor's thread disputes it, and the
- * runner stages the step's operands (a serialiseData step's result) at our
- * staging address before the PrepareSelected move, plays the thread through
- * the binder, the step's arm chain (a loop arm once per hop) and the settle
- * to the award
- * (validation-trace-dispute-one-step-resolution-drive.ts), and spends the
- * staging outputs back once no thread needs them. */
+ * semantics groups 7–12) or builtin failure past group 7's roots (arm 36) on
+ * the emulator (`validation-trace-dispute-one-step-resolution-drive.ts`):
+ * stages operands/results at our staging address before PrepareSelected, plays
+ * the binder, arm chain (loop arm per hop), and settle to the award, and
+ * spends the staging outputs back once no thread needs them. */
 import { hashMidgardValidationMachineState } from "@al-ft/midgard-core";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
@@ -115,13 +110,27 @@ const groupOf = (witness: CoreStagedWitness): number | null =>
             : witness.tag,
       );
 
-/** The last step of our trace that `matches`, named `what`. */
+/** The last step of our trace that `matches`, scanned in growing tail batches. */
 const lastStepWhere =
   (what: string, matches: (witness: CoreStagedWitness) => boolean) =>
   async (material: ValidationTraceClaimMaterial): Promise<number> => {
-    for (let index = Number(material.stepCount) - 1; index >= 0; index -= 1) {
-      const witness = await coreStagedWitnessAt(material, index);
-      if (witness !== undefined && matches(witness)) return index;
+    for (
+      let end = Number(material.stepCount) - 1, size = 32;
+      end >= 0;
+      size = Math.min(size * 2, 256)
+    ) {
+      const start = Math.max(0, end - size + 1);
+      const indices = Array.from(
+        { length: end - start + 1 },
+        (_, i) => end - i,
+      );
+      const windows = await material.stepsAt(indices);
+      for (let i = 0; i < indices.length; i += 1) {
+        const aux = windows[i]!.witnesses[indices[i]!]?.auxiliary;
+        const w = aux?.kind === "cekCoreStep" ? aux.step.witness : undefined;
+        if (isCoreStaged(w) && matches(w)) return indices[i]!;
+      }
+      end = start - 1;
     }
     throw new Error(`our trace has no ${what}`);
   };
@@ -174,13 +183,10 @@ const stagedWitnessAt = async (
 };
 
 /** The last step of our trace that is a staged builtin step. */
-export const lastStagedStep = async (
-  material: ValidationTraceClaimMaterial,
-): Promise<number> => {
-  for (let index = Number(material.stepCount) - 1; index >= 0; index -= 1)
-    if ((await stagedWitnessAt(material, index)) !== undefined) return index;
-  throw new Error("our trace has no staged builtin step");
-};
+export const lastStagedStep = lastStepWhere(
+  "staged builtin step",
+  (witness) => witness.kind === "executeBuiltinStaged",
+);
 
 /** Whether `actionId` names a staging of ours. */
 export const isStagingAction = (actionId: string) =>
@@ -252,6 +258,7 @@ export const stagedDrive = ({
   arms = STAGED_BYTES_ARMS,
   releaseDepth,
   withRemoval = false,
+  operatorResolves = true,
 }: {
   readonly hex?: string;
   readonly exUnits?: readonly [bigint, bigint];
@@ -259,13 +266,14 @@ export const stagedDrive = ({
   readonly arms?: readonly ValidationTraceArmHolder[];
   readonly releaseDepth?: number;
   readonly withRemoval?: boolean;
+  /** Whether the operator's thread disputes the same step and resolves it too
+   * (needed when both threads share staging; off for unstaged loops). */
+  readonly operatorResolves?: boolean;
 } = {}) => {
   const drive = resolutionDrive({
     withRemoval,
     from,
-    // The operator's thread disputes the same step, so it resolves it too
-    // and reads the same staging until it settles.
-    operatorResolves: true,
+    operatorResolves,
     at: "prepare",
     path: ["prepare", "core", ...arms, "settle"],
     labels: [
@@ -279,9 +287,7 @@ export const stagedDrive = ({
       failingScript: stagedScript(hex),
       ...(exUnits === undefined ? {} : { failingExUnits: exUnits }),
       ...(releaseDepth === undefined ? {} : { releaseDepth }),
-      // The operator's thread disputes the same step, so both threads read
-      // the same staging.
-      operatorFrom: from,
+      ...(operatorResolves ? { operatorFrom: from } : {}),
     },
     planAt: async (dispute): Promise<ValidationTraceCoreStepPlan> => {
       const { material } = dispute;

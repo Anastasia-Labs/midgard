@@ -5,6 +5,7 @@ import {
   applyCompiledScript,
   getCompiledScript,
   readBlueprint,
+  readEmulatorBlueprint,
   realBlueprintPath,
 } from "./support/emulator/blueprints.js";
 import { applyExpectedScriptParams } from "./support/expected-parameter-application.js";
@@ -13,6 +14,18 @@ const title = "computation_thread.mint.mint";
 const policyId = "ab".repeat(28);
 
 describe("emulator blueprint application boundary", () => {
+  it("reuses the SDK identity but serializes the compiler document for manifests", () => {
+    const parsed = readEmulatorBlueprint(realBlueprintPath);
+    expect(readEmulatorBlueprint(realBlueprintPath)).toBe(parsed);
+    expect(parseFaultProofBlueprint(parsed)).toBe(parsed);
+    expect(JSON.stringify(parsed)).toBe(
+      JSON.stringify(readBlueprint(realBlueprintPath)),
+    );
+    expect(() => applyCompiledScript(parsed, title, [policyId, "ab"])).toThrow(
+      /28-byte hash/,
+    );
+  });
+
   it("preserves raw schema metadata through loading, and rejects wrong shapes", () => {
     const blueprint = readBlueprint(realBlueprintPath);
     const normalized = parseFaultProofBlueprint(blueprint);

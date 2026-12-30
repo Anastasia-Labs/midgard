@@ -18,4 +18,6 @@ describe("validation-trace dispute runner: a writeBits step over the longest ind
     group: 12,
     hops: 839,
     stagedBytes: [],
+    // The 200-index success case resolves both threads.
+    operatorResolves: false,
   }));

@@ -109,3 +109,35 @@ export const withBuildLock = async (
     discardLock(lock);
   }
 };
+
+/**
+ * Deduplicates a Vitest globalSetup callback per Vitest instance (via a
+ * `WeakMap` stored under `symbol`) so multi-project configs run expensive
+ * verification once per run, re-validate on watch reruns, and bypass
+ * memoization for direct non-Vitest calls.
+ */
+export const runOncePerVitestInstance = ({
+  symbol,
+  project,
+  key,
+  run,
+  onRerun = run,
+}) => {
+  const scope = project?.vitest;
+  if (scope === undefined || scope === null || typeof scope !== "object") {
+    return run();
+  }
+  const byVitest = (globalThis[symbol] ??= new WeakMap());
+  let runs = byVitest.get(scope);
+  if (runs === undefined) {
+    runs = new Map();
+    byVitest.set(scope, runs);
+  }
+  let pending = runs.get(key);
+  if (pending === undefined) {
+    pending = run();
+    runs.set(key, pending);
+    project.onTestsRerun?.(() => onRerun());
+  }
+  return pending;
+};

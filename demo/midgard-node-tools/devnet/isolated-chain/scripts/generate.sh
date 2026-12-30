@@ -51,7 +51,11 @@ postgres_database="midgard_isolated_chain_${slug}"
 postgres_user=${MIDGARD_ISOLATED_CHAIN_POSTGRES_USER:-midgard_isolated_chain}
 postgres_password=${MIDGARD_ISOLATED_CHAIN_POSTGRES_PASSWORD:-}
 [ -n "$postgres_password" ] || postgres_password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
-genesis_start=${MIDGARD_ISOLATED_CHAIN_GENESIS_START_TIME:-$(date -u -d '+2 minutes' '+%Y-%m-%dT%H:%M:%SZ')}
+genesis_offset_seconds=${MIDGARD_ISOLATED_CHAIN_GENESIS_OFFSET_SECONDS:-5}
+case "$genesis_offset_seconds" in
+  ''|*[!0-9]*) die "MIDGARD_ISOLATED_CHAIN_GENESIS_OFFSET_SECONDS must be a non-negative integer" ;;
+esac
+genesis_start=${MIDGARD_ISOLATED_CHAIN_GENESIS_START_TIME:-$(date -u -d "+${genesis_offset_seconds} seconds" '+%Y-%m-%dT%H:%M:%SZ')}
 cardano_image="$ISOLATED_CHAIN_CARDANO_NODE_IMAGE"
 
 umask 077
@@ -94,22 +98,21 @@ jq -e '(.extraConfig.stakePools.data | length) == 1 and (.extraConfig.stakeCrede
   "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/genesis/shelley-genesis.json" >/dev/null \
   || die "generated genesis must contain exactly one registered pool and stake delegation"
 
-genesis_hash() {
-  file=$1
-  docker run --rm --user "$(id -u):$(id -g)" \
-    --volume "$MIDGARD_ISOLATED_CHAIN_RUN_DIR:/run:ro" \
-    --entrypoint cardano-cli "$cardano_image" \
-    latest genesis hash --genesis "/run/genesis/$file"
-}
-
-shelley_hash=$(genesis_hash shelley-genesis.json)
-alonzo_hash=$(genesis_hash alonzo-genesis.json)
-conway_hash=$(genesis_hash conway-genesis.json)
-dijkstra_hash=$(genesis_hash dijkstra-genesis.json)
-byron_hash=$(docker run --rm --user "$(id -u):$(id -g)" \
+hashes=$(docker run --rm --user "$(id -u):$(id -g)" \
   --volume "$MIDGARD_ISOLATED_CHAIN_RUN_DIR:/run:ro" \
-  --entrypoint cardano-cli "$cardano_image" \
-  byron genesis print-genesis-hash --genesis-json /run/genesis/byron-genesis.json)
+  --entrypoint sh "$cardano_image" -ec '
+    for file in shelley-genesis.json alonzo-genesis.json conway-genesis.json dijkstra-genesis.json; do
+      cardano-cli latest genesis hash --genesis "/run/genesis/$file"
+    done
+    cardano-cli byron genesis print-genesis-hash --genesis-json /run/genesis/byron-genesis.json
+  ')
+shelley_hash=$(printf '%s\n' "$hashes" | sed -n '1p')
+alonzo_hash=$(printf '%s\n' "$hashes" | sed -n '2p')
+conway_hash=$(printf '%s\n' "$hashes" | sed -n '3p')
+dijkstra_hash=$(printf '%s\n' "$hashes" | sed -n '4p')
+byron_hash=$(printf '%s\n' "$hashes" | sed -n '5p')
+[ -n "$shelley_hash" ] && [ -n "$alonzo_hash" ] && [ -n "$conway_hash" ] && [ -n "$dijkstra_hash" ] && [ -n "$byron_hash" ] \
+  || die "failed to compute genesis hashes"
 
 # One pool and no peers: below Warning, cardano-node's stdout is per-slot
 # chatter at tens of megabytes a minute.

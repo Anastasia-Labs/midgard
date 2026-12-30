@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { formatL1Origin, type L1Origin } from "@al-ft/midgard-core/l1-origin";
 
@@ -281,18 +280,6 @@ export const publicRetainedDaEnvironment = (input: {
 };
 
 export type CommitteeConfigModule = typeof import("da-committee-node/config");
-
-/**
- * The DA package's configuration parsers as its own processes run them: the
- * built distribution in the checkout, from the same build as the committee's
- * and the public reader's entry points.
- */
-export const loadCommitteeConfigModule = (
-  layout: Layout,
-): Promise<CommitteeConfigModule> =>
-  import(
-    pathToFileURL(join(layout.daRoot, "dist/config.js")).href
-  ) as Promise<CommitteeConfigModule>;
 
 const parsedBy = (service: string, parse: () => unknown) => {
   try {

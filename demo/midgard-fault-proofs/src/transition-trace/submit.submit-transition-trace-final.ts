@@ -36,7 +36,6 @@ import {
   parseOutRef,
   requireDeploymentReferenceScript,
   requireSingletonUtxo,
-  resolveTransitionTraceDeploymentContracts,
 } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -79,16 +78,20 @@ import {
   TRANSITION_TRACE_FINAL_REFERENCE_SCRIPT_ENTRIES,
   type TransitionTraceFinalSpendLayout,
 } from "./submit.make-transition-trace-route-spend-redeemer.js";
+import {
+  type DeploymentInput,
+  prepareTransitionStep,
+  type TransitionDeployment,
+  type TransitionStep,
+} from "./submit.prepare-transition-step.js";
 import { prepareTransitionFieldStep } from "./submit.transition-field-step.js";
 import { transitionTraceRouteDatum } from "./submit.transition-trace-route-datum.js";
 import { transitionTraceYieldData } from "./yield-data.js";
 import { TRANSITION_TRACE_YIELD_REFERENCES } from "./yield-references.js";
 
-type SubmitTransitionTraceFinalConfig = SubmitTransitionTraceProofConfig & {};
-
 /** The thread out-ref and deposit opening a checkpoint continues with. */
 export type TransitionTraceCheckpointContinuation = Pick<
-  SubmitTransitionTraceFinalConfig,
+  SubmitTransitionTraceProofConfig,
   "threadOutRef" | "depositOpening"
 >;
 
@@ -100,21 +103,28 @@ export type TransitionTraceCheckpointContinuation = Pick<
  * transaction once the thread reaches its terminal phase, or the turn that
  * publishes carriage the step reads when `publishCarriage` is set.
  */
-export const buildTransitionTraceFinal = async ({
-  lucid,
-  blueprint,
-  deploymentInfo,
-  network,
-  signer,
-  threadOutRef,
-  proof: proofInput,
-  additionalReferenceInputs = [],
-  depositOpening,
-  witnessReferenceScripts,
-  fieldCertificateReferenceScript,
-  publishCarriage = false,
-  materials,
-}: SubmitTransitionTraceFinalConfig): Promise<
+export const buildTransitionTraceFinal = async (
+  args: SubmitTransitionTraceProofConfig,
+) => (await prepareTransitionTraceFinal(args))(args);
+
+export const prepareTransitionTraceFinal = (input: DeploymentInput) =>
+  prepareTransitionStep(input, buildDeployedTransitionTraceFinal);
+
+export const buildDeployedTransitionTraceFinal = async (
+  deployment: TransitionDeployment,
+  {
+    lucid,
+    signer,
+    threadOutRef,
+    proof: proofInput,
+    additionalReferenceInputs = [],
+    depositOpening,
+    witnessReferenceScripts,
+    fieldCertificateReferenceScript,
+    publishCarriage = false,
+    materials,
+  }: TransitionStep,
+): Promise<
   FaultProofTurn<
     | ContinuationTurn<TransitionTraceCheckpointContinuation>
     | TransitionTraceFinalBuild
@@ -126,12 +136,8 @@ export const buildTransitionTraceFinal = async ({
     transitionTraceCategory,
     hubOraclePolicyId,
     contracts,
-  } = await resolveTransitionTraceDeploymentContracts({
-    blueprint,
-    deploymentInfo,
     network,
-    requireFraudProofSpend: true,
-  });
+  } = deployment;
   const computedHeaderHash = await Effect.runPromise(
     hashBlockHeader(proof.header),
   );

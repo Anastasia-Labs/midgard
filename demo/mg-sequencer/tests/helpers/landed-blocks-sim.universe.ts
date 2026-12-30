@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
+import { loadOrCreateRunSharedFixture } from "@al-ft/midgard-test-support/run-shared-fixtures";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -121,6 +122,38 @@ const required = <A>(value: A | undefined, what: string): A => {
   return value;
 };
 
+let cachedRootsPromise: Promise<readonly (readonly string[])[]> | undefined;
+
+const computeUniverseRoots = async (
+  ledger: (h: number, b: number) => Ledger.MinimalEntry[],
+): Promise<readonly (readonly string[])[]> => {
+  const roots: string[][] = [];
+  for (let h = 0; h <= H_MAX; h++) {
+    const pair: string[] = [];
+    for (const b of h === 0 ? [0] : [0, 1])
+      pair.push(
+        await Effect.runPromise(
+          computeLedgerMpfRootFromLedgerEntries(ledger(h, b)),
+        ),
+      );
+    roots.push(h === 0 ? [pair[0]!, pair[0]!] : pair);
+  }
+  return roots;
+};
+
+const loadOrComputeUniverseRoots = (
+  ledger: (h: number, b: number) => Ledger.MinimalEntry[],
+): Promise<readonly (readonly string[])[]> => {
+  cachedRootsPromise ??= loadOrCreateRunSharedFixture(
+    "landed-blocks-sim-universe-roots",
+    async () => ({
+      shared: await computeUniverseRoots(ledger),
+      created: undefined,
+    }),
+  ).then(({ shared }) => shared);
+  return cachedRootsPromise;
+};
+
 export const createSimUniverse = async (): Promise<SimUniverse> => {
   const pool = Array.from({ length: POOL_SIZE }, (_, index) =>
     entry(`pool:${index}`, 2_000_000n + BigInt(index)),
@@ -152,17 +185,7 @@ export const createSimUniverse = async (): Promise<SimUniverse> => {
     entries.push(x(h, b));
     return entries;
   };
-  const roots: string[][] = [];
-  for (let h = 0; h <= H_MAX; h++) {
-    const pair: string[] = [];
-    for (const b of h === 0 ? [0] : [0, 1])
-      pair.push(
-        await Effect.runPromise(
-          computeLedgerMpfRootFromLedgerEntries(ledger(h, b)),
-        ),
-      );
-    roots.push(h === 0 ? [pair[0]!, pair[0]!] : pair);
-  }
+  const roots = await loadOrComputeUniverseRoots(ledger);
   return {
     pool,
     genesis: ledger(0, 0),

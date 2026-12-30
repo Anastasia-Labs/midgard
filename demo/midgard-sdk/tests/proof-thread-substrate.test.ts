@@ -7,7 +7,7 @@ import {
   forcedVerdictSubject,
   terminalVerdictContradiction,
   verdictSubjectIsCanonical,
-} from "@/fraud-proof/proof-thread-substrate.js";
+} from "../src/fraud-proof/proof-thread-substrate.js";
 
 const TX_ID =
   "d4eafc0f14a743a05c3e5cc1aa36f26b420ec12a8a3c4473c5a458cd04c11f23";

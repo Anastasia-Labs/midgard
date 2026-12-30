@@ -13,13 +13,7 @@ import {
 import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import {
-  Data,
-  type Emulator,
-  generateEmulatorAccount,
-} from "@lucid-evolution/lucid";
-import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
-import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
+import { Data, type Emulator } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import { createWatcherFaultProofApplication } from "../../src/fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
@@ -27,6 +21,11 @@ import { watcherReplayAvailabilityAuthority } from "../../src/fault-proofs/repla
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import { createPublishedWatcherBlockActor } from "../support/published-block-actor.create-published-watcher-block-actor.js";
 import { createPublishedWatcherDeploymentAuthority } from "../support/published-deployment-authority.js";
+import {
+  hydrateRecordedEmulator,
+  restoreEmulatorSnapshot,
+  snapshotRecorderSeed,
+} from "../support/shared-workflow-deployment.js";
 import { testStorageRoot } from "../support/test-storage-root.js";
 import {
   formatFuzzFailure,
@@ -53,15 +52,11 @@ import {
   type SubmitHook,
 } from "./adversarial-fuzz.emulator-host.restart.js";
 import {
-  advancePastHistoryProtection,
   buildRawWatcherConfig,
-  captureEmulatorSnapshot,
   createEmulatorProvider,
   createScenarioReplayedLedger,
-  fundHostWalletsAndTxOrderRef,
-  restoreEmulatorSnapshot,
-  settleSchedulerAndReadGenesis,
 } from "./adversarial-fuzz.emulator-host.setup.js";
+import { loadOrRestoreAdversarialFuzzBase } from "./adversarial-fuzz.emulator-host.shared-snapshot.js";
 import {
   createL1EventMinters,
   makeEmulatorLucid,
@@ -100,9 +95,19 @@ export const createAdversarialFuzzHost = async (
   options?: AdversarialFuzzHostOptions,
 ): Promise<AdversarialFuzzHost> => {
   const previousProverKey = process.env.MIDGARD_WATCHER_PROVER_KEY;
-  const recorder = recordCrossBlockRawEmulator();
-  const accounts = createPublishedWorkflowDeploymentAccounts();
-  const deployment = await publishWorkflowDeployment({ accounts });
+  const base = await loadOrRestoreAdversarialFuzzBase();
+  const {
+    accounts,
+    proverAccount,
+    deployment,
+    txOrderMintRefUtxo,
+    genesis,
+    baseSnapshot,
+    recorderSeed,
+  } = base;
+  const emulator = deployment.emulator;
+  const recorder = recordCrossBlockRawEmulator({ emulator });
+  hydrateRecordedEmulator(recorder, recorderSeed);
   const guard = installVanRossemTelemetryGuard();
   const directory = await realpath(
     await mkdtemp(join(testStorageRoot, "adversarial-fuzz-")),
@@ -119,9 +124,7 @@ export const createAdversarialFuzzHost = async (
   };
 
   try {
-    const emulator = deployment.emulator;
     const env = await withEmulatorClock(emulator, async () => {
-      await advancePastHistoryProtection(deployment);
       const blockActor = await createPublishedWatcherBlockActor({
         deployment,
         lucid: deployment.operatorLucid,
@@ -131,22 +134,14 @@ export const createAdversarialFuzzHost = async (
           NETWORK: SELECTED_DEPLOYMENT_PROFILE.network,
         },
       });
-      await blockActor.onboardOperator();
-      const proverAcc = generateEmulatorAccount({ lovelace: 0n });
       const resolvedProver = resolveProverSigner({
         network: deployment.manifest.network,
-        walletSeedPhrase: proverAcc.seedPhrase,
+        walletSeedPhrase: proverAccount.seedPhrase,
       });
       const forcedPublisherSigner = resolveProverSigner({
         network: deployment.manifest.network,
         walletSeedPhrase: accounts.operator.seedPhrase,
       });
-      const txOrderMintRefUtxo = await fundHostWalletsAndTxOrderRef(
-        deployment,
-        resolvedProver.address,
-        blockActor.address,
-        forcedPublisherSigner.address,
-      );
       const forcedLucid = await makeEmulatorLucid(
         deployment,
         createEmulatorProvider(emulator, () => undefined),
@@ -157,7 +152,6 @@ export const createAdversarialFuzzHost = async (
         txOrderMintRefUtxo,
         forcedPublisherLucid: forcedLucid,
       });
-      const genesis = await settleSchedulerAndReadGenesis(deployment);
       const depAuthority = await createPublishedWatcherDeploymentAuthority({
         deployment,
         directory,
@@ -174,7 +168,7 @@ export const createAdversarialFuzzHost = async (
       await writeFile(configPath, JSON.stringify(rawWatcherConfig));
       return {
         actor: blockActor,
-        proverAccount: proverAcc,
+        proverAccount,
         proverSigner: resolvedProver,
         forcedPublisherLucid: forcedLucid,
         minters: l1Minters,
@@ -182,23 +176,15 @@ export const createAdversarialFuzzHost = async (
         authority: depAuthority,
         watcherConfigPath: configPath,
         watcherConfig: parseWatcherConfig(rawWatcherConfig),
-        baseSnapshot: captureEmulatorSnapshot(emulator),
+        baseSnapshot,
       };
     });
 
-    const baseRowCount = recorder.rows.length;
-    const baseSignedKeys = new Set(recorder.signedCbors.keys());
-    const baseAcceptedKeys = new Set(recorder.acceptedTransactions.keys());
+    const baseRecorderSeed = snapshotRecorderSeed(recorder);
     const restoreBaseState = (): void => {
       restoreEmulatorSnapshot(emulator, env.baseSnapshot);
       env.forcedPublisherLucid.clearUTxOOverride();
-      recorder.rows.length = baseRowCount;
-      for (const k of [...recorder.signedCbors.keys()]) {
-        if (!baseSignedKeys.has(k)) recorder.signedCbors.delete(k);
-      }
-      for (const k of [...recorder.acceptedTransactions.keys()]) {
-        if (!baseAcceptedKeys.has(k)) recorder.acceptedTransactions.delete(k);
-      }
+      hydrateRecordedEmulator(recorder, baseRecorderSeed);
     };
 
     const availabilityAuthority = watcherReplayAvailabilityAuthority(

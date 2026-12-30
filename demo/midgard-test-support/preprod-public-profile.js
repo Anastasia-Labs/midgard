@@ -16,6 +16,7 @@ const preprodPublic = emulatorProfileBlueprint(
 export const preprodPublicBlueprint = preprodPublic.blueprint;
 export const preprodPublicSetup = fileURLToPath(import.meta.url);
 export const preprodPublicPlugin = preprodPublic.plugin;
+export const preprodPublicSourceTransform = preprodPublic.sourceTransform;
 
 export default preprodPublic.setup;
 

@@ -13,10 +13,8 @@ import {
   initialMidgardCekContextControl,
   summarizeMidgardCekContextParts,
 } from "../cek-context.js";
-import {
-  buildMidgardCekExecutionGraph,
-  startMidgardCekObservedRun,
-} from "../cek-executor.js";
+import { buildCanonicalCekExecutionGraph } from "../cek-executor.build-midgard-cek-execution-graph.js";
+import { startMidgardCekObservedRun } from "../cek-executor.js";
 import { buildMidgardCanonicalCekProgram } from "../cek-program.js";
 import { seedCekContext } from "./cek-producer.context-finalization.js";
 import { observerContextItems } from "./cek-producer.context-observer.js";
@@ -154,19 +152,16 @@ export const produceCek = (
         "CEK trace is missing the evaluator's captured execution",
       );
     }
-    const program = buildMidgardCanonicalCekProgram(
-      execution.source.script.scriptBytes,
-    );
-    // A proof build carries the evaluator's graph and captured run; a
-    // commit build derives the graph from the carried Flat program and
-    // re-executes it, streaming its steps (unverified, kept by no sink).
-    const graph =
-      evaluation.graph ??
-      buildMidgardCekExecutionGraph(
-        program.termRoot,
-        program.material.values(),
-        evaluation.contextCbor,
-      );
+    // A proof carries the evaluator's graph. A commit builds it while the
+    // freshly verified program is still private, then streams the run.
+    const scriptBytes = execution.source.script.scriptBytes;
+    const { termRoot, graph } =
+      evaluation.graph === null
+        ? buildCanonicalCekExecutionGraph(scriptBytes, evaluation.contextCbor)
+        : {
+            termRoot: buildMidgardCanonicalCekProgram(scriptBytes).termRoot,
+            graph: evaluation.graph,
+          };
     const observed =
       exact === null
         ? startMidgardCekObservedRun({
@@ -182,7 +177,7 @@ export const produceCek = (
     const initialState = exact?.initialState ?? observed!.initialState;
     const initialControl = initialMidgardCekContextControl({
       languageTag,
-      programTermRoot: program.termRoot,
+      programTermRoot: termRoot,
       purposeKind: purpose.purposeKind,
       purposeIndex: purpose.purposeIndex,
       scriptHash: purpose.scriptHash,

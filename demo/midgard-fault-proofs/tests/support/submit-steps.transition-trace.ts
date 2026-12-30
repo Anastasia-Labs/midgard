@@ -5,12 +5,19 @@
  * proof carriage its step lacks before the step.
  */
 import { resolveTransitionTraceByteCarriage } from "../../src/transition-trace/proof-carriage.js";
-import { buildTransitionTraceFinal } from "../../src/transition-trace/submit.submit-transition-trace-final.js";
-import { buildTransitionTraceProof } from "../../src/transition-trace/submit.submit-transition-trace-proof.js";
+import {
+  buildTransitionTraceFinal,
+  prepareTransitionTraceFinal,
+} from "../../src/transition-trace/submit.submit-transition-trace-final.js";
+import {
+  type buildTransitionTraceProof,
+  prepareTransitionTraceProof,
+} from "../../src/transition-trace/submit.submit-transition-trace-proof.js";
 import { buildTransitionTraceRoute } from "../../src/transition-trace/submit.submit-transition-trace-route.js";
 import {
   buildPastPrerequisites,
   settleTurns,
+  submitTurns,
   turnsSubmitter,
 } from "./submit-steps.js";
 
@@ -18,16 +25,24 @@ type FinalArgs = Parameters<typeof buildTransitionTraceFinal>[0];
 type ProofArgs = Parameters<typeof buildTransitionTraceProof>[0];
 type RouteArgs = Parameters<typeof buildTransitionTraceRoute>[0];
 
-export const submitTransitionTraceFinal = turnsSubmitter(
-  async function buildTransitionTraceFinalPublishing(args: FinalArgs) {
-    return await buildTransitionTraceFinal({ publishCarriage: true, ...args });
-  },
-);
-export const submitTransitionTraceProof = turnsSubmitter(
-  async function buildTransitionTraceProofPublishing(args: ProofArgs) {
-    return await buildTransitionTraceProof({ publishCarriage: true, ...args });
-  },
-);
+type SubmitOptions = Parameters<typeof submitTurns>[1];
+
+export const submitTransitionTraceFinal = async (
+  args: FinalArgs & SubmitOptions,
+) =>
+  submitTurns(await prepareTransitionTraceFinal(args), {
+    publishCarriage: true,
+    ...args,
+  });
+
+export const submitTransitionTraceProof = async (
+  args: ProofArgs & SubmitOptions,
+) =>
+  submitTurns(await prepareTransitionTraceProof(args), {
+    publishCarriage: true,
+    ...args,
+  });
+
 export const submitTransitionTraceRoute = turnsSubmitter(
   async function buildTransitionTraceRoutePublishing(args: RouteArgs) {
     return await buildTransitionTraceRoute({ publishCarriage: true, ...args });

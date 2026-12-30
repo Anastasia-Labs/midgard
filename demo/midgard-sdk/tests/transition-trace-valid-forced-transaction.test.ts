@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   type InvalidOneStepTransitionWitness,
   InvalidOneStepTransitionWitnessSchema,
-} from "@/fraud-proof/transition-trace.js";
-import { ROOT_DOMAINS } from "@/transition-trace.js";
+} from "../src/fraud-proof/transition-trace.js";
+import { ROOT_DOMAINS } from "../src/transition-trace.js";
 
 const txOrderId = { transactionId: h32(0x11), outputIndex: 0n };
 const eventKey = {

@@ -2,6 +2,7 @@ import { inspect } from "node:util";
 
 import * as SDK from "@al-ft/midgard-sdk";
 import { createReferenceScriptAuthPolicy } from "@al-ft/midgard-sdk";
+import { loadOrCreateRunSharedFixture } from "@al-ft/midgard-test-support/run-shared-fixtures";
 import {
   Emulator,
   generateEmulatorAccount,
@@ -20,6 +21,12 @@ import {
   resolveReferenceScriptTargetsProgram,
 } from "../src/transactions/reference-scripts.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
+import {
+  type CaptureSnapshot,
+  restoreCapture,
+  snapshotCapture,
+} from "./helpers/emulator-chain-capture.js";
+import { followerEmulatorInstalled } from "./helpers/follower-emulator.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import { pv11EmulatorProtocolParameters } from "./helpers/mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
@@ -74,7 +81,8 @@ type OperatorExitSnapshot = {
     | "datumTable"
     | "treasury"
     | "transactionHistory"
-  >;
+  > &
+    CaptureSnapshot;
   readonly contracts: SDK.MidgardValidators;
   readonly operatorKeyHash: string;
 };
@@ -147,6 +155,7 @@ const snapshotEmulator = (
   datumTable: structuredClone(emulator.datumTable),
   treasury: emulator.treasury,
   transactionHistory: structuredClone(emulator.transactionHistory),
+  ...snapshotCapture(emulator),
 });
 
 const cloneEmulator = (
@@ -165,6 +174,7 @@ const cloneEmulator = (
   emulator.time = snapshot.time;
   emulator.datumTable = structuredClone(snapshot.datumTable);
   emulator.transactionHistory = structuredClone(snapshot.transactionHistory);
+  restoreCapture(emulator, snapshot);
   return emulator;
 };
 
@@ -256,7 +266,13 @@ export let operatorExitSnapshotPromise:
   | undefined;
 
 const getOperatorExitSnapshot = (): Promise<OperatorExitSnapshot> => {
-  operatorExitSnapshotPromise ??= buildOperatorExitSnapshot();
+  operatorExitSnapshotPromise ??= loadOrCreateRunSharedFixture(
+    `operator-exit-snapshot-${followerEmulatorInstalled() ? "follower" : "plain"}`,
+    async () => ({
+      shared: await buildOperatorExitSnapshot(),
+      created: undefined,
+    }),
+  ).then(({ shared }) => shared);
   return operatorExitSnapshotPromise;
 };
 

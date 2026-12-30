@@ -41,6 +41,7 @@ import {
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 import { injectScriptDecodeDeployment } from "./support/script-decode-emulator.js";
+import { WALK_SHAPES } from "./support/script-decode-walk-shapes.js";
 
 // PlutusV3 script bytes: the flat program 1.1.0 `(con unit ())`, which
 // decodes, and four bytes that are not a program (refused with class 3).
@@ -174,6 +175,37 @@ describe("script-decode record builders", () => {
     await expectOnchainRefusal(() => finish({ ...record, class: 2 }));
     const recordUtxo = await finish(record);
     expect(recordUtxo.datum).toBe(scriptDecodeRecordDatum(record));
+  }, 300_000);
+
+  it("takes the 283rd tick into the fold on the third Walk of an 836-item Data list", async () => {
+    const scriptBytes = WALK_SHAPES["Data list of I 0"](836);
+    const recorded = await recordScriptDecode({
+      lucid,
+      deployment,
+      language: PLUTUS_V3,
+      scriptBytes,
+    });
+    expect(recorded.walks.slice(0, 3).map(({ fuel }) => fuel)).toEqual([
+      280, 282, 283,
+    ]);
+    expect(recorded.record).toEqual(
+      scriptDecodeRecordOfScript(PLUTUS_V3, scriptBytes),
+    );
+  }, 300_000);
+
+  it("fits Data nested arrays(950) within 9 Walks without leaving budget unused", async () => {
+    const scriptBytes = WALK_SHAPES["Data nested arrays"](950);
+    const recorded = await recordScriptDecode({
+      lucid,
+      deployment,
+      language: PLUTUS_V3,
+      scriptBytes,
+      maxWalks: 9,
+    });
+    expect(recorded.record).toEqual(
+      scriptDecodeRecordOfScript(PLUTUS_V3, scriptBytes),
+    );
+    expect(recorded.walks[2]?.fuel).toBe(318);
   }, 300_000);
 });
 

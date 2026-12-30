@@ -228,7 +228,7 @@ export const waitL1Ready = async (run: RunEnv, timeoutMs: number) => {
     } catch (error) {
       last = error instanceof Error ? error.message : String(error);
     }
-    await sleep(2_000);
+    await sleep(500);
   }
   throw new Error(`L1 did not become ready: ${last}`);
 };
@@ -419,13 +419,10 @@ const reportL1Liveness = async (layout: Layout, run: RunEnv) => {
   }
 };
 
-/**
- * cardano-cli from the pinned node image, with the run directory at /run.
- * Callers pass the era group (`latest`) where the subcommand needs one.
- */
-export const cardanoCli = (
+const runCardanoImage = (
   layout: Layout,
   run: RunEnv,
+  entrypoint: string,
   args: readonly string[],
   label: string,
 ) =>
@@ -439,11 +436,35 @@ export const cardanoCli = (
       "--volume",
       `${layout.runDir}:/run`,
       "--entrypoint",
-      "cardano-cli",
+      entrypoint,
       run.cardanoImage,
       ...args,
     ],
     { logDir: layout.stepLogs, label, timeoutMs: 180_000 },
+  );
+
+/** cardano-cli from the pinned node image, with the run directory at /run. */
+export const cardanoCli = (
+  layout: Layout,
+  run: RunEnv,
+  args: readonly string[],
+  label: string,
+) => runCardanoImage(layout, run, "cardano-cli", args, label);
+
+/** Runs a batched `sh -ec` script inside one pinned `cardano-node` container. */
+export const cardanoCliShell = (
+  layout: Layout,
+  run: RunEnv,
+  script: string,
+  label: string,
+  args: readonly string[] = [],
+) =>
+  runCardanoImage(
+    layout,
+    run,
+    "sh",
+    ["-ec", script, "cardano-cli-batch", ...args],
+    label,
   );
 
 export const psql = async (

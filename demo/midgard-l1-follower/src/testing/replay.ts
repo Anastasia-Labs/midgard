@@ -1,27 +1,17 @@
 import type { FactStore } from "../store/fact-store.js";
 
-/** Normalises a column value so a Postgres row and a SQLite row compare equal. */
-const normalise = (value: unknown): unknown => {
-  if (value === null || value === undefined) return null;
-  if (Buffer.isBuffer(value) || value instanceof Uint8Array)
-    return Buffer.from(value).toString("hex");
-  if (typeof value === "boolean") return value ? 1 : 0;
-  if (typeof value === "bigint") return Number(value);
-  if (typeof value === "string") {
-    if (/^-?\d+$/u.test(value) && value.length < 16) return Number(value);
-    if (value.startsWith("{") || value.startsWith("["))
-      return canonical(JSON.parse(value) as unknown);
-    return value;
-  }
-  if (Array.isArray(value) || typeof value === "object")
-    return canonical(value);
-  return value;
-};
+const NUMERIC_STRING = /^-?\d+$/u;
 
 const canonical = (value: unknown): unknown => {
   if (Array.isArray(value))
     return value.map((item) =>
-      Buffer.isBuffer(item) ? item.toString("hex") : canonical(item),
+      Buffer.isBuffer(item)
+        ? item.toString("hex")
+        : item instanceof Uint8Array
+          ? Buffer.from(item.buffer, item.byteOffset, item.byteLength).toString(
+              "hex",
+            )
+          : canonical(item),
     );
   if (value !== null && typeof value === "object" && !Buffer.isBuffer(value))
     return Object.fromEntries(
@@ -32,14 +22,44 @@ const canonical = (value: unknown): unknown => {
   return value;
 };
 
-const rowKey = (row: Record<string, unknown>): string =>
-  JSON.stringify(
-    Object.fromEntries(
-      Object.keys(row)
-        .sort()
-        .map((key) => [key, normalise(row[key])]),
-    ),
+/** Normalises a column value to canonical JSON text so Postgres and SQLite rows compare equal. */
+const encodeNormalised = (value: unknown): string => {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "number")
+    return Number.isFinite(value) ? String(value) : "null";
+  if (typeof value === "boolean") return value ? "1" : "0";
+  if (typeof value === "bigint") return String(Number(value));
+  if (Buffer.isBuffer(value)) return `"${value.toString("hex")}"`;
+  if (value instanceof Uint8Array)
+    return `"${Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString("hex")}"`;
+  if (typeof value === "string") {
+    if (value.length > 0 && value.length < 16 && NUMERIC_STRING.test(value))
+      return String(Number(value));
+    const first = value.charCodeAt(0);
+    if (first === 123 || first === 91)
+      return JSON.stringify(canonical(JSON.parse(value) as unknown));
+    return JSON.stringify(value);
+  }
+  return JSON.stringify(canonical(value));
+};
+
+const encodeRows = (rows: readonly Record<string, unknown>[]): string[] => {
+  if (rows.length === 0) return [];
+  const keys = Object.keys(rows[0]!).sort();
+  const prefixes = keys.map(
+    (key, index) => `${index === 0 ? "{" : ","}${JSON.stringify(key)}:`,
   );
+  const out = new Array<string>(rows.length);
+  for (let r = 0; r < rows.length; r += 1) {
+    const row = rows[r]!;
+    let text = "";
+    for (let k = 0; k < keys.length; k += 1) {
+      text += prefixes[k]! + encodeNormalised(row[keys[k]!]);
+    }
+    out[r] = `${text}}`;
+  }
+  return out.sort();
+};
 
 export type StoreDump = Readonly<Record<string, readonly string[]>>;
 
@@ -73,8 +93,10 @@ export const dumpStore = async (
     for (const table of store.registry.tables)
       if (all[table.name] === undefined)
         all[table.name] = `SELECT * FROM ${table.name}`;
-    for (const [table, sql] of Object.entries(all))
-      dump[table] = (await tx.query(sql)).map(rowKey).sort();
+    const entries = Object.entries(all);
+    const results = await Promise.all(entries.map(([, sql]) => tx.query(sql)));
+    for (let i = 0; i < entries.length; i += 1)
+      dump[entries[i]![0]] = encodeRows(results[i]!);
     return dump;
   });
 

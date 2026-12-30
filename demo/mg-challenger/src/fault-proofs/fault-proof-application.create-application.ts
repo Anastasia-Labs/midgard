@@ -240,10 +240,7 @@ export function createApplication({
         secret: proverSecret,
       });
       const replayer = await createWatcherCatalogueReplayer({
-        manifestJson: manifestJson!,
-        blueprintJson: blueprintJson!,
-        deploymentInfoJson: deploymentInfoJson!,
-        headerHash,
+        binding: transitionBinding,
         owner: signer.paymentKeyHash,
         lucid,
         network: watcherConfig.targetNetwork,

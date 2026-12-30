@@ -4,6 +4,7 @@
  * verdict, and mints the record.
  */
 import {
+  scriptDecodeControlClass,
   type ScriptDecodeRecord,
   scriptDecodeScriptHash,
   type ScriptDecodeStakerClass,
@@ -149,14 +150,84 @@ export const scriptDecodeLedgerLimits = (lucid: LucidEvolution) => {
 
 type Limits = ReturnType<typeof scriptDecodeLedgerLimits>;
 
-/** The larger share of a transaction's budget a Walk used. */
-const budgetShare = (used: ScriptDecodeExUnits, limits: Limits): number =>
-  Math.max(
-    Number(used.mem) / Number(limits.mem),
-    Number(used.steps) / Number(limits.steps),
-  );
-
 type Built = Awaited<ReturnType<typeof buildScriptDecodeWalk>>;
+
+/** Extrapolate the memory cost of another tick from two successful builds,
+ * excluding the fixed cost of starting a Walk. Until then, at most double. */
+const estimateFuel = (
+  walk: ScriptDecodeFittedWalk,
+  previous: ScriptDecodeFittedWalk | undefined,
+  limits: Limits,
+): number => {
+  const {
+    fuel,
+    built: { exUnits, txBytes },
+  } = walk;
+  const mem = Number(exUnits.mem);
+  const maxMem = Number(limits.mem);
+  const growth = mem - Number(previous?.built.exUnits.mem ?? 0n);
+  const byMemory =
+    previous && growth > 0
+      ? fuel + ((maxMem - mem) * (fuel - previous.fuel)) / growth
+      : Math.min(2 * fuel, (fuel * maxMem) / mem);
+  return Math.floor(
+    Math.min(
+      byMemory,
+      (fuel * Number(limits.steps)) / Number(exUnits.steps),
+      (fuel * limits.bytes) / txBytes,
+    ),
+  );
+};
+
+/** A failed extra tick can bound a later Walk only at the same operation
+ * and with at least as much of the binding resource already consumed. */
+export type ScriptDecodeWalkCeiling = Readonly<{
+  fuel: number;
+  segmentKey: string;
+  probeSegmentKey: string;
+  reason: "size" | "exec";
+  mem: number;
+  steps: number;
+  txBytes: number;
+}>;
+
+const walkSegmentKey = (
+  walk: ScriptDecodeChainedWalk,
+  probeFrom?: ScriptDecodeWalkCursor,
+): string => {
+  const { control } = walk.after.machine;
+  const classes = walk.segments.map(({ within }) => within).join(",");
+  if (control.k !== "data") return `${classes}:${control.k}`;
+  // Both reading an integer and opening a list can go from item to item.
+  // Compare the CBOR head consumed by the extra tick in that case.
+  const before = probeFrom?.run.machine.control;
+  if (
+    probeFrom &&
+    before?.k === "data" &&
+    before.mode.k === "item" &&
+    control.mode.k === "item"
+  ) {
+    const head = probeFrom.env.window.toString(
+      "hex",
+      before.source.position,
+      control.source.position,
+    );
+    return `${classes}:item:${probeFrom.frames[0]?.k}:${head}`;
+  }
+  const { mode } = control;
+  return mode.k === "fold"
+    ? `${classes}:fold:${mode.next.k}:${mode.fold.remaining === 0 ? "close" : "pop"}`
+    : `${classes}:data:${mode.k}`;
+};
+
+const dominatesCeiling = (
+  built: Built,
+  ceiling: ScriptDecodeWalkCeiling,
+): boolean =>
+  ceiling.reason === "size"
+    ? built.txBytes >= ceiling.txBytes
+    : Number(built.exUnits.mem) >= ceiling.mem &&
+      Number(built.exUnits.steps) >= ceiling.steps;
 
 /** The Walk `fitScriptDecodeWalk` settled on, built and signed. */
 export type ScriptDecodeFittedWalk = Readonly<{
@@ -164,6 +235,7 @@ export type ScriptDecodeFittedWalk = Readonly<{
   walk: ScriptDecodeChainedWalk;
   next: ScriptDecodeWalkCursor;
   built: Built;
+  ceiling?: ScriptDecodeWalkCeiling;
 }>;
 
 /**
@@ -171,6 +243,8 @@ export type ScriptDecodeFittedWalk = Readonly<{
  * ledger's execution and size limits, and accepted by the local evaluation
  * of the validator. The search starts at `guess`, scales up from what a
  * built Walk used, and halves the gap after a Walk that does not build.
+ * A matching previous ceiling can avoid a build only under strict dominance
+ * with the same operations at both the current and the next fuel.
  * Throws the last build error when not even one tick builds.
  */
 export const fitScriptDecodeWalk = async (
@@ -178,25 +252,61 @@ export const fitScriptDecodeWalk = async (
   guess: number,
   limits: Limits,
   build: (walk: ScriptDecodeChainedWalk) => Promise<Built>,
+  previousCeiling?: ScriptDecodeWalkCeiling,
 ): Promise<ScriptDecodeFittedWalk> => {
   let best: ScriptDecodeFittedWalk | undefined;
   let failed = Number.POSITIVE_INFINITY;
+  let failure:
+    | { walk: ScriptDecodeChainedWalk; reason: "size" | "exec" }
+    | undefined;
+  // Only a class change closes the last segment independently of more fuel.
+  // Within a class, even one extra tick can change its minimal reveals.
+  const plan = (ticks: number) => {
+    if (
+      !best ||
+      ticks <= best.fuel ||
+      scriptDecodeControlClass(best.next.run.machine.control) ===
+        best.walk.segments.at(-1)!.within
+    )
+      return nextScriptDecodeChainedWalk(cursor, ticks);
+    const suffix = nextScriptDecodeChainedWalk(best.next, ticks - best.fuel);
+    return {
+      walk: {
+        before: cursor.run,
+        after: suffix.walk.after,
+        fuel: best.fuel + suffix.walk.fuel,
+        segments: [...best.walk.segments, ...suffix.walk.segments],
+      },
+      next: suffix.next,
+    };
+  };
+  let probe: ReturnType<typeof plan> | undefined;
   let lastError: unknown;
   let fuel = Math.max(1, guess);
   for (let tries = 0; tries < MAX_FUEL_TRIES; tries += 1) {
-    const { walk, next } = nextScriptDecodeChainedWalk(cursor, fuel);
+    const { walk, next } = probe?.walk.fuel === fuel ? probe : plan(fuel);
     let built: Built | undefined;
+    let attemptFailReason: "size" | "exec" | undefined;
     try {
       built = await build(walk);
-      if (BigInt(built.txBytes) > BigInt(limits.bytes)) {
+      if (built.txBytes > limits.bytes) {
+        attemptFailReason = "size";
         throw new Error("script decode: the Walk exceeds the size limit");
       }
     } catch (error) {
+      // Only a capacity failure can be reused on another Walk.
+      if (
+        error instanceof Error &&
+        error.message.includes("execution went over budget")
+      )
+        attemptFailReason = "exec";
       built = undefined;
       lastError = error;
     }
+    const previous = best;
     if (built === undefined) {
       failed = fuel;
+      failure = attemptFailReason && { walk, reason: attemptFailReason };
     } else {
       best = { fuel: walk.fuel, walk, next, built };
       // A finished walk takes no more ticks, whatever the fuel.
@@ -208,16 +318,44 @@ export const fitScriptDecodeWalk = async (
       fuel = Math.max(1, Math.floor(fuel / 2));
       continue;
     }
-    const share = budgetShare(best.built.exUnits, limits);
-    const scaled = Math.floor(best.fuel / Math.max(share, 1e-6));
-    const ceiling = Number.isFinite(failed) ? failed - 1 : 2 * known;
+    if (
+      built !== undefined &&
+      previousCeiling !== undefined &&
+      best.fuel === previousCeiling.fuel &&
+      walkSegmentKey(best.walk) === previousCeiling.segmentKey &&
+      dominatesCeiling(built, previousCeiling)
+    ) {
+      probe = plan(best.fuel + 1);
+      if (
+        walkSegmentKey(probe.walk, best.next) ===
+        previousCeiling.probeSegmentKey
+      ) {
+        return { ...best, ceiling: previousCeiling };
+      }
+    }
+
     fuel =
       built === undefined
         ? Math.floor((known + failed) / 2)
-        : Math.min(Math.max(scaled, known + 1), ceiling);
+        : Math.min(
+            Math.max(estimateFuel(best, previous, limits), known + 1),
+            failed - 1,
+          );
   }
   if (best === undefined) throw lastError;
-  return best;
+  if (failed !== best.fuel + 1 || failure === undefined) return best;
+  return {
+    ...best,
+    ceiling: {
+      fuel: best.fuel,
+      segmentKey: walkSegmentKey(best.walk),
+      probeSegmentKey: walkSegmentKey(failure.walk, best.next),
+      reason: failure.reason,
+      mem: Number(best.built.exUnits.mem),
+      steps: Number(best.built.exUnits.steps),
+      txBytes: best.built.txBytes,
+    },
+  };
 };
 
 /**
@@ -289,6 +427,7 @@ export const recordScriptDecode = async ({
   let { runUtxo, cursor } = (await resume()) ?? (await bind());
   const walks: ScriptDecodeWalkReport[] = [];
   let fuel = initialFuel;
+  let ceiling: ScriptDecodeWalkCeiling | undefined;
   let rejections: unknown[] = [];
   let record = scriptDecodeWalkRecord(cursor);
   while (record === undefined) {
@@ -298,15 +437,20 @@ export const recordScriptDecode = async ({
       );
     }
     const spent = runUtxo;
-    const fitted = await fitScriptDecodeWalk(cursor, fuel, limits, (walk) =>
-      buildScriptDecodeWalk({
-        lucid,
-        deployment,
-        scriptHashHex,
-        runUtxo: spent,
-        staging,
-        walk,
-      }),
+    const fitted = await fitScriptDecodeWalk(
+      cursor,
+      fuel,
+      limits,
+      (walk) =>
+        buildScriptDecodeWalk({
+          lucid,
+          deployment,
+          scriptHashHex,
+          runUtxo: spent,
+          staging,
+          walk,
+        }),
+      ceiling,
     );
     try {
       runUtxo = await fitted.built.submit();
@@ -317,6 +461,7 @@ export const recordScriptDecode = async ({
       }
       await refreshLedgerParameters();
       limits = scriptDecodeLedgerLimits(lucid);
+      ceiling = undefined;
       // The rejected Walk may yet have landed, or another prover may have
       // walked the run: refit from whatever run is on chain now.
       const recorded = await findRecord();
@@ -343,6 +488,7 @@ export const recordScriptDecode = async ({
     cursor = fitted.next;
     record = scriptDecodeWalkRecord(cursor);
     fuel = fitted.fuel;
+    ceiling = fitted.ceiling;
   }
   const recordUtxo = await finishScriptDecodeRun({
     lucid,

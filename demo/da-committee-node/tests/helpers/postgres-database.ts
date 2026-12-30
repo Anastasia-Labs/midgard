@@ -45,6 +45,21 @@ export type PostgresTestDatabase = {
   readonly url: string;
 };
 
+const resetPublicSchema = async (
+  database: PostgresTestDatabase,
+): Promise<void> => {
+  const client = new Client({
+    ...postgresAdmin,
+    database: database.name,
+  });
+  await client.connect();
+  try {
+    await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+  } finally {
+    await client.end();
+  }
+};
+
 /**
  * Fresh databases on the workspace test cluster
  * (`scripts/start-test-postgres.sh`), named under
@@ -53,22 +68,39 @@ export type PostgresTestDatabase = {
  */
 export const postgresTestDatabases = (fallbackPrefix: string) => {
   const created: string[] = [];
+  let shared: PostgresTestDatabase | undefined;
   const prefix = (process.env.MIDGARD_TEST_DATABASE_PREFIX ?? fallbackPrefix)
     .toLowerCase()
     .replace(/[^a-z0-9_]/gu, "_");
+  const create = async (): Promise<PostgresTestDatabase> => {
+    const name = `${prefix}_${randomBytes(6).toString("hex")}`;
+    await withAdmin(async (admin) => {
+      await admin.query(`CREATE DATABASE ${name}`);
+      await admin.query(`ALTER DATABASE ${name} SET synchronous_commit = off`);
+    });
+    created.push(name);
+    return {
+      name,
+      url: `postgresql://${postgresAdmin.user}:${postgresAdmin.password}@${postgresAdmin.host}:${postgresAdmin.port.toString()}/${name}`,
+    };
+  };
   return {
-    create: async (): Promise<PostgresTestDatabase> => {
-      const name = `${prefix}_${randomBytes(6).toString("hex")}`;
-      await withAdmin(async (admin) => {
-        await admin.query(`CREATE DATABASE ${name}`);
-      });
-      created.push(name);
-      return {
-        name,
-        url: `postgresql://${postgresAdmin.user}:${postgresAdmin.password}@${postgresAdmin.host}:${postgresAdmin.port.toString()}/${name}`,
-      };
+    create,
+    /**
+     * Returns one suite-scoped database, resetting its `public` schema
+     * (`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`) between sequential
+     * scenarios instead of repeating `CREATE DATABASE` / `DROP DATABASE`.
+     */
+    reuse: async (): Promise<PostgresTestDatabase> => {
+      if (shared === undefined) {
+        shared = await create();
+        return shared;
+      }
+      await resetPublicSchema(shared);
+      return shared;
     },
     dropAll: async (): Promise<void> => {
+      shared = undefined;
       if (created.length === 0) return;
       await withAdmin(async (admin) => {
         for (const name of created.splice(0)) {

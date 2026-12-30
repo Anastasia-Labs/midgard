@@ -14,7 +14,7 @@ import {
 import { submitFaultProofTurns } from "./submit-fault-proof-turns.js";
 import { type TransitionL2ReplayMaterial } from "./transition-trace/proof-material.js";
 import type { SubmitTransitionTraceProofResult } from "./transition-trace/submit.make-transition-trace-route-spend-redeemer.js";
-import { buildTransitionTraceProof } from "./transition-trace/submit.submit-transition-trace-proof.js";
+import { prepareTransitionTraceProof } from "./transition-trace/submit.submit-transition-trace-proof.js";
 
 const L2_REPLAY_KEYS = [
   "spendInputCbors",
@@ -126,12 +126,13 @@ export const submitTransitionTraceProofFromCborFile = async (
   );
 
   return await submitFaultProofTurns(
-    buildTransitionTraceProof,
-    {
-      lucid,
+    await prepareTransitionTraceProof({
       blueprint,
       deploymentInfo,
       network: config.network,
+    }),
+    {
+      lucid,
       signer: resolveProverSigner(config),
       threadOutRef: config.threadOutRef,
       proof: Object.freeze({

@@ -1,33 +1,98 @@
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { durationShards } from "@al-ft/midgard-test-support/duration-shards";
 import {
   blueprintStampGlobalSetup,
+  computeSafeMaxForks,
+  DEFAULT_ISOLATED_TEST_PATTERN,
+  discoverTestFiles,
+  isolatedForksPool,
   midgardSourceEnvironments,
+  parseCliExcludes,
+  sharedForksPool,
   workspaceBundleProjects,
 } from "@al-ft/midgard-test-support/vitest";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
+const PACKAGE_DIR = fileURLToPath(new URL(".", import.meta.url));
 const WORKER_THREAD_TESTS = "./tests/**/*.worker-thread.test.ts";
+
+// Keep WASM/Lucid/UPLC/native-evaluator/mock/env-mutating files isolated per
+// file; run the remaining ~145 pure TS files in warm shared forks.
+const EXTRA_ISOLATED_PATTERN =
+  /@lucid-evolution\/|cardano-multiplatform-lib|anastasia-labs\/cardano-multiplatform|scalus-uplc|uplc-evaluator|\bEmulator\b|native-validator|plutus-script-evaluator|plutus-script-capability/u;
+
+const ISOLATED_TESTS = discoverTestFiles({
+  packageDirectory: PACKAGE_DIR,
+  excludePattern: /\.worker-thread\.test\.ts$/u,
+  match: (rel, source) =>
+    // Breadth registrations import their Lucid fixtures indirectly.
+    basename(rel).startsWith("data-breadth-boundary") ||
+    DEFAULT_ISOLATED_TEST_PATTERN.test(source) ||
+    EXTRA_ISOLATED_PATTERN.test(source),
+});
+const TEST_EXCLUDES = parseCliExcludes();
+if (process.env.MIDGARD_BOUNDARY_CORPUS_JSONL !== undefined) {
+  // The corpus generator collects all kinds from the original file.
+  TEST_EXCLUDES.push("./tests/data-breadth-boundary-*.test.ts");
+}
+
+const FORKS = computeSafeMaxForks({
+  envVar: "MIDGARD_VALIDATION_FORKS",
+  // A single maximum-breadth fork peaked at 3.66 GiB locally.
+  perForkRssGb: 4,
+  maxCap: 8,
+  ciCap: 4,
+});
+
+const sharedProjects = workspaceBundleProjects(
+  {
+    extends: true,
+    test: {
+      name: "validation",
+      include: ["./tests/**/*.test.{ts,tsx}"],
+      exclude: [
+        ...configDefaults.exclude,
+        WORKER_THREAD_TESTS,
+        ...ISOLATED_TESTS,
+        ...TEST_EXCLUDES,
+      ],
+      ...sharedForksPool({ maxForks: FORKS }),
+    },
+  },
+  { packageDirectory: PACKAGE_DIR },
+).map((project) =>
+  project.test.name.endsWith(":source")
+    ? { ...project, test: { ...project.test, isolate: true } }
+    : project,
+);
+
+const isolatedProjects = workspaceBundleProjects(
+  {
+    extends: true,
+    test: {
+      name: "validation-isolated",
+      include: ISOLATED_TESTS,
+      exclude: [...configDefaults.exclude, ...TEST_EXCLUDES],
+      ...isolatedForksPool({ maxForks: FORKS }),
+    },
+  },
+  { packageDirectory: PACKAGE_DIR },
+);
 
 export default defineConfig({
   test: {
     // Refuses the run when onchain/plutarch/plutus.json is stale.
     globalSetup: [blueprintStampGlobalSetup],
-    reporters: "verbose",
+    testTimeout: 30_000,
+    ...durationShards({
+      tablePath: join(PACKAGE_DIR, "tests/support/slow-file-durations.json"),
+      reporters: ["verbose" as const],
+    }),
     projects: [
-      // Workspace packages load from a per-run source bundle; files that need
-      // them module-by-module run in `validation:source`.
-      ...workspaceBundleProjects(
-        {
-          extends: true,
-          test: {
-            name: "validation",
-            include: ["./tests/**/*.test.{ts,tsx}"],
-            exclude: [WORKER_THREAD_TESTS],
-          },
-        },
-        { packageDirectory: fileURLToPath(new URL(".", import.meta.url)) },
-      ),
+      ...isolatedProjects,
+      ...sharedProjects,
       {
         // Depth cases that must also hold on a worker thread's stack, where
         // the node's validation worker runs the same code.
@@ -35,7 +100,9 @@ export default defineConfig({
         test: {
           name: "validation-worker-thread",
           include: [WORKER_THREAD_TESTS],
+          exclude: [...configDefaults.exclude, ...TEST_EXCLUDES],
           pool: "threads",
+          maxWorkers: FORKS,
         },
       },
     ],

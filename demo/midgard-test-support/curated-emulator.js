@@ -15,6 +15,7 @@ const curated = emulatorProfileBlueprint(
 export const curatedEmulatorBlueprint = curated.blueprint;
 export const curatedEmulatorSetup = fileURLToPath(import.meta.url);
 export const curatedEmulatorPlugin = curated.plugin;
+export const curatedEmulatorSourceTransform = curated.sourceTransform;
 
 export default curated.setup;
 

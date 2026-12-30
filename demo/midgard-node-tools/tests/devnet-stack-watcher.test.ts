@@ -63,9 +63,9 @@ import {
   preflightWatcherConfigs,
   watcherServiceSpecs,
 } from "../src/devnet-stack/watcher.js";
+import { loadWatcherModule } from "../src/devnet-stack/watcher-loader.js";
 import {
   ensureWatcherReleaseBundle,
-  loadWatcherModule,
   releasePaths,
 } from "../src/devnet-stack/watcher-release.js";
 
@@ -283,9 +283,12 @@ afterAll(() => {
 describe.skipIf(!isCustomNetwork(SELECTED_DEPLOYMENT_PROFILE.network))(
   "devnet watcher release (needs the local-devnet-testing profile compiled)",
   () => {
+    const ensureRelease = async () =>
+      ensureWatcherRelease(context, oneShot, await loadWatcherModule(layout));
+
     it("generates a release and configurations the watcher's own loaders accept", async () => {
-      await ensureWatcherRelease(context, oneShot);
       const watcher = await loadWatcherModule(layout);
+      await ensureWatcherRelease(context, oneShot, watcher);
       const paths = releasePaths(layout);
 
       const authority = await watcher.loadWatcherVerifiedDeploymentAuthority({
@@ -357,7 +360,7 @@ describe.skipIf(!isCustomNetwork(SELECTED_DEPLOYMENT_PROFILE.network))(
 
     it("changes nothing on a second call", async () => {
       const before = snapshot(layout.watcher);
-      await ensureWatcherRelease(context, oneShot);
+      await ensureRelease();
       expect(snapshot(layout.watcher)).toEqual(before);
     }, 300_000);
 
@@ -366,7 +369,7 @@ describe.skipIf(!isCustomNetwork(SELECTED_DEPLOYMENT_PROFILE.network))(
       const before = snapshot(layout.watcher);
       writeJson(layout.contractManifest, otherManifest);
       try {
-        await expect(ensureWatcherRelease(context, oneShot)).rejects.toThrow(
+        await expect(ensureRelease()).rejects.toThrow(
           "was signed for another deployment manifest",
         );
       } finally {
@@ -380,7 +383,7 @@ describe.skipIf(!isCustomNetwork(SELECTED_DEPLOYMENT_PROFILE.network))(
       const original = readFileSync(path);
       rmSync(path);
       try {
-        await expect(ensureWatcherRelease(context, oneShot)).rejects.toThrow(
+        await expect(ensureRelease()).rejects.toThrow(
           "established watcher secret is missing; it is never regenerated",
         );
         expect(existsSync(path)).toBe(false);

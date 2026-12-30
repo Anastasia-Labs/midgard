@@ -24,7 +24,19 @@ describe("cross-block raw emulator clock", () => {
       lovelace: 40_000_000n,
       [unit]: 1n,
     });
-    const emulator = new Emulator([account], EMULATOR_PROTOCOL_PARAMETERS);
+    let statusReads = 0;
+    class CountingEmulator extends Emulator {
+      override getTransactionStatus(
+        ...args: Parameters<Emulator["getTransactionStatus"]>
+      ) {
+        statusReads += 1;
+        return super.getTransactionStatus(...args);
+      }
+    }
+    const emulator = new CountingEmulator(
+      [account],
+      EMULATOR_PROTOCOL_PARAMETERS,
+    );
     const lucid = await Lucid(emulator, "Custom");
     lucid.selectWallet.fromSeed(account.seedPhrase);
     const recorder = recordCrossBlockRawEmulator();
@@ -121,6 +133,35 @@ describe("cross-block raw emulator clock", () => {
         status: "confirmed",
         confirmation: { ...included.confirmation, confirmations: 2162 },
       });
+
+      const { rows, signedCbors, acceptedTransactions } = recorder;
+      const seed = structuredClone({ rows, signedCbors, acceptedTransactions });
+      const history = structuredClone(emulator.transactionHistory);
+      emulator.transactionHistory = {};
+      recorder.resetRecordedHistory({
+        rows: [],
+        signedCbors: [],
+        acceptedTransactions: [],
+      });
+      expect(rows).toHaveLength(0);
+      expect(signedCbors.has(txHash)).toBe(false);
+      expect(acceptedTransactions.has(txHash)).toBe(false);
+
+      emulator.transactionHistory = history;
+      recorder.resetRecordedHistory(seed);
+      statusReads = 0;
+      expect(await capture()).toEqual(deep);
+      expect(await capture()).toEqual(deep);
+      expect(statusReads).toBe(1);
+      expect(signedCbors.get(txHash)).toBe(cbor);
+      expect(acceptedTransactions.get(txHash)?.transactionCbor).toBe(cbor);
+
+      const exposed = emulator.transactionHistory;
+      expect(await capture()).toEqual(deep);
+      delete exposed[txHash];
+      await expect(capture()).rejects.toThrow(
+        "no confirmed emulator transactions captured",
+      );
     } finally {
       recorder.restore();
     }

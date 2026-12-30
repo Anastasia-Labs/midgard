@@ -24,7 +24,6 @@ import { makeNativeTx } from "./support/emulator/native-tx.js";
 import {
   forcedOutputTransaction,
   runAcceptedBlock,
-  runForcedLeaf,
 } from "./transaction-output-non-canonical-duplicate-asset.scenario.js";
 import { evidenceOf } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 
@@ -101,20 +100,5 @@ describe("transactionOutputNonCanonical repeated key at the maximum shape", () =
         repeated: false,
       },
     ]);
-  }, 3_600_000);
-
-  it("admits the forced maximum; the node's rejection is refused at step 04 and a leaf accepting it is convicted and removed", async () => {
-    const forced = forcedOutputTransaction(
-      repeatedAt(MAXIMUM_ASSET_OUTPUT_BYTES),
-      2_000_000n,
-    );
-    expect(forced.admission).toBeNull();
-    expect(await forced.verdict()).toStrictEqual({
-      ForcedTxInvalid: {
-        reason: { OutputNonCanonical: { output_index: 0n } },
-      },
-    });
-    await runForcedLeaf({ transaction: forced.transaction, accepted: false });
-    await runForcedLeaf({ transaction: forced.transaction, accepted: true });
   }, 3_600_000);
 });

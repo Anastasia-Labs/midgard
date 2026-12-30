@@ -50,6 +50,19 @@ const POSTGRES_CONNECTION_MESSAGES: readonly string[] = [
   "remaining connection slots are reserved",
 ];
 
+// Typed follower/ledger provider refusals that cannot clear on retry:
+// querying outside the follower's tracked scope, a non-transient sidecar
+// request refusal, a ledger rejection, or remote-eval refusal. Keeping them
+// out of the message fallback prevents a "Failed to fetch ..." wrapper around
+// them from burning exponential backoff.
+const NON_RETRYABLE_L1_PROVIDER_ERRORS: ReadonlySet<string> = new Set([
+  "L1ProviderScopeError",
+  "L1LedgerScopeError",
+  "L1ProviderRequestError",
+  "L1SubmitRejectedError",
+  "L1LocalEvaluationOnlyError",
+]);
+
 // @effect/sql-pg fails a pool whose first `select 1` outlives
 // `connectTimeout` with this SqlError around an uncoded Error. Its timer
 // starts before postgres.js's own connect_timeout, so a server that accepts
@@ -199,6 +212,7 @@ export const isRetryableProviderError = (error: unknown): boolean => {
         link.retryable === true ||
         // The follower provider's node, sidecar, store or follower outage.
         link.name === "L1ProviderTransientError" ||
+        link.name === "L1FollowerNotAtNodeTipError" ||
         isTransientOgmiosJsonRpcFailure(link) ||
         link.name === "TimeoutError" ||
         hasTransientConnectionShape(link, [
@@ -209,7 +223,14 @@ export const isRetryableProviderError = (error: unknown): boolean => {
   ) {
     return true;
   }
-  if (chain.some((link) => link.retryable === false)) {
+  if (
+    chain.some(
+      (link) =>
+        link.retryable === false ||
+        (typeof link.name === "string" &&
+          NON_RETRYABLE_L1_PROVIDER_ERRORS.has(link.name)),
+    )
+  ) {
     return false;
   }
   const message = formatUnknownError(error, {

@@ -11,10 +11,6 @@
  * ran over pruned stores.
  */
 import {
-  type FactStore,
-  openPostgresFactStore,
-} from "@al-ft/midgard-l1-follower";
-import {
   forkCorpus,
   type ForkRunOptions,
   type ForkScenario,
@@ -24,7 +20,10 @@ import {
 import fc from "fast-check";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { testDatabases } from "./helpers/l1-events-store.js";
+import {
+  openPooledPostgres,
+  testDatabases,
+} from "./helpers/l1-events-store.js";
 import {
   stateQueueSimProjection,
   type StateQueueSimStats,
@@ -39,13 +38,7 @@ afterAll(async () => {
   await databases.dropAll();
 });
 
-const openPostgres: ForkRunOptions["open"] = async (
-  optionsFor,
-): Promise<FactStore> =>
-  openPostgresFactStore({
-    ...optionsFor("postgres"),
-    connection: { connectionString: await databases.create() },
-  });
+const openPostgres = openPooledPostgres(databases);
 
 const run = async (
   scenario: ForkScenario,

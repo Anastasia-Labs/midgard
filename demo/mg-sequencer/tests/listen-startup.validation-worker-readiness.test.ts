@@ -86,9 +86,12 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   return { ...actual, default: { ...actual, Worker }, Worker };
 });
 
-// A worker answers its readiness job once it has loaded its module, well
-// within this on a loaded host.
-const JOB_TIMEOUT_MS = 10_000;
+// Short job timeout for unresponsive/failing worker tests so 3-attempt
+// exhaustion finishes promptly while preserving exact timeout semantics.
+const JOB_TIMEOUT_MS = 2_000;
+// Ready/crash-once workers import the real built `dist/validation.js`, which
+// succeeds immediately once loaded; keep generous headroom for loaded CI hosts.
+const READY_JOB_TIMEOUT_MS = 10_000;
 /** Worker starts in all: the validation workers' startup bound. */
 const ATTEMPTS = 3;
 
@@ -256,7 +259,7 @@ const pastTheValidationWorkers = async ({
       if (fiber.unsafePoll() !== null) return;
       expect(await readyz()).toEqual(PAST_THE_VALIDATION_WORKERS);
     },
-    { timeout: 3 * JOB_TIMEOUT_MS, interval: 100 },
+    { timeout: 3 * READY_JOB_TIMEOUT_MS, interval: 100 },
   );
   expect(fiber.unsafePoll()).toBeNull();
   expect(await readyz()).toEqual(PAST_THE_VALIDATION_WORKERS);
@@ -268,7 +271,7 @@ const pastTheValidationWorkers = async ({
 /** The node's exit, once startup ended it; fails if it is still running. */
 const nodeExit = (
   fiber: Fiber.RuntimeFiber<void, unknown>,
-  withinMs = 5 * JOB_TIMEOUT_MS,
+  withinMs = Math.max(20_000, 5 * JOB_TIMEOUT_MS),
 ) =>
   Effect.runPromise(
     Fiber.await(fiber).pipe(Effect.timeout(`${withinMs} millis`)),
@@ -377,16 +380,24 @@ describe("node startup while its validation workers start", () => {
   }, 60_000);
 
   it("a worker that stops once while it answers its readiness job is retried and startup gets past the validation workers", async () => {
-    await startNode("crash-once", async ({ workersStarted, ...node }) => {
-      await pastTheValidationWorkers(node);
-      expect(workersStarted()).toBe(2);
-    });
+    await startNode(
+      "crash-once",
+      async ({ workersStarted, ...node }) => {
+        await pastTheValidationWorkers(node);
+        expect(workersStarted()).toBe(2);
+      },
+      READY_JOB_TIMEOUT_MS,
+    );
   }, 120_000);
 
   it("a worker that answers its readiness job gets startup past the validation workers on one worker", async () => {
-    await startNode("ready", async ({ workersStarted, ...node }) => {
-      await pastTheValidationWorkers(node);
-      expect(workersStarted()).toBe(1);
-    });
+    await startNode(
+      "ready",
+      async ({ workersStarted, ...node }) => {
+        await pastTheValidationWorkers(node);
+        expect(workersStarted()).toBe(1);
+      },
+      READY_JOB_TIMEOUT_MS,
+    );
   }, 120_000);
 });

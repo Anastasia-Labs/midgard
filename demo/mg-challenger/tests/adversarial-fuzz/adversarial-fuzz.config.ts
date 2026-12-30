@@ -229,7 +229,7 @@ export const formatFuzzFailure = (input: {
 }): string => {
   const reproSeed = input.rootSeed ?? input.seed;
   const reproFilter = input.reproFilter ?? input.id;
-  const repro = `MIDGARD_ADVERSARIAL_FUZZ_SEED=${reproSeed.toString()} MIDGARD_ADVERSARIAL_FUZZ_FAMILIES=${reproFilter} node scripts/contrib.mjs test --package mg-challenger --file tests/adversarial-fuzz/adversarial-fuzz.test.ts`;
+  const repro = `MIDGARD_ADVERSARIAL_FUZZ_SEED=${reproSeed.toString()} MIDGARD_ADVERSARIAL_FUZZ_FAMILIES=${reproFilter} pnpm --dir demo --filter mg-challenger run test:fuzz`;
   return [
     `[adversarial-fuzz FAILURE] id=${input.id} family=${input.family} dir=${input.direction} seed=${input.seed.toString()}${input.rootSeed === undefined ? "" : ` rootSeed=${input.rootSeed.toString()}`}`,
     ...(input.mutationSummary === undefined

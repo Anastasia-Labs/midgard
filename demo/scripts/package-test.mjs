@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
+import { connect } from "node:net";
 import { resolve } from "node:path";
 import { pinnedPnpm } from "../../scripts/contrib/pnpm.mjs";
 import { withResource } from "../../scripts/contrib/resources.mjs";
@@ -20,6 +21,18 @@ const pkg = JSON.parse(readFileSync(resolve(cwd, "package.json"), "utf8"));
 const task = packageTestTask(pkg);
 if (!task) throw new Error(`${pkg.name}: no midgardTasks.test declaration`);
 
+const tcpListening = (host, port, timeoutMs = 500) =>
+  new Promise((done) => {
+    const socket = connect({ host, port });
+    const finish = (open) => {
+      socket.destroy();
+      done(open);
+    };
+    socket.setTimeout(timeoutMs, () => finish(false));
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
+  });
+
 const needsPostgres = (task.prerequisites ?? []).some(
   (prerequisite) => prerequisite.kind === "postgres",
 );
@@ -37,7 +50,8 @@ if (
   const db = process.env.POSTGRES_DB ?? "postgres";
   if (
     (host === "127.0.0.1" || host === "localhost") &&
-    (process.env.POSTGRES_PORT === undefined || port === "5433")
+    (process.env.POSTGRES_PORT === undefined || port === "5433") &&
+    !(await tcpListening(host, Number(port)))
   ) {
     const start = spawnSync(
       "bash",
@@ -66,10 +80,17 @@ if (
   if (process.env.NETWORK === undefined) extraEnv.NETWORK = "Preprod";
 }
 
-await withResource(`workspace:${root}`, async (ownedEnv) => {
+const native = await withResource(`workspace:${root}`, async (ownedEnv) => {
   await prepareArtifacts(root, [pkg.name], { env: ownedEnv });
-  await prepareNativeArtifacts(root, pkg.name, { env: ownedEnv });
+  return prepareNativeArtifacts(root, pkg.name, { env: ownedEnv });
 });
+if (native.length > 0) {
+  extraEnv.MIDGARD_CONTRIB_PREPARED_NATIVE = JSON.stringify(
+    native.flatMap(({ outputs }) =>
+      Object.keys(outputs.files).map((file) => resolve(root, file)),
+    ),
+  );
+}
 // Ordinary package scripts preserve Vitest's argv, environment and exit status.
 // Contrib separately owns selected-file evidence and disposable database policy.
 for (const step of task.before ?? []) {

@@ -46,7 +46,7 @@
     "test:operator-lifecycle:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-lifecycle-emulator.test.ts --disableConsoleIntercept",
     "test:operator-inactivity:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-inactivity-emulator.test.ts --disableConsoleIntercept",
     "test:operator-exit:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-exit-emulator.test.ts --disableConsoleIntercept",
-    "test:operator-commands:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-commands-emulator.test.ts --disableConsoleIntercept",
+    "test:operator-commands:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-commands-emulator.test.ts tests/operator-commands-takeover-emulator.test.ts --disableConsoleIntercept",
     "test": "node ../scripts/package-test.mjs",
     "test:fast": "MIDGARD_TEST_TIER=fast node ../scripts/package-test.mjs",
     "test:slow": "MIDGARD_TEST_TIER=slow node ../scripts/package-test.mjs",

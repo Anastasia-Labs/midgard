@@ -21,10 +21,8 @@ import { NATIVE_RECIPES } from "./native-recipes.mjs";
 export const sha256 = (value) =>
   createHash("sha256").update(value).digest("hex");
 
-// One freshness verdict hashes the shared closure once per dependency it
-// visits. A scope memoizes package lists, file digests and identities for
-// one synchronous verdict only: nothing can build or edit while it is open,
-// so no entry outlives the state it describes.
+// Synchronous freshness checks can share package lists, file digests and
+// identities. Always leave the scope before a build can change the files.
 let identityScope;
 export const withIdentityScope = (action) => {
   if (identityScope) return action();
@@ -199,17 +197,17 @@ export const filesUnder = (root, { outputs = false, ignored } = {}) => {
 };
 
 export const hashFiles = (root, paths) => {
-  const entries = [...new Set(paths)].sort().map((path) =>
-    scoped(`file\0${root}\0${path}`, () => {
-      const absolute = inside(root, path);
+  const entries = [...new Set(paths)].sort().map((path) => {
+    const absolute = inside(root, path);
+    return scoped(`file\0${root}\0${absolute}`, () => {
       if (!lstatSync(absolute).isFile())
         throw new Error(`input is not a regular file: ${path}`);
       return [
         relative(root, absolute).split(sep).join("/"),
         sha256(readFileSync(absolute)),
       ];
-    }),
-  );
+    });
+  });
   return {
     sha256: sha256(JSON.stringify(entries)),
     files: Object.fromEntries(entries),
@@ -303,7 +301,7 @@ const externalWorkspacePackages = (root, pkg, packages) => {
 
 // Runtime imports consume emitted workspace artifacts. Unlike the source
 // closure, their dependency graph must be acyclic and built in dependency order.
-const orderedBuildClosure = (root, name, includeBuildPrerequisites) => {
+const orderedBuildClosure = (root, names, includeBuildPrerequisites) => {
   const packages = workspacePackages(root);
   const visited = new Set();
   const visiting = new Set();
@@ -353,14 +351,14 @@ const orderedBuildClosure = (root, name, includeBuildPrerequisites) => {
     visited.add(pkg.name);
     if (includeBuildPrerequisites || packageBuildTask(pkg)) ordered.push(pkg);
   };
-  visit(packageByName(root, name));
+  for (const name of names) visit(packageByName(root, name));
   return ordered;
 };
 
 export const runtimeBuildClosure = (root, name) =>
-  orderedBuildClosure(root, name, false);
-export const buildClosure = (root, name) =>
-  orderedBuildClosure(root, name, true);
+  orderedBuildClosure(root, [name], false);
+export const buildClosure = (root, ...names) =>
+  orderedBuildClosure(root, names, true);
 
 export const BUILD_CONFIGS = [
   "tsup.config.ts",

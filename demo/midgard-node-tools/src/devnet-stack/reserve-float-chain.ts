@@ -133,6 +133,7 @@ const productionFloatDeps = (
       `cardano-cli ${label}`,
     ).stdout.trim();
   };
+  let cachedPayer: string | undefined;
   const unspentAt = async (address: string) =>
     (await kupo(run, `${address}?unspent`, signal)).map(chainOutput);
   return {
@@ -149,17 +150,19 @@ const productionFloatDeps = (
         : "spent";
     },
     buildPayment: async (address, lovelace, sequence) => {
-      const payer = await cli(
-        [
-          "latest",
-          "genesis",
-          "initial-addr",
-          "--verification-key-file",
-          GENESIS_VKEY,
-          ...magic,
-        ],
-        "reserve-float-payer",
-      );
+      const payer =
+        cachedPayer ??
+        (cachedPayer = await cli(
+          [
+            "latest",
+            "genesis",
+            "initial-addr",
+            "--verification-key-file",
+            GENESIS_VKEY,
+            ...magic,
+          ],
+          "reserve-float-payer",
+        ));
       const input = largestFloat(await unspentAt(payer));
       if (input === undefined || input.lovelace < lovelace + FEE_HEADROOM)
         throw new Error(

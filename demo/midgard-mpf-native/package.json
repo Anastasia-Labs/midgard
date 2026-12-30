@@ -29,7 +29,7 @@
     "clean": "rimraf dist",
     "native:build": "node ../../scripts/contrib.mjs native --package @al-ft/midgard-mpf-native",
     "native:build:contrib-raw": "cargo build --release --locked --manifest-path native/Cargo.toml --bin architecture-g-owner",
-    "native:test": "cargo fmt --check --manifest-path native/Cargo.toml && cargo test --release --locked --manifest-path native/Cargo.toml",
+    "native:test": "cargo fmt --check --manifest-path native/Cargo.toml && cargo test --locked --manifest-path native/Cargo.toml",
     "test": "node ../scripts/package-test.mjs",
     "typecheck": "tsc --noEmit"
   },

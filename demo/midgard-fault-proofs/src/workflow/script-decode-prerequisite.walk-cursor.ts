@@ -11,40 +11,47 @@ import {
 import type { UTxO } from "@lucid-evolution/lucid";
 
 import { scriptDecodeRunDatum } from "../script-decode/data.js";
-import { SCRIPT_DECODE_INITIAL_FUEL } from "../script-decode/record.js";
+import {
+  SCRIPT_DECODE_INITIAL_FUEL,
+  type ScriptDecodeFittedWalk,
+  type ScriptDecodeWalkCeiling,
+} from "../script-decode/record.js";
 import { scriptDecodeRunCursorAt } from "../script-decode/resume.js";
 import { scriptDecodeDatumDigest } from "./script-decode-prerequisite.actions.js";
 
 /** Cursors kept at once; each record needs the current and the next. */
 const MAX_CURSORS = 16;
 
-const cursors = new Map<string, ScriptDecodeWalkCursor>();
-const fuels = new Map<string, number>();
+type WalkPosition = Readonly<{
+  cursor: ScriptDecodeWalkCursor;
+  fuel: number;
+  ceiling?: ScriptDecodeWalkCeiling;
+}>;
+const cursors = new Map<string, WalkPosition>();
 
 const key = (scriptHashHex: string, datumCbor: string): string =>
   `${scriptHashHex}\u0000${scriptDecodeDatumDigest(datumCbor)}`;
 
-const keep = (entry: string, cursor: ScriptDecodeWalkCursor): void => {
+const keep = (entry: string, position: WalkPosition): WalkPosition => {
   cursors.delete(entry);
-  cursors.set(entry, cursor);
-  while (cursors.size > MAX_CURSORS) {
+  cursors.set(entry, position);
+  if (cursors.size > MAX_CURSORS) {
     cursors.delete(cursors.keys().next().value!);
   }
+  return position;
 };
 
 /** Remembers `cursor`, which a Walk of `scriptHashHex` writes as its run. */
 export const rememberScriptDecodeCursor = (
   scriptHashHex: string,
-  cursor: ScriptDecodeWalkCursor,
-  fuel: number,
+  { next: cursor, fuel, ceiling }: ScriptDecodeFittedWalk,
 ): void => {
-  keep(key(scriptHashHex, scriptDecodeRunDatum(cursor.run)), cursor);
-  fuels.set(scriptHashHex, fuel);
+  keep(key(scriptHashHex, scriptDecodeRunDatum(cursor.run)), {
+    cursor,
+    fuel,
+    ceiling,
+  });
 };
-
-/** The fuel the last Walk of `scriptHashHex` took, as the next one's guess. */
-export const scriptDecodeFuelGuess = (scriptHashHex: string): number =>
-  fuels.get(scriptHashHex) ?? SCRIPT_DECODE_INITIAL_FUEL;
 
 /**
  * The walk cursor at `runUtxo`, a run of the script `scriptBytes` in
@@ -60,7 +67,7 @@ export const scriptDecodeCursorAtRun = ({
   readonly scriptBytes: Uint8Array;
   readonly scriptHashHex: string;
   readonly runUtxo: UTxO;
-}): ScriptDecodeWalkCursor | undefined => {
+}): WalkPosition | undefined => {
   if (typeof runUtxo.datum !== "string") return undefined;
   const entry = key(scriptHashHex, runUtxo.datum);
   const known = cursors.get(entry);
@@ -72,6 +79,5 @@ export const scriptDecodeCursorAtRun = ({
     runUtxo,
     from: start,
   });
-  if (cursor !== undefined) keep(entry, cursor);
-  return cursor;
+  return cursor && keep(entry, { cursor, fuel: SCRIPT_DECODE_INITIAL_FUEL });
 };

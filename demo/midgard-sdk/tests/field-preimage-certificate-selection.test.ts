@@ -16,8 +16,8 @@ import {
   requireFieldPreimageCertificateReferenceScript,
   resolveCertificateReferenceIndex,
   resolveFieldPreimageCertificationReferenceLayout,
-} from "@/fraud-proof/field-preimage-carriage.js";
-import { FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX } from "@/native-tx-field-access.js";
+} from "../src/fraud-proof/field-preimage-carriage.js";
+import { FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX } from "../src/native-tx-field-access.js";
 
 /**
  * §8.6 certificate selection under the **constant** asset name.

@@ -45,7 +45,7 @@ import {
 } from "./support/distinct-asset-accumulation-limit-emulator.subject.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { largest } from "./support/unused-script-witness-emulator.deep.js";
+import { largest } from "./support/largest-fitting.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
 const VALUE_CAP = MIDGARD_CONSENSUS_LIMITS.maxOutputValueCborBytes;

@@ -77,7 +77,6 @@ const analyze = ({ packageDirectory, testFiles, setupRoots }) => {
     throw new Error(
       `[workspace-bundle] ${packageDirectory} is not a workspace package`,
     );
-  const bundleable = new Set(packages.keys());
   const sourceRoot = join(self.directory, "tests");
   const regionFiles = new Set([...testFiles, ...setupRoots]);
   const inRegion = (file) =>
@@ -250,11 +249,20 @@ const analyze = ({ packageDirectory, testFiles, setupRoots }) => {
     else entries.set(specifier, target);
   }
   const bundled = new Set();
+  const bundledPackages = new Set();
   const closure = [...entries.values()];
   while (closure.length > 0) {
     const current = closure.pop();
     if (bundled.has(current)) continue;
     bundled.add(current);
+    const pkg = owner(current);
+    if (pkg !== null) bundledPackages.add(pkg.name);
+    for (const specifier of scan(current).imports) {
+      if (!specifier.startsWith(".") && !isNodeBuiltin(specifier)) {
+        const bare = bareTarget(specifier);
+        if (bare !== undefined) bundledPackages.add(bare.pkg.name);
+      }
+    }
     closure.push(...bundleEdges.get(current));
   }
 
@@ -302,7 +310,7 @@ const analyze = ({ packageDirectory, testFiles, setupRoots }) => {
   return {
     self: self.name,
     sourceRoot,
-    bundleable: [...bundleable].sort(),
+    bundleable: [...bundledPackages].sort(),
     entries: new Map(
       [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     ),

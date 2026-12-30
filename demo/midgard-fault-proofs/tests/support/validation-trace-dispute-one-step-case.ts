@@ -247,12 +247,15 @@ export const defendTwoThreads = async ({
     nodeUnit: successor.activeNodeUnit,
     lucid: successor.lucid,
   };
-  // A picker reads a material of its own, so whatever it builds from our
-  // trace is not held through the play.
   const agreedUpTo = async (from: typeof operatorFrom) =>
-    typeof from === "number" ? from : await from(await failingMaterial(scene));
-  const traceA = scriptedTrace(material, await agreedUpTo(operatorFrom));
-  const traceB = scriptedTrace(material, await agreedUpTo(successorFrom));
+    typeof from === "number" ? from : await from(material);
+  const operatorAgreed = await agreedUpTo(operatorFrom);
+  const successorAgreed =
+    successorFrom === operatorFrom
+      ? operatorAgreed
+      : await agreedUpTo(successorFrom);
+  const traceA = scriptedTrace(material, operatorAgreed);
+  const traceB = scriptedTrace(material, successorAgreed);
   const lucid = scene.h.proverLucid;
   const [caseUtxo] = await lucid.utxosByOutRef([
     outRef(verified.outputs[0]!.outRef),

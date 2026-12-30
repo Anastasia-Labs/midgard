@@ -5,7 +5,7 @@ import { default as path } from "node:path";
 
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { beforeAll, onTestFinished } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 
 import * as NodeSchema from "../../src/database/schema.js";
 import { provideDatabaseLayers, resetApplicationTables } from "../utils.js";
@@ -32,9 +32,16 @@ export const collectChildProcess = (child: ReturnType<typeof spawn>) => {
   });
 };
 
+const bundledHelpers = new Map<string, string>();
+let registeredBundleCleanup = false;
+
 export const bundleChildProcessHelper = (
   relativeSourcePath: string,
 ): string => {
+  const cached = bundledHelpers.get(relativeSourcePath);
+  if (cached !== undefined && fs.existsSync(cached)) {
+    return cached;
+  }
   const cwd = path.resolve(databaseTestDirectory, "..");
   const sourcePath = path.resolve(databaseTestDirectory, relativeSourcePath);
   const outputDirectory = path.resolve(cwd, ".probe-dist");
@@ -43,11 +50,6 @@ export const bundleChildProcessHelper = (
     outputDirectory,
     `${path.basename(relativeSourcePath, ".ts")}-${process.pid.toString()}.mjs`,
   );
-  // The bundle, and a log its caller writes beside it, end with the test.
-  onTestFinished(() => {
-    fs.rmSync(outputPath, { force: true });
-    fs.rmSync(`${outputPath}.log`, { force: true });
-  });
   const esbuild = path.resolve(cwd, "node_modules/.bin/esbuild");
   const result = spawnSync(
     esbuild,
@@ -72,6 +74,7 @@ export const bundleChildProcessHelper = (
       `Failed to bundle child helper ${relativeSourcePath}: ${diagnostic}`,
     );
   }
+  bundledHelpers.set(relativeSourcePath, outputPath);
   return outputPath;
 };
 
@@ -110,6 +113,16 @@ export const registerDatabaseSetup = () => {
       ),
     );
   });
+  if (!registeredBundleCleanup) {
+    registeredBundleCleanup = true;
+    afterAll(() => {
+      for (const outputPath of bundledHelpers.values()) {
+        fs.rmSync(outputPath, { force: true });
+        fs.rmSync(`${outputPath}.log`, { force: true });
+      }
+      bundledHelpers.clear();
+    });
+  }
 };
 
 export const databaseTestDirectory = path.resolve(__dirname, "..");

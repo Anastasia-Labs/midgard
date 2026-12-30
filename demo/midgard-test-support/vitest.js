@@ -47,72 +47,78 @@ export const midgardSourceEnvironments = () => {
   return { ssr: { resolve: resolve() }, __vitest__: { resolve: resolve() } };
 };
 
-/**
- * The worker flag that preloads `cml-memory-reserve.js`, which grows
- * cardano-multiplatform-lib's wasm memory once at start-up instead of a
- * page-run at a time. `isolatedForksPool` passes it to every worker; the
- * preload's note has the mechanism.
- */
-const cmlMemoryReserveExecArgv = `--import=${
-  new URL("./cml-memory-reserve.js", import.meta.url).href
-}`;
+export {
+  computeSafeMaxForks,
+  isolatedForksPool,
+  readAvailableRamGb,
+  sharedForksPool,
+} from "./forks-pool.js";
 
 /**
- * One fresh process per test FILE.
- *
- * The wasm evaluators (`@lucid-evolution/uplc`, cardano-multiplatform-lib)
- * allocate linear memory outside the V8 heap, and linear memory never shrinks:
- * whatever a file's heaviest journey needed stays resident for the life of the
- * worker. A fresh process per file hands that memory back when the file ends,
- * so one file's peak never becomes the next file's floor.
- *
- * `maxForks` is the separate, purely-scheduling bound, and is the caller's to
- * justify — the packages that use this differ in why they pick their ceiling.
- * If a run dies on memory, LOWER it: each fork carries its own wasm arenas,
- * and raising `heapMb` only moves the wall, because the wasm evaluators
- * allocate outside the V8 heap this bounds.
- *
- * The heap bound is set here rather than through a blanket `NODE_OPTIONS` from
- * the lane runner, which would also hit pnpm, Vitest's own main process, and
- * every unrelated tool in the lane.
- *
- * Every worker also reserves CML's wasm memory up front. On Node 22 (V8 12.4)
- * each grow of a wasm memory past 64 MB starts a major GC, and CML grows its
- * memory a page-run at a time, so any file whose CML memory climbs far past
- * 64 MB pays one full mark-compact per grow. The reservation is a property of
- * the worker, not of any file: a file added later that grows CML gets it
- * without asking, and a file that never grows CML past 64 MB loses nothing
- * but untouched address space. Measured on Node 22.22.2, two forks pinned to
- * two cores: fault-proof heavy files 30-55% faster (the heaviest
- * value-conservation case 819 s -> 383 s, 4,624 -> 25 major GCs), a 30-file
- * fault-proof sample 1242 s -> 773 s, node emulator files 5% and watcher
- * files 1% faster. The preload also runs a full GC each time resident memory
- * outside the JS heap climbs 64 MB, standing in for the GC trigger a grow
- * gives: without it CML's garbage, freed only by finalizers after a
- * GC, walked the transition-trace lifecycle file through the whole
- * reservation and into an 85 s GC storm that cost the run its results (the
- * preload's note has the numbers). Peak worker RSS still rises with the
- * file's CML churn, by up to about 1 GB on the heaviest files. If a run dies
- * on memory, lower `maxForks` as above.
- *
- * A fork may block its event loop for minutes inside one synchronous UPLC or
- * CML evaluation. Since Vitest 4 the worker RPC carries no call timeout
- * (vitest-dev/vitest#8297), so such a block only delays the fork's task
- * updates; Vitest 3 failed any call still pending after 60 s with
- * `Timeout calling "onTaskUpdate"` and dropped the file's results. Vitest
- * offers no bound to set in its place: liveness comes from each package's
- * `testTimeout`, which fails a test that overran even when it ran
- * synchronously, and from the CI job timeout above that.
+ * Default source pattern identifying test files that mock modules or mutate
+ * `process.env` and therefore belong in an isolated fork pool.
  */
-export const isolatedForksPool = ({ maxForks, heapMb = 4096 }) => ({
-  pool: "forks",
-  isolate: true,
-  maxWorkers: maxForks,
-  execArgv: [
-    `--max-old-space-size=${String(heapMb)}`,
-    cmlMemoryReserveExecArgv,
-  ],
-});
+export const DEFAULT_ISOLATED_TEST_PATTERN =
+  /\bvi\.(?:mock|doMock|unmock|resetModules|stubEnv|stubGlobal)\b|process\.env\.[A-Z0-9_]+\s*=|delete\s+process\.env/u;
+
+/**
+ * Discover test files under `dir` within `packageDirectory`, returning sorted
+ * `./`-prefixed POSIX paths. When `match` is given (a RegExp tested against
+ * file source or a `(relPath, source) => boolean` predicate), only matching
+ * files are included.
+ */
+export const discoverTestFiles = ({
+  packageDirectory,
+  dir = "tests",
+  filePattern = /\.test\.tsx?$/u,
+  excludePattern,
+  match,
+}) => {
+  const found = [];
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (
+        !filePattern.test(entry.name) ||
+        (excludePattern !== undefined && excludePattern.test(entry.name))
+      ) {
+        continue;
+      }
+      const rel = `./${relative(packageDirectory, full).split("\\").join("/")}`;
+      if (match === undefined) {
+        found.push(rel);
+      } else if (match instanceof RegExp) {
+        if (match.test(readFileSync(full, "utf8"))) found.push(rel);
+      } else if (match(rel, readFileSync(full, "utf8"))) {
+        found.push(rel);
+      }
+    }
+  };
+  walk(join(packageDirectory, dir));
+  return found.sort();
+};
+
+/**
+ * Extract `--exclude <glob>` and `--exclude=<glob>` flags from CLI arguments
+ * so multi-project Vitest configs forward them into every project.
+ */
+export const parseCliExcludes = (argv = process.argv) => {
+  const out = [];
+  for (let i = 2; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--exclude" && argv[i + 1] !== undefined) {
+      out.push(argv[++i]);
+    } else if (arg?.startsWith("--exclude=") === true) {
+      out.push(arg.slice("--exclude=".length));
+    }
+  }
+  return out;
+};
 
 /**
  * Serves `.sql` files to test code as default-exported strings, so a suite can
@@ -479,10 +485,15 @@ export {
   curatedEmulatorBlueprint,
   curatedEmulatorSetup,
   curatedEmulatorPlugin,
+  curatedEmulatorSourceTransform,
 } from "./curated-emulator.js";
 export {
   preprodPublicBlueprint,
   preprodPublicSetup,
   preprodPublicPlugin,
+  preprodPublicSourceTransform,
 } from "./preprod-public-profile.js";
-export { preprodRehearsalPlugin } from "./preprod-rehearsal-profile.js";
+export {
+  preprodRehearsalPlugin,
+  preprodRehearsalSourceTransform,
+} from "./preprod-rehearsal-profile.js";

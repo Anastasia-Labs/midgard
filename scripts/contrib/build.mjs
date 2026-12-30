@@ -32,6 +32,7 @@ import {
   buildClosure,
   scoped,
   withIdentityScope,
+  workspacePackages,
 } from "./files.mjs";
 import { runProcess } from "./process.mjs";
 import { requireInstalled } from "./pnpm.mjs";
@@ -190,117 +191,165 @@ const readTrace = (path) =>
         .map((line) => JSON.parse(line))
     : [];
 
-export const buildPackage = async (
+export const buildPackage = async (root, name, options) =>
+  (await buildTargets(root, { name }, options)).at(-1);
+
+export const buildWorkspace = async (root, options) => {
+  const packages = await buildTargets(root, { all: true }, options);
+  return { packages, exitCode: packages.at(-1)?.exitCode ?? 0 };
+};
+
+const runBuildRecipe = async ({ root, pkg, task, buildEnv, signal }) => {
+  const directory = runDirectory();
+  const before = buildInputs(root, pkg.name);
+  rmSync(stampPath(root, pkg), { force: true });
+  // Every Node process of the recipe records what it reads.
+  const trace = resolve(directory, "reads.jsonl");
+  const startedAt = Date.now();
+  const steps = [];
+  for (const [index, declared] of task.steps.entries()) {
+    const invocation = taskProcess(
+      declared,
+      resolve(root, pkg.directory),
+      buildEnv,
+    );
+    const step = await runProcess({
+      ...invocation,
+      env: {
+        ...invocation.env,
+        MIDGARD_CONTRIB_BUILD_TRACE: trace,
+        NODE_OPTIONS:
+          `${invocation.env.NODE_OPTIONS ?? ""} --require ${JSON.stringify(TRACER)}`.trim(),
+      },
+      signal,
+      logPath: resolve(directory, `build-${index}.log`),
+      echo: process.env.MIDGARD_CONTRIB_VERBOSE === "1",
+    });
+    steps.push(step);
+    if (step.exitCode !== 0) break;
+  }
+  const receipt = writeReceipt({
+    root,
+    pkg,
+    directory,
+    kind: "build",
+    before,
+    after: buildInputs(root, pkg.name),
+    steps,
+  });
+  const outputs = buildOutputIdentity(root, pkg);
+  receipt.artifacts = [{ name: pkg.name, outputs }];
+  if (receipt.exitCode === 0 && !Object.keys(outputs.files).length) {
+    receipt.status = "failed";
+    receipt.exitCode = 1;
+    receipt.reason = "build produced no outputs";
+  }
+  if (receipt.exitCode === 0) {
+    const { reads, inlined, variables, reasons } = tracedBuild(
+      root,
+      pkg.name,
+      readTrace(trace),
+    );
+    const traced = { reads, inlined };
+    const inputs = buildInputs(root, pkg.name, traced);
+    receipt.inputs = inputs;
+    receipt.finalInputSha256 = inputs.sha256;
+    receipt.traced = traced;
+    reasons.push(
+      ...changedSince(root, inputs, startedAt).map(
+        (path) => `${path} changed while the build ran`,
+      ),
+    );
+    if (reasons.length) {
+      receipt.unstamped = reasons;
+      receipt.reason = `dist left unstamped: ${reasons.slice(0, 5).join("; ")}`;
+      receipt.fix = unstampedFix(reasons);
+      writeStamp(root, pkg, {
+        unstamped: reasons,
+        fix: receipt.fix,
+        receipt: receipt.path,
+      });
+    } else
+      writeStamp(root, pkg, {
+        traced,
+        inputs,
+        variables: buildVariables(variables, buildEnv),
+        outputs,
+        receipt: receipt.path,
+      });
+  }
+  atomicJson(receipt.path, receipt);
+  return receipt;
+};
+
+const buildTargets = (
   root,
-  name,
-  { signal, env = process.env, force = false } = {},
+  { name, all = false },
+  { signal, env = process.env, force = false, exclude = [] } = {},
 ) => {
-  const pkg = packageByName(root, name);
-  const task = packageBuildTask(pkg);
-  if (!task) throw new Error(`${pkg.name} has no guarded build recipe`);
-  // A package with nothing to import builds without an install.
-  if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length)
-    requireInstalled(root);
+  const excluded = new Set(
+    exclude.map((entry) => packageByName(root, entry).name),
+  );
+  const targets = all
+    ? workspacePackages(root).filter(
+        (pkg) => pkg.scripts?.build && !excluded.has(pkg.name),
+      )
+    : [packageByName(root, name)];
+  const targetName = all ? undefined : targets[0].name;
+  const isTarget = (pkg) =>
+    all ? !excluded.has(pkg.name) : pkg.name === targetName;
+  for (const pkg of targets) {
+    if (!packageBuildTask(pkg))
+      throw new Error(`${pkg.name} has no guarded build recipe`);
+    // A package with nothing to import builds without an install.
+    if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length)
+      requireInstalled(root);
+  }
   const forced = force || env.MIDGARD_CONTRIB_FORCE_BUILD === "1";
   return withResource(
     `workspace:${realpathSync(root)}`,
     async (buildEnv) => {
-      for (const dependency of buildClosure(root, pkg.name).filter(
-        (entry) => entry.name !== pkg.name && packageBuildTask(entry),
-      )) {
-        if (checkBuild(root, dependency.name, { env }).status !== "fresh") {
-          const built = await buildPackage(root, dependency.name, {
-            signal,
-            env: buildEnv,
-          });
-          if (built.exitCode !== 0) return built;
-        }
-      }
-      if (!forced) {
-        const verdict = checkBuild(root, pkg.name, { env });
-        if (verdict.status === "fresh")
-          return freshReceipt(root, pkg, verdict.stamp);
-      }
-      const directory = runDirectory();
-      const before = buildInputs(root, pkg.name);
-      rmSync(stampPath(root, pkg), { force: true });
-      // Every Node process of the recipe records what it reads.
-      const trace = resolve(directory, "reads.jsonl");
-      const startedAt = Date.now();
-      const steps = [];
-      for (const [index, declared] of task.steps.entries()) {
-        const invocation = taskProcess(
-          declared,
-          resolve(root, pkg.directory),
-          buildEnv,
-        );
-        const step = await runProcess({
-          ...invocation,
-          env: {
-            ...invocation.env,
-            MIDGARD_CONTRIB_BUILD_TRACE: trace,
-            NODE_OPTIONS:
-              `${invocation.env.NODE_OPTIONS ?? ""} --require ${JSON.stringify(TRACER)}`.trim(),
-          },
-          signal,
-          logPath: resolve(directory, `build-${index}.log`),
-          echo: process.env.MIDGARD_CONTRIB_VERBOSE === "1",
-        });
-        steps.push(step);
-        if (step.exitCode !== 0) break;
-      }
-      const receipt = writeReceipt({
+      const ordered = buildClosure(
         root,
-        pkg,
-        directory,
-        kind: "build",
-        before,
-        after: buildInputs(root, pkg.name),
-        steps,
-      });
-      const outputs = buildOutputIdentity(root, pkg);
-      receipt.artifacts = [{ name: pkg.name, outputs }];
-      if (receipt.exitCode === 0 && !Object.keys(outputs.files).length) {
-        receipt.status = "failed";
-        receipt.exitCode = 1;
-        receipt.reason = "build produced no outputs";
-      }
-      if (receipt.exitCode === 0) {
-        const { reads, inlined, variables, reasons } = tracedBuild(
+        ...targets.map((pkg) => pkg.name),
+      ).filter(packageBuildTask);
+      const receipts = [];
+      let index = 0;
+      while (index < ordered.length) {
+        // Share digests and verdicts across fresh checks, then drop the scope
+        // before running a recipe so consumers re-read any rebuilt outputs.
+        let toBuild = null;
+        withIdentityScope(() => {
+          while (index < ordered.length) {
+            const pkg = ordered[index];
+            const mustBuild = forced && isTarget(pkg);
+            if (mustBuild) {
+              toBuild = pkg;
+              break;
+            }
+            const verdict = checkBuild(root, pkg.name, { env });
+            if (verdict.status !== "fresh") {
+              toBuild = pkg;
+              break;
+            }
+            if (isTarget(pkg))
+              receipts.push(freshReceipt(root, pkg, verdict.stamp));
+            index += 1;
+          }
+        });
+        if (!toBuild) break;
+        const receipt = await runBuildRecipe({
           root,
-          pkg.name,
-          readTrace(trace),
-        );
-        const traced = { reads, inlined };
-        const inputs = buildInputs(root, pkg.name, traced);
-        receipt.inputs = inputs;
-        receipt.finalInputSha256 = inputs.sha256;
-        receipt.traced = traced;
-        reasons.push(
-          ...changedSince(root, inputs, startedAt).map(
-            (path) => `${path} changed while the build ran`,
-          ),
-        );
-        if (reasons.length) {
-          receipt.unstamped = reasons;
-          receipt.reason = `dist left unstamped: ${reasons.slice(0, 5).join("; ")}`;
-          receipt.fix = unstampedFix(reasons);
-          writeStamp(root, pkg, {
-            unstamped: reasons,
-            fix: receipt.fix,
-            receipt: receipt.path,
-          });
-        } else
-          writeStamp(root, pkg, {
-            traced,
-            inputs,
-            variables: buildVariables(variables, buildEnv),
-            outputs,
-            receipt: receipt.path,
-          });
+          pkg: toBuild,
+          task: packageBuildTask(toBuild),
+          buildEnv,
+          signal,
+        });
+        receipts.push(receipt);
+        if (receipt.exitCode !== 0) return receipts;
+        index += 1;
       }
-      atomicJson(receipt.path, receipt);
-      return receipt;
+      return receipts;
     },
     { signal, env },
   );

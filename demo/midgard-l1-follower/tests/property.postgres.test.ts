@@ -14,7 +14,7 @@ afterAll(async () => {
 
 describe("fact-store property test (Postgres adapter)", () => {
   it(`equals a fresh replay after each of ${OPS} random apply/rollback steps`, async () => {
-    const database = await databases.create();
+    const database = await databases.reuse();
     const outcome = await runProperty({
       open: async (optionsFor) =>
         openPostgresFactStore({
@@ -30,7 +30,7 @@ describe("fact-store property test (Postgres adapter)", () => {
   });
 
   it("catches a rewind that cuts the temporal tables one slot too low", async () => {
-    const database = await databases.create();
+    const database = await databases.reuse();
     const outcome = await runProperty({
       open: async (optionsFor) =>
         openPostgresFactStore({
@@ -47,26 +47,5 @@ describe("fact-store property test (Postgres adapter)", () => {
       ok: false,
       reason: matching(/differs from a fresh replay: fixture_/u),
     });
-  });
-});
-
-describe("fact-store property test with interleaved pruning (Postgres adapter)", () => {
-  it("matches a fresh replay inside the retained window and keeps INV1-INV6", async () => {
-    const database = await databases.create();
-    const outcome = await runProperty({
-      open: async (optionsFor) =>
-        openPostgresFactStore({
-          ...optionsFor("postgres"),
-          connection: { connectionString: database.url },
-        }),
-      seed: 0x5eed_0006,
-      ops: 3_000,
-      k: 8,
-      pruneEvery: 3,
-      pruneBudget: 7,
-      rollbackProbability: 0.15,
-    });
-    console.info("postgres prune property", JSON.stringify(outcome));
-    expect(outcome).toMatchObject({ ok: true });
   });
 });

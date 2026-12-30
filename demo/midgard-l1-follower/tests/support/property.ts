@@ -1,11 +1,11 @@
 import {
   type FactStore,
   type FactStoreOptions,
-  openSqliteFactStore,
   type OutRef,
 } from "../../src/index.js";
 import { rewindFaults } from "../../src/store/fact-store.js";
 import type { RewindFault } from "../../src/store/rewind.js";
+import { createRollingSqliteReference } from "../../src/testing/reference-store.js";
 import {
   diffDumps,
   dumpStore,
@@ -111,10 +111,9 @@ const expectKind = <T extends { kind: string }>(
 /**
  * The property test. A random chain from the origin under random
  * `apply(block)` and `rollback(depth <= min(k, height))` steps; after every
- * step every fact table and every registered temporal table must equal a
- * fresh forward-only replay of the current canonical chain (an in-memory
- * SQLite store that has never rewound), INV1–INV6 must hold, and the
- * tracked-outref cache must equal a fresh load.
+ * step, verifies full table-by-table dump equality against a forward-only
+ * SQLite reference (maintained with bounded rolling SAVEPOINT checkpoints,
+ * never rewound), INV1–INV6, and full tracked-outref cache equality.
  */
 export const runProperty = async (
   options: PropertyOptions,
@@ -167,14 +166,15 @@ export const runProperty = async (
     storeOptions(universe, options.k, dialect),
   );
   if (options.fault !== undefined) rewindFaults.set(store, options.fault);
-  let reference = openSqliteFactStore({
-    ...storeOptions(universe, options.k, "sqlite"),
-    path: ":memory:",
+  const reference = await createRollingSqliteReference({
+    optionsFor: (dialect) => storeOptions(universe, options.k, dialect),
+    bootstrap,
+    monotonicFloor: options.pruneEvery !== undefined,
+    k: options.k,
   });
   let step = 0;
   try {
     await bootstrap(store);
-    await bootstrap(reference);
     let generation = 0;
     // Cardano never rolls back past its immutable tip (max tip height - k);
     // with pruning on, a deeper cumulative rollback is the R1 case instead.
@@ -222,20 +222,13 @@ export const runProperty = async (
           generation += 1;
           stats.rollbacks += 1;
           stats.maxDepth = Math.max(stats.maxDepth, depth);
-          await reference.close();
-          reference = openSqliteFactStore({
-            ...storeOptions(universe, options.k, "sqlite"),
-            path: ":memory:",
-          });
-          await bootstrap(reference);
-          for (const block of generator.blocks)
-            expectKind(await reference.applyBlock(block), "applied", "replay");
+          await reference.rollbackTo(generator.length, generator.blocks);
         }
       } else {
         const block = generator.extend();
         expectKind(await store.applyBlock(block), "applied", "apply");
         expectKind(
-          await reference.applyBlock(block),
+          await reference.applyBlock(block, generator.blocks),
           "applied",
           "reference apply",
         );
@@ -251,14 +244,16 @@ export const runProperty = async (
           );
         stats.prunes += 1;
       }
-      const cursor = await store.cursor();
+      // `dumpStore` already checks `l1_follower_cursor` (slot, hash, height,
+      // origin_slot, origin_hash); only fetch `store.cursor()` when pruning is
+      // enabled to read `prunedThroughSlot` for the retained window query.
       const window =
         options.pruneEvery === undefined
           ? undefined
-          : windowQueries(cursor?.prunedThroughSlot ?? 0);
+          : windowQueries((await store.cursor())?.prunedThroughSlot ?? 0);
       const [actual, expected] = await Promise.all([
         dumpStore(store, window),
-        dumpStore(reference, window),
+        dumpStore(reference.store, window),
       ]);
       const diff = diffDumps(actual, expected);
       if (diff !== null)
@@ -272,7 +267,7 @@ export const runProperty = async (
         throw new PropertyFailure(
           `invariants: ${JSON.stringify(report.violations.map((v) => v.check))}`,
         );
-      const live = await liveKeys(reference);
+      const live = await liveKeys(reference.store);
       if (
         store.liveOutRefCount() !== live.length ||
         !live.every((outRef) => store.isTrackedLive(outRef))

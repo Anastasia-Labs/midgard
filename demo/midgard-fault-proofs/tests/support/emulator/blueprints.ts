@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   applyBlueprintParams,
   getUnappliedScript,
+  type ParsedFaultProofBlueprint,
   parseFaultProofBlueprint,
 } from "@al-ft/midgard-sdk/core";
 import { type Data } from "@lucid-evolution/lucid";
@@ -62,6 +63,27 @@ export const readBlueprint = (path: string): Blueprint => {
     blueprints.set(path, blueprint);
   }
   return blueprint;
+};
+
+const emulatorBlueprints = new Map<string, ParsedFaultProofBlueprint>();
+
+/**
+ * Stable fixtures reuse the SDK's parsed identity within this worker. Snapshots
+ * omit the blueprint so restoration always comes back through this reader.
+ * Manifest fixtures serialize the original compiler document, including its
+ * definitions and parameter schemas.
+ */
+export const readEmulatorBlueprint = (
+  path: string,
+): ParsedFaultProofBlueprint => {
+  let parsed = emulatorBlueprints.get(path);
+  if (parsed === undefined) {
+    const document = readBlueprint(path);
+    parsed = parseFaultProofBlueprint(document);
+    Object.defineProperty(parsed, "toJSON", { value: () => document });
+    emulatorBlueprints.set(path, parsed);
+  }
+  return parsed;
 };
 
 /** Delegate bare loading to the same strict zero-parameter boundary as production. */

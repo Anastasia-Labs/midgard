@@ -11,7 +11,11 @@ x-logging: &logging
 services:
   cardano-node:
     image: ghcr.io/intersectmbo/cardano-node:11.2.4@sha256:66b992215ca8d7249b6e5ec7e14a6cc038ce609521e80784d3e27eeb8cdae3f1
-    entrypoint: ["entrypoint"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'umask 0000 && exec /usr/local/bin/entrypoint "$$@"'
+      - entrypoint
     environment:
       CARDANO_BLOCK_PRODUCER: ${MIDGARD_ISOLATED_CHAIN_BLOCK_PRODUCER:-true}
       CARDANO_SHELLEY_KES_KEY: /genesis/pools-keys/pool1/kes.skey
@@ -44,9 +48,9 @@ services:
       - ${MIDGARD_ISOLATED_CHAIN_RUN_DIR}/cardano/ipc:/ipc
     healthcheck:
       test: ["CMD-SHELL", "test -S /ipc/node.socket"]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 60
+      retries: 120
     restart: "no"
     logging: *logging
 
@@ -73,9 +77,9 @@ services:
       - "127.0.0.1:${MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT:-2337}:1337"
     healthcheck:
       test: ["CMD", "/bin/ogmios", "health-check"]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 60
+      retries: 120
     restart: "no"
     logging: *logging
 
@@ -105,9 +109,9 @@ services:
       - "127.0.0.1:${MIDGARD_ISOLATED_CHAIN_KUPO_PORT:-2442}:1442"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:1442/health"]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 60
+      retries: 120
     restart: "no"
     logging: *logging
 
@@ -148,8 +152,8 @@ services:
           "CMD-SHELL",
           "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h 127.0.0.1",
         ]
-      interval: 2s
+      interval: 1s
       timeout: 2s
-      retries: 60
+      retries: 120
     restart: "no"
     logging: *logging

@@ -4,8 +4,6 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
-import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
 import { expect, it, vi } from "vitest";
 
 import {
@@ -14,11 +12,13 @@ import {
 } from "../support/published-block-actor.create-published-watcher-block-actor.js";
 import { DEPOSIT_BLOCK_INTERVAL_MS } from "../support/published-deposit-trace.published-deposit-trace-checkpoint.js";
 import { stagePublishedDepositTrace } from "../support/published-deposit-trace.stage-published-deposit-trace.js";
+import {
+  loadOrRestorePublishedWorkflowDeployment,
+  type PublishedEmulatorDeployment,
+} from "../support/shared-workflow-deployment.js";
 
 /** Every state-queue entry in list order: the root's confirmed hash, then each header. */
-const queueOrder = async (
-  deployment: Awaited<ReturnType<typeof publishWorkflowDeployment>>,
-) =>
+const queueOrder = async (deployment: PublishedEmulatorDeployment) =>
   (
     await Effect.runPromise(
       SDKStateQueue.fetchSortedStateQueueUTxOsProgram(
@@ -34,8 +34,8 @@ const queueOrder = async (
 
 /** A published deployment whose queue already holds an honest deposit trace. */
 const liveQueue = async () => {
-  const accounts = createPublishedWorkflowDeploymentAccounts();
-  const deployment = await publishWorkflowDeployment({ accounts });
+  const { accounts, deployment } =
+    await loadOrRestorePublishedWorkflowDeployment();
   vi.spyOn(Date, "now").mockImplementation(() => deployment.emulator.now());
   const history = SDKUsers.eventHistoryDeploymentFromContracts(
     SDKUsers.requireEventHistoryContracts(deployment.contracts).deposit,

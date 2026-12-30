@@ -1,16 +1,6 @@
-/** The validation-trace dispute runner at a writeBits failure (arm 36, core
- * group 7), from Init to the award
- * (support/validation-trace-dispute-one-step-loop-case.ts); the step reads
- * no staging. Group 7's roots route each to the writeBits loop, which walks
- * the indices to the one outside the input:
- *
- * - over 200 indices, past the 64 the direct route takes, the last outside
- *   the input, in three hops;
- * - over the longest input the loop takes, 4,096 bytes (512 words), and 200
- *   indices, the 121st outside it, in two hops: the first reveals the whole
- *   input, and the last opens that index mid-list, so the hop carries the 79
- *   indices after it as its tail. Each move fits the transaction limits on
- *   the emulator, not only by the cost model the hops are planned by. */
+/** Both threads resolve an unstaged writeBits step. Success uses arm 31,
+ * group 12. Failures use arm 36, group 7, with the invalid index either
+ * last or mid-list on the longest input. */
 import {
   midgardCekWriteBitsHopData,
   midgardCekWriteBitsLoopOfWitness,
@@ -21,9 +11,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   WRITE_BITS_FAILURE_SCRIPT,
+  WRITE_BITS_SCRIPT,
   WRITE_BITS_WIDE_FAILURE_SCRIPT,
 } from "./support/validation-trace-dispute-loop-scripts.js";
 import { loopCase } from "./support/validation-trace-dispute-one-step-loop-case.js";
+
+describe("validation-trace dispute runner: both threads resolve a successful 200-index writeBits step and close", () =>
+  loopCase({
+    hex: WRITE_BITS_SCRIPT,
+    group: 12,
+    hops: 3,
+    stagedBytes: [],
+  }));
 
 describe("validation-trace dispute runner: a writeBits failure proved by the writeBits loop", () =>
   loopCase({

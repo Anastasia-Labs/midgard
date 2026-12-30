@@ -2,8 +2,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { checkBlueprintStamp } from "../scripts/lib/blueprint-stamp.mjs";
-import { plutarchCompilerCheck } from "../../scripts/lib/plutarch.mjs";
-import { withBuildLock } from "./build-lock.js";
+import { runOncePerVitestInstance, withBuildLock } from "./build-lock.js";
 
 const repositoryRoot = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -13,22 +12,19 @@ const repositoryRoot = resolve(
 /**
  * Vitest global setup for every package whose suites read the compiled
  * blueprint. A blueprint built from other sources turns every result that
- * touches a script hash or a budget into noise (the 2026-09 stale-blueprint
- * incident surfaced as 864 unrelated reds), so the setup makes the default
- * blueprint describe this tree before any file starts.
+ * touches a script hash or a budget into noise, so the setup makes sure the
+ * default blueprint describes this tree before any file starts.
  *
- * A missing or stale default blueprint is rebuilt the way `contrib test`
- * prepares one (`scripts/contrib/blueprint.mjs`): copied from a checkout whose
- * build record names identical inputs, else built with `deployment:build` for
- * the selected profile. The run is refused only when it cannot be rebuilt:
- * the pinned compiler is unavailable, or the stamp cannot be judged.
+ * A missing or stale default blueprint is resolved the way `contrib test`
+ * prepares one (`requireBlueprint` in `scripts/contrib/blueprint.mjs`): copied
+ * from another checkout whose build record names identical inputs, or refused
+ * with the explicit `deployment:build` command so a Vitest run never appears
+ * hung while compiling Haskell contracts.
  *
  * `MIDGARD_REAL_BLUEPRINT_PATH` names a blueprint explicitly, so it must exist
- * and be fresh: its build record must name this tree's sources (the
- * interactive-emulator build writes one).
- * A named blueprint is never rebuilt; it is refused.
+ * and be fresh; a stale or missing override is always refused.
  *
- * @returns {{ action: "run" } | { action: "rebuild", reason: string } | { action: "refuse", message: string }}
+ * @returns {{ action: "run" } | { action: "require", reason: string } | { action: "refuse", message: string }}
  */
 export const blueprintStampDecision = ({ env = process.env, root } = {}) => {
   const override = env.MIDGARD_REAL_BLUEPRINT_PATH;
@@ -38,7 +34,7 @@ export const blueprintStampDecision = ({ env = process.env, root } = {}) => {
   });
   if (verdict.status === "fresh") return { action: "run" };
   if (override === undefined && verdict.status !== "unknown")
-    return { action: "rebuild", reason: verdict.detail };
+    return { action: "require", reason: verdict.detail };
   return {
     action: "refuse",
     message: [
@@ -51,30 +47,18 @@ export const blueprintStampDecision = ({ env = process.env, root } = {}) => {
   };
 };
 
-/** The default build: `contrib`'s, loaded only when a rebuild is due. */
-const contribEnsureBlueprint = async (root, { build }) => {
-  const { deploymentBuild, ensureBlueprint } = await import(
-    "../../scripts/contrib/blueprint.mjs"
-  );
-  return ensureBlueprint(root, {
-    build: (...args) => build(deploymentBuild, ...args),
-  });
-};
-
 /**
- * Makes the default blueprint of `root` fresh: one process rebuilds it under
- * a lock in `onchain/plutarch/build/`, and every other run that needs it waits
- * for that build and then reads the result. Copying needs no compiler; a
- * build is refused, with the reason, when the compiler is unavailable.
+ * Makes the default blueprint of `root` ready via `requireBlueprint` under a
+ * lock in `onchain/plutarch/build/` so concurrent Vitest processes do not race
+ * while copying from another checkout.
  */
-export const rebuildBlueprint = async ({
+export const ensureBlueprintReady = async ({
   root = repositoryRoot,
   reason,
-  ensure = contribEnsureBlueprint,
-  compiler = plutarchCompilerCheck,
+  requireOptions,
   log = (line) => process.stderr.write(`${line}\n`),
-  timeoutMs = 1_800_000,
-}) => {
+  timeoutMs = 60_000,
+} = {}) => {
   const fresh = () => checkBlueprintStamp({ root }).status === "fresh";
   await withBuildLock(
     {
@@ -83,36 +67,55 @@ export const rebuildBlueprint = async ({
       timeoutMs,
     },
     async () => {
-      log(`[blueprint-stamp] ${reason}; rebuilding it before the run`);
-      const result = await ensure(root, {
-        build: (deploymentBuild, ...args) => {
-          try {
-            compiler();
-          } catch (cause) {
-            throw new Error(
-              `[blueprint-stamp] ${reason}\nIt cannot be rebuilt: the pinned compiler is unavailable (${cause instanceof Error ? cause.message : String(cause)})`,
-              { cause },
-            );
-          }
-          return deploymentBuild(...args);
-        },
-      });
-      log(
-        result.action === "copied"
-          ? `[blueprint-stamp] copied a fresh blueprint from ${result.from}`
-          : `[blueprint-stamp] rebuilt the ${String(result.profile)} blueprint (log: ${String(result.logPath)})`,
+      const { requireBlueprint } = await import(
+        "../../scripts/contrib/blueprint.mjs"
       );
+      const result = requireBlueprint(root, requireOptions);
+      if (result.action === "copied") {
+        log(
+          `[blueprint-stamp] ${reason ? `${reason}; ` : ""}copied a fresh blueprint from ${result.from}`,
+        );
+      }
     },
   );
   if (!fresh())
     throw new Error(
-      `[blueprint-stamp] the rebuild left a stale blueprint: ${checkBlueprintStamp({ root }).detail}`,
+      `[blueprint-stamp] blueprint is still stale: ${checkBlueprintStamp({ root }).detail}`,
     );
 };
 
-export default async function setup() {
-  const decision = blueprintStampDecision();
+export const verifyBlueprintStamp = async ({
+  root = repositoryRoot,
+  env = process.env,
+  requireOptions,
+  log,
+  timeoutMs,
+} = {}) => {
+  const decision = blueprintStampDecision({ root, env });
   if (decision.action === "refuse") throw new Error(decision.message);
-  if (decision.action === "rebuild")
-    await rebuildBlueprint({ reason: decision.reason });
+  if (decision.action === "require") {
+    await ensureBlueprintReady({
+      root,
+      reason: decision.reason,
+      requireOptions,
+      ...(log === undefined ? {} : { log }),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
+  }
+};
+
+const ONCE = Symbol.for("@al-ft/midgard-test-support/blueprint-stamp-setup");
+
+export default function setup(project) {
+  const override = process.env.MIDGARD_REAL_BLUEPRINT_PATH;
+  const key = JSON.stringify([
+    repositoryRoot,
+    override === undefined ? null : resolve(override),
+  ]);
+  return runOncePerVitestInstance({
+    symbol: ONCE,
+    project,
+    key,
+    run: () => verifyBlueprintStamp(),
+  });
 }

@@ -27,6 +27,7 @@ export {
   REGISTRATION_ACTIVATION_DELAY_SLOTS,
   STRIKE_VALIDITY_WINDOW_MS,
 } from "./operator-inactivity.build-deployment-snapshot.js";
+export { initMaxStruckTwoOperatorFixture } from "./operator-inactivity.max-struck-snapshot.js";
 export {
   appointFirstSchedulerOperator,
   fetchInactivityDirectorySnapshot,

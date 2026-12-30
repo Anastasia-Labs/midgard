@@ -16,12 +16,24 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { workspaceBundleProjects } from "../vitest.js";
+import {
+  curatedEmulatorPlugin,
+  curatedEmulatorSourceTransform,
+  DEFAULT_ISOLATED_TEST_PATTERN,
+  discoverTestFiles,
+  parseCliExcludes,
+  preprodPublicPlugin,
+  preprodPublicSourceTransform,
+  preprodRehearsalPlugin,
+  preprodRehearsalSourceTransform,
+  workspaceBundleProjects,
+} from "../vitest.js";
 import {
   buildWorkspaceBundle,
   MAX_BUNDLES,
   pruneWorkspaceBundles,
 } from "../workspace-bundle.js";
+import { analyzeSuite } from "../workspace-bundle-analysis.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -358,5 +370,180 @@ test("a project's transforming plugins and its source transforms must pair up by
       { packageDirectory, sourceTransforms: [sourceTransform] },
     ),
     [{ plugins: [plugin], test }],
+  );
+});
+
+test("hashTree excludes non-source runtime directories and the package's own sourceRoot tests/", async (t) => {
+  const directory = scratch(t);
+  const { pkg, request } = fixture(directory);
+  const ownTests = join(pkg, "tests");
+  mkdirSync(ownTests, { recursive: true });
+  writeFileSync(join(ownTests, "sample.test.ts"), "export const v = 1;\n");
+
+  const ownRequest = {
+    ...request,
+    analysis: {
+      ...request.analysis,
+      sourceRoot: ownTests,
+    },
+  };
+  const first = await buildWorkspaceBundle(ownRequest);
+
+  // Editing or adding test files in sourceRoot never busts the bundle cache.
+  writeFileSync(join(ownTests, "sample.test.ts"), "export const v = 2;\n");
+  writeFileSync(
+    join(ownTests, "added.test.ts"),
+    "export const added = true;\n",
+  );
+  assert.equal((await buildWorkspaceBundle(ownRequest)).key, first.key);
+
+  // Runtime, docs, bench, coverage, logs, and temp directories never change the key.
+  for (const ignored of ["run", "logs", "docs", "bench", "coverage", "tmp"]) {
+    mkdirSync(join(pkg, ignored), { recursive: true });
+    writeFileSync(join(pkg, ignored, "artifact.dat"), "runtime payload\n");
+  }
+  assert.equal((await buildWorkspaceBundle(ownRequest)).key, first.key);
+});
+
+test("analyzeSuite limits analysis.bundleable to packages reachable in the closure", () => {
+  const packageDirectory = fileURLToPath(
+    new URL("../../midgard-core", import.meta.url),
+  );
+  const analysis = analyzeSuite({
+    packageDirectory,
+    testFiles: [join(packageDirectory, "tests/asset-specs.test.ts")],
+  });
+  assert.ok(analysis.bundleable.includes("@al-ft/midgard-core"));
+  assert.equal(
+    analysis.bundleable.includes("da-committee-node"),
+    false,
+    "unrelated workspace packages stay outside the bundle hash closure",
+  );
+});
+
+test("all emulator profile plugins pair cleanly with their exported source transforms and rewrite the generated profile module", (t) => {
+  const previous = process.env.MIDGARD_TEST_WORKSPACE_BUNDLE;
+  process.env.MIDGARD_TEST_WORKSPACE_BUNDLE = "1";
+  t.after(() => {
+    if (previous === undefined)
+      delete process.env.MIDGARD_TEST_WORKSPACE_BUNDLE;
+    else process.env.MIDGARD_TEST_WORKSPACE_BUNDLE = previous;
+  });
+  const packageDirectory = fileURLToPath(
+    new URL("../../midgard-core", import.meta.url),
+  );
+  const profilesModule = join(
+    packageDirectory,
+    "src/generated-deployment-profiles.ts",
+  );
+  const snippet = [
+    'export const DEPLOYMENT_PROFILES = { "preprod-testing": {} };',
+    'export const DEPLOYMENT_PROFILE_DIGESTS = { "preprod-testing": "00" };',
+    'export const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES["preprod-testing"];',
+    'export const SELECTED_DEPLOYMENT_PROFILE_DIGEST = DEPLOYMENT_PROFILE_DIGESTS["preprod-testing"];',
+    "",
+  ].join("\n");
+  const testConfig = {
+    name: "profile",
+    include: ["./tests/asset-specs.test.ts"],
+  };
+  const pairs = [
+    [
+      curatedEmulatorPlugin,
+      curatedEmulatorSourceTransform,
+      "preprod-emulator-curated",
+    ],
+    [preprodPublicPlugin, preprodPublicSourceTransform, "preprod-public"],
+    [
+      preprodRehearsalPlugin,
+      preprodRehearsalSourceTransform,
+      "preprod-rehearsal",
+    ],
+  ];
+  const names = new Set();
+  for (const [pluginFactory, sourceTransform, expectedProfile] of pairs) {
+    const plugin = pluginFactory();
+    assert.equal(plugin.name, sourceTransform.name);
+    names.add(plugin.name);
+
+    const viaPlugin = plugin.transform(snippet, profilesModule);
+    const viaBundle = sourceTransform.transform(snippet, profilesModule);
+    assert.ok(viaPlugin !== null && typeof viaPlugin.code === "string");
+    assert.equal(viaBundle, viaPlugin.code);
+    assert.match(
+      viaBundle,
+      new RegExp(
+        `export const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES\\["${expectedProfile}"\\];`,
+        "u",
+      ),
+    );
+    assert.match(
+      viaBundle,
+      new RegExp(
+        `export const SELECTED_DEPLOYMENT_PROFILE_DIGEST = DEPLOYMENT_PROFILE_DIGESTS\\["${expectedProfile}"\\];`,
+        "u",
+      ),
+    );
+    assert.equal(
+      plugin.transform(snippet, join(packageDirectory, "src/hex.ts")),
+      null,
+    );
+    assert.equal(
+      sourceTransform.transform(snippet, join(packageDirectory, "src/hex.ts")),
+      undefined,
+    );
+
+    const projects = workspaceBundleProjects(
+      { plugins: [plugin], test: testConfig },
+      { packageDirectory, sourceTransforms: [sourceTransform] },
+    );
+    assert.ok(projects.length >= 1);
+    assert.ok(
+      projects[0].plugins.some(
+        (entry) => entry?.name === "midgard-workspace-bundle",
+      ),
+    );
+  }
+  assert.equal(names.size, pairs.length);
+});
+
+test("discoverTestFiles and parseCliExcludes classify isolated files and extract CLI exclude flags", (t) => {
+  const pkg = scratch(t);
+  mkdirSync(join(pkg, "tests/nested"), { recursive: true });
+  mkdirSync(join(pkg, "tests/dist"), { recursive: true });
+  writeFileSync(join(pkg, "tests/pure.test.ts"), "export const pure = 1;\n");
+  writeFileSync(
+    join(pkg, "tests/nested/mocked.test.ts"),
+    'vi.mock("node:fs");\n',
+  );
+  writeFileSync(join(pkg, "tests/env.test.ts"), 'process.env.FOO = "bar";\n');
+  writeFileSync(
+    join(pkg, "tests/depth.worker-thread.test.ts"),
+    'process.env.FOO = "bar";\n',
+  );
+  writeFileSync(
+    join(pkg, "tests/dist/ignored.test.ts"),
+    'vi.mock("node:fs");\n',
+  );
+
+  assert.deepEqual(
+    discoverTestFiles({
+      packageDirectory: pkg,
+      excludePattern: /\.worker-thread\.test\.ts$/u,
+      match: DEFAULT_ISOLATED_TEST_PATTERN,
+    }),
+    ["./tests/env.test.ts", "./tests/nested/mocked.test.ts"],
+  );
+  assert.deepEqual(
+    parseCliExcludes([
+      "node",
+      "vitest",
+      "run",
+      "--exclude",
+      "tests/a.test.ts",
+      "--exclude=tests/b.test.ts",
+      "--maxWorkers=2",
+    ]),
+    ["tests/a.test.ts", "tests/b.test.ts"],
   );
 });

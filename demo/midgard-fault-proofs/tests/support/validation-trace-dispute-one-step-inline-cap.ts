@@ -22,6 +22,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../../src/proof-fit/van-rossem.js";
 import type { ValidationTracePhase } from "../../src/validation-trace-dispute/one-step-phase.js";
+import { largest as largestFitting } from "./largest-fitting.js";
 import {
   expectReclaimedByKey,
   ownReadsOf,
@@ -86,6 +87,8 @@ type Growth =
  * names the field in the rows. Each of `overAt`, a label and a byte count
  * over the limit, adds a row of the largest field within that count.
  */
+export type InlineCapSection = "inline" | "coShape" | "over";
+
 export const describeInlineCap = ({
   field,
   phase,
@@ -97,6 +100,7 @@ export const describeInlineCap = ({
   installs,
   overAt = [],
   coShape,
+  only = ["inline", "coShape", "over"],
   ...growth
 }: {
   readonly field: string;
@@ -109,6 +113,9 @@ export const describeInlineCap = ({
   readonly installs: (units: number) => Installs;
   readonly overAt?: readonly (readonly [label: string, bytes: number])[];
   readonly coShape?: CoShape;
+  /** Restricts which sections this file runs so multi-case inline-cap suites
+   * parallelize cleanly across test files without losing any cases. */
+  readonly only?: readonly InlineCapSection[];
 } & Growth) => {
   const { unit, fieldBytes } =
     "itemBytes" in growth
@@ -118,65 +125,60 @@ export const describeInlineCap = ({
             items * growth.itemBytes + headerBytes(items),
         }
       : growth;
-  const fits = (items: number) => fieldBytes(items) <= limit;
-  let largest = 1;
-  while (fits(largest + 1)) largest += 1;
-  /** The most units whose field is within `bytes`. */
-  const within = (bytes: number) => {
-    let units = largest;
-    while (fieldBytes(units + 1) <= bytes) units += 1;
-    return units;
-  };
-  const tier1 = within(TIER1_MAX_PREIMAGE_BYTES);
+  // Each item or padding byte adds at least one byte to the field.
+  const within = (bytes: number) =>
+    largestFitting(1, bytes + 1, (units) => fieldBytes(units) <= bytes);
+  const largest = within(limit);
   const prepareLabel = `PrepareSelected ${phase}`;
   const verifyLabel = `Verify ${phase} ${semantic.toString()}`;
 
-  describe(`validation-trace dispute runner: a step of ${phase}, its ${field} at the inline ${phase} limit`, () => {
-    // A raised per-byte fee prices the prepare move over the per-move cap,
-    // so our wallet pays it: its largest shape, with the wallet's input and
-    // change output.
-    const drive = phaseDrive({
-      from: stepOf(largest),
-      phase,
-      semantic,
-      evidence: evidence(largest),
-      at,
-      minFeeA: 80,
-      ...installs(largest),
-    });
+  if (only.includes("inline"))
+    describe(`validation-trace dispute runner: a step of ${phase}, its ${field} at the inline ${phase} limit`, () => {
+      // A raised per-byte fee prices the prepare move over the per-move cap,
+      // so our wallet pays it: its largest shape, with the wallet's input and
+      // change output.
+      const drive = phaseDrive({
+        from: stepOf(largest),
+        phase,
+        semantic,
+        evidence: evidence(largest),
+        at,
+        minFeeA: 80,
+        ...installs(largest),
+      });
 
-    beforeAll(drive.setUp, 1_800_000);
+      beforeAll(drive.setUp, 1_800_000);
 
-    it(
-      "routes the step to the semantic resolver, committing the transition beside the item and its field",
-      drive.routes,
-      300_000,
-    );
-
-    it(
-      "moves the thread through the step's resolution to the award, and closes it",
-      drive.awards,
-      1_200_000,
-    );
-
-    it(`lands the prepare move within the transaction size limit less its reserve, and one more ${unit} would pass it`, () => {
-      const bytes = drive.bytesOf(prepareLabel);
-      expect(bytes).toBeLessThanOrEqual(
-        VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
+      it(
+        "routes the step to the semantic resolver, committing the transition beside the item and its field",
+        drive.routes,
+        300_000,
       );
-      expect(
-        bytes + fieldBytes(largest + 1) - fieldBytes(largest),
-      ).toBeGreaterThan(VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE);
-      expect(drive.bytesOf(verifyLabel)).toBeLessThanOrEqual(bytes);
+
+      it(
+        "moves the thread through the step's resolution to the award, and closes it",
+        drive.awards,
+        1_200_000,
+      );
+
+      it(`lands the prepare move within the transaction size limit less its reserve, and one more ${unit} would pass it`, () => {
+        const bytes = drive.bytesOf(prepareLabel);
+        expect(bytes).toBeLessThanOrEqual(
+          VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
+        );
+        expect(
+          bytes + fieldBytes(largest + 1) - fieldBytes(largest),
+        ).toBeGreaterThan(VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE);
+        expect(drive.bytesOf(verifyLabel)).toBeLessThanOrEqual(bytes);
+      });
+
+      it(
+        "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
+        drive.pays,
+      );
     });
 
-    it(
-      "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
-      drive.pays,
-    );
-  });
-
-  if (coShape !== undefined)
+  if (coShape !== undefined && only.includes("coShape"))
     describeCoShape({
       phase,
       semantic,
@@ -188,78 +190,83 @@ export const describeInlineCap = ({
       fieldBytes,
       largest,
       field,
-      limit,
+      inline: within(limit - coShape.besideBytes),
     });
 
-  describe.each<readonly [label: string, units: number]>([
-    [`one ${unit} over the inline ${phase} limit`, largest + 1],
-    ["at the inline carriage's largest", tier1],
-    ...overAt.map(([label, bytes]) => [label, within(bytes)] as const),
-  ])(
-    `validation-trace dispute runner: a step of ${phase}, its ${field} %s`,
-    (_, units) => {
-      const bytes = fieldBytes(units);
-      const drive = phaseDrive({
-        from: stepOf(units),
-        phase,
-        semantic,
-        evidence: evidence(units),
-        at,
-        ...(bytes > RAW_PUBLICATION_MAX_BYTES ? { certifies: true } : {}),
-        ...installs(units),
-      });
-
-      beforeAll(drive.setUp, 1_800_000);
-
-      it(
-        "moves the thread through the step's resolution to the award, and closes it",
-        drive.awards,
-        1_200_000,
-      );
-
-      it(`reads the field by reference: the semantic move reads our publication${bytes > MIDGARD_CHUNK_BYTES_K ? "s" : ""} of its ${bytes.toString()} bytes, and neither move carries it`, () => {
-        const { scene } = drive.dispute();
-        const reads = ownReadsOf(scene, drive.cborOf(verifyLabel));
-        const chunks = reads.map(({ datumCbor }) =>
-          Buffer.from(Data.from<string>(datumCbor), "hex"),
-        );
-        expect(chunks).toHaveLength(Math.ceil(bytes / MIDGARD_CHUNK_BYTES_K));
-        expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(
-          bytes,
-        );
-        if (chunks.length === 1 && "itemBytes" in growth)
-          expect(decodeMidgardFieldPreimage(chunks[0]!)).toHaveLength(units);
-        expect(ownReadsOf(scene, drive.cborOf(prepareLabel))).toStrictEqual([]);
-        for (const label of [prepareLabel, verifyLabel]) {
-          expect(drive.bytesOf(label)).toBeLessThan(bytes);
-          expect(drive.bytesOf(label)).toBeLessThanOrEqual(
-            VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
-          );
-        }
-      });
-
-      it("spends each publication back to our key address by key once the semantic move is final", async () => {
-        const dispute = drive.dispute();
-        const { scene, runner, a, b } = dispute;
-        const reads = ownReadsOf(scene, drive.cborOf(verifyLabel));
-        await playThreads({
-          scene,
-          runner,
-          sides: [a, b],
-          until: async () =>
-            reads.every(({ outRef }) => spenderOf(scene, outRef) !== undefined),
-          limit: 40,
+  if (only.includes("over"))
+    describe.each<readonly [label: string, units: number]>([
+      [`one ${unit} over the inline ${phase} limit`, largest + 1],
+      ["at the inline carriage's largest", within(TIER1_MAX_PREIMAGE_BYTES)],
+      ...overAt.map(([label, bytes]) => [label, within(bytes)] as const),
+    ])(
+      `validation-trace dispute runner: a step of ${phase}, its ${field} %s`,
+      (_, units) => {
+        const bytes = fieldBytes(units);
+        const drive = phaseDrive({
+          from: stepOf(units),
+          phase,
+          semantic,
+          evidence: evidence(units),
+          at,
+          ...(bytes > RAW_PUBLICATION_MAX_BYTES ? { certifies: true } : {}),
+          ...installs(units),
         });
-        for (const { outRef } of reads)
-          expectReclaimedByKey(scene, spenderOf(scene, outRef)!);
-      }, 600_000);
 
-      it(
-        "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
-        drive.pays,
-      );
-    },
-  );
+        beforeAll(drive.setUp, 1_800_000);
+
+        it(
+          "moves the thread through the step's resolution to the award, and closes it",
+          drive.awards,
+          1_200_000,
+        );
+
+        it(`reads the field by reference: the semantic move reads our publication${bytes > MIDGARD_CHUNK_BYTES_K ? "s" : ""} of its ${bytes.toString()} bytes, and neither move carries it`, () => {
+          const { scene } = drive.dispute();
+          const reads = ownReadsOf(scene, drive.cborOf(verifyLabel));
+          const chunks = reads.map(({ datumCbor }) =>
+            Buffer.from(Data.from<string>(datumCbor), "hex"),
+          );
+          expect(chunks).toHaveLength(Math.ceil(bytes / MIDGARD_CHUNK_BYTES_K));
+          expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(
+            bytes,
+          );
+          if (chunks.length === 1 && "itemBytes" in growth)
+            expect(decodeMidgardFieldPreimage(chunks[0]!)).toHaveLength(units);
+          expect(ownReadsOf(scene, drive.cborOf(prepareLabel))).toStrictEqual(
+            [],
+          );
+          for (const label of [prepareLabel, verifyLabel]) {
+            expect(drive.bytesOf(label)).toBeLessThan(bytes);
+            expect(drive.bytesOf(label)).toBeLessThanOrEqual(
+              VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
+            );
+          }
+        });
+
+        it("spends each publication back to our key address by key once the semantic move is final", async () => {
+          const dispute = drive.dispute();
+          const { scene, runner, a, b } = dispute;
+          const reads = ownReadsOf(scene, drive.cborOf(verifyLabel));
+          await playThreads({
+            scene,
+            runner,
+            sides: [a, b],
+            until: async () =>
+              reads.every(
+                ({ outRef }) => spenderOf(scene, outRef) !== undefined,
+              ),
+            limit: 40,
+          });
+          for (const { outRef } of reads)
+            expectReclaimedByKey(scene, spenderOf(scene, outRef)!);
+        }, 600_000);
+
+        it(
+          "pays each move from its thread when its fee fits under the cap, and from our wallet when it does not",
+          drive.pays,
+        );
+      },
+    );
 };
 
 /** The rows of the step `describeInlineCap` describes beside `coShape`:
@@ -276,25 +283,16 @@ const describeCoShape = ({
   fieldBytes,
   largest,
   field,
-  limit,
+  inline,
 }: Pick<
   Parameters<typeof describeInlineCap>[0],
-  | "phase"
-  | "semantic"
-  | "at"
-  | "evidence"
-  | "stepOf"
-  | "installs"
-  | "field"
-  | "limit"
+  "phase" | "semantic" | "at" | "evidence" | "stepOf" | "installs" | "field"
 > & {
   readonly coShape: CoShape;
   readonly fieldBytes: (units: number) => number;
   readonly largest: number;
+  readonly inline: number;
 }) => {
-  let inline = largest;
-  while (inline > 1 && fieldBytes(inline) > limit - coShape.besideBytes)
-    inline -= 1;
   const prepareLabel = `PrepareSelected ${phase}`;
   const verifyLabel = `Verify ${phase} ${semantic.toString()}`;
   describe.each<readonly [label: string, units: number, byReference: boolean]>([

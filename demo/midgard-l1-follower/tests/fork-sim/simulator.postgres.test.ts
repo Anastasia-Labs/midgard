@@ -19,7 +19,7 @@ afterAll(async () => {
 });
 
 const openPostgres: ForkRunOptions["open"] = async (optionsFor) => {
-  const database = await databases.create();
+  const database = await databases.reuse();
   return openPostgresFactStore({
     ...optionsFor("postgres"),
     connection: { connectionString: database.url },

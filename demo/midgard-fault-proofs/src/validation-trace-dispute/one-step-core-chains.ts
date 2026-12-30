@@ -33,6 +33,7 @@ import {
   type CekCoreLoopHop,
   cekCoreLoopHops,
   isCekCoreLoopStage,
+  stagedOutRefsKey,
 } from "./one-step-core-loops.js";
 
 /** An arm-31 step's material, as the semantic group of its tag reads it. */
@@ -450,19 +451,22 @@ const thenLoop = (
     loops: Object.freeze([...holders.map(() => undefined), ...loop]),
   });
 
-/**
- * The hops of the core step of group `group` with the arm witness
- * `witness`, from the machine state whose focus is `builtinRoot`; a
- * serialiseData step reads R from the staging outputs `runs` (one a run, in
- * byte order) when given. Throws for a witness the group's chain does not
- * take.
- */
+const cachedArmHops = new WeakMap<
+  MidgardCekCoreStepWitness,
+  Map<string, CekCoreArmHops>
+>();
+
+/** The hops of the core step of `group` with `witness` from `builtinRoot`; a
+ * serialiseData step reads R from `runs` when given. */
 export const cekCoreArmHops = (
   group: CekCoreGroup,
   witness: MidgardCekCoreStepWitness,
   builtinRoot: Uint8Array,
   runs?: readonly MidgardCekStagedOutRef[],
 ): CekCoreArmHops => {
+  const key = `${group.toString()}:${Buffer.from(builtinRoot).toString("hex")}:${stagedOutRefsKey(runs)}`;
+  const known = cachedArmHops.get(witness)?.get(key);
+  if (known !== undefined) return known;
   const route =
     group === 5
       ? semanticRoute(witness)
@@ -470,18 +474,23 @@ export const cekCoreArmHops = (
         ? failureRoute(witness)
         : CHAINS[group]!;
   const stage = route.at(-1)!;
-  if (!isCekCoreLoopStage(stage))
-    return Object.freeze({
-      holders: route,
-      facts: factsAlong(route, witness, builtinRoot).facts,
-    });
-  const before = route.slice(0, -1);
-  const { facts, last } = factsAlong(before, witness, builtinRoot);
-  return thenLoop(
-    before,
-    facts,
-    stage,
-    last,
-    cekCoreLoopHops(stage, witness, runs),
-  );
+  const result = isCekCoreLoopStage(stage)
+    ? (() => {
+        const before = route.slice(0, -1);
+        const { facts, last } = factsAlong(before, witness, builtinRoot);
+        return thenLoop(
+          before,
+          facts,
+          stage,
+          last,
+          cekCoreLoopHops(stage, witness, runs),
+        );
+      })()
+    : Object.freeze({
+        holders: route,
+        facts: factsAlong(route, witness, builtinRoot).facts,
+      });
+  const byKey = cachedArmHops.get(witness) ?? new Map<string, CekCoreArmHops>();
+  cachedArmHops.set(witness, byKey.set(key, result));
+  return result;
 };

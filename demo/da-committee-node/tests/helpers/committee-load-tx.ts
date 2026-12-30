@@ -1,6 +1,12 @@
-import { createHash } from "node:crypto";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  sign,
+} from "node:crypto";
 
 import {
+  computeHash28,
   computeMidgardNativeTxId,
   computeScriptIntegrityHashForLanguages,
   deriveMidgardNativeTxCompact,
@@ -8,6 +14,7 @@ import {
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
   encodeCbor,
+  encodeCborBytes,
   encodeMidgardFieldPreimageForField,
   encodeMidgardNativeTxCanonical,
   encodeMidgardSpendInputItem,
@@ -16,7 +23,11 @@ import {
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
 } from "@al-ft/midgard-core";
-import { CML, Data } from "@lucid-evolution/lucid";
+
+const PKCS8_ED25519_PREFIX = Buffer.from(
+  "302e020100300506032b657004220420",
+  "hex",
+);
 
 const plutus = encodeMidgardVersionedScriptListPreimage([
   {
@@ -25,23 +36,38 @@ const plutus = encodeMidgardVersionedScriptListPreimage([
   },
 ]);
 
+/** Canonical Plutus Data byte-string CBOR (chunked indefinite at 64B above 64B). */
+const encodePlutusBytes = (bytes: Buffer): Buffer => {
+  if (bytes.length <= 64) return encodeCborBytes(bytes);
+  const chunks: Buffer[] = [Buffer.of(0x5f)];
+  for (let offset = 0; offset < bytes.length; offset += 64) {
+    chunks.push(encodeCborBytes(bytes.subarray(offset, offset + 64)));
+  }
+  chunks.push(Buffer.of(0xff));
+  return Buffer.concat(chunks);
+};
+
 // Deterministic, individually signed DA shapes, without executing a ledger.
 // Three transfers, one multi-asset transfer and one script spend per five.
 // Give redeemers independent bytes so compression cannot deduplicate them.
+// Uses native node:crypto Ed25519 + pure CBOR (byte-for-byte identical to
+// CML.PrivateKey/EnterpriseAddress/make_vkey_witness and Data.to).
 export function loadTransaction(nonce: number, redeemerBytes: number) {
   const hash = (label: string, length = 32) =>
     createHash("shake256", { outputLength: length })
       .update(`da-load:${nonce}:${label}`)
       .digest();
-  const signer = CML.PrivateKey.from_normal_bytes(hash("key"));
-  const address = Buffer.from(
-    CML.EnterpriseAddress.new(
-      0,
-      CML.Credential.new_pub_key(signer.to_public().hash()),
-    )
-      .to_address()
-      .to_raw_bytes(),
-  );
+  const privKey = createPrivateKey({
+    key: Buffer.concat([PKCS8_ED25519_PREFIX, hash("key")]),
+    format: "der",
+    type: "pkcs8",
+  });
+  const pubDer = createPublicKey(privKey).export({
+    format: "der",
+    type: "spki",
+  });
+  const pubRaw = pubDer.subarray(pubDer.length - 32);
+  const address = Buffer.concat([Buffer.of(0x60), computeHash28(pubRaw)]);
   const asset = nonce % 5 === 3;
   const script = nonce % 5 === 4;
   const inputs = Array.from({ length: script ? 2 : 1 }, (_, i) =>
@@ -77,10 +103,7 @@ export function loadTransaction(nonce: number, redeemerBytes: number) {
             {
               purpose: "Spend",
               index: 0n,
-              redeemerCbor: Buffer.from(
-                Data.to(hash("redeemer", redeemerBytes).toString("hex")),
-                "hex",
-              ),
+              redeemerCbor: encodePlutusBytes(hash("redeemer", redeemerBytes)),
               executionUnits: { memory: 300_000n, steps: 2_000_000n },
             },
           ],
@@ -109,19 +132,14 @@ export function loadTransaction(nonce: number, redeemerBytes: number) {
   const txId = computeMidgardNativeTxId(
     deriveMidgardNativeTxCompact(body, witnesses, "TxIsValid"),
   );
-  const signature = CML.make_vkey_witness(
-    CML.TransactionHash.from_raw_bytes(txId),
-    signer,
-  );
+  const signature = sign(null, txId, privKey);
   const txCbor = encodeMidgardNativeTxCanonical({
     version: MIDGARD_NATIVE_TX_VERSION,
     validity: "TxIsValid",
     body,
     witnessSet: {
       ...witnesses,
-      addrTxWitsPreimageCbor: encodeCbor([
-        Buffer.from(signature.to_cbor_bytes()),
-      ]),
+      addrTxWitsPreimageCbor: encodeCbor([encodeCbor([pubRaw, signature])]),
     },
   });
   return { txId, txCbor, fee: body.fee };

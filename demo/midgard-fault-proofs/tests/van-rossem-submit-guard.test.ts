@@ -15,7 +15,11 @@ import {
   VanRossemFitError,
 } from "../src/proof-fit/van-rossem.js";
 import { network } from "./support/emulator/blueprints.js";
+import { placePlainReferenceScriptUtxo } from "./support/emulator/direct-reference-scripts.js";
+import { fundedProverEmulatorAccount } from "./support/emulator/emulator-context.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
+import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
+import { WALK_SHAPES } from "./support/script-decode-walk-shapes.js";
 
 /**
  * A signed publication: a plain payment carrying an inline datum of
@@ -44,6 +48,39 @@ const signedPublication = async (chunks: number) => {
 };
 
 describe("every emulator submission is judged against Van Rossem", () => {
+  it("publishes a reference script at the signed limit and refuses the next byte", async () => {
+    const account = fundedProverEmulatorAccount(20_000_000_000n);
+    const emulator = new Emulator([account], EMULATOR_PROTOCOL_PARAMETERS);
+    const lucid = await Lucid(emulator, network);
+    lucid.selectWallet.fromSeed(account.seedPhrase, {
+      addressType: "Enterprise",
+    });
+    const script = (count: number) => ({
+      type: "PlutusV3" as const,
+      script: WALK_SHAPES["lambda-delay"](count).toString("hex"),
+    });
+    const publish = (count: number) =>
+      publishPlainReferenceScriptUtxo({
+        lucid,
+        script: script(count),
+        label: "lambda-delay",
+      });
+
+    await expect(publish(15_614)).rejects.toThrow(
+      /publication is 15873 bytes/u,
+    );
+    const { utxo, publicationMeasurement } = await publish(15_613);
+    expect(publicationMeasurement.completeSignedBytes).toBe(
+      VAN_ROSSEM_PUBLICATION_TARGET_BYTES,
+    );
+    const placed = placePlainReferenceScriptUtxo(emulator, script(15_613));
+    expect(placed).toMatchObject({
+      outputIndex: 0,
+      scriptRef: utxo.scriptRef,
+      assets: utxo.assets,
+    });
+  });
+
   it("accepts a publication under the publication target", async () => {
     const { emulator, signedBytes, signed } = await signedPublication(234);
     expect(signedBytes).toBeGreaterThan(

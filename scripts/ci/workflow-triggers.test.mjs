@@ -74,6 +74,7 @@ const scenarios = {
       "plutarch-ci:gate",
       ...[
         "blueprints",
+        "workspace-build",
         "compose-render",
         "golden-channels",
         "lucid-midgard",

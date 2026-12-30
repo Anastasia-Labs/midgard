@@ -31,6 +31,10 @@ import {
   decodeSubmitTxCanonicalCbor,
   validateSubmitTxCanonicalCbor,
 } from "../../src/commands/listen-utils.js";
+import {
+  emitSequencerBenchmark,
+  summarizeOperation,
+} from "./benchmark-utils.js";
 
 const TXS_PER_SHAPE = Number(process.env.SUBMIT_CHECK_BENCH_TXS ?? "256");
 const ROUNDS = Number(process.env.SUBMIT_CHECK_BENCH_ROUNDS ?? "30");
@@ -73,11 +77,6 @@ const VARIANTS: Readonly<Record<string, (txCbor: Uint8Array) => boolean>> = {
   twoDecodes,
 };
 
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.floor(sorted.length / 2)]!;
-};
-
 describe("submit check cost", () => {
   it("measures the submit check per tx", async () => {
     await ledgerEd25519SignatureReady();
@@ -87,8 +86,10 @@ describe("submit check cost", () => {
         process.env.SUBMIT_CHECK_BENCH_VARIANT === name,
     );
     expect(variants.length * SHAPES.length).toBeGreaterThan(0);
-    const rows: Record<string, number | string>[] = [];
+    const rows = [];
+    const maxMedianMs = 2;
     for (const shape of SHAPES) {
+      const shapeName = `${shape.inputCount.toString()}/${shape.outputCount.toString()}`;
       const txs = Array.from(
         { length: TXS_PER_SHAPE },
         (_, nonce) => buildLoadTxShape({ ...shape, nonce }).txCbor,
@@ -103,18 +104,53 @@ describe("submit check cost", () => {
             Number(process.hrtime.bigint() - startedAt) / 1e6 / txs.length,
           );
         }
+        const stats = summarizeOperation(
+          `submit-check-${shapeName}`,
+          perTxMs,
+          1,
+        );
+        const tps = 1000 / stats.p50Ms;
         rows.push({
-          shape: `${shape.inputCount.toString()}/${shape.outputCount.toString()}`,
+          shape: shapeName,
           variant,
           txBytes: txs[0]!.length,
-          medianMsPerTx: Number(median(perTxMs).toFixed(4)),
-          minMsPerTx: Number(Math.min(...perTxMs).toFixed(4)),
+          medianMsPerTx: stats.p50Ms,
+          minMsPerTx: stats.minMs,
+          p95MsPerTx: stats.p95Ms,
+          p99MsPerTx: stats.p99Ms,
+          tps,
+          rssMiB: stats.rssMiB,
+          maxRssMiB: stats.maxRssMiB,
         });
+        if (variant === "check") {
+          emitSequencerBenchmark(
+            { ...stats, throughputPerSec: tps },
+            txs.length,
+            shapeName === "1/2"
+              ? { metric: "latencyMs.p50", operator: "<", value: maxMedianMs }
+              : null,
+          );
+        }
       }
     }
-    console.table(rows);
+    console.table(
+      rows.map((row) => ({
+        ...row,
+        medianMsPerTx: row.medianMsPerTx.toFixed(4),
+        minMsPerTx: row.minMsPerTx.toFixed(4),
+        p95MsPerTx: row.p95MsPerTx.toFixed(4),
+        p99MsPerTx: row.p99MsPerTx.toFixed(4),
+        tps: row.tps.toFixed(1),
+        rssMiB: row.rssMiB.toFixed(1),
+        maxRssMiB: row.maxRssMiB.toFixed(1),
+      })),
+    );
     console.log(
       `SUBMIT_CHECK_COST ${JSON.stringify({ txsPerShape: TXS_PER_SHAPE, rounds: ROUNDS, rows })}`,
     );
+    const small = rows.find(
+      (row) => row.variant === "check" && row.shape === "1/2",
+    );
+    if (small) expect(small.medianMsPerTx).toBeLessThan(maxMedianMs);
   });
 });

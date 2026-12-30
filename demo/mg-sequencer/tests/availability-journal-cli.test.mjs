@@ -158,7 +158,7 @@ const fullPipeFixture = () => {
   return f;
 };
 
-const pipeChild = (f, pause, deadlineMs) => {
+const pipeChild = (f, pause, deadlineMs, extraEnv = {}) => {
   const child = spawn(
     process.execPath,
     [cli, "availability-journal", "holds", "--journal", f.path],
@@ -168,6 +168,7 @@ const pipeChild = (f, pause, deadlineMs) => {
         PATH: process.env.PATH,
         MIDGARD_DOTENV_MODE: "disabled",
         NODE_NO_WARNINGS: "1",
+        ...extraEnv,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -292,7 +293,9 @@ test("compiled holds owns EPIPE and closes without raw stack or footer retries",
 
 test("compiled holds output deadline terminates a permanently paused pipe", async () => {
   const f = fullPipeFixture();
-  const run = pipeChild(f, true, 75_000);
+  const run = pipeChild(f, true, 15_000, {
+    MIDGARD_AVAILABILITY_JOURNAL_HOLDS_LIFETIME_MS: "500",
+  });
   try {
     await Promise.race([
       run.first,

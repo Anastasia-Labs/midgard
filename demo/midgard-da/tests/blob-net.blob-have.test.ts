@@ -16,7 +16,7 @@ import {
   streamClosed,
 } from "@al-ft/midgard-test-support/libp2p-nodes";
 import type { Connection, PeerId, Stream } from "@libp2p/interface";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { openDaBlobHaveSender, serveDaBlobHave } from "../src/blob-net.js";
 
@@ -93,6 +93,9 @@ const lengthPrefixed = (payload: Buffer) => {
 describe("blob-have", () => {
   const unhandled = vi.fn();
   process.on("unhandledRejection", unhandled);
+  afterAll(() => {
+    process.off("unhandledRejection", unhandled);
+  });
   afterEach(() => {
     expect(unhandled).not.toHaveBeenCalled();
     unhandled.mockClear();

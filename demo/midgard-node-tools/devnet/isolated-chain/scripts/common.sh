@@ -111,29 +111,34 @@ stop_log_followers() {
 
 wait_http() {
   url=$1
-  attempts=${2:-120}
+  attempts=$(( ${2:-120} * 2 ))
   while [ "$attempts" -gt 0 ]; do
     if curl --fail --silent --show-error "$url" >/dev/null 2>&1; then
       return 0
     fi
     attempts=$((attempts - 1))
-    sleep 1
+    sleep 0.5
   done
   die "timed out waiting for $url"
 }
 
 grant_cardano_socket_access() {
   cardano_socket="$MIDGARD_ISOLATED_CHAIN_RUN_DIR/cardano/ipc/node.socket"
-  attempts=${1:-180}
+  attempts=$(( ${1:-180} * 2 ))
   while [ "$attempts" -gt 0 ]; do
-    if [ -S "$cardano_socket" ] && docker run --rm \
-      --volume "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/cardano/ipc:/ipc" \
-      --entrypoint sh "$ISOLATED_CHAIN_POSTGRES_IMAGE" \
-      -ec 'test -S /ipc/node.socket; chmod 0666 /ipc/node.socket'; then
-      return 0
+    if [ -S "$cardano_socket" ]; then
+      if [ -r "$cardano_socket" ] && [ -w "$cardano_socket" ]; then
+        return 0
+      fi
+      if docker run --rm \
+        --volume "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/cardano/ipc:/ipc" \
+        --entrypoint sh "$ISOLATED_CHAIN_POSTGRES_IMAGE" \
+        -ec 'test -S /ipc/node.socket; chmod 0666 /ipc/node.socket'; then
+        return 0
+      fi
     fi
     attempts=$((attempts - 1))
-    sleep 1
+    sleep 0.5
   done
   die "timed out waiting for Cardano node socket access"
 }

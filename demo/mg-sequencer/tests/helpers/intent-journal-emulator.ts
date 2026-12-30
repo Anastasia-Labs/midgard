@@ -396,9 +396,13 @@ export const attachIntentFollower = async (
   });
 
   const close = async () => {
-    stage.close();
-    await runtime.dispose();
-    await store.close();
+    try {
+      stage.close();
+      await runtime.dispose();
+      await store.close();
+    } finally {
+      databases.release(connectionString);
+    }
   };
   return {
     connectionString,

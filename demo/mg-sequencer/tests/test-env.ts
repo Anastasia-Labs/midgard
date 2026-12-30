@@ -15,13 +15,6 @@ import {
   worktreeIdentity,
 } from "../../../scripts/lib/worktree-identity.mjs";
 
-/**
- * How many test files may run at once. Overridable with
- * `MIDGARD_NODE_TEST_FORKS`; anything that is not a positive integer falls back
- * to the default.
- */
-const DEFAULT_MAX_FORKS = 4;
-
 export const parsePositiveInteger = (
   raw: string | undefined,
 ): number | undefined => {
@@ -35,9 +28,12 @@ export const parsePositiveInteger = (
   return parsed;
 };
 
-export const testMaxForks = (): number =>
-  parsePositiveInteger(process.env.MIDGARD_NODE_TEST_FORKS) ??
-  DEFAULT_MAX_FORKS;
+export const NODE_TEST_FORKS_OPTIONS = {
+  envVar: "MIDGARD_NODE_TEST_FORKS",
+  perForkRssGb: 1.5,
+  maxCap: 12,
+  ciCap: 4,
+} as const;
 
 /**
  * The suite never shares one database between concurrently running files.

@@ -43,7 +43,7 @@ import {
   type CompleteSignedTransactionMeasurement,
   measureCompleteSignedTransaction,
 } from "./emulator/measurement.js";
-import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
+import { placeOrPublishPlainReference } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import {
   submitDirectPurposeTransition,
   submitDirectPurposeTransitions,
@@ -121,11 +121,9 @@ export type RoleReference = {
   readonly role: DirectPurposeRole;
   readonly scriptHash: string;
   readonly utxo: UTxO;
-  readonly publication: CompleteSignedTransactionMeasurement;
 };
 
-/** Publishes every role script of the walk once through the signed
- * publication path, which refuses any publication above 15,872 bytes. */
+/** Reuse one ledger reference per distinct applied role script. */
 export const publishDirectWalkRoles = async (
   harness: DirectWalkHarness,
   { family }: { readonly family: DirectPurposeCustodyFamily },
@@ -139,17 +137,12 @@ export const publishDirectWalkRoles = async (
       throw new Error(`${family.label}: ${role} has no validator`);
     let reference = byHash.get(validator.spendingScriptHash);
     if (reference === undefined) {
-      const published = await publishPlainReferenceScriptUtxo({
+      const utxo = await placeOrPublishPlainReference({
         lucid: harness.proverLucid,
         script: validator.spendingScript,
         label: `${family.label} ${role}`,
       });
-      reference = {
-        role,
-        scriptHash: validator.spendingScriptHash,
-        utxo: published.utxo,
-        publication: published.publicationMeasurement,
-      };
+      reference = { role, scriptHash: validator.spendingScriptHash, utxo };
       byHash.set(validator.spendingScriptHash, reference);
     }
     out.set(role, { ...reference, role });

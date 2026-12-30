@@ -9,6 +9,7 @@ import { journeyCorrectionChain } from "./correction.chain-correction.js";
 import { finalizePendingJourneyEvidence } from "./correction.finalize-pending-journey-evidence.js";
 import { verifyJourneyCorrection } from "./correction.verify-journey-correction.js";
 import type { JourneyWatcherStartStatus } from "./correction.watcher-start-deadline.js";
+import type { JourneyFixture } from "./fixture.js";
 import type { JourneySuccessorPort } from "./honest-successor.js";
 import { attachedJourneyMode } from "./journey-runner.attached-mode.js";
 import {
@@ -17,6 +18,7 @@ import {
 } from "./journey-runner.await-healthy-watcher.js";
 import { devnetJourneyMode } from "./journey-runner.devnet-mode.js";
 import type { JourneyExecution } from "./journey-runner.journey-execution.js";
+import type { JourneyRunPolls } from "./journey-runner.journey-mode.js";
 import { createJourneyRunPolls } from "./journey-runner.polls.js";
 import type {
   AttachedJourneySession,
@@ -25,6 +27,117 @@ import type {
 import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { onQueueOrMerged } from "./state-queue-root-anchor.js";
 import { createJourneyVerifiedHeaders } from "./verified-headers.js";
+
+type Session = JourneySession | AttachedJourneySession;
+
+const journeyEvidence = (session: Session, directory: string) => {
+  const mode =
+    session.mode === "devnet"
+      ? devnetJourneyMode(session)
+      : attachedJourneyMode(session, directory);
+  const { releaseFinality, context } = session;
+  const { deployment, provider } = context;
+  const correctionChain = (
+    target: Readonly<{
+      category: JourneyFixture["category"];
+      headerHash: string;
+    }>,
+  ) =>
+    journeyCorrectionChain({
+      kupoUrl: context.kupoUrl,
+      contracts: deployment.contracts,
+      provider,
+      transactions: mode.transactions,
+      proverAddress: mode.proverAddress,
+      ...target,
+    });
+  const readTiming = (fixture: JourneyFixture) =>
+    mode.readTiming(fixture, {
+      authenticatedConfirmationDepth: releaseFinality.policy.confirmationDepth,
+      actionDepth: JOURNEY_ACTION_DEPTH,
+    });
+  const finalizeEvidence = () =>
+    finalizePendingJourneyEvidence({
+      journeysDirectory: join(context.runDirectory, "work/journeys"),
+      readCorrection: (request) => correctionChain(request).correction(),
+      hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
+        deployment.manifest,
+      ),
+      releaseFinalityPolicyDigest: releaseFinality.policyDigest,
+      finalityDepth: releaseFinality.policy.confirmationDepth,
+      nativeEvidencePath: mode.transactions.nativeEvidencePath,
+      authenticate: async (request, terminal) => {
+        const transactions = await Promise.all(
+          [
+            terminal.proofToken.createdByTxHash,
+            terminal.correction.removalTxHash,
+            request.successorTxHash,
+          ].map((txHash) => mode.transactions.transaction(txHash)),
+        );
+        const observedBlockNo = mode.transactions.observedBlockNo();
+        return (
+          observedBlockNo !== undefined &&
+          transactions.every(
+            ({ point }) =>
+              observedBlockNo - BigInt(point.blockNo) + 1n >=
+              BigInt(request.finalityDepth),
+          )
+        );
+      },
+    });
+  const waitForAnchors = (
+    poll: JourneyRunPolls["poll"],
+    requireLive: () => void,
+    timeoutMs: number,
+  ) =>
+    poll(
+      "finalized evidence stamps",
+      async () => {
+        requireLive();
+        return (await finalizeEvidence()) === 0 ? true : undefined;
+      },
+      timeoutMs,
+    );
+  return {
+    mode,
+    correctionChain,
+    readTiming,
+    finalizeEvidence,
+    waitForAnchors,
+  };
+};
+
+/** The release depth and its allowance are shared by every family, including resumed ones. */
+export const finalizeJourneyCampaign = async (
+  session: Session,
+  fixture: JourneyFixture,
+) => {
+  const { mode, readTiming, waitForAnchors } = journeyEvidence(
+    session,
+    session.directory,
+  );
+  try {
+    const { poll } = createJourneyRunPolls({
+      directory: session.directory,
+      signal: session.signal,
+      onStage: () => {},
+    });
+    const requireLive =
+      session.mode === "attached"
+        ? session.watcher.requireLive
+        : session.watcherStarted()
+          ? (await session.ensureWatcher()).requireLive
+          : session.native.assertHealthy;
+    const timing = await readTiming(fixture);
+    await waitForAnchors(
+      poll,
+      requireLive,
+      timing.allowances.finalizedEvidenceStampMs,
+    );
+  } finally {
+    await mode.close?.();
+  }
+};
 
 /**
  * One shared service lifecycle for a family's acceptance journey. Every
@@ -36,7 +149,7 @@ import { createJourneyVerifiedHeaders } from "./verified-headers.js";
 export const runJourney = async (
   runDirectory: string,
   execution: JourneyExecution,
-  session: JourneySession | AttachedJourneySession,
+  session: Session,
   signal: AbortSignal,
   excludingLimit: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
 ) => {
@@ -69,30 +182,16 @@ export const runJourney = async (
   let successorPort: JourneySuccessorPort | undefined;
   let closeMode: (() => Promise<void>) | undefined;
   try {
-    const mode =
-      session.mode === "devnet"
-        ? devnetJourneyMode(session)
-        : attachedJourneyMode(session, directory);
+    const {
+      mode,
+      correctionChain,
+      readTiming,
+      finalizeEvidence,
+      waitForAnchors,
+    } = journeyEvidence(session, directory);
     closeMode = mode.close;
     const { releaseFinality } = session;
-    const correctionChain = (
-      target: Readonly<{
-        category: typeof category;
-        headerHash: string;
-      }>,
-    ) =>
-      journeyCorrectionChain({
-        kupoUrl: context.kupoUrl,
-        contracts: deployment.contracts,
-        provider,
-        transactions: mode.transactions,
-        proverAddress: mode.proverAddress,
-        ...target,
-      });
-    const timing = await mode.readTiming(execution.fixture, {
-      authenticatedConfirmationDepth: releaseFinality.policy.confirmationDepth,
-      actionDepth: JOURNEY_ACTION_DEPTH,
-    });
+    const timing = await readTiming(execution.fixture);
     await writeJourneyArtifact(join(directory, "timing-plan.json"), timing);
     console.info("Live watcher confirmation budget", timing);
     const { fixture } = execution;
@@ -270,49 +369,13 @@ export const runJourney = async (
       diagnostics: { ...(await running.diagnostics()), status: healthy.status },
       nativeEvidencePath: mode.transactions.nativeEvidencePath,
     });
-    const finalizeEvidence = () =>
-      finalizePendingJourneyEvidence({
-        journeysDirectory: join(context.runDirectory, "work/journeys"),
-        readCorrection: (request) => correctionChain(request).correction(),
-        hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
-          deployment.manifest,
-        ),
-        releaseFinalityPolicyDigest: releaseFinality.policyDigest,
-        finalityDepth: releaseFinality.policy.confirmationDepth,
-        nativeEvidencePath: mode.transactions.nativeEvidencePath,
-        authenticate: async (request, terminal) => {
-          const transactions = await Promise.all(
-            [
-              terminal.proofToken.createdByTxHash,
-              terminal.correction.removalTxHash,
-              request.successorTxHash,
-            ].map((txHash) => mode.transactions.transaction(txHash)),
-          );
-          const observedBlockNo = mode.transactions.observedBlockNo();
-          return (
-            observedBlockNo !== undefined &&
-            transactions.every(
-              ({ point }) =>
-                observedBlockNo - BigInt(point.blockNo) + 1n >=
-                BigInt(request.finalityDepth),
-            )
-          );
-        },
-      });
-    if (execution.waitForAnchors) {
-      await stage("finalized evidence stamps", () =>
-        poll(
-          "finalized evidence stamps",
-          async () => {
-            requireLive();
-            return (await finalizeEvidence()) === 0 ? true : undefined;
-          },
-          timing.allowances.finalizedEvidenceStampMs,
-        ),
+    if (execution.waitForAnchors)
+      await waitForAnchors(
+        poll,
+        requireLive,
+        timing.allowances.finalizedEvidenceStampMs,
       );
-    } else {
-      await finalizeEvidence();
-    }
+    else await finalizeEvidence();
   } catch (cause) {
     await writeJourneyArtifact(join(directory, "failure.json"), {
       activeStage,

@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
@@ -29,7 +30,6 @@ import { peerIdFromString } from "@libp2p/peer-id";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
-import { build } from "tsup";
 import { expect, it } from "vitest";
 
 import { builtCheckWorkerEntry } from "../src/member/check-pool.js";
@@ -159,15 +159,24 @@ it(
     try {
       // Separate event loops for all seven members, each with four compiled
       // check workers, a native builder, its own database and a blob directory.
-      await build({
-        entry: ["tests/helpers/committee-load-member.ts"],
-        format: ["esm"],
+      // Bundle directly with esbuild (resolved via tsup) instead of invoking
+      // tsup's full CLI/config pipeline on every test run.
+      const pkgRequire = createRequire(import.meta.url);
+      const tsupRequire = createRequire(
+        pkgRequire.resolve("tsup/package.json"),
+      );
+      const esbuild = tsupRequire("esbuild") as {
+        build: (options: Record<string, unknown>) => Promise<unknown>;
+      };
+      await esbuild.build({
+        entryPoints: ["tests/helpers/committee-load-member.ts"],
+        bundle: true,
+        packages: "external",
+        format: "esm",
         platform: "node",
         target: "node24",
-        outDir: dir,
-        config: false,
-        splitting: false,
-        silent: true,
+        outfile: join(dir, "committee-load-member.js"),
+        logLevel: "silent",
       });
       const binaryPath = join(
         process.cwd(),

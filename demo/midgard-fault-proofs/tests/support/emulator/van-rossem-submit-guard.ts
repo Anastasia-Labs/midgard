@@ -52,13 +52,39 @@ const signedCost = (
   }
 };
 
-layerMethod(
-  Emulator.prototype,
-  "submitTx",
-  (next) =>
-    async function (this: Emulator, transactionCbor: string) {
-      const { txHash, ...cost } = signedCost(transactionCbor);
-      assertFitsVanRossem(cost, `emulator submission ${txHash}`);
-      return next.call(this, transactionCbor);
-    },
+const GUARD_INSTALLED = Symbol.for(
+  "@al-ft/midgard-fault-proofs/van-rossem-submit-guard",
 );
+const LAST_COSTS = Symbol.for(
+  "@al-ft/midgard-fault-proofs/van-rossem-submit-guard/last-costs",
+);
+
+const registry = globalThis as Record<symbol, unknown>;
+const lastCosts =
+  (registry[LAST_COSTS] as WeakMap<Emulator, VanRossemCost> | undefined) ??
+  ((registry[LAST_COSTS] = new WeakMap<Emulator, VanRossemCost>()) as WeakMap<
+    Emulator,
+    VanRossemCost
+  >);
+
+/** The Van Rossem cost decoded by the submit guard for the most recent
+ * transaction submitted to `emulator`, so callers need not re-decode the CBOR
+ * in CML. */
+export const lastEmulatorSubmissionCost = (
+  emulator: Emulator,
+): VanRossemCost | undefined => lastCosts.get(emulator);
+
+if (!registry[GUARD_INSTALLED]) {
+  registry[GUARD_INSTALLED] = true;
+  layerMethod(
+    Emulator.prototype,
+    "submitTx",
+    (next) =>
+      async function (this: Emulator, transactionCbor: string) {
+        const { txHash, ...cost } = signedCost(transactionCbor);
+        assertFitsVanRossem(cost, `emulator submission ${txHash}`);
+        lastCosts.set(this, cost);
+        return next.call(this, transactionCbor);
+      },
+  );
+}

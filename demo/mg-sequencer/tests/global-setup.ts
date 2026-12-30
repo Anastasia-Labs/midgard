@@ -21,12 +21,10 @@ import { fileURLToPath } from "node:url";
 import { FollowerSchemaError } from "@al-ft/midgard-l1-follower";
 import { SqlClient } from "@effect/sql";
 import { PgClient } from "@effect/sql-pg";
-import { Effect, Layer, Redacted } from "effect";
+import { Effect, Redacted } from "effect";
 import type { TestProject } from "vitest/node";
 
 import { NodeSchema } from "../src/database/index.js";
-import { NodeConfig } from "../src/services/config.make-config.js";
-import { Database } from "../src/services/database.js";
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
@@ -72,11 +70,10 @@ const dropShard = (shard: string) =>
 
 const ensureShardSchema = (shard: string) =>
   Effect.gen(function* () {
-    process.env.POSTGRES_DB = shard;
-    yield* NodeSchema.ensure.pipe(
-      Effect.provide(Layer.provideMerge(Database.layer, NodeConfig.layer)),
-    );
-  });
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql.unsafe("SET client_min_messages = warning");
+    yield* NodeSchema.ensure;
+  }).pipe(Effect.provide(maintenanceClient(shard)));
 
 /**
  * A refusal means the shard was created by another schema text: a checkout
@@ -191,14 +188,11 @@ export const provisionMidgardNodeTestDatabaseShards = async (
   poolIds: number,
 ): Promise<void> => {
   applyMidgardNodeTestEnv();
-  const pinnedDatabase = process.env.POSTGRES_DB;
-  try {
-    for (const shard of testDatabaseNames(poolIds)) {
-      await Effect.runPromise(provisionShard(shard));
-    }
-  } finally {
-    process.env.POSTGRES_DB = pinnedDatabase;
-  }
+  await Promise.all(
+    testDatabaseNames(poolIds).map((shard) =>
+      Effect.runPromise(provisionShard(shard)),
+    ),
+  );
 };
 
 const provisionOnce = async (poolIds: number): Promise<void> => {

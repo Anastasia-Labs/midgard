@@ -34,7 +34,7 @@ import {
 } from "./structured-carriage.js";
 import { transitionTraceFinalIndex } from "./submit.make-transition-trace-final-spend-redeemer.js";
 import { TRANSITION_TRACE_FINAL_REFERENCE_SCRIPT_ENTRIES } from "./submit.make-transition-trace-route-spend-redeemer.js";
-import { buildTransitionTraceFinal } from "./submit.submit-transition-trace-final.js";
+import { prepareTransitionTraceFinal } from "./submit.submit-transition-trace-final.js";
 import { buildTransitionTraceRoute } from "./submit.submit-transition-trace-route.js";
 import { planTransitionFieldCarriage } from "./submit.transition-field-step.js";
 import {
@@ -52,6 +52,7 @@ export const boundRuns = new WeakMap<
 
 const bindRun = (context: TransitionContext) => {
   const { binding } = context;
+  let final: ReturnType<typeof prepareTransitionTraceFinal> | undefined;
   const { config, cell } = context.runtime;
   const references = Object.freeze({
     ...context.auxiliaryReferences,
@@ -378,7 +379,9 @@ const bindRun = (context: TransitionContext) => {
             throw new Error(
               "Transition workflow cursor selected a different final",
             );
-          return await buildTransitionTraceFinal({
+          final ??= prepareTransitionTraceFinal(binding);
+          const buildFinal = await final;
+          return await buildFinal({
             ...common,
             materials: proofMaterialsAccess({
               signer: config.signer,

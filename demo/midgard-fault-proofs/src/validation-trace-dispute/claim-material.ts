@@ -315,6 +315,7 @@ export const buildValidationTraceClaimMaterial = async ({
     throw new Error(
       "validation claim: trace root does not match its commitment",
     );
+  const stateIndexCache = new Map<string, number | undefined>();
   return {
     claimWitness: await buildValidationClaimWitness({
       reconstruction: evidence.reconstruction,
@@ -327,12 +328,17 @@ export const buildValidationTraceClaimMaterial = async ({
     initialState,
     leafProof: trace.proof,
     stateIndexOf: (stateHashHex) => {
+      if (stateIndexCache.has(stateHashHex))
+        return stateIndexCache.get(stateHashHex);
       const hash = Buffer.from(stateHashHex, "hex");
       for (let index = leaves.stepCount; index >= 0; index -= 1)
         if (
           hash.equals(leaves.stateHashes.subarray(index * 32, index * 32 + 32))
-        )
+        ) {
+          stateIndexCache.set(stateHashHex, index);
           return index;
+        }
+      stateIndexCache.set(stateHashHex, undefined);
       return undefined;
     },
     steps: (stateIndex) => readSteps([stateIndex])[0]!,

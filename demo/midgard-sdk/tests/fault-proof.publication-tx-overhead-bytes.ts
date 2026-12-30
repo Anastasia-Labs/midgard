@@ -9,8 +9,7 @@ import {
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 
-import * as SDK from "@/index.js";
-
+import * as SDK from "../src/index.js";
 import {
   type FaultProofBlueprint,
   parseFaultProofBlueprint,

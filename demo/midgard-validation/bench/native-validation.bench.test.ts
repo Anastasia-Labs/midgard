@@ -150,6 +150,8 @@ const generateDataset = (count: number, plutusEveryN: number) => {
     signer.address,
   );
   const outputsPreimageTransfer = encodeByteList([transferPostOutput]);
+  const outputsHash = midgardFieldCommitment(outputsPreimageTransfer);
+  const emptyFieldHash = midgardFieldCommitment(EMPTY_CBOR_LIST);
 
   const plutus = buildPlutusV3ContextHashingScript();
   const plutusPreOutput = makeProtectedScriptOutput(
@@ -184,14 +186,14 @@ const generateDataset = (count: number, plutusEveryN: number) => {
 
     const bodyCompact = {
       spendInputsHash: midgardFieldCommitment(body.spendInputsPreimageCbor),
-      referenceInputsHash: midgardFieldCommitment(EMPTY_CBOR_LIST),
-      outputsHash: midgardFieldCommitment(body.outputsPreimageCbor),
+      referenceInputsHash: emptyFieldHash,
+      outputsHash,
       fee: body.fee,
       validityIntervalStart: body.validityIntervalStart,
       validityIntervalEnd: body.validityIntervalEnd,
-      requiredObserversHash: midgardFieldCommitment(EMPTY_CBOR_LIST),
-      requiredSignersHash: midgardFieldCommitment(EMPTY_CBOR_LIST),
-      mintHash: midgardFieldCommitment(EMPTY_CBOR_LIST),
+      requiredObserversHash: emptyFieldHash,
+      requiredSignersHash: emptyFieldHash,
+      mintHash: emptyFieldHash,
       scriptIntegrityHash: body.scriptIntegrityHash,
       auxiliaryDataHash: body.auxiliaryDataHash,
       networkId: body.networkId,
@@ -227,6 +229,50 @@ const generateDataset = (count: number, plutusEveryN: number) => {
   return { txCbors, utxos };
 };
 
+const targets = {
+  "stateless-100k": { metric: "throughput", operator: ">=", value: 30_000 },
+  "replay-transfers-100k": {
+    metric: "durationMs",
+    operator: "<",
+    value: 1_500,
+  },
+  "replay-plutus20-100k": { metric: "durationMs", operator: "<", value: 8_000 },
+} as const;
+
+// Each sample times one prepacked batch. Packing is reported separately.
+const report = (
+  workload: keyof typeof targets,
+  packMs: number,
+  durationMs: number,
+) => {
+  const operations = 100_000;
+  const tps = (operations / durationMs) * 1_000;
+  const target = targets[workload];
+  const passed =
+    target.metric === "throughput"
+      ? tps >= target.value
+      : durationMs < target.value;
+  const result = {
+    suite: "native-validation",
+    workload,
+    operations,
+    samples: 1,
+    durationMs,
+    throughput: { value: tps, unit: "tx/s" },
+    latencyMs: { p50: null, p95: null, p99: null },
+    memory: {
+      scope: "process",
+      rssMiB: process.memoryUsage().rss / 2 ** 20,
+      hwmMiB: process.resourceUsage().maxRSS / 1024,
+    },
+    target,
+    status: passed ? "passed" : "failed",
+  };
+  console.log(`[bench] ${workload} packMs=${packMs.toFixed(1)}`);
+  console.log(`VERIFY_PR_BENCH ${JSON.stringify(result)}`);
+  return tps;
+};
+
 describe("native Rust V1 validation & block replay throughput benchmarks", () => {
   it("meets all three throughput targets (stateless >= 30k TPS, 100k transfer replay < 1.5s, 100k 20% PlutusV3 replay < 8.0s)", async () => {
     expect(hasNativeBatchValidator()).toBe(true);
@@ -248,13 +294,13 @@ describe("native Rust V1 validation & block replay throughput benchmarks", () =>
       `[bench] generated 100,000 real Ed25519 transfers in ${genMs.toFixed(0)} ms`,
     );
 
-    const packedTransfers = packTxBatch(
-      transfers.txCbors.map((txCbor) => ({ txCbor })),
-    );
-    const packedTransferEvents = packBlockEvents(
-      transfers.txCbors.map((txCbor) => ({ txCbor })),
-    );
+    const packStart = performance.now();
+    const transferInputs = transfers.txCbors.map((txCbor) => ({ txCbor }));
+    const packedTransfers = packTxBatch(transferInputs);
+    const packEventsStart = performance.now();
+    const packedTransferEvents = packBlockEvents(transferInputs);
     const packedTransferUtxos = packUtxoSnapshot(transfers.utxos);
+    const transferPackMs = performance.now() - packEventsStart;
 
     // Benchmark (a): Stateless batch check TPS (100,000 Ed25519 transfers)
     const tStateless0 = performance.now();
@@ -264,11 +310,12 @@ describe("native Rust V1 validation & block replay throughput benchmarks", () =>
       minFeeB: 0n,
     });
     const statelessMs = performance.now() - tStateless0;
-    const statelessTps = (100_000 / statelessMs) * 1_000;
     expect(statelessRes).toHaveLength(100_000);
     expect(statelessRes.every((r) => r.ok)).toBe(true);
-    console.log(
-      `[bench] (a) Stateless 100k Ed25519 check: ${statelessMs.toFixed(1)} ms (${Math.round(statelessTps).toLocaleString()} TPS)`,
+    const statelessTps = report(
+      "stateless-100k",
+      packEventsStart - packStart,
+      statelessMs,
     );
 
     // Benchmark (b): 100,000-tx mixed-transfer block replay (0% scripts)
@@ -288,13 +335,12 @@ describe("native Rust V1 validation & block replay throughput benchmarks", () =>
       },
     );
     const transferReplayMs = performance.now() - tReplay0;
-    const transferReplayTps = (100_000 / transferReplayMs) * 1_000;
     expect(transferReplay.blockOk).toBe(true);
     expect(transferReplay.verdicts).toHaveLength(100_000);
     expect(transferReplay.totalFees).toBe(1_000_000n);
-    console.log(
-      `[bench] (b) 100k transfer block replay (0% scripts): ${transferReplayMs.toFixed(1)} ms (${Math.round(transferReplayTps).toLocaleString()} TPS)`,
-    );
+    expect(transferReplay.netDeletedOutRefs).toHaveLength(100_000);
+    expect(transferReplay.netUpsertedUtxos).toHaveLength(100_000);
+    report("replay-transfers-100k", transferPackMs, transferReplayMs);
 
     // (c) 100,000-tx block replay with 20% (20,000) real Plutus V3 scripts
     const genPlutus0 = performance.now();
@@ -302,6 +348,7 @@ describe("native Rust V1 validation & block replay throughput benchmarks", () =>
     console.log(
       `[bench] generated 100,000 txs (20% real PlutusV3) in ${(performance.now() - genPlutus0).toFixed(0)} ms`,
     );
+    const packMixedStart = performance.now();
     const packedMixedEvents = packBlockEvents(
       mixedPlutus.txCbors.map((txCbor) => ({ txCbor })),
     );
@@ -323,14 +370,14 @@ describe("native Rust V1 validation & block replay throughput benchmarks", () =>
       },
     );
     const mixedReplayMs = performance.now() - tMixed0;
-    const mixedReplayTps = (100_000 / mixedReplayMs) * 1_000;
     expect(mixedReplay.blockOk).toBe(true);
     expect(mixedReplay.verdicts).toHaveLength(100_000);
+    expect(mixedReplay.totalFees).toBe(1_000_000n);
+    expect(mixedReplay.netDeletedOutRefs).toHaveLength(100_000);
+    expect(mixedReplay.netUpsertedUtxos).toHaveLength(100_000);
     expect(mixedReplay.totalCpu).toBeGreaterThan(0n);
     expect(mixedReplay.totalMem).toBeGreaterThan(0n);
-    console.log(
-      `[bench] (c) 100k block replay (20% real PlutusV3 = 20k scripts): ${mixedReplayMs.toFixed(1)} ms (${Math.round(mixedReplayTps).toLocaleString()} TPS, totalCpu=${mixedReplay.totalCpu.toString()})`,
-    );
+    report("replay-plutus20-100k", tMixed0 - packMixedStart, mixedReplayMs);
 
     // Assert target bounds
     expect(statelessTps).toBeGreaterThanOrEqual(30_000);

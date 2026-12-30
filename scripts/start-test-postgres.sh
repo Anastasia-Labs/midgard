@@ -11,8 +11,8 @@
 #   * otherwise initdb (once) into a persistent data directory and start with
 #     the flags the suites assume: synchronous_commit=on server-wide (CI
 #     parity — database.test.ts asserts it), fsync=off for speed, no unix
-#     socket (scratch paths overflow the socket path limit), 200 connections
-#     so five shards x pool size never exhaust the server.
+#     socket (scratch paths overflow the socket path limit), 500 connections
+#     so concurrent shards x pool size never exhaust the server.
 #
 # Usage: scripts/start-test-postgres.sh [start|stop|status]
 # Env:   PGPORT (5433), PGHOST (127.0.0.1), PGUSER (postgres),
@@ -135,7 +135,7 @@ case "$action" in
       echo "initialised: $MIDGARD_TEST_PG_DATA"
     fi
     "$BIN/pg_ctl" -D "$MIDGARD_TEST_PG_DATA" -l "$MIDGARD_TEST_PG_DATA/server.log" -w \
-      -o "-h $PGHOST -p $PGPORT -c unix_socket_directories='' -c fsync=off -c synchronous_commit=on -c max_connections=200" \
+      -o "-h $PGHOST -p $PGPORT -c unix_socket_directories='' -c fsync=off -c synchronous_commit=on -c max_connections=500" \
       start >/dev/null
     for _ in $(seq 1 30); do
       if "$BIN/pg_isready" -h "$PGHOST" -p "$PGPORT" -q; then

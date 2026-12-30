@@ -11,6 +11,7 @@ import {
   MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
   type MidgardCekMachineState,
   type MidgardCekProgramMaterialEntry,
+  type MidgardCekProgramMaterialVerification,
   type MidgardCekTermNode,
   type MidgardCekValueNode,
   verifyMidgardCekProgramMaterial,
@@ -24,6 +25,7 @@ import {
 } from "./cek-constant.js";
 import { commitMidgardCekDataTree } from "./cek-data-tree.js";
 import { type MidgardCekCoreStepWitness } from "./cek-machine.js";
+import { buildVerifiedCekProgram } from "./cek-program.build-midgard-canonical-cek-program.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
 
 export type Bytes = Uint8Array;
@@ -175,6 +177,29 @@ export const buildMidgardCekExecutionGraph = (
     allowUnreachable: true,
   });
 
+  return buildGraph(termRoot, source, verifiedSource, contextCbor);
+};
+
+// Keep the verified graph builder private. Only fresh, locally constructed
+// material can reach it without going through the public verifier above.
+export const buildCanonicalCekExecutionGraph = (
+  scriptBytes: Uint8Array,
+  contextCbor: Uint8Array,
+) => {
+  const { program, verification } = buildVerifiedCekProgram(scriptBytes);
+  const { termRoot, material } = program;
+  return {
+    termRoot,
+    graph: buildGraph(termRoot, material.values(), verification, contextCbor),
+  };
+};
+
+const buildGraph = (
+  termRoot: Uint8Array,
+  source: Iterable<MidgardCekProgramMaterialEntry>,
+  verifiedSource: MidgardCekProgramMaterialVerification,
+  contextCbor: Uint8Array,
+): MidgardCekExecutionGraph => {
   const material = new Map<string, MidgardCekProgramMaterialEntry>();
   const constantWitnesses: MidgardCekConstantWitnessEntry[] =
     verifiedSource.constants.map((constant) => {

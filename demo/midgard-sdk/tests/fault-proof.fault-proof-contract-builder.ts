@@ -8,9 +8,8 @@ import { Constr, Data, validatorToAddress } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import * as SDK from "@/index.js";
-
 import { cekCoreEntryHashes } from "../src/fraud-proof/contracts/cek-core.js";
+import * as SDK from "../src/index.js";
 import {
   AddressData,
   addressDataFromBech32,

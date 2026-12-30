@@ -11,14 +11,11 @@
  * drops its journal at that rewind.
  */
 import {
-  type FactStore,
   type FollowerProjection,
-  openPostgresFactStore,
   type StoredBlock,
 } from "@al-ft/midgard-l1-follower";
 import {
   forkCorpus,
-  type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
   runForkScenario,
@@ -33,7 +30,10 @@ import {
   commitAnchorCapMs,
   commitAnchorHeight,
 } from "../src/database/commit-anchor.js";
-import { testDatabases } from "./helpers/l1-events-store.js";
+import {
+  openPooledPostgres,
+  testDatabases,
+} from "./helpers/l1-events-store.js";
 
 const SIM_K = 6;
 const RUNS = Number(process.env.COMMIT_ANCHOR_FORK_SIM_RUNS ?? "8");
@@ -43,13 +43,7 @@ afterAll(async () => {
   await databases.dropAll();
 });
 
-const openPostgres: ForkRunOptions["open"] = async (
-  optionsFor,
-): Promise<FactStore> =>
-  openPostgresFactStore({
-    ...optionsFor("postgres"),
-    connection: { connectionString: await databases.create() },
-  });
+const openPostgres = openPooledPostgres(databases);
 
 /** Model time: 1 s slots from zero. */
 const slotTime = (slot: number) => slot * 1000;
@@ -74,7 +68,7 @@ type Stats = {
 type Planned = Readonly<{ anchor: CommitAnchor; members: readonly Buffer[] }>;
 
 const anchorCanonical = async (
-  store: FactStore,
+  store: Parameters<NonNullable<FollowerProjection["check"]>>[0]["store"],
   anchor: CommitAnchor,
 ): Promise<boolean> => {
   const rows = await store.transaction("read", (tx) =>

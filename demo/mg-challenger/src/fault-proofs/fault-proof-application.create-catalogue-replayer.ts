@@ -1,17 +1,9 @@
 import {
-  bindFraudProofWorkflowDeployment,
   createCatalogueCompleteCanonicalReplay,
   type ValidationTraceReplayHold,
 } from "@al-ft/midgard-fault-proofs";
-import {
-  FabricatedDepositStep02Datum,
-  FabricatedDepositStep03Datum,
-  FabricatedDepositStep04Datum,
-  FabricatedWithdrawalStep02Datum,
-  FabricatedWithdrawalStep03Datum,
-  FabricatedWithdrawalStep04Datum,
-  FraudProofComputationThreadStepDatum,
-} from "@al-ft/midgard-sdk/fraud-proof";
+import { resolveFaultProofDeploymentContracts } from "@al-ft/midgard-fault-proofs/runtime";
+import type { FraudProofWorkflowDeploymentBinding } from "@al-ft/midgard-fault-proofs/workflow/deployment-manifest-binding";
 import type { LucidEvolution, Network } from "@lucid-evolution/lucid";
 
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
@@ -32,10 +24,7 @@ import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application
  * `faultDetectorAlert` is raised for it.
  */
 export const createWatcherCatalogueReplayer = async (input: {
-  readonly manifestJson: string;
-  readonly blueprintJson: string;
-  readonly deploymentInfoJson: string;
-  readonly headerHash: string;
+  readonly binding: FraudProofWorkflowDeploymentBinding<"transitionTrace">;
   readonly owner: string;
   readonly lucid: LucidEvolution;
   readonly network: Network;
@@ -43,41 +32,41 @@ export const createWatcherCatalogueReplayer = async (input: {
   readonly onReplayStuck?: (hold: ValidationTraceReplayHold) => void;
   readonly faultDetectorAlert?: WatcherFaultDetectorAlert;
 }) => {
-  const bind = (
-    category: "fabricatedDeposit" | "fabricatedWithdrawal",
-    stepDatumSchemas: Parameters<
-      typeof bindFraudProofWorkflowDeployment
-    >[0]["stepDatumSchemas"],
-  ) =>
-    bindFraudProofWorkflowDeployment({
-      manifest: JSON.parse(input.manifestJson),
-      blueprintJson: input.blueprintJson,
-      deploymentInfo: JSON.parse(input.deploymentInfoJson),
-      category,
-      headerHash: input.headerHash,
-      proverCredential: input.owner,
-      stepDatumSchemas,
+  // The transition binding already authenticated the header, froze the
+  // finalized manifest and checked the supplied deployment info and exact
+  // blueprint bytes. Replay uses the wallet credential, unlike event capture.
+  if (!/^[0-9a-f]{56}$/u.test(input.owner))
+    throw new Error(
+      "workflow header and prover credential must be canonical 28-byte hex",
+    );
+
+  const { binding } = input;
+  const resolveHistory = async (
+    categoryName: "fabricatedDeposit" | "fabricatedWithdrawal",
+  ) => {
+    // Resolve each missing chain independently, including its catalogue
+    // proof, every step hash and the reapplied history retention address.
+    const resolved = await resolveFaultProofDeploymentContracts({
+      blueprint: binding.blueprint,
+      deploymentInfo: binding.deploymentInfo,
+      network: binding.network,
+      categoryName,
+      requireStateQueueMint: true,
+      requireFraudProofSpend: true,
     });
-  const [depositBinding, withdrawalBinding] = await Promise.all([
-    bind("fabricatedDeposit", [
-      FraudProofComputationThreadStepDatum,
-      FabricatedDepositStep02Datum,
-      FabricatedDepositStep03Datum,
-      FabricatedDepositStep04Datum,
-    ]),
-    bind("fabricatedWithdrawal", [
-      FraudProofComputationThreadStepDatum,
-      FabricatedWithdrawalStep02Datum,
-      FabricatedWithdrawalStep03Datum,
-      FabricatedWithdrawalStep04Datum,
-    ]),
+    const chain = resolved.contracts[categoryName];
+    if (chain?.steps.length !== 4)
+      throw new Error(
+        `${categoryName} deployment binding expected 4 computation steps`,
+      );
+    return chain.history;
+  };
+  const { contracts } = binding.resolvedContracts;
+  const [deposit, withdrawal] = await Promise.all([
+    contracts.fabricatedDeposit?.history ?? resolveHistory("fabricatedDeposit"),
+    contracts.fabricatedWithdrawal?.history ??
+      resolveHistory("fabricatedWithdrawal"),
   ]);
-  const depositHistory =
-    depositBinding.resolvedContracts.contracts.fabricatedDeposit?.history;
-  const withdrawalHistory =
-    withdrawalBinding.resolvedContracts.contracts.fabricatedWithdrawal?.history;
-  if (depositHistory === undefined || withdrawalHistory === undefined)
-    throw new Error("Event replay history differs from the applied deployment");
   const replayer = createCatalogueCompleteCanonicalReplay({
     lucid: input.lucid,
     ...(input.onReplayStuck === undefined
@@ -90,7 +79,7 @@ export const createWatcherCatalogueReplayer = async (input: {
     ).protocolScriptHashes.hubOracleMint,
     minimumConfirmationDepth: 1,
     owner: input.owner,
-    history: { deposit: depositHistory, withdrawal: withdrawalHistory },
+    history: { deposit, withdrawal },
   });
   if (
     replayer.launchScope.length !==

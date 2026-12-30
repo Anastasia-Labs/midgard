@@ -26,7 +26,7 @@ import {
   type L1SourceMode,
   PROHIBITED_EVIDENCE_TRUST_CLASSES,
   type TransactionsInclusionRootAuthentication,
-} from "@/index.js";
+} from "../src/index.js";
 
 const h = (byte: number, size: number): string =>
   byte.toString(16).padStart(2, "0").repeat(size);
