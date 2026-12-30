@@ -23,6 +23,9 @@ removes it, that another operator continues, and that the removed one can rejoin
 
 - `up` builds what is stale, resumes a partial run, and returns only when every service
   is ready. No separate wait is needed.
+- `up` rewrites the tracked `demo/midgard-core/src/generated-deployment-profiles.ts`. Do
+  not commit that; `git restore` it when the run is finished.
+- A fault journey that exits 0 without printing `rejoining node` removed no operator.
 - `make devnet-down` keeps all state and leaves the chain's containers running. To stop
   those too, run `node demo/midgard-node-tools/dist/devnet-stack.js down --run-dir "$run" --l1`.
   To discard a run, do that and delete the whole directory, never part of it.
