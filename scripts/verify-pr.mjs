@@ -1629,7 +1629,7 @@ export const runVerifyPr = async (
         try {
           const ensure =
             ensureBlueprintFn ??
-            (await import("./contrib/blueprint.mjs")).ensureBlueprint;
+            (await import("./contrib/blueprint.mjs")).requireBlueprint;
           const verdict = await ensure(root, { env: baseEnv, signal });
           record({
             phase: step.phase,
