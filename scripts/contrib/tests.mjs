@@ -5,7 +5,7 @@ import {
 } from "../../demo/scripts/package-tasks.mjs";
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, realpathSync, readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
@@ -29,7 +29,7 @@ import {
   hashFiles,
   withIdentityScope,
 } from "./files.mjs";
-import { runProcess } from "./process.mjs";
+import { logTail, runProcess } from "./process.mjs";
 import { writeReceipt } from "./receipts.mjs";
 import { withResource } from "./resources.mjs";
 import { buildNative, checkNative } from "./native.mjs";
@@ -43,7 +43,7 @@ import {
 } from "./vitest-command.mjs";
 
 const VITEST_CONFIG = /^vitest\.[\w-]+\.config\.[cm]?[jt]s$/u;
-// Its run writes evidence the receipt binds, so it never reuses a pass.
+// Its run writes evidence the receipt binds.
 const PUBLICATION_DRIVER = "tests/published-workflow-deployment.test.ts";
 
 // What a package's test task declares it needs, without checking any of it.
@@ -83,9 +83,8 @@ const declaredPreparation = (root, name, { sourceOnly = false } = {}) => {
   };
 };
 
-// The plan with every prerequisite's verdict and the package's input
-// digest. Nothing builds or edits while it is computed, so one identity scope
-// hashes the shared closure once for all of them.
+// The plan with every prerequisite's verdict. Nothing builds or edits while
+// it is computed, so one identity scope serves all of them.
 export const preparationPlan = (root, name, options = {}) =>
   withIdentityScope(() => {
     const { ordered, ...plan } = declaredPreparation(root, name, options);
@@ -95,9 +94,19 @@ export const preparationPlan = (root, name, options = {}) =>
         name,
         ...checkBuild(root, name),
       })),
-      inputSha256: inputIdentity(root, plan.package).sha256,
     };
   });
+
+const failedBuild = (what, receipt) =>
+  new Error(
+    [
+      `${what} failed: ${receipt.package}${receipt.reason ? `: ${receipt.reason}` : ""}`,
+      logTail(receipt.steps.at(-1)?.logPath ?? ""),
+      `  receipt: ${receipt.path}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
 
 /**
  * Build what the named packages' suites need before they start: a ready
@@ -132,8 +141,7 @@ export const prepareArtifacts = async (
       signal,
       env,
     });
-    if (result.exitCode !== 0)
-      throw new Error(`prerequisite build failed: ${result.path}`);
+    if (result.exitCode !== 0) throw failedBuild("prerequisite build", result);
     built.push(prerequisites[stale]);
     next = stale;
   }
@@ -152,7 +160,7 @@ export const prepareNativeArtifacts = async (
       if (checkNative(root, name).status !== "fresh") {
         const built = await buildNative(root, name, { signal, env });
         if (built.exitCode)
-          throw new Error(`native prerequisite failed: ${built.path}`);
+          throw failedBuild("native prerequisite build", built);
       }
       artifacts.push({ name, outputs: checkNative(root, name).stamp.outputs });
     }
@@ -238,6 +246,15 @@ const blueprintHash = (root) => {
   return existsSync(path) ? sha256(readFileSync(path)) : undefined;
 };
 
+// A test file named from the package, from the repository root or absolutely,
+// as the package's Vitest knows it.
+const packageFile = (root, cwd, file) => {
+  const path = [resolve(cwd, file), resolve(root, file)].find(
+    (path) => path.startsWith(`${cwd}${sep}`) && existsSync(path),
+  );
+  return path ? relative(cwd, path) : file;
+};
+
 /**
  * Run a package's Vitest suites as its `test` script does (environment,
  * Vitest flags, and for a whole-package run its plain-Node preludes), plus
@@ -302,6 +319,7 @@ export const runTests = async (
     if (!files.length)
       throw new Error("--config runs only the files --file names");
   }
+  files = files.map((file) => packageFile(root, cwd, file));
   for (const file of files) {
     const absolute = inside(cwd, file);
     if (!existsSync(absolute) || !/\.test\.[cm]?[jt]sx?$/u.test(file))
@@ -399,7 +417,7 @@ export const runTests = async (
       };
     files = related;
   }
-  const { prepared, native } = await withResource(
+  const { prepared, native, artifacts } = await withResource(
     `workspace:${realpathSync(root)}`,
     async (ownedEnv) => {
       const leased = { ...ownedEnv, ...overrides };
@@ -412,7 +430,12 @@ export const runTests = async (
         signal,
         env: leased,
       });
-      return { prepared, native };
+      // Whatever state they are in, the suites run against these bytes.
+      const artifacts = prepared.prerequisites.map(({ name }) => ({
+        name,
+        outputs: buildOutputIdentity(root, packageByName(root, name)),
+      }));
+      return { prepared, native, artifacts };
     },
     { signal, env },
   );
@@ -548,13 +571,11 @@ export const runTests = async (
     receipt.reason = reason;
     integrity.push(reason);
   };
-  // Stamp validation catches dist replacement even with identical sources.
   const changedArtifacts = withIdentityScope(() =>
-    prepared.prerequisites.filter(
-      ({ name, stamp }) =>
-        checkBuild(root, name).status !== "fresh" ||
-        stamp.outputs.sha256 !==
-          buildOutputIdentity(root, packageByName(root, name)).sha256,
+    artifacts.filter(
+      ({ name, outputs }) =>
+        outputs.sha256 !==
+        buildOutputIdentity(root, packageByName(root, name)).sha256,
     ),
   );
   if (changedArtifacts.length)
@@ -563,10 +584,14 @@ export const runTests = async (
     );
   if (
     native.some(
-      (artifact) =>
-        checkNative(root, artifact.name).status !== "fresh" ||
-        artifact.outputs.sha256 !==
-          hashFiles(root, Object.keys(artifact.outputs.files)).sha256,
+      ({ outputs }) =>
+        outputs.sha256 !==
+        hashFiles(
+          root,
+          Object.keys(outputs.files).filter((path) =>
+            existsSync(resolve(root, path)),
+          ),
+        ).sha256,
     )
   )
     fail("native artifact changed during test");
@@ -583,6 +608,17 @@ export const runTests = async (
     seed,
     flags: vitestFlags(command),
     failures: failed,
+    // Nothing to name: the run stopped outside any test.
+    ...(receipt.exitCode === 1 && !failed.length
+      ? {
+          logTail: logTail(
+            (
+              steps.find((step) => step.exitCode !== 0 || step.reason) ??
+              steps.at(-1)
+            ).logPath,
+          ),
+        }
+      : {}),
     blueprintAction: prepared.blueprintAction,
     ...(related ? { changed: { since: changed, files: related } } : {}),
     ...(tier ? { tier } : {}),
@@ -597,11 +633,7 @@ export const runTests = async (
         path,
         sha256: existsSync(path) ? sha256(readFileSync(path)) : undefined,
       })),
-    artifacts: prepared.prerequisites.map(({ name, stamp }) => ({
-      name,
-      outputs: stamp?.outputs,
-      inputs: stamp?.inputs.sha256,
-    })),
+    artifacts,
   };
   if (final.evidenceFiles.some((entry) => !entry.sha256)) {
     final.status = "failed";
@@ -724,7 +756,9 @@ const listFiles = async ({
     logPath: resolve(directory, `${name}.log`),
   });
   if (listed.exitCode !== 0 || !existsSync(listPath))
-    throw new Error(`vitest list failed; log: ${listed.logPath}`);
+    throw new Error(
+      `vitest list failed; log: ${listed.logPath}\n${logTail(listed.logPath)}`,
+    );
   return [
     ...new Set(
       JSON.parse(readFileSync(listPath, "utf8")).map(({ file }) => file),

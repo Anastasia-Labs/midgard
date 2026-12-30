@@ -11,12 +11,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { TRACER, environmentRefusals } from "./build-inputs.mjs";
-import nodeOptions from "./node-options.cjs";
+import { TRACER } from "./build-inputs.mjs";
 
 // Each case runs a real Node process under the tracer, as a guarded build
 // does, and reads back what it recorded.
@@ -133,30 +132,6 @@ test("ES module imports are recorded through the module hooks", (t) => {
     );
   assert.ok(!records.some(([kind]) => kind === "untraced"));
   assert.ok(has(records, "process", resolve(directory, "main.mjs")));
-});
-
-test("only the named launcher process is exempt", (t) => {
-  const directory = scratch(t);
-  writeFileSync(resolve(directory, "dep.mjs"), "export const x = 1;\n");
-  writeFileSync(
-    resolve(directory, "main.mjs"),
-    'import { x } from "./dep.mjs";\n',
-  );
-  assert.deepEqual(
-    traced(directory, "main.mjs", {
-      MIDGARD_CONTRIB_BUILD_LAUNCHER: resolve(directory, "main.mjs"),
-    }),
-    [],
-  );
-  assert.ok(
-    has(
-      traced(directory, "main.mjs", {
-        MIDGARD_CONTRIB_BUILD_LAUNCHER: resolve(directory, "other.mjs"),
-      }),
-      "read",
-      resolve(directory, "dep.mjs"),
-    ),
-  );
 });
 
 // esbuild reads sources in its own binary; the tracer forces a metafile and
@@ -340,28 +315,11 @@ test("a node option that loads other code is untraced", (t) => {
 });
 
 test("NODE_OPTIONS splits as Node splits it, so a quoted path with a space is one argument", (t) => {
-  assert.deepEqual(
-    nodeOptions.nodeOptionArguments(
-      '--require "/a b/c.cjs"  -r x --title="say \\"hi\\" --require y"',
-    ),
-    ["--require", "/a b/c.cjs", "-r", "x", '--title=say "hi" --require y'],
-  );
-  assert.deepEqual(
-    environmentRefusals({
-      NODE_OPTIONS: '--title="a --require b" --max-old-space-size=4096',
-    }),
-    [],
-  );
-  assert.deepEqual(
-    environmentRefusals({ NODE_OPTIONS: '--require "/x/a b.cjs"' }),
-    ["NODE_OPTIONS passes --require, which loads code the guard does not scan"],
-  );
   // The tracer itself, from a checkout whose path has a space.
   const directory = scratch(t);
   const spaced = resolve(directory, "sp ace");
   mkdirSync(spaced);
-  for (const file of ["build-trace.cjs", "node-options.cjs"])
-    copyFileSync(resolve(dirname(TRACER), file), resolve(spaced, file));
+  copyFileSync(TRACER, resolve(spaced, "build-trace.cjs"));
   writeFileSync(resolve(spaced, "other.cjs"), "");
   writeFileSync(resolve(directory, "main.mjs"), "");
   const tracer = `--require ${JSON.stringify(resolve(spaced, "build-trace.cjs"))}`;

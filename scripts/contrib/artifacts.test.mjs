@@ -14,9 +14,8 @@ import { resolve } from "node:path";
 import test, { after } from "node:test";
 
 import { runArtifact, withScratchCheckout } from "./artifacts.mjs";
-import { BUILD_TRACE, buildEnvironment } from "./build-inputs.mjs";
-import { atomicJson, inputIdentity, outputIdentity } from "./files.mjs";
-import { fixture } from "./fixture.test-support.mjs";
+import { atomicJson, inputIdentity } from "./files.mjs";
+import { fixture, stampBuild } from "./fixture.test-support.mjs";
 import { verifyReceipt } from "./receipts.mjs";
 
 // Tiny compiler fixtures do not consume real build capacity. Their private
@@ -239,6 +238,9 @@ test("artifact sync refuses destination input drift instead of rebinding uncheck
     /not a completed pass/u,
   );
   writeFileSync(resolve(root, "external-inputs/limit.json"), "42");
+  // What a generator owns is overwritten, whatever state it is in.
+  writeFileSync(resolve(root, "demo/example/generated.json"), "by hand");
+  git("add", "demo/example/generated.json");
   const passed = await runArtifact(root, "sync-race", { sync: true, env });
   assert.equal(passed.status, "passed", passed.reason);
   assert.equal(verifyReceipt(root, passed.path).status, "passed");
@@ -298,27 +300,16 @@ test("artifact checks reject self-mutating compiled consumers and receipts bind 
     ],
   });
   const path = resolve(root, "demo/example/dist/index.js");
-  const stamp = () =>
-    atomicJson(resolve(root, "demo/example/dist/.contrib-build-v1.json"), {
-      schema: "midgard-contrib-build/v1",
-      root,
-      package: "example",
-      reads: BUILD_TRACE,
-      inputs: inputIdentity(root, "example"),
-      environment: buildEnvironment(root, "example"),
-      outputs: outputIdentity(root, "demo/example/dist"),
-      dependencies: [],
-    });
   writeFileSync(
     path,
     "import {writeFileSync} from 'node:fs';writeFileSync(new URL(import.meta.url), 'export const x = 2;');",
   );
-  stamp();
+  stampBuild(root, "example");
   const failed = await runArtifact(root, "fixture");
   assert.equal(failed.status, "failed");
   assert.match(failed.reason, /compiled artifacts changed/u);
   writeFileSync(path, "export const x = 1;");
-  stamp();
+  stampBuild(root, "example");
   const passed = await runArtifact(root, "fixture");
   assert.equal(verifyReceipt(root, passed.path).status, "passed");
   writeFileSync(path, "export const x = 3;");
@@ -349,16 +340,7 @@ test("artifact receipts invalidate changed or newly added explicit channel input
       },
     ],
   });
-  atomicJson(resolve(root, "demo/example/dist/.contrib-build-v1.json"), {
-    schema: "midgard-contrib-build/v1",
-    root,
-    package: "example",
-    reads: BUILD_TRACE,
-    inputs: inputIdentity(root, "example"),
-    environment: buildEnvironment(root, "example"),
-    outputs: outputIdentity(root, "demo/example/dist"),
-    dependencies: [],
-  });
+  stampBuild(root, "example");
   const receipt = await runArtifact(root, "external");
   assert.equal(verifyReceipt(root, receipt.path).status, "passed");
   writeFileSync(input, "43");

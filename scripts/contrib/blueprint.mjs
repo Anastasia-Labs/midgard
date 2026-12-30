@@ -99,19 +99,12 @@ export const deploymentBuild = async (
 };
 
 /**
- * Make this checkout's blueprint ready: leave a ready one alone, else copy
- * one from another checkout, else build it. Returns what was done; throws
- * when even the build leaves it unready.
+ * Leave a ready blueprint alone, else copy one from another checkout with
+ * identical inputs; `missing` when there is none to copy.
  */
-export const ensureBlueprint = async (
+export const copyBlueprint = (
   root,
-  {
-    signal,
-    env = process.env,
-    checkouts,
-    sync = syncBlueprintFrom,
-    build = deploymentBuild,
-  } = {},
+  { checkouts, sync = syncBlueprintFrom } = {},
 ) => {
   const before = blueprintReadiness(root);
   if (before.ready) return { action: "none" };
@@ -123,6 +116,24 @@ export const ensureBlueprint = async (
       return { action: "copied", from: source, stale: before.reason };
     refused.push({ source, detail: messages.join(" ") });
   }
+  return {
+    action: "missing",
+    stale: before.reason,
+    ...(refused.length ? { refused } : {}),
+  };
+};
+
+/**
+ * Make this checkout's blueprint ready: leave a ready one alone, else copy
+ * one from another checkout, else build it. Returns what was done; throws
+ * when even the build leaves it unready.
+ */
+export const ensureBlueprint = async (
+  root,
+  { signal, env = process.env, checkouts, sync, build = deploymentBuild } = {},
+) => {
+  const copied = copyBlueprint(root, { checkouts, sync });
+  if (copied.action !== "missing") return copied;
   const profile = selectedProfile(root).name;
   const built = await build(root, profile, { signal, env });
   const after = blueprintReadiness(root);
@@ -134,11 +145,5 @@ export const ensureBlueprint = async (
           : ` (exit ${built.exitCode})`) +
         `; log: ${built.logPath}`,
     );
-  return {
-    action: "built",
-    profile,
-    stale: before.reason,
-    logPath: built.logPath,
-    ...(refused.length ? { refused } : {}),
-  };
+  return { ...copied, action: "built", profile, logPath: built.logPath };
 };
