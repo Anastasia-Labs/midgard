@@ -5,7 +5,10 @@ import type { DecodedPromotionRecord, NodeHash, StoredNode } from "./types.js";
 const KIND_LEAF = 1;
 const KIND_BRANCH = 2;
 
-const NIBBLE_TO_HEX = "0123456789abcdef";
+const NIBBLE_TO_HEX = Buffer.from("0123456789abcdef");
+/** Holds one prefix, whose length is a byte, while it is decoded: appending
+ * to a string instead would keep every intermediate piece alive. */
+const PREFIX_DIGITS = Buffer.alloc(255);
 
 const encodePrefixNibbles = (
   prefix: string,
@@ -44,14 +47,14 @@ const decodeNodeAfterKind = (
   if (offset + prefixLength > buf.length) {
     throw new Error(`${label} prefix is truncated`);
   }
-  let prefix = "";
   for (let index = 0; index < prefixLength; index += 1) {
     const nibble = buf[offset + index]!;
     if (nibble > 15) {
       throw new Error(`${label} prefix is not canonical nibbles`);
     }
-    prefix += NIBBLE_TO_HEX[nibble]!;
+    PREFIX_DIGITS[index] = NIBBLE_TO_HEX[nibble]!;
   }
+  const prefix = PREFIX_DIGITS.toString("latin1", 0, prefixLength);
   offset += prefixLength;
 
   if (kind === KIND_LEAF) {
@@ -66,9 +69,9 @@ const decodeNodeAfterKind = (
     if (end > buf.length) {
       throw new Error(`${label} leaf payload is truncated`);
     }
-    const key = buf.subarray(offset, offset + keyLength).toString("hex");
+    const key = buf.toString("hex", offset, offset + keyLength);
     offset += keyLength;
-    const value = buf.subarray(offset, end).toString("hex");
+    const value = buf.toString("hex", offset, end);
     return {
       stored: { __kind: "Leaf", prefix, key, value },
       nextOffset: end,
@@ -94,9 +97,7 @@ const decodeNodeAfterKind = (
       if (offset + HASH_BYTES > buf.length) {
         throw new Error(`${label} child hash is truncated`);
       }
-      children[branch] = buf
-        .subarray(offset, offset + HASH_BYTES)
-        .toString("hex");
+      children[branch] = buf.toString("hex", offset, offset + HASH_BYTES);
       offset += HASH_BYTES;
     }
     return {
@@ -274,7 +275,7 @@ const walkPromotionRecords = (
       throw new Error("Native MPF promotion record is truncated");
     }
     const kind = buf.readUInt8(offset++);
-    const hashHex = buf.subarray(offset, offset + HASH_BYTES).toString("hex");
+    const hashHex = buf.toString("hex", offset, offset + HASH_BYTES);
     offset += HASH_BYTES;
     const { stored, nextOffset } = decodeNodeAfterKind(
       kind,
