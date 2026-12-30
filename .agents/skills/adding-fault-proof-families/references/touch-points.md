@@ -8,7 +8,7 @@ Nothing but a reader notices the rest.
 
 - `src/Midgard/FaultProof/<Module>.hs` and `src/Midgard/Validators/FaultProofs/<Module>.hs`
 - `tests/Validators/FaultProofs/<Module>.hs`
-- `app/Main.hs`, `blueprint-schema.json` (checklist) and `midgard-plutarch.cabal`
+- `src/Midgard/Scripts.hs`, `blueprint-schema.json` (checklist) and `midgard-plutarch.cabal`
 
 ## Core (`demo/midgard-core/src/deployment-manifest-identity/`)
 

@@ -13,7 +13,8 @@ node .agents/skills/adding-fault-proof-families/scripts/family-checklist.mjs <ca
 ```
 
 Exit 1 lists the missing pieces and names each file. Exit 2 means it could not read a
-source file. It checks that the pieces exist, not that they are right.
+source file. It checks that the pieces exist, not that they are right. Exit 0 is the
+answer to "is this family fully registered?"; the rest of this page is for changing one.
 
 Read [contracts.md](../../../docs/agents/contracts.md),
 [decision 0002](../../../docs/fault-proofs/decisions/0002-bounded-proof-threads.md) and
@@ -79,9 +80,8 @@ git grep -l -e mintItemNonCanonical -e MintItemNonCanonical \
    the largest input the protocol allows.
 8. **Wire the devnet journey.**
 9. **Update the documents**: the row in
-   [catalogue-status.md](../../../docs/fault-proofs/catalogue-status.md) and the rule in
-   [coverage-matrix.md](../../../docs/fault-proofs/coverage-matrix.md). A missing section
-   in `family-reference.md` is not a gap.
+   [catalogue-status.md](../../../docs/fault-proofs/catalogue-status.md). No other
+   document lists every family.
 10. **Run the checks** until the checklist exits 0.
 
 ## Checks
