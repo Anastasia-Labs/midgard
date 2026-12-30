@@ -5,6 +5,8 @@
  * and `tests/global-setup.ts` both need the shard vocabulary before any test
  * worker exists, and `tests/pin-database-shard.ts` applies the env inside one.
  */
+import { readFileSync } from "node:fs";
+import { availableParallelism, freemem } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,13 +16,6 @@ import {
   testDatabasePrefix,
   worktreeIdentity,
 } from "../../../scripts/lib/worktree-identity.mjs";
-
-/**
- * How many test files may run at once. Overridable with
- * `MIDGARD_NODE_TEST_FORKS`; anything that is not a positive integer falls back
- * to the default.
- */
-const DEFAULT_MAX_FORKS = 4;
 
 export const parsePositiveInteger = (
   raw: string | undefined,
@@ -35,9 +30,92 @@ export const parsePositiveInteger = (
   return parsed;
 };
 
-export const testMaxForks = (): number =>
-  parsePositiveInteger(process.env.MIDGARD_NODE_TEST_FORKS) ??
-  DEFAULT_MAX_FORKS;
+/**
+ * Shared dynamic fork sizing parameters passed to Wave 0's
+ * `computeSafeMaxForks` in `vitest.config.ts`.
+ */
+export const NODE_TEST_FORKS_OPTIONS = {
+  envVar: "MIDGARD_NODE_TEST_FORKS",
+  perForkRssGb: 1.5,
+  maxCap: 12,
+  ciCap: 4,
+} as const;
+
+const BYTES_PER_GIB = 1024 ** 3;
+const MIN_FORKS = 2;
+const RESERVE_RAM_GB = 6;
+const CPU_FRACTION = 0.5;
+
+const availableMemoryGb = (): number => {
+  let hostBytes: number | undefined;
+  try {
+    const match = /^MemAvailable:\s+(\d+)\s+kB$/mu.exec(
+      readFileSync("/proc/meminfo", "utf8"),
+    );
+    if (match !== null) {
+      hostBytes = Number(match[1]) * 1024;
+    }
+  } catch {
+    // Non-Linux hosts or restricted /proc fall back to os.freemem().
+  }
+  hostBytes ??= freemem();
+  let cgroupBytes: number | undefined;
+  for (const [limitPath, usagePath] of [
+    ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"],
+    [
+      "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+      "/sys/fs/cgroup/memory/memory.usage_in_bytes",
+    ],
+  ] as const) {
+    try {
+      const rawLimit = readFileSync(limitPath, "utf8").trim();
+      if (rawLimit === "max" || rawLimit === "") continue;
+      const limit = Number(rawLimit);
+      const usage = Number(readFileSync(usagePath, "utf8").trim());
+      if (Number.isFinite(limit) && limit > 0 && Number.isFinite(usage)) {
+        cgroupBytes = Math.max(0, limit - usage);
+        break;
+      }
+    } catch {
+      // File absent on non-Linux or mismatched cgroup version.
+    }
+  }
+  const effectiveBytes =
+    cgroupBytes === undefined ? hostBytes : Math.min(hostBytes, cgroupBytes);
+  return effectiveBytes / BYTES_PER_GIB;
+};
+
+/**
+ * How many test files may run at once. Overridable with
+ * `MIDGARD_NODE_TEST_FORKS` (or globally capped by `MIDGARD_TEST_MAX_FORKS`);
+ * scales with available RAM and CPUs locally and stays capped at 4 on CI.
+ * Kept free of `@al-ft/midgard-test-support/vitest` imports so test workers
+ * loading `pin-database-shard.ts` never import config-time modules.
+ */
+export const testMaxForks = (): number => {
+  const explicit = parsePositiveInteger(
+    process.env[NODE_TEST_FORKS_OPTIONS.envVar],
+  );
+  if (explicit !== undefined) return explicit;
+  const isCi = process.env.CI === "true" || process.env.CI === "1";
+  const forks = isCi
+    ? NODE_TEST_FORKS_OPTIONS.ciCap
+    : Math.min(
+        NODE_TEST_FORKS_OPTIONS.maxCap,
+        Math.max(
+          MIN_FORKS,
+          Math.min(
+            Math.floor(availableParallelism() * CPU_FRACTION),
+            Math.floor(
+              Math.max(0, availableMemoryGb() - RESERVE_RAM_GB) /
+                NODE_TEST_FORKS_OPTIONS.perForkRssGb,
+            ),
+          ),
+        ),
+      );
+  const globalCap = parsePositiveInteger(process.env.MIDGARD_TEST_MAX_FORKS);
+  return globalCap === undefined ? forks : Math.min(forks, globalCap);
+};
 
 /**
  * The suite never shares one database between concurrently running files.

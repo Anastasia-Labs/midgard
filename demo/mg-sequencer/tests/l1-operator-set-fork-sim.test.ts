@@ -14,7 +14,6 @@
 import {
   type FactStore,
   type FollowerProjection,
-  openPostgresFactStore,
   type SqlTx,
 } from "@al-ft/midgard-l1-follower";
 import {
@@ -40,7 +39,10 @@ import {
   type OperatorSetMirror,
   type OperatorSetRead,
 } from "../src/l1-operator-set/set.js";
-import { testDatabases } from "./helpers/l1-events-store.js";
+import {
+  openPooledPostgres,
+  testDatabases,
+} from "./helpers/l1-events-store.js";
 import {
   loadOperatorSetChainFixture,
   OPERATOR_LISTS,
@@ -253,13 +255,7 @@ const operatorSetSimProjection = (stats: Stats): FollowerProjection => {
   };
 };
 
-const openPostgres: ForkRunOptions["open"] = async (
-  optionsFor,
-): Promise<FactStore> =>
-  openPostgresFactStore({
-    ...optionsFor("postgres"),
-    connection: { connectionString: await databases.create() },
-  });
+const openPostgres = openPooledPostgres(databases);
 
 const run = async (
   scenario: ForkScenario,

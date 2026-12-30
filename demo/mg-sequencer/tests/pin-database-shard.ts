@@ -8,17 +8,28 @@
  * `MIDGARD_SKIP_DB_TESTS=1` run, which provisions no shard, needs no Postgres
  * here either.
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll } from "vitest";
+
 import { applyMidgardNodeTestEnv } from "./test-env.js";
 
 applyMidgardNodeTestEnv();
 
 // Blob files are durable alongside the manifest database in production.
 // Test files must neither share them nor inherit an operator's store.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { afterAll } from "vitest";
-const blobRoot = mkdtempSync(join(tmpdir(), "midgard-test-da-"));
-process.env.DA_BLOB_STORE_PATH = blobRoot;
-afterAll(() => rmSync(blobRoot, { recursive: true, force: true }));
+// Created in `beforeAll` and removed in `afterAll` so reused workers
+// (`sharedForksPool`, `isolate: false`) give each test file a fresh directory.
+let blobRoot: string | undefined;
+beforeAll(() => {
+  blobRoot = mkdtempSync(join(tmpdir(), "midgard-test-da-"));
+  process.env.DA_BLOB_STORE_PATH = blobRoot;
+});
+afterAll(() => {
+  if (blobRoot !== undefined) {
+    rmSync(blobRoot, { recursive: true, force: true });
+    blobRoot = undefined;
+  }
+});

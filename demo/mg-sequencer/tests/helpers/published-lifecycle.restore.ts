@@ -1,10 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { chmod, copyFile, link } from "node:fs/promises";
 import { join } from "node:path";
 
-import {
-  loadOrCreateRunSharedFixture,
-  makeRunScratchDirectory,
-} from "@al-ft/midgard-test-support/run-shared-fixtures";
+import { loadOrCreateRunSharedFixture } from "@al-ft/midgard-test-support/run-shared-fixtures";
 import {
   CML,
   Emulator,
@@ -195,6 +192,10 @@ const deployPublishedPrefix = async (
     publisherLucid: _publisher,
     ...deploymentData
   } = published;
+  // Keep the 31 MB publication journal on disk as a read-only file inside the
+  // run's journal directory so each restored lifecycle can hardlink it in O(1)
+  // instead of serializing/copying 31 MB through the shared fixture and disk.
+  await chmod(published.publicationJournalPath, 0o444);
   const snapshot = {
     accounts: structuredClone(accounts),
     depositorAccount: structuredClone(depositorAccount),
@@ -208,7 +209,7 @@ const deployPublishedPrefix = async (
     // lifecycle.
     contracts: deepFreeze(contracts),
     deployment: structuredClone({ ...deploymentData, contracts: undefined }),
-    publicationJournal: await readFile(published.publicationJournalPath),
+    publicationJournalPath: published.publicationJournalPath,
     publications: structuredClone(publications),
     observation: observation.state(),
   };
@@ -298,15 +299,18 @@ export const restorePublishedPrefix = async (
     onConfirmed,
     prefix.observation,
   );
-  // Each lifecycle gets its own copy of the deployment's journal (31 MB),
-  // removed with the run rather than left behind in the temporary directory.
+  // Hardlink the read-only deployment journal (31 MB) inside the run's journal
+  // directory (same filesystem), falling back to a copy only across devices.
   const publicationJournalPath = join(
-    await makeRunScratchDirectory("midgard-published-lifecycle-"),
+    await makeJournalDirectory("midgard-published-lifecycle-"),
     "transactions.ndjson",
   );
-  await writeFile(publicationJournalPath, prefix.publicationJournal, {
-    mode: 0o600,
-  });
+  try {
+    await link(prefix.publicationJournalPath, publicationJournalPath);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "EXDEV") throw cause;
+    await copyFile(prefix.publicationJournalPath, publicationJournalPath);
+  }
   const restored = structuredClone(prefix.deployment);
   // Typed as the published deployment's chain, whose waits may be
   // asynchronous on other chains; callers await them.

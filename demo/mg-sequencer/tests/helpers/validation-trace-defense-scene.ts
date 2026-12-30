@@ -83,6 +83,7 @@ import {
   sceneLedgerStore,
   seedLanded,
 } from "./validation-trace-defense-scene.landed.js";
+import { restoreDefaultDefenseScene } from "./validation-trace-defense-scene.snapshot.js";
 
 export {
   frontierAtStart,
@@ -143,9 +144,15 @@ export const openDefenseScene = async (
   beforeFollow?: (scene: Scene) => Promise<void>,
   sceneOptions?: Parameters<typeof setUpScene>[1],
 ) => {
-  const scene = await setUpScene(undefined, sceneOptions);
-  const expiry: ExpiryReferences = await publishExpiryReferences(scene);
-  await beforeFollow?.(scene);
+  let scene: Scene;
+  let expiry: ExpiryReferences;
+  if (beforeFollow === undefined && sceneOptions === undefined) {
+    ({ scene, expiry } = await restoreDefaultDefenseScene());
+  } else {
+    scene = await setUpScene(undefined, sceneOptions);
+    expiry = await publishExpiryReferences(scene);
+    await beforeFollow?.(scene);
+  }
   const references: ValidationTraceDefenseReferences = {
     case: scene.references.case,
     game: scene.references.game,

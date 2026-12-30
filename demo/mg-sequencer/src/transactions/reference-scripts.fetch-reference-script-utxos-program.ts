@@ -1,10 +1,17 @@
 import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { type ReferenceScriptAuthPolicyRef } from "@al-ft/midgard-sdk/state-queue";
-import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
+import {
+  Emulator,
+  type LucidEvolution,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { runProviderStepWithRetry } from "../provider-retry.js";
+import {
+  isRetryableProviderError,
+  runProviderStepWithRetry,
+} from "../provider-retry.js";
 import {
   hasPositiveNonLovelaceAsset,
   isPlainAdaOnlyUtxo,
@@ -109,6 +116,40 @@ export const fetchReferenceScriptUtxosAt = (
   );
 
 /**
+ * An in-memory Lucid `Emulator` never advances its ledger during a wall-clock
+ * retry sleep, so a completed reference-script read that finds a role missing
+ * there is permanent. Real providers (`Kupmios`, `Blockfrost`,
+ * `L1FollowerProvider`, or custom providers) keep
+ * `reference-script-not-indexed` retries so reads across a rewind or indexing
+ * lag can converge.
+ */
+const isStaticEmulatorProvider = (lucid: LucidEvolution): boolean => {
+  const config =
+    typeof lucid.config === "function" ? lucid.config() : undefined;
+  const provider = config?.provider;
+  if (provider === undefined || provider === null) {
+    return false;
+  }
+  return (
+    provider instanceof Emulator || provider.constructor?.name === "Emulator"
+  );
+};
+
+const isReferenceScriptNotIndexedError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "reason" in error &&
+  (error as { readonly reason?: unknown }).reason ===
+    "reference-script-not-indexed";
+
+export const isRetryableReferenceScriptRead =
+  (lucid: LucidEvolution) =>
+  (error: unknown): boolean =>
+    isReferenceScriptNotIndexedError(error)
+      ? !isStaticEmulatorProvider(lucid)
+      : isRetryableProviderError(error);
+
+/**
  * The SDK's resolution (each target read through its own role token, or the
  * wallet once for a large set), with every provider read under the node's
  * retry policy.
@@ -118,19 +159,19 @@ export const fetchReferenceScriptUtxosProgram = (
   referenceScriptsAddress: string,
   targets: readonly ReferenceScriptTarget[],
   authPolicy: ReferenceScriptAuthPolicyRef,
-): Effect.Effect<readonly ReferenceScriptResolved[], SDK.StateQueueError> =>
-  SDK.fetchReferenceScriptUtxosProgram(
+): Effect.Effect<readonly ReferenceScriptResolved[], SDK.StateQueueError> => {
+  const retryOptions = {
+    ...REFERENCE_SCRIPT_PROVIDER_FETCH_RETRY,
+    isRetryable: isRetryableReferenceScriptRead(lucid),
+  };
+  return SDK.fetchReferenceScriptUtxosProgram(
     lucid,
     referenceScriptsAddress,
     targets,
     authPolicy,
-    (label, read) =>
-      runProviderStepWithRetry(
-        label,
-        read,
-        REFERENCE_SCRIPT_PROVIDER_FETCH_RETRY,
-      ),
+    (label, read) => runProviderStepWithRetry(label, read, retryOptions),
   );
+};
 
 export const referenceScriptByName = (
   resolved: readonly ReferenceScriptResolved[],

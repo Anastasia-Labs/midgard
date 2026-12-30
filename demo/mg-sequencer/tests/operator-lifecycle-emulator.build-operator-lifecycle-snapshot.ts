@@ -1,5 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { createReferenceScriptAuthPolicy } from "@al-ft/midgard-sdk/state-queue";
+import { loadOrCreateRunSharedFixture } from "@al-ft/midgard-test-support/run-shared-fixtures";
 import {
   Emulator,
   generateEmulatorAccount,
@@ -20,6 +21,7 @@ import {
   snapshotCapture,
 } from "./helpers/emulator-chain-capture.js";
 import { emulatorGenesisLucid } from "./helpers/emulator-genesis-lucid.js";
+import { followerEmulatorInstalled } from "./helpers/follower-emulator.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
 import { pv11EmulatorProtocolParameters } from "./helpers/mainnet-protocol-parameters.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
@@ -230,7 +232,13 @@ export let operatorLifecycleSnapshotPromise:
   | undefined;
 
 const getOperatorLifecycleSnapshot = (): Promise<OperatorLifecycleSnapshot> => {
-  operatorLifecycleSnapshotPromise ??= buildOperatorLifecycleSnapshot();
+  operatorLifecycleSnapshotPromise ??= loadOrCreateRunSharedFixture(
+    `operator-lifecycle-snapshot-${followerEmulatorInstalled() ? "follower" : "plain"}`,
+    async () => ({
+      shared: await buildOperatorLifecycleSnapshot(),
+      created: undefined,
+    }),
+  ).then(({ shared }) => shared);
   return operatorLifecycleSnapshotPromise;
 };
 

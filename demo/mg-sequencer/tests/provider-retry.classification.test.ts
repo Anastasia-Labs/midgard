@@ -1,5 +1,6 @@
 import { OgmiosSlotEvidenceUnavailableError } from "@al-ft/midgard-core/ogmios-slot";
 import { SqlError } from "@effect/sql";
+import { Emulator, type LucidEvolution } from "@lucid-evolution/lucid";
 import { Cause, Runtime } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -7,6 +8,7 @@ import {
   isConnectionClassError,
   isRetryableProviderError,
 } from "../src/provider-retry.js";
+import { isRetryableReferenceScriptRead } from "../src/transactions/reference-scripts.fetch-reference-script-utxos-program.js";
 
 // A neutral outer message, so a row passes only through its structured
 // shape and never through the message fallback.
@@ -120,6 +122,14 @@ describe("isRetryableProviderError classifies by structure", () => {
         ),
       ),
     ],
+    [
+      "follower behind node tip",
+      wrapped(
+        Object.assign(new Error("follower behind tip"), {
+          name: "L1FollowerNotAtNodeTipError",
+        }),
+      ),
+    ],
   ];
   it.each(transient)("retries %s", (_name, error) => {
     expect(isRetryableProviderError(error)).toBe(true);
@@ -173,6 +183,41 @@ describe("isRetryableProviderError classifies by structure", () => {
       "deterministic witness count",
       new Error("Expected at most one hub-oracle witness UTxO"),
     ],
+    [
+      "untracked address scope refusal wrapped in Failed to fetch",
+      new Error("Failed to fetch reference-script UTxOs at addr_test1", {
+        cause: Object.assign(
+          new Error(
+            "utxosAtWithUnit is outside the follower's tracked scope: address is not tracked",
+          ),
+          { name: "L1ProviderScopeError" },
+        ),
+      }),
+    ],
+    [
+      "ledger scope refusal wrapped in Failed to fetch",
+      new Error("Failed to fetch UTxOs", {
+        cause: Object.assign(new Error("cannot be answered from ledger"), {
+          name: "L1LedgerScopeError",
+        }),
+      }),
+    ],
+    [
+      "permanent sidecar request refusal wrapped in Failed to fetch",
+      new Error("Failed to query protocol parameters", {
+        cause: Object.assign(new Error("request refused"), {
+          name: "L1ProviderRequestError",
+        }),
+      }),
+    ],
+    [
+      "ledger tx rejection wrapped in Failed to fetch",
+      new Error("Failed to fetch status", {
+        cause: Object.assign(new Error("rejected"), {
+          name: "L1SubmitRejectedError",
+        }),
+      }),
+    ],
   ];
   it.each(terminal)("refuses %s", (_name, error) => {
     expect(isRetryableProviderError(error)).toBe(false);
@@ -222,5 +267,55 @@ describe("isConnectionClassError", () => {
     ],
   ])("does not treat %s as a connection failure", (_name, error) => {
     expect(isConnectionClassError(error)).toBe(false);
+  });
+});
+
+describe("isRetryableReferenceScriptRead", () => {
+  const notIndexedError = Object.assign(
+    new Error("Reference script UTxO not indexed yet"),
+    { reason: "reference-script-not-indexed" },
+  );
+  const lucidWithProvider = (provider: unknown): LucidEvolution =>
+    ({ config: () => ({ provider }) }) as unknown as LucidEvolution;
+
+  class L1FollowerProvider {}
+  class Kupmios {}
+  class Blockfrost {}
+  class CustomProvider {}
+
+  it.each([
+    ["L1FollowerProvider", new L1FollowerProvider()],
+    ["Kupmios", new Kupmios()],
+    ["Blockfrost", new Blockfrost()],
+    ["custom provider", new CustomProvider()],
+    ["providerless stub", undefined],
+  ])("retries reference-script-not-indexed on %s", (_label, provider) => {
+    expect(
+      isRetryableReferenceScriptRead(lucidWithProvider(provider))(
+        notIndexedError,
+      ),
+    ).toBe(true);
+  });
+
+  it("fails fast on reference-script-not-indexed for an in-memory Emulator", () => {
+    const emulator = new Emulator([]);
+    expect(
+      isRetryableReferenceScriptRead(lucidWithProvider(emulator))(
+        notIndexedError,
+      ),
+    ).toBe(false);
+  });
+
+  it("delegates non-indexing errors to isRetryableProviderError on real providers", () => {
+    const scopeRefusal = new Error("Failed to fetch reference-script UTxOs", {
+      cause: Object.assign(new Error("address is not tracked"), {
+        name: "L1ProviderScopeError",
+      }),
+    });
+    expect(
+      isRetryableReferenceScriptRead(
+        lucidWithProvider(new L1FollowerProvider()),
+      )(scopeRefusal),
+    ).toBe(false);
   });
 });

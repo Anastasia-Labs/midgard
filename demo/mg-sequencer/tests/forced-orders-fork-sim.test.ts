@@ -9,10 +9,6 @@
  * exercised every case it claims.
  */
 import {
-  type FactStore,
-  openPostgresFactStore,
-} from "@al-ft/midgard-l1-follower";
-import {
   forkCorpus,
   type ForkRunOptions,
   type ForkScenario,
@@ -27,7 +23,10 @@ import {
   type ForcedOrderSimStats,
   zeroForcedOrderSimStats,
 } from "./helpers/forced-orders-sim.js";
-import { testDatabases } from "./helpers/l1-events-store.js";
+import {
+  openPooledPostgres,
+  testDatabases,
+} from "./helpers/l1-events-store.js";
 
 const SIM_K = 6;
 const RUNS = Number(process.env.FORCED_ORDERS_FORK_SIM_RUNS ?? "10");
@@ -37,13 +36,7 @@ afterAll(async () => {
   await databases.dropAll();
 });
 
-const openPostgres: ForkRunOptions["open"] = async (
-  optionsFor,
-): Promise<FactStore> =>
-  openPostgresFactStore({
-    ...optionsFor("postgres"),
-    connection: { connectionString: await databases.create() },
-  });
+const openPostgres = openPooledPostgres(databases);
 
 const run = async (
   scenario: ForkScenario,

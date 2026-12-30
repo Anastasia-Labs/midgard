@@ -4,7 +4,27 @@ import {
   openAvailabilityJournalInventory,
 } from "@al-ft/midgard-core/availability-operation-journal-inventory";
 
-export type AvailabilityJournalHoldsOptions = Readonly<{ journal: string }>;
+export type AvailabilityJournalHoldsOptions = Readonly<{
+  journal: string;
+  lifetimeMs?: number;
+}>;
+
+const LIFETIME_MS_ENV = "MIDGARD_AVAILABILITY_JOURNAL_HOLDS_LIFETIME_MS";
+
+const resolveHoldsLifetimeMs = (explicit: number | undefined): number => {
+  const max = AVAILABILITY_JOURNAL_INVENTORY_LIMITS.lifetimeMs;
+  if (explicit !== undefined && Number.isInteger(explicit) && explicit >= 1) {
+    return Math.min(explicit, max);
+  }
+  const raw = process.env[LIFETIME_MS_ENV]?.trim();
+  if (raw !== undefined && raw !== "") {
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      return Math.min(parsed, max);
+    }
+  }
+  return max;
+};
 
 /** Offline stored-row inventory. No actor credentials, provider or writer opener. */
 export const runAvailabilityJournalHolds = async (
@@ -58,7 +78,7 @@ export const runAvailabilityJournalHolds = async (
   process.once("SIGTERM", interrupt);
   const timer = setTimeout(() => {
     stop("inventory_lifetime_exceeded");
-  }, AVAILABILITY_JOURNAL_INVENTORY_LIMITS.lifetimeMs);
+  }, resolveHoldsLifetimeMs(options.lifetimeMs));
   timer.unref();
   try {
     inventory = openAvailabilityJournalInventory(options.journal);

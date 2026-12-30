@@ -3,19 +3,28 @@ import { fileURLToPath } from "node:url";
 import { durationShards } from "@al-ft/midgard-test-support/duration-shards";
 import {
   blueprintStampGlobalSetup,
+  computeSafeMaxForks,
   interactiveEmulatorBlueprint,
   interactiveEmulatorPlugin,
   interactiveEmulatorSetup,
+  interactiveEmulatorSourceTransform,
   isolatedForksPool,
   midgardSourceEnvironments,
   rawSqlLoaderPlugin,
   runSharedFixturesGlobalSetup,
+  sharedForksPool,
   withDurationTier,
   workspaceBundleProjects,
 } from "@al-ft/midgard-test-support/vitest";
 import { configDefaults, defineConfig } from "vitest/config";
 
-import { parsePositiveInteger, testMaxForks } from "./tests/test-env.js";
+import { sharedUnitTests } from "./tests/support/shared-unit-tests.js";
+import {
+  NODE_TEST_FORKS_OPTIONS,
+  parsePositiveInteger,
+} from "./tests/test-env.js";
+
+const packageDirectory = fileURLToPath(new URL(".", import.meta.url));
 
 /**
  * The files the interactive-emulator project runs on the 72 h emulator
@@ -57,15 +66,11 @@ const runSetup = [
   "./tests/global-setup.ts",
 ];
 
+const maxForks = computeSafeMaxForks(NODE_TEST_FORKS_OPTIONS);
+
 const config = defineConfig({
   plugins: [rawSqlLoaderPlugin()],
   test: {
-    // The one-process-per-file requirement is stated once in
-    // `isolatedForksPool`. This suite's own choice is the scheduling cap:
-    // every file runs on its worker's own database shard, so file parallelism
-    // is safe. A 2-core runner sets `MIDGARD_NODE_TEST_FORKS=1` rather than
-    // forcing every machine down to one file at a time.
-    ...isolatedForksPool({ maxForks: testMaxForks() }),
     // Pins each file to its worker's shard before the file loads, in every
     // project (tests/test-env.ts states the invariant).
     setupFiles: ["./tests/pin-database-shard.ts"],
@@ -83,14 +88,36 @@ const config = defineConfig({
       reporters: [["default", { summary: false }]],
     }),
     // Workspace packages load from a per-run source bundle; files that need
-    // them module-by-module run in the `mg-sequencer:source` project. The
-    // projects inherit everything else here.
+    // them module-by-module run in the `mg-sequencer:source` project. Pure
+    // non-Postgres, non-WASM-emulator, non-mocking unit tests reuse fork
+    // workers (`sharedForksPool`, `isolate: false`, no CML reserve).
     projects: [
       ...workspaceBundleProjects(
         {
           extends: true,
           test: {
+            name: "mg-sequencer:unit",
+            ...sharedForksPool({ maxForks }),
+            // Run after isolated projects so shared and isolated fork pools
+            // never oversubscribe memory concurrently.
+            sequence: { groupOrder: 2 },
+            globalSetup: [runSharedFixturesGlobalSetup],
+            include: [...sharedUnitTests],
+            exclude: [...configDefaults.exclude],
+          },
+        },
+        { packageDirectory },
+      ),
+      ...workspaceBundleProjects(
+        {
+          extends: true,
+          test: {
             name: "mg-sequencer",
+            // Declared per isolated project (not on the root) so `extends: true`
+            // does not concatenate `--import=.../cml-memory-reserve.js` into
+            // `mg-sequencer:unit`'s `sharedForksPool` execArgv.
+            ...isolatedForksPool({ maxForks }),
+            sequence: { groupOrder: 0 },
             // Declared here, not on the root, so the bundle serves the setup's
             // workspace imports too; the source project inherits it.
             globalSetup: [...runSetup],
@@ -103,32 +130,43 @@ const config = defineConfig({
               "./tests/**/*.test.ts",
               "./tests/**/*.test.{js,mjs,cjs,mts,cts,jsx,tsx}",
             ],
-            exclude: [...configDefaults.exclude, ...interactiveTests],
+            exclude: [
+              ...configDefaults.exclude,
+              ...interactiveTests,
+              ...sharedUnitTests,
+            ],
           },
         },
-        { packageDirectory: fileURLToPath(new URL(".", import.meta.url)) },
+        { packageDirectory },
       ),
-      // Not bundled: its plugin rewrites a midgard-core module.
-      {
-        extends: true,
-        plugins: [interactiveEmulatorPlugin()],
-        test: {
-          name: "interactive-emulator",
-          include: interactiveTests,
-          // Holds every submission to the fault-proof scene's emulator to the
-          // Van Rossem limits, as the fault-proof suite does.
-          setupFiles: [
-            "../midgard-fault-proofs/tests/support/emulator/van-rossem-submit-guard.ts",
-          ],
-          globalSetup: [...runSetup, interactiveEmulatorSetup],
-          env: {
-            // The suite's env defaults name the testing profile; this project
-            // compiles the emulator profile instead.
-            MIDGARD_DEPLOYMENT_PROFILE: "preprod-emulator-testing",
-            MIDGARD_REAL_BLUEPRINT_PATH: interactiveEmulatorBlueprint,
+      ...workspaceBundleProjects(
+        {
+          extends: true,
+          plugins: [interactiveEmulatorPlugin()],
+          test: {
+            name: "interactive-emulator",
+            ...isolatedForksPool({ maxForks }),
+            sequence: { groupOrder: 1 },
+            include: interactiveTests,
+            // Holds every submission to the fault-proof scene's emulator to the
+            // Van Rossem limits, as the fault-proof suite does.
+            setupFiles: [
+              "../midgard-fault-proofs/tests/support/emulator/van-rossem-submit-guard.ts",
+            ],
+            globalSetup: [...runSetup, interactiveEmulatorSetup],
+            env: {
+              // The suite's env defaults name the testing profile; this project
+              // compiles the emulator profile instead.
+              MIDGARD_DEPLOYMENT_PROFILE: "preprod-emulator-testing",
+              MIDGARD_REAL_BLUEPRINT_PATH: interactiveEmulatorBlueprint,
+            },
           },
         },
-      },
+        {
+          packageDirectory,
+          sourceTransforms: [interactiveEmulatorSourceTransform],
+        },
+      ),
     ],
     testTimeout: 420_000,
     // Suites drop their test databases in `afterAll`; each `DROP DATABASE …
@@ -145,5 +183,5 @@ const config = defineConfig({
 
 export default withDurationTier(config, {
   tablePath: durationTablePath,
-  packageDirectory: fileURLToPath(new URL(".", import.meta.url)),
+  packageDirectory,
 });

@@ -16,6 +16,7 @@ import {
   type TrackedSet,
 } from "@al-ft/midgard-l1-follower";
 import {
+  type ForkRunOptions,
   SIM_ORIGIN,
   SimChain,
   type SimTx,
@@ -23,7 +24,7 @@ import {
 } from "@al-ft/midgard-l1-follower/testing";
 import { SqlClient } from "@effect/sql";
 import { PgClient } from "@effect/sql-pg";
-import { Effect, Redacted } from "effect";
+import { Effect, ManagedRuntime, Redacted } from "effect";
 
 import { TEST_DATABASE_PREFIX } from "../test-env.js";
 
@@ -34,10 +35,55 @@ const admin = {
   password: process.env.POSTGRES_PASSWORD ?? "postgres",
 };
 
-const adminSql = (statement: string): Promise<void> =>
+const databaseUrl = (name: string): string =>
+  `postgresql://${admin.user}:${admin.password}@${admin.host}:${String(admin.port)}/${name}`;
+
+const resetPublicSchema = (name: string): Promise<void> =>
   Effect.runPromise(
     Effect.provide(
-      Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(statement)),
+      Effect.flatMap(SqlClient.SqlClient, (sql) =>
+        sql.unsafe(
+          "SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
+        ),
+      ),
+      PgClient.layer({
+        host: admin.host,
+        port: admin.port,
+        username: admin.user,
+        password: Redacted.make(admin.password),
+        database: name,
+        maxConnections: 1,
+      }),
+    ),
+  ).then(() => undefined);
+
+type PooledDatabase = {
+  readonly name: string;
+  readonly url: string;
+  inUse: boolean;
+};
+
+/**
+ * Worker-scoped Postgres databases named under the worktree's test prefix.
+ * Reuses idle databases across sequential scenarios via `DROP SCHEMA public
+ * CASCADE; CREATE SCHEMA public;` instead of churning `CREATE DATABASE` /
+ * `DROP DATABASE WITH (FORCE)` per scenario, while allocating additional
+ * databases whenever a test holds multiple stores open concurrently.
+ */
+export const testDatabases = () => {
+  const pool: PooledDatabase[] = [];
+  const prefix = TEST_DATABASE_PREFIX.toLowerCase().replace(
+    /[^a-z0-9_]/gu,
+    "_",
+  );
+  let adminRuntime:
+    | ManagedRuntime.ManagedRuntime<
+        PgClient.PgClient | SqlClient.SqlClient,
+        unknown
+      >
+    | undefined;
+  const getAdmin = () => {
+    adminRuntime ??= ManagedRuntime.make(
       PgClient.layer({
         host: admin.host,
         port: admin.port,
@@ -46,29 +92,102 @@ const adminSql = (statement: string): Promise<void> =>
         database: "postgres",
         maxConnections: 1,
       }),
-    ),
-  ).then(() => undefined);
+    );
+    return adminRuntime;
+  };
+  const adminSql = (statement: string): Promise<void> =>
+    getAdmin()
+      .runPromise(
+        Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(statement)),
+      )
+      .then(() => undefined);
+  const findIdleWithoutConnections = async (): Promise<
+    PooledDatabase | undefined
+  > => {
+    if (pool.length === 0) return undefined;
+    const active = await getAdmin().runPromise(
+      Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) =>
+          sql<{ readonly datname: string }>`
+            SELECT DISTINCT datname
+            FROM pg_stat_activity
+            WHERE datname IN ${sql.in(pool.map((entry) => entry.name))}
+              AND pid <> pg_backend_pid()
+          `,
+      ),
+    );
+    const activeNames = new Set(active.map((row) => row.datname));
+    return pool.find((entry) => !activeNames.has(entry.name));
+  };
 
-/** Fresh databases named under the worktree's test prefix; fails closed when the cluster is down. */
-export const testDatabases = () => {
-  const created: string[] = [];
-  const prefix = TEST_DATABASE_PREFIX.toLowerCase().replace(
-    /[^a-z0-9_]/gu,
-    "_",
-  );
   return {
     create: async (): Promise<string> => {
+      const idle =
+        pool.find((entry) => !entry.inUse) ??
+        (await findIdleWithoutConnections());
+      if (idle !== undefined) {
+        idle.inUse = true;
+        await resetPublicSchema(idle.name);
+        return idle.url;
+      }
       const name = `${prefix}_ev_${randomBytes(5).toString("hex")}`;
       await adminSql(`CREATE DATABASE ${name}`);
-      created.push(name);
-      return `postgresql://${admin.user}:${admin.password}@${admin.host}:${String(admin.port)}/${name}`;
+      const url = databaseUrl(name);
+      pool.push({ name, url, inUse: true });
+      return url;
+    },
+    release: (url: string): void => {
+      const entry = pool.find((candidate) => candidate.url === url);
+      if (entry !== undefined) entry.inUse = false;
     },
     dropAll: async (): Promise<void> => {
-      for (const name of created.splice(0))
-        await adminSql(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      const toDrop = pool.splice(0);
+      try {
+        await Promise.all(
+          toDrop.map(({ name }) =>
+            adminSql(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`),
+          ),
+        );
+      } finally {
+        const runtime = adminRuntime;
+        adminRuntime = undefined;
+        await runtime?.dispose();
+      }
     },
   };
 };
+
+const wrapPooledStoreClose = (
+  store: FactStore,
+  databases: ReturnType<typeof testDatabases>,
+  url: string,
+): FactStore => {
+  const close = store.close.bind(store);
+  return {
+    ...store,
+    close: async () => {
+      try {
+        await close();
+      } finally {
+        databases.release(url);
+      }
+    },
+  };
+};
+
+/** Opens a Postgres FactStore backed by a pooled test database whose slot is
+ * released back for schema-reset reuse as soon as the store closes. */
+export const openPooledPostgres =
+  (databases: ReturnType<typeof testDatabases>): ForkRunOptions["open"] =>
+  async (optionsFor): Promise<FactStore> => {
+    const url = await databases.create();
+    const store = openPostgresFactStore({
+      ...optionsFor("postgres"),
+      connection: { connectionString: url },
+    });
+    return wrapPooledStoreClose(store, databases, url);
+  };
 
 const EMPTY: TrackedSet = {
   addresses: new Set(),
@@ -92,13 +211,20 @@ export const storeOpener = (
       { securityParameter: k, trackedSet: EMPTY },
       dialect,
     );
-    const store =
-      dialect === "sqlite"
-        ? openSqliteFactStore({ ...options, path: ":memory:" })
-        : openPostgresFactStore({
-            ...options,
-            connection: { connectionString: await databases.create() },
-          });
+    let store: FactStore;
+    if (dialect === "sqlite") {
+      store = openSqliteFactStore({ ...options, path: ":memory:" });
+    } else {
+      const url = await databases.create();
+      store = wrapPooledStoreClose(
+        openPostgresFactStore({
+          ...options,
+          connection: { connectionString: url },
+        }),
+        databases,
+        url,
+      );
+    }
     const started = await store.start();
     if (started.kind !== "ready")
       throw new Error(`store start: ${JSON.stringify(started)}`);
