@@ -15,7 +15,6 @@ import {
   hasNonZeroAssetQuantity,
   isPureAdaUtxo,
   LOVELACE_UNIT,
-  minPositiveAssets,
   normalizeAssets,
   subtractAssets,
 } from "./assets.js";
@@ -255,25 +254,20 @@ export const selectReserveFundingInputs = (
 
     for (let i = 0; i < spendable.length; i += 1) {
       if (chosen.has(i)) continue;
-      const candidate = spendable[i]!;
-      const taken = minPositiveAssets(candidate.assets, remaining);
-      if (!hasNonZeroAssetQuantity(taken)) continue;
-
+      let coversDeficit = false;
       let coverage = 0n;
-      for (const [unit, qty] of Object.entries(taken)) {
-        const need = remaining[unit] ?? 0n;
-        if (qty > 0n && need > 0n) coverage += (qty * COVERAGE_SCALE) / need;
-      }
       let extraTokens = 0;
-      for (const [unit, qty] of Object.entries(candidate.assets)) {
-        if (
-          unit !== LOVELACE_UNIT &&
-          qty > 0n &&
-          (remaining[unit] ?? 0n) <= 0n
-        ) {
+      for (const [unit, held] of Object.entries(spendable[i]!.assets)) {
+        if (held <= 0n) continue;
+        const need = remaining[unit] ?? 0n;
+        if (need > 0n) {
+          coversDeficit = true;
+          coverage += ((held < need ? held : need) * COVERAGE_SCALE) / need;
+        } else if (unit !== LOVELACE_UNIT) {
           extraTokens += 1;
         }
       }
+      if (!coversDeficit) continue;
 
       if (
         bestIdx < 0 ||
