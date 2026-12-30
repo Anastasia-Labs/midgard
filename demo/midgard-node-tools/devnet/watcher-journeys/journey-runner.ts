@@ -70,5 +70,6 @@ export const runJourneyCampaign = async (
       directoryName,
     });
   }
-  await finalizeJourneyCampaign(session, families[0]!.fixture);
+  if (families.length > 0)
+    await finalizeJourneyCampaign(session, families[0]!.fixture);
 };

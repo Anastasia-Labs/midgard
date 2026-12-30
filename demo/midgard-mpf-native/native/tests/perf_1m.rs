@@ -76,6 +76,24 @@ fn apply_and_promote(client: &mut OwnerClient, root: [u8; 32], stream: &[u8]) ->
     }
 }
 
+fn self_rss_hwm_mib() -> (Option<u64>, Option<u64>) {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return (None, None);
+    };
+    let parse = |prefix: &str| {
+        status.lines().find_map(|line| {
+            let rest = line.strip_prefix(prefix)?;
+            let kib = rest.split_whitespace().next()?.parse::<u64>().ok()?;
+            Some(kib / 1024)
+        })
+    };
+    (parse("VmRSS:"), parse("VmHWM:"))
+}
+
+fn json_opt_u64(v: Option<u64>) -> String {
+    v.map_or_else(|| "null".to_string(), |n| n.to_string())
+}
+
 #[test]
 #[ignore]
 fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
@@ -106,6 +124,7 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     }
     let phas_elapsed = phas_start.elapsed();
     let phas_total_ms = phas_elapsed.as_millis();
+    let (phas_rss_mib, phas_hwm_mib) = self_rss_hwm_mib();
     println!("3x 150k PHAS roots total: {phas_total_ms} ms (gate < 1500 ms)");
 
     // Part 2: Seed 1,000,000 live UTxOs into Rust-owned fjall KV store
@@ -185,11 +204,14 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
     client.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 
-    // Owner diagnostics are shared across workloads, sampled after both promotions.
+    // PHAS runs in-process before spawning the owner; owner batches share owner diagnostics.
     let emit = |workload: &str,
                 operations: u32,
                 elapsed: Duration,
                 limit: u128,
+                mem_scope: &str,
+                mem_rss: Option<u64>,
+                mem_hwm: Option<u64>,
                 details: &str,
                 valid: bool| {
         let duration_ms = elapsed.as_millis();
@@ -205,16 +227,28 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
              \"operations\":{operations},\"samples\":1,\"durationMs\":{duration_ms},\
              \"throughput\":{{\"value\":{ops_per_sec},\"unit\":\"ops/s\"}},\
              \"latencyMs\":{{\"p50\":null,\"p95\":null,\"p99\":null}},\
-             \"memory\":{{\"scope\":\"owner\",\"rssMiB\":{rss_mib},\"hwmMiB\":{hwm_mib}}},\
+             \"memory\":{{\"scope\":\"{mem_scope}\",\"rssMiB\":{},\"hwmMiB\":{}}},\
              {details}\"target\":{{\"metric\":\"durationMs\",\"operator\":\"<\",\"value\":{limit}}},\
-             \"status\":\"{status}\"}}"
+             \"status\":\"{status}\"}}",
+            json_opt_u64(mem_rss),
+            json_opt_u64(mem_hwm),
         );
     };
     let valid_roots = phas_roots
         .iter()
         .enumerate()
         .all(|(i, root)| *root != EMPTY_ROOT && !phas_roots[..i].contains(root));
-    emit("phas-3x150k", 450_000, phas_elapsed, 1500, "", valid_roots);
+    emit(
+        "phas-3x150k",
+        450_000,
+        phas_elapsed,
+        1500,
+        "process",
+        phas_rss_mib,
+        phas_hwm_mib,
+        "",
+        valid_roots,
+    );
     let batches = [
         ("mpf-1m-single-batch", 1, root, &single),
         ("mpf-1m-100k-events", 100_000, single.candidate, &events),
@@ -237,7 +271,17 @@ fn bench_1m_utxo_400k_ops_and_3x_150k_phas_roots() {
             && batch.last_root == Some(batch.candidate)
             && deleted > 0
             && hwm_mib < 4096;
-        emit(workload, 400_000, batch.elapsed, 2000, &details, valid);
+        emit(
+            workload,
+            400_000,
+            batch.elapsed,
+            2000,
+            "owner",
+            Some(rss_mib),
+            Some(hwm_mib),
+            &details,
+            valid,
+        );
     }
 
     assert!(valid_roots, "PHAS roots must be distinct and non-empty");

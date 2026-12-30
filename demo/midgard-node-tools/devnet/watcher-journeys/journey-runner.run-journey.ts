@@ -98,7 +98,13 @@ const journeyEvidence = (session: Session, directory: string) => {
       },
       timeoutMs,
     );
-  return { mode, correctionChain, readTiming, waitForAnchors };
+  return {
+    mode,
+    correctionChain,
+    readTiming,
+    finalizeEvidence,
+    waitForAnchors,
+  };
 };
 
 /** The release depth and its allowance are shared by every family, including resumed ones. */
@@ -176,8 +182,13 @@ export const runJourney = async (
   let successorPort: JourneySuccessorPort | undefined;
   let closeMode: (() => Promise<void>) | undefined;
   try {
-    const { mode, correctionChain, readTiming, waitForAnchors } =
-      journeyEvidence(session, directory);
+    const {
+      mode,
+      correctionChain,
+      readTiming,
+      finalizeEvidence,
+      waitForAnchors,
+    } = journeyEvidence(session, directory);
     closeMode = mode.close;
     const { releaseFinality } = session;
     const timing = await readTiming(execution.fixture);
@@ -364,6 +375,7 @@ export const runJourney = async (
         requireLive,
         timing.allowances.finalizedEvidenceStampMs,
       );
+    else await finalizeEvidence();
   } catch (cause) {
     await writeJourneyArtifact(join(directory, "failure.json"), {
       activeStage,

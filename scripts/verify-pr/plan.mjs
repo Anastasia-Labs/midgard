@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { availableParallelism, homedir } from "node:os";
+import { join } from "node:path";
 
 import { readAvailableRamGb } from "../../demo/midgard-test-support/forks-pool.js";
 import { buildBenchSteps } from "./benchmarks.mjs";
@@ -286,7 +287,7 @@ export const suiteStep = (pkg, workers, perForkGb, maxBudgetGb = Infinity) => {
       "ts:midgard-test-support",
       "phase1",
       "track3:ts",
-      ["node", "--test", `--test-concurrency=${count}`, "tests"],
+      ["node", "--test", `--test-concurrency=${count}`, "tests/*.test.mjs"],
       {
         cwd: "demo/midgard-test-support",
         env: { MIDGARD_TEST_MAX_FORKS: count },
@@ -661,19 +662,15 @@ export const buildPlan = (
           "release:watcher-journeys-sharded",
           "phase3",
           "release:sharded-fp",
-          pnpmStep([
-            "--dir",
-            "demo",
-            "--filter",
-            "midgard-node-tools",
-            "run",
-            "watcher-journeys:sharded",
-            "--",
+          [
+            "node",
+            "devnet/watcher-journeys/run-journey-source.mjs",
+            "devnet/watcher-journeys/run-sharded-journeys.main.ts",
             "--shards",
             String(resources.shards),
-          ]),
+          ],
           {
-            cwd: devnetWorktreeDir,
+            cwd: join(devnetWorktreeDir, "demo/midgard-node-tools"),
             killGraceMs: 30_000,
             gracefulPidSignal: true,
           },

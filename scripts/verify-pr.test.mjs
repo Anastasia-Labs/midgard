@@ -45,6 +45,10 @@ import {
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+for (const key of Object.keys(process.env)) {
+  if (key.startsWith("GIT_")) delete process.env[key];
+}
+
 const git = (cwd, args) => {
   const res = spawnSync("git", args, {
     cwd,
@@ -276,6 +280,7 @@ describe("computeResourcePlan & buildPlan invariants", () => {
         `--test-concurrency=${String(testSupport.workers)}`,
       ),
     );
+    assert.ok(testSupport.argv.includes("tests/*.test.mjs"));
 
     const typecheck = track2.find((s) => s.id === "static:typecheck");
     assert.ok(
@@ -328,6 +333,15 @@ describe("computeResourcePlan & buildPlan invariants", () => {
     );
     const releaseStep = plan.phases.phase3[0];
     assert.equal(releaseStep.id, "release:watcher-journeys-sharded");
+    assert.equal(releaseStep.argv[0], "node");
+    assert.equal(
+      releaseStep.argv[2],
+      "devnet/watcher-journeys/run-sharded-journeys.main.ts",
+    );
+    assert.equal(
+      releaseStep.cwd,
+      join(plan.devnetWorktreeDir, "demo/midgard-node-tools"),
+    );
     assert.equal(releaseStep.killGraceMs, 30_000);
     assert.equal(releaseStep.gracefulPidSignal, true);
     assert.deepEqual(
