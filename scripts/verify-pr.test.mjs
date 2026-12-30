@@ -852,6 +852,51 @@ describe("runVerifyPr orchestration invariants", () => {
     );
   });
 
+  test("forwards a fresh caller midgard-export binary into devnet:up and budgets validation at 2.25 GiB/fork", async () => {
+    const plan = buildPlan(
+      parseArgs(["--mode", "pre-pr", "--skip-bench", "--skip-plutarch"]),
+      {
+        root: "/home/dev/midgard",
+        availableRamGb: 32,
+        cpus: 16,
+        pid: 780,
+        homeDir: "/home/dev",
+      },
+    );
+    const valStep = plan.phases.phase1.track3.find(
+      (s) => s.id === "ts:midgard-validation",
+    );
+    assert.equal(valStep?.perForkGb, 2.25);
+
+    let devnetUpExportBin;
+    const outcome = await runVerifyPr(plan, {
+      root: "/home/dev/midgard",
+      say: () => {},
+      checkPostgres: async () => true,
+      ensureBlueprintFn: async () => ({ action: "none" }),
+      checkNativeFn: () => ({ status: "fresh" }),
+      syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
+        created: false,
+        headSha: "abc",
+        worktreeDir,
+        copiedCount: 0,
+      }),
+      resolveMidgardExportBinFn: () => "/home/dev/midgard/bin/midgard-export",
+      hasWorktreeNodeModules: () => true,
+      hasWorktreeDevnetDist: () => true,
+      hasRunEnv: () => true,
+      cleanupDir: () => {},
+      runCommand: async (step) => {
+        if (step.id === "devnet:up") {
+          devnetUpExportBin = step.env?.MIDGARD_EXPORT_BIN;
+        }
+        return { exitCode: 0, durationMs: 1, peakRssMiB: 32 };
+      },
+    });
+    assert.equal(outcome.exitCode, 0);
+    assert.equal(devnetUpExportBin, "/home/dev/midgard/bin/midgard-export");
+  });
+
   test("removes ephemeral devnet run dir when Track 1 passes", async () => {
     const plan = buildPlan(
       parseArgs(["--mode", "pre-pr", "--skip-bench", "--skip-plutarch"]),

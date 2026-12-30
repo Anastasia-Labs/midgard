@@ -37,6 +37,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readAvailableRamGb } from "../demo/midgard-test-support/forks-pool.js";
+import { blueprintSourceFiles } from "../demo/scripts/lib/blueprint-stamp.mjs";
 
 export const JSON_SCHEMA = "midgard-verify-pr/v1";
 export const MODES = ["pre-pr", "quick", "release"];
@@ -57,7 +58,7 @@ const CHALLENGER_FORK_GB = 2.5;
 // challenger projects run in separate groups, so charge the isolated peak.
 const TRACK3_PACKAGES = [
   ["@al-ft/midgard-fault-proofs", 8, 1.5],
-  ["@al-ft/midgard-validation", 8, 1.5],
+  ["@al-ft/midgard-validation", 8, 2.25],
   ["@al-ft/midgard-l1-follower", 4, 1.25],
   ["midgard-node-tools", 4, 1.5],
   ["mg-sequencer", 8, 1.5],
@@ -1421,6 +1422,30 @@ const withPreservedBenchOutputs = async (root, fn) => {
   }
 };
 
+export const resolveFreshMidgardExportBin = (root, env = process.env) => {
+  if (env.MIDGARD_EXPORT_BIN?.trim()) return undefined;
+  const projectDir = resolve(root, "onchain/plutarch");
+  if (!existsSync(join(projectDir, "dist-newstyle"))) return undefined;
+  const locate = spawnSync("cabal", ["list-bin", "exe:midgard-export"], {
+    cwd: projectDir,
+    env,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (locate.error !== undefined || locate.status !== 0) return undefined;
+  const binary = locate.stdout.trim().split("\n").pop()?.trim() ?? "";
+  if (!binary || !existsSync(binary)) return undefined;
+  try {
+    const binMtimeMs = statSync(binary).mtimeMs;
+    for (const { path } of blueprintSourceFiles(root)) {
+      if (statSync(path).mtimeMs > binMtimeMs) return undefined;
+    }
+    return binary;
+  } catch {
+    return undefined;
+  }
+};
+
 export const runVerifyPr = async (
   plan,
   {
@@ -1432,6 +1457,7 @@ export const runVerifyPr = async (
     ensureBlueprintFn,
     checkNativeFn,
     syncDevnetWorktreeFn = syncDevnetWorktree,
+    resolveMidgardExportBinFn = resolveFreshMidgardExportBin,
     hasWorktreeNodeModules = (wt) => existsSync(join(wt, "demo/node_modules")),
     hasWorktreeDevnetDist = (wt) => existsSync(join(wt, DEVNET_STACK_SCRIPT)),
     hasRunEnv = (dir) => existsSync(join(dir, "run.env")),
@@ -1659,7 +1685,7 @@ export const runVerifyPr = async (
       const runTrack1 = async () => {
         if (plan.phases.phase1.track1.length === 0) return;
         try {
-          for (const step of plan.phases.phase1.track1) {
+          for (let step of plan.phases.phase1.track1) {
             if (signal?.aborted) break;
             if (step.kind === "devnet-worktree-sync") {
               const t0 = performance.now();
@@ -1730,7 +1756,16 @@ export const runVerifyPr = async (
               }
               continue;
             }
-            if (step.id === "devnet:up") devnetStarted = true;
+            if (step.id === "devnet:up") {
+              devnetStarted = true;
+              const exportBin = resolveMidgardExportBinFn(root, baseEnv);
+              if (exportBin) {
+                step = {
+                  ...step,
+                  env: { ...(step.env ?? {}), MIDGARD_EXPORT_BIN: exportBin },
+                };
+              }
+            }
             const res = await execStep(step);
             if (res.status === "failed") {
               track1Failed = true;
