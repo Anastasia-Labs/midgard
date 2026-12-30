@@ -11,182 +11,160 @@ import {
   parseCborNode,
 } from "./plutus-data-cbor.parse-cbor-node.js";
 
+const EMPTY_ARRAY = Buffer.from([0x80]);
+const PAIR = Buffer.from([0x82]);
+const INDEFINITE_BYTES = Buffer.from([0x5f]);
+const INDEFINITE_ARRAY = Buffer.from([0x9f]);
+const BREAK = Buffer.from([0xff]);
+
+/**
+ * Joins the keys and values of the map that ends `parts`, whose keys and
+ * values start in turn at `starts`, and puts its entries in encoded-key order.
+ */
+const sortLastMap = (parts: Buffer[], starts: readonly number[]): void => {
+  const join = (index: number) => {
+    const pieces = parts.slice(starts[index], starts[index + 1]);
+    return pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces);
+  };
+  const entries: (readonly [Buffer, Buffer])[] = [];
+  for (let index = 0; index < starts.length; index += 2)
+    entries.push([join(index), join(index + 1)]);
+  entries.sort(([left], [right]) => Buffer.compare(left, right));
+  parts.length = starts[0]!;
+  for (const [key, value] of entries) parts.push(key, value);
+};
+
+/**
+ * Writes the parts in visit order and joins them once, so a value costs its
+ * size however deeply it nests. Only a sorted map joins its entries first.
+ */
 export const encodeCborNodeWithDefiniteMaps = (
   node: CborNode,
   sortMaps: boolean,
   chunkByteStrings = true,
   normalizeData = false,
 ): Buffer => {
-  type EncodeVisit = {
-    readonly node: CborNode;
-    readonly expanded: boolean;
+  const parts: Buffer[] = [];
+  // Nodes still to write, and steps to run once the nodes above them are.
+  const stack: (CborNode | (() => void))[] = [node];
+  const pushItems = (items: readonly CborNode[]) => {
+    for (let index = items.length - 1; index >= 0; index -= 1)
+      stack.push(items[index]!);
   };
-  const encoded = new Map<CborNode, Buffer>();
-  const stack: EncodeVisit[] = [{ node, expanded: false }];
+  const writeBreak = () => {
+    parts.push(BREAK);
+  };
+  const writeBytes = (bytes: Buffer) => {
+    if (!chunkByteStrings || bytes.length <= 64) {
+      parts.push(encodeCborHeader(2, BigInt(bytes.length)), bytes);
+      return;
+    }
+    parts.push(INDEFINITE_BYTES);
+    for (let offset = 0; offset < bytes.length; offset += 64) {
+      const chunk = bytes.subarray(offset, offset + 64);
+      parts.push(encodeCborHeader(2, BigInt(chunk.length)), chunk);
+    }
+    parts.push(BREAK);
+  };
 
   while (stack.length > 0) {
-    const visit = stack.pop()!;
-    const current = visit.node;
-    if (!visit.expanded) {
-      stack.push({ node: current, expanded: true });
-      if (current.kind === "array") {
-        for (let index = current.items.length - 1; index >= 0; index -= 1) {
-          stack.push({
-            node: current.items[index]!,
-            expanded: false,
-          });
-        }
-      } else if (current.kind === "map") {
-        for (let index = current.entries.length - 1; index >= 0; index -= 1) {
-          const [key, value] = current.entries[index]!;
-          stack.push({ node: value, expanded: false });
-          stack.push({ node: key, expanded: false });
-        }
-      } else if (current.kind === "tag") {
-        stack.push({ node: current.value, expanded: false });
-      }
+    const current = stack.pop()!;
+    if (typeof current === "function") {
+      current();
       continue;
     }
-
     switch (current.kind) {
       case "uint":
-        encoded.set(current, encodeCborHeader(0, current.value));
+        parts.push(encodeCborHeader(0, current.value));
         break;
       case "nint":
-        encoded.set(current, encodeCborHeader(1, current.value));
+        parts.push(encodeCborHeader(1, current.value));
         break;
-      case "bytes": {
-        if (!chunkByteStrings || current.value.length <= 64) {
-          encoded.set(
-            current,
-            Buffer.concat([
-              encodeCborHeader(2, BigInt(current.value.length)),
-              current.value,
-            ]),
-          );
+      case "bytes":
+        writeBytes(current.value);
+        break;
+      case "array":
+        if (current.items.length === 0) {
+          parts.push(EMPTY_ARRAY);
           break;
         }
-        const chunks: Buffer[] = [];
-        for (
-          let chunkOffset = 0;
-          chunkOffset < current.value.length;
-          chunkOffset += 64
-        ) {
-          const chunk = current.value.subarray(chunkOffset, chunkOffset + 64);
-          chunks.push(encodeCborHeader(2, BigInt(chunk.length)), chunk);
-        }
-        encoded.set(
-          current,
-          Buffer.concat([Buffer.from([0x5f]), ...chunks, Buffer.from([0xff])]),
-        );
-        break;
-      }
-      case "array":
-        encoded.set(
-          current,
-          current.items.length === 0
-            ? Buffer.from([0x80])
-            : Buffer.concat([
-                Buffer.from([0x9f]),
-                ...current.items.map((item) => encoded.get(item)!),
-                Buffer.from([0xff]),
-              ]),
-        );
+        parts.push(INDEFINITE_ARRAY);
+        stack.push(writeBreak);
+        pushItems(current.items);
         break;
       case "map": {
-        const entries = current.entries.map(([key, value]) => ({
-          encodedKey: encoded.get(key)!,
-          encodedValue: encoded.get(value)!,
-        }));
-        if (sortMaps) {
-          entries.sort((left, right) =>
-            Buffer.compare(left.encodedKey, right.encodedKey),
-          );
+        const { entries } = current;
+        parts.push(encodeCborHeader(5, BigInt(entries.length)));
+        if (!sortMaps || entries.length < 2) {
+          for (let index = entries.length - 1; index >= 0; index -= 1)
+            pushItems(entries[index]!);
+          break;
         }
-        encoded.set(
-          current,
-          Buffer.concat([
-            encodeCborHeader(5, BigInt(entries.length)),
-            ...entries.flatMap(({ encodedKey, encodedValue }) => [
-              encodedKey,
-              encodedValue,
-            ]),
-          ]),
-        );
+        const starts: number[] = [];
+        const markStart = () => {
+          starts.push(parts.length);
+        };
+        stack.push(() => sortLastMap(parts, starts));
+        for (let index = entries.length - 1; index >= 0; index -= 1) {
+          const [key, value] = entries[index]!;
+          stack.push(value, markStart, key, markStart);
+        }
         break;
       }
-      case "tag":
+      case "tag": {
+        const { tag, value } = current;
         if (
           normalizeData &&
-          (current.tag === 2n || current.tag === 3n) &&
-          current.value.kind === "bytes"
+          (tag === 2n || tag === 3n) &&
+          value.kind === "bytes"
         ) {
           let first = 0;
-          while (
-            first < current.value.value.length &&
-            current.value.value[first] === 0
-          )
+          while (first < value.value.length && value.value[first] === 0)
             first++;
-          const magnitude = current.value.value.subarray(first);
-          encoded.set(
-            current,
-            magnitude.length <= 8
-              ? encodeCborHeader(
-                  current.tag === 2n ? 0 : 1,
-                  magnitude.length === 0
-                    ? 0n
-                    : BigInt(`0x${magnitude.toString("hex")}`),
-                )
-              : Buffer.concat([
-                  encodeCborHeader(6, current.tag),
-                  encodeCborNodeWithDefiniteMaps(
-                    { kind: "bytes", value: magnitude },
-                    sortMaps,
-                    chunkByteStrings,
-                  ),
-                ]),
-          );
+          const magnitude = value.value.subarray(first);
+          if (magnitude.length <= 8) {
+            parts.push(
+              encodeCborHeader(
+                tag === 2n ? 0 : 1,
+                magnitude.length === 0
+                  ? 0n
+                  : BigInt(`0x${magnitude.toString("hex")}`),
+              ),
+            );
+          } else {
+            parts.push(encodeCborHeader(6, tag));
+            writeBytes(magnitude);
+          }
           break;
         }
         if (
-          normalizeData &&
-          current.tag === 102n &&
-          current.value.kind === "array"
+          tag === 102n &&
+          value.kind === "array" &&
+          value.items.length === 2
         ) {
-          const index = current.value.items[0]!;
-          const fields = current.value.items[1]!;
-          if (index.kind !== "uint" || fields.kind !== "array")
-            throw new Error("Invalid general PlutusData constructor");
-          if (index.value < 128n) {
-            const tag =
-              index.value < 7n ? 121n + index.value : 1280n + index.value - 7n;
-            encoded.set(
-              current,
-              Buffer.concat([encodeCborHeader(6, tag), encoded.get(fields)!]),
+          const [index, fields] = value.items;
+          if (normalizeData && index!.kind === "uint" && index!.value < 128n) {
+            parts.push(
+              encodeCborHeader(
+                6,
+                index!.value < 7n ? 121n + index!.value : 1273n + index!.value,
+              ),
             );
-            break;
+            stack.push(fields!);
+          } else {
+            parts.push(encodeCborHeader(6, tag), PAIR);
+            pushItems(value.items);
           }
+          break;
         }
-        encoded.set(
-          current,
-          current.tag === 102n &&
-            current.value.kind === "array" &&
-            current.value.items.length === 2
-            ? Buffer.concat([
-                encodeCborHeader(6, current.tag),
-                Buffer.from([0x82]),
-                ...current.value.items.map((item) => encoded.get(item)!),
-              ])
-            : Buffer.concat([
-                encodeCborHeader(6, current.tag),
-                encoded.get(current.value)!,
-              ]),
-        );
+        parts.push(encodeCborHeader(6, tag));
+        stack.push(value);
         break;
+      }
     }
   }
 
-  return encoded.get(node)!;
+  return Buffer.concat(parts);
 };
 
 /**
