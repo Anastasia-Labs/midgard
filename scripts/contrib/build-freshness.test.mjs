@@ -23,8 +23,9 @@ import { outputIdentity } from "./files.mjs";
 // scratch checkout, not mocks: the skip is only worth having if a real dist
 // that the verdict calls fresh is the dist a rebuild would emit.
 const checkout = fileURLToPath(new URL("../..", import.meta.url));
-const installed = existsSync(
-  resolve(checkout, "demo/midgard-core/node_modules/tsup"),
+// Repo Tools CI installs midgard-core alone.
+const installed = ["midgard-core", "midgard-validation"].every((name) =>
+  existsSync(resolve(checkout, "demo", name, "node_modules/tsup")),
 );
 const required = process.env.MIDGARD_REQUIRE_REAL_BUILDS === "1";
 
@@ -85,7 +86,7 @@ test(
   {
     skip:
       !installed && !required
-        ? "midgard-core dependencies are not installed (pnpm --dir demo install); set MIDGARD_REQUIRE_REAL_BUILDS=1 to make this a failure"
+        ? "demo dependencies are not installed (pnpm --dir demo install); set MIDGARD_REQUIRE_REAL_BUILDS=1 to make this a failure"
         : false,
   },
   async (t) => {
