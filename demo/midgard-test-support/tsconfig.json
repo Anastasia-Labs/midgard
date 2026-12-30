@@ -26,6 +26,7 @@
   "include": [
     "src",
     "vitest.d.ts",
+    "forks-pool.d.ts",
     "database-identity.d.ts",
     "run-shared-fixtures.d.ts",
     "duration-shards.d.ts"

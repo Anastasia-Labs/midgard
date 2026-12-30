@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -68,15 +68,25 @@ const scratchCheckout = (
   }
   // midgard-core inlines l1-node-transport's sources through the
   // `midgard-source` condition, so its build needs that package too.
-  for (const name of packages)
-    cpSync(resolve(checkout, "demo", name), resolve(scratch, "demo", name), {
+  for (const name of packages) {
+    const packageRoot = resolve(checkout, "demo", name);
+    cpSync(packageRoot, resolve(scratch, "demo", name), {
       recursive: true,
       verbatimSymlinks: true,
-      filter: (source) =>
-        !["dist", "vendor"].some((output) =>
-          source.startsWith(resolve(checkout, "demo", name, output)),
-        ),
+      filter: (source) => {
+        const rel = relative(packageRoot, source);
+        if (!rel) return true;
+        const segments = rel.split(sep);
+        return (
+          !["dist", "vendor"].includes(segments[0]) &&
+          !(
+            segments.at(-1) === "target" &&
+            existsSync(resolve(dirname(source), "Cargo.toml"))
+          )
+        );
+      },
     });
+  }
   mirrorInstall(scratch);
   return scratch;
 };

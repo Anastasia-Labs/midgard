@@ -50,8 +50,75 @@ export const midgardSourceEnvironments = () => {
 export {
   computeSafeMaxForks,
   isolatedForksPool,
+  readAvailableRamGb,
   sharedForksPool,
 } from "./forks-pool.js";
+
+/**
+ * Default source pattern identifying test files that mock modules or mutate
+ * `process.env` and therefore belong in an isolated fork pool.
+ */
+export const DEFAULT_ISOLATED_TEST_PATTERN =
+  /\bvi\.(?:mock|doMock|unmock|resetModules|stubEnv|stubGlobal)\b|process\.env\.[A-Z0-9_]+\s*=|delete\s+process\.env/u;
+
+/**
+ * Discover test files under `dir` within `packageDirectory`, returning sorted
+ * `./`-prefixed POSIX paths. When `match` is given (a RegExp tested against
+ * file source or a `(relPath, source) => boolean` predicate), only matching
+ * files are included.
+ */
+export const discoverTestFiles = ({
+  packageDirectory,
+  dir = "tests",
+  filePattern = /\.test\.tsx?$/u,
+  excludePattern,
+  match,
+}) => {
+  const found = [];
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (
+        !filePattern.test(entry.name) ||
+        (excludePattern !== undefined && excludePattern.test(entry.name))
+      ) {
+        continue;
+      }
+      const rel = `./${relative(packageDirectory, full).split("\\").join("/")}`;
+      if (match === undefined) {
+        found.push(rel);
+      } else if (match instanceof RegExp) {
+        if (match.test(readFileSync(full, "utf8"))) found.push(rel);
+      } else if (match(rel, readFileSync(full, "utf8"))) {
+        found.push(rel);
+      }
+    }
+  };
+  walk(join(packageDirectory, dir));
+  return found.sort();
+};
+
+/**
+ * Extract `--exclude <glob>` and `--exclude=<glob>` flags from CLI arguments
+ * so multi-project Vitest configs forward them into every project.
+ */
+export const parseCliExcludes = (argv = process.argv) => {
+  const out = [];
+  for (let i = 2; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--exclude" && argv[i + 1] !== undefined) {
+      out.push(argv[++i]);
+    } else if (arg?.startsWith("--exclude=") === true) {
+      out.push(arg.slice("--exclude=".length));
+    }
+  }
+  return out;
+};
 
 /**
  * Serves `.sql` files to test code as default-exported strings, so a suite can

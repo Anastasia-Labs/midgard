@@ -1,9 +1,9 @@
 name: Midgard demo workspace setup
 description: >-
   pnpm and Node from the demo workspace pins and a frozen install; optionally
-  the Plutarch testnet and profile blueprints an earlier job of the same run
-  built, and an ordered list of workspace packages to build first. Run
-  actions/checkout before this action.
+  restores prebuilt Plutarch blueprints, workspace dist, and native Rust
+  binaries produced by earlier jobs of the same run. Run actions/checkout
+  before this action.
 
 inputs:
   blueprint:
@@ -41,11 +41,6 @@ inputs:
       from the run's `native-binaries` artifact, restores executable mode, and
       ensures the matching Rust 1.94.1 toolchain is active for checkNative().
     default: "false"
-  prebuild:
-    description: >-
-      Space-separated demo package directories to `pnpm run build`, in order,
-      before the job's own steps (their dist is what dependants import).
-    default: ""
 
 runs:
   using: composite
@@ -138,15 +133,3 @@ runs:
           rustup toolchain install 1.94.1 --profile minimal
         fi
         echo "RUSTUP_TOOLCHAIN=1.94.1" >> "$GITHUB_ENV"
-    - name: Build prerequisite workspace packages
-      if: inputs.prebuild != ''
-      shell: bash
-      env:
-        PREBUILD: ${{ inputs.prebuild }}
-      run: |
-        set -euo pipefail
-        for package in $PREBUILD; do
-          echo "::group::build $package"
-          pnpm --dir "demo/$package" run build
-          echo "::endgroup::"
-        done

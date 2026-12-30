@@ -17,6 +17,10 @@
       "types": "./vitest.d.ts",
       "default": "./vitest.js"
     },
+    "./forks-pool": {
+      "types": "./forks-pool.d.ts",
+      "default": "./forks-pool.js"
+    },
     "./hex": {
       "midgard-source": "./src/hex.ts",
       "types": "./src/hex.ts"
@@ -72,6 +76,7 @@
     "vitest.js",
     "vitest.d.ts",
     "forks-pool.js",
+    "forks-pool.d.ts",
     "cml-memory-reserve.js",
     "workspace-bundle.js",
     "workspace-bundle-analysis.js",

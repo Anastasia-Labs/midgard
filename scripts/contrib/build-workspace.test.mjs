@@ -22,8 +22,15 @@ const workspace = (t) => {
   return root;
 };
 
-const recipe = (root, name, expression, manifest = {}, prerequisites = []) => {
-  const directory = resolve(root, "demo", name);
+const recipe = (
+  root,
+  name,
+  expression,
+  manifest = {},
+  prerequisites = [],
+  directoryName = name,
+) => {
+  const directory = resolve(root, "demo", directoryName);
   atomicJson(resolve(directory, "package.json"), {
     name,
     scripts: {
@@ -193,4 +200,95 @@ test("build --all refuses unguarded scripts and ambiguous targets", async (t) =>
       /--all is only valid for build without --package/u,
     );
   }
+  assert.equal(
+    await main([
+      "build",
+      "--package",
+      "raw",
+      "--exclude",
+      "raw",
+      "--root",
+      root,
+    ]),
+    2,
+  );
+  assert.match(
+    errors.at(-1),
+    /--exclude is supported only for test or build --all/u,
+  );
+});
+
+test("focused builds addressed by directory name return skip receipts when warm and rebuild when forced", async (t) => {
+  const root = workspace(t);
+  recipe(root, "@al-ft/core", '"core-v1"', {}, [], "core");
+  recipe(
+    root,
+    "@al-ft/midgard-sdk",
+    'readFileSync("../core/dist/value", "utf8") + ":sdk"',
+    { dependencies: { "@al-ft/core": "workspace:*" } },
+    [],
+    "midgard-sdk",
+  );
+
+  const cold = await buildPackage(root, "midgard-sdk");
+  assert.equal(cold.exitCode, 0);
+  assert.equal(cold.package, "@al-ft/midgard-sdk");
+  assert.equal(cold.status, "passed");
+  const coreStamp = checkBuild(root, "@al-ft/core").stamp.receipt;
+
+  const warm = await buildPackage(root, "midgard-sdk");
+  assert.ok(warm, "warm focused build must return a receipt");
+  assert.equal(warm.exitCode, 0);
+  assert.equal(warm.package, "@al-ft/midgard-sdk");
+  assert.equal(warm.status, "fresh");
+  assert.equal(warm.fresh, "skipped");
+  assert.equal(warm.builtBy, cold.path);
+
+  const forced = await buildPackage(root, "midgard-sdk", { force: true });
+  assert.equal(forced.exitCode, 0);
+  assert.equal(forced.package, "@al-ft/midgard-sdk");
+  assert.equal(forced.status, "passed");
+  assert.equal(forced.fresh, undefined);
+  assert.notEqual(forced.path, cold.path);
+  assert.equal(
+    checkBuild(root, "@al-ft/core").stamp.receipt,
+    coreStamp,
+    "forcing a consumer by directory name leaves fresh prerequisites untouched",
+  );
+});
+
+test("buildWorkspace honors --exclude by package name or directory name", async (t) => {
+  const root = consumers(t);
+  recipe(
+    root,
+    "@al-ft/midgard-app",
+    'readFileSync("../shared/dist/value", "utf8") + ":app"',
+    { dependencies: { shared: "workspace:*" } },
+    [],
+    "midgard-app",
+  );
+
+  const byScopedName = await buildWorkspace(root, {
+    exclude: ["@al-ft/midgard-app"],
+  });
+  assert.deepEqual(statuses(byScopedName), ["passed", "passed", "passed"]);
+  assert.equal(checkBuild(root, "@al-ft/midgard-app").status, "missing");
+
+  const byDirName = await buildWorkspace(root, {
+    exclude: ["midgard-app", "cli"],
+  });
+  assert.equal(byDirName.exitCode, 0);
+  assert.deepEqual(
+    byDirName.packages.map((r) => [r.package, r.status]),
+    [
+      ["shared", "fresh"],
+      ["browser", "fresh"],
+    ],
+  );
+  assert.equal(checkBuild(root, "@al-ft/midgard-app").status, "missing");
+
+  await assert.rejects(
+    buildWorkspace(root, { exclude: ["no-such-package"] }),
+    /unknown workspace package no-such-package/u,
+  );
 });

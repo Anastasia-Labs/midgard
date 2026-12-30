@@ -285,11 +285,19 @@ const runBuildRecipe = async ({ root, pkg, task, buildEnv, signal }) => {
 const buildTargets = (
   root,
   { name, all = false },
-  { signal, env = process.env, force = false } = {},
+  { signal, env = process.env, force = false, exclude = [] } = {},
 ) => {
+  const excluded = new Set(
+    exclude.map((entry) => packageByName(root, entry).name),
+  );
   const targets = all
-    ? workspacePackages(root).filter((pkg) => pkg.scripts?.build)
+    ? workspacePackages(root).filter(
+        (pkg) => pkg.scripts?.build && !excluded.has(pkg.name),
+      )
     : [packageByName(root, name)];
+  const targetName = all ? undefined : targets[0].name;
+  const isTarget = (pkg) =>
+    all ? !excluded.has(pkg.name) : pkg.name === targetName;
   for (const pkg of targets) {
     if (!packageBuildTask(pkg))
       throw new Error(`${pkg.name} has no guarded build recipe`);
@@ -314,7 +322,7 @@ const buildTargets = (
         withIdentityScope(() => {
           while (index < ordered.length) {
             const pkg = ordered[index];
-            const mustBuild = forced && (all || pkg.name === name);
+            const mustBuild = forced && isTarget(pkg);
             if (mustBuild) {
               toBuild = pkg;
               break;
@@ -324,7 +332,7 @@ const buildTargets = (
               toBuild = pkg;
               break;
             }
-            if (all || pkg.name === name)
+            if (isTarget(pkg))
               receipts.push(freshReceipt(root, pkg, verdict.stamp));
             index += 1;
           }

@@ -33,7 +33,7 @@ export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs worktree setup [--package NAME]
   node scripts/contrib.mjs worktree remove [WORKTREE] [--force]
   node scripts/contrib.mjs prepare --package NAME [--plan | --execute] [--source-only]
-  node scripts/contrib.mjs build (--package NAME | --all) [--force]
+  node scripts/contrib.mjs build (--package NAME | --all [--exclude NAME...]) [--force]
   node scripts/contrib.mjs native --package NAME
   node scripts/contrib.mjs test --package NAME [--file PATH... | --changed REF | --tier fast|slow]
       [--name REGEX] [--seed N] [--source-only] [--maxWorkers N] [--exclude GLOB]... [--disableConsoleIntercept]
@@ -138,12 +138,7 @@ const flagOptions = new Set([
   "disableConsoleIntercept",
 ]);
 // Vitest's own flags, passed through `contrib test` under Vitest's spelling.
-const vitestOptions = [
-  "maxWorkers",
-  "exclude",
-  "disableConsoleIntercept",
-  "config",
-];
+const vitestOptions = ["maxWorkers", "disableConsoleIntercept", "config"];
 // Options that may repeat or list several values, and where each collects.
 const listOptions = { file: "files", exclude: "excludes" };
 export const parse = (argv) => {
@@ -252,11 +247,19 @@ export const main = async (argv) => {
       throw new UsageError(`--execute is not supported for ${command}`);
     if (options["source-only"] && !["prepare", "test"].includes(command))
       throw new UsageError(`--source-only is not supported for ${command}`);
-    const vitestOption = vitestOptions.find((key) =>
-      key === "exclude" ? options.excludes.length : options[key] !== undefined,
+    const vitestOption = vitestOptions.find(
+      (key) => options[key] !== undefined,
     );
     if (vitestOption && command !== "test")
       throw new UsageError(`--${vitestOption} is supported only for test`);
+    if (
+      options.excludes.length &&
+      command !== "test" &&
+      !(command === "build" && options.all)
+    )
+      throw new UsageError(
+        "--exclude is supported only for test or build --all",
+      );
     if (options.changed !== undefined && command !== "test")
       throw new UsageError("--changed is supported only for test");
     if (options["timeout-seconds"] !== undefined && command !== "test")
@@ -298,7 +301,11 @@ export const main = async (argv) => {
       if (pnpm.status !== "ok") throw new Error(`${pnpm.detail}; ${pnpm.fix}`);
     }
     if (command === "build" && !action) {
-      const buildOptions = { ...execution, force: options.force ?? false };
+      const buildOptions = {
+        ...execution,
+        force: options.force ?? false,
+        ...(options.excludes.length ? { exclude: options.excludes } : {}),
+      };
       result = options.all
         ? await buildWorkspace(root, buildOptions)
         : await buildPackage(root, required("package"), buildOptions);

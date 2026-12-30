@@ -19,6 +19,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   curatedEmulatorPlugin,
   curatedEmulatorSourceTransform,
+  DEFAULT_ISOLATED_TEST_PATTERN,
+  discoverTestFiles,
+  parseCliExcludes,
   preprodPublicPlugin,
   preprodPublicSourceTransform,
   preprodRehearsalPlugin,
@@ -418,7 +421,7 @@ test("analyzeSuite limits analysis.bundleable to packages reachable in the closu
   );
 });
 
-test("all emulator profile plugins pair cleanly with their exported source transforms", (t) => {
+test("all emulator profile plugins pair cleanly with their exported source transforms and rewrite the generated profile module", (t) => {
   const previous = process.env.MIDGARD_TEST_WORKSPACE_BUNDLE;
   process.env.MIDGARD_TEST_WORKSPACE_BUNDLE = "1";
   t.after(() => {
@@ -426,25 +429,121 @@ test("all emulator profile plugins pair cleanly with their exported source trans
       delete process.env.MIDGARD_TEST_WORKSPACE_BUNDLE;
     else process.env.MIDGARD_TEST_WORKSPACE_BUNDLE = previous;
   });
-  const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
-  const testConfig = { name: "profile", include: ["./no-such-directory/**"] };
+  const packageDirectory = fileURLToPath(
+    new URL("../../midgard-core", import.meta.url),
+  );
+  const profilesModule = join(
+    packageDirectory,
+    "src/generated-deployment-profiles.ts",
+  );
+  const snippet = [
+    'export const DEPLOYMENT_PROFILES = { "preprod-testing": {} };',
+    'export const DEPLOYMENT_PROFILE_DIGESTS = { "preprod-testing": "00" };',
+    'export const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES["preprod-testing"];',
+    'export const SELECTED_DEPLOYMENT_PROFILE_DIGEST = DEPLOYMENT_PROFILE_DIGESTS["preprod-testing"];',
+    "",
+  ].join("\n");
+  const testConfig = {
+    name: "profile",
+    include: ["./tests/asset-specs.test.ts"],
+  };
   const pairs = [
-    [curatedEmulatorPlugin, curatedEmulatorSourceTransform],
-    [preprodPublicPlugin, preprodPublicSourceTransform],
-    [preprodRehearsalPlugin, preprodRehearsalSourceTransform],
+    [
+      curatedEmulatorPlugin,
+      curatedEmulatorSourceTransform,
+      "preprod-emulator-curated",
+    ],
+    [preprodPublicPlugin, preprodPublicSourceTransform, "preprod-public"],
+    [
+      preprodRehearsalPlugin,
+      preprodRehearsalSourceTransform,
+      "preprod-rehearsal",
+    ],
   ];
   const names = new Set();
-  for (const [pluginFactory, sourceTransform] of pairs) {
+  for (const [pluginFactory, sourceTransform, expectedProfile] of pairs) {
     const plugin = pluginFactory();
     assert.equal(plugin.name, sourceTransform.name);
     names.add(plugin.name);
-    assert.deepEqual(
-      workspaceBundleProjects(
-        { plugins: [plugin], test: testConfig },
-        { packageDirectory, sourceTransforms: [sourceTransform] },
+
+    const viaPlugin = plugin.transform(snippet, profilesModule);
+    const viaBundle = sourceTransform.transform(snippet, profilesModule);
+    assert.ok(viaPlugin !== null && typeof viaPlugin.code === "string");
+    assert.equal(viaBundle, viaPlugin.code);
+    assert.match(
+      viaBundle,
+      new RegExp(
+        `export const SELECTED_DEPLOYMENT_PROFILE = DEPLOYMENT_PROFILES\\["${expectedProfile}"\\];`,
+        "u",
       ),
-      [{ plugins: [plugin], test: testConfig }],
+    );
+    assert.match(
+      viaBundle,
+      new RegExp(
+        `export const SELECTED_DEPLOYMENT_PROFILE_DIGEST = DEPLOYMENT_PROFILE_DIGESTS\\["${expectedProfile}"\\];`,
+        "u",
+      ),
+    );
+    assert.equal(
+      plugin.transform(snippet, join(packageDirectory, "src/hex.ts")),
+      null,
+    );
+    assert.equal(
+      sourceTransform.transform(snippet, join(packageDirectory, "src/hex.ts")),
+      undefined,
+    );
+
+    const projects = workspaceBundleProjects(
+      { plugins: [plugin], test: testConfig },
+      { packageDirectory, sourceTransforms: [sourceTransform] },
+    );
+    assert.ok(projects.length >= 1);
+    assert.ok(
+      projects[0].plugins.some(
+        (entry) => entry?.name === "midgard-workspace-bundle",
+      ),
     );
   }
   assert.equal(names.size, pairs.length);
+});
+
+test("discoverTestFiles and parseCliExcludes classify isolated files and extract CLI exclude flags", (t) => {
+  const pkg = scratch(t);
+  mkdirSync(join(pkg, "tests/nested"), { recursive: true });
+  mkdirSync(join(pkg, "tests/dist"), { recursive: true });
+  writeFileSync(join(pkg, "tests/pure.test.ts"), "export const pure = 1;\n");
+  writeFileSync(
+    join(pkg, "tests/nested/mocked.test.ts"),
+    'vi.mock("node:fs");\n',
+  );
+  writeFileSync(join(pkg, "tests/env.test.ts"), 'process.env.FOO = "bar";\n');
+  writeFileSync(
+    join(pkg, "tests/depth.worker-thread.test.ts"),
+    'process.env.FOO = "bar";\n',
+  );
+  writeFileSync(
+    join(pkg, "tests/dist/ignored.test.ts"),
+    'vi.mock("node:fs");\n',
+  );
+
+  assert.deepEqual(
+    discoverTestFiles({
+      packageDirectory: pkg,
+      excludePattern: /\.worker-thread\.test\.ts$/u,
+      match: DEFAULT_ISOLATED_TEST_PATTERN,
+    }),
+    ["./tests/env.test.ts", "./tests/nested/mocked.test.ts"],
+  );
+  assert.deepEqual(
+    parseCliExcludes([
+      "node",
+      "vitest",
+      "run",
+      "--exclude",
+      "tests/a.test.ts",
+      "--exclude=tests/b.test.ts",
+      "--maxWorkers=2",
+    ]),
+    ["tests/a.test.ts", "tests/b.test.ts"],
+  );
 });

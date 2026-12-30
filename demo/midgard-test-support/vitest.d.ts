@@ -12,6 +12,10 @@ export declare const midgardSourceEnvironments: () => {
   __vitest__: { resolve: { conditions: string[] } };
 };
 
+export declare const readAvailableRamGb: (
+  readFile?: (path: string) => string,
+) => number;
+
 export declare const computeSafeMaxForks: (options?: {
   readonly envVar?: string;
   readonly perForkRssGb?: number;
@@ -21,6 +25,18 @@ export declare const computeSafeMaxForks: (options?: {
   readonly reserveRamGb?: number;
   readonly cpuFraction?: number;
 }) => number;
+
+export declare const DEFAULT_ISOLATED_TEST_PATTERN: RegExp;
+
+export declare const discoverTestFiles: (options: {
+  readonly packageDirectory: string;
+  readonly dir?: string;
+  readonly filePattern?: RegExp;
+  readonly excludePattern?: RegExp;
+  readonly match?: RegExp | ((relPath: string, source: string) => boolean);
+}) => string[];
+
+export declare const parseCliExcludes: (argv?: readonly string[]) => string[];
 
 export declare const isolatedForksPool: (options: {
   readonly maxForks: number;

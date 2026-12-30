@@ -166,10 +166,9 @@ jobs:
           path: |
             ${{ runner.temp }}/cabal
             onchain/plutarch/dist-newstyle
-          key: plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**') }}
+          key: plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**') }}
           restore-keys: |
-            plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-
-            plutarch-cabal-export-v2-${{ runner.os }}-
+            plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**') }}-
       # Builds `exe:midgard-export` once inside the Nix shell and exports all
       # four profile blueprints and their `.deployment.json` records so
       # downstream non-Nix jobs only consume portable JSON artifacts.
@@ -221,12 +220,9 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Builds every demo workspace package once with `testnet-blueprint` on disk
-  # so every `.contrib-build-v1.json` stamp hashes the same `SHARED_INPUT_FILES`
-  # closure (which includes `onchain/plutarch/plutus.json` and its build record)
-  # and identical `$GITHUB_WORKSPACE` root as downstream jobs. Downstream jobs
-  # restore `workspace-dist` and let `contrib build` verify freshness in <1s
-  # instead of repeating 3-5 min prebuild chains on every runner.
+  # Builds every shared demo workspace package once (excluding `@al-ft/midgard-app`,
+  # which builds in its own job) so downstream jobs verify `.contrib-build-v1.json`
+  # stamps in <1s instead of repeating prebuild chains on every runner.
   workspace-build:
     name: Build demo workspace
     needs: [blueprints]
@@ -237,8 +233,10 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-      - name: Build all demo workspace packages
-        run: pnpm --dir demo run build
+      - name: Build shared demo workspace packages
+        run: |
+          pnpm --dir demo run deployment:check
+          cd demo && node ../scripts/contrib.mjs build --all --exclude @al-ft/midgard-app
       - name: Share compiled workspace dist and build stamps with later jobs
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -721,19 +719,15 @@ jobs:
           path: ${{ runner.temp }}/ci-file-durations
           if-no-files-found: warn
 
-  # Compiles and tests both native Rust artifacts once with `testnet-blueprint`
-  # present so their `.contrib-native-v1.json` stamps match the `SHARED_INPUT_FILES`
-  # closure of every downstream blueprint-bearing job.
+  # Compiles and tests both native Rust artifacts once so downstream jobs verify
+  # `.contrib-native-v1.json` stamps instead of recompiling Rust crates.
   native-mpf:
     name: Native MPF and validation
-    needs: [blueprints]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
-        with:
-          blueprint: "true"
       - name: Install native MPF Rust toolchain
         run: rustup toolchain install 1.94.1 --profile minimal --component rustfmt
       - name: Cache the native Rust cargo builds

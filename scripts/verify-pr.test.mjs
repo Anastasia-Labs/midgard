@@ -6,17 +6,24 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
+import { workspacePackages } from "./contrib/files.mjs";
 import {
+  BENCH_RECORD_PREFIX,
   buildBenchSteps,
+  buildDevnetDownStep,
   buildPlan,
+  cleanGitEnv,
   computeResourcePlan,
   DEFAULT_FAMILIES,
+  formatBenchScorecard,
   formatDuration,
   formatPlanText,
   formatSummaryTable,
@@ -24,6 +31,8 @@ import {
   JSON_SCHEMA,
   main,
   parseArgs,
+  parseBenchRecords,
+  parseGitStatusPorcelainZ,
   removeRunDirWithDockerFallback,
   resolveDevnetRunDir,
   resolveDevnetWorktreeDir,
@@ -34,13 +43,7 @@ import {
   validateOfflinePostgresEnv,
 } from "./verify-pr.mjs";
 
-const cleanGitEnv = () => {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (key.startsWith("GIT_")) delete env[key];
-  }
-  return env;
-};
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const git = (cwd, args) => {
   const res = spawnSync("git", args, {
@@ -52,23 +55,104 @@ const git = (cwd, args) => {
   return res.stdout;
 };
 
-describe("parseArgs", () => {
-  test("uses pre-pr defaults", () => {
-    const opts = parseArgs([]);
-    assert.equal(opts.mode, "pre-pr");
-    assert.equal(opts.benchOnly, false);
-    assert.equal(opts.skipDevnet, false);
-    assert.equal(opts.skipBench, false);
-    assert.equal(opts.skipPlutarch, false);
-    assert.equal(opts.families, DEFAULT_FAMILIES);
-    assert.equal(opts.shards, undefined);
-    assert.equal(opts.memoryBudgetGb, undefined);
-    assert.equal(opts.devnetWorktree, undefined);
-    assert.equal(opts.dryRun, false);
-    assert.equal(opts.json, false);
-  });
+const sampleBenchLine = (overrides = {}) =>
+  `${BENCH_RECORD_PREFIX}${JSON.stringify({
+    suite: "native-validation",
+    workload: "stateless-100k",
+    operations: 100_000,
+    samples: 1,
+    durationMs: 446,
+    throughput: { value: 224355, unit: "tx/s" },
+    latencyMs: { p50: null, p95: null, p99: null },
+    memory: { scope: "worker", rssMiB: 512, hwmMiB: 640 },
+    target: { metric: "throughput", operator: ">=", value: 30000 },
+    status: "passed",
+    ...overrides,
+  })}`;
 
-  test("parses all supported flags in space and equals forms, including boolean =true|false", () => {
+const noopLease = async (_resource, action, { env }) => action(env);
+
+const initTestRepo = (t) => {
+  const sandbox = mkdtempSync(join(tmpdir(), "verify-pr-wt-"));
+  const repo = join(sandbox, "caller");
+  const createdWorktrees = [];
+  t.after(() => {
+    for (const wt of createdWorktrees) {
+      if (existsSync(wt)) {
+        spawnSync("git", ["worktree", "remove", "--force", wt], {
+          cwd: repo,
+          env: cleanGitEnv(),
+        });
+      }
+    }
+    rmSync(sandbox, { recursive: true, force: true });
+  });
+  mkdirSync(join(repo, "demo/midgard-core/src"), { recursive: true });
+  mkdirSync(join(repo, "demo/midgard-validation/src"), { recursive: true });
+  mkdirSync(join(repo, "demo/vendor"), { recursive: true });
+  mkdirSync(join(repo, "onchain/plutarch/src/Midgard/Env"), {
+    recursive: true,
+  });
+  git(repo, ["-c", "init.defaultBranch=main", "init", "--quiet"]);
+  writeFileSync(
+    join(repo, "demo/package.json"),
+    JSON.stringify({ name: "midgard-demo", private: true }),
+  );
+  writeFileSync(
+    join(repo, "demo/midgard-core/package.json"),
+    JSON.stringify({ name: "@al-ft/midgard-core" }),
+  );
+  writeFileSync(
+    join(repo, "demo/midgard-validation/package.json"),
+    JSON.stringify({
+      name: "@al-ft/midgard-validation",
+      midgardTasks: {
+        build: { steps: [{ command: ["tsup"] }], outputs: ["dist", "vendor"] },
+      },
+    }),
+  );
+  writeFileSync(
+    join(repo, "demo/midgard-core/src/a.ts"),
+    "export const a = 1;\n",
+  );
+  writeFileSync(
+    join(repo, "demo/midgard-core/src/old.ts"),
+    "export const old = 1;\n",
+  );
+  writeFileSync(
+    join(repo, "demo/midgard-core/src/generated-deployment-profiles.ts"),
+    'export const PROFILE = "preprod-testing";\n',
+  );
+  writeFileSync(join(repo, "demo/vendor/mpf-1.3.1.tgz"), "tarball-v1\n");
+  git(repo, ["add", "--all"]);
+  git(repo, [
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--quiet",
+    "-m",
+    "init",
+  ]);
+  return {
+    sandbox,
+    repo,
+    trackWorktree: (wt) => {
+      createdWorktrees.push(wt);
+      return wt;
+    },
+  };
+};
+
+describe("parseArgs", () => {
+  test("uses pre-pr defaults and parses space, equals, and boolean forms", () => {
+    const defaults = parseArgs([]);
+    assert.equal(defaults.mode, "pre-pr");
+    assert.equal(defaults.families, DEFAULT_FAMILIES);
+    assert.equal(defaults.benchOnly, false);
+    assert.equal(defaults.dryRun, false);
+
     const opts = parseArgs([
       "--mode",
       "release",
@@ -95,33 +179,36 @@ describe("parseArgs", () => {
     assert.equal(opts.json, true);
   });
 
-  test("rejects invalid arguments and malformed boolean switches with UsageError", () => {
-    assert.throws(() => parseArgs(["--mode", "invalid"]), UsageError);
-    assert.throws(() => parseArgs(["--shards", "0"]), UsageError);
-    assert.throws(() => parseArgs(["--shards", "2.5"]), UsageError);
-    assert.throws(() => parseArgs(["--memory-budget-gb", "-4"]), UsageError);
-    assert.throws(() => parseArgs(["--families", " , "]), UsageError);
-    assert.throws(() => parseArgs(["--skip-devnet=maybe"]), UsageError);
-    assert.throws(() => parseArgs(["--json="]), UsageError);
-    assert.throws(
-      () => parseArgs(["--bench-only", "--skip-bench"]),
-      UsageError,
-    );
-    assert.throws(() => parseArgs(["--unknown"]), UsageError);
+  test("rejects invalid arguments with UsageError", () => {
+    for (const bad of [
+      ["--mode", "invalid"],
+      ["--shards", "0"],
+      ["--shards", "2.5"],
+      ["--memory-budget-gb", "-4"],
+      ["--families", " , "],
+      ["--skip-devnet=maybe"],
+      ["--json="],
+      ["--bench-only", "--skip-bench"],
+      ["--unknown"],
+    ]) {
+      assert.throws(() => parseArgs(bad), UsageError, bad.join(" "));
+    }
   });
 });
 
-describe("computeResourcePlan", () => {
-  test("reserves RAM for overlapping tracks and honors explicit shards", () => {
-    const tight = computeResourcePlan({
-      availableRamGb: 12,
-      cpus: 32,
+describe("computeResourcePlan & buildPlan invariants", () => {
+  test("scales concurrency and release shards down to 1 on constrained hosts", () => {
+    const tiny = computeResourcePlan({
+      availableRamGb: 8,
+      cpus: 4,
       devnetEnabled: true,
-      requestedShards: 3,
     });
-    assert.equal(tight.phase1BudgetGb, 6);
-    assert.equal(tight.devnetReserveGb, 6);
-    assert.equal(tight.shards, 3);
+    assert.equal(tiny.shards, 1);
+    assert.equal(tiny.typecheckConcurrency, 1);
+    assert.equal(tiny.lintConcurrency, 1);
+    assert.equal(tiny.devnetBuildWorkers, 1);
+    assert.equal(tiny.devnetReserveGb, tiny.phase1BudgetGb);
+
     const mid = computeResourcePlan({
       availableRamGb: 24,
       cpus: 32,
@@ -129,9 +216,7 @@ describe("computeResourcePlan", () => {
     });
     assert.equal(mid.devnetReserveGb, 0);
     assert.equal(mid.shards, 4);
-  });
 
-  test("charges 2.5 GiB per challenger fork and respects CPU and package ceilings", () => {
     assert.throws(
       () =>
         buildPlan(
@@ -142,76 +227,147 @@ describe("computeResourcePlan", () => {
             "2",
             "--skip-plutarch",
           ]),
-          {
-            root: "/home/dev/midgard",
-            cpus: 32,
-          },
+          { root: REPO_ROOT, cpus: 32 },
         ),
-      /one mg-challenger worker/,
+      /one mg-challenger worker/u,
     );
-    for (const [availableRamGb, cpus, expected] of [
-      [45, 32, 8],
-      [24, 32, 7],
-      [12, 32, 2],
-      [8, 32, 1],
-      [45, 4, 2],
-    ]) {
-      const plan = buildPlan(parseArgs(["--skip-plutarch"]), {
-        root: "/home/dev/midgard",
-        availableRamGb,
-        cpus,
-      });
-      const challenger = plan.phases.phase1.track3.find(
-        (s) => s.id === "ts:mg-challenger",
-      );
-      assert.equal(
-        challenger.env.MIDGARD_WATCHER_FORKS,
-        undefined,
-        "the verifier must not override the challenger's eight-fork ceiling",
-      );
-      assert.equal(challenger.env.MIDGARD_TEST_MAX_FORKS, String(expected));
-      assert.equal(challenger.ramGb, 2.5 * expected);
-      assert.ok(
-        plan.phases.phase1.track3.every(
-          (s) => s.ramGb <= plan.resources.phase1BudgetGb,
-        ),
-      );
+  });
+
+  test("covers every testable demo workspace package and keeps suite worker/env wiring aligned with package configs", () => {
+    const plan = buildPlan(parseArgs(["--mode", "quick"]), {
+      root: REPO_ROOT,
+      availableRamGb: 32,
+      cpus: 16,
+      hasCabal: true,
+      pid: 100,
+      homeDir: "/home/dev",
+    });
+    const { track2, track3 } = plan.phases.phase1;
+    assert.ok(track3.length > 0);
+    const expectedPackages = workspacePackages(REPO_ROOT)
+      .filter((pkg) => pkg.scripts?.test)
+      .map((pkg) => pkg.name)
+      .sort();
+    assert.deepEqual(track3.map((s) => s.pkg).sort(), expectedPackages);
+
+    const tools = track3.find((s) => s.pkg === "midgard-node-tools");
+    assert.equal(tools.env.MIDGARD_NODE_TOOLS_FORKS, String(tools.workers));
+    assert.equal(tools.env.MIDGARD_NODE_TEST_FORKS, undefined);
+
+    const validation = track3.find(
+      (s) => s.pkg === "@al-ft/midgard-validation",
+    );
+    assert.equal(validation.env.VITEST_MAX_WORKERS, undefined);
+    assert.equal(validation.argv.includes("--maxWorkers"), false);
+    assert.equal(
+      validation.env.MIDGARD_TEST_MAX_FORKS,
+      String(validation.workers),
+    );
+
+    const challenger = track3.find((s) => s.pkg === "mg-challenger");
+    assert.equal(challenger.env.MIDGARD_WATCHER_FORKS, undefined);
+    assert.equal(challenger.argv.includes("--maxWorkers"), false);
+
+    const testSupport = track3.find(
+      (s) => s.pkg === "@al-ft/midgard-test-support",
+    );
+    assert.ok(
+      testSupport.argv.includes(
+        `--test-concurrency=${String(testSupport.workers)}`,
+      ),
+    );
+
+    const typecheck = track2.find((s) => s.id === "static:typecheck");
+    assert.ok(
+      typecheck.argv.includes(
+        `--workspace-concurrency=${String(plan.resources.typecheckConcurrency)}`,
+      ),
+    );
+
+    // Every single planned Phase 1 step fits within host CPU and RAM bounds.
+    for (const step of [...track2, ...track3]) {
+      assert.ok(step.workers >= 1 && step.workers <= plan.resources.cpus);
+      assert.ok(step.ramGb <= plan.resources.phase1BudgetGb);
     }
+  });
+
+  test("bench-only prepares both native crates and pins sequencer fast bench to check/no-write", () => {
+    const plan = buildPlan(parseArgs(["--bench-only"]), {
+      root: REPO_ROOT,
+      availableRamGb: 24,
+      cpus: 16,
+      pid: 103,
+      homeDir: "/home/dev",
+    });
+    assert.deepEqual(
+      plan.phases.phase0.map((s) => s.id),
+      [
+        "prep:blueprint",
+        "prep:native:@al-ft/midgard-validation",
+        "prep:native:@al-ft/midgard-mpf-native",
+      ],
+    );
+    const seqBench = plan.phases.phase2.find(
+      (s) => s.id === "bench:sequencer-fast",
+    );
+    assert.equal(seqBench.env.SUBMIT_CHECK_BENCH_VARIANT, "check");
+    assert.equal(seqBench.env.BENCH_NO_WRITE, "1");
+    assert.ok(seqBench.unsetEnv.includes("SUBMIT_CHECK_BENCH_SHAPE"));
+  });
+
+  test("release mode configures graceful sharded teardown and shares devnet:down argv helper", () => {
+    const plan = buildPlan(
+      parseArgs(["--mode", "release", "--shards", "3", "--skip-plutarch"]),
+      {
+        root: "/home/dev/midgard",
+        availableRamGb: 32,
+        cpus: 16,
+        pid: 104,
+        homeDir: "/home/dev",
+      },
+    );
+    const releaseStep = plan.phases.phase3[0];
+    assert.equal(releaseStep.id, "release:watcher-journeys-sharded");
+    assert.equal(releaseStep.killGraceMs, 30_000);
+    assert.equal(releaseStep.gracefulPidSignal, true);
+    assert.deepEqual(
+      plan.phases.phase1.track1Teardown,
+      buildDevnetDownStep(plan.devnetRunDir, plan.devnetWorktreeDir, {
+        includeL1: true,
+      }),
+    );
   });
 });
 
-describe("devnet paths & worktree isolation", () => {
-  test("places short non-/tmp run dir inside repo artifacts when within socket cap", () => {
+describe("devnet paths, worktree ownership & sync", () => {
+  test("derives short non-/tmp run dir and rejects symlinked /tmp or caller-root overrides", (t) => {
     const dir = resolveDevnetRunDir("/home/dev/midgard", {
       pid: 4242,
       homeDir: "/home/dev",
     });
     assert.equal(dir, "/home/dev/midgard/artifacts/vpr-4242");
-    assert.ok(!dir.startsWith("/tmp"));
     assert.ok(
       Buffer.byteLength(`${dir}/cardano/ipc/node.socket`, "utf8") <= 100,
     );
-  });
 
-  test("falls back to home .cache when repo root would exceed 100-byte socket cap", () => {
-    const deepRoot =
-      "/home/dev/very/deeply/nested/workspace/directory/that/overflows/sun/path/midgard";
-    const dir = resolveDevnetRunDir(deepRoot, {
-      pid: 9999,
-      homeDir: "/home/dev",
-    });
-    assert.equal(dir, "/home/dev/.cache/vpr-9999");
-    assert.ok(!dir.startsWith("/tmp"));
-    assert.ok(
-      Buffer.byteLength(`${dir}/cardano/ipc/node.socket`, "utf8") <= 100,
+    const deepDir = resolveDevnetRunDir(
+      "/home/dev/very/deeply/nested/workspace/directory/that/overflows/sun/path/midgard",
+      { pid: 9999, homeDir: "/home/dev" },
     );
-  });
+    assert.equal(deepDir, "/home/dev/.cache/vpr-9999");
 
-  test("derives cached detached worktree outside /tmp and refuses /tmp or caller root", () => {
-    const wt = resolveDevnetWorktreeDir("/home/dev/midgard", {
-      homeDir: "/home/dev",
-    });
-    assert.match(wt, /^\/home\/dev\/\.cache\/vpr-wt-[a-f0-9]{8}$/u);
+    const scratch = mkdtempSync(join(tmpdir(), "verify-pr-symlink-"));
+    t.after(() => rmSync(scratch, { recursive: true, force: true }));
+    const fakeCheckout = join(scratch, "checkout");
+    const checkoutAlias = join(scratch, "checkout-alias");
+    mkdirSync(fakeCheckout, { recursive: true });
+    symlinkSync(fakeCheckout, checkoutAlias);
+
+    assert.throws(
+      () => resolveDevnetWorktreeDir(fakeCheckout, { override: checkoutAlias }),
+      UsageError,
+      "symlink alias to caller checkout must be refused",
+    );
     assert.throws(
       () =>
         resolveDevnetWorktreeDir("/home/dev/midgard", {
@@ -219,328 +375,225 @@ describe("devnet paths & worktree isolation", () => {
         }),
       UsageError,
     );
-    assert.throws(
-      () =>
-        resolveDevnetWorktreeDir("/home/dev/midgard", {
-          override: "/home/dev/midgard",
-        }),
-      UsageError,
-    );
   });
 
-  test("excludes build outputs, node_modules, target, and plutus.json* from worktree sync", () => {
+  test("excludes generated package outputs while preserving demo/vendor tarballs", () => {
     assert.equal(
-      isExcludedWorktreeSyncPath("demo/node_modules/foo/index.js"),
+      isExcludedWorktreeSyncPath(
+        "demo/vendor/mpf-1.3.1-midgard.1.tgz",
+        REPO_ROOT,
+      ),
+      false,
+    );
+    assert.equal(
+      isExcludedWorktreeSyncPath(
+        "demo/midgard-validation/vendor/merkle-patricia-forestry/index.js",
+        REPO_ROOT,
+      ),
       true,
     );
-    assert.equal(isExcludedWorktreeSyncPath("demo/mg-node/dist/cli.js"), true);
+    assert.equal(
+      isExcludedWorktreeSyncPath("demo/mg-node/dist/cli.js", REPO_ROOT),
+      true,
+    );
     assert.equal(
       isExcludedWorktreeSyncPath(
         "demo/midgard-mpf-native/native/target/release/bin",
+        REPO_ROOT,
       ),
       true,
     );
     assert.equal(
-      isExcludedWorktreeSyncPath("onchain/plutarch/plutus.json"),
+      isExcludedWorktreeSyncPath("onchain/plutarch/plutus.json", REPO_ROOT),
       true,
     );
     assert.equal(
-      isExcludedWorktreeSyncPath(
-        "onchain/plutarch/plutus.json.deployment.json",
-      ),
-      true,
-    );
-    assert.equal(
-      isExcludedWorktreeSyncPath(
-        "onchain/plutarch/build/interactive/plutus.json",
-      ),
-      true,
-    );
-    assert.equal(
-      isExcludedWorktreeSyncPath("demo/midgard-core/src/index.ts"),
-      false,
-    );
-    assert.equal(
-      isExcludedWorktreeSyncPath(
-        "demo/midgard-core/src/generated-deployment-profiles.ts",
-      ),
+      isExcludedWorktreeSyncPath("demo/midgard-core/src/index.ts", REPO_ROOT),
       false,
     );
   });
 
-  test("syncDevnetWorktree syncs HEAD + dirty edits into detached worktree without mutating caller checkout", () => {
-    const sandbox = mkdtempSync(join(tmpdir(), "verify-pr-wt-"));
-    const repo = join(sandbox, "caller");
-    const wt = join(sandbox, "cached-wt");
-    try {
-      mkdirSync(join(repo, "demo/midgard-core/src"), { recursive: true });
-      mkdirSync(join(repo, "onchain/plutarch/src/Midgard/Env"), {
-        recursive: true,
-      });
-      git(repo, ["-c", "init.defaultBranch=main", "init", "--quiet"]);
-      writeFileSync(
-        join(repo, "demo/midgard-core/src/a.ts"),
-        "export const a = 1;\n",
-      );
-      writeFileSync(
-        join(repo, "demo/midgard-core/src/old.ts"),
-        "export const old = 1;\n",
-      );
-      writeFileSync(
-        join(repo, "demo/midgard-core/src/generated-deployment-profiles.ts"),
-        'export const PROFILE = "preprod-testing";\n',
-      );
-      git(repo, ["add", "--all"]);
-      git(repo, [
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.com",
-        "commit",
-        "--quiet",
-        "-m",
-        "init",
-      ]);
+  test("distinguishes git copy (C) from rename (R) in porcelain-z parsing", () => {
+    const copied = parseGitStatusPorcelainZ("C  new-copy.ts\0original.ts\0");
+    assert.deepEqual(copied, ["new-copy.ts"]);
 
-      // Dirty edits in caller checkout + excluded build artifacts.
-      writeFileSync(
-        join(repo, "demo/midgard-core/src/a.ts"),
-        "export const a = 2;\n",
-      );
-      writeFileSync(
-        join(repo, "demo/midgard-core/src/new.ts"),
-        "export const n = 3;\n",
-      );
-      rmSync(join(repo, "demo/midgard-core/src/old.ts"));
-      mkdirSync(join(repo, "demo/midgard-core/dist"), { recursive: true });
-      writeFileSync(join(repo, "demo/midgard-core/dist/index.js"), "built\n");
-      writeFileSync(join(repo, "onchain/plutarch/plutus.json"), "{}");
-
-      const first = syncDevnetWorktree({ root: repo, worktreeDir: wt });
-      assert.equal(first.created, true);
-      assert.equal(
-        readFileSync(join(wt, "demo/midgard-core/src/a.ts"), "utf8"),
-        "export const a = 2;\n",
-      );
-      assert.equal(
-        readFileSync(join(wt, "demo/midgard-core/src/new.ts"), "utf8"),
-        "export const n = 3;\n",
-      );
-      assert.equal(existsSync(join(wt, "demo/midgard-core/src/old.ts")), false);
-      assert.equal(
-        existsSync(join(wt, "demo/midgard-core/dist/index.js")),
-        false,
-      );
-      assert.equal(existsSync(join(wt, "onchain/plutarch/plutus.json")), false);
-
-      // Simulate devnet-stack overwriting generated profile inside the isolated worktree.
-      writeFileSync(
-        join(wt, "demo/midgard-core/src/generated-deployment-profiles.ts"),
-        'export const PROFILE = "local-devnet-testing";\n',
-      );
-      // Caller checkout remains untouched on preprod-testing!
-      assert.equal(
-        readFileSync(
-          join(repo, "demo/midgard-core/src/generated-deployment-profiles.ts"),
-          "utf8",
-        ),
-        'export const PROFILE = "preprod-testing";\n',
-      );
-
-      // Revert caller's edit to a.ts & remove new.ts, then re-sync:
-      // cached local-devnet-testing generated profile is preserved in wt, while reverted edits are restored.
-      git(repo, [
-        "checkout",
-        "--",
-        "demo/midgard-core/src/a.ts",
-        "demo/midgard-core/src/old.ts",
-      ]);
-      rmSync(join(repo, "demo/midgard-core/src/new.ts"));
-      const second = syncDevnetWorktree({ root: repo, worktreeDir: wt });
-      assert.equal(second.created, false);
-      assert.equal(
-        readFileSync(join(wt, "demo/midgard-core/src/a.ts"), "utf8"),
-        "export const a = 1;\n",
-      );
-      assert.equal(existsSync(join(wt, "demo/midgard-core/src/old.ts")), true);
-      assert.equal(existsSync(join(wt, "demo/midgard-core/src/new.ts")), false);
-      assert.equal(
-        readFileSync(
-          join(wt, "demo/midgard-core/src/generated-deployment-profiles.ts"),
-          "utf8",
-        ),
-        'export const PROFILE = "local-devnet-testing";\n',
-      );
-    } finally {
-      if (existsSync(wt)) {
-        spawnSync("git", ["worktree", "remove", "--force", wt], {
-          cwd: repo,
-          env: cleanGitEnv(),
-        });
-      }
-      rmSync(sandbox, { recursive: true, force: true });
-    }
+    const renamed = parseGitStatusPorcelainZ("R  moved.ts\0old.ts\0");
+    assert.deepEqual(renamed.sort(), ["moved.ts", "old.ts"]);
   });
-});
 
-describe("buildPlan", () => {
-  test("quick mode skips devnet and orders all TS suites in a single queue", () => {
-    const plan = buildPlan(parseArgs(["--mode", "quick"]), {
-      root: "/home/dev/midgard",
-      availableRamGb: 32,
-      cpus: 16,
-      hasCabal: true,
-      pid: 100,
-      homeDir: "/home/dev",
+  test("refuses unowned directories, branch worktrees, and detached worktrees without a valid manifest before mutating", (t) => {
+    const { sandbox, repo, trackWorktree } = initTestRepo(t);
+
+    // 1. Plain existing directory (not a worktree).
+    const plainDir = join(sandbox, "plain-existing");
+    mkdirSync(plainDir, { recursive: true });
+    writeFileSync(join(plainDir, "user-file.txt"), "keep me\n");
+    assert.throws(
+      () => syncDevnetWorktree({ root: repo, worktreeDir: plainDir }),
+      /not a detached verify-pr-owned worktree/u,
+    );
+    assert.equal(
+      readFileSync(join(plainDir, "user-file.txt"), "utf8"),
+      "keep me\n",
+    );
+
+    // 2. Registered sibling branch worktree with uncommitted edits.
+    const siblingWt = trackWorktree(join(sandbox, "sibling-branch"));
+    git(repo, ["worktree", "add", "-b", "feature/wip", siblingWt]);
+    writeFileSync(
+      join(siblingWt, "demo/midgard-core/src/a.ts"),
+      "export const a = 999;\n",
+    );
+    assert.throws(
+      () => syncDevnetWorktree({ root: repo, worktreeDir: siblingWt }),
+      /not a detached verify-pr-owned worktree/u,
+    );
+    assert.equal(
+      readFileSync(join(siblingWt, "demo/midgard-core/src/a.ts"), "utf8"),
+      "export const a = 999;\n",
+    );
+
+    // 3. Detached worktree missing `.verify-pr-sync.json` manifest.
+    const unownedDetached = trackWorktree(join(sandbox, "unowned-detached"));
+    git(repo, ["worktree", "add", "--detach", unownedDetached, "HEAD"]);
+    writeFileSync(
+      join(unownedDetached, "demo/midgard-core/src/a.ts"),
+      "export const a = 777;\n",
+    );
+    assert.throws(
+      () => syncDevnetWorktree({ root: repo, worktreeDir: unownedDetached }),
+      /not a detached verify-pr-owned worktree/u,
+    );
+    assert.equal(
+      readFileSync(join(unownedDetached, "demo/midgard-core/src/a.ts"), "utf8"),
+      "export const a = 777;\n",
+    );
+  });
+
+  test("syncs recreated staged-deletions, renames, demo/vendor tarballs, and skips validation vendor + dist without pruning other worktrees", (t) => {
+    const { sandbox, repo, trackWorktree } = initTestRepo(t);
+    const wt = trackWorktree(join(sandbox, "cached-wt"));
+
+    // Stage deletion of a.ts, then recreate a.ts as untracked with new content.
+    git(repo, ["rm", "--quiet", "demo/midgard-core/src/a.ts"]);
+    writeFileSync(
+      join(repo, "demo/midgard-core/src/a.ts"),
+      "export const a = 42;\n",
+    );
+    // Rename old.ts -> moved.ts.
+    git(repo, [
+      "mv",
+      "demo/midgard-core/src/old.ts",
+      "demo/midgard-core/src/moved.ts",
+    ]);
+    // Update demo/vendor tarball (source!) and write generated validation vendor + dist (excluded!).
+    writeFileSync(join(repo, "demo/vendor/mpf-1.3.1.tgz"), "tarball-v2\n");
+    mkdirSync(join(repo, "demo/midgard-validation/vendor"), {
+      recursive: true,
     });
-    assert.equal(plan.devnetEnabled, false);
-    assert.equal(plan.devnetWorktreeDir, undefined);
-    assert.equal(plan.phases.phase1.track1.length, 0);
-    assert.equal(plan.phases.phase1.track1Teardown, null);
-    const { track3 } = plan.phases.phase1;
-    assert.deepEqual(
-      track3.map((step) => step.id),
-      [
-        "ts:midgard-fault-proofs",
-        "ts:midgard-validation",
-        "ts:midgard-l1-follower",
-        "ts:midgard-node-tools",
-        "ts:mg-sequencer",
-        "ts:mg-challenger",
-        "ts:da-committee-node",
-        "ts:midgard-sdk",
-        "ts:midgard-core",
-        "ts:mg-node",
-        "ts:midgard-replica",
-        "ts:lucid-midgard",
-        "ts:midgard-da",
-        "ts:midgard-mpf-native",
-        "ts:l1-node-transport",
-        "ts:midgard-user-cli",
-        "ts:midgard-app",
-        "ts:midgard-test-support",
-      ],
+    writeFileSync(
+      join(repo, "demo/midgard-validation/vendor/generated.js"),
+      "gen\n",
     );
-    const [proofs, validation, , tools, sequencer] = track3;
-    assert.equal(proofs.env.MIDGARD_FAULT_PROOF_FORKS, "8");
-    assert.equal(tools.env.MIDGARD_NODE_TEST_FORKS, "4");
-    assert.equal(sequencer.env.MIDGARD_NODE_TEST_FORKS, "8");
-    assert.deepEqual(validation.argv.slice(-3), ["--", "--maxWorkers", "8"]);
-    const coreStep = track3.find((s) => s.id === "ts:midgard-core");
-    assert.deepEqual(coreStep.argv.slice(-3), ["--", "--maxWorkers", "4"]);
-    assert.equal(coreStep.env.VITEST_MAX_WORKERS, "4");
-    assert.equal(track3.at(-1).argv.includes("--maxWorkers"), false);
-    assert.equal(plan.phases.phase2.length, buildBenchSteps().length);
-    assert.equal(plan.phases.phase3.length, 0);
+    mkdirSync(join(repo, "demo/midgard-core/dist"), { recursive: true });
+    writeFileSync(join(repo, "demo/midgard-core/dist/index.js"), "built\n");
+
+    // Register a separate prunable worktree and verify sync never prunes it.
+    const unrelated = join(sandbox, "prunable-other");
+    git(repo, ["worktree", "add", "--detach", unrelated, "HEAD"]);
+    rmSync(unrelated, { recursive: true, force: true });
+    const listBefore = git(repo, ["worktree", "list", "--porcelain"]);
+    assert.ok(listBefore.includes(unrelated));
+
+    const first = syncDevnetWorktree({ root: repo, worktreeDir: wt });
+    assert.equal(first.created, true);
+    assert.equal(
+      readFileSync(join(wt, "demo/midgard-core/src/a.ts"), "utf8"),
+      "export const a = 42;\n",
+      "staged deletion recreated as untracked must survive sync",
+    );
+    assert.equal(existsSync(join(wt, "demo/midgard-core/src/old.ts")), false);
+    assert.equal(
+      readFileSync(join(wt, "demo/midgard-core/src/moved.ts"), "utf8"),
+      "export const old = 1;\n",
+    );
+    assert.equal(
+      readFileSync(join(wt, "demo/vendor/mpf-1.3.1.tgz"), "utf8"),
+      "tarball-v2\n",
+      "demo/vendor tarball must be synced",
+    );
+    assert.equal(
+      existsSync(join(wt, "demo/midgard-validation/vendor/generated.js")),
+      false,
+      "declared package output demo/midgard-validation/vendor must be excluded",
+    );
+    assert.equal(
+      existsSync(join(wt, "demo/midgard-core/dist/index.js")),
+      false,
+    );
     assert.ok(
-      plan.phases.phase1.track2.some(
-        (s) => s.id === "plutarch:tests" && !s.optionalSkipReason,
-      ),
+      git(repo, ["worktree", "list", "--porcelain"]).includes(unrelated),
+      "syncDevnetWorktree must not run repo-wide git worktree prune",
     );
-  });
 
-  test("pre-pr mode isolates Track 1 into cached devnet worktree with pre-pr journey and spot-check family", () => {
-    const plan = buildPlan(parseArgs(["--mode", "pre-pr"]), {
-      root: "/home/dev/midgard",
-      availableRamGb: 32,
-      cpus: 16,
-      hasCabal: false,
-      pid: 101,
-      homeDir: "/home/dev",
-    });
-    assert.equal(plan.devnetEnabled, true);
-    assert.ok(plan.devnetWorktreeDir.startsWith("/home/dev/.cache/vpr-wt-"));
-    assert.equal(plan.phases.phase1.track1[0].id, "devnet:sync-worktree");
-    for (const step of plan.phases.phase1.track1) {
-      assert.equal(step.cwd, plan.devnetWorktreeDir);
-    }
-    assert.equal(plan.phases.phase1.track1Teardown.cwd, plan.devnetWorktreeDir);
-    const up = plan.phases.phase1.track1.find((s) => s.id === "devnet:up");
-    assert.ok(up.argv.includes("--warm-cache"));
-    assert.ok(up.argv.includes("--stable-window"));
-    assert.ok(up.argv.includes("5"));
-    assert.ok(up.argv.includes("--further-nodes"));
-    const journey = plan.phases.phase1.track1.find(
-      (s) => s.id === "devnet:journey",
+    // Re-syncing an owned worktree after reverting edits restores clean files
+    // while keeping local-devnet-testing generated profile overrides intact.
+    writeFileSync(
+      join(wt, "demo/midgard-core/src/generated-deployment-profiles.ts"),
+      'export const PROFILE = "local-devnet-testing";\n',
     );
-    assert.deepEqual(journey.argv.slice(-4), [
-      "--idle",
-      "0",
-      "--mode",
-      "pre-pr",
-    ]);
-    const fault = plan.phases.phase1.track1.find(
-      (s) => s.id === "devnet:fault-journey",
-    );
-    assert.deepEqual(fault.argv.slice(-2), ["--families", "invalidSignature"]);
-    const plutarch = plan.phases.phase1.track2.find(
-      (s) => s.id === "plutarch:tests",
-    );
-    assert.equal(plutarch.optionalSkipReason, "cabal not found on PATH");
-    assert.equal(plan.phases.phase3.length, 0);
-  });
-
-  test("release mode switches journey to full and runs sharded 52-family campaign in isolated devnet worktree", () => {
-    const plan = buildPlan(
-      parseArgs(["--mode", "release", "--shards", "5", "--skip-plutarch"]),
-      {
-        root: "/home/dev/midgard",
-        availableRamGb: 40,
-        cpus: 32,
-        hasCabal: true,
-        pid: 102,
-        homeDir: "/home/dev",
-      },
-    );
-    const journey = plan.phases.phase1.track1.find(
-      (s) => s.id === "devnet:journey",
-    );
-    assert.deepEqual(journey.argv.slice(-4), ["--idle", "0", "--mode", "full"]);
+    git(repo, ["reset", "--hard", "HEAD", "--quiet"]);
+    const second = syncDevnetWorktree({ root: repo, worktreeDir: wt });
+    assert.equal(second.created, false);
     assert.equal(
-      plan.phases.phase1.track2.some((s) => s.id === "plutarch:tests"),
-      false,
+      readFileSync(join(wt, "demo/midgard-core/src/a.ts"), "utf8"),
+      "export const a = 1;\n",
     );
-    assert.equal(plan.phases.phase3.length, 1);
-    assert.equal(plan.phases.phase3[0].cwd, plan.devnetWorktreeDir);
-    assert.deepEqual(plan.phases.phase3[0].argv.slice(-5), [
-      "run",
-      "watcher-journeys:sharded",
-      "--",
-      "--shards",
-      "5",
-    ]);
-  });
-
-  test("bench-only mode plans only native-validation/blueprint prep and the 4 fast benchmarks", () => {
-    const plan = buildPlan(parseArgs(["--bench-only"]), {
-      root: "/home/dev/midgard",
-      availableRamGb: 24,
-      cpus: 16,
-      pid: 103,
-      homeDir: "/home/dev",
-    });
-    assert.equal(plan.benchOnly, true);
-    assert.deepEqual(
-      plan.phases.phase0.map((s) => s.id),
-      ["prep:blueprint", "prep:native:@al-ft/midgard-validation"],
+    assert.equal(existsSync(join(wt, "demo/midgard-core/src/old.ts")), true);
+    assert.equal(existsSync(join(wt, "demo/midgard-core/src/moved.ts")), false);
+    assert.equal(
+      readFileSync(
+        join(wt, "demo/midgard-core/src/generated-deployment-profiles.ts"),
+        "utf8",
+      ),
+      'export const PROFILE = "local-devnet-testing";\n',
     );
-    assert.deepEqual(
-      plan.phases.phase2.map((s) => s.id),
-      [
-        "bench:native-validation",
-        "bench:mg-node-projection",
-        "bench:mpf-1m",
-        "bench:sequencer-fast",
-      ],
-    );
-    assert.equal(plan.phases.phase1.track1.length, 0);
-    assert.equal(plan.phases.phase1.track2.length, 0);
-    assert.equal(plan.phases.phase1.track3.length, 0);
   });
 });
 
-describe("validateOfflinePostgresEnv & Docker cleanup fallback", () => {
-  test("refuses live-stack POSTGRES_PORT=55433 or non-5433 ports, allows unset or 5433", () => {
+describe("sampleProcMemory & Docker cleanup fallback", () => {
+  test("sums descendant VmRSS on Linux and reports unavailable child RSS as null on non-Linux", () => {
+    const files = {
+      "/proc/100/stat": "100 (node) S 1 100 100 0 -1",
+      "/proc/100/status": "Name:\tnode\nVmRSS:\t102400 kB\n",
+      "/proc/101/stat": "101 (vitest worker) S 100 100 100 0 -1",
+      "/proc/101/status": "Name:\tvitest\nVmRSS:\t204800 kB\n",
+      "/proc/102/stat": "102 (cargo) S 101 100 100 0 -1",
+      "/proc/102/status": "Name:\tcargo\nVmRSS:\t51200 kB\n",
+      "/proc/meminfo":
+        "MemTotal:       62914560 kB\nMemAvailable:   31457280 kB\n",
+    };
+    const linuxSnap = sampleProcMemory({
+      rootPids: [100, 101],
+      readDir: () => ["100", "101", "102", "self"],
+      readFile: (path) => files[path],
+    });
+    assert.equal(linuxSnap.rssMiBByRoot.get(100), 350);
+    assert.equal(linuxSnap.rssMiBByRoot.get(101), 250);
+    assert.equal(linuxSnap.hostUsedGiB, 30);
+    assert.equal(linuxSnap.hostAvailGiB, 30);
+
+    const nonLinuxSnap = sampleProcMemory({
+      rootPids: [process.pid, 999999],
+      readDir: () => {
+        throw new Error("ENOENT");
+      },
+    });
+    assert.equal(typeof nonLinuxSnap.rssMiBByRoot.get(process.pid), "number");
+    assert.equal(nonLinuxSnap.rssMiBByRoot.get(999999), null);
+  });
+
+  test("validates offline POSTGRES_PORT and falls back to docker alpine on EACCES cleanup", () => {
     assert.equal(validateOfflinePostgresEnv({}), null);
     assert.equal(validateOfflinePostgresEnv({ POSTGRES_PORT: "5433" }), null);
     assert.match(
@@ -551,9 +604,7 @@ describe("validateOfflinePostgresEnv & Docker cleanup fallback", () => {
       validateOfflinePostgresEnv({ POSTGRES_PORT: "5432" }),
       /away from the test server on 5433/u,
     );
-  });
 
-  test("falls back to docker alpine cleanup when rmSync hits EACCES on container-owned files", () => {
     let rmCalls = 0;
     const dockerCalls = [];
     const res = removeRunDirWithDockerFallback("/home/dev/.cache/vpr-55", {
@@ -574,234 +625,396 @@ describe("validateOfflinePostgresEnv & Docker cleanup fallback", () => {
     assert.deepEqual(res, { removed: true, usedDockerFallback: true });
     assert.equal(rmCalls, 2);
     assert.equal(dockerCalls.length, 1);
-    assert.equal(dockerCalls[0][0], "docker");
-    assert.ok(dockerCalls[0].includes("alpine"));
   });
 });
 
-describe("sampleProcMemory", () => {
-  test("sums descendant VmRSS in MiB and reads host meminfo", () => {
-    const files = {
-      "/proc/100/stat": "100 (node) S 1 100 100 0 -1",
-      "/proc/100/status": "Name:\tnode\nVmRSS:\t102400 kB\n",
-      "/proc/101/stat": "101 (vitest worker) S 100 100 100 0 -1",
-      "/proc/101/status": "Name:\tvitest\nVmRSS:\t204800 kB\n",
-      "/proc/102/stat": "102 (cargo) S 101 100 100 0 -1",
-      "/proc/102/status": "Name:\tcargo\nVmRSS:\t51200 kB\n",
-      "/proc/999/stat": "999 (other) S 1 999 999 0 -1",
-      "/proc/999/status": "Name:\tother\nVmRSS:\t999999 kB\n",
-      "/proc/meminfo":
-        "MemTotal:       62914560 kB\nMemAvailable:   31457280 kB\n",
-    };
-    const snap = sampleProcMemory({
-      rootPids: [100, 101],
-      readDir: () => ["100", "101", "102", "999", "self", "meminfo"],
-      readFile: (path) => {
-        if (!(path in files)) throw new Error("ENOENT");
-        return files[path];
-      },
-    });
-    assert.equal(snap.rssMiBByRoot.get(100), 350);
-    assert.equal(snap.rssMiBByRoot.get(101), 250);
-    assert.equal(snap.hostUsedGiB, 30);
-    assert.equal(snap.hostAvailGiB, 30);
-  });
-});
-
-describe("runVerifyPr orchestration invariants", () => {
-  test("refuses ambient POSTGRES_PORT=55433 before running any step", async () => {
-    const plan = buildPlan(parseArgs(["--mode", "quick"]), {
-      root: "/home/dev/midgard",
+describe("runVerifyPr env hygiene, scheduling, gating & scorecard", () => {
+  test("sanitizes blueprint/fork overrides and maps PGPORT=5433 onto prep:postgres despite ambient PGPORT=5432", async () => {
+    const plan = buildPlan(parseArgs(["--mode", "quick", "--skip-plutarch"]), {
+      root: REPO_ROOT,
       availableRamGb: 24,
       cpus: 16,
-      hasCabal: false,
     });
-    const ran = [];
+    const seenById = new Map();
     const outcome = await runVerifyPr(plan, {
-      root: "/home/dev/midgard",
-      env: { POSTGRES_PORT: "55433" },
-      say: () => {},
-      runCommand: async (step) => {
-        ran.push(step.id);
-        return { exitCode: 0, durationMs: 1, peakRssMiB: 10 };
-      },
-    });
-    assert.equal(outcome.exitCode, 1);
-    assert.deepEqual(ran, []);
-    assert.equal(outcome.results[0].id, "prep:postgres-env");
-    assert.match(outcome.results[0].note, /55433/u);
-  });
-
-  test("prevents inherited overrides of coverage, worker caps and database isolation", async () => {
-    const plan = buildPlan(
-      parseArgs(["--mode", "quick", "--skip-bench", "--skip-plutarch"]),
-      {
-        root: "/home/dev/midgard",
-        availableRamGb: 24,
-        cpus: 16,
-      },
-    );
-    const seenEnvs = [];
-    const outcome = await runVerifyPr(plan, {
-      root: "/home/dev/midgard",
+      root: REPO_ROOT,
       env: {
+        PGPORT: "5432",
+        PGHOST: "10.0.0.9",
         MIDGARD_TEST_TIER: "fast",
         MIDGARD_SKIP_DB_TESTS: "1",
+        MIDGARD_REAL_BLUEPRINT_PATH: "/stale/custom/plutus.json",
+        MIDGARD_FAULT_PROOF_FORKS: "99",
+        MIDGARD_VALIDATION_FORKS: "99",
+        MIDGARD_NODE_TOOLS_FORKS: "99",
+        MIDGARD_NODE_TEST_FORKS: "99",
         MIDGARD_WATCHER_FORKS: "99",
         VITEST_MAX_WORKERS: "99",
-        MIDGARD_TEST_DATABASE_PREFIX: "midgard_test_shared",
+        MIDGARD_TEST_DATABASE_PREFIX: "shared_bad",
+        SUBMIT_CHECK_BENCH_SHAPE: "1/2",
+        SUBMIT_CHECK_BENCH_VARIANT: "twoDecodes",
       },
       say: () => {},
-      checkPostgres: async () => true,
+      checkPostgres: async () => false,
       ensureBlueprintFn: async () => ({ action: "none" }),
       checkNativeFn: () => ({ status: "fresh" }),
-      runCommand: async (_step, { env }) => {
-        seenEnvs.push(env);
-        return { exitCode: 0, durationMs: 1, peakRssMiB: 16 };
+      runCommand: async (step, { env }) => {
+        seenById.set(step.id, env);
+        return {
+          exitCode: 0,
+          durationMs: 1,
+          peakRssMiB: 64,
+          ...(step.captureBench
+            ? { stdout: sampleBenchLine({ suite: step.id }) }
+            : {}),
+        };
       },
     });
     assert.equal(outcome.exitCode, 0);
-    assert.ok(seenEnvs.length > 0);
-    for (const env of seenEnvs) {
-      assert.equal(env.MIDGARD_TEST_TIER, "all");
-      assert.equal(env.MIDGARD_SKIP_DB_TESTS, undefined);
-      assert.equal(env.POSTGRES_PORT, "5433");
-      assert.equal(env.MIDGARD_WATCHER_FORKS, undefined);
-      assert.equal(env.VITEST_MAX_WORKERS, undefined);
-      assert.equal(env.MIDGARD_TEST_DATABASE_PREFIX, undefined);
+
+    const pgEnv = seenById.get("prep:postgres");
+    assert.equal(pgEnv.PGPORT, "5433");
+    assert.equal(pgEnv.PGHOST, "127.0.0.1");
+    assert.equal(pgEnv.PGUSER, "postgres");
+    assert.equal(pgEnv.PGPASSWORD, "postgres");
+    assert.equal(pgEnv.PGDATABASE, "postgres");
+
+    const seqBenchEnv = seenById.get("bench:sequencer-fast");
+    assert.equal(seqBenchEnv.SUBMIT_CHECK_BENCH_VARIANT, "check");
+    assert.equal(seqBenchEnv.SUBMIT_CHECK_BENCH_SHAPE, undefined);
+    assert.equal(seqBenchEnv.BENCH_NO_WRITE, "1");
+
+    for (const [id, env] of seenById) {
+      assert.equal(env.MIDGARD_REAL_BLUEPRINT_PATH, undefined, id);
+      assert.equal(env.MIDGARD_SKIP_DB_TESTS, undefined, id);
+      assert.equal(env.MIDGARD_TEST_DATABASE_PREFIX, undefined, id);
+      assert.equal(env.MIDGARD_TEST_TIER, "all", id);
+      if (id !== "ts:midgard-fault-proofs") {
+        assert.equal(env.MIDGARD_FAULT_PROOF_FORKS, undefined, id);
+      }
+      if (id !== "ts:midgard-node-tools") {
+        assert.equal(env.MIDGARD_NODE_TOOLS_FORKS, undefined, id);
+      }
+      if (id !== "ts:mg-sequencer") {
+        assert.equal(env.MIDGARD_NODE_TEST_FORKS, undefined, id);
+      }
+      assert.equal(env.MIDGARD_VALIDATION_FORKS, undefined, id);
+      assert.equal(env.MIDGARD_WATCHER_FORKS, undefined, id);
     }
   });
 
-  test("backfills within RAM, overlaps long suites and formatting, and drains every track before benchmarks even on failure", async () => {
-    const plan = buildPlan(parseArgs(["--mode", "pre-pr"]), {
-      root: "/home/dev/midgard",
-      availableRamGb: 32,
-      cpus: 32,
-      hasCabal: false,
-      pid: 777,
-      homeDir: "/home/dev",
-    });
+  test("bounds peak admitted CPU workers and RAM across all tracks on constrained and large hosts", async () => {
+    const nextTurn = () => new Promise((done) => setImmediate(done));
+    for (const [label, availableRamGb, cpus] of [
+      ["8 vCPU / 32 GiB", 32, 8],
+      ["4 vCPU / 8 GiB", 8, 4],
+      ["32 vCPU / 32 GiB", 32, 32],
+    ]) {
+      const plan = buildPlan(
+        parseArgs(["--mode", "pre-pr", "--skip-plutarch"]),
+        {
+          root: "/home/dev/midgard",
+          availableRamGb,
+          cpus,
+          pid: 700,
+          homeDir: "/home/dev",
+        },
+      );
 
-    const active = new Set();
-    const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
-    let activeGb = 0;
-    let peakGb = 0;
-    let activePhase1 = 0;
-    let benchStartedWhilePhase1Active = false;
-    const executed = [];
-    const cleaned = [];
+      let activeWorkers = 0;
+      let peakWorkers = 0;
+      let activeGb = 0;
+      let peakGb = 0;
+      let activePhase1 = 0;
+      let benchOverlap = false;
+      let devnetActive = false;
+      let track1Workers = 0;
+      let maxConcurrentSteps = 0;
+      const activeSteps = new Set();
 
-    const outcome = await runVerifyPr(plan, {
-      root: "/home/dev/midgard",
-      say: () => {},
-      checkPostgres: async () => true,
-      ensureBlueprintFn: async () => ({ action: "none" }),
-      checkNativeFn: () => ({ status: "fresh" }),
-      syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
-        created: false,
-        headSha: "abc",
-        worktreeDir,
-        copiedCount: 0,
-      }),
-      hasWorktreeNodeModules: () => true,
-      hasWorktreeDevnetDist: () => true,
-      hasRunEnv: () => true,
-      cleanupDir: (dir) => cleaned.push(dir),
-      runCommand: async (step) => {
-        executed.push(step.id);
-        if (step.phase === "phase1") activePhase1 += 1;
-        active.add(step.id);
-        activeGb += step.ramGb ?? 0;
-        peakGb = Math.max(peakGb, activeGb);
-        if (step.phase === "phase2" && activePhase1 > 0) {
-          benchStartedWhilePhase1Active = true;
-        }
-        // Other commands complete on microtasks. Keep formatting alive
-        // through lint, and the longest suite running until both tracks drain.
-        if (step.id === "ts:midgard-fault-proofs") {
+      const outcome = await runVerifyPr(plan, {
+        root: "/home/dev/midgard",
+        say: () => {},
+        checkPostgres: async () => true,
+        ensureBlueprintFn: async () => ({ action: "none" }),
+        checkNativeFn: () => ({ status: "fresh" }),
+        syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
+          created: false,
+          headSha: "a".repeat(40),
+          worktreeDir,
+          copiedCount: 0,
+        }),
+        withWorktreeLeaseFn: noopLease,
+        hasWorktreeNodeModules: () => true,
+        hasWorktreeDevnetDist: () => true,
+        hasRunEnv: () => true,
+        cleanupDir: () => {},
+        runCommand: async (step) => {
+          const isTrack1 = step.track === "track1:devnet";
+          if (step.phase === "phase1") {
+            activePhase1 += 1;
+            activeSteps.add(step.id);
+            maxConcurrentSteps = Math.max(maxConcurrentSteps, activeSteps.size);
+            if (isTrack1) {
+              if (!devnetActive) {
+                devnetActive = true;
+                track1Workers = plan.resources.devnetBuildWorkers;
+                activeWorkers += track1Workers;
+                activeGb += plan.resources.devnetReserveGb;
+              }
+            } else {
+              activeWorkers += step.workers ?? 1;
+              activeGb += step.ramGb ?? 0;
+            }
+            peakWorkers = Math.max(peakWorkers, activeWorkers);
+            peakGb = Math.max(peakGb, activeGb);
+          }
+          if (step.phase === "phase2" && activePhase1 > 0) {
+            benchOverlap = true;
+          }
           await nextTurn();
-          await nextTurn();
-        }
-        if (step.id === "ts:mg-sequencer") {
-          assert.ok(active.has("ts:midgard-fault-proofs"));
-          assert.equal(step.env.MIDGARD_NODE_TEST_FORKS, String(step.workers));
-        }
-        if (step.id === "ts:mg-challenger") {
-          assert.ok(active.has("ts:midgard-fault-proofs"));
-          // Of 26 GiB, eight proof workers own 12. Up to five watcher
-          // workers fit alongside them, fewer while other suites run.
-          assert.ok(step.workers >= 4 && step.workers <= 5);
-          assert.equal(step.env.MIDGARD_TEST_MAX_FORKS, String(step.workers));
-          assert.equal(step.ramGb, 2.5 * step.workers);
-        }
-        if (step.id === "static:fmt-check") await nextTurn();
-        if (step.id === "static:lint") {
-          assert.ok(active.has("static:fmt-check"));
-        }
-        await Promise.resolve();
-        active.delete(step.id);
-        activeGb -= step.ramGb ?? 0;
-        if (step.phase === "phase1") activePhase1 -= 1;
-        if (step.id === "devnet:journey") {
+          if (
+            step.id === "ts:midgard-fault-proofs" ||
+            step.id === "static:typecheck"
+          ) {
+            await nextTurn();
+          }
+          if (step.phase === "phase1") {
+            activePhase1 -= 1;
+            activeSteps.delete(step.id);
+            if (isTrack1) {
+              if (step.id === "devnet:up") {
+                const delta =
+                  track1Workers - plan.resources.devnetRuntimeWorkers;
+                activeWorkers -= delta;
+                track1Workers = plan.resources.devnetRuntimeWorkers;
+              }
+              if (step.id === "devnet:down") {
+                activeWorkers -= track1Workers;
+                activeGb -= plan.resources.devnetReserveGb;
+                devnetActive = false;
+                track1Workers = 0;
+              }
+            } else {
+              activeWorkers -= step.workers ?? 1;
+              activeGb -= step.ramGb ?? 0;
+            }
+          }
           return {
-            exitCode: 1,
-            durationMs: 5,
-            peakRssMiB: 256,
-            note: "simulated failure",
+            exitCode: 0,
+            durationMs: 2,
+            peakRssMiB: 128,
+            ...(step.captureBench
+              ? { stdout: sampleBenchLine({ suite: step.id }) }
+              : {}),
           };
-        }
-        return { exitCode: 0, durationMs: 2, peakRssMiB: 128 };
-      },
-    });
+        },
+      });
 
-    assert.equal(outcome.exitCode, 1);
-    assert.ok(peakGb >= 24 && peakGb <= plan.resources.phase1BudgetGb);
-    const tests = executed.filter((id) => id.startsWith("ts:"));
-    assert.equal(tests[0], "ts:midgard-fault-proofs");
-    assert.deepEqual(
-      tests.toSorted(),
-      plan.phases.phase1.track3.map((s) => s.id).sort(),
-    );
-    assert.ok(executed.includes("static:fmt-check"));
-    assert.ok(executed.includes("bench:sequencer-fast"));
-    assert.equal(
-      benchStartedWhilePhase1Active,
-      false,
-      "Phase 2 must wait for Phase 1",
-    );
-    assert.ok(!executed.includes("prep:postgres"), "reuses listening Postgres");
-    assert.ok(
-      !executed.includes("devnet:fault-journey"),
-      "stops track 1 after journey fails",
-    );
-    assert.ok(
-      executed.includes("devnet:down"),
-      "always tears down devnet in finally",
-    );
-    assert.equal(
-      cleaned.length,
-      0,
-      "keeps failed devnet run dir for log inspection",
-    );
-    const downResult = outcome.results.find((r) => r.id === "devnet:down");
-    assert.equal(downResult?.status, "passed");
+      assert.equal(outcome.exitCode, 0, label);
+      assert.equal(
+        benchOverlap,
+        false,
+        `${label}: Phase 2 must wait for Phase 1`,
+      );
+      assert.ok(
+        peakWorkers <= plan.resources.cpus,
+        `${label}: peak admitted workers ${String(peakWorkers)} exceeded cpus ${String(plan.resources.cpus)}`,
+      );
+      assert.ok(
+        peakGb <= plan.resources.phase1BudgetGb + 1e-6,
+        `${label}: peak admitted RAM ${String(peakGb)} exceeded budget ${String(plan.resources.phase1BudgetGb)}`,
+      );
+      if (cpus === 32 && availableRamGb === 32) {
+        assert.ok(
+          maxConcurrentSteps >= 3,
+          "32 vCPU / 32 GiB host should overlap devnet, static checks, and TS suites",
+        );
+      }
+    }
   });
 
-  test("devnet:down runs without an aborted signal even when the run is cancelled via AbortController", async () => {
+  test("gates Phase 2 on devnet:down success and Phase 3 on worktree sync + devnet:down while continuing benchmarks after journey failure", async () => {
+    // 1. Ordinary journey failure with passing teardown -> benchmarks STILL run!
+    {
+      const plan = buildPlan(
+        parseArgs(["--mode", "pre-pr", "--skip-plutarch"]),
+        {
+          root: "/home/dev/midgard",
+          availableRamGb: 32,
+          cpus: 16,
+          pid: 801,
+          homeDir: "/home/dev",
+        },
+      );
+      const executed = [];
+      const cleaned = [];
+      const outcome = await runVerifyPr(plan, {
+        root: "/home/dev/midgard",
+        say: () => {},
+        checkPostgres: async () => true,
+        ensureBlueprintFn: async () => ({ action: "none" }),
+        checkNativeFn: () => ({ status: "fresh" }),
+        syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
+          created: false,
+          headSha: "a".repeat(40),
+          worktreeDir,
+          copiedCount: 0,
+        }),
+        withWorktreeLeaseFn: noopLease,
+        hasWorktreeNodeModules: () => true,
+        hasWorktreeDevnetDist: () => true,
+        hasRunEnv: () => true,
+        cleanupDir: (dir) => cleaned.push(dir),
+        runCommand: async (step) => {
+          executed.push(step.id);
+          if (step.id === "devnet:journey") {
+            return {
+              exitCode: 1,
+              durationMs: 2,
+              peakRssMiB: 64,
+              note: "journey fail",
+            };
+          }
+          return {
+            exitCode: 0,
+            durationMs: 2,
+            peakRssMiB: 64,
+            ...(step.captureBench
+              ? { stdout: sampleBenchLine({ suite: step.id }) }
+              : {}),
+          };
+        },
+      });
+      assert.equal(outcome.exitCode, 1);
+      assert.ok(executed.includes("devnet:down"));
+      assert.ok(executed.includes("bench:mpf-1m"));
+      assert.equal(cleaned.length, 0, "keeps failed devnet runDir");
+    }
+
+    // 2. Failed devnet:down -> BOTH Phase 2 benchmarks and Phase 3 release are skipped!
+    {
+      const plan = buildPlan(
+        parseArgs(["--mode", "release", "--skip-plutarch"]),
+        {
+          root: "/home/dev/midgard",
+          availableRamGb: 32,
+          cpus: 16,
+          pid: 802,
+          homeDir: "/home/dev",
+        },
+      );
+      const executed = [];
+      const leases = [];
+      const outcome = await runVerifyPr(plan, {
+        root: "/home/dev/midgard",
+        say: () => {},
+        checkPostgres: async () => true,
+        ensureBlueprintFn: async () => ({ action: "none" }),
+        checkNativeFn: () => ({ status: "fresh" }),
+        syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
+          created: false,
+          headSha: "a".repeat(40),
+          worktreeDir,
+          copiedCount: 0,
+        }),
+        withWorktreeLeaseFn: async (resource, action, opts) => {
+          leases.push(resource);
+          return action(opts.env);
+        },
+        hasWorktreeNodeModules: () => true,
+        hasWorktreeDevnetDist: () => true,
+        hasRunEnv: () => true,
+        cleanupDir: () => {},
+        runCommand: async (step) => {
+          executed.push(step.id);
+          if (step.id === "devnet:down") {
+            return {
+              exitCode: 1,
+              durationMs: 2,
+              peakRssMiB: 64,
+              note: "compose stuck",
+            };
+          }
+          return { exitCode: 0, durationMs: 2, peakRssMiB: 64 };
+        },
+      });
+      assert.equal(outcome.exitCode, 1);
+      assert.equal(leases.length, 1);
+      assert.match(leases[0], /^verify-pr-worktree:/u);
+      assert.equal(
+        executed.some((id) => id.startsWith("bench:")),
+        false,
+        "Phase 2 benchmarks must be skipped when devnet:down fails",
+      );
+      assert.equal(
+        executed.includes("release:watcher-journeys-sharded"),
+        false,
+        "Phase 3 release must be skipped when devnet:down fails",
+      );
+    }
+
+    // 3. Failed worktree sync -> Phase 3 release is skipped while independent Phase 2 benchmarks still run!
+    {
+      const plan = buildPlan(
+        parseArgs(["--mode", "release", "--skip-plutarch"]),
+        {
+          root: "/home/dev/midgard",
+          availableRamGb: 32,
+          cpus: 16,
+          pid: 803,
+          homeDir: "/home/dev",
+        },
+      );
+      const executed = [];
+      const outcome = await runVerifyPr(plan, {
+        root: "/home/dev/midgard",
+        say: () => {},
+        checkPostgres: async () => true,
+        ensureBlueprintFn: async () => ({ action: "none" }),
+        checkNativeFn: () => ({ status: "fresh" }),
+        syncDevnetWorktreeFn: async () => {
+          throw new Error("refusing unowned directory");
+        },
+        withWorktreeLeaseFn: noopLease,
+        runCommand: async (step) => {
+          executed.push(step.id);
+          return {
+            exitCode: 0,
+            durationMs: 2,
+            peakRssMiB: 64,
+            ...(step.captureBench
+              ? { stdout: sampleBenchLine({ suite: step.id }) }
+              : {}),
+          };
+        },
+      });
+      assert.equal(outcome.exitCode, 1);
+      assert.equal(
+        executed.includes("release:watcher-journeys-sharded"),
+        false,
+        "Phase 3 release must not run on unsynced worktree",
+      );
+      assert.ok(
+        executed.includes("bench:mpf-1m"),
+        "Phase 2 benchmarks still run when no devnet containers started",
+      );
+    }
+  });
+
+  test("devnet:down runs without an aborted signal even when cancelled via AbortController", async () => {
     const plan = buildPlan(
       parseArgs(["--mode", "pre-pr", "--skip-bench", "--skip-plutarch"]),
       {
         root: "/home/dev/midgard",
         availableRamGb: 32,
         cpus: 16,
-        pid: 779,
+        pid: 804,
         homeDir: "/home/dev",
       },
     );
     const controller = new AbortController();
     let downSawSignal = "NOT_CALLED";
-    let downCompleted = false;
-
     const outcome = await runVerifyPr(plan, {
       root: "/home/dev/midgard",
       say: () => {},
@@ -811,10 +1024,11 @@ describe("runVerifyPr orchestration invariants", () => {
       checkNativeFn: () => ({ status: "fresh" }),
       syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
         created: false,
-        headSha: "abc",
+        headSha: "a".repeat(40),
         worktreeDir,
         copiedCount: 0,
       }),
+      withWorktreeLeaseFn: noopLease,
       hasWorktreeNodeModules: () => true,
       hasWorktreeDevnetDist: () => true,
       hasRunEnv: () => true,
@@ -831,143 +1045,196 @@ describe("runVerifyPr orchestration invariants", () => {
         }
         if (step.id === "devnet:down") {
           downSawSignal = signal;
-          assert.equal(
-            signal,
-            undefined,
-            "devnet:down must not inherit aborted signal",
-          );
-          downCompleted = true;
-          return { exitCode: 0, durationMs: 3, peakRssMiB: 32 };
+          return { exitCode: 0, durationMs: 2, peakRssMiB: 32 };
         }
         return { exitCode: 0, durationMs: 1, peakRssMiB: 32 };
       },
     });
-
     assert.equal(controller.signal.aborted, true);
     assert.equal(downSawSignal, undefined);
-    assert.equal(downCompleted, true);
     assert.equal(
       outcome.results.find((r) => r.id === "devnet:down")?.status,
       "passed",
     );
   });
 
-  test("forwards a fresh caller midgard-export binary into devnet:up and budgets validation at 2.25 GiB/fork", async () => {
-    const plan = buildPlan(
-      parseArgs(["--mode", "pre-pr", "--skip-bench", "--skip-plutarch"]),
-      {
-        root: "/home/dev/midgard",
-        availableRamGb: 32,
-        cpus: 16,
-        pid: 780,
-        homeDir: "/home/dev",
-      },
+  test("fails closed when a passing benchmark emits 0 VERIFY_PR_BENCH records or invalid JSON, and renders Benchmark Scorecard + JSON", async () => {
+    const parsed = parseBenchRecords(
+      [
+        "normal log line",
+        `\x1b[32m${sampleBenchLine({
+          suite: "mpf-1m",
+          workload: "100k-events",
+          operations: 400_000,
+          durationMs: 1850,
+          throughput: { value: 216216, unit: "ops/s" },
+          memory: { scope: "owner", rssMiB: 2253, hwmMiB: 2836 },
+          breakdownMs: { apply: 657, proof: 13, mutation: 378, promote: 802 },
+          target: { metric: "durationMs", operator: "<", value: 2000 },
+          status: "passed",
+        })}\x1b[0m`,
+        sampleBenchLine({
+          suite: "mg-node-projection",
+          workload: "reads-address",
+          operations: 2000,
+          samples: 2000,
+          durationMs: null,
+          throughput: null,
+          latencyMs: { p50: 0.02, p95: 0.12, p99: 0.2 },
+          memory: { scope: "worker", rssMiB: null, hwmMiB: null },
+          target: { metric: "latencyMs.p99", operator: "<", value: 50 },
+          status: "passed",
+        }),
+      ].join("\n"),
+      { stepId: "bench:mpf-1m", treePeakRssMiB: 2900 },
     );
-    const valStep = plan.phases.phase1.track3.find(
-      (s) => s.id === "ts:midgard-validation",
-    );
-    assert.equal(valStep?.perForkGb, 2.25);
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.records.length, 2);
+    assert.equal(parsed.records[0].memory.treePeakRssMiB, 2900);
+    assert.equal(parsed.records[0].breakdownMs.promote, 802);
 
-    let devnetUpExportBin;
-    const outcome = await runVerifyPr(plan, {
-      root: "/home/dev/midgard",
+    const scorecard = formatBenchScorecard(parsed.records);
+    assert.match(scorecard, /Benchmark Scorecard/u);
+    assert.match(
+      scorecard,
+      /Workload\s+Throughput\s+Duration\s+p50\/p95\/p99 ms\s+RSS\/HWM MiB\s+Target\s+Result/u,
+    );
+    assert.match(
+      scorecard,
+      /mpf-1m\/100k-events\s+216,216 ops\/s\s+1,850 ms\s+-\s+2,253 \/ 2,836\s+<2,000 ms\s+PASS/u,
+    );
+    assert.match(
+      scorecard,
+      /mg-node-projection\/reads-address\s+-\s+-\s+0\.020 \/ 0\.120 \/ 0\.200\s+-\s+p99 <50 ms\s+PASS/u,
+    );
+
+    // Silent 0-test cargo exit (exits 0 with no VERIFY_PR_BENCH record) must FAIL.
+    const plan = buildPlan(parseArgs(["--bench-only"]), {
+      root: REPO_ROOT,
+      availableRamGb: 24,
+      cpus: 16,
+    });
+    const silentZero = await runVerifyPr(plan, {
+      root: REPO_ROOT,
       say: () => {},
-      checkPostgres: async () => true,
       ensureBlueprintFn: async () => ({ action: "none" }),
       checkNativeFn: () => ({ status: "fresh" }),
-      syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
-        created: false,
-        headSha: "abc",
-        worktreeDir,
-        copiedCount: 0,
+      runCommand: async (step) => ({
+        exitCode: 0,
+        durationMs: 10,
+        peakRssMiB: 64,
+        stdout:
+          step.id === "bench:mpf-1m"
+            ? "running 0 tests\ntest result: ok. 0 passed;\n"
+            : sampleBenchLine({ suite: step.id }),
       }),
-      resolveMidgardExportBinFn: () => "/home/dev/midgard/bin/midgard-export",
-      hasWorktreeNodeModules: () => true,
-      hasWorktreeDevnetDist: () => true,
-      hasRunEnv: () => true,
-      cleanupDir: () => {},
-      runCommand: async (step) => {
-        if (step.id === "devnet:up") {
-          devnetUpExportBin = step.env?.MIDGARD_EXPORT_BIN;
-        }
-        return { exitCode: 0, durationMs: 1, peakRssMiB: 32 };
-      },
     });
-    assert.equal(outcome.exitCode, 0);
-    assert.equal(devnetUpExportBin, "/home/dev/midgard/bin/midgard-export");
-  });
+    assert.equal(silentZero.exitCode, 1);
+    const mpfRes = silentZero.results.find((r) => r.id === "bench:mpf-1m");
+    assert.equal(mpfRes.status, "failed");
+    assert.match(mpfRes.note, /emitted 0 VERIFY_PR_BENCH record/u);
 
-  test("removes ephemeral devnet run dir when Track 1 passes", async () => {
-    const plan = buildPlan(
-      parseArgs(["--mode", "pre-pr", "--skip-bench", "--skip-plutarch"]),
-      {
-        root: "/home/dev/midgard",
-        availableRamGb: 32,
-        cpus: 16,
-        pid: 778,
-        homeDir: "/home/dev",
+    // CLI `--json` includes `benchmarks[]` and human stderr includes Benchmark Scorecard.
+    let out = "";
+    let err = "";
+    const code = await main(["--bench-only", "--json"], {
+      root: REPO_ROOT,
+      availableRamGb: 24,
+      cpus: 16,
+      stdout: (t) => {
+        out += t;
       },
-    );
-    const cleaned = [];
-    const outcome = await runVerifyPr(plan, {
-      root: "/home/dev/midgard",
-      say: () => {},
-      checkPostgres: async () => true,
+      stderr: (t) => {
+        err += t;
+      },
       ensureBlueprintFn: async () => ({ action: "none" }),
       checkNativeFn: () => ({ status: "fresh" }),
-      syncDevnetWorktreeFn: async ({ worktreeDir }) => ({
-        created: false,
-        headSha: "abc",
-        worktreeDir,
-        copiedCount: 0,
+      runCommand: async (step) => ({
+        exitCode: 0,
+        durationMs: 10,
+        peakRssMiB: 128,
+        stdout: sampleBenchLine({ suite: step.id, workload: "default" }),
       }),
-      hasWorktreeNodeModules: () => true,
-      hasWorktreeDevnetDist: () => true,
-      hasRunEnv: () => true,
-      cleanupDir: (dir) => cleaned.push(dir),
-      runCommand: async () => ({ exitCode: 0, durationMs: 1, peakRssMiB: 64 }),
     });
-    assert.equal(outcome.exitCode, 0);
-    assert.deepEqual(cleaned, [plan.devnetRunDir]);
+    assert.equal(code, 0);
+    const jsonOut = JSON.parse(out);
+    assert.equal(jsonOut.schema, JSON_SCHEMA);
+    assert.equal(jsonOut.benchmarks.length, buildBenchSteps().length);
+    assert.match(err, /Benchmark Scorecard/u);
   });
 
-  test("preserves prior transient bench JSON outputs around bench:sequencer-fast so contrib stamps stay fresh", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "verify-pr-bench-out-"));
-    try {
-      const outDir = join(scratch, "demo/mg-sequencer/tests/benchmarks/output");
-      mkdirSync(outDir, { recursive: true });
-      const codecFile = join(outDir, "midgard-tx-codec-benchmark.json");
-      const phaseAFile = join(outDir, "native-phase-a-benchmark.json");
-      writeFileSync(codecFile, '{"existing":true}\n');
-      const plan = buildPlan(parseArgs(["--bench-only"]), {
-        root: scratch,
-        availableRamGb: 24,
-        cpus: 16,
-      });
-      const outcome = await runVerifyPr(plan, {
-        root: scratch,
-        say: () => {},
-        ensureBlueprintFn: async () => ({ action: "none" }),
-        checkNativeFn: () => ({ status: "fresh" }),
-        runCommand: async (step) => {
-          if (step.id === "bench:sequencer-fast") {
-            writeFileSync(codecFile, '{"overwritten":true}\n');
-            writeFileSync(phaseAFile, '{"created":true}\n');
-          }
-          return { exitCode: 0, durationMs: 1, peakRssMiB: 32 };
-        },
-      });
-      assert.equal(outcome.exitCode, 0);
-      assert.equal(readFileSync(codecFile, "utf8"), '{"existing":true}\n');
-      assert.equal(existsSync(phaseAFile), false);
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
+  test("default subprocess runner captures VERIFY_PR_BENCH from real stdout and finalizes spawn errors once", async (t) => {
+    const scratch = mkdtempSync(join(tmpdir(), "verify-pr-proc-"));
+    t.after(() => rmSync(scratch, { recursive: true, force: true }));
+    const benchLine = sampleBenchLine({
+      suite: "real-proc",
+      workload: "echo",
+      durationMs: 12,
+    });
+    const plan = {
+      mode: "bench-only",
+      benchOnly: true,
+      devnetEnabled: false,
+      plutarchEnabled: false,
+      benchEnabled: true,
+      releaseCampaignEnabled: false,
+      resources: computeResourcePlan({
+        availableRamGb: 16,
+        cpus: 4,
+        devnetEnabled: false,
+      }),
+      devnetRunDir: undefined,
+      devnetWorktreeDir: undefined,
+      phases: {
+        phase0: [],
+        phase1: { track1: [], track1Teardown: null, track2: [], track3: [] },
+        phase2: [
+          {
+            id: "bench:real-echo",
+            phase: "phase2",
+            track: "bench",
+            argv: [
+              process.execPath,
+              "-e",
+              `console.log(${JSON.stringify(benchLine)});`,
+            ],
+            cwd: ".",
+            env: {},
+            captureBench: true,
+            minBenchRecords: 1,
+          },
+          {
+            id: "bench:missing-bin",
+            phase: "phase2",
+            track: "bench",
+            argv: ["nonexistent-verify-pr-binary-xyz-999"],
+            cwd: ".",
+            env: {},
+            captureBench: true,
+            minBenchRecords: 1,
+          },
+        ],
+        phase3: [],
+      },
+    };
+    const outcome = await runVerifyPr(plan, {
+      root: scratch,
+      logDir: join(scratch, "logs"),
+      say: () => {},
+    });
+    assert.equal(outcome.exitCode, 1);
+    assert.equal(outcome.results.length, 2);
+    assert.equal(outcome.results[0].status, "passed");
+    assert.equal(outcome.benchmarks.length, 1);
+    assert.equal(outcome.benchmarks[0].suite, "real-proc");
+    assert.equal(outcome.results[1].status, "failed");
+    assert.equal(outcome.results[1].exitCode, 1);
+    assert.match(outcome.results[1].note ?? "", /ENOENT/u);
   });
 });
 
-describe("CLI main & formatting", () => {
-  test("dry-run emits JSON plan without running any commands", async () => {
+describe("CLI dry-run & formatting", () => {
+  test("dry-run emits JSON plan and human plan text without running commands", async () => {
     let out = "";
     let err = "";
     const code = await main(
@@ -990,25 +1257,10 @@ describe("CLI main & formatting", () => {
     assert.equal(parsed.schema, JSON_SCHEMA);
     assert.equal(parsed.dryRun, true);
     assert.equal(parsed.plan.mode, "pre-pr");
-    assert.ok(parsed.plan.devnetWorktreeDir);
-  });
 
-  test("dry-run text and summary table format cleanly", () => {
-    const plan = buildPlan(parseArgs(["--mode", "quick"]), {
-      root: "/home/dev/midgard",
-      availableRamGb: 24,
-      cpus: 16,
-      hasCabal: true,
-      pid: 55,
-      homeDir: "/home/dev",
-    });
-    const planText = formatPlanText(plan);
-    assert.match(planText, /verify-pr plan \(mode=quick/u);
-    assert.match(
-      planText,
-      /Phase 2 \(Uncontended Fast Perf Suite: 3 hard gates \+ sequencer timing\)/u,
-    );
-
+    const planText = formatPlanText(parsed.plan);
+    assert.match(planText, /verify-pr plan \(mode=pre-pr/u);
+    assert.match(planText, /Benchmarks \(uncontended\):/u);
     assert.equal(formatDuration(450), "450ms");
     assert.equal(formatDuration(12_300), "12.3s");
     assert.equal(formatDuration(125_000), "2m05s");
@@ -1020,7 +1272,7 @@ describe("CLI main & formatting", () => {
           id: "bench:mpf-1m",
           status: "passed",
           durationMs: 4200,
-          peakRssMiB: 512,
+          peakRssMiB: null,
         },
         {
           track: "track2:native-static",
@@ -1040,7 +1292,7 @@ describe("CLI main & formatting", () => {
         },
       },
     );
-    assert.match(table, /bench:mpf-1m\s+PASSED\s+4\.2s\s+512 MiB/u);
+    assert.match(table, /bench:mpf-1m\s+PASSED\s+4\.2s\s+-/u);
     assert.match(table, /static:lint\s+FAILED.*static_lint\.log/u);
     assert.match(table, /verify-pr FAILED: 1 passed, 1 failed, 0 skipped/u);
   });

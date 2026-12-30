@@ -84,10 +84,9 @@ jobs:
           path: |
             ${{ runner.temp }}/cabal
             onchain/plutarch/dist-newstyle
-          key: plutarch-cabal-tests-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**', 'onchain/plutarch/tests/**') }}
+          key: plutarch-cabal-tests-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**', 'onchain/plutarch/tests/**') }}
           restore-keys: |
-            plutarch-cabal-tests-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-
-            plutarch-cabal-tests-v2-${{ runner.os }}-
+            plutarch-cabal-tests-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**') }}-
       - name: Build and run Plutarch tests
         run: >-
           nix develop --accept-flake-config ./onchain/plutarch#ci --command bash -euo pipefail -c '

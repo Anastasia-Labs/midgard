@@ -50,10 +50,9 @@ jobs:
           path: |
             ${{ runner.temp }}/cabal
             onchain/plutarch/dist-newstyle
-          key: plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**') }}
+          key: plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**') }}-${{ hashFiles('onchain/plutarch/src/**', 'onchain/plutarch/app/**') }}
           restore-keys: |
-            plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.lock') }}-
-            plutarch-cabal-export-v2-${{ runner.os }}-
+            plutarch-cabal-export-v2-${{ runner.os }}-${{ hashFiles('onchain/plutarch/cabal.project', 'onchain/plutarch/midgard-plutarch.cabal', 'onchain/plutarch/flake.nix', 'onchain/plutarch/flake.lock', 'onchain/plutarch/nix/**') }}-
 
       - name: Test the review surface
         run: node --test scripts/ci/review-surface.test.mjs

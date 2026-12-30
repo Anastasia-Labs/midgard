@@ -21,7 +21,7 @@ import {
   checkBlueprintStamp,
 } from "../scripts/lib/blueprint-stamp.mjs";
 import { plutarchExporterBinary } from "../../scripts/lib/plutarch.mjs";
-import { withBuildLock } from "./build-lock.js";
+import { runOncePerVitestInstance, withBuildLock } from "./build-lock.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const profilesModule = resolve(
@@ -165,24 +165,13 @@ export const emulatorProfileBlueprint = (profileName, directory) => {
 
   const setup = (project) => {
     const requirePrebuilt = prebuiltBlueprintsRequired();
-    const scope = project?.vitest;
-    if (scope === undefined || scope === null || typeof scope !== "object") {
-      return runSetup(requirePrebuilt);
-    }
-    const key = JSON.stringify([root, profileName, directory, requirePrebuilt]);
-    const byVitest = (globalThis[ONCE] ??= new WeakMap());
-    let runs = byVitest.get(scope);
-    if (runs === undefined) {
-      runs = new Map();
-      byVitest.set(scope, runs);
-    }
-    let pending = runs.get(key);
-    if (pending === undefined) {
-      pending = runSetup(requirePrebuilt);
-      runs.set(key, pending);
-      project.onTestsRerun?.(() => runSetup(prebuiltBlueprintsRequired()));
-    }
-    return pending;
+    return runOncePerVitestInstance({
+      symbol: ONCE,
+      project,
+      key: JSON.stringify([root, profileName, directory, requirePrebuilt]),
+      run: () => runSetup(requirePrebuilt),
+      onRerun: () => runSetup(prebuiltBlueprintsRequired()),
+    });
   };
 
   return {
