@@ -1,13 +1,16 @@
-import { existsSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, realpathSync, rmSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
 import {
   atomicJson,
+  filesUnder,
+  gitIgnored,
   hashFiles,
-  inputIdentity,
+  identityOf,
   json,
   packageByName,
+  sha256,
 } from "./files.mjs";
 import { runDirectory } from "./build.mjs";
 import { runProcess } from "./process.mjs";
@@ -27,6 +30,28 @@ const versions = (root, pkg, recipe) =>
       timeout: 5000,
     }).trim(),
   }));
+/** The native sources and the recipe that compiles them; the toolchain is
+ * compared separately, since only running it gives its version. */
+export const nativeInputs = (root, name) => {
+  const pkg = packageByName(root, name);
+  const recipe = NATIVE_RECIPES[pkg.name];
+  const script = `${recipe.recipe}:contrib-raw`;
+  const ignored = gitIgnored(root);
+  return identityOf({
+    ...hashFiles(
+      root,
+      recipe.sources
+        .map((path) => resolve(root, pkg.directory, path))
+        .filter(existsSync)
+        .flatMap((path) =>
+          statSync(path).isDirectory() ? filesUnder(path, { ignored }) : [path],
+        ),
+    ).files,
+    [`${pkg.directory}/package.json ${script}`]: sha256(
+      pkg.scripts?.[script] ?? "",
+    ),
+  });
+};
 export const checkNative = (root, name) => {
   const pkg = packageByName(root, name);
   const recipe = NATIVE_RECIPES[pkg.name];
@@ -43,7 +68,7 @@ export const checkNative = (root, name) => {
     if (
       stamp.schema !== "midgard-contrib-native/v1" ||
       stamp.root !== realpathSync(root) ||
-      stamp.inputs.sha256 !== inputIdentity(root, name).sha256 ||
+      stamp.inputs.sha256 !== nativeInputs(root, name).sha256 ||
       stamp.outputs.sha256 !== hashFiles(root, [output]).sha256 ||
       JSON.stringify(stamp.tools) !==
         JSON.stringify(versions(root, pkg, recipe))
@@ -71,59 +96,51 @@ export const buildNative = async (
     throw new Error(`${name} has no guarded native recipe`);
   return withResource(
     `workspace:${realpathSync(root)}`,
-    (ownedEnv) =>
-      withResource(
-        "memory-heavy-build",
-        async (buildEnv) => {
-          const directory = runDirectory();
-          const before = inputIdentity(root, pkg.name);
-          const tools = versions(root, pkg, recipe);
-          rmSync(
-            `${resolve(root, pkg.directory, recipe.output)}.contrib-native-v1.json`,
-            { force: true },
-          );
-          const step = await runProcess({
-            ...pinnedPnpm(resolve(root, pkg.directory), [
-              "run",
-              `${recipe.recipe}:contrib-raw`,
-            ]),
-            env: buildEnv,
-            signal,
-            logPath: resolve(directory, "native.log"),
-            echo: process.env.MIDGARD_CONTRIB_VERBOSE === "1",
-          });
-          const receipt = writeReceipt({
-            root,
-            pkg,
-            directory,
-            kind: "native-build",
-            before,
-            after: inputIdentity(root, pkg.name),
-            steps: [step],
-          });
-          const output = resolve(root, pkg.directory, recipe.output);
-          if (receipt.exitCode === 0 && !existsSync(output)) {
-            receipt.exitCode = 1;
-            receipt.status = "failed";
-            receipt.reason = "native build produced no declared binary";
-          }
-          if (receipt.exitCode === 0) {
-            receipt.outputs = hashFiles(root, [output]);
-            receipt.tools = tools;
-            atomicJson(`${output}.contrib-native-v1.json`, {
-              schema: "midgard-contrib-native/v1",
-              root: realpathSync(root),
-              inputs: before,
-              outputs: receipt.outputs,
-              tools,
-              receipt: receipt.path,
-            });
-          }
-          atomicJson(receipt.path, receipt);
-          return receipt;
-        },
-        { signal, env: ownedEnv },
-      ),
+    async (buildEnv) => {
+      const directory = runDirectory();
+      const before = nativeInputs(root, pkg.name);
+      const tools = versions(root, pkg, recipe);
+      const output = resolve(root, pkg.directory, recipe.output);
+      rmSync(`${output}.contrib-native-v1.json`, { force: true });
+      const step = await runProcess({
+        ...pinnedPnpm(resolve(root, pkg.directory), [
+          "run",
+          `${recipe.recipe}:contrib-raw`,
+        ]),
+        env: buildEnv,
+        signal,
+        logPath: resolve(directory, "native.log"),
+        echo: process.env.MIDGARD_CONTRIB_VERBOSE === "1",
+      });
+      const receipt = writeReceipt({
+        root,
+        pkg,
+        directory,
+        kind: "native-build",
+        before,
+        after: nativeInputs(root, pkg.name),
+        steps: [step],
+      });
+      if (receipt.exitCode === 0 && !existsSync(output)) {
+        receipt.exitCode = 1;
+        receipt.status = "failed";
+        receipt.reason = "native build produced no declared binary";
+      }
+      if (receipt.exitCode === 0) {
+        receipt.outputs = hashFiles(root, [output]);
+        receipt.tools = tools;
+        atomicJson(`${output}.contrib-native-v1.json`, {
+          schema: "midgard-contrib-native/v1",
+          root: realpathSync(root),
+          inputs: before,
+          outputs: receipt.outputs,
+          tools,
+          receipt: receipt.path,
+        });
+      }
+      atomicJson(receipt.path, receipt);
+      return receipt;
+    },
     { signal, env },
   );
 };

@@ -5,7 +5,6 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -14,7 +13,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   checkCoreBare,
@@ -291,9 +289,9 @@ test("exit codes: failed 1, unknown 3, warnings alone 0", async () => {
   assert.equal(thrown.exitCode, EXIT.unknown);
 });
 
-test("--report-only is compact, prints every fix, and always exits 0", async () => {
+test("the report names each fix, and a failure fails the command", async () => {
   let out = "";
-  const exitCode = await main(["--report-only"], {
+  const exitCode = await main([], {
     root: "/nonexistent",
     stdout: (text) => {
       out += text;
@@ -301,35 +299,10 @@ test("--report-only is compact, prints every fix, and always exits 0", async () 
     stderr: () => {},
     checks: { ok: fixed("ok"), failed: fixed("failed") },
   });
-  assert.equal(exitCode, 0);
-  assert.match(out, /1 item\(s\) need attention \(ok: ok\)/u);
+  assert.equal(exitCode, EXIT.failed);
   assert.match(out, /fix: fix failed/u);
-  const full = await main([], {
-    root: "/nonexistent",
-    stdout: () => {},
-    stderr: () => {},
-    checks: { failed: fixed("failed") },
-  });
-  assert.equal(full, EXIT.failed);
   assert.match(
-    formatReport({ rows: [fixed("warn")()], exitCode: 0 }, { compact: false }),
+    formatReport({ rows: [fixed("warn")()], exitCode: 0 }),
     /WARN warn: warn detail\n {5}fix: fix warn/u,
-  );
-});
-
-test("the tracked session-start hook only runs doctor --report-only", () => {
-  const settings = JSON.parse(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../.claude/settings.json"),
-      "utf8",
-    ),
-  );
-  // No permissions or other keys: the file is shared by every session.
-  assert.deepEqual(Object.keys(settings), ["hooks"]);
-  assert.deepEqual(Object.keys(settings.hooks), ["SessionStart"]);
-  const hooks = settings.hooks.SessionStart.flatMap((entry) => entry.hooks);
-  assert.deepEqual(
-    hooks.map((hook) => hook.command),
-    ['node "$CLAUDE_PROJECT_DIR/scripts/doctor.mjs" --report-only'],
   );
 });

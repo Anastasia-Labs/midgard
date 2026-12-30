@@ -187,6 +187,17 @@ describe("family-checklist", () => {
     assert.match(result.out, /foo-bar-lifecycle\.test\.ts/u);
   });
 
+  it("reads the title lookup when other names are imported with it", () => {
+    const tree = edit(
+      completeTree(),
+      "demo/midgard-sdk/src/fraud-proof/contracts/families/foo-bar.ts",
+      "import { deploymentValidatorTitle as deployedTitle }",
+      "import {\n  type DeploymentContractName,\n  deploymentValidatorTitle as deployedTitle,\n}",
+    );
+    const result = run(writeTree(tree), "fooBar");
+    assert.equal(result.code, EXIT_COMPLETE, result.out + result.err);
+  });
+
   it("reads a contract-name list kept as a base plus an additions list", () => {
     const tree = edit(
       completeTree(),

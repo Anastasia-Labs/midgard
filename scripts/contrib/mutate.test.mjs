@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { main, parse } from "../contrib.mjs";
 import { fixture } from "./fixture.test-support.mjs";
-import { journalPath, mutate, restoreMutant } from "./mutate.mjs";
+import { journalPath, mutate, mutateEach, restoreMutant } from "./mutate.mjs";
 
 // A hook running these tests exports GIT_DIR; the fixture's `git init` would
 // re-initialise the outer repository under it.
@@ -103,7 +103,11 @@ test("a replacement that matches nothing, matches twice, does not parse, or chan
     assert.match(result.reason, reason);
   }
   for (const [options, reason] of [
-    [{ ...MUTANT, target: "demo/example/package.json" }, /not a TypeScript/u],
+    [{ ...MUTANT, target: "demo/example/notes.txt" }, /not a tracked file/u],
+    [
+      { ...MUTANT, target: "demo/example/package.json" },
+      /name the tests with --file/u,
+    ],
     [{ ...MUTANT, expect: "(" }, /--expect is not a regular expression/u],
     [{ ...MUTANT, from: "" }, /--from must name/u],
   ])
@@ -135,6 +139,64 @@ test("the tests run with the mutant in place, and the file is restored byte for 
   assert.deepEqual(result.mutation.line, 4);
   assert.equal(sha(resolve(root, TARGET)), before);
   assert.equal(existsSync(journalPath(root)), false);
+});
+
+test("any tracked text file can be mutated, against the tests named for it", async (t) => {
+  const root = workspace(t);
+  const target = "config/limits.json";
+  mkdirSync(resolve(root, "config"));
+  writeFileSync(resolve(root, target), '{ "limit": 3 }');
+  const git = (...args) => execFileSync("git", args, { cwd: root });
+  git("add", target);
+  const MUTANT = { target, from: "3", to: "4" };
+  const run = async (_root, name, { files }) => {
+    assert.equal(name, "example");
+    assert.deepEqual(files, ["tests/limit.test.ts"]);
+    assert.equal(readFileSync(resolve(root, target), "utf8"), '{ "limit": 4 }');
+    return killed;
+  };
+  const result = await mutate(
+    root,
+    { ...MUTANT, packageName: "example", files: ["tests/limit.test.ts"] },
+    { run },
+  );
+  assert.equal(result.status, "killed");
+  assert.equal(readFileSync(resolve(root, target), "utf8"), '{ "limit": 3 }');
+  assert.match(
+    (await mutate(root, MUTANT, { run })).reason,
+    /name the one whose tests to run with --package/u,
+  );
+});
+
+test("each pair is its own mutant, all are tried, and one survivor fails the call", async (t) => {
+  const root = workspace(t);
+  const seen = [];
+  const result = await mutateEach(
+    root,
+    {
+      target: TARGET,
+      from: ["value <= limit", "limit: number = 3"],
+      to: ["value < limit", "limit: number = 4"],
+    },
+    {
+      run: async () => {
+        seen.push(readFileSync(resolve(root, TARGET), "utf8"));
+        return seen.length === 1 ? passed : killed;
+      },
+    },
+  );
+  assert.deepEqual(
+    result.mutants.map(({ status }) => status),
+    ["survived", "killed"],
+  );
+  assert.equal(result.exitCode, 1);
+  assert.equal(seen[1], SOURCE.replace("number = 3", "number = 4"));
+  assert.equal(readFileSync(resolve(root, TARGET), "utf8"), SOURCE);
+  assert.match(
+    (await mutateEach(root, { target: TARGET, from: ["a", "b"], to: ["c"] }))
+      .reason,
+    /one --to for each --from/u,
+  );
 });
 
 test("a mutant no test kills, or kills only through another failure than --expect, fails", async (t) => {
@@ -303,13 +365,13 @@ test("a killed run leaves a journal: every later mutate refuses until restore pu
 
 test("mutation text is taken verbatim, and the mutation options belong to mutate alone", async (t) => {
   const options = parse(["mutate", "--from", "--count", "--to", ""]);
-  assert.equal(options.from, "--count");
-  assert.equal(options.to, "");
+  assert.deepEqual(options.from, ["--count"]);
+  assert.deepEqual(options.to, [""]);
   assert.throws(() => parse(["mutate", "--from"]), /--from requires a value/u);
   const errors = [];
   t.mock.method(console, "error", (line) => errors.push(line));
-  assert.equal(await main(["test", "--package", "x", "--target", TARGET]), 1);
-  assert.equal(await main(["mutate", "restore", "--from", "x"]), 1);
+  assert.equal(await main(["test", "--package", "x", "--target", TARGET]), 2);
+  assert.equal(await main(["mutate", "restore", "--from", "x"]), 2);
   assert.match(errors[0], /--target is supported only for mutate/u);
   assert.match(errors[1], /--from is supported only for mutate/u);
 });

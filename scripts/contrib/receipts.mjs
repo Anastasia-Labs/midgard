@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { buildInputs } from "./build-inputs.mjs";
 import { artifactChannels, channelIdentity } from "./channels.mjs";
+import { nativeInputs } from "./native.mjs";
 
 import {
   atomicJson,
@@ -31,6 +33,10 @@ const completeStep = (step) =>
 export const countsFromVitest = (report, testName, selectedFiles) => {
   if (!Array.isArray(report.testResults))
     throw new Error("missing vitest testResults array");
+  if (!report.testResults.length)
+    throw new Error(
+      "vitest ran no test file (its setup or configuration failed)",
+    );
   if (
     selectedFiles &&
     JSON.stringify(
@@ -158,6 +164,15 @@ export const writeReceipt = ({
   };
 };
 
+// A build receipt binds what its dist was built from; any other run, what it
+// could read.
+const presentInputs = (root, { kind, package: name, traced }) =>
+  kind === "build"
+    ? buildInputs(root, name, traced)
+    : kind === "native-build"
+      ? nativeInputs(root, name)
+      : inputIdentity(root, name);
+
 export const verifyReceipt = (root, path) => {
   const receipt = json(path);
   if (
@@ -178,7 +193,7 @@ export const verifyReceipt = (root, path) => {
   if (receipt.status !== "passed" || receipt.steps.length === 0)
     throw new Error(`receipt is ${receipt.status}, not a completed pass`);
   if (
-    receipt.inputs.sha256 !== inputIdentity(root, receipt.package).sha256 ||
+    receipt.inputs.sha256 !== presentInputs(root, receipt).sha256 ||
     receipt.finalInputSha256 !== receipt.inputs.sha256
   )
     throw new Error(

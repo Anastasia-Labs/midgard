@@ -22,8 +22,8 @@ is an optional diagnostic that inspects the live `ConfirmedState` MMR witness;
 automatic absorb or payout may already have retired the order UTxO by the time
 you inspect it.
 
-For fresh-deploy acceptance and retained evidence, follow
-[live-acceptance.md](../../../.agents/skills/midgard-e2e-acceptance/references/live-acceptance.md).
+For a fresh deployment and its acceptance run, see the
+[deploying-to-preprod skill](../../../.agents/skills/deploying-to-preprod/SKILL.md).
 This runbook does not replace the acceptance journey or its failure drills.
 
 ## Prerequisites

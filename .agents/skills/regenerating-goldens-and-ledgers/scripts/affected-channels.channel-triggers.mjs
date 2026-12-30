@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 
 import {
@@ -208,7 +208,11 @@ export const changedFiles = (root, base) => {
 };
 
 export const normalizeFile = (root, file) => {
-  const absolute = resolve(process.cwd(), file);
+  // Paths are repository paths wherever this runs, or relative to where it
+  // runs when only that names a file.
+  const absolute = existsSync(resolve(root, file))
+    ? resolve(root, file)
+    : resolve(process.cwd(), file);
   const relative = posix.normalize(
     (absolute.startsWith(`${root}/`)
       ? absolute.slice(root.length + 1)

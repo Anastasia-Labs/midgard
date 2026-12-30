@@ -19,7 +19,6 @@ import { HELP, parse } from "../contrib.mjs";
 import { packageNeedsPostgres } from "../preflight/derive.mjs";
 import { atomicJson, workspacePackages } from "./files.mjs";
 import { fixture } from "./fixture.test-support.mjs";
-import { gateExitCode, runGate } from "./gates.mjs";
 import { prepare, preparationPlan, runTests, testCommand } from "./tests.mjs";
 import {
   failures,
@@ -231,7 +230,9 @@ test("the failure summary names each failed test and each file that failed to lo
           {
             status: "failed",
             fullName: "a broken",
-            failureMessages: ["\nAssertionError: expected 1 to be 2\n    at x"],
+            failureMessages: [
+              "\nAssertionError: expected 1 to be 2\n- 2\n+ 1\n    at eq (/pkg/node_modules/chai/index.js:9:1)\n    at /pkg/tests/a.test.ts:12:5",
+            ],
           },
         ],
       },
@@ -248,7 +249,8 @@ test("the failure summary names each failed test and each file that failed to lo
     {
       file: "tests/a.test.ts",
       test: "a broken",
-      message: "AssertionError: expected 1 to be 2",
+      message: "AssertionError: expected 1 to be 2\n- 2\n+ 1",
+      at: "tests/a.test.ts:12",
     },
     { file: "tests/b.test.ts", message: "Failed to load url ./missing.js" },
   ]);
@@ -266,6 +268,9 @@ test("the failure summary names each failed test and each file that failed to lo
     "contrib test pkg: failed (1 passed, 1 failed, 0 skipped, in 2 file(s), seed 1)",
     "  FAIL tests/a.test.ts > a broken",
     "       AssertionError: expected 1 to be 2",
+    "       - 2",
+    "       + 1",
+    "       at tests/a.test.ts:12",
     "  FAIL tests/b.test.ts",
     "       Failed to load url ./missing.js",
     "  log: /run/test.log",
@@ -345,6 +350,7 @@ for (const file of collected) if (readFileSync(file, 'utf8').includes('RUN_CLI')
   if (result.status !== 0) throw new Error(result.stderr || 'compiled CLI failed');
   appendFileSync(process.env.FAKE_LOG, JSON.stringify({cli:result.stdout.trim()}) + '\\n');
 }
+if (collected.some((file) => readFileSync(file, 'utf8').includes('HANG'))) await new Promise((done) => setTimeout(done, 60_000));
 const results = collected.map((file) => {
   const body = readFileSync(file, 'utf8');
   const status = body.includes('FAIL') ? 'failed' : body.includes('SKIP') ? 'pending' : body.includes('TODO') ? 'todo' : 'passed';
@@ -542,37 +548,6 @@ test("a failing run with a named file left unrun stays failed", async (t) => {
     ["scratch/x.test.ts"],
   );
   assert.doesNotMatch(String(receipt.reason), /not run/u);
-});
-
-test("a gate refuses a registered file its package's run does not collect, and fails on a code it does not know", async (t) => {
-  const { root, env, calls } = workspace(
-    t,
-    { command: ["vitest", "run", "--exclude", "tests/node-schema*"] },
-    Object.fromEntries(
-      ["database", "node-schema"].map((name) => [`${name}.test.ts`, ""]),
-    ),
-  );
-  const manifest = resolve(root, "demo/example/package.json");
-  atomicJson(manifest, {
-    ...JSON.parse(readFileSync(manifest, "utf8")),
-    name: "mg-sequencer",
-  });
-  await assert.rejects(
-    runGate(root, "database-isolation", {
-      sourceOnly: true,
-      env: { ...env, MIDGARD_SKIP_NATIVE_BUILD: "1" },
-    }),
-    /does not collect tests\/node-schema\.test\.ts/u,
-  );
-  assert.deepEqual(calls(), []);
-  for (const [codes, gate] of [
-    [[0, 0], 0],
-    [[0, 3], 3],
-    [[3, 1], 1],
-    [[0, 4], 1],
-    [[2, 3], 1],
-  ])
-    assert.equal(gateExitCode(codes), gate, codes.join(","));
 });
 
 test("a run names the native binaries it prepared to the suite, and none when it prepared none", async (t) => {
@@ -956,7 +931,7 @@ test("--timeout-seconds bounds the Vitest step, and only as whole seconds", asyn
   const { root, env, calls } = workspace(
     t,
     { command: ["vitest", "run"] },
-    { "a.test.ts": "" },
+    { "a.test.ts": "HANG" },
   );
   for (const timeoutMs of [0, -1000, 2 ** 31, 1.5])
     await assert.rejects(
@@ -964,15 +939,14 @@ test("--timeout-seconds bounds the Vitest step, and only as whole seconds", asyn
       /--timeout-seconds must be a positive whole number/u,
     );
   assert.deepEqual(calls(), []);
-  // A deadline shorter than the fake runner's start-up stops the step.
   const receipt = await runTests(root, "example", {
     files: ["tests/a.test.ts"],
     sourceOnly: true,
     env,
-    timeoutMs: 1,
+    timeoutMs: 1_000,
   });
   assert.equal(receipt.status, "failed");
-  assert.match(JSON.stringify(receipt.steps), /deadline exceeded 1 ms/u);
+  assert.match(JSON.stringify(receipt.steps), /deadline exceeded 1000 ms/u);
   assert.equal(
     parse(["test", "--timeout-seconds", "60"])["timeout-seconds"],
     "60",

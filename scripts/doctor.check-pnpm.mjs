@@ -135,40 +135,20 @@ export const LABEL = {
   unknown: "SKIP",
 };
 
-export const formatReport = ({ rows, exitCode }, { compact }) => {
-  const problems = rows.filter((r) => r.status !== "ok");
+export const formatReport = ({ rows, exitCode }) => {
   const lines = [];
-  if (compact) {
-    const fine = rows.filter((r) => r.status === "ok").map((r) => r.name);
-    lines.push(
-      `midgard doctor: ${problems.length === 0 ? "environment ready" : `${String(problems.length)} item(s) need attention`}${fine.length > 0 ? ` (ok: ${fine.join(", ")})` : ""}`,
-    );
-  } else {
-    for (const r of rows) {
-      lines.push(`${LABEL[r.status].padEnd(4)} ${r.name}: ${r.detail}`);
-      if (r.status !== "ok" && r.fix !== undefined) {
-        lines.push(`     fix: ${r.fix}`);
-      }
+  for (const r of rows) {
+    lines.push(`${LABEL[r.status].padEnd(4)} ${r.name}: ${r.detail}`);
+    if (r.status !== "ok" && r.fix !== undefined) {
+      lines.push(`     fix: ${r.fix}`);
     }
   }
-  if (compact) {
-    for (const r of problems) {
-      lines.push(`- ${LABEL[r.status]} ${r.name}: ${r.detail}`);
-      if (r.fix !== undefined) {
-        lines.push(`  fix: ${r.fix}`);
-      }
-    }
-    if (problems.length > 0) {
-      lines.push("Full report: node scripts/doctor.mjs");
-    }
-  } else {
-    lines.push(
-      exitCode === EXIT.ok
-        ? "doctor: nothing failed"
-        : exitCode === EXIT.failed
-          ? "doctor: something failed (fix commands above)"
-          : "doctor: nothing failed, but some items could not be checked (exit 3)",
-    );
-  }
+  lines.push(
+    exitCode === EXIT.ok
+      ? "doctor: nothing failed"
+      : exitCode === EXIT.failed
+        ? "doctor: something failed (fix commands above)"
+        : "doctor: nothing failed, but some items could not be checked (exit 3)",
+  );
   return `${lines.join("\n")}\n`;
 };

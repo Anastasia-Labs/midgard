@@ -1,34 +1,20 @@
-# Contract Changes and Deployment Parameters
+# Contract changes and deployment parameters
 
-Read this guidance before changing validators, applying deployment parameters,
-or editing the builders and fixtures that deploy them.
+Read this before changing a validator, applying deployment parameters, or
+editing the builders and fixtures that deploy them.
 
-## Trusted Parameters
+- **On-chain code trusts its parameters.** A validator never re-checks the
+  width, count or range of a deployment parameter. Check those facts off chain,
+  where the parameter is applied. Fault-proof parameters are applied through
+  `applyBlueprintParams` in
+  `demo/midgard-sdk/src/fraud-proof/contracts/blueprint.ts`, which checks arity
+  and schema shape; a parameter applied any other way is unchecked.
+- **Cover the validator you changed in both directions.** Its emulator
+  scenarios show one valid transaction accepted and a refusal for each rule you
+  added or changed, against the deployed, parameterised script.
+- **Change every consumer together.** When a parameter is added, removed,
+  reordered or retyped, update every off-chain builder, deployment fixture and
+  emulator scenario in the same change.
 
-On-chain code trusts deployment parameterization: a validator never re-checks
-a `validator main(...)` parameter's width, cardinality, or domain. Assert these
-facts off chain where the parameter is applied. Fault-proof parameter application
-lives in `demo/midgard-sdk/src/fraud-proof/contracts/blueprint.ts`. Blind spot:
-its arity and schema-shape guard covers blueprints applied through that function;
-a validator parameterized by any other path is unchecked.
-[runtime: applyBlueprintParams]
-
-## Scenario Coverage
-
-Provide lucid-evolution emulator scenarios for every contract: a successful happy
-path and rejection where the validator must refuse. These scenarios verify that
-the deployed, parameterized validator behaves as intended. [review]
-
-When validator parameters are added, removed, reordered, or retyped, update every
-affected off-chain builder, parameter application, deployment fixture, and
-emulator scenario in the same change. Re-run the affected scenarios in both
-polarities. A dedicated arity check does not replace behavior tests. [review]
-
-Completion requires passing positive and negative scenarios using the updated
-deployment path and reporting exactly which checks ran. [review]
-
-## Builds
-
-Compile and test Plutarch contracts inside `nix develop ./onchain/plutarch`
-(`cabal build all && cabal test midgard-tests`), and export blueprints via
-`pnpm --dir demo deployment:build <profile>`.
+Build and test inside `nix develop ./onchain/plutarch`. Export the blueprint
+with `pnpm --dir demo deployment:build <profile>`.

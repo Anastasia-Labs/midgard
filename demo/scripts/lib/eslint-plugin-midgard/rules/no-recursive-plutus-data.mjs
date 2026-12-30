@@ -14,8 +14,7 @@
 //     reason each.
 // `no-restricted-imports` in eslint.config.mjs refuses every @harmoniclabs
 // import. The rule is syntactic: it cannot see a
-// recursive walk written by hand. docs/agents/lint-rules.md lists the blind
-// spots.
+// recursive walk written by hand.
 
 import { defineRule } from "../baseline.mjs";
 import { staticName, unwrap } from "../ast.mjs";

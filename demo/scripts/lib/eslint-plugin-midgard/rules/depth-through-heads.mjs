@@ -136,7 +136,7 @@ export default defineRule({
     schema: [],
     messages: {
       directDepthComparison:
-        "This compares against cd (`confirmationDepth`) or k (`automaticRecoveryMaxDepth`) directly. Depth is counted one way only, in the heads module: the tip is depth 1, `safe` is depth ≥ cd (liveness only) and `final` is depth > k. Fix: compute the depth with `depth(tipHeight, pointHeight)` from `@al-ft/midgard-l1-follower` and decide with `isSafe`, `isFinal`, `levelAtDepth` or `heightAtDepth` (or a `Heads` instance), never with your own formula (docs/agents/lint-rules.md).",
+        "This compares against cd (`confirmationDepth`) or k (`automaticRecoveryMaxDepth`) directly. Depth is counted one way only, in the heads module: the tip is depth 1, `safe` is depth ≥ cd (liveness only) and `final` is depth > k. Fix: compute the depth with `depth(tipHeight, pointHeight)` from `@al-ft/midgard-l1-follower` and decide with `isSafe`, `isFinal`, `levelAtDepth` or `heightAtDepth` (or a `Heads` instance), never with your own formula.",
     },
   },
   create: (context, report, file) =>

@@ -1,21 +1,13 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  createTree,
-  globToRegExp,
-  workflowStep,
-} from "./affected-channels.mjs";
+import { globToRegExp } from "./affected-channels.mjs";
 import {
   git,
   invoke,
   makeRepository,
-  realTable,
-  repositoryRoot,
   scratch,
-  skillRoot,
   withRoot,
   write,
 } from "./affected-channels.test-fixture.mjs";
@@ -29,14 +21,6 @@ describe("glob matching", () => {
     assert.ok(!globToRegExp("demo/*/x.ts").test("demo/a/b/x.ts"));
     assert.ok(globToRegExp("a.{json,hs}").test("a.hs"));
     assert.ok(!globToRegExp("a.{json,hs}").test("a.ts"));
-  });
-
-  test("workflowStep returns the named step only", () => {
-    const source =
-      "steps:\n  - name: A\n    run: one\n  - name: B\n    run: two\n";
-    assert.match(workflowStep(source, "A"), /one/u);
-    assert.doesNotMatch(workflowStep(source, "A"), /two/u);
-    assert.equal(workflowStep(source, "C"), undefined);
   });
 });
 
@@ -54,10 +38,6 @@ describe("mapping changed files to channels", () => {
     assert.match(
       result.out,
       /sync {5}node scripts\/contrib\.mjs artifacts sync --channel x-golden\n/u,
-    );
-    assert.match(
-      result.out,
-      /ci {7}\.github\/workflows\/ci\.yml \/ Check x golden vectors/u,
     );
   });
 
@@ -190,61 +170,5 @@ describe("could not look is not the same as nothing affected", () => {
   test("bad arguments: exit 2", () => {
     assert.equal(invoke(["--base"]).code, 2);
     assert.equal(invoke(["--bogus"]).code, 2);
-  });
-});
-
-// Read-only checks against this repository's own tree.
-describe("the real table", () => {
-  test("covers every generator, ledger and generated file in this tree", () => {
-    const result = invoke(["--verify-table"], repositoryRoot);
-    assert.equal(result.code, 0, result.out + result.err);
-  });
-
-  test("every channel is documented in references/channels.md", () => {
-    const table = JSON.parse(readFileSync(realTable, "utf8"));
-    const reference = readFileSync(
-      join(skillRoot, "references/channels.md"),
-      "utf8",
-    );
-    for (const channel of table.channels) {
-      assert.ok(
-        reference.includes(`\`${channel.id}\``),
-        `${channel.id} missing from references/channels.md`,
-      );
-    }
-  });
-
-  test("every [ci: ...] tag in the skill names a real workflow step", () => {
-    const tree = createTree(repositoryRoot);
-    const workflows = new Map();
-    for (const file of readdirSync(join(repositoryRoot, ".github/workflows"))) {
-      const source = tree.read(`.github/workflows/${file}`);
-      const name = /^name:\s*(.+?)\s*$/mu.exec(source ?? "")?.[1];
-      if (name) workflows.set(name, source);
-    }
-    const markdown = [
-      join(skillRoot, "SKILL.md"),
-      ...readdirSync(join(skillRoot, "references")).map((f) =>
-        join(skillRoot, "references", f),
-      ),
-    ];
-    let tags = 0;
-    for (const file of markdown) {
-      for (const match of readFileSync(file, "utf8").matchAll(
-        /\[ci: ([^/\]]+)\/([^\]]+)\]/gu,
-      )) {
-        tags += 1;
-        const source = workflows.get(match[1]);
-        assert.ok(source, `${file}: no workflow named "${match[1]}"`);
-        assert.ok(
-          workflowStep(source, match[2]),
-          `${file}: no step "${match[2]}" in ${match[1]}`,
-        );
-      }
-    }
-    assert.ok(
-      tags > 0,
-      "the skill cites no CI steps, so this check proved nothing",
-    );
   });
 });

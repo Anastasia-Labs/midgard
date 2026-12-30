@@ -39,10 +39,14 @@ const portableBootId = () => {
 };
 
 const portableProcessIdentity = (pid) => {
-  const probe = spawnSync("ps", ["-o", "ppid=,pgid=,state=,lstart=", "-p", String(pid)], {
-    encoding: "utf8",
-    timeout: 5_000,
-  });
+  const probe = spawnSync(
+    "ps",
+    ["-o", "ppid=,pgid=,state=,lstart=", "-p", String(pid)],
+    {
+      encoding: "utf8",
+      timeout: 5_000,
+    },
+  );
   if (probe.error || probe.status !== 0) return undefined;
   const line = probe.stdout.trim();
   if (!line) return undefined;
@@ -166,7 +170,8 @@ const groupsState = (directory, ownerToken) => {
         if (Number(fields[2]) === group.pid && fields[0] !== "Z")
           return "owned";
       } catch (error) {
-        if (error.code !== "ENOENT") return "unknown";
+        // A process that ends between the open and the read gives ESRCH.
+        if (error.code !== "ENOENT" && error.code !== "ESRCH") return "unknown";
       }
     }
   }
@@ -268,6 +273,8 @@ export const listResources = () =>
       }
     });
 
+// Say who is in the way once a wait stops looking like a moment's delay.
+const WAIT_NOTICE_MS = 5_000;
 // How often a waiter looks at the lease it waits on.
 const TAKEOVER_INTERVAL_MS = 1_000;
 
@@ -285,7 +292,18 @@ const takeOver = (resource) => {
 const holder = (directory) => {
   try {
     const record = json(resolve(directory, "owner.json"));
-    return `held by pid ${String(record.owner?.pid)} since ${String(record.createdAt)} (${ownerState(record, directory)})`;
+    let command = "";
+    try {
+      const argv = readFileSync(
+        `/proc/${String(record.owner.pid)}/cmdline`,
+        "utf8",
+      );
+      command = ` running \`${argv.split("\0").join(" ").trim().slice(0, 160)}\``;
+    } catch {
+      // The process is gone, or this system has no /proc.
+    }
+    const minutes = (Date.now() - Date.parse(record.createdAt)) / 60_000;
+    return `held for ${minutes.toFixed(1)} min by pid ${String(record.owner?.pid)}${command} (${ownerState(record, directory)})`;
   } catch {
     return "its owner has not recorded itself";
   }
@@ -310,6 +328,7 @@ export const withResource = async (
   }
   const deadline = performance.now() + timeoutMs;
   let nextTakeover = 0;
+  let nextNotice = performance.now() + WAIT_NOTICE_MS;
   const record = {
     schema: "midgard-resource/v1",
     resource,
@@ -348,6 +367,12 @@ export const withResource = async (
         throw new Error(
           `resource busy: ${resource}: ${holder(directory)}; node scripts/contrib.mjs resources list shows every lease`,
         );
+      if (performance.now() >= nextNotice) {
+        nextNotice = performance.now() + 60_000;
+        process.stderr.write(
+          `contrib: waiting for ${resource}, ${holder(directory)}\n`,
+        );
+      }
       await delay(100, undefined, { signal });
     }
   }

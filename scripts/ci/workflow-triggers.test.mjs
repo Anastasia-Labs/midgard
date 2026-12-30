@@ -62,11 +62,7 @@ const scenarios = {
     event: "pull_request",
     branch: "main",
     files: ["docs/exec-plans/l1-architecture-plan.md"],
-    runs: [
-      "docs-site-ci:build",
-      "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
-    ],
+    runs: ["docs-site-ci:build", "repo-tools-ci:repo-tools"],
   },
   "onchain/** pull request": {
     event: "pull_request",
@@ -107,7 +103,6 @@ const scenarios = {
       ].map((job) => `midgard-node-ci:${job}`),
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -118,7 +113,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -130,7 +124,6 @@ const scenarios = {
       "midgard-node-ci:*",
       "nix-ci:nix",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -141,7 +134,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -151,11 +143,7 @@ const scenarios = {
     files: [
       "demo/midgard-fault-proofs/tests/resolved-output-non-canonical-lifecycle.test.ts",
     ],
-    runs: [
-      "midgard-node-ci:*",
-      "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
-    ],
+    runs: ["midgard-node-ci:*", "repo-tools-ci:repo-tools"],
   },
   // Node CI runs checks by id, so a change to any module of the by-id runner
   // re-runs it (preflight-runner-filters.test.mjs derives the list).
@@ -165,11 +153,7 @@ const scenarios = {
     event: "pull_request",
     branch: workingBranch,
     files: ["scripts/preflight/runtime-owner.mjs"],
-    runs: [
-      "midgard-node-ci:*",
-      "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
-    ],
+    runs: ["midgard-node-ci:*", "repo-tools-ci:repo-tools"],
   },
   // A preflight change the runner does not load (a spawned check command, a
   // test) stays off them.
@@ -180,7 +164,7 @@ const scenarios = {
       "scripts/preflight/plutarch-build-check.mjs",
       "scripts/preflight/run.test.mjs",
     ],
-    runs: ["repo-tools-ci:repo-tools", "agent-skills-ci:skills"],
+    runs: ["repo-tools-ci:repo-tools"],
   },
   "shared package task helper pull request": {
     event: "pull_request",
@@ -192,7 +176,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -206,7 +189,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   "workspace settings pull request": {
@@ -218,7 +200,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -231,7 +212,6 @@ const scenarios = {
       "nix-ci:nix",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   "watcher pull request": {
@@ -241,7 +221,6 @@ const scenarios = {
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -258,7 +237,6 @@ const scenarios = {
       "midgard-node-ci:*",
       "docs-site-ci:build",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
   ".github/workflows/** pull request": {
@@ -273,7 +251,6 @@ const scenarios = {
       "nix-ci:nix",
       "onchain-review-surface:review-surface",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
       ...publicImageChecks,
     ],
   },
@@ -285,7 +262,6 @@ const scenarios = {
       "latex-ci:generate_pdf",
       "pages-deploy:deploy",
       "repo-tools-ci:repo-tools",
-      "agent-skills-ci:skills",
     ],
   },
 };

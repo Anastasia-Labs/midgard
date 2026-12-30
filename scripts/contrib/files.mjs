@@ -152,7 +152,7 @@ export const sourceInput = (root, path) => {
 };
 // Untracked paths Git ignores, absolute; a wholly ignored directory is one
 // entry. Outside a checkout nothing is ignored, so every file still counts.
-const gitIgnored = (root) =>
+export const gitIgnored = (root) =>
   scoped(`ignored\0${root}`, () =>
     existsSync(resolve(root, ".git"))
       ? new Set(
@@ -248,7 +248,7 @@ export const packageByName = (root, name) => {
   );
   if (!pkg)
     throw new Error(
-      `unknown workspace package ${name}; use contrib locate to find its declared name`,
+      `unknown workspace package ${name}; the names are in demo/*/package.json`,
     );
   return pkg;
 };
@@ -362,9 +362,6 @@ export const runtimeBuildClosure = (root, name) =>
 export const buildClosure = (root, name) =>
   orderedBuildClosure(root, name, true);
 
-export const MODULE_SPECIFIER =
-  /(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\s]+)["'`]/gu;
-export const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/u;
 export const BUILD_CONFIGS = [
   "tsup.config.ts",
   "tsup.config.mts",
@@ -374,192 +371,108 @@ export const BUILD_CONFIGS = [
   "tsup.config.cjs",
   "tsup.config.json",
 ];
-const packageText = (root, pkg, path) => {
-  const absolute = resolve(root, pkg.directory, path);
-  return existsSync(absolute) ? readFileSync(absolute, "utf8") : "";
-};
-const buildConfigText = (root, pkg) =>
-  BUILD_CONFIGS.map((path) => packageText(root, pkg, path)).join("\n");
+export const buildConfigText = (root, pkg) =>
+  BUILD_CONFIGS.map((path) => {
+    const absolute = resolve(root, pkg.directory, path);
+    return existsSync(absolute) ? readFileSync(absolute, "utf8") : "";
+  }).join("\n");
 
-// tsup externalizes `dependencies` only, so a runtime dependency's dist stays
-// a separate module whose bytes the stamp already binds. Any other workspace
-// package a build source names (a devDependency, or one reached through the
-// `midgard-source` condition) can be inlined from its dist, which no source
-// digest covers. Those dists join the compiled dependencies.
-export const inlinedWorkspacePackages = (root, name) =>
-  scoped(`inlined\0${root}\0${name}`, () => {
-    const packages = workspacePackages(root);
-    const self = packageByName(root, name);
-    const throughSource = buildConfigText(root, self).includes(
-      "midgard-source",
-    );
-    const named = new Set();
-    const scanned = new Set();
-    const scan = (pkg) => {
-      if (scanned.has(pkg.name)) return;
-      scanned.add(pkg.name);
-      for (const file of filesUnder(resolve(root, pkg.directory, "src"))) {
-        if (!SCRIPT_SOURCE.test(file)) continue;
-        for (const [, specifier] of readFileSync(file, "utf8").matchAll(
-          MODULE_SPECIFIER,
-        )) {
-          const target = packages.find(
-            (entry) =>
-              specifier === entry.name ||
-              specifier.startsWith(`${entry.name}/`),
-          );
-          if (!target || target.name === self.name) continue;
-          named.add(target.name);
-          if (throughSource) scan(target);
-        }
-      }
-    };
-    scan(self);
-    const runtime = new Set(
-      runtimeBuildClosure(root, name).map((pkg) => pkg.name),
-    );
-    return [...named].filter((entry) => !runtime.has(entry)).sort();
-  });
-
-export const compiledDependencies = (root, name) => {
-  const self = packageByName(root, name);
-  const inlined = inlinedWorkspacePackages(root, name)
-    .map((entry) => packageByName(root, entry))
-    .filter(packageBuildTask);
-  return [
-    ...buildClosure(root, name).filter(
-      (pkg) => pkg.name !== self.name && packageBuildTask(pkg),
-    ),
-    ...inlined,
-  ]
-    .filter(
-      (pkg, index, entries) =>
-        entries.findIndex((entry) => entry.name === pkg.name) === index,
-    )
-    .map((pkg) => ({
-      name: pkg.name,
-      outputs: buildOutputIdentity(root, pkg),
-    }));
-};
-
-// Repository inputs every package build binds, besides its package closure.
-export const SHARED_INPUT_DIRECTORIES = [
-  "demo/patches",
-  "demo/vendor",
-  "demo/scripts",
-  "config/deployments",
-  "onchain/plutarch/src",
-  "onchain/plutarch/app",
-  "scripts/contrib",
-  "scripts/preflight",
-  "scripts/lib",
-  "scripts/bin",
-  ".github/workflows",
-];
-export const SHARED_INPUT_FILES = [
-  "demo/package.json",
+// What the packages installed are, not only what the lockfile asks for: a
+// command run before `pnpm install` caught up used the old packages.
+export const INSTALLED_LOCKS = [
   "demo/pnpm-lock.yaml",
-  // What is installed, not only what the lockfile asks for: a build run
-  // before `pnpm install` caught up compiled against the old packages.
   "demo/node_modules/.pnpm/lock.yaml",
-  "demo/pnpm-workspace.yaml",
-  "demo/tsconfig.json",
-  "scripts/contrib.mjs",
-  "scripts/pnpm.mjs",
-  "scripts/bin/pnpm",
-  ".agents/skills/regenerating-goldens-and-ledgers/scripts/channels.json",
-  "onchain/plutarch/midgard-plutarch.cabal",
-  "onchain/plutarch/cabal.project",
-  "onchain/plutarch/blueprint-schema.json",
-  "onchain/plutarch/flake.lock",
-  "onchain/plutarch/plutus.json",
-  "onchain/plutarch/plutus.json.deployment.json",
 ];
 
-// Conservative closure includes native sources, SQL, generators and fixtures,
-// not merely src/. Test edits can cause an unnecessary rebuild, never a false
-// fresh result. Missing optional inputs are represented in the digest.
-// One synchronous computation, so it is its own identity scope when no
-// caller's scope is open.
-export const inputIdentity = (root, name) =>
-  withIdentityScope(() =>
-    scoped(`input\0${root}\0${name}`, () => uncachedInputIdentity(root, name)),
-  );
-const uncachedInputIdentity = (root, name) => {
-  if (name === "@repository") {
-    // Builds create ignored LaTeX/site outputs outside dist/. They are not
-    // repository source changes. Include tracked inputs and new unignored
-    // sources, with the same explicit exclusions as the source walker.
-    const repositorySources = execFileSync(
-      "git",
-      ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-      { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
-    )
-      .split("\0")
-      .filter(
-        (path) =>
-          path &&
-          sourceInput(root, path) &&
-          !/onchain\/plutarch\/plutus\.json(?:\.|$)/u.test(path),
-      )
-      .filter((path) => {
-        const absolute = inside(root, path);
-        if (!existsSync(absolute)) return false;
-        const stats = lstatSync(absolute);
-        if (stats.isSymbolicLink())
-          throw new Error(`symlink in repository input: ${path}`);
-        return stats.isFile(); // declared Git submodule directories are not files
-      });
-    const identity = hashFiles(root, repositorySources);
-    return {
-      ...identity,
-      node: process.version,
-      platform: process.platform,
-      arch: process.arch,
-      sha256: sha256(
-        JSON.stringify([
-          identity.sha256,
-          process.version,
-          process.platform,
-          process.arch,
-        ]),
-      ),
-    };
-  }
-  // No checkout carries ignored leftovers, so they must not move the
-  // identity a scratch or fresh checkout is compared against.
-  const ignored = gitIgnored(root);
-  const directories = [
-    ...packageClosure(root, name).map((pkg) => pkg.directory),
-    ...SHARED_INPUT_DIRECTORIES,
-  ];
-  const paths = directories.flatMap((path) =>
-    filesUnder(resolve(root, path), { ignored }),
-  );
-  const shared = SHARED_INPUT_FILES;
-  const missing = shared.filter((path) => !existsSync(resolve(root, path)));
-  paths.push(
-    ...shared
-      .filter((path) => !missing.includes(path))
-      .map((path) => resolve(root, path)),
-  );
-  const identity = hashFiles(root, paths);
-  return {
-    ...identity,
-    sha256: sha256(
-      JSON.stringify([
-        identity.sha256,
-        missing,
-        process.version,
-        process.platform,
-        process.arch,
-      ]),
-    ),
-    missing,
+/** An identity over a map of repository path to content digest. */
+export const identityOf = (files) => {
+  const toolchain = {
     node: process.version,
     platform: process.platform,
     arch: process.arch,
   };
+  const entries = Object.entries(files).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  return {
+    sha256: sha256(JSON.stringify([entries, toolchain])),
+    files: Object.fromEntries(entries),
+    ...toolchain,
+  };
+};
+
+// Repository files outside its package closure that a package's suites read.
+const SUITE_INPUT_DIRECTORIES = [
+  "demo/patches",
+  "demo/vendor",
+  "demo/scripts",
+  "config/deployments",
+  "scripts/lib",
+];
+const SUITE_INPUT_FILES = [
+  ...INSTALLED_LOCKS,
+  "demo/package.json",
+  "demo/pnpm-workspace.yaml",
+  "onchain/plutarch/blueprint-schema.json",
+  "onchain/plutarch/plutus.json",
+  "onchain/plutarch/plutus.json.deployment.json",
+];
+
+/**
+ * What a run of a package's suites or tools can read: its package closure
+ * (tests and fixtures included), the shared demo files and the blueprint; or,
+ * for `@repository`, every source file. What a build binds is narrower
+ * (build-inputs.mjs). One synchronous computation, so it is its own identity
+ * scope when no caller's scope is open.
+ */
+export const inputIdentity = (root, name) =>
+  withIdentityScope(() =>
+    scoped(`input\0${root}\0${name}`, () =>
+      identityOf(
+        hashFiles(
+          root,
+          name === "@repository"
+            ? repositorySources(root)
+            : suiteInputs(root, name),
+        ).files,
+      ),
+    ),
+  );
+// Builds create ignored LaTeX/site outputs outside dist/. They are not
+// repository source changes. Include tracked inputs and new unignored
+// sources, with the same explicit exclusions as the source walker.
+const repositorySources = (root) =>
+  execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+  )
+    .split("\0")
+    .filter(
+      (path) =>
+        path &&
+        sourceInput(root, path) &&
+        !/onchain\/plutarch\/plutus\.json(?:\.|$)/u.test(path),
+    )
+    .filter((path) => {
+      const absolute = inside(root, path);
+      if (!existsSync(absolute)) return false;
+      const stats = lstatSync(absolute);
+      if (stats.isSymbolicLink())
+        throw new Error(`symlink in repository input: ${path}`);
+      return stats.isFile(); // declared Git submodule directories are not files
+    });
+const suiteInputs = (root, name) => {
+  // No checkout carries ignored leftovers, so they must not move the
+  // identity a scratch or fresh checkout is compared against.
+  const ignored = gitIgnored(root);
+  return [
+    ...[
+      ...packageClosure(root, name).map((pkg) => pkg.directory),
+      ...SUITE_INPUT_DIRECTORIES,
+    ].flatMap((path) => filesUnder(resolve(root, path), { ignored })),
+    ...SUITE_INPUT_FILES.map((path) => resolve(root, path)).filter(existsSync),
+  ];
 };
 
 // The repository-relative inputs that differ between two identities, sorted.

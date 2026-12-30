@@ -2,9 +2,6 @@
 
 Status: Accepted (owner ruling, 2026-09-26).
 
-Supersedes: [Benchmark-gated runtime options](benchmark-gated-runtime-options.md)
-(2026-09-07).
-
 ## Decision
 
 The node has one ledger MPF engine: Architecture G, the native owner process
@@ -105,7 +102,7 @@ Deleting the other engines does not discharge any of these. A failed gate stays
 failed; changing defaults, inflating limits or shortening runs cannot
 discharge it.
 
-## Carried forward from the superseded record
+## Pipelining and capacity
 
 No commit is submitted as a child of an unconfirmed L1 commit. Unconfirmed
 chaining needs a separate design for rollback, journals, provider acceptance,

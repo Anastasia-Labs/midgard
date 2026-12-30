@@ -42,14 +42,14 @@ const git = (cwd, ...args) => {
 };
 
 for (const extended of [false, true]) {
-  test(`preflight isolates nested Git fixtures with ${extended ? "all hook paths" : "GIT_DIR"} exported`, () => {
+  test(`the pre-push hook isolates nested Git fixtures with ${extended ? "all hook paths" : "GIT_DIR"} exported`, () => {
     const repo = mkdtempSync(join(tmpdir(), "pre-push-git-environment-"));
     try {
       git(repo, "init", "--quiet");
       mkdirSync(join(repo, "scripts"));
       const fixture = join(repo, "nested.git");
       writeFileSync(
-        join(repo, "scripts/preflight.mjs"),
+        join(repo, "scripts/pre-push.mjs"),
         `import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 const run = (...args) => {
@@ -95,7 +95,7 @@ writeFileSync("fixture-result.json", JSON.stringify({
       assert.deepEqual(
         JSON.parse(readFileSync(join(repo, "fixture-result.json"), "utf8")),
         { gitDir: fixture, bare: "true" },
-        "preflight must create and address its separate fixture repository",
+        "the checks must create and address its separate fixture repository",
       );
     } finally {
       rmSync(repo, { recursive: true, force: true });

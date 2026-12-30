@@ -28,13 +28,12 @@ import {
 
 export const JSON_SCHEMA = "midgard-preflight/v1";
 
-const USAGE = `usage: node scripts/preflight.mjs [--strict | --pre-push] [--base <target-ref>] [--full-local | --full] [--list] [--json]
+const USAGE = `usage: node scripts/preflight.mjs [--strict] [--base <target-ref>] [--full-local | --full] [--list] [--json]
        node scripts/preflight.mjs --run <check-id> [--run <check-id>...] [--list]`;
 
 export const parseArguments = (argv) => {
   const options = {
     strict: false,
-    prePush: false,
     base: process.env.MIDGARD_PREFLIGHT_BASE || undefined,
     full: false,
     fullLocal: false,
@@ -46,10 +45,6 @@ export const parseArguments = (argv) => {
     const arg = argv[index];
     switch (arg) {
       case "--strict":
-        options.strict = true;
-        break;
-      case "--pre-push":
-        options.prePush = true;
         options.strict = true;
         break;
       case "--full":
@@ -223,7 +218,6 @@ export const main = async (
       ...(options.full ? ["--full"] : []),
       ...(killSwitch ? [`${FULL_RUN_ENV}=1`] : []),
     ],
-    prePush: options.prePush,
     base,
     runtimeOwner:
       options.fullLocal || options.full || killSwitch ? "local" : "ci",
@@ -293,7 +287,6 @@ export const main = async (
           base,
           mergeBase: changes.mergeBase,
           strict: options.strict,
-          prePush: options.prePush,
           full: plan.full,
           fullReasons: plan.fullReasons,
           changedFiles: changes.changed,

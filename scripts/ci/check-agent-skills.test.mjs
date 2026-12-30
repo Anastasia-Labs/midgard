@@ -80,6 +80,8 @@ test("missing frontmatter, description and SKILL.md are each refused", () => {
   withRepo(
     {
       "no-front": "# No frontmatter\n",
+      "not-yaml":
+        "---\nname: not-yaml\ndescription: Update files: all of them.\n---\n",
       "no-description": "---\nname: no-description\n---\n",
     },
     (root) => {
@@ -88,6 +90,10 @@ test("missing frontmatter, description and SKILL.md are each refused", () => {
       assert.match(
         problems,
         /no-front\/SKILL\.md: must open with --- frontmatter/u,
+      );
+      assert.match(
+        problems,
+        /not-yaml\/SKILL\.md: must open with --- frontmatter/u,
       );
       assert.match(
         problems,

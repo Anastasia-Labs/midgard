@@ -89,11 +89,10 @@ Consequences applied across the port:
 
 ## Toolchain, build, and test
 
-- **Haskell stack:** GHC 9.6.6 with the pins in `cabal.project`
+- **Haskell stack:** GHC 9.6.7 with the pins in `cabal.project`
   (`plutus-core`, `plutus-ledger-api`, and `plutus-tx` 1.65.0.0; Plutarch
-  1.14.0 fork pin; protocol-version-11 Van Rossem builtins). The Nix flake has
-  not been built since the toolchain update; `cabal` is the verified build
-  path.
+  1.14.0 fork pin; protocol-version-11 Van Rossem builtins), from the Nix
+  flake that CI builds in.
 - **Plutarch blueprint & CIP-57 schema:** `midgard-export` compiles all 595
   active validators (`1,201` handlers) and attaches CIP-57 metadata from
   [blueprint-schema.json](blueprint-schema.json). `pnpm --dir demo deployment:build preprod-testing`

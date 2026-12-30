@@ -1,9 +1,4 @@
-import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
-import { resolve, relative } from "node:path";
-
 import {
-  filesUnder,
   packageByName,
   inputIdentity,
   atomicJson,
@@ -12,54 +7,9 @@ import {
 } from "./files.mjs";
 import { realpathSync } from "node:fs";
 import { withResource } from "./resources.mjs";
-import { sourceFacetPaths } from "../lib/source-facets.mjs";
 import { checkBuild, buildPackage, runDirectory } from "./build.mjs";
 import { writeReceipt } from "./receipts.mjs";
 import { probeInstalledPackage } from "./installed-boundary.mjs";
-
-export const symbolOwners = (root, query) => {
-  const ts = createRequire(resolve(root, "demo/midgard-core/package.json"))(
-    "typescript",
-  );
-  const found = [];
-  for (const file of filesUnder(resolve(root, "demo")).filter((path) =>
-    /\.[cm]?tsx?$/u.test(path),
-  )) {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, "utf8"),
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    const visit = (node) => {
-      if (
-        node.name &&
-        ts.isIdentifier(node.name) &&
-        node.name.text.toLowerCase().includes(query.toLowerCase())
-      ) {
-        const owner = [
-          ts.SyntaxKind.FunctionDeclaration,
-          ts.SyntaxKind.ClassDeclaration,
-          ts.SyntaxKind.InterfaceDeclaration,
-          ts.SyntaxKind.TypeAliasDeclaration,
-          ts.SyntaxKind.VariableDeclaration,
-        ].includes(node.kind);
-        if (owner)
-          found.push({
-            path: relative(root, file),
-            symbol: node.name.text,
-            line:
-              source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
-            kind: ts.SyntaxKind[node.kind],
-            facets: sourceFacetPaths(file).map((path) => relative(root, path)),
-          });
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  return found;
-};
 
 export const checkBoundaries = async (
   root,

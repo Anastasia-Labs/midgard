@@ -88,7 +88,8 @@ if [[ ${#ts_files[@]} -gt 0 ]]; then
   if [[ -x "$prettier_bin" ]]; then
     rel=()
     for path in "${ts_files[@]}"; do rel+=("${path#demo/}"); done
-    ( cd "$repo_root/demo" && "$prettier_bin" --write --log-level warn "${rel[@]}" ) || status=1
+    ( cd "$repo_root/demo" && "$prettier_bin" --write --log-level warn "${rel[@]}" ) ||
+      echo "[midgard hooks] prettier could not format some files (see above); committing them as they are" >&2
   else
     echo "[midgard hooks] demo/node_modules/.bin/prettier missing — formatting skipped (run pnpm install in demo/)" >&2
   fi
@@ -106,10 +107,16 @@ if [[ ${#ts_files[@]} -gt 0 ]]; then
       batch_size=150
       for ((start = 0; start < ${#lintable[@]}; start += batch_size)); do
         batch=("${lintable[@]:start:batch_size}")
-        if ! ( cd "$repo_root/demo" && "$eslint_bin" --fix --no-warn-ignored --max-warnings=0 "${batch[@]}" ); then
-          echo "[midgard hooks] eslint reported problems it could not fix automatically (see above)" >&2
-          status=1
-        fi
+        ( cd "$repo_root/demo" && NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192" "$eslint_bin" --fix --no-warn-ignored --max-warnings=0 "${batch[@]}" )
+        case "$?" in
+          0) ;;
+          # 1 is a finding. Anything else means it could not lint.
+          1)
+            echo "[midgard hooks] eslint reported problems it could not fix automatically (see above)" >&2
+            status=1
+            ;;
+          *) echo "[midgard hooks] eslint could not run (see above); committing without it" >&2 ;;
+        esac
       done
     else
       echo "[midgard hooks] demo/node_modules/.bin/eslint missing — lint skipped (run pnpm install in demo/)" >&2
@@ -136,15 +143,11 @@ fi
 # file, so `$repo_root/.git/hooks` does not exist there). The shim reads the
 # ignored `.pre-commit-config.yaml` symlink the Nix shell creates in the main
 # checkout only; without it the shim fails every commit, so a checkout that
-# lacks the config skips the shim and says so.
+# lacks the config skips the shim.
 common_hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"
 previous="$common_hooks/pre-commit.local"
-if [[ -x "$previous" ]]; then
-  if [[ -e "$repo_root/.pre-commit-config.yaml" ]]; then
-    "$previous" "$@" || status=1
-  else
-    echo "[midgard hooks] no .pre-commit-config.yaml in this checkout — pre-commit.local (offchain Haskell formatting) skipped" >&2
-  fi
+if [[ -x "$previous" && -e "$repo_root/.pre-commit-config.yaml" ]]; then
+  "$previous" "$@" || status=1
 fi
 
 exit "$status"

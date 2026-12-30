@@ -12,11 +12,9 @@ import {
   workspace,
 } from "./affected-channels.parse-arguments.mjs";
 import {
-  commandTokens,
   packageScripts,
   parsePackageScript,
   verifyCommand,
-  workflowStep,
 } from "./affected-channels.verify-command.mjs";
 
 export const verifyTable = (tree, table) => {
@@ -100,43 +98,6 @@ export const verifyTable = (tree, table) => {
         for (const message of verifyCommand(tree, entry.run))
           problem(channel, `${mode}: ${message}`);
     }
-    if (
-      !channel.ci ||
-      (!channel.ci.none && !(channel.ci.workflow && channel.ci.step))
-    ) {
-      problem(channel, "ci needs workflow and step, or none");
-    } else if (channel.ci.workflow) {
-      const source = tree.read(channel.ci.workflow);
-      const step =
-        source === undefined
-          ? undefined
-          : workflowStep(source, channel.ci.step);
-      if (source === undefined)
-        problem(channel, `workflow ${channel.ci.workflow} does not exist`);
-      else if (step === undefined)
-        problem(
-          channel,
-          `no step "${channel.ci.step}" in ${channel.ci.workflow}`,
-        );
-      else if (channel.ci.via) {
-        const packageDirectory = /^(demo\/[^/]+)\//u.exec(channel.ci.via)?.[1];
-        if (!trackedSet.has(channel.ci.via))
-          problem(channel, `ci.via ${channel.ci.via} is not tracked`);
-        if (!packageDirectory || !step.includes(`--dir ${packageDirectory}`)) {
-          problem(
-            channel,
-            `step "${channel.ci.step}" does not run the package that holds ${channel.ci.via}`,
-          );
-        }
-      } else if (
-        !commandTokens(channel).some((token) => step.includes(token))
-      ) {
-        problem(
-          channel,
-          `step "${channel.ci.step}" mentions none of the channel's check command, generators or outputs`,
-        );
-      }
-    }
     for (const id of channel.then ?? []) {
       if (!table.channels.some((c) => c.id === id))
         problem(channel, `then names unknown channel ${id}`);
@@ -199,11 +160,6 @@ export const verifyTable = (tree, table) => {
 
 // ------------------------------------------------------------------ output
 
-const describeCi = (ci) =>
-  ci.none
-    ? `none: ${ci.none}`
-    : `${ci.workflow} / ${ci.step}${ci.via ? ` (via ${ci.via})` : ""}`;
-
 const describeMode = (entry) =>
   entry.run ??
   (entry.manual ? `manual: ${entry.manual}` : `none: ${entry.none}`);
@@ -218,7 +174,7 @@ export const channelCommand = (channel, mode) =>
     ? `node scripts/contrib.mjs artifacts ${mode} --channel ${channel.id}`
     : describeMode(channel[mode]);
 
-export const renderMapping = ({ source, files, affected, problems }) => {
+export const renderMapping = ({ source, files, affected, problems, stale }) => {
   const lines = [
     `affected-channels: ${files.length} changed file(s) ${source}`,
   ];
@@ -234,9 +190,14 @@ export const renderMapping = ({ source, files, affected, problems }) => {
         lines.push(`  because  ... and ${reasons.length - shown.length} more`);
       lines.push(`  check    ${channelCommand(channel, "check")}`);
       lines.push(`  sync     ${channelCommand(channel, "sync")}`);
-      lines.push(`  ci       ${describeCi(channel.ci)}`);
     }
   }
   for (const message of problems) lines.push(`PROBLEM: ${message}`);
+  if (stale.length) {
+    lines.push(
+      "channels.json is out of date; fix it if you touch these files:",
+    );
+    for (const message of stale) lines.push(`  ${message}`);
+  }
   return lines.join("\n");
 };

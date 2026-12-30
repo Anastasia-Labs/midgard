@@ -87,16 +87,6 @@ for (const [label, changed] of [
       dispatched.length,
       ordinary.planned.reduce((count, { steps }) => count + steps.length, 0),
     );
-    const fast = planPreflight(registry, changed, {
-      prePush: true,
-      runtimeOwner: "ci",
-    });
-    assert.deepEqual(
-      fast.planned,
-      planPreflight(registry, changed, { prePush: true, runtimeOwner: "local" })
-        .planned,
-    );
-    assert.deepEqual(fast.hosted, []);
   });
 }
 

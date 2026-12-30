@@ -1,133 +1,37 @@
 # Where Midgard flakes come from
 
-Each entry gives the symptom you see, the mechanism, and the fix. Checked
-against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than intermittent are in the
-[writing-tests skill](../../writing-tests/SKILL.md).
+## Time
 
-## Timing and clocks
-
-### A Lucid instance created mid-test
-
-- **Symptom:** `validity start or end too far in the past` from the evaluator,
-  only in some orderings or only after an earlier step advanced time.
-- **Mechanism:** on an emulator provider, Lucid takes its slot configuration
-  from the emulator at the moment the instance is created: `zeroTime` is
-  `provider.now()` and `zeroSlot` is `provider.slot` (lucid-evolution 0.8.9,
-  the package's `dist/index.js`). A second instance created after the
-  emulator moved cannot express any earlier time. The message comes from the
-  `@lucid-evolution/uplc` evaluator.
-- **Fix:** build every Lucid instance for a scenario before advancing time, or
-  derive bounds from the instance you build with and clamp the lower bound at
-  its `zeroSlot`, as `exitValidityWindow` does
-  (`demo/mg-sequencer/src/transactions/operators/exit.resolve-operator-script-refs-program.ts`).
-  `[review]`
-
-### Wall-clock time in an emulator test
-
-- **Symptom:** a validity window, deadline or stage check that passes on a
-  fast run and fails on a slow one.
-- **Mechanism:** the emulator clock starts at `Date.now()` when it is
-  constructed (the `Emulator` constructor in `@lucid-evolution/provider`
-  0.4.8) and then moves only when the test advances it. A bound computed from
-  `Date.now()` later in the test drifts from the emulator's clock by however
-  long the test has run, which depends on machine load.
-- **Easy to miss:** a commit window opened ahead of the emulator's clock
-  (advance the emulator to the window's first slot), and a devnet journey
-  that sleeps by the wall clock while the node checks validity against its
-  ledger tip (wait for the tip,
-  `demo/midgard-node-tools/devnet/watcher-journeys/ledger-tip.ts`).
-- **Fix:** express every time as an offset from `emulator.now()` or the
-  instance's slot config, and advance the emulator explicitly. Rules for
-  production lower bounds are in
-  [transaction-finalization.md](../../../../docs/agents/transaction-finalization.md#validity-windows).
-  `[review]`
-
-### Real timers racing a budget
-
-- **Symptom:** the wrong failure classification under full-suite load (one
-  timer's outcome where another's was expected), never alone.
-- **Fix:** inject a `clock` seam (`now`, `setTimeout`, `clearTimeout`) so the
-  test drives time instead of racing the global timer queue, and decide by
-  state, not by which timer fires first. This holds for any budgeted retry
-  loop. `[review]`
+- **`validity start or end too far in the past`, in some orders only.** A Lucid
+  instance takes its earliest time from the emulator when it is created, so one created
+  later cannot express an earlier time. Create every instance before advancing the
+  clock, or limit the lower bound to the instance's `zeroSlot`, as
+  `exitValidityWindow` does in
+  `demo/mg-sequencer/src/transactions/operators/exit.resolve-operator-script-refs-program.ts`.
+- **A deadline check that fails on a slow run.** The emulator's clock starts at the real
+  time and then moves only when the test moves it. Use `emulator.now()`, never
+  `Date.now()`. A devnet test waits for the ledger tip, not for real time to pass.
+- **The wrong one of two timers fires first under load.** Pass the clock in and drive it
+  from the test, and decide by state rather than by which timer won.
 
 ## Postgres on 5433
 
-### Shard names shared across checkouts
+Rows vanish, `created by a different node schema`, or `DROP DATABASE` is refused: two
+raw runs in one checkout, or two that set the same `MIDGARD_TEST_DATABASE_PREFIX`,
+share databases. Run through `contrib test`, which gives each run its own.
 
-- **Symptom:** rows vanish mid-assertion, a schema refusal such as
-  `created by a different node schema`, or `DROP DATABASE` refused because another session
-  is connected, when two raw runs of the node suites share a checkout, or share
-  one `MIDGARD_TEST_DATABASE_PREFIX`.
-- **Mechanism:** shards are named `<prefix>_w${VITEST_POOL_ID}` on the same
-  server. The prefix is `MIDGARD_TEST_DATABASE_PREFIX` when set, otherwise
-  `midgard_test` in the main checkout and `midgard_test_<hash>` in a linked
-  worktree (`defaultTestDatabasePrefix` in
-  `demo/mg-sequencer/tests/test-env.ts`). `midgard-node-tools` uses the
-  `midgard_tools_test` family the same way
-  (`demo/midgard-node-tools/vitest.config.ts`). The scheme keeps files of one
-  run and different checkouts apart; nothing keeps two runs in one checkout
-  apart. Global setup recreates a shard created by a different schema with a
-  plain `DROP` (`dropShard` in
-  `demo/mg-sequencer/tests/global-setup.ts`), which fails loudly if the other
-  run is connected and succeeds under it if it is between files.
-- **Fix:** run suites through `node scripts/contrib.mjs test`, which gives
-  every invocation its own family, `midgard_contrib_<checkout hash>_<random>`,
-  and drops it when the run ends (`scripts/contrib/databases.mjs`). A raw
-  `vitest run` still shares the checkout's family; nothing detects two raw
-  runs sharing a shard.
+## Machine
 
-## Resources
+- **`EvaluatorError: unreachable` late in a large emulator file** is the evaluator out
+  of memory, not a script refusal. That memory is outside the JavaScript heap, so a
+  larger heap does not help. Run fewer files at once or split the file.
+- **A timeout, or `Timeout calling onTaskUpdate`, that follows load.** Something else is
+  using the processors. Check `uptime`, and compare the real cost with the limit.
+- **`EADDRINUSE`, or a reply from a service the test never started.** Bind port 0 and
+  read the port. Do not pick a free port first and bind it later.
 
-### wasm linear memory
+## Files running side by side
 
-- **Symptom:** `EvaluatorError: unreachable`, a wasm trap that looks like a
-  validator rejection, in the last tests of a large emulator file.
-- **Mechanism:** the uplc and CML evaluators allocate wasm linear memory
-  outside the V8 heap, and it never shrinks, so one long file can reach the
-  ~4 GiB wasm32 ceiling. `@lucid-evolution/uplc` below 0.2.23 and lucid below
-  0.6.4 also leak on every evaluation; the pins are uplc 0.5.3 and lucid
-  0.8.9 as of 2026-11-23.
-- **Fix:** keep one fresh process per file, which
-  `isolatedForksPool` provides (`demo/midgard-test-support/vitest.js`), and
-  split a file whose heaviest journey needs more. If a run dies on memory,
-  lower the fork count; raising `heapMb` only moves the wall (the comment
-  above `isolatedForksPool`).
-  `[runtime: isolatedForksPool]`
-
-### A loaded machine
-
-- **Symptom:** a timeout, or `Timeout calling onTaskUpdate`, that tracks load
-  rather than code. Another session's devnet, a parallel suite, or a
-  `cargo` build competes for the same cores.
-- **Easy to miss** when the budget is a small multiple of the local cost: a
-  ~22 s local cost against a 60 s budget is not enough margin for CI under
-  contention. The watcher config's comment on worker RPC starvation
-  (`demo/mg-challenger/vitest.config.ts`) is the same mechanism.
-- **Fix:** record the load with every measurement (`uptime`, `nproc`,
-  `ps -eo pid,ni,pcpu,etime,args --sort=-pcpu | head`). A failure that only
-  appears at a load average above the core count is a budget question; see
-  the timeout row in the masking table. `[review]`
-
-### Port collisions
-
-- **Symptom:** `EADDRINUSE`, or a test talking to a service it never started.
-- **Evidence:** test servers bind port 0 and read the assigned port
-  (`demo/mg-sequencer/tests/settlement-worker-heap.test.ts`,
-  `demo/mg-challenger/tests/fault-proofs/watcher-installed-journey.test.ts`).
-- **Fix:** bind port 0; never pick a "free" port and bind it later. A test
-  that must not reach L1 gets a double or an unroutable URL. `[review]`
-
-## Vitest file parallelism
-
-- **Symptom:** a file passes alone and fails in the full run, or passes with
-  `MIDGARD_NODE_TEST_FORKS=1` and fails with the default of 4
-  (`demo/mg-sequencer/tests/test-env.ts`).
-- **Mechanism:** files run in parallel forks. Files that clear whole tables
-  are safe only because each fork has its own shard, which the `setupFiles`
-  entry `demo/mg-sequencer/tests/pin-database-shard.ts` assigns to every file;
-  there is no list to maintain. A new file that picks its own database, a
-  fixed port, a shared temp path or a module-level singleton outside the
-  process breaks that.
-- **Fix:** find the shared resource and give each fork its own. Running with
-  one fork is a diagnostic, not a fix. `[review]`
+A file that passes alone and fails in the full run shares something: a fixed port, a
+temporary path, a database it chose itself. Give each worker its own. Running with one
+worker shows the cause but does not fix it.

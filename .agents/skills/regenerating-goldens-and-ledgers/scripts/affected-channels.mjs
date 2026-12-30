@@ -3,7 +3,7 @@
 // print the check and sync commands for each. The channel table lives next to
 // this file in channels.json; `--verify-table` proves the table still matches
 // the tree (every generator, ledger and generated file is claimed, every
-// declared path, script, command and CI step exists).
+// declared path, script and command exists).
 //
 // Exit codes:
 //   0  looked; the report lists the affected channels, or says none are
@@ -41,6 +41,5 @@ export {
 export {
   affectedChannels,
   verifyCommand,
-  workflowStep,
 } from "./affected-channels.verify-command.mjs";
 export { verifyTable } from "./affected-channels.verify-table.mjs";

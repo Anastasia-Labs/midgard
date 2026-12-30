@@ -10,16 +10,12 @@ import {
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { BUILD_TRACE, buildEnvironment } from "./build-inputs.mjs";
 import { checkBuild } from "./build.mjs";
 import { checkBoundaries } from "./discovery.mjs";
 import {
-  atomicJson,
-  compiledDependencies,
-  inputIdentity,
-  outputIdentity,
-} from "./files.mjs";
-import { fixture as bareFixture } from "./fixture.test-support.mjs";
+  fixture as bareFixture,
+  stampBuild as stamp,
+} from "./fixture.test-support.mjs";
 import {
   probeInstalledPackage,
   runtimeSurfaces,
@@ -72,17 +68,6 @@ const fixture = (t) => {
   return root;
 };
 
-const stamp = (root, name) =>
-  atomicJson(resolve(root, `demo/${name}/dist/.contrib-build-v1.json`), {
-    schema: "midgard-contrib-build/v1",
-    root,
-    package: name,
-    reads: BUILD_TRACE,
-    inputs: inputIdentity(root, name),
-    environment: buildEnvironment(root, name),
-    outputs: outputIdentity(root, `demo/${name}/dist`),
-    dependencies: compiledDependencies(root, name),
-  });
 const exported = (root, code = "export const x = 1;") => {
   const path = resolve(root, "demo/example/package.json");
   const pkg = JSON.parse(readFileSync(path));
@@ -91,47 +76,6 @@ const exported = (root, code = "export const x = 1;") => {
   writeFileSync(resolve(root, "demo/example/dist/index.js"), code);
   stamp(root, "example");
 };
-
-test("compiled dependency substitution invalidates a consumer with unchanged sources", (t) => {
-  const root = fixture(t);
-  mkdirSync(resolve(root, "demo/dependency/dist"), { recursive: true });
-  writeFileSync(
-    resolve(root, "demo/dependency/package.json"),
-    JSON.stringify({
-      name: "dependency",
-      scripts: { build: "compiler", "build:contrib-raw": "tsup src/index.ts" },
-      midgardTasks: {
-        build: {
-          steps: [{ command: ["tsup", "src/index.ts"] }],
-          outputs: ["dist"],
-        },
-      },
-    }),
-  );
-  writeFileSync(
-    resolve(root, "demo/dependency/dist/index.js"),
-    "export const y = 1;",
-  );
-  const pkg = JSON.parse(
-    readFileSync(resolve(root, "demo/example/package.json")),
-  );
-  pkg.dependencies = { dependency: "workspace:*" };
-  writeFileSync(
-    resolve(root, "demo/example/package.json"),
-    JSON.stringify(pkg),
-  );
-  stamp(root, "dependency");
-  stamp(root, "example");
-  assert.equal(checkBuild(root, "example").status, "fresh");
-  writeFileSync(
-    resolve(root, "demo/dependency/dist/index.js"),
-    "export const y = 2;",
-  );
-  assert.match(
-    checkBuild(root, "example").reason,
-    /compiled dependency contents changed/u,
-  );
-});
 
 test("boundary imports resolve against the selected root from another cwd", async (t) => {
   const root = fixture(t);

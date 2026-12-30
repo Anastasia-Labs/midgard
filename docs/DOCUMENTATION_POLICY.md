@@ -66,7 +66,7 @@ implementation currently does” over categorical claims such as “impossible,�
 
 Every plan must have, near its title:
 
-- `Status`: Proposed, Active, Blocked, Implemented, Superseded, or Historical.
+- `Status`: Proposed, Active, Blocked, or Implemented.
 - `Last reviewed`: an ISO date.
 - The implementation boundary and explicit non-goals.
 - Dependencies and decisions that can change the approach.
@@ -75,7 +75,7 @@ Every plan must have, near its title:
 The header requirement applies to plans, not every Markdown file. A formatting
 change is not a semantic review: date only the scope actually checked.
 
-When work is delivered or superseded, move lasting rationale into an ADR in
+When work is delivered or abandoned, move lasting rationale into an ADR in
 `docs/midgard/decisions/` or `docs/fault-proofs/decisions/`, and current procedures
 into the maintained reference or runbook. Remove the completed plan and update
 inbound references. Git preserves the execution history. A source comment,
@@ -108,7 +108,8 @@ For each old document or embedded historical section:
 
 An active proposal does not need an executable consumer: its current purpose is
 the decision being considered. This is distinct from retaining the history of
-a decision already implemented or superseded.
+a decision already made. When a decision changes, edit its record in place so
+it states only the current decision; do not keep the old one beside it.
 
 ## Evidence requirements
 

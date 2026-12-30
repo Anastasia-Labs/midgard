@@ -119,6 +119,8 @@ const FILTER_KEYS = new Map([
 
 export const parseWorkflow = (text) => {
   const lines = text.split(/\r?\n/u).map(stripComment);
+  // `paths: &name` names a list and `paths: *name` repeats it.
+  const anchors = new Map();
   const nameLine = lines.find((line) => /^name:\s*\S/u.test(line));
   const name = nameLine === undefined ? null : unquote(nameLine.slice(5));
   const onIndex = lines.findIndex((line) => /^(on|"on"|'on'):/u.test(line));
@@ -187,7 +189,15 @@ export const parseWorkflow = (text) => {
     if (key === undefined) {
       return { name, error: `\`${event}.${match[1]}\` is not understood` };
     }
-    const rest = match[2].trim();
+    let rest = match[2].trim();
+    const alias = /^\*(\S+)$/u.exec(rest)?.[1];
+    if (alias !== undefined && anchors.has(alias)) {
+      events[event][key] = anchors.get(alias);
+      filter = null;
+      continue;
+    }
+    const anchor = /^&(\S+)\s*(.*)$/u.exec(rest);
+    if (anchor !== null) rest = anchor[2];
     if (/^[&*{|>!]/u.test(rest)) {
       return {
         name,
@@ -202,6 +212,7 @@ export const parseWorkflow = (text) => {
       events[event][key] = list ?? [unquote(rest)];
       filter = null;
     }
+    if (anchor !== null) anchors.set(anchor[1], events[event][key]);
   }
   return { name, events };
 };

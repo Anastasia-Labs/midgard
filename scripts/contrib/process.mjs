@@ -1,8 +1,22 @@
 import { spawn } from "node:child_process";
-import { createWriteStream } from "node:fs";
+import { createWriteStream, existsSync, readFileSync } from "node:fs";
+import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { registerOwnedLaunch } from "./resources.mjs";
 import { pinnedPnpmEnvironment } from "./pnpm.mjs";
+
+/** The last lines of a step's log, for the terminal: what went wrong is
+ * usually at the end, and a path alone costs its reader another call. */
+export const logTail = (path, lines = 30) =>
+  existsSync(path)
+    ? stripVTControlCharacters(readFileSync(path, "utf8"))
+        .split("\n")
+        .map((line) => line.trimEnd())
+        .filter(Boolean)
+        .slice(-lines)
+        .map((line) => `  | ${line}`)
+        .join("\n")
+    : "";
 
 // Each invocation owns a process group; the close event joins stdio as well
 // as the direct child. Grandchildren cannot keep a cancelled run alive.

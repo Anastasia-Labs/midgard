@@ -5,7 +5,6 @@ import test from "node:test";
 
 import { artifactChannels, channelIdentity } from "./artifacts.mjs";
 import { compact, main, parse } from "../contrib.mjs";
-import { classifyProgress, redact } from "./diagnostics.mjs";
 import { fixture } from "./fixture.test-support.mjs";
 import { devnetPlan, withPorts } from "./operations.mjs";
 
@@ -45,57 +44,6 @@ test("a --root that is not an existing checkout is a usage error, not a stack tr
   assert.match(
     errors.join("\n"),
     /--root .*no-such-checkout is not an existing checkout/u,
-  );
-});
-
-test("quiet queues stay idle while eligible work can stall or hold", () => {
-  const observation = {
-    observedAtMs: 10000,
-    eligibleWork: 0,
-    lastSuccessfulTransitionMs: 0,
-    expectedProgressWithinMs: 1000,
-  };
-  assert.equal(classifyProgress(observation).state, "idle");
-  assert.equal(
-    classifyProgress({ ...observation, eligibleWork: 3 }).state,
-    "stalled",
-  );
-  assert.equal(
-    classifyProgress({
-      ...observation,
-      eligibleWork: 3,
-      safetyHold: "contradictory inclusion",
-    }).state,
-    "held",
-  );
-  assert.equal(
-    classifyProgress({
-      ...observation,
-      eligibleWork: 3,
-      lastSuccessfulTransitionMs: 9900,
-    }).state,
-    "working",
-  );
-  assert.equal(classifyProgress({ ready: true }).state, "unknown");
-  assert.equal(
-    classifyProgress({ ...observation, dependencyFailure: "provider outage" })
-      .state,
-    "dependency-outage",
-  );
-});
-
-test("diagnostic redaction removes secret fields, transaction bytes and URL keys", () => {
-  assert.deepEqual(
-    redact({
-      provider: "https://user:password@example.com/api?key=secret",
-      env: { seedPhrase: "words", POSTGRES_PASSWORD: "secret" },
-      signedCbor: "abc",
-    }),
-    {
-      provider: "https://example.com/api",
-      env: { seedPhrase: "[redacted]", POSTGRES_PASSWORD: "[redacted]" },
-      signedCbor: "[redacted]",
-    },
   );
 });
 

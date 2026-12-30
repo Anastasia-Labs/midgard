@@ -70,7 +70,7 @@ ones; `make help` lists its targets.
 | Test one file / one package         | `node scripts/contrib.mjs test --package NAME --file PATH` / `pnpm --dir demo --filter NAME test` |
 | Test every package                  | `pnpm --dir demo test`                                                                            |
 | Lint / format / typecheck           | `pnpm --dir demo lint` / `pnpm --dir demo format` / `pnpm --dir demo typecheck`                   |
-| Checks before pushing               | `node scripts/preflight.mjs`                                                                      |
+| Checks a push will run              | `node scripts/pre-push.mjs --list`                                                                |
 | Test the contracts (one pattern)    | `cd onchain/plutarch && cabal test midgard-tests --test-options="-p PATTERN"`                     |
 | Check or regenerate a golden        | `node scripts/contrib.mjs artifacts check\|sync --channel ID`                                     |
 | Generate a devnet                   | `node scripts/contrib.mjs devnet generate --run-id ID`                                            |

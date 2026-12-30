@@ -3,6 +3,10 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
+import { buildInputs, buildVariables } from "./build-inputs.mjs";
+import { writeStamp } from "./build.mjs";
+import { buildOutputIdentity, packageByName } from "./files.mjs";
+
 export const fixture = (test) => {
   const root = mkdtempSync(resolve(tmpdir(), "midgard-contrib-test-"));
   test.after(() => rmSync(root, { recursive: true, force: true }));
@@ -60,4 +64,20 @@ export const fixture = (test) => {
     { cwd: root },
   );
   return root;
+};
+
+/** Stamp a fixture's dist as the build that just made it would. */
+export const stampBuild = (
+  root,
+  name,
+  { reads = [], inlined = [], variables = [], env = process.env } = {},
+) => {
+  const pkg = packageByName(root, name);
+  const traced = { reads, inlined };
+  writeStamp(root, pkg, {
+    traced,
+    inputs: buildInputs(root, name, traced),
+    variables: buildVariables(variables, env),
+    outputs: buildOutputIdentity(root, pkg),
+  });
 };

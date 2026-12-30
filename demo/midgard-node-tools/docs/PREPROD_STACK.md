@@ -15,7 +15,7 @@ An already built tool runs the same command as
 
 This command is the only live acceptance flow. The operating runbook (run
 modes, the step-by-step reference, evidence and stop-message recovery) is the
-[midgard-e2e-acceptance skill](../../../.agents/skills/midgard-e2e-acceptance/SKILL.md);
+[deploying-to-preprod skill](../../../.agents/skills/deploying-to-preprod/SKILL.md);
 this document specifies the configuration and behavior it relies on.
 
 Use Node 24, the repository's pnpm, the Plutarch blueprint exporter (`midgard-export`), Docker
@@ -394,8 +394,9 @@ once than the node allows one client. The global buckets still apply. Its
 label is "Class A node capacity, load generator cohosted on the node socket":
 relative tracking of the rate at which the node acknowledges submissions, not
 a production-capacity claim. Build the corpus first with
-`stress-corpus-generate` (see the
-[benchmark reference](../../../.agents/skills/midgard-e2e-acceptance/references/benchmark.md#bounded-e2e-stress)).
+`stress-corpus-generate`. Its L2 wallets must be independent and funded on L2, never the
+stack's user or recipient wallet, whose exact balances the journey checks. Let the
+node drain before running the wallet journeys.
 
 ```sh
 cd demo/mg-sequencer
@@ -431,7 +432,7 @@ suite. The finalizer, `e2e-finalize-summary` with `--stack-config`, re-derives
 this evidence from the run's records, node and database into `summary.json` and
 `summary.md`; live fault-proof journeys and watcher recovery suites are
 documented in
-[release-readiness.md](../../../.agents/skills/midgard-e2e-acceptance/references/release-readiness.md).
+[the deploying-to-preprod skill](../../../.agents/skills/deploying-to-preprod/SKILL.md#what-a-run-proves).
 
 Focused recovery checks:
 

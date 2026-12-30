@@ -14,15 +14,15 @@ let
   packages = { };
 
   devShells = rec {
-    default = ghc966;
-    ghc966 = mkShell "ghc966" false;
-    ci = mkShell "ghc966" true;
+    default = ghc967;
+    ghc967 = mkShell "ghc967" false;
+    ci = mkShell "ghc967" true;
   };
 
   projectFlake = project.flake { };
 
   defaultHydraJobs = {
-    ghc966 = projectFlake.hydraJobs.ghc966;
+    ghc967 = projectFlake.hydraJobs.ghc967;
     inherit packages;
     inherit devShells;
     required = utils.makeHydraRequiredJob hydraJobs;

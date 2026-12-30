@@ -9,20 +9,13 @@ import {
   campaignView,
   runCampaign,
 } from "./contrib/campaign.mjs";
-import { buildPackage, checkBuild } from "./contrib/build.mjs";
-import { captureHttp, diagnostics } from "./contrib/diagnostics.mjs";
-import { checkBoundaries, symbolOwners } from "./contrib/discovery.mjs";
-import { atomicJson, workspacePackages } from "./contrib/files.mjs";
-import { gatePlan, GATES, runGate } from "./contrib/gates.mjs";
+import { buildPackage } from "./contrib/build.mjs";
+import { checkBoundaries } from "./contrib/discovery.mjs";
+import { atomicJson } from "./contrib/files.mjs";
 import { buildNative } from "./contrib/native.mjs";
-import {
-  acceptancePlan,
-  devnetPlan,
-  generateDevnet,
-  runAcceptance,
-} from "./contrib/operations.mjs";
-import { mutate, restoreMutant } from "./contrib/mutate.mjs";
-import { renderProgram, validateProgram } from "./contrib/program.mjs";
+import { devnetPlan, generateDevnet } from "./contrib/operations.mjs";
+import { mutateEach, restoreMutant } from "./contrib/mutate.mjs";
+import { logTail } from "./contrib/process.mjs";
 import { verifyReceipt } from "./contrib/receipts.mjs";
 import { checkPnpm } from "./doctor.check-pnpm.mjs";
 import { pinnedPnpmVersion } from "./contrib/pnpm.mjs";
@@ -34,44 +27,26 @@ import {
   removeWorktree,
   setupWorktree,
 } from "./contrib/worktree.mjs";
-import {
-  applyPacket,
-  createPacket,
-  inspectWorkspace,
-  locate,
-  verifyPacket,
-} from "./contrib/workspace.mjs";
 
 export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs worktree create --branch NAME [--base REF] [--package NAME]
   node scripts/contrib.mjs worktree setup [--package NAME]
-  node scripts/contrib.mjs worktree remove [--root WORKTREE] [--force]
+  node scripts/contrib.mjs worktree remove [WORKTREE] [--force]
   node scripts/contrib.mjs prepare --package NAME [--plan | --execute] [--source-only]
   node scripts/contrib.mjs build --package NAME [--force]
   node scripts/contrib.mjs native --package NAME
   node scripts/contrib.mjs test --package NAME [--file PATH... | --changed REF | --tier fast|slow]
       [--name REGEX] [--seed N] [--source-only] [--maxWorkers N] [--exclude GLOB]... [--disableConsoleIntercept]
       [--config FILE (with --file)] [--timeout-seconds N]
-  node scripts/contrib.mjs mutate --target PATH --from TEXT --to TEXT [--package NAME]
+  node scripts/contrib.mjs mutate --target PATH (--from TEXT --to TEXT)... [--package NAME]
       [--file TEST...] [--name REGEX] [--expect REGEX] [--seed N]
   node scripts/contrib.mjs mutate restore
-  node scripts/contrib.mjs gate NAME [--plan] [--seed N]
   node scripts/contrib.mjs artifacts list | check --channel ID | sync --channel ID
-  node scripts/contrib.mjs artifacts builds
   node scripts/contrib.mjs resources list | reclaim --resource ID
-  node scripts/contrib.mjs workspace inspect
-  node scripts/contrib.mjs packet create --base REF --file PATH --output FILE
-  node scripts/contrib.mjs packet verify | apply --input FILE
   node scripts/contrib.mjs receipts verify | render --input FILE
-  node scripts/contrib.mjs program validate | render --input FILE
-  node scripts/contrib.mjs locate [--query TEXT]
-  node scripts/contrib.mjs locate --symbol TEXT
   node scripts/contrib.mjs boundary --package NAME
-  node scripts/contrib.mjs diagnose --snapshot FILE [--package NAME]
-  node scripts/contrib.mjs diagnose --url LOCAL_URL [--output FILE]
   node scripts/contrib.mjs devnet plan|generate --run-id ID
   node scripts/contrib.mjs devnet campaign run --input CAMPAIGN_JSON [--plan]
-  node scripts/contrib.mjs acceptance --input STACK_CONFIG [--plan]
 Global: --root CHECKOUT, --output JSON_FILE. Exit 0 passed/planned, 1 failed,
 2 invalid usage, 3 incomplete/skipped, 4 partial (a named test file not run).
 Plans never execute prerequisites. --changed REF runs the test files Vitest
@@ -82,34 +57,12 @@ directories when using them as handoff evidence. See docs/agents/contrib.md.`;
 // Detailed digests belong in receipts, not thousands of terminal/context
 // lines. --output preserves the complete machine-readable result.
 export const compact = (value) => {
-  if (value?.schema === "midgard-workspace/v1")
-    return {
-      schema: value.schema,
-      root: value.root,
-      complete: value.complete,
-      worktrees: {
-        total: value.worktrees.length,
-        available: value.worktrees.filter(
-          (tree) => tree.inspection === "available",
-        ).length,
-        unavailable: value.worktrees.filter(
-          (tree) => tree.inspection === "unavailable",
-        ).length,
-      },
-      current: compact(
-        value.worktrees.find((tree) => tree.root === value.root),
-      ),
-      overlapCount: value.overlaps.length,
-      overlapExamples: value.overlaps.slice(0, 10),
-      resources: compact(value.resources),
-      details: "Use --output FILE for all worktrees, changes and overlaps",
-    };
   if (Array.isArray(value)) return value.map(compact);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) =>
-      key === "changes" && Array.isArray(item)
-        ? ["changeCount", item.length]
+      ["changes", "reads"].includes(key) && Array.isArray(item)
+        ? [`${key.slice(0, -1)}Count`, item.length]
         : key === "files" &&
             item &&
             !Array.isArray(item) &&
@@ -159,11 +112,6 @@ const valueOptions = new Set([
   "base",
   "output",
   "input",
-  "query",
-  "symbol",
-  "snapshot",
-  "url",
-  "proof-kind",
   "run-id",
   "branch",
   "maxWorkers",
@@ -176,7 +124,8 @@ const valueOptions = new Set([
   "timeout-seconds",
   "tier",
 ]);
-// Mutation text is taken verbatim: it may be empty or start with "--".
+// Mutation text is taken verbatim: it may be empty or start with "--". Each
+// further pair is another mutant.
 const verbatimOptions = new Set(["from", "to"]);
 const mutateOptions = ["target", "from", "to", "expect"];
 const flagOptions = new Set([
@@ -218,6 +167,10 @@ export const parse = (argv) => {
         : !value || value.startsWith("--")
     )
       throw new Error(`${argument} requires a value`);
+    if (verbatimOptions.has(key)) {
+      (options[key] ??= []).push(value);
+      continue;
+    }
     const list = listOptions[key];
     if (list) {
       // A list option also takes the words after its value, up to the next
@@ -234,6 +187,9 @@ export const parse = (argv) => {
   return options;
 };
 
+/** The command line was wrong, so nothing ran. */
+class UsageError extends Error {}
+
 export const main = async (argv) => {
   let options;
   try {
@@ -246,6 +202,9 @@ export const main = async (argv) => {
     console.log(HELP);
     return 0;
   }
+  const [command, action, ...extra] = options.words;
+  if (command === "worktree" && action === "remove" && !options.root)
+    options.root = extra.shift();
   let root;
   try {
     root = realpathSync(
@@ -256,7 +215,6 @@ export const main = async (argv) => {
     console.error(`--root ${options.root} is not an existing checkout`);
     return 2;
   }
-  const [command, action, ...extra] = options.words;
   // `devnet campaign run` is the one three-word command.
   const campaign = command === "devnet" && action === "campaign";
   if (campaign && extra.length === 1 && extra[0] === "run") extra.length = 0;
@@ -273,66 +231,49 @@ export const main = async (argv) => {
   process.on("SIGINT", abort);
   process.on("SIGTERM", abort);
   const required = (key) => {
-    if (!options[key]) throw new Error(`--${key} is required`);
+    if (!options[key]) throw new UsageError(`--${key} is required`);
     return options[key];
   };
   const execution = {
     signal: controller.signal,
     sourceOnly: options["source-only"] ?? false,
     seed: Number(options.seed ?? 1),
-    proofKind: options["proof-kind"] ?? "candidate-pass",
   };
   let result;
   try {
-    if (
-      ![
-        "candidate-pass",
-        "baseline-reproduction",
-        "causal-guard-mutant",
-        "model-inspection",
-      ].includes(execution.proofKind)
-    )
-      throw new Error("unknown or non-synthetic proof kind");
-    if (
-      options.plan &&
-      !["prepare", "gate", "acceptance"].includes(command) &&
-      !campaign
-    )
-      throw new Error(
+    if (options.plan && command !== "prepare" && !campaign)
+      throw new UsageError(
         `--plan is not supported for ${command}; no command was executed`,
       );
     if (options.execute && command !== "prepare")
-      throw new Error(`--execute is not supported for ${command}`);
-    if (
-      options["source-only"] &&
-      !["prepare", "test", "gate"].includes(command)
-    )
-      throw new Error(`--source-only is not supported for ${command}`);
+      throw new UsageError(`--execute is not supported for ${command}`);
+    if (options["source-only"] && !["prepare", "test"].includes(command))
+      throw new UsageError(`--source-only is not supported for ${command}`);
     const vitestOption = vitestOptions.find((key) =>
       key === "exclude" ? options.excludes.length : options[key] !== undefined,
     );
     if (vitestOption && command !== "test")
-      throw new Error(`--${vitestOption} is supported only for test`);
+      throw new UsageError(`--${vitestOption} is supported only for test`);
     if (options.changed !== undefined && command !== "test")
-      throw new Error("--changed is supported only for test");
+      throw new UsageError("--changed is supported only for test");
     if (options["timeout-seconds"] !== undefined && command !== "test")
-      throw new Error("--timeout-seconds is supported only for test");
+      throw new UsageError("--timeout-seconds is supported only for test");
     if (
       options["timeout-seconds"] !== undefined &&
       !/^[1-9][0-9]*$/u.test(options["timeout-seconds"])
     )
-      throw new Error("--timeout-seconds must be a positive whole number");
+      throw new UsageError("--timeout-seconds must be a positive whole number");
     const mutateOption = mutateOptions.find(
       (key) => options[key] !== undefined,
     );
     if (mutateOption && (command !== "mutate" || action))
-      throw new Error(`--${mutateOption} is supported only for mutate`);
+      throw new UsageError(`--${mutateOption} is supported only for mutate`);
     if (
       options.force &&
       command !== "build" &&
       !(command === "worktree" && action === "remove")
     )
-      throw new Error(`--force is not supported for ${command}`);
+      throw new UsageError(`--force is not supported for ${command}`);
     if (
       (campaign && !options.plan) ||
       ([
@@ -341,8 +282,6 @@ export const main = async (argv) => {
         "prepare",
         "test",
         "boundary",
-        "acceptance",
-        "gate",
         "artifacts",
         "worktree",
         "mutate",
@@ -350,7 +289,6 @@ export const main = async (argv) => {
         action !== "remove" &&
         !options.plan &&
         !(command === "prepare" && !options.execute) &&
-        !(command === "artifacts" && ["list", "builds"].includes(action)) &&
         action !== "list")
     ) {
       const pnpm = checkPnpm({ root, run: pinnedPnpmVersion });
@@ -368,6 +306,10 @@ export const main = async (argv) => {
       else if (result.unstamped)
         console.error(
           `contrib build ${result.package}: built, but its ${result.reason}`,
+        );
+      else if (result.exitCode)
+        console.error(
+          `contrib build ${result.package}: ${result.status}${result.reason ? `: ${result.reason}` : ""}\n${logTail(result.steps.at(-1)?.logPath ?? "")}`,
         );
     } else if (command === "native" && !action)
       result = await buildNative(root, required("package"), execution);
@@ -407,7 +349,7 @@ export const main = async (argv) => {
         },
       });
     else if (command === "mutate" && !action)
-      result = await mutate(root, {
+      result = await mutateEach(root, {
         target: required("target"),
         from: options.from,
         to: options.to,
@@ -420,21 +362,10 @@ export const main = async (argv) => {
       });
     else if (command === "mutate" && action === "restore")
       result = await restoreMutant(root);
-    else if (command === "gate")
-      result =
-        action === "list"
-          ? Object.keys(GATES)
-          : options.plan
-            ? gatePlan(root, action)
-            : await runGate(root, action, execution);
     else if (command === "artifacts" && action === "list")
       result = artifactChannels(root).channels.map(
         ({ id, summary, check, sync }) => ({ id, summary, check, sync }),
       );
-    else if (command === "artifacts" && action === "builds")
-      result = workspacePackages(root)
-        .filter((pkg) => pkg.scripts?.build)
-        .map((pkg) => ({ package: pkg.name, ...checkBuild(root, pkg.name) }));
     else if (command === "artifacts" && ["check", "sync"].includes(action))
       result = await runArtifact(root, required("channel"), {
         ...execution,
@@ -445,19 +376,10 @@ export const main = async (argv) => {
     else if (command === "resources" && action === "reclaim") {
       reclaimResource(required("resource"));
       result = { reclaimed: options.resource };
-    } else if (command === "workspace" && action === "inspect")
-      result = inspectWorkspace(root);
-    else if (command === "packet" && action === "create")
-      result = createPacket(root, {
-        base: required("base"),
-        files: options.files,
-        output: resolve(required("output")),
-      });
-    else if (command === "packet" && action === "verify")
-      result = verifyPacket(root, required("input"));
-    else if (command === "packet" && action === "apply")
-      result = await applyPacket(root, required("input"), execution);
-    else if (command === "receipts" && ["verify", "render"].includes(action)) {
+    } else if (
+      command === "receipts" &&
+      ["verify", "render"].includes(action)
+    ) {
       result = verifyReceipt(root, required("input"));
       if (action === "render")
         result = result.steps.map((step) => ({
@@ -468,25 +390,8 @@ export const main = async (argv) => {
           counts: result.counts,
           proofKind: result.proofKind,
         }));
-    } else if (
-      command === "program" &&
-      ["validate", "render"].includes(action)
-    ) {
-      result = validateProgram(root, required("input"));
-      if (action === "render") result = renderProgram(result);
-    } else if (command === "locate" && !action)
-      result = options.symbol
-        ? symbolOwners(root, options.symbol)
-        : locate(root, options.query);
-    else if (command === "boundary" && !action)
+    } else if (command === "boundary" && !action)
       result = await checkBoundaries(root, required("package"), execution);
-    else if (command === "diagnose" && !action)
-      result = options.url
-        ? await captureHttp(options.url, execution)
-        : diagnostics(root, {
-            snapshot: required("snapshot"),
-            name: options.package,
-          });
     else if (command === "devnet" && ["plan", "generate"].includes(action))
       result =
         action === "plan"
@@ -496,22 +401,20 @@ export const main = async (argv) => {
       result = options.plan
         ? campaignPlan(root, required("input"))
         : await runCampaign(root, required("input"), execution);
-    else if (command === "acceptance" && !action)
-      result = options.plan
-        ? acceptancePlan(root, required("input"))
-        : await runAcceptance(root, required("input"), execution);
     else
-      throw new Error(`unknown command ${options.words.join(" ")}; use --help`);
-    if (options.output && !(command === "packet" && action === "create"))
-      atomicJson(resolve(options.output), result);
+      throw new UsageError(
+        `unknown command ${options.words.join(" ")}; use --help`,
+      );
+    if (options.output) atomicJson(resolve(options.output), result);
     if (result?.schema === "midgard-contrib-changed/v1")
       console.error(
         `contrib test ${result.package}: no test file relates to the changes since ${result.changed.since}; nothing to run`,
       );
-    else if (result?.schema === "midgard-contrib-mutant/v1")
-      console.error(
-        `contrib mutate ${result.mutation.file}:${result.mutation.line}: ${result.status}${result.reason ? `: ${result.reason}` : ""}`,
-      );
+    else if (command === "mutate")
+      for (const { mutation, status, reason } of result.mutants ?? [result])
+        console.error(
+          `contrib mutate ${mutation ? `${mutation.file}:${mutation.line}` : (options.target ?? "")}: ${status}${reason ? `: ${reason}` : ""}`,
+        );
     else if (
       result?.schema === "midgard-contrib-receipt/v1" &&
       result.kind === "test"
@@ -529,7 +432,7 @@ export const main = async (argv) => {
     return result?.exitCode ?? 0;
   } catch (error) {
     console.error(`contrib: ${error.message}`);
-    return 1;
+    return error instanceof UsageError ? 2 : 1;
   } finally {
     process.off("SIGINT", abort);
     process.off("SIGTERM", abort);

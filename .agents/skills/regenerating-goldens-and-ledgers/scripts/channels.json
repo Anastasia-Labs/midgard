@@ -27,10 +27,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-sdk run fixtures:native-tx-carriage-wire-v1:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check native V1 carriage wire golden vectors"
       }
     },
     {
@@ -55,10 +51,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-sdk run fixtures:canonical-decodability-v1:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check canonical-decodability golden vectors"
       }
     },
     {
@@ -83,10 +75,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-sdk run fixtures:committed-field-shape-v1:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check committed-field-shape golden vectors"
       }
     },
     {
@@ -113,10 +101,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-sdk run fixtures:da-commitment-v1:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check DA commitment golden vectors"
       }
     },
     {
@@ -145,10 +129,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-sdk run fixtures:da-bond-pool-v1:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check DA bond pool golden vectors"
       }
     },
     {
@@ -176,9 +156,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-validation run fixtures:script-decode-haskell-v1:check"
-      },
-      "ci": {
-        "none": "The check needs a built Haskell probe, which no workflow builds."
       }
     },
     {
@@ -206,9 +183,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-fault-proofs run fixtures:retained-da-boundary-corpus-v1:check"
-      },
-      "ci": {
-        "none": "The check replays the midgard-validation boundary producers for about 30 minutes, which no workflow runs."
       }
     },
     {
@@ -238,11 +212,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/lucid-midgard exec vitest run tests/native-high-cardinality-fixture.test.ts tests/native-size-balanced-fixture.test.ts tests/native-ordinary-fixture.test.ts"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Test lucid-midgard",
-        "via": "demo/lucid-midgard/tests/native-ordinary-fixture.test.ts"
       }
     },
     {
@@ -264,10 +233,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-core run docs:consensus-profile-v1:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check canonical V1 profile documentation"
       }
     },
     {
@@ -289,10 +254,6 @@
       },
       "check": {
         "run": "pnpm --dir demo/midgard-core run docs:public-testnet-parameters:check"
-      },
-      "ci": {
-        "workflow": ".github/workflows/midgard-node-ci.yml",
-        "step": "Check public testnet parameter table"
       }
     },
     {
@@ -326,10 +287,6 @@
       },
       "check": {
         "run": "pnpm --dir demo run deployment:check preprod-testing && node --test demo/scripts/deployment-profiles.test.mjs demo/scripts/deployment-profiles.retention.test.mjs"
-      },
-      "ci": {
-        "workflow": ".github/workflows/plutarch-ci.yml",
-        "step": "Check deployment profiles"
       }
     },
     {
@@ -355,10 +312,6 @@
       },
       "check": {
         "run": "node scripts/release/nix-hashes.mjs"
-      },
-      "ci": {
-        "workflow": ".github/workflows/repo-tools-ci.yml",
-        "step": "Check the Nix dependency hashes are current"
       },
       "generators": ["scripts/release/nix-hashes.mjs"]
     }

@@ -76,7 +76,6 @@ later: no production path ran them.
 ## Links
 
 - [Watcher verification boundaries](watcher-verification-boundaries.md)
-- [Watcher persistence](watcher-persistence.md)
 - [Prelaunch format replacement](prelaunch-format-replacement.md)
 - [State-queue observation](../../../demo/midgard-replica/src/state-queue/)
 - W25 block replay (`demo/midgard-watcher/src/verification/block-replay.ts`, since deleted with the rest of the watcher's own replay: the watcher decides from the fault-proofs replayed ledger) <!-- doc-links:historical -->

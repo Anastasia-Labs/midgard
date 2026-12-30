@@ -11,7 +11,6 @@ build/
 .codex
 **/.claude/*
 !/.claude/skills
-!/.claude/settings.json
 node_modules/
 deploymentInfo/
 

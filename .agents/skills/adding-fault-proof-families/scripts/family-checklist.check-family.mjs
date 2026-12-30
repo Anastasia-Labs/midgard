@@ -224,7 +224,7 @@ export const checkFamily = (root, category) => {
         const titleLookups = familySource.modules.flatMap((source) => {
           const aliases = [
             ...source.matchAll(
-              /import\s*\{\s*deploymentValidatorTitle(?:\s+as\s+(\w+))?\s*\}\s*from\s*"@al-ft\/midgard-core\/deployment-manifest-identity"/gu,
+              /import\s*\{[^}]*?\bdeploymentValidatorTitle\b(?:\s+as\s+(\w+))?[^}]*\}\s*from\s*"@al-ft\/midgard-core\/deployment-manifest-identity"/gu,
             ),
           ].map((match) => match[1] ?? "deploymentValidatorTitle");
           return aliases.flatMap((alias) =>

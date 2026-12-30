@@ -108,7 +108,7 @@ test("a waiter that times out names the live owner it waited for", async () => {
         timeoutMs: 150,
       }),
       new RegExp(
-        `resource busy: ${resource}: held by pid ${String(process.pid)} since \\S+ \\(owned\\)`,
+        `resource busy: ${resource}: held for \\S+ min by pid ${String(process.pid)} running .+ \\(owned\\)`,
         "u",
       ),
     );

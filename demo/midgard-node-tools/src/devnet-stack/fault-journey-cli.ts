@@ -8,7 +8,7 @@ import type { Layout } from "./layout.js";
 
 type FaultJourneyOptions = {
   readonly id: string;
-  /** Comma-separated fault families; every family when absent. */
+  /** Comma-separated fault families; `transitionTrace` when absent. */
   readonly families?: string;
   /** Fixes the adversary instead of taking the scheduled operator. */
   readonly adversaryNode?: string;
@@ -93,7 +93,10 @@ export const registerFaultJourney = (
       "Names the journey's directory under <run>/stack/fault-journeys; the same id resumes it",
       "fault-1",
     )
-    .option("--families <list>", "Comma-separated fault families; default all")
+    .option(
+      "--families <list>",
+      "Comma-separated fault families; default transitionTrace",
+    )
     .option(
       "--adversary-node <number>",
       "1 or 2: the node whose operator commits the fault; default the scheduled operator's",

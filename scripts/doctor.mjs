@@ -4,10 +4,9 @@
 // need present, and if not, the exact command that fixes it. Read-only: it
 // starts nothing, installs nothing and writes no configuration.
 //
-// usage: node scripts/doctor.mjs [--report-only] [--json]
+// usage: node scripts/doctor.mjs [--json]
 // Exit 0 when nothing failed (warnings do not count), 1 when something failed,
-// 3 when nothing failed but something could not be checked. --report-only
-// prints a compact summary and always exits 0 (the session-start hook).
+// 3 when nothing failed but something could not be checked.
 
 import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,16 +24,13 @@ export const main = async (
     checks,
   } = {},
 ) => {
-  const reportOnly = argv.includes("--report-only");
   const json = argv.includes("--json");
-  const unknownArgs = argv.filter(
-    (arg) => arg !== "--report-only" && arg !== "--json",
-  );
+  const unknownArgs = argv.filter((arg) => arg !== "--json");
   if (unknownArgs.length > 0) {
     stderr(
-      `unknown argument '${unknownArgs[0]}'\nusage: node scripts/doctor.mjs [--report-only] [--json]\n`,
+      `unknown argument '${unknownArgs[0]}'\nusage: node scripts/doctor.mjs [--json]\n`,
     );
-    return reportOnly ? EXIT.ok : 2;
+    return 2;
   }
   let report;
   try {
@@ -44,16 +40,11 @@ export const main = async (
       ...(checks === undefined ? {} : { checks }),
     });
   } catch (error) {
-    // The session-start hook must never fail a session.
     stderr(`midgard doctor could not run: ${error.message}\n`);
-    return reportOnly ? EXIT.ok : EXIT.unknown;
+    return EXIT.unknown;
   }
-  stdout(
-    json
-      ? `${JSON.stringify(report, null, 2)}\n`
-      : formatReport(report, { compact: reportOnly }),
-  );
-  return reportOnly ? EXIT.ok : report.exitCode;
+  stdout(json ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report));
+  return report.exitCode;
 };
 
 const isMain =
