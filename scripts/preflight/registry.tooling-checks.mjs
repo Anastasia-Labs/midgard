@@ -190,8 +190,6 @@ export const independentChecks = () => [
 
 // --- repository tooling, CI and agent docs -------------------------------
 
-const E2E_SKILL = ".agents/skills/midgard-e2e-acceptance";
-
 // The agent-facing files the agent-documentation checks read.
 const AGENT_FILES = [
   "docs/**",
@@ -382,23 +380,5 @@ export const toolingChecks = (root) => [
     triggers: [...AGENT_FILES, "scripts/agents/**"],
     display: "node scripts/agents/check-doc-links.mjs",
     plan: () => [step(node("scripts/agents/check-doc-links.mjs"))],
-  },
-  {
-    // The runbook names CLI commands, the stack's steps and its stop messages,
-    // so a renamed command, step or message breaks it too.
-    id: "e2e-runbook",
-    title: "The e2e acceptance runbook matches the CLIs it drives",
-    triggers: [
-      `${E2E_SKILL}/**`,
-      "demo/mg-node/src/cli-args.ts",
-      "demo/mg-sequencer/src/index*.ts",
-      "demo/mg-sequencer/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
-      "demo/midgard-node-tools/src/**",
-      "demo/midgard-node-tools/docs/PREPROD_STACK.md",
-      "demo/midgard-node-tools/package.json",
-    ],
-    requiresFiles: [`${E2E_SKILL}/scripts/validate-runbook.mjs`],
-    display: `node ${E2E_SKILL}/scripts/validate-runbook.mjs`,
-    plan: () => [step(node(`${E2E_SKILL}/scripts/validate-runbook.mjs`))],
   },
 ];

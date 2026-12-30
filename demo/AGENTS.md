@@ -28,4 +28,4 @@ repository root.
 - A `midgard/*` lint failure or a baseline change: `docs/agents/lint-rules.md`.
 - Starting or configuring a local devnet: the `running-the-devnet` skill.
 - Live Preprod acceptance, deployment or recovery: the
-  `midgard-e2e-acceptance` skill.
+  `deploying-to-preprod` skill.

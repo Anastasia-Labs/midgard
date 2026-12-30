@@ -121,8 +121,7 @@ It is responsible for:
 
 Before using live preprod e2e as a debugging loop for builder, wallet,
 validity-window, worker, DA, or post-submit recovery changes, run the focused
-checks in the [e2e acceptance skill](../../.agents/skills/midgard-e2e-acceptance/SKILL.md).
-The package-level shortcuts are:
+checks:
 
 ```sh
 cd ../
@@ -131,7 +130,7 @@ pnpm run test:tx-prep:node
 pnpm run test:tx-prep:emulator
 ```
 
-Record the relevant lower-layer commands in live acceptance evidence. If live
+If live
 e2e finds a deterministic transaction-preparation defect, add a local or
 emulator regression before rerunning the full live flow.
 

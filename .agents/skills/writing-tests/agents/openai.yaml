@@ -1,4 +1,0 @@
-interface:
-  display_name: "Writing Tests"
-  short_description: "Test observable behaviour at the cheapest level, and delete tests that do not earn their place"
-  default_prompt: "Use $writing-tests to decide whether this test should exist, choose the cheapest level that catches the bug, and show that it can fail."

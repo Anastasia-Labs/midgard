@@ -1,4 +1,0 @@
-interface:
-  display_name: "Editing Agent Instructions"
-  short_description: "Decide whether a rule needs text, where it goes, and what it replaces."
-  default_prompt: "Use $editing-agent-instructions to decide whether this needs to be written down, where it belongs, and what to delete in exchange."

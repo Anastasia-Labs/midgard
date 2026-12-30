@@ -52,7 +52,6 @@ jobs:
           --run demo-script-tests
           --run agent-skills
           --run agent-doc-links
-          --run e2e-runbook
           --run workflow-lint
           --run registry-paths
           --run toolchain-pins

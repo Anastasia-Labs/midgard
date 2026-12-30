@@ -1,4 +1,0 @@
-interface:
-  display_name: "Fixing Flaky Tests"
-  short_description: "Measure a flake's rate, fix the cause, prove it with enough reruns."
-  default_prompt: "Use $fixing-flaky-tests to measure this intermittent failure, find its cause without masking it, and prove the fix with enough reruns."

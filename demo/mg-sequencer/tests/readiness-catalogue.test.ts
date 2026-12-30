@@ -1,14 +1,9 @@
 /**
  * The readiness catalogue (`src/services/readiness-catalogue*.ts`): its rows
- * are well formed, a public profile shows a line as the catalogue bounds it,
- * and the textual reading `scripts/ci/check-readiness-reasons-doc.mjs` makes
- * of it (where the node's source cannot be imported) is the catalogue.
+ * are well formed, and a public profile shows a line as the catalogue bounds it.
  */
-import { fileURLToPath } from "node:url";
-
 import { describe, expect, it } from "vitest";
 
-import { cataloguedCodes } from "../../../scripts/ci/check-readiness-reasons-doc.mjs";
 import { publicReadinessPresentation } from "../src/commands/listen-readiness-public-presentation.js";
 import {
   parseReadinessLine,
@@ -16,7 +11,6 @@ import {
   READINESS_CATALOGUE,
 } from "../src/services/readiness-catalogue.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const REDACTED = "E_READINESS_DIAGNOSTIC_REDACTED";
 const textRows = READINESS_CATALOGUE.filter((row) =>
   row.params.some((param) => param.kind === "text"),
@@ -40,12 +34,6 @@ describe("the readiness catalogue", () => {
           code,
         ).toBe(true);
     }
-  });
-
-  it("is what the reasons-doc check reads from its source", () => {
-    expect(cataloguedCodes(REPO_ROOT)).toEqual(
-      new Map(READINESS_CATALOGUE.map((row) => [row.code, row.kind])),
-    );
   });
 
   it.each(["preprod-public", "mainnet"])(

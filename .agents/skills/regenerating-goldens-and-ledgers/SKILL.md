@@ -5,59 +5,31 @@ description: Update the committed Midgard files that a generator writes: golden 
 
 # Regenerating goldens and ledgers
 
-Never edit a generated file by hand. Change its source or its generator, regenerate
-it, and commit both together.
-
-A **channel** is one generator and the committed files it writes. They are declared in
-[`scripts/channels.json`](scripts/channels.json).
-
-1. **Find the channels your change reaches.**
-
-   ```sh
-   node .agents/skills/regenerating-goldens-and-ledgers/scripts/affected-channels.mjs --base origin/tx-validation
-   ```
-
-   It prints each channel with the reason and its check and sync commands.
-   `--files <path>...` asks about given paths instead. Exit 1 means a generator or
-   generated file is not in the table yet: add it, or list it under `ignored` with a
-   reason. Exit 2 means it could not look, not that nothing is affected.
-
-2. **Check each one**, in the order printed, because later channels can read earlier
-   ones.
-
-   ```sh
-   node scripts/contrib.mjs artifacts check --channel <id>
-   ```
-
-3. **If a check fails, decide which side is wrong.** If you meant to change what the
-   generator writes, the file is out of date: run the same command with `sync` in
-   place of `check`. If you did not, the source is wrong: fix that.
-
-4. **Read the regenerated diff.** Regenerating makes the file agree with the code,
-   right or wrong. Every value that moved needs a reason.
-
-Two channels are not checked by CI, so say in your report whether you checked them:
-`script-decode-haskell-v1` and `retained-da-boundary-corpus-v1`. Details are in
-[references/channels.md](references/channels.md).
-
-## The blueprint
-
-`onchain/plutarch/plutus.json` is build output of whichever profile was built last. Git
-ignores it and it is never committed. `contrib test` builds it when a suite needs it.
-To build it yourself:
+Never edit a generated file by hand. Find what your change reaches:
 
 ```sh
-pnpm --dir demo run deployment:build preprod-testing
+node .agents/skills/regenerating-goldens-and-ledgers/scripts/affected-channels.mjs --base origin/tx-validation
 ```
 
-After a verifier change, also run `node scripts/update-plutarch-pins.mjs`. It updates
-`config/deployments/plutarch-pins.json`, which the deployment profiles read. Profiles
-are explained in
-[config/deployments/README.md](../../../config/deployments/README.md).
+It prints each channel (a generator and the files it writes) with its check and sync
+commands. Run the checks in the order printed. Exit 1 means a new generator or generated
+file is missing from `scripts/channels.json`: add it. Exit 2 means it could not look.
 
-## Script budgets are not generated
+When a check fails, decide which side is wrong. If you meant to change the output, run
+the sync command. If not, fix the source. Then read the regenerated diff: it agrees with
+the code, right or wrong, so every value that moved needs a reason. Commit source and
+output together.
 
-`demo/midgard-core/src/script-budgets.json` holds the limits that production planners
-use for cost estimates. Change it by hand, and run the tests of the code that reads it.
-A fault-proof transaction that is over a ledger limit fails the emulator test that
-submits it, and the message names the limit and the overrun.
+- CI does not check `script-decode-haskell-v1` (needs `MIDGARD_SCRIPT_DECODE_PROBE`) or
+  `retained-da-boundary-corpus-v1` (30 minutes). Say whether you did.
+- A separate encoder writes the data availability channels. If
+  `da-golden-vectors.test.ts` fails, fix the SDK codec; regenerating does not help.
+- For `deployment-profiles`, generate `preprod-testing`, and sync it before
+  `consensus-profile-doc`.
+
+`onchain/plutarch/plutus.json` is build output and never committed. `contrib test` builds
+it when needed; by hand, `pnpm --dir demo run deployment:build preprod-testing`. After a
+verifier change, also run `node scripts/update-plutarch-pins.mjs`.
+
+`demo/midgard-core/src/script-budgets.json` is not generated. It holds cost estimates
+that planners read; change it by hand.

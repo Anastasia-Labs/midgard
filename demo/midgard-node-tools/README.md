@@ -49,7 +49,7 @@ withdrawal payments (supporting both `committee-v1` and Celestia Mocha
 `celestia-v1` via `config/preprod-celestia-mocha-stack.example.json`). See
 [configuration and recovery](docs/PREPROD_STACK.md).
 This is the only live acceptance flow; the operating runbook is
-`.agents/skills/midgard-e2e-acceptance` at the repository root.
+`.agents/skills/deploying-to-preprod` at the repository root.
 
 ## Commands
 
@@ -70,7 +70,7 @@ hand-started devnet processes (see `.agents/skills/running-the-devnet`).
 `e2e-finalize-summary --stack-config <path>` re-derives an `e2e-stack` run's
 functional evidence from its journal, receipts, node and database. Live
 52-family fault-proof journeys run via `pnpm run watcher-journeys:all`; see
-`.agents/skills/midgard-e2e-acceptance/references/release-readiness.md`.
+`.agents/skills/deploying-to-preprod/SKILL.md`.
 
 ## Parallel Fanout Stress Wallets
 

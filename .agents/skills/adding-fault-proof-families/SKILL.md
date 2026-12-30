@@ -26,8 +26,6 @@ the section "Fault-proof workflow assembly" of [CONTEXT.md](../../../CONTEXT.md)
 - **No** when an existing family already proves the check behind a rejection reason.
   Extend that family's rule and scan, and skip steps 2 to 4. The witness-script reasons
   all share `witnessScriptDecoding`, for example.
-- **Finish it** when the category is registered and pieces are missing. Run the
-  checklist and fill the gaps.
 
 Stop and ask the owner before you:
 
@@ -45,9 +43,8 @@ Stop and ask the owner before you:
   limit.
 - **Reference scripts only.** Every validator has a reference role and token, and the
   adapter calls `requireReferenceOnlyScriptWitnesses` on every transaction it builds.
-- **Validators trust their deployment parameters.** Do not check a parameter again on
-  chain. Apply parameters only with `applyBlueprintParams`. A validator with too few
-  parameters applied accepts everything, and this function refuses that.
+- **Validators trust their deployment parameters**, applied only with
+  `applyBlueprintParams`. A validator with too few applied accepts everything.
 - **One-sided where possible.** Prefer a proof that needs no answer from the accused
   operator.
 
@@ -99,5 +96,5 @@ node scripts/contrib.mjs test --package mg-sequencer --file tests/deployment-mem
 node scripts/contrib.mjs test --package da-committee-node --file tests/deployment-fixture.test.ts
 ```
 
-Typecheck the packages you changed too: a category missing from most tables is a type
-error. Do not run the whole fault-proofs suite while you iterate.
+Typecheck the packages you changed too. Do not run the whole fault-proofs suite while
+you iterate.

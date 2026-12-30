@@ -1,4 +1,0 @@
-interface:
-  display_name: "Writing Reports and PRs"
-  short_description: "Plain-English reports and pull requests that say what was and was not checked."
-  default_prompt: "Use $writing-reports-and-prs to write this in plain English for a reader who was not there: outcome first, then what was and was not checked."

@@ -5,105 +5,55 @@ description: Decide whether a Midgard test should exist, put it at the cheapest 
 
 # Writing tests
 
-**Test what a caller can observe.** Call the public entry point and check what it
-returns, stores, submits or refuses. A test that restates the implementation is
-deleted.
+**Test what a caller can observe.** Never assert source or configuration text, counts
+of our own files or exports, or a constant copied from the code. Never mock or spy on
+our own modules; replace only the network, the clock or a remote service.
 
-That rules out asserting source text, configuration text, a count of our own files
-or exports, a constant copied from the code, or a value turned into a string; and
-mocking or spying on our own modules. Replace only what is outside the process: the
-network, the clock, a remote service. A test that breaks when the code is
-reorganised without changing behaviour is testing the wrong thing.
+**You own the tests.** Delete a low-value one or fold it into a neighbour without
+asking, and say so in the report.
 
-**You own the tests.** When you meet one that is low value, delete it or fold it into
-a neighbour, and say so in your report. Do not ask first. "This change needs no new
-test" is a good answer when an existing test already fails without the change.
+**Before writing one**, name the realistic bug it catches that no existing test does. If
+you cannot, do not write it. Prefer a new case in an existing test to a new file.
 
-## Before writing one
+**For a bug**, see the test fail on the unfixed code first. If the fix came first, put
+the bug back with [`contrib mutate`](../../../docs/agents/contrib.md#mutation-checks),
+not with `git stash` or `git checkout`.
 
-1. **What realistic bug does it catch that no existing test catches?** Name the
-   behaviour and the input that breaks it. "Coverage" is not an answer. If you cannot
-   name one, do not write the test.
-2. **Can it be a case in an existing test?** Search first, then add a row to a table,
-   a vector to a golden file, or a refusal next to its accepted twin. Start a new file
-   only when the setup or the subject is different.
+## The cheapest level that catches it
 
-## Fixing a bug
+1. **Plutarch unit** (`onchain/plutarch/tests`): one validator or library rule.
+2. **TypeScript unit**, in the package that owns the logic. In `demo/mg-sequencer` every
+   run also pays for a database and a native build.
+3. **Golden vectors** (`fixtures:<name>:check`): two implementations encoding one value.
+4. **Emulator** (`*-emulator*.test.ts`): the real validator accepting or refusing a
+   transaction.
+5. **Postgres** (`demo/mg-sequencer/tests`): stored state and recovery.
+6. **Devnet or Preprod**: only for services working together. A bug found there gets a
+   test at a lower level.
 
-Write the test first, run it against the unfixed code and see it fail for the reason
-you expect. Then fix, and see it pass. If the fix came first, put the bug back with
-[`contrib mutate`](../../../docs/agents/contrib.md#mutation-checks). Do not use
-`git checkout` or `git stash` for this in a tree someone else may be using.
+If a decision is reachable only through a database or a devnet, move it into a pure
+function and test that.
 
-## Choosing the level
+## Contracts: both directions
 
-Each level costs roughly ten times the one above it. When behaviour can be reached
-only through a database or a devnet, pull the decision into a pure function and test
-that; go down the table only when the bug is in how the parts fit together.
+- Pair each refused transaction with an accepted one that differs in a single field.
+- The refusal must come from the script. A builder error or an expired validity range
+  proves nothing. Use `expectOnchainRefusal`
+  (`demo/midgard-fault-proofs/tests/support/emulator/expect-onchain-refusal.ts`).
+- A real fault is proven, and the same steps against an honest block are refused.
+- Cover the largest shape the protocol allows.
+- Never use an always-succeeds script or a raised limit for the thing under test.
 
-| Level              | Catches                                                         | Where                                                                                   |
-| ------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| 1. Plutarch unit   | one validator or library rule                                   | `onchain/plutarch/tests`                                                                |
-| 2. TypeScript unit | codecs, parsers, decisions, pure parts of builders              | the package that owns the logic                                                         |
-| 3. Golden vectors  | two implementations encoding the same value differently         | a `fixtures:<name>:check` script                                                        |
-| 4. Emulator        | the deployed validator accepting or refusing a real transaction | `*-emulator*.test.ts` in the package that builds it                                     |
-| 5. Postgres        | stored state, schema, recovery after a restart                  | `demo/mg-sequencer/tests`                                                               |
-| 6. Devnet, Preprod | services working together                                       | [devnet](../running-the-devnet/SKILL.md), [Preprod](../midgard-e2e-acceptance/SKILL.md) |
+Emulator traps: write times as offsets from `emulator.now()`; create every Lucid
+instance before you advance the clock; always complete with `localUPLCEval: true`, or no
+script runs; where a validator checks an exact fee, build without a Lucid change output
+(`demo/midgard-sdk/src/operator-lifecycle/exact-fee.ts`).
 
-Commands, prerequisites and what a pass does not prove are in
-[references/test-levels.md](references/test-levels.md).
+## Green that means nothing
 
-## Contracts are tested in both directions
-
-- One transaction is accepted, and one that differs in a single field is refused. The
-  accepted twin shows that nothing else is wrong with the refused one.
-- The refusal must come from the script. A builder error, a balancing failure or an
-  expired validity range proves nothing. Use `expectOnchainRefusal`
-  (`demo/midgard-fault-proofs/tests/support/emulator/expect-onchain-refusal.ts`) or
-  match the script failure itself.
-- Remove the check under test and see the refusal test go red.
-- For a fault proof, the real fault is proven, and the same steps against an honest
-  block are refused.
-- Do not replace the thing you are testing: an always-succeeds script, a raised limit
-  or a branch only tests take proves nothing about the real one.
-
-## Traps that make a green result meaningless
-
-- **Nothing ran.** A tasty `-p` or Vitest `-t` pattern that matches nothing exits 0.
-  Read the number of tests that passed. `contrib test` fails in this case.
-- **The exit status is not the test's.** `cmd | tail` reports `tail`. Use
-  `set -o pipefail`.
-- **The expected value comes from the code under test**, or the fixture was built by
-  it. Take it from the specification, the other language or a hand calculation.
-- **Both sides drift together.** Two implementations compared only with each other can
-  both be wrong. Pin the absolute value too.
-- **The empty case passes.** `every`, `arrayContaining` and loops over the result all
-  succeed on an empty list. Assert the members.
-- **A vague failure.** A bare `toThrow()` accepts any error. Match the code or message
-  the caller relies on.
-- **The fake answers something the real service never sends.** Copy a real response,
-  including the fields it leaves out.
-- **Inputs production never sends**, or only an empty or one-element input. Use a
-  realistic one, and the exact limit plus one over it, computed from the same formula
-  as the code.
-- **Old build output.** A test that starts a built program reads `dist`, not source.
-  `contrib test` rebuilds it; a raw Vitest run may not.
-- **It skipped itself** because something was missing. A required test fails instead.
-
-## Time and fees in emulator tests
-
-- Write every time as an offset from `emulator.now()`, and create the Lucid instance
-  before advancing the clock. A start before that instance existed is refused as "too
-  far in the past".
-- Always complete with `localUPLCEval: true`. Otherwise the emulator runs no script at
-  all.
-- Where a validator checks an exact fee, build without a Lucid change output
-  (`demo/midgard-sdk/src/operator-lifecycle/exact-fee.ts`).
-
-A test that fails only sometimes: [fixing-flaky-tests](../fixing-flaky-tests/SKILL.md).
-
-## Reporting
-
-For each test you added or changed: the bug it catches, the command and the number
-that ran. For each one you deleted: what covers the behaviour now, or that nothing
-needed to.
+- A tasty `-p` or raw Vitest `-t` pattern that matches nothing exits 0. Read the count.
+- `cmd | tail` hides the exit status.
+- The expected value came from the code under test, or both implementations drifted
+  together.
+- `every` and loops succeed on an empty list. A bare `toThrow()` accepts any error.
+- The test starts a built program and `dist` is old. `contrib test` rebuilds it.

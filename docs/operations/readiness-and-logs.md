@@ -32,9 +32,8 @@ Ports are defaults. A linked worktree or an explicit Ogmios port shifts them;
 
 ## Node `/readyz` reasons
 
-`scripts/ci/check-readiness-reasons-doc.mjs` fails when a reason in the
-sequencer's catalogue (`demo/mg-sequencer/src/services/readiness-catalogue*.ts`)
-is not named here. Keep each entry to what it means and what to do.
+The complete list is `demo/mg-sequencer/src/services/readiness-catalogue*.ts`. If a
+reason is not here, search for it there.
 
 Starting up:
 
@@ -263,7 +262,7 @@ Landed blocks and the confirmed ledger:
   with an intact store. Report it, then wipe and rejoin.
 
 "Wipe and rejoin" is the procedure in
-[state-reset](../../../../docs/agents/state-reset.md).
+[state-reset](../agents/state-reset.md).
 
 ## Watcher `/readyz` reasons
 

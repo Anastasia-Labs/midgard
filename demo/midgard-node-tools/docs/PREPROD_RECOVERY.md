@@ -1,15 +1,7 @@
-# Recovery and Stop Routing
+# When `e2e-stack` stops
 
-Read this reference completely before rerunning `e2e-stack` after it stopped,
-was interrupted, or left a service unhealthy.
-
-## Contents
-
-1. [How the stack protects a rerun](#how-the-stack-protects-a-rerun)
-2. [Preserve and diagnose](#preserve-and-diagnose)
-3. [Route the stop message](#route-the-stop-message)
-4. [A signed nonce that can never land](#a-signed-nonce-that-can-never-land)
-5. [Recovery completion](#recovery-completion)
+Read this before you rerun `e2e-stack` after it stopped, was interrupted, or left a
+service unhealthy.
 
 ## How the stack protects a rerun
 
@@ -54,7 +46,7 @@ the paths of:
 Diagnose read-only: the raw attempt logs, the stack's observation attempts
 (`*-observation-*`, `provider-confirmation-*`, `deployment-status-*`), the
 service logs through the operator Compose wrapper
-([live-acceptance.md](live-acceptance.md#operate-the-running-stack)), and the
+(`demo/mg-sequencer/scripts/operator-compose.sh`), and the
 endpoints the stack polls. Never delete, edit or move the journal, run state,
 receipts, lock files or volumes. Never run `init`, a nonce, reference,
 operator, deposit, transfer or withdrawal command by hand to get past a stop.
@@ -115,7 +107,9 @@ then rerun `e2e-stack`, which adopts the confirmed replacement nonce.
 ## Recovery completion
 
 Recovery is complete only when a rerun of the same command reaches the
-acceptance contract in `SKILL.md`. Report every stop, its message, the
+end of the journeys, as
+[what a run proves](../../../.agents/skills/deploying-to-preprod/SKILL.md#what-a-run-proves)
+describes. Report every stop, its message, the
 diagnosis, the evidence paths and the rerun that followed. A working endpoint
 by itself does not close an ambiguous submission, a DA failure or a finality
 failure.

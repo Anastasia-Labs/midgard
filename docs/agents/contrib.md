@@ -41,6 +41,22 @@ node scripts/contrib.mjs test --package midgard-fault-proofs --tier fast
 Each run gets its own databases and drops them at the end. Watcher tests refuse
 a checkout under `/tmp`.
 
+### When a test does not start
+
+Run `node scripts/contrib.mjs worktree setup` once in a new worktree. After that,
+`node scripts/doctor.mjs` checks the machine and prints a fix under each problem.
+
+- `ECONNREFUSED 127.0.0.1:5433`, or `No test files found`: run
+  `bash scripts/start-test-postgres.sh start`. All checkouts share this server, so do
+  not stop one you did not start.
+- `Cannot find module '@al-ft/…'`, or a missing file under `dist`: Vitest or Node was
+  run directly. Use `contrib test`.
+- `[blueprint-stamp]`: unset `MIDGARD_REAL_BLUEPRINT_PATH`, or run
+  `pnpm --dir demo run deployment:build preprod-testing`.
+- Rows vanish, or `created by a different node schema`: two runs share a database. Do
+  not set `MIDGARD_TEST_DATABASE_PREFIX` to a fixed value.
+- A mock outside `tests/` has no effect: set `MIDGARD_TEST_WORKSPACE_BUNDLE=0`.
+
 ## Mutation checks
 
 ```sh

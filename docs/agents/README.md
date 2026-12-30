@@ -22,3 +22,11 @@ that matches the work.
 
 Rules for one directory belong in the nearest `AGENTS.md`. Add a page here only
 for repeated guidance that the code, a tool or an existing skill cannot give.
+
+Before you add a rule anywhere, try to make the tool prevent the mistake or explain
+itself. Then ask whether a competent engineer would act differently because of the
+text, and replace what is already there on the subject. The root `AGENTS.md` is read in
+every session, so only a rule for every task belongs in it.
+
+A skill holds the commands, exit codes and project facts a reader could not guess.
+Aim for under 500 words; `.claude/skills` is a link to `.agents/skills`.

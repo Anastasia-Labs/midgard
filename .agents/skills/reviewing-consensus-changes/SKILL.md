@@ -43,38 +43,25 @@ findings, or why a fix is believed right.
 
 ## 3. Check each finding before acting on it
 
-Follow the trace in the code yourself and confirm it, downgrade it or reject it
-with a reason. A wrong finding that gets fixed is a new defect. Find the real
-caller, and the earlier check that may already refuse the input.
-
-A finding that asks for more code needs a traced bad outcome. If it is not a bug
-fix, the owner decides.
+Follow the trace in the code yourself: find the real caller and the earlier check that
+may already refuse the input. Confirm, downgrade or reject with a reason. A wrong
+finding that gets fixed is a new defect.
 
 ## 4. Fix the whole class
 
-- Search for every other place with the same mistake: sibling families, twin
-  code, the other arm. Fix them together.
-- Add one regression test at the cheapest level that catches it, and see it fail
-  with the bug put back. For TypeScript use
-  [`contrib mutate`](../../../docs/agents/contrib.md#mutation-checks); for
-  Plutarch, edit a scratch copy. Never use `git stash` or `git checkout` on a tree
-  someone else may be using.
-- A refusal test must fail at the check it names. Pair it with an accepted
-  transaction that differs in one field. In an emulator test, use
-  `expectOnchainRefusal`, which rejects a failure that did not come from a script.
-- If the change was meant to keep behaviour, prove it: build the blueprint before
-  and after and compare with
+- Search the sibling families, twin code and the other arm for the same mistake.
+- Add one regression test at the cheapest level, and see it fail with the bug put back
+  ([`contrib mutate`](../../../docs/agents/contrib.md#mutation-checks), or a scratch copy
+  for Plutarch).
+- A refusal test fails at the check it names, beside an accepted transaction that differs
+  in one field.
+- If behaviour should not change, compare blueprints with
   `.agents/skills/splitting-oversized-modules/scripts/compare-blueprint-hashes.mjs`.
 
-## 5. Re-review the fixes once, then stop
+## 5. Have the fixes read once more, then stop
 
-New code is where new bugs are, and a fix can move a defect instead of closing it.
-Have the fixes read once with the same inputs. For each finding, say whether it is
-closed, moved (name where) or still open. Fix what remains and finish; do not
-start another round unless a fix changed the design.
-
-Run the tests that cover the change and read the counts: a tasty `-p` pattern that
-matches nothing exits 0 with no tests run.
+A fix can move a defect instead of closing it. For each finding, say whether it is
+closed, moved or open. Start another round only if a fix changed the design.
 
 ## Reporting a finding
 
@@ -94,8 +81,5 @@ Fix:     the smallest change, or the lines to delete
   or a check cannot fail.
 - **minor**: a real defect with no consequence for consensus today.
 
-"Plausible" means one link in the trace is unverified; name it. A test-gap finding
-names the regression that no existing test would catch.
-
-The report gives the scope, the findings, one line for each lens that was clean,
-how each fix was shown to work, what stays open and why, and what was not checked.
+Name the unverified link of a plausible finding. The report also says how each fix was
+shown to work, what stays open, and what was not checked.
