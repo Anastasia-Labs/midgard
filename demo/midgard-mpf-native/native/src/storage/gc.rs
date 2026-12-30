@@ -48,8 +48,8 @@ impl KvStore {
                     crate::hex(&hash)
                 )
             })?;
-            if let Node::Branch { branch, .. } = node {
-                pending.extend(branch.children.iter().map(|child| (epoch, *child)));
+            if let Node::Branch { children, .. } = node {
+                pending.extend(children.iter().flatten().map(|child| (epoch, *child)));
             }
         }
         Ok(live)

@@ -53,27 +53,50 @@ impl Arena {
     pub(super) fn append_branch(
         &mut self,
         prefix: Vec<u8>,
-        branch: Branch,
+        children: [Option<Hash>; 16],
+        size: u64,
     ) -> Result<usize, String> {
-        let hash = branch_hash(&prefix, &branch.merkle);
+        let merkle = branch_merkle(&children);
+        let hash = branch_hash(&prefix, &merkle);
         self.append(Node::Branch {
             hash,
             prefix,
-            branch: Box::new(branch),
+            children,
+            size,
+            merkle,
         })
     }
 
     pub(super) fn append_updated_branch(
         &mut self,
         source_id: usize,
-        index: usize,
+        branch: usize,
         child: Option<Hash>,
         size: u64,
     ) -> Result<usize, String> {
-        let Node::Branch { prefix, branch, .. } = &self.nodes[source_id] else {
-            return Err("Architecture F update source is not a branch".to_owned());
+        let (prefix, mut children, mut merkle) = match &self.nodes[source_id] {
+            Node::Branch {
+                prefix,
+                children,
+                merkle,
+                ..
+            } => (prefix.clone(), *children, *merkle),
+            _ => return Err("Architecture F update source is not a branch".to_owned()),
         };
-        self.append_branch(prefix.clone(), branch.with_child(index, child, size))
+        children[branch] = child;
+        update_branch_merkle(
+            &mut merkle,
+            &children.map(|child| child.unwrap_or(ZERO_HASH)),
+            1 << branch,
+        );
+        let hash = branch_hash(&prefix, &merkle);
+        self.append(Node::Branch {
+            hash,
+            prefix,
+            children,
+            size,
+            merkle,
+        })
     }
 
     pub(super) fn resolve(&self, hash: &Hash) -> Result<usize, String> {
@@ -138,9 +161,13 @@ impl Arena {
                     new_nibble: remaining[shared] as usize,
                 }
             }
-            Node::Branch { prefix, branch, .. } => {
-                let inserted_size = branch
-                    .size
+            Node::Branch {
+                prefix,
+                children,
+                size,
+                ..
+            } => {
+                let inserted_size = size
                     .checked_add(1)
                     .filter(|value| *value <= MAX_SAFE_TRIE_SIZE)
                     .ok_or_else(|| "Architecture F trie size overflow".to_owned())?;
@@ -161,11 +188,11 @@ impl Arena {
                     if path_index >= path.len() {
                         return Err("Architecture F path ended at a branch".to_owned());
                     }
-                    let index = path[path_index] as usize;
+                    let branch = path[path_index] as usize;
                     InsertPlan::BranchDescend {
                         path_index,
-                        branch: index,
-                        child_hash: branch.child(index),
+                        branch,
+                        child_hash: children[branch],
                         inserted_size,
                     }
                 }
@@ -201,7 +228,7 @@ impl Arena {
                 let mut children = [None; 16];
                 children[old_nibble] = Some(self.nodes[old_leaf].hash());
                 children[new_nibble] = Some(self.nodes[new_leaf].hash());
-                self.append_branch(shared_prefix, Branch::new(&children, 2))
+                self.append_branch(shared_prefix, children, 2)
             }
             InsertPlan::BranchSplit {
                 shared,
@@ -209,16 +236,22 @@ impl Arena {
                 new_nibble,
                 inserted_size,
             } => {
-                let (shared_prefix, old_tail, branch) = match &self.nodes[id] {
-                    Node::Branch { prefix, branch, .. } => (
+                let (shared_prefix, old_tail, children, size) = match &self.nodes[id] {
+                    Node::Branch {
+                        prefix,
+                        children,
+                        size,
+                        ..
+                    } => (
                         prefix[..shared].to_vec(),
                         prefix[shared + 1..].to_vec(),
-                        Branch::clone(branch),
+                        *children,
+                        *size,
                     ),
                     _ => unreachable!(),
                 };
                 let remaining = &path[cursor..];
-                let old_branch = self.append_branch(old_tail, branch)?;
+                let old_branch = self.append_branch(old_tail, children, size)?;
                 let new_leaf = self.append_leaf(
                     remaining[shared + 1..].to_vec(),
                     key.to_vec(),
@@ -227,7 +260,7 @@ impl Arena {
                 let mut split_children = [None; 16];
                 split_children[old_nibble] = Some(self.nodes[old_branch].hash());
                 split_children[new_nibble] = Some(self.nodes[new_leaf].hash());
-                self.append_branch(shared_prefix, Branch::new(&split_children, inserted_size))
+                self.append_branch(shared_prefix, split_children, inserted_size)
             }
             InsertPlan::BranchDescend {
                 path_index,
@@ -268,7 +301,12 @@ impl Arena {
                 }
                 return Ok(None);
             }
-            Node::Branch { prefix, branch, .. } => {
+            Node::Branch {
+                prefix,
+                children,
+                size,
+                ..
+            } => {
                 if !path[cursor..].starts_with(prefix) {
                     return Err(format!("Architecture F key is absent: {}", hex(key)));
                 }
@@ -276,11 +314,10 @@ impl Arena {
                 if path_index >= path.len() {
                     return Err(format!("Architecture F key is absent: {}", hex(key)));
                 }
-                let index = path[path_index] as usize;
-                let child_hash = branch
-                    .child(index)
+                let branch = path[path_index] as usize;
+                let child_hash = children[branch]
                     .ok_or_else(|| format!("Architecture F key is absent: {}", hex(key)))?;
-                (path_index, index, child_hash, branch.size)
+                (path_index, branch, child_hash, *size)
             }
         };
         let child_id = self.resolve(&child_hash)?;
@@ -288,12 +325,12 @@ impl Arena {
         let updated_child = deleted.map(|child| self.nodes[child].hash());
         let mut remaining_count = 0usize;
         let mut only: Option<(usize, Hash)> = None;
-        if let Node::Branch { branch: old, .. } = &self.nodes[id] {
-            for index in 0..16 {
+        if let Node::Branch { children, .. } = &self.nodes[id] {
+            for (index, slot) in children.iter().enumerate() {
                 let child = if index == branch {
                     updated_child
                 } else {
-                    old.child(index)
+                    *slot
                 };
                 if let Some(hash) = child {
                     remaining_count += 1;
@@ -321,9 +358,9 @@ impl Arena {
                         let (k, v) = (key.clone(), value.clone());
                         self.append_leaf(collapsed_prefix, k, v).map(Some)
                     }
-                    Node::Branch { branch, .. } => {
-                        let branch = Branch::clone(branch);
-                        self.append_branch(collapsed_prefix, branch).map(Some)
+                    Node::Branch { children, size, .. } => {
+                        let (c, s) = (*children, *size);
+                        self.append_branch(collapsed_prefix, c, s).map(Some)
                     }
                 }
             }

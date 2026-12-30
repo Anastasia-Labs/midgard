@@ -104,8 +104,10 @@ fn assert_closure_intact(kv: &KvStore, root: Hash) -> HashSet<Hash> {
             )
         });
         assert_eq!(node.hash(), hash);
-        if let Node::Branch { branch, .. } = node {
-            stack.extend_from_slice(&branch.children);
+        if let Node::Branch { children, .. } = node {
+            for child in children.iter().flatten() {
+                stack.push(*child);
+            }
         }
     }
     visited
@@ -1483,12 +1485,7 @@ fn working_tree_parallel_batch_followed_by_incremental_apply_and_rollback() {
         vec![exp_par]
     );
 
-    let children = cache
-        .peek(&base)
-        .unwrap()
-        .branch()
-        .unwrap()
-        .children_by_nibble();
+    let children = cache.peek(&base).unwrap().branch_children().unwrap();
     cache.remove(children.iter().flatten().next().unwrap());
     let mut tree = WorkingTree::new(base);
     let (r_par, _, _) = tree

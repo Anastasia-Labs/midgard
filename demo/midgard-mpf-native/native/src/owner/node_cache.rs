@@ -4,13 +4,35 @@ use super::*;
 use crate::fast_hash::FastHashMap;
 
 pub(crate) struct CachedNode {
-    pub(crate) prefix: Box<[u8]>,
-    pub(crate) body: CachedBody,
+    prefix: Box<[u8]>,
+    body: CachedBody,
 }
 
-pub(crate) enum CachedBody {
+enum CachedBody {
     Leaf { key: Box<[u8]>, value: Box<[u8]> },
-    Branch(Box<Branch>),
+    Branch(Box<CachedBranch>),
+}
+
+struct CachedBranch {
+    size: u64,
+    bitmap: u16,
+    // Only the present children, in nibble order.
+    children: Box<[Hash]>,
+    // Kept so the arena's append_updated_branch rehashes one path, not 15.
+    merkle: [Hash; 15],
+}
+
+impl CachedBranch {
+    fn children(&self) -> [Option<Hash>; 16] {
+        let mut children = [None; 16];
+        let mut present = self.children.iter();
+        for (index, child) in children.iter_mut().enumerate() {
+            if self.bitmap & (1 << index) != 0 {
+                *child = present.next().copied();
+            }
+        }
+        children
+    }
 }
 
 impl CachedNode {
@@ -25,10 +47,29 @@ impl CachedNode {
                     value: value.into_boxed_slice(),
                 },
             },
-            Node::Branch { prefix, branch, .. } => Self {
-                prefix: prefix.into_boxed_slice(),
-                body: CachedBody::Branch(branch),
-            },
+            Node::Branch {
+                prefix,
+                children,
+                size,
+                merkle,
+                ..
+            } => {
+                let bitmap = children
+                    .iter()
+                    .enumerate()
+                    .fold(0u16, |bits, (index, child)| {
+                        bits | if child.is_some() { 1 << index } else { 0 }
+                    });
+                Self {
+                    prefix: prefix.into_boxed_slice(),
+                    body: CachedBody::Branch(Box::new(CachedBranch {
+                        size,
+                        bitmap,
+                        children: children.iter().flatten().copied().collect(),
+                        merkle,
+                    })),
+                }
+            }
         }
     }
 
@@ -44,7 +85,9 @@ impl CachedNode {
             CachedBody::Branch(branch) => Node::Branch {
                 hash,
                 prefix,
-                branch: branch.clone(),
+                children: branch.children(),
+                size: branch.size,
+                merkle: branch.merkle,
             },
         }
     }
@@ -63,10 +106,10 @@ impl CachedNode {
     }
 
     #[inline]
-    pub(crate) fn branch(&self) -> Option<&Branch> {
+    pub(crate) fn branch_children(&self) -> Option<[Option<Hash>; 16]> {
         match &self.body {
             CachedBody::Leaf { .. } => None,
-            CachedBody::Branch(branch) => Some(branch),
+            CachedBody::Branch(branch) => Some(branch.children()),
         }
     }
 
@@ -98,7 +141,7 @@ fn entry_bytes(node: &CachedNode) -> usize {
             allocation_bytes(key.len()) + allocation_bytes(value.len())
         }
         CachedBody::Branch(branch) => {
-            allocation_bytes(size_of::<Branch>())
+            allocation_bytes(size_of::<CachedBranch>())
                 + allocation_bytes(branch.children.len() * size_of::<Hash>())
         }
     };
@@ -164,6 +207,11 @@ impl NodeCache {
     #[inline]
     pub(crate) fn peek(&self, hash: &Hash) -> Option<&CachedNode> {
         self.young.get(hash).or_else(|| self.old.get(hash))
+    }
+
+    #[inline]
+    pub(crate) fn peek_node(&self, hash: &Hash) -> Option<Node> {
+        self.peek(hash).map(|cached| cached.to_node(*hash))
     }
 
     pub(crate) fn get_node(&mut self, hash: &Hash) -> Option<Node> {
@@ -334,7 +382,7 @@ impl NodeCache {
         let CachedBody::Branch(branch) = &node.body else {
             return Ok(());
         };
-        let children = branch.children_by_nibble();
+        let children = branch.children();
         let prefix = &node.prefix;
         let next_cursor = cursor + prefix.len();
         let mut by_branch: [Vec<usize>; 16] = std::array::from_fn(|_| Vec::new());

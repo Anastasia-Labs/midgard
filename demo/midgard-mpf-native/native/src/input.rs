@@ -113,14 +113,22 @@ pub(super) fn parse_node(reader: &mut Reader<'_>) -> Result<Node, String> {
             if bitmap.count_ones() < 2 || !(2..=MAX_SAFE_TRIE_SIZE).contains(&size) {
                 return Err("Architecture F branch has an invalid shape".to_owned());
             }
-            let branch = Branch::read(reader, bitmap, size)?;
-            if branch_hash(&prefix, &branch.merkle) != hash {
+            let mut children = [None; 16];
+            for (index, child) in children.iter_mut().enumerate() {
+                if bitmap & (1 << index) != 0 {
+                    *child = Some(reader.hash()?);
+                }
+            }
+            let merkle = branch_merkle(&children);
+            if branch_hash(&prefix, &merkle) != hash {
                 return Err("Architecture F branch content hash mismatch".to_owned());
             }
             Ok(Node::Branch {
                 hash,
                 prefix,
-                branch: Box::new(branch),
+                children,
+                size,
+                merkle,
             })
         }
         _ => Err("Architecture F record kind is invalid".to_owned()),

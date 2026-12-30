@@ -125,8 +125,10 @@ fn sigkill_mid_promote_recovers_cleanly_to_last_durable_or_committed_root() {
                 .get_node(&h)
                 .unwrap()
                 .expect("closure node missing after SIGKILL");
-            if let midgard_mpf_event_flat_wasm::Node::Branch { branch, .. } = node {
-                stack.extend_from_slice(&branch.children);
+            if let midgard_mpf_event_flat_wasm::Node::Branch { children, .. } = node {
+                for c in children.iter().flatten() {
+                    stack.push(*c);
+                }
             }
         }
         assert!(

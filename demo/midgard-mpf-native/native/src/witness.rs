@@ -1,7 +1,7 @@
 use crate::{
     arena::Arena,
     hashing::{digest, path_nibbles},
-    Branch, Hash, Node, EMPTY_ROOT, ZERO_HASH,
+    Hash, Node, EMPTY_ROOT, ZERO_HASH,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,12 +154,11 @@ fn encode_steps_cbor(steps: &[ProofStep]) -> Vec<u8> {
 
 /// Computes the 4-level sibling Merkle proof for child `me` in a 16-child
 /// branch using its precomputed 15-node internal Merkle tree.
-fn branch_merkle_proof(branch: &Branch, me: usize) -> [Hash; 4] {
-    let merkle = &branch.merkle;
+fn branch_merkle_proof(children: &[Option<Hash>; 16], merkle: &[Hash; 15], me: usize) -> [Hash; 4] {
     let lvl1 = if me < 8 { merkle[2] } else { merkle[1] };
     let lvl2 = merkle[((4 + (me >> 2)) ^ 1) - 1];
     let lvl3 = merkle[((8 + (me >> 1)) ^ 1) - 1];
-    let lvl4 = branch.child(me ^ 1).unwrap_or(ZERO_HASH);
+    let lvl4 = children[me ^ 1].unwrap_or(ZERO_HASH);
     [lvl1, lvl2, lvl3, lvl4]
 }
 
@@ -197,19 +196,34 @@ fn build_steps_for_present(
                 }
                 return Ok(steps);
             }
-            Node::Branch { prefix, branch, .. } => {
+            Node::Branch {
+                prefix,
+                children,
+                merkle,
+                ..
+            } => {
                 if !path[cursor..].starts_with(prefix) {
                     return Err("MPF witness internal error: branch prefix mismatch".to_owned());
                 }
                 let skip = prefix.len();
                 let next_cursor = cursor + skip;
                 let me = path[next_cursor] as usize;
-                let Some(child_hash) = branch.child(me) else {
+                let Some(child_hash) = children[me] else {
                     return Err("MPF witness internal error: missing target child".to_owned());
                 };
-                if branch.children.len() == 2 {
-                    let other_nibble = (branch.bitmap & !(1 << me)).trailing_zeros();
-                    let other_hash = branch.child(other_nibble as usize).unwrap();
+                let mut non_empty_neighbors = 0usize;
+                let mut only_neighbor: Option<(usize, Hash)> = None;
+                for (index, slot) in children.iter().enumerate() {
+                    if index == me {
+                        continue;
+                    }
+                    if let Some(hash) = *slot {
+                        non_empty_neighbors += 1;
+                        only_neighbor = Some((index, hash));
+                    }
+                }
+                if non_empty_neighbors == 1 {
+                    let (other_nibble, other_hash) = only_neighbor.unwrap();
                     let other_node = if let Some(&id) = arena.ids.get(&other_hash) {
                         arena.nodes[id].clone()
                     } else {
@@ -230,21 +244,21 @@ fn build_steps_for_present(
                         }
                         Node::Branch {
                             prefix: other_prefix,
-                            branch: other,
+                            merkle: other_merkle,
                             ..
                         } => {
                             steps.push(ProofStep::Fork {
                                 skip,
                                 nibble: other_nibble as u8,
                                 prefix: other_prefix,
-                                root: other.merkle[0],
+                                root: other_merkle[0],
                             });
                         }
                     }
                 } else {
                     steps.push(ProofStep::Branch {
                         skip,
-                        neighbors: branch_merkle_proof(branch, me),
+                        neighbors: branch_merkle_proof(children, merkle, me),
                     });
                 }
                 current_id = arena.resolve(&child_hash)?;
@@ -296,7 +310,9 @@ pub fn prove_witness(
                 }
                 None
             }
-            Node::Branch { prefix, branch, .. } => {
+            Node::Branch {
+                prefix, children, ..
+            } => {
                 if !path[cursor..].starts_with(prefix) {
                     None
                 } else {
@@ -304,8 +320,8 @@ pub fn prove_witness(
                     if next_cursor >= path.len() {
                         None
                     } else {
-                        let child = branch.child(path[next_cursor] as usize);
-                        child.map(|h| (h, next_cursor + 1))
+                        let branch = path[next_cursor] as usize;
+                        children[branch].map(|h| (h, next_cursor + 1))
                     }
                 }
             }
