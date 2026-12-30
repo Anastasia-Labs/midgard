@@ -5,6 +5,7 @@ import {
   FraudProofComputationThreadStepDatum,
   HUB_ORACLE_ASSET_NAME,
   type MidgardValidators,
+  type ParsedFaultProofBlueprint,
   Proof,
   type ReferenceScriptAuthPolicy,
   requireOwnMintPurpose,
@@ -49,7 +50,7 @@ import {
   type Blueprint,
   getCompiledScript,
   network,
-  readBlueprint,
+  readEmulatorBlueprint,
   realBlueprintPath,
 } from "./blueprints.js";
 import {
@@ -291,8 +292,8 @@ export const submitFabricatedFamilyInit = async ({
 };
 
 export type FaultProofEmulatorHarness = {
-  readonly realBlueprint: Blueprint;
-  readonly alwaysBlueprint: Blueprint;
+  readonly realBlueprint: ParsedFaultProofBlueprint;
+  readonly alwaysBlueprint: ParsedFaultProofBlueprint;
   readonly emulator: Emulator;
   readonly funderAccount: EmulatorAccount;
   readonly funderLucid: Awaited<ReturnType<typeof Lucid>>;
@@ -354,8 +355,8 @@ export const makeFaultProofEmulatorHarness = async ({
     (registerAdditionalRewardAccounts === undefined ||
       registerAdditionalRewardAccounts === registerChunkedVerifyRewardAccount);
   const buildFresh = async () => {
-    const realBlueprint = readBlueprint(realBlueprintPath);
-    const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
+    const realBlueprint = readEmulatorBlueprint(realBlueprintPath);
+    const alwaysBlueprint = readEmulatorBlueprint(alwaysSucceedsBlueprintPath);
     const funder =
       accounts?.funder ??
       generateEmulatorAccount({ lovelace: 40_000_000_000n });

@@ -4,6 +4,7 @@
  * verdict, and mints the record.
  */
 import {
+  scriptDecodeControlClass,
   type ScriptDecodeRecord,
   scriptDecodeScriptHash,
   type ScriptDecodeStakerClass,
@@ -204,10 +205,8 @@ export type ScriptDecodeFittedWalk = Readonly<{
  * ledger's execution and size limits, and accepted by the local evaluation
  * of the validator. The search starts at `guess`, scales up from what a
  * built Walk used, and halves the gap after a Walk that does not build.
- * When `best` is already at steady-state high utilization (`>= 95%` with
- * linear scaling predicting `fuel + 1` over budget) or matches a previously
- * observed `fuel + 1` budget ceiling for the same segment classes without a
- * drop in utilization, skips the redundant failing `fuel + 1` build.
+ * A matching previous ceiling can avoid a build only under strict dominance
+ * with the same classes at both the current and the next fuel.
  * Throws the last build error when not even one tick builds.
  */
 export const fitScriptDecodeWalk = async (
@@ -220,12 +219,36 @@ export const fitScriptDecodeWalk = async (
   let best: ScriptDecodeFittedWalk | undefined;
   let bestShare = 0;
   let failed = Number.POSITIVE_INFINITY;
-  let failedReason: "size" | "exec" | undefined;
+  let failure:
+    | { walk: ScriptDecodeChainedWalk; reason: "size" | "exec" }
+    | undefined;
+  // Only a class change closes the last segment independently of more fuel.
+  // Within a class, even one extra tick can change its minimal reveals.
+  const plan = (ticks: number) => {
+    if (
+      !best ||
+      ticks <= best.fuel ||
+      scriptDecodeControlClass(best.next.run.machine.control) ===
+        best.walk.segments.at(-1)!.within
+    )
+      return nextScriptDecodeChainedWalk(cursor, ticks);
+    const suffix = nextScriptDecodeChainedWalk(best.next, ticks - best.fuel);
+    return {
+      walk: {
+        before: cursor.run,
+        after: suffix.walk.after,
+        fuel: best.fuel + suffix.walk.fuel,
+        segments: [...best.walk.segments, ...suffix.walk.segments],
+      },
+      next: suffix.next,
+    };
+  };
+  let probe: ReturnType<typeof plan> | undefined;
   let matchedPreviousCeiling = false;
   let lastError: unknown;
   let fuel = Math.max(1, guess);
   for (let tries = 0; tries < MAX_FUEL_TRIES; tries += 1) {
-    const { walk, next } = nextScriptDecodeChainedWalk(cursor, fuel);
+    const { walk, next } = probe?.walk.fuel === fuel ? probe : plan(fuel);
     let built: Built | undefined;
     let attemptFailReason: "size" | "exec" | undefined;
     try {
@@ -236,12 +259,11 @@ export const fitScriptDecodeWalk = async (
       }
     } catch (error) {
       built = undefined;
-      attemptFailReason ??= "exec";
       lastError = error;
     }
     if (built === undefined) {
       failed = fuel;
-      failedReason = attemptFailReason;
+      failure = { walk, reason: attemptFailReason ?? "exec" };
     } else {
       best = { fuel: walk.fuel, walk, next, built };
       bestShare = budgetShare(built.exUnits, built.txBytes, limits);
@@ -259,13 +281,13 @@ export const fitScriptDecodeWalk = async (
       previousCeiling !== undefined &&
       best.fuel === previousCeiling.fuel &&
       walkSegmentKey(best.walk) === previousCeiling.segmentKey &&
-      dominatesCeiling(built, previousCeiling) &&
-      walkSegmentKey(
-        nextScriptDecodeChainedWalk(cursor, best.fuel + 1).walk,
-      ) === previousCeiling.probeSegmentKey
+      dominatesCeiling(built, previousCeiling)
     ) {
-      matchedPreviousCeiling = true;
-      break;
+      probe = plan(best.fuel + 1);
+      if (walkSegmentKey(probe.walk) === previousCeiling.probeSegmentKey) {
+        matchedPreviousCeiling = true;
+        break;
+      }
     }
     const scaled = Math.floor(best.fuel / Math.max(bestShare, 1e-6));
     const ceiling = Number.isFinite(failed) ? failed - 1 : 2 * known;
@@ -276,14 +298,12 @@ export const fitScriptDecodeWalk = async (
   }
   if (best === undefined) throw lastError;
   const nextCeiling: ScriptDecodeWalkCeiling | undefined =
-    failed === best.fuel + 1 && failedReason !== undefined
+    failed === best.fuel + 1 && failure !== undefined
       ? {
           fuel: best.fuel,
           segmentKey: walkSegmentKey(best.walk),
-          probeSegmentKey: walkSegmentKey(
-            nextScriptDecodeChainedWalk(cursor, best.fuel + 1).walk,
-          ),
-          reason: failedReason,
+          probeSegmentKey: walkSegmentKey(failure.walk),
+          reason: failure.reason,
           mem: Number(best.built.exUnits.mem),
           steps: Number(best.built.exUnits.steps),
           txBytes: best.built.txBytes,

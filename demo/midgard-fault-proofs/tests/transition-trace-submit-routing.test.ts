@@ -16,7 +16,9 @@ import {
 import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
 import { makeTransitionTraceRouteSpendRedeemer } from "../src/transition-trace/submit.make-transition-trace-route-spend-redeemer.js";
 import { transitionTraceRouteDatum } from "../src/transition-trace/submit.transition-trace-route-datum.js";
+import { transitionTraceYieldData } from "../src/transition-trace/yield-data.js";
 import { makeHeader } from "./support/emulator/header-fixtures.js";
+import { buildAcceptedTransitionFixture } from "./support/transition-trace-final-fixtures.js";
 
 const proofFor = (
   witness: InvalidOneStepTransitionWitness,
@@ -85,6 +87,31 @@ describe("transition-trace final routing", () => {
     },
   ])("routes $name to final validator $expected", ({ fault, expected }) => {
     expect(transitionTraceFinalIndex({ fault })).toBe(expected);
+  });
+
+  it("refreshes yields when either field preimage changes beside the same proof", async () => {
+    const { proof } = await buildAcceptedTransitionFixture({
+      operatorVkey: "89".repeat(28),
+      now: 0,
+      spentCount: 1,
+    });
+    const replay = proof.l2Replay!;
+    const project = (l2Replay: typeof replay) =>
+      transitionTraceYieldData({
+        proof: { ...proof, l2Replay },
+        network: "Custom",
+        depositPolicyId: "34".repeat(28),
+      })[0]!;
+    const initial = project(replay);
+    expect(initial.spendInputCbors).toHaveLength(1);
+    expect(initial.outputDescriptors).toHaveLength(1);
+    expect(project({ ...replay, spendInputCbors: [] }).spendInputCbors).toEqual(
+      [],
+    );
+    expect(project(replay).spendInputCbors).toEqual(replay.spendInputCbors);
+    expect(project({ ...replay, outputCbors: [] }).outputDescriptors).toEqual(
+      [],
+    );
   });
 
   it("fails closed for an unknown one-step constructor", () => {

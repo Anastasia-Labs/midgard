@@ -33,7 +33,7 @@ import * as yieldDataModule from "../../src/transition-trace/yield-data.js";
 import {
   alwaysSucceedsBlueprintPath,
   network,
-  readBlueprint,
+  readEmulatorBlueprint,
   realBlueprintPath,
 } from "./emulator/blueprints.js";
 import { buildCatalogueDeploymentInfo } from "./emulator/catalogue.js";
@@ -122,8 +122,8 @@ export const transitionTraceFinalCaseRunner = (
     ledgerDepth = 0,
     forced,
   }: TransitionTraceFinalCase) => {
-    const realBlueprint = readBlueprint(realBlueprintPath);
-    const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
+    const realBlueprint = readEmulatorBlueprint(realBlueprintPath);
+    const alwaysBlueprint = readEmulatorBlueprint(alwaysSucceedsBlueprintPath);
     const policy = "44".repeat(28);
     const l2Policy =
       kind === "deposit" ? deriveBridgedL1PolicyId(policy) : policy;
@@ -357,7 +357,7 @@ export const transitionTraceFinalCaseRunner = (
       );
       const unit = contracts.deposit.policyId + plan.key;
       const retention = SDKUsers.applyEventHistoryRetentionValidator(
-        SDK.parseFaultProofBlueprint(realBlueprint),
+        realBlueprint,
         "Custom",
         contracts.hubOracle.policyId,
         "Deposit",

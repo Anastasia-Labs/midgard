@@ -54,6 +54,7 @@ import {
   cachedScriptHash,
   transactionExUnits,
 } from "./submit-cache.js";
+import { planWalkLayout } from "./walk-layout.js";
 
 export { transactionExUnits } from "./submit-cache.js";
 
@@ -343,43 +344,51 @@ export const buildScriptDecodeWalkTx = async ({
   const runUnit = `${policyId}${scriptDecodeRunTokenName(scriptHashHex)}`;
   const matches = ownTokenOutput(spendingScriptAddress, runUnit);
   const network = lucid.config().network ?? "Custom";
-  let tx = lucid
-    .newTx()
-    .collectFrom([runUtxo], ((ctx) =>
-      scriptDecodeWalkRedeemer(
-        requireOutputIndex(ctx.outputs, matches, "run"),
-      )) satisfies BuildTxWithRedeemer)
-    .readFrom([
-      ...staging,
-      requireScriptReference(deployment),
-      ...stakes.map(({ staker, reference }) =>
-        requireReference(reference, staker.withdrawalScriptHash),
-      ),
-    ]);
-  if (inputs.length > 0) tx = tx.collectFrom([...inputs]);
-  for (const { staker, run, segments } of stakes) {
-    tx = tx.withdraw(
-      cachedRewardAddress(network, staker.withdrawalScript),
-      0n,
-      ((ctx) =>
-        scriptDecodeStakeRedeemer({
-          run,
-          staging: stagingIndices(ctx, staging),
-          segments,
-        })) satisfies BuildTxWithRedeemer,
-    );
-  }
-  const unsigned = await until(
-    tx.pay.ToContract(
-      spendingScriptAddress,
-      { kind: "inline", value: scriptDecodeRunDatum(after) },
-      { [runUnit]: 1n },
+  const references = [
+    ...staging,
+    requireScriptReference(deployment),
+    ...stakes.map(({ staker, reference }) =>
+      requireReference(reference, staker.withdrawalScriptHash),
     ),
-    validTo,
-  ).complete({
-    localUPLCEval: true,
-    ...(await freshWallet(lucid)),
-  });
+  ];
+  const layout = planWalkLayout(references, staging);
+  const complete = async (plan: typeof layout) => {
+    const spend: string | BuildTxWithRedeemer = plan
+      ? scriptDecodeWalkRedeemer(plan.runOutput)
+      : (ctx) =>
+          scriptDecodeWalkRedeemer(
+            requireOutputIndex(ctx.outputs, matches, "run"),
+          );
+    let tx = lucid.newTx().collectFrom([runUtxo], spend).readFrom(references);
+    if (inputs.length > 0) tx = tx.collectFrom([...inputs]);
+    for (const { staker, run, segments } of stakes) {
+      const stake = (indices: bigint[]) =>
+        scriptDecodeStakeRedeemer({ run, staging: indices, segments });
+      const redeemer: string | BuildTxWithRedeemer = plan
+        ? stake(plan.staging)
+        : (ctx) => stake(stagingIndices(ctx, staging));
+      tx = tx.withdraw(
+        cachedRewardAddress(network, staker.withdrawalScript),
+        0n,
+        redeemer,
+      );
+    }
+    return until(
+      tx.pay.ToContract(
+        spendingScriptAddress,
+        { kind: "inline", value: scriptDecodeRunDatum(after) },
+        { [runUnit]: 1n },
+      ),
+      validTo,
+    ).complete({
+      canonical: true,
+      localUPLCEval: true,
+      ...(await freshWallet(lucid)),
+    });
+  };
+  let unsigned = await complete(layout);
+  if (layout && !layout.matches(unsigned.toTransaction(), matches))
+    unsigned = await complete(undefined);
   const signed = await unsigned.sign.withWallet().complete();
   const cbor = signed.toCBOR();
   const built: ScriptDecodeSignedTx = {

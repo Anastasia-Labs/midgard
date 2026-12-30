@@ -194,17 +194,18 @@ let cachedYieldData:
 export const transitionTraceYieldData = (
   input: Parameters<typeof deriveTransitionTraceYieldData>[0],
 ): ReturnType<typeof deriveTransitionTraceYieldData> => {
-  const key = JSON.stringify(
-    {
-      network: input.network,
-      depositPolicyId: input.depositPolicyId,
-      proofCbor: transitionProofCbor(input.proof),
-      l2Replay: transitionL2Replay(input.proof),
-      depositOpening: input.depositOpening,
-    },
-    (_key, value: unknown) =>
-      typeof value === "bigint" ? value.toString() : value,
-  );
+  // Ledger witnesses are authenticated at their individual replay steps.
+  // Only the two field preimages feed the accepted transaction's projections.
+  const replay = transitionL2Replay(input.proof);
+  const key = JSON.stringify({
+    network: input.network,
+    depositPolicyId: input.depositPolicyId,
+    proofCbor: transitionProofCbor(input.proof),
+    spendInputCbors: replay?.spendInputCbors,
+    outputCbors: replay?.outputCbors,
+    commitmentCbor: input.depositOpening?.commitmentCbor,
+    openingCbor: input.depositOpening?.openingCbor,
+  });
   if (cachedYieldData?.key !== key)
     cachedYieldData = { key, value: deriveTransitionTraceYieldData(input) };
   return structuredClone(cachedYieldData.value);

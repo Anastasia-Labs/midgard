@@ -22,7 +22,7 @@ import { resolveProverSigner } from "../../../src/runtime.resolve-prover-signer.
 import {
   alwaysSucceedsBlueprintPath,
   network,
-  readBlueprint,
+  readEmulatorBlueprint,
   realBlueprintPath,
 } from "./blueprints.js";
 import type { FaultProofEmulatorHarness } from "./harness.js";
@@ -156,8 +156,8 @@ export const restoreHarnessSnapshot = async (
   snapshot: HarnessSnapshotData,
 ): Promise<FaultProofEmulatorHarness> => {
   const cloned = structuredClone(snapshot);
-  const realBlueprint = readBlueprint(realBlueprintPath);
-  const alwaysBlueprint = readBlueprint(alwaysSucceedsBlueprintPath);
+  const realBlueprint = readEmulatorBlueprint(realBlueprintPath);
+  const alwaysBlueprint = readEmulatorBlueprint(alwaysSucceedsBlueprintPath);
   const emulator = new Emulator([], EMULATOR_PROTOCOL_PARAMETERS);
   emulator.ledger = cloned.emulator.ledger;
   emulator.chain = cloned.emulator.chain;
