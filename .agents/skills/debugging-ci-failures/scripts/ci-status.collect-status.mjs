@@ -140,22 +140,45 @@ export const collectStatus = (
     "workflowName,headSha,createdAt,status,conclusion,event",
   ]);
 
-  const latestRunFor = (workflow) =>
-    runs
-      .filter(
-        (r) =>
-          pathById.get(r.workflowDatabaseId) === workflow.path ||
-          (!pathById.has(r.workflowDatabaseId) &&
-            r.workflowName === workflow.name),
-      )
-      .sort((a, b) =>
-        String(b.createdAt).localeCompare(String(a.createdAt)),
-      )[0];
+  // A push and a pull request can each start the same workflow on one commit,
+  // and only the push run publishes, so each event's newest run counts and the
+  // worst decides. A run cancelled for a newer push says nothing once another
+  // event's run of the same workflow passed.
+  const runsFor = (workflow) =>
+    runs.filter(
+      (r) =>
+        pathById.get(r.workflowDatabaseId) === workflow.path ||
+        (!pathById.has(r.workflowDatabaseId) &&
+          r.workflowName === workflow.name),
+    );
+  const passed = (r) =>
+    r.status === "completed" && PASSED_CONCLUSIONS.has(r.conclusion);
+  const severity = (r) =>
+    r.status !== "completed"
+      ? 1
+      : FAILED_CONCLUSIONS.has(r.conclusion)
+        ? 3
+        : passed(r)
+          ? 0
+          : 2;
+  const decidingRun = (workflow) => {
+    const newest = new Map();
+    for (const r of runsFor(workflow).sort((a, b) =>
+      String(a.createdAt).localeCompare(String(b.createdAt)),
+    ))
+      newest.set(r.event, r);
+    const latest = [...newest.values()];
+    return (
+      latest.some(passed)
+        ? latest.filter((r) => r.conclusion !== "cancelled")
+        : latest
+    ).sort((a, b) => severity(b) - severity(a))[0];
+  };
 
   const context = { pr, branch, pushFiles: pushFilesOnce };
   const rows = workflows.map((workflow) => {
     const { expected, reason } = expectation(workflow, context);
-    const latest = latestRunFor(workflow);
+    const latest = decidingRun(workflow);
     const row = {
       workflow: workflow.name ?? workflow.path,
       path: workflow.path,
@@ -199,9 +222,7 @@ export const collectStatus = (
   });
 
   // Runs whose workflow file is not in the head tree still count.
-  const matched = new Set(
-    rows.filter((row) => row.run !== undefined).map((row) => row.run.id),
-  );
+  const matched = new Set(workflows.flatMap(runsFor).map((r) => r.databaseId));
   for (const r of runs) {
     if (matched.has(r.databaseId)) continue;
     const sameWorkflowNewer = runs.some(

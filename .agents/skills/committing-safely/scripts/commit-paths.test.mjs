@@ -309,6 +309,37 @@ describe("refusals leave HEAD, the index and the tree alone", () => {
     );
   });
 
+  test("in a linked worktree an earlier `git add` of the same path is not in the way", () => {
+    const repo = makeRepo({ "a.txt": "a\n" });
+    const linked = `${repo.dir}-linked`;
+    made.push(linked);
+    repo.git(["worktree", "add", "-q", "-b", "mine", linked]);
+    writeFileSync(join(linked, "a.txt"), "first draft\n");
+    repo.git(["add", "--", "a.txt"], { cwd: linked });
+    writeFileSync(join(linked, "a.txt"), "final\n");
+    const result = repo.commitPaths(["-m", "Change a", "--", "a.txt"], {
+      cwd: linked,
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(repo.git(["show", "mine:a.txt"]).stdout, "final\n");
+    assert.equal(
+      repo.git(["status", "--porcelain"], { cwd: linked }).stdout,
+      "",
+    );
+  });
+
+  test("staged deletions left out of the commit are named", () => {
+    const repo = makeRepo({ "old.txt": "x\n", "other.txt": "o\n" });
+    repo.git(["mv", "old.txt", "new.txt"]);
+    const half = repo.commitPaths(["-m", "Move", "--", "new.txt"]);
+    assert.equal(half.code, 0, half.stderr);
+    assert.match(half.stderr, /1 staged deletion\(s\) are not in this commit/u);
+    assert.match(half.stderr, /old\.txt/u);
+    const whole = repo.commitPaths(["-m", "Finish", "--", "old.txt"]);
+    assert.equal(whole.code, 0, whole.stderr);
+    assert.doesNotMatch(whole.stderr, /staged deletion/u);
+  });
+
   test("a different version of the path staged in the real index is refused", () => {
     const repo = makeRepo({ "a.txt": "a\n" });
     repo.write("a.txt", "someone else's staged version\n");

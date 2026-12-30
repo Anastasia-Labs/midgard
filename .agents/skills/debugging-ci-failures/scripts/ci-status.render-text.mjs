@@ -78,7 +78,7 @@ export const renderText = (report, code) => {
 };
 
 export const USAGE =
-  "usage: ci-status.mjs <pr-number|branch> [--repo owner/name] [--json] [--wait [--timeout <minutes>|<N>m|<N>h]]";
+  "usage: ci-status.mjs <pr-number|branch>... [--repo owner/name] [--json] [--wait [--timeout <minutes>|<N>m|<N>h]]";
 
 export const main = (
   argv,
@@ -134,7 +134,10 @@ export const main = (
       return EXIT.usage;
     } else positional.push(arg);
   }
-  if (positional.length !== 1 || !/^[\w./-]+$/u.test(positional[0])) {
+  if (
+    positional.length === 0 ||
+    positional.some((target) => !/^[\w./-]+$/u.test(target))
+  ) {
     err(USAGE);
     return EXIT.usage;
   }
@@ -142,35 +145,46 @@ export const main = (
     err(`--timeout bounds --wait; it means nothing without it\n${USAGE}`);
     return EXIT.usage;
   }
-  let report;
-  let code;
-  try {
-    if (wait) {
-      ({ report, code } = waitForStatus(positional[0], {
-        run,
-        repo,
-        timeoutMinutes: timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
-        progress: (line) => err(`waiting  ${line}`),
-        ...waitOptions,
-      }));
-    } else {
-      report = collectStatus(positional[0], { run, repo });
-      code = verdict(report);
-    }
-  } catch (error) {
-    if (error instanceof QueryError) {
+  const look = (target) => {
+    try {
+      if (wait) {
+        return waitForStatus(target, {
+          run,
+          repo,
+          timeoutMinutes: timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
+          progress: (line) => err(`waiting  ${line}`),
+          ...waitOptions,
+        });
+      }
+      const report = collectStatus(target, { run, repo });
+      return { report, code: verdict(report) };
+    } catch (error) {
+      if (!(error instanceof QueryError)) throw error;
       err(`could not query GitHub: ${error.message}`);
       err(
         `verdict  exit ${String(EXIT.queryFailed)}: could not look; this says nothing about CI`,
       );
-      return EXIT.queryFailed;
+      return { code: EXIT.queryFailed };
     }
-    throw error;
+  };
+  const codes = [];
+  for (const [index, target] of positional.entries()) {
+    const { report, code } = look(target);
+    codes.push(code);
+    if (report === undefined) continue;
+    if (index > 0 && !json) out("");
+    out(
+      json
+        ? JSON.stringify({ ...report, exitCode: code }, null, 2)
+        : renderText(report, code),
+    );
   }
-  out(
-    json
-      ? JSON.stringify({ ...report, exitCode: code }, null, 2)
-      : renderText(report, code),
-  );
-  return code;
+  // Several targets pass together only when each passed.
+  return [
+    EXIT.failed,
+    EXIT.queryFailed,
+    EXIT.noRun,
+    EXIT.pending,
+    EXIT.passed,
+  ].find((code) => codes.includes(code));
 };

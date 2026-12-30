@@ -99,28 +99,18 @@ export const checkHooks = ({ root }) => {
     "--git-path",
     "hooks",
   ]);
-  const dirsRun = git(root, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-dir",
-    "--git-common-dir",
-  ]);
-  if (hooksRun.status !== 0 || dirsRun.status !== 0) {
+  if (hooksRun.status !== 0) {
     return [
       row(
         "hooks",
         "unknown",
-        `could not check: git rev-parse failed (${(hooksRun.stderr || dirsRun.stderr || hooksRun.error?.message || "").trim()})`,
+        `could not check: git rev-parse failed (${(hooksRun.stderr || hooksRun.error?.message || "").trim()})`,
         undefined,
       ),
     ];
   }
   const hooksPath = hooksRun.stdout.trim();
-  const [gitDir, commonDir] = dirsRun.stdout.trim().split("\n");
-  const isWorktree = gitDir !== commonDir;
-  const install = isWorktree
-    ? "bash .githooks/install, run from the main checkout (run from a linked worktree it would repoint every checkout's hooks at this one)"
-    : "bash .githooks/install";
+  const install = "bash .githooks/install";
   const ownHooks = resolve(root, ".githooks");
   const ownReal = existsSync(ownHooks) ? realpathSync(ownHooks) : ownHooks;
 
@@ -199,23 +189,14 @@ export const checkHooks = ({ root }) => {
       dirname(target) !== ownReal &&
       target.endsWith(`/.githooks/${name}`)
     ) {
-      const ownHookPath = join(ownReal, name);
-      const identicalWorktreeHook =
-        isWorktree &&
-        existsSync(ownHookPath) &&
-        readFileSync(target).equals(readFileSync(ownHookPath));
-      if (!identicalWorktreeHook) {
-        rows.push(
-          row(
-            `hooks:${name}`,
-            "warn",
-            `${shown} runs ${target}, another checkout's copy, not this checkout's .githooks/${name}; a hook changed on this branch is not the one that runs`,
-            isWorktree
-              ? `diff ${target} .githooks/${name} (no output: the copies agree and nothing is lost)`
-              : install,
-          ),
-        );
-      }
+      rows.push(
+        row(
+          `hooks:${name}`,
+          "warn",
+          `${shown} runs ${target}, another checkout's copy, not this checkout's .githooks/${name}; a hook changed on this branch is not the one that runs`,
+          install,
+        ),
+      );
     }
   }
   for (const name of versioned) {

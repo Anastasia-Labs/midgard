@@ -11,9 +11,6 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "affected-channels.mjs");
-export const realTable = join(here, "channels.json");
-export const skillRoot = resolve(here, "..");
-export const repositoryRoot = resolve(here, "../../../..");
 
 export const scratch = mkdtempSync(join(tmpdir(), "affected-channels-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -73,10 +70,6 @@ export const fixtureTable = {
       outputs: ["demo/pkg-a/tests/fixtures/x.generated.json"],
       sync: { run: "pnpm --dir demo/pkg-a run fixtures:x:sync" },
       check: { run: "pnpm --dir demo/pkg-a run fixtures:x:check" },
-      ci: {
-        workflow: ".github/workflows/ci.yml",
-        step: "Check x golden vectors",
-      },
     },
     {
       id: "y-doc",
@@ -88,7 +81,6 @@ export const fixtureTable = {
       outputs: ["docs/y.md"],
       sync: { run: "pnpm --dir demo/pkg-b run docs:y:sync" },
       check: { none: "no check mode" },
-      ci: { none: "not in CI" },
     },
   ],
   ignored: [],
@@ -131,11 +123,6 @@ export const makeRepository = (
   write(root, "docs/y.md", "# y\n");
   write(root, "onchain/plutarch/src/Unrelated.hs", "module Unrelated where\n");
   write(root, "README.md", "# fixture\n");
-  write(
-    root,
-    ".github/workflows/ci.yml",
-    "name: CI\njobs:\n  a:\n    steps:\n      - name: Check x golden vectors\n        run: pnpm --dir demo/pkg-a run fixtures:x:check\n      - name: Other\n        run: echo\n",
-  );
   write(root, "table.json", JSON.stringify(table, null, 2));
   if (init) {
     git(root, "init", "-q", "-b", "main");

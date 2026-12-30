@@ -9,7 +9,7 @@
 // have run, and reports every expected workflow that has no run.
 //
 // Usage:
-//   node ci-status.mjs <pr-number|branch> [--repo owner/name] [--json]
+//   node ci-status.mjs <pr-number|branch>... [--repo owner/name] [--json]
 //                      [--wait [--timeout <minutes>|<N>m|<N>h]]
 //
 // --wait looks again every minute while runs on the head are in progress (and

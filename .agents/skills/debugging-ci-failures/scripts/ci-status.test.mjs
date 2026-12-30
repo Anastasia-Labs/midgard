@@ -235,6 +235,55 @@ describe("verdicts", () => {
     assert.match(out, /28 later steps were skipped and measured nothing/u);
   });
 
+  test("negative: a failed push run is not hidden by a newer passing pull-request run", () => {
+    const world = baseWorld({
+      runs: [
+        runOf(101, 1, "Plutarch CI", "success"),
+        { ...runOf(102, 2, "Midgard Node CI", "failure"), event: "push" },
+        runOf(103, 2, "Midgard Node CI", "success"),
+      ],
+      jobs: { 102: REAL_JOBS },
+    });
+    const { code, report } = jsonReport(world);
+    assert.equal(code, EXIT.failed);
+    assert.equal(rowFor(report, "Midgard Node CI").run.id, 102);
+    assert.equal(
+      report.workflows.filter((row) => row.workflow === "Midgard Node CI")
+        .length,
+      1,
+    );
+  });
+
+  test("a cancelled pull-request run does not hide that the push run passed", () => {
+    const world = baseWorld({
+      runs: [
+        runOf(101, 1, "Plutarch CI", "success"),
+        { ...runOf(102, 2, "Midgard Node CI", "success"), event: "push" },
+        runOf(103, 2, "Midgard Node CI", "cancelled"),
+      ],
+    });
+    assert.equal(invoke(world).code, EXIT.passed);
+  });
+
+  test("a rerun that passed replaces the failed run of the same event", () => {
+    const world = baseWorld({
+      runs: [
+        runOf(101, 1, "Plutarch CI", "success"),
+        runOf(102, 2, "Midgard Node CI", "failure"),
+        runOf(103, 2, "Midgard Node CI", "success"),
+      ],
+    });
+    assert.equal(invoke(world).code, EXIT.passed);
+  });
+
+  test("several pull requests are reported in turn, and one failure fails them all", () => {
+    const world = baseWorld({ prs: { 7: pr(), 8: pr({ number: 8 }) } });
+    const good = invoke(world, ["7", "8"]);
+    assert.equal(good.code, EXIT.passed);
+    assert.match(good.out, /PR #7[\s\S]*PR #8/u);
+    assert.equal(invoke(world, ["7", "9"]).code, EXIT.queryFailed);
+  });
+
   test("negative: one expected workflow with no run is exit 2, not a pass", () => {
     const world = baseWorld({
       runs: [runOf(102, 2, "Midgard Node CI", "success")],
@@ -368,7 +417,6 @@ describe("could not look is not found nothing", () => {
       err: () => {},
     };
     assert.equal(main([], quiet), EXIT.usage);
-    assert.equal(main(["7", "8"], quiet), EXIT.usage);
     assert.equal(main(["7", "--repo"], quiet), EXIT.usage);
     assert.equal(main(["7", "--rerun"], quiet), EXIT.usage);
   });
@@ -431,6 +479,18 @@ describe("trigger parsing and matching", () => {
       },
     );
     assert.ok(parseWorkflow("name: x\njobs: {}\n").error);
+  });
+
+  test("a list named with an anchor and repeated by alias is read both times", () => {
+    const parsed = parseWorkflow(
+      "name: A\non:\n  push:\n    paths: &watched\n      - a/**\n      - b/**\n  pull_request:\n    paths: *watched\njobs: {}\n",
+    );
+    assert.deepEqual(parsed.events.pull_request.paths, ["a/**", "b/**"]);
+    assert.deepEqual(parsed.events.push.paths, ["a/**", "b/**"]);
+    assert.match(
+      parseWorkflow("on:\n  push:\n    paths: *unknown\n").error,
+      /not understood/u,
+    );
   });
 
   test("filter globs follow GitHub's rules, including negation", () => {

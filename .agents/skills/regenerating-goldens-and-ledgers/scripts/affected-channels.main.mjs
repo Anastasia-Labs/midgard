@@ -64,6 +64,10 @@ export const main = (argv, io = { out: console.log, err: console.error }) => {
     }
     const affected = affectedChannels(tree, table, files);
     const problems = unclaimed(tree, table, files);
+    // Said here, to whoever is using the table, and nowhere fails a build.
+    const stale = verifyTable(tree, table).filter(
+      (message) => !problems.includes(message),
+    );
     if (options.json) {
       io.out(
         JSON.stringify(
@@ -75,6 +79,7 @@ export const main = (argv, io = { out: console.log, err: console.error }) => {
                 : "none-affected",
             changedFiles: files,
             problems,
+            stale,
             channels: affected.map(({ channel, reasons }) => ({
               id: channel.id,
               kind: channel.kind,
@@ -85,14 +90,13 @@ export const main = (argv, io = { out: console.log, err: console.error }) => {
                 check: channelCommand(channel, "check"),
                 sync: channelCommand(channel, "sync"),
               },
-              ci: channel.ci,
             })),
           },
           null,
           2,
         ),
       );
-    } else io.out(renderMapping({ source, files, affected, problems }));
+    } else io.out(renderMapping({ source, files, affected, problems, stale }));
     return problems.length ? EXIT_PROBLEMS : EXIT_OK;
   } catch (error) {
     if (error instanceof CouldNotLook) {

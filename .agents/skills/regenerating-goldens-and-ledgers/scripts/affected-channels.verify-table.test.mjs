@@ -69,9 +69,8 @@ describe("--verify-table", () => {
     assert.match(result.out, /writer env MIDGARD_WRITE_Z_FIXTURE/u);
   });
 
-  test("stale declarations fail: missing step, script, command target, output path", () => {
+  test("stale declarations fail: missing script, command target, output path", () => {
     const table = structuredClone(fixtureTable);
-    table.channels[0].ci.step = "Renamed step";
     table.channels[0].check.run = "pnpm --dir demo/pkg-a run fixtures:x:gone";
     table.channels[0].outputs.push(
       "demo/pkg-a/tests/fixtures/deleted.generated.json",
@@ -83,7 +82,6 @@ describe("--verify-table", () => {
     const root = makeRepository("verify-stale", { table });
     const result = invoke(withRoot(root, "--verify-table"));
     assert.equal(result.code, 1);
-    assert.match(result.out, /no step "Renamed step"/u);
     assert.match(result.out, /no script "fixtures:x:gone"/u);
     assert.match(
       result.out,
@@ -92,18 +90,5 @@ describe("--verify-table", () => {
     assert.match(result.out, /make: no target no-such-target/u);
     assert.match(result.out, /node: demo\/missing\.mjs does not exist/u);
     assert.match(result.out, /ignored path demo\/gone\.mjs is gone/u);
-  });
-
-  test("a CI step that runs something else fails", () => {
-    const root = makeRepository("verify-ci-token");
-    write(
-      root,
-      ".github/workflows/ci.yml",
-      "name: CI\njobs:\n  a:\n    steps:\n      - name: Check x golden vectors\n        run: echo nothing\n",
-    );
-    git(root, "add", "-A");
-    const result = invoke(withRoot(root, "--verify-table"));
-    assert.equal(result.code, 1);
-    assert.match(result.out, /mentions none of the channel's check command/u);
   });
 });

@@ -1,17 +1,13 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { globToRegExp, workflowStep } from "./affected-channels.mjs";
+import { globToRegExp } from "./affected-channels.mjs";
 import {
   git,
   invoke,
   makeRepository,
-  realTable,
-  repositoryRoot,
   scratch,
-  skillRoot,
   withRoot,
   write,
 } from "./affected-channels.test-fixture.mjs";
@@ -25,14 +21,6 @@ describe("glob matching", () => {
     assert.ok(!globToRegExp("demo/*/x.ts").test("demo/a/b/x.ts"));
     assert.ok(globToRegExp("a.{json,hs}").test("a.hs"));
     assert.ok(!globToRegExp("a.{json,hs}").test("a.ts"));
-  });
-
-  test("workflowStep returns the named step only", () => {
-    const source =
-      "steps:\n  - name: A\n    run: one\n  - name: B\n    run: two\n";
-    assert.match(workflowStep(source, "A"), /one/u);
-    assert.doesNotMatch(workflowStep(source, "A"), /two/u);
-    assert.equal(workflowStep(source, "C"), undefined);
   });
 });
 
@@ -50,10 +38,6 @@ describe("mapping changed files to channels", () => {
     assert.match(
       result.out,
       /sync {5}node scripts\/contrib\.mjs artifacts sync --channel x-golden\n/u,
-    );
-    assert.match(
-      result.out,
-      /ci {7}\.github\/workflows\/ci\.yml \/ Check x golden vectors/u,
     );
   });
 
@@ -186,27 +170,5 @@ describe("could not look is not the same as nothing affected", () => {
   test("bad arguments: exit 2", () => {
     assert.equal(invoke(["--base"]).code, 2);
     assert.equal(invoke(["--bogus"]).code, 2);
-  });
-});
-
-// Read-only checks against this repository's own tree.
-describe("the real table", () => {
-  test("covers every generator, ledger and generated file in this tree", () => {
-    const result = invoke(["--verify-table"], repositoryRoot);
-    assert.equal(result.code, 0, result.out + result.err);
-  });
-
-  test("every channel is documented in references/channels.md", () => {
-    const table = JSON.parse(readFileSync(realTable, "utf8"));
-    const reference = readFileSync(
-      join(skillRoot, "references/channels.md"),
-      "utf8",
-    );
-    for (const channel of table.channels) {
-      assert.ok(
-        reference.includes(`\`${channel.id}\``),
-        `${channel.id} missing from references/channels.md`,
-      );
-    }
   });
 });

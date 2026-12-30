@@ -258,10 +258,21 @@ export const main = (argv) => {
     // The real index may hold HEAD's version (nothing staged) or exactly the
     // version being committed. Anything else is a staged version this commit
     // would silently discard when the index is resynced.
-    const foreign = paths.filter((path) => {
-      const entry = real.get(path);
-      return entry !== head.get(path) && entry !== staged.get(path);
-    });
+    // A linked worktree has one owner, so there it is their own earlier `git
+    // add`, and the version in the working tree is the one they mean.
+    const [gitDir, commonDir] = gitText([
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-dir",
+      "--git-common-dir",
+    ]).split("\n");
+    const foreign =
+      gitDir === commonDir || options.patch !== undefined
+        ? paths.filter((path) => {
+            const entry = real.get(path);
+            return entry !== head.get(path) && entry !== staged.get(path);
+          })
+        : [];
     if (foreign.length > 0) {
       refuse(
         `the real index holds a different staged version of: ${foreign.join(", ")}. ` +
@@ -299,6 +310,27 @@ export const main = (argv) => {
       }
       process.stderr.write(
         `warning: committing WITHOUT a formatting check for:\n${lines}\n`,
+      );
+    }
+
+    // Easy to miss: the old half of a rename, or a file already `git rm`ed.
+    const leftOut = nulFields(
+      git([
+        "diff",
+        "--cached",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=D",
+        "-z",
+        "HEAD",
+      ]),
+    ).filter((path) => !paths.includes(path));
+    if (leftOut.length > 0) {
+      process.stderr.write(
+        `note: ${String(leftOut.length)} staged deletion(s) are not in this commit; name them too if they belong to it:\n${leftOut
+          .slice(0, 20)
+          .map((path) => `  ${path}`)
+          .join("\n")}\n`,
       );
     }
 
