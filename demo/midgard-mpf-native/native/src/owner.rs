@@ -11,8 +11,8 @@ use super::*;
 use crate::rpc::{read_frame, write_frame, RpcFrame, RpcKind, RPC_MAX_CHUNK_BYTES, RPC_SCHEMA};
 
 mod node_cache;
-pub(crate) use node_cache::NodeCache;
 use node_cache::*;
+pub(crate) use node_cache::{CachedBody, CachedNode, NodeCache};
 mod records;
 use records::*;
 mod rpc_handler;

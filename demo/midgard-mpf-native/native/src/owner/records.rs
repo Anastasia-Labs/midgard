@@ -5,9 +5,7 @@ pub(super) fn encoded_node_record_len(node: &Node) -> usize {
         Node::Leaf {
             prefix, key, value, ..
         } => 40 + prefix.len() + key.len() + value.len(),
-        Node::Branch {
-            prefix, children, ..
-        } => 44 + prefix.len() + children.iter().flatten().count() * 32,
+        Node::Branch { prefix, branch, .. } => 44 + prefix.len() + branch.children.len() * 32,
     }
 }
 
@@ -37,27 +35,14 @@ pub(super) fn encode_node_record(node: &Node) -> Result<Vec<u8>, String> {
             output.extend_from_slice(key);
             output.extend_from_slice(value);
         }
-        Node::Branch {
-            hash,
-            children,
-            size,
-            ..
-        } => {
+        Node::Branch { hash, branch, .. } => {
             output.push(2);
             output.extend_from_slice(hash);
             output.push(prefix_length);
             output.extend_from_slice(prefix);
-            output.extend_from_slice(&size.to_le_bytes());
-            let bitmap = children
-                .iter()
-                .enumerate()
-                .fold(0u16, |bits, (index, child)| {
-                    bits | if child.is_some() { 1 << index } else { 0 }
-                });
-            output.extend_from_slice(&bitmap.to_le_bytes());
-            for child in children.iter().flatten() {
-                output.extend_from_slice(child);
-            }
+            output.extend_from_slice(&branch.size.to_le_bytes());
+            output.extend_from_slice(&branch.bitmap.to_le_bytes());
+            output.extend_from_slice(branch.children.as_flattened());
         }
     }
     Ok(output)
@@ -79,8 +64,8 @@ pub(super) fn generated_reachable_ids(
             continue;
         }
         let node = &arena.nodes[id];
-        if let Node::Branch { children, .. } = node {
-            for hash in children.iter().flatten() {
+        if let Node::Branch { branch, .. } = node {
+            for hash in &branch.children {
                 if let Some(child) = arena.ids.get(hash) {
                     pending.push(*child);
                 }

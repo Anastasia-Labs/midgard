@@ -561,10 +561,10 @@ fn collapse_onto_uncached_sibling_requests_it_and_matches_reference() {
     let left = key_where(|path| path[0] == 1 && path[1] == 0);
     let right = key_where(|path| path[0] == 1 && path[1] == 1);
     let (mut reference, root) = base_arena(&[lone.clone(), left, right]);
-    let Node::Branch { children, .. } = &reference.nodes[reference.root.unwrap()] else {
+    let Node::Branch { branch, .. } = &reference.nodes[reference.root.unwrap()] else {
         panic!("root is a branch");
     };
-    let sibling = children[1].unwrap();
+    let sibling = branch.child(1).unwrap();
     let mut harness = Harness::new(1 << 30, &reference);
     harness.set_root(root).unwrap();
     let events = vec![vec![Op::Delete { key: lone }]];
@@ -684,11 +684,9 @@ fn apply_on_a_deep_path_terminates_within_its_depth() {
         depth += 1;
         node = match &reference.nodes[id] {
             Node::Leaf { .. } => None,
-            Node::Branch {
-                prefix, children, ..
-            } => {
+            Node::Branch { prefix, branch, .. } => {
                 cursor += prefix.len();
-                let child = children[target_path[cursor] as usize];
+                let child = branch.child(target_path[cursor] as usize);
                 cursor += 1;
                 child.map(|hash| reference.ids[&hash])
             }

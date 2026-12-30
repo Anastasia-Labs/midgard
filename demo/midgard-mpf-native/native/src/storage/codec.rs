@@ -1,6 +1,6 @@
 use crate::{
-    hashing::{branch_hash, branch_merkle, leaf_hash, path_nibbles},
-    Hash, Node, Reader, MAX_SAFE_TRIE_SIZE,
+    hashing::{branch_hash, leaf_hash, path_nibbles},
+    Branch, Hash, Node, Reader, MAX_SAFE_TRIE_SIZE,
 };
 
 const KIND_LEAF: u8 = 1;
@@ -110,27 +110,18 @@ pub(crate) fn encode_stored_node(node: &Node, epoch: u64) -> Result<Vec<u8>, Str
             out.extend_from_slice(value);
             Ok(out)
         }
-        Node::Branch { children, size, .. } => {
-            let mut bitmap = 0u16;
-            let mut count = 0usize;
-            for (index, child) in children.iter().enumerate() {
-                if child.is_some() {
-                    bitmap |= 1 << index;
-                    count += 1;
-                }
-            }
-            if count < 2 || !(2..=MAX_SAFE_TRIE_SIZE).contains(size) {
+        Node::Branch { branch, .. } => {
+            let count = branch.children.len();
+            if count < 2 || !(2..=MAX_SAFE_TRIE_SIZE).contains(&branch.size) {
                 return Err("KV MPF branch has an invalid shape".to_owned());
             }
             let mut out = Vec::with_capacity(8 + 2 + packed_prefix_len + 10 + count * 32);
             out.extend_from_slice(&epoch.to_le_bytes());
             out.push(KIND_BRANCH);
             pack_prefix_into(prefix, &mut out)?;
-            out.extend_from_slice(&size.to_le_bytes());
-            out.extend_from_slice(&bitmap.to_le_bytes());
-            for child in children.iter().flatten() {
-                out.extend_from_slice(child);
-            }
+            out.extend_from_slice(&branch.size.to_le_bytes());
+            out.extend_from_slice(&branch.bitmap.to_le_bytes());
+            out.extend_from_slice(branch.children.as_flattened());
             Ok(out)
         }
     }
@@ -178,25 +169,17 @@ pub(crate) fn decode_stored_node(
             if bitmap.count_ones() < 2 || !(2..=MAX_SAFE_TRIE_SIZE).contains(&size) {
                 return Err("KV stored MPF branch has an invalid shape".to_owned());
             }
-            let mut children = [None; 16];
-            for (index, slot) in children.iter_mut().enumerate() {
-                if bitmap & (1 << index) != 0 {
-                    *slot = Some(reader.hash()?);
-                }
-            }
+            let branch = Branch::read(&mut reader, bitmap, size)?;
             if reader.remaining() != 0 {
                 return Err("KV stored MPF branch has trailing bytes".to_owned());
             }
-            let merkle = branch_merkle(&children);
-            if verify_hash && branch_hash(&prefix, &merkle) != hash {
+            if verify_hash && branch_hash(&prefix, &branch.merkle) != hash {
                 return Err("KV stored MPF branch content hash mismatch".to_owned());
             }
             Node::Branch {
                 hash,
                 prefix,
-                children,
-                size,
-                merkle,
+                branch: Box::new(branch),
             }
         }
         _ => return Err(format!("KV stored MPF node has unknown kind {kind}")),

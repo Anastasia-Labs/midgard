@@ -6,11 +6,11 @@ use crate::{
     fast_hash::FastHashSet,
     hashing::{
         branch_hash, branch_merkle, common_prefix_length, leaf_hash, path_nibbles,
-        update_branch_merkle,
+        update_branch_merkle, EMPTY_MERKLE,
     },
-    owner::NodeCache,
+    owner::{CachedBody, CachedNode, NodeCache},
     storage::KvStore,
-    Hash, Node, Op, ABSOLUTE_MAX_ARENA_NODES, EMPTY_ROOT, MAX_SAFE_TRIE_SIZE, ZERO_HASH,
+    Branch, Hash, Node, Op, ABSOLUTE_MAX_ARENA_NODES, EMPTY_ROOT, MAX_SAFE_TRIE_SIZE, ZERO_HASH,
 };
 
 const NO_SLOT: u32 = u32::MAX;
@@ -77,15 +77,13 @@ impl WorkingBranch {
         self.dirty_mask |= 1 << b;
     }
 
-    #[inline]
-    fn option_child_hashes(&self) -> [Option<Hash>; 16] {
-        let mut out = [None; 16];
-        for i in 0..16 {
-            if (self.present_mask & (1 << i)) != 0 {
-                out[i] = Some(self.child_hashes[i]);
-            }
-        }
-        out
+    fn to_branch(&self) -> Box<Branch> {
+        Box::new(Branch::from_hashes(
+            self.present_mask,
+            &self.child_hashes,
+            self.size,
+            self.merkle,
+        ))
     }
 }
 
@@ -112,31 +110,36 @@ impl WorkingNode {
             Node::Branch {
                 hash,
                 prefix,
-                children,
-                size,
-                merkle,
-            } => {
-                let mut child_hashes = [ZERO_HASH; 16];
-                let mut present_mask = 0u16;
-                for (i, c) in children.iter().enumerate() {
-                    if let Some(h) = c {
-                        child_hashes[i] = *h;
-                        present_mask |= 1 << i;
-                    }
-                }
-                Self::Branch(Box::new(WorkingBranch {
-                    hash: Some(hash),
-                    prefix,
-                    child_slots: [NO_SLOT; 16],
-                    child_hashes,
-                    present_mask,
-                    size,
-                    merkle,
-                    dirty_mask: 0,
-                    merkle_valid: true,
-                }))
-            }
+                branch,
+            } => Self::unchanged_branch(hash, prefix, &branch),
         }
+    }
+
+    fn from_cached(hash: Hash, node: &CachedNode) -> Self {
+        let prefix = node.prefix.to_vec();
+        match &node.body {
+            CachedBody::Leaf { key, value } => Self::Leaf(WorkingLeaf {
+                hash: Some(hash),
+                prefix,
+                key: key.to_vec(),
+                value: value.to_vec(),
+            }),
+            CachedBody::Branch(branch) => Self::unchanged_branch(hash, prefix, branch),
+        }
+    }
+
+    fn unchanged_branch(hash: Hash, prefix: Vec<u8>, branch: &Branch) -> Self {
+        Self::Branch(Box::new(WorkingBranch {
+            hash: Some(hash),
+            prefix,
+            child_slots: [NO_SLOT; 16],
+            child_hashes: branch.child_hashes(),
+            present_mask: branch.bitmap,
+            size: branch.size,
+            merkle: branch.merkle,
+            dirty_mask: 0,
+            merkle_valid: true,
+        }))
     }
 
     #[inline]
@@ -175,9 +178,7 @@ impl WorkingNode {
                 Ok(Node::Branch {
                     hash,
                     prefix: branch.prefix.clone(),
-                    children: branch.option_child_hashes(),
-                    size: branch.size,
-                    merkle: branch.merkle,
+                    branch: branch.to_branch(),
                 })
             }
         }
@@ -200,13 +201,11 @@ impl WorkingNode {
                 let hash = branch
                     .hash
                     .ok_or_else(|| "WorkingTree branch was not flushed before export".to_owned())?;
-                let children = branch.option_child_hashes();
+                let body = branch.to_branch();
                 Ok(Node::Branch {
                     hash,
                     prefix: branch.prefix,
-                    children,
-                    size: branch.size,
-                    merkle: branch.merkle,
+                    branch: body,
                 })
             }
         }
@@ -267,9 +266,7 @@ pub(crate) struct WorkingTree {
 struct ParallelL1Branch {
     old_hash: Hash,
     new_hash: Hash,
-    children: [Option<Hash>; 16],
-    size: u64,
-    merkle: [Hash; 15],
+    branch: Box<Branch>,
 }
 
 struct ParallelRootState {
@@ -279,12 +276,8 @@ struct ParallelRootState {
     top_retired_hashes: Vec<Hash>,
     /// Original base root hash before the parallel batch.
     old_root_hash: Hash,
-    /// Post-batch root children hashes.
-    root_children: [Option<Hash>; 16],
-    /// Post-batch root subtree size.
-    root_size: u64,
-    /// Post-batch root merkle cache.
-    root_merkle: [Hash; 15],
+    /// Post-batch root.
+    root: Box<Branch>,
     /// Metadata for level-1 branches split into level-2 subtrees.
     l1_info: [Option<ParallelL1Branch>; 16],
     /// `(l0, l1)` coordinate for each entry in `parallel_subtrees`.
@@ -387,8 +380,8 @@ impl WorkingTree {
         match child_ref {
             RootRef::Slot(id) => Ok(id),
             RootRef::Cold(hash) => {
-                let node = if let Some(cached) = cache.peek_node(&hash) {
-                    cached
+                let node = if let Some(cached) = cache.peek(&hash) {
+                    WorkingNode::from_cached(hash, cached)
                 } else {
                     let loaded = kv.get_node(&hash)?.ok_or_else(|| {
                         format!(
@@ -397,9 +390,9 @@ impl WorkingTree {
                         )
                     })?;
                     fetched_cold.push(loaded.clone());
-                    loaded
+                    WorkingNode::from_node(loaded)
                 };
-                self.alloc_slot(Some(hash), WorkingNode::from_node(node))
+                self.alloc_slot(Some(hash), node)
             }
         }
     }
@@ -513,7 +506,7 @@ impl WorkingTree {
                         let cached = cache.peek(&hash).ok_or_else(|| {
                             format!("Missing prefetched MPF node {}", crate::hex(&hash))
                         })?;
-                        let Some(children) = cached.branch_children() else {
+                        let Some(branch) = cached.branch() else {
                             let key = cached.leaf_key().expect("a non-branch is a leaf");
                             visit_leaf(cursor, &indices[start..end], key, cached.prefix_slice())?;
                             continue;
@@ -540,7 +533,7 @@ impl WorkingTree {
                         if any_delete {
                             let mut guaranteed = 0usize;
                             for (b, &dels) in deletes_by_branch.iter().enumerate() {
-                                let Some(child_hash) = children[b] else {
+                                let Some(child_hash) = branch.child(b) else {
                                     continue;
                                 };
                                 if dels == 0 {
@@ -553,7 +546,7 @@ impl WorkingTree {
                                 }
                             }
                             if guaranteed < 2 {
-                                for child_hash in children.iter().flatten() {
+                                for child_hash in &branch.children {
                                     if !cache.contains_hash(child_hash) {
                                         extra_collapse_fetch.insert(*child_hash);
                                     }
@@ -562,7 +555,7 @@ impl WorkingTree {
                         }
                         for b in 0..16 {
                             if starts[b] < ends[b] {
-                                if let Some(child_hash) = children[b] {
+                                if let Some(child_hash) = branch.child(b) {
                                     next_frontier.push((
                                         RootRef::Cold(child_hash),
                                         next_cursor + 1,
@@ -1128,7 +1121,7 @@ impl WorkingTree {
                     .ok_or_else(|| format!("missing cold subtree {}", crate::hex(&h)))?;
                 Ok(match node {
                     Node::Leaf { .. } => 1,
-                    Node::Branch { size, .. } => size,
+                    Node::Branch { branch, .. } => branch.size,
                 })
             }
         }
@@ -1154,7 +1147,7 @@ impl WorkingTree {
         if !root.prefix_slice().is_empty() {
             return Ok(None);
         }
-        let Some(root_children) = root.branch_children() else {
+        let Some(root_children) = root.branch().map(Branch::children_by_nibble) else {
             return Ok(None);
         };
 
@@ -1190,8 +1183,8 @@ impl WorkingTree {
                     if let Some(ch) = *child_opt {
                         if let Some(cached) = cache.peek(&ch) {
                             if cached.prefix_slice().is_empty() {
-                                if let Some(grand) = cached.branch_children() {
-                                    l1_branches[b] = Some((ch, grand));
+                                if let Some(branch) = cached.branch() {
+                                    l1_branches[b] = Some((ch, branch.children_by_nibble()));
                                 }
                             }
                         }
@@ -1374,7 +1367,7 @@ impl WorkingTree {
                         } else if let Some(n) = kv.get_node(gh)? {
                             sizes[l1] = match &n {
                                 Node::Leaf { .. } => 1,
-                                Node::Branch { size, .. } => *size,
+                                Node::Branch { branch, .. } => branch.size,
                             };
                             cache.insert(n);
                         }
@@ -1387,7 +1380,7 @@ impl WorkingTree {
                 } else if let Some(n) = kv.get_node(&ch)? {
                     l0_sizes[l0] = match &n {
                         Node::Leaf { .. } => 1,
-                        Node::Branch { size, .. } => *size,
+                        Node::Branch { branch, .. } => branch.size,
                     };
                     cache.insert(n);
                 }
@@ -1429,25 +1422,21 @@ impl WorkingTree {
             if let Some((old_l1_hash, _)) = l1_branches[l0] {
                 let grand = l1_children_mut[l0].unwrap();
                 let sz: u64 = l1_sizes[l0].unwrap().iter().sum();
-                let merkle = branch_merkle(&grand);
-                let new_l1_hash = branch_hash(&[], &merkle);
+                let branch = Box::new(Branch::new(&grand, sz));
+                let new_l1_hash = branch_hash(&[], &branch.merkle);
                 l0_children[l0] = Some(new_l1_hash);
                 l0_sizes[l0] = sz;
                 l1_info[l0] = Some(ParallelL1Branch {
                     old_hash: old_l1_hash,
                     new_hash: new_l1_hash,
-                    children: grand,
-                    size: sz,
-                    merkle,
+                    branch: branch.clone(),
                 });
                 if new_l1_hash != old_l1_hash {
                     top_retired_hashes.push(old_l1_hash);
                     top_new_nodes.push(Node::Branch {
                         hash: new_l1_hash,
                         prefix: Vec::new(),
-                        children: grand,
-                        size: sz,
-                        merkle,
+                        branch,
                     });
                 }
             }
@@ -1460,16 +1449,14 @@ impl WorkingTree {
         }
 
         let total_size: u64 = l0_sizes.iter().sum();
-        let root_merkle = branch_merkle(&l0_children);
-        let new_root_hash = branch_hash(&[], &root_merkle);
+        let new_root = Box::new(Branch::new(&l0_children, total_size));
+        let new_root_hash = branch_hash(&[], &new_root.merkle);
         if new_root_hash != root_hash {
             top_retired_hashes.push(root_hash);
             top_new_nodes.push(Node::Branch {
                 hash: new_root_hash,
                 prefix: Vec::new(),
-                children: l0_children,
-                size: total_size,
-                merkle: root_merkle,
+                branch: new_root.clone(),
             });
         }
 
@@ -1489,9 +1476,7 @@ impl WorkingTree {
             top_new_nodes,
             top_retired_hashes,
             old_root_hash: root_hash,
-            root_children: l0_children,
-            root_size: total_size,
-            root_merkle,
+            root: new_root,
             l1_info,
             subtree_coords,
             generated_bytes,
@@ -1544,66 +1529,30 @@ impl WorkingTree {
         }
 
         let build_branch = |hash: Hash,
-                            size: u64,
-                            merkle: [Hash; 15],
-                            child_hashes_opt: &[Option<Hash>; 16],
+                            branch: &Branch,
                             slot_overrides: &[Option<Option<RootRef>>; 16]|
-         -> WorkingBranch {
-            let mut child_slots = [NO_SLOT; 16];
-            let mut child_hashes = [ZERO_HASH; 16];
-            let mut present_mask = 0u16;
-            for i in 0..16 {
-                let effective = match slot_overrides[i] {
-                    Some(r) => r,
-                    None => child_hashes_opt[i].map(RootRef::Cold),
-                };
-                if let Some(rref) = effective {
-                    present_mask |= 1 << i;
-                    child_hashes[i] = child_hashes_opt[i].unwrap_or(ZERO_HASH);
-                    if let RootRef::Slot(id) = rref {
-                        child_slots[i] = id;
+         -> WorkingNode {
+            let mut node = WorkingNode::unchanged_branch(hash, Vec::new(), branch);
+            if let WorkingNode::Branch(working) = &mut node {
+                for (slot, reattached) in working.child_slots.iter_mut().zip(slot_overrides) {
+                    if let Some(Some(RootRef::Slot(id))) = reattached {
+                        *slot = *id;
                     }
                 }
             }
-            WorkingBranch {
-                hash: Some(hash),
-                prefix: Vec::new(),
-                child_slots,
-                child_hashes,
-                present_mask,
-                size,
-                merkle,
-                dirty_mask: 0,
-                merkle_valid: true,
-            }
+            node
         };
 
         for (l0, opt) in par.l1_info.iter().enumerate() {
             if let Some(info) = opt {
-                let branch = build_branch(
-                    info.new_hash,
-                    info.size,
-                    info.merkle,
-                    &info.children,
-                    &l1_refs[l0],
-                );
-                let l1_slot =
-                    self.alloc_slot(Some(info.old_hash), WorkingNode::Branch(Box::new(branch)))?;
+                let branch = build_branch(info.new_hash, &info.branch, &l1_refs[l0]);
+                let l1_slot = self.alloc_slot(Some(info.old_hash), branch)?;
                 l0_refs[l0] = Some(Some(RootRef::Slot(l1_slot)));
             }
         }
 
-        let root_branch = build_branch(
-            self.current_root_hash,
-            par.root_size,
-            par.root_merkle,
-            &par.root_children,
-            &l0_refs,
-        );
-        let root_slot = self.alloc_slot(
-            Some(par.old_root_hash),
-            WorkingNode::Branch(Box::new(root_branch)),
-        )?;
+        let root_branch = build_branch(self.current_root_hash, &par.root, &l0_refs);
+        let root_slot = self.alloc_slot(Some(par.old_root_hash), root_branch)?;
         self.root = Some(RootRef::Slot(root_slot));
         Ok(())
     }
@@ -1762,8 +1711,8 @@ impl WorkingTree {
                 .into_par_iter()
                 .map(WorkingTree::into_delta_single)
                 .collect::<Result<Vec<_>, String>>()?;
-            // Keep each worker's allocation. Flattening hundreds of thousands
-            // of inline branch nodes copies hundreds of MiB on the owner thread.
+            // Keep each worker's allocation, so that the owner thread does not
+            // copy hundreds of thousands of nodes.
             let mut parts = Vec::with_capacity(sub_deltas.len() + 1);
             parts.push(par.top_new_nodes);
             let mut retired = par.top_retired_hashes;
@@ -1962,13 +1911,12 @@ fn compute_node_hash(node: &WorkingNode) -> Result<(Hash, Option<[Hash; 15]>), S
     match node {
         WorkingNode::Leaf(leaf) => Ok((leaf_hash(&leaf.prefix, &leaf.value)?, None)),
         WorkingNode::Branch(branch) => {
-            let merkle = if branch.merkle_valid {
-                let mut merkle = branch.merkle;
-                update_branch_merkle(&mut merkle, &branch.child_hashes, branch.dirty_mask);
-                merkle
+            let (mut merkle, changed) = if branch.merkle_valid {
+                (branch.merkle, branch.dirty_mask)
             } else {
-                branch_merkle(&branch.option_child_hashes())
+                (EMPTY_MERKLE, branch.present_mask)
             };
+            update_branch_merkle(&mut merkle, &branch.child_hashes, changed);
             let hash = branch_hash(&branch.prefix, &merkle);
             Ok((hash, Some(merkle)))
         }

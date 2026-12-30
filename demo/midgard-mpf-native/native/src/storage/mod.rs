@@ -803,10 +803,8 @@ impl KvStore {
                     )
                 })?;
                 to_write.push(node);
-                if let Node::Branch { children, .. } = node {
-                    for child in children.iter().flatten() {
-                        pending.push(*child);
-                    }
+                if let Node::Branch { branch, .. } = node {
+                    pending.extend_from_slice(&branch.children);
                 }
             }
         }
