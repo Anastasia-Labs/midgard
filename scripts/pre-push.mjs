@@ -5,7 +5,8 @@
 // Rules this file keeps, so that a stop is always worth the reader's time:
 //   * It blocks only when a check ran and found a defect in what is pushed: a
 //     stale lockfile, a formatting or lint error in a pushed file, a Nix hash
-//     left behind, a type error, or a test that failed twice.
+//     left behind, a type error, a Plutarch test that failed, or any other test
+//     that failed twice.
 //   * A check that cannot run says so in one line and blocks nothing.
 //   * Checks read the working tree. Where uncommitted changes could explain a
 //     result, it is reported as such: a failure does not block, and a pass is
@@ -44,6 +45,7 @@ import {
   workspacePackages,
 } from "./preflight/derive.mjs";
 import { DEFAULT_BASE } from "./preflight/run.mjs";
+import { DEMO_SCRIPT_TESTS } from "./preflight/registry.tooling-checks.mjs";
 import { INPUT_GLOBS as NIX_HASH_INPUTS } from "./release/nix-hashes.mjs";
 import { main as syncBlueprintFrom } from "./sync-blueprint-from.mjs";
 
@@ -121,10 +123,10 @@ const matching = (text, pattern, lines = 25) =>
 
 // What the TypeScript checks read besides the packages they name.
 const SHARED_INPUTS = [
-  "demo/*.*",
-  "demo/.*",
+  "demo/*.{mjs,json,yaml}",
+  "demo/.prettierignore",
   "demo/patches/**",
-  "demo/scripts/**",
+  "demo/scripts/**/*.{mjs,json}",
   "config/deployments/**",
 ];
 const LINT_RULES = [
@@ -174,16 +176,19 @@ const styleSteps = (root, changed) => {
       paths.slice(at * ESLINT_BATCH, (at + 1) * ESLINT_BATCH),
     );
   const inDemo = (paths) => paths.map((path) => path.slice("demo/".length));
-  const step = (name, argv, paths, fix) => ({
+  const step = (name, argv, paths, fix, finding) => ({
     name,
     argv: [...argv, ...inDemo(paths)],
     cwd: "demo",
     needs: ["install"],
     env: { NODE_OPTIONS: "--max-old-space-size=8192" },
     affects: (path) => paths.includes(path) || matchesAny(path, SHARED_INPUTS),
-    // Both tools exit 1 for a finding and 2 when they could not do the job.
+    // Both tools exit 1 for a finding and 2 when they could not do the job;
+    // Prettier also exits 2 for a file that does not parse.
     defect: ({ exitCode, output }) =>
-      exitCode === 1 ? `${tail(output, 40)}\nfix: ${fix}` : undefined,
+      exitCode === 1 || finding?.test(output)
+        ? `${tail(output, 40)}\nfix: ${fix}`
+        : undefined,
   });
   return {
     formatting: batches(files).map((paths) =>
@@ -192,6 +197,7 @@ const styleSteps = (root, changed) => {
         ["node_modules/.bin/prettier", "--check"],
         paths,
         "(cd demo && node_modules/.bin/prettier --write <files>)",
+        /SyntaxError|Code style issues/u,
       ),
     ),
     lint: batches(files.filter((path) => /\.tsx?$/u.test(path))).map((paths) =>
@@ -231,6 +237,7 @@ const nixStep = (root, changed) =>
 /** The self-tests beside each changed tooling script, and no others. */
 const toolingTests = (root, changed) => {
   const directories = new Set();
+  const files = new Set();
   for (const path of changed) {
     if (path.startsWith(".githooks/")) {
       directories.add("scripts").add("scripts/agents");
@@ -241,17 +248,14 @@ const toolingTests = (root, changed) => {
     } else if (/^demo\/scripts\/lib\//u.test(path)) {
       directories.add("demo/scripts/lib");
     } else if (/^demo\/scripts\/[^/]+$/u.test(path)) {
-      directories.add("demo/scripts");
+      for (const test of DEMO_SCRIPT_TESTS) files.add(test);
     }
   }
-  const files = [...directories].sort().flatMap((directory) =>
-    existsSync(resolve(root, directory))
-      ? readdirSync(resolve(root, directory))
-          .filter((name) => name.endsWith(".test.mjs"))
-          .map((name) => `${directory}/${name}`)
-      : [],
-  );
-  if (files.length === 0) return [];
+  for (const directory of directories)
+    if (existsSync(resolve(root, directory)))
+      for (const name of readdirSync(resolve(root, directory)))
+        if (name.endsWith(".test.mjs")) files.add(`${directory}/${name}`);
+  if (files.size === 0) return [];
   const step = (paths) => ({
     name: `self-tests of the changed tooling (${String(paths.length)} file(s))`,
     argv: ["node", "--test", ...paths],
@@ -273,7 +277,7 @@ const toolingTests = (root, changed) => {
       return step(failed.length ? failed : paths);
     },
   });
-  return [step(files)];
+  return [step([...files].sort())];
 };
 
 const packageSteps = (root, changed, since) => {
@@ -417,6 +421,7 @@ const plutarchSteps = (root, changed) => {
     !changed.some((path) => /^onchain\/plutarch\/.*\.(?:hs|cabal)$/u.test(path))
   )
     return [];
+  // They run in one process on fixed inputs, so a failure needs no second run.
   const step = {
     name: "Plutarch tests",
     argv: ["cabal", "test", "midgard-tests"],
@@ -431,7 +436,6 @@ const plutarchSteps = (root, changed) => {
         output,
         /\bFAIL\b|^(?:src|app|tests)\/\S+\.hs:\d+:\d+: error/u,
       ) || undefined,
-    retry: () => step,
   };
   return [step];
 };

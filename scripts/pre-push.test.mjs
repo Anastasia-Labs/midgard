@@ -409,3 +409,22 @@ test("planning a push never touches the blueprint that is here", (t) => {
   planPush(repo);
   assert.equal(readFileSync(blueprint, "utf8"), "a devnet's build");
 });
+
+test("only what a check reads can explain its failure", (t) => {
+  const { repo, git } = repository(t);
+  mkdirSync(join(repo, "demo"));
+  writeFileSync(join(repo, "demo/pnpm-workspace.yaml"), "packages:\n  - lib\n");
+  mkdirSync(join(repo, "demo/lib"));
+  writeFileSync(join(repo, "demo/lib/package.json"), '{"name":"lib"}');
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "base");
+  git("update-ref", "refs/remotes/origin/tx-validation", "HEAD");
+  writeFileSync(join(repo, "demo/lib/a.ts"), "let a");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "change");
+  const lint = planPush(repo).steps.find(({ name }) => name.startsWith("lint"));
+  for (const path of ["demo/lib/a.ts", "demo/eslint.config.mjs"])
+    assert.ok(lint.affects(path), path);
+  for (const path of ["demo/notes.txt", "demo/AGENTS.md", "demo/lib/b.ts"])
+    assert.ok(!lint.affects(path), path);
+});

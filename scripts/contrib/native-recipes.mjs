@@ -24,6 +24,9 @@ export const NATIVE_RECIPES = {
     sources: ["native"],
     output: "dist/native/midgard-l1-node-transport",
     toolsDirectory: "native",
-    tools: [["go", "version"]],
+    tools: [
+      ["go", "version"],
+      ["go", "env", "GOFLAGS", "CGO_ENABLED", "GOOS", "GOARCH"],
+    ],
   },
 };

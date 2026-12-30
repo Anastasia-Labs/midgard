@@ -45,6 +45,8 @@ const parseFrontmatter = (text) => {
   for (const line of match[1].split(/\r?\n/u)) {
     const field = /^([A-Za-z_][\w-]*):\s*(.*)$/u.exec(line);
     if (field === null) continue;
+    // A strict YAML reader drops the whole skill over an unquoted ": ".
+    if (/^[^"'].*: /u.test(field[2])) return null;
     fields.set(field[1], field[2].replace(/^(["'])(.*)\1$/u, "$2").trim());
   }
   return fields;
@@ -136,7 +138,9 @@ export const checkAgentSkills = (root) => {
     const text = readFileSync(skillFile, "utf8");
     const fields = parseFrontmatter(text);
     if (fields === null) {
-      problems.push(`${where}/SKILL.md: must open with --- frontmatter ---`);
+      problems.push(
+        `${where}/SKILL.md: must open with --- frontmatter ---, one "key: value" a line, any further ": " quoted`,
+      );
     } else {
       const name = fields.get("name") ?? "";
       const description = fields.get("description") ?? "";

@@ -17,7 +17,7 @@ const isGeneratedArtifact = (path) =>
 
 // The deployment-profile and interactive-emulator cache tests, outside
 // demo/scripts/lib, and the files outside demo/scripts/** they read.
-const DEMO_SCRIPT_TESTS = [
+export const DEMO_SCRIPT_TESTS = [
   "demo/scripts/deployment-profiles.test.mjs",
   "demo/scripts/deployment-profiles.retention.test.mjs",
   "demo/scripts/interactive-emulator.test.mjs",

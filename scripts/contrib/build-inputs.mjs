@@ -97,7 +97,7 @@ export const buildInputs = (root, name, { reads = [], inlined = [] } = {}) => {
     ...reads,
     ...INSTALLED_LOCKS,
     // tsup looks for its configuration above the package as well.
-    ...BUILD_CONFIGS.map((path) => `demo/${path}`),
+    ...BUILD_CONFIGS.flatMap((path) => [`demo/${path}`, path]),
     ...[
       ...readPackages,
       ...buildClosure(root, name).map((pkg) => pkg.directory),
