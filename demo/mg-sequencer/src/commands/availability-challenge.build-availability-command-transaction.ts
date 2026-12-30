@@ -214,28 +214,23 @@ export const buildAvailabilityCommandTransaction = async (
         "Availability payload file length differs from the frozen commitment",
       );
     const payload = await readFile(path);
-    const requested = snapshot.tranches.find(
-      ({ datum }) =>
-        "Active" in datum &&
+    const { tranche, thread } = required(
+      snapshot.tranches.flatMap((tranche) =>
+        "Active" in tranche.datum &&
         (options.trancheIndex === undefined ||
-          datum.Active.descriptor.tranche_index ===
-            BigInt(options.trancheIndex)),
+          tranche.datum.Active.descriptor.tranche_index ===
+            BigInt(options.trancheIndex))
+          ? [{ tranche, thread: tranche.datum.Active }]
+          : [],
+      )[0],
+      "an active requested tranche",
     );
-    // A payload that is not the committed one is refused before a missing
-    // tranche.
     const [plan] = SDKDa.planDaAvailabilityPublications({
       commitment: active.commitment,
       payload,
       challengeAssetName: active.challenge_asset_name,
-      trancheIndex:
-        requested && "Active" in requested.datum
-          ? requested.datum.Active.descriptor.tranche_index
-          : undefined,
+      trancheIndex: thread.descriptor.tranche_index,
     });
-    const tranche = required(requested, "an active requested tranche");
-    if (!("Active" in tranche.datum))
-      throw new Error("Availability response tranche is already terminal");
-    const thread = tranche.datum.Active;
     const publication = required(
       plan?.publications.find(
         (item) => item.chunk_offset === thread.next_offset,
