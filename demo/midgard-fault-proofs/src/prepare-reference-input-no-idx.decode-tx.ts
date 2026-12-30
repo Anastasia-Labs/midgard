@@ -1,21 +1,16 @@
 import {
-  computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
   encodeMidgardNativeTxCompact,
   formatUnknownError,
-  type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
 import {
+  decodeCanonicalTransactionLeaf,
   type MidgardTxInput,
   type NativeTxCompact as NativeTxCompactData,
 } from "@al-ft/midgard-sdk/core";
 
 import { parseHex } from "./json-file.js";
-import {
-  deriveL2TransactionSourceCbor,
-  type NodeTransactionPayload,
-} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import { type NodeTransactionPayload } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
 import { nativeTxFromCoreCompact } from "./step-support.js";
 
@@ -105,17 +100,16 @@ export type ReferenceInputNoIdxDetectedViolation = Readonly<{
 export const decodeTx = (payload: NodeTransactionPayload): DecodedTx => {
   const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
   const txCbor = parseHex(payload.txCbor, `tx ${nodeTxId} CBOR`);
-  let nativeTx: MidgardNativeTxFull;
+  let leaf: ReturnType<typeof decodeCanonicalTransactionLeaf>;
   try {
-    nativeTx = decodeMidgardNativeTxFullFromCanonicalCbor(
-      Buffer.from(txCbor, "hex"),
-    );
+    leaf = decodeCanonicalTransactionLeaf(Buffer.from(txCbor, "hex"));
   } catch (cause) {
     throw new Error(
       `Failed to decode native Midgard tx ${nodeTxId}: ${formatUnknownError(cause)}`,
     );
   }
-  const computed = computeMidgardNativeTxId(nativeTx).toString("hex");
+  const nativeTx = leaf.tx;
+  const computed = leaf.key.toString("hex");
   if (computed !== nodeTxId) {
     throw new Error(
       `Node tx id mismatch: listed=${nodeTxId}, computed=${computed}.`,
@@ -135,9 +129,7 @@ export const decodeTx = (payload: NodeTransactionPayload): DecodedTx => {
     nativeCompactCbor: encodeMidgardNativeTxCompact(nativeTx.compact).toString(
       "hex",
     ),
-    l2TransactionSourceCbor: deriveL2TransactionSourceCbor(
-      Buffer.from(txCbor, "hex"),
-    ),
+    l2TransactionSourceCbor: leaf.value.toString("hex"),
     referenceInputs: spendInputsWitnessFromCbors(
       referenceInputCbors,
       "reference_inputs",

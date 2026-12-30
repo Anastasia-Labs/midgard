@@ -1,6 +1,6 @@
 import {
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxFaultEvidenceMaterial,
+  decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
   midgardFieldCommitment,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
@@ -41,15 +41,14 @@ export const detectRedeemerCanonicityFromCanonicalBlock = (
 ): readonly RedeemerCanonicityDetection[] => {
   const found: RedeemerCanonicityDetection[] = [];
   block.transactions.forEach((transaction, transactionIndex) => {
-    const material = deriveMidgardNativeTxFaultEvidenceMaterial(
-      Buffer.from(transaction.txCbor, "hex"),
-    );
-    if (material.canonical.validity !== "TxIsValid") return;
-    const field = material.fieldPreimages[REDEEMER_CANONICITY_FIELD_INDEX];
-    if (field === undefined) return;
+    const { validity, witnessSet } =
+      decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(
+        Buffer.from(transaction.txCbor, "hex"),
+      );
+    if (validity !== "TxIsValid") return;
     malformedRedeemers({
       subject: acceptedVerdictSubject(transaction.nodeTxId),
-      field,
+      field: witnessSet.redeemerTxWitsPreimageCbor,
     }).forEach((evidence) => {
       found.push(
         Object.freeze({
