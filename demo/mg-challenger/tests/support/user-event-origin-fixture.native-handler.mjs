@@ -24,7 +24,7 @@ import {
 
 // The producer replaces these files atomically. Poll metadata every tick, but
 // parse growing block registries only when their file identity changes.
-const cachedJson = (path) => {
+const cachedJson = (path, index) => {
   let identity;
   let value;
   return () => {
@@ -37,11 +37,26 @@ const cachedJson = (path) => {
       stat.ctimeNs,
     ].join(":");
     if (next !== identity) {
-      value = JSON.parse(readFileSync(path, "utf8"));
+      const parsed = JSON.parse(readFileSync(path, "utf8"));
+      value = index === undefined ? parsed : index(parsed);
       identity = next;
     }
     return value;
   };
+};
+
+const indexBlocks = (blocks) => {
+  const byHash = new Map();
+  const byParent = new Map();
+  const registeredHashes = new Set();
+  for (const block of blocks) {
+    byHash.set(block.point.blockHash, block);
+    registeredHashes.add(block.point.blockHash);
+    registeredHashes.add(block.parentPoint.blockHash);
+    const parentKey = `${block.parentPoint.blockHash}:${block.parentPoint.slot}`;
+    if (!byParent.has(parentKey)) byParent.set(parentKey, block);
+  }
+  return { blocks, byHash, byParent, registeredHashes };
 };
 
 const toTip = (tip) => ({
@@ -51,30 +66,18 @@ const toTip = (tip) => ({
 
 export default (options) => {
   const readControl = cachedJson(options.controlPath);
-  const readBlocks = cachedJson(options.registryPath);
+  const readRegistry = cachedJson(options.registryPath, indexBlocks);
   const baseDepth = BigInt(options.nativeTipBaseDepth);
   const baseSlots = BigInt(Math.max(600, options.nativeTipBaseDepth));
   const registered = (point) =>
-    point === "origin" ||
-    readBlocks().some(
-      (block) =>
-        block.point.blockHash === point.hash ||
-        block.parentPoint.blockHash === point.hash,
-    );
-  const childOf = (blocks, point) =>
+    point === "origin" || readRegistry().registeredHashes.has(point.hash);
+  const childOf = (registry, point) =>
     point === "origin"
-      ? blocks[0]
-      : blocks.find(
-          (block) =>
-            block.parentPoint.blockHash === point.hash &&
-            BigInt(block.parentPoint.slot) === BigInt(point.slot),
-        );
+      ? registry.blocks[0]
+      : registry.byParent.get(`${point.hash}:${BigInt(point.slot).toString()}`);
   // The successor on the node's chain: the branch through the newest block.
   const successorOf = (point) => {
-    const blocks = readBlocks();
-    const byHash = new Map(
-      blocks.map((block) => [block.point.blockHash, block]),
-    );
+    const { blocks, byHash } = readRegistry();
     for (let cursor = blocks.at(-1); cursor !== undefined; ) {
       const parent = cursor.parentPoint;
       if (parent.blockHash === point.hash) return cursor;
@@ -157,10 +160,7 @@ export default (options) => {
   // The acquired block: the control file's tip (else the newest block) for
   // the node's tip, else the block at the acquired point.
   const blockAt = (acquired) => {
-    const blocks = readBlocks();
-    const byHash = new Map(
-      blocks.map((block) => [block.point.blockHash, block]),
-    );
+    const { blocks, byHash } = readRegistry();
     const at =
       acquired === "tip"
         ? (byHash.get(readControl().tip.blockHash) ?? blocks.at(-1))
@@ -230,7 +230,13 @@ export default (options) => {
               ? Uint8Array.from(
                   Buffer.from(options.protocolParametersHex, "hex"),
                 )
-              : undefined,
+              : query.query === "system_start" &&
+                  options.systemStartHex !== undefined
+                ? Uint8Array.from(Buffer.from(options.systemStartHex, "hex"))
+                : query.query === "era_history" &&
+                    options.eraHistoryHex !== undefined
+                  ? Uint8Array.from(Buffer.from(options.eraHistoryHex, "hex"))
+                  : undefined,
     // The node's mempool: empty, since a submission lands in a block
     // before it resolves.
     txs: () => [],
@@ -294,7 +300,8 @@ export default (options) => {
       }
       let position = intersection;
       let commandCursor = initial.commands.length;
-      const timer = setInterval(() => {
+      const maxQueued = Math.max(window * 2, 128);
+      const pump = () => {
         if (closed) return clearInterval(timer);
         const control = readControl();
         if (control.closed) {
@@ -319,19 +326,26 @@ export default (options) => {
           stream.rollBackward({ point: position, tip: toTip(now) });
         }
         if (exact) return;
-        const next = childOf(readBlocks(), position);
-        if (
-          next === undefined ||
-          BigInt(next.point.blockNo) > BigInt(now.blockNo) ||
-          BigInt(next.point.slot) > BigInt(now.slot)
-        )
-          return;
-        stream.rollForward(forwardOf(next, now));
-        position = {
-          slot: BigInt(next.point.slot),
-          hash: next.point.blockHash,
-        };
-      }, 10);
+        const registry = readRegistry();
+        const nowBlockNo = BigInt(now.blockNo);
+        const nowSlot = BigInt(now.slot);
+        while (stream.queued < maxQueued) {
+          const next = childOf(registry, position);
+          if (
+            next === undefined ||
+            BigInt(next.point.blockNo) > nowBlockNo ||
+            BigInt(next.point.slot) > nowSlot
+          )
+            break;
+          stream.rollForward(forwardOf(next, now));
+          position = {
+            slot: BigInt(next.point.slot),
+            hash: next.point.blockHash,
+          };
+        }
+      };
+      const timer = setInterval(pump, 5);
+      setImmediate(pump);
       return { intersection, tip: toTip(tip) };
     },
   };

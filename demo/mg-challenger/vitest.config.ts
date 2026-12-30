@@ -1,9 +1,9 @@
-import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { durationShards } from "@al-ft/midgard-test-support/duration-shards";
 import {
   blueprintStampGlobalSetup,
+  computeSafeMaxForks,
   interactiveEmulatorBlueprint,
   interactiveEmulatorPlugin,
   interactiveEmulatorSetup,
@@ -12,36 +12,34 @@ import {
   midgardSourceEnvironments,
   rawSqlLoaderPlugin,
   runSharedFixturesGlobalSetup,
+  sharedForksPool,
   withDurationTier,
   workspaceBundleProjects,
 } from "@al-ft/midgard-test-support/vitest";
 import { defineConfig } from "vitest/config";
 
+import { sharedForkTests } from "./tests/support/vitest-shared-tests.js";
+
 /**
  * How many test files may run at once. Overridable with
- * `MIDGARD_WATCHER_FORKS`; anything that is not a positive integer falls back
- * to the default, which is half the host's CPUs clamped to [2, 8]. A two-core
- * shared runner therefore keeps the historical two-fork ceiling, while a
- * development host runs the suite in roughly a fifth of that wall time; the
- * suite's total CPU work does not change with the cap.
+ * `MIDGARD_WATCHER_FORKS` (or capped globally by `MIDGARD_TEST_MAX_FORKS`);
+ * CI stays at the two-fork ceiling for shared two-core runners, while a local
+ * host scales cleanly by available RAM and CPU:
+ * - Isolated WASM/emulator/fuzz workers (~2.2–2.6 GiB peak RSS each): capped at 8.
+ * - Reused pure/SQLite workers (`sharedForksPool`, no CML reserve): capped at 12.
  */
-const DEFAULT_MIN_FORKS = 2;
-const DEFAULT_MAX_FORKS = 8;
-
-const parseMaxForks = (raw: string | undefined): number => {
-  if (raw !== undefined) {
-    const parsed = Number(raw.trim());
-    if (Number.isInteger(parsed) && parsed >= 1) {
-      return parsed;
-    }
-  }
-  return Math.min(
-    DEFAULT_MAX_FORKS,
-    Math.max(DEFAULT_MIN_FORKS, Math.floor(availableParallelism() / 2)),
-  );
-};
-
-const maxForks = parseMaxForks(process.env.MIDGARD_WATCHER_FORKS);
+const isolatedMaxForks = computeSafeMaxForks({
+  envVar: "MIDGARD_WATCHER_FORKS",
+  perForkRssGb: 2.5,
+  maxCap: 8,
+  ciCap: 2,
+});
+const sharedMaxForks = computeSafeMaxForks({
+  envVar: "MIDGARD_WATCHER_FORKS",
+  perForkRssGb: 0.6,
+  maxCap: 12,
+  ciCap: 2,
+});
 
 /**
  * The files the interactive-emulator project runs on the 72 h emulator
@@ -70,6 +68,26 @@ const config = defineConfig({
   test: {
     // Refuses the run when onchain/plutarch/plutus.json is stale.
     projects: [
+      // Pure/non-mutating unit & SQLite tests reuse fork workers without
+      // per-file process spawn or CML WASM reservation. Separate `groupOrder`
+      // lets this lighter pool use `sharedMaxForks` without overlapping RAM
+      // with the isolated WASM projects.
+      ...workspaceBundleProjects(
+        {
+          extends: true,
+          test: {
+            name: "testing-profile:shared",
+            include: [...sharedForkTests],
+            ...sharedForksPool({ maxForks: sharedMaxForks }),
+            sequence: { groupOrder: 1 },
+            globalSetup: [
+              blueprintStampGlobalSetup,
+              runSharedFixturesGlobalSetup,
+            ],
+          },
+        },
+        { packageDirectory: fileURLToPath(new URL(".", import.meta.url)) },
+      ),
       // Workspace packages load from a per-run source bundle; files that need
       // them module-by-module run in `testing-profile:source`.
       ...workspaceBundleProjects(
@@ -78,10 +96,10 @@ const config = defineConfig({
           test: {
             name: "testing-profile",
             include: ["./tests/**/*.test.ts"],
-            exclude: interactiveTests,
+            exclude: [...interactiveTests, ...sharedForkTests],
+            ...isolatedForksPool({ maxForks: isolatedMaxForks }),
             // The node initialization frame the origin fixtures replay is
-            // derived from the blueprint once per run. The interactive
-            // project reads another blueprint, so it never derives one.
+            // derived from the blueprint once per run.
             globalSetup: [
               blueprintStampGlobalSetup,
               runSharedFixturesGlobalSetup,
@@ -100,7 +118,11 @@ const config = defineConfig({
           test: {
             name: "interactive-emulator",
             include: interactiveTests,
-            globalSetup: [interactiveEmulatorSetup],
+            ...isolatedForksPool({ maxForks: isolatedMaxForks }),
+            globalSetup: [
+              interactiveEmulatorSetup,
+              runSharedFixturesGlobalSetup,
+            ],
             env: { MIDGARD_REAL_BLUEPRINT_PATH: interactiveEmulatorBlueprint },
           },
         },
@@ -125,14 +147,10 @@ const config = defineConfig({
     // before each test, so a module-scope mock cannot carry state forward.
     restoreMocks: true,
     mockReset: true,
-    // Several files perform CPU-heavy replay and emulator evaluation. Under
-    // Vitest 3 an unbounded thread pool starved the worker RPC long enough for
-    // successful tests to be reported as `Timeout calling onTaskUpdate`.
-    // Isolated forks keep evaluator state file-local (running the suite
-    // without isolation fails ~75 tests on shared module state); the fork
-    // ceiling bounds contention and memory on shared CI runners. The worker
-    // settings every package shares are stated in `isolatedForksPool`.
-    ...isolatedForksPool({ maxForks }),
+    // Pool settings (`isolatedForksPool` vs `sharedForksPool`) are declared
+    // per project rather than on root `test`, because Vitest merges root
+    // `execArgv` into `extends: true` projects (which would otherwise inject
+    // `cml-memory-reserve.js` into `testing-profile:shared`).
     // The heaviest restart/rewind tests can exceed Vitest's 5s default on
     // shared runners. Headroom for slow runners, not a license for slow tests.
     testTimeout: 60_000,

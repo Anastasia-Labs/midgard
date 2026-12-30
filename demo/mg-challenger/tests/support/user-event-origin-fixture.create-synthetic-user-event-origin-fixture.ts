@@ -19,16 +19,14 @@ import {
   verifyWatcherUserEventScriptBinding,
   type WatcherUserEventScriptBinding,
 } from "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
-import {
-  type LedgerProtocolParameterOverrides,
-  ledgerProtocolParameters,
-} from "./ledger-protocol-parameters.js";
+import { ledgerProtocolParameters } from "./ledger-protocol-parameters.js";
 import {
   buildBlock,
-  type OriginDeployment,
+  encodeSlotConfigLedgerAnswers,
   type SyntheticNativeQuery,
   type SyntheticNativeTip,
   type SyntheticUserEventOriginFixture,
+  type SyntheticUserEventOriginFixtureOptions,
 } from "./user-event-origin-fixture.build-block.js";
 import {
   blueprintBytes,
@@ -46,24 +44,7 @@ const nativeHandlerModule = fileURLToPath(
 );
 
 export const createSyntheticUserEventOriginFixture = async (
-  options: Readonly<{
-    nativeTipBaseDepth?: number;
-    nativeTipMode?: "query_counter" | "controlled";
-    blockSlotInterval?: number;
-    ruleBundleCommitment?: string;
-    /**
-     * When given, the native node answers the `protocol_params` ledger
-     * query with these parameters (the follower's funding read).
-     */
-    nodeProtocolParameters?: LedgerProtocolParameterOverrides;
-    /** Exact accepted transactions and identity from a live emulator deployment. */
-    published?: Readonly<{
-      deployment: OriginDeployment;
-      transactionCbor: string;
-      inclusionSlot?: number;
-      creatingTransactions: readonly Readonly<{ transactionCbor: string }>[];
-    }>;
-  }> = {},
+  options: SyntheticUserEventOriginFixtureOptions = {},
 ): Promise<SyntheticUserEventOriginFixture> => {
   const nativeTipBaseDepth = options.nativeTipBaseDepth ?? 3000;
   const blockSlotInterval = options.blockSlotInterval ?? 1;
@@ -85,7 +66,6 @@ export const createSyntheticUserEventOriginFixture = async (
     throw new Error(
       "Synthetic native tip base depth is outside fixture bounds",
     );
-  // The transport binary path must be canonical.
   const dir = await realpath(
     await mkdtemp(join("/var/tmp", "synthetic-user-event-origin-")),
   );
@@ -277,6 +257,9 @@ export const createSyntheticUserEventOriginFixture = async (
       queryLogPath,
       ledgerPath,
       nativeTipBaseDepth,
+      ...(options.slotConfig === undefined
+        ? {}
+        : encodeSlotConfigLedgerAnswers(options.slotConfig)),
       ...(options.nodeProtocolParameters === undefined
         ? {}
         : {

@@ -8,7 +8,6 @@ import { setTimeout as pause } from "node:timers/promises";
 
 import { resolveProverSigner } from "@al-ft/midgard-fault-proofs/runtime";
 import { recordCrossBlockRawEmulator } from "@al-ft/midgard-fault-proofs/test-support/cross-block-raw-emulator";
-import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
 import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -21,8 +20,6 @@ import {
   toUnit,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment";
-import { createPublishedWorkflowDeploymentAccounts } from "mg-sequencer/tests/helpers/published-workflow-deployment.submit-published-initialization";
 import { expect, it, vi } from "vitest";
 
 import { readWatcherFaultDecisionEvidence } from "../../src/fault-proofs/fault-decision-journal.create-journal.js";
@@ -41,7 +38,15 @@ import { serveEmulatorRetainedDa } from "../support/emulator-retained-da.js";
 import { operationsVerifiedHeader } from "../support/operations-verified-header.js";
 import { createPublishedWatcherDeploymentAuthority } from "../support/published-deployment-authority.js";
 import { stagePublishedDepositTrace } from "../support/published-deposit-trace.stage-published-deposit-trace.js";
-import { createTerminalRelease } from "../support/terminal-release.js";
+import {
+  hydrateRecordedEmulator,
+  loadOrRestorePublishedWorkflowDeployment,
+} from "../support/shared-workflow-deployment.js";
+import {
+  bindFollowerProviderToEmulator,
+  createTerminalRelease,
+  disableTestSqliteFsync,
+} from "../support/terminal-release.js";
 import { createSyntheticUserEventOriginFixture } from "../support/user-event-origin-fixture.create-synthetic-user-event-origin-fixture.js";
 
 /** The fields of an operations response these probes read. */
@@ -55,7 +60,7 @@ type ProbeBody = {
 // Real watcher/validators execute against Lucid; only chain transport is simulated.
 it("detects an invalid commitment, confirms correction, and classifies the honest successor as healthy", async () => {
   const directory = await mkdtemp("/var/tmp/watcher-installed-journey-");
-  const recorder = recordCrossBlockRawEmulator();
+  let recorder: ReturnType<typeof recordCrossBlockRawEmulator> | undefined;
   const cleanup: (() => void | Promise<void>)[] = [];
   let watcher: WatcherRuntime | undefined;
   let runtimeDiagnostics: (() => Promise<unknown>) | undefined;
@@ -119,11 +124,8 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     return { server, port: address.port };
   };
   const closeServer = (server: Server) =>
-    new Promise<void>((resolve, reject) =>
-      server.close((error) => (error ? reject(error) : resolve())),
-    );
+    new Promise<void>((res, rej) => server.close((e) => (e ? rej(e) : res())));
   try {
-    const accounts = createPublishedWorkflowDeploymentAccounts();
     const availabilityAccount = generateEmulatorAccount({ lovelace: 0n });
     // A fresh key with no deployment role proves and submits.
     const proverAccount = generateEmulatorAccount({ lovelace: 0n });
@@ -131,9 +133,15 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       ({ seedPhrase: walletSeedPhrase }) =>
         resolveProverSigner({ network: "Preprod", walletSeedPhrase }),
     );
-    const deployment = await stage("published deployment", () =>
-      publishWorkflowDeployment({ accounts }),
+    const { accounts, deployment, recorderSeed } = await stage(
+      "published deployment",
+      loadOrRestorePublishedWorkflowDeployment,
     );
+    const activeRecorder = recordCrossBlockRawEmulator({
+      emulator: deployment.emulator,
+    });
+    recorder = activeRecorder;
+    hydrateRecordedEmulator(activeRecorder, recorderSeed);
     vi.spyOn(Date, "now").mockImplementation(() => deployment.emulator.now());
     await stage("deposit history admission readiness", async () => {
       const history = SDKUsers.eventHistoryDeploymentFromContracts(
@@ -220,21 +228,22 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         nativeTipMode: "controlled",
         // The defaults are the emulator's protocol parameters.
         nodeProtocolParameters: {},
+        slotConfig: deployment.manifest.l1SlotConfig,
         published: {
           deployment: configuration.nativeDeployment,
           inclusionSlot: initializationStatus.confirmation.slot,
-          transactionCbor: recorder.signedCbors.get(
+          transactionCbor: activeRecorder.signedCbors.get(
             deployment.initialization.txHash,
           )!,
-          creatingTransactions: recorder.rows
+          creatingTransactions: activeRecorder.rows
             .slice(
               0,
-              recorder.rows.findIndex(
+              activeRecorder.rows.findIndex(
                 ({ txHash }) => txHash === deployment.initialization.txHash,
               ),
             )
             .map(({ txHash }) => ({
-              transactionCbor: recorder.signedCbors.get(txHash)!,
+              transactionCbor: activeRecorder.signedCbors.get(txHash)!,
             })),
         },
       }),
@@ -244,7 +253,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       createEmulatorChainTransport({
         emulator: deployment.emulator,
         native,
-        recorder,
+        recorder: activeRecorder,
         initializationTxHash: deployment.initialization.txHash,
         confirmationBlocksPerSubmission:
           native.watcherConfig.l1.finality.depth + 1,
@@ -257,43 +266,10 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     cleanup.push(chain.close);
     // Extra setup blocks age the fraudulent commitment towards merge.
     await chain.grow(native.watcherConfig.l1.finality.depth + 1);
-    chain.start({ intervalMs: 20_000, blocksPerTick: 1 });
-    const provider = deployment.emulator;
+    disableTestSqliteFsync();
     // The follower provider's node queries and submissions reach the
     // emulator; the synthetic native transport only serves chain-sync.
-    vi.spyOn(
-      L1FollowerProvider.prototype,
-      "getProtocolParameters",
-    ).mockImplementation(() => provider.getProtocolParameters());
-    vi.spyOn(L1FollowerProvider.prototype, "getUtxos").mockImplementation(
-      (address) => provider.getUtxos(address),
-    );
-    vi.spyOn(
-      L1FollowerProvider.prototype,
-      "getUtxosWithUnit",
-    ).mockImplementation((address, unit) =>
-      provider.getUtxosWithUnit(address, unit),
-    );
-    vi.spyOn(
-      L1FollowerProvider.prototype,
-      "getUtxosByOutRef",
-    ).mockImplementation((outRefs) => provider.getUtxosByOutRef(outRefs));
-    vi.spyOn(L1FollowerProvider.prototype, "getUtxoByUnit").mockImplementation(
-      (unit) => provider.getUtxoByUnit(unit),
-    );
-    vi.spyOn(L1FollowerProvider.prototype, "getDelegation").mockImplementation(
-      (address) => provider.getDelegation(address),
-    );
-    vi.spyOn(
-      L1FollowerProvider.prototype,
-      "getRewardAccount",
-    ).mockImplementation((address) => provider.getRewardAccount(address));
-    vi.spyOn(L1FollowerProvider.prototype, "submitTx").mockImplementation(
-      (cbor) => provider.submitTx(cbor),
-    );
-    vi.spyOn(L1FollowerProvider.prototype, "awaitTx").mockImplementation(
-      (hash) => provider.awaitTx(hash),
-    );
+    bindFollowerProviderToEmulator(deployment.emulator);
     vi.stubEnv("MIDGARD_WATCHER_PROVER_KEY", proverAccount.seedPhrase);
     vi.stubEnv("WATCHER_AVAILABILITY_KEY", availabilityAccount.seedPhrase);
     const watcherConfig = {
@@ -420,7 +396,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
           return;
         }
         requireLiveRuntime();
-        await pause(50);
+        await pause(10);
       }
     });
     // The target's state-queue node while the fault stands: the removal is
@@ -438,7 +414,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     /** The prover's accepted submissions, in order: each carries the
      * prover's key witness. */
     const proverTransactions = () =>
-      recorder.rows.filter(({ witnessSetCbor }) => {
+      activeRecorder.rows.filter(({ witnessSetCbor }) => {
         const keys =
           CML.TransactionWitnessSet.from_cbor_hex(
             witnessSetCbor,
@@ -484,7 +460,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
           if (submissions.length > 0)
             completedStage = `accepted prover transaction ${submissions.length}`;
           requireLiveRuntime();
-          await pause(50);
+          await pause(10);
         }
       },
       // Each proof checkpoint must independently reach finality depth.
@@ -494,7 +470,9 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     // is left at our proof-materials address back to our wallet.
     const addressOf = (outputCbor: string) =>
       coreToTxOutput(CML.TransactionOutput.from_cbor_hex(outputCbor)).address;
-    const isSweep = ({ resolvedInputs }: (typeof recorder.rows)[number]) =>
+    const isSweep = ({
+      resolvedInputs,
+    }: (typeof activeRecorder.rows)[number]) =>
       resolvedInputs.length > 0 &&
       resolvedInputs.every(
         ({ outputCbor }) =>
@@ -510,7 +488,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         )
           return;
         requireLiveRuntime();
-        await pause(50);
+        await pause(10);
       }
     });
     await stage("corrected on-chain state", async () => {
@@ -672,7 +650,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
             return;
           }
           requireLiveRuntime();
-          await pause(50);
+          await pause(10);
         }
       },
       // Batched catch-up over the 2,161-block release horizon; fails loudly.
@@ -685,10 +663,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     // The process's journal connection outlives the runtime; a restart is a
     // new process, so close it as an exit would.
     closeWatcherJournalDatabase(config.decisionJournalDirectory);
-    // A decision row whose bytes no longer match its MAC, as a bit the disk
-    // flipped and SQLite does not check would leave. Completion pruning has
-    // emptied the journal tables by now, so the row is written in; deleting
-    // it is the operator's repair.
+    // A decision row whose bytes are malformed; deleting it is the operator's repair.
     const corruptJournalRow = (corrupt: boolean) => {
       const raw = new DatabaseSync(
         join(config.decisionJournalDirectory, WATCHER_JOURNAL_DATABASE_FILE),
@@ -711,6 +686,9 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       }
     };
     corruptJournalRow(true);
+    // Advance one block past the closed store cursor so the restarted follower
+    // immediately receives a forward frame and triggers recovery on startup.
+    await chain.grow(1);
     let restartFailure: unknown;
     const restarting = createWatcherRuntime({ config });
     void restarting.catch((cause: unknown) => {
@@ -733,7 +711,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
             expect(readyz.status).toBe(503);
             break;
           }
-          await pause(100);
+          await pause(20);
         }
         const live = await probe("/v1/status");
         expect(live.status).toBe(200);
@@ -741,10 +719,10 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       },
       300_000,
     );
-    // Repair the row and forget the refusal, as the restart that clears it
-    // would; the held startup then completes on the repaired journals.
+    // Repair the row and forget the refusal; wake the held startup with a block.
     corruptJournalRow(false);
     closeWatcherJournalDatabase(config.decisionJournalDirectory);
+    await chain.grow(1);
     watcher = await stage("startup after journal repair", () => restarting);
     expect(watcher.faultProofSupervisor.status().journalIntegrity).toBeNull();
     succeeded = true;
@@ -756,7 +734,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         JSON.stringify(await runtimeDiagnostics()),
       );
     }
-    if (nativeBlocksPath !== undefined) {
+    if (nativeBlocksPath !== undefined && recorder !== undefined) {
       await copyFile(nativeBlocksPath, join(directory, "native-blocks.json"));
       await writeFile(
         join(directory, "accepted-transactions.json"),
@@ -773,7 +751,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     for (const close of cleanup.reverse()) await close();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    recorder.restore();
+    recorder?.restore();
     if (succeeded) await rm(directory, { recursive: true, force: true });
   }
 }, 3_600_000);

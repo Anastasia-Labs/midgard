@@ -9,6 +9,7 @@ import { decodeBlock } from "@al-ft/midgard-l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
 import { type WatcherUserEventScriptBinding } from "../../src/runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
+import type { LedgerProtocolParameterOverrides } from "./ledger-protocol-parameters.js";
 import {
   type MadeOriginDeployment,
   makeConfig,
@@ -17,11 +18,113 @@ import {
   type SyntheticUserEventBlock,
 } from "./user-event-origin-fixture.make-config.js";
 
+const EMPTY_BODY_PARTS = [
+  encodeCborArrayRaw([]),
+  encodeCborArrayRaw([]),
+  encodeCborMapRaw([]),
+  encodeCborArrayRaw([]),
+] as const;
+
+const EMPTY_STRING_ARRAY = Object.freeze([] as readonly string[]);
+
+let cachedEmptyHeaderTail: Buffer | undefined;
+
+const emptyHeaderPrefix = (
+  blockNo: bigint,
+  slot: bigint,
+  parentBlockHash: string,
+): Buffer =>
+  Buffer.concat([
+    Buffer.from([0x82, 0x8a]),
+    encodeCborUnsigned(blockNo),
+    encodeCborUnsigned(slot),
+    Buffer.from([0x58, 0x20]),
+    Buffer.from(parentBlockHash, "hex"),
+  ]);
+
+const buildEmptyBlockFast = (
+  parentPoint: Point,
+  slotInterval: bigint,
+  headerTail: Buffer,
+): SyntheticUserEventBlock => {
+  const blockNo = BigInt(parentPoint.blockNo) + 1n;
+  const slot = BigInt(parentPoint.slot) + slotInterval;
+  const headerBytes = Buffer.concat([
+    emptyHeaderPrefix(blockNo, slot, parentPoint.blockHash),
+    headerTail,
+  ]);
+  const point = pointAt(
+    computeHash32(headerBytes).toString("hex"),
+    blockNo,
+    slot,
+  );
+  const rawBlock = encodeCborArrayRaw([headerBytes, ...EMPTY_BODY_PARTS]);
+  const nativeBlock = Object.freeze({
+    rawBlockCbor: rawBlock.toString("hex"),
+    transactionIds: EMPTY_STRING_ARRAY,
+    transactionCbors: EMPTY_STRING_ARRAY,
+  });
+  return Object.freeze({ point, parentPoint, nativeBlock });
+};
+
+export type SyntheticSlotConfig = Readonly<{
+  readonly zeroTime: number;
+  readonly zeroSlot: number;
+  readonly slotLength: number;
+}>;
+
+/**
+ * Encodes `system_start` and `era_history` Conway LSQ answers matching a
+ * linear `slotConfig` so the synthetic fake node answers the follower's
+ * `l1_node_behind` check cleanly instead of refusing with `unknown_query`.
+ */
+export const encodeSlotConfigLedgerAnswers = (
+  slotConfig: SyntheticSlotConfig,
+): Readonly<{
+  readonly systemStartHex: string;
+  readonly eraHistoryHex: string;
+}> => {
+  const date = new Date(slotConfig.zeroTime);
+  const year = date.getUTCFullYear();
+  const deltaMs = slotConfig.zeroTime - Date.UTC(year, 0, 1);
+  const dayOfYear = Math.floor(deltaMs / 86_400_000) + 1;
+  const picosecondsOfDay = BigInt(deltaMs % 86_400_000) * 1_000_000_000n;
+  const systemStart = encodeCborArrayRaw([
+    encodeCborUnsigned(BigInt(year)),
+    encodeCborUnsigned(BigInt(dayOfYear)),
+    encodeCborUnsigned(picosecondsOfDay),
+  ]);
+  const era = encodeCborArrayRaw([
+    encodeCborArrayRaw([
+      encodeCborUnsigned(0n),
+      encodeCborUnsigned(BigInt(slotConfig.zeroSlot)),
+      encodeCborUnsigned(0n),
+    ]),
+    Buffer.from([0xf6]),
+    encodeCborArrayRaw([
+      encodeCborUnsigned(432_000n),
+      encodeCborUnsigned(BigInt(slotConfig.slotLength)),
+    ]),
+  ]);
+  const eraHistory = encodeCborArrayRaw([era]);
+  return {
+    systemStartHex: systemStart.toString("hex"),
+    eraHistoryHex: eraHistory.toString("hex"),
+  };
+};
+
 export const buildBlock = (
   transactions: readonly string[],
   parentPoint: Point,
   slotInterval = 1n,
 ): SyntheticUserEventBlock => {
+  if (transactions.length === 0 && cachedEmptyHeaderTail !== undefined) {
+    return buildEmptyBlockFast(
+      parentPoint,
+      slotInterval,
+      cachedEmptyHeaderTail,
+    );
+  }
   const frames = transactions.map((cbor) =>
     CML.Transaction.from_cbor_hex(cbor),
   );
@@ -74,6 +177,18 @@ export const buildBlock = (
     ),
   );
   const headerBytes = header.to_cbor_bytes();
+  if (transactions.length === 0 && cachedEmptyHeaderTail === undefined) {
+    const prefix = emptyHeaderPrefix(
+      headerBody.block_number(),
+      headerBody.slot(),
+      parentPoint.blockHash,
+    );
+    const headerBuf = Buffer.from(headerBytes);
+    if (!headerBuf.subarray(0, prefix.length).equals(prefix)) {
+      throw new Error("Unexpected CML header prefix for synthetic empty block");
+    }
+    cachedEmptyHeaderTail = Buffer.from(headerBuf.subarray(prefix.length));
+  }
   const point = pointAt(
     computeHash32(headerBytes).toString("hex"),
     headerBody.block_number(),
@@ -130,6 +245,21 @@ export type OriginDeployment = Omit<
   signedIdentity: unknown;
   trustRoots: readonly MadeOriginDeployment["trustRoots"][number][];
 };
+
+export type SyntheticUserEventOriginFixtureOptions = Readonly<{
+  nativeTipBaseDepth?: number;
+  nativeTipMode?: "query_counter" | "controlled";
+  blockSlotInterval?: number;
+  ruleBundleCommitment?: string;
+  nodeProtocolParameters?: LedgerProtocolParameterOverrides;
+  slotConfig?: SyntheticSlotConfig;
+  published?: Readonly<{
+    deployment: OriginDeployment;
+    transactionCbor: string;
+    inclusionSlot?: number;
+    creatingTransactions: readonly Readonly<{ transactionCbor: string }>[];
+  }>;
+}>;
 
 export type SyntheticUserEventOriginFixture = Readonly<{
   deployment: OriginDeployment;
