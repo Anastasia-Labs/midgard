@@ -1,5 +1,6 @@
 import { access, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as realDelay } from "node:timers/promises";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -30,9 +31,35 @@ import {
 } from "./full-stack-journey.fixtures.js";
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   await removeStackFixtures();
 });
+
+/**
+ * The outcome of `start`, whose waits (the pause between two reads of a
+ * condition, the L1 node's readiness bound) pass on a faked timer: a second at
+ * a time while one is pending, up to this suite's time limit for one test.
+ */
+const passingWaits = async <T>(start: () => Promise<T>): Promise<T> => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    let settled = false;
+    const outcome = start().finally(() => (settled = true));
+    // The caller gets the rejection from `outcome` itself.
+    outcome.catch(() => undefined);
+    for (let seconds = 0; !settled && seconds < 420; ) {
+      if (vi.getTimerCount() > 0) {
+        seconds += 1;
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      await realDelay(1);
+    }
+    return await outcome;
+  } finally {
+    vi.useRealTimers();
+  }
+};
 
 describe("exact journey balances", () => {
   it("accepts only the exact deposit credit", () => {
@@ -95,9 +122,9 @@ describe("wallet journey order on a long maturity", () => {
     };
     const deposit = value.byId("cycle-0-deposit");
     // Not yet spendable: the step waits and records no credit.
-    await expect(deposit.reconcile(undefined)).rejects.toThrow(
-      "did not complete within 1ms",
-    );
+    await expect(
+      passingWaits(() => deposit.reconcile(undefined)),
+    ).rejects.toThrow("did not complete within 1ms");
     expect(await readJsonIfPresent(value.file("deposit-balance"))).toBe(
       undefined,
     );
@@ -167,16 +194,16 @@ describe("wallet journey order on a long maturity", () => {
     value.processes.responses["settlement-deposit-observation"] =
       observed(false);
     value.txStatus(committedTransfer(true));
-    await expect(settlement.reconcile(undefined)).rejects.toThrow(
-      "deposit settlement did not complete within 1ms",
-    );
+    await expect(
+      passingWaits(() => settlement.reconcile(undefined)),
+    ).rejects.toThrow("deposit settlement did not complete within 1ms");
     // The transfer's block has not merged into the confirmed ledger.
     value.processes.responses["settlement-deposit-observation"] =
       observed(true);
     value.txStatus(committedTransfer(false));
-    await expect(settlement.reconcile(undefined)).rejects.toThrow(
-      "transfer merge did not complete within 1ms",
-    );
+    await expect(
+      passingWaits(() => settlement.reconcile(undefined)),
+    ).rejects.toThrow("transfer merge did not complete within 1ms");
     value.txStatus(committedTransfer(true));
     await expect(settlement.reconcile(undefined)).resolves.toEqual({
       status: "complete",
@@ -213,20 +240,18 @@ describe("wallet journey resume", () => {
     value.config.timeoutMs = 1;
     const payout = await completedWithdrawal(value);
     const withdrawal = value.byId("cycle-0-withdrawal");
-    // Each waits out the L1 node's readiness bound, so they run together.
-    await Promise.all(
-      [
-        { ...payout, eventId: `d8799f5820${"ef".repeat(32)}00ff` },
-        { ...payout, address: value.user },
-        { ...payout, assets: { lovelace: "1" } },
-      ].map((data) =>
-        expect(
+    for (const data of [
+      { ...payout, eventId: `d8799f5820${"ef".repeat(32)}00ff` },
+      { ...payout, address: value.user },
+      { ...payout, assets: { lovelace: "1" } },
+    ])
+      await expect(
+        passingWaits(() =>
           withdrawal.reconcile({ status: "complete", attempts: 1, data }),
-        ).rejects.toThrow(
-          "exact canonical withdrawal payout did not complete within 1ms",
         ),
-      ),
-    );
+      ).rejects.toThrow(
+        "exact canonical withdrawal payout did not complete within 1ms",
+      );
   });
   it("resends the saved transfer after a lost response and waits for the read node to show it", async () => {
     const value = await journey();
