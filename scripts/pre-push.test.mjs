@@ -135,6 +135,7 @@ const push = async (steps, runs, options = {}) => {
       say: (line) => lines.push(line),
       dirty: new Set(),
       install: undefined,
+      node: undefined,
       typeChecks: 2,
       run: async (_root, { name }) => {
         ran.push(name);
@@ -164,9 +165,22 @@ test("a failure that says nothing about the push is left to CI", async () => {
   ]) {
     const { code, said } = await push([step("a"), step("b")], { a: [run] });
     assert.equal(code, 0, run.output);
-    assert.match(said, /left to CI:\n {4}a /u);
+    assert.match(said, /left to CI: a \(/u);
     assert.match(said, /ok {6}b/u);
   }
+});
+
+test("on another Node version than CI's a failure is a warning", async () => {
+  const { code, said } = await push(
+    [step("a")],
+    { a: [failed] },
+    { node: "v0.0.1" },
+  );
+  assert.equal(code, 0);
+  assert.match(
+    said,
+    /warning a: failed, but on v[\d.]+ where CI uses v0\.0\.1/u,
+  );
 });
 
 test("a check whose prerequisite is missing does not run", async () => {
@@ -176,7 +190,7 @@ test("a check whose prerequisite is missing does not run", async () => {
     { install: "demo/node_modules is not installed" },
   );
   assert.deepEqual([code, ran], [0, []]);
-  assert.match(said, /a \(demo\/node_modules is not installed\)/u);
+  assert.match(said, /left to CI: a \(demo\/node_modules is not installed\)/u);
   assert.match(said, /b \(no blueprint\)/u);
 });
 

@@ -26,6 +26,10 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
 done
 [[ -n "$remote" ]] || exit 0
 
+# Checks run on CI's Node whatever version the calling shell has selected.
+pinned="${NVM_DIR:-$HOME/.nvm}/versions/node/v$(tr -d 'v[:space:]' <demo/.nvmrc)/bin"
+[[ -x "$pinned/node" ]] && PATH="$pinned:$PATH"
+
 if ! command -v node >/dev/null 2>&1; then
   echo "[midgard hooks] pre-push: not checked, node is not on PATH" >&2
   exit 0

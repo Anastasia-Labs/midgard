@@ -294,7 +294,11 @@ const packageSteps = (root, changed, { since, blueprint }) => {
       .map((command) => command.trim().split(/\s+/u))
       .filter(([program]) => program === "tsc")
       .map(([, ...args], index) => ({
-        name: `types of ${name}`,
+        name: [
+          "types of",
+          name,
+          ...args.filter((arg) => arg !== "--noEmit"),
+        ].join(" "),
         argv: [
           "node_modules/.bin/tsc",
           ...args,
@@ -408,6 +412,12 @@ const installProblem = (root) => {
     : "demo/node_modules was installed from another lockfile (run node scripts/pnpm.mjs --dir demo install)";
 };
 
+/** CI's Node version when this is not it. The hook already looked for it. */
+const otherNode = (root) => {
+  const pinned = `v${readFileSync(resolve(root, "demo/.nvmrc"), "utf8").trim().replace(/^v/u, "")}`;
+  return pinned === process.version ? undefined : pinned;
+};
+
 /** Copy a ready blueprint from another checkout; never compile one here. */
 const blueprintProblem = (root, changed) => {
   if (changed.some((path) => path.startsWith("onchain/plutarch/")))
@@ -480,6 +490,7 @@ export const runPush = async (
     run = runStep,
     dirty = uncommitted(root),
     install = installProblem(root),
+    node = otherNode(root),
     now = () => performance.now(),
     passed = new Set(),
     onPassed = () => {},
@@ -487,7 +498,9 @@ export const runPush = async (
   } = {},
 ) => {
   const started = now();
-  const forCi = [];
+  const forCi = new Map();
+  const leave = ({ name }, why) =>
+    forCi.set(why, [...(forCi.get(why) ?? []), name]);
   const stop = new AbortController();
   const abort = () => stop.abort();
   signal?.addEventListener("abort", abort, { once: true });
@@ -497,13 +510,13 @@ export const runPush = async (
     if (stop.signal.aborted) return;
     const left = TOTAL_LIMIT_MS - (now() - started);
     if (left <= 0) {
-      forCi.push(`${step.name} (out of time)`);
+      leave(step, "out of time");
       return;
     }
     const cannot =
       step.cannot ?? (step.needs?.includes("install") ? install : undefined);
     if (cannot !== undefined) {
-      forCi.push(`${step.name} (${cannot})`);
+      leave(step, cannot);
       return;
     }
     const attempt = (candidate) =>
@@ -521,7 +534,7 @@ export const runPush = async (
       return;
     }
     if (first.reason?.startsWith("deadline")) {
-      forCi.push(`${step.name} (stopped after ${seconds})`);
+      leave(step, `stopped after ${seconds}`);
       return;
     }
     let found = first.reason ? undefined : step.defect(first);
@@ -532,8 +545,9 @@ export const runPush = async (
       return;
     }
     if (found === undefined) {
-      forCi.push(
-        `${step.name} (could not run: ${tail(first.output, 1) || first.reason || `exit ${String(first.exitCode)}`}; log: ${first.logPath})`,
+      leave(
+        step,
+        `could not run: ${tail(first.output, 1) || first.reason || `exit ${String(first.exitCode)}`}; log: ${first.logPath}`,
       );
       return;
     }
@@ -549,6 +563,12 @@ export const runPush = async (
         return;
       }
       found = repeated;
+    }
+    if (node !== undefined) {
+      say(
+        `  warning ${step.name}: failed, but on ${process.version} where CI uses ${node}, so the push goes ahead\n${found}`,
+      );
+      return;
     }
     const explained = [...dirty].filter(step.affects);
     if (explained.length > 0) {
@@ -582,8 +602,10 @@ export const runPush = async (
   }
   signal?.removeEventListener("abort", abort);
   if (blocked || signal?.aborted) return BLOCKED;
-  if (forCi.length > 0)
-    say(`  left to CI:\n${forCi.map((entry) => `    ${entry}`).join("\n")}`);
+  for (const [why, names] of forCi)
+    say(
+      `  left to CI: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${String(names.length - 3)} more` : ""} (${why})`,
+    );
   return 0;
 };
 
