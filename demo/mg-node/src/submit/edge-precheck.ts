@@ -5,7 +5,7 @@ import {
 import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
-import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { wallSlotAt } from "@al-ft/midgard-core/l1-slot-config";
 import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import {
   checkBatchStatelessAsync as checkBatchStatelessNativeAsync,
@@ -59,11 +59,6 @@ export type EdgeStatelessPreCheckConfig = Readonly<{
   maxSubmitTxCborBytes: number;
   nowMs?: () => number;
 }>;
-
-/** The L1 slot at a wall-clock time. */
-export const wallSlotAt = (slotConfig: L1SlotConfig, unixMs: number): number =>
-  slotConfig.zeroSlot +
-  Math.floor((unixMs - slotConfig.zeroTime) / slotConfig.slotLength);
 
 /**
  * Wraps any batch stateless verifier (`checkBatchStatelessAsync`) with V1

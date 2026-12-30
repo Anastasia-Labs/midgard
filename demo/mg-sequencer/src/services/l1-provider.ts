@@ -102,7 +102,6 @@ export {
   L1LedgerBehindError,
   ledgerSubmitSlotSnapshot,
   ledgerTipPointOf,
-  wallSlotAt,
 } from "./l1-ledger-tip.js";
 
 /** The follower adapter (roles only): the store and transport around it. */

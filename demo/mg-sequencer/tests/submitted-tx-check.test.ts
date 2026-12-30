@@ -13,7 +13,10 @@ import {
   type MidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import {
+  NAMED_NETWORK_L1_SLOT_CONFIGS,
+  wallSlotAt,
+} from "@al-ft/midgard-core/l1-slot-config";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -27,7 +30,6 @@ import {
   SUBMIT_EXPIRY_CLOCK_MARGIN_MS,
   type SubmittedTxRules,
 } from "../src/commands/http/transaction-admission.js";
-import { wallSlotAt } from "../src/services/l1-ledger-tip.js";
 import { makeCardanoSignedMapOutputTxBytes } from "./helpers/cardano-native-fixtures.js";
 
 // Re-encodes a canonical tx with some body or witness fields replaced.

@@ -110,6 +110,10 @@ export const l1SlotToPosixTimeMs = (
   BigInt(config.zeroTime) +
   (slot - BigInt(config.zeroSlot)) * BigInt(config.slotLength);
 
+/** The L1 slot at a wall-clock time in POSIX milliseconds. */
+export const wallSlotAt = (config: L1SlotConfig, nowMs: number): number =>
+  config.zeroSlot + Math.floor((nowMs - config.zeroTime) / config.slotLength);
+
 /** Plutus divideInteger rounds down, including before the anchor. */
 export const blockSlotFromTime = (
   config: L1SlotConfig,

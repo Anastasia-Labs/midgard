@@ -6,6 +6,7 @@
  * retryable `l1_node_behind`, the follower's own reason for it.
  */
 import { decodeCbor } from "@al-ft/l1-node-transport";
+import { wallSlotAt } from "@al-ft/midgard-core/l1-slot-config";
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import { L1ProviderTransientError } from "@al-ft/midgard-l1-follower/provider";
 import type { SlotConfig } from "@lucid-evolution/lucid";
@@ -51,11 +52,6 @@ export const ledgerTipPointOf = (answer: Uint8Array): L1ViewPoint => {
     throw new Error("the ledger's chain point is not [slot, hash32]");
   return { slot: Number(slot), id: Buffer.from(hash).toString("hex") };
 };
-
-/** The slot `nowMs` falls in on `slotConfig`. */
-export const wallSlotAt = (slotConfig: SlotConfig, nowMs: number): number =>
-  slotConfig.zeroSlot +
-  Math.floor((nowMs - slotConfig.zeroTime) / slotConfig.slotLength);
 
 /**
  * A submit-slot snapshot from a ledger tip and wall time: `currentSlot` is
