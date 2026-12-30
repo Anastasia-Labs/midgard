@@ -47,7 +47,11 @@ import {
 /** Derives local dispute material from the exact carried CBOR-wrapped Flat. */
 export const buildMidgardCanonicalCekProgram = (
   scriptBytes: Uint8Array,
-): MidgardCanonicalCekProgram => {
+): MidgardCanonicalCekProgram => buildVerifiedCekProgram(scriptBytes).program;
+
+// Internal to construction. A public program contains mutable buffers, so its
+// verification is only usable before the program leaves the builder.
+export const buildVerifiedCekProgram = (scriptBytes: Uint8Array) => {
   const raw = Buffer.from(scriptBytes);
   if (raw.length === 0) {
     throw new Error("CEK program input must not be empty");
@@ -334,8 +338,11 @@ export const buildMidgardCanonicalCekProgram = (
   };
 
   const termRoot = addTerm(program.body);
-  verifyMidgardCekProgramMaterial(termRoot, material.values());
-  return Object.freeze({
+  const verification = verifyMidgardCekProgramMaterial(
+    termRoot,
+    material.values(),
+  );
+  const canonical: MidgardCanonicalCekProgram = Object.freeze({
     uplcVersion: [
       BigInt(program.version.major),
       BigInt(program.version.minor),
@@ -345,4 +352,5 @@ export const buildMidgardCanonicalCekProgram = (
     material,
     constantWitnesses,
   });
+  return { program: canonical, verification };
 };

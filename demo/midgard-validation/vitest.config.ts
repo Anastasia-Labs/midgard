@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { durationShards } from "@al-ft/midgard-test-support/duration-shards";
 import {
   blueprintStampGlobalSetup,
   computeSafeMaxForks,
@@ -30,7 +31,9 @@ const listIsolatedTests = (): string[] => {
       else if (
         /\.test\.tsx?$/u.test(entry.name) &&
         !entry.name.endsWith(".worker-thread.test.ts") &&
-        ISOLATED_PATTERN.test(readFileSync(full, "utf8"))
+        // Breadth registrations import their Lucid fixtures indirectly.
+        (entry.name.startsWith("data-breadth-boundary-") ||
+          ISOLATED_PATTERN.test(readFileSync(full, "utf8")))
       ) {
         found.push(`./${relative(PACKAGE_DIR, full).split("\\").join("/")}`);
       }
@@ -54,12 +57,17 @@ const cliExcludes = (): string[] => {
 };
 
 const ISOLATED_TESTS = listIsolatedTests();
-const CLI_EXCLUDES = cliExcludes();
+const TEST_EXCLUDES = cliExcludes();
+if (process.env.MIDGARD_BOUNDARY_CORPUS_JSONL !== undefined) {
+  // The corpus generator collects all kinds from the original file.
+  TEST_EXCLUDES.push("./tests/data-breadth-boundary-*.test.ts");
+}
 
 const FORKS = computeSafeMaxForks({
   envVar: "MIDGARD_VALIDATION_FORKS",
-  perForkRssGb: 1.2,
-  maxCap: 6,
+  // A single maximum-breadth fork peaked at 3.66 GiB locally.
+  perForkRssGb: 4,
+  maxCap: 8,
   ciCap: 4,
 });
 
@@ -73,7 +81,7 @@ const sharedProjects = workspaceBundleProjects(
         ...configDefaults.exclude,
         WORKER_THREAD_TESTS,
         ...ISOLATED_TESTS,
-        ...CLI_EXCLUDES,
+        ...TEST_EXCLUDES,
       ],
       ...sharedForksPool({ maxForks: FORKS }),
     },
@@ -91,7 +99,7 @@ const isolatedProjects = workspaceBundleProjects(
     test: {
       name: "validation-isolated",
       include: ISOLATED_TESTS,
-      exclude: [...configDefaults.exclude, ...CLI_EXCLUDES],
+      exclude: [...configDefaults.exclude, ...TEST_EXCLUDES],
       ...isolatedForksPool({ maxForks: FORKS }),
     },
   },
@@ -103,7 +111,10 @@ export default defineConfig({
     // Refuses the run when onchain/plutarch/plutus.json is stale.
     globalSetup: [blueprintStampGlobalSetup],
     testTimeout: 30_000,
-    reporters: "verbose",
+    ...durationShards({
+      tablePath: join(PACKAGE_DIR, "tests/support/slow-file-durations.json"),
+      reporters: ["verbose" as const],
+    }),
     projects: [
       ...isolatedProjects,
       ...sharedProjects,
@@ -114,7 +125,7 @@ export default defineConfig({
         test: {
           name: "validation-worker-thread",
           include: [WORKER_THREAD_TESTS],
-          exclude: [...configDefaults.exclude, ...CLI_EXCLUDES],
+          exclude: [...configDefaults.exclude, ...TEST_EXCLUDES],
           pool: "threads",
           maxWorkers: FORKS,
         },

@@ -1,28 +1,24 @@
+import { fileURLToPath } from "node:url";
+
 import {
-  buildMidgardLedgerOutputProofTrace,
   buildMidgardRedeemerItemProofTrace,
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
   computeScriptIntegrityHashForLanguages,
-  decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  decodeMidgardTxOutput,
   decodeMidgardVersionedScriptListPreimage,
   encodeMidgardNativeTxCanonical,
   encodeMidgardVersionedScriptListPreimage,
-  finalizeMidgardCekDataTraverse,
   finalizeMidgardRedeemerItemProof,
   hashMidgardVersionedScript,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
   MIDGARD_CEK_DATA_TRAVERSE_MAX_SOURCE_SPAN,
   midgardFieldCommitment,
-  midgardNativeTxFullToCardanoTxEncoding,
   midgardRedeemerItemDescriptor,
   MidgardRedeemerItemProofModes,
   nextMidgardRedeemerItemProofSpan,
   validateMidgardConsensusTx,
 } from "@al-ft/midgard-core";
-import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import {
   applyDoubleCborEncoding,
   CML,
@@ -38,32 +34,30 @@ import { decodeMidgardRedeemers } from "../src/midgard-redeemers.js";
 import { countedMachineFieldTrace } from "../src/validation-machine/index.js";
 import {
   alwaysSucceedsCompiledCode,
-  assertExactBreadthSemantics,
   assertExactFoldSemantics,
   assertExactTerminalSummary,
   cardanoBreadthDataCbor,
+  type DataBreadthKind,
   dataNodeCount,
 } from "./data-breadth-boundary.assert-exact-fold-semantics.js";
 import {
   exactBroadFrontierVector,
   exactTerminalVector,
-  extractAuthenticatedLedgerOutputDataSteps,
-  maximumDatumChunkBytes,
   maximumRedeemerChunkBytes,
-  maximumSourceSpan,
   replayRedeemerItemProof,
 } from "./data-breadth-boundary.exact-broad-frontier-vector.js";
 import {
+  assertSignedBreadthBoundary,
+  registerBreadthCorpus,
+} from "./helpers/data-breadth-boundary-suite.js";
+import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
-  buildSignedCardanoNestedDatumCandidate,
   buildSignedCardanoSpendRedeemersCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
   CARDANO_BOUNDARY_TOTAL_COLLATERAL,
   deterministicCardanoBoundaryPrivateKey,
   findSignedCardanoCollectionBoundary,
   measureCollateralizedPlutusFeasibilityCandidate,
-  measureMidgardCompleteItemCarriageFit,
-  measureSignedCardanoNestedDatum,
   PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
 } from "./helpers/ordered-collection-boundary.js";
 import { exerciseMidgardRetainedDaCanonicalBoundary } from "./helpers/retained-da-boundary.js";
@@ -78,41 +72,6 @@ const spendingScript: SpendingValidator = {
   type: "PlutusV3",
   script: applyDoubleCborEncoding(alwaysSucceedsCompiledCode),
 };
-
-/**
- * The exact genuine signed-Cardano breadth boundaries, per Data kind and per
- * carriage path. Before these pins the two searches were only bounded relative
- * to `maxTxSize`, and the measured vectors were printed rather than asserted —
- * a silently shrunk collection kept the suite green. Each entry is the maximum
- * breadth the search must land on, its adjacent overflow, and both signed
- * transaction sizes and Data CBOR sizes.
- */
-const MAXIMUM_DATUM_BREADTH_BOUNDARY = {
-  constructor: {
-    acceptedBreadth: 16_166,
-    acceptedDataCborBytes: 16_173,
-    acceptedSignedBytes: 16_384,
-    adjacentBreadth: 16_167,
-    adjacentDataCborBytes: 16_174,
-    adjacentSignedBytes: 16_385,
-  },
-  list: {
-    acceptedBreadth: 16_171,
-    acceptedDataCborBytes: 16_173,
-    acceptedSignedBytes: 16_384,
-    adjacentBreadth: 16_172,
-    adjacentDataCborBytes: 16_174,
-    adjacentSignedBytes: 16_385,
-  },
-  map: {
-    acceptedBreadth: 4_112,
-    acceptedDataCborBytes: 16_171,
-    acceptedSignedBytes: 16_382,
-    adjacentBreadth: 4_113,
-    adjacentDataCborBytes: 16_175,
-    adjacentSignedBytes: 16_386,
-  },
-} as const;
 
 const MAXIMUM_REDEEMER_BREADTH_BOUNDARY = {
   constructor: {
@@ -141,387 +100,8 @@ const MAXIMUM_REDEEMER_BREADTH_BOUNDARY = {
   },
 } as const;
 
-describe("canonical V1 Cardano Data breadth boundaries", () => {
-  it.each(["constructor", "list", "map"] as const)(
-    "retains maximum %s breadth through the inline-datum path",
-    async (kind) => {
-      const privateKey = deterministicCardanoBoundaryPrivateKey(0);
-      const funder = {
-        seedPhrase: "",
-        privateKey: privateKey.to_bech32(),
-        address: CML.EnterpriseAddress.new(
-          0,
-          CML.Credential.new_pub_key(privateKey.to_public().hash()),
-        )
-          .to_address()
-          .to_bech32(),
-        assets: { lovelace: 40_000_000_000n },
-      };
-
-      const buildCandidate = (breadth: number) =>
-        buildSignedCardanoNestedDatumCandidate({
-          privateKeyBech32: funder.privateKey,
-          inputTransactionId: "00".repeat(32),
-          inputOutputIndex: 0n,
-          inputLovelace: funder.assets.lovelace,
-          recipientAddress: funder.address,
-          requestedNestedLeafCount: breadth,
-          nestedDatumCborHex: cardanoBreadthDataCbor(kind, breadth),
-          minFeeA: PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.minFeeA,
-          minFeeB: PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.minFeeB,
-          minFeeRefScriptCostPerByte:
-            PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.minFeeRefScriptCostPerByte,
-        });
-      const boundary = await findSignedCardanoCollectionBoundary({
-        maxTxSize: CARDANO_BOUNDARY_MAX_TX_SIZE,
-        buildSignedCandidate: buildCandidate,
-      });
-      const accepted = measureSignedCardanoNestedDatum(
-        boundary.accepted.cborHex,
-      );
-      const adjacent = measureSignedCardanoNestedDatum(
-        boundary.adjacent.cborHex,
-      );
-      const acceptedDataCborHex = cardanoBreadthDataCbor(
-        kind,
-        boundary.accepted.requestedItemCount,
-      );
-      const adjacentDataCborHex = cardanoBreadthDataCbor(
-        kind,
-        boundary.adjacent.requestedItemCount,
-      );
-      expect(boundary.accepted.signedBytes).toBeLessThanOrEqual(
-        CARDANO_BOUNDARY_MAX_TX_SIZE,
-      );
-      expect(boundary.adjacent.signedBytes).toBeGreaterThan(
-        CARDANO_BOUNDARY_MAX_TX_SIZE,
-      );
-      expect(boundary.adjacent.requestedItemCount).toBe(
-        boundary.accepted.requestedItemCount + 1,
-      );
-
-      // The genuine maximum and its immediately adjacent control are exact, not
-      // merely "whatever the search returned".
-      expect({
-        acceptedBreadth: boundary.accepted.requestedItemCount,
-        acceptedDataCborBytes: acceptedDataCborHex.length / 2,
-        acceptedSignedBytes: boundary.accepted.signedBytes,
-        adjacentBreadth: boundary.adjacent.requestedItemCount,
-        adjacentDataCborBytes: adjacentDataCborHex.length / 2,
-        adjacentSignedBytes: boundary.adjacent.signedBytes,
-      }).toEqual(MAXIMUM_DATUM_BREADTH_BOUNDARY[kind]);
-      expect(accepted.datumCborHex).toBe(acceptedDataCborHex);
-      expect(adjacent.datumCborHex).toBe(adjacentDataCborHex);
-      assertExactBreadthSemantics(
-        kind,
-        boundary.accepted.requestedItemCount,
-        acceptedDataCborHex,
-      );
-      assertExactBreadthSemantics(
-        kind,
-        boundary.adjacent.requestedItemCount,
-        adjacentDataCborHex,
-      );
-      expect({
-        outputCount: accepted.outputCount,
-        hasWithdrawals: accepted.hasWithdrawals,
-        hasMint: accepted.hasMint,
-        hasPlutusScripts: accepted.hasPlutusScripts,
-        hasRedeemers: accepted.hasRedeemers,
-        collateralInputCount: accepted.collateralInputCount,
-      }).toEqual({
-        outputCount: 1,
-        hasWithdrawals: false,
-        hasMint: false,
-        hasPlutusScripts: false,
-        hasRedeemers: false,
-        collateralInputCount: 0,
-      });
-
-      const canonical = cardanoTxBytesToMidgardNativeTxCanonicalCbor(
-        Buffer.from(boundary.accepted.cborHex, "hex"),
-      );
-      const native = decodeMidgardNativeTxFullFromCanonicalCbor(canonical);
-      expect(validateMidgardConsensusTx(native, canonical.length)).toBeNull();
-      const outputCbors = decodeMidgardNativeByteListPreimage(
-        native.body.outputsPreimageCbor,
-        "native.outputs",
-      );
-      expect(outputCbors).toHaveLength(1);
-      const output = decodeMidgardTxOutput(outputCbors[0]!);
-      expect(output.datum?.cbor.toString("hex")).toBe(acceptedDataCborHex);
-      const outputTrace = buildMidgardLedgerOutputProofTrace({
-        outputIndex: 0,
-        outputCbor: outputCbors[0]!,
-      });
-      const dataSteps = extractAuthenticatedLedgerOutputDataSteps(outputTrace);
-      expect(dataSteps.at(-1)?.action?.kind).toBe("finalizeFrame");
-      assertExactFoldSemantics({
-        kind,
-        breadth: boundary.accepted.requestedItemCount,
-        steps: dataSteps,
-      });
-      const terminalSummary = finalizeMidgardCekDataTraverse(
-        outputTrace.terminal.datum!,
-      );
-      expect(terminalSummary).not.toBeNull();
-      assertExactTerminalSummary({
-        kind,
-        breadth: boundary.accepted.requestedItemCount,
-        dataCborHex: acceptedDataCborHex,
-        summary: terminalSummary!,
-      });
-      expect(maximumSourceSpan(dataSteps)).toBeLessThanOrEqual(
-        MIDGARD_CEK_DATA_TRAVERSE_MAX_SOURCE_SPAN,
-      );
-      expect(maximumSourceSpan(dataSteps)).toBeLessThanOrEqual(132);
-      expect(maximumDatumChunkBytes(outputTrace)).toBeLessThanOrEqual(
-        MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
-      );
-      const reconstructed = measureSignedCardanoNestedDatum(
-        Buffer.from(midgardNativeTxFullToCardanoTxEncoding(native)).toString(
-          "hex",
-        ),
-      );
-      expect({
-        address: reconstructed.outputAddress,
-        lovelace: reconstructed.outputLovelace,
-        datumCborHex: reconstructed.datumCborHex,
-      }).toEqual({
-        address: accepted.outputAddress,
-        lovelace: accepted.outputLovelace,
-        datumCborHex: accepted.datumCborHex,
-      });
-
-      const emulator = new Emulator(
-        [funder],
-        PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
-      );
-      const txHash = await emulator.submitTx(boundary.accepted.cborHex);
-      await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
-      await exerciseMidgardRetainedDaCanonicalBoundary({
-        canonicalTransactionCbor: canonical,
-        corpusLabel: `maximum-${kind}-datum-breadth`,
-      });
-
-      const vector = {
-        breadth: boundary.accepted.requestedItemCount,
-        nodeCount: dataNodeCount(kind, boundary.accepted.requestedItemCount),
-        dataCborBytes: acceptedDataCborHex.length / 2,
-        signedCardanoBytes: boundary.accepted.signedBytes,
-        adjacentBreadth: boundary.adjacent.requestedItemCount,
-        adjacentDataCborBytes: adjacentDataCborHex.length / 2,
-        adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-        nativeCanonicalBytes: canonical.length,
-        outputProofSteps: outputTrace.steps.length,
-        dataTraverseSteps: dataSteps.length,
-        maximumSourceSpan: maximumSourceSpan(dataSteps),
-        maximumChunkBytes: maximumDatumChunkBytes(outputTrace),
-        broadFrontier: exactBroadFrontierVector(kind, dataSteps),
-        terminal: exactTerminalVector(dataSteps),
-      };
-      expect(vector.outputProofSteps).toBeGreaterThan(0);
-    },
-    600_000,
-  );
-
-  /**
-   * Complete-item-first ordering for the three inline-datum breadth maxima.
-   *
-   * Before any bounded Data traversal is admitted as a fallback, the complete
-   * proof item carrying the maximum Data must be constructed and measured on
-   * both complete routes: direct carriage in the proof transaction, and
-   * single-publication inline-datum carriage consumed as a reference input.
-   *
-   * The measured outcome is recorded as found, not as hoped. Each maximum
-   * breadth is bound by the 16,384-byte signed Cardano transaction, so the
-   * complete item is itself ~16 KB and overflows both complete routes — which
-   * requires the bounded carriage specified in `docs/spec/midgard-tx.md`.
-   * The case therefore pins
-   * both sides of the real carriage boundary per kind: the largest complete
-   * Data item that both complete routes admit, its adjacent overflow, and the
-   * maximum shape's exact overshoot.
-   */
-  it.each(["constructor", "list", "map"] as const)(
-    "measures complete %s Data direct and reference carriage before any bounded fallback",
-    async (kind) => {
-      const privateKey = deterministicCardanoBoundaryPrivateKey(0);
-      const addressBytes = Buffer.from(
-        CML.EnterpriseAddress.new(
-          0,
-          CML.Credential.new_pub_key(privateKey.to_public().hash()),
-        )
-          .to_address()
-          .to_raw_bytes(),
-      );
-      const outputItemForBreadth = (breadth: number): Buffer =>
-        encodeMidgardTxOutput({
-          address: addressBytes,
-          value: { lovelace: 30_000_000n, assets: new Map() },
-          datum: {
-            kind: "inline",
-            cbor: Buffer.from(cardanoBreadthDataCbor(kind, breadth), "hex"),
-          },
-        });
-      const fitForBreadth = (breadth: number) =>
-        measureMidgardCompleteItemCarriageFit({
-          fieldIndex: 2,
-          itemIndex: 0,
-          itemCbor: outputItemForBreadth(breadth),
-        });
-
-      // Largest complete Data item both complete routes admit, found by
-      // bisection on the exact encoded item length.
-      const publicationBound =
-        fitForBreadth(1).maxSinglePublicationCompleteItemBytes;
-      let low = 1;
-      let high = 32_768;
-      while (low + 1 < high) {
-        const middle = Math.floor((low + high) / 2);
-        if (outputItemForBreadth(middle).length <= publicationBound) {
-          low = middle;
-        } else {
-          high = middle;
-        }
-      }
-      const acceptedBreadth = low;
-      const adjacentBreadth = low + 1;
-      const acceptedFit = fitForBreadth(acceptedBreadth);
-      const adjacentFit = fitForBreadth(adjacentBreadth);
-      expect(acceptedFit.itemBytes).toBeLessThanOrEqual(publicationBound);
-      expect(adjacentFit.itemBytes).toBeGreaterThan(publicationBound);
-      expect(acceptedFit).toMatchObject({
-        carriage: "reference",
-        fitsSinglePublicationCarriage: true,
-        requiresBoundedFallback: false,
-      });
-      expect(acceptedFit.publicationTransactionBytes).toBeLessThanOrEqual(
-        acceptedFit.maxL1TransactionBytes,
-      );
-      // Above the 13,522-byte direct frontier the applied direct route is measured out, so
-      // the complete item survives only through reference carriage — this is the
-      // "reference before fallback" step, not a fallback.
-      expect(acceptedFit.fitsDirectCarriage).toBe(false);
-      expect(adjacentFit).toMatchObject({
-        fitsDirectCarriage: false,
-        fitsSinglePublicationCarriage: false,
-        requiresBoundedFallback: true,
-      });
-
-      // The direct route is not vacuous either: a smaller complete Data item
-      // of the same kind is admitted directly, so both complete routes are
-      // exercised before any bounded traversal is considered.
-      let directLow = 1;
-      let directHigh = acceptedBreadth;
-      const directBound = acceptedFit.maxReliableDirectCompleteItemBytes;
-      while (directLow + 1 < directHigh) {
-        const middle = Math.floor((directLow + directHigh) / 2);
-        if (outputItemForBreadth(middle).length <= directBound) {
-          directLow = middle;
-        } else {
-          directHigh = middle;
-        }
-      }
-      const directFit = fitForBreadth(directLow);
-      expect(directFit).toMatchObject({
-        carriage: "direct",
-        fitsDirectCarriage: true,
-        fitsSinglePublicationCarriage: true,
-        requiresBoundedFallback: false,
-      });
-
-      // The genuine Cardano maximum for this kind, measured against both
-      // complete routes. Its overflow is why the sibling cases need the
-      // bounded Data traversal.
-      const buildCandidate = (breadth: number) =>
-        buildSignedCardanoNestedDatumCandidate({
-          privateKeyBech32: privateKey.to_bech32(),
-          inputTransactionId: "00".repeat(32),
-          inputOutputIndex: 0n,
-          inputLovelace: 40_000_000_000n,
-          recipientAddress: CML.EnterpriseAddress.new(
-            0,
-            CML.Credential.new_pub_key(privateKey.to_public().hash()),
-          )
-            .to_address()
-            .to_bech32(),
-          requestedNestedLeafCount: breadth,
-          nestedDatumCborHex: cardanoBreadthDataCbor(kind, breadth),
-          minFeeA: PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.minFeeA,
-          minFeeB: PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.minFeeB,
-          minFeeRefScriptCostPerByte:
-            PREPROD_EPOCH_303_BOUNDARY_PARAMETERS.minFeeRefScriptCostPerByte,
-        });
-      const boundary = await findSignedCardanoCollectionBoundary({
-        maxTxSize: CARDANO_BOUNDARY_MAX_TX_SIZE,
-        buildSignedCandidate: buildCandidate,
-      });
-      const canonical = cardanoTxBytesToMidgardNativeTxCanonicalCbor(
-        Buffer.from(boundary.accepted.cborHex, "hex"),
-      );
-      const native = decodeMidgardNativeTxFullFromCanonicalCbor(canonical);
-      expect(validateMidgardConsensusTx(native, canonical.length)).toBeNull();
-      const outputCbors = decodeMidgardNativeByteListPreimage(
-        native.body.outputsPreimageCbor,
-        "native.outputs",
-      );
-      expect(outputCbors).toHaveLength(1);
-      expect(
-        decodeMidgardTxOutput(outputCbors[0]!).datum?.cbor.toString("hex"),
-      ).toBe(
-        cardanoBreadthDataCbor(kind, boundary.accepted.requestedItemCount),
-      );
-      const maximumFit = measureMidgardCompleteItemCarriageFit({
-        fieldIndex: 2,
-        itemIndex: 0,
-        itemCbor: outputCbors[0]!,
-      });
-      expect(maximumFit).toMatchObject({
-        fitsDirectCarriage: false,
-        fitsSinglePublicationCarriage: false,
-        requiresBoundedFallback: true,
-      });
-      expect(maximumFit.itemBytes).toBeGreaterThan(
-        maximumFit.maxSinglePublicationCompleteItemBytes,
-      );
-      expect(maximumFit.publicationTransactionBytes).toBeGreaterThan(
-        maximumFit.maxL1TransactionBytes,
-      );
-      // Bounded chunk fallback is the only remaining representation, and it is
-      // the one the deployed traversal uses.
-      expect(maximumFit.boundedFallbackChunkCount).toBeGreaterThan(1);
-
-      if (process.env.MIDGARD_PRINT_PROOF_FIT === "1") {
-        console.info(
-          JSON.stringify({
-            dataBreadthCompleteItemFitV1: {
-              [kind]: {
-                directCarriageBreadth: directLow,
-                directCarriageItemBytes: directFit.itemBytes,
-                referenceCarriageBreadth: acceptedBreadth,
-                referenceCarriageItemBytes: acceptedFit.itemBytes,
-                referenceCarriagePublicationTransactionBytes:
-                  acceptedFit.publicationTransactionBytes,
-                adjacentBreadth,
-                adjacentItemBytes: adjacentFit.itemBytes,
-                cardanoMaximumBreadth: boundary.accepted.requestedItemCount,
-                cardanoMaximumItemBytes: maximumFit.itemBytes,
-                cardanoMaximumPublicationTransactionBytes:
-                  maximumFit.publicationTransactionBytes,
-                cardanoMaximumOvershootBytes:
-                  maximumFit.publicationTransactionBytes -
-                  maximumFit.maxL1TransactionBytes,
-                boundedFallbackChunkCount: maximumFit.boundedFallbackChunkCount,
-              },
-            },
-          }),
-        );
-      }
-    },
-    600_000,
-  );
-
-  it("retains maximum constructor/list/map breadth through genuine Cardano redeemers and the Midgard schema projection", async () => {
+export const retainRedeemerBreadth =
+  (kinds: readonly DataBreadthKind[]) => async () => {
     const privateKey = deterministicCardanoBoundaryPrivateKey(0);
     const walletAddress = CML.EnterpriseAddress.new(
       0,
@@ -577,7 +157,7 @@ describe("canonical V1 Cardano Data breadth boundaries", () => {
     expect(seedScripts?.len()).toBe(1);
     const vectors: Record<string, unknown> = {};
 
-    for (const kind of ["constructor", "list", "map"] as const) {
+    for (const kind of kinds) {
       const buildCandidate = async (breadth: number) => {
         const candidate = await buildSignedCardanoSpendRedeemersCandidate({
           privateKeyBech32: privateKey.to_bech32(),
@@ -612,50 +192,18 @@ describe("canonical V1 Cardano Data breadth boundaries", () => {
       const adjacent = measureCollateralizedPlutusFeasibilityCandidate(
         boundary.adjacent.cborHex,
       );
-      const acceptedDataCborHex = cardanoBreadthDataCbor(
-        kind,
-        boundary.accepted.requestedItemCount,
-      );
-      const adjacentDataCborHex = cardanoBreadthDataCbor(
-        kind,
-        boundary.adjacent.requestedItemCount,
-      );
-      expect(boundary.accepted.signedBytes).toBeLessThanOrEqual(
-        CARDANO_BOUNDARY_MAX_TX_SIZE,
-      );
-      expect(boundary.adjacent.signedBytes).toBeGreaterThan(
-        CARDANO_BOUNDARY_MAX_TX_SIZE,
-      );
-      expect(boundary.adjacent.requestedItemCount).toBe(
-        boundary.accepted.requestedItemCount + 1,
-      );
-
-      // The genuine maximum and its immediately adjacent control are exact, not
-      // merely "whatever the search returned".
-      expect({
-        acceptedBreadth: boundary.accepted.requestedItemCount,
-        acceptedDataCborBytes: acceptedDataCborHex.length / 2,
-        acceptedSignedBytes: boundary.accepted.signedBytes,
-        adjacentBreadth: boundary.adjacent.requestedItemCount,
-        adjacentDataCborBytes: adjacentDataCborHex.length / 2,
-        adjacentSignedBytes: boundary.adjacent.signedBytes,
-      }).toEqual(MAXIMUM_REDEEMER_BREADTH_BOUNDARY[kind]);
+      const { acceptedDataCborHex, adjacentDataCborHex } =
+        assertSignedBreadthBoundary(
+          kind,
+          boundary,
+          MAXIMUM_REDEEMER_BREADTH_BOUNDARY[kind],
+        );
       expect(accepted.redeemerCount).toBe(1);
       expect(adjacent.redeemerCount).toBe(1);
       expect(accepted.redeemerTags).toEqual([CML.RedeemerTag.Spend]);
       expect(accepted.redeemerIndexes).toEqual([1n]);
       expect(accepted.redeemerDataCborHexes).toEqual([acceptedDataCborHex]);
       expect(adjacent.redeemerDataCborHexes).toEqual([adjacentDataCborHex]);
-      assertExactBreadthSemantics(
-        kind,
-        boundary.accepted.requestedItemCount,
-        acceptedDataCborHex,
-      );
-      assertExactBreadthSemantics(
-        kind,
-        boundary.adjacent.requestedItemCount,
-        adjacentDataCborHex,
-      );
       expect(accepted.executionMemory).toBe(seed.executionMemory);
       expect(accepted.executionSteps).toBe(seed.executionSteps);
       expect(accepted.totalCollateral).toBe(CARDANO_BOUNDARY_TOTAL_COLLATERAL);
@@ -972,6 +520,23 @@ describe("canonical V1 Cardano Data breadth boundaries", () => {
       };
     }
 
-    expect(Object.keys(vectors)).toHaveLength(3);
-  }, 600_000);
-});
+    expect(Object.keys(vectors)).toEqual(
+      kinds.map((kind) => `redeemer_${kind}`),
+    );
+  };
+
+// The other redeemer files import this case. Only the original entry point
+// owns the map case and the single-file retained-DA corpus run.
+if (expect.getState().testPath === fileURLToPath(import.meta.url)) {
+  if (process.env.MIDGARD_BOUNDARY_CORPUS_JSONL !== undefined) {
+    registerBreadthCorpus(retainRedeemerBreadth);
+  } else {
+    describe("canonical V1 Cardano Data breadth boundaries", () => {
+      it(
+        "retains maximum map breadth through genuine Cardano redeemers and the Midgard schema projection",
+        retainRedeemerBreadth(["map"]),
+        600_000,
+      );
+    });
+  }
+}
