@@ -85,8 +85,9 @@ test("deleting a file any registry names fails the check", () => {
       .flatMap((file) => registry.entries(root, file).map((e) => [file, e]))
       .at(0) ?? [sources[0]];
     assert.ok(chosen, `${registry.name} yields no entries`);
-    const gone = chosen.glob
-      ? (file) => globToRegExp(chosen.glob).test(file)
+    const pattern = chosen.glob && globToRegExp(chosen.glob);
+    const gone = pattern
+      ? (file) => pattern.test(file)
       : (file) => file === chosen.path || file.startsWith(`${chosen.path}/`);
     const { dead } = deadEntries(root, {
       registries: [registry],
