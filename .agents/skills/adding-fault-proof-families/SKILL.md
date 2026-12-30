@@ -78,9 +78,10 @@ git grep -l -e mintItemNonCanonical -e MintItemNonCanonical \
    evidence swapped for other evidence, are refused by the validator itself (`expectOnchainRefusal`). Cover cancel, resume, and
    the largest input the protocol allows.
 8. **Wire the devnet journey.**
-9. **Update the documents** that the maintenance rule in
-   [docs/fault-proofs/README.md](../../../docs/fault-proofs/README.md) names, and add a
-   section to `family-reference.md`.
+9. **Update the documents**: the row in
+   [catalogue-status.md](../../../docs/fault-proofs/catalogue-status.md) and the rule in
+   [coverage-matrix.md](../../../docs/fault-proofs/coverage-matrix.md). A missing section
+   in `family-reference.md` is not a gap.
 10. **Run the checks** until the checklist exits 0.
 
 ## Checks

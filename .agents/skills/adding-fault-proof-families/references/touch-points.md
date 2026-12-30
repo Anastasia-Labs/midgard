@@ -54,8 +54,7 @@ members.
   case.
 - `src/workflow/classification.fraud-proof-classification-rules.ts`, in catalogue order.
   The module throws when it loads if the order is wrong. (checklist)
-- `src/workflow/complete-replay.create-complete-canonical-replay-union.ts`: a
-  `completeReplayer` entry.
+- A `completeReplayer` entry in one of the `src/workflow/complete-replay.*.ts` files.
 - `src/workflow/family-application-registry.family-application-registry.ts`:
   `FAMILY_APPLICATION_REGISTRY`. (typecheck, checklist)
 - `tests/support/emulator/contracts.build-minimal-fault-proof-contracts.ts`: the
