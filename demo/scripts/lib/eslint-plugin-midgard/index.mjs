@@ -1,5 +1,6 @@
 // Midgard's local ESLint plugin: repository rules that can be checked from the
-// syntax tree, reported through a shrink-only baseline (baseline.mjs).
+// syntax tree, reported through a shrink-only baseline (baseline.mjs);
+// `max-code-lines` alone has no baseline.
 //
 // Every rule has fixtures under fixtures/ with `// ruleid:` and `// ok:`
 // cases, and ../eslint-plugin-midgard.test.mjs fails a rule without them.
@@ -12,6 +13,7 @@ import exactFeeNoChangeOutput from "./rules/exact-fee-no-change-output.mjs";
 import faultProofReferenceScriptsOnly from "./rules/fault-proof-reference-scripts-only.mjs";
 import localUplcEval from "./rules/local-uplc-eval.mjs";
 import localeCompareExplicitLocale from "./rules/locale-compare-explicit-locale.mjs";
+import maxCodeLines from "./rules/max-code-lines.mjs";
 import noCrossPackageRoot from "./rules/no-cross-package-root.mjs";
 import noOwnPackageBarrel from "./rules/no-own-package-barrel.mjs";
 import noRecursivePlutusData from "./rules/no-recursive-plutus-data.mjs";
@@ -34,6 +36,7 @@ export default {
     "fault-proof-reference-scripts-only": faultProofReferenceScriptsOnly,
     "local-uplc-eval": localUplcEval,
     "locale-compare-explicit-locale": localeCompareExplicitLocale,
+    "max-code-lines": maxCodeLines,
     "no-cross-package-root": noCrossPackageRoot,
     "no-own-package-barrel": noOwnPackageBarrel,
     "no-recursive-plutus-data": noRecursivePlutusData,

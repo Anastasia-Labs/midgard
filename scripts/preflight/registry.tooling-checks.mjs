@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { posix, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import {
   DEMO,
@@ -316,17 +315,6 @@ const toolingTestsCheck = (root) => {
   };
 };
 
-// demo/scripts/check-module-size-exceptions.mjs holds each listed file to its
-// recorded line count, so an edit of one of them can fail it. Entries are
-// relative to demo/; those outside it are spelled `../<path>`.
-const MODULE_SIZE_CAPS = `${DEMO}/module-size-exceptions.json`;
-const moduleSizeCapped = (root) => [
-  MODULE_SIZE_CAPS,
-  ...JSON.parse(readFileSync(resolve(root, MODULE_SIZE_CAPS), "utf8")).map(
-    ({ file }) => posix.normalize(`${DEMO}/${file}`),
-  ),
-];
-
 export const toolingChecks = (root) => [
   {
     id: "contributor-build-guards",
@@ -430,11 +418,10 @@ export const toolingChecks = (root) => [
       "demo/eslint.config.mjs",
       ".github/workflows/repo-tools-ci.yml",
       ...DEMO_SCRIPT_TEST_INPUTS,
-      ...moduleSizeCapped(root),
     ],
-    triggerNote: `\`demo/scripts/**\`, \`demo/eslint.config.mjs\`, \`.github/workflows/repo-tools-ci.yml\`, ${DEMO_SCRIPT_TEST_INPUTS.map((path) => `\`${path}\``).join(", ")}, \`demo/module-size-exceptions.json\` and every file it caps`,
+    triggerNote: `\`demo/scripts/**\`, \`demo/eslint.config.mjs\`, \`.github/workflows/repo-tools-ci.yml\`, ${DEMO_SCRIPT_TEST_INPUTS.map((path) => `\`${path}\``).join(", ")}`,
     capabilities: ["node-modules"],
-    display: `node --test "demo/scripts/lib/*.test.mjs" ${DEMO_SCRIPT_TESTS.join(" ")} && node demo/scripts/check-module-size-exceptions.mjs`,
+    display: `node --test "demo/scripts/lib/*.test.mjs" ${DEMO_SCRIPT_TESTS.join(" ")}`,
     plan: () => [
       step([
         "node",
@@ -442,7 +429,6 @@ export const toolingChecks = (root) => [
         "demo/scripts/lib/*.test.mjs",
         ...DEMO_SCRIPT_TESTS,
       ]),
-      step(node("demo/scripts/check-module-size-exceptions.mjs")),
     ],
   },
   {

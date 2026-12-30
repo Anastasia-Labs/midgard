@@ -4,8 +4,7 @@ import {
   decodeMidgardVersionedScript,
   decodeMidgardVersionedScriptEnvelope,
 } from "../src/codec/index.js";
-// The new raw envelope projection is distinct from the strict script decoder;
-// its nearest source-proof suite already fills the 500-line module budget.
+// The new raw envelope projection is distinct from the strict script decoder.
 describe("forced canonical script envelope projection", () => {
   it("keeps native raw-envelope projection separate from the strict native decoder", () => {
     const malformedNative = Buffer.from("820043820700", "hex");

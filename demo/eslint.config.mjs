@@ -3,7 +3,6 @@ import simpleImportSort from "eslint-plugin-simple-import-sort";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-import moduleSizeExceptions from "./module-size-exceptions.json" with { type: "json" };
 import { faultProofRestrictedSyntaxConfigs } from "./scripts/lib/eslint-fault-proof-restricted-syntax.mjs";
 import midgard, {
   loadBaseline,
@@ -89,10 +88,6 @@ export default tseslint.config(
       globals: globals.node,
     },
     rules: {
-      "max-lines": [
-        "error",
-        { max: 500, skipBlankLines: false, skipComments: false },
-      ],
       "no-unused-vars": [
         "error",
         {
@@ -432,6 +427,7 @@ export default tseslint.config(
       "midgard/fault-proof-reference-scripts-only": "error",
       "midgard/local-uplc-eval": "error",
       "midgard/locale-compare-explicit-locale": "error",
+      "midgard/max-code-lines": "error",
       "midgard/no-cross-package-root": "error",
       "midgard/no-own-package-barrel": "error",
       "midgard/no-recursive-plutus-data": "error",
@@ -442,15 +438,15 @@ export default tseslint.config(
       "midgard/valid-from-wall-clock-margin": "error",
     },
   },
-  // Individually reviewed cohesive declarations/suites are capped at their
-  // recorded size. New files and all unlisted files retain the 500-line limit.
-  // Only demo's TS/JS entries are ESLint's: a `files` pattern for a native,
-  // SQL or out-of-demo file would make ESLint try to lint it, and
-  // scripts/check-module-size-exceptions.mjs holds those to their count.
-  ...moduleSizeExceptions
-    .filter(({ file }) => /^(?!\.\.\/).*\.[cm]?[jt]sx?$/u.test(file))
-    .map(({ file, max }) => ({
-      files: [file],
-      rules: { "max-lines": ["error", { max }] },
-    })),
+  // The size limit is for product source.
+  {
+    files: [
+      "**/tests/**",
+      "**/*.{test,test-support}.{ts,mjs}",
+      "midgard-test-support/**",
+      "**/generated-*.ts",
+      "**/*.d.ts",
+    ],
+    rules: { "midgard/max-code-lines": "off" },
+  },
 );

@@ -18,7 +18,7 @@ NODE ?=
 .PHONY: help doctor setup hooks shell pg-start pg-stop pg-status \
         build build-ts build-contracts build-native clean clean-all \
         test test-unit test-pkg test-emulator test-plutarch test-tx-prep test-devnet \
-        lint lint-fix fmt fmt-check typecheck check check-diff check-module-size \
+        lint lint-fix fmt fmt-check typecheck check check-diff \
         devnet-run-dir devnet-up devnet-down devnet-status devnet-join-node \
         devnet-journey devnet-fault-journey \
         spec spec-clean refresh-graphify-graph
@@ -58,7 +58,6 @@ help:
 	@echo "  make fmt             Format TypeScript/Markdown (Prettier)"
 	@echo "  make fmt-check       Verify Prettier formatting without modifying files"
 	@echo "  make typecheck       Typecheck all TypeScript workspace packages"
-	@echo "  make check-module-size Verify demo/module-size-exceptions.json line ceilings"
 	@echo "  make check           Run full local preflight suite (scripts/preflight.mjs --full-local)"
 	@echo "  make check-diff [BASE=<ref>]  Run diff-selected preflight checks"
 	@echo ""
@@ -184,9 +183,6 @@ fmt-check:
 
 typecheck:
 	$(PNPM) --dir demo run typecheck
-
-check-module-size:
-	node demo/scripts/check-module-size-exceptions.mjs
 
 check:
 	node scripts/preflight.mjs --full-local $(if $(BASE),--base "$(BASE)",)

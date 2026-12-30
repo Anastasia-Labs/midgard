@@ -14,12 +14,8 @@
 // which must match at least one file. Files are those git tracks or would
 // add (untracked, not ignored) that exist in the working tree.
 //
-// Registries not listed here, and why:
-// - demo/module-size-exceptions.json: its own validator
-//   (demo/scripts/check-module-size-exceptions.mjs) reads every listed file to
-//   compare its cap, so a deleted file already fails it.
-// - docs/exec-plans/**: dated records of a past run at a named commit, not
-//   lists anything acts on now.
+// Not listed here: docs/exec-plans/**, dated records of a past run at a named
+// commit, not lists anything acts on now.
 //
 // Usage: node scripts/ci/check-registry-paths.mjs
 // Exit 0 when every entry names something, 1 when one does not.

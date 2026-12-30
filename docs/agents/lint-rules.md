@@ -116,5 +116,10 @@ every stale site and adds none (`--check` only reports).
   and blind spots: the rule file's header. [eslint: midgard/no-own-package-barrel]
 - **Import another package's subpath, not its root entry.** Scope and blind
   spots: the rule file's header. [eslint: midgard/no-cross-package-root]
+- **Split a source file before it passes 1,000 lines of code.** Move one
+  responsibility into its own module, in a separate commit; never trim lines
+  to fit. Blank lines and comments are not counted, and tests, generated files
+  and declaration files are exempt. This rule has no baseline.
+  [eslint: midgard/max-code-lines]
 - **One SDK layer exports each name, the owner of its module: stub it there or
   on the root.** [script: demo/midgard-sdk/tests/layers.module-graph.test.ts]

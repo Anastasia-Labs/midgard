@@ -1,6 +1,5 @@
 // The minimal CBOR codec the fake sidecar speaks: unsigned and negative
-// integers (bigint), byte and text strings, arrays, maps and tags. Kept apart
-// from the sidecar so each module stays under the module-size cap.
+// integers (bigint), byte and text strings, arrays, maps and tags.
 
 const head = (major, value) => {
   const n = BigInt(value);
