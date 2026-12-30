@@ -93,6 +93,9 @@ export const resolveTarget = (target) => {
   if (/^\d+$/u.test(target)) {
     return { prNumber: Number(target), branch: null };
   }
+  if (/^(?=.*[a-f]|.{40})[0-9a-f]{7,40}$/u.test(target)) {
+    return { prNumber: null, branch: null, commit: target };
+  }
   return { prNumber: null, branch: target };
 };
 

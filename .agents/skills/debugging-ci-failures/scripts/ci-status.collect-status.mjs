@@ -30,6 +30,16 @@ export const collectStatus = (
     pr = loadPr(run, repo, resolved.prNumber);
     branch = pr.headRefName;
     headSha = pr.headRefOid;
+  } else if (resolved.commit !== undefined) {
+    // Nothing says which branch it was pushed to, so its runs are reported and
+    // no missing one is claimed.
+    branch = null;
+    headSha = call(run, [
+      "api",
+      `repos/${repo}/commits/${resolved.commit}`,
+      "--jq",
+      ".sha",
+    ]).trim();
   } else {
     branch = resolved.branch;
     headSha = call(run, [
@@ -127,18 +137,21 @@ export const collectStatus = (
     "--json",
     "databaseId,workflowDatabaseId,workflowName,status,conclusion,event,createdAt,url",
   ]);
-  const branchRuns = callJson(run, [
-    "run",
-    "list",
-    "-R",
-    repo,
-    "--branch",
-    branch,
-    "--limit",
-    "1",
-    "--json",
-    "workflowName,headSha,createdAt,status,conclusion,event",
-  ]);
+  const branchRuns =
+    branch === null
+      ? []
+      : callJson(run, [
+          "run",
+          "list",
+          "-R",
+          repo,
+          "--branch",
+          branch,
+          "--limit",
+          "1",
+          "--json",
+          "workflowName,headSha,createdAt,status,conclusion,event",
+        ]);
 
   // A push and a pull request can each start the same workflow on one commit,
   // and only the push run publishes, so each event's newest run counts and the
@@ -180,7 +193,10 @@ export const collectStatus = (
 
   const context = { pr, branch, pushFiles: pushFilesOnce };
   const rows = workflows.map((workflow) => {
-    const { expected, reason } = expectation(workflow, context);
+    const { expected, reason } =
+      branch === null
+        ? { expected: false, reason: "no run on this commit" }
+        : expectation(workflow, context);
     const latest = decidingRun(workflow);
     const row = {
       workflow: workflow.name ?? workflow.path,

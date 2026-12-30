@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { promisify } from "node:util";
 
 import { probePostgres } from "../preflight/probes.mjs";
-import { blueprintReadiness, ensureBlueprint } from "./blueprint.mjs";
+import { blueprintReadiness, requireBlueprint } from "./blueprint.mjs";
 import {
   dropRemovedWorktreeDatabases,
   dropTestDatabases,
@@ -111,7 +111,7 @@ const failedBuild = (what, receipt) =>
 /**
  * Build what the named packages' suites need before they start: a ready
  * blueprint where they read it (copied from a checkout with identical inputs
- * and profile, else built; never a stale or other-profile one) and every
+ * and profile; never a stale or other-profile one, and never compiled here) and every
  * stale prerequisite dist, in dependency order.
  */
 export const prepareArtifacts = async (
@@ -123,7 +123,7 @@ export const prepareArtifacts = async (
     declaredPreparation(root, name, { sourceOnly }),
   );
   const blueprintAction = plans.some((plan) => plan.blueprint)
-    ? await ensureBlueprint(root, { signal, env })
+    ? requireBlueprint(root)
     : undefined;
   const prerequisites = [...new Set(plans.flatMap((plan) => plan.ordered))];
   const built = [];

@@ -305,7 +305,7 @@ test("checks stop at the time limit, and a retry repeats nothing that passed", a
   assert.deepEqual(second.ran, ["c"]);
 });
 
-test("neighbouring type checks run together and one failure stops the rest", async () => {
+test("type checks run beside the tests and one failure stops the rest", async () => {
   let running = 0;
   let most = 0;
   const types = ["a", "b", "c", "d"].map((name) =>
@@ -324,7 +324,7 @@ test("neighbouring type checks run together and one failure stops the rest", asy
     },
   );
   assert.equal(code, BLOCKED);
-  assert.equal(most, 2);
+  assert.equal(most, 3, "two type checks and the tests");
 });
 
 // --- the plan for this repository ---------------------------------------------

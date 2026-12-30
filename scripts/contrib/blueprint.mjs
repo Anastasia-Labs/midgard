@@ -17,12 +17,11 @@ import { runProcess } from "./process.mjs";
 import { pinnedPnpm, requireInstalled } from "./pnpm.mjs";
 import { withResource } from "./resources.mjs";
 
-// One answer to "this checkout needs a blueprint": nobody decides between
-// copying and building. A blueprint is ready when its stamp is fresh (same
-// sources, untouched since its record) AND it was built for
-// the profile this checkout selects. When it is not, copy a ready one from
-// another checkout of the repository (scripts/sync-blueprint-from.mjs, which
-// re-verifies everything after the copy), and build only when none is.
+// One answer to "this checkout needs a blueprint". It is ready when its stamp
+// is fresh (same sources, untouched since its record) and it was built for the
+// profile this checkout selects. When it is not, a ready one is copied from
+// another checkout of the repository; scripts/sync-blueprint-from.mjs verifies
+// the copy again.
 
 const blueprintOf = (root) => resolve(root, "onchain/plutarch/plutus.json");
 
@@ -124,26 +123,17 @@ export const copyBlueprint = (
 };
 
 /**
- * Make this checkout's blueprint ready: leave a ready one alone, else copy
- * one from another checkout, else build it. Returns what was done; throws
- * when even the build leaves it unready.
+ * Make this checkout's blueprint ready without compiling it, or say how to. A
+ * test command that compiled the contracts itself would look hung for longer
+ * than its caller waits.
  */
-export const ensureBlueprint = async (
-  root,
-  { signal, env = process.env, checkouts, sync, build = deploymentBuild } = {},
-) => {
-  const copied = copyBlueprint(root, { checkouts, sync });
+export const requireBlueprint = (root, options) => {
+  const copied = copyBlueprint(root, options);
   if (copied.action !== "missing") return copied;
-  const profile = selectedProfile(root).name;
-  const built = await build(root, profile, { signal, env });
-  const after = blueprintReadiness(root);
-  if (built.exitCode !== 0 || !after.ready)
-    throw new Error(
-      `pnpm --dir demo deployment:build ${profile} did not leave a ready blueprint` +
-        (built.exitCode === 0
-          ? `: ${after.reason}`
-          : ` (exit ${built.exitCode})`) +
-        `; log: ${built.logPath}`,
-    );
-  return { ...copied, action: "built", profile, logPath: built.logPath };
+  const refused = (copied.refused ?? [])
+    .map(({ source, detail }) => `\n${source}: ${detail}`)
+    .join("");
+  throw new Error(
+    `these tests read the compiled contracts, and there is no current blueprint here or in another checkout (${copied.stale}). Compile it once, in the background, then run this again; it can take half an hour:\n  pnpm --dir demo deployment:build ${selectedProfile(root).name}${refused}`,
+  );
 };

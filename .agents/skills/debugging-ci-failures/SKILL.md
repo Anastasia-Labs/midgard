@@ -6,7 +6,7 @@ description: Find out whether CI passed on a Midgard commit and why it failed. U
 # Debugging CI failures
 
 ```bash
-node .agents/skills/debugging-ci-failures/scripts/ci-status.mjs <pr-number|branch>... [--wait] [--json]
+node .agents/skills/debugging-ci-failures/scripts/ci-status.mjs <pr-number|branch|commit>... [--wait] [--json]
 ```
 
 It works out which workflows should run on the head commit and reports each one,

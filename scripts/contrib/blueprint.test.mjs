@@ -17,7 +17,7 @@ import {
 } from "../../demo/scripts/lib/blueprint-stamp.mjs";
 import {
   blueprintReadiness,
-  ensureBlueprint,
+  requireBlueprint,
   syncCandidates,
 } from "./blueprint.mjs";
 
@@ -68,17 +68,12 @@ const build = (root, profile = "preprod-testing", contents = "{}\n") => {
   return blueprint;
 };
 
-const refuseBuild = () => {
-  throw new Error("must not build");
-};
-
-test("a ready blueprint is left alone", async (t) => {
+test("a ready blueprint is left alone", (t) => {
   const here = checkout(t);
   build(here);
-  const result = await ensureBlueprint(here, {
+  const result = requireBlueprint(here, {
     checkouts: [],
     sync: () => assert.fail("must not copy"),
-    build: refuseBuild,
   });
   assert.deepEqual(result, { action: "none" });
 });
@@ -91,13 +86,12 @@ test("a blueprint for another profile is not ready, though its stamp is fresh", 
   assert.match(readiness.reason, /local-devnet-testing/u);
 });
 
-test("a stale blueprint is copied from a checkout whose build matches this tree", async (t) => {
+test("a stale blueprint is copied from a checkout whose build matches this tree", (t) => {
   const here = checkout(t);
   const source = checkout(t);
   build(source);
-  const result = await ensureBlueprint(here, {
+  const result = requireBlueprint(here, {
     checkouts: [source],
-    build: refuseBuild,
   });
   assert.equal(result.action, "copied");
   assert.equal(result.from, source);
@@ -129,36 +123,12 @@ test("candidates exclude other sources and profiles; the main checkout comes fir
   );
 });
 
-test("when no copy is accepted it builds, and reports the refused copy", async (t) => {
+test("when no copy is accepted it compiles nothing and says how to", (t) => {
   const here = checkout(t);
   const tampered = checkout(t);
   writeFileSync(build(tampered), '{"edited":"after its record"}\n');
-  const result = await ensureBlueprint(here, {
-    checkouts: [tampered],
-    build: async (root, profile) => {
-      assert.equal(profile, "preprod-testing");
-      build(root);
-      return { exitCode: 0, logPath: "/dev/null" };
-    },
-  });
-  assert.equal(result.action, "built");
-  assert.equal(result.refused.length, 1);
-  assert.match(result.refused[0].detail, /modified after its build record/u);
-  assert.equal(blueprintReadiness(here).ready, true);
-});
-
-test("a build that fails, or leaves the blueprint unready, is an error", async (t) => {
-  for (const outcome of [
-    async () => ({ exitCode: 1, logPath: "/tmp/log" }),
-    async (root) => {
-      build(root, "local-devnet-testing");
-      return { exitCode: 0, logPath: "/tmp/log" };
-    },
-  ]) {
-    const here = checkout(t);
-    await assert.rejects(
-      ensureBlueprint(here, { checkouts: [], build: outcome }),
-      /deployment:build preprod-testing did not leave a ready blueprint/u,
-    );
-  }
+  assert.throws(
+    () => requireBlueprint(here, { checkouts: [tampered] }),
+    /deployment:build preprod-testing[\s\S]*modified after its build record/u,
+  );
 });

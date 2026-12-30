@@ -494,9 +494,9 @@ const runStep = async (root, step, { signal, timeoutMs }) => {
 };
 
 /**
- * Run the steps in order and stop at the first defect. Neighbouring type
- * checks share the machine as far as its free memory allows; nothing else
- * runs beside another step. Returns the exit code.
+ * Run the steps in order and stop at the first defect. Type checks read only
+ * source, so from the first one on they run beside the other steps, as many at
+ * once as free memory allows. Returns the exit code.
  */
 export const runPush = async (
   root,
@@ -621,19 +621,15 @@ export const runPush = async (
     say(
       `  ok      ${String(steps.length - queue.length)} step(s) passed before`,
     );
-  while (queue.length > 0 && !stop.signal.aborted) {
-    if (!queue[0].parallel) {
-      await judge(queue.shift());
-      continue;
-    }
-    const end = queue.findIndex(({ parallel }) => !parallel);
-    const group = queue.splice(0, end === -1 ? queue.length : end);
-    await Promise.all(
-      Array.from({ length: typeChecks }, async () => {
-        while (group.length > 0) await judge(group.shift());
-      }),
-    );
-  }
+  while (queue.length > 0 && !queue[0].parallel) await judge(queue.shift());
+  const inOrder = async (group) => {
+    while (group.length > 0) await judge(group.shift());
+  };
+  const types = queue.filter(({ parallel }) => parallel);
+  await Promise.all([
+    inOrder(queue.filter(({ parallel }) => !parallel)),
+    ...Array.from({ length: typeChecks }, () => inOrder(types)),
+  ]);
   signal?.removeEventListener("abort", abort);
   if (blocked || signal?.aborted) return BLOCKED;
   for (const [why, names] of forCi)

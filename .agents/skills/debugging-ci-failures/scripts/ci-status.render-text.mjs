@@ -20,7 +20,9 @@ export const renderText = (report, code) => {
   const pr = report.pr;
   lines.push(
     pr === null
-      ? `target   branch ${report.branch} (no open pull request)`
+      ? report.branch === null
+        ? "target   one commit; only its own runs are judged"
+        : `target   branch ${report.branch} (no open pull request)`
       : `target   PR #${String(pr.number)} ${report.branch} -> ${pr.baseRefName} (${pr.state}, mergeable ${pr.mergeable}, ${String(pr.changedFiles)} changed files)`,
   );
   lines.push(`head     ${report.headSha}`);
@@ -31,7 +33,7 @@ export const renderText = (report, code) => {
     lines.push(
       `latest   ${String(last.createdAt)} ${String(last.workflowName)} on ${onHead} (${String(last.conclusion || last.status)})`,
     );
-  } else {
+  } else if (report.branch !== null) {
     lines.push("latest   no run on this branch at all");
   }
   for (const note of report.notes) lines.push(`note     ${note}`);
@@ -78,7 +80,7 @@ export const renderText = (report, code) => {
 };
 
 export const USAGE =
-  "usage: ci-status.mjs <pr-number|branch>... [--repo owner/name] [--json] [--wait [--timeout <minutes>|<N>m|<N>h]]";
+  "usage: ci-status.mjs <pr-number|branch|commit>... [--repo owner/name] [--json] [--wait [--timeout <minutes>|<N>m|<N>h]]";
 
 export const main = (
   argv,
