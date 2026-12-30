@@ -498,6 +498,8 @@ export const runPush = async (
   } = {},
 ) => {
   const started = now();
+  // Two batches of one check can share a name.
+  const keyOf = (step) => `${String(steps.indexOf(step))} ${step.name}`;
   const forCi = new Map();
   const leave = ({ name }, why) =>
     forCi.set(why, [...(forCi.get(why) ?? []), name]);
@@ -529,7 +531,7 @@ export const runPush = async (
     if (stop.signal.aborted) return;
     const seconds = `${String(Math.round((now() - before) / 1000))} s`;
     if (first.exitCode === 0 && !first.reason) {
-      onPassed(step.name);
+      onPassed(keyOf(step));
       if (!step.nothing?.()) say(`  ok      ${step.name} (${seconds})`);
       return;
     }
@@ -540,7 +542,7 @@ export const runPush = async (
     let found = first.reason ? undefined : step.defect(first);
     // contrib test exits 3 when tests passed and some skipped themselves.
     if (found === undefined && first.exitCode === 3) {
-      onPassed(step.name);
+      onPassed(keyOf(step));
       say(`  ok      ${step.name} (${seconds})`);
       return;
     }
@@ -582,7 +584,7 @@ export const runPush = async (
     say(`\npush BLOCKED by ${step.name}\n${found}`);
   };
 
-  const queue = steps.filter(({ name }) => !passed.has(name));
+  const queue = steps.filter((step) => !passed.has(keyOf(step)));
   if (queue.length < steps.length)
     say(
       `  ok      ${String(steps.length - queue.length)} step(s) passed before`,
@@ -640,7 +642,7 @@ const main = async (argv, root) => {
   const passed = new Set();
   try {
     const before = JSON.parse(readFileSync(record, "utf8"));
-    if (before.key === key) for (const name of before.passed) passed.add(name);
+    if (before.key === key) for (const done of before.passed) passed.add(done);
   } catch {
     // No usable record: nothing passed yet.
   }
@@ -654,8 +656,8 @@ const main = async (argv, root) => {
   return runPush(root, plan, {
     signal: controller.signal,
     passed,
-    onPassed: (name) => {
-      passed.add(name);
+    onPassed: (done) => {
+      passed.add(done);
       mkdirSync(dirname(record), { recursive: true });
       writeFileSync(record, JSON.stringify({ key, passed: [...passed] }));
     },

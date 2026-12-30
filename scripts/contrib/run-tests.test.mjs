@@ -344,6 +344,7 @@ for (const file of collected) if (readFileSync(file, 'utf8').includes('RUN_CLI')
   if (result.status !== 0) throw new Error(result.stderr || 'compiled CLI failed');
   appendFileSync(process.env.FAKE_LOG, JSON.stringify({cli:result.stdout.trim()}) + '\\n');
 }
+if (collected.some((file) => readFileSync(file, 'utf8').includes('HANG'))) await new Promise((done) => setTimeout(done, 60_000));
 const results = collected.map((file) => {
   const body = readFileSync(file, 'utf8');
   const status = body.includes('FAIL') ? 'failed' : body.includes('SKIP') ? 'pending' : body.includes('TODO') ? 'todo' : 'passed';
@@ -924,7 +925,7 @@ test("--timeout-seconds bounds the Vitest step, and only as whole seconds", asyn
   const { root, env, calls } = workspace(
     t,
     { command: ["vitest", "run"] },
-    { "a.test.ts": "" },
+    { "a.test.ts": "HANG" },
   );
   for (const timeoutMs of [0, -1000, 2 ** 31, 1.5])
     await assert.rejects(
@@ -932,15 +933,14 @@ test("--timeout-seconds bounds the Vitest step, and only as whole seconds", asyn
       /--timeout-seconds must be a positive whole number/u,
     );
   assert.deepEqual(calls(), []);
-  // A deadline shorter than the fake runner's start-up stops the step.
   const receipt = await runTests(root, "example", {
     files: ["tests/a.test.ts"],
     sourceOnly: true,
     env,
-    timeoutMs: 1,
+    timeoutMs: 1_000,
   });
   assert.equal(receipt.status, "failed");
-  assert.match(JSON.stringify(receipt.steps), /deadline exceeded 1 ms/u);
+  assert.match(JSON.stringify(receipt.steps), /deadline exceeded 1000 ms/u);
   assert.equal(
     parse(["test", "--timeout-seconds", "60"])["timeout-seconds"],
     "60",

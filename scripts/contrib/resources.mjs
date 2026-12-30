@@ -170,7 +170,8 @@ const groupsState = (directory, ownerToken) => {
         if (Number(fields[2]) === group.pid && fields[0] !== "Z")
           return "owned";
       } catch (error) {
-        if (error.code !== "ENOENT") return "unknown";
+        // A process that ends between the open and the read gives ESRCH.
+        if (error.code !== "ENOENT" && error.code !== "ESRCH") return "unknown";
       }
     }
   }
@@ -272,9 +273,9 @@ export const listResources = () =>
       }
     });
 
-// How often a waiter looks at the lease it waits on.
 // Say who is in the way once a wait stops looking like a moment's delay.
 const WAIT_NOTICE_MS = 5_000;
+// How often a waiter looks at the lease it waits on.
 const TAKEOVER_INTERVAL_MS = 1_000;
 
 // The record of the abandoned lease this removed, or undefined when the lease
