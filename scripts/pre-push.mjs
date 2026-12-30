@@ -443,7 +443,7 @@ const installProblem = (root) => {
 /** CI's Node version when this is not it. The hook already looked for it. */
 const otherNode = (root) => {
   const pinned = `v${readFileSync(resolve(root, "demo/.nvmrc"), "utf8").trim().replace(/^v/u, "")}`;
-  return pinned === process.version ? undefined : pinned;
+  return pinned === process.version ? null : pinned;
 };
 
 /**
@@ -614,7 +614,7 @@ export const runPush = async (
     }
     const excuse =
       step.excuse ??
-      (node === undefined
+      (node === null
         ? uncommittedInputs.length === 0
           ? undefined
           : `it can depend on uncommitted changes to ${files(uncommittedInputs)}`

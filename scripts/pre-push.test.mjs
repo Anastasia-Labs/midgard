@@ -141,7 +141,7 @@ const push = async (steps, runs, options = {}) => {
       say: (line) => lines.push(line),
       dirty: new Set(),
       install: undefined,
-      node: undefined,
+      node: null,
       readers: 2,
       run: async (_root, { name }) => {
         ran.push(name);
