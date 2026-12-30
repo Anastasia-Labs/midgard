@@ -20,7 +20,7 @@
 // The baselined sites are imports whose names a test stubs on the root (the
 // stub replaces only the root's binding), the evaluation-order preambles of
 // modules that load one of them, a dynamic import inside a test's mock body,
-// files at their module-size cap, a module whose compiled dist a test loads
+// files not narrowed yet, a module whose compiled dist a test loads
 // by URL together with that test (the workspace bundle serves both one
 // instance only through the root), and for the SDK (whose subpaths are its
 // layers) a test whose root mock adds a property the SDK does not export, a

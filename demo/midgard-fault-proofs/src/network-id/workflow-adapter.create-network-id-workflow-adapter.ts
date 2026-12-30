@@ -1,16 +1,12 @@
 import { outRefLabel } from "@al-ft/midgard-core";
-import { FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX } from "@al-ft/midgard-sdk/core";
-import { NetworkIdForcedScanDatum } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import { type UTxO } from "@lucid-evolution/lucid";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
 import {
   certifyFaultProofFieldCarriage,
-  fieldPreimageCertificateAddress,
   resolveFaultProofFieldPreimageCertificate,
 } from "../field-opening.certify-fault-proof-field-carriage.js";
-import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
 import {
   publishFaultProofFieldCarriage,
   resolveFaultProofFieldCarriagePublications,
@@ -21,17 +17,11 @@ import { NETWORK_ID_FORCED_SCAN_DEPLOYMENT_ENTRY } from "../runtime.js";
 import { WorkflowActionChangedError } from "../workflow/action-changed.js";
 import { firstMissingFieldPublication } from "../workflow/bespoke-adapter-field-carriage.js";
 import type { CanonicalBlockClassification } from "../workflow/classification.js";
-import type {
-  FraudProofWorkflowIdentity,
-  WorkflowJsonObject,
-} from "../workflow/identity.js";
+import type { WorkflowJsonObject } from "../workflow/identity.js";
 import {
   type FraudProofFamilyWorkflowAdapter,
-  type FraudProofWorkflowObservation,
   type FraudProofWorkflowPreflight,
 } from "../workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
-import { workflowProofMaterialsHolder } from "../workflow/proof-materials-view.holder.js";
-import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { admitRemovalTransaction } from "../workflow/removal-admission.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import {
@@ -43,18 +33,8 @@ import {
   workflowTransactionInputOutRefs,
   workflowTransactionReferenceInputOutRefs,
 } from "../workflow/transaction-boundary.js";
-import type { PreparedNetworkIdAcceptedForced } from "./accepted-forced.js";
-import type { NetworkIdForcedScanStep } from "./forced-scan-plan.advance-grammar-by.js";
-import {
-  networkIdForcedScanStepForState,
-  networkIdForcedScanStepOrdinal,
-  planNetworkIdForcedScan,
-} from "./forced-scan-plan.plan-network-id-forced-scan.js";
-import {
-  planNetworkIdOutputsOpening,
-  type PreparedNetworkIdProof,
-  witnessSetCompactCborOfNetworkIdPrepared,
-} from "./prepare.js";
+import { networkIdForcedScanStepOrdinal } from "./forced-scan-plan.plan-network-id-forced-scan.js";
+import { witnessSetCompactCborOfNetworkIdPrepared } from "./prepare.js";
 import { buildNetworkIdAcceptedForcedBind } from "./submit-network-id-accepted-forced-bind.js";
 import { buildNetworkIdForcedBind } from "./submit-network-id-forced-bind.js";
 import { buildNetworkIdForcedScanAction } from "./submit-network-id-forced-scan.submit-network-id-forced-scan-action.js";
@@ -62,24 +42,20 @@ import { buildNetworkIdForcedStep01 } from "./submit-network-id-forced-step-01.j
 import { buildNetworkIdInit } from "./submit-network-id-init.js";
 import { buildNetworkIdStep01 } from "./submit-network-id-step-01.js";
 import { buildNetworkIdStep02 } from "./submit-network-id-step-02.submit-network-id-step02.js";
-import {
-  admitNetworkIdWorkflowArtifact,
-  type AdmittedNetworkIdArtifact,
-} from "./workflow-adapter.admit-network-id-forced-artifact.js";
+import { admitNetworkIdWorkflowArtifact } from "./workflow-adapter.admit-network-id-forced-artifact.js";
 import type { NetworkIdWorkflowAdapterConfig } from "./workflow-adapter.create-network-id-raw-l1-observation-port.js";
+import { createNetworkIdFieldInputs } from "./workflow-adapter.field-inputs.js";
 import { createNetworkIdForcedStepContract } from "./workflow-adapter.forced-step-contract.js";
+import { createNetworkIdObservation } from "./workflow-adapter.observe.js";
 import { createNetworkIdOwnThreadReads } from "./workflow-adapter.own-thread-reads.js";
 import { prepareNetworkIdWorkflowArtifact } from "./workflow-adapter.prepare-artifact.js";
 import {
-  action,
   actionKind,
   CATEGORY,
   forcedScanKindFor,
   isForcedScanKind,
   requireString,
-  type WorkflowContext,
 } from "./workflow-adapter.prepared-from-artifact.js";
-import type { PreparedNetworkIdWrongfulRejection } from "./wrongful-rejection.js";
 
 /**
  * Concrete last-header adapter. It captures the actual signed transaction at
@@ -101,8 +77,16 @@ export const createNetworkIdWorkflowAdapter = (
   const { requireForcedStep, requireForcedStepReferenceScript } =
     createNetworkIdForcedStepContract(config);
 
-  const { requireForcedScan, forcedScanThread, forcedThreadOutRef, live } =
+  const { requireForcedScan, forcedScanThread } =
     createNetworkIdOwnThreadReads(config);
+  const {
+    outputsOpeningPlanFor,
+    finalStepOutputsOpeningPlanFor,
+    materialsFor,
+    forcedScanPlanFor,
+    forcedScanNextStep,
+    authenticateFieldInputs,
+  } = createNetworkIdFieldInputs(config);
 
   const requireForcedScanReferenceScript = (): UTxO => {
     const referenceScript = config.forcedScanReferenceScript;
@@ -112,428 +96,6 @@ export const createNetworkIdWorkflowAdapter = (
       );
     }
     return referenceScript;
-  };
-
-  /**
-   * The §2.5 field-2 opening this direction's final step needs, or `undefined`
-   * when the claim opens no field at all. The forced contradiction always opens
-   * the complete output field, and publishes it: the door reads every output's
-   * network id, so the bytes never ride the step redeemer.
-   */
-  const outputsOpeningPlanFor = (
-    admitted: AdmittedNetworkIdArtifact,
-  ): FaultProofFieldOpeningPlan | undefined =>
-    admitted.direction === "forced"
-      ? planNetworkIdOutputsOpening({
-          prepared: admitted.prepared,
-          owner: config.signer.paymentKeyHash,
-          publish: true,
-        })
-      : admitted.prepared.faultClaim.kind === "output-network"
-        ? planNetworkIdOutputsOpening({
-            prepared: admitted.prepared,
-            owner: config.signer.paymentKeyHash,
-          })
-        : undefined;
-
-  /**
-   * What the final step opens. Forced finalization opens nothing: forced_scan
-   * certifies field 2 in batches, and re-opening it here would bring back the
-   * single-transaction budget the scan avoids.
-   */
-  const finalStepOutputsOpeningPlanFor = (
-    admitted: AdmittedNetworkIdArtifact,
-  ): FaultProofFieldOpeningPlan | undefined =>
-    admitted.direction === "forced"
-      ? undefined
-      : outputsOpeningPlanFor(admitted);
-
-  /** The workflow's view of its proof-materials address for `context`. */
-  const materialsFor = (
-    context: Readonly<{
-      workflowId: string;
-      identity: FraudProofWorkflowIdentity;
-    }>,
-  ) =>
-    proofMaterialsAccess({
-      signer: config.signer,
-      lucid: config.lucid,
-      holder: workflowProofMaterialsHolder(context),
-    });
-
-  /** The planned §10 batch schedule for an admitted forced artifact. */
-  const forcedScanPlanFor = (admitted: AdmittedNetworkIdArtifact) => {
-    const opening = outputsOpeningPlanFor(admitted);
-    if (opening === undefined) {
-      throw new Error(
-        "network-id forced scan requires the authenticated field-2 opening",
-      );
-    }
-    return {
-      opening,
-      plan: planNetworkIdForcedScan({
-        outputsCarriagePlan: opening,
-        outputCount: opening.itemCount,
-      }),
-    };
-  };
-
-  /** The batch the live scan thread is waiting for, read from its datum. */
-  const forcedScanNextStep = ({
-    utxo,
-    plan,
-  }: {
-    readonly utxo: UTxO;
-    readonly plan: ReturnType<typeof forcedScanPlanFor>["plan"];
-  }): NetworkIdForcedScanStep => {
-    if (utxo.datum == null) {
-      throw new Error(
-        `network-id forced scan thread ${outRefLabel(utxo)} has no inline datum`,
-      );
-    }
-    const datum = Data.from(utxo.datum, NetworkIdForcedScanDatum);
-    if (datum.data === null) {
-      throw new Error(
-        "network-id forced scan thread carries an empty scan state",
-      );
-    }
-    return networkIdForcedScanStepForState(plan, datum.data);
-  };
-
-  const authenticateFieldInputs = async ({
-    prepared,
-    publications,
-    certificate,
-  }: {
-    readonly prepared:
-      | PreparedNetworkIdProof
-      | PreparedNetworkIdWrongfulRejection
-      | PreparedNetworkIdAcceptedForced;
-    readonly publications: readonly UTxO[];
-    readonly certificate?: UTxO;
-  }): Promise<void> => {
-    if (config.rawL1 === undefined) return;
-    const observer = config.rawL1.publications;
-    if (observer === undefined) {
-      throw new Error(
-        "production network-id field inputs require authenticated publication observation",
-      );
-    }
-    for (const publication of publications) {
-      if (publication.datum == null) {
-        throw new Error(
-          "network-id field publication omitted its inline datum",
-        );
-      }
-      const observed = await observer.observeExact({
-        headerHash: prepared.headerHash,
-        kind: "field_publication",
-        address: config.signer.proofMaterialsAddress,
-        expectedOutRef: outRefLabel(publication),
-        expectedDatumCbor: publication.datum,
-      });
-      if (observed.kind !== "confirmed") {
-        throw new Error(
-          `network-id field publication ${outRefLabel(publication)} is not release-final`,
-        );
-      }
-    }
-    if (certificate !== undefined) {
-      if (certificate.datum == null) {
-        throw new Error(
-          "network-id field certificate omitted its inline datum",
-        );
-      }
-      const observed = await observer.observeExact({
-        headerHash: prepared.headerHash,
-        kind: "field_certificate",
-        address: fieldPreimageCertificateAddress({
-          network: config.network,
-          certificatePolicyId:
-            config.contracts.fieldPreimageCertificatePolicyId,
-        }),
-        expectedOutRef: outRefLabel(certificate),
-        expectedDatumCbor: certificate.datum,
-        expectedUnit: `${config.contracts.fieldPreimageCertificatePolicyId}${FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX}`,
-      });
-      if (observed.kind !== "confirmed") {
-        throw new Error(
-          `network-id field certificate ${outRefLabel(certificate)} is not release-final`,
-        );
-      }
-    }
-  };
-
-  const observe = async (
-    context: WorkflowContext,
-  ): Promise<FraudProofWorkflowObservation> => {
-    const admitted = admitNetworkIdWorkflowArtifact(context.artifact);
-    const prepared = admitted.prepared;
-    const rawStage = await config.rawL1?.observe({
-      headerHash: prepared.headerHash,
-    });
-    if (rawStage?.kind === "removed") {
-      return { kind: "completed", terminal: rawStage.terminal };
-    }
-    if (rawStage?.kind === "pending")
-      return { kind: "pending", reason: rawStage.reason };
-    const state =
-      rawStage === undefined ? await live(prepared.headerHash) : undefined;
-    const stateQueueOutRef =
-      rawStage === undefined
-        ? state?.stateQueue === undefined
-          ? undefined
-          : outRefLabel(state.stateQueue)
-        : rawStage.stateQueueBlockOutRef;
-    const step01OutRef =
-      rawStage?.kind === "step" && rawStage.step === 1
-        ? rawStage.threadOutRef
-        : state?.step01 === undefined
-          ? undefined
-          : outRefLabel(state.step01);
-    const step02OutRef =
-      rawStage?.kind === "step" && rawStage.step === 2
-        ? rawStage.threadOutRef
-        : state?.step02 === undefined
-          ? undefined
-          : outRefLabel(state.step02);
-    const proofOutRef =
-      rawStage?.kind === "proof_token"
-        ? rawStage.fraudProofOutRef
-        : state?.proof === undefined
-          ? undefined
-          : outRefLabel(state.proof);
-    if (stateQueueOutRef === undefined) {
-      if (proofOutRef === undefined) {
-        return {
-          kind: "conflict",
-          reason:
-            "fraudulent header disappeared without the permanent network-id proof token",
-        };
-      }
-      // Only the raw-L1 route derives a removal from the chain.
-      return {
-        kind: "conflict",
-        reason:
-          "fraudulent header disappeared and the provider route cannot derive its removal",
-      };
-    }
-    if (proofOutRef !== undefined) {
-      if (
-        rawStage === undefined &&
-        (config.removal.isCurrentHead === undefined ||
-          !(await config.removal.isCurrentHead(prepared.headerHash)))
-      ) {
-        return {
-          kind: "conflict",
-          reason:
-            "network-id adapter requires one journal action per descendant removal; target is not the current head",
-        };
-      }
-      return {
-        kind: "action_required",
-        // The removal action names the outputs it spends: the next removal
-        // and the fraud proof (`nextRemovalOutRef`, `fraudProofOutRef`).
-        action: action("remove", {
-          nextRemovalOutRef:
-            rawStage?.kind === "proof_token"
-              ? rawStage.nextRemovalOutRef
-              : stateQueueOutRef,
-          targetStateQueueBlockOutRef: stateQueueOutRef,
-          fraudProofOutRef: proofOutRef,
-          requiresMutationLease:
-            rawStage?.kind === "proof_token" &&
-            rawStage.nextRemovalOutRef !== rawStage.stateQueueBlockOutRef
-              ? "true"
-              : "false",
-        }),
-      };
-    }
-    if (step02OutRef !== undefined) {
-      const opening = finalStepOutputsOpeningPlanFor(admitted);
-      if (opening !== undefined) {
-        const materials = materialsFor(context);
-        const missing = await firstMissingFieldPublication({
-          lucid: config.lucid,
-          publisherAddress: config.signer.proofMaterialsAddress,
-          planned: opening,
-          materials,
-        });
-        if (missing !== undefined) {
-          const base = `network-id:publish-field:${opening.commitment}:${missing.digest}`;
-          return {
-            kind: "action_required",
-            action: action(
-              "publish_field",
-              {
-                threadOutRef: step02OutRef,
-                fieldCommitment: opening.commitment,
-                publicationDatumCbor: missing.datumCbor,
-              },
-              base,
-            ),
-          };
-        }
-        if (opening.plan.tier === "Certified") {
-          const certificate = await resolveFaultProofFieldPreimageCertificate({
-            lucid: config.lucid,
-            network: config.network,
-            planned: opening,
-            certificatePolicyId:
-              config.contracts.fieldPreimageCertificatePolicyId,
-          });
-          if (certificate === undefined) {
-            const publications =
-              await resolveFaultProofFieldCarriagePublications({
-                materials,
-                lucid: config.lucid,
-                publisherAddress: config.signer.proofMaterialsAddress,
-                planned: opening,
-              });
-            if (publications === undefined) {
-              throw new Error(
-                "network-id tier-3 publications disappeared before certification",
-              );
-            }
-            const base = `network-id:certify-field:${opening.commitment}`;
-            return {
-              kind: "action_required",
-              action: action(
-                "certify_field",
-                {
-                  threadOutRef: step02OutRef,
-                  fieldCommitment: opening.commitment,
-                  chunkOutRefs: publications
-                    .map((utxo) => outRefLabel(utxo))
-                    .join(","),
-                },
-                base,
-              ),
-            };
-          }
-          return {
-            kind: "action_required",
-            action: action("step02", {
-              threadOutRef: step02OutRef,
-              certificateOutRef: outRefLabel(certificate),
-            }),
-          };
-        }
-      }
-      return {
-        kind: "action_required",
-        action: action("step02", { threadOutRef: step02OutRef }),
-      };
-    }
-    if (
-      admitted.direction === "forced" &&
-      config.contracts.forcedScan !== undefined
-    ) {
-      const scanUtxo = await forcedScanThread(prepared.headerHash);
-      if (scanUtxo !== undefined) {
-        const scanOutRef = outRefLabel(scanUtxo);
-        const { opening, plan } = forcedScanPlanFor(admitted);
-        const materials = materialsFor(context);
-        const missing = await firstMissingFieldPublication({
-          lucid: config.lucid,
-          publisherAddress: config.signer.proofMaterialsAddress,
-          planned: opening,
-          materials,
-        });
-        if (missing !== undefined) {
-          const base = `network-id:publish-field:${opening.commitment}:${missing.digest}`;
-          return {
-            kind: "action_required",
-            action: action(
-              "publish_field",
-              {
-                threadOutRef: scanOutRef,
-                fieldCommitment: opening.commitment,
-                publicationDatumCbor: missing.datumCbor,
-              },
-              base,
-            ),
-          };
-        }
-        let certificateOutRef: string | undefined;
-        if (opening.plan.tier === "Certified") {
-          const certificate = await resolveFaultProofFieldPreimageCertificate({
-            lucid: config.lucid,
-            network: config.network,
-            planned: opening,
-            certificatePolicyId:
-              config.contracts.fieldPreimageCertificatePolicyId,
-          });
-          if (certificate === undefined) {
-            const publications =
-              await resolveFaultProofFieldCarriagePublications({
-                materials,
-                lucid: config.lucid,
-                publisherAddress: config.signer.proofMaterialsAddress,
-                planned: opening,
-              });
-            if (publications === undefined) {
-              throw new Error(
-                "network-id tier-3 publications disappeared before certification",
-              );
-            }
-            const base = `network-id:certify-field:${opening.commitment}`;
-            return {
-              kind: "action_required",
-              action: action(
-                "certify_field",
-                {
-                  threadOutRef: scanOutRef,
-                  fieldCommitment: opening.commitment,
-                  chunkOutRefs: publications
-                    .map((utxo) => outRefLabel(utxo))
-                    .join(","),
-                },
-                base,
-              ),
-            };
-          }
-          certificateOutRef = outRefLabel(certificate);
-        }
-        const step = forcedScanNextStep({ utxo: scanUtxo, plan });
-        return {
-          kind: "action_required",
-          action: action(forcedScanKindFor(step), {
-            threadOutRef: scanOutRef,
-            scanAction: step.kind,
-            scanOrdinal: networkIdForcedScanStepOrdinal(step).toString(),
-            ...(certificateOutRef === undefined ? {} : { certificateOutRef }),
-          }),
-        };
-      }
-    }
-    if (step01OutRef !== undefined) {
-      return {
-        kind: "action_required",
-        action:
-          admitted.direction !== "accepted"
-            ? action("forced_step01", { threadOutRef: step01OutRef })
-            : action("step01", {
-                threadOutRef: step01OutRef,
-                stateQueueBlockOutRef: stateQueueOutRef,
-              }),
-      };
-    }
-    if (admitted.direction !== "accepted") {
-      const forcedOutRef = await forcedThreadOutRef(prepared.headerHash);
-      if (forcedOutRef !== undefined) {
-        return {
-          kind: "action_required",
-          action: action("forced_bind", { threadOutRef: forcedOutRef }),
-        };
-      }
-    }
-    return {
-      kind: "action_required",
-      action: action("init", {
-        fraudulentBlockOutRef: stateQueueOutRef,
-      }),
-    };
   };
 
   return {
@@ -554,7 +116,7 @@ export const createNetworkIdWorkflowAdapter = (
         expectedNetworkId: config.contracts.expectedNetworkId,
       });
     },
-    observe,
+    observe: createNetworkIdObservation(config),
     preflight: async (context): Promise<FraudProofWorkflowPreflight> => {
       const admitted = admitNetworkIdWorkflowArtifact(context.artifact);
       const prepared = admitted.prepared;

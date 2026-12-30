@@ -18,8 +18,7 @@ const largeIntegerProgram = JSON.parse(
   ),
 ) as { readonly termRoot: string; readonly material: readonly string[] };
 
-// Separate from the authoring tests: input is captured local dispute material,
-// and the authoring/execution test file is already at its module-size cap.
+// Separate from the authoring tests: input is captured local dispute material.
 describe("local program material execution", () => {
   it("executes externally supplied chunked big-integer program material", () => {
     // Captured core-valid material for

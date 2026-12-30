@@ -320,7 +320,7 @@
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
     "midgard-fault-proofs/src/validation-trace-dispute/one-step-core-chains.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/src/validation-trace-dispute/replay.ts": {
@@ -328,31 +328,31 @@
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
     "midgard-fault-proofs/src/validation-trace-dispute/transactions.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/bin.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/helpers/input-existence-chronology-fixture.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/ledger-delta-dense-trace-totality.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/mint-declared-asset-limit-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/network-id-wrongful-rejection-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/protected-output-signer-missing-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": [
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "} from \"@al-ft/midgard-sdk\";"
@@ -363,83 +363,83 @@
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-event-history-capture.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-deposit.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-withdrawal.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-adversarial.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-direction-a.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-negatives.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-history.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-raw-history.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-timing-history.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-withdrawal-branch.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/support/direct-handoff-regressions.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/support/direct-source-lifecycle.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/support/emulator/harness.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.make-resolved-output-stages.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/support/script-decode-installed-workflow.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/zero-input-wrongful-rejection-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-emulator-port.create-da-bond-pool-emulator-port.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.create-live-da-bond-pool-journey-port.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node-tools/devnet/watcher-journeys/staging-recovery.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/src/mpf/event-window.classify-forced-transactions.ts": {
@@ -457,38 +457,38 @@
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
     "mg-sequencer/src/transactions/register-active-operator.operator-lifecycle-program.ts": {
-      "reason": "Kept on the root because mg-sequencer/tests/operator-lifecycle-emulator.test.ts (at its module-size cap, so kept on the root) stubs buildActivateOperatorTx on the root entry with vi.spyOn, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Kept on the root because mg-sequencer/tests/operator-lifecycle-emulator.test.ts stubs buildActivateOperatorTx on the root entry with vi.spyOn, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "} from \"@al-ft/midgard-sdk\";"
       ]
     },
     "mg-sequencer/src/transactions/state-queue/merge-to-confirmed-state.build-and-submit-merge-tx.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/availability-challenge-command.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/availability-challenge-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/availability-challenge-pool-slash-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/availability-challenge-sdk-lifecycle.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/database.test/mpf.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/deposit-flow-emulator-shared.ts": {
@@ -507,18 +507,18 @@
       ]
     },
     "mg-sequencer/tests/operator-lifecycle-emulator.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": [
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "import { createReferenceScriptAuthPolicy } from \"@al-ft/midgard-sdk\";"
       ]
     },
     "mg-sequencer/tests/reference-script-sweep-emulator.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-sequencer/tests/withdrawal-classification-semantics.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-challenger/src/fault-proofs/fault-proof-application.create-application.ts": {
@@ -538,7 +538,7 @@
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/src/fault-proofs/fault-proof-execution.ts": {
-      "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the root entry; replace it with one import per declaring subpath.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/src/fault-proofs/fault-proof-progress-authority.ts": {
@@ -554,11 +554,11 @@
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-challenger/tests/fault-proofs/fault-proof-execution.test.ts": {
-      "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the root entry; replace it with one import per declaring subpath.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/tests/fault-proofs/fault-proof-objective-progress.test.ts": {
-      "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the root entry; replace it with one import per declaring subpath.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
     "mg-challenger/tests/published-header-submission.test.ts": {
@@ -566,29 +566,29 @@
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "mg-challenger/tests/support/published-block-actor.create-published-watcher-block-actor.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
+      "reason": "Not narrowed yet: it still imports the SDK root entry; replace it with one import per SDK layer.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     }
   },
   "midgard/no-own-package-barrel": {
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-deposit.test.ts": {
-      "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
+      "reason": "Not narrowed yet: it still imports the root barrel; replace it with one import per declaring module.",
       "sites": [
         "import { submitRemoveFraudulentBlock } from \"../src/index.js\";"
       ]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-withdrawal.test.ts": {
-      "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
+      "reason": "Not narrowed yet: it still imports the root barrel; replace it with one import per declaring module.",
       "sites": [
         "import { submitRemoveFraudulentBlock } from \"../src/index.js\";"
       ]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts": {
-      "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
+      "reason": "Not narrowed yet: it still imports the root barrel; replace it with one import per declaring module.",
       "sites": ["} from \"../src/index.js\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator.test.ts": {
-      "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
+      "reason": "Not narrowed yet: it still imports the root barrel; replace it with one import per declaring module.",
       "sites": [
         "import { submitRemoveFraudulentBlock } from \"../src/index.js\";"
       ]

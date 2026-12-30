@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -179,21 +179,6 @@ test("a package change runs the tests related to it, in its package and every pa
   // A path outside every package and the contract sources does not select
   // them.
   assert.ok(!selectedIds(["docs/agents/domain.md"]).includes("demo-test"));
-});
-
-test("a file with a recorded module-size cap selects the cap's check", () => {
-  const caps = JSON.parse(
-    readFileSync(resolve(root, "demo/module-size-exceptions.json"), "utf8"),
-  );
-  const outside = caps.find(({ file }) => file.startsWith("../"));
-  assert.ok(outside, "a cap outside demo/");
-  for (const path of [
-    "demo/module-size-exceptions.json",
-    posix.normalize(`demo/${caps[0].file}`),
-    // `../<path>` names a repository file outside demo/.
-    outside.file.slice("../".length),
-  ])
-    assert.ok(selectedIds([path]).includes("demo-script-tests"), path);
 });
 
 test("workflow, agent-doc and tooling edits select their owners' checks", () => {
@@ -516,7 +501,6 @@ test("workspace lint and its helper tests cover source, rules, and baseline move
           "demo/scripts/deployment-profiles.retention.test.mjs",
           "demo/scripts/interactive-emulator.test.mjs",
         ],
-        ["node", "demo/scripts/check-module-size-exceptions.mjs"],
       ],
     ],
   ]) {

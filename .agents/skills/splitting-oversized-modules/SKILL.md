@@ -5,7 +5,7 @@ description: Split a large Midgard TypeScript or Plutarch file into modules with
 
 # Splitting oversized modules
 
-A product source file under `demo` may have at most 1,000 lines of code, not counting
+A product source file under `demo` may have at most 1,000 lines of code (ESLint `midgard/max-code-lines`), not counting
 blank lines, comments, tests or generated files. Below that, split only when a file does
 more than one job. Never trim lines to fit, and never cut a file into pieces that only
 make sense together.

@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { forcedRejectionVerdict } from "../src/mpf/event-window.forced-verdict-for-rejection.js";
 
-// This boundary requires no ledger or database fixture. Its nearest forced
-// transaction suite already exceeds the module size limit.
+// This boundary requires no ledger or database fixture.
 describe("forced rejection verdict", () => {
   it("writes the machine's located verdict and stops unsupported faults without a DatabaseError", async () => {
     const rejection = (
