@@ -9,7 +9,7 @@ import {
   campaignView,
   runCampaign,
 } from "./contrib/campaign.mjs";
-import { buildPackage } from "./contrib/build.mjs";
+import { buildPackage, buildWorkspace } from "./contrib/build.mjs";
 import { checkBoundaries } from "./contrib/discovery.mjs";
 import { atomicJson } from "./contrib/files.mjs";
 import { buildNative } from "./contrib/native.mjs";
@@ -33,7 +33,7 @@ export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs worktree setup [--package NAME]
   node scripts/contrib.mjs worktree remove [WORKTREE] [--force]
   node scripts/contrib.mjs prepare --package NAME [--plan | --execute] [--source-only]
-  node scripts/contrib.mjs build --package NAME [--force]
+  node scripts/contrib.mjs build (--package NAME | --all) [--force]
   node scripts/contrib.mjs native --package NAME
   node scripts/contrib.mjs test --package NAME [--file PATH... | --changed REF | --tier fast|slow]
       [--name REGEX] [--seed N] [--source-only] [--maxWorkers N] [--exclude GLOB]... [--disableConsoleIntercept]
@@ -133,6 +133,7 @@ const flagOptions = new Set([
   "execute",
   "source-only",
   "force",
+  "all",
   "help",
   "disableConsoleIntercept",
 ]);
@@ -245,6 +246,8 @@ export const main = async (argv) => {
       throw new UsageError(
         `--plan is not supported for ${command}; no command was executed`,
       );
+    if (options.all && (command !== "build" || options.package))
+      throw new UsageError("--all is only valid for build without --package");
     if (options.execute && command !== "prepare")
       throw new UsageError(`--execute is not supported for ${command}`);
     if (options["source-only"] && !["prepare", "test"].includes(command))
@@ -295,22 +298,24 @@ export const main = async (argv) => {
       if (pnpm.status !== "ok") throw new Error(`${pnpm.detail}; ${pnpm.fix}`);
     }
     if (command === "build" && !action) {
-      result = await buildPackage(root, required("package"), {
-        ...execution,
-        force: options.force ?? false,
-      });
-      if (result.status === "fresh")
-        console.error(
-          `contrib build ${result.package}: fresh: skipped (dist matches its digest stamp; --force rebuilds)`,
-        );
-      else if (result.unstamped)
-        console.error(
-          `contrib build ${result.package}: built, but its ${result.reason}`,
-        );
-      else if (result.exitCode)
-        console.error(
-          `contrib build ${result.package}: ${result.status}${result.reason ? `: ${result.reason}` : ""}\n${logTail(result.steps.at(-1)?.logPath ?? "")}`,
-        );
+      const buildOptions = { ...execution, force: options.force ?? false };
+      result = options.all
+        ? await buildWorkspace(root, buildOptions)
+        : await buildPackage(root, required("package"), buildOptions);
+      for (const receipt of result.packages ?? [result]) {
+        if (receipt.status === "fresh")
+          console.error(
+            `contrib build ${receipt.package}: fresh: skipped (dist matches its digest stamp; --force rebuilds)`,
+          );
+        else if (receipt.unstamped)
+          console.error(
+            `contrib build ${receipt.package}: built, but its ${receipt.reason}`,
+          );
+        else if (receipt.exitCode)
+          console.error(
+            `contrib build ${receipt.package}: ${receipt.status}${receipt.reason ? `: ${receipt.reason}` : ""}\n${logTail(receipt.steps.at(-1)?.logPath ?? "")}`,
+          );
+      }
     } else if (command === "native" && !action)
       result = await buildNative(root, required("package"), execution);
     else if (command === "worktree" && action === "create")
