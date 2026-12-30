@@ -21,29 +21,37 @@ import { VAN_ROSSEM_PUBLICATION_TARGET_BYTES } from "../../../src/proof-fit/van-
 import { network } from "./blueprints.js";
 import type { CompleteSignedTransactionMeasurement } from "./measurement.js";
 
-/** Distinct from genesis (`00..`) and script-decode (`5d..`) reference hashes. */
-const DIRECT_REFERENCE_TX_HASH = "5e".repeat(32);
+/** Distinct from genesis (`00..`) and script-decode (`5d..`) reference hashes.
+ * Each script gets its own txHash with `outputIndex: 0` so CBOR reference-input
+ * encoding matches real single-script publications (1-byte `0x00`, never 2-byte
+ * `0x18 <idx>` for `outputIndex >= 24`). */
+const DIRECT_REFERENCE_TX_PREFIX = "5e".repeat(28);
 
 /** Fixed non-output overhead (1 input, 1 change output, 1 vkey witness, tx
  * framing) of a single-script plain reference publication transaction. */
 const PLAIN_PUBLICATION_TX_OVERHEAD_BYTES = 230;
 
-const nextOutputIndexByEmulator = new WeakMap<Emulator, number>();
+const nextSlotByEmulator = new WeakMap<Emulator, number>();
 
-const allocateOutputIndex = (emulator: Emulator): number => {
-  let index = nextOutputIndexByEmulator.get(emulator);
-  if (index === undefined) {
-    index = 0;
+const allocateReferenceTxHash = (emulator: Emulator): string => {
+  let slot = nextSlotByEmulator.get(emulator);
+  if (slot === undefined) {
+    slot = 0;
     for (const key of Object.keys(emulator.ledger)) {
-      if (key.startsWith(DIRECT_REFERENCE_TX_HASH)) {
-        const existing = Number(key.slice(DIRECT_REFERENCE_TX_HASH.length));
-        if (Number.isInteger(existing) && existing >= index)
-          index = existing + 1;
+      if (key.startsWith(DIRECT_REFERENCE_TX_PREFIX)) {
+        const existing = Number.parseInt(
+          key.slice(
+            DIRECT_REFERENCE_TX_PREFIX.length,
+            DIRECT_REFERENCE_TX_PREFIX.length + 8,
+          ),
+          16,
+        );
+        if (Number.isInteger(existing) && existing >= slot) slot = existing + 1;
       }
     }
   }
-  nextOutputIndexByEmulator.set(emulator, index + 1);
-  return index;
+  nextSlotByEmulator.set(emulator, slot + 1);
+  return `${DIRECT_REFERENCE_TX_PREFIX}${slot.toString(16).padStart(8, "0")}`;
 };
 
 /** Returns the underlying `Emulator` if `lucid` uses one. */
@@ -106,9 +114,10 @@ export const placePlainReferenceScriptUtxo = ({
   publicationMeasurement: CompleteSignedTransactionMeasurement;
 }> => {
   const scriptRef = ledgerScriptRef(script);
-  const outputIndex = allocateOutputIndex(emulator);
+  const txHash = allocateReferenceTxHash(emulator);
+  const outputIndex = 0;
   const base: Omit<UTxO, "assets"> = {
-    txHash: DIRECT_REFERENCE_TX_HASH,
+    txHash,
     outputIndex,
     address: credentialToAddress(
       network,
