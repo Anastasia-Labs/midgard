@@ -526,7 +526,7 @@ export const runPush = async (
     now = () => performance.now(),
     passed = new Set(),
     onPassed = () => {},
-    readers = Math.max(1, Math.min(4, Math.floor(freemem() / TYPES_BYTES))),
+    readers = Math.max(1, Math.min(2, Math.floor(freemem() / TYPES_BYTES))),
   } = {},
 ) => {
   const started = now();
