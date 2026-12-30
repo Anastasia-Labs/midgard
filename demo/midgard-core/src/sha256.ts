@@ -8,9 +8,11 @@ const nodeHash =
 
 /**
  * SHA-256 from Node's own `crypto`, about 10x faster on a mebibyte, or from
- * `@noble/hashes` in a runtime that has none.
+ * `@noble/hashes` in a runtime that has none. The digest is read as hex because
+ * `Buffer.from` runs slower throughout the process once it has copied a buffer
+ * that `hash` made.
  */
 export const sha256 = (message: Uint8Array): Uint8Array =>
   nodeHash === undefined
     ? nobleSha256(message)
-    : nodeHash("sha256", message, "buffer");
+    : Buffer.from(nodeHash("sha256", message, "hex"), "hex");
