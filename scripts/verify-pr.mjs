@@ -9,7 +9,7 @@
 //   Phase 1 — Overlapping Track 1 (live devnet in an isolated cached detached
 //             worktree so `local-devnet-testing` never collides with the
 //             caller's `preprod-testing` checkout), Track 2 (native/static/Plutarch),
-//             and Track 3 (lightweight TS concurrent + heavy WASM serial)
+//             and Track 3 (TS suites admitted by RAM and worker count)
 //   Phase 2 — Uncontended fast perf suite (3 hard TPS/latency regression gates +
 //             sequencer codec/admission timing; runs ONLY after Phase 1)
 //   Phase 3 — Release-only sharded 52-family live fault-proof campaign (isolated
@@ -50,33 +50,30 @@ export const NATIVE_PACKAGES = [
   "@al-ft/l1-node-transport",
 ];
 
-// Ordered longest-first (LPT) so slower lightweight packages never land on the tail.
-export const LIGHTWEIGHT_PACKAGES = [
-  "@al-ft/midgard-validation",
-  "@al-ft/midgard-l1-follower",
-  "da-committee-node",
-  "midgard-node-tools",
-  "@al-ft/midgard-sdk",
-  "@al-ft/midgard-core",
-  "@al-ft/mg-node",
-  "@al-ft/midgard-replica",
-  "@al-ft/lucid-midgard",
-  "@al-ft/midgard-da",
-  "@al-ft/midgard-mpf-native",
-  "@al-ft/l1-node-transport",
-  "@al-ft/midgard-user-cli",
-  "@al-ft/midgard-app",
-  "@al-ft/midgard-test-support",
-];
+const CHALLENGER_FORK_GB = 2.5;
 
-// Packages in LIGHTWEIGHT_PACKAGES that run `node --test` instead of Vitest.
-const NON_VITEST_PACKAGES = new Set(["@al-ft/midgard-test-support"]);
-
-// Heavy WASM/emulator suites: strictly serial so WASM arenas never multiply.
-export const HEAVY_PACKAGES = [
-  "@al-ft/midgard-fault-proofs",
-  "mg-sequencer",
-  "mg-challenger",
+// Longest suites first. Each row budgets the largest pool in that suite:
+// package, worker ceiling, peak GiB per worker. The shared and isolated
+// challenger projects run in separate groups, so charge the isolated peak.
+const TRACK3_PACKAGES = [
+  ["@al-ft/midgard-fault-proofs", 8, 1.5],
+  ["@al-ft/midgard-validation", 8, 1.5],
+  ["@al-ft/midgard-l1-follower", 4, 1.25],
+  ["midgard-node-tools", 4, 1.5],
+  ["mg-sequencer", 8, 1.5],
+  ["mg-challenger", 8, CHALLENGER_FORK_GB],
+  ["da-committee-node"],
+  ["@al-ft/midgard-sdk"],
+  ["@al-ft/midgard-core"],
+  ["@al-ft/mg-node"],
+  ["@al-ft/midgard-replica"],
+  ["@al-ft/lucid-midgard"],
+  ["@al-ft/midgard-da"],
+  ["@al-ft/midgard-mpf-native"],
+  ["@al-ft/l1-node-transport"],
+  ["@al-ft/midgard-user-cli"],
+  ["@al-ft/midgard-app"],
+  ["@al-ft/midgard-test-support", 1],
 ];
 
 const FAST_PREFLIGHT_IDS = [
@@ -275,37 +272,21 @@ export const computeResourcePlan = ({
   const ramGb = Math.max(1, availableRamGb);
   const hostCpus = Math.max(1, cpus);
   const devnetReserveGb = devnetEnabled ? 6 : 0;
-  const track2ReserveGb = 2.5;
   const osReserveGb = 6;
-  const tsBudgetGb = Math.max(
-    3,
-    ramGb - osReserveGb - devnetReserveGb - track2ReserveGb,
-  );
-  const heavyMax = devnetEnabled ? 10 : 14;
-  const cpuHeavyMax = Math.max(
-    2,
-    Math.floor(hostCpus * (devnetEnabled ? 0.35 : 0.5)),
-  );
-  const heavyForks = clamp(
-    2,
-    Math.min(heavyMax, cpuHeavyMax),
-    Math.floor(tsBudgetGb / 1.5),
-  );
-  const lightConcurrency = clamp(
-    1,
-    devnetEnabled ? 3 : 4,
-    Math.floor(tsBudgetGb / 3),
-  );
-  const lightMaxForks = clamp(
-    2,
-    4,
-    Math.floor(tsBudgetGb / Math.max(1, lightConcurrency * 1.2)),
+  // Keep room for at least a single isolated worker. Charge devnet and
+  // static checks only while they run, returning their RAM to the TS queue.
+  const phase1BudgetGb = Math.max(
+    CHALLENGER_FORK_GB,
+    Math.floor((ramGb - osReserveGb) * 4) / 4,
   );
   const lintConcurrency = clamp(
     1,
     devnetEnabled ? 2 : 3,
     Math.floor(Math.max(2, ramGb - osReserveGb - devnetReserveGb) / 5),
   );
+  // Typed lint budgets 4 GiB per process. Even with a single linter,
+  // typecheck can have several programs resident alongside Prettier.
+  const track2ReserveGb = Math.max(8, lintConcurrency * 4);
   const shards =
     requestedShards ??
     clamp(
@@ -316,31 +297,39 @@ export const computeResourcePlan = ({
         Math.floor(Math.max(4, ramGb - osReserveGb) / 4),
       ),
     );
-  const heavyForksStr = String(heavyForks);
-  const lightForksStr = String(lightMaxForks);
   return {
     availableRamGb: Number(ramGb.toFixed(1)),
     cpus: hostCpus,
+    phase1BudgetGb,
     devnetReserveGb,
-    tsBudgetGb: Number(tsBudgetGb.toFixed(1)),
-    heavyForks,
-    lightConcurrency,
-    lightMaxForks,
+    track2ReserveGb,
     lintConcurrency,
     shards,
-    heavyEnv: {
-      MIDGARD_TEST_MAX_FORKS: heavyForksStr,
-      MIDGARD_FAULT_PROOF_FORKS: heavyForksStr,
-      MIDGARD_NODE_TEST_FORKS: heavyForksStr,
-      MIDGARD_WATCHER_FORKS: heavyForksStr,
-    },
-    lightEnv: {
-      VITEST_MAX_WORKERS: lightForksStr,
-      MIDGARD_TEST_MAX_FORKS: lightForksStr,
-      MIDGARD_NODE_TEST_FORKS: lightForksStr,
-      MIDGARD_NODE_TOOLS_FORKS: lightForksStr,
-    },
   };
+};
+
+const suiteStep = (pkg, workers, perForkGb) => {
+  const count = String(workers);
+  const env = { MIDGARD_TEST_MAX_FORKS: count };
+  let args = [];
+  if (pkg === "@al-ft/midgard-fault-proofs") {
+    env.MIDGARD_FAULT_PROOF_FORKS = count;
+  } else if (pkg === "mg-sequencer" || pkg === "midgard-node-tools") {
+    // Shard provisioning reads the same cap as the worker pool.
+    env.MIDGARD_NODE_TEST_FORKS = count;
+  } else if (pkg !== "mg-challenger" && pkg !== "@al-ft/midgard-test-support") {
+    // Challenger applies its own live RAM/CI limits under the global cap.
+    // Test support uses node --test and cannot accept Vitest flags.
+    env.VITEST_MAX_WORKERS = count;
+    args = ["--", "--maxWorkers", count];
+  }
+  return makeStep(
+    `ts:${pkg.replace(/^@al-ft\//u, "")}`,
+    "phase1",
+    "track3:ts",
+    pnpmStep(["--dir", "demo", "--filter", pkg, "run", "test", ...args]),
+    { env, pkg, workers, perForkGb, ramGb: workers * perForkGb },
+  );
 };
 
 const isUnderTmp = (dir) => dir === "/tmp" || dir.startsWith("/tmp/");
@@ -695,6 +684,11 @@ export const buildPlan = (
     homeDir = homedir(),
   } = {},
 ) => {
+  if (!options.benchOnly && availableRamGb < CHALLENGER_FORK_GB) {
+    throw new UsageError(
+      `RAM budget cannot fit one mg-challenger worker (${CHALLENGER_FORK_GB} GiB)`,
+    );
+  }
   const devnetEnabled =
     !options.benchOnly && options.mode !== "quick" && !options.skipDevnet;
   const benchEnabled = options.benchOnly || !options.skipBench;
@@ -743,8 +737,7 @@ export const buildPlan = (
           track1: [],
           track1Teardown: null,
           track2: [],
-          track3Light: [],
-          track3Heavy: [],
+          track3: [],
         },
         phase2: buildBenchSteps(),
         phase3: [],
@@ -876,6 +869,12 @@ export const buildPlan = (
       ]),
     ),
     makeStep(
+      "static:fmt-check",
+      "phase1",
+      "track2:format",
+      pnpmStep(["--dir", "demo", "run", "format-check"]),
+    ),
+    makeStep(
       "static:typecheck",
       "phase1",
       "track2:native-static",
@@ -887,12 +886,6 @@ export const buildPlan = (
       "track2:native-static",
       pnpmStep(["--dir", "demo", "run", "lint"]),
       { env: { MIDGARD_LINT_CONCURRENCY: String(resources.lintConcurrency) } },
-    ),
-    makeStep(
-      "static:fmt-check",
-      "phase1",
-      "track2:native-static",
-      pnpmStep(["--dir", "demo", "run", "format-check"]),
     ),
     makeStep("static:preflight-fast", "phase1", "track2:native-static", [
       "node",
@@ -917,36 +910,17 @@ export const buildPlan = (
       : []),
   ];
 
-  const track3Light = LIGHTWEIGHT_PACKAGES.map((pkg) => {
-    const vitestCapArgs = NON_VITEST_PACKAGES.has(pkg)
-      ? []
-      : ["--", "--maxWorkers", String(resources.lightMaxForks)];
-    return makeStep(
-      `ts:${pkg.replace(/^@al-ft\//u, "")}`,
-      "phase1",
-      "track3:ts-light",
-      pnpmStep([
-        "--dir",
-        "demo",
-        "--filter",
-        pkg,
-        "run",
-        "test",
-        ...vitestCapArgs,
-      ]),
-      { env: { ...resources.lightEnv } },
+  const track3 = TRACK3_PACKAGES.map(([pkg, ceiling = 4, perForkGb = 1.25]) => {
+    const workers = clamp(
+      1,
+      ceiling,
+      Math.min(
+        Math.floor(resources.cpus / 2),
+        Math.floor(resources.phase1BudgetGb / perForkGb),
+      ),
     );
+    return suiteStep(pkg, workers, perForkGb);
   });
-
-  const track3Heavy = HEAVY_PACKAGES.map((pkg) =>
-    makeStep(
-      `ts:${pkg.replace(/^@al-ft\//u, "")}`,
-      "phase1",
-      "track3:ts-heavy",
-      pnpmStep(["--dir", "demo", "--filter", pkg, "run", "test"]),
-      { env: { ...resources.heavyEnv } },
-    ),
-  );
 
   const phase3 = releaseCampaignEnabled
     ? [
@@ -994,8 +968,7 @@ export const buildPlan = (
             )
           : null,
         track2,
-        track3Light,
-        track3Heavy,
+        track3,
       },
       phase2: benchEnabled ? buildBenchSteps() : [],
       phase3,
@@ -1290,7 +1263,7 @@ export const formatPlanText = (plan) => {
   const r = plan.resources;
   const lines = [
     `verify-pr plan (mode=${plan.mode}, ram=${String(r.availableRamGb)} GiB, cpus=${String(r.cpus)})`,
-    `  fork caps: heavy=${String(r.heavyForks)} (serial), light=${String(r.lightMaxForks)} x ${String(r.lightConcurrency)} concurrent, lint=${String(r.lintConcurrency)}, release-shards=${String(r.shards)}`,
+    `  Phase 1 budget: ${r.phase1BudgetGb} GiB (devnet ${r.devnetReserveGb}, static ${r.track2ReserveGb}), lint=${r.lintConcurrency}, release-shards=${r.shards}`,
     ...(plan.devnetWorktreeDir
       ? [`  devnet worktree: ${plan.devnetWorktreeDir}`]
       : []),
@@ -1304,7 +1277,10 @@ export const formatPlanText = (plan) => {
       const suffix = step.optionalSkipReason
         ? ` [skip: ${step.optionalSkipReason}]`
         : "";
-      lines.push(`  - ${step.id}${suffix}: ${cmd}`);
+      const cost = step.workers
+        ? ` [up to ${step.workers} workers, ${step.ramGb} GiB]`
+        : "";
+      lines.push(`  - ${step.id}${cost}${suffix}: ${cmd}`);
     }
   };
   addSection("Phase 0 (Warm Prep, sequential)", plan.phases.phase0);
@@ -1318,16 +1294,12 @@ export const formatPlanText = (plan) => {
     );
   }
   addSection(
-    "Phase 1 / Track 2 (Native + Static + Plutarch, overlapping)",
+    "Phase 1 / Track 2 (Native + Static + Plutarch, format overlaps typecheck/lint)",
     plan.phases.phase1.track2,
   );
   addSection(
-    `Phase 1 / Track 3A (Lightweight TS, concurrency=${String(r.lightConcurrency)}, forks=${String(r.lightMaxForks)})`,
-    plan.phases.phase1.track3Light,
-  );
-  addSection(
-    `Phase 1 / Track 3B (Heavy WASM/Emulator TS, serial, forks=${String(r.heavyForks)})`,
-    plan.phases.phase1.track3Heavy,
+    "Phase 1 / Track 3 (TS suites in priority order, subject to RAM)",
+    plan.phases.phase1.track3,
   );
   addSection(
     "Phase 2 (Uncontended Fast Perf Suite: 3 hard gates + sequencer timing)",
@@ -1383,17 +1355,40 @@ export const formatSummaryTable = (results, { totalDurationMs, memory }) => {
   ].join("\n");
 };
 
-const runBoundedPool = async (items, concurrency, fn) => {
-  let index = 0;
-  const worker = async () => {
-    while (index < items.length) {
-      const current = items[index];
-      index += 1;
-      await fn(current);
+// Start the first fitting job, backfilling smaller suites while a larger
+// one waits. A track owns its reservation through teardown. Completion of
+// any job wakes the queue, including the last job on either other track.
+const runPhase1 = async (pending, resources, execStep, signal) => {
+  let freeGb = resources.phase1BudgetGb;
+  let freeWorkers = resources.cpus;
+  const running = new Set();
+  const slots = (suite) =>
+    Math.min(suite.workers, freeWorkers, Math.floor(freeGb / suite.perForkGb));
+  while (running.size || (pending.length && !signal?.aborted)) {
+    // A suite cannot grow its pool after launch. Wait for at least four
+    // workers on long suites unless the host itself caps them lower.
+    const index = pending.findIndex((item) =>
+      item.run
+        ? item.ramGb <= freeGb
+        : slots(item) >= Math.min(item.workers, 4),
+    );
+    if (index === -1 || signal?.aborted) {
+      await Promise.race(running);
+      continue;
     }
-  };
-  const count = Math.min(Math.max(1, concurrency), Math.max(1, items.length));
-  await Promise.all(Array.from({ length: count }, worker));
+    const [item] = pending.splice(index, 1);
+    const job = item.run
+      ? item
+      : suiteStep(item.pkg, slots(item), item.perForkGb);
+    freeGb -= job.ramGb;
+    freeWorkers -= job.workers;
+    const completion = (job.run ? job.run() : execStep(job)).finally(() => {
+      freeGb += job.ramGb;
+      freeWorkers += job.workers;
+      running.delete(completion);
+    });
+    running.add(completion);
+  }
 };
 
 const TRANSIENT_BENCH_OUTPUTS = [
@@ -1497,6 +1492,13 @@ export const runVerifyPr = async (
     MIDGARD_TEST_TIER: "all",
   };
   delete baseEnv.MIDGARD_SKIP_DB_TESTS;
+  // Vitest reads VITEST_MAX_WORKERS after merging project configs. Both
+  // overrides would bypass the watcher's own RAM/CI ceiling.
+  delete baseEnv.VITEST_MAX_WORKERS;
+  delete baseEnv.MIDGARD_WATCHER_FORKS;
+  // Tools and sequencer provision distinct worktree-specific shard families.
+  // An inherited common prefix would make them drop one another's databases.
+  delete baseEnv.MIDGARD_TEST_DATABASE_PREFIX;
 
   // `stepSignal: null` explicitly opts out of abort cancellation (required for
   // guaranteed teardown like `devnet:down` after SIGINT/SIGTERM).
@@ -1512,7 +1514,10 @@ export const runVerifyPr = async (
         note: step.optionalSkipReason,
       });
     }
-    say(`[${step.track}] START ${step.id}\n`);
+    const allocation = step.workers
+      ? ` (${step.workers} workers, ${step.ramGb} GiB)`
+      : "";
+    say(`[${step.track}] START ${step.id}${allocation}\n`);
     const safeName = step.id.replace(/[^a-zA-Z0-9._-]+/gu, "_");
     const logPath = join(logDir, `${safeName}.log`);
     const outcome = await runCommand(step, {
@@ -1736,27 +1741,36 @@ export const runVerifyPr = async (
           await teardownDevnet();
         }
       };
+      const { track2, track3 } = plan.phases.phase1;
       const runTrack2 = async () => {
-        for (const step of plan.phases.phase1.track2) {
+        let formatting;
+        for (const step of track2) {
           if (signal?.aborted) break;
-          await execStep(step);
+          if (step.track === "track2:format") formatting = execStep(step);
+          else await execStep(step);
         }
+        await formatting;
       };
-      const runTrack3 = async () => {
-        await runBoundedPool(
-          plan.phases.phase1.track3Light,
-          plan.resources.lightConcurrency,
-          async (step) => {
-            if (signal?.aborted) return;
-            await execStep(step);
+      const { phase1BudgetGb, devnetReserveGb, track2ReserveGb } =
+        plan.resources;
+      await runPhase1(
+        [
+          {
+            run: runTrack1,
+            ramGb: Math.min(devnetReserveGb, phase1BudgetGb),
+            workers: 0,
           },
-        );
-        for (const step of plan.phases.phase1.track3Heavy) {
-          if (signal?.aborted) break;
-          await execStep(step);
-        }
-      };
-      await Promise.all([runTrack1(), runTrack2(), runTrack3()]);
+          {
+            run: runTrack2,
+            ramGb: Math.min(track2ReserveGb, phase1BudgetGb),
+            workers: 0,
+          },
+          ...track3,
+        ],
+        plan.resources,
+        execStep,
+        signal,
+      );
 
       // Phase 2: strictly uncontended fast perf suite.
       for (const step of plan.phases.phase2) {

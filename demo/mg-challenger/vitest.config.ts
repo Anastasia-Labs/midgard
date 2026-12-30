@@ -63,6 +63,11 @@ const durationTablePath = fileURLToPath(
   new URL("./tests/support/ci-file-durations.json", import.meta.url),
 );
 
+const fixtureSetup = [
+  runSharedFixturesGlobalSetup,
+  "./tests/support/run-journal-setup.ts",
+];
+
 const config = defineConfig({
   plugins: [rawSqlLoaderPlugin()],
   test: {
@@ -80,10 +85,7 @@ const config = defineConfig({
             include: [...sharedForkTests],
             ...sharedForksPool({ maxForks: sharedMaxForks }),
             sequence: { groupOrder: 1 },
-            globalSetup: [
-              blueprintStampGlobalSetup,
-              runSharedFixturesGlobalSetup,
-            ],
+            globalSetup: [blueprintStampGlobalSetup, ...fixtureSetup],
           },
         },
         { packageDirectory: fileURLToPath(new URL(".", import.meta.url)) },
@@ -100,10 +102,7 @@ const config = defineConfig({
             ...isolatedForksPool({ maxForks: isolatedMaxForks }),
             // The node initialization frame the origin fixtures replay is
             // derived from the blueprint once per run.
-            globalSetup: [
-              blueprintStampGlobalSetup,
-              runSharedFixturesGlobalSetup,
-            ],
+            globalSetup: [blueprintStampGlobalSetup, ...fixtureSetup],
           },
         },
         { packageDirectory: fileURLToPath(new URL(".", import.meta.url)) },
@@ -119,10 +118,7 @@ const config = defineConfig({
             name: "interactive-emulator",
             include: interactiveTests,
             ...isolatedForksPool({ maxForks: isolatedMaxForks }),
-            globalSetup: [
-              interactiveEmulatorSetup,
-              runSharedFixturesGlobalSetup,
-            ],
+            globalSetup: [interactiveEmulatorSetup, ...fixtureSetup],
             env: { MIDGARD_REAL_BLUEPRINT_PATH: interactiveEmulatorBlueprint },
           },
         },

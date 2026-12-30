@@ -45,16 +45,25 @@ const lintConcurrency = () => {
   return isCi ? Math.min(2, ramBound) : Math.min(cpuBound, ramBound);
 };
 
-// Cheap entry count to start the largest packages first (LPT) so heavy suites
-// like midgard-fault-proofs and mg-sequencer do not land on the tail.
-const groupWeight = (group) => {
-  if (group.length !== 1) return group.length;
+// Count each source tree once before sorting. Only the weight skips build
+// products here; ESLint still owns the set of files checked in every group.
+const ignoredDirectories = new Set([
+  ...skip,
+  "coverage",
+  "dist",
+  "logs",
+  "target",
+  ".probe-dist",
+  ".tmp",
+]);
+const isSource = (name) => /\.[cm]?[jt]sx?$/u.test(name);
+const sourceCount = (directory) => {
   let count = 0;
-  for (const sub of ["src", "tests"]) {
-    try {
-      count += readdirSync(join(demo, group[0], sub)).length;
-    } catch {
-      // Directory absent.
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory() && !ignoredDirectories.has(entry.name)) {
+      count += sourceCount(join(directory, entry.name));
+    } else if (entry.isFile() && isSource(entry.name)) {
+      count += 1;
     }
   }
   return count;
@@ -71,15 +80,21 @@ const files = entries
   .map((entry) => entry.name);
 
 const groups = [
-  ...directories.map((name) => [name]),
-  ...(files.length > 0 ? [files] : []),
-].sort((a, b) => groupWeight(b) - groupWeight(a));
+  ...directories.map((name) => ({
+    paths: [name],
+    weight: sourceCount(join(demo, name)),
+  })),
+  ...(files.length > 0
+    ? [{ paths: files, weight: files.filter(isSource).length }]
+    : []),
+].sort((a, b) => b.weight - a.weight);
 
 const extraArgs = process.argv.slice(2);
 
 const runGroup = (group) =>
   new Promise((resolve, reject) => {
     const label = group.length === 1 ? group[0] : "workspace root files";
+    const started = performance.now();
     const child = spawn(
       process.execPath,
       [
@@ -100,7 +115,8 @@ const runGroup = (group) =>
     child.stderr.on("data", (chunk) => stderr.push(chunk));
     child.once("error", reject);
     child.once("close", (code, signal) => {
-      process.stdout.write(`==> eslint ${label}\n`);
+      const seconds = ((performance.now() - started) / 1000).toFixed(2);
+      process.stdout.write(`==> eslint ${label} (${seconds}s)\n`);
       if (stdout.length > 0) process.stdout.write(Buffer.concat(stdout));
       if (stderr.length > 0) process.stderr.write(Buffer.concat(stderr));
       resolve(code === 0 && signal === null);
@@ -115,7 +131,7 @@ const worker = async () => {
   while (nextIndex < groups.length) {
     const group = groups[nextIndex];
     nextIndex += 1;
-    const ok = await runGroup(group);
+    const ok = await runGroup(group.paths);
     if (!ok) failed = true;
   }
 };

@@ -20,10 +20,8 @@ import {
   formatDuration,
   formatPlanText,
   formatSummaryTable,
-  HEAVY_PACKAGES,
   isExcludedWorktreeSyncPath,
   JSON_SCHEMA,
-  LIGHTWEIGHT_PACKAGES,
   main,
   parseArgs,
   removeRunDirWithDockerFallback,
@@ -114,49 +112,71 @@ describe("parseArgs", () => {
 });
 
 describe("computeResourcePlan", () => {
-  test("caps heavy forks more tightly when devnet runs and scales up without devnet", () => {
-    const withDevnet = computeResourcePlan({
-      availableRamGb: 45,
-      cpus: 32,
-      devnetEnabled: true,
-    });
-    const withoutDevnet = computeResourcePlan({
-      availableRamGb: 45,
-      cpus: 32,
-      devnetEnabled: false,
-    });
-    assert.equal(withDevnet.heavyForks, 10);
-    assert.equal(withoutDevnet.heavyForks, 14);
-    assert.equal(withDevnet.heavyEnv.MIDGARD_TEST_MAX_FORKS, "10");
-    assert.equal(withDevnet.heavyEnv.MIDGARD_FAULT_PROOF_FORKS, "10");
-    assert.equal(withDevnet.heavyEnv.MIDGARD_NODE_TEST_FORKS, "10");
-    assert.equal(withDevnet.heavyEnv.MIDGARD_WATCHER_FORKS, "10");
-    assert.equal(withDevnet.lightConcurrency, 3);
-    assert.equal(withoutDevnet.lightConcurrency, 4);
-    assert.equal(
-      withDevnet.lightEnv.VITEST_MAX_WORKERS,
-      String(withDevnet.lightMaxForks),
-    );
-  });
-
-  test("clamps safely on tight WSL memory budgets and honors explicit shards", () => {
+  test("reserves RAM for overlapping tracks and honors explicit shards", () => {
     const tight = computeResourcePlan({
       availableRamGb: 12,
       cpus: 32,
       devnetEnabled: true,
       requestedShards: 3,
     });
-    assert.equal(tight.heavyForks, 2);
-    assert.equal(tight.lightConcurrency, 1);
+    assert.equal(tight.phase1BudgetGb, 6);
+    assert.equal(tight.devnetReserveGb, 6);
     assert.equal(tight.shards, 3);
-
     const mid = computeResourcePlan({
       availableRamGb: 24,
       cpus: 32,
-      devnetEnabled: true,
+      devnetEnabled: false,
     });
-    assert.equal(mid.heavyForks, 6);
+    assert.equal(mid.devnetReserveGb, 0);
     assert.equal(mid.shards, 4);
+  });
+
+  test("charges 2.5 GiB per challenger fork and respects CPU and package ceilings", () => {
+    assert.throws(
+      () =>
+        buildPlan(
+          parseArgs([
+            "--mode",
+            "quick",
+            "--memory-budget-gb",
+            "2",
+            "--skip-plutarch",
+          ]),
+          {
+            root: "/home/dev/midgard",
+            cpus: 32,
+          },
+        ),
+      /one mg-challenger worker/,
+    );
+    for (const [availableRamGb, cpus, expected] of [
+      [45, 32, 8],
+      [24, 32, 7],
+      [12, 32, 2],
+      [8, 32, 1],
+      [45, 4, 2],
+    ]) {
+      const plan = buildPlan(parseArgs(["--skip-plutarch"]), {
+        root: "/home/dev/midgard",
+        availableRamGb,
+        cpus,
+      });
+      const challenger = plan.phases.phase1.track3.find(
+        (s) => s.id === "ts:mg-challenger",
+      );
+      assert.equal(
+        challenger.env.MIDGARD_WATCHER_FORKS,
+        undefined,
+        "the verifier must not override the challenger's eight-fork ceiling",
+      );
+      assert.equal(challenger.env.MIDGARD_TEST_MAX_FORKS, String(expected));
+      assert.equal(challenger.ramGb, 2.5 * expected);
+      assert.ok(
+        plan.phases.phase1.track3.every(
+          (s) => s.ramGb <= plan.resources.phase1BudgetGb,
+        ),
+      );
+    }
   });
 });
 
@@ -364,7 +384,7 @@ describe("devnet paths & worktree isolation", () => {
 });
 
 describe("buildPlan", () => {
-  test("quick mode skips live devnet and caps light Vitest suites with --maxWorkers", () => {
+  test("quick mode skips devnet and orders all TS suites in a single queue", () => {
     const plan = buildPlan(parseArgs(["--mode", "quick"]), {
       root: "/home/dev/midgard",
       availableRamGb: 32,
@@ -377,27 +397,39 @@ describe("buildPlan", () => {
     assert.equal(plan.devnetWorktreeDir, undefined);
     assert.equal(plan.phases.phase1.track1.length, 0);
     assert.equal(plan.phases.phase1.track1Teardown, null);
-    assert.equal(
-      plan.phases.phase1.track3Light.length,
-      LIGHTWEIGHT_PACKAGES.length,
+    const { track3 } = plan.phases.phase1;
+    assert.deepEqual(
+      track3.map((step) => step.id),
+      [
+        "ts:midgard-fault-proofs",
+        "ts:midgard-validation",
+        "ts:midgard-l1-follower",
+        "ts:midgard-node-tools",
+        "ts:mg-sequencer",
+        "ts:mg-challenger",
+        "ts:da-committee-node",
+        "ts:midgard-sdk",
+        "ts:midgard-core",
+        "ts:mg-node",
+        "ts:midgard-replica",
+        "ts:lucid-midgard",
+        "ts:midgard-da",
+        "ts:midgard-mpf-native",
+        "ts:l1-node-transport",
+        "ts:midgard-user-cli",
+        "ts:midgard-app",
+        "ts:midgard-test-support",
+      ],
     );
-    const coreStep = plan.phases.phase1.track3Light.find(
-      (s) => s.id === "ts:midgard-core",
-    );
-    assert.deepEqual(coreStep.argv.slice(-3), [
-      "--",
-      "--maxWorkers",
-      String(plan.resources.lightMaxForks),
-    ]);
-    assert.equal(
-      coreStep.env.VITEST_MAX_WORKERS,
-      String(plan.resources.lightMaxForks),
-    );
-    const supportStep = plan.phases.phase1.track3Light.find(
-      (s) => s.id === "ts:midgard-test-support",
-    );
-    assert.equal(supportStep.argv.includes("--maxWorkers"), false);
-    assert.equal(plan.phases.phase1.track3Heavy.length, HEAVY_PACKAGES.length);
+    const [proofs, validation, , tools, sequencer] = track3;
+    assert.equal(proofs.env.MIDGARD_FAULT_PROOF_FORKS, "8");
+    assert.equal(tools.env.MIDGARD_NODE_TEST_FORKS, "4");
+    assert.equal(sequencer.env.MIDGARD_NODE_TEST_FORKS, "8");
+    assert.deepEqual(validation.argv.slice(-3), ["--", "--maxWorkers", "8"]);
+    const coreStep = track3.find((s) => s.id === "ts:midgard-core");
+    assert.deepEqual(coreStep.argv.slice(-3), ["--", "--maxWorkers", "4"]);
+    assert.equal(coreStep.env.VITEST_MAX_WORKERS, "4");
+    assert.equal(track3.at(-1).argv.includes("--maxWorkers"), false);
     assert.equal(plan.phases.phase2.length, buildBenchSteps().length);
     assert.equal(plan.phases.phase3.length, 0);
     assert.ok(
@@ -503,7 +535,7 @@ describe("buildPlan", () => {
     );
     assert.equal(plan.phases.phase1.track1.length, 0);
     assert.equal(plan.phases.phase1.track2.length, 0);
-    assert.equal(plan.phases.phase1.track3Heavy.length, 0);
+    assert.equal(plan.phases.phase1.track3.length, 0);
   });
 });
 
@@ -600,7 +632,7 @@ describe("runVerifyPr orchestration invariants", () => {
     assert.match(outcome.results[0].note, /55433/u);
   });
 
-  test("forces MIDGARD_TEST_TIER=all and clears MIDGARD_SKIP_DB_TESTS in child env", async () => {
+  test("prevents inherited overrides of coverage, worker caps and database isolation", async () => {
     const plan = buildPlan(
       parseArgs(["--mode", "quick", "--skip-bench", "--skip-plutarch"]),
       {
@@ -612,7 +644,13 @@ describe("runVerifyPr orchestration invariants", () => {
     const seenEnvs = [];
     const outcome = await runVerifyPr(plan, {
       root: "/home/dev/midgard",
-      env: { MIDGARD_TEST_TIER: "fast", MIDGARD_SKIP_DB_TESTS: "1" },
+      env: {
+        MIDGARD_TEST_TIER: "fast",
+        MIDGARD_SKIP_DB_TESTS: "1",
+        MIDGARD_WATCHER_FORKS: "99",
+        VITEST_MAX_WORKERS: "99",
+        MIDGARD_TEST_DATABASE_PREFIX: "midgard_test_shared",
+      },
       say: () => {},
       checkPostgres: async () => true,
       ensureBlueprintFn: async () => ({ action: "none" }),
@@ -628,23 +666,26 @@ describe("runVerifyPr orchestration invariants", () => {
       assert.equal(env.MIDGARD_TEST_TIER, "all");
       assert.equal(env.MIDGARD_SKIP_DB_TESTS, undefined);
       assert.equal(env.POSTGRES_PORT, "5433");
+      assert.equal(env.MIDGARD_WATCHER_FORKS, undefined);
+      assert.equal(env.VITEST_MAX_WORKERS, undefined);
+      assert.equal(env.MIDGARD_TEST_DATABASE_PREFIX, undefined);
     }
   });
 
-  test("serializes heavy TS suites, bounds light concurrency, runs bench strictly after Phase 1, and tears down devnet on failure", async () => {
+  test("backfills within RAM, overlaps long suites and formatting, and drains every track before benchmarks even on failure", async () => {
     const plan = buildPlan(parseArgs(["--mode", "pre-pr"]), {
       root: "/home/dev/midgard",
-      availableRamGb: 24,
+      availableRamGb: 32,
       cpus: 32,
       hasCabal: false,
       pid: 777,
       homeDir: "/home/dev",
     });
 
-    let activeLight = 0;
-    let maxLight = 0;
-    let activeHeavy = 0;
-    let maxHeavy = 0;
+    const active = new Set();
+    const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+    let activeGb = 0;
+    let peakGb = 0;
     let activePhase1 = 0;
     let benchStartedWhilePhase1Active = false;
     const executed = [];
@@ -669,20 +710,37 @@ describe("runVerifyPr orchestration invariants", () => {
       runCommand: async (step) => {
         executed.push(step.id);
         if (step.phase === "phase1") activePhase1 += 1;
-        if (step.track === "track3:ts-light") {
-          activeLight += 1;
-          maxLight = Math.max(maxLight, activeLight);
-        }
-        if (step.track === "track3:ts-heavy") {
-          activeHeavy += 1;
-          maxHeavy = Math.max(maxHeavy, activeHeavy);
-        }
+        active.add(step.id);
+        activeGb += step.ramGb ?? 0;
+        peakGb = Math.max(peakGb, activeGb);
         if (step.phase === "phase2" && activePhase1 > 0) {
           benchStartedWhilePhase1Active = true;
         }
-        await new Promise((r) => setTimeout(r, 2));
-        if (step.track === "track3:ts-light") activeLight -= 1;
-        if (step.track === "track3:ts-heavy") activeHeavy -= 1;
+        // Other commands complete on microtasks. Keep formatting alive
+        // through lint, and the longest suite running until both tracks drain.
+        if (step.id === "ts:midgard-fault-proofs") {
+          await nextTurn();
+          await nextTurn();
+        }
+        if (step.id === "ts:mg-sequencer") {
+          assert.ok(active.has("ts:midgard-fault-proofs"));
+          assert.equal(step.env.MIDGARD_NODE_TEST_FORKS, String(step.workers));
+        }
+        if (step.id === "ts:mg-challenger") {
+          assert.ok(active.has("ts:midgard-fault-proofs"));
+          // Of 26 GiB, eight proof workers own 12. Up to five watcher
+          // workers fit alongside them, fewer while other suites run.
+          assert.ok(step.workers >= 4 && step.workers <= 5);
+          assert.equal(step.env.MIDGARD_TEST_MAX_FORKS, String(step.workers));
+          assert.equal(step.ramGb, 2.5 * step.workers);
+        }
+        if (step.id === "static:fmt-check") await nextTurn();
+        if (step.id === "static:lint") {
+          assert.ok(active.has("static:fmt-check"));
+        }
+        await Promise.resolve();
+        active.delete(step.id);
+        activeGb -= step.ramGb ?? 0;
         if (step.phase === "phase1") activePhase1 -= 1;
         if (step.id === "devnet:journey") {
           return {
@@ -697,12 +755,15 @@ describe("runVerifyPr orchestration invariants", () => {
     });
 
     assert.equal(outcome.exitCode, 1);
-    assert.ok(maxLight >= 1 && maxLight <= plan.resources.lightConcurrency);
-    assert.equal(
-      maxHeavy,
-      1,
-      "heavy WASM suites must run strictly one at a time",
+    assert.ok(peakGb >= 24 && peakGb <= plan.resources.phase1BudgetGb);
+    const tests = executed.filter((id) => id.startsWith("ts:"));
+    assert.equal(tests[0], "ts:midgard-fault-proofs");
+    assert.deepEqual(
+      tests.toSorted(),
+      plan.phases.phase1.track3.map((s) => s.id).sort(),
     );
+    assert.ok(executed.includes("static:fmt-check"));
+    assert.ok(executed.includes("bench:sequencer-fast"));
     assert.equal(
       benchStartedWhilePhase1Active,
       false,
