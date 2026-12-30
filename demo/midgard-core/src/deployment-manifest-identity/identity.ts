@@ -108,10 +108,16 @@ export const stableJson = (value: DeploymentManifestJsonValue): string => {
   if (Array.isArray(value)) {
     return `[${value.map(stableJson).join(",")}]`;
   }
-  return `{${Object.entries(value)
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
-    .join(",")}}`;
+  const entries = Object.entries(value).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  // Appended, not joined: a join copies every nested member at each level.
+  let members = "";
+  for (const [key, entry] of entries) {
+    const separator = members === "" ? "" : ",";
+    members += `${separator}${JSON.stringify(key)}:${stableJson(entry)}`;
+  }
+  return `{${members}}`;
 };
 
 export const computeDeploymentManifestJsonDigest = (value: unknown): string => {
