@@ -1,4 +1,3 @@
-import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 import {
@@ -19,6 +18,7 @@ import {
   parseL1SlotConfig,
 } from ".././l1-slot-config.js";
 import { prototypeOf } from ".././narrowing.js";
+import { sha256 } from ".././sha256.js";
 import {
   parseDeploymentManifestAvailabilityChallenge,
   parseDeploymentManifestEconomics,
