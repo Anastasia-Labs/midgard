@@ -17,7 +17,7 @@ afterEach(() => {
  * cadence and at the fast devnet's: the family's execution timing from the
  * live cadence and a captured tip, and its healthy replay's utilization.
  */
-describe.each([0.05, 0.25])(
+describe.each([0.05, 0.5])(
   "a family's limit at active slot coefficient %s",
   (activeSlotsCoeff) => {
     const timing = journeyTimingForCategory("executionNativeScriptInvalid", {

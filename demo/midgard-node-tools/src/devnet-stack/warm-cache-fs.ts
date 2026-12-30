@@ -24,38 +24,45 @@ export const slugForRunDir = (runDir: string): string => {
   return slug;
 };
 
-export const deriveWorktreeIdentity = (
-  layout: Pick<Layout, "repoRoot" | "toolsRoot">,
-  runDir: string,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-) => {
-  const slug = slugForRunDir(runDir);
-  const script = join(layout.repoRoot, "scripts/lib/worktree-identity.mjs");
-  const query = (cmd: string) => {
-    const result = spawnSync(
-      process.execPath,
-      [script, cmd, "--root", layout.toolsRoot],
-      { encoding: "utf8" },
-    );
-    if (result.status !== 0)
-      throw new Error(`worktree-identity ${cmd} failed: ${result.stderr}`);
-    return result.stdout.trim();
+export const queryWorktreeIdentity = ({
+  repoRoot,
+  toolsRoot,
+}: Pick<Layout, "repoRoot" | "toolsRoot">) => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      join(repoRoot, "scripts/lib/worktree-identity.mjs"),
+      "--json",
+      "--root",
+      toolsRoot,
+    ],
+    { encoding: "utf8" },
+  );
+  if (result.status !== 0)
+    throw new Error(`worktree-identity failed: ${result.stderr}`);
+  const { isMainCheckout, hash, portOffset } = JSON.parse(result.stdout) as {
+    isMainCheckout: boolean;
+    hash: string;
+    portOffset: number;
   };
-  const isMain = query("isMainCheckout") === "true";
-  const composeProject = isMain
-    ? `midgard_isolated_chain_${slug}`
-    : `midgard_isolated_chain_${query("hash")}_${slug}`;
-  const portOffset = Number(query("portOffset"));
+  return { worktreeHash: isMainCheckout ? undefined : hash, portOffset };
+};
+
+export const deriveWorktreeIdentity = (
+  layout: Pick<Layout, "repoRoot" | "toolsRoot" | "runDir">,
+) => {
+  const slug = slugForRunDir(layout.runDir);
+  const { worktreeHash, portOffset } = queryWorktreeIdentity(layout);
   return {
-    slug,
-    composeProject,
-    ogmiosPort: Number(
-      env.MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT ?? 2337 + portOffset,
-    ),
-    kupoPort: Number(env.MIDGARD_ISOLATED_CHAIN_KUPO_PORT ?? 2442 + portOffset),
-    postgresPort: Number(
-      env.MIDGARD_ISOLATED_CHAIN_POSTGRES_PORT ?? 5544 + portOffset,
-    ),
+    runId: slug,
+    runDir: layout.runDir,
+    composeProject:
+      worktreeHash === undefined
+        ? `midgard_isolated_chain_${slug}`
+        : `midgard_isolated_chain_${worktreeHash}_${slug}`,
+    ogmiosPort: 2337 + portOffset,
+    kupoPort: 2442 + portOffset,
+    postgresPort: 5544 + portOffset,
   };
 };
 
@@ -69,11 +76,13 @@ export const rewriteRunEnvText = (
     readonly ogmiosPort: number;
     readonly kupoPort: number;
     readonly postgresPort: number;
+    readonly postgresTuning?: Readonly<Record<string, string>>;
   },
 ): string => {
   const parsed = parseDotenv(templateRunEnvText);
   const updated: Record<string, string> = {
     ...parsed,
+    ...target.postgresTuning,
     MIDGARD_ISOLATED_CHAIN_RUN_ID: target.runId,
     MIDGARD_ISOLATED_CHAIN_RUN_DIR: target.runDir,
     MIDGARD_ISOLATED_CHAIN_COMPOSE_PROJECT: target.composeProject,
@@ -168,49 +177,43 @@ export const cloneDevnetTree = (
   sourceDir: string,
   targetDir: string,
   postgresImage: string,
+  kind: "stack" | "watcher" = "stack",
 ): void => {
-  mkdirSync(targetDir, { recursive: true, mode: 0o700 });
-  for (const name of [
+  const copy = (subdir: string, names: string[]) => {
+    const target = join(targetDir, subdir);
+    mkdirSync(target, { recursive: true, mode: 0o700 });
+    const sources = names
+      .map((name) => join(sourceDir, subdir, name))
+      .filter(existsSync);
+    if (sources.length > 0)
+      runChecked(
+        "cp",
+        ["--reflink=auto", "-a", ...sources, target],
+        "clone devnet files",
+      );
+  };
+  copy("", [
     "config",
     "genesis",
     "deploymentInfo",
     "secrets",
     "work",
-  ]) {
-    const src = join(sourceDir, name);
-    if (existsSync(src))
-      runChecked(
-        "cp",
-        ["--reflink=auto", "-a", src, join(targetDir, name)],
-        `clone ${name}`,
-      );
+    "run.env",
+    ...(kind === "watcher" ? ["compose.host-paths.json"] : []),
+  ]);
+  if (kind === "watcher") {
+    rmSync(join(targetDir, "work/journeys"), { recursive: true, force: true });
+  } else {
+    copy("stack", [
+      "identities.json",
+      "further-nodes.json",
+      "da-backend.json",
+      "journal.json",
+      "artifacts",
+      "work",
+    ]);
+    rmSync(join(targetDir, "config/host-config.json"), { force: true });
   }
-  const srcRunEnv = join(sourceDir, "run.env");
-  if (existsSync(srcRunEnv))
-    runChecked(
-      "cp",
-      ["--reflink=auto", "-a", srcRunEnv, join(targetDir, "run.env")],
-      "clone run.env",
-    );
-  const targetState = join(targetDir, "stack");
-  mkdirSync(targetState, { recursive: true, mode: 0o700 });
-  for (const name of [
-    "identities.json",
-    "further-nodes.json",
-    "da-backend.json",
-    "journal.json",
-    "artifacts",
-    "work",
-  ]) {
-    const src = join(sourceDir, "stack", name);
-    if (existsSync(src))
-      runChecked(
-        "cp",
-        ["--reflink=auto", "-a", src, join(targetState, name)],
-        `clone stack/${name}`,
-      );
-  }
-  rmSync(join(targetDir, "config/host-config.json"), { force: true });
   runChecked(
     "docker",
     [

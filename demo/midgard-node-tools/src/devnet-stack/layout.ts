@@ -188,7 +188,10 @@ export const readRunEnv = (layout: Layout): RunEnv => {
 };
 
 /** Node 1 uses 3000 and its mg-node replica uses 3001. */
-export const furtherNodePorts = (run: RunEnv, node: number) => ({
+export const furtherNodePorts = (
+  run: Pick<RunEnv, "portOffset">,
+  node: number,
+) => ({
   http: 3000 + run.portOffset + node,
   metrics: 9464 + run.portOffset + node - 1,
   libp2p: 39004 + run.portOffset + node,
@@ -196,7 +199,7 @@ export const furtherNodePorts = (run: RunEnv, node: number) => ({
 
 /** Validate the complete listener set at preflight, including nodes joining later. */
 export const servicePorts = (
-  run: RunEnv,
+  run: Pick<RunEnv, "portOffset" | "ogmiosPort" | "kupoPort" | "postgresPort">,
   committeeSize = 2,
   furtherNodes = 0,
 ) => {

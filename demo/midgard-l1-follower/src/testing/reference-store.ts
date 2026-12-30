@@ -162,8 +162,8 @@ export type RollingReferenceOptions = Readonly<{
   optionsFor: (dialect: "sqlite") => FactStoreOptions;
   /** Bootstraps an empty SQLite reference store at height 0 (start + init + initial seeds). */
   bootstrap: (store: FactStore) => Promise<void>;
-  /** Optional replay hook called after applying each block at `height`. */
-  afterHeight?: (store: FactStore, height: number) => Promise<void>;
+  /** Replay wallet changes and report whether start() bumped the writer epoch. */
+  afterHeight?: (store: FactStore, height: number) => Promise<boolean>;
   /** True when rollbacks never go below `maxHeight - k` (e.g. pruned runs). */
   monotonicFloor?: boolean;
   k: number;
@@ -203,7 +203,6 @@ export const createRollingSqliteReference = async (
   let baseLength = 0;
 
   let refPath: string | null = null;
-  let refSeq = 0;
   let spSeq = 0;
   let savepoints: SavepointEntry[] = [];
 
@@ -240,18 +239,10 @@ export const createRollingSqliteReference = async (
       await refBackend.rollbackSavepoint(spName, 1);
       return result;
     }
-    let bumpedEpoch = false;
-    if (options.afterHeight !== undefined) {
-      const readEpoch = async (): Promise<number> => {
-        const rows = await refStore.transaction("read", (tx) =>
-          tx.query("SELECT writer_epoch FROM l1_follower_writer"),
-        );
-        return Number(rows[0]?.writer_epoch ?? 0);
-      };
-      const epochBefore = await readEpoch();
-      await options.afterHeight(refStore, block.height);
-      bumpedEpoch = (await readEpoch()) !== epochBefore;
-    }
+    const bumpedEpoch =
+      options.afterHeight === undefined
+        ? false
+        : await options.afterHeight(refStore, block.height);
     const added: string[] = [];
     const removed: string[] = [];
     for (const key of live) if (!beforeLive.has(key)) added.push(key);
@@ -287,9 +278,8 @@ export const createRollingSqliteReference = async (
     }
   };
 
-  const compact = async (canonical: readonly BlockSummary[]): Promise<void> => {
+  const openDiskRef = async (canonical: readonly BlockSummary[]) => {
     const targetBase = canonical.length - lag;
-    if (targetBase <= baseLength) return;
     if (baseStore === null) {
       baseDir = mkdtempSync(join(tmpdir(), "midgard-l1-ref-"));
       basePath = join(baseDir, "base.db");
@@ -309,8 +299,7 @@ export const createRollingSqliteReference = async (
       await options.afterHeight?.(baseStore, block.height);
     }
     baseLength = targetBase;
-    await closeRef();
-    const nextPath = join(baseDir!, `ref-${++refSeq}.db`);
+    const nextPath = join(baseDir!, "ref.db");
     copyFileSync(basePath!, nextPath);
     refPath = nextPath;
     const nextBackend = openSavepointSqliteBackend(nextPath);
@@ -322,66 +311,26 @@ export const createRollingSqliteReference = async (
     const started = await nextStore.start();
     if (started.kind !== "ready")
       throw new Error(`reference clone start: ${started.kind}`);
-    refBackend = nextBackend;
-    refStore = nextStore;
+    return { backend: nextBackend, store: nextStore };
+  };
+
+  const rebuild = async (
+    canonical: readonly BlockSummary[],
+    reuseBase = false,
+  ): Promise<void> => {
+    await closeRef();
+    if (!reuseBase) await closeBase();
     savepoints = [];
+    const fresh =
+      canonical.length >= window
+        ? await openDiskRef(canonical)
+        : await openMemoryRef();
+    refBackend = fresh.backend;
+    refStore = fresh.store;
     for (let i = baseLength; i < canonical.length; i += 1) {
       const applied = await applyWithSavepoint(canonical[i]!);
       if (applied.kind !== "applied")
         throw new Error(`reference suffix replay: ${applied.kind}`);
-    }
-  };
-
-  const rebuild = async (canonical: readonly BlockSummary[]): Promise<void> => {
-    await closeRef();
-    await closeBase();
-    savepoints = [];
-    if (canonical.length >= window) {
-      baseDir = mkdtempSync(join(tmpdir(), "midgard-l1-ref-"));
-      basePath = join(baseDir, "base.db");
-      const baseBackend = openSavepointSqliteBackend(basePath);
-      baseStore = createFactStore(
-        baseBackend.backend,
-        options.optionsFor("sqlite"),
-      );
-      await options.bootstrap(baseStore);
-      const targetBase = canonical.length - lag;
-      for (let i = 0; i < targetBase; i += 1) {
-        const block = canonical[i]!;
-        const applied = await baseStore.applyBlock(block);
-        if (applied.kind !== "applied")
-          throw new Error(`reference base rebuild: ${applied.kind}`);
-        await options.afterHeight?.(baseStore, block.height);
-      }
-      baseLength = targetBase;
-      const nextPath = join(baseDir, `ref-${++refSeq}.db`);
-      copyFileSync(basePath, nextPath);
-      refPath = nextPath;
-      const nextBackend = openSavepointSqliteBackend(nextPath);
-      const nextStore = createFactStore(
-        nextBackend.backend,
-        options.optionsFor("sqlite"),
-      );
-      nextStore.setTrackedSet(baseStore.trackedSet());
-      const started = await nextStore.start();
-      if (started.kind !== "ready")
-        throw new Error(`reference clone start: ${started.kind}`);
-      refBackend = nextBackend;
-      refStore = nextStore;
-      for (let i = baseLength; i < canonical.length; i += 1) {
-        const applied = await applyWithSavepoint(canonical[i]!);
-        if (applied.kind !== "applied")
-          throw new Error(`reference suffix rebuild: ${applied.kind}`);
-      }
-      return;
-    }
-    const fresh = await openMemoryRef();
-    refBackend = fresh.backend;
-    refStore = fresh.store;
-    for (const block of canonical) {
-      const applied = await applyWithSavepoint(block);
-      if (applied.kind !== "applied")
-        throw new Error(`reference rebuild: ${applied.kind}`);
     }
   };
 
@@ -392,7 +341,7 @@ export const createRollingSqliteReference = async (
     applyBlock: async (block, canonical) => {
       const result = await applyWithSavepoint(block);
       if (result.kind === "applied" && savepoints.length >= window)
-        await compact(canonical);
+        await rebuild(canonical, true);
       return result;
     },
     rollbackTo: async (targetLength, canonical) => {

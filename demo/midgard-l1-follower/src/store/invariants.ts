@@ -197,62 +197,36 @@ export const runInvariantChecks = async (
     pruned_through:
       cursor === undefined ? null : asNumber(cursor.pruned_through_slot),
   };
-  if (checks.length === 0) return { ok: true };
+  const bind = (check: Check, params: (number | null)[]) =>
+    check.sql.replace(MARKER, (_, name: keyof typeof values) => {
+      params.push(values[name]);
+      return "?";
+    });
+  let samples = checks;
   // On Postgres, batch all invariant probes into one `UNION ALL` EXISTS query
   // on the happy path (1 TCP round trip instead of N), fetching sample rows
   // only on hits. On SQLite (in-process), keep individual cached prepared
   // statements so SQLite plans each probe with its narrowest index.
   if (dialect.name === "postgres") {
     const combinedParams: (number | null)[] = [];
-    const branches = checks.map((check, index) => {
-      const sql = check.sql.replace(
-        MARKER,
-        (_, name: "cursor_slot" | "pruned_through") => {
-          combinedParams.push(values[name]);
-          return "?";
-        },
-      );
-      return `SELECT ${String(index)} AS idx WHERE EXISTS (${sql})`;
-    });
+    const branches = checks.map(
+      (check, index) =>
+        `SELECT ${String(index)} AS idx WHERE EXISTS (${bind(check, combinedParams)})`,
+    );
     const hitRows = await tx.query(
       branches.join(" UNION ALL "),
       combinedParams,
     );
     if (hitRows.length === 0) return { ok: true };
-    const hitIndices = hitRows
+    samples = hitRows
       .map((row) => asNumber(row.idx))
-      .sort((a, b) => a - b);
-    const violations: InvariantViolation[] = [];
-    for (const index of hitIndices) {
-      const check = checks[index]!;
-      const params: (number | null)[] = [];
-      const sql = check.sql.replace(
-        MARKER,
-        (_, name: "cursor_slot" | "pruned_through") => {
-          params.push(values[name]);
-          return "?";
-        },
-      );
-      const sample = (await tx.query(`${sql} LIMIT 1`, params))[0];
-      if (sample !== undefined)
-        violations.push({
-          invariant: check.invariant,
-          check: check.check,
-          sample,
-        });
-    }
-    return violations.length === 0 ? { ok: true } : { ok: false, violations };
+      .sort((a, b) => a - b)
+      .map((index) => checks[index]!);
   }
   const violations: InvariantViolation[] = [];
-  for (const check of checks) {
+  for (const check of samples) {
     const params: (number | null)[] = [];
-    const sql = check.sql.replace(
-      MARKER,
-      (_, name: "cursor_slot" | "pruned_through") => {
-        params.push(values[name]);
-        return "?";
-      },
-    );
+    const sql = bind(check, params);
     const sample = (await tx.query(`${sql} LIMIT 1`, params))[0];
     if (sample !== undefined)
       violations.push({

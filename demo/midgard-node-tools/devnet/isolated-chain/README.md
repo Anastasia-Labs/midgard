@@ -50,7 +50,7 @@ genesis. The watcher wrapper only supplies host paths; it does not override a
 second set of protocol parameters. The isolated chain retains its own magic,
 start time, keys, genesis funding and initial delegation.
 
-Consensus uses one-second slots, `activeSlotsCoeff=0.25` (the isolated chain's
+Consensus uses one-second slots, `activeSlotsCoeff=0.5` (the isolated chain's
 overlay; Preprod's is 0.05), `securityParam=2160`,
 `epochLength=432000`, and `PraosMode`. The node has no peers, so `GenesisMode`
 must not be used: its limit on eventual chain selection never lifts without a
@@ -59,8 +59,8 @@ Blocks are probabilistic. Timeouts and confirmation checks must count actual
 blocks, not treat one slot as one block.
 The generated initial committee terms obey the current maximum term length.
 
-The ledger forecast horizon with these parameters is `ceil(3k/f)=25920` slots
-(7.2 hours). This bounds how far a frozen isolated node can forecast; it is
+The ledger forecast horizon with these parameters is `ceil(3k/f)=12960` slots
+(3.6 hours). This bounds how far a frozen isolated node can forecast; it is
 **not** a maximum supported outage for a follower of a continuing network. See
 the [consensus forecast explanation](https://ouroboros-consensus.cardano.intersectmbo.org/docs/references/miscellaneous/hard_won_wisdom/).
 

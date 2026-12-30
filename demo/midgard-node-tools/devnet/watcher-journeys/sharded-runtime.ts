@@ -1,10 +1,14 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
-import { evaluateWarmSnapshotHorizon } from "../../src/devnet-stack/warm-cache.js";
+import {
+  evaluateWarmSnapshotHorizon,
+  sha256File,
+  snapshotCacheKey,
+} from "../../src/devnet-stack/warm-cache.js";
 import {
   buildShardProcessEnv,
   type PlannedShard,
@@ -25,131 +29,27 @@ export const readAvailableRamGb = (): number => {
   return freemem() / 1024 ** 3;
 };
 
-export const queryWorktreeIdentity = (repoRoot: string, toolsRoot: string) => {
-  const script = join(repoRoot, "scripts/lib/worktree-identity.mjs");
-  const query = (cmd: string) => {
-    const result = spawnSync(
-      process.execPath,
-      [script, cmd, "--root", toolsRoot],
-      { encoding: "utf8" },
-    );
-    if (result.status !== 0)
-      throw new Error(`worktree-identity ${cmd} failed: ${result.stderr}`);
-    return result.stdout.trim();
-  };
-  const isMain = query("isMainCheckout") === "true";
-  return {
-    worktreeHash: isMain ? undefined : query("hash"),
-    portOffset: Number(query("portOffset")),
-  };
-};
-
-const sha256File = (path: string): string =>
-  createHash("sha256").update(readFileSync(path)).digest("hex");
-
 export const computeTemplateCacheKey = (input: {
   readonly toolsRoot: string;
   readonly isolatedScripts: string;
   readonly blueprintPath: string;
   readonly transportBinaryPath: string;
-}): string => {
-  const commonSh = readFileSync(
-    join(input.isolatedScripts, "common.sh"),
-    "utf8",
-  )
-    .split("\n")
-    .filter((line) => /^ISOLATED_CHAIN_[A-Z_]+_IMAGE=/u.test(line))
-    .sort()
-    .join("\n");
-  const payload = {
-    schemaVersion: "midgard-wj-warm-v1",
-    blueprintSha256: sha256File(input.blueprintPath),
-    deploymentRecord: existsSync(`${input.blueprintPath}.deployment.json`)
-      ? readFileSync(`${input.blueprintPath}.deployment.json`, "utf8")
-      : "",
-    preprodConfigSha256: sha256File(
-      join(input.toolsRoot, "devnet/preprod/configuration.json"),
-    ),
-    fundingPolicySha256: sha256File(
-      join(input.toolsRoot, "devnet/preprod/funding-policy.json"),
-    ),
-    transportBinarySha256: sha256File(input.transportBinaryPath),
-    images: commonSh,
-    postgresTuning: SHARDED_POSTGRES_TUNING,
-  };
-  return createHash("sha256")
-    .update(JSON.stringify(payload))
-    .digest("hex")
-    .slice(0, 24);
-};
-
-export const runCheckedSync = (
-  command: string,
-  args: readonly string[],
-  options: { cwd?: string; env?: NodeJS.ProcessEnv; label: string },
-) => {
-  const result = spawnSync(command, args, {
-    cwd: options.cwd,
-    env: options.env ?? process.env,
-    stdio: "inherit",
-  });
-  if (result.status !== 0)
-    throw new Error(`${options.label} exited with code ${result.status}`);
-};
-
-export const cloneWatcherTemplate = (
-  sourceDir: string,
-  targetDir: string,
-  postgresImage: string,
-): void => {
-  mkdirSync(targetDir, { recursive: true, mode: 0o700 });
-  for (const name of [
-    "config",
-    "genesis",
-    "deploymentInfo",
-    "secrets",
-    "work",
-    "run.env",
-    "compose.host-paths.json",
-  ]) {
-    const src = join(sourceDir, name);
-    if (existsSync(src)) {
-      const res = spawnSync(
-        "cp",
-        ["--reflink=auto", "-a", src, join(targetDir, name)],
-        { encoding: "utf8" },
-      );
-      if (res.status !== 0)
-        throw new Error(`clone ${name} failed: ${res.stderr}`);
-    }
-  }
-  rmSync(join(targetDir, "work/journeys"), { recursive: true, force: true });
-  const dockerCopy = spawnSync(
-    "docker",
+}): string =>
+  snapshotCacheKey(
+    input,
+    {
+      schemaVersion: "midgard-wj-warm-v1",
+      deploymentRecord: existsSync(`${input.blueprintPath}.deployment.json`)
+        ? readFileSync(`${input.blueprintPath}.deployment.json`, "utf8")
+        : "",
+      transportBinarySha256: sha256File(input.transportBinaryPath),
+      postgresTuning: SHARDED_POSTGRES_TUNING,
+    },
     [
-      "run",
-      "--rm",
-      "--volume",
-      `${sourceDir}:/src:ro`,
-      "--volume",
-      `${targetDir}:/dst`,
-      "--entrypoint",
-      "sh",
-      postgresImage,
-      "-ec",
-      [
-        "mkdir -p /dst/cardano/ipc /dst/cardano/db /dst/kupo /dst/postgres",
-        "cp -a /src/cardano/db/. /dst/cardano/db/",
-        "cp -a /src/kupo/. /dst/kupo/",
-        "cp -a /src/postgres/. /dst/postgres/",
-        "chmod 0777 /dst/postgres",
-      ].join(" && "),
+      "devnet/watcher-journeys/{deployment.test.ts,scripts/generate.sh}",
+      "../mg-sequencer/tests/helpers/{published-workflow-deployment*,reference-publication-chain*}.ts",
     ],
-    { encoding: "utf8" },
   );
-  if (dockerCopy.status !== 0)
-    throw new Error(`clone container state failed: ${dockerCopy.stderr}`);
-};
 
 export const readOgmiosTipSlot = async (
   ogmiosPort: number,
@@ -229,11 +129,10 @@ export const sampleDockerMemBytes = (projects: readonly string[]): number => {
   return total;
 };
 
-export type ShardFamilyResult = {
+type ShardFamilyResult = {
   readonly shard: number;
   readonly family: string;
   readonly status: string;
-  readonly durationMs: number | null;
 };
 
 /** Reads per-family `result.json` outcomes using `artifacts.ts` directory names. */
@@ -251,16 +150,12 @@ export const collectShardFamilyResults = (
         item.name,
       );
       let status = outcome.code === 0 ? "missing" : "failed";
-      let durationMs: number | null = null;
       if (existsSync(resultPath)) {
         try {
           const parsed = JSON.parse(readFileSync(resultPath, "utf8")) as {
             status?: string;
-            durationMs?: number;
           };
           status = parsed.status ?? status;
-          durationMs =
-            typeof parsed.durationMs === "number" ? parsed.durationMs : null;
         } catch {
           status = "corrupt";
         }
@@ -269,64 +164,115 @@ export const collectShardFamilyResults = (
         shard: outcome.shard.index,
         family: item.name,
         status,
-        durationMs,
       });
     }
   }
   return results;
 };
 
-export const runShardProcess = (input: {
-  readonly shard: PlannedShard;
-  readonly toolsRoot: string;
-  readonly blueprintPath: string;
-  readonly activeChildren: Set<ChildProcess>;
-}): Promise<{
-  readonly shard: PlannedShard;
-  readonly code: number;
-  readonly durationMs: number;
-}> =>
-  new Promise((resolvePromise) => {
-    const { shard, toolsRoot, blueprintPath, activeChildren } = input;
+/** Own the process groups through close, including the shell's Compose command. */
+export const createShardProcesses = (toolsRoot: string) => {
+  const activeChildren = new Set<ChildProcess>();
+  const controller = new AbortController();
+  const { signal } = controller;
+  const stop = (reason: unknown) => {
+    if (signal.aborted) return;
+    controller.abort(reason);
+    for (const child of activeChildren) {
+      if (child.pid === undefined) continue;
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH")
+          console.error(error);
+      }
+    }
+  };
+
+  const run = (
+    command: string,
+    args: readonly string[],
+    env?: NodeJS.ProcessEnv,
+    prefix?: string,
+  ) => {
+    signal.throwIfAborted();
+    const child = spawn(command, args, {
+      cwd: toolsRoot,
+      env,
+      detached: true,
+      stdio: prefix === undefined ? "inherit" : ["ignore", "pipe", "pipe"],
+    });
+    activeChildren.add(child);
+    if (prefix !== undefined) {
+      for (const [input, output] of [
+        [child.stdout, process.stdout],
+        [child.stderr, process.stderr],
+      ] as const)
+        createInterface({ input: input! }).on("line", (line) =>
+          output.write(`${prefix}${line}\n`),
+        );
+    }
+    return new Promise<number>((resolve) => {
+      child.once("error", (error) =>
+        console.error(`${prefix ?? ""}${error.message}`),
+      );
+      // Node emits close after either exit or a spawn error.
+      child.once("close", (code) => {
+        activeChildren.delete(child);
+        resolve(code ?? 1);
+      });
+    });
+  };
+
+  const runChecked = async (
+    command: string,
+    args: readonly string[],
+    options: { env?: NodeJS.ProcessEnv; label: string },
+  ) => {
+    const code = await run(command, args, options.env);
+    signal.throwIfAborted();
+    if (code !== 0)
+      throw new Error(`${options.label} exited with code ${code}`);
+  };
+
+  const boot = async (
+    shards: readonly PlannedShard[],
+    prepare: (shard: PlannedShard) => void,
+  ) => {
+    const queue = [...shards];
+    const worker = async () => {
+      try {
+        while (!signal.aborted && queue.length > 0) {
+          const shard = queue.shift()!;
+          prepare(shard);
+          await runChecked(
+            "sh",
+            ["devnet/isolated-chain/scripts/up.sh", shard.shardDir],
+            { label: `shard s${shard.index} up.sh` },
+          );
+        }
+      } catch (error) {
+        stop(error);
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(4, queue.length) }, worker),
+    );
+    signal.throwIfAborted();
+  };
+
+  const runShard = async (shard: PlannedShard, blueprintPath: string) => {
     const startedAt = Date.now();
-    const child = spawn(
+    const code = await run(
       process.execPath,
       [
         "devnet/watcher-journeys/run-journey-source.mjs",
         "devnet/watcher-journeys/run-all-journeys.main.ts",
       ],
-      {
-        cwd: toolsRoot,
-        env: buildShardProcessEnv({ shard, blueprintPath }),
-        stdio: ["ignore", "pipe", "pipe"],
-      },
+      buildShardProcessEnv({ shard, blueprintPath }),
+      `[s${shard.index}] `,
     );
-    activeChildren.add(child);
-    const prefix = `[s${shard.index}] `;
-    const pipeLines = (
-      stream: NodeJS.ReadableStream | null,
-      target: NodeJS.WriteStream,
-    ) => {
-      if (!stream) return;
-      let buf = "";
-      stream.on("data", (chunk: Buffer) => {
-        buf += chunk.toString("utf8");
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        for (const line of lines) target.write(`${prefix}${line}\n`);
-      });
-      stream.on("end", () => {
-        if (buf.length > 0) target.write(`${prefix}${buf}\n`);
-      });
-    };
-    pipeLines(child.stdout, process.stdout);
-    pipeLines(child.stderr, process.stderr);
-    child.once("exit", (code) => {
-      activeChildren.delete(child);
-      resolvePromise({
-        shard,
-        code: code ?? 1,
-        durationMs: Date.now() - startedAt,
-      });
-    });
-  });
+    return { shard, code, durationMs: Date.now() - startedAt };
+  };
+  return { stop, runChecked, boot, runShard };
+};

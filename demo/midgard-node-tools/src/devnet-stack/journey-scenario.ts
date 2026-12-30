@@ -29,6 +29,12 @@ export const runScenario = async (
   options: { idleMs: number; mode?: JourneyMode },
 ) => {
   const mode: JourneyMode = options.mode ?? "full";
+  const recorded = journey.journal.get<JourneyMode>("mode");
+  if (recorded === undefined) journey.journal.set("mode", mode);
+  else if (recorded !== mode)
+    throw new FatalJourneyError(
+      `Cannot resume a ${recorded} journey in ${mode} mode`,
+    );
   const v = journey.value.bind(journey);
   const lv = journey.l2Value.bind(journey);
   const holding = (label: string) => (utxos: readonly L2Utxo[]) =>
@@ -149,7 +155,7 @@ export const runScenario = async (
       if (daBackendOf(journey.context).scheme === "committee-v1") {
         const retainedUrl = `http://127.0.0.1:${servicePorts(journey.context.run).publicRetainedDaHealth}`;
         await journey.until(
-          "public retained DA to answer ready",
+          "public retained-DA readiness",
           journey.deadlines.readyMs,
           async () => {
             const { status, body } = await journey.http("/readyz", retainedUrl);
@@ -166,11 +172,16 @@ export const runScenario = async (
               `/withdrawal-status?event_id=${withdrawal.withdrawalEventId}`,
               journey.readUrl,
             );
-            if (status === 200 && body.status === "refunded")
+            if (status !== 200) return undefined;
+            if (body.status === "refunded")
               throw new FatalJourneyError(
                 `withdrawal ${withdrawal.withdrawalEventId} was refunded as invalid`,
               );
-            return status === 200 ? body : undefined;
+            if (body.validity != null && body.validity !== "WithdrawalIsValid")
+              throw new FatalJourneyError(
+                `withdrawal ${withdrawal.withdrawalEventId} is invalid (${JSON.stringify(body.validity)})`,
+              );
+            return body;
           },
         );
       }

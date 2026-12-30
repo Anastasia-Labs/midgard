@@ -1,10 +1,9 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
@@ -13,9 +12,12 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
-import { parse as parseDotenv } from "dotenv";
 
-import { removeDirectoryWithDockerState } from "../../src/devnet-stack/warm-cache.js";
+import {
+  cloneDevnetTree,
+  queryWorktreeIdentity,
+  removeDirectoryWithDockerState,
+} from "../../src/devnet-stack/warm-cache-fs.js";
 import { selectJourneyFixtures } from "./catalogue.js";
 import {
   computeDefaultShardCount,
@@ -31,15 +33,12 @@ import {
   type ShardWorkItem,
 } from "./sharded-plan.js";
 import {
-  cloneWatcherTemplate,
   collectShardFamilyResults,
   computeTemplateCacheKey,
-  queryWorktreeIdentity,
+  createShardProcesses,
   readAvailableRamGb,
   readOgmiosTipSlot,
   readValidCachedTemplate,
-  runCheckedSync,
-  runShardProcess,
   sampleDockerMemBytes,
 } from "./sharded-runtime.js";
 
@@ -149,7 +148,7 @@ const main = async (): Promise<void> => {
   const baseDir = resolve(
     options.runDir ?? join(homedir(), `.cache/wj-${runTag}`),
   );
-  const identity = queryWorktreeIdentity(repoRoot, toolsRoot);
+  const identity = queryWorktreeIdentity({ repoRoot, toolsRoot });
   const shards = planShards({
     baseDir,
     assignments,
@@ -192,39 +191,15 @@ const main = async (): Promise<void> => {
 
   const activeComposeDirs = new Set<string>();
   const createdDirs = new Set<string>();
-  const failedTeardownDirs = new Set<string>();
-  const activeChildren = new Set<ChildProcess>();
-  let teardownStarted = false;
-  const teardownAll = (): readonly string[] => {
-    if (teardownStarted) return [...failedTeardownDirs];
-    teardownStarted = true;
-    for (const child of activeChildren) {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // Ignore already exited child.
-      }
-    }
-    for (const dir of [...activeComposeDirs]) {
-      const result = spawnSync("sh", [join(isolatedScripts, "down.sh"), dir], {
-        stdio: "inherit",
-      });
-      if (result.error !== undefined || result.status !== 0) {
-        failedTeardownDirs.add(dir);
-        console.error(
-          `watcher-journeys:sharded: teardown failed for ${dir} (status=${String(result.status)}): retaining directory for inspection`,
-        );
-      }
-      activeComposeDirs.delete(dir);
-    }
-    return [...failedTeardownDirs];
+  const { stop, runChecked, boot, runShard } = createShardProcesses(toolsRoot);
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  let interrupted = false;
+  const interrupt = (signal: NodeJS.Signals) => {
+    interrupted = true;
+    process.exitCode =
+      signal === "SIGINT" ? 130 : signal === "SIGTERM" ? 143 : 129;
+    stop(new Error(`Received ${signal}`));
   };
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-    process.on(sig, () => {
-      teardownAll();
-      process.exit(130);
-    });
-  }
 
   let templateDir: string;
   let templateSourceDir: string;
@@ -234,18 +209,22 @@ const main = async (): Promise<void> => {
   const cacheDir =
     process.env.MIDGARD_WJ_WARM_CACHE_DIR ??
     join(homedir(), ".cache/midgard-wj-warm");
-  const cacheKey = computeTemplateCacheKey({
-    toolsRoot,
-    isolatedScripts,
-    blueprintPath,
-    transportBinaryPath: transportBinarySource,
-  });
+  const cacheKey = options.warmCache
+    ? computeTemplateCacheKey({
+        toolsRoot,
+        isolatedScripts,
+        blueprintPath,
+        transportBinaryPath: transportBinarySource,
+      })
+    : undefined;
 
+  for (const signal of signals) process.on(signal, interrupt);
   try {
     mkdirSync(baseDir, { recursive: true, mode: 0o700 });
-    const cached = options.warmCache
-      ? readValidCachedTemplate(cacheDir, cacheKey)
-      : undefined;
+    const cached =
+      cacheKey !== undefined
+        ? readValidCachedTemplate(cacheDir, cacheKey)
+        : undefined;
     if (cached !== undefined) {
       warmCacheHit = true;
       templateDir = cached.dir;
@@ -266,8 +245,7 @@ const main = async (): Promise<void> => {
         `watcher-journeys:sharded: booting & deploying fresh template in ${templateDir}`,
       );
       createdDirs.add(templateDir);
-      runCheckedSync("sh", [wjGenerateScript], {
-        cwd: toolsRoot,
+      await runChecked("sh", [wjGenerateScript], {
         env: {
           ...process.env,
           ...SHARDED_POSTGRES_TUNING,
@@ -285,11 +263,10 @@ const main = async (): Promise<void> => {
       chmodSync(join(templateDir, "work/midgard-l1-node-transport"), 0o755);
       postgresImage = readShardPostgresImage(join(templateDir, "run.env"));
       activeComposeDirs.add(templateDir);
-      runCheckedSync("sh", [join(isolatedScripts, "up.sh"), templateDir], {
-        cwd: toolsRoot,
+      await runChecked("sh", [join(isolatedScripts, "up.sh"), templateDir], {
         label: "template up.sh",
       });
-      runCheckedSync(
+      await runChecked(
         process.execPath,
         [
           "node_modules/vitest/vitest.mjs",
@@ -299,7 +276,6 @@ const main = async (): Promise<void> => {
           "devnet/watcher-journeys/deployment.test.ts",
         ],
         {
-          cwd: toolsRoot,
           env: {
             ...process.env,
             MIDGARD_WATCHER_JOURNEY_RUN_DIR: templateDir,
@@ -308,23 +284,17 @@ const main = async (): Promise<void> => {
           label: "template deployment.test.ts",
         },
       );
-      const tplEnv = parseDotenv(
-        readFileSync(join(templateDir, "run.env"), "utf8"),
-      );
-      const tipSlot = await readOgmiosTipSlot(
-        Number(tplEnv.MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT),
-      );
-      runCheckedSync("sh", [join(isolatedScripts, "down.sh"), templateDir], {
-        cwd: toolsRoot,
+      const tipSlot = await readOgmiosTipSlot(tplPorts.ogmiosPort);
+      await runChecked("sh", [join(isolatedScripts, "down.sh"), templateDir], {
         label: "template down.sh",
       });
       activeComposeDirs.delete(templateDir);
-      if (options.warmCache) {
+      if (cacheKey !== undefined) {
         mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
         const staging = join(cacheDir, `.staging-${cacheKey}-${process.pid}`);
         const dest = join(cacheDir, cacheKey);
         removeDirectoryWithDockerState(staging, postgresImage);
-        cloneWatcherTemplate(templateDir, staging, postgresImage);
+        cloneDevnetTree(templateDir, staging, postgresImage, "watcher");
         writeFileSync(
           join(staging, "warm-template.json"),
           JSON.stringify(
@@ -353,42 +323,19 @@ const main = async (): Promise<void> => {
       `watcher-journeys:sharded: cloning ${shards.length} shards for ${workItems.length} families`,
     );
     const cloneStartedAt = Date.now();
-    const bootQueue = [...shards];
-    const bootWorkers = Array.from(
-      { length: Math.min(4, bootQueue.length) },
-      async () => {
-        while (bootQueue.length > 0) {
-          const shard = bootQueue.shift()!;
-          if (existsSync(shard.shardDir))
-            throw new Error(
-              `Refusing to overwrite pre-existing shard directory ${shard.shardDir}`,
-            );
-          createdDirs.add(shard.shardDir);
-          cloneWatcherTemplate(templateDir, shard.shardDir, postgresImage!);
-          rewriteClonedWatcherShardFiles({
-            templateDir: templateSourceDir,
-            shard,
-          });
-          activeComposeDirs.add(shard.shardDir);
-          await new Promise<void>((resolveUp, rejectUp) => {
-            const child = spawn(
-              "sh",
-              [join(isolatedScripts, "up.sh"), shard.shardDir],
-              { cwd: toolsRoot, stdio: "inherit" },
-            );
-            child.once("error", rejectUp);
-            child.once("exit", (code) =>
-              code === 0
-                ? resolveUp()
-                : rejectUp(
-                    new Error(`shard s${shard.index} up.sh exited ${code}`),
-                  ),
-            );
-          });
-        }
-      },
-    );
-    await Promise.all(bootWorkers);
+    await boot(shards, (shard) => {
+      if (existsSync(shard.shardDir))
+        throw new Error(
+          `Refusing to overwrite pre-existing shard directory ${shard.shardDir}`,
+        );
+      createdDirs.add(shard.shardDir);
+      cloneDevnetTree(templateDir, shard.shardDir, postgresImage!, "watcher");
+      rewriteClonedWatcherShardFiles({
+        templateDir: templateSourceDir,
+        shard,
+      });
+      activeComposeDirs.add(shard.shardDir);
+    });
     const cloneAndBootMs = Date.now() - cloneStartedAt;
 
     let peakDockerMemBytes = 0;
@@ -403,10 +350,9 @@ const main = async (): Promise<void> => {
 
     const executeStartedAt = Date.now();
     const outcomes = await Promise.all(
-      shards.map((shard) =>
-        runShardProcess({ shard, toolsRoot, blueprintPath, activeChildren }),
-      ),
+      shards.map((shard) => runShard(shard, blueprintPath)),
     ).finally(() => clearInterval(sampler));
+    if (interrupted) return;
     peakDockerMemBytes = Math.max(
       peakDockerMemBytes,
       sampleDockerMemBytes(projects),
@@ -452,18 +398,30 @@ const main = async (): Promise<void> => {
       outcomes.every((o) => o.code === 0) &&
       familyResults.every((f) => f.status === "passed");
     if (!allPassed) process.exitCode = 1;
+  } catch (error) {
+    if (!interrupted) throw error;
   } finally {
-    const failedTeardowns = teardownAll();
-    if (failedTeardowns.length > 0) process.exitCode = 1;
+    for (const dir of activeComposeDirs) {
+      const result = spawnSync("sh", [join(isolatedScripts, "down.sh"), dir], {
+        stdio: "inherit",
+      });
+      if (result.status !== 0) {
+        createdDirs.delete(dir);
+        process.exitCode = 1;
+        console.error(
+          `watcher-journeys:sharded: teardown failed for ${dir} (status=${String(result.status)}): retaining directory for inspection`,
+        );
+      }
+    }
     if (!options.keepShards) {
       const cleanupImage =
         postgresImage ??
         "postgres:15.15-alpine@sha256:d4c38e1c60871a1e8fe5d05b639980ac7827c9e6920a5df663a16f86f398aca6";
       for (const dir of createdDirs) {
-        if (failedTeardownDirs.has(dir)) continue;
         removeDirectoryWithDockerState(dir, cleanupImage);
       }
     }
+    for (const signal of signals) process.off(signal, interrupt);
   }
 };
 

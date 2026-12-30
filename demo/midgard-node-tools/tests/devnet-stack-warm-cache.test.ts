@@ -20,7 +20,7 @@ import {
   type UpOptions,
 } from "../src/devnet-stack/fresh-controller.js";
 import { Journey, runScenario } from "../src/devnet-stack/journey.js";
-import { makeLayout } from "../src/devnet-stack/layout.js";
+import { makeLayout, servicePorts } from "../src/devnet-stack/layout.js";
 import type { HubOracleOneShot } from "../src/devnet-stack/node-env.js";
 import {
   computeWarmCacheKey,
@@ -35,6 +35,7 @@ import {
   exited,
   fakeContext,
   json,
+  makeJourney,
   removeFakeContexts,
 } from "./devnet-stack-journey.fixtures.js";
 
@@ -54,34 +55,17 @@ afterEach(() => {
 describe("warm snapshot cache key and forecast horizon", () => {
   it("computes a stable key sensitive to topology and consensus inputs", () => {
     const layout = makeLayout("/runs/sample");
-    const base = computeWarmCacheKey({
+    const inputs = {
       layout,
       furtherNodes: 0,
       committeeSize: 2,
       daBackend: { scheme: "committee-v1" },
       env: {},
-    });
-    const same = computeWarmCacheKey({
-      layout,
-      furtherNodes: 0,
-      committeeSize: 2,
-      daBackend: { scheme: "committee-v1" },
-      env: {},
-    });
-    const withFurther = computeWarmCacheKey({
-      layout,
-      furtherNodes: 1,
-      committeeSize: 2,
-      daBackend: { scheme: "committee-v1" },
-      env: {},
-    });
-    const withCommittee7 = computeWarmCacheKey({
-      layout,
-      furtherNodes: 0,
-      committeeSize: 7,
-      daBackend: { scheme: "committee-v1" },
-      env: {},
-    });
+    } as const;
+    const base = computeWarmCacheKey(inputs);
+    const same = computeWarmCacheKey(inputs);
+    const withFurther = computeWarmCacheKey({ ...inputs, furtherNodes: 1 });
+    const withCommittee7 = computeWarmCacheKey({ ...inputs, committeeSize: 7 });
     expect(base).toMatch(/^[0-9a-f]{24}$/u);
     expect(same).toBe(base);
     expect(withFurther).not.toBe(base);
@@ -331,10 +315,30 @@ describe("registerUp --stable-window and --warm-cache", () => {
 });
 
 describe("pre-pr journey mode", () => {
-  it("verifies deposits, transfers, public DA readiness, and withdrawal submission without blocking on 15-min payout", async () => {
+  it("refuses switching modes even when the first phase was interrupted", async () => {
+    const context = fakeContext();
+    const start = () =>
+      makeJourney(context, {
+        fetch: async () => json(200, {}),
+        deadlines: { drainMs: 0 },
+      }).journey;
+    await expect(
+      runScenario(start(), { idleMs: 0, mode: "pre-pr" }),
+    ).rejects.toThrow(/unknown test asset/);
+    await expect(runScenario(start(), { idleMs: 0 })).rejects.toThrow(
+      /pre-pr.*full/,
+    );
+  });
+
+  it("checks public retained-DA readiness and rejects invalid or refunded withdrawals before payout", async () => {
     const context = fakeContext();
     let seq = 0;
     let sawWaitPaidOut = false;
+    const readyUrls: string[] = [];
+    let withdrawal: { status: string; validity: string | null } = {
+      status: "projected",
+      validity: "IncorrectWithdrawalValue",
+    };
     const assets = ["tALPHA", "tBETA", "tGAMMA"].map((label, index) => ({
       policyId: `${index + 1}${index + 1}`.repeat(28),
       assetNameHex: Buffer.from(label, "utf8").toString("hex"),
@@ -411,9 +415,11 @@ describe("pre-pr journey mode", () => {
             });
           if (url.includes("/tx-status"))
             return json(200, { status: "committed" });
-          if (url.includes("/withdrawal-status"))
-            return json(200, { status: "pending" });
-          if (url.includes("/readyz")) return json(200, { ready: true });
+          if (url.includes("/withdrawal-status")) return json(200, withdrawal);
+          if (url.includes("/readyz")) {
+            readyUrls.push(url);
+            return json(200, { ready: true });
+          }
           if (url.includes("/matches/")) {
             sawWaitPaidOut = true;
             return json(200, []);
@@ -435,12 +441,25 @@ describe("pre-pr journey mode", () => {
       },
     );
 
-    await runScenario(journey, { idleMs: 0, mode: "pre-pr" });
+    const resume = () => runScenario(journey, { idleMs: 0, mode: "pre-pr" });
+    await expect(resume()).rejects.toThrow(/IncorrectWithdrawalValue/);
+    withdrawal = { status: "refunded", validity: null };
+    await expect(resume()).rejects.toThrow(/refunded/);
+    withdrawal = { status: "awaiting", validity: null };
+    readyUrls.length = 0;
+    await resume();
+    expect(readyUrls).toContain(
+      `http://127.0.0.1:${servicePorts(context.run).publicRetainedDaHealth}/readyz`,
+    );
     expect(journey.deposits()).toHaveLength(1);
     expect(journey.transfers()).toHaveLength(8);
     expect(journey.withdrawals()).toHaveLength(1);
     expect(sawWaitPaidOut).toBe(false);
     expect(journey.journal.get("phase:pre-pr-verify")).toBe("done");
     expect(journey.journal.get("phase:final-drain")).toBeUndefined();
+    const restarted = new Journey(context, {} as HubOracleOneShot, assets, {
+      log: () => {},
+    });
+    await runScenario(restarted, { idleMs: 0, mode: "pre-pr" });
   });
 });

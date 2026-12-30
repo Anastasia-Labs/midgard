@@ -17,7 +17,7 @@ import { FIXTURE_PROJECTION, SIM_K } from "./fork-sim.js";
 /** An own wallet: an enterprise key address, tracked by address only. */
 export const WALLET = Buffer.concat([Buffer.of(0x60), Buffer.alloc(28, 0x77)]);
 /** A wallet the role adds after the origin (untracked until then). */
-export const ADDED = Buffer.concat([Buffer.of(0x60), Buffer.alloc(28, 0x66)]);
+const ADDED = Buffer.concat([Buffer.of(0x60), Buffer.alloc(28, 0x66)]);
 
 const preOrigin = (n: number, address: Buffer): SimUtxo => {
   const txHash = Buffer.alloc(32, 0xdd);

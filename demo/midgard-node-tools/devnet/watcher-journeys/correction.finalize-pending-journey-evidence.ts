@@ -32,7 +32,7 @@ interface JourneyFinalizedEvidenceStamp extends JourneyPendingEvidenceStamp {
  * re-included it at a new point. Earlier families need no live harness
  * process of their own. A restart reads
  * these same requests; already stamped families and older run evidence are left
- * intact. The last selected family polls this sweep until nothing remains.
+ * intact. The campaign polls this sweep until nothing remains.
  */
 export const finalizePendingJourneyEvidence = async ({
   journeysDirectory,

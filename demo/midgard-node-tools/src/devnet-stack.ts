@@ -339,7 +339,7 @@ program
   )
   .option(
     "--mode <mode>",
-    "Journey mode: full (default, waits for L1 withdrawal payout) or pre-pr (verifies deposits, transfers, public DA retention, and withdrawal submission)",
+    "Journey mode: full (default, waits for L1 withdrawal payout) or pre-pr (verifies deposits, transfers, public retained-DA readiness, and withdrawal submission)",
     "full",
   )
   .action(journey);

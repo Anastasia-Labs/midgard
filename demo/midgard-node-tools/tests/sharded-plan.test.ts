@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -6,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -19,16 +20,30 @@ import {
   planShards,
   planTemplatePorts,
   rewriteClonedWatcherShardFiles,
-  SHARDED_PORT_BASE_OFFSET,
   SHARDED_POSTGRES_TUNING,
   shardFamilyResultPath,
   type ShardWorkItem,
   validateShardBaseDir,
-} from "./sharded-plan.js";
+} from "../devnet/watcher-journeys/sharded-plan.js";
 import {
   collectShardFamilyResults,
   computeTemplateCacheKey,
-} from "./sharded-runtime.js";
+  createShardProcesses,
+} from "../devnet/watcher-journeys/sharded-runtime.js";
+import { furtherNodePorts, servicePorts } from "../src/devnet-stack/layout.js";
+import { computeWarmCacheKey } from "../src/devnet-stack/warm-cache.js";
+
+const oneFamilyPerShard = (count: number) =>
+  packShardsLpt(
+    Array.from({ length: count }, (_, i) => ({
+      name: `family_${i}`,
+      forcedInvalid: i === 0,
+      userEvents: 0,
+      historyBlocks: 0,
+      weightSec: 45,
+    })),
+    count,
+  );
 
 const dirs: string[] = [];
 const scratch = () => {
@@ -109,31 +124,15 @@ describe("sharded watcher-journeys planning", () => {
       /sun_path limit/u,
     );
     expect(() => validateShardBaseDir("/var/tmp/wj-run", 8)).not.toThrow();
+    expect(() =>
+      validateShardBaseDir(`/${"a".repeat(70)}`, 1, "123456"),
+    ).toThrow(/sun_path limit/u);
   });
 
   it("plans non-overlapping ports and rewrites cloned shard files", () => {
-    const assignments = packShardsLpt(
-      [
-        {
-          name: "invalidSignature",
-          forcedInvalid: false,
-          userEvents: 0,
-          historyBlocks: 0,
-          weightSec: 45,
-        },
-        {
-          name: "minAda",
-          forcedInvalid: false,
-          userEvents: 1,
-          historyBlocks: 0,
-          weightSec: 365,
-        },
-      ],
-      2,
-    );
     const planned = planShards({
       baseDir: "/var/tmp/wj-test",
-      assignments,
+      assignments: oneFamilyPerShard(2),
       worktreeHash: "deadbeef",
       portOffset: 20,
       runTag: "99",
@@ -210,49 +209,48 @@ describe("sharded watcher-journeys planning", () => {
     expect(overlayOut).not.toContain("/tpl/dir");
   });
 
-  it("allocates template and shard ports strictly above worktree-identity offsets with zero cross-worktree overlap", () => {
-    const items: ShardWorkItem[] = Array.from({ length: 12 }, (_, i) => ({
-      name: `fam_${i}`,
-      forcedInvalid: false,
-      userEvents: 0,
-      historyBlocks: 0,
-      weightSec: 45,
-    }));
-    const assignments = packShardsLpt(items, 12);
-    const seen = new Set<number>();
-    for (const portOffset of [0, 10, 20, 110, 990]) {
-      const tpl = planTemplatePorts(portOffset);
-      expect(tpl.ogmiosPort).toBeGreaterThanOrEqual(
-        2337 + SHARDED_PORT_BASE_OFFSET,
-      );
-      expect(tpl.kupoPort).toBeGreaterThanOrEqual(
-        2442 + SHARDED_PORT_BASE_OFFSET,
-      );
-      expect(tpl.postgresPort).toBeGreaterThanOrEqual(
-        5544 + SHARDED_PORT_BASE_OFFSET,
-      );
-      const planned = planShards({
-        baseDir: "/var/tmp/wj-ports",
-        assignments,
-        worktreeHash: portOffset === 0 ? undefined : `wt${portOffset}`,
+  it("keeps every template and all 52 shards disjoint from every worktree and ordinary service", () => {
+    const offsets = Array.from({ length: 100 }, (_, i) => i * 10);
+    const ordinary = new Set<number>();
+    for (const portOffset of offsets) {
+      const env = {
         portOffset,
-        runTag: "42",
-      });
-      const blockPorts = [
-        tpl.ogmiosPort,
-        tpl.kupoPort,
-        tpl.postgresPort,
-        ...planned.flatMap((s) => [s.ogmiosPort, s.kupoPort, s.postgresPort]),
-      ];
-      for (const port of blockPorts) {
-        expect(port).toBeLessThan(32_768);
-        expect(seen.has(port)).toBe(false);
-        seen.add(port);
+        ogmiosPort: 2337 + portOffset,
+        kupoPort: 2442 + portOffset,
+        postgresPort: 5544 + portOffset,
+      };
+      const ports = servicePorts(env, 7, 16);
+      for (const port of [
+        env.ogmiosPort,
+        env.kupoPort,
+        env.postgresPort,
+        ...Object.values(ports),
+      ])
+        if (typeof port === "number") ordinary.add(port);
+      for (let i = 0; i < 7; i++) {
+        ordinary.add(ports.committeeApi(i));
+        ordinary.add(ports.committeeLibp2p(i));
       }
+      for (let node = 2; node <= 17; node++)
+        for (const port of Object.values(furtherNodePorts(env, node)))
+          ordinary.add(port);
     }
-    expect(() =>
-      validateShardBaseDir(`/${"a".repeat(70)}`, 1, "123456"),
-    ).toThrow(/sun_path limit/u);
+    const assignments = oneFamilyPerShard(52);
+    const allocated = offsets
+      .flatMap((portOffset) => [
+        planTemplatePorts(portOffset),
+        ...planShards({
+          baseDir: "/var/tmp/wj-ports",
+          assignments,
+          portOffset,
+          runTag: "42",
+        }),
+      ])
+      .flatMap((s) => [s.ogmiosPort, s.kupoPort, s.postgresPort]);
+    expect(new Set(allocated).size).toBe(100 * 53 * 3);
+    expect(allocated.filter((port) => ordinary.has(port))).toEqual([]);
+    expect(Math.min(...allocated)).toBeGreaterThan(1023);
+    expect(Math.max(...allocated)).toBeLessThan(32_768);
   });
 
   it("maps transitionTrace to transition-trace/result.json and collects shard results accurately", () => {
@@ -273,7 +271,7 @@ describe("sharded watcher-journeys planning", () => {
     mkdirSync(ttDir, { recursive: true });
     writeFileSync(
       join(ttDir, "result.json"),
-      JSON.stringify({ status: "passed", durationMs: 12_345 }),
+      JSON.stringify({ status: "passed" }),
     );
     const [planned] = planShards({
       baseDir: "/var/tmp/wj-collect",
@@ -300,7 +298,6 @@ describe("sharded watcher-journeys planning", () => {
         shard: 0,
         family: "transitionTrace",
         status: "passed",
-        durationMs: 12_345,
       },
     ]);
   });
@@ -339,37 +336,105 @@ describe("sharded watcher-journeys planning", () => {
     );
   });
 
-  it("invalidates the watcher template cache key when the native transport binary changes", () => {
-    const dir = scratch();
-    const toolsRoot = join(dir, "tools");
-    const isolatedScripts = join(dir, "scripts");
-    mkdirSync(join(toolsRoot, "devnet/preprod"), { recursive: true });
-    mkdirSync(isolatedScripts, { recursive: true });
-    const blueprintPath = join(dir, "plutus.json");
-    const transportBinaryPath = join(dir, "midgard-l1-node-transport");
-    writeFileSync(blueprintPath, '{"validators":[]}');
-    writeFileSync(join(toolsRoot, "devnet/preprod/configuration.json"), "{}");
-    writeFileSync(join(toolsRoot, "devnet/preprod/funding-policy.json"), "{}");
+  it("stops queued boots and waits for the running shells before returning a failure", async () => {
+    const root = scratch();
+    const scripts = join(root, "devnet/isolated-chain/scripts");
+    mkdirSync(scripts, { recursive: true });
     writeFileSync(
-      join(isolatedScripts, "common.sh"),
-      'ISOLATED_CHAIN_CARDANO_NODE_IMAGE="node:1"\n',
+      join(scripts, "up.sh"),
+      `
+      case "$1" in
+        */s0) while [ ! -e ready ]; do sleep 0.01; done; exit 42 ;;
+        */s1) trap 'touch stopped; exit 0' TERM; touch ready ;;
+      esac
+      sleep 10
+    `,
     );
-    writeFileSync(transportBinaryPath, "binary-v1");
+    const shards = planShards({
+      baseDir: "/var/tmp/wj",
+      assignments: oneFamilyPerShard(5),
+      portOffset: 0,
+      runTag: "1",
+    });
+    const started: number[] = [];
+    const processes = createShardProcesses(root);
+    await expect(
+      processes.boot(shards, (shard) => {
+        started.push(shard.index);
+      }),
+    ).rejects.toThrow(/s0.*42/);
+    expect(started).toEqual([0, 1, 2, 3]);
+    expect(existsSync(join(root, "stopped"))).toBe(true);
+    const missing = createShardProcesses(join(root, "missing"));
+    expect((await missing.runShard(shards[0]!, "plutus.json")).code).not.toBe(
+      0,
+    );
+  });
 
-    const key1 = computeTemplateCacheKey({
-      toolsRoot,
-      isolatedScripts,
-      blueprintPath,
-      transportBinaryPath,
+  it("invalidates both caches for producers and only watcher templates for transport changes", () => {
+    const repoRoot = scratch();
+    const toolsRoot = join(repoRoot, "demo/midgard-node-tools");
+    const isolatedScripts = join(toolsRoot, "devnet/isolated-chain/scripts");
+    const blueprintPath = join(repoRoot, "onchain/plutarch/plutus.json");
+    const transportBinaryPath = join(repoRoot, "transport");
+    const write = (path: string, value: string) => {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, value);
+    };
+    write(blueprintPath, '{"validators":[]}');
+    write(blueprintPath + ".deployment.json", "{}");
+    write(join(toolsRoot, "devnet/preprod/configuration.json"), "{}");
+    write(join(toolsRoot, "devnet/preprod/funding-policy.json"), "{}");
+    write(
+      join(isolatedScripts, "common.sh"),
+      'ISOLATED_CHAIN_CARDANO_NODE_IMAGE="node:1"',
+    );
+    write(transportBinaryPath, "binary-v1");
+    const keys = () => ({
+      template: computeTemplateCacheKey({
+        toolsRoot,
+        isolatedScripts,
+        blueprintPath,
+        transportBinaryPath,
+      }),
+      stack: computeWarmCacheKey({
+        layout: { repoRoot, toolsRoot, isolatedChainScripts: isolatedScripts },
+        furtherNodes: 0,
+        committeeSize: 2,
+        daBackend: { scheme: "committee-v1" },
+        env: {},
+      }),
     });
-    writeFileSync(transportBinaryPath, "binary-v2");
-    const key2 = computeTemplateCacheKey({
-      toolsRoot,
-      isolatedScripts,
-      blueprintPath,
-      transportBinaryPath,
-    });
-    expect(key1).toMatch(/^[0-9a-f]{24}$/u);
-    expect(key2).not.toBe(key1);
+    const initial = keys();
+    expect(initial.template).toMatch(/^[0-9a-f]{24}$/u);
+    write(join(toolsRoot, "src/devnet-stack/journey-scenario.ts"), "unrelated");
+    expect(keys()).toEqual(initial);
+    write(transportBinaryPath, "binary-v2");
+    const updated = keys();
+    expect(updated.template).not.toBe(initial.template);
+    expect(updated.stack).toBe(initial.stack);
+    for (const path of [
+      join(isolatedScripts, "nested/generate.sh"),
+      join(toolsRoot, "src/devnet-stack/funding.ts"),
+      join(toolsRoot, "src/devnet-stack/funding-budget.ts"),
+      join(toolsRoot, "src/devnet-stack/deploy.ts"),
+      join(toolsRoot, "src/devnet-stack/chain.ts"),
+      join(toolsRoot, "src/devnet-stack/reserve-float-chain.ts"),
+      join(
+        toolsRoot,
+        "../mg-sequencer/src/index.commands-reference-scripts.ts",
+      ),
+      join(
+        toolsRoot,
+        "../mg-sequencer/src/transactions/reference-publication.publish-reference-scripts.ts",
+      ),
+    ]) {
+      write(path, "original");
+      const before = keys();
+      write(path, "changed");
+      const after = keys();
+      expect(after.template, path).not.toBe(before.template);
+      expect(after.stack, path).not.toBe(before.stack);
+    }
   });
 });

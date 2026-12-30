@@ -41,12 +41,6 @@ const maxForks = computeSafeMaxForks({
   maxCap: 12,
   ciCap: 4,
 });
-const pureMaxForks = computeSafeMaxForks({
-  envVar: "MIDGARD_NODE_TOOLS_FORKS",
-  perForkRssGb: 0.6,
-  maxCap: 12,
-  ciCap: 4,
-});
 
 // mg-sequencer's shard pin: each DB-touching file runs on its worker's own
 // shard of this package's family, whatever it imports. Declared on every
@@ -105,6 +99,7 @@ const pureSharedTests = [
   "./tests/full-stack-watcher.test.ts",
   "./tests/full-stack.test.ts",
   "./tests/operator-compose-follower.test.ts",
+  "./tests/sharded-plan.test.ts",
   "./tests/sign-deployment-release.test.ts",
   "./tests/stress-corpus.test.ts",
   "./tests/stress-open-loop-hardening.test.ts",
@@ -138,6 +133,7 @@ const preprodRehearsalStackTests = [
 export default defineConfig({
   plugins: [rawSqlLoaderPlugin()],
   test: {
+    maxWorkers: maxForks,
     reporters: [["default", { summary: false }]],
     // Workspace packages load from a per-run source bundle; files that need
     // them module-by-module run in `<name>:source`.
@@ -146,7 +142,8 @@ export default defineConfig({
         {
           extends: true,
           test: {
-            ...sharedForksPool({ maxForks: pureMaxForks }),
+            ...sharedForksPool({ maxForks }),
+            sequence: { groupOrder: 0 },
             name: "midgard-node-tools:pure",
             include: pureSharedTests,
           },
@@ -158,6 +155,7 @@ export default defineConfig({
           extends: true,
           test: {
             ...isolatedForksPool({ maxForks }),
+            sequence: { groupOrder: 1 },
             name: "midgard-node-tools",
             // On the project, so the bundle serves the mg-sequencer helpers it
             // imports (see `workspaceBundleProjects`).
@@ -181,6 +179,7 @@ export default defineConfig({
           plugins: [preprodPublicPlugin()],
           test: {
             ...isolatedForksPool({ maxForks }),
+            sequence: { groupOrder: 1 },
             name: "preprod-public-release",
             include: preprodPublicTests,
             globalSetup: [preprodPublicSetup],
@@ -202,6 +201,7 @@ export default defineConfig({
           plugins: [preprodPublicPlugin()],
           test: {
             ...isolatedForksPool({ maxForks }),
+            sequence: { groupOrder: 1 },
             name: "preprod-public-stack",
             include: preprodPublicStackTests,
             setupFiles,
@@ -219,6 +219,7 @@ export default defineConfig({
           plugins: [preprodRehearsalPlugin()],
           test: {
             ...isolatedForksPool({ maxForks }),
+            sequence: { groupOrder: 1 },
             name: "preprod-rehearsal-stack",
             include: preprodRehearsalStackTests,
             setupFiles,

@@ -3,43 +3,30 @@ import { basename, join, resolve } from "node:path";
 
 import { parse as parseDotenv } from "dotenv";
 
+import { MAX_CARDANO_SOCKET_PATH_BYTES } from "../../src/devnet-stack/layout.js";
 import {
-  MAX_CARDANO_SOCKET_PATH_BYTES,
-  type RunEnv,
-} from "../../src/devnet-stack/layout.js";
-import {
-  rewriteRunEnvText,
   slugForRunDir,
-} from "../../src/devnet-stack/warm-cache.js";
+  writeRewrittenRunEnv,
+} from "../../src/devnet-stack/warm-cache-fs.js";
 import { journeyFamilyDirectory } from "./artifacts.js";
 
 /** Synthetic category key for the forced invalid-marked-valid journey. */
 export const FORCED_INVALID_MARKED_VALID_CATEGORY =
   "forced-invalid-marked-valid";
 
-/**
- * Base port offset strictly above `scripts/lib/worktree-identity.mjs`'s
- * `10..990` linked-worktree offset range so sharded runs never collide with
- * sibling worktrees' default devnet ports (`OGMIOS >= 3537`, `KUPO >= 3642`,
- * `POSTGRES >= 6744`).
- */
-export const SHARDED_PORT_BASE_OFFSET = 1200;
-/** Per-worktree-bucket port stride (1 template + up to 19 shards × 10). */
-export const SHARDED_WORKTREE_STRIDE = 200;
+// Between the highest node metrics port and Celestia RPC. Each of the 100
+// worktree offsets gets a template and one triplet per family, including forced.
+const SHARDED_WORKTREE_STRIDE = (1 + 52) * 3;
 
-const baseStrideForWorktree = (portOffset: number): number =>
-  SHARDED_PORT_BASE_OFFSET +
-  Math.floor(portOffset / 10) * SHARDED_WORKTREE_STRIDE;
-
-/** Allocates template L1 ports strictly above sibling worktree defaults. */
-export const planTemplatePorts = (portOffset: number) => {
-  const stride = baseStrideForWorktree(portOffset);
-  return {
-    ogmiosPort: 2337 + stride,
-    kupoPort: 2442 + stride,
-    postgresPort: 5544 + stride,
-  };
+const portsForSlot = (portOffset: number, slot: number) => {
+  if (slot * 3 >= SHARDED_WORKTREE_STRIDE)
+    throw new Error("Shard count exceeds the worktree port range");
+  const first = 10_700 + (portOffset / 10) * SHARDED_WORKTREE_STRIDE + slot * 3;
+  return { ogmiosPort: first, kupoPort: first + 1, postgresPort: first + 2 };
 };
+
+export const planTemplatePorts = (portOffset: number) =>
+  portsForSlot(portOffset, 0);
 
 /** Exact `result.json` path matching `artifacts.ts` (including `transition-trace`). */
 export const shardFamilyResultPath = (
@@ -237,11 +224,6 @@ export const validateShardBaseDir = (
   }
 };
 
-/**
- * Assigns short shard paths, unique Compose project names, and non-overlapping
- * Ogmios/Kupo/Postgres host ports shifted above `worktree-identity`'s `10..990`
- * offset range (`>= 1200`) so shards never collide with sibling worktrees.
- */
 export const planShards = (input: {
   readonly baseDir: string;
   readonly assignments: readonly ShardAssignment[];
@@ -256,36 +238,13 @@ export const planShards = (input: {
     input.worktreeHash === undefined || input.worktreeHash === ""
       ? `midgard_isolated_chain_wj_${tag}`
       : `midgard_isolated_chain_${input.worktreeHash}_wj_${tag}`;
-  const template = planTemplatePorts(input.portOffset);
-  const allocatedPorts = new Set<number>([
-    template.ogmiosPort,
-    template.kupoPort,
-    template.postgresPort,
-  ]);
-  const baseStride = baseStrideForWorktree(input.portOffset);
-  return input.assignments.map((assignment) => {
-    const shardDir = join(baseDir, `s${assignment.index}`);
-    const stride = baseStride + (assignment.index + 1) * 10;
-    const ogmiosPort = 2337 + stride;
-    const kupoPort = 2442 + stride;
-    const postgresPort = 5544 + stride;
-    for (const port of [ogmiosPort, kupoPort, postgresPort]) {
-      if (!Number.isInteger(port) || port < 1 || port > 65535)
-        throw new Error(`Invalid shard port ${port}`);
-      if (allocatedPorts.has(port))
-        throw new Error(`Duplicate shard port ${port}`);
-      allocatedPorts.add(port);
-    }
-    return {
-      ...assignment,
-      shardDir,
-      runId: `wj_${tag}_s${assignment.index}`,
-      composeProject: `${prefix}_s${assignment.index}`,
-      ogmiosPort,
-      kupoPort,
-      postgresPort,
-    };
-  });
+  return input.assignments.map((assignment) => ({
+    ...assignment,
+    shardDir: join(baseDir, `s${assignment.index}`),
+    runId: `wj_${tag}_s${assignment.index}`,
+    composeProject: `${prefix}_s${assignment.index}`,
+    ...portsForSlot(input.portOffset, assignment.index + 1),
+  }));
 };
 
 /**
@@ -306,28 +265,11 @@ export const rewriteClonedWatcherShardFiles = (input: {
   >;
 }): void => {
   const { templateDir, shard } = input;
-  const runEnvPath = join(shard.shardDir, "run.env");
-  const currentEnvText = readFileSync(runEnvPath, "utf8");
-  const parsed = parseDotenv(currentEnvText);
-  const withTuning = {
-    ...parsed,
-    ...SHARDED_POSTGRES_TUNING,
-  };
-  const tuningText = `${Object.entries(withTuning)
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n")}\n`;
-  writeFileSync(
-    runEnvPath,
-    rewriteRunEnvText(tuningText, {
-      runId: shard.runId,
-      runDir: shard.shardDir,
-      composeProject: shard.composeProject,
-      ogmiosPort: shard.ogmiosPort,
-      kupoPort: shard.kupoPort,
-      postgresPort: shard.postgresPort,
-    }),
-    { mode: 0o600 },
-  );
+  writeRewrittenRunEnv(join(shard.shardDir, "run.env"), {
+    ...shard,
+    runDir: shard.shardDir,
+    postgresTuning: SHARDED_POSTGRES_TUNING,
+  });
 
   const configPath = join(shard.shardDir, "config/config.json");
   if (existsSync(configPath)) {
@@ -368,8 +310,3 @@ export type ShardTemplateMeta = Readonly<{
   capturedAtMs: number;
   postgresImage: string;
 }>;
-
-export type RunEnvPorts = Pick<
-  RunEnv,
-  "ogmiosPort" | "kupoPort" | "postgresPort"
->;

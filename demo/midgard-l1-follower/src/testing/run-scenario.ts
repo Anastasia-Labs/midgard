@@ -261,9 +261,7 @@ export const runForkScenario = async (
         throw new ForkFailure(`reference initialize: ${init.kind}`);
       await seedRun.replay(ref, SIM_ORIGIN.height);
     },
-    ...(walletSeed === undefined
-      ? {}
-      : { afterHeight: (ref, height) => seedRun.replay(ref, height) }),
+    afterHeight: walletSeed === undefined ? undefined : seedRun.replay,
   });
   /** Prunes the store under test to completion, in small budgeted steps. */
   const pruneAll = async (): Promise<void> => {

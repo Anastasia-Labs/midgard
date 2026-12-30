@@ -1,19 +1,14 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
-import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { buildFixtureTransaction } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import { retainedTransactionFixture } from "@al-ft/midgard-fault-proofs/test-support/retained-transaction";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 
-import { journeyFamilyDirectory, readJourneyArtifact } from "./artifacts.js";
 import { selectJourneyFixtures } from "./catalogue.js";
 import { selectJourneyDeploymentSource } from "./deployment-source.js";
 import { spendsOwnerOutput } from "./family-owner-requirement.js";
 import type { JourneyFixture } from "./fixture.js";
 import { createForcedTransactionJourneyFixture } from "./forced-order.js";
-import { runAutonomousWatcherJourney } from "./journey-runner.js";
+import { runJourneyCampaign } from "./journey-runner.js";
 import {
   openAttachedJourneySession,
   openJourneySession,
@@ -91,29 +86,6 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
     },
   );
 
-const isCompletedForDeployment = async (
-  resultPath: string,
-  hubOraclePolicyId: string,
-): Promise<boolean> => {
-  if (!existsSync(resultPath)) return false;
-  try {
-    const result = await readJourneyArtifact<{
-      readonly status?: unknown;
-      readonly executionPolicy?: unknown;
-      readonly hubOraclePolicyId?: unknown;
-      readonly completion?: unknown;
-    }>(resultPath);
-    return (
-      result.status === "passed" &&
-      result.executionPolicy === "authenticated-inclusion" &&
-      result.hubOraclePolicyId === hubOraclePolicyId &&
-      result.completion !== undefined
-    );
-  } catch {
-    return false;
-  }
-};
-
 const main = async (): Promise<void> => {
   const source = selectJourneyDeploymentSource(process.env);
   if (source === undefined) {
@@ -125,8 +97,7 @@ const main = async (): Promise<void> => {
     process.env.MIDGARD_WATCHER_JOURNEY_INCLUDE_FORCED_INVALID !== "false";
   const forcedOnly =
     runForcedInvalid &&
-    (process.env.MIDGARD_WATCHER_JOURNEY_FORCED_ONLY === "true" ||
-      process.env.MIDGARD_WATCHER_JOURNEY_CATEGORIES?.trim() === "");
+    process.env.MIDGARD_WATCHER_JOURNEY_FORCED_ONLY === "true";
   const requestedCategories =
     process.env.MIDGARD_WATCHER_JOURNEY_CATEGORIES ??
     FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.filter(
@@ -147,9 +118,6 @@ const main = async (): Promise<void> => {
         );
 
   try {
-    const hubOraclePolicyId = deploymentManifestHubOraclePolicyId(
-      session.context.deployment.manifest,
-    );
     if (session.mode === "attached" && fixtures.length > 0) {
       await fundStackLedgerOwner(session, {
         category: fixtures[0]!.category,
@@ -159,10 +127,7 @@ const main = async (): Promise<void> => {
 
     const prepareBeforeFamily = async (
       fixture: JourneyFixture,
-      familyDirectory = journeyFamilyDirectory(
-        session.context.runDirectory,
-        fixture.category,
-      ),
+      familyDirectory: string,
     ) => {
       await session.familyUnwound();
       const onStage = (name: string) =>
@@ -196,48 +161,17 @@ const main = async (): Promise<void> => {
       });
     };
 
-    for (const [index, fixture] of fixtures.entries()) {
-      const resultPath = join(
-        journeyFamilyDirectory(session.context.runDirectory, fixture.category),
-        "result.json",
-      );
-      if (await isCompletedForDeployment(resultPath, hubOraclePolicyId)) {
-        console.info(
-          `Skipping already-completed family journey ${fixture.category} (${resultPath})`,
-        );
-        continue;
-      }
-      await prepareBeforeFamily(fixture);
-      const isLast = !runForcedInvalid && index === fixtures.length - 1;
-      await runAutonomousWatcherJourney(session.context.runDirectory, fixture, {
-        session,
-        waitForAnchors: isLast,
-      });
-    }
-
-    if (runForcedInvalid) {
-      const forcedDir = join(
-        session.context.runDirectory,
-        "work/journeys",
-        FORCED_INVALID_MARKED_VALID_DIR,
-      );
-      const forcedResultPath = join(forcedDir, "result.json");
-      if (
-        !(await isCompletedForDeployment(forcedResultPath, hubOraclePolicyId))
-      ) {
-        const forcedFixture = buildInvalidMarkedValidFixture();
-        await prepareBeforeFamily(forcedFixture, forcedDir);
-        await runAutonomousWatcherJourney(
-          session.context.runDirectory,
-          forcedFixture,
-          {
-            session,
-            waitForAnchors: true,
+    await runJourneyCampaign(
+      session,
+      fixtures,
+      prepareBeforeFamily,
+      runForcedInvalid
+        ? {
+            fixture: buildInvalidMarkedValidFixture(),
             directoryName: FORCED_INVALID_MARKED_VALID_DIR,
-          },
-        );
-      }
-    }
+          }
+        : undefined,
+    );
 
     if (session.mode === "attached") {
       const resumed = await session.operator2.resume();

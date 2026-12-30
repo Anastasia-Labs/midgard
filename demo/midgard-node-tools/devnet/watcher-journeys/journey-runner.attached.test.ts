@@ -9,8 +9,10 @@ import {
   removePublicTls,
   tls,
 } from "../../tests/full-stack-public-config.fixtures.js";
+import { writeJourneyArtifact } from "./artifacts.js";
 import {
   closeStackWatchers,
+  fingerprint,
   liveStatus,
   removeStackDirectories,
   runningStackWatcher,
@@ -23,6 +25,7 @@ import type {
   StagedJourney,
 } from "./fixture.js";
 import { attachedJourneyMode } from "./journey-runner.attached-mode.js";
+import { runJourneyCampaign } from "./journey-runner.js";
 import { runAutonomousWatcherJourney } from "./journey-runner.run-autonomous-watcher-journey.js";
 import { openAttachedJourneySession } from "./journey-session.open-attached-journey-session.js";
 import {
@@ -47,6 +50,48 @@ const stackShiftCoverMs = () => {
 };
 
 describe("journey runner on an attached stack", () => {
+  it("checks outstanding evidence even when every family has a passed result", async () => {
+    const stack = await runningStackWatcher(liveStatus());
+    const session = await openAttachedJourneySession(
+      stack.context,
+      stack.options(),
+    );
+    try {
+      const directory = join(stack.runDirectory, "work/journeys/doubleSpend");
+      await mkdir(directory);
+      await writeJourneyArtifact(join(directory, "result.json"), {
+        status: "passed",
+        executionPolicy: "authenticated-inclusion",
+        hubOraclePolicyId: fingerprint,
+        completion: {},
+      });
+      await writeJourneyArtifact(
+        join(directory, "pending-evidence-stamp.json"),
+        {
+          hubOraclePolicyId: fingerprint,
+          releaseFinalityPolicyDigest: "stale-policy",
+        },
+      );
+      const unexpected = async (): Promise<never> => {
+        throw new Error("a completed family was restaged");
+      };
+      const resume = () =>
+        runJourneyCampaign(
+          session,
+          [{ category: "doubleSpend", stackShiftCoverMs, stage: unexpected }],
+          unexpected,
+        );
+      await expect(resume()).rejects.toThrow(/stale-policy/);
+      await writeJourneyArtifact(
+        join(directory, "finalized-evidence-stamp.json"),
+        {},
+      );
+      await resume();
+    } finally {
+      await session.close();
+    }
+  });
+
   it("reads the stack's genesis, holds operator-2, and launches nothing", async () => {
     const stack = await runningStackWatcher(liveStatus());
     const session = await openAttachedJourneySession(
