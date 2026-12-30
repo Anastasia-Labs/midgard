@@ -24,17 +24,12 @@ const spendRedeemerPreimage = (dataCborHex: string): Buffer =>
     ],
   });
 
-const buildDeepCmlUnaryData = (depth: number): CML.PlutusData => {
-  let node = CML.PlutusData.new_integer(CML.BigInteger.from_str("0"));
-  for (let level = 0; level < depth; level += 1) {
-    const fields = CML.PlutusDataList.new();
-    fields.add(node);
-    node = CML.PlutusData.new_constr_plutus_data(
-      CML.ConstrPlutusData.new(0n, fields),
-    );
-  }
-  return node;
-};
+/**
+ * The same nesting as Cardano spells it: definite field arrays. Parsed, since
+ * CML copies the whole value for each level built through its constructors.
+ */
+const deepCmlUnaryData = (depth: number): CML.PlutusData =>
+  CML.PlutusData.from_cbor_hex(`${"d87981".repeat(depth)}00`);
 
 const wrapInSpendRedeemers = (data: CML.PlutusData): CML.Redeemers => {
   const redeemerMap = CML.MapRedeemerKeyToRedeemerVal.new();
@@ -47,16 +42,12 @@ const wrapInSpendRedeemers = (data: CML.PlutusData): CML.Redeemers => {
 
 describe("redeemer Data validation without a CML probe", () => {
   it("normalizes a depth-4,043 Cardano redeemer into the exact Midgard preimage", () => {
-    // The deep CML value is constructed level by level, and the admission
-    // direction serializes it rather than parses it.
-    const redeemers = wrapInSpendRedeemers(buildDeepCmlUnaryData(4_043));
+    const redeemers = wrapInSpendRedeemers(deepCmlUnaryData(4_043));
     const preimage = cardanoRedeemersToMidgardPreimageCbor(redeemers);
     expect(preimage.toString("hex")).toBe(
       spendRedeemerPreimage(unaryConstructorDataCborHex(4_043)).toString("hex"),
     );
-    // Measured 12.1 s on a 2-core CI runner (first-ever CI execution of
-    // this suite); the default 5 s budget was calibrated on 32 cores.
-  }, 60_000);
+  });
 
   it("validates deep Midgard redeemer entries without parsing them through CML", () => {
     // Depth 4,043, the depth the admission row above uses, exercises the
