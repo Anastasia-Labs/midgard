@@ -1,13 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { durationShards } from "@al-ft/midgard-test-support/duration-shards";
 import {
   blueprintStampGlobalSetup,
   computeSafeMaxForks,
+  DEFAULT_ISOLATED_TEST_PATTERN,
+  discoverTestFiles,
   isolatedForksPool,
   midgardSourceEnvironments,
+  parseCliExcludes,
   sharedForksPool,
   workspaceBundleProjects,
 } from "@al-ft/midgard-test-support/vitest";
@@ -18,46 +20,19 @@ const WORKER_THREAD_TESTS = "./tests/**/*.worker-thread.test.ts";
 
 // Keep WASM/Lucid/UPLC/native-evaluator/mock/env-mutating files isolated per
 // file; run the remaining ~145 pure TS files in warm shared forks.
-const ISOLATED_PATTERN =
-  /@lucid-evolution\/|cardano-multiplatform-lib|anastasia-labs\/cardano-multiplatform|scalus-uplc|uplc-evaluator|\bEmulator\b|native-validator|plutus-script-evaluator|plutus-script-capability|\bvi\.(?:mock|doMock|unmock|resetModules|stubEnv|stubGlobal)\b|process\.env\.[A-Z0-9_]+\s*=|delete\s+process\.env/u;
+const EXTRA_ISOLATED_PATTERN =
+  /@lucid-evolution\/|cardano-multiplatform-lib|anastasia-labs\/cardano-multiplatform|scalus-uplc|uplc-evaluator|\bEmulator\b|native-validator|plutus-script-evaluator|plutus-script-capability/u;
 
-const listIsolatedTests = (): string[] => {
-  const found: string[] = [];
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === "node_modules" || entry.name === "dist") continue;
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (
-        /\.test\.tsx?$/u.test(entry.name) &&
-        !entry.name.endsWith(".worker-thread.test.ts") &&
-        // Breadth registrations import their Lucid fixtures indirectly.
-        (entry.name.startsWith("data-breadth-boundary") ||
-          ISOLATED_PATTERN.test(readFileSync(full, "utf8")))
-      ) {
-        found.push(`./${relative(PACKAGE_DIR, full).split("\\").join("/")}`);
-      }
-    }
-  };
-  walk(join(PACKAGE_DIR, "tests"));
-  return found.sort();
-};
-
-const cliExcludes = (): string[] => {
-  const out: string[] = [];
-  for (let i = 2; i < process.argv.length; i += 1) {
-    const arg = process.argv[i];
-    if (arg === "--exclude" && process.argv[i + 1] !== undefined) {
-      out.push(process.argv[++i]!);
-    } else if (arg?.startsWith("--exclude=") === true) {
-      out.push(arg.slice("--exclude=".length));
-    }
-  }
-  return out;
-};
-
-const ISOLATED_TESTS = listIsolatedTests();
-const TEST_EXCLUDES = cliExcludes();
+const ISOLATED_TESTS = discoverTestFiles({
+  packageDirectory: PACKAGE_DIR,
+  excludePattern: /\.worker-thread\.test\.ts$/u,
+  match: (rel, source) =>
+    // Breadth registrations import their Lucid fixtures indirectly.
+    basename(rel).startsWith("data-breadth-boundary") ||
+    DEFAULT_ISOLATED_TEST_PATTERN.test(source) ||
+    EXTRA_ISOLATED_PATTERN.test(source),
+});
+const TEST_EXCLUDES = parseCliExcludes();
 if (process.env.MIDGARD_BOUNDARY_CORPUS_JSONL !== undefined) {
   // The corpus generator collects all kinds from the original file.
   TEST_EXCLUDES.push("./tests/data-breadth-boundary-*.test.ts");

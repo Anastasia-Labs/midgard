@@ -154,7 +154,7 @@ describe("synthetic unsigned native Phase A benchmark", () => {
 
     printOperationTable(report.operations);
     const target = {
-      metric: "throughput.value",
+      metric: "throughput",
       operator: ">=",
       value: 2_000,
     } as const;

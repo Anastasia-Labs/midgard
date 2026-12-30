@@ -223,7 +223,7 @@ describe("midgard native tx codec benchmark", () => {
 
     printOperationTable(operations);
     const target = {
-      metric: "throughput.value",
+      metric: "throughput",
       operator: ">=",
       value: 5_000,
     } as const;

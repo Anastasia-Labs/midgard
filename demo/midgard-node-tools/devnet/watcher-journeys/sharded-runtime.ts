@@ -1,6 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { freemem } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -17,17 +16,7 @@ import {
   type ShardTemplateMeta,
 } from "./sharded-plan.js";
 
-export const readAvailableRamGb = (): number => {
-  try {
-    const match = /^MemAvailable:\s+(\d+)\s+kB$/mu.exec(
-      readFileSync("/proc/meminfo", "utf8"),
-    );
-    if (match !== null) return (Number(match[1]) * 1024) / 1024 ** 3;
-  } catch {
-    // Fallback to os.freemem().
-  }
-  return freemem() / 1024 ** 3;
-};
+export { readAvailableRamGb } from "@al-ft/midgard-test-support/forks-pool";
 
 export const computeTemplateCacheKey = (input: {
   readonly toolsRoot: string;

@@ -184,13 +184,13 @@ export const emitSequencerBenchmark = (
   stats: OperationStats,
   operations: number,
   target:
-    | { metric: "throughput.value"; operator: ">="; value: number }
+    | { metric: "throughput"; operator: ">="; value: number }
     | { metric: "latencyMs.p50"; operator: "<"; value: number }
     | null,
 ): void => {
   const passed =
     target === null ||
-    (target.metric === "throughput.value"
+    (target.metric === "throughput"
       ? stats.throughputPerSec >= target.value
       : stats.p50Ms < target.value);
   const record = {
@@ -203,7 +203,7 @@ export const emitSequencerBenchmark = (
     latencyMs: { p50: stats.p50Ms, p95: stats.p95Ms, p99: stats.p99Ms },
     memory: { scope: "process", rssMiB: stats.rssMiB, hwmMiB: stats.maxRssMiB },
     target,
-    status: passed ? "passed" : "failed",
+    status: target === null ? "info" : passed ? "passed" : "failed",
   };
   console.log(`VERIFY_PR_BENCH ${JSON.stringify(record)}`);
 };
