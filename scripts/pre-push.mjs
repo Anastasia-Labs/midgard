@@ -142,7 +142,7 @@ const lockfileStep = (root, changed) =>
       ]
     : [];
 
-const formatSteps = (root, changed) => {
+const styleSteps = (root, changed) => {
   const files = changed.filter(
     (path) =>
       existsSync(resolve(root, path)) &&
@@ -168,8 +168,8 @@ const formatSteps = (root, changed) => {
     defect: ({ exitCode, output }) =>
       exitCode === 1 ? `${tail(output, 40)}\nfix: ${fix}` : undefined,
   });
-  return [
-    ...batches(files).map((paths) =>
+  return {
+    formatting: batches(files).map((paths) =>
       step(
         `formatting of ${String(paths.length)} pushed file(s)`,
         ["node_modules/.bin/prettier", "--check"],
@@ -177,7 +177,7 @@ const formatSteps = (root, changed) => {
         "(cd demo && node_modules/.bin/prettier --write <files>)",
       ),
     ),
-    ...batches(files.filter((path) => /\.tsx?$/u.test(path))).map((paths) =>
+    lint: batches(files.filter((path) => /\.tsx?$/u.test(path))).map((paths) =>
       step(
         `lint of ${String(paths.length)} pushed file(s)`,
         ["node_modules/.bin/eslint", "--no-warn-ignored", "--max-warnings=0"],
@@ -185,7 +185,7 @@ const formatSteps = (root, changed) => {
         "(cd demo && node_modules/.bin/eslint --fix <files>)",
       ),
     ),
-  ];
+  };
 };
 
 const nixStep = (root, changed) =>
@@ -443,12 +443,16 @@ export const planPush = (root, { remote } = {}) => {
     git(root, "diff", "--name-only", "-z", "--no-renames", since, "HEAD"),
   );
   const reads = changed.some((path) => path.startsWith("demo/"));
+  const { formatting, lint } = styleSteps(root, changed);
+  // Linting hundreds of files would spend the time the tests need.
+  const lintLast = lint.length > 1;
   return {
     since,
     changed,
     steps: [
       ...lockfileStep(root, changed),
-      ...formatSteps(root, changed),
+      ...formatting,
+      ...(lintLast ? [] : lint),
       ...nixStep(root, changed),
       ...toolingTests(root, changed),
       ...packageSteps(root, changed, {
@@ -456,6 +460,7 @@ export const planPush = (root, { remote } = {}) => {
         blueprint: reads ? blueprintProblem(root, changed) : undefined,
       }),
       ...plutarchSteps(root, changed),
+      ...(lintLast ? lint : []),
     ],
   };
 };

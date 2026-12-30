@@ -299,4 +299,9 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
   assert.ok(tests.includes("types of lib"));
   assert.ok(!tests.includes("types of app"), "no package sees another's tests");
   assert.ok(!names(["demo/app/src/a.ts"]).includes("types of lib"));
+  assert.match(source[1], /^lint of 1 /u, "a small push is linted first");
+  const many = names(
+    Array.from({ length: 151 }, (_, at) => `demo/lib/src/${String(at)}.ts`),
+  );
+  assert.match(many.at(-1), /^lint of/u, "a large one after its tests");
 });
