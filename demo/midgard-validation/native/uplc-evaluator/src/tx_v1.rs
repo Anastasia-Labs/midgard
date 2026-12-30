@@ -484,10 +484,7 @@ pub fn classify_forced_output_item(item_index: usize, bytes: &[u8]) -> Option<Fo
             if let Some(script_ref) = &decoded.script_ref {
                 if script_ref.language != ScriptLanguage::NativeCardano {
                     if let PlutusDecodeOutcome::Refused { class, .. } =
-                        classify_stored_plutus_script(
-                            script_ref.language as u8,
-                            script_ref.script_bytes,
-                        )
+                        classify_stored_plutus_script(&script_ref.hash, script_ref.script_bytes)
                     {
                         return Some(ForcedOutputFault {
                             item_index,

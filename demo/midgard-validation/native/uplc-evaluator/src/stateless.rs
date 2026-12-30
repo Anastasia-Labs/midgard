@@ -763,7 +763,7 @@ pub fn validate_phase_a_single(
         }
         if wit.language != ScriptLanguage::NativeCardano {
             if let PlutusDecodeOutcome::Refused { class, bit_offset } =
-                classify_stored_plutus_script(wit.language as u8, wit.script_bytes)
+                classify_stored_plutus_script(&wit.hash, wit.script_bytes)
             {
                 return Err(Rejection::new(
                     tx_id,

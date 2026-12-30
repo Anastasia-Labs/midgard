@@ -523,10 +523,7 @@ where
         if let Some(script_ref) = &output.script_ref {
             if script_ref.language != ScriptLanguage::NativeCardano {
                 if let PlutusDecodeOutcome::Refused { class, bit_offset } =
-                    classify_stored_plutus_script(
-                        script_ref.language as u8,
-                        script_ref.script_bytes,
-                    )
+                    classify_stored_plutus_script(&script_ref.hash, script_ref.script_bytes)
                 {
                     return Err(Rejection::new(
                         tx_id,
@@ -990,7 +987,7 @@ where
             }
             let redeemer = exec.redeemer.expect("non-native execution has redeemer");
             let decode_outcome =
-                classify_stored_plutus_script(exec.source.language as u8, exec.source.script_bytes);
+                classify_stored_plutus_script(&exec.source.hash, exec.source.script_bytes);
             let (flat_start, flat_len, phase2_class) = match decode_outcome {
                 PlutusDecodeOutcome::Decoded {
                     flat_start,
