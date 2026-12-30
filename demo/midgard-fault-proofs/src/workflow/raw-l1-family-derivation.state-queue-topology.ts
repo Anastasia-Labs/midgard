@@ -255,22 +255,18 @@ export const stateQueueTopology = async ({
   readonly successor: StateQueueUTxO | undefined;
 }> => {
   const scoped = scope(snapshot, "state_queue");
-  const stateOutputs = scoped.utxos.filter((candidate) =>
-    Object.entries(
-      coreToTxOutput(CML.TransactionOutput.from_cbor_hex(candidate.outputCbor))
-        .assets,
-    ).some(
-      ([unit, quantity]) =>
-        unit.startsWith(definition.stateQueue.policyId) && quantity !== 0n,
-    ),
-  );
+  const stateOutputs = scoped.utxos
+    .map(rawToUtxo)
+    .filter(({ assets }) =>
+      Object.entries(assets).some(
+        ([unit, quantity]) =>
+          unit.startsWith(definition.stateQueue.policyId) && quantity !== 0n,
+      ),
+    );
   const decoded = await Promise.all(
-    stateOutputs.map((candidate) =>
+    stateOutputs.map((utxo) =>
       Effect.runPromise(
-        utxoToStateQueueUTxO(
-          rawToUtxo(candidate),
-          definition.stateQueue.policyId,
-        ),
+        utxoToStateQueueUTxO(utxo, definition.stateQueue.policyId),
       ),
     ),
   );
