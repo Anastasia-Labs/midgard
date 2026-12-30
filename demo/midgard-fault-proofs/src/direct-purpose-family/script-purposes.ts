@@ -15,6 +15,7 @@ import {
   directPurposeAt,
   directReceiveCredentials,
   directSpendInputAt,
+  directSpendInputs,
 } from "../direct-script-derivation/purposes.js";
 
 type Coordinate = SDK.DirectPurposeCoordinate;
@@ -53,15 +54,23 @@ const coordinates = (kind: bigint, count: number): Coordinate[] =>
  * descriptor carry none. */
 export const directPurposeScriptPurposes = (
   material: DirectScriptMaterial,
-): readonly SDK.DirectPurpose[] =>
-  [
+): readonly SDK.DirectPurpose[] => {
+  const spends = directSpendInputs(material);
+  const receives = directReceiveCredentials(material.fields[2]!);
+  return [
     ...coordinates(2n, material.fields[3]!.length),
     ...coordinates(1n, material.fields[5]!.length),
-    ...coordinates(3n, directReceiveCredentials(material.fields[2]!).length),
-    ...coordinates(0n, material.fields[0]!.length).filter(({ index }) =>
-      directPurposeSpendDescriptorPresent(material, index),
+    ...coordinates(3n, receives.length),
+    ...coordinates(0n, spends.length).filter(({ index }) =>
+      material.resolvedInputs.byKey.has(
+        spends[Number(index)]!.item.toString("hex"),
+      ),
     ),
-  ].flatMap((coordinate) => directPurposeAt(material, coordinate) ?? []);
+  ].flatMap(
+    (coordinate) =>
+      directPurposeAt(material, coordinate, { spends, receives }) ?? [],
+  );
+};
 
 /** The script hash of every purpose the walk resolves, in walk order: spends
  * with a script credential, mint policies, required observers, then

@@ -247,22 +247,32 @@ type DecoderInput = OutputReferenceScriptDecodingFinding & {
   readonly admitHonestVerdict?: boolean;
 };
 
-const inspectReferenceScript = ({
-  subject,
-  outputIndex,
-  canonicalTransactionCbor,
-  admitHonestVerdict = false,
-}: DecoderInput): OutputReferenceScriptDecodingEvidence | string => {
+/** `opened` is the accepted transaction a scan over all its outputs holds. */
+const inspectReferenceScript = (
+  {
+    subject,
+    outputIndex,
+    canonicalTransactionCbor,
+    admitHonestVerdict = false,
+  }: DecoderInput,
+  opened?: Readonly<{
+    material: ReturnType<typeof nativeScanFields>;
+    outputItems: readonly Buffer[];
+  }>,
+): OutputReferenceScriptDecodingEvidence | string => {
   classifyOutputReferenceScriptDecodingFinding({ subject, outputIndex });
-  const material = (
-    subject.source_kind === 1n
+  const material =
+    opened?.material ??
+    (subject.source_kind === 1n
       ? deriveMidgardForcedTxFaultEvidenceMaterial
-      : nativeScanFields
-  )(canonicalTransactionCbor);
+      : nativeScanFields)(canonicalTransactionCbor);
   if (material.transactionId.toString("hex") !== subject.transaction_id)
     return fail("transaction identity was substituted");
   const field = material.fieldPreimages[2]!;
-  const output = claimedItem(decodeMidgardFieldPreimage(field), outputIndex);
+  const output = claimedItem(
+    opened?.outputItems ?? decodeMidgardFieldPreimage(field),
+    outputIndex,
+  );
   const dirB = subject.direction === PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION;
   const noFault = (outputBytes: Buffer, includeEmptyHash = false) =>
     buildNoFaultEvidenceBase({
@@ -393,15 +403,9 @@ export const detectOutputReferenceScriptDecodingCompleteReplay = (
 ): readonly OutputReferenceScriptDecodingEvidence[] => {
   const results: OutputReferenceScriptDecodingEvidence[] = [];
   const inspect = (
-    subject: VerdictSubject,
-    bytes: Uint8Array,
-    outputIndex: bigint,
+    ...input: Parameters<typeof inspectReferenceScript>
   ): void => {
-    const result = inspectReferenceScript({
-      subject,
-      outputIndex,
-      canonicalTransactionCbor: bytes,
-    });
+    const result = inspectReferenceScript(...input);
     if (typeof result !== "string") results.push(result);
   };
   block.transactions.forEach((transaction) => {
@@ -409,9 +413,16 @@ export const detectOutputReferenceScriptDecodingCompleteReplay = (
     const subject = acceptedVerdictSubject(
       material.transactionId.toString("hex"),
     );
-    decodeMidgardFieldPreimage(material.fieldPreimages[2]!).forEach(
-      (_item, outputIndex) =>
-        inspect(subject, material.bytes, BigInt(outputIndex)),
+    const outputItems = decodeMidgardFieldPreimage(material.fieldPreimages[2]!);
+    outputItems.forEach((_item, outputIndex) =>
+      inspect(
+        {
+          subject,
+          outputIndex: BigInt(outputIndex),
+          canonicalTransactionCbor: material.bytes,
+        },
+        { material, outputItems },
+      ),
     );
   });
   block.reconstruction.forcedTransactions.forEach((forced) => {
@@ -437,15 +448,15 @@ export const detectOutputReferenceScriptDecodingCompleteReplay = (
           : "OutputReferenceScriptNodeLimit" in reason
             ? reason.OutputReferenceScriptNodeLimit.output_index
             : reason.OutputReferenceScriptDepthLimit.output_index;
-    inspect(
-      forcedVerdictSubject({
+    inspect({
+      subject: forcedVerdictSubject({
         transactionId: forced.value.tx_id,
         sourceKey: forced.key,
         rejectionReason: reason,
       }),
-      forced.fullTransactionCbor,
       outputIndex,
-    );
+      canonicalTransactionCbor: forced.fullTransactionCbor,
+    });
   });
   return Object.freeze(results);
 };

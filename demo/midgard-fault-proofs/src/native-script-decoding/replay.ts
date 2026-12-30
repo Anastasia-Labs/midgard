@@ -55,15 +55,44 @@ export const nativeScriptDecodingDetectionId = (
 ) =>
   `native-script-decoding:${c.sourceKind}:${c.sourceIndex}:${c.outpointSourceKind}:${c.outpointCursor}`;
 
+/** The inputs of one field, and as the proof names them. */
+const fieldInputs = (preimage: Uint8Array) => {
+  const items = decodeMidgardFieldPreimage(preimage);
+  return {
+    items,
+    subjectFieldInputs: items.map((bytes) => {
+      const item = decodeMidgardSpendInputItem(bytes);
+      return {
+        tx_id: Buffer.from(item.txId).toString("hex"),
+        output_index: BigInt(item.outputIndex),
+      };
+    }),
+  };
+};
+
+/** Reads one field's inputs once for a run of coordinates in that field. */
+const fieldInputReader = () => {
+  let held:
+    | { preimage: Uint8Array; inputs: ReturnType<typeof fieldInputs> }
+    | undefined;
+  return (preimage: Uint8Array) => {
+    if (held?.preimage !== preimage)
+      held = { preimage, inputs: fieldInputs(preimage) };
+    return held.inputs;
+  };
+};
+
 export const prepareNativeScriptDecodingReplay = async ({
   current,
   predecessor,
   coordinate,
+  inputsOf = fieldInputs,
 }: {
   current: TransitionTraceReconstruction;
   /** The ledger the block starts from; none when it starts from genesis. */
   predecessor?: Ledger;
   coordinate: NativeScriptDecodingCoordinate;
+  inputsOf?: typeof fieldInputs;
 }) => {
   const forced =
     coordinate.sourceKind === 1
@@ -135,17 +164,10 @@ export const prepareNativeScriptDecodingReplay = async ({
       : deriveMidgardNativeTxFaultEvidenceMaterial(
           Buffer.from(fields.hex, "hex"),
         );
-  const items =
+  const { items, subjectFieldInputs } =
     kind === 0n || kind === 1n
-      ? decodeMidgardFieldPreimage(fields.fieldPreimages[kind === 0n ? 0 : 1]!)
-      : [];
-  const subjectFieldInputs = items.map((bytes) => {
-    const item = decodeMidgardSpendInputItem(bytes);
-    return {
-      tx_id: Buffer.from(item.txId).toString("hex"),
-      output_index: BigInt(item.outputIndex),
-    };
-  });
+      ? inputsOf(fields.fieldPreimages[kind === 0n ? 0 : 1]!)
+      : { items: [], subjectFieldInputs: [] };
   const selected =
     cursor >= 0n && cursor < BigInt(items.length)
       ? items[Number(cursor)]
@@ -331,8 +353,10 @@ export const detectNativeScriptDecodingReplay = async ({
       }
     }
   }
+  const inputsOf = fieldInputReader();
   return collectReplayFindings(candidates, async (coordinate) => {
     const prepared = await prepareNativeScriptDecodingReplay({
+      inputsOf,
       current: block.reconstruction,
       predecessor,
       coordinate,

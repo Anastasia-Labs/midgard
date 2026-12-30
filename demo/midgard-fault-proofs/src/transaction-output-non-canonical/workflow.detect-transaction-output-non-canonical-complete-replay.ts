@@ -1,11 +1,11 @@
 import {
   decodeMidgardFieldPreimage,
   midgardFieldCommitment,
+  selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import { type FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import {
-  acceptedVerdictSubject,
   forcedVerdictSubject,
   PROOF_THREAD_SOURCE_KIND_FORCED,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -26,6 +26,7 @@ import {
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import {
   prepareTransactionOutputEvidence,
+  transactionOutputCanonical,
   type TransactionOutputEvidence,
   transactionOutputEvidenceCloses,
   type TransactionOutputStage,
@@ -54,22 +55,16 @@ export const detectTransactionOutputNonCanonicalCompleteReplay = (
         );
       }
       const fieldIndex = 2 as const;
-      const fieldPreimage = material.fieldPreimages[fieldIndex]!;
+      const fieldPreimage = material.fieldPreimages[fieldIndex];
       return decodeMidgardFieldPreimage(fieldPreimage).flatMap(
         (item, itemIndex) => {
           if (item.length > 16_384) return [];
-          const prepared = prepareTransactionOutputEvidence({
-            finding: {
-              subject: acceptedVerdictSubject(transactionId),
-              fieldIndex,
-              itemIndex: BigInt(itemIndex),
-            },
-            fieldPreimage,
-            committedFieldHashHex:
-              midgardFieldCommitment(fieldPreimage).toString("hex"),
-          });
-          return prepared.decisiveFaultHolds
-            ? [
+          const canonical = transactionOutputCanonical(item);
+          // Refuses a field over the aggregate bound, which no proof can carry.
+          selectMidgardFieldCarriageTier(fieldPreimage.length);
+          return canonical
+            ? []
+            : [
                 {
                   ...acceptedTransactionSubject(transactionId),
                   detectionId: `${TRANSACTION_OUTPUT_NON_CANONICAL_VIOLATION_ID}:${transactionIndex.toString()}:${transactionId}:${fieldIndex.toString()}:${itemIndex.toString()}:${item.length.toString()}`,
@@ -78,8 +73,7 @@ export const detectTransactionOutputNonCanonicalCompleteReplay = (
                   position: BigInt(transactionIndex),
                   diagnostic: `transaction ${transactionId} field ${fieldIndex.toString()} item ${itemIndex.toString()} has illegal width ${item.length.toString()}`,
                 },
-              ]
-            : [];
+              ];
         },
       );
     },

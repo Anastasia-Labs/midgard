@@ -48,34 +48,46 @@ export const directReceiveCredentials = (
     );
 };
 
-/** Keep the raw location as evidence while selecting the producer's spend-only
- * rank. Sorting a copy must not rewrite the committed field or its openings. */
+export type DirectSpendInput = Readonly<{ item: Buffer; rawItemIndex: number }>;
+
+/** Every spend in the producer's spend-only rank, with its raw location as
+ * evidence. Sorting a copy must not rewrite the committed field or its
+ * openings. */
+export const directSpendInputs = (
+  material: DirectScriptMaterial,
+): readonly DirectSpendInput[] =>
+  material.fields[0]!.map((item, rawItemIndex) => ({
+    item,
+    rawItemIndex,
+  })).sort((left, right) => Buffer.compare(left.item, right.item));
+
 export const directSpendInputAt = (
   material: DirectScriptMaterial,
   index: bigint,
-): Readonly<{ item: Buffer; rawItemIndex: number }> | null => {
+): DirectSpendInput | null => {
   if (index < 0n)
     throw new Error("direct script derivation: purpose coordinate differs");
-  const items = material.fields[0]!;
-  if (index >= BigInt(items.length)) return null;
-  return items
-    .map((item, rawItemIndex) => ({ item, rawItemIndex }))
-    .sort((left, right) => Buffer.compare(left.item, right.item))[
-    Number(index)
-  ]!;
+  return directSpendInputs(material)[Number(index)] ?? null;
 };
 
 /** Position is always the canonical purpose ordinal. First output position
- * stays auxiliary evidence; InputSets traversal position is a separate cursor. */
+ * stays auxiliary evidence; InputSets traversal position is a separate cursor.
+ * A caller reading every coordinate passes the two ranked lists it holds. */
 export const directPurposeAt = (
   material: DirectScriptMaterial,
   coordinate: SDK.DirectPurposeCoordinate,
+  ranked?: Readonly<{
+    spends: readonly DirectSpendInput[];
+    receives: readonly DirectReceiveCredential[];
+  }>,
 ): SDK.DirectPurpose | null => {
   if (coordinate.kind < 0n || coordinate.kind > 3n || coordinate.index < 0n)
     throw new Error("direct script derivation: purpose coordinate differs");
   if (coordinate.kind === 0n) {
-    const selected = directSpendInputAt(material, coordinate.index);
-    if (selected === null) return null;
+    const selected = (ranked?.spends ?? directSpendInputs(material))[
+      Number(coordinate.index)
+    ];
+    if (selected === undefined) return null;
     const { item } = selected;
     const value = material.resolvedInputs.byKey.get(item.toString("hex"))?.leaf;
     if (value === undefined)
@@ -112,7 +124,8 @@ export const directPurposeAt = (
       subject: item.toString("hex"),
     };
   }
-  const credentials = directReceiveCredentials(material.fields[2]!);
+  const credentials =
+    ranked?.receives ?? directReceiveCredentials(material.fields[2]!);
   if (coordinate.index >= BigInt(credentials.length)) return null;
   const credential = credentials[Number(coordinate.index)];
   return credential === undefined

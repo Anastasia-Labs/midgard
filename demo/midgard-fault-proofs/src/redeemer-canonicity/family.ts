@@ -103,6 +103,10 @@ export type RedeemerCanonicityEvidence = RedeemerCanonicityFinding &
     absent: boolean;
   }>;
 
+/** The `canonical` verdict of the evidence below, for a scan of redeemers. */
+export const redeemerIsCanonical = (item: Buffer): boolean =>
+  planRedeemerData(item)?.canonical ?? false;
+
 /** Evidence is derived from the exact retained field-8 preimage and commitment. */
 export const prepareRedeemerCanonicityEvidence = ({
   finding: rawFinding,

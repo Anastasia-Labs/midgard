@@ -1,4 +1,5 @@
 import {
+  decodeMidgardFieldArrayHeader,
   decodeMidgardNativeByteListPreimage,
   formatUnknownError,
 } from "@al-ft/midgard-core";
@@ -229,7 +230,10 @@ export const detectInputNoIdxViolationsFromTransactions = async (
         producingTx.nativeTxCompact.validity_code !== 0n
       )
         continue;
-      const producingTxOutputCount = nativeOutputItems(producingTx).length;
+      // Decoding the transaction walked every field to this same count.
+      const producingTxOutputCount = decodeMidgardFieldArrayHeader(
+        producingTx.nativeTx.body.outputsPreimageCbor,
+      ).count;
       if (
         SDK.isInputNoIdxViolation({
           badInputOutputIndex: badInput.output_index,
