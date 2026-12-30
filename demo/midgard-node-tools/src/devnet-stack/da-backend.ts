@@ -30,6 +30,7 @@ import { type Layout, servicePorts } from "./layout.js";
 import type { HubOracleOneShot } from "./node-env.js";
 import { backBondPoolOnce, bondStatus, devnetBondPool } from "./stack.js";
 import { ensureWatcherRelease } from "./watcher.js";
+import type { WatcherModule } from "./watcher-release.js";
 
 export type DevnetDaBackend =
   | { readonly scheme: "committee-v1" }
@@ -329,7 +330,8 @@ export const prepareDaAndWatcherForUp = async (
   context: DeployContext,
   oneShot: HubOracleOneShot,
   journal: Journal,
-  codeStamp?: string,
+  codeStamp: string | undefined,
+  watcher: WatcherModule,
 ): Promise<void> => {
   const { layout, run } = context;
   const daBackend = daBackendOf(context);
@@ -337,7 +339,7 @@ export const prepareDaAndWatcherForUp = async (
     await ensureCommitteeDatabases(context);
     await ensureDaManifests(context, oneShot);
   }
-  await ensureWatcherRelease(context, oneShot);
+  await ensureWatcherRelease(context, oneShot, watcher);
   console.log(`watcher: release ready under ${layout.watcher}`);
   if (daBackend.scheme === "celestia-v1") {
     const {

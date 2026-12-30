@@ -8,7 +8,6 @@ import {
 } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import {
   computeDeploymentManifestJsonDigest,
@@ -27,16 +26,6 @@ import { writeDurableFile, writeOnceFile } from "./durable.js";
 import type { Layout } from "./layout.js";
 
 export type WatcherModule = typeof import("mg-challenger");
-
-/**
- * The watcher package as its own processes run it: the built distribution in
- * the checkout, not a copy bundled into this controller. The release is then
- * produced and verified by exactly the code that later loads it.
- */
-export const loadWatcherModule = (layout: Layout): Promise<WatcherModule> =>
-  import(
-    pathToFileURL(join(layout.watcherRoot, "dist/index.js")).href
-  ) as Promise<WatcherModule>;
 
 export const releasePaths = (layout: Layout) => ({
   authority: join(layout.watcherRelease, "deployment-authority.json"),

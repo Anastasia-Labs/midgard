@@ -23,7 +23,6 @@ import type { HubOracleOneShot } from "./node-env.js";
 import type { ServiceSpec } from "./supervisor.js";
 import {
   ensureWatcherReleaseBundle,
-  loadWatcherModule,
   readFinalizedManifest,
   releasePaths,
   type WatcherModule,
@@ -233,6 +232,7 @@ const configText = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 export const ensureWatcherRelease = async (
   context: DeployContext,
   oneShot: HubOracleOneShot,
+  watcher: WatcherModule,
 ): Promise<void> => {
   const { layout } = context;
   const manifest = readFinalizedManifest(layout);
@@ -243,7 +243,6 @@ export const ensureWatcherRelease = async (
     throw new Error(
       `${layout.contractManifest} belongs to another hub-oracle nonce`,
     );
-  const watcher = await loadWatcherModule(layout);
   const identity = await ensureWatcherReleaseBundle(layout, watcher, manifest);
   await watcher
     .watcherDeploymentReleaseFinalityAuthority(identity)

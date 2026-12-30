@@ -6,11 +6,7 @@ import { Command } from "commander";
 
 import { registerFinalAcceptance } from "./devnet-stack/acceptance-cli.js";
 import { registerAcceptancePayouts } from "./devnet-stack/acceptance-payout-cli.js";
-import {
-  compose,
-  ensureChainGenerated,
-  startL1,
-} from "./devnet-stack/chain.js";
+import { compose } from "./devnet-stack/chain.js";
 import {
   drillCatalogue,
   journeyFinished,
@@ -18,46 +14,22 @@ import {
   runDrills,
   selectDrills,
 } from "./devnet-stack/chaos.js";
+import { STABLE_WINDOW_MS } from "./devnet-stack/chaos-stable.js";
 import {
-  composeDeps,
-  finishOwedRestore,
-} from "./devnet-stack/chaos-restore.js";
-import {
-  STABLE_WINDOW_MS,
-  waitStablyReady,
-} from "./devnet-stack/chaos-stable.js";
-import { loadCommitteeConfigModule } from "./devnet-stack/da.js";
-import {
-  activeWalletRoles,
   daStatusFields,
-  loadDevnetDaBackend,
   preflightUpDaBackend,
-  prepareDaAndWatcherForUp,
   readDevnetDaBackend,
   stopStackCelestia,
 } from "./devnet-stack/da-backend.js";
-import {
-  type DeployContext,
-  ensureArtifacts,
-  ensureDeployed,
-  ensureRegistered,
-} from "./devnet-stack/deploy.js";
+import { ensureArtifacts } from "./devnet-stack/deploy.js";
 import { requireSuccess } from "./devnet-stack/exec.js";
 import {
-  holdRunForResume,
-  type LoadedCode,
   registerUp,
-  runLockPaths,
   startRunUser,
   upDeps,
-  type UpOptions,
 } from "./devnet-stack/fresh-controller.js";
-import { ensureFunded, type FundingRecord } from "./devnet-stack/funding.js";
-import {
-  furtherNodeFundingOutputs,
-  furtherNodeLayout,
-  loadFurtherNodes,
-} from "./devnet-stack/further-nodes.js";
+import type { FundingRecord } from "./devnet-stack/funding.js";
+import { furtherNodeLayout } from "./devnet-stack/further-nodes.js";
 import {
   furtherNodeNumber,
   furtherNodeReports,
@@ -65,38 +37,31 @@ import {
   registerNodeCommands,
   stopFurtherNodes,
 } from "./devnet-stack/further-nodes-cli.js";
-import {
-  committeeSize,
-  loadIdentities,
-  walletInfos,
-} from "./devnet-stack/identities.js";
+import { loadIdentities } from "./devnet-stack/identities.js";
 import { Journal } from "./devnet-stack/journal.js";
 import { Journey, runScenario } from "./devnet-stack/journey.js";
+import type { JourneyMode } from "./devnet-stack/journey-scenario.js";
 import { type Layout, makeLayout, readRunEnv } from "./devnet-stack/layout.js";
-import { acquireLock, lockOwner } from "./devnet-stack/lock.js";
+import { acquireLock } from "./devnet-stack/lock.js";
 import { provisionReserveFloat } from "./devnet-stack/reserve-float-chain.js";
 import { registerServiceRecovery } from "./devnet-stack/service-recovery-cli.js";
 import {
   enduranceReport,
-  preflightServiceConfigs,
   roleProcessesFailClosed,
   serviceSpecs,
   supervisorMaintainers,
   supervisorPaths,
 } from "./devnet-stack/services.js";
 import {
-  ensureSupervisor,
   recordedOneShot,
   recordSupervisorSpecs,
   runningSupervisor,
   serviceReports,
-  startSupervisor,
   stopSupervisor,
   SUPERVISOR_STOP_MS,
-  supervisorRuns,
 } from "./devnet-stack/stack.js";
 import { superviseWithMaintainers } from "./devnet-stack/supervisor.js";
-import { loadWatcherModule } from "./devnet-stack/watcher-release.js";
+import { resumeUp } from "./devnet-stack/up-command.js";
 
 const layoutFor = (runDir: string) =>
   makeLayout(
@@ -120,82 +85,6 @@ const abortOnSignal = () => {
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(signal, () => abort.abort());
   return abort;
-};
-
-/** `up` after the build: only ever run by a controller that did not build. */
-const resumeUp = async (
-  layout: Layout,
-  options: UpOptions,
-  code: LoadedCode,
-) => {
-  const run = await ensureChainGenerated(layout);
-  holdRunForResume(layout, code);
-  const daBackend = loadDevnetDaBackend(layout, options.daBackend);
-  const journal = new Journal(layout.journal);
-  const identities = loadIdentities(layout, options.committeeSize);
-  const roles = activeWalletRoles(daBackend.scheme, committeeSize(identities));
-  const further = loadFurtherNodes(layout, {
-    count: options.furtherNodes,
-    roles,
-    runFunded: journal.get("funding") !== undefined,
-  });
-  const context: DeployContext = {
-    layout,
-    run,
-    identities,
-    artifacts: ensureArtifacts(layout),
-    daBackend,
-  };
-  await preflightServiceConfigs(context, {
-    watcher: await loadWatcherModule(layout),
-    committee:
-      daBackend.scheme === "celestia-v1"
-        ? undefined
-        : await loadCommitteeConfigModule(layout),
-  });
-  if (lockOwner(runLockPaths(layout).drill) === undefined) {
-    const owed = await finishOwedRestore(
-      composeDeps(layout, run),
-      layout.drillsLog,
-    );
-    if (owed !== undefined)
-      console.log(
-        `l1: ${owed.undo} ${owed.service}, owed by the interrupted drill ${owed.drill}`,
-      );
-  }
-  console.log(`l1: starting ${run.composeProject}`);
-  await startL1(layout, run);
-  console.log("l1: ready");
-  const funding = await ensureFunded(
-    layout,
-    run,
-    journal,
-    walletInfos(identities),
-    furtherNodeFundingOutputs(further),
-    roles,
-  );
-  console.log(`funding: confirmed ${funding.txId}`);
-  const oneShot = await ensureDeployed(context);
-  console.log(
-    `deploy: complete (hub oracle ${oneShot.txHash}#${oneShot.outputIndex})`,
-  );
-  await provisionReserveFloat(layout, run, journal);
-  await prepareDaAndWatcherForUp(context, oneShot, journal, code.stamp);
-  const specs = serviceSpecs(context, oneShot);
-  const supervisor = await ensureSupervisor({
-    running: () => runningSupervisor(layout),
-    runs: () => supervisorRuns(layout, specs, code.stamp),
-    stop: () => stopSupervisor(layout, SUPERVISOR_STOP_MS),
-    start: async () => startSupervisor(layout),
-  });
-  await waitStablyReady(context, oneShot, options.readyTimeoutMs, {
-    supervisorPid: supervisor,
-  });
-  const names = specs.map((spec) => spec.name);
-  console.log(
-    `services: ready, stable for ${STABLE_WINDOW_MS / 1000} s (${names.join(", ")})`,
-  );
-  await ensureRegistered(context, oneShot);
 };
 
 /** Everything a running stack needs, read from the run's records only. */
@@ -292,14 +181,23 @@ const down = async (options: { runDir: string; l1: boolean }) => {
   if (options.l1) {
     const run = readRunEnv(layout);
     requireSuccess(
-      await compose(layout, run, ["stop"], "l1-stop"),
+      await compose(layout, run, ["down"], "l1-down"),
       "stopping the L1 containers",
     );
     console.log(`l1: stopped ${run.composeProject}`);
   }
 };
 
-const journey = async (options: { runDir: string; idle: string }) => {
+const journey = async (options: {
+  runDir: string;
+  idle: string;
+  mode: string;
+}) => {
+  if (options.mode !== "full" && options.mode !== "pre-pr")
+    throw new Error(
+      `--mode must be "full" or "pre-pr", not ${JSON.stringify(options.mode)}`,
+    );
+  const mode: JourneyMode = options.mode;
   const layout = layoutFor(options.runDir);
   startRunUser(layout, "journey");
   const { context, oneShot } = runningContext(layout);
@@ -310,6 +208,7 @@ const journey = async (options: { runDir: string; idle: string }) => {
   await provisionReserveFloat(layout, context.run, journal);
   await runScenario(new Journey(context, oneShot, funding.assets), {
     idleMs: Number(options.idle) * 1000,
+    mode,
   });
   console.log("journey: complete");
 };
@@ -437,6 +336,11 @@ program
     "--idle <seconds>",
     "Length of the idle period with no activity",
     "300",
+  )
+  .option(
+    "--mode <mode>",
+    "Journey mode: full (default, waits for L1 withdrawal payout) or pre-pr (verifies deposits, transfers, public DA retention, and withdrawal submission)",
+    "full",
   )
   .action(journey);
 

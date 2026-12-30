@@ -279,7 +279,11 @@ export const createPublishedWatcherBlockActor = async ({
       ),
     );
     await awaitFreshTip();
-    const schedulerStart = BigInt(chain.now() + 39_999);
+    // Must be slot-aligned minus 1 ms (matching Plutus pclosedBounds upper =
+    // slotStart(validTo) - 1 when validTo = schedulerStart + 1).
+    const schedulerLeadMs =
+      lucid.config?.().network === "Custom" ? 11_999 : 39_999;
+    const schedulerStart = BigInt(chain.now() + schedulerLeadMs);
     const appointedDatum = Data.to(
       {
         ActiveOperator: { operator: operatorVkey, start_time: schedulerStart },

@@ -411,7 +411,7 @@ export const waitForServices = async (
         `services: waiting on ${pending.map((r) => `${r.name}${r.reasons === undefined ? "" : ` ${JSON.stringify(r.reasons).slice(0, 200)}`}`).join("; ")}`,
       );
     }
-    await sleep(5_000);
+    await sleep(1_000);
   }
 };
 
@@ -445,7 +445,7 @@ export const waitForService = async (
         `${service.name}: waiting${report.reasons === undefined ? "" : ` ${JSON.stringify(report.reasons).slice(0, 300)}`}`,
       );
     }
-    await sleep(5_000);
+    await sleep(1_000);
   }
 };
 

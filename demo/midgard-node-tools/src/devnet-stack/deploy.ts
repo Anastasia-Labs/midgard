@@ -81,15 +81,19 @@ const runNodeCommand = (
   options: {
     readonly oneShot?: HubOracleOneShot;
     readonly timeoutMs: number;
+    readonly extraEnv?: Readonly<Record<string, string>>;
   },
 ) =>
   execLogged(process.execPath, ["dist/index.js", ...args], {
     cwd: context.layout.nodeRoot,
-    env: nodeEnvironment({
-      ...context,
-      oneShot: options.oneShot,
-      role: "command",
-    }),
+    env: {
+      ...nodeEnvironment({
+        ...context,
+        oneShot: options.oneShot,
+        role: "command",
+      }),
+      ...options.extraEnv,
+    },
     logDir: context.layout.stepLogs,
     label,
     timeoutMs: options.timeoutMs,
@@ -102,10 +106,12 @@ export const nodeCli = async (
   label: string,
   oneShot?: HubOracleOneShot,
   timeoutMs = 1_800_000,
+  extraEnv?: Readonly<Record<string, string>>,
 ) =>
   runNodeCommand(context, args, label, {
     oneShot,
     timeoutMs,
+    extraEnv,
   });
 
 type RunState = {
@@ -165,8 +171,9 @@ const publishReferenceScripts = async (
 ) => {
   const { layout } = context;
   for (let attempt = 1; ; attempt += 1) {
+    const state = runState();
     const fresh =
-      needsFreshAuthPolicy(runState(), Date.now()) &&
+      needsFreshAuthPolicy(state, Date.now()) &&
       (await nonceUnspent(context.run, oneShot))
         ? [
             "--fresh-redeploy",
@@ -174,6 +181,12 @@ const publishReferenceScripts = async (
             "reference-script auth policy expired before publication completed; protocol not initialized",
           ]
         : [];
+    // Brand-new auth policy (no earlier attempt could have minted under it):
+    // authorize skipping the 5-min cold-start restartBound sleep on Custom devnet.
+    const isColdStart =
+      (attempt === 1 &&
+        state?.identity?.referenceScriptAuthPolicy === undefined) ||
+      fresh.length > 0;
     if (fresh.length > 0)
       console.log(
         "deploy: auth policy expired before init; publishing under a replacement policy",
@@ -192,6 +205,9 @@ const publishReferenceScripts = async (
       oneShot,
       // Publishing the full roster takes well over 30 minutes on a devnet.
       4 * 3_600_000,
+      isColdStart
+        ? { MIDGARD_REFERENCE_PUBLICATION_COLD_START: "1" }
+        : undefined,
     );
     if (result.code === 0) return;
     if (attempt >= PUBLICATION_ATTEMPTS)

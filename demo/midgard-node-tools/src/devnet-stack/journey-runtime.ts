@@ -95,8 +95,8 @@ export class JourneyRuntime {
       ((message) =>
         console.log(`${new Date().toISOString()} journey: ${message}`));
     this.fetch = options.fetch ?? ((input, init) => fetch(input, init));
-    this.pollMs = options.pollMs ?? 5_000;
-    this.retryInitialMs = options.retryInitialMs ?? 5_000;
+    this.pollMs = options.pollMs ?? 1_000;
+    this.retryInitialMs = options.retryInitialMs ?? 1_000;
     this.retryMaxMs = options.retryMaxMs ?? 60_000;
     this.cliTimeoutMs = options.cliTimeoutMs ?? 600_000;
     this.httpTimeoutMs = options.httpTimeoutMs ?? 30_000;

@@ -121,6 +121,12 @@ const main = async (): Promise<void> => {
       "Set MIDGARD_WATCHER_JOURNEY_STACK_CONFIG (+ operator-2 env), MIDGARD_WATCHER_JOURNEY_DEVNET_STACK_RUN_DIR or MIDGARD_WATCHER_JOURNEY_RUN_DIR before running watcher journeys.",
     );
   }
+  const runForcedInvalid =
+    process.env.MIDGARD_WATCHER_JOURNEY_INCLUDE_FORCED_INVALID !== "false";
+  const forcedOnly =
+    runForcedInvalid &&
+    (process.env.MIDGARD_WATCHER_JOURNEY_FORCED_ONLY === "true" ||
+      process.env.MIDGARD_WATCHER_JOURNEY_CATEGORIES?.trim() === "");
   const requestedCategories =
     process.env.MIDGARD_WATCHER_JOURNEY_CATEGORIES ??
     FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.filter(
@@ -128,9 +134,7 @@ const main = async (): Promise<void> => {
         category !== "daHashPreimage" &&
         (source.mode !== "stack" || !STACK_DA_REFUSED_CATEGORIES.has(category)),
     ).join(",");
-  const fixtures = selectJourneyFixtures(requestedCategories);
-  const runForcedInvalid =
-    process.env.MIDGARD_WATCHER_JOURNEY_INCLUDE_FORCED_INVALID !== "false";
+  const fixtures = forcedOnly ? [] : selectJourneyFixtures(requestedCategories);
 
   const session =
     source.mode === "devnet"
@@ -192,7 +196,7 @@ const main = async (): Promise<void> => {
       });
     };
 
-    for (const fixture of fixtures) {
+    for (const [index, fixture] of fixtures.entries()) {
       const resultPath = join(
         journeyFamilyDirectory(session.context.runDirectory, fixture.category),
         "result.json",
@@ -204,9 +208,10 @@ const main = async (): Promise<void> => {
         continue;
       }
       await prepareBeforeFamily(fixture);
+      const isLast = !runForcedInvalid && index === fixtures.length - 1;
       await runAutonomousWatcherJourney(session.context.runDirectory, fixture, {
         session,
-        waitForAnchors: true,
+        waitForAnchors: isLast,
       });
     }
 

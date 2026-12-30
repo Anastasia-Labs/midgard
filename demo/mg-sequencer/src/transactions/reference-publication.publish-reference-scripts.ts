@@ -21,14 +21,20 @@ import {
   submitPublicationFunding,
 } from "./reference-publication.journal.js";
 import {
+  allocateFundingToLanes,
+  computeLaneSplitAmounts,
   CONSOLIDATION_INPUTS,
+  evaluateColdStartSkip,
   key,
   type Lane,
-  MAX_OUTSTANDING_BYTES,
+  matchConfirmedSplitLanes,
+  matchLaneSplitOutputIndexes,
+  packReferencePublicationBatches,
   type Publication,
-  referencePublicationFundingRequired,
-  referencePublicationLaneCount,
+  recordColdStartSubmission,
+  referencePublicationLaneFundingRequired,
   type ReferencePublicationOptions,
+  resolveReferencePublicationTuning,
 } from "./reference-publication.reference-publication-funding-required.js";
 import { signOverSpentOutputs } from "./utils.wallet-view.js";
 import { isPlainAdaOnlyUtxo } from "./wallet-hygiene.js";
@@ -69,7 +75,8 @@ export const publishReferenceScripts = async ({
   // after a rollback opens a new one.
   const plan = await Effect.runPromise(journal.openPlan);
   const walletAddress = await lucid.wallet().address();
-  const wait = options.wait ?? (() => pause(1_000));
+  const tuning = resolveReferencePublicationTuning(lucid, options);
+  const wait = options.wait ?? (() => pause(tuning.pollIntervalMs));
   let deadline = Date.now() + 30 * 60_000;
   const madeProgress = () => {
     deadline = Date.now() + 30 * 60_000;
@@ -146,26 +153,48 @@ export const publishReferenceScripts = async ({
   if (missing(targets, canonical).length === 0) return resolveRoster(canonical);
 
   // Lost memory cannot prove whether an earlier submission was accepted. Every
-  // invocation crosses the enforced upper validity bound before allocating funds.
-  const restartBound = lucid.unixTimeToSlot(
-    lucid.slotToUnixTime(lucid.currentSlot()) +
-      SDK.REFERENCE_SCRIPT_PUBLICATION_VALIDITY_MS,
-  );
-  await Effect.runPromise(
-    Effect.logInfo(
-      `Reference publication restart reconciliation: mode=${options.mode},wait_until_slot=${restartBound}`,
-    ),
-  );
-  while ((await options.synchronize()) < restartBound) await waitForProgress();
-  // Own addresses were read once, before the wait: an earlier publication
-  // that landed during it spent outputs that read still holds.
-  const own = [...new Set([address, walletAddress])];
-  const held = (await Promise.all(own.map((at) => lucid.utxosAt(at)))).flat();
-  if ((await lucid.utxosByOutRef(held)).length !== held.length)
-    throw new Error(
-      "An earlier reference publication landed after this command read its wallet; run the command again",
+  // invocation crosses the enforced upper validity bound before allocating funds,
+  // except on a provably cold Custom devnet with zero canonical refs and no
+  // prior live intents in the journal.
+  const readWalletView = () =>
+    Effect.runPromise(journal.walletView(lucid, walletAddress));
+  const { skip: skipColdRestartWait, preloadedWalletView } =
+    await evaluateColdStartSkip({
+      lucid,
+      authPolicyId: authPolicy.policyId,
+      canonicalSize: canonical.size,
+      tuning,
+      planKind: plan.kind,
+      readWalletView,
+    });
+  if (skipColdRestartWait) {
+    await Effect.runPromise(
+      Effect.logInfo(
+        `Reference publication cold-start skip: mode=${options.mode},canonical=0`,
+      ),
     );
-  canonical = await readReferences();
+  } else {
+    const restartBound = lucid.unixTimeToSlot(
+      lucid.slotToUnixTime(lucid.currentSlot()) +
+        SDK.REFERENCE_SCRIPT_PUBLICATION_VALIDITY_MS,
+    );
+    await Effect.runPromise(
+      Effect.logInfo(
+        `Reference publication restart reconciliation: mode=${options.mode},wait_until_slot=${restartBound}`,
+      ),
+    );
+    while ((await options.synchronize()) < restartBound)
+      await waitForProgress();
+    // Own addresses were read once, before the wait: an earlier publication
+    // that landed during it spent outputs that read still holds.
+    const own = [...new Set([address, walletAddress])];
+    const held = (await Promise.all(own.map((at) => lucid.utxosAt(at)))).flat();
+    if ((await lucid.utxosByOutRef(held)).length !== held.length)
+      throw new Error(
+        "An earlier reference publication landed after this command read its wallet; run the command again",
+      );
+    canonical = await readReferences();
+  }
   // Past the restart bound no earlier publication can still land: references
   // change only here and where this one signs.
   const known: OutRef[] = [...canonical.values()];
@@ -179,15 +208,19 @@ export const publishReferenceScripts = async ({
       targetNames: remaining.map((t) => t.name),
     });
 
-  const laneCount = referencePublicationLaneCount(options.mode);
-  const depth = options.mode === "chained" ? 3 : 1;
-  const batches: SDK.ReferenceScriptTarget[][] = [];
-  for (let i = 0; i < remaining.length; i += 4)
-    batches.push(remaining.slice(i, i + 4));
+  const batches = packReferencePublicationBatches(
+    remaining,
+    tuning.byteAwarePacking,
+  );
+  const laneCount =
+    tuning.fastDevnet && options.mode === "chained"
+      ? Math.min(tuning.laneCount, Math.max(2, batches.length))
+      : tuning.laneCount;
+  const depth = tuning.depth;
   // The wallet view: own facts no live intent holds, plus the change
   // live own intents predict.
   const funding = (
-    await Effect.runPromise(journal.walletView(lucid, walletAddress))
+    preloadedWalletView ?? (await readWalletView())
   ).utxos.filter(
     (utxo) => isPlainAdaOnlyUtxo(utxo) && !reserved.has(key(utxo)),
   );
@@ -225,6 +258,7 @@ export const publishReferenceScripts = async ({
         "Funding consolidation must produce one plain wallet output",
       );
     const output = coreToTxOutput(outputs.get(0));
+    recordColdStartSubmission(lucid, authPolicy.policyId);
     const hash = await Effect.runPromise(
       submitPublicationFunding(journal, lucid, unsigned, "consolidate", plan, {
         funds,
@@ -253,15 +287,9 @@ export const publishReferenceScripts = async ({
     fundingCheckpoints.push([...funding]);
     madeProgress();
   }
-  const groups: UTxO[][] = Array.from({ length: laneCount }, () => []);
-  const balances = Array<bigint>(laneCount).fill(0n);
-  for (const utxo of SDK.orderReferenceScriptFundingUtxos(funding)) {
-    const lane = laneCount === 1 || balances[0]! <= balances[1]! ? 0 : 1;
-    groups[lane]!.push(utxo);
-    balances[lane]! += utxo.assets.lovelace;
-  }
+  const { groups, balances } = allocateFundingToLanes(funding, laneCount);
   const requirements = groups.map((_, index) =>
-    referencePublicationFundingRequired(
+    referencePublicationLaneFundingRequired(
       lucid,
       address,
       batches.filter((_, i) => i % laneCount === index).flat(),
@@ -270,27 +298,14 @@ export const publishReferenceScripts = async ({
   );
   let splitWasConfirmed = false;
   // Reuse disjoint confirmed roots when sufficient. Otherwise confirm one split.
-  if (
-    laneCount === 2 &&
-    groups.some((_, i) => balances[i]! < requirements[i]!)
-  ) {
-    const balance = balances[0]! + balances[1]!;
-    const available =
-      balance - SDK.SCRIPT_REF_PUBLICATION_FUNDING_BUFFER_LOVELACE;
-    if (available < requirements[0]! + requirements[1]!)
-      throw new Error(
-        `Insufficient plain wallet funding for two publication lanes: available=${available.toString()},required=${(requirements[0]! + requirements[1]!).toString()}`,
-      );
-    const surplus = available - requirements[0]! - requirements[1]!;
-    const amounts = [
-      requirements[0]! + surplus / 2n,
-      requirements[1]! + surplus - surplus / 2n,
-    ];
-    const unsigned = await lucid
-      .newTx()
-      .collectFrom([...funding])
-      .pay.ToAddress(walletAddress, { lovelace: amounts[0]! })
-      .pay.ToAddress(walletAddress, { lovelace: amounts[1]! })
+  if (laneCount > 1 && groups.some((_, i) => balances[i]! < requirements[i]!)) {
+    const amounts = computeLaneSplitAmounts(balances, requirements);
+    let splitBuilder = lucid.newTx().collectFrom([...funding]);
+    for (const amount of amounts)
+      splitBuilder = splitBuilder.pay.ToAddress(walletAddress, {
+        lovelace: amount,
+      });
+    const unsigned = await splitBuilder
       .validTo(
         lucid.slotToUnixTime(lucid.currentSlot()) +
           SDK.REFERENCE_SCRIPT_PUBLICATION_VALIDITY_MS,
@@ -300,29 +315,13 @@ export const publishReferenceScripts = async ({
         coinSelection: false,
         presetWalletInputs: [...funding],
       });
-    const splitOutputs = unsigned.toTransaction().body().outputs();
-    const requiredOutputIndexes: number[] = [];
-    for (const amount of amounts) {
-      const index = Array.from(
-        { length: splitOutputs.len() },
-        (_, i) => i,
-      ).find((i) => {
-        const output = coreToTxOutput(splitOutputs.get(i));
-        return (
-          !requiredOutputIndexes.includes(i) &&
-          output.address === walletAddress &&
-          output.assets.lovelace === amount &&
-          output.scriptRef == null &&
-          output.datum == null &&
-          output.datumHash == null &&
-          Object.keys(output.assets).length === 1
-        );
-      });
-      if (index === undefined)
-        throw new Error("Funding split omitted an exact lane output");
-      requiredOutputIndexes.push(index);
-    }
+    const requiredOutputIndexes = matchLaneSplitOutputIndexes(
+      unsigned.toTransaction().body().outputs(),
+      walletAddress,
+      amounts,
+    );
     signal?.throwIfAborted();
+    recordColdStartSubmission(lucid, authPolicy.policyId);
     const hash = await Effect.runPromise(
       submitPublicationFunding(journal, lucid, unsigned, "split", plan, {
         funds,
@@ -340,25 +339,17 @@ export const publishReferenceScripts = async ({
       await options.synchronize();
       const outputs = await lucid.utxosByOutRef(refs);
       if (
-        outputs.length === 2 &&
+        outputs.length === laneCount &&
         outputs.every(
           (utxo) => utxo.address === walletAddress && isPlainAdaOnlyUtxo(utxo),
         )
       ) {
-        groups[0] = outputs.filter(
-          (output) =>
-            output.outputIndex === requiredOutputIndexes[0] &&
-            output.assets.lovelace === amounts[0],
+        const matched = matchConfirmedSplitLanes(
+          outputs,
+          requiredOutputIndexes,
+          amounts,
         );
-        groups[1] = outputs.filter(
-          (output) =>
-            output.outputIndex === requiredOutputIndexes[1] &&
-            output.assets.lovelace === amounts[1],
-        );
-        if (groups.some((group) => group.length !== 1))
-          throw new Error(
-            "Canonical split outputs differ from the signed transaction",
-          );
+        groups.splice(0, groups.length, ...matched);
         splitWasConfirmed = true;
         break;
       }
@@ -379,13 +370,14 @@ export const publishReferenceScripts = async ({
     lanes.flatMap((lane) => lane.records.filter((record) => !record.confirmed));
   const withinOutstandingByteBudget = () =>
     outstanding().reduce((sum, record) => sum + record.cbor.length / 2, 0) <=
-    MAX_OUTSTANDING_BYTES;
+    tuning.maxOutstandingBytes;
   // Out-ref lookups, not a scan; a rolled-back reference is missing from both.
   const readKnownReferences = async () =>
     referencesAmong(await lucid.utxosByOutRef(known));
   const send = sendPublication(journal, lucid, plan);
   const submit = async (record: Publication) => {
     signal?.throwIfAborted();
+    recordColdStartSubmission(lucid, authPolicy.policyId);
     const submittedAt = Date.now();
     metrics.submissionAttempts += 1;
     try {
@@ -478,7 +470,7 @@ export const publishReferenceScripts = async ({
                   targets,
                   authPolicy,
                   reserved,
-                  options,
+                  options: { ...options, coldStart: false },
                   signal,
                   journal,
                 });
@@ -492,8 +484,12 @@ export const publishReferenceScripts = async ({
             lane.records.flatMap((record) => record.targets),
             canonical,
           );
-          for (let i = retry.length; i > 0; i -= 4)
-            lane.queue.unshift(retry.slice(Math.max(0, i - 4), i));
+          const retryBatches = packReferencePublicationBatches(
+            retry,
+            tuning.byteAwarePacking,
+          );
+          for (let i = retryBatches.length - 1; i >= 0; i -= 1)
+            lane.queue.unshift(retryBatches[i]!);
           lane.records.splice(
             0,
             lane.records.length,
@@ -659,14 +655,14 @@ export const publishReferenceScripts = async ({
         }
         throw cause;
       }
-      if (record.cbor.length / 2 > MAX_OUTSTANDING_BYTES)
+      if (record.cbor.length / 2 > tuning.maxOutstandingBytes)
         throw new Error(
           "Signed publication exceeds the outstanding byte budget",
         );
       if (
         outstanding().reduce((sum, tx) => sum + tx.cbor.length / 2, 0) +
           record.cbor.length / 2 >
-        MAX_OUTSTANDING_BYTES
+        tuning.maxOutstandingBytes
       )
         continue;
       lane.queue.shift();

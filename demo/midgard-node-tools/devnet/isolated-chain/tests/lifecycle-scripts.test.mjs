@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -176,13 +177,31 @@ test("up starts the run's services from its run.env and follows their logs", asy
   assert.deepEqual(followed, ["cardano-node", "kupo", "ogmios", "postgres"]);
   for (const call of follows)
     assert.deepEqual(call.argv.slice(0, compose.length), compose);
-  // The socket is opened to the host user through a pinned helper image.
-  assert.ok(rest.some((call) => call.argv[0] === "run"));
+  // When umask 0000 already created a host-writable socket, no extra helper container is spawned.
+  assert.ok(!rest.some((call) => call.argv[0] === "run"));
   for (const service of ["cardano-node", "ogmios", "kupo", "postgres"]) {
     const pid = Number(
       readFileSync(join(runDir, "logs", `${service}.follower.pid`), "utf8"),
     );
     assert.ok(alive(pid), `${service} follower is running`);
+  }
+});
+
+test("up falls back to the pinned helper image when the socket is not host-writable", async () => {
+  const socketPath = join(runDir, "cardano/ipc/node.socket");
+  chmodSync(socketPath, 0o000);
+  writeFileSync(calls, "");
+  try {
+    const result = await run("sh", [join(scripts, "up.sh"), runDir], {
+      env: callerEnv,
+      timeoutMs: 20_000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    await followCalls();
+    const [, ...rest] = dockerCalls();
+    assert.ok(rest.some((call) => call.argv[0] === "run"));
+  } finally {
+    chmodSync(socketPath, 0o666);
   }
 });
 

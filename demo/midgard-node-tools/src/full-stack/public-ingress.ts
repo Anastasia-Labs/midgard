@@ -1,10 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { SUBMIT_HTTP_BODY_MAX_BYTES } from "mg-sequencer/commands/http/submission-capacity";
 import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
 
+import { renderPublicIngress } from "../../../mg-sequencer/scripts/public-ingress.mjs";
 import { publicOriginHost } from "./node-tls.js";
 import type { StackProcesses } from "./process.js";
 import { CONTAINER, HARDENED } from "./public-containers.js";
@@ -16,23 +16,11 @@ export type Upstreams = {
   site?: { hostname: string; socketPath: string };
 };
 
-type PublicIngressModule = {
-  renderPublicIngress: (
-    env: Record<string, string | undefined>,
-    options: Upstreams & {
-      hostname: string;
-      submitBodyBytes: number;
-      clientActiveMax: number;
-    },
-  ) => string;
-};
-
 /**
  * The public TLS ingress's Compose service. Its nginx configuration comes from
- * the node's own renderer (`scripts/public-ingress.mjs` under the node
- * directory) with the node's own limits: its largest submit body and its
- * per-client cap on requests in flight, so the ingress never admits what the
- * node would refuse.
+ * the node's own renderer (`scripts/public-ingress.mjs` under `mg-sequencer`)
+ * with the node's own limits: its largest submit body and its per-client cap
+ * on requests in flight, so the ingress never admits what the node would refuse.
  */
 export async function publicIngress(
   { config, env }: StackProcesses,
@@ -43,9 +31,6 @@ export async function publicIngress(
   },
 ) {
   const inputs = config.public!;
-  const { renderPublicIngress } = (await import(
-    pathToFileURL(join(config.nodeRoot, "scripts/public-ingress.mjs")).href
-  )) as PublicIngressModule;
   const configPath = join(input.servicesDirectory, "public-ingress.conf");
   await writeFile(
     configPath,

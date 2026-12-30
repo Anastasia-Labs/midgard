@@ -364,6 +364,10 @@ export type UpOptions = {
   readonly committeeSize?: 2 | 7;
   /** `--da-backend` / `--celestia-*`; absent, the run keeps what it recorded (default: committee-v1). */
   readonly daBackend?: UpDaBackendRequest;
+  /** `--stable-window <seconds>` converted to ms; absent uses `STABLE_WINDOW_MS`. */
+  readonly stableWindowMs?: number;
+  /** `--warm-cache`: reuse/populate a pre-deployed L1+state snapshot cache. */
+  readonly warmCache?: boolean;
 };
 
 /**
@@ -416,6 +420,14 @@ export const registerUp = (
       "--celestia-bin-dir <dir>",
       "Directory containing celestia-appd and celestia binaries (only with --celestia-mode local-node)",
     )
+    .option(
+      "--stable-window <seconds>",
+      "How long services must stay stably ready before up succeeds (default: 300)",
+    )
+    .option(
+      "--warm-cache",
+      "Reuse or populate a warm pre-deployed L1+state snapshot cache when safely within 3k/f",
+    )
     .action(
       async (options: {
         runDir: string;
@@ -427,6 +439,8 @@ export const registerUp = (
         celestiaMode?: string;
         celestiaNamespace?: string;
         celestiaBinDir?: string;
+        stableWindow?: string;
+        warmCache?: boolean;
       }) => {
         const furtherNodes =
           options.furtherNodes === undefined
@@ -437,6 +451,18 @@ export const registerUp = (
           (!Number.isSafeInteger(furtherNodes) || furtherNodes < 0)
         )
           throw new Error("--further-nodes must be a whole number");
+        const stableWindowSeconds =
+          options.stableWindow === undefined
+            ? undefined
+            : Number(options.stableWindow);
+        if (
+          stableWindowSeconds !== undefined &&
+          (!Number.isSafeInteger(stableWindowSeconds) ||
+            stableWindowSeconds < 0)
+        )
+          throw new Error(
+            "--stable-window must be a non-negative whole number",
+          );
         const committeeSize =
           options.committeeSize === undefined
             ? undefined
@@ -462,6 +488,10 @@ export const registerUp = (
           ...(furtherNodes === undefined ? {} : { furtherNodes }),
           ...(committeeSize === undefined ? {} : { committeeSize }),
           ...(daBackend === undefined ? {} : { daBackend }),
+          ...(stableWindowSeconds === undefined
+            ? {}
+            : { stableWindowMs: stableWindowSeconds * 1000 }),
+          ...(options.warmCache === true ? { warmCache: true } : {}),
         };
         const { deps, launch } = wire(up);
         exit(await runUp(up.build, deps, launch));

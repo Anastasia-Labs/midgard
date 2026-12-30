@@ -317,7 +317,7 @@ export const stackLedgerOwnerDepositStatus =
   };
 
 /** Polls the stack's tail no faster than this while the deposit is pending. */
-const LEDGER_OWNER_POLL_MS = 30_000;
+const LEDGER_OWNER_POLL_MS = 2_000;
 
 type StackLedgerOwnerSession = Readonly<{
   context: StackJourneyContext;

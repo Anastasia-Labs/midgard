@@ -1,3 +1,4 @@
+import { daBackendOf } from "./da-backend.js";
 import { USER_ROLES, type UserRole } from "./identities.js";
 import type { Journey } from "./journey.js";
 import { FatalJourneyError } from "./journey-cli.js";
@@ -13,6 +14,9 @@ import {
   sameValue,
   type Value,
 } from "./journey-values.js";
+import { servicePorts } from "./layout.js";
+
+export type JourneyMode = "full" | "pre-pr";
 
 const byLovelace = (utxos: readonly L2Utxo[]) =>
   [...utxos].sort((left, right) =>
@@ -22,8 +26,9 @@ const byLovelace = (utxos: readonly L2Utxo[]) =>
 /** The scripted scenario. Every phase resumes from the journal. */
 export const runScenario = async (
   journey: Journey,
-  options: { idleMs: number },
+  options: { idleMs: number; mode?: JourneyMode },
 ) => {
+  const mode: JourneyMode = options.mode ?? "full";
   const v = journey.value.bind(journey);
   const lv = journey.l2Value.bind(journey);
   const holding = (label: string) => (utxos: readonly L2Utxo[]) =>
@@ -35,30 +40,58 @@ export const runScenario = async (
       ?.outRef;
   const largest = (utxos: readonly L2Utxo[]) => byLovelace(utxos)[0]?.outRef;
 
-  await journey.phase("operator-l2-fees-baseline", async () => {
-    await recordOperatorL2FeeBaseline(journey);
-  });
-  await journey.phase("deposits-concurrent", async () => {
-    await Promise.all([
-      journey.deposit(
+  if (mode === "full") {
+    await journey.phase("operator-l2-fees-baseline", async () => {
+      await recordOperatorL2FeeBaseline(journey);
+    });
+  }
+  if (mode === "pre-pr") {
+    // Submit one multi-asset L1 deposit so pre-pr does not wait out the 180 s
+    // L1 linked-list predecessor protection window on additional root inserts;
+    // L2 transfers then distribute to userB and userC before concurrent tests.
+    await journey.phase("deposits-pre-pr", async () => {
+      await journey.deposit(
         "A1",
         "userA",
-        v(2_000n, { tALPHA: 10_000n, tBETA: 5_000n }),
-      ),
-      journey.deposit("B1", "userB", v(1_500n, { tGAMMA: 8_000n })),
-      journey.deposit("C1", "userC", v(1_000n)),
-    ]);
-  });
-  await journey.phase("deposits-repeat", async () => {
-    await Promise.all([
-      journey.deposit("A2", "userA", v(500n, { tGAMMA: 3_000n })),
-      journey.deposit("B2", "userB", v(400n, { tALPHA: 2_000n })),
-    ]);
-  });
+        v(2_000n, { tALPHA: 10_000n, tBETA: 5_000n, tGAMMA: 8_000n }),
+      );
+    });
+  } else {
+    await journey.phase("deposits-concurrent", async () => {
+      await Promise.all([
+        journey.deposit(
+          "A1",
+          "userA",
+          v(2_000n, { tALPHA: 10_000n, tBETA: 5_000n }),
+        ),
+        journey.deposit("B1", "userB", v(1_500n, { tGAMMA: 8_000n })),
+        journey.deposit("C1", "userC", v(1_000n)),
+      ]);
+    });
+    await journey.phase("deposits-repeat", async () => {
+      await Promise.all([
+        journey.deposit("A2", "userA", v(500n, { tGAMMA: 3_000n })),
+        journey.deposit("B2", "userB", v(400n, { tALPHA: 2_000n })),
+      ]);
+    });
+  }
   await journey.phase("deposits-credited", async () => {
     for (const deposit of journey.deposits())
       await journey.waitCredited(deposit);
   });
+  if (mode === "pre-pr") {
+    await journey.phase("transfers-pre-pr-fanout", async () => {
+      const toB = await journey.transfer(
+        "T0a",
+        "userA",
+        "userB",
+        lv(500n, { tGAMMA: 4_000n }),
+      );
+      await journey.waitTransfer(toB, "committed");
+      const toC = await journey.transfer("T0b", "userA", "userC", lv(400n));
+      await journey.waitTransfer(toC, "committed");
+    });
+  }
   await journey.phase("transfers-concurrent", async () => {
     const sent = await Promise.all([
       journey.transfer("T1", "userA", "userB", lv(100n, { tALPHA: 1_000n })),
@@ -96,13 +129,58 @@ export const runScenario = async (
     await journey.wait(remaining);
     await journey.waitReady();
   });
-  await journey.phase("withdrawals-concurrent", async () => {
-    await Promise.all([
-      journey.withdraw("W1", "userA", 1, holding("tALPHA")),
-      journey.withdraw("W2", "userB", 1, holding("tGAMMA")),
-      journey.withdraw("W3", "userC", 1, adaOnly),
-    ]);
-  });
+  if (mode === "pre-pr") {
+    // Submit one multi-asset withdrawal so pre-pr verifies L2->L1 withdrawal
+    // admission & mg-node projection without waiting 180 s per extra root insert.
+    await journey.phase("withdrawals-pre-pr", async () => {
+      await journey.withdraw("W1", "userA", 1, holding("tALPHA"));
+    });
+  } else {
+    await journey.phase("withdrawals-concurrent", async () => {
+      await Promise.all([
+        journey.withdraw("W1", "userA", 1, holding("tALPHA")),
+        journey.withdraw("W2", "userB", 1, holding("tGAMMA")),
+        journey.withdraw("W3", "userC", 1, adaOnly),
+      ]);
+    });
+  }
+  if (mode === "pre-pr") {
+    await journey.phase("pre-pr-verify", async () => {
+      if (daBackendOf(journey.context).scheme === "committee-v1") {
+        const retainedUrl = `http://127.0.0.1:${servicePorts(journey.context.run).publicRetainedDaHealth}`;
+        await journey.until(
+          "public retained DA to answer ready",
+          journey.deadlines.readyMs,
+          async () => {
+            const { status, body } = await journey.http("/readyz", retainedUrl);
+            return status === 200 && body.ready !== false ? body : undefined;
+          },
+        );
+      }
+      for (const withdrawal of journey.withdrawals()) {
+        await journey.until(
+          `withdrawal ${withdrawal.withdrawalEventId} to be visible on mg-node`,
+          journey.deadlines.readMs,
+          async () => {
+            const { status, body } = await journey.http(
+              `/withdrawal-status?event_id=${withdrawal.withdrawalEventId}`,
+              journey.readUrl,
+            );
+            if (status === 200 && body.status === "refunded")
+              throw new FatalJourneyError(
+                `withdrawal ${withdrawal.withdrawalEventId} was refunded as invalid`,
+              );
+            return status === 200 ? body : undefined;
+          },
+        );
+      }
+      await journey.waitReady();
+      journey.log(
+        `pre-pr journey verified ${journey.deposits().length} deposits, ${journey.transfers().length} committed transfers, and ${journey.withdrawals().length} admitted withdrawals`,
+      );
+    });
+    return;
+  }
   await journey.phase("activity-after-withdrawals", async () => {
     await journey.withdraw("W4", "userA", 2, largest);
     await journey.deposit("B3", "userB", v(250n, { tBETA: 1_000n }));

@@ -91,14 +91,14 @@ export type FloatOutcome =
 
 const RECORD_PREFIX = "reserve-float:";
 const CONFIRM_TIMEOUT_MS = 300_000;
-const POLL_MS = 2_000;
+const POLL_MS = 500;
 /**
  * How long one float step keeps retrying failures: well past the longest L1
  * outage a drill injects (a 60 s Kupo or Ogmios stop, a cardano-node
  * restart), since the journey runs this step while drills run.
  */
 export const FLOAT_STEP_TIMEOUT_MS = 10 * 60_000;
-const RETRY_MS = 10_000;
+const RETRY_MS = 2_000;
 
 /** Only a pure-ADA, NoDatum, script-free output can serve as the float. */
 const isFloatCandidate = (output: ChainOutput) =>
