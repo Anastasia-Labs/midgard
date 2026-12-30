@@ -370,8 +370,8 @@ test("mutation text is taken verbatim, and the mutation options belong to mutate
   assert.throws(() => parse(["mutate", "--from"]), /--from requires a value/u);
   const errors = [];
   t.mock.method(console, "error", (line) => errors.push(line));
-  assert.equal(await main(["test", "--package", "x", "--target", TARGET]), 1);
-  assert.equal(await main(["mutate", "restore", "--from", "x"]), 1);
+  assert.equal(await main(["test", "--package", "x", "--target", TARGET]), 2);
+  assert.equal(await main(["mutate", "restore", "--from", "x"]), 2);
   assert.match(errors[0], /--target is supported only for mutate/u);
   assert.match(errors[1], /--from is supported only for mutate/u);
 });
