@@ -4,7 +4,10 @@ use rayon::prelude::*;
 
 use crate::{
     fast_hash::FastHashSet,
-    hashing::{branch_hash, branch_merkle, common_prefix_length, digest, leaf_hash, path_nibbles},
+    hashing::{
+        branch_hash, branch_merkle, common_prefix_length, leaf_hash, path_nibbles,
+        update_branch_merkle,
+    },
     owner::NodeCache,
     storage::KvStore,
     Hash, Node, Op, ABSOLUTE_MAX_ARENA_NODES, EMPTY_ROOT, MAX_SAFE_TRIE_SIZE, ZERO_HASH,
@@ -1959,42 +1962,10 @@ fn compute_node_hash(node: &WorkingNode) -> Result<(Hash, Option<[Hash; 15]>), S
     match node {
         WorkingNode::Leaf(leaf) => Ok((leaf_hash(&leaf.prefix, &leaf.value)?, None)),
         WorkingNode::Branch(branch) => {
-            let merkle = if branch.merkle_valid && branch.dirty_mask == 0 {
-                branch.merkle
-            } else if branch.merkle_valid && branch.dirty_mask.count_ones() <= 3 {
-                let mut m = branch.merkle;
-                let mut mask = branch.dirty_mask;
-                while mask != 0 {
-                    let b = mask.trailing_zeros() as usize;
-                    mask &= mask - 1;
-                    let mut index = 16 + b;
-                    let mut current = if (branch.present_mask & (1 << b)) != 0 {
-                        branch.child_hashes[b]
-                    } else {
-                        ZERO_HASH
-                    };
-                    while index > 1 {
-                        let sibling_index = index ^ 1;
-                        let sibling = if sibling_index >= 16 {
-                            let s = sibling_index - 16;
-                            if (branch.present_mask & (1 << s)) != 0 {
-                                branch.child_hashes[s]
-                            } else {
-                                ZERO_HASH
-                            }
-                        } else {
-                            m[sibling_index - 1]
-                        };
-                        current = if index % 2 == 0 {
-                            digest(&[&current, &sibling])
-                        } else {
-                            digest(&[&sibling, &current])
-                        };
-                        index >>= 1;
-                        m[index - 1] = current;
-                    }
-                }
-                m
+            let merkle = if branch.merkle_valid {
+                let mut merkle = branch.merkle;
+                update_branch_merkle(&mut merkle, &branch.child_hashes, branch.dirty_mask);
+                merkle
             } else {
                 branch_merkle(&branch.option_child_hashes())
             };
