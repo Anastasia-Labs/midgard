@@ -3,9 +3,7 @@ import { posix, resolve } from "node:path";
 
 import {
   DEMO,
-  deploymentProfileInputs,
   goldenChannels,
-  matchesAny,
   workflowRunsCheck,
   workspaceDependencyClosure,
 } from "./derive.mjs";

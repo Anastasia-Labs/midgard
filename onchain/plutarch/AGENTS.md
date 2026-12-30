@@ -6,6 +6,6 @@
   `docs/agents/contracts.md` before changing a deployment parameter. A
   validator never re-checks its own parameters.
 - Remove a check only by citing the fact in `docs/ledger-invariants.md` or
-  `docs/cross-validator-facts.md` that covers it, and never add a check one of
-  them already covers.
+  `docs/cross-validator-facts.md`, both beside this file, that covers it, and
+  never add a check one of them already covers.
 - `plutus.json` is build output: never edit or commit it.

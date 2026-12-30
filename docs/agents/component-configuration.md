@@ -24,6 +24,9 @@ YAML.
 | Fault-proof watcher       | `demo/mg-challenger/config.yaml`     | Prover and availability challenger                               |
 | Public retained DA reader | Its own directory's `config.yaml`    | No wallet; dedicated libp2p identity                             |
 
+Runtime genesis is empty on every network, so L2 wallets are funded only by deposits.
+The `TESTNET_GENESIS_WALLET_*` seeds create no balances.
+
 Templates are in each package as `config.example.yaml`; the public reader has
 `public-retained-da.config.example.yaml`. The sequencer and the DA committee also
 have `config.preprod-public.example.yaml`, listing every setting the

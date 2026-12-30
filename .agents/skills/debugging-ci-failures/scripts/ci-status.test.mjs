@@ -265,6 +265,17 @@ describe("verdicts", () => {
     assert.equal(invoke(world).code, EXIT.passed);
   });
 
+  test("a cancelled push run is not a pass, whatever the pull-request run says", () => {
+    const world = baseWorld({
+      runs: [
+        runOf(101, 1, "Plutarch CI", "success"),
+        runOf(102, 2, "Midgard Node CI", "success"),
+        { ...runOf(103, 2, "Midgard Node CI", "cancelled"), event: "push" },
+      ],
+    });
+    assert.notEqual(invoke(world).code, EXIT.passed);
+  });
+
   test("a rerun that passed replaces the failed run of the same event", () => {
     const world = baseWorld({
       runs: [

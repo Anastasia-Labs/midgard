@@ -16,7 +16,12 @@ every required job of the pushed commit. A cancelled run is not a pass.
 `node scripts/preflight.mjs --run ID` runs one CI check locally, and
 `node scripts/preflight.mjs --full --list` prints every ID.
 
-Neither runs a live node. After a change to a service, its stores or its startup,
+After changing a validator parameter or deployment profile, also run
+`pnpm --dir demo deployment:check preprod-testing`. After changing how L1 transactions
+are built, funded or timed, run `test:tx-prep:sdk`, `:node` and `:emulator` with
+`pnpm --dir demo run`.
+
+None of this runs a live node. After a change to a service, its stores or its startup,
 also run a devnet (`running-the-devnet` skill).
 
 Say what you ran and what you did not.

@@ -112,7 +112,6 @@ const valueOptions = new Set([
   "base",
   "output",
   "input",
-  "proof-kind",
   "run-id",
   "branch",
   "maxWorkers",
@@ -188,6 +187,9 @@ export const parse = (argv) => {
   return options;
 };
 
+/** The command line was wrong, so nothing ran. */
+class UsageError extends Error {}
+
 export const main = async (argv) => {
   let options;
   try {
@@ -229,59 +231,49 @@ export const main = async (argv) => {
   process.on("SIGINT", abort);
   process.on("SIGTERM", abort);
   const required = (key) => {
-    if (!options[key]) throw new Error(`--${key} is required`);
+    if (!options[key]) throw new UsageError(`--${key} is required`);
     return options[key];
   };
   const execution = {
     signal: controller.signal,
     sourceOnly: options["source-only"] ?? false,
     seed: Number(options.seed ?? 1),
-    proofKind: options["proof-kind"] ?? "candidate-pass",
   };
   let result;
   try {
-    if (
-      ![
-        "candidate-pass",
-        "baseline-reproduction",
-        "causal-guard-mutant",
-        "model-inspection",
-      ].includes(execution.proofKind)
-    )
-      throw new Error("unknown or non-synthetic proof kind");
     if (options.plan && command !== "prepare" && !campaign)
-      throw new Error(
+      throw new UsageError(
         `--plan is not supported for ${command}; no command was executed`,
       );
     if (options.execute && command !== "prepare")
-      throw new Error(`--execute is not supported for ${command}`);
+      throw new UsageError(`--execute is not supported for ${command}`);
     if (options["source-only"] && !["prepare", "test"].includes(command))
-      throw new Error(`--source-only is not supported for ${command}`);
+      throw new UsageError(`--source-only is not supported for ${command}`);
     const vitestOption = vitestOptions.find((key) =>
       key === "exclude" ? options.excludes.length : options[key] !== undefined,
     );
     if (vitestOption && command !== "test")
-      throw new Error(`--${vitestOption} is supported only for test`);
+      throw new UsageError(`--${vitestOption} is supported only for test`);
     if (options.changed !== undefined && command !== "test")
-      throw new Error("--changed is supported only for test");
+      throw new UsageError("--changed is supported only for test");
     if (options["timeout-seconds"] !== undefined && command !== "test")
-      throw new Error("--timeout-seconds is supported only for test");
+      throw new UsageError("--timeout-seconds is supported only for test");
     if (
       options["timeout-seconds"] !== undefined &&
       !/^[1-9][0-9]*$/u.test(options["timeout-seconds"])
     )
-      throw new Error("--timeout-seconds must be a positive whole number");
+      throw new UsageError("--timeout-seconds must be a positive whole number");
     const mutateOption = mutateOptions.find(
       (key) => options[key] !== undefined,
     );
     if (mutateOption && (command !== "mutate" || action))
-      throw new Error(`--${mutateOption} is supported only for mutate`);
+      throw new UsageError(`--${mutateOption} is supported only for mutate`);
     if (
       options.force &&
       command !== "build" &&
       !(command === "worktree" && action === "remove")
     )
-      throw new Error(`--force is not supported for ${command}`);
+      throw new UsageError(`--force is not supported for ${command}`);
     if (
       (campaign && !options.plan) ||
       ([
@@ -410,7 +402,9 @@ export const main = async (argv) => {
         ? campaignPlan(root, required("input"))
         : await runCampaign(root, required("input"), execution);
     else
-      throw new Error(`unknown command ${options.words.join(" ")}; use --help`);
+      throw new UsageError(
+        `unknown command ${options.words.join(" ")}; use --help`,
+      );
     if (options.output) atomicJson(resolve(options.output), result);
     if (result?.schema === "midgard-contrib-changed/v1")
       console.error(
@@ -438,7 +432,7 @@ export const main = async (argv) => {
     return result?.exitCode ?? 0;
   } catch (error) {
     console.error(`contrib: ${error.message}`);
-    return 1;
+    return error instanceof UsageError ? 2 : 1;
   } finally {
     process.off("SIGINT", abort);
     process.off("SIGTERM", abort);

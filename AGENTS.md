@@ -33,6 +33,8 @@ Two kinds of failure get opposite treatment:
   appear only in wire, storage and manifest values.
 - While working, run the tests your change reaches; the push hook and CI run
   the rest (`docs/agents/verification.md`).
+- Other sessions work in this repository. Check for uncommitted changes, and never
+  clean, revert or reset what is not yours.
 - Settle what the code can answer. Ask only for a decision, in plain English,
   with the context and a recommendation.
 

@@ -142,8 +142,9 @@ export const collectStatus = (
 
   // A push and a pull request can each start the same workflow on one commit,
   // and only the push run publishes, so each event's newest run counts and the
-  // worst decides. A run cancelled for a newer push says nothing once another
-  // event's run of the same workflow passed.
+  // worst decides. A cancelled pull request run says nothing once another
+  // event's run of the same workflow passed; a cancelled push run published
+  // nothing.
   const runsFor = (workflow) =>
     runs.filter(
       (r) =>
@@ -170,7 +171,9 @@ export const collectStatus = (
     const latest = [...newest.values()];
     return (
       latest.some(passed)
-        ? latest.filter((r) => r.conclusion !== "cancelled")
+        ? latest.filter(
+            (r) => r.conclusion !== "cancelled" || r.event !== "pull_request",
+          )
         : latest
     ).sort((a, b) => severity(b) - severity(a))[0];
   };

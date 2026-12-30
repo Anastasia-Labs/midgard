@@ -21,8 +21,12 @@ cd "$repo_root" || exit 0
 # but HEAD (another branch, a tag, a deletion) is left to CI.
 head="$(git rev-parse HEAD 2>/dev/null)"
 remote=""
-while read -r _local_ref local_sha _remote_ref remote_sha; do
-  [[ "$local_sha" == "$head" ]] && remote="$remote_sha"
+while read -r local_ref local_sha _remote_ref remote_sha; do
+  if [[ "$local_sha" == "$head" ]]; then
+    remote="$remote_sha"
+  elif [[ "$local_sha" =~ [^0] ]]; then
+    echo "[midgard hooks] pre-push: $local_ref is not checked out here; left to CI" >&2
+  fi
 done
 [[ -n "$remote" ]] || exit 0
 

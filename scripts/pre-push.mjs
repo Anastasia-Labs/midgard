@@ -8,7 +8,10 @@
 //     left behind, a type error, or a test that failed twice.
 //   * A check that cannot run says so in one line and blocks nothing.
 //   * Checks read the working tree. Where uncommitted changes could explain a
-//     failure, the failure is reported and does not block.
+//     result, it is reported as such: a failure does not block, and a pass is
+//     not relied on again.
+//   * It changes nothing in the checkout, except that it copies a blueprint in
+//     where there is none.
 //   * A step stops after STEP_LIMIT_MS and the whole run after TOTAL_LIMIT_MS;
 //     what is left is CI's.
 //
@@ -27,7 +30,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { freemem } from "node:os";
-import { dirname, posix, relative, resolve } from "node:path";
+import { delimiter, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { packageTestTask } from "../demo/scripts/package-tasks.mjs";
@@ -111,9 +114,23 @@ const matching = (text, pattern, lines = 25) =>
 // --- the checks -------------------------------------------------------------
 //
 // A step has a `name`, the command it runs, `affects(path)` (whether an
-// uncommitted change to that path could explain a failure) and
+// uncommitted change to that path could explain its result) and
 // `defect(run)`, which returns the failure to print, or undefined when the
-// command failed for a reason that says nothing about the pushed work.
+// command failed for a reason that says nothing about the pushed work. Where a
+// reader could not act on a failure, `excuse` says why it does not block.
+
+// What the TypeScript checks read besides the packages they name.
+const SHARED_INPUTS = [
+  "demo/*.*",
+  "demo/.*",
+  "demo/patches/**",
+  "demo/scripts/**",
+  "config/deployments/**",
+];
+const LINT_RULES = [
+  "demo/eslint.config.mjs",
+  "demo/scripts/lib/eslint-plugin-midgard/**",
+];
 
 const lockfileStep = (root, changed) =>
   changed.some((path) =>
@@ -163,7 +180,7 @@ const styleSteps = (root, changed) => {
     cwd: "demo",
     needs: ["install"],
     env: { NODE_OPTIONS: "--max-old-space-size=8192" },
-    affects: (path) => paths.includes(path),
+    affects: (path) => paths.includes(path) || matchesAny(path, SHARED_INPUTS),
     // Both tools exit 1 for a finding and 2 when they could not do the job.
     defect: ({ exitCode, output }) =>
       exitCode === 1 ? `${tail(output, 40)}\nfix: ${fix}` : undefined,
@@ -185,8 +202,16 @@ const styleSteps = (root, changed) => {
         "(cd demo && node_modules/.bin/eslint --fix <files>)",
       ),
     ),
+    rules: changed.some((path) => matchesAny(path, LINT_RULES))
+      ? [{ name: "lint of every package", cannot: "the lint rules changed" }]
+      : [],
   };
 };
+
+const onPath = (program) =>
+  (process.env.PATH ?? "")
+    .split(delimiter)
+    .some((directory) => directory && existsSync(join(directory, program)));
 
 const nixStep = (root, changed) =>
   changed.some((path) => matchesAny(path, NIX_HASH_INPUTS))
@@ -196,6 +221,9 @@ const nixStep = (root, changed) =>
           argv: ["node", "scripts/release/nix-hashes.mjs"],
           affects: (path) => matchesAny(path, NIX_HASH_INPUTS),
           defect: ({ output }) => tail(output),
+          excuse: onPath("nix")
+            ? undefined
+            : "without Nix the new hash comes from CI",
         },
       ]
     : [];
@@ -205,13 +233,15 @@ const toolingTests = (root, changed) => {
   const directories = new Set();
   for (const path of changed) {
     if (path.startsWith(".githooks/")) {
-      directories.add("scripts/agents").add("scripts/preflight");
+      directories.add("scripts").add("scripts/agents");
     } else if (path === "scripts/contrib.mjs") {
       directories.add("scripts/contrib");
     } else if (/^(?:scripts|\.agents\/skills\/[^/]+\/scripts)\//u.test(path)) {
       directories.add(posix.dirname(path));
     } else if (/^demo\/scripts\/lib\//u.test(path)) {
       directories.add("demo/scripts/lib");
+    } else if (/^demo\/scripts\/[^/]+$/u.test(path)) {
+      directories.add("demo/scripts");
     }
   }
   const files = [...directories].sort().flatMap((directory) =>
@@ -246,7 +276,7 @@ const toolingTests = (root, changed) => {
   return [step(files)];
 };
 
-const packageSteps = (root, changed, { since, blueprint }) => {
+const packageSteps = (root, changed, since) => {
   const packages = workspacePackages(root);
   const touched = packages
     .filter((pkg) =>
@@ -280,7 +310,7 @@ const packageSteps = (root, changed, { since, blueprint }) => {
         packages.find((candidate) => candidate.name === entry)?.directory ?? [],
     );
     const affects = (path) =>
-      path === "demo/pnpm-lock.yaml" ||
+      matchesAny(path, SHARED_INPUTS) ||
       path.startsWith("onchain/plutarch/") ||
       directories.some((directory) => path.startsWith(`${directory}/`));
     return { pkg, affects };
@@ -356,6 +386,8 @@ const packageSteps = (root, changed, { since, blueprint }) => {
         needs: ["install", ...(readsBlueprint ? ["blueprint"] : [])],
         affects,
         nothing: () => result()?.status === "nothing-related",
+        // contrib test exits 3 when tests passed and some skipped themselves.
+        skips: 3,
         defect: () =>
           failed()
             .slice(0, 5)
@@ -375,31 +407,34 @@ const packageSteps = (root, changed, { since, blueprint }) => {
     ...touched.flatMap((name) => [...typecheck(name), ...tests(name)]),
     ...dependents.flatMap(typecheck),
     ...dependents.flatMap(tests),
-  ].map((step) =>
-    step.needs.includes("blueprint") && blueprint !== undefined
-      ? { ...step, cannot: blueprint }
-      : step,
-  );
+  ];
 };
 
 // A first compile of the contracts takes far longer than a push may wait, so
 // this runs where they were compiled before.
-const plutarchSteps = (root, changed) =>
-  changed.some((path) => /^onchain\/plutarch\/.*\.(?:hs|cabal)$/u.test(path))
-    ? [
-        {
-          name: "Plutarch tests",
-          argv: ["cabal", "test", "midgard-tests"],
-          cwd: "onchain/plutarch",
-          cannot: existsSync(resolve(root, "onchain/plutarch/dist-newstyle"))
-            ? undefined
-            : "the contracts were never compiled in this checkout",
-          affects: (path) => path.startsWith("onchain/plutarch/"),
-          defect: ({ output }) =>
-            matching(output, /\bFAIL\b|: error:/u) || undefined,
-        },
-      ]
-    : [];
+const plutarchSteps = (root, changed) => {
+  if (
+    !changed.some((path) => /^onchain\/plutarch\/.*\.(?:hs|cabal)$/u.test(path))
+  )
+    return [];
+  const step = {
+    name: "Plutarch tests",
+    argv: ["cabal", "test", "midgard-tests"],
+    cwd: "onchain/plutarch",
+    cannot: existsSync(resolve(root, "onchain/plutarch/dist-newstyle"))
+      ? undefined
+      : "the contracts were never compiled in this checkout",
+    affects: (path) => path.startsWith("onchain/plutarch/"),
+    // A failed test, or a compiler error in one of our modules.
+    defect: ({ output }) =>
+      matching(
+        output,
+        /\bFAIL\b|^(?:src|app|tests)\/\S+\.hs:\d+:\d+: error/u,
+      ) || undefined,
+    retry: () => step,
+  };
+  return [step];
+};
 
 // --- running them -----------------------------------------------------------
 
@@ -418,20 +453,22 @@ const otherNode = (root) => {
   return pinned === process.version ? undefined : pinned;
 };
 
-/** Copy a ready blueprint from another checkout; never compile one here. */
-const blueprintProblem = (root, changed) => {
-  if (changed.some((path) => path.startsWith("onchain/plutarch/")))
-    return "the push changes the contracts these tests read";
+/**
+ * Why the tests that read the blueprint cannot run. One that is here may be a
+ * devnet's, so it is never replaced; where there is none, a ready one is
+ * copied from another checkout, and never compiled.
+ */
+const blueprintProblem = (root) => {
   try {
+    if (blueprintReadiness(root).ready) return undefined;
+    if (existsSync(resolve(root, "onchain/plutarch/plutus.json")))
+      return "onchain/plutarch/plutus.json was not built from these contracts for the tests";
     const quiet = { root, stdout: () => {}, stderr: () => {} };
-    if (
-      blueprintReadiness(root).ready ||
-      syncCandidates(root).some(
-        (from) => syncBlueprintFrom([from], quiet) === 0,
-      )
+    return syncCandidates(root).some(
+      (from) => syncBlueprintFrom([from], quiet) === 0,
     )
-      return undefined;
-    return "there is no current blueprint here or in another checkout";
+      ? undefined
+      : "there is no current blueprint here or in another checkout";
   } catch (error) {
     return `the blueprint could not be checked (${error.message})`;
   }
@@ -442,8 +479,7 @@ export const planPush = (root, { remote } = {}) => {
   const changed = list(
     git(root, "diff", "--name-only", "-z", "--no-renames", since, "HEAD"),
   );
-  const reads = changed.some((path) => path.startsWith("demo/"));
-  const { formatting, lint } = styleSteps(root, changed);
+  const { formatting, lint, rules } = styleSteps(root, changed);
   // Linting hundreds of files would spend the time the tests need.
   const lintLast = lint.length > 1;
   return {
@@ -455,12 +491,10 @@ export const planPush = (root, { remote } = {}) => {
       ...(lintLast ? [] : lint),
       ...nixStep(root, changed),
       ...toolingTests(root, changed),
-      ...packageSteps(root, changed, {
-        since,
-        blueprint: reads ? blueprintProblem(root, changed) : undefined,
-      }),
+      ...packageSteps(root, changed, since),
       ...plutarchSteps(root, changed),
       ...(lintLast ? lint : []),
+      ...rules,
     ],
   };
 };
@@ -495,6 +529,7 @@ export const runPush = async (
     run = runStep,
     dirty = uncommitted(root),
     install = installProblem(root),
+    blueprint = () => blueprintProblem(root),
     node = otherNode(root),
     now = () => performance.now(),
     passed = new Set(),
@@ -512,16 +547,23 @@ export const runPush = async (
   const abort = () => stop.abort();
   signal?.addEventListener("abort", abort, { once: true });
   let blocked = false;
+  let blueprintAnswer;
+  const missing = {
+    install: () => install,
+    blueprint: () => (blueprintAnswer ??= { problem: blueprint() }).problem,
+  };
+  const files = (paths) =>
+    `${paths[0]}${paths.length > 1 ? ` and ${String(paths.length - 1)} more file(s)` : ""}`;
 
   const judge = async (step) => {
     if (stop.signal.aborted) return;
-    const left = TOTAL_LIMIT_MS - (now() - started);
-    if (left <= 0) {
+    const left = () => TOTAL_LIMIT_MS - (now() - started);
+    if (left() <= 0) {
       leave(step, "out of time");
       return;
     }
-    const cannot =
-      step.cannot ?? (step.needs?.includes("install") ? install : undefined);
+    let { cannot } = step;
+    for (const need of step.needs ?? []) cannot ??= missing[need]();
     if (cannot !== undefined) {
       leave(step, cannot);
       return;
@@ -529,15 +571,26 @@ export const runPush = async (
     const attempt = (candidate) =>
       run(root, candidate, {
         signal: stop.signal,
-        timeoutMs: Math.min(STEP_LIMIT_MS, left),
+        timeoutMs: Math.max(1, Math.min(STEP_LIMIT_MS, left())),
       });
     const before = now();
     const first = await attempt(step);
     if (stop.signal.aborted) return;
     const seconds = `${String(Math.round((now() - before) / 1000))} s`;
-    if (first.exitCode === 0 && !first.reason) {
-      onPassed(keyOf(step));
-      if (!step.nothing?.()) say(`  ok      ${step.name} (${seconds})`);
+    const skipped = (result) =>
+      step.skips !== undefined && result.exitCode === step.skips;
+    const uncommittedInputs = [...dirty].filter(step.affects);
+    const succeeded = (result) =>
+      !result.reason && (result.exitCode === 0 || skipped(result));
+    if (succeeded(first)) {
+      if (step.nothing?.()) {
+        leave(step, "no test relates to the change");
+        return;
+      }
+      if (uncommittedInputs.length === 0) onPassed(keyOf(step));
+      say(
+        `  ok      ${step.name} (${seconds})${skipped(first) ? ", though some tests skipped themselves" : ""}${uncommittedInputs.length > 0 ? `, with ${files(uncommittedInputs)} not committed and so not pushed` : ""}`,
+      );
       return;
     }
     if (first.reason?.startsWith("deadline")) {
@@ -545,12 +598,6 @@ export const runPush = async (
       return;
     }
     let found = first.reason ? undefined : step.defect(first);
-    // contrib test exits 3 when tests passed and some skipped themselves.
-    if (found === undefined && first.exitCode === 3) {
-      onPassed(keyOf(step));
-      say(`  ok      ${step.name} (${seconds})`);
-      return;
-    }
     if (found === undefined) {
       leave(
         step,
@@ -565,22 +612,24 @@ export const runPush = async (
       const repeated = second.reason ? undefined : again.defect(second);
       if (repeated === undefined) {
         say(
-          `  flaky   ${step.name}: failed once, and not again when rerun\n${found}`,
+          succeeded(second)
+            ? `  flaky   ${step.name}: failed once, and not again when rerun\n${found}`
+            : `  left to CI: ${step.name} failed, and the rerun that would confirm it could not finish\n${found}`,
         );
         return;
       }
       found = repeated;
     }
-    if (node !== undefined) {
+    const excuse =
+      step.excuse ??
+      (node === undefined
+        ? uncommittedInputs.length === 0
+          ? undefined
+          : `it can depend on uncommitted changes to ${files(uncommittedInputs)}`
+        : `this is ${process.version} and CI uses ${node}`);
+    if (excuse !== undefined) {
       say(
-        `  warning ${step.name}: failed, but on ${process.version} where CI uses ${node}, so the push goes ahead\n${found}`,
-      );
-      return;
-    }
-    const explained = [...dirty].filter(step.affects);
-    if (explained.length > 0) {
-      say(
-        `  warning ${step.name}: failed, but ${explained[0]}${explained.length > 1 ? ` and ${String(explained.length - 1)} more file(s)` : ""} it can depend on have uncommitted changes, so the push goes ahead\n${found}`,
+        `  warning ${step.name}: failed, but ${excuse}, so the push goes ahead\n${found}`,
       );
       return;
     }
@@ -636,7 +685,10 @@ const main = async (argv, root) => {
       );
     return 0;
   }
-  if (plan.steps.length === 0) return 0;
+  if (plan.steps.length === 0) {
+    console.error("pre-push: nothing here checks this change; left to CI");
+    return 0;
+  }
   // A retry repeats nothing that already passed on this tree, so a push that
   // was refused by the remote, or cut off by a shell's own time limit, resumes.
   const record = resolve(
@@ -658,6 +710,7 @@ const main = async (argv, root) => {
   const abort = () => controller.abort();
   process.on("SIGINT", abort);
   process.on("SIGTERM", abort);
+  process.on("SIGHUP", abort);
   return runPush(root, plan, {
     signal: controller.signal,
     passed,

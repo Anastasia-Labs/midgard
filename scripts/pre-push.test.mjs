@@ -3,7 +3,13 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -179,7 +185,7 @@ test("on another Node version than CI's a failure is a warning", async () => {
   assert.equal(code, 0);
   assert.match(
     said,
-    /warning a: failed, but on v[\d.]+ where CI uses v0\.0\.1/u,
+    /warning a: failed, but this is v[\d.]+ and CI uses v0\.0\.1/u,
   );
 });
 
@@ -204,6 +210,68 @@ test("a test that passes when rerun is reported as flaky; one that fails twice s
     "t again": [failed],
   });
   assert.equal(real.code, BLOCKED);
+  for (const unfinished of [
+    { exitCode: null, output: "", reason: "deadline exceeded" },
+    { exitCode: 1, output: "resource busy" },
+  ]) {
+    const { code, said } = await push([retried("t")], {
+      t: [failed],
+      "t again": [unfinished],
+    });
+    assert.equal(code, 0);
+    assert.doesNotMatch(said, /flaky/u);
+    assert.match(said, /left to CI: t failed.*could not finish\nFAIL t/u);
+  }
+});
+
+test("a pass that uncommitted work could explain says so and is not relied on again", async () => {
+  const done = [];
+  const { said } = await push(
+    [step("a"), step("b", { affects: () => false })],
+    {},
+    {
+      dirty: new Set(["src/never-added.ts"]),
+      onPassed: (name) => done.push(name),
+    },
+  );
+  assert.match(said, /ok {6}a .*src\/never-added\.ts not committed/u);
+  assert.deepEqual(done, ["1 b"]);
+});
+
+test("a check that covered only part of its work says so", async () => {
+  const partial = { exitCode: 3, output: "" };
+  const tests = await push([step("t", { skips: 3 })], { t: [partial] });
+  assert.match(tests.said, /ok {6}t .*some tests skipped themselves/u);
+  const other = await push([step("t")], { t: [partial] });
+  assert.match(other.said, /left to CI: t \(could not run/u);
+  const none = await push([step("t", { nothing: () => true })], {});
+  assert.match(none.said, /left to CI: t \(no test relates to the change\)/u);
+});
+
+test("a failure the reader could not act on does not stop the push", async () => {
+  const { code, said } = await push([step("a", { excuse: "no Nix here" })], {
+    a: [failed],
+  });
+  assert.equal(code, 0);
+  assert.match(said, /warning a: failed, but no Nix here.*\nFAIL a/u);
+});
+
+test("a rerun gets only the time that is left", async () => {
+  let clock = 0;
+  const limits = [];
+  await push(
+    [step("t", { retry: () => step("t again") })],
+    {},
+    {
+      now: () => clock,
+      run: async (_root, _step, { timeoutMs }) => {
+        limits.push(timeoutMs);
+        clock += 170_000;
+        return failed;
+      },
+    },
+  );
+  assert.deepEqual(limits, [180_000, 130_000]);
 });
 
 test("a failure that uncommitted work could explain is reported, not enforced", async () => {
@@ -211,7 +279,10 @@ test("a failure that uncommitted work could explain is reported, not enforced", 
     push([step("t")], { t: [failed] }, { dirty: new Set([path]) });
   const explained = await dirty("src/other-session.ts");
   assert.equal(explained.code, 0);
-  assert.match(explained.said, /src\/other-session\.ts.*uncommitted/u);
+  assert.match(
+    explained.said,
+    /uncommitted changes to src\/other-session\.ts/u,
+  );
   assert.equal((await dirty("elsewhere/x.ts")).code, BLOCKED);
 });
 
@@ -312,9 +383,29 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
   assert.ok(tests.includes("types of lib"));
   assert.ok(!tests.includes("types of app"), "no package sees another's tests");
   assert.ok(!names(["demo/app/src/a.ts"]).includes("types of lib"));
+  assert.ok(
+    names(["demo/eslint.config.mjs"]).includes("lint of every package"),
+  );
   assert.match(source[1], /^lint of 1 /u, "a small push is linted first");
   const many = names(
     Array.from({ length: 151 }, (_, at) => `demo/lib/src/${String(at)}.ts`),
   );
   assert.match(many.at(-1), /^lint of/u, "a large one after its tests");
+});
+
+test("planning a push never touches the blueprint that is here", (t) => {
+  const { repo, git } = repository(t);
+  const blueprint = join(repo, "onchain/plutarch/plutus.json");
+  mkdirSync(dirname(blueprint), { recursive: true });
+  writeFileSync(blueprint, "a devnet's build");
+  mkdirSync(join(repo, "demo"));
+  writeFileSync(join(repo, "demo/pnpm-workspace.yaml"), "packages:\n  - lib\n");
+  mkdirSync(join(repo, "demo/lib"));
+  writeFileSync(join(repo, "demo/lib/package.json"), '{"name":"lib"}');
+  git("commit", "--quiet", "--allow-empty", "-m", "base");
+  git("update-ref", "refs/remotes/origin/tx-validation", "HEAD");
+  git("add", "demo");
+  git("commit", "--quiet", "-m", "change");
+  planPush(repo);
+  assert.equal(readFileSync(blueprint, "utf8"), "a devnet's build");
 });

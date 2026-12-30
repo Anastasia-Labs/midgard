@@ -10,7 +10,6 @@ const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/u;
 const heading = /^\s{0,3}#{1,6}\s/u;
 
 // Inline code spans, removed before looking for words or tags in prose.
-export const withoutInlineCode = (text) => text.replace(/(`+)[^`]*?\1/gu, " ");
 
 export const markdownBlocks = (source) => {
   const lines = source.split(/\r?\n/u);

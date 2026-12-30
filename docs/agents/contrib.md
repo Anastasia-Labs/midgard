@@ -12,7 +12,7 @@ save the full JSON result.
 | Exit | Meaning                                                       |
 | ---- | ------------------------------------------------------------- |
 | 0    | It ran and passed.                                            |
-| 1    | It ran and failed.                                            |
+| 1    | It failed, or could not run; the message says which.          |
 | 2    | The command line was wrong; nothing ran.                      |
 | 3    | It ran but some selected tests were skipped. Not a full pass. |
 | 4    | A named test file was not run. Not a pass.                    |
@@ -25,8 +25,9 @@ node scripts/contrib.mjs test --package mg-sequencer --changed HEAD
 node scripts/contrib.mjs test --package midgard-fault-proofs --tier fast
 ```
 
-- `--file` (repeatable) runs named files, `--name REGEX` runs matching tests,
-  and neither runs the whole package.
+- `--file` (repeatable) runs named files, given from the package or the
+  repository root; `--name REGEX` runs matching tests, and neither runs the whole
+  package.
 - `--changed REF` runs the test files that import something changed since `REF`;
   `HEAD` means uncommitted work. It follows static imports only, so it misses a
   test that reads the changed file (a blueprint, a fixture) at run time.
@@ -66,7 +67,9 @@ node scripts/contrib.mjs mutate restore
 ```
 
 This breaks the code on purpose, runs the related tests and puts the file back.
-`--from` must match exactly once. Exit 0 means a test caught the break (with
+`--from` must match exactly once. Repeat the pair to try several breaks in one
+file. For a file that is not TypeScript or JavaScript, name the tests with
+`--file`. Exit 0 means a test caught the break (with
 `--expect`, a failure matching the expression), 1 means none did, and 3 means the
 run cannot say. If the process is killed outright, run `mutate restore`. The
 broken file is in the tree while the tests run, so use a worktree nobody else is
@@ -80,8 +83,9 @@ node scripts/contrib.mjs native --package @al-ft/midgard-mpf-native
 node scripts/contrib.mjs boundary --package midgard-core
 ```
 
-`build` rebuilds a dist and the dists it depends on when they are stale;
-`--force` rebuilds regardless. `test` already does this. `boundary` installs the
+`build` rebuilds a dist and the dists it depends on when they are stale: a file
+that its build read, its own sources or configuration, or the installed packages
+changed. `--force` rebuilds regardless. `test` already does this. `boundary` installs the
 built package on its own and loads every export, which catches a missing
 production dependency or an unexported file. It does not prove that a service
 starts.
@@ -95,7 +99,7 @@ node scripts/contrib.mjs artifacts sync --channel da-commitment-v1
 ```
 
 `check` regenerates a channel and compares; `sync` writes the regenerated files
-into the checkout. The `regenerating-goldens-and-ledgers` skill says which
+into the checkout, over any edited copy. The `regenerating-goldens-and-ledgers` skill says which
 channels a change reaches.
 
 ## Worktrees
@@ -103,11 +107,12 @@ channels a change reaches.
 ```sh
 node scripts/contrib.mjs worktree create --branch lane/name --base origin/tx-validation
 node scripts/contrib.mjs worktree setup
-node scripts/contrib.mjs worktree remove --root /path/to/worktree
+node scripts/contrib.mjs worktree remove /path/to/worktree
 ```
 
 `create` puts the worktree beside the main checkout and runs `setup`, which
-installs dependencies and supplies a blueprint. `remove` drops the worktree's
+installs dependencies and copies a blueprint if another checkout has a matching
+one. `remove` drops the worktree's
 test databases with it, keeps the branch, and refuses while there are
 uncommitted changes or commits no other branch holds; `--force` overrides.
 
