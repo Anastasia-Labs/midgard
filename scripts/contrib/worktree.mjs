@@ -2,19 +2,21 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
-import { listCheckouts } from "./blueprint.mjs";
+import { copyBlueprint, listCheckouts } from "./blueprint.mjs";
 import { runDirectory } from "./build.mjs";
 import { checkoutDatabasePrefixes, dropTestDatabases } from "./databases.mjs";
-import { packageByName, workspacePackages } from "./files.mjs";
+import { packageByName } from "./files.mjs";
 import { packageNeedsPostgres } from "../preflight/derive.mjs";
-import { runProcess } from "./process.mjs";
+import { logTail, runProcess } from "./process.mjs";
 import { pinnedPnpm } from "./pnpm.mjs";
 import { withResource } from "./resources.mjs";
 import { ensureTestPostgres, prepareArtifacts } from "./tests.mjs";
 
 // One way to start and finish a lane's checkout. `create` adds a linked
-// worktree and sets it up; `setup` installs the workspace, readies the
-// blueprint and builds every prerequisite dist the suites need; `remove`
+// worktree and sets it up; `setup` installs the workspace and copies a
+// blueprint built from the same inputs, and builds what one package's suites
+// need only when that package is named (`contrib test` builds it on demand
+// otherwise); `remove`
 // drops the checkout's own test databases and removes it, refusing work that
 // exists nowhere else.
 
@@ -49,10 +51,6 @@ export const worktreeRoot = (root, env = process.env) => {
     : dirname(listCheckouts(root)[0]);
 };
 
-/** Every workspace package with a test script. */
-const testedPackages = (root) =>
-  workspacePackages(root).filter((pkg) => pkg.scripts?.test);
-
 export const setupWorktree = async (
   root,
   { packageName, signal, env = process.env } = {},
@@ -68,22 +66,21 @@ export const setupWorktree = async (
       });
       if (install.exitCode !== 0)
         throw new Error(
-          `pnpm install --frozen-lockfile failed; log: ${install.logPath}`,
+          `pnpm install --frozen-lockfile failed; log: ${install.logPath}\n${logTail(install.logPath)}`,
         );
-      const packages = packageName
-        ? [packageByName(root, packageName)]
-        : testedPackages(root);
-      if (
-        env.MIDGARD_SKIP_DB_TESTS !== "1" &&
-        packages.some((pkg) => packageNeedsPostgres(root, pkg))
-      )
+      const setup = { schema: "midgard-worktree-setup/v1", root };
+      if (!packageName)
+        return { ...setup, blueprintAction: copyBlueprint(root) };
+      const pkg = packageByName(root, packageName);
+      if (env.MIDGARD_SKIP_DB_TESTS !== "1" && packageNeedsPostgres(root, pkg))
         await ensureTestPostgres(root, { env: ownedEnv });
-      const prepared = await prepareArtifacts(
-        root,
-        packages.map((pkg) => pkg.name),
-        { signal, env: ownedEnv },
-      );
-      return { schema: "midgard-worktree-setup/v1", root, ...prepared };
+      return {
+        ...setup,
+        ...(await prepareArtifacts(root, [pkg.name], {
+          signal,
+          env: ownedEnv,
+        })),
+      };
     },
     { signal, env },
   );

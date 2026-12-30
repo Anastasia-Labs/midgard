@@ -1,8 +1,7 @@
 "use strict";
 // Preloaded into every Node process of a guarded build (NODE_OPTIONS
-// --require). It records what the build actually read, so the guard can
-// refuse to stamp a dist that depended on a file its input closure does not
-// bind: file contents read through node:fs (tsup, its config loader, the
+// --require). It records what the build actually read, so the stamp can bind
+// it: file contents read through node:fs (tsup, its config loader, the
 // TypeScript declaration worker, node scripts), the sources of copies,
 // renames and links, every module loaded, every input esbuild's own metafile
 // reports (esbuild reads sources outside Node), and files the build created
@@ -14,7 +13,8 @@
 // no result.
 //
 // Each record is [kind, value, pid]: process (argv[1] of a traced process),
-// load (a module the loader hooks saw), read, write (a successful
+// load (a module the loader hooks saw, or one bundled into the tsup config
+// before it is loaded), read, write (a successful
 // truncating create, copy or rename destination), bundle (an esbuild
 // metafile input), esbuild (one per esbuild build), service (esbuild's own
 // binary), virtual or untraced.
@@ -22,7 +22,33 @@ const fs = require("node:fs");
 const Module = require("node:module");
 const { basename, dirname, resolve } = require("node:path");
 const { fileURLToPath } = require("node:url");
-const { nodeOptionArguments } = require("./node-options.cjs");
+
+// NODE_OPTIONS split the way Node splits it (ParseNodeOptionsEnvVar): spaces
+// separate arguments outside double quotes, quotes group and are dropped,
+// and a backslash inside quotes takes the next character literally. The
+// build appends the tracer as `--require "<path>"`, so a checkout path with
+// a space stays one argument.
+const nodeOptionArguments = (text = "") => {
+  const words = [];
+  let word;
+  let quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    let character = text[index];
+    if (character === "\\" && quoted) {
+      // Node rejects a trailing escape; keep it so the value stays visible.
+      if (index + 1 < text.length) character = text[++index];
+    } else if (character === " " && !quoted) {
+      word = undefined;
+      continue;
+    } else if (character === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (word === undefined) words.push((word = character));
+    else words[words.length - 1] = word += character;
+  }
+  return words;
+};
 
 const { appendFileSync, lstatSync, readdirSync, realpathSync } = fs;
 const trace = process.env.MIDGARD_CONTRIB_BUILD_TRACE;
@@ -33,14 +59,7 @@ const real = (path) => {
     return resolve(path);
   }
 };
-// The package manager that launches the recipe (corepack running the pinned
-// pnpm in its own process) reads its own installation and configuration; the
-// guard names its resolved entry point, and only that process is exempt.
-const launcher =
-  process.env.MIDGARD_CONTRIB_BUILD_LAUNCHER !== undefined &&
-  process.argv[1] !== undefined &&
-  real(process.argv[1]) === process.env.MIDGARD_CONTRIB_BUILD_LAUNCHER;
-if (trace && !launcher) {
+if (trace) {
   const seen = new Set();
   const emit = (kind, value) => {
     const key = `${kind}\0${value}`;
@@ -327,13 +346,19 @@ if (trace && !launcher) {
   // every input it read. Contexts (watch and rebuild) are not traced, so a
   // build that uses one cannot be stamped.
   const inputs = (options, result) => {
-    emit("esbuild", String(Object.keys(result?.metafile?.inputs ?? {}).length));
+    const names = Object.keys(result?.metafile?.inputs ?? {});
+    emit("esbuild", String(names.length));
     const base = options?.absWorkingDir ?? process.cwd();
-    for (const input of Object.keys(result?.metafile?.inputs ?? {})) {
+    // tsup bundles its config, with whatever that imports, and runs it: those
+    // are modules this process loads, not sources of the package.
+    const kind = names.some((name) => /(?:^|[\\/])tsup\.config\./u.test(name))
+      ? "load"
+      : "bundle";
+    for (const input of names) {
       // Namespaced inputs (`ns:name`) are plugin modules made from options.
       if (/^[a-z][\w-]*:/iu.test(input) && !input.startsWith(`file:`))
         emit("virtual", input);
-      else record("bundle", resolve(base, input.replace(/^file:/u, "")));
+      else record(kind, resolve(base, input.replace(/^file:/u, "")));
     }
     return result;
   };

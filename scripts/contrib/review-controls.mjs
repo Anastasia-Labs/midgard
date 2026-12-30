@@ -88,18 +88,6 @@ const controls = [
     testFile: "operations.test.mjs",
   },
   {
-    name: "dispatcher-inputs",
-    file: "files.mjs",
-    change: (text) =>
-      text
-        .replace('  "scripts/bin",\n', "")
-        .replace('  "scripts/pnpm.mjs",\n', "")
-        .replace('  "scripts/bin/pnpm",\n', ""),
-    match: "lockfile, exports, native sources and dependency facets invalidate",
-    failure: /AssertionError/u,
-    testFile: "identity.test.mjs",
-  },
-  {
     name: "scratch-complete-inputs",
     file: "artifacts.mjs",
     change: (text) =>
@@ -151,10 +139,7 @@ const controls = [
     name: "repository-generated-outputs",
     file: "files.mjs",
     change: (text) =>
-      text.replace(
-        "const identity = hashFiles(root, repositorySources);",
-        "const identity = hashFiles(root, filesUnder(root));",
-      ),
+      text.replace("? repositorySources(root)", "? filesUnder(root)"),
     match: "repository receipts ignore generated site and spec outputs",
     failure: /AssertionError/u,
     testFile: "identity.test.mjs",
@@ -251,11 +236,12 @@ const controls = [
     file: "build.mjs",
     change: (text) =>
       text.replace(
-        /    const dependencies = compiledDependencies[\s\S]*?    return \{ status: "fresh", stamp \};/u,
-        '    return { status: "fresh", stamp };',
+        /    for \(const dependency of buildClosure\(root, pkg\.name\)[\s\S]*?\n    \}\n/u,
+        "",
       ),
-    match: "compiled dependency substitution invalidates",
+    match: "a dependency's dist must be fresh",
     failure: /AssertionError/u,
+    testFile: "identity.test.mjs",
   },
   {
     name: "boundary-artifact",

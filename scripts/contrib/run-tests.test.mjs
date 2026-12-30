@@ -231,7 +231,9 @@ test("the failure summary names each failed test and each file that failed to lo
           {
             status: "failed",
             fullName: "a broken",
-            failureMessages: ["\nAssertionError: expected 1 to be 2\n    at x"],
+            failureMessages: [
+              "\nAssertionError: expected 1 to be 2\n- 2\n+ 1\n    at eq (/pkg/node_modules/chai/index.js:9:1)\n    at /pkg/tests/a.test.ts:12:5",
+            ],
           },
         ],
       },
@@ -248,7 +250,8 @@ test("the failure summary names each failed test and each file that failed to lo
     {
       file: "tests/a.test.ts",
       test: "a broken",
-      message: "AssertionError: expected 1 to be 2",
+      message: "AssertionError: expected 1 to be 2\n- 2\n+ 1",
+      at: "tests/a.test.ts:12",
     },
     { file: "tests/b.test.ts", message: "Failed to load url ./missing.js" },
   ]);
@@ -266,6 +269,9 @@ test("the failure summary names each failed test and each file that failed to lo
     "contrib test pkg: failed (1 passed, 1 failed, 0 skipped, in 2 file(s), seed 1)",
     "  FAIL tests/a.test.ts > a broken",
     "       AssertionError: expected 1 to be 2",
+    "       - 2",
+    "       + 1",
+    "       at tests/a.test.ts:12",
     "  FAIL tests/b.test.ts",
     "       Failed to load url ./missing.js",
     "  log: /run/test.log",

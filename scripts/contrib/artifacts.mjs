@@ -8,10 +8,12 @@ import {
   existsSync,
   mkdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   lstatSync,
 } from "node:fs";
-import { relative, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { dirname, relative, resolve } from "node:path";
 
 import { matchesAny } from "../preflight/derive.mjs";
 import { buildPackage, checkBuild, runDirectory } from "./build.mjs";
@@ -23,7 +25,6 @@ import {
   hashFiles,
   inputIdentity,
   inside,
-  json,
   nameChangedInputs,
   packageByName,
   packageClosure,
@@ -34,7 +35,6 @@ import {
 import { runProcess } from "./process.mjs";
 import { writeReceipt } from "./receipts.mjs";
 import { withResource } from "./resources.mjs";
-import { applyPacket, createPacket, git } from "./workspace.mjs";
 
 import { artifactChannels, channelIdentity } from "./channels.mjs";
 export { artifactChannels, channelIdentity } from "./channels.mjs";
@@ -110,6 +110,19 @@ export const withScratchCheckout = async (root, directory, action) => {
       stdio: "pipe",
     });
   }
+};
+
+// Put one generated file where it belongs, over whatever is there, staged or
+// not: it is generated, and the checkout did not change since the generator
+// started. A generator may also remove one.
+const publish = (scratch, root, file) => {
+  const source = resolve(scratch, file);
+  const target = inside(root, file);
+  if (!existsSync(source)) return rmSync(target, { force: true });
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  mkdirSync(dirname(target), { recursive: true });
+  cpSync(source, temporary);
+  renameSync(temporary, target);
 };
 
 export const runArtifact = async (
@@ -297,16 +310,7 @@ export const runArtifact = async (
               ),
             );
             assertSyncDestination();
-            const outputs = changed;
-            if (outputs.length) {
-              const packet = resolve(directory, "outputs.packet.json");
-              createPacket(scratch, {
-                base: "HEAD",
-                files: outputs,
-                output: packet,
-              });
-              await applyPacket(root, packet, { signal, env: ownedEnv });
-            }
+            for (const file of changed) publish(scratch, root, file);
             assertSyncDestination(checkedInputs, true);
           });
           assertSyncDestination(checkedInputs, true);
@@ -331,8 +335,7 @@ export const runArtifact = async (
             (file) =>
               !matchesAny(file, channel.outputs) ||
               after.files[file] !== checkedOutputs.files[file],
-          ) ||
-          JSON.stringify(before.missing) !== JSON.stringify(after.missing)
+          )
         )
           error =
             "destination receipt inputs differ from executed inputs and verified outputs";

@@ -1,13 +1,14 @@
 import { packageBuildTask } from "../../demo/scripts/package-tasks.mjs";
-// contrib mutate: put one mutant into a TypeScript or JavaScript source file
-// of a workspace package, run the tests Vitest relates to the uncommitted
-// work (the mutant included), and put the file back.
+// contrib mutate: put one mutant into a tracked text file, run the tests
+// Vitest relates to the uncommitted work (the mutant included) or the named
+// ones, and put the file back.
 //
 // It exists for two hazards of doing this by hand:
 // - a replacement that changes nothing the tests can run (a sed that matches
 //   nothing, or that edits a comment, a type or the layout), so the "mutant"
-//   survives because there is none. The replacement must match exactly once,
-//   must parse, and must change the code TypeScript emits, or it is refused.
+//   survives because there is none. The replacement must match exactly once;
+//   in TypeScript or JavaScript it must also parse and change the code
+//   TypeScript emits. Otherwise it is refused.
 // - a mutant left in the tree. The original bytes are journaled under the
 //   checkout's git directory before the mutant is written, put back in
 //   `finally` and on SIGINT, SIGTERM and SIGHUP, and verified by hash. A
@@ -21,24 +22,33 @@ import { createRequire } from "node:module";
 import { relative, resolve } from "node:path";
 
 import { buildPackage } from "./build.mjs";
-import { atomicJson, inside, sha256, workspacePackages } from "./files.mjs";
+import {
+  atomicJson,
+  inside,
+  packageByName,
+  sha256,
+  workspacePackages,
+} from "./files.mjs";
 import { runTests } from "./tests.mjs";
 
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
+const gitText = (root, args, env) =>
+  execFileSync("git", args, {
+    cwd: root,
+    // A hook's GIT_DIR would point this at another repository.
+    env: Object.fromEntries(
+      Object.entries(env).filter(([key]) => !key.startsWith("GIT_")),
+    ),
+    encoding: "utf8",
+  }).trim();
+
 /** Where the original of an unrestored mutant is kept: per worktree. */
 export const journalPath = (root, env = process.env) =>
   resolve(
     root,
-    execFileSync("git", ["rev-parse", "--git-path", "midgard-mutant.json"], {
-      cwd: root,
-      // A hook's GIT_DIR would point this at another repository.
-      env: Object.fromEntries(
-        Object.entries(env).filter(([key]) => !key.startsWith("GIT_")),
-      ),
-      encoding: "utf8",
-    }).trim(),
+    gitText(root, ["rev-parse", "--git-path", "midgard-mutant.json"], env),
   );
 
 // Each guarded build's digest stamp, to find the dists a run rebuilt.
@@ -149,6 +159,9 @@ export const restoreMutant = async (
   };
 };
 
+const tracked = (root, file, env) =>
+  gitText(root, ["ls-files", "--", file], env) !== "";
+
 const refused = (reason) => ({ status: "refused", reason, exitCode: 2 });
 
 const verdict = (run, expect) => {
@@ -229,13 +242,24 @@ export const mutate = async (
   if (to === undefined) return refused("--to is required (it may be empty)");
   const path = inside(root, target);
   const file = relative(root, path);
-  if (!SOURCE.test(file) || !existsSync(path))
-    return refused(`not a TypeScript or JavaScript source file: ${target}`);
-  const owner = workspacePackages(root).find((pkg) =>
-    file.startsWith(`${pkg.directory}/`),
-  );
-  if (!owner) return refused(`${file} is not in a workspace package`);
+  const source = SOURCE.test(file);
+  if (!existsSync(path) || !(source || tracked(root, file, env)))
+    return refused(`not a tracked file or a source file: ${target}`);
+  const owner = packageName
+    ? packageByName(root, packageName)
+    : workspacePackages(root).find((pkg) =>
+        file.startsWith(`${pkg.directory}/`),
+      );
+  if (!owner)
+    return refused(
+      `${file} is not in a workspace package; name the one whose tests to run with --package`,
+    );
+  if (!source && !files.length)
+    return refused(
+      `Vitest relates tests to imports, which do not reach ${file}; name the tests with --file`,
+    );
   const original = readFileSync(path);
+  if (original.includes(0)) return refused(`${file} is not a text file`);
   const text = original.toString("utf8");
   const at = [];
   for (
@@ -251,19 +275,21 @@ export const mutate = async (
         : `--from occurs ${at.length} times in ${file} (lines ${at.join(", ")}); lengthen it to name one`,
     );
   const mutant = text.replace(from, () => to);
-  const ts = createRequire(resolve(root, owner.directory, "package.json"))(
-    "typescript",
-  );
-  const before = emitted(ts, file, text);
-  const after = emitted(ts, file, mutant);
-  if (after.errors.length)
-    return refused(
-      `the mutant does not parse (${after.errors[0]}); a syntax error fails every test and proves nothing`,
+  if (source) {
+    const ts = createRequire(resolve(root, owner.directory, "package.json"))(
+      "typescript",
     );
-  if (after.tokens === before.tokens)
-    return refused(
-      "the mutant changes only comments, types or layout, so no test runs the difference",
-    );
+    const before = emitted(ts, file, text);
+    const after = emitted(ts, file, mutant);
+    if (after.errors.length)
+      return refused(
+        `the mutant does not parse (${after.errors[0]}); a syntax error fails every test and proves nothing`,
+      );
+    if (after.tokens === before.tokens)
+      return refused(
+        "the mutant changes only comments, types or layout, so no test runs the difference",
+      );
+  } else if (mutant === text) return refused("--to is the same text as --from");
 
   const record = {
     file,
@@ -291,7 +317,7 @@ export const mutate = async (
   let failure;
   try {
     writeFileSync(path, mutant);
-    tests = await run(root, packageName ?? owner.name, {
+    tests = await run(root, owner.name, {
       files,
       // The mutant is uncommitted work: the tests Vitest relates to it, and
       // to whatever else is uncommitted.
@@ -357,5 +383,33 @@ export const mutate = async (
     receipt: tests.path,
     rebuilt: restored.rebuilt ?? [],
     exitCode,
+  };
+};
+
+/**
+ * Several mutants of one file, one after another, each alone in the tree: one
+ * `--to` for each `--from`. Every mutant is tried; the exit code is the
+ * highest of theirs, so 0 still means every one was killed.
+ */
+export const mutateEach = async (
+  root,
+  { from = [], to = [], ...options },
+  hooks,
+) => {
+  if (from.length !== to.length)
+    return refused("give one --to for each --from");
+  if (from.length < 2)
+    return mutate(root, { ...options, from: from[0], to: to[0] }, hooks);
+  const mutants = [];
+  for (const [index, text] of from.entries()) {
+    options.signal?.throwIfAborted();
+    mutants.push(
+      await mutate(root, { ...options, from: text, to: to[index] }, hooks),
+    );
+  }
+  return {
+    schema: "midgard-contrib-mutants/v1",
+    mutants,
+    exitCode: Math.max(...mutants.map(({ exitCode }) => exitCode)),
   };
 };

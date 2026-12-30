@@ -1,4 +1,5 @@
 import { relative } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 const VALUE_FLAGS = new Set(["config", "exclude", "maxWorkers"]);
 const BOOLEAN_FLAGS = new Set(["disableConsoleIntercept"]);
@@ -50,11 +51,30 @@ export const vitestFlags = (command) => [
   ...(command.disableConsoleIntercept ? ["--disableConsoleIntercept"] : []),
 ];
 
-const firstLine = (text) =>
-  String(text ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .find(Boolean) ?? "";
+// An error as Vitest reports it: its message, then stack frames. The message
+// is kept short enough for ten failures to stay readable, and the location is
+// the first frame outside installed packages.
+const MESSAGE_LINES = 12;
+const FRAME = /^\s*at .*?\(?(?:file:\/\/)?(\/[^():]+):(\d+):\d+\)?$/u;
+const errorOf = (text, directory) => {
+  const lines = stripVTControlCharacters(String(text ?? "")).split("\n");
+  const frame = lines.findIndex((line) => /^\s*at /u.test(line));
+  const message = lines
+    .slice(0, frame === -1 ? undefined : frame)
+    .map((line) => line.trimEnd())
+    .filter(Boolean);
+  const [, path, line] =
+    lines
+      .map((line) => FRAME.exec(line))
+      .find((match) => match && !match[1].includes("/node_modules/")) ?? [];
+  return {
+    message: [
+      ...message.slice(0, MESSAGE_LINES),
+      ...(message.length > MESSAGE_LINES ? ["..."] : []),
+    ].join("\n"),
+    ...(path ? { at: `${relative(directory, path)}:${line}` } : {}),
+  };
+};
 
 /**
  * What failed in a Vitest JSON report, one entry per failed test or per file
@@ -72,10 +92,10 @@ export const failures = (report, directory) =>
         test:
           assertion.fullName ??
           [...(assertion.ancestorTitles ?? []), assertion.title].join(" > "),
-        message: firstLine(assertion.failureMessages?.[0]),
+        ...errorOf(assertion.failureMessages?.[0], directory),
       }));
     return suite.status === "failed"
-      ? [{ file, message: firstLine(suite.message) }]
+      ? [{ file, ...errorOf(suite.message, directory) }]
       : [];
   });
 
@@ -114,7 +134,10 @@ export const summaryLines = (receipt, { limit = 10 } = {}) => {
   for (const failure of (receipt.failures ?? []).slice(0, limit))
     lines.push(
       `  FAIL ${failure.file}${failure.test ? ` > ${failure.test}` : ""}`,
-      ...(failure.message ? [`       ${failure.message}`] : []),
+      ...(failure.message
+        ? failure.message.split("\n").map((line) => `       ${line}`)
+        : []),
+      ...(failure.at ? [`       at ${failure.at}`] : []),
     );
   if ((receipt.failures?.length ?? 0) > limit)
     lines.push(`  ... ${receipt.failures.length - limit} more`);
@@ -122,6 +145,7 @@ export const summaryLines = (receipt, { limit = 10 } = {}) => {
   for (const step of receipt.steps ?? [])
     if (step.exitCode !== 0 || step.reason)
       lines.push(`  log: ${step.logPath}`);
+  if (receipt.logTail) lines.push(receipt.logTail);
   lines.push(`  receipt: ${receipt.path}`);
   return lines;
 };

@@ -9,10 +9,10 @@ import {
   campaignView,
   runCampaign,
 } from "./contrib/campaign.mjs";
-import { buildPackage, checkBuild } from "./contrib/build.mjs";
+import { buildPackage } from "./contrib/build.mjs";
 import { captureHttp, diagnostics } from "./contrib/diagnostics.mjs";
 import { checkBoundaries, symbolOwners } from "./contrib/discovery.mjs";
-import { atomicJson, workspacePackages } from "./contrib/files.mjs";
+import { atomicJson } from "./contrib/files.mjs";
 import { gatePlan, GATES, runGate } from "./contrib/gates.mjs";
 import { buildNative } from "./contrib/native.mjs";
 import {
@@ -21,7 +21,8 @@ import {
   generateDevnet,
   runAcceptance,
 } from "./contrib/operations.mjs";
-import { mutate, restoreMutant } from "./contrib/mutate.mjs";
+import { mutateEach, restoreMutant } from "./contrib/mutate.mjs";
+import { logTail } from "./contrib/process.mjs";
 import { renderProgram, validateProgram } from "./contrib/program.mjs";
 import { verifyReceipt } from "./contrib/receipts.mjs";
 import { checkPnpm } from "./doctor.check-pnpm.mjs";
@@ -45,19 +46,18 @@ import {
 export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs worktree create --branch NAME [--base REF] [--package NAME]
   node scripts/contrib.mjs worktree setup [--package NAME]
-  node scripts/contrib.mjs worktree remove [--root WORKTREE] [--force]
+  node scripts/contrib.mjs worktree remove [WORKTREE] [--force]
   node scripts/contrib.mjs prepare --package NAME [--plan | --execute] [--source-only]
   node scripts/contrib.mjs build --package NAME [--force]
   node scripts/contrib.mjs native --package NAME
   node scripts/contrib.mjs test --package NAME [--file PATH... | --changed REF | --tier fast|slow]
       [--name REGEX] [--seed N] [--source-only] [--maxWorkers N] [--exclude GLOB]... [--disableConsoleIntercept]
       [--config FILE (with --file)] [--timeout-seconds N]
-  node scripts/contrib.mjs mutate --target PATH --from TEXT --to TEXT [--package NAME]
+  node scripts/contrib.mjs mutate --target PATH (--from TEXT --to TEXT)... [--package NAME]
       [--file TEST...] [--name REGEX] [--expect REGEX] [--seed N]
   node scripts/contrib.mjs mutate restore
   node scripts/contrib.mjs gate NAME [--plan] [--seed N]
   node scripts/contrib.mjs artifacts list | check --channel ID | sync --channel ID
-  node scripts/contrib.mjs artifacts builds
   node scripts/contrib.mjs resources list | reclaim --resource ID
   node scripts/contrib.mjs workspace inspect
   node scripts/contrib.mjs packet create --base REF --file PATH --output FILE
@@ -108,8 +108,8 @@ export const compact = (value) => {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) =>
-      key === "changes" && Array.isArray(item)
-        ? ["changeCount", item.length]
+      ["changes", "reads"].includes(key) && Array.isArray(item)
+        ? [`${key.slice(0, -1)}Count`, item.length]
         : key === "files" &&
             item &&
             !Array.isArray(item) &&
@@ -176,7 +176,8 @@ const valueOptions = new Set([
   "timeout-seconds",
   "tier",
 ]);
-// Mutation text is taken verbatim: it may be empty or start with "--".
+// Mutation text is taken verbatim: it may be empty or start with "--". Each
+// further pair is another mutant.
 const verbatimOptions = new Set(["from", "to"]);
 const mutateOptions = ["target", "from", "to", "expect"];
 const flagOptions = new Set([
@@ -218,6 +219,10 @@ export const parse = (argv) => {
         : !value || value.startsWith("--")
     )
       throw new Error(`${argument} requires a value`);
+    if (verbatimOptions.has(key)) {
+      (options[key] ??= []).push(value);
+      continue;
+    }
     const list = listOptions[key];
     if (list) {
       // A list option also takes the words after its value, up to the next
@@ -246,6 +251,9 @@ export const main = async (argv) => {
     console.log(HELP);
     return 0;
   }
+  const [command, action, ...extra] = options.words;
+  if (command === "worktree" && action === "remove" && !options.root)
+    options.root = extra.shift();
   let root;
   try {
     root = realpathSync(
@@ -256,7 +264,6 @@ export const main = async (argv) => {
     console.error(`--root ${options.root} is not an existing checkout`);
     return 2;
   }
-  const [command, action, ...extra] = options.words;
   // `devnet campaign run` is the one three-word command.
   const campaign = command === "devnet" && action === "campaign";
   if (campaign && extra.length === 1 && extra[0] === "run") extra.length = 0;
@@ -350,7 +357,6 @@ export const main = async (argv) => {
         action !== "remove" &&
         !options.plan &&
         !(command === "prepare" && !options.execute) &&
-        !(command === "artifacts" && ["list", "builds"].includes(action)) &&
         action !== "list")
     ) {
       const pnpm = checkPnpm({ root, run: pinnedPnpmVersion });
@@ -368,6 +374,10 @@ export const main = async (argv) => {
       else if (result.unstamped)
         console.error(
           `contrib build ${result.package}: built, but its ${result.reason}`,
+        );
+      else if (result.exitCode)
+        console.error(
+          `contrib build ${result.package}: ${result.status}${result.reason ? `: ${result.reason}` : ""}\n${logTail(result.steps.at(-1)?.logPath ?? "")}`,
         );
     } else if (command === "native" && !action)
       result = await buildNative(root, required("package"), execution);
@@ -407,7 +417,7 @@ export const main = async (argv) => {
         },
       });
     else if (command === "mutate" && !action)
-      result = await mutate(root, {
+      result = await mutateEach(root, {
         target: required("target"),
         from: options.from,
         to: options.to,
@@ -431,10 +441,6 @@ export const main = async (argv) => {
       result = artifactChannels(root).channels.map(
         ({ id, summary, check, sync }) => ({ id, summary, check, sync }),
       );
-    else if (command === "artifacts" && action === "builds")
-      result = workspacePackages(root)
-        .filter((pkg) => pkg.scripts?.build)
-        .map((pkg) => ({ package: pkg.name, ...checkBuild(root, pkg.name) }));
     else if (command === "artifacts" && ["check", "sync"].includes(action))
       result = await runArtifact(root, required("channel"), {
         ...execution,
@@ -508,10 +514,11 @@ export const main = async (argv) => {
       console.error(
         `contrib test ${result.package}: no test file relates to the changes since ${result.changed.since}; nothing to run`,
       );
-    else if (result?.schema === "midgard-contrib-mutant/v1")
-      console.error(
-        `contrib mutate ${result.mutation.file}:${result.mutation.line}: ${result.status}${result.reason ? `: ${result.reason}` : ""}`,
-      );
+    else if (command === "mutate")
+      for (const { mutation, status, reason } of result.mutants ?? [result])
+        console.error(
+          `contrib mutate ${mutation ? `${mutation.file}:${mutation.line}` : (options.target ?? "")}: ${status}${reason ? `: ${reason}` : ""}`,
+        );
     else if (
       result?.schema === "midgard-contrib-receipt/v1" &&
       result.kind === "test"
