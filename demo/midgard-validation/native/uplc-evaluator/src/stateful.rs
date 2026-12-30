@@ -25,10 +25,10 @@ use crate::stateless::{
 };
 use crate::tx_v1::{
     compute_script_integrity_hash, decode_midgard_tx_output, encode_outref_38, min_ada_lovelace,
-    CredentialKind, DecodedLedgerTx, DecodedOutput, LedgerRedeemer, DEFAULT_COINS_PER_UTXO_BYTE,
-    MAX_DISTINCT_ASSET_COUNT, MAX_TX_EXECUTION_CPU, MAX_TX_EXECUTION_MEM,
-    PLUTUS_V3_CANONICAL_COST_MODEL_VIEW, REDEEMER_TAG_MINT, REDEEMER_TAG_RECEIVING,
-    REDEEMER_TAG_REWARD, REDEEMER_TAG_SPEND,
+    CredentialKind, DecodedLedgerTx, DecodedOutput, ForcedOutputFaultClass, LedgerRedeemer,
+    DEFAULT_COINS_PER_UTXO_BYTE, MAX_DISTINCT_ASSET_COUNT, MAX_TX_EXECUTION_CPU,
+    MAX_TX_EXECUTION_MEM, PLUTUS_V3_CANONICAL_COST_MODEL_VIEW, REDEEMER_TAG_MINT,
+    REDEEMER_TAG_RECEIVING, REDEEMER_TAG_REWARD, REDEEMER_TAG_SPEND,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -62,37 +62,28 @@ impl Default for StatefulParams {
     }
 }
 
-/// Entry stored in an in-memory UTxO map: either raw CBOR bytes (decoded lazily)
-/// or an already-decoded `Arc<DecodedOutput>` (zero re-decoding for intra-block chains).
-#[derive(Clone)]
-pub enum UtxoEntry {
-    Raw(Arc<[u8]>),
-    Decoded(Arc<DecodedOutput>),
+/// Output CBOR by out-ref key, borrowed from the packed snapshot.
+pub type UtxoSnapshot<'a> = AHashMap<&'a [u8], &'a [u8]>;
+
+/// A live output, or the reason its CBOR does not decode.
+pub type LedgerOutput<'a> = Result<Arc<DecodedOutput<'a>>, ForcedOutputFaultClass>;
+
+pub fn snapshot_output<'a>(
+    utxos: &UtxoSnapshot<'a>,
+    outref: &[u8; 38],
+) -> Option<LedgerOutput<'a>> {
+    utxos
+        .get(outref.as_slice())
+        .map(|&cbor| decode_midgard_tx_output(cbor).map(Arc::new))
 }
 
-impl UtxoEntry {
-    pub fn raw_bytes(&self) -> &[u8] {
-        match self {
-            Self::Raw(b) => b,
-            Self::Decoded(d) => &d.raw_cbor,
-        }
-    }
-
-    pub fn decode(&self) -> Result<Arc<DecodedOutput>, ()> {
-        match self {
-            Self::Decoded(d) => Ok(Arc::clone(d)),
-            Self::Raw(b) => decode_midgard_tx_output(b).map(Arc::new).map_err(|_| ()),
-        }
-    }
-}
-
-/// Unpacks `packed_utxos` into an `AHashMap<Vec<u8>, UtxoEntry>`.
+/// Unpacks `packed_utxos` into a [`UtxoSnapshot`].
 /// Wire format:
 ///   `u32 LE count`
 ///   repeat `count`:
 ///     `u16 LE key_len` + `[u8; key_len] key`
 ///     `u32 LE val_len` + `[u8; val_len] output_cbor`
-pub fn unpack_utxo_snapshot(packed: &[u8]) -> Result<AHashMap<Vec<u8>, UtxoEntry>, String> {
+pub fn unpack_utxo_snapshot(packed: &[u8]) -> Result<UtxoSnapshot<'_>, String> {
     if packed.len() < 4 {
         return Err("packed_utxos truncated (missing count)".to_string());
     }
@@ -108,7 +99,7 @@ pub fn unpack_utxo_snapshot(packed: &[u8]) -> Result<AHashMap<Vec<u8>, UtxoEntry
         if cursor + key_len + 4 > packed.len() {
             return Err(format!("packed_utxos[{i}] truncated at key/val_len"));
         }
-        let key = packed[cursor..cursor + key_len].to_vec();
+        let key = &packed[cursor..cursor + key_len];
         cursor += key_len;
         let val_len = u32::from_le_bytes(packed[cursor..cursor + 4].try_into().unwrap()) as usize;
         cursor += 4;
@@ -118,7 +109,7 @@ pub fn unpack_utxo_snapshot(packed: &[u8]) -> Result<AHashMap<Vec<u8>, UtxoEntry
         if end > packed.len() {
             return Err(format!("packed_utxos[{i}] truncated at output_cbor"));
         }
-        map.insert(key, UtxoEntry::Raw(Arc::from(&packed[cursor..end])));
+        map.insert(key, &packed[cursor..end]);
         cursor = end;
     }
     if cursor != packed.len() {
@@ -136,18 +127,18 @@ pub struct ScriptExUnits {
     pub mem: u64,
 }
 
-struct PreparedPlutusTask {
+struct PreparedPlutusTask<'a> {
     purpose_kind: u64,
     purpose_index: u64,
     purpose_label: &'static str,
     script_hash: [u8; 28],
     language: ScriptLanguage,
-    script_bytes: Vec<u8>,
+    script_bytes: &'a [u8],
     flat_start: usize,
     flat_len: usize,
     phase2_class: u8,
     tx_info_cbor: Arc<Vec<u8>>,
-    redeemer_cbor: Vec<u8>,
+    redeemer_cbor: &'a [u8],
     script_info_cbor: Vec<u8>,
     declared_cpu: u64,
     declared_mem: u64,
@@ -155,7 +146,7 @@ struct PreparedPlutusTask {
 }
 
 fn task_context(
-    task: &PreparedPlutusTask,
+    task: &PreparedPlutusTask<'_>,
     tx_id: [u8; 32],
     shared_tx_info: Option<&PlutusData>,
 ) -> Result<Data, Rejection> {
@@ -171,7 +162,7 @@ fn task_context(
             )
         })?,
     };
-    let redeemer_data = Data::decode_fragment(&task.redeemer_cbor).map_err(|e| {
+    let redeemer_data = Data::decode_fragment(task.redeemer_cbor).map_err(|e| {
         Rejection::new(
             tx_id,
             RejectCode::PlutusScriptInvalid,
@@ -201,7 +192,7 @@ fn task_context(
 
 /// Evaluates one `PreparedPlutusTask` directly in-process via the pinned PV11 UPLC CEK machine.
 fn execute_plutus_task(
-    task: &PreparedPlutusTask,
+    task: &PreparedPlutusTask<'_>,
     tx_id: [u8; 32],
     shared_tx_info: Option<&PlutusData>,
 ) -> Result<ScriptExUnits, Rejection> {
@@ -304,7 +295,7 @@ fn execute_plutus_task(
 
 /// Evaluates all `PreparedPlutusTask`s for a single tx (decoding `tx_info` once per language).
 fn execute_tx_plutus_tasks(
-    tasks: &[PreparedPlutusTask],
+    tasks: &[PreparedPlutusTask<'_>],
     tx_id: [u8; 32],
 ) -> Result<Vec<ScriptExUnits>, Rejection> {
     if tasks.is_empty() {
@@ -356,12 +347,12 @@ fn execute_tx_plutus_tasks(
 
 /// Preparation never runs a CEK task. A forbidden receive or a value fault
 /// is decisive only after all scripts that precede it have succeeded.
-pub(crate) struct PreparedTxStateful {
-    plutus_tasks: Vec<PreparedPlutusTask>,
+pub(crate) struct PreparedTxStateful<'a> {
+    plutus_tasks: Vec<PreparedPlutusTask<'a>>,
     pub pending_fault: Option<Rejection>,
 }
 
-impl PreparedTxStateful {
+impl PreparedTxStateful<'_> {
     pub fn has_scripts(&self) -> bool {
         !self.plutus_tasks.is_empty()
     }
@@ -375,12 +366,12 @@ impl PreparedTxStateful {
     }
 }
 
-struct ScriptSourceRef<'a> {
+struct ScriptSourceRef<'a, 'n> {
     inline_pos: Option<usize>,
     language: ScriptLanguage,
     hash: [u8; 28],
     script_bytes: &'a [u8],
-    native_script: Option<&'a NativeScript>,
+    native_script: Option<&'n NativeScript>,
 }
 
 #[derive(Clone, Copy)]
@@ -401,15 +392,15 @@ pub(crate) struct CommittedSummary {
 
 /// Validates phases 8–11 + prepares phase 12 Plutus tasks + checks phase 13 ValueAndMint
 /// for one Phase-A-validated transaction against `lookup_utxo`.
-pub(crate) fn prepare_tx_stateful<F, S>(
-    tx: &DecodedLedgerTx,
+pub(crate) fn prepare_tx_stateful<'a, F, S>(
+    tx: &DecodedLedgerTx<'a>,
     lookup_utxo: F,
     is_spent_by_accepted: S,
     params: StatefulParams,
     committed: Option<&mut CommittedSummary>,
-) -> Result<PreparedTxStateful, Rejection>
+) -> Result<PreparedTxStateful<'a>, Rejection>
 where
-    F: Fn(&[u8; 38]) -> Option<UtxoEntry>,
+    F: Fn(&[u8; 38]) -> Option<LedgerOutput<'a>>,
     S: Fn(&[u8; 38]) -> bool,
 {
     let tx_id = tx.tx_id;
@@ -457,11 +448,11 @@ where
     }
     schedule.sort_by(|a, b| a.outref.cmp(&b.outref));
 
-    let mut resolved_spent: Vec<([u8; 38], Arc<DecodedOutput>)> =
+    let mut resolved_spent: Vec<([u8; 38], Arc<DecodedOutput<'a>>)> =
         Vec::with_capacity(tx.spend_inputs.len());
-    let mut resolved_refs: Vec<([u8; 38], Arc<DecodedOutput>)> =
+    let mut resolved_refs: Vec<([u8; 38], Arc<DecodedOutput<'a>>)> =
         Vec::with_capacity(tx.reference_inputs.len());
-    let mut ref_script_outputs: Vec<Arc<DecodedOutput>> = Vec::new();
+    let mut ref_script_outputs: Vec<Arc<DecodedOutput<'a>>> = Vec::new();
     let mut spends_script_output = false;
 
     for entry in &schedule {
@@ -479,7 +470,7 @@ where
                 None,
             ));
         }
-        let Some(utxo_entry) = lookup_utxo(&entry.outref) else {
+        let Some(output) = lookup_utxo(&entry.outref) else {
             let outref_hex = hex::encode(entry.outref);
             let detail = if entry.is_spend {
                 outref_hex
@@ -497,9 +488,9 @@ where
                 }),
             ));
         };
-        let decoded = match utxo_entry.decode() {
+        let decoded = match output {
             Ok(d) => d,
-            Err(()) => {
+            Err(_) => {
                 let outref_hex = hex::encode(entry.outref);
                 return Err(Rejection::new(
                     tx_id,
@@ -557,7 +548,7 @@ where
                 if let PlutusDecodeOutcome::Refused { class, bit_offset } =
                     classify_stored_plutus_script(
                         script_ref.language as u8,
-                        &script_ref.script_bytes,
+                        script_ref.script_bytes,
                     )
                 {
                     return Err(Rejection::new(
@@ -626,7 +617,7 @@ where
 
     // Full script discovery path:
     // Collect script source universe: reference scripts (in schedule order) BEFORE inline witnesses.
-    let mut sources: Vec<ScriptSourceRef<'_>> =
+    let mut sources: Vec<ScriptSourceRef<'a, '_>> =
         Vec::with_capacity(ref_script_outputs.len() + tx.script_witnesses.len());
     for out in &ref_script_outputs {
         let sr = out.script_ref.as_ref().unwrap();
@@ -634,7 +625,7 @@ where
             inline_pos: None,
             language: sr.language,
             hash: sr.hash,
-            script_bytes: &sr.script_bytes,
+            script_bytes: sr.script_bytes,
             native_script: sr.native_script.as_ref(),
         });
     }
@@ -643,7 +634,7 @@ where
             inline_pos: Some(pos),
             language: wit.language,
             hash: wit.hash,
-            script_bytes: &wit.script_bytes,
+            script_bytes: wit.script_bytes,
             native_script: wit.native_script.as_ref(),
         });
     }
@@ -739,16 +730,16 @@ where
     }
 
     // Look up each purpose's script source and redeemer.
-    struct DiscoveredExecution<'a> {
+    struct DiscoveredExecution<'a, 'n> {
         purpose: ScriptPurpose,
         pointer_index: u64,
-        source: &'a ScriptSourceRef<'a>,
-        redeemer: Option<&'a LedgerRedeemer>,
+        source: &'n ScriptSourceRef<'a, 'n>,
+        redeemer: Option<&'n LedgerRedeemer<'a>>,
     }
 
     let mut used_inline = vec![false; tx.script_witnesses.len()];
     let mut used_redeemers = vec![false; tx.redeemers.len()];
-    let mut executions: Vec<DiscoveredExecution<'_>> = Vec::with_capacity(purposes.len());
+    let mut executions: Vec<DiscoveredExecution<'a, '_>> = Vec::with_capacity(purposes.len());
 
     for (purpose, tag, pointer_index) in purposes {
         let target_hash = purpose.script_hash();
@@ -896,8 +887,8 @@ where
     }
 
     // --- Phase 12: Prepare PlutusV3 / MidgardV1 CEK execution tasks ---
-    let mut plutus_tasks: Vec<PreparedPlutusTask> = Vec::new();
-    let receive_forbidden = |exec: &DiscoveredExecution<'_>| {
+    let mut plutus_tasks: Vec<PreparedPlutusTask<'a>> = Vec::new();
+    let receive_forbidden = |exec: &DiscoveredExecution<'_, '_>| {
         Rejection::new(
             tx_id,
             RejectCode::PlutusScriptInvalid,
@@ -960,13 +951,13 @@ where
         for asset in &tx.mint_assets {
             if let Some(last) = mint_grouped.last_mut() {
                 if last.policy_id == asset.policy_id {
-                    last.assets.push((&asset.asset_name, asset.quantity));
+                    last.assets.push((asset.asset_name, asset.quantity));
                     continue;
                 }
             }
             mint_grouped.push(ScriptContextMintPolicy {
                 policy_id: asset.policy_id,
-                assets: vec![(&asset.asset_name, asset.quantity)],
+                assets: vec![(asset.asset_name, asset.quantity)],
             });
         }
 
@@ -1058,12 +1049,12 @@ where
                 purpose_label: exec.purpose.label(),
                 script_hash: exec.purpose.script_hash(),
                 language: exec.source.language,
-                script_bytes: exec.source.script_bytes.to_vec(),
+                script_bytes: exec.source.script_bytes,
                 flat_start,
                 flat_len,
                 phase2_class,
                 tx_info_cbor,
-                redeemer_cbor: redeemer.data_cbor.clone(),
+                redeemer_cbor: redeemer.data_cbor,
                 script_info_cbor,
                 declared_cpu: redeemer.steps,
                 declared_mem: redeemer.mem,
@@ -1083,9 +1074,9 @@ where
 
 /// Exact Rust port of `checkValueAndMint` in `demo/midgard-validation/src/phase-b/value-and-mint.ts`.
 fn check_value_and_mint(
-    tx: &DecodedLedgerTx,
+    tx: &DecodedLedgerTx<'_>,
     schedule: &[SchedItem],
-    resolved_spent: &[([u8; 38], Arc<DecodedOutput>)],
+    resolved_spent: &[([u8; 38], Arc<DecodedOutput<'_>>)],
     coins_per_utxo_byte: u64,
 ) -> Option<Rejection> {
     let tx_id = tx.tx_id;
@@ -1204,23 +1195,17 @@ fn check_value_and_mint(
         for (_, out) in resolved_spent {
             for p in &out.value.policies {
                 for (name, qty) in &p.assets {
-                    *asset_deltas
-                        .entry((p.policy_id, name.as_slice()))
-                        .or_insert(0) += *qty as i128;
+                    *asset_deltas.entry((p.policy_id, *name)).or_insert(0) += *qty as i128;
                 }
             }
         }
         for m in &tx.mint_assets {
-            *asset_deltas
-                .entry((m.policy_id, m.asset_name.as_slice()))
-                .or_insert(0) += m.quantity;
+            *asset_deltas.entry((m.policy_id, m.asset_name)).or_insert(0) += m.quantity;
         }
         for out in &tx.outputs {
             for p in &out.value.policies {
                 for (name, qty) in &p.assets {
-                    *asset_deltas
-                        .entry((p.policy_id, name.as_slice()))
-                        .or_insert(0) -= *qty as i128;
+                    *asset_deltas.entry((p.policy_id, *name)).or_insert(0) -= *qty as i128;
                 }
             }
         }
@@ -1239,14 +1224,14 @@ fn check_value_and_mint(
 }
 
 /// Validates a single Phase-A transaction completely through Phase B (phases 8–14).
-fn validate_tx_stateful<F, S>(
-    tx: &DecodedLedgerTx,
+fn validate_tx_stateful<'a, F, S>(
+    tx: &DecodedLedgerTx<'a>,
     lookup_utxo: F,
     is_spent_by_accepted: S,
     params: StatefulParams,
 ) -> Result<Vec<ScriptExUnits>, Rejection>
 where
-    F: Fn(&[u8; 38]) -> Option<UtxoEntry>,
+    F: Fn(&[u8; 38]) -> Option<LedgerOutput<'a>>,
     S: Fn(&[u8; 38]) -> bool,
 {
     prepare_tx_stateful(tx, lookup_utxo, is_spent_by_accepted, params, None)?.execute(tx.tx_id)
@@ -1266,7 +1251,7 @@ pub struct RejectedBatchTx {
     pub rejection: Rejection,
 }
 
-pub struct StatefulBatchResult {
+pub struct StatefulBatchResult<'a> {
     /// Accepted transactions in exact deterministic application order (mirroring `runPhaseBValidationWithPatch`).
     pub accepted: Vec<AcceptedBatchTx>,
     /// Rejected transactions (Phase A + Phase B rejections).
@@ -1274,19 +1259,19 @@ pub struct StatefulBatchResult {
     pub total_fees: u64,
     pub total_cpu: u64,
     pub total_mem: u64,
-    pub deleted_outrefs: Vec<Vec<u8>>,
-    pub upserted_utxos: Vec<(Vec<u8>, Vec<u8>)>,
+    pub deleted_outrefs: Vec<[u8; 38]>,
+    pub upserted_utxos: Vec<([u8; 38], &'a [u8])>,
 }
 
 /// Runs full Phase A + Phase B stateful batch validation over `inputs` and `base_utxos`
 /// using the exact dependency-depth & conflict-component algorithm of
 /// `demo/midgard-validation/src/phase-b/validate-batch.ts`, parallelized via Rayon.
-pub fn validate_batch_stateful(
+pub fn validate_batch_stateful<'a>(
     pool: &rayon::ThreadPool,
-    inputs: &[StatelessTxInput<'_>],
-    base_utxos: &AHashMap<Vec<u8>, UtxoEntry>,
+    inputs: &[StatelessTxInput<'a>],
+    base_utxos: &UtxoSnapshot<'a>,
     params: StatefulParams,
-) -> StatefulBatchResult {
+) -> StatefulBatchResult<'a> {
     let stateless_params = StatelessParams {
         expected_network_id: params.expected_network_id,
         min_fee_a: params.min_fee_a,
@@ -1297,7 +1282,7 @@ pub fn validate_batch_stateful(
     // 1. Parallel Phase A across all inputs.
     let phase_a_results = validate_batch_stateless(pool, inputs, stateless_params);
     let mut rejected: Vec<RejectedBatchTx> = Vec::new();
-    let mut candidates: Vec<(usize, ValidatedPhaseATx)> = Vec::new();
+    let mut candidates: Vec<(usize, ValidatedPhaseATx<'a>)> = Vec::new();
     for (idx, res) in phase_a_results.into_iter().enumerate() {
         match res {
             Ok(valid) => candidates.push((idx, valid)),
@@ -1402,7 +1387,7 @@ pub fn validate_batch_stateful(
     let mut accepted: Vec<AcceptedBatchTx> = Vec::with_capacity(n);
     let mut spent_by_accepted: AHashSet<[u8; 38]> = AHashSet::new();
     let mut deleted_set: AHashSet<[u8; 38]> = AHashSet::new();
-    let mut upserted_map: AHashMap<[u8; 38], Arc<DecodedOutput>> = AHashMap::new();
+    let mut upserted_map: AHashMap<[u8; 38], Arc<DecodedOutput<'a>>> = AHashMap::new();
     let mut total_fees: u64 = 0;
     let mut total_cpu: u64 = 0;
     let mut total_mem: u64 = 0;
@@ -1496,9 +1481,9 @@ pub fn validate_batch_stateful(
                                 return None;
                             }
                             if let Some(up) = upserted_map.get(outref) {
-                                return Some(UtxoEntry::Decoded(Arc::clone(up)));
+                                return Some(Ok(Arc::clone(up)));
                             }
-                            base_utxos.get(outref.as_slice()).cloned()
+                            snapshot_output(base_utxos, outref)
                         },
                         |outref| comp_spent.contains(outref) || spent_by_accepted.contains(outref),
                         params,
@@ -1580,7 +1565,7 @@ pub fn validate_batch_stateful(
                         if let Ok(idx16) = u16::try_from(out_idx) {
                             let outref = encode_outref_38(&tx.tx_id, idx16);
                             deleted_set.remove(&outref);
-                            upserted_map.insert(outref, Arc::new(output.clone()));
+                            upserted_map.insert(outref, Arc::clone(output));
                         }
                     }
                     for &child in &children[node_idx] {
@@ -1614,13 +1599,13 @@ pub fn validate_batch_stateful(
         }
     }
 
-    let mut deleted_outrefs: Vec<Vec<u8>> = deleted_set.into_iter().map(|k| k.to_vec()).collect();
-    deleted_outrefs.sort();
-    let mut upserted_utxos: Vec<(Vec<u8>, Vec<u8>)> = upserted_map
+    let mut deleted_outrefs: Vec<[u8; 38]> = deleted_set.into_iter().collect();
+    deleted_outrefs.sort_unstable();
+    let mut upserted_utxos: Vec<([u8; 38], &[u8])> = upserted_map
         .into_iter()
-        .map(|(k, v)| (k.to_vec(), v.raw_cbor.clone()))
+        .map(|(k, v)| (k, v.raw_cbor))
         .collect();
-    upserted_utxos.sort_by(|a, b| a.0.cmp(&b.0));
+    upserted_utxos.sort_unstable();
 
     StatefulBatchResult {
         accepted,
@@ -1634,7 +1619,7 @@ pub fn validate_batch_stateful(
 }
 
 /// Packs `StatefulBatchResult` into our compact binary wire format.
-pub fn pack_stateful_batch_result(res: &StatefulBatchResult, include_deltas: bool) -> Vec<u8> {
+pub fn pack_stateful_batch_result(res: &StatefulBatchResult<'_>, include_deltas: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(64 + res.accepted.len() * 48 + res.rejected.len() * 64);
     out.extend_from_slice(&(res.accepted.len() as u32).to_le_bytes());
     out.extend_from_slice(&(res.rejected.len() as u32).to_le_bytes());
@@ -1692,13 +1677,7 @@ fn script_context_bytes_match_typescript() {
         (hex::decode(key).unwrap(), hex::decode(value).unwrap())
     };
     let txs = cases.next().unwrap().lines().map(pair);
-    let utxos: AHashMap<_, _> = cases
-        .next()
-        .unwrap()
-        .lines()
-        .map(pair)
-        .map(|(key, output)| (key, UtxoEntry::Raw(output.into())))
-        .collect();
+    let utxos: AHashMap<Vec<u8>, Vec<u8>> = cases.next().unwrap().lines().map(pair).collect();
     let params = StatefulParams {
         now_cardano_slot_no: 100,
         l1_slot_config: L1SlotConfig {
@@ -1729,7 +1708,11 @@ fn script_context_bytes_match_typescript() {
         .ledger_tx;
         let prepared = prepare_tx_stateful(
             &tx,
-            |key| utxos.get(key.as_slice()).cloned(),
+            |key| {
+                utxos
+                    .get(key.as_slice())
+                    .map(|cbor| decode_midgard_tx_output(cbor).map(Arc::new))
+            },
             |_| false,
             params,
             None,

@@ -5,6 +5,8 @@
 //! `phase-a.validate-input-sets.ts`, `phase-a.input-set-merge.ts`, and
 //! `phase-a.validate-script-rules.ts` bit-for-bit.
 
+use std::sync::Arc;
+
 use ahash::AHashSet;
 use rayon::prelude::*;
 
@@ -41,8 +43,8 @@ pub struct StatelessTxInput<'a> {
     pub tx_cbor: &'a [u8],
 }
 
-pub struct ValidatedPhaseATx {
-    pub ledger_tx: DecodedLedgerTx,
+pub struct ValidatedPhaseATx<'a> {
+    pub ledger_tx: DecodedLedgerTx<'a>,
     pub requires_local_script_discovery: bool,
 }
 
@@ -194,24 +196,24 @@ fn script_item_rejection(tx_id: [u8; 32], fault: WitnessScriptFault) -> Rejectio
     )
 }
 
-fn decode_non_script_fields(
+fn decode_non_script_fields<'a>(
     envelope: &RawEnvelope<'_>,
-    field_items: &[Vec<&[u8]>; 9],
+    field_items: &[Vec<&'a [u8]>; 9],
     precomputed_vkey_hashes: &[[u8; 28]],
     output_limit: Option<usize>,
 ) -> Result<
     (
         Vec<[u8; 38]>,
         Vec<[u8; 38]>,
-        Vec<DecodedOutput>,
+        Vec<Arc<DecodedOutput<'a>>>,
         Vec<[u8; 28]>,
         Vec<[u8; 28]>,
-        Vec<crate::tx_v1::MintAsset>,
+        Vec<crate::tx_v1::MintAsset<'a>>,
         Vec<[u8; 28]>,
         Vec<crate::tx_v1::VKeyWitness>,
         Vec<[u8; 28]>,
         AHashSet<[u8; 28]>,
-        Vec<crate::tx_v1::LedgerRedeemer>,
+        Vec<crate::tx_v1::LedgerRedeemer<'a>>,
     ),
     (RejectCode, String, Option<RejectSubject>),
 > {
@@ -238,7 +240,7 @@ fn decode_non_script_fields(
     let mut outputs = Vec::with_capacity(out_count);
     for (idx, item) in field_items[2].iter().take(out_count).enumerate() {
         match decode_midgard_tx_output(item) {
-            Ok(out) => outputs.push(out),
+            Ok(out) => outputs.push(Arc::new(out)),
             Err(_) => {
                 return Err((
                     RejectCode::InvalidOutput,
@@ -315,7 +317,7 @@ fn decode_non_script_fields(
 pub fn validate_phase_a_single(
     input: StatelessTxInput<'_>,
     params: StatelessParams,
-) -> Result<ValidatedPhaseATx, Rejection> {
+) -> Result<ValidatedPhaseATx<'_>, Rejection> {
     let forced = input.source_kind == SourceKind::Forced;
     let fallback_tx_id = input.expected_tx_id.unwrap_or([0u8; 32]);
 
@@ -486,7 +488,7 @@ pub fn validate_phase_a_single(
                 script_witnesses.push(ScriptWitness {
                     index,
                     language: lang,
-                    script_bytes: payload.to_vec(),
+                    script_bytes: payload,
                     hash,
                     native_script,
                     malformed_native,
@@ -518,7 +520,7 @@ pub fn validate_phase_a_single(
                         script_witnesses.push(ScriptWitness {
                             index,
                             language: lang,
-                            script_bytes: payload.to_vec(),
+                            script_bytes: payload,
                             hash,
                             native_script,
                             malformed_native,
@@ -761,7 +763,7 @@ pub fn validate_phase_a_single(
         }
         if wit.language != ScriptLanguage::NativeCardano {
             if let PlutusDecodeOutcome::Refused { class, bit_offset } =
-                classify_stored_plutus_script(wit.language as u8, &wit.script_bytes)
+                classify_stored_plutus_script(wit.language as u8, wit.script_bytes)
             {
                 return Err(Rejection::new(
                     tx_id,
@@ -884,11 +886,11 @@ pub fn validate_phase_a_single(
 
 /// Runs Phase A stateless validation across a batch of transactions in parallel
 /// using the supplied Rayon thread pool, preserving exact input order.
-pub fn validate_batch_stateless(
+pub fn validate_batch_stateless<'a>(
     pool: &rayon::ThreadPool,
-    inputs: &[StatelessTxInput<'_>],
+    inputs: &[StatelessTxInput<'a>],
     params: StatelessParams,
-) -> Vec<Result<ValidatedPhaseATx, Rejection>> {
+) -> Vec<Result<ValidatedPhaseATx<'a>, Rejection>> {
     if inputs.len() <= 4 {
         return inputs
             .iter()
@@ -1010,7 +1012,7 @@ pub fn extract_batch_outrefs(pool: &rayon::ThreadPool, inputs: &[StatelessTxInpu
 
 /// Serializes stateless batch results into a compact binary buffer.
 pub fn pack_stateless_results(
-    results: &[Result<ValidatedPhaseATx, Rejection>],
+    results: &[Result<ValidatedPhaseATx<'_>, Rejection>],
     include_outrefs: bool,
 ) -> Vec<u8> {
     let mut out = Vec::with_capacity(4 + results.len() * 60);

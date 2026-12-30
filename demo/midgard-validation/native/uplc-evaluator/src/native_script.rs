@@ -323,9 +323,9 @@ pub fn verify_native_script(
 
 /// Decoded versioned script `[language_tag, payload_bytes]`.
 #[derive(Debug, Clone)]
-pub struct VersionedScript {
+pub struct VersionedScript<'a> {
     pub language: ScriptLanguage,
-    pub script_bytes: Vec<u8>,
+    pub script_bytes: &'a [u8],
     pub hash: [u8; 28],
     pub native_script: Option<NativeScript>,
 }
@@ -355,7 +355,7 @@ pub enum VersionedScriptError {
 }
 
 /// Decodes a versioned script item (used in both script witnesses and output script_ref).
-pub fn decode_versioned_script(bytes: &[u8]) -> Result<VersionedScript, VersionedScriptError> {
+pub fn decode_versioned_script(bytes: &[u8]) -> Result<VersionedScript<'_>, VersionedScriptError> {
     let (language, payload) =
         parse_versioned_script_envelope(bytes).ok_or(VersionedScriptError::HeaderMalformed)?;
     let hash = blake2b_224_prefixed(language.hash_prefix(), payload);
@@ -371,7 +371,7 @@ pub fn decode_versioned_script(bytes: &[u8]) -> Result<VersionedScript, Versione
     };
     Ok(VersionedScript {
         language,
-        script_bytes: payload.to_vec(),
+        script_bytes: payload,
         hash,
         native_script,
     })

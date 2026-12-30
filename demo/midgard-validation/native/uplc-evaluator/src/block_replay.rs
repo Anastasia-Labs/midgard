@@ -13,13 +13,13 @@ use rayon::prelude::*;
 
 use crate::reject::Rejection;
 use crate::stateful::{
-    prepare_tx_stateful, CommittedSummary, PreparedTxStateful, ScriptExUnits, StatefulParams,
-    UtxoEntry,
+    prepare_tx_stateful, snapshot_output, CommittedSummary, PreparedTxStateful, ScriptExUnits,
+    StatefulParams, UtxoSnapshot,
 };
 use crate::stateless::{
     validate_phase_a_single, StatelessParams, StatelessTxInput, ValidatedPhaseATx,
 };
-use crate::tx_v1::{encode_outref_38, DecodedLedgerTx, SourceKind};
+use crate::tx_v1::{encode_outref_38, DecodedLedgerTx, DecodedOutput, SourceKind};
 
 #[derive(Debug, Clone, Copy)]
 pub struct BlockReplayEventInput<'a> {
@@ -142,13 +142,13 @@ fn evaluate_event(
 }
 
 #[derive(Debug, Clone)]
-pub struct StepDelta {
+pub struct StepDelta<'a> {
     pub event_index: usize,
     pub deleted_outrefs: Vec<[u8; 38]>,
-    pub inserted_utxos: Vec<([u8; 38], Vec<u8>)>,
+    pub inserted_utxos: Vec<([u8; 38], &'a [u8])>,
 }
 
-pub struct BlockReplayResult {
+pub struct BlockReplayResult<'a> {
     /// True when every Normal event was Accepted (Forced events may be Accepted or Rejected).
     pub block_ok: bool,
     /// First failing Normal event index, if `!block_ok`.
@@ -159,11 +159,11 @@ pub struct BlockReplayResult {
     pub total_cpu: u64,
     pub total_mem: u64,
     /// Net UTxO deletions across the block.
-    pub net_deleted_outrefs: Vec<Vec<u8>>,
+    pub net_deleted_outrefs: Vec<[u8; 38]>,
     /// Net UTxO upserts across the block.
-    pub net_upserted_utxos: Vec<(Vec<u8>, Vec<u8>)>,
+    pub net_upserted_utxos: Vec<([u8; 38], &'a [u8])>,
     /// Optional per-event deltas (for step-by-step MPF root verification).
-    pub step_deltas: Vec<StepDelta>,
+    pub step_deltas: Vec<StepDelta<'a>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -185,11 +185,11 @@ impl Default for BlockReplayOptions {
     }
 }
 
-fn apply_accepted_tx_delta(
+fn apply_accepted_tx_delta<'a>(
     idx: usize,
-    tx: &DecodedLedgerTx,
-    overlay: &mut AHashMap<[u8; 38], Option<UtxoEntry>>,
-    step_deltas: &mut Vec<StepDelta>,
+    tx: &DecodedLedgerTx<'a>,
+    overlay: &mut AHashMap<[u8; 38], Option<Arc<DecodedOutput<'a>>>>,
+    step_deltas: &mut Vec<StepDelta<'a>>,
     include_step_deltas: bool,
 ) {
     let mut del = if include_step_deltas {
@@ -211,10 +211,9 @@ fn apply_accepted_tx_delta(
     for (out_idx, output) in tx.outputs.iter().enumerate() {
         if let Ok(idx16) = u16::try_from(out_idx) {
             let outref = encode_outref_38(&tx.tx_id, idx16);
-            let arc_out = Arc::new(output.clone());
-            overlay.insert(outref, Some(UtxoEntry::Decoded(arc_out)));
+            overlay.insert(outref, Some(Arc::clone(output)));
             if include_step_deltas {
-                ins.push((outref, output.raw_cbor.clone()));
+                ins.push((outref, output.raw_cbor));
             }
         }
     }
@@ -228,13 +227,13 @@ fn apply_accepted_tx_delta(
 }
 
 /// Runs full parallel canonical V1 block replay across `events` over `pre_state_utxos`.
-pub fn replay_block_native(
+pub fn replay_block_native<'a>(
     pool: &rayon::ThreadPool,
-    events: &[BlockReplayEventInput<'_>],
-    pre_state_utxos: &AHashMap<Vec<u8>, UtxoEntry>,
+    events: &[BlockReplayEventInput<'a>],
+    pre_state_utxos: &UtxoSnapshot<'a>,
     params: StatefulParams,
     options: BlockReplayOptions,
-) -> BlockReplayResult {
+) -> BlockReplayResult<'a> {
     replay_impl(pool, events, pre_state_utxos, params, options, None)
 }
 
@@ -243,7 +242,7 @@ pub fn replay_block_native(
 pub(crate) fn prepare_committed_normal_import(
     pool: &rayon::ThreadPool,
     events: &[BlockReplayEventInput<'_>],
-    pre_state_utxos: &AHashMap<Vec<u8>, UtxoEntry>,
+    pre_state_utxos: &UtxoSnapshot<'_>,
     params: StatefulParams,
 ) -> Result<Vec<u8>, String> {
     if params.skip_consensus_check
@@ -285,14 +284,14 @@ pub(crate) fn prepare_committed_normal_import(
     Ok(append_replay_result(bytes, &result))
 }
 
-fn replay_impl(
+fn replay_impl<'a>(
     pool: &rayon::ThreadPool,
-    events: &[BlockReplayEventInput<'_>],
-    pre_state_utxos: &AHashMap<Vec<u8>, UtxoEntry>,
+    events: &[BlockReplayEventInput<'a>],
+    pre_state_utxos: &UtxoSnapshot<'a>,
     params: StatefulParams,
     options: BlockReplayOptions,
     mut pending: Option<&mut Vec<(usize, CommittedSummary)>>,
-) -> BlockReplayResult {
+) -> BlockReplayResult<'a> {
     let n = events.len();
     if n == 0 {
         return BlockReplayResult {
@@ -316,19 +315,20 @@ fn replay_impl(
     };
 
     // --- Stage 1: Embarrassingly parallel Phase A + Phase 2 CompactBinding L2 source check ---
-    let run_stage1 = |event: &BlockReplayEventInput<'_>| -> Result<ValidatedPhaseATx, Rejection> {
-        validate_phase_a_single(
-            StatelessTxInput {
-                source_kind: event.source_kind,
-                expected_tx_id: event.expected_tx_id,
-                expected_l2_source_value: event.expected_l2_source_value,
-                tx_cbor: event.tx_cbor,
-            },
-            stateless_params,
-        )
-    };
+    let run_stage1 =
+        |event: &BlockReplayEventInput<'a>| -> Result<ValidatedPhaseATx<'a>, Rejection> {
+            validate_phase_a_single(
+                StatelessTxInput {
+                    source_kind: event.source_kind,
+                    expected_tx_id: event.expected_tx_id,
+                    expected_l2_source_value: event.expected_l2_source_value,
+                    tx_cbor: event.tx_cbor,
+                },
+                stateless_params,
+            )
+        };
 
-    let stage1: Vec<Result<ValidatedPhaseATx, Rejection>> = if n <= 4 {
+    let stage1: Vec<Result<ValidatedPhaseATx<'a>, Rejection>> = if n <= 4 {
         events.iter().map(run_stage1).collect()
     } else {
         pool.install(|| events.par_iter().map(run_stage1).collect())
@@ -336,14 +336,14 @@ fn replay_impl(
 
     // --- Stage 2: Linear scan resolving inputs, checking sync rules, mutating overlay ---
     // Overlay tracks mutations over `pre_state_utxos`:
-    //   Some(entry) => currently live in ledger
-    //   None        => deleted (absent from ledger)
-    let mut overlay: AHashMap<[u8; 38], Option<UtxoEntry>> =
+    //   Some(output) => currently live in ledger
+    //   None         => deleted (absent from ledger)
+    let mut overlay: AHashMap<[u8; 38], Option<Arc<DecodedOutput<'a>>>> =
         AHashMap::with_capacity(n.saturating_mul(2).min(500_000));
 
     let mut verdicts: Vec<Option<EventVerdict>> = vec![None; n];
     let mut deferred = Vec::new();
-    let mut step_deltas: Vec<StepDelta> = if options.include_step_deltas {
+    let mut step_deltas: Vec<StepDelta<'a>> = if options.include_step_deltas {
         Vec::with_capacity(n)
     } else {
         Vec::new()
@@ -374,9 +374,8 @@ fn replay_impl(
         let prepared = match prepare_tx_stateful(
             tx,
             |outref| match overlay.get(outref) {
-                Some(Some(entry)) => Some(entry.clone()),
-                Some(None) => None,
-                None => pre_state_utxos.get(outref.as_slice()).cloned(),
+                Some(live) => live.clone().map(Ok),
+                None => snapshot_output(pre_state_utxos, outref),
             },
             |_outref| false, // Sequential replay: spent outputs are already removed from `overlay`.
             params,
@@ -457,7 +456,7 @@ fn replay_impl(
     // Only fail-fast normal events can have outstanding scripts. Their
     // outcomes are merged in event order before truncating the prefix.
     if !deferred.is_empty() {
-        let eval_one = |(idx, tx_id, prepared): (usize, [u8; 32], PreparedTxStateful)| {
+        let eval_one = |(idx, tx_id, prepared): (usize, [u8; 32], PreparedTxStateful<'a>)| {
             (idx, prepared.execute(tx_id))
         };
         let script_outcomes: Vec<_> = if deferred.len() <= 2 {
@@ -529,20 +528,18 @@ fn replay_impl(
     // Compute net UTxO deltas when block succeeded and requested.
     let (mut net_deleted_outrefs, mut net_upserted_utxos) = (Vec::new(), Vec::new());
     if block_ok && options.include_net_deltas {
-        for (outref, maybe_entry) in overlay {
-            match maybe_entry {
+        for (outref, maybe_output) in overlay {
+            match maybe_output {
                 None => {
                     if pre_state_utxos.contains_key(outref.as_slice()) {
-                        net_deleted_outrefs.push(outref.to_vec());
+                        net_deleted_outrefs.push(outref);
                     }
                 }
-                Some(entry) => {
-                    net_upserted_utxos.push((outref.to_vec(), entry.raw_bytes().to_vec()));
-                }
+                Some(output) => net_upserted_utxos.push((outref, output.raw_cbor)),
             }
         }
-        net_deleted_outrefs.sort();
-        net_upserted_utxos.sort_by(|a, b| a.0.cmp(&b.0));
+        net_deleted_outrefs.sort_unstable();
+        net_upserted_utxos.sort_unstable();
     }
 
     BlockReplayResult {
@@ -559,11 +556,11 @@ fn replay_impl(
 }
 
 /// Packs `BlockReplayResult` into compact binary wire format.
-pub fn pack_block_replay_result(res: &BlockReplayResult) -> Vec<u8> {
+pub fn pack_block_replay_result(res: &BlockReplayResult<'_>) -> Vec<u8> {
     append_replay_result(Vec::with_capacity(64 + res.verdicts.len() * 48), res)
 }
 
-fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult) -> Vec<u8> {
+fn append_replay_result(mut out: Vec<u8>, res: &BlockReplayResult<'_>) -> Vec<u8> {
     out.push(u8::from(res.block_ok));
     let fault_idx = res
         .first_normal_fault_index
