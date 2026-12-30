@@ -159,12 +159,11 @@ export type EventHistoryPresence = Extract<
   { kind: "Present" }
 >;
 
-/** Open only a node authenticated by its complete list NFT. Payload bytes and
- * operator archives alone never confer authority. */
-export const openHistoryOrder = (
+const openOrder = (
   anchor: AuthenticatedHistoryNode,
   deployment: EventHistoryDeployment,
   retainedUtxos: readonly UTxO[],
+  storageDatumHash: (utxo: UTxO, datum: string) => string,
 ): EventHistoryPresence => {
   if (
     anchor.key === null ||
@@ -183,15 +182,12 @@ export const openHistoryOrder = (
     loaded = { payload: Data.from(rawPayload, EventHistoryPayload) };
   } else {
     const expectedHash = facts.location.External.storage_datum_hash;
-    const candidates = retainedUtxos;
-    const utxo = candidates.find(
+    const utxo = retainedUtxos.find(
       (candidate) =>
         candidate.address === deployment.retentionAddress &&
         candidate.scriptRef == null &&
         candidate.datum != null &&
-        datumToHash(
-          aikenSerialisedPlutusDataCborPreservingMapOrder(candidate.datum),
-        ) === expectedHash,
+        storageDatumHash(candidate, candidate.datum) === expectedHash,
     );
     if (utxo?.datum == null) throw stale(RETAINED_DATA_UNAVAILABLE);
     const retained = Data.from(utxo.datum, EventHistoryData);
@@ -227,6 +223,36 @@ export const openHistoryOrder = (
   }
   return { kind: "Present", anchor, payloadCbor, ...loaded };
 };
+
+/** Opens Orders against one retention snapshot. Each retained datum is hashed
+ * at most once, however many Orders are opened. */
+export const historyOrderOpener = (
+  deployment: EventHistoryDeployment,
+  retainedUtxos: readonly UTxO[],
+): ((anchor: AuthenticatedHistoryNode) => EventHistoryPresence) => {
+  const hashes = new Map<UTxO, string>();
+  const storageDatumHash = (utxo: UTxO, datum: string): string => {
+    let hash = hashes.get(utxo);
+    if (hash === undefined) {
+      hash = datumToHash(
+        aikenSerialisedPlutusDataCborPreservingMapOrder(datum),
+      );
+      hashes.set(utxo, hash);
+    }
+    return hash;
+  };
+  return (anchor) =>
+    openOrder(anchor, deployment, retainedUtxos, storageDatumHash);
+};
+
+/** Open only a node authenticated by its complete list NFT. Payload bytes and
+ * operator archives alone never confer authority. */
+export const openHistoryOrder = (
+  anchor: AuthenticatedHistoryNode,
+  deployment: EventHistoryDeployment,
+  retainedUtxos: readonly UTxO[],
+): EventHistoryPresence =>
+  historyOrderOpener(deployment, retainedUtxos)(anchor);
 
 /** Opens the one authenticated Order `orderUtxo` holds, for a caller that
  * found it by its key. An external payload is read from `retainedUtxos`.
@@ -278,7 +304,7 @@ export const readEventHistoryOrders = (
       (entry) =>
         entry.node.payload !== "RootContent" && "Order" in entry.node.payload,
     )
-    .map((anchor) => openHistoryOrder(anchor, deployment, retainedUtxos));
+    .map(historyOrderOpener(deployment, retainedUtxos));
 
 type HistoryProvider = { utxosAt(address: string): Promise<UTxO[]> };
 
@@ -341,9 +367,7 @@ export const fetchEventHistoryOrders = async (
       ? await provider.utxosAt(deployment.retentionAddress)
       : [];
     try {
-      return orders.map((anchor) =>
-        openHistoryOrder(anchor, deployment, retained),
-      );
+      return orders.map(historyOrderOpener(deployment, retained));
     } catch (refusal) {
       listUtxos = await relistAfterRetentionMiss(
         provider,

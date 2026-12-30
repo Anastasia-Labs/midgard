@@ -29,7 +29,7 @@ import { historyEventFromPresence } from "../user-events/history-events.js";
 import {
   authenticateHistoryNodes,
   completeHistorySnapshot,
-  openHistoryOrder,
+  historyOrderOpener,
 } from "../user-events/history-query.js";
 import { assetsEqual } from "./assets.js";
 import { HistoryRetirementProtectedError } from "./errors.js";
@@ -125,6 +125,7 @@ export const prepareHistoryRetirementBatch = async <TRequest>(
   const retained = needsRetention
     ? await lucid.utxosAt(deployment.retentionAddress)
     : [];
+  const openOrder = historyOrderOpener(deployment, retained);
 
   const confirmedResult = await Effect.runPromise(
     fetchConfirmedStateUTxOProgram(
@@ -210,7 +211,7 @@ export const prepareHistoryRetirementBatch = async <TRequest>(
       };
       retainedRef = undefined;
     } else {
-      const presence = openHistoryOrder(anchor, deployment, retained);
+      const presence = openOrder(anchor);
       event = historyEventFromPresence(presence, deployment);
       if (
         event.kind !== requested.kind ||
