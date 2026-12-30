@@ -401,6 +401,45 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
   assert.match(many.at(-1), /^lint of/u, "a large one after its tests");
 });
 
+test("the smaller suite of two edited packages runs first", (t) => {
+  const { repo, git } = repository(t);
+  const write = (path, content) => {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), content);
+  };
+  write("demo/pnpm-workspace.yaml", "packages:\n  - big\n  - small\n");
+  for (const [name, count] of [
+    ["big", 3],
+    ["small", 1],
+  ]) {
+    write(
+      `demo/${name}/package.json`,
+      JSON.stringify({
+        name,
+        midgardTasks: { test: { command: ["vitest", "run"] } },
+      }),
+    );
+    for (let at = 0; at < count; at += 1)
+      write(`demo/${name}/tests/${String(at)}.test.ts`, "");
+  }
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "base");
+  git("update-ref", "refs/remotes/origin/tx-validation", "HEAD");
+  write("demo/big/src/a.ts", "changed");
+  write("demo/small/src/a.ts", "changed");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "change");
+  assert.deepEqual(
+    planPush(repo)
+      .steps.map(({ name }) => name)
+      .filter((name) => name.startsWith("tests of")),
+    [
+      "tests of small related to the change",
+      "tests of big related to the change",
+    ],
+  );
+});
+
 test("planning a push never touches the blueprint that is here", (t) => {
   const { repo, git } = repository(t);
   const blueprint = join(repo, "onchain/plutarch/plutus.json");

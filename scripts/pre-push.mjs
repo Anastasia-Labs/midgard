@@ -408,9 +408,19 @@ const packageSteps = (root, changed, since) => {
     return [step(["--changed", since])];
   };
 
+  // Smallest suite first, so that one long suite cannot spend everyone's time.
+  const testFiles = (name) =>
+    list(
+      git(root, "ls-files", "-z", "--", describe(name).pkg.directory),
+    ).filter((path) => /\.test\.[a-z]+$/u.test(path)).length;
+  const bySuite = touched
+    .map((name) => ({ name, size: testFiles(name) }))
+    .sort((a, b) => a.size - b.size)
+    .map(({ name }) => name);
+
   return [
     ...touched.flatMap(typecheck),
-    ...touched.flatMap(tests),
+    ...bySuite.flatMap(tests),
     ...dependents.flatMap(typecheck),
   ];
 };
