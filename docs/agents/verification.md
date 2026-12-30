@@ -6,7 +6,7 @@ or for Plutarch the module's own tests. Do not rerun a suite that passed and
 that nothing since could have changed.
 
 **On push**, a hook type-checks and tests the packages the push affects, for at
-most five minutes. It stops the push only for a defect it found, and names what
+most three minutes. It stops the push only for a defect it found, and names what
 it left to CI. A test that fails and then passes is reported as flaky; fix it or
 say so.
 
