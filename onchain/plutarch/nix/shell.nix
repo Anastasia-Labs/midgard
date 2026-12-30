@@ -3,10 +3,10 @@
 let
 
   allTools = {
-    "ghc966".cabal = project.projectVariants.ghc966.tool "cabal" "latest";
-    "ghc966".cabal-fmt = project.projectVariants.ghc966.tool "cabal-fmt" "latest";
-    "ghc966".haskell-language-server = project.projectVariants.ghc966.tool "haskell-language-server" "latest";
-    "ghc966".fourmolu = project.projectVariants.ghc966.tool "fourmolu" "latest";
+    "ghc967".cabal = project.projectVariants.ghc967.tool "cabal" "latest";
+    "ghc967".cabal-fmt = project.projectVariants.ghc967.tool "cabal-fmt" "latest";
+    "ghc967".haskell-language-server = project.projectVariants.ghc967.tool "haskell-language-server" "latest";
+    "ghc967".fourmolu = project.projectVariants.ghc967.tool "fourmolu" "latest";
   };
 
   tools = allTools.${ghc};

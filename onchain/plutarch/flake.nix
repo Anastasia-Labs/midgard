@@ -3,9 +3,10 @@
 
 
   inputs = {
-    # nixpkgs 24.11 still carries the ghc94x boot compilers haskell.nix needs to
-    # bootstrap ghc966 (mirrors wsc-poc / sc-tools main's wiring).
-    nixpkgs.follows = "haskell-nix/nixpkgs-2411";
+    # The compiler in nix/project.nix and this nixpkgs must be a pair that
+    # haskell.nix's CI publishes to cache.iog.io; GHC 9.6.7 on 25.11 is one.
+    # An unpublished pair compiles GHC from source, about 50 minutes in CI.
+    nixpkgs.follows = "haskell-nix/nixpkgs-2511";
 
     hackage = {
       url = "github:input-output-hk/hackage.nix";
@@ -48,13 +49,11 @@
     extra-substituters = [
       "https://cache.iog.io"
       "https://cache.zw3rk.com"
-      "https://cache.ml42.de"
       "https://sc-tools.cachix.org"
     ];
     extra-trusted-public-keys = [
       "cache.iog.io:WRJe6Seo/cztEAe2f1vTQw26eX+7A37tnps9jdUsgJA="
       "loony-tools:pr9m4BkM/5/eSTZlkQyRt57Jz7OMBxNSUiMC4FkcNfk="
-      "cache.ml42.de:RKmSRP9TOc87nh9FZCM/b/pMIE3kBLEeIe71ReCBwRM="
       "sc-tools.cachix.org-1:DY2+6v0HuMvoCt7wEqZTPqzZBcNk/Lexb72Vixz6n6I="
     ];
     allow-import-from-derivation = true;

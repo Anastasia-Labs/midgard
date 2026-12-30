@@ -8,12 +8,12 @@ let
     {
       name = "midgard-plutarch";
 
-      compiler-nix-name = lib.mkDefault "ghc966";
+      compiler-nix-name = lib.mkDefault "ghc967";
 
       src = lib.cleanSource ../.;
 
       flake.variants = {
-        ghc966 = { }; # Alias for the default variant
+        ghc967 = { }; # Alias for the default variant
       };
 
       inputMap = { "https://chap.intersectmbo.org/" = inputs.CHaP; };

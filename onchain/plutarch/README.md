@@ -34,7 +34,7 @@ proofs, and L1-completability details.
 
 ## Build, export, and test
 
-The toolchain is GHC 9.6.6 with the pins in `cabal.project` (Plutus 1.65.0.0,
+The toolchain is GHC 9.6.7 with the pins in `cabal.project` (Plutus 1.65.0.0,
 Plutarch 1.14.0, PV11 builtins). Everything builds and tests standalone with
 zero external compiler dependencies:
 
