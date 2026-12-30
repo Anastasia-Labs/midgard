@@ -147,19 +147,15 @@ export const pendingOutsideFacts = async (
     const spentInFacts = new Set(
       spends.filter((_, index) => (stored[index]?.spent ?? null) !== null),
     );
-    const kept: PendingTransaction[] = [];
-    for (const candidate of pending) {
-      if (candidate.spends.some((outRef) => spentInFacts.has(outRef))) continue;
-      if (
-        (await reads.txByHashIn(
-          tx,
-          store.dialect,
-          Buffer.from(candidate.txHash, "hex"),
-        )) !== null
-      )
-        continue;
-      kept.push(candidate);
-    }
-    return Object.freeze(kept);
+    const unspent = pending.filter(
+      (candidate) => !candidate.spends.some((ref) => spentInFacts.has(ref)),
+    );
+    const applied = await reads.storedTxHashesIn(
+      tx,
+      unspent.map((candidate) => Buffer.from(candidate.txHash, "hex")),
+    );
+    return Object.freeze(
+      unspent.filter((candidate) => !applied.has(candidate.txHash)),
+    );
   });
 };
