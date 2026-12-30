@@ -25,6 +25,7 @@ import { readProviderWalletView } from "../src/services/intent-journal.wallet-vi
 import { publishReferenceScripts } from "../src/transactions/reference-publication.publish-reference-scripts.js";
 import { selectNodeWallet } from "../src/transactions/utils.wallet-view.js";
 import { TEST_PLAN } from "./helpers/intent-journal.js";
+import { nodeLedgerDouble } from "./helpers/node-ledger-double.js";
 
 type Event =
   | Readonly<{ kind: "record"; family: string; cbor: string }>
@@ -137,4 +138,68 @@ it("sends no publication tx the journal refuses, and stops with the refusal", as
   expect(
     events.some((event) => event.kind === "send" && publishes(event.cbor)),
   ).toBe(false);
+});
+
+it("refreshes the wallet view after restart reconciliation when live journal holds prevent a cold-start skip", async () => {
+  const account = generateEmulatorAccount({ lovelace: 10_000_000_000n });
+  const emulator = new Emulator([account]);
+  const node = nodeLedgerDouble(emulator);
+  const lucid = await node.lucid([account.address]);
+  selectNodeWallet(lucid, account.seedPhrase);
+  const authPolicy = await SDK.createReferenceScriptAuthPolicy(lucid);
+  const targets = Object.keys(SDK.REFERENCE_SCRIPT_AUTH_TOKEN_NAMES)
+    .slice(0, 4)
+    .map((name) => ({ name, script: authPolicy.mintingScript }));
+  let waitCalls = 0;
+  let walletViewReads = 0;
+  const journal: IntentJournalService = {
+    openPlan: Effect.succeed(TEST_PLAN),
+    record: (_intent, _signedTxCbor, _txHash, _purpose, gate) =>
+      Effect.succeed<RecordOutcome>({ kind: "recorded" }).pipe(
+        Effect.zipLeft(gate === undefined ? Effect.void : gate(Effect.void)),
+      ),
+    holds: () => [],
+    handOff: () => [],
+    adopt: () => undefined,
+    refresh: () => Effect.void,
+    walletView: (l, addr) =>
+      Effect.suspend(() => {
+        walletViewReads += 1;
+        // Before restart reconciliation advances the chain, a live intent holds
+        // the wallet's only funding UTxO. Once reconciliation runs, the intent
+        // has expired and the live provider UTxOs are available again.
+        if (waitCalls === 0) {
+          return Effect.succeed({
+            address: addr,
+            source: "follower" as const,
+            utxos: [],
+            held: new Set(["deadbeef".repeat(8) + "#0"]),
+            predictedBy: new Map<string, string>(),
+          });
+        }
+        return readProviderWalletView(l, addr);
+      }),
+    liveIntents: () => Effect.succeed([]),
+  };
+  const address = await lucid.wallet().address();
+  const published = await publishReferenceScripts({
+    lucid,
+    address,
+    targets,
+    authPolicy,
+    reserved: new Set(),
+    journal,
+    options: {
+      mode: "serial",
+      fastDevnet: true,
+      synchronize: async () => emulator.slot,
+      wait: async () => {
+        waitCalls += 1;
+        node.nextBlock();
+      },
+    },
+  });
+  expect(waitCalls).toBeGreaterThan(0);
+  expect(walletViewReads).toBeGreaterThanOrEqual(2);
+  expect(published).toHaveLength(targets.length);
 });

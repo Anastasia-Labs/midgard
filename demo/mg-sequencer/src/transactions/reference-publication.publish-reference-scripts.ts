@@ -158,16 +158,15 @@ export const publishReferenceScripts = async ({
   // prior live intents in the journal.
   const readWalletView = () =>
     Effect.runPromise(journal.walletView(lucid, walletAddress));
-  const { skip: skipColdRestartWait, preloadedWalletView } =
-    await evaluateColdStartSkip({
-      lucid,
-      authPolicyId: authPolicy.policyId,
-      canonicalSize: canonical.size,
-      tuning,
-      planKind: plan.kind,
-      readWalletView,
-    });
-  if (skipColdRestartWait) {
+  const coldStart = await evaluateColdStartSkip({
+    lucid,
+    authPolicyId: authPolicy.policyId,
+    canonicalSize: canonical.size,
+    tuning,
+    planKind: plan.kind,
+    readWalletView,
+  });
+  if (coldStart.skip) {
     await Effect.runPromise(
       Effect.logInfo(
         `Reference publication cold-start skip: mode=${options.mode},canonical=0`,
@@ -220,7 +219,8 @@ export const publishReferenceScripts = async ({
   // The wallet view: own facts no live intent holds, plus the change
   // live own intents predict.
   const funding = (
-    preloadedWalletView ?? (await readWalletView())
+    (coldStart.skip ? coldStart.preloadedWalletView : undefined) ??
+    (await readWalletView())
   ).utxos.filter(
     (utxo) => isPlainAdaOnlyUtxo(utxo) && !reserved.has(key(utxo)),
   );

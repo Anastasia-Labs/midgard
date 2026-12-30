@@ -67,10 +67,10 @@ export const evaluateColdStartSkip = async <
   readonly tuning: ReferencePublicationTuning;
   readonly planKind: string;
   readonly readWalletView: () => Promise<TView>;
-}): Promise<{
-  readonly skip: boolean;
-  readonly preloadedWalletView?: TView;
-}> => {
+}): Promise<
+  | { readonly skip: true; readonly preloadedWalletView?: TView }
+  | { readonly skip: false }
+> => {
   if (
     input.canonicalSize !== 0 ||
     !input.tuning.fastDevnet ||
@@ -79,12 +79,10 @@ export const evaluateColdStartSkip = async <
     return { skip: false };
   if (input.planKind !== "none") {
     const view = await input.readWalletView();
-    return {
-      skip: view.held.size === 0 && view.predictedBy.size === 0,
-      preloadedWalletView: view,
-    };
+    const skip = view.held.size === 0 && view.predictedBy.size === 0;
+    return skip ? { skip: true, preloadedWalletView: view } : { skip: false };
   }
-  return { skip: input.tuning.coldStartAuthorized };
+  return input.tuning.coldStartAuthorized ? { skip: true } : { skip: false };
 };
 
 export const configureReferencePublication = (
