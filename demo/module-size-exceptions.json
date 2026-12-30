@@ -91,8 +91,8 @@
   },
   {
     "file": "midgard-fault-proofs/src/network-id/workflow-adapter.create-network-id-workflow-adapter.ts",
-    "max": 1062,
-    "reason": "createNetworkIdWorkflowAdapter is the dominant indivisible declaration (1438 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
+    "max": 623,
+    "reason": "The preflight and submission of the network-id workflow share one adapter state; field inputs and observation live in their own modules."
   },
   {
     "file": "midgard-fault-proofs/src/remove-fraudulent-block.build-remove-fraudulent-block.ts",
