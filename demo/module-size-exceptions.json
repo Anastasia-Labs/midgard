@@ -636,8 +636,13 @@
   },
   {
     "file": "midgard-sdk/src/fraud-proof/contracts/families/validation-trace-dispute.build-validation-trace-dispute-chain.ts",
-    "max": 1308,
-    "reason": "Builds the validation-trace dispute chain in protocol order with shared authenticated-contract state. Titles and member identities derive from core metadata; splitting the remaining Effect body requires a separately verified behavior-preserving refactor."
+    "max": 653,
+    "reason": "Builds the validation-trace dispute chain in protocol order with shared authenticated-contract state; the yield validators are applied in build-validation-trace-yields."
+  },
+  {
+    "file": "midgard-sdk/src/fraud-proof/contracts/families/validation-trace-dispute.build-validation-trace-yields.ts",
+    "max": 693,
+    "reason": "Applies the parameters of every yield validator of the validation-trace dispute, in protocol order."
   },
   {
     "file": "midgard-sdk/src/fraud-proof/first-fault.ts",
