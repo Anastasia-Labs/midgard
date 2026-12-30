@@ -206,18 +206,21 @@ export const workspacePackages = (root) => {
   const packages = directories.map((directory) => {
     const manifestPath = `${DEMO}/${directory}/package.json`;
     const json = JSON.parse(readText(root, manifestPath));
+    const inWorkspace = (dependencies) =>
+      Object.entries(dependencies)
+        .filter(([, spec]) => String(spec).startsWith("workspace:"))
+        .map(([name]) => name);
+    const shipped = { ...json.dependencies, ...json.peerDependencies };
     return {
       ...json,
       directory: `${DEMO}/${directory}`,
       name: json.name,
       scripts: json.scripts ?? {},
-      workspaceDependencies: Object.entries({
-        ...json.dependencies,
+      shippedWorkspaceDependencies: inWorkspace(shipped),
+      workspaceDependencies: inWorkspace({
         ...json.devDependencies,
-        ...json.peerDependencies,
-      })
-        .filter(([, spec]) => String(spec).startsWith("workspace:"))
-        .map(([name]) => name),
+        ...shipped,
+      }),
     };
   });
   return packages;
@@ -249,12 +252,22 @@ export const workspaceDependencyClosure = (packages, names) => {
 // that depends on them, directly or not. `pnpm --filter ...<name>` computes the
 // same set; computing it here lets preflight decide capabilities per package
 // and print the expansion in `--list`.
-export const workspaceDependentClosure = (packages, names) =>
-  closure(names, (name) =>
-    packages
-      .filter((pkg) => pkg.workspaceDependencies.includes(name))
-      .map((pkg) => pkg.name),
-  );
+/**
+ * The packages a change to `names` can break. A development dependency is used
+ * only by the package's own tests, so it ends the chain: the services depend on
+ * each other that way in a loop, and following it would reach every package.
+ */
+export const workspaceDependentClosure = (packages, names) => {
+  const dependents = (field) => (name) =>
+    packages.filter((pkg) => pkg[field].includes(name)).map((pkg) => pkg.name);
+  const shipped = [
+    ...closure(names, dependents("shippedWorkspaceDependencies")),
+  ];
+  return new Set([
+    ...shipped,
+    ...shipped.flatMap(dependents("workspaceDependencies")),
+  ]);
+};
 
 // Test prerequisites are package contracts; source spelling cannot add or
 // remove a database obligation from the same task the runner executes.

@@ -264,7 +264,7 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
     git("rm", "-rq", "--ignore-unmatch", ".");
     git("commit", "--quiet", "--allow-empty", "-m", "empty");
     for (const [path, content] of Object.entries({
-      "demo/pnpm-workspace.yaml": "packages:\n  - lib\n  - app\n",
+      "demo/pnpm-workspace.yaml": "packages:\n  - lib\n  - app\n  - e2e\n  - far\n",
       "demo/lib/package.json": JSON.stringify({
         name: "lib",
         scripts: { typecheck: "tsc --noEmit" },
@@ -272,6 +272,16 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
       "demo/app/package.json": JSON.stringify({
         name: "app",
         dependencies: { lib: "workspace:*" },
+        scripts: { typecheck: "tsc --noEmit" },
+      }),
+      "demo/e2e/package.json": JSON.stringify({
+        name: "e2e",
+        devDependencies: { app: "workspace:*" },
+        scripts: { typecheck: "tsc --noEmit" },
+      }),
+      "demo/far/package.json": JSON.stringify({
+        name: "far",
+        dependencies: { e2e: "workspace:*" },
         scripts: { typecheck: "tsc --noEmit" },
       }),
     })) {
@@ -295,6 +305,8 @@ test("a change is checked where it reaches, and nowhere else", (t) => {
   const source = names(["demo/lib/src/a.ts"]);
   assert.ok(source.includes("types of lib"));
   assert.ok(source.includes("types of app"), "a dependent can break");
+  assert.ok(source.includes("types of e2e"), "so can tests that use it");
+  assert.ok(!source.includes("types of far"), "nobody sees e2e's tests");
   const tests = names(["demo/lib/tests/a.test.ts"]);
   assert.ok(tests.includes("types of lib"));
   assert.ok(!tests.includes("types of app"), "no package sees another's tests");
