@@ -441,8 +441,8 @@
   },
   {
     "file": "mg-sequencer/src/mpf/process.process-mpfs.ts",
-    "max": 1281,
-    "reason": "processMpfs is the dominant indivisible declaration (1445 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
+    "max": 799,
+    "reason": "processMpfs applies the selected events and transactions to the tries in block order, with shared local state and rejection handling; selection, screening and replay recording live in their own modules."
   },
   {
     "file": "mg-sequencer/tests/helpers/always-succeeds.make-always-succeeds-service.ts",

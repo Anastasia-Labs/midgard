@@ -1,5 +1,3 @@
-import { dirname } from "node:path";
-
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -13,8 +11,7 @@ import type {
   QueuedTx,
   RejectedTx,
 } from "@al-ft/midgard-validation/types";
-import { type Cause, Effect, Fiber, Metric, Option } from "effect";
-import * as FS from "fs";
+import { type Cause, Effect, Fiber } from "effect";
 
 import * as DepositsDB from "../database/deposits.js";
 import * as ForcedTransactionsDB from "../database/forcedTransactions.js";
@@ -27,10 +24,6 @@ import * as Tx from "../database/utils/tx.js";
 import * as WithdrawalsDB from "../database/withdrawals.js";
 import { Database } from "../services/index.js";
 import { type NativeMpfGenerationHandle } from "../services/mpf-native-owner/index.js";
-import {
-  type ClassifiedWithdrawal,
-  classifyWithdrawalsInOrder,
-} from "../workers/utils/mpf/withdrawal-classification.js";
 import {
   acceptCertifiedNormalPrefix,
   admissionCertRulesKey,
@@ -49,55 +42,40 @@ import {
   makeCommitStageRejectionBreaker,
   traceUnavailableRejection,
 } from "./commit-rejection.evict-uncommittable-normal-txs.js";
-import {
-  COMMIT_REJECT_CODE_FORCED_TRANSACTION_INPUT,
-  COMMIT_REJECT_CODE_SAME_BLOCK_DEPOSIT_INPUT,
-  COMMIT_REJECT_CODE_WITHDRAWN_REFERENCE_INPUT,
-  commitStageInputPostState,
-  commitTxDeltaCacheHitCounter,
-  commitTxDeltaFallbackDecodedCounter,
-  resolveTxDeltaForCommit,
-} from "./commit-rejection.js";
+import { commitStageInputPostState } from "./commit-rejection.js";
 import { settleCommitStageRejections } from "./commit-rejection.persist-commit-stage-rejected-transactions.js";
 import { buildDepositSourceEvents } from "./deposit-source-events.js";
 import { MpfError } from "./errors.js";
 import { classifyForcedTransactions } from "./event-window.classify-forced-transactions.js";
 import type { ClassifiedForcedTransaction } from "./event-window.forced-verdict-for-rejection.js";
-import {
-  resolveIncludedDepositEntriesForWindow,
-  resolveIncludedForcedTransactionEntriesForWindow,
-  resolveIncludedWithdrawalEntriesForWindow,
-} from "./event-window.resolve-included-forced-transaction-entries-for-window.js";
 import { fitNormalDa, ledgerPrefixLength } from "./fit-normal-transactions.js";
 import {
   collapseLedgerDelta,
   type LedgerDelta,
-  ledgerEntryToInsertBatchOp,
   ledgerOutputToInsertBatchOp,
 } from "./ledger-delta.js";
-import { encodeTransactionRootValue } from "./ledger-hydration.js";
 import { ledgerPointState } from "./ledger-point-state.js";
 import {
-  type DecodedMempoolTxForCommit,
   establishEffectiveEndTimeFromDecodedMempool,
   refuseMalformedMempoolCandidates,
 } from "./mempool-order.js";
-import { materializeUtxoPayloadEntries } from "./payload-size.js";
 import { resolveMpfBlockTime } from "./process.commit-clock.js";
 import { evaluateNormalBlockCandidates } from "./process.evaluate-normal-block-candidates.js";
 import {
   hexOf,
   logCommitMpfPhaseTiming,
 } from "./process.log-commit-mpf-phase-timing.js";
+import { recordReplayCorpusBlock } from "./process.record-replay-corpus-block.js";
+import { resolveMempoolCandidates } from "./process.resolve-mempool-candidates.js";
+import {
+  type NormalCandidate,
+  screenNormalCandidates,
+} from "./process.screen-normal-candidates.js";
+import { selectBlockEvents } from "./process.select-block-events.js";
 import {
   COMMIT_STREAM_BATCH,
   type ProcessMpfsConfig,
 } from "./process-config.js";
-import {
-  type CorpusHexEntry,
-  type CorpusLedgerOp,
-  type MpfReplayCorpusBlock,
-} from "./replay-corpus.js";
 import {
   forcedTransactionTraceEventKey,
   l2TransactionTraceEventKey,
@@ -108,7 +86,6 @@ import {
 } from "./trace-events.js";
 import {
   buildTransactionsSourceRoot,
-  countedRootFromEncodedEntries,
   type NativeMpfReplayBuild,
   type TransitionTraceBuildResult,
 } from "./transition-trace.apply-trace-ledger-ops-to-mpf.js";
@@ -149,73 +126,11 @@ export const processMpfs = (
 > =>
   Effect.gen(function* () {
     const nativeMpf = config.nativeMpf;
-    const processedMempoolTxs: Tx.EntryWithTimeStamp[] = [];
-    const rejectedTxHashes: Buffer[] = [];
-    const rejectionEntries: TxRejectionsDB.EntryNoTimestamp[] = [];
     const transactionSourceOps: MpfInsertBatchOp[] = [];
-    const decodedMempoolTxs: DecodedMempoolTxForCommit[] = [];
-    let txDeltaCacheHitCount = 0;
-    let txDeltaFallbackDecodedCount = 0;
-    const { deltas: txDeltasByTxHash, material: materialByTxHash } =
-      config.txDeltas;
-    let materialHitCount = 0;
+    const { material: materialByTxHash } = config.txDeltas;
     let sizeOfProcessedTxs = 0;
-    const txDeltaResolutionStartedAtMs = Date.now();
-    yield* Effect.logInfo("🔹 Going through mempool txs and finding roots...");
-    for (const entry of mempoolTxs) {
-      const txHash = entry[Tx.Columns.TX_ID];
-      const txCbor = entry[Tx.Columns.TX];
-      const txHashHex = txHash.toString("hex");
-      const cached = txDeltasByTxHash.get(txHashHex);
-      let delta;
-      if (cached !== undefined) {
-        txDeltaCacheHitCount += 1;
-        delta = cached;
-      } else {
-        const resolved = yield* resolveTxDeltaForCommit(entry, undefined).pipe(
-          Effect.withSpan("resolveTxDeltaForCommit"),
-        );
-        if (resolved._tag === "Rejected") {
-          rejectedTxHashes.push(Buffer.from(txHash));
-          rejectionEntries.push(resolved.rejection);
-          yield* Effect.logWarning(
-            `Skipping malformed mempool tx ${txHashHex}: ${resolved.rejection[TxRejectionsDB.Columns.REJECT_DETAIL]}`,
-          );
-          continue;
-        }
-        txDeltaFallbackDecodedCount += 1;
-        delta = resolved;
-      }
-      if (materialByTxHash.has(txHashHex)) materialHitCount += 1;
-      decodedMempoolTxs.push({
-        entry,
-        txHash,
-        txCbor,
-        spent: delta.spent,
-        produced: delta.produced,
-      });
-    }
-    yield* Metric.incrementBy(
-      commitTxDeltaCacheHitCounter,
-      BigInt(txDeltaCacheHitCount),
-    );
-    yield* Metric.incrementBy(
-      commitTxDeltaFallbackDecodedCounter,
-      BigInt(txDeltaFallbackDecodedCount),
-    );
-    yield* logCommitMpfPhaseTiming(
-      "tx_delta_resolution",
-      txDeltaResolutionStartedAtMs,
-      {
-        candidate_tx_count: mempoolTxs.length,
-        decoded_tx_count: decodedMempoolTxs.length,
-        cache_hit_tx_count: txDeltaCacheHitCount,
-        fallback_decoded_tx_count: txDeltaFallbackDecodedCount,
-        rejected_tx_count: rejectedTxHashes.length,
-        material_hit_count: materialHitCount,
-        material_miss_count: decodedMempoolTxs.length - materialHitCount,
-      },
-    );
+    const { decodedMempoolTxs, rejectedTxHashes, rejectionEntries } =
+      yield* resolveMempoolCandidates(mempoolTxs, config);
 
     const effectiveEndTime =
       config.fixedBlockEndTime ??
@@ -231,158 +146,20 @@ export const processMpfs = (
       mempoolTxs.length,
     );
 
-    if (
-      effectiveEndTime !== undefined &&
-      config.depositVisibilityBarrierTime !== undefined &&
-      effectiveEndTime.getTime() > config.depositVisibilityBarrierTime.getTime()
-    ) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: DepositsDB.tableName,
-          message:
-            "Refusing to build a block because deposit ingestion is not confirmed up to the selected block end time",
-          cause: `effective_end_time=${effectiveEndTime.toISOString()},deposit_visibility_barrier_time=${config.depositVisibilityBarrierTime.toISOString()}`,
-        }),
-      );
-    }
-
-    if (
-      effectiveEndTime !== undefined &&
-      config.withdrawalVisibilityBarrierTime !== undefined &&
-      effectiveEndTime.getTime() >
-        config.withdrawalVisibilityBarrierTime.getTime()
-    ) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: WithdrawalsDB.tableName,
-          message:
-            "Refusing to build a block because withdrawal ingestion is not confirmed up to the selected block end time",
-          cause: `effective_end_time=${effectiveEndTime.toISOString()},withdrawal_visibility_barrier_time=${config.withdrawalVisibilityBarrierTime.toISOString()}`,
-        }),
-      );
-    }
-
-    if (
-      effectiveEndTime !== undefined &&
-      config.txOrderVisibilityBarrierTime !== undefined &&
-      effectiveEndTime.getTime() > config.txOrderVisibilityBarrierTime.getTime()
-    ) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: ForcedTransactionsDB.tableName,
-          message:
-            "Refusing to build a block because tx-order ingestion is not confirmed up to the selected block end time",
-          cause: `effective_end_time=${effectiveEndTime.toISOString()},tx_order_visibility_barrier_time=${config.txOrderVisibilityBarrierTime.toISOString()}`,
-        }),
-      );
-    }
-
-    let includedDepositEntries: readonly DepositsDB.Entry[] = [];
-    let includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[] =
-      [];
-    let includedWithdrawalEntries: readonly WithdrawalsDB.Entry[] = [];
-    if (
-      config.currentBlockStartTime !== undefined &&
-      effectiveEndTime !== undefined
-    ) {
-      const windowInput = {
-        currentBlockStartTime: config.currentBlockStartTime,
-        effectiveEndTime,
-      };
-      [
-        includedDepositEntries,
-        includedForcedTransactionEntries,
-        includedWithdrawalEntries,
-      ] = yield* Effect.all(
-        [
-          resolveIncludedDepositEntriesForWindow(windowInput),
-          resolveIncludedForcedTransactionEntriesForWindow(windowInput),
-          resolveIncludedWithdrawalEntriesForWindow(windowInput),
-        ],
-        { concurrency: "unbounded" },
-      );
-    }
-    const includedDepositEventIds = includedDepositEntries.map((entry) =>
-      Buffer.from(entry[DepositsDB.Columns.ID]),
-    );
-    const depositLedgerEntries = yield* Effect.forEach(
+    const blockEvents = yield* selectBlockEvents(config, effectiveEndTime);
+    const {
       includedDepositEntries,
-      DepositsDB.toLedgerEntry,
-    );
-    const sameBlockDepositOutputsByOutRef = new Map(
-      depositLedgerEntries.map((entry) => [
-        entry[Ledger.Columns.OUTREF].toString("hex"),
-        Buffer.from(entry[Ledger.Columns.OUTPUT]),
-      ]),
-    );
+      includedDepositEventIds,
+      depositLedgerEntries,
+      sameBlockDepositOutputsByOutRef,
+      includedForcedTransactionEventIds,
+      includedWithdrawalEntries,
+      validWithdrawalClassifications,
+      withdrawnOutRefHexes,
+    } = blockEvents;
+    let { includedForcedTransactionEntries } = blockEvents;
     const rawInsertedLedgerOutputsByOutRef = new Map(
       sameBlockDepositOutputsByOutRef,
-    );
-    const includedForcedTransactionEventIds =
-      includedForcedTransactionEntries.map((entry) =>
-        Buffer.from(entry[ForcedTransactionsDB.Columns.TX_ORDER_ID]),
-      );
-    let classifiedWithdrawals: readonly ClassifiedWithdrawal[] = [];
-    if (includedWithdrawalEntries.length > 0) {
-      // Two orders may name one L2 outref; each is judged against the ledger
-      // the earlier payable ones leave, exactly as replay derives it. The
-      // base is read at the outrefs the orders name; an order whose outref
-      // does not decode is classified by its own decode failure.
-      const withdrawalOutRefs = yield* Effect.forEach(
-        includedWithdrawalEntries,
-        (entry) => WithdrawalsDB.toLedgerOutRef(entry).pipe(Effect.option),
-      );
-      classifiedWithdrawals = yield* classifyWithdrawalsInOrder({
-        entries: includedWithdrawalEntries,
-        baseOutputs: yield* ledgerPointState(
-          config.baseLedger,
-          WithdrawalsDB.tableName,
-        ).read(
-          withdrawalOutRefs.flatMap((outRef) =>
-            Option.isSome(outRef) ? [outRef.value.toString("hex")] : [],
-          ),
-        ),
-      });
-
-      yield* WithdrawalsDB.setSettlementInfoForEventIds(
-        classifiedWithdrawals.map((classified) => ({
-          eventId: classified.entry[WithdrawalsDB.Columns.ID],
-          expectedClassificationRevision:
-            classified.entry[WithdrawalsDB.Columns.CLASSIFICATION_REVISION],
-          settlementEventInfo: classified.settlementEventInfo,
-          validity: classified.validity,
-          validityDetail: classified.validityDetail,
-        })),
-      );
-      yield* WithdrawalsDB.markAwaitingAsProjected(
-        classifiedWithdrawals.map((classified) => ({
-          eventId: classified.entry[WithdrawalsDB.Columns.ID],
-          expectedClassificationRevision:
-            classified.entry[WithdrawalsDB.Columns.CLASSIFICATION_REVISION],
-        })),
-      );
-
-      includedWithdrawalEntries = classifiedWithdrawals.map((classified) => ({
-        ...classified.entry,
-        [WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO]:
-          classified.settlementEventInfo,
-        [WithdrawalsDB.Columns.VALIDITY]: classified.validity,
-        [WithdrawalsDB.Columns.VALIDITY_DETAIL]: classified.validityDetail,
-        [WithdrawalsDB.Columns.STATUS]:
-          classified.entry[WithdrawalsDB.Columns.STATUS] ===
-          WithdrawalsDB.Status.Awaiting
-            ? WithdrawalsDB.Status.Projected
-            : classified.entry[WithdrawalsDB.Columns.STATUS],
-      }));
-    }
-
-    const validWithdrawalClassifications = classifiedWithdrawals.filter(
-      (classified) => classified.shouldDeleteLedgerUtxo,
-    );
-    const withdrawnOutRefHexes = new Set(
-      validWithdrawalClassifications.map((classified) =>
-        classified.ledgerOutRef.toString("hex"),
-      ),
     );
     yield* refuseMalformedMempoolCandidates(decodedMempoolTxs);
 
@@ -482,95 +259,16 @@ export const processMpfs = (
           traceUnavailableRejection(txId, stage, causeError(reproduced)),
         );
       });
-    type Candidate = DecodedMempoolTxForCommit & { readonly rootValue: Buffer };
-    const decodedByTxHash = new Map<string, Candidate>();
-
-    for (const decoded of decodedMempoolTxs) {
-      const txHashHex = decoded.txHash.toString("hex");
-      const eviction = config.commitEvictions?.get(txHashHex);
-      if (eviction !== undefined) {
-        yield* rejectNormalTx({
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
-          [TxRejectionsDB.Columns.REJECT_CODE]: eviction.code,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]: eviction.detail,
-        });
-        continue;
-      }
-      const withdrawnOutRef =
-        withdrawnOutRefHexes.size === 0
-          ? undefined
-          : decoded.spent.find((outRef) =>
-              withdrawnOutRefHexes.has(outRef.toString("hex")),
-            );
-      if (withdrawnOutRef !== undefined) {
-        yield* rejectNormalTx({
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
-          [TxRejectionsDB.Columns.REJECT_CODE]:
-            COMMIT_REJECT_CODE_WITHDRAWN_REFERENCE_INPUT,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]:
-            `Transaction spends L2 outref ${withdrawnOutRef.toString(
-              "hex",
-            )}, which is consumed by a valid withdrawal in the same block window`,
-        });
-        continue;
-      }
-      const forcedSpentOutRef =
-        forcedSpentOutRefHexes.size === 0
-          ? undefined
-          : decoded.spent.find((outRef) =>
-              forcedSpentOutRefHexes.has(outRef.toString("hex")),
-            );
-      if (forcedSpentOutRef !== undefined) {
-        yield* rejectNormalTx({
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
-          [TxRejectionsDB.Columns.REJECT_CODE]:
-            COMMIT_REJECT_CODE_FORCED_TRANSACTION_INPUT,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]:
-            `Transaction spends L2 outref ${forcedSpentOutRef.toString(
-              "hex",
-            )}, which is consumed by a valid forced transaction earlier in the same block`,
-        });
-        continue;
-      }
-      const sameBlockDepositInput =
-        sameBlockDepositOutputsByOutRef.size === 0
-          ? undefined
-          : decoded.spent.find((outRef) =>
-              sameBlockDepositOutputsByOutRef.has(outRef.toString("hex")),
-            );
-      if (sameBlockDepositInput !== undefined) {
-        yield* rejectNormalTx({
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(decoded.txHash),
-          [TxRejectionsDB.Columns.REJECT_CODE]:
-            COMMIT_REJECT_CODE_SAME_BLOCK_DEPOSIT_INPUT,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]:
-            `Transaction spends L2 outref ${sameBlockDepositInput.toString(
-              "hex",
-            )}, which is produced by a deposit that executes later in the same block window`,
-        });
-        continue;
-      }
-
-      // The transaction root value depends only on the transaction's bytes.
-      let rootValue = materialByTxHash.get(txHashHex)?.rootValue;
-      if (rootValue === undefined) {
-        const derive = () =>
-          Effect.try(() => encodeTransactionRootValue(decoded.txCbor));
-        const committable = yield* attempt(derive());
-        if (!committable.ok) {
-          yield* rejectOwnFailure(
-            decoded.txHash,
-            "Transaction root derivation",
-            committable.cause,
-            derive(),
-          );
-          continue;
-        }
-        rootValue = committable.value;
-      }
-      decodedByTxHash.set(txHashHex, { ...decoded, rootValue });
-      processedMempoolTxs.push(decoded.entry);
-    }
+    const { decodedByTxHash, processedMempoolTxs } =
+      yield* screenNormalCandidates({
+        decodedMempoolTxs,
+        config,
+        withdrawnOutRefHexes,
+        forcedSpentOutRefHexes,
+        sameBlockDepositOutputsByOutRef,
+        rejectNormalTx,
+        rejectOwnFailure,
+      });
 
     // The block's base ledger, read by key.
     const baseState = ledgerPointState(
@@ -578,7 +276,7 @@ export const processMpfs = (
       MempoolLedgerDB.tableName,
       nativeMpf.parent?.changes,
     );
-    let fastAccepted: readonly CertifiedNormalTxMatch<Candidate>[] = [];
+    let fastAccepted: readonly CertifiedNormalTxMatch<NormalCandidate>[] = [];
     // A commit-stage rejection's inputs resolve against this block's
     // post-state: its revert restores exactly the inputs the block leaves
     // unspent. A block member the rejection closure reaches leaves the block.
@@ -786,7 +484,7 @@ export const processMpfs = (
       processedMempoolTxs.length = 0;
       const emitAcceptedNormalTx = (
         txIdHex: string,
-        decoded: Candidate,
+        decoded: NormalCandidate,
         spent: readonly Buffer[],
         produced: readonly Ledger.MinimalEntry[],
         fee: bigint,
@@ -1033,138 +731,19 @@ export const processMpfs = (
 
     const recordCorpusPath = config.recordCorpusPath?.trim() ?? "";
     if (recordCorpusPath.length > 0) {
-      // The corpus records the whole base ledger by its purpose, in out-ref
-      // order.
-      const initialLedgerEntries: Ledger.MinimalEntry[] = [];
-      yield* Effect.tryPromise({
-        try: async () => {
-          for await (const { outRef, output } of config.baseLedger.entries())
-            initialLedgerEntries.push({
-              [Ledger.Columns.OUTREF]: outRef,
-              [Ledger.Columns.OUTPUT]: output,
-            });
-        },
-        catch: (cause) =>
-          new DatabaseError({
-            table: MempoolLedgerDB.tableName,
-            message: "Failed to read the base ledger for the replay corpus",
-            cause,
-          }),
-      });
-      initialLedgerEntries.sort((left, right) =>
-        Buffer.compare(
-          left[Ledger.Columns.OUTREF],
-          right[Ledger.Columns.OUTREF],
-        ),
-      );
-      const finalUtxoEntries = materializeUtxoPayloadEntries(
-        initialLedgerEntries,
+      yield* recordReplayCorpusBlock({
+        recordCorpusPath,
+        baseLedger: config.baseLedger,
         transitionLedgerOps,
         rawInsertedLedgerOutputsByOutRef,
-      );
-      const deposits = includedDepositEntries.map((entry) => ({
-        key: Buffer.from(entry[DepositsDB.Columns.ID]),
-        value: Buffer.from(entry[DepositsDB.Columns.INFO]),
-      }));
-      const forcedTransactions = includedForcedTransactionEntries.map(
-        (entry) => ({
-          key: Buffer.from(entry[ForcedTransactionsDB.Columns.TX_ORDER_ID]),
-          value: Buffer.from(
-            entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE],
-          ),
-        }),
-      );
-      const withdrawals = includedWithdrawalEntries.flatMap((entry) => {
-        const value = entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
-        return value === null
-          ? []
-          : [
-              {
-                key: Buffer.from(entry[WithdrawalsDB.Columns.ID]),
-                value: Buffer.from(value),
-              },
-            ];
-      });
-      const [depositsRoot, withdrawalsRoot, forcedTransactionsRoot] =
-        yield* Effect.all(
-          [
-            countedRootFromEncodedEntries(SDK.ROOT_DOMAINS.deposits, deposits),
-            countedRootFromEncodedEntries(
-              SDK.ROOT_DOMAINS.withdrawals,
-              withdrawals,
-            ),
-            countedRootFromEncodedEntries(
-              SDK.ROOT_DOMAINS.forcedTransactionsV1,
-              forcedTransactions,
-            ),
-          ],
-          { concurrency: 1 },
-        );
-      const encodeEntry = (entry: {
-        readonly key: Buffer;
-        readonly value: Buffer;
-      }): CorpusHexEntry => ({
-        key: entry.key.toString("hex"),
-        value: entry.value.toString("hex"),
-      });
-      const encodeOp = (op: MpfBatchOp): CorpusLedgerOp =>
-        op.type === "insert"
-          ? {
-              type: "insert",
-              key: op.key.toString("hex"),
-              value: op.value.toString("hex"),
-            }
-          : { type: "delete", key: op.key.toString("hex") };
-      const block: MpfReplayCorpusBlock = {
-        version: 1,
-        label: `commit-${Date.now().toString()}`,
-        initialLedgerEntries: initialLedgerEntries.map((entry) =>
-          encodeEntry(ledgerEntryToInsertBatchOp(entry)),
-        ),
-        sourceEvents: sourceEvents.map((event, index) => ({
-          phase: event.phase,
-          eventKeyCbor:
-            transitionTraceBuild.eventToStepMembers[index]!.keyCbor.toString(
-              "hex",
-            ),
-          ledgerOps: event.ledgerOps.map(encodeOp),
-          fee: event.fee.toString(),
-        })),
-        transactionOps: transactionSourceOps.map(encodeEntry),
-        deposits: deposits.map(encodeEntry),
-        withdrawals: withdrawals.map(encodeEntry),
-        forcedTransactions: forcedTransactions.map(encodeEntry),
-        finalUtxoEntries: finalUtxoEntries.map((entry) =>
-          encodeEntry(
-            ledgerOutputToInsertBatchOp({
-              outRef: entry.outref,
-              outputCbor: entry.output,
-            }),
-          ),
-        ),
-        expected: {
-          utxoRoot,
-          txRoot,
-          transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
-          eventToStepRoot: transitionTraceBuild.eventToStepRoot,
-          depositsRoot,
-          withdrawalsRoot,
-          forcedTransactionsRoot,
-          transitionRoots: transitionTraceBuild.transitionTraceMembers.map(
-            (member) => ({
-              pre: member.value.pre_utxos_root,
-              post: member.value.post_utxos_root,
-            }),
-          ),
-        },
-      };
-      yield* Effect.try({
-        try: () => {
-          FS.mkdirSync(dirname(recordCorpusPath), { recursive: true });
-          FS.appendFileSync(recordCorpusPath, `${JSON.stringify(block)}\n`);
-        },
-        catch: (cause) =>
-          MpfError.rootBuild("MPF replay corpus record tap", cause),
+        includedDepositEntries,
+        includedForcedTransactionEntries,
+        includedWithdrawalEntries,
+        sourceEvents,
+        transactionSourceOps,
+        transitionTraceBuild,
+        utxoRoot,
+        txRoot,
       });
     }
 
