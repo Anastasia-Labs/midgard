@@ -79,8 +79,15 @@ const positiveMissingAssets = (needed: Assets, available: Assets): Assets => {
   return missing as Assets;
 };
 
-export const sumUtxoAssets = (utxos: readonly UTxO[]): Assets =>
-  utxos.reduce<Assets>((acc, u) => addAssets(acc, u.assets), {});
+export const sumUtxoAssets = (utxos: readonly UTxO[]): Assets => {
+  const total: Record<string, bigint> = {};
+  for (const { assets } of utxos) {
+    for (const [unit, quantity] of Object.entries(normalizeAssets(assets))) {
+      total[unit] = (total[unit] ?? 0n) + quantity;
+    }
+  }
+  return total;
+};
 
 const finalizeReserveOutputs = (
   buckets: readonly Record<string, bigint>[],
