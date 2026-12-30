@@ -142,7 +142,7 @@ const push = async (steps, runs, options = {}) => {
       dirty: new Set(),
       install: undefined,
       node: undefined,
-      typeChecks: 2,
+      readers: 2,
       run: async (_root, { name }) => {
         ran.push(name);
         const outcomes = runs[name] ?? [passed];
@@ -266,12 +266,12 @@ test("a rerun gets only the time that is left", async () => {
       now: () => clock,
       run: async (_root, _step, { timeoutMs }) => {
         limits.push(timeoutMs);
-        clock += 100_000;
+        clock += 70_000;
         return failed;
       },
     },
   );
-  assert.deepEqual(limits, [180_000, 80_000]);
+  assert.deepEqual(limits, [100_000, 30_000]);
 });
 
 test("a failure that uncommitted work could explain is reported, not enforced", async () => {
@@ -293,7 +293,7 @@ test("checks stop at the time limit, and a retry repeats nothing that passed", a
     now: () => clock,
     onPassed: (name) => {
       done.push(name);
-      clock += 100_000;
+      clock += 60_000;
     },
   };
   const steps = [step("a"), step("b"), step("c")];

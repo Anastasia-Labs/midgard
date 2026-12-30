@@ -50,7 +50,8 @@ import { INPUT_GLOBS as NIX_HASH_INPUTS } from "./release/nix-hashes.mjs";
 import { main as syncBlueprintFrom } from "./sync-blueprint-from.mjs";
 
 export const BLOCKED = 10;
-const TOTAL_LIMIT_MS = 180_000;
+// Agents' shells stop waiting for a command after two minutes.
+const TOTAL_LIMIT_MS = 100_000;
 const ESLINT_BATCH = 150;
 // The largest package's type check needs about 3 GB.
 const TYPES_BYTES = 4 * 1024 ** 3;
@@ -199,13 +200,16 @@ const styleSteps = (root, changed) => {
         /SyntaxError|Code style issues/u,
       ),
     ),
-    lint: batches(files.filter((path) => /\.tsx?$/u.test(path))).map((paths) =>
-      step(
-        `lint of ${String(paths.length)} pushed file(s)`,
-        ["node_modules/.bin/eslint", "--no-warn-ignored", "--max-warnings=0"],
-        paths,
-        "(cd demo && node_modules/.bin/eslint --fix <files>)",
-      ),
+    lint: batches(files.filter((path) => /\.tsx?$/u.test(path))).map(
+      (paths) => ({
+        ...step(
+          `lint of ${String(paths.length)} pushed file(s)`,
+          ["node_modules/.bin/eslint", "--no-warn-ignored", "--max-warnings=0"],
+          paths,
+          "(cd demo && node_modules/.bin/eslint --fix <files>)",
+        ),
+        parallel: true,
+      }),
     ),
     rules: changed.some((path) => matchesAny(path, LINT_RULES))
       ? [{ name: "lint of every package", cannot: "the lint rules changed" }]
@@ -504,9 +508,9 @@ const runStep = async (root, step, { signal, timeoutMs }) => {
 };
 
 /**
- * Run the steps in order and stop at the first defect. Type checks read only
- * source, so from the first one on they run beside the other steps, as many at
- * once as free memory allows. Returns the exit code.
+ * Run the steps in order and stop at the first defect. Lint and type checks
+ * read only source, so they run beside the other steps, as many at once as
+ * free memory allows. Returns the exit code.
  */
 export const runPush = async (
   root,
@@ -522,7 +526,7 @@ export const runPush = async (
     now = () => performance.now(),
     passed = new Set(),
     onPassed = () => {},
-    typeChecks = Math.max(1, Math.min(4, Math.floor(freemem() / TYPES_BYTES))),
+    readers = Math.max(1, Math.min(4, Math.floor(freemem() / TYPES_BYTES))),
   } = {},
 ) => {
   const started = now();
@@ -635,10 +639,10 @@ export const runPush = async (
   const inOrder = async (group) => {
     while (group.length > 0) await judge(group.shift());
   };
-  const types = queue.filter(({ parallel }) => parallel);
+  const reading = queue.filter(({ parallel }) => parallel);
   await Promise.all([
     inOrder(queue.filter(({ parallel }) => !parallel)),
-    ...Array.from({ length: typeChecks }, () => inOrder(types)),
+    ...Array.from({ length: readers }, () => inOrder(reading)),
   ]);
   signal?.removeEventListener("abort", abort);
   if (blocked || signal?.aborted) return BLOCKED;
@@ -688,7 +692,7 @@ const main = async (argv, root) => {
     // No usable record: nothing passed yet.
   }
   console.error(
-    `pre-push: checking ${String(plan.changed.length)} changed file(s), for at most ${String(TOTAL_LIMIT_MS / 60_000)} minutes`,
+    `pre-push: checking ${String(plan.changed.length)} changed file(s), for at most ${String(TOTAL_LIMIT_MS / 1000)} seconds`,
   );
   const controller = new AbortController();
   const abort = () => controller.abort();
