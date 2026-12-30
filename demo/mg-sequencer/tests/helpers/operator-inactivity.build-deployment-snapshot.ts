@@ -75,14 +75,14 @@ type EmulatorState = Pick<
 > &
   CaptureSnapshot;
 
-type DeploymentSnapshot = {
+export type DeploymentSnapshot = {
   readonly emulatorState: EmulatorState;
   readonly contracts: SDK.MidgardValidators;
   readonly referenceScriptsSeedPhrase: string;
   readonly operators: readonly InactivityOperatorAccount[];
 };
 
-const snapshotEmulator = (emulator: Emulator): EmulatorState => ({
+export const snapshotEmulator = (emulator: Emulator): EmulatorState => ({
   ledger: structuredClone(emulator.ledger),
   mempool: structuredClone(emulator.mempool),
   chain: structuredClone(emulator.chain),
@@ -314,7 +314,14 @@ export const initOperatorInactivityFixture = async (
   operatorCount = 1,
   { ownDeployment = false }: { readonly ownDeployment?: boolean } = {},
 ): Promise<OperatorInactivityFixture> => {
-  const snapshot = await deploymentSnapshot(operatorCount, ownDeployment);
+  return restoreOperatorInactivityFixture(
+    await deploymentSnapshot(operatorCount, ownDeployment),
+  );
+};
+
+export const restoreOperatorInactivityFixture = async (
+  snapshot: DeploymentSnapshot,
+): Promise<OperatorInactivityFixture> => {
   const emulator = cloneEmulator(snapshot.emulatorState);
   // The node's follower over this deployment.
   bindNodeFollower(emulator, {

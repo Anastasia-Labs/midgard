@@ -6,16 +6,12 @@ import {
 
 export type AvailabilityJournalHoldsOptions = Readonly<{
   journal: string;
-  lifetimeMs?: number;
 }>;
 
 const LIFETIME_MS_ENV = "MIDGARD_AVAILABILITY_JOURNAL_HOLDS_LIFETIME_MS";
 
-const resolveHoldsLifetimeMs = (explicit: number | undefined): number => {
+const resolveHoldsLifetimeMs = (): number => {
   const max = AVAILABILITY_JOURNAL_INVENTORY_LIMITS.lifetimeMs;
-  if (explicit !== undefined && Number.isInteger(explicit) && explicit >= 1) {
-    return Math.min(explicit, max);
-  }
   const raw = process.env[LIFETIME_MS_ENV]?.trim();
   if (raw !== undefined && raw !== "") {
     const parsed = Number(raw);
@@ -78,7 +74,7 @@ export const runAvailabilityJournalHolds = async (
   process.once("SIGTERM", interrupt);
   const timer = setTimeout(() => {
     stop("inventory_lifetime_exceeded");
-  }, resolveHoldsLifetimeMs(options.lifetimeMs));
+  }, resolveHoldsLifetimeMs());
   timer.unref();
   try {
     inventory = openAvailabilityJournalInventory(options.journal);

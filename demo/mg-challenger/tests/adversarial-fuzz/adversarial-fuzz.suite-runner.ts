@@ -34,45 +34,44 @@ export const filterAdversarialScenarios = (
         (scenario) => filter.has(scenario.family) || filter.has(scenario.id),
       );
 
-export const buildPinnedRegressionScenarios =
-  (): readonly AdversarialScenario[] => {
-    const resolved: AdversarialScenario[] = [];
-    for (const pinned of PINNED_REGRESSION_SEEDS) {
-      const id = `pinned-${pinned.family}-${pinned.seed.toString()}-${pinned.direction}`;
-      if (pinned.direction === "B") {
-        const dirBMatches = buildAll49DirBMatrixScenarios(pinned.seed).filter(
-          (scenario) => scenario.expectedCategories.includes(pinned.family),
+const buildPinnedRegressionScenarios = (): readonly AdversarialScenario[] => {
+  const resolved: AdversarialScenario[] = [];
+  for (const pinned of PINNED_REGRESSION_SEEDS) {
+    const id = `pinned-${pinned.family}-${pinned.seed.toString()}-${pinned.direction}`;
+    if (pinned.direction === "B") {
+      const dirBMatches = buildAll49DirBMatrixScenarios(pinned.seed).filter(
+        (scenario) => scenario.expectedCategories.includes(pinned.family),
+      );
+      if (dirBMatches.length === 0) {
+        throw new Error(
+          `Pinned Dir-B regression ${id} matched no authoritative dir-b-all scenario`,
         );
-        if (dirBMatches.length === 0) {
-          throw new Error(
-            `Pinned Dir-B regression ${id} matched no authoritative dir-b-all scenario`,
-          );
-        }
-        for (const match of dirBMatches) {
-          resolved.push({
-            ...match,
-            id,
-            family: pinned.family,
-            direction: "B",
-          });
-        }
-      } else {
-        const matrixMatches = buildFullSinglePartyMatrix(
-          pinned.seed,
-          new Set([pinned.family]),
-        ).filter((scenario) => scenario.direction === pinned.direction);
-        if (matrixMatches.length === 0) {
-          throw new Error(
-            `Pinned regression ${id} matched no matrix scenario for direction=${pinned.direction}`,
-          );
-        }
-        for (const match of matrixMatches) {
-          resolved.push({ ...match, id });
-        }
+      }
+      for (const match of dirBMatches) {
+        resolved.push({
+          ...match,
+          id,
+          family: pinned.family,
+          direction: "B",
+        });
+      }
+    } else {
+      const matrixMatches = buildFullSinglePartyMatrix(
+        pinned.seed,
+        new Set([pinned.family]),
+      ).filter((scenario) => scenario.direction === pinned.direction);
+      if (matrixMatches.length === 0) {
+        throw new Error(
+          `Pinned regression ${id} matched no matrix scenario for direction=${pinned.direction}`,
+        );
+      }
+      for (const match of matrixMatches) {
+        resolved.push({ ...match, id });
       }
     }
-    return Object.freeze(resolved);
-  };
+  }
+  return Object.freeze(resolved);
+};
 
 export type AdversarialFuzzBatchCase = Readonly<{
   readonly name: string;

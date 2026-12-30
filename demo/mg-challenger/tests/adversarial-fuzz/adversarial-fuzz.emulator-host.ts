@@ -21,7 +21,11 @@ import { watcherReplayAvailabilityAuthority } from "../../src/fault-proofs/repla
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import { createPublishedWatcherBlockActor } from "../support/published-block-actor.create-published-watcher-block-actor.js";
 import { createPublishedWatcherDeploymentAuthority } from "../support/published-deployment-authority.js";
-import { hydrateRecordedEmulator } from "../support/shared-workflow-deployment.js";
+import {
+  hydrateRecordedEmulator,
+  restoreEmulatorSnapshot,
+  snapshotRecorderSeed,
+} from "../support/shared-workflow-deployment.js";
 import { testStorageRoot } from "../support/test-storage-root.js";
 import {
   formatFuzzFailure,
@@ -51,7 +55,6 @@ import {
   buildRawWatcherConfig,
   createEmulatorProvider,
   createScenarioReplayedLedger,
-  restoreEmulatorSnapshot,
 } from "./adversarial-fuzz.emulator-host.setup.js";
 import { loadOrRestoreAdversarialFuzzBase } from "./adversarial-fuzz.emulator-host.shared-snapshot.js";
 import {
@@ -177,19 +180,11 @@ export const createAdversarialFuzzHost = async (
       };
     });
 
-    const baseRowCount = recorder.rows.length;
-    const baseSignedKeys = new Set(recorder.signedCbors.keys());
-    const baseAcceptedKeys = new Set(recorder.acceptedTransactions.keys());
+    const baseRecorderSeed = snapshotRecorderSeed(recorder);
     const restoreBaseState = (): void => {
       restoreEmulatorSnapshot(emulator, env.baseSnapshot);
       env.forcedPublisherLucid.clearUTxOOverride();
-      recorder.rows.length = baseRowCount;
-      for (const k of [...recorder.signedCbors.keys()]) {
-        if (!baseSignedKeys.has(k)) recorder.signedCbors.delete(k);
-      }
-      for (const k of [...recorder.acceptedTransactions.keys()]) {
-        if (!baseAcceptedKeys.has(k)) recorder.acceptedTransactions.delete(k);
-      }
+      hydrateRecordedEmulator(recorder, baseRecorderSeed);
     };
 
     const availabilityAuthority = watcherReplayAvailabilityAuthority(

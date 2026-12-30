@@ -9,13 +9,16 @@ import {
   encodeMidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
-import { QueuedTx } from "@al-ft/midgard-validation/types";
+import type { PhaseAResult, QueuedTx } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
+  type BenchmarkMeta,
   benchmarkOperation,
+  type BenchmarkRunOptions,
   buildBenchmarkMeta,
+  emitSequencerBenchmark,
   type OperationStats,
   printOperationTable,
   writeBenchmarkJson,
@@ -27,38 +30,20 @@ type TxFixture = {
 };
 
 type Report = {
-  meta: {
-    generatedAtIso: string;
-    benchmarkVersion: string;
-    hostname: string;
-    cpuModel: string;
-    cpuCount: number;
-    platform: string;
-    nodeVersion: string;
-    gitCommit: string;
+  meta: BenchmarkMeta & {
     txCount: number;
     nativeAccepted: number;
     nativeRejected: number;
   };
-  config: {
+  config: BenchmarkRunOptions & {
     quickMode: boolean;
-    warmupRuns: number;
-    measuredRuns: number;
     nativeExpectedNetworkId: string;
   };
   operations: OperationStats[];
 };
 
-type PhaseAVerdicts = {
-  accepted: number;
-  rejected: number;
-  verdictByArrival: readonly string[];
-};
-
 const BENCHMARK_VERSION = "1.0.0";
 const QUICK_MODE = process.env.BENCH_QUICK === "1";
-const WARMUP_RUNS = QUICK_MODE ? 1 : 2;
-const MEASURED_RUNS = QUICK_MODE ? 5 : 15;
 const TX_LIMIT = QUICK_MODE ? 300 : 1500;
 const EXPECTED_NETWORK_ID = BigInt(process.env.BENCH_NETWORK_ID ?? "0");
 
@@ -69,51 +54,13 @@ const outputPath = path.resolve(
 );
 const EMPTY_CBOR_LIST = Buffer.from([0x80]);
 
-const runPhaseAOnce = async (
-  queuedTxs: readonly QueuedTx[],
-  expectedNetworkId: bigint,
-): Promise<PhaseAVerdicts> => {
-  const result = await Effect.runPromise(
-    runPhaseAValidation(queuedTxs, {
-      expectedNetworkId,
-      minFeeA: 0n,
-      minFeeB: 0n,
-    }),
-  );
-  const acceptedById = new Set(
-    result.accepted.map((tx) => tx.ledgerTx.txId.toString("hex")),
-  );
-  const rejectedCodeById = new Map(
-    result.rejected.map((tx) => [tx.txId.toString("hex"), tx.code]),
-  );
-  const verdictByArrival = queuedTxs.map((queuedTx) => {
-    const txIdHex = queuedTx.txId.toString("hex");
-    if (acceptedById.has(txIdHex)) {
-      return "accepted";
-    }
-    const rejectCode = rejectedCodeById.get(txIdHex);
-    return rejectCode === undefined ? "missing" : `rejected:${rejectCode}`;
-  });
-  return {
-    accepted: result.accepted.length,
-    rejected: result.rejected.length,
-    verdictByArrival,
-  };
-};
-
-const verdictsMatch = (
-  left: readonly string[],
-  right: readonly string[],
-): boolean =>
-  left.length === right.length && left.every((value, i) => value === right[i]);
-
 const benchmarkOptions = {
-  warmupRuns: WARMUP_RUNS,
-  measuredRuns: MEASURED_RUNS,
+  warmupRuns: QUICK_MODE ? 1 : 2,
+  measuredRuns: QUICK_MODE ? 5 : 15,
 } as const;
 
-describe("native tx phase-A benchmark", () => {
-  it("measures phase-A throughput for native payloads", async () => {
+describe("synthetic unsigned native Phase A benchmark", () => {
+  it("measures synthetic unsigned Phase A throughput", async () => {
     const [fixture] = JSON.parse(
       fs.readFileSync(fixturePath, "utf8"),
     ) as readonly TxFixture[];
@@ -151,7 +98,6 @@ describe("native tx phase-A benchmark", () => {
         ),
       };
     });
-    const nativeExpectedNetworkId = EXPECTED_NETWORK_ID;
     const nativeQueued: QueuedTx[] = normalizedNative.map((tx, i) => ({
       txId: computeMidgardNativeTxId(tx),
       txCbor: encodeMidgardNativeTxCanonical(tx),
@@ -159,64 +105,60 @@ describe("native tx phase-A benchmark", () => {
       createdAt: new Date(0),
     }));
 
-    const baselineNative = await runPhaseAOnce(
-      nativeQueued,
-      nativeExpectedNetworkId,
-    );
-    if (
-      baselineNative.rejected !== 0 ||
-      baselineNative.accepted !== nativeQueued.length
-    ) {
-      throw new Error(
-        `Native benchmark baseline must fully validate: accepted=${baselineNative.accepted}, rejected=${baselineNative.rejected}`,
+    const validate = () =>
+      Effect.runPromise(
+        runPhaseAValidation(nativeQueued, {
+          expectedNetworkId: EXPECTED_NETWORK_ID,
+          minFeeA: 0n,
+          minFeeB: 0n,
+        }),
       );
-    }
+    const verify = ({ accepted, rejected }: PhaseAResult) => {
+      expect(rejected).toHaveLength(0);
+      expect(accepted).toHaveLength(nativeQueued.length);
+      expect(
+        accepted.every(
+          ({ ledgerTx, submission }, i) =>
+            submission.arrivalSeq === nativeQueued[i]!.arrivalSeq &&
+            ledgerTx.txId.equals(nativeQueued[i]!.txId),
+        ),
+      ).toBe(true);
+    };
+    const baselineNative = await validate();
+    verify(baselineNative);
 
-    const operations: OperationStats[] = [
-      await benchmarkOperation(
-        "phase_a_native",
-        async () => {
-          const result = await runPhaseAOnce(
-            nativeQueued,
-            nativeExpectedNetworkId,
-          );
-          if (
-            result.accepted !== baselineNative.accepted ||
-            result.rejected !== baselineNative.rejected ||
-            !verdictsMatch(
-              result.verdictByArrival,
-              baselineNative.verdictByArrival,
-            )
-          ) {
-            throw new Error(`Native phase-A verdicts changed across runs.`);
-          }
-        },
-        nativeQueued.length,
-        benchmarkOptions,
-      ),
-    ];
+    const operation = await benchmarkOperation(
+      "phase-a-synthetic-unsigned",
+      validate,
+      nativeQueued.length,
+      benchmarkOptions,
+      verify,
+    );
 
     const report: Report = {
       meta: {
         ...buildBenchmarkMeta(BENCHMARK_VERSION),
         txCount: txBytes.length,
-        nativeAccepted: baselineNative.accepted,
-        nativeRejected: baselineNative.rejected,
+        nativeAccepted: baselineNative.accepted.length,
+        nativeRejected: baselineNative.rejected.length,
       },
       config: {
         quickMode: QUICK_MODE,
-        warmupRuns: WARMUP_RUNS,
-        measuredRuns: MEASURED_RUNS,
-        nativeExpectedNetworkId: nativeExpectedNetworkId.toString(),
+        ...benchmarkOptions,
+        nativeExpectedNetworkId: EXPECTED_NETWORK_ID.toString(),
       },
-      operations,
+      operations: [operation],
     };
 
     writeBenchmarkJson(outputPath, report);
 
-    console.log(`\nNative phase-A benchmark written to ${outputPath}`);
-    printOperationTable(operations);
-
-    expect(operations.length).toBe(1);
+    printOperationTable(report.operations);
+    const target = {
+      metric: "throughput.value",
+      operator: ">=",
+      value: 2_000,
+    } as const;
+    emitSequencerBenchmark(operation, nativeQueued.length, target);
+    expect(operation.throughputPerSec).toBeGreaterThanOrEqual(target.value);
   });
 });

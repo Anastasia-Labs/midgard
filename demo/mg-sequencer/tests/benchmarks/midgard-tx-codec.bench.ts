@@ -15,11 +15,15 @@ import {
   encodeMidgardNativeTxCompact,
   encodeMidgardNativeTxWitnessSetCompact,
 } from "@al-ft/midgard-core/codec";
+import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
+  type BenchmarkMeta,
   benchmarkOperation,
+  type BenchmarkRunOptions,
   buildBenchmarkMeta,
+  emitSequencerBenchmark,
   type OperationStats,
   printOperationTable,
   writeBenchmarkJson,
@@ -31,29 +35,17 @@ type TxFixture = {
 };
 
 type Report = {
-  meta: {
-    generatedAtIso: string;
-    benchmarkVersion: string;
-    hostname: string;
-    cpuModel: string;
-    cpuCount: number;
-    platform: string;
-    nodeVersion: string;
-    gitCommit: string;
+  meta: BenchmarkMeta & {
     txCount: number;
   };
-  config: {
+  config: BenchmarkRunOptions & {
     quickMode: boolean;
-    warmupRuns: number;
-    measuredRuns: number;
   };
   operations: OperationStats[];
 };
 
 const BENCHMARK_VERSION = "3.0.0";
 const QUICK_MODE = process.env.BENCH_QUICK === "1";
-const WARMUP_RUNS = QUICK_MODE ? 1 : 2;
-const MEASURED_RUNS = QUICK_MODE ? 5 : 15;
 const TX_LIMIT = QUICK_MODE ? 300 : 1200;
 
 const fixturePath = path.resolve(__dirname, "../txs/txs_0.json");
@@ -63,8 +55,8 @@ const outputPath = path.resolve(
 );
 
 const benchmarkOptions = {
-  warmupRuns: WARMUP_RUNS,
-  measuredRuns: MEASURED_RUNS,
+  warmupRuns: QUICK_MODE ? 1 : 2,
+  measuredRuns: QUICK_MODE ? 5 : 15,
 } as const;
 
 describe("midgard native tx codec benchmark", () => {
@@ -83,6 +75,15 @@ describe("midgard native tx codec benchmark", () => {
     const nativeDecoded = nativeCanonicalCbors.map((bytes) =>
       decodeMidgardNativeTxFullFromCanonicalCbor(bytes),
     );
+    const cardano = CML.Transaction.from_cbor_bytes(txBytes[0]!);
+    expect(CML.hash_transaction(cardano.body()).to_hex()).toBe(fixture!.txId);
+    const encoded = encodeMidgardNativeTxCanonical(nativeDecoded[0]!);
+    expect(encoded).toEqual(nativeCanonicalCbors[0]);
+    const roundTrip = decodeMidgardNativeTxFullFromCanonicalCbor(encoded);
+    expect(computeMidgardNativeTxId(roundTrip)).toEqual(
+      computeMidgardNativeTxId(nativeDecoded[0]!),
+    );
+
     const nativeBodyCompactDecoded = nativeDecoded.map((tx) =>
       deriveMidgardNativeTxBodyCompact(tx.body),
     );
@@ -100,9 +101,9 @@ describe("midgard native tx codec benchmark", () => {
       encodeMidgardNativeTxCompact(compact),
     );
 
-    const operations: OperationStats[] = [
+    const canonical = [
       await benchmarkOperation(
-        "serialize_native_full",
+        "encode_native_canonical",
         () => {
           for (const tx of nativeDecoded) {
             encodeMidgardNativeTxCanonical(tx);
@@ -121,6 +122,9 @@ describe("midgard native tx codec benchmark", () => {
         txBytes.length,
         benchmarkOptions,
       ),
+    ];
+    const operations: OperationStats[] = [
+      ...canonical,
       await benchmarkOperation(
         "serialize_native_compact",
         () => {
@@ -210,17 +214,26 @@ describe("midgard native tx codec benchmark", () => {
       },
       config: {
         quickMode: QUICK_MODE,
-        warmupRuns: WARMUP_RUNS,
-        measuredRuns: MEASURED_RUNS,
+        ...benchmarkOptions,
       },
       operations,
     };
 
     writeBenchmarkJson(outputPath, report);
 
-    console.log(`\nCodec benchmark written to ${outputPath}`);
     printOperationTable(operations);
-
-    expect(operations.length).toBe(10);
+    const target = {
+      metric: "throughput.value",
+      operator: ">=",
+      value: 5_000,
+    } as const;
+    for (const operation of canonical) {
+      emitSequencerBenchmark(operation, txBytes.length, target);
+    }
+    for (const operation of canonical) {
+      expect(operation.throughputPerSec, operation.name).toBeGreaterThanOrEqual(
+        target.value,
+      );
+    }
   });
 });

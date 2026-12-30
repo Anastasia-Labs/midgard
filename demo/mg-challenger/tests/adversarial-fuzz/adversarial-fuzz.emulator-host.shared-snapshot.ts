@@ -28,7 +28,6 @@ import {
 import { installVanRossemTelemetryGuard } from "./adversarial-fuzz.config.js";
 import {
   advancePastHistoryProtection,
-  captureEmulatorSnapshot,
   fundHostWalletsAndTxOrderRef,
   settleSchedulerAndReadGenesis,
 } from "./adversarial-fuzz.emulator-host.setup.js";
@@ -87,7 +86,6 @@ const produceSharedAdversarialFuzzBase = async () => {
         proverAccount,
         txOrderMintRefUtxo,
         genesis,
-        baseSnapshot: captureEmulatorSnapshot(emulator),
       };
     });
     const {
@@ -108,7 +106,6 @@ const produceSharedAdversarialFuzzBase = async () => {
       network: deployment.manifest.network as Network,
       creation,
       emulatorData: emulatorState(emulator),
-      baseSnapshot: setup.baseSnapshot,
       contracts,
       deploymentData: structuredClone(deploymentData),
       publicationJournal,
@@ -122,13 +119,7 @@ const produceSharedAdversarialFuzzBase = async () => {
   }
 };
 
-/**
- * Restores a fresh isolated emulator, Lucid instances, funded prover/operator
- * wallets, onboarded operator, and recorded-transaction seed from one per-run
- * shared snapshot (`loadOrCreateRunSharedFixture`). Intentionally does not
- * retain the snapshot in process memory so the ~137 MiB buffers are eligible
- * for GC once the worker's single host is constructed.
- */
+/** The live emulator and every scenario reset use independent clones of the same snapshot. */
 export const loadOrRestoreAdversarialFuzzBase = async () => {
   const key = deploymentProfileFixtureKey("adversarial-fuzz-host-base");
   const { shared } = await loadOrCreateRunSharedFixture(key, async () => ({
@@ -165,11 +156,7 @@ export const loadOrRestoreAdversarialFuzzBase = async () => {
     deployment,
     txOrderMintRefUtxo: structuredClone(shared.txOrderMintRefUtxo),
     genesis: structuredClone(shared.genesis),
-    baseSnapshot: structuredClone(shared.baseSnapshot),
-    recorderSeed: {
-      rows: structuredClone(shared.recorderSeed.rows),
-      signedCbors: new Map(shared.recorderSeed.signedCbors),
-      acceptedTransactions: new Map(shared.recorderSeed.acceptedTransactions),
-    },
+    baseSnapshot: shared.emulatorData,
+    recorderSeed: shared.recorderSeed,
   };
 };

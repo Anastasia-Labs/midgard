@@ -42,33 +42,6 @@ import type {
   BuiltHeaderBlock,
 } from "./adversarial-fuzz.types.js";
 
-export const captureEmulatorSnapshot = (e: Emulator) => ({
-  ledger: structuredClone(e.ledger),
-  mempool: structuredClone(e.mempool),
-  chain: structuredClone(e.chain),
-  blockHeight: e.blockHeight,
-  slot: e.slot,
-  time: e.time,
-  datumTable: structuredClone(e.datumTable),
-  treasury: e.treasury,
-  transactionHistory: structuredClone(e.transactionHistory),
-});
-
-export const restoreEmulatorSnapshot = (
-  e: Emulator,
-  s: ReturnType<typeof captureEmulatorSnapshot>,
-): void => {
-  e.ledger = structuredClone(s.ledger);
-  e.mempool = structuredClone(s.mempool);
-  e.chain = structuredClone(s.chain);
-  e.blockHeight = s.blockHeight;
-  e.slot = s.slot;
-  e.time = s.time;
-  e.datumTable = structuredClone(s.datumTable);
-  e.treasury = s.treasury;
-  e.transactionHistory = structuredClone(s.transactionHistory);
-};
-
 // Delegate via a plain Provider so Lucid keeps Preprod's manifest slotConfig.
 export const createEmulatorProvider = (
   emulator: Emulator,

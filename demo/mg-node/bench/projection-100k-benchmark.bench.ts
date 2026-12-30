@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -34,8 +35,29 @@ const percentile = (sorted: readonly number[], p: number): number => {
   return sorted[idx]!;
 };
 
+type ReaderResult = {
+  byAddress: number[];
+  byOutRef: number[];
+  errors: number;
+};
+
+const summarizeReads = (workload: string, times: number[]) => {
+  times.sort((a, b) => a - b);
+  return {
+    workload,
+    operations: times.length,
+    samples: times.length,
+    latencyMs: {
+      p50: percentile(times, 50),
+      p95: percentile(times, 95),
+      p99: percentile(times, 99),
+    },
+    maxMs: times.at(-1),
+  };
+};
+
 describe("mg-node 100k-tx SQLite projection throughput & concurrent reader latency", () => {
-  it("applies a 100,000-tx landed block in < 5 s while concurrent WAL /utxos reads stay < 50 ms p99", async () => {
+  it("applies a 100,000-tx landed block in < 5 s while concurrent SQLite WAL queries stay < 50 ms p99", async () => {
     const TX_COUNT = 100_000;
     const dir = mkdtempSync(join(tmpdir(), "mg-node-100k-proj-"));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
@@ -98,6 +120,12 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
         i < 50 ? aliceOut : i < 100 ? bobOut : distinctOutputs[i & 255]!;
     }
 
+    // The block spends every seed input. Keep the point lookup live across commit.
+    const hotOutRef = encodeMidgardSpendInputItem({
+      txId: txIdScratch,
+      outputIndex: 1,
+    });
+    const bootstrapStart = performance.now();
     await store.applySnapshotBootstrap({
       headerHash: "aa".repeat(28),
       utxosRoot: "11".repeat(32),
@@ -106,11 +134,14 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
         root: "11".repeat(32),
         entries: async function* () {
           for (const entry of seedEntries) yield entry;
+          yield { outRef: hotOutRef, output: aliceOut };
         },
       } as unknown as Parameters<
         MgNodeProjectionStore["applySnapshotBootstrap"]
       >[0]["ledger"],
     });
+
+    const bootstrapMs = performance.now() - bootstrapStart;
 
     const reader = new MgNodeProjectionReader({ path: dbPath });
     cleanups.push(() => reader.close());
@@ -125,7 +156,6 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
     );
 
     const stopFlag = new Int32Array(new SharedArrayBuffer(4));
-    const hotOutRefHex = seedEntries[0]!.outRef.toString("hex");
     const readerWorker = new Worker(
       `
           const { DatabaseSync } = require("node:sqlite");
@@ -136,27 +166,27 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
           const byAddr = db.prepare("SELECT outref, address, output_cbor FROM live_utxos WHERE address = ? AND outref > ? AND spent_seq IS NULL ORDER BY outref ASC LIMIT ?");
           const byRef = db.prepare("SELECT output_cbor FROM live_utxos WHERE outref = ? AND spent_seq IS NULL");
           const emptyCursor = Buffer.alloc(0);
-          const refBuf = Buffer.from(workerData.hotOutRefHex, "hex");
-          const latencies = [];
+          const byAddress = [];
+          const byOutRef = [];
           let errors = 0;
           parentPort.postMessage("ready");
-          let iter = 0;
           while (Atomics.load(stop, 0) === 0) {
-            const t0 = performance.now();
             try {
-              if ((iter & 1) === 0) {
-                byAddr.all(workerData.address, emptyCursor, 26);
-              } else {
-                byRef.get(refBuf);
-              }
+              const start = performance.now();
+              const rows = byAddr.all(workerData.address, emptyCursor, 26);
+              byAddress.push(performance.now() - start);
+              if (rows.length === 0) errors += 1;
+
+              const refStart = performance.now();
+              const row = byRef.get(workerData.hotOutRef);
+              byOutRef.push(performance.now() - refStart);
+              if (!(row?.output_cbor instanceof Uint8Array)) errors += 1;
             } catch {
               errors += 1;
             }
-            latencies.push(performance.now() - t0);
-            iter += 1;
           }
           db.close();
-          parentPort.postMessage({ count: latencies.length, errors, latencies });
+          parentPort.postMessage({ byAddress, byOutRef, errors });
         `,
       {
         eval: true,
@@ -164,52 +194,86 @@ describe("mg-node 100k-tx SQLite projection throughput & concurrent reader laten
         workerData: {
           dbPath,
           address: ALICE_ADDR,
-          hotOutRefHex,
+          hotOutRef,
           stopBuffer: stopFlag.buffer,
         },
       },
     );
 
-    await new Promise<void>((resolve, reject) => {
-      readerWorker.once("message", (m) => {
-        if (m === "ready") resolve();
-      });
-      readerWorker.once("error", reject);
-    });
+    let applyDurationMs: number;
+    let readerResult: ReaderResult;
+    try {
+      await once(readerWorker, "message");
+      try {
+        const applyStart = performance.now();
+        store.applyBlock(block100k);
+        applyDurationMs = performance.now() - applyStart;
+      } finally {
+        Atomics.store(stopFlag, 0, 1);
+      }
+      [readerResult] = await once(readerWorker, "message");
+    } finally {
+      await readerWorker.terminate();
+    }
 
-    const readerResultPromise = new Promise<{
-      count: number;
-      errors: number;
-      latencies: number[];
-    }>((resolve, reject) => {
-      readerWorker.once("message", (msg) =>
-        resolve(msg as { count: number; errors: number; latencies: number[] }),
-      );
-      readerWorker.once("error", reject);
-    });
-
-    const applyStart = performance.now();
-    store.applyBlock(block100k);
-    const applyDurationMs = performance.now() - applyStart;
-
-    Atomics.store(stopFlag, 0, 1);
-    const readerResult = await readerResultPromise;
-    await readerWorker.terminate();
-
-    const sortedLat = [...readerResult.latencies].sort((a, b) => a - b);
-    const p50 = percentile(sortedLat, 50);
-    const p95 = percentile(sortedLat, 95);
+    const applyTps = TX_COUNT / (applyDurationMs / 1000);
+    const dbWalMiB =
+      (statSync(dbPath).size + statSync(`${dbPath}-wal`).size) / 1024 ** 2;
+    const memory = {
+      scope: "process",
+      rssMiB: process.memoryUsage.rss() / 1024 ** 2,
+      hwmMiB: process.resourceUsage().maxRSS / 1024,
+    };
+    const reads = [
+      summarizeReads("projection-reads-by-address", readerResult.byAddress),
+      summarizeReads("projection-reads-by-outref", readerResult.byOutRef),
+    ];
+    const sortedLat = readerResult.byAddress
+      .concat(readerResult.byOutRef)
+      .sort((a, b) => a - b);
     const p99 = percentile(sortedLat, 99);
-    const maxLat = sortedLat[sortedLat.length - 1] ?? 0;
-
     console.info(
-      `[100k-tx-projection] applyBlock=${applyDurationMs.toFixed(1)}ms, concurrentReads=${readerResult.count}, errors=${readerResult.errors}, p50=${p50.toFixed(2)}ms, p95=${p95.toFixed(2)}ms, p99=${p99.toFixed(2)}ms, max=${maxLat.toFixed(2)}ms`,
+      `[100k-tx-projection] bootstrap=${bootstrapMs.toFixed(1)}ms, applyBlock=${applyDurationMs.toFixed(1)}ms (${applyTps.toFixed(0)} tx/s), DB+WAL=${dbWalMiB.toFixed(1)} MiB, concurrentReads=${sortedLat.length}, errors=${readerResult.errors}`,
     );
+
+    const emit = (metrics: object) =>
+      console.info(
+        `VERIFY_PR_BENCH ${JSON.stringify({ suite: "mg-node-projection", ...metrics, memory })}`,
+      );
+    emit({
+      workload: "projection-apply-100k",
+      operations: TX_COUNT,
+      samples: 1,
+      durationMs: applyDurationMs,
+      throughput: { value: applyTps, unit: "tx/s" },
+      latencyMs: { p50: null, p95: null, p99: null },
+      bootstrapMs,
+      dbWalMiB,
+      target: { metric: "durationMs", operator: "<", value: 5_000 },
+      status: applyDurationMs < 5_000 ? "passed" : "failed",
+    });
+    for (const read of reads) {
+      emit({
+        ...read,
+        durationMs: null,
+        throughput: null,
+        target: { metric: "latencyMs.p99", operator: "<", value: 50 },
+        status:
+          read.latencyMs.p99 < 50 &&
+          readerResult.errors === 0 &&
+          sortedLat.length > 50
+            ? "passed"
+            : "failed",
+      });
+    }
 
     expect(applyDurationMs).toBeLessThan(5_000);
     expect(readerResult.errors).toBe(0);
-    expect(readerResult.count).toBeGreaterThan(50);
+    expect(sortedLat.length).toBeGreaterThan(50);
     expect(p99).toBeLessThan(50);
+    for (const read of reads) {
+      expect(read.latencyMs.p99).toBeLessThan(50);
+    }
 
     reader.refreshMeta();
     expect(reader.tip()?.headerHash).toBe(block100k.headerHash);

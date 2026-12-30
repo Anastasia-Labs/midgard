@@ -19,6 +19,7 @@ import {
   unixTimeToEnclosingSlot,
 } from "@lucid-evolution/lucid";
 import {
+  type EmulatorState,
   emulatorState,
   recreateLucid,
 } from "mg-sequencer/tests/helpers/emulator-snapshot";
@@ -33,7 +34,7 @@ import {
 type RawRecorder = ReturnType<typeof recordCrossBlockRawEmulator>;
 
 export type RecordedEmulatorSeed = Readonly<{
-  readonly rows: RawRecorder["rows"];
+  readonly rows: Readonly<RawRecorder["rows"]>;
   readonly signedCbors: ReadonlyMap<string, string>;
   readonly acceptedTransactions: ReadonlyMap<
     string,
@@ -54,7 +55,7 @@ export type RestoredPublishedWorkflowDeployment = Readonly<{
 
 const INITIAL_EMULATOR_TIME_MS = 1_788_739_200_000;
 
-export const PV11_PUBLISHED_EMULATOR_PARAMS = () =>
+const PV11_PUBLISHED_EMULATOR_PARAMS = () =>
   pv11EmulatorProtocolParameters({
     maxTxSize: 16_384,
     maxTxExMem: 16_500_000n,
@@ -76,13 +77,13 @@ export const hydrateRecordedEmulator = (
   recorder: RawRecorder,
   seed: RecordedEmulatorSeed,
 ): void => {
-  recorder.rows.push(...structuredClone(seed.rows));
-  for (const [hash, cbor] of seed.signedCbors) {
-    recorder.signedCbors.set(hash, cbor);
-  }
-  for (const [hash, entry] of seed.acceptedTransactions) {
-    recorder.acceptedTransactions.set(hash, structuredClone(entry));
-  }
+  recorder.resetRecordedHistory({
+    rows: structuredClone(seed.rows),
+    signedCbors: seed.signedCbors,
+    acceptedTransactions: [...seed.acceptedTransactions].map(
+      ([hash, entry]) => [hash, structuredClone(entry)] as const,
+    ),
+  });
 };
 
 const deepFreeze = <T>(value: T, seen = new WeakSet<object>()): T => {
@@ -187,9 +188,7 @@ const loadSharedPublishedWorkflowDeployment =
     return await pending;
   };
 
-export const buildEmulatorChain = (
-  emulator: Emulator,
-): PublishedWorkflowChain => ({
+const buildEmulatorChain = (emulator: Emulator): PublishedWorkflowChain => ({
   now: () => emulator.now(),
   delaySlots: (slots) => emulator.awaitSlot(slots),
   awaitLedgerTime: (targetUnixTimeMs) => {
@@ -198,14 +197,21 @@ export const buildEmulatorChain = (
   },
 });
 
+export const restoreEmulatorSnapshot = (
+  emulator: Emulator,
+  snapshot: Readonly<EmulatorState>,
+): void => {
+  Object.assign(emulator, structuredClone(snapshot));
+};
+
 export const restoreEmulatorFromState = async (input: {
-  readonly emulatorData: Record<string, unknown>;
+  readonly emulatorData: Readonly<EmulatorState>;
   readonly creation: Readonly<{ readonly time: number; readonly slot: number }>;
   readonly network: Network;
   readonly accounts: PublishedWorkflowDeploymentAccounts;
 }) => {
   const emulator = new Emulator([], PV11_PUBLISHED_EMULATOR_PARAMS());
-  Object.assign(emulator, structuredClone(input.emulatorData));
+  restoreEmulatorSnapshot(emulator, input.emulatorData);
   const createLucid = (e: Emulator) => Lucid(e, input.network);
   const operatorLucid = await recreateLucid(
     emulator,
@@ -230,8 +236,7 @@ export const restoreEmulatorFromState = async (input: {
 /**
  * Restores a fresh, isolated emulator and Lucid instances from a single
  * per-run `publishWorkflowDeployment` prefix (`loadOrCreateRunSharedFixture`).
- * Every caller receives its own mutable emulator ledger, publication journal,
- * and recorded-transaction seed without repeating the ~11s deployment setup.
+ * Each host clones the ledger here and the recorder seed during hydration.
  */
 export const loadOrRestorePublishedWorkflowDeployment =
   async (): Promise<RestoredPublishedWorkflowDeployment> => {
@@ -265,10 +270,6 @@ export const loadOrRestorePublishedWorkflowDeployment =
       accounts,
       deployment,
       creation: shared.creation,
-      recorderSeed: {
-        rows: structuredClone(shared.recorderSeed.rows),
-        signedCbors: new Map(shared.recorderSeed.signedCbors),
-        acceptedTransactions: new Map(shared.recorderSeed.acceptedTransactions),
-      },
+      recorderSeed: shared.recorderSeed,
     };
   };
