@@ -32,6 +32,7 @@ import {
   type JourneyFaultPreparationInput,
 } from "./staging.decode-journey-retained-block.js";
 import {
+  holdsOnlyAda,
   ownerOutputRequirement,
   signOwnerSplit,
   smallestQualifyingOutput,
@@ -84,6 +85,7 @@ const fundingOwnerOutput = async (
     ownedHistoryLedgerEntries(predecessor, owner),
     {
       funds: async (candidate) => {
+        if (!holdsOnlyAda(candidate)) return false;
         const { total, orderLovelace } = await required(candidate);
         requirements.set(candidate.outRef.toString("hex"), orderLovelace);
         return decodeMidgardTxOutput(candidate.output).value.lovelace >= total;

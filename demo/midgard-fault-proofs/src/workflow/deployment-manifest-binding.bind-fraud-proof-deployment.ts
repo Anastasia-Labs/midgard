@@ -13,6 +13,7 @@ import {
 import { parseContractDeploymentReferenceScriptAuthPolicyId } from "../inspect-contracts.js";
 import { parseContractDeploymentInfo } from "../inspect-contracts.parse-contract-deployment-info.js";
 import { resolveFaultProofDeploymentContracts } from "../runtime.js";
+import { validationTraceComputationSteps } from "../validation-trace-dispute/computation-steps.js";
 import {
   assertDeploymentInfoMatchesManifest,
   finalizedManifest,
@@ -121,6 +122,10 @@ const bindFraudProofDeployment = async <
       `${category} deployment binding expected ${stepDatumSchemas?.length.toString() ?? "published"} computation steps`,
     );
   }
+  const dispute =
+    category === "validationTraceDispute"
+      ? resolvedContracts.contracts.validationTraceDispute
+      : undefined;
   const categoryIdentity = manifestContract(manifest, "fraudProofCatalogueMint")
     .fraudProofCatalogue?.categories[category];
   if (
@@ -230,11 +235,14 @@ const bindFraudProofDeployment = async <
       },
       computationThread: {
         policyId: resolvedContracts.contracts.computationThread.policyId,
-        steps: chain.steps.map((step, index) => ({
-          role: `computation_thread_step_${(index + 1).toString().padStart(2, "0")}` as FraudProofRawL1ComputationStepRole,
-          address: step.spendingScriptAddress,
-          datumSchema: stepDatumSchemas?.[index],
-        })),
+        steps:
+          dispute === undefined
+            ? chain.steps.map((step, index) => ({
+                role: `computation_thread_step_${(index + 1).toString().padStart(2, "0")}` as FraudProofRawL1ComputationStepRole,
+                address: step.spendingScriptAddress,
+                datumSchema: stepDatumSchemas?.[index],
+              }))
+            : validationTraceComputationSteps(dispute),
       },
       proofToken: {
         policyId: fraudProofMint.scriptHash,
@@ -259,29 +267,19 @@ const bindFraudProofDeployment = async <
         manifest.network,
         scriptOf(schedulerSpend),
       ),
-      ...lostDefenseOf(category, resolvedContracts.contracts),
+      // A defended case's lost-defense receipts.
+      ...(dispute === undefined
+        ? {}
+        : {
+            lostDefense: {
+              casePolicyId: dispute.case.policyId,
+              receiptPolicyId: dispute.award.policyId,
+            },
+          }),
     },
     resolvedContracts,
   };
 };
-
-/** A defended case's lost-defense receipts, by the family's chain. */
-function lostDefenseOf(
-  category: FraudProofCatalogueCategoryName,
-  contracts: Awaited<
-    ReturnType<typeof resolveFaultProofDeploymentContracts>
-  >["contracts"],
-) {
-  const chain = contracts.validationTraceDispute;
-  return category === "validationTraceDispute" && chain !== undefined
-    ? {
-        lostDefense: {
-          casePolicyId: chain.case.policyId,
-          receiptPolicyId: chain.award.policyId,
-        },
-      }
-    : {};
-}
 
 /** Full executable binding retains the exact per-step datum schema contract. */
 export const bindFraudProofWorkflowDeployment = <
@@ -297,20 +295,20 @@ export const bindFraudProofWorkflowDeployment = <
   bindFraudProofDeployment(input);
 
 /**
- * Executable binding of a family whose thread does not walk its published
- * chain step by step: the family replaces `definition.computationThread.steps`
- * with the steps its thread token actually visits, each with its datum
- * schema, so no per-chain-step schema is taken here.
+ * Executable binding of the execution dispute, whose thread steps carry their
+ * own datum schemas, so none is taken here.
  */
-export const bindFraudProofDisputeDeployment = <
-  Category extends FraudProofCatalogueCategoryName,
->(
+export const bindFraudProofDisputeDeployment = (
   input: Omit<
-    Parameters<typeof bindFraudProofDeployment<Category>>[0],
-    "stepDatumSchemas"
+    Parameters<typeof bindFraudProofDeployment>[0],
+    "category" | "stepDatumSchemas"
   >,
-): Promise<FraudProofWorkflowDeploymentBinding<Category>> =>
-  bindFraudProofDeployment({ ...input, stepDatumSchemas: null });
+): Promise<FraudProofWorkflowDeploymentBinding<"validationTraceDispute">> =>
+  bindFraudProofDeployment({
+    ...input,
+    category: "validationTraceDispute",
+    stepDatumSchemas: null,
+  });
 
 export type FraudProofTerminalDeploymentBinding = Pick<
   FraudProofWorkflowDeploymentBinding<FraudProofCatalogueCategoryName>,

@@ -96,6 +96,8 @@ export type JourneyTransactionInput = {
   ledgerOwnerSeedPhrase: string;
   operatorVkey: string;
   endTime: bigint;
+  /** Bytes the caller adds to the built transaction, which its fee covers. */
+  addedBytes?: bigint;
 };
 
 /**
@@ -106,11 +108,13 @@ export type JourneyTransactionInput = {
  * are the outputs it pays.
  */
 const journeyTransactionOf = (
-  input: JourneyOwnerTransactionInput,
+  input: JourneyOwnerTransactionInput &
+    Pick<JourneyTransactionInput, "addedBytes">,
   spent: OwnedOutput,
   category: JourneyTransactionCategory | undefined,
 ) => {
   const key = journeyOwnerKey(input.ledgerOwnerSeedPhrase);
+  const { minFeeA, minFeeB } = input.predecessor.protocolFees;
   const output = decodeMidgardTxOutput(spent.output);
   /** The spent output less the fee: the transaction's one output. */
   const paying = (fee: bigint) => ({
@@ -155,7 +159,10 @@ const journeyTransactionOf = (
   return category === "minFee"
     ? sign(0n)
     : buildAtJourneyMinFee(
-        input.predecessor.protocolFees,
+        {
+          minFeeA,
+          minFeeB: minFeeB + minFeeA * (input.addedBytes ?? 0n),
+        },
         sign,
         output.value.lovelace,
       );

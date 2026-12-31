@@ -59,6 +59,10 @@ export const withdrawalFundingShape = (
     ? WITHDRAWAL_FUNDING_SHAPES[category]
     : undefined;
 
+/** Whether a journey can withdraw `entry`: its withdrawal body names only ADA. */
+export const holdsOnlyAda = (entry: OwnedOutput) =>
+  decodeMidgardTxOutput(entry.output).value.assets.size === 0;
+
 /**
  * What the SDK requires of a withdrawal of `body`: the lovelace its Order
  * locks, and the least lovelace the withdrawn Value must hold for its payout
@@ -320,7 +324,8 @@ export const withdrawalOwnerRequirement = async (
   return {
     purpose: `a ${input.shape}`,
     topUpLovelace: await requiredOf(topUpTemplate(input.topUpAddress)),
-    funds: async (entry) => lovelaceOf(entry) >= (await requiredOf(entry)),
+    funds: async (entry) =>
+      holdsOnlyAda(entry) && lovelaceOf(entry) >= (await requiredOf(entry)),
     requiredOf,
   };
 };

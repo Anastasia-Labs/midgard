@@ -69,6 +69,7 @@ export const publishWorkflowDeploymentOnChain = async ({
   protocolParameters,
   publicationMaxTargetsPerBatch = 8,
   eventHistoryProtectionDurationMs,
+  protocolFees = { minFeeA: 0n, minFeeB: 0n },
   publicationJournalPath,
   publicationSchedule,
   publicationSynchronize,
@@ -94,6 +95,8 @@ export const publishWorkflowDeploymentOnChain = async ({
   publicationSynchronize: () => Promise<number>;
   publicationMaxTargetsPerBatch?: number;
   eventHistoryProtectionDurationMs?: bigint;
+  /** The L2 fee schedule the deployment fixes; free by default. */
+  protocolFees?: SDK.ProtocolFees;
   resume?: PublishedWorkflowDeploymentResume;
   /**
    * The manifest's `l1Origin` for the hub-oracle nonce tx, read from the
@@ -288,8 +291,8 @@ export const publishWorkflowDeploymentOnChain = async ({
     }
   }
   const nodeConfig = {
-    MIN_FEE_A: 0n,
-    MIN_FEE_B: 0n,
+    MIN_FEE_A: protocolFees.minFeeA,
+    MIN_FEE_B: protocolFees.minFeeB,
     HUB_ORACLE_ONE_SHOT_TX_HASH: nonce.txHash,
     HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX: nonce.outputIndex,
     L1_OPERATOR_SEED_PHRASE: operator.seedPhrase,

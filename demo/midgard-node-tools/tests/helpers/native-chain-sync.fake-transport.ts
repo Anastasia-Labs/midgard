@@ -78,11 +78,14 @@ export const start = async (
   mode: string,
   onEvent: Parameters<typeof startWatcherNativeChainSync>[0]["onEvent"],
   transport?: FakeNodeTransport,
+  intersection: Parameters<
+    typeof startWatcherNativeChainSync
+  >[0]["intersection"] = INTERSECTION,
 ) =>
   await startWatcherNativeChainSync({
     binaryPath: (transport ?? (await fakeNodeTransport(mode))).binaryPath,
     watcherConfig: config(),
-    intersection: INTERSECTION,
+    intersection,
     startupTimeoutMs: 2_000,
     onEvent,
     unsafeReadIdentityFileForTest: readIdentityFixture,

@@ -219,7 +219,7 @@ export const startWatcherNativeChainSync = async (
       blockNo: -1n,
     });
   }
-  knownPoints.set("", { slot: 0n, blockNo: -1n });
+  knownPoints.set("", { slot: -1n, blockNo: -1n });
   let current: Readonly<{
     hash: string;
     slot: bigint;
@@ -252,7 +252,7 @@ export const startWatcherNativeChainSync = async (
     const rollbackHash =
       event.point.kind === "origin" ? "" : event.point.blockHash;
     const rollbackSlot =
-      event.point.kind === "origin" ? 0n : BigInt(event.point.slot);
+      event.point.kind === "origin" ? -1n : BigInt(event.point.slot);
     const rollback = knownPoints.get(rollbackHash);
     if (rollback === undefined) {
       // The node can roll back below the intersection. That ancestor has not

@@ -9,10 +9,8 @@ import {
 } from "mg-challenger";
 import { makeWatcherDeploymentAuthorityFixture } from "mg-challenger/tests/support/deployment-authority-fixture.build-watcher-deployment-authority-fixture";
 
-import {
-  validationTraceComputationSteps,
-  type ValidationTraceRemovalConfig,
-} from "../../src/validation-trace-dispute/removal.js";
+import { validationTraceComputationSteps } from "../../src/validation-trace-dispute/computation-steps.js";
+import type { ValidationTraceRemovalConfig } from "../../src/validation-trace-dispute/removal.js";
 import {
   createFraudProofFamilyAuthenticatedL1TerminalVerifier,
   createFraudProofFamilyRawL1ObservationPort,

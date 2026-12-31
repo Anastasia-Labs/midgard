@@ -48,7 +48,6 @@ import {
   validationTraceScriptDecodeReferences,
 } from "./one-step-references.js";
 import { withValidationTraceOwnThreadReclaim } from "./own-thread-reclaim.js";
-import { validationTraceComputationSteps } from "./removal.js";
 import { createValidationTraceReplayHolds } from "./replay-hold.js";
 import type { ValidationTraceDisputeDeployment } from "./transactions.js";
 import {
@@ -115,7 +114,6 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
     manifest: config.manifest,
     blueprintJson: config.blueprintJson,
     deploymentInfo: config.deploymentInfo,
-    category: CATEGORY,
     headerHash: config.headerHash,
     proverCredential: config.signer.paymentKeyHash,
   });
@@ -240,13 +238,7 @@ export const createManifestBoundValidationTraceDisputeWorkflow = async (
     l1: config.l1Source,
     releaseFinality: binding.releaseFinality,
     releaseEconomics: binding.releaseEconomics,
-    definition: {
-      ...binding.definition,
-      computationThread: {
-        ...binding.definition.computationThread,
-        steps: validationTraceComputationSteps(chain),
-      },
-    },
+    definition: binding.definition,
   });
   if (l1.publications === undefined)
     throw new Error("validation-trace raw L1 omitted publication observer");
