@@ -18,7 +18,7 @@ const SPAWN_TIMEOUT_MS = 10_000;
 
 // The hook names git itself invokes (githooks(5)). Anything else in the hooks
 // directory is never run by git.
-export const GIT_HOOK_NAMES = [
+const GIT_HOOK_NAMES = [
   "applypatch-msg",
   "pre-applypatch",
   "post-applypatch",

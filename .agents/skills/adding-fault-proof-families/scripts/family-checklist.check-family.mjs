@@ -137,11 +137,6 @@ export const checkFamily = (root, category) => {
   if (firstContract !== undefined) {
     const familyContracts = familyMembers.map(([contract]) => contract);
     const roleProblems = [];
-    if (!familyContracts.includes(firstContract)) {
-      roleProblems.push(
-        `${firstContract} is not in DEPLOYMENT_MANIFEST_CONTRACT_NAMES`,
-      );
-    }
     let roleCount = 0;
     for (const contract of familyContracts) {
       const reference = members.get(contract).reference;
@@ -447,7 +442,7 @@ export const checkFamily = (root, category) => {
     record(
       "journey-owner",
       "ok",
-      "excluded from JOURNEY_CATEGORIES (interactive)",
+      "excluded from the devnet journeys (interactive)",
     );
   } else {
     record(

@@ -2,7 +2,7 @@ import {
   packageBuildTask,
   packageOutputDirectories,
 } from "../../demo/scripts/package-tasks.mjs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -15,7 +15,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, relative, resolve, sep } from "node:path";
-import { randomUUID } from "node:crypto";
 import { NATIVE_RECIPES } from "./native-recipes.mjs";
 
 export const sha256 = (value) =>

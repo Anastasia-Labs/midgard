@@ -80,7 +80,6 @@ initRetiredOperators
   MidgardRefScripts {retiredOperatorsPolicyRef} = do
     let C.PolicyId policyId = mintingPolicyId retiredOperatorsPolicy
     addReference retiredOperatorsPolicyRef
-    -- The registered operators token should be minted.
     mintPlutusRefWithRedeemerFn
       retiredOperatorsPolicyRef
       (plutusVersion retiredOperatorsPolicy)
@@ -88,7 +87,6 @@ initRetiredOperators
       (\txBody -> RetiredOperators.Init {outputIndex = toInteger $ nextOutIx txBody})
       RetiredOperators.rootAssetName
       1
-    -- And sent to the registered operators validator.
     let datum :: RetiredOperators.Datum =
           LinkedList.Element
             { elementData = LinkedList.Root mempty

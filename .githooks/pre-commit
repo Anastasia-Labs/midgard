@@ -124,13 +124,9 @@ if [[ ${#ts_files[@]} -gt 0 ]]; then
   fi
 fi
 
-# Re-stage only the exact paths we touched. Build the list explicitly: an
-# empty array expanded with :- yields an empty-string pathspec, which git
-# rejects, which would silently drop every fix on the floor.
-to_stage=()
-[[ ${#ts_files[@]} -gt 0 ]] && to_stage+=("${ts_files[@]}")
-if [[ ${#to_stage[@]} -gt 0 ]]; then
-  if ! git add -- "${to_stage[@]}"; then
+# Re-stage only the exact paths we touched.
+if [[ ${#ts_files[@]} -gt 0 ]]; then
+  if ! git add -- "${ts_files[@]}"; then
     echo "[midgard hooks] could not re-stage formatted files" >&2
     status=1
   fi

@@ -38,26 +38,7 @@ tests ms =
     [ schedulerTestCase ms "schedule the first operator" [Wallet.w1] $ \_ operatorWallets -> do
         (txBody, _) <- withExceptT TxBuildingError $ scheduleNextOperator ms
         void $ balanceAndSubmit' (head operatorWallets) txBody TrailingChange []
-    , -- , schedulerTestCase ms "schedule next operator before next shift" [Wallet.w1, Wallet.w2] $ \_ operatorWallets -> do
-      --     let (operatorWallet1, operatorWallet2) = case operatorWallets of
-      --           [operatorWallet1, operatorWallet2] -> (operatorWallet1, operatorWallet2)
-      --           _ -> error "absurd: operatorWallets should match structure of the wallets passed"
-      --     -- We need to figure out who's being scheduled first: whoever's PKH is ordered higher.
-      --     let firstOperator = maximumBy (compare `on` Wallet.verificationKeyHash) [Wallet.w1, Wallet.w2]
-      --     (txBody, _) <- withExceptT TxBuildingError $ scheduleNextOperator ms
-      --     -- Note: It doesn't matter who submits the transaction as long as the shift has ended
-      --     -- for the existing one.
-      --     void $ balanceAndSubmit' operatorWallet1 txBody TrailingChange []
-      --     -- Now, we're going to schedule the next operator before shift end.
-      --     (txBody, _) <- withExceptT TxBuildingError $ scheduleNextOperator ms
-      --     -- Existing operator must sign off on this.
-      --     void $
-      --       balanceAndSubmit'
-      --         operatorWallet2
-      --         txBody
-      --         TrailingChange
-      --         [C.WitnessPaymentKey $ Wallet.getWallet firstOperator]
-      schedulerTestCase ms "schedule next operator" [Wallet.w1, Wallet.w2] $ \_ operatorWallets -> do
+    , schedulerTestCase ms "schedule next operator" [Wallet.w1, Wallet.w2] $ \_ operatorWallets -> do
         let (operatorWallet1, operatorWallet2) = case operatorWallets of
               [operatorWallet1, operatorWallet2] -> (operatorWallet1, operatorWallet2)
               _ -> error "absurd: operatorWallets should match structure of the wallets passed"
@@ -167,7 +148,6 @@ schedulerTestCase ::
   (MidgardRefScripts -> [Wallet] -> C.ExceptT (TestTxError C.ConwayEra) (MockchainT C.ConwayEra IO) ()) ->
   TestTree
 schedulerTestCase ms msg wallets act = midgardTestCase ms msg $ \refScripts -> do
-  -- Register the operator to schedule.
   activationTimes <- forM wallets $ \wallet -> do
     (txBody, activationTime) <-
       withExceptT TxBuildingError
@@ -182,7 +162,6 @@ schedulerTestCase ms msg wallets act = midgardTestCase ms msg $ \refScripts -> d
   setPOSIXTime $ foldl' max 0 activationTimes
   nextSlot
 
-  -- Activate operators.
   for_ wallets $ \wallet -> do
     txBody <-
       withExceptT TxBuildingError

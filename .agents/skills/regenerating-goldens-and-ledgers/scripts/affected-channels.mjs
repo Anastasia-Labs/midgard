@@ -24,22 +24,6 @@ if (
   process.exitCode = main(process.argv.slice(2));
 }
 export {
-  changedFiles,
-  channelTriggers,
-  looksLikeGenerator,
-  unclaimed,
-} from "./affected-channels.channel-triggers.mjs";
-export { main } from "./affected-channels.main.mjs";
-export {
   createTree,
   globToRegExp,
-  loadTable,
-  matchesGlob,
-  parseArguments,
-  producerClosure,
 } from "./affected-channels.parse-arguments.mjs";
-export {
-  affectedChannels,
-  verifyCommand,
-} from "./affected-channels.verify-command.mjs";
-export { verifyTable } from "./affected-channels.verify-table.mjs";

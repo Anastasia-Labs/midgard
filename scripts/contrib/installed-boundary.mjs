@@ -29,16 +29,15 @@ const runtimeTarget = (value, mode) => {
   // Invalid primitive targets still require a Node probe. In particular, an
   // invalid array cannot be mistaken for a source-only export beside a CLI.
   if (typeof value !== "object") return value;
-  if (value && typeof value === "object")
-    for (const [condition, branch] of Object.entries(value))
-      if (
-        ["node", "node-addons", "module-sync", "default", mode].includes(
-          condition,
-        )
-      ) {
-        const target = runtimeTarget(branch, mode);
-        if (target !== undefined) return target;
-      }
+  for (const [condition, branch] of Object.entries(value))
+    if (
+      ["node", "node-addons", "module-sync", "default", mode].includes(
+        condition,
+      )
+    ) {
+      const target = runtimeTarget(branch, mode);
+      if (target !== undefined) return target;
+    }
   return undefined;
 };
 

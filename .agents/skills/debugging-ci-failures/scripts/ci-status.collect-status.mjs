@@ -191,65 +191,7 @@ export const collectStatus = (
     ).sort((a, b) => severity(b) - severity(a))[0];
   };
 
-  const context = { pr, branch, pushFiles: pushFilesOnce };
-  const rows = workflows.map((workflow) => {
-    const { expected, reason } =
-      branch === null
-        ? { expected: false, reason: "no run on this commit" }
-        : expectation(workflow, context);
-    const latest = decidingRun(workflow);
-    const row = {
-      workflow: workflow.name ?? workflow.path,
-      path: workflow.path,
-      expected,
-      reason,
-    };
-    if (latest === undefined) {
-      row.state =
-        expected === true
-          ? "missing"
-          : expected === null
-            ? "undetermined"
-            : "not-triggered";
-      return row;
-    }
-    row.run = {
-      id: latest.databaseId,
-      event: latest.event,
-      status: latest.status,
-      conclusion: latest.conclusion,
-      url: latest.url,
-    };
-    if (latest.status !== "completed") row.state = "pending";
-    else if (PASSED_CONCLUSIONS.has(latest.conclusion)) row.state = "passed";
-    else if (FAILED_CONCLUSIONS.has(latest.conclusion)) row.state = "failed";
-    else row.state = "undetermined";
-    if (row.state === "failed") {
-      row.jobs = failedJobs(
-        callJson(run, [
-          "run",
-          "view",
-          String(latest.databaseId),
-          "-R",
-          repo,
-          "--json",
-          "jobs",
-        ]),
-      );
-    }
-    return row;
-  });
-
-  // Runs whose workflow file is not in the head tree still count.
-  const matched = new Set(workflows.flatMap(runsFor).map((r) => r.databaseId));
-  for (const r of runs) {
-    if (matched.has(r.databaseId)) continue;
-    const sameWorkflowNewer = runs.some(
-      (other) =>
-        other.workflowDatabaseId === r.workflowDatabaseId &&
-        String(other.createdAt) > String(r.createdAt),
-    );
-    if (sameWorkflowNewer) continue;
+  const runOutcome = (r) => {
     const state =
       r.status !== "completed"
         ? "pending"
@@ -258,11 +200,7 @@ export const collectStatus = (
           : FAILED_CONCLUSIONS.has(r.conclusion)
             ? "failed"
             : "undetermined";
-    rows.push({
-      workflow: r.workflowName,
-      path: pathById.get(r.workflowDatabaseId) ?? null,
-      expected: false,
-      reason: "workflow file is not in the head tree",
+    return {
       state,
       run: {
         id: r.databaseId,
@@ -286,6 +224,51 @@ export const collectStatus = (
             ),
           }
         : {}),
+    };
+  };
+
+  const context = { pr, branch, pushFiles: pushFilesOnce };
+  const rows = workflows.map((workflow) => {
+    const { expected, reason } =
+      branch === null
+        ? { expected: false, reason: "no run on this commit" }
+        : expectation(workflow, context);
+    const latest = decidingRun(workflow);
+    const row = {
+      workflow: workflow.name ?? workflow.path,
+      path: workflow.path,
+      expected,
+      reason,
+    };
+    if (latest === undefined) {
+      row.state =
+        expected === true
+          ? "missing"
+          : expected === null
+            ? "undetermined"
+            : "not-triggered";
+      return row;
+    }
+    Object.assign(row, runOutcome(latest));
+    return row;
+  });
+
+  // Runs whose workflow file is not in the head tree still count.
+  const matched = new Set(workflows.flatMap(runsFor).map((r) => r.databaseId));
+  for (const r of runs) {
+    if (matched.has(r.databaseId)) continue;
+    const sameWorkflowNewer = runs.some(
+      (other) =>
+        other.workflowDatabaseId === r.workflowDatabaseId &&
+        String(other.createdAt) > String(r.createdAt),
+    );
+    if (sameWorkflowNewer) continue;
+    rows.push({
+      workflow: r.workflowName,
+      path: pathById.get(r.workflowDatabaseId) ?? null,
+      expected: false,
+      reason: "workflow file is not in the head tree",
+      ...runOutcome(r),
     });
   }
 

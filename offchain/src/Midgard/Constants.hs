@@ -9,7 +9,6 @@ module Midgard.Constants (
   blockMaturityDuration,
   maxValidityRangeLength,
   operatorRequiredBond,
-  operatorSlashingPenalty,
   refScriptStorage,
 ) where
 
@@ -64,9 +63,6 @@ blockMaturityDuration = 900
 -- | Mimicking aiken (`max_validity_range_length`). 8 minutes.
 maxValidityRangeLength :: NominalDiffTime
 maxValidityRangeLength = 480
-
-operatorSlashingPenalty :: C.Lovelace
-operatorSlashingPenalty = 3_000_000
 
 alwaysSucceedsUPLC :: UPLC.Program UPLC.DeBruijn PLC.DefaultUni fun ()
 alwaysSucceedsUPLC =

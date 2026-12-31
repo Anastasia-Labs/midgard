@@ -103,9 +103,7 @@ const makeHelpers = (root) => {
           resolve(
             root,
             "demo",
-            receipt.package === "@al-ft/midgard-core"
-              ? "midgard-core"
-              : receipt.package.replace("@al-ft/", ""),
+            receipt.package.replace("@al-ft/", ""),
             "package.json",
           ),
           "utf8",

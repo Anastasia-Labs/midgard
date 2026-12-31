@@ -23,7 +23,7 @@ per-list operations.
 
 The `operator-lifecycle/` directory holds the exit and recovery side:
 
-- `directory.ts`: `fetchOperatorDirectorySnapshotProgram` reads the three
+- `directory.ts`: `fetchOperatorDirectoryTargetedProgram` reads the three
   lists, the scheduler, and the hub oracle in one snapshot, with lookups such
   as `findNodeByKey`, `findAnchorNodeForKey`, and `schedulerCurrentOperator`.
 - `status.ts`: `deriveOperatorStatus` answers where a key sits, whether it is

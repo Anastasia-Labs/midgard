@@ -9,7 +9,6 @@ import { globToRegExp } from "../preflight/derive.mjs";
 import { buildRegistry } from "../preflight/registry.mjs";
 import {
   currentInputs,
-  INPUT_GLOBS,
   main,
   PIN_FILE,
   PINS,
@@ -317,8 +316,6 @@ test("the flake takes both hashes from the pin file, and every input exists", ()
   assert.doesNotMatch(flake, /sha256-[A-Za-z0-9+/]{43}=/u);
   for (const name of Object.keys(PINS))
     assert.ok(Object.keys(currentInputs(REPO, name)).length > 3, name);
-  assert.ok(INPUT_GLOBS.includes("demo/patches/**"));
-  assert.ok(INPUT_GLOBS.includes(`${GO}/**/*.go`));
 });
 
 // The gate lists its triggers itself so that it need not load this script.

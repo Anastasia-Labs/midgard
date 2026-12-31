@@ -770,11 +770,7 @@ export const checkPublishSet = ({
     };
   });
   for (const pkg of packages)
-    for (const field of [
-      "dependencies",
-      "peerDependencies",
-      "optionalDependencies",
-    ])
+    for (const field of DEPENDENCY_FIELDS)
       for (const dependency of Object.keys(pkg.manifest[field] ?? {}))
         if (!publishNames.has(dependency) && !dependency.startsWith("@al-ft/"))
           linkDependency(
@@ -869,8 +865,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`  problem: ${problem}`);
     for (const problem of report.types.problems ?? [])
       console.log(`  ${problem}`);
-    for (const problem of report.browser?.problems ?? [])
-      console.log(`  ${problem}`);
+    for (const problem of report.browser.problems) console.log(`  ${problem}`);
     console.log(`status: ${report.status}`);
     process.exitCode = report.status === "passed" ? 0 : 1;
   } catch (error) {

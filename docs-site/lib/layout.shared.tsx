@@ -5,7 +5,6 @@ import { MessageCircle, Twitter } from 'lucide-react';
 export const gitConfig = {
   user: 'Anastasia-Labs',
   repo: 'midgard',
-  branch: 'tx-validation',
 };
 
 export function baseOptions(): BaseLayoutProps {

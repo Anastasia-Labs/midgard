@@ -1,7 +1,6 @@
 module Midgard.Contracts.RegisteredOperators (
   initRegisteredOperators,
   registerOperator,
-  deregisterOperator,
 ) where
 
 import Control.Monad.Except (MonadError (throwError))
@@ -18,7 +17,6 @@ import Convex.BuildTx (
   assetValue,
   execBuildTx,
   findIndexReference,
-  mintPlutus,
   payToScriptInlineDatum,
   setMinAdaDepositAll,
   spendPlutusInlineDatum,
@@ -45,7 +43,6 @@ import Midgard.Contracts.Utils (
   findOutputIndexWithAsset,
   findUTxONonMembership,
   findUTxOWithAsset,
-  findUTxOWithLink,
   inlineDatumFromUTxO,
   mintPlutusRefWithRedeemerFinal,
   slotToEndUTCTime,
@@ -54,7 +51,6 @@ import Midgard.ScriptUtils (
   mintingPolicyId,
   mintingPolicyId',
   plutusVersion,
-  toMintingPolicy,
   toValidator,
   validatorHash,
  )
@@ -94,7 +90,6 @@ initRegisteredOperators
   MidgardRefScripts {registeredOperatorsPolicyRef} = do
     let policyId = mintingPolicyId registeredOperatorsPolicy
     addReference registeredOperatorsPolicyRef
-    -- The registered operators token should be minted.
     mintPlutusRefWithRedeemerFinal
       registeredOperatorsPolicyRef
       (plutusVersion registeredOperatorsPolicy)
@@ -107,7 +102,6 @@ initRegisteredOperators
               toInteger $
                 findOutputIndexWithAsset policyId RegisteredOperators.rootAssetName txBody
           }
-    -- And sent to the registered operators validator.
     let datum :: RegisteredOperators.Datum =
           LinkedList.Element
             { elementData = LinkedList.Root mempty
@@ -290,44 +284,3 @@ registerOperator
           , C.txValidityUpperBound = C.TxValidityUpperBound (C.shelleyBasedEra @era) $ Just validityUpperBoundExclusive
           }
       setMinAdaDepositAll params
-
-deregisterOperator ::
-  forall era m.
-  ( MonadError String m
-  , MonadBlockchain era m
-  , MonadUtxoQuery m
-  , C.HasScriptLanguageInEra C.PlutusScriptV3 era
-  , MonadBuildTx era m
-  , C.IsBabbageBasedEra era
-  ) =>
-  MidgardScripts -> C.Hash C.PaymentKey -> m ()
-deregisterOperator MidgardScripts {registeredOperatorsValidator, registeredOperatorsPolicy} operatorPkh = do
-  let operatorPkhBytes = C.serialiseToRawBytes operatorPkh
-      targetNodeAsset = C.UnsafeAssetName $ RegisteredOperators.nodeAssetNamePrefix <> operatorPkhBytes
-  netId <- queryNetworkId
-  registryUtxos <- utxosByPaymentCredential $ C.PaymentCredentialByScript $ validatorHash registeredOperatorsValidator
-  (targetRegistryTxIn, (_rootRegistryUtxoAnyEra, _)) <-
-    maybe (throwError "No registered operator found") pure $
-      findUTxOWithAsset registryUtxos $
-        C.AssetId (mintingPolicyId registeredOperatorsPolicy) targetNodeAsset
-  (anchorRegistryTxIn, (anchorUtxoAnyEra, _)) <-
-    maybe (throwError "No anchor utxo found") pure
-      . flip
-        runReaderT
-        LinkedListInfo
-          { ownerPolicyId = mintingPolicyId registeredOperatorsPolicy
-          , rootAssetName = RegisteredOperators.rootAssetName
-          , nodeAssetNamePrefix = RegisteredOperators.nodeAssetNamePrefix
-          }
-      $ findUTxOWithLink registryUtxos operatorPkhBytes
-  let C.TxOut _ anchorValue _ _ = toTxOut @era anchorUtxoAnyEra
-  -- The new anchor output should have its link changed to the link from the target registry utxo (one being removed).
-  let newAnchorLink = error "TODO: Need datum structures finalized"
-  addRequiredSignature operatorPkh
-  -- Remove the operator.
-  spendPlutusInlineDatum targetRegistryTxIn (toValidator registeredOperatorsValidator) ()
-  -- Modify the anchor. TODO: Update the datum.
-  spendPlutusInlineDatum anchorRegistryTxIn (toValidator registeredOperatorsValidator) ()
-  payToScriptInlineDatum netId (validatorHash registeredOperatorsValidator) () C.NoStakeAddress (C.txOutValueToValue anchorValue)
-  -- Burn the operator NFT
-  mintPlutus (toMintingPolicy registeredOperatorsPolicy) () targetNodeAsset (-1)

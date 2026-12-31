@@ -90,20 +90,10 @@ export const main = (argv, log = console.log, error = console.error) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }
-export { checkFamily } from "./family-checklist.check-family.mjs";
-export { exitCodeFor } from "./family-checklist.exit-code-for.mjs";
 export {
-  arrayStrings,
-  CannotLook,
   EXIT_CANNOT_READ,
   EXIT_COMPLETE,
   EXIT_GAPS,
   EXIT_USAGE,
-  extractLiteral,
-  kebab,
-  objectKeys,
-  objectStringPairs,
   SOURCES,
-  topLevelElements,
-  readBlueprintValidatorTitles,
 } from "./family-checklist.top-level-elements.mjs";

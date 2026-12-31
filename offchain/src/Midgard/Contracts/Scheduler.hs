@@ -76,9 +76,7 @@ initScheduler
   netId
   MidgardScripts {schedulerValidator, schedulerPolicy} = do
     let C.PolicyId policyId = mintingPolicyId schedulerPolicy
-    -- The scheduler token should be minted.
     mintPlutus (toMintingPolicy schedulerPolicy) Scheduler.Init Scheduler.assetName 1
-    -- And sent to the scheduler validator.
     let datum :: Scheduler.Datum
         datum = Scheduler.NoActiveOperators
     payToScriptInlineDatum
@@ -137,10 +135,8 @@ appointFirstOperator ::
   ) =>
   MidgardScripts -> (C.TxIn, C.TxOut ctx era) -> m (TxBuilder era, POSIXTime)
 appointFirstOperator
-  MidgardScripts
-    { activeOperatorsValidator
-    , activeOperatorsPolicy
-    , registeredOperatorsValidator
+  ms@MidgardScripts
+    { registeredOperatorsValidator
     , registeredOperatorsPolicy
     , schedulerValidator
     , schedulerPolicy
@@ -150,26 +146,7 @@ appointFirstOperator
     netId <- queryNetworkId
     (currentSlot, _, _) <- querySlotNo
     -- The final node in the active operator set should be the first operator.
-    activeOperatorsUtxos <-
-      utxosByPaymentCredential $
-        C.PaymentCredentialByScript $
-          validatorHash activeOperatorsValidator
-    (finalActiveOperatorTxIn, (finalActiveOperatorUtxoAnyEra, _)) <-
-      maybe
-        (throwError "Final active operator node not found")
-        pure
-        . flip
-          runReaderT
-          LinkedListInfo
-            { ownerPolicyId = mintingPolicyId activeOperatorsPolicy
-            , rootAssetName = ActiveOperators.rootAssetName
-            , nodeAssetNamePrefix = ActiveOperators.nodeAssetNamePrefix
-            }
-        $ findFinalUTxONode activeOperatorsUtxos
-    nextOperator <-
-      maybe (throwError "Active operator asset not found for final node") (pure . assetNameToActiveOperatorKey)
-        . listAssetNameFromUTxO (mintingPolicyId activeOperatorsPolicy)
-        $ toTxOut @era finalActiveOperatorUtxoAnyEra
+    (finalActiveOperatorTxIn, nextOperator) <- findFinalActiveOperator ms
     -- Must witness the registered operators set to ensure no operator is waiting to be activated.
     registeredOperatorsUtxos <-
       utxosByPaymentCredential $
@@ -361,9 +338,8 @@ constructAdvanceOrRewind ::
     , Maybe C.SlotNo
     )
 constructAdvanceOrRewind
-  MidgardScripts
-    { activeOperatorsValidator
-    , activeOperatorsPolicy
+  ms@MidgardScripts
+    { activeOperatorsPolicy
     , registeredOperatorsValidator
     , registeredOperatorsPolicy
     }
@@ -376,27 +352,8 @@ constructAdvanceOrRewind
     if activeNodeAssetName == ActiveOperators.rootAssetName
       then do
         -- Rewind case.
-        activeOperatorsUtxos <-
-          utxosByPaymentCredential $
-            C.PaymentCredentialByScript $
-              validatorHash activeOperatorsValidator
         -- Rewind to the last active operators node.
-        (finalActiveOperatorTxIn, (finalActiveOperatorUtxoAnyEra, _)) <-
-          maybe
-            (throwError "Final active operator node not found")
-            pure
-            . flip
-              runReaderT
-              LinkedListInfo
-                { ownerPolicyId = mintingPolicyId activeOperatorsPolicy
-                , rootAssetName = ActiveOperators.rootAssetName
-                , nodeAssetNamePrefix = ActiveOperators.nodeAssetNamePrefix
-                }
-            $ findFinalUTxONode activeOperatorsUtxos
-        nextOperator <-
-          maybe (throwError "Active operator asset not found for final node") (pure . assetNameToActiveOperatorKey)
-            . listAssetNameFromUTxO (mintingPolicyId activeOperatorsPolicy)
-            $ toTxOut @era finalActiveOperatorUtxoAnyEra
+        (finalActiveOperatorTxIn, nextOperator) <- findFinalActiveOperator ms
         -- We'll also need the final registered operators node.
         registeredOperatorsUtxos <-
           utxosByPaymentCredential $
@@ -443,6 +400,40 @@ constructAdvanceOrRewind
                 { newShiftsOperatorNodeRefInputIndex = toInteger $ findIndexReference predecessorActiveNodeTxIn txBody
                 }
         pure (assetNameToActiveOperatorKey activeNodeAssetName, [], mkRedeemer, Nothing)
+
+-- | The final active operator node's UTxO, along with its operator key.
+findFinalActiveOperator ::
+  forall era m.
+  ( MonadError String m
+  , MonadBlockchain era m
+  , MonadUtxoQuery m
+  , C.HasScriptLanguageInEra C.PlutusScriptV3 era
+  , C.IsBabbageBasedEra era
+  ) =>
+  MidgardScripts ->
+  m (C.TxIn, BuiltinByteString)
+findFinalActiveOperator MidgardScripts {activeOperatorsValidator, activeOperatorsPolicy} = do
+  activeOperatorsUtxos <-
+    utxosByPaymentCredential $
+      C.PaymentCredentialByScript $
+        validatorHash activeOperatorsValidator
+  (finalActiveOperatorTxIn, (finalActiveOperatorUtxoAnyEra, _)) <-
+    maybe
+      (throwError "Final active operator node not found")
+      pure
+      . flip
+        runReaderT
+        LinkedListInfo
+          { ownerPolicyId = mintingPolicyId activeOperatorsPolicy
+          , rootAssetName = ActiveOperators.rootAssetName
+          , nodeAssetNamePrefix = ActiveOperators.nodeAssetNamePrefix
+          }
+      $ findFinalUTxONode activeOperatorsUtxos
+  nextOperator <-
+    maybe (throwError "Active operator asset not found for final node") (pure . assetNameToActiveOperatorKey)
+      . listAssetNameFromUTxO (mintingPolicyId activeOperatorsPolicy)
+      $ toTxOut @era finalActiveOperatorUtxoAnyEra
+  pure (finalActiveOperatorTxIn, nextOperator)
 
 -- | Obtain the currently scheduled operator PKH and the next shift start time as per the scheduler TxIn.
 currentScheduleInfo ::

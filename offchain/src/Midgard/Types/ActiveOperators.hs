@@ -91,8 +91,6 @@ $( makeIsDataSchemaIndexed
      ]
  )
 
--- Mint redeemer
-
 data MintRedeemer
   = Init {outputIndex :: Integer}
   | Deinit
