@@ -1,3 +1,4 @@
+import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { buildFixtureTransaction } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import { retainedTransactionFixture } from "@al-ft/midgard-fault-proofs/test-support/retained-transaction";
@@ -22,25 +23,29 @@ import { withdrawalOwnerTopUpBeforeFamily } from "./withdrawal-owner-top-up.js";
 
 const FORCED_INVALID_MARKED_VALID_DIR = "forced-invalid-marked-valid";
 
+/**
+ * Spends an output no ledger holds, on the wrong network: the forced intake
+ * admits it and every replay rejects it.
+ */
+const wrongNetworkTransaction = buildFixtureTransaction({
+  spendInputs: [
+    encodeMidgardSpendInputItem({
+      txId: Buffer.alloc(32, 0x51),
+      outputIndex: 0,
+    }),
+  ],
+  fee: 0n,
+  networkId: EXPECTED_NETWORK_ID + 1n,
+});
+
 const buildInvalidMarkedValidFixture = (): JourneyFixture =>
   createForcedTransactionJourneyFixture(
-    "zeroInput",
-    () => ({
-      transaction: buildFixtureTransaction({
-        spendInputs: [],
-        fee: 0n,
-        networkId: 0n,
-      }),
-    }),
+    "nonExistentInput",
+    () => ({ transaction: wrongNetworkTransaction }),
     {
       buildFault: async (input) => {
-        const tx = buildFixtureTransaction({
-          spendInputs: [],
-          fee: 0n,
-          networkId: EXPECTED_NETWORK_ID,
-        });
         const block = await retainedTransactionFixture({
-          canonicalTransactionCbor: tx.canonicalCbor,
+          canonicalTransactionCbor: wrongNetworkTransaction.canonicalCbor,
           predecessor: input.predecessor,
           ledgerEntries: input.predecessor.ledgerEntries,
           operatorVkey: input.operatorVkey,
@@ -59,13 +64,8 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
         return block;
       },
       buildSuccessor: async (input) => {
-        const tx = buildFixtureTransaction({
-          spendInputs: [],
-          fee: 0n,
-          networkId: EXPECTED_NETWORK_ID,
-        });
         const block = await retainedTransactionFixture({
-          canonicalTransactionCbor: tx.canonicalCbor,
+          canonicalTransactionCbor: wrongNetworkTransaction.canonicalCbor,
           predecessor: input.predecessor,
           ledgerEntries: input.predecessor.ledgerEntries,
           operatorVkey: input.operatorVkey,
@@ -73,7 +73,7 @@ const buildInvalidMarkedValidFixture = (): JourneyFixture =>
           source: {
             kind: "forced",
             orderKey: input.orderKey,
-            verdict: { ForcedTxInvalid: { reason: "EmptyInputs" } },
+            verdict: { ForcedTxInvalid: { reason: "NetworkIdMismatch" } },
           },
         });
         if (block.replay.trace.verdict !== "rejected") {

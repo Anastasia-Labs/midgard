@@ -378,6 +378,8 @@ it.skipIf(runDirectory === undefined)(
       publicationSynchronize: () =>
         synchronizePublicationIndexer(ogmiosUrl, kupoUrl),
       publicationMaxTargetsPerBatch: 8,
+      // The fees of mg-sequencer/config.preprod-public.example.yaml.
+      protocolFees: { minFeeA: 1n, minFeeB: 2_000n },
       resume,
       l1Origin: (nonceTxHash) =>
         deploymentL1Origin({ node: nodeConnection, nonceTxHash }),

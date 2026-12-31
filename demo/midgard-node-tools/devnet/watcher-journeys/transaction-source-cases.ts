@@ -37,6 +37,14 @@ export type JourneyTransactionSourceCategory =
   (typeof JOURNEY_TRANSACTION_SOURCE_CATEGORIES)[number];
 
 /**
+ * A decodable policy group whose sole asset carries a zero quantity: the
+ * field-5 grammar refuses it, so an accepting operator commits a fault.
+ */
+const ZERO_QUANTITY_MINT = encodeMidgardFieldPreimage([
+  Buffer.from(`82581c${"e3".repeat(28)}a14000`, "hex"),
+]);
+
+/**
  * Source-level operator faults. Begin with a valid retained transaction and
  * change the committed source/field itself, retaining exact malformed bytes.
  * Keep those bytes available when ordinary transaction replay cannot decode
@@ -48,7 +56,14 @@ export const buildJourneyTransactionSourceFault = async (
   },
 ) => {
   const { category, ...controlInput } = input;
-  const control = await buildJourneyTransactionControl(controlInput);
+  const control = await buildJourneyTransactionControl({
+    ...controlInput,
+    // The watcher prices the committed bytes, so the mint must be paid for.
+    addedBytes:
+      category === "mintItemNonCanonical"
+        ? BigInt(ZERO_QUANTITY_MINT.length)
+        : 0n,
+  });
   const first = control.view.transaction_preimages[0];
   if (first === undefined)
     throw new Error("Source fixture needs its retained valid transaction");
@@ -63,14 +78,8 @@ export const buildJourneyTransactionSourceFault = async (
     ...(category === "committedFieldShape"
       ? { requiredSignersPreimageCbor: encodeCbor([Buffer.alloc(27, 0xe4)]) }
       : {}),
-    // A decodable policy group whose sole asset carries a zero quantity: the
-    // field-5 grammar refuses it, so an accepting operator commits a fault.
     ...(category === "mintItemNonCanonical"
-      ? {
-          mintPreimageCbor: encodeMidgardFieldPreimage([
-            Buffer.from(`82581c${"e3".repeat(28)}a14000`, "hex"),
-          ]),
-        }
+      ? { mintPreimageCbor: ZERO_QUANTITY_MINT }
       : {}),
   };
   const validity =
