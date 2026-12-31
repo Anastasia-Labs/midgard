@@ -16,7 +16,7 @@ module Validators.FaultProofs.ResolvedOutputNonCanonical (tests) where
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
-import Kernels.NativeTxSupport (be, blake, encItem, inlineC)
+import Kernels.NativeTxSupport (blake, encItem, inlineC)
 import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.ResolvedOutputNonCanonical (inputSpentOutputNonCanonicalReasonTag)
 import Midgard.Lib.CanonicalPlutusData (emptyStackRoot)
@@ -24,6 +24,7 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
+import Validators.FaultProofs.ScriptDecodingModel (cborBytesM, cborUintM)
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
@@ -82,26 +83,9 @@ txBaseNet1 =
 
 -- Bounded item & descriptor helpers -------------------------------------------
 
-cborUint :: Integer -> ByteString
-cborUint n
-  | n < 24 = BS.singleton (fromInteger n)
-  | n < 256 = BS.pack [0x18, fromInteger n]
-  | n < 65_536 = "\x19" <> be 2 n
-  | n < 4_294_967_296 = "\x1a" <> be 4 n
-  | otherwise = "\x1b" <> be 8 n
-
-cborBytes :: ByteString -> ByteString
-cborBytes b =
-  let n = toInteger (BS.length b)
-   in ( if n < 24
-          then BS.singleton (fromInteger (64 + n))
-          else if n < 256 then BS.pack [0x58, fromInteger n] else "\x59" <> be 2 n
-      )
-        <> b
-
 chunkHashOf :: Integer -> Integer -> ByteString -> ByteString
 chunkHashOf itemIdx chunkIdx chunk =
-  blake ("MidgardBoundedItemChunkV1\x85\x01\x02" <> cborUint itemIdx <> cborUint chunkIdx <> cborBytes chunk)
+  blake ("MidgardBoundedItemChunkV1\x85\x01\x02" <> cborUintM itemIdx <> cborUintM chunkIdx <> cborBytesM chunk)
 
 -- | Build @(itemCommitment, [ChunkProofV1])@ for 1- or 2-chunk output bytes.
 boundedChunksOf :: Integer -> ByteString -> (ByteString, [Data])
@@ -114,7 +98,7 @@ boundedChunksOf itemIdx bs =
           let h0 = chunkHashOf itemIdx 0 c0
               fr = [Constr 0 [I 0, B h0]]
               fRoot = blake ("MidgardValidationMerkleFrontierV1\x01\x81\x82\x00\x58\x20" <> h0)
-              comm = blake ("MidgardBoundedItemCommitmentV1\x85\x01\x02" <> cborUint itemIdx <> cborUint tot <> "\x58\x20" <> fRoot)
+              comm = blake ("MidgardBoundedItemCommitmentV1\x85\x01\x02" <> cborUintM itemIdx <> cborUintM tot <> "\x58\x20" <> fRoot)
               p0 = Constr 0 [I 1, I 2, I itemIdx, I tot, I 0, B c0, List fr, List []]
            in (comm, [p0])
         else
@@ -123,7 +107,7 @@ boundedChunksOf itemIdx bs =
               root1 = blake ("MidgardValidationMerkleBranchV1" <> h0 <> h1)
               fr = [Constr 0 [I 1, B root1]]
               fRoot = blake ("MidgardValidationMerkleFrontierV1\x02\x81\x82\x01\x58\x20" <> root1)
-              comm = blake ("MidgardBoundedItemCommitmentV1\x85\x01\x02" <> cborUint itemIdx <> cborUint tot <> "\x58\x20" <> fRoot)
+              comm = blake ("MidgardBoundedItemCommitmentV1\x85\x01\x02" <> cborUintM itemIdx <> cborUintM tot <> "\x58\x20" <> fRoot)
               p0 = Constr 0 [I 1, I 2, I itemIdx, I tot, I 0, B c0, List fr, List [B h1]]
               p1 = Constr 0 [I 1, I 2, I itemIdx, I tot, I 1, B c1, List fr, List [B h0]]
            in (comm, [p0, p1])
@@ -152,14 +136,14 @@ descriptorFor outIdx outBytes =
       summary = "\x83" <> h32 zeroRoot <> "\x01\x01"
       desc =
         "\x90\x01"
-          <> cborUint outIdx
-          <> cborUint (toInteger (BS.length outBytes))
+          <> cborUintM outIdx
+          <> cborUintM (toInteger (BS.length outBytes))
           <> h32 comm
-          <> cborBytes canonicalAddr
-          <> cborUint 5_000_000
-          <> cborUint 0
+          <> cborBytesM canonicalAddr
+          <> cborUintM 5_000_000
+          <> cborUintM 0
           <> h32 (blake "MidgardValidationMerkleFrontierV1\x00\x80")
-          <> cborUint 5
+          <> cborUintM 5
           <> "\x20"
           <> "\x40"
           <> "\x00"
@@ -222,11 +206,6 @@ afterValNoDatumCtrlD = ctrlData 4 41 2 0 canonicalAddr 5_000_000 5 (-1) 0 0
 
 afterValWithDatumReadyCtrlD :: Integer -> Integer -> Data
 afterValWithDatumReadyCtrlD dOff dLen = ctrlData 4 (dOff + dLen) 3 1 canonicalAddr 5_000_000 5 dOff dLen 0
-
-contEdit :: ByteString -> (Integer -> Integer -> Data) -> ((Integer, Integer) -> (Integer, Integer)) -> Tx -> Data
-contEdit targetH mk edit tx =
-  let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress targetH) tx)
-   in mk i o
 
 -- 1. step_01.main -------------------------------------------------------------
 
@@ -445,17 +424,17 @@ step03Cases =
          in "\x90\x01\x00"
               <> cborTotal
               <> h32 comm
-              <> cborBytes canonicalAddr
-              <> cborUint 5_000_000
-              <> cborUint 0
+              <> cborBytesM canonicalAddr
+              <> cborUintM 5_000_000
+              <> cborUintM 0
               <> h32 (blake "MidgardValidationMerkleFrontierV1\x00\x80")
-              <> cborUint 5
+              <> cborUintM 5
               <> "\x20\x40\x00\x40"
               <> summary
               <> summary
               <> summary
       descBignum = bigTotalDesc "\xc2\x49\x01\x00\x00\x00\x00\x00\x00\x00\x00"
-      descOver16k = bigTotalDesc (cborUint 16_385)
+      descOver16k = bigTotalDesc (cborUintM 16_385)
       mkCustomTx d =
         let r = singleLeafRoot inKey d
          in emptyTx

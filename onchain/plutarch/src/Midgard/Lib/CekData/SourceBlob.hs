@@ -17,10 +17,6 @@ Optimisations over the Aiken source:
 * 'pstep' validates 'pcontrolIsWellFormed' once on entry and skips Aiken's
   post-transition re-validation and redundant nested frontier checks (every
   transition preserves well-formedness by construction).
-
-K115 slice 1 of 3 for @cek-data@; K116 (@cek-data-bytes-v1@,
-@cek-data-integer-v1@) consumes 'PSourceBlobControl' and its functions directly,
-and K117 completes @cek-data-traverse-v1@.
 -}
 module Midgard.Lib.CekData.SourceBlob (
   version,

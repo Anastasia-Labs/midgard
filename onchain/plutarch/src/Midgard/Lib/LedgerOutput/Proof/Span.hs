@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Split ledger-output-proof span-attach step of
-@onchain/aiken/lib/midgard/ledger-output-proof-span.ak@ (100%, K128):
+@onchain/aiken/lib/midgard/ledger-output-proof-span.ak@ (100%):
 
 * 'pdemandedSpan': @ledger_output_proof_span.demanded_span(control)@.
 * 'pattach': @ledger_output_proof_span.attach(control, witness)@.

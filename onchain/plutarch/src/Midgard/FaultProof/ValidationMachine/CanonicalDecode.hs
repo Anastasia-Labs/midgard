@@ -4,11 +4,9 @@
 * @onchain/aiken/lib/midgard/validation-machine/witness.ak@ (K085 slice, lines
   659-717 — 'CanonicalDecodeControl', 'pcanonicalDecodeControlFromWitness',
   'pcanonicalDecodeControlIsBound'; @encode_transaction_field_scan_witness@
-  [lines 63-90] is already landed in "Midgard.FaultProof.ValidationTrace.Claim",
-  and the remaining witness codecs belong to @K089-vm-witness@ / @K090-vm-witness@);
-* @onchain/aiken/lib/midgard/validation-machine/canonical-decode.ak@ (remaining
-  393 live lines, completing 100% of @canonical-decode.ak@ alongside
-  'pverifyCompactBinding' in "Midgard.FaultProof.ValidationMachine.Entry").
+  [lines 63-90] is in "Midgard.FaultProof.ValidationTrace.Claim");
+* @onchain/aiken/lib/midgard/validation-machine/canonical-decode.ak@
+  ('pverifyCompactBinding' is in "Midgard.FaultProof.ValidationMachine.Entry").
 
 Carried-forward note (@PORT-STATE.md@ / @canonical-decode.ak:184@):
 'pcanonicalItemOrderIsValid' passes @item.mfiItemLength@ unchecked into

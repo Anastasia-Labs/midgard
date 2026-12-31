@@ -10,7 +10,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Word (Word8)
-import Kernels.NativeTxSupport (blake, fieldOf, grammarCheckpoint, grammarDigest, inlineC, walkCheckpoint, walkDigest)
+import Kernels.NativeTxSupport (blake, fieldOf, grammarDigest, inlineC, walkDigest)
 import Midgard.FaultProof.ReceivePurposeLanguage (receivePurposePlutusV3ForbiddenReasonTag)
 import Midgard.FaultProof.ScriptIntegrityHashMismatch (scriptIntegrityHashMismatchReasonTag)
 import Midgard.Lib.ScriptLanguageViews (canonicalCostModelView, emptyScriptIntegrityHash)
@@ -18,6 +18,7 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
+import Validators.FaultProofs.DirectScriptDerivationModel (boundIndexD, boundV1D, coordD, cursorD, grammarCpAt, rootA, selectionV1D, sourceIndexD, walkCpAt)
 import Validators.FaultProofs.StepCases (
   Closing (..),
   Roles (..),
@@ -45,9 +46,6 @@ otherHash = hash28 0x56
 scriptHashA :: ByteString
 scriptHashA = hash28 0x33
 
-rootA :: ByteString
-rootA = bytes 32 0x44
-
 -- | Independent Haskell model of @expected_script_integrity_hash@.
 expectedSihM :: ByteString -> Integer -> ByteString
 expectedSihM redHash = \case
@@ -61,36 +59,17 @@ expectedSihM redHash = \case
 sourceBoundD :: Data -> Data -> ByteString -> Data
 sourceBoundD subj hdr compact = Constr 0 [subj, hdr, B compact]
 
-boundV1D :: Data -> ByteString -> Bool -> ByteString -> Data
-boundV1D subj compact netMismatch preRoot =
-  Constr 0 [subj, B compact, Constr 0 [boolD netMismatch], B preRoot]
-
-sourceIndexD :: ByteString -> Integer -> Data
-sourceIndexD r n = Constr 0 [B r, I n]
-
-boundIndexD :: Data -> Data -> Data
-boundIndexD b idx = Constr 0 [b, idx]
-
-cursorD :: Data -> Integer -> Integer -> ByteString -> Data
-cursorD b fieldIdx phaseTag cpHash = Constr 0 [b, I fieldIdx, Constr phaseTag [], B cpHash]
-
 factsD :: Integer -> Data -> Bool -> Data
 factsD bitmap probeOpt reached = Constr 0 [I bitmap, probeOpt, boolD reached]
 
 allPurposesStateD :: Data -> Data -> Data -> Bool -> Data
 allPurposesStateD cur srcIdx fcts comp = Constr 0 [cur, srcIdx, fcts, boolD comp]
 
-coordD :: Integer -> Integer -> Data
-coordD k i = Constr 0 [I k, I i]
-
 purposeV1D :: Data -> ByteString -> Data
 purposeV1D coord sh = Constr 0 [coord, B sh, B sh]
 
 sourceV1D :: Integer -> ByteString -> Data
 sourceV1D lang sh = Constr 0 [I 6, I 2, B "\x02", I lang, B sh, I 8, B rootA]
-
-selectionV1D :: Data -> Data -> Data -> Data -> Data
-selectionV1D b srcIdx coord purpOpt = Constr 0 [b, srcIdx, coord, purpOpt]
 
 sourceSelectionV1D :: Data -> Data -> Data
 sourceSelectionV1D sel srcOpt = Constr 0 [sel, srcOpt]
@@ -131,19 +110,11 @@ receiveRedeemerItem = "\x84\x06\x00\x41\x00\x82\x01\x02"
 
 -- | Initial walk checkpoint digest for field 0 (spend inputs).
 initialSpendWalkHash :: ByteString -> [ByteString] -> ByteString
-initialSpendWalkHash tid items =
-  let raw = fieldOf items
-      n = toInteger (length items)
-      hdrLen = if n < 24 then 1 else if n < 256 then 2 else 3
-   in walkDigest (walkCheckpoint tid 0 (toInteger (BS.length raw)) n 0 hdrLen)
+initialSpendWalkHash tid items = walkDigest (walkCpAt tid 0 items 0)
 
 -- | Initial grammar checkpoint digest for field 8 (redeemers).
 initialRedeemerGrammarHash :: ByteString -> [ByteString] -> ByteString
-initialRedeemerGrammarHash tid items =
-  let raw = fieldOf items
-      n = toInteger (length items)
-      hdrLen = if n < 24 then 1 else if n < 256 then 2 else 3
-   in grammarDigest (grammarCheckpoint tid 8 (blake raw) (toInteger (BS.length raw)) n 0 hdrLen)
+initialRedeemerGrammarHash tid items = grammarDigest (grammarCpAt tid 8 items 0)
 
 diffValidator :: Text -> [Case] -> [Case] -> TestTree
 diffValidator title spendCases elseCases =
@@ -571,15 +542,14 @@ rplLookupCases =
     bForced = boundV1D (forcedSubject tfForcedEmpty.tfTxId "\x00" Nothing) tfForcedEmpty.tfCompactForced False rootA
 
     c30 = coordD 3 0
-    selWith b idx c pOpt = selectionV1D b idx c pOpt
     ctxOf b idx = claimContextD (boundIndexD b idx) none
 
-    selNoPurpose = selWith bNormal idxEmpty c30 none
-    selAbsent = selWith bNormal idxEmpty c30 (some (purposeV1D c30 scriptHashA))
-    selNative = selWith bNormal (idxOf srcNative) c30 (some (purposeV1D c30 scriptHashA))
-    selMidgard = selWith bNormal (idxOf srcMidgard) c30 (some (purposeV1D c30 scriptHashA))
-    selV3 = selWith bNormal (idxOf srcV3) c30 (some (purposeV1D c30 scriptHashA))
-    selV3Forced = selWith bForced (idxOf srcV3) c30 (some (purposeV1D c30 scriptHashA))
+    selNoPurpose = selectionV1D bNormal idxEmpty c30 none
+    selAbsent = selectionV1D bNormal idxEmpty c30 (some (purposeV1D c30 scriptHashA))
+    selNative = selectionV1D bNormal (idxOf srcNative) c30 (some (purposeV1D c30 scriptHashA))
+    selMidgard = selectionV1D bNormal (idxOf srcMidgard) c30 (some (purposeV1D c30 scriptHashA))
+    selV3 = selectionV1D bNormal (idxOf srcV3) c30 (some (purposeV1D c30 scriptHashA))
+    selV3Forced = selectionV1D bForced (idxOf srcV3) c30 (some (purposeV1D c30 scriptHashA))
 
     mkTx inSt target outSt =
       emptyTx
@@ -604,11 +574,11 @@ rplLookupCases =
     lookupV3RefusedTx = mkTx selV3 terminalHash expV3Lookup
     lookupHideV3Tx = mkTx selV3 terminalHash (finalStateD (ctxOf bNormal (idxOf srcV3)) (Constr 2 [sourceSelectionV1D selV3 none]))
     lookupNoPurposeTx = mkTx selNoPurpose terminalHash expAbsent
-    lookupBadKindTx = mkTx (selWith bNormal idxEmpty (coordD 4 0) (some (purposeV1D (coordD 4 0) scriptHashA))) terminalHash expAbsent
-    lookupBadIdxTx = mkTx (selWith bNormal idxEmpty (coordD 3 (-1)) (some (purposeV1D (coordD 3 (-1)) scriptHashA))) terminalHash expAbsent
-    lookupCoordMismatchTx = mkTx (selWith bNormal idxEmpty c30 (some (purposeV1D (coordD 3 1) scriptHashA))) terminalHash expAbsent
+    lookupBadKindTx = mkTx (selectionV1D bNormal idxEmpty (coordD 4 0) (some (purposeV1D (coordD 4 0) scriptHashA))) terminalHash expAbsent
+    lookupBadIdxTx = mkTx (selectionV1D bNormal idxEmpty (coordD 3 (-1)) (some (purposeV1D (coordD 3 (-1)) scriptHashA))) terminalHash expAbsent
+    lookupCoordMismatchTx = mkTx (selectionV1D bNormal idxEmpty c30 (some (purposeV1D (coordD 3 1) scriptHashA))) terminalHash expAbsent
     lookupWrongHashSrcTx = mkTx selNative terminalHash expNative
-    lookupShortHashTx = mkTx (selWith bNormal idxEmpty c30 (some (purposeV1D c30 (bytes 27 0x33)))) terminalHash expAbsent
+    lookupShortHashTx = mkTx (selectionV1D bNormal idxEmpty c30 (some (purposeV1D c30 (bytes 27 0x33)))) terminalHash expAbsent
     lookupWrongRouteTx = mkTx selAbsent scanHash expAbsent
 
     redOpeningNormal = witnessOpening tfRed.tfCompactNormal tfRed.tfWitnessSetData (inlineC (tfRed.tfFields !! 8))

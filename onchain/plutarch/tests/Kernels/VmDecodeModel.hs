@@ -19,13 +19,9 @@ module Kernels.VmDecodeModel (
   field,
   fCount,
   fTotal,
-  fHeaderWidth,
-  fOffsets,
   fExtentOf,
-  fWaypoints,
   grammarH,
   otherH,
-  grammarCertName,
   grammarCompleteD,
   grammarInProgressD,
   grammarCertIn,
@@ -33,8 +29,6 @@ module Kernels.VmDecodeModel (
   certRouteD,
 
   -- * Canonical item constructors
-  inputItem,
-  addrWitnessItem,
   boundedItemCommitment,
 
   -- * Field fixtures
@@ -104,6 +98,18 @@ import Kernels.NativeTxSupport (
   fieldOf,
   zero32,
  )
+import Kernels.VmWitness1Model (
+  StateSpec (..),
+  blake2b256,
+  cborInt,
+  defBytes,
+  h28,
+  h32,
+  optionD,
+  serialiseDataBS,
+  stateD,
+  transitionD,
+ )
 import PlutusLedgerApi.V3 (
   Address (..),
   Credential (..),
@@ -125,36 +131,8 @@ import Testing.Tx (adaValue, value)
 
 -- Primitives & CBOR -----------------------------------------------------------
 
-blake2b256 :: ByteString -> ByteString
-blake2b256 = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
 blake2b224 :: ByteString -> ByteString
 blake2b224 = Builtins.fromBuiltin . Builtins.blake2b_224 . Builtins.toBuiltin
-
-serialiseDataBS :: Data -> ByteString
-serialiseDataBS = Builtins.fromBuiltin . Builtins.serialiseData . Builtins.dataToBuiltinData
-
-cborInt :: Integer -> ByteString
-cborInt = serialiseDataBS . I
-
-defBytes :: ByteString -> ByteString
-defBytes b
-  | n < 24 = BS.cons (fromIntegral (0x40 + n)) b
-  | n <= 0xff = BS.pack [0x58, fromIntegral n] <> b
-  | n <= 0xffff = BS.cons 0x59 (be 2 (toInteger n)) <> b
-  | otherwise = BS.cons 0x5a (be 4 (toInteger n)) <> b
-  where
-    n = BS.length b
-
-optionD :: Maybe Data -> Data
-optionD (Just x) = Constr 0 [x]
-optionD Nothing = Constr 1 []
-
-h28 :: Word8 -> ByteString
-h28 = bs 28
-
-h32 :: Word8 -> ByteString
-h32 = bs 32
 
 -- Fields & grammar certificates -----------------------------------------------
 
@@ -325,8 +303,6 @@ f2Trailing = F f2.fItems (f2.fBytes <> "\x40")
 
 data TxFixture = TxFixture
   { fxSourceKind :: Integer
-  , fxFields :: [(Integer, F)]
-  , fxBodyCbor :: ByteString
   , fxCompactCbor :: ByteString
   , fxWitnessSetCbor :: ByteString
   , fxLengthsCbor :: ByteString
@@ -377,8 +353,6 @@ mkTxFixture srcKind fs overrideLens =
           }
    in TxFixture
         { fxSourceKind = srcKind
-        , fxFields = [(i, getF i) | i <- [0 .. 8]]
-        , fxBodyCbor = bodyCbor
         , fxCompactCbor = compactCbor
         , fxWitnessSetCbor = wsCbor
         , fxLengthsCbor = lengthsCbor
@@ -439,42 +413,6 @@ encodeTerminalRejW reason priorRoot =
 defaultCtxCbor :: ByteString
 defaultCtxCbor =
   serialiseDataBS $ List [I 1, B "midgard-consensus-v1", I 1_700_000_020_000, I 1, I 44, I 155_381, I 86_400]
-
-data StateSpec = StateSpec
-  { stTxId :: ByteString
-  , stTxComm :: ByteString
-  , stCtxHash :: ByteString
-  , stSourceKind :: Integer
-  , stPriorRoot :: ByteString
-  , stPhase :: Integer
-  , stPc :: Integer
-  , stWorkRoot :: ByteString
-  , stVerdict :: Integer
-  , stRejHash :: ByteString
-  }
-
-stateD :: StateSpec -> Data
-stateD s =
-  Constr
-    0
-    [ I 1
-    , B (h32 0x11)
-    , B s.stTxId
-    , B s.stTxComm
-    , B s.stCtxHash
-    , Constr s.stSourceKind []
-    , B s.stPriorRoot
-    , Constr s.stPhase []
-    , I s.stPc
-    , B s.stWorkRoot
-    , I 1_000_000_000
-    , I 10_000_000
-    , Constr s.stVerdict []
-    , B s.stRejHash
-    ]
-
-transitionD :: ByteString -> Data -> Data
-transitionD w post = Constr 0 [B w, post]
 
 controlD :: ByteString -> ByteString -> ByteString -> ByteString -> Integer -> Integer -> Integer -> Integer -> Integer -> Data
 controlD compact ws lengths ctx fi ii ci cnt enc =

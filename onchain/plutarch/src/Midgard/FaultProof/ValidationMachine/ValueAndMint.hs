@@ -1,7 +1,6 @@
-{- | Validation-machine @ValueAndMint@ phase verifiers (K099): ports 100% of
-@onchain/aiken/lib/midgard/validation-machine/value-and-mint.ak@ (1,297 lines /
-846 live lines) plus @verify_value_and_mint_one_step_v1@ from
-@validation-machine/one-step.ak:212-221@.
+{- | Validation-machine @ValueAndMint@ phase verifiers, ported from
+@validation-machine/value-and-mint.ak@ and
+@verify_value_and_mint_one_step_v1@ of @validation-machine/one-step.ak@.
 
 Optimization notes:
 * 'pvalueAndMintControlFromWitnessRaw' decodes the 11-element work witness once

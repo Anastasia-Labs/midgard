@@ -1,5 +1,5 @@
 {- | Validation-machine Phase-A and resolution-schedule witness codecs
-(K089-vm-witness, Part 1a of @validation-machine/witness.ak@):
+(@validation-machine/witness.ak@):
 
 * Input sets (@witness.ak:105-140, 719-805@): 'InputSetsControl',
   'pencodeInputSetsScanWitness', 'pinputSetsControlFromWitness',

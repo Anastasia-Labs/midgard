@@ -13,7 +13,6 @@ Covers all six scripts across both families:
 -}
 module Validators.FaultProofs.WithdrawnInput (tests) where
 
-import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
@@ -27,7 +26,9 @@ import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
+import Validators.FaultProofs.RawMpfFixture (comb, commonPrefix, nib, nibs, sparse16, suf)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
+import Validators.FaultProofs.SubjectFixture (merkle16Branch)
 
 -- Bytes & MPF helpers ---------------------------------------------------------
 
@@ -52,42 +53,8 @@ symbolBytes (CurrencySymbol c) = fromBuiltin c
 scriptAddress :: ByteString -> Address
 scriptAddress h = Address (ScriptCredential (ScriptHash (toBuiltin h))) Nothing
 
-nullH :: ByteString
-nullH = BS.replicate 32 0
-
 emptyRoot :: ByteString
 emptyRoot = blake ""
-
-comb :: ByteString -> ByteString -> ByteString
-comb a b = blake (a <> b)
-
-nib :: ByteString -> Int -> Int
-nib bs i =
-  let b = fromIntegral (BS.index bs (i `div` 2))
-   in if even i then b `div` 16 else b `mod` 16
-
-nibs :: ByteString -> Int -> Int -> ByteString
-nibs bs s e = BS.pack [fromIntegral (nib bs i) | i <- [s .. e - 1]]
-
-suf :: ByteString -> Int -> ByteString
-suf bs c
-  | even c = BS.cons 0xff (BS.drop (c `div` 2) bs)
-  | otherwise = BS.cons 0x10 (BS.cons (fromIntegral (nib bs c)) (BS.drop ((c + 1) `div` 2) bs))
-
-merkle16 :: [ByteString] -> ByteString
-merkle16 [r] = r
-merkle16 xs = merkle16 (pairs xs)
-  where
-    pairs (a : b : rest) = comb a b : pairs rest
-    pairs _ = []
-
-sparse16 :: Int -> ByteString -> Int -> ByteString -> ByteString
-sparse16 a ah b bh = merkle16 [if i == a then ah else if i == b then bh else nullH | i <- [0 .. 15]]
-
-commonPrefix :: ByteString -> ByteString -> Int
-commonPrefix a b = go 0
-  where
-    go i | nib a i == nib b i = go (i + 1) | otherwise = i
 
 oneLeafMpf :: Data -> Data -> (ByteString, Data)
 oneLeafMpf k v = (comb (suf (blake (serialise k)) 0) (blake (serialise v)), List [])
@@ -104,18 +71,6 @@ twoLeafMpf (k1, v1) (k2, v2) = (root, proof1, proof2)
     root = comb pref (sparse16 (nib p1 sk) (comb (suf p1 (sk + 1)) vh1) (nib p2 sk) (comb (suf p2 (sk + 1)) vh2))
     proof1 = List [Constr 2 [I (toInteger sk), B p2, B vh2]]
     proof2 = List [Constr 2 [I (toInteger sk), B p1, B vh1]]
-
-merkle16Branch :: Int -> ByteString -> ByteString -> ByteString
-merkle16Branch nibble node neighbors =
-  let s8 = BS.take 32 neighbors
-      s4 = BS.take 32 (BS.drop 32 neighbors)
-      s2 = BS.take 32 (BS.drop 64 neighbors)
-      s1 = BS.take 32 (BS.drop 96 neighbors)
-      side b n s = if b then comb s n else comb n s
-      pair = side (testBit nibble 0) node s1
-      four = side (testBit nibble 1) pair s2
-      eight = side (testBit nibble 2) four s4
-   in side (testBit nibble 3) eight s8
 
 depth64BranchMpf :: Data -> Data -> (ByteString, [Data])
 depth64BranchMpf k v =

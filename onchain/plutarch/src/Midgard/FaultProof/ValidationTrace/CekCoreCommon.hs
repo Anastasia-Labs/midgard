@@ -1,5 +1,5 @@
 {- | Shared spend-validator skeletons for the @validation_trace/cek_core_*@
-validators (P148 + P149 + P150 + P160, and reusable for Batch 2 P151 + P152).
+validators.
 
 Every validator routes thread continuation through
 'Midgard.Lib.Cek.SemanticChain.pcontinueCoreUnpacked' or

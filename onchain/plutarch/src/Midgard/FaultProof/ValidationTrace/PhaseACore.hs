@@ -20,7 +20,7 @@ blueprint validators (22 handlers) under
 Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/@ builds transactions
 and reads datums / auxiliary evidence only, never decoding spend redeemers. All
-11 validators route through 'pcontinueValidationTrace' and enforce D2 same-name
+11 validators route through 'pcontinueValidationTraceUnpacked' and enforce D2 same-name
 sibling-thread uniqueness via 'pthreadInput'.
 -}
 module Midgard.FaultProof.ValidationTrace.PhaseACore (

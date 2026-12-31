@@ -32,7 +32,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
 
 -- Helpers ---------------------------------------------------------------------
 

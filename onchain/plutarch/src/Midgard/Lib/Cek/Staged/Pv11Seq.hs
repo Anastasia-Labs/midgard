@@ -37,7 +37,6 @@ and verify @bound.post@ field-by-field through 'ppostReturnBuiltin' \/
   @Constr 0 [arrNode, firstLinkOpt, idxNodeOpt, B rawIdxCbor]@.
 -}
 module Midgard.Lib.Cek.Staged.Pv11Seq (
-  maxSeqLinksPerHop,
   padvancePv11Seq,
   padvancePv11SeqFailure,
 ) where

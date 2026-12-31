@@ -42,7 +42,6 @@ import Validators.FaultProofs.StepCases (
   bytes,
   cancelCases,
   continueCases,
-  inline,
   none,
   ownRef,
   purposeCases,
@@ -147,15 +146,13 @@ tx32Decoys =
       { bAddrWits = replicate (fromInteger witnessScanBatchSize) (witnessItem validVkey badSig)
       }
 
-walkCpFor :: TxFixture -> Integer -> Int -> ByteString
-walkCpFor tf fieldIdx nextIdx =
-  let items = case fieldIdx of
-        7 -> tf.tfSpec.bAddrWits
-        _ -> error "walkCpFor: unexpected field"
-      fBytes = tf.tfFields !! fromInteger fieldIdx
+walkCpFor :: TxFixture -> Int -> ByteString
+walkCpFor tf nextIdx =
+  let items = tf.tfSpec.bAddrWits
+      fBytes = tf.tfFields !! 7
       hdrLen = BS.length (arrayHeader (length items))
       off = hdrLen + sum (BS.length . encItem <$> take nextIdx items)
-   in walkCheckpoint tf.tfTxId fieldIdx (toInteger (BS.length fBytes)) (toInteger (length items)) (toInteger nextIdx) (toInteger off)
+   in walkCheckpoint tf.tfTxId 7 (toInteger (BS.length fBytes)) (toInteger (length items)) (toInteger nextIdx) (toInteger off)
 
 roleThreadIn :: ByteString -> Data -> TxInInfo
 roleThreadIn name dat =
@@ -164,11 +161,6 @@ roleThreadIn name dat =
 roleNextOut :: ByteString -> ByteString -> Data -> TxOut
 roleNextOut h name dat =
   TxOut (scriptAddress h) (value threadLovelace [(roles.threadPolicy, tn name, 1)]) (inline dat) Nothing
-
-contEdit :: ByteString -> (Integer -> Integer -> Data) -> ((Integer, Integer) -> (Integer, Integer)) -> Tx -> Data
-contEdit targetH mk edit tx =
-  let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress targetH) tx)
-   in mk i o
 
 -- 1. step_01.main -------------------------------------------------------------
 
@@ -367,7 +359,7 @@ step04Cases =
       finBadFrame1 = finalizeBaseTx name (some (st4 txBadFrame1 unrevealableHash "")) []
       finBadFrame2 = finalizeBaseTx name (some (st4 txBadFrame2 unrevealableHash "")) []
       -- Multi-batch 35 witnesses: Scan (0..32) -> loops to ownScript, then Finalize (32..35)!
-      cp32 = walkCpFor tx35Wits 7 (fromInteger witnessScanBatchSize)
+      cp32 = walkCpFor tx35Wits (fromInteger witnessScanBatchSize)
       cp32H = walkDigest cp32
       scanTx =
         emptyTx
@@ -379,7 +371,7 @@ step04Cases =
       finBadCpHashTx = finalizeBaseTx name (some (st4 tx35Wits missingVkeyHash (bytes 32 0xaa))) []
       -- Multi-batch 35 witnesses with valid signature at index 34 (in batch 2):
       -- Batch 1 Scan accepts, Batch 2 Finalize refuses!
-      cp32Valid34 = walkCpFor tx35WithValidAt34 7 (fromInteger witnessScanBatchSize)
+      cp32Valid34 = walkCpFor tx35WithValidAt34 (fromInteger witnessScanBatchSize)
       cp32Valid34H = walkDigest cp32Valid34
       scan35Valid34Tx =
         emptyTx
@@ -389,7 +381,7 @@ step04Cases =
           }
       fin35Valid34Tx = finalizeBaseTx name (some (st4 tx35WithValidAt34 validVkeyHash cp32Valid34H)) []
       -- Scan on <= 32 witnesses (txWithSigners has 2) refused!
-      cp2 = walkCpFor txWithSigners 7 2
+      cp2 = walkCpFor txWithSigners 2
       badScanSmallTx =
         emptyTx
           { inputs = [roleThreadIn name (stepDatum (some (st4 txWithSigners missingVkeyHash "")))]

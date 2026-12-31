@@ -9,6 +9,7 @@ module Kernels.Cek1.Model (
   hex,
   blake,
   uint,
+  cborHead,
   item,
   serialiseD,
   utf8,
@@ -23,9 +24,9 @@ module Kernels.Cek1.Model (
   tyCbor,
   leaves,
 
-  -- * Payloads and memory
-  matches,
+  -- * Values and memory
   valueCanonical,
+  bitLength,
   integerMemory,
   bytesMemory,
   dataMemory,
@@ -33,6 +34,8 @@ module Kernels.Cek1.Model (
 
   -- * Hashes
   chunkHash,
+  branchHash,
+  proofBlobRoot,
   valueHash,
   constantHash,
   emptySeq,
@@ -45,7 +48,6 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Char8 qualified as Char8
-import Data.Either (isRight)
 import Data.Text qualified as Text
 import Data.Text.Encoding qualified as Text
 import Data.Word (Word8)
@@ -132,25 +134,6 @@ tyCbor t = BS.pack (0x9f : tags t <> [0xff])
 leaves :: [Ty]
 leaves = [TInt, TBytes, TStr, TUnit, TBool, TData, TG1, TG2, TML, TValue]
 
--- Payloads ----------------------------------------------------------------------
-
--- | Whether a payload is of the type (strings valid UTF-8).
-matches :: Ty -> Data -> Bool
-matches t d = case (t, d) of
-  (TInt, I _) -> True
-  (TBytes, B _) -> True
-  (TStr, B b) -> isRight (Text.decodeUtf8' b)
-  (TUnit, Constr 0 []) -> True
-  (TBool, Constr c []) -> c == 0 || c == 1
-  (TList e, List xs) -> all (matches e) xs
-  (TPair a b, Constr 0 [x, y]) -> matches a x && matches b y
-  (TData, _) -> True
-  (TG1, B b) -> BS.length b == 48
-  (TG2, B b) -> BS.length b == 96
-  (TArray e, List xs) -> all (matches e) xs
-  (TValue, _) -> valueCanonical d
-  _ -> False
-
 -- | Cardano's rule for a Value's data: ascending keys of at most 32 bytes, no empty token map, non-zero 128-bit quantities.
 valueCanonical :: Data -> Bool
 valueCanonical = \case
@@ -207,6 +190,21 @@ semMemory t d = case (t, d) of
 
 chunkHash :: ByteString -> ByteString
 chunkHash c = blake ("MidgardCekBlobChunkV1" <> item c)
+
+-- Independent blob root model for cek_proof_v1.bounded_blob_root_v1 (0..9215)
+branchHash :: ByteString -> ByteString -> Integer -> ByteString
+branchHash l r len = blake ("MidgardCekBlobBranchV1\x83" <> item l <> item r <> uint len)
+
+proofBlobRoot :: ByteString -> ByteString
+proofBlobRoot bs
+  | len <= 4095 = chunkHash bs
+  | len <= 8190 = branchHash (chunkHash (BS.take 4095 bs)) (chunkHash (BS.drop 4095 bs)) len
+  | len <= 9215 =
+      let left = branchHash (chunkHash (BS.take 4095 bs)) (chunkHash (BS.take 4095 (BS.drop 4095 bs))) 8190
+       in branchHash left (chunkHash (BS.drop 8190 bs)) len
+  | otherwise = error "proofBlobRoot: over 9215"
+  where
+    len = toInteger (BS.length bs)
 
 valueHash :: ByteString -> ByteString
 valueHash preimage = blake ("MidgardCekValueNodeV1" <> preimage)

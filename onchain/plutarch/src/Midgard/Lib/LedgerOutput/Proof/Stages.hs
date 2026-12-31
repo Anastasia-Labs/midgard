@@ -5,7 +5,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Narrow ledger-output-proof (LOP) stage transitions of
-@onchain/aiken/lib/midgard/ledger-output-proof-stages.ak@ (100%, K127-lo-proof):
+@onchain/aiken/lib/midgard/ledger-output-proof-stages.ak@ (100%):
 
 * 'PStepResult', 'pfactsEmpty', 'pextensionItemsEmpty', 'pfactAttach',
   'pfactsAreExact', 'pinitialDatumData', 'pinitialValueData',

@@ -76,9 +76,6 @@ wallet = Address (PubKeyCredential (PubKeyHash (hash28 0x99))) Nothing
 lockAddress :: Address
 lockAddress = scriptAddress lockHash
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 someHash :: DatumHash
 someHash = DatumHash (bytes 32 0x5d)
 

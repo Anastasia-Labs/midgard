@@ -2,7 +2,7 @@
 input directly through the compiled Plutarch kernel (no @ScriptContext@
 wrapper) and failing naming any input whose verdict fails.
 -}
-module Kernels.Cbor.Batch (Family, probes, withCost) where
+module Kernels.Cbor.Batch (Family, fails, probes, withCost) where
 
 import Control.Exception (evaluate)
 import Data.Maybe (catMaybes)
@@ -24,6 +24,10 @@ import UntypedPlutusCore qualified as UPLC
 
 -- | A named family of cases.
 type Family = (String, [ProbeCase])
+
+-- | The cases of these families that are refused.
+fails :: [Family] -> [ProbeCase]
+fails families = [c | (_, cases) <- families, c@ProbeCase {want = Fails} <- cases]
 
 -- | Compatibility no-op kept for callers that previously marked cost rows.
 withCost :: Int -> [ProbeCase] -> [ProbeCase]

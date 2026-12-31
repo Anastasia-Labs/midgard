@@ -7,14 +7,9 @@
   (@initial_outputs_v1@, @admit_output_v1@, @advance_outputs_v1@,
   @finish_outputs_v1@, @initial_declaration_v1@, @advance_declaration_v1@,
   @declaration_is_complete_v1@, @selected_purpose_v1@)
-
-Reuses 'pcursorInitialBodyCertV1' and 'pnextOutputCredentialV1' from
-"Midgard.FaultProof.DirectScriptDerivation.AllPurposes". Reusable directly by
-@P060-dsd-main@ and downstream @P065+P066@ (@claim_receive@) lanes.
 -}
 module Midgard.FaultProof.DirectScriptDerivation.Receive (
   pinitialOutputsV1,
-  padmitOutputV1,
   padvanceOutputsV1,
   pfinishOutputsV1,
   pinitialDeclarationV1,

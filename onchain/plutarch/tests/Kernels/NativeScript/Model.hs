@@ -20,15 +20,12 @@ module Kernels.NativeScript.Model (
   parse,
   eval,
   nodes,
-  depth,
   key,
   poison,
   -- * Aiken records as Data
   bool,
   some,
   none,
-  int,
-  bytes,
   -- * Generation
   Gen,
   runGen,
@@ -43,7 +40,7 @@ import Control.Monad (replicateM)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Kernels.Cbor.Model (headAt, minimalHead)
-import PlutusLedgerApi.V3 (Data (B, Constr, I))
+import PlutusLedgerApi.V3 (Data (Constr))
 
 data Script
   = Sig ByteString
@@ -117,14 +114,6 @@ nodes = \case
   AtLeast _ xs -> 1 + sum (map nodes xs)
   _ -> 1
 
--- | @native_script_v1@'s depth: a leaf and a childless compound are 1.
-depth :: Script -> Integer
-depth = \case
-  All xs -> 1 + maximum (0 : map depth xs)
-  Any xs -> 1 + maximum (0 : map depth xs)
-  AtLeast _ xs -> 1 + maximum (0 : map depth xs)
-  _ -> 1
-
 -- | Key @i@: 28 bytes of @i@ (1 to 9 for signers).
 key :: Int -> ByteString
 key i = BS.replicate 28 (fromIntegral (i * 17))
@@ -143,12 +132,6 @@ some x = Constr 0 [x]
 
 none :: Data
 none = Constr 1 []
-
-int :: Integer -> Data
-int = I
-
-bytes :: ByteString -> Data
-bytes = B
 
 -- Generation ------------------------------------------------------------------------
 
@@ -196,9 +179,7 @@ genScript budget levels = do
           m <- oneOf [0, 0, 1, 1, 2, 2, n, max 0 (n - 1), n + 1, 33, 4_294_967_296]
           pure (AtLeast m xs)
   where
-    spread left n = do
-      xs <- replicateM (fromInteger n) (genScript (max 1 ((left - 1) `div` max 1 n)) (levels - 1))
-      pure xs
+    spread left n = replicateM (fromInteger n) (genScript (max 1 ((left - 1) `div` max 1 n)) (levels - 1))
 
 genCtx :: Gen Ctx
 genCtx = do

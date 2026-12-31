@@ -255,6 +255,9 @@ fromState state bytes end count = case state of
   Advanced at frame stack -> resumeArgs (walkD at frame (chainOf (entryD <$> stack) "")) bytes end (entryD <$> stack) "" count
   Finished _ -> error "a finished walk is not resumed"
 
+fromFrame :: Integer -> Frame -> [Entry] -> Integer -> [Data]
+fromFrame at frame stack = resumeArgs (walkD at frame (chainOf (entryD <$> stack) "")) "\x00" 1 (entryD <$> stack) ""
+
 summarised :: Data -> Data
 summarised d = Constr 1 [summD (summary d)]
 
@@ -349,16 +352,14 @@ summaryFamilies =
   ,
     ( "frames a walk does not write, where the Aiken walk answers within range"
     , let one = summary (I 1)
-          root = chainOf
-          from at frame stack = resumeArgs (walkD at frame (root (entryD <$> stack) "")) "\x00" 1 (entryD <$> stack) ""
-          walking at frame stack = Constr 0 [walkD at frame (root (entryD <$> stack) "")]
-       in [ returns "a parent under no folded item is unreadable" (from 1 (Folding ListItems noSeq) [Parent Root] 1) unreadableD
-          , returns "the same with a frame that holds no items: refused before it is summarised" (from 1 (Folding Root noSeq) [Parent Root] 1) unreadableD
-          , returns "an item folds into a frame that holds none" (from 1 (Folding Root (commit [I 2])) [Item one, Parent Root] 1) (walking 1 (Folding Root (commit [I 1, I 2])) [Parent Root])
-          , returns "a list completes into a folding parent" (from 1 (Folding ListItems (commit [I 2])) [Parent (Folding ListItems noSeq)] 1) (walking 1 (Folding ListItems noSeq) [Item (summary (List [I 2]))])
-          , returns "a map frame with nothing remaining counts down" (from 0 (MapEntries 0) [] 1) (walking 1 (MapEntries (-1)) [Item (summary (I 0))])
-          , returns "a map frame with one remaining folds" (from 0 (MapEntries 1) [] 1) (walking 1 (Folding (MapEntries 0) noPairs) [Item (summary (I 0))])
-          , returns "the root ignores the stack" (from 0 Root [Item one, Parent ListItems] 1) (summarised (I 0))
+          walking at frame stack = Constr 0 [walkD at frame (chainOf (entryD <$> stack) "")]
+       in [ returns "a parent under no folded item is unreadable" (fromFrame 1 (Folding ListItems noSeq) [Parent Root] 1) unreadableD
+          , returns "the same with a frame that holds no items: refused before it is summarised" (fromFrame 1 (Folding Root noSeq) [Parent Root] 1) unreadableD
+          , returns "an item folds into a frame that holds none" (fromFrame 1 (Folding Root (commit [I 2])) [Item one, Parent Root] 1) (walking 1 (Folding Root (commit [I 1, I 2])) [Parent Root])
+          , returns "a list completes into a folding parent" (fromFrame 1 (Folding ListItems (commit [I 2])) [Parent (Folding ListItems noSeq)] 1) (walking 1 (Folding ListItems noSeq) [Item (summary (List [I 2]))])
+          , returns "a map frame with nothing remaining counts down" (fromFrame 0 (MapEntries 0) [] 1) (walking 1 (MapEntries (-1)) [Item (summary (I 0))])
+          , returns "a map frame with one remaining folds" (fromFrame 0 (MapEntries 1) [] 1) (walking 1 (Folding (MapEntries 0) noPairs) [Item (summary (I 0))])
+          , returns "the root ignores the stack" (fromFrame 0 Root [Item one, Parent ListItems] 1) (summarised (I 0))
           , returns "a break closes a large constructor" (resumeArgs (walkD 0 (LargeConstrFields hA 2 5) "") "\xff" 1 [] "" 1) (walking 1 (Folding (LargeConstrFields hA 2 5) noSeq) [])
           , returns "a break under a map frame is unreadable" (resumeArgs (walkD 0 (MapEntries 2) "") "\xff" 1 [] "" 1) unreadableD
           , returns "a break at the root is unreadable" (resumeArgs (walkD 0 Root "") "\xff" 1 [] "" 1) unreadableD
@@ -376,13 +377,13 @@ summaryFamilies =
 -- | Where @resume@ fails, in both builds, whatever of its result is read.
 summaryFailures :: [ProbeCase]
 summaryFailures =
-  [ fails "a fold over an empty stack" (from 1 (Folding ListItems noSeq) [] 1)
-  , fails "a map's fold over a value alone" (from 1 (Folding (MapEntries 0) noPairs) [Item one] 1)
-  , fails "a map's fold over a value and a parent" (from 1 (Folding (MapEntries 0) noPairs) [Item one, Parent Root] 1)
-  , fails "a closed root, where the value ends" (from 1 (Folding Root (commit [I 2])) [Parent Root] 1)
+  [ fails "a fold over an empty stack" (fromFrame 1 (Folding ListItems noSeq) [] 1)
+  , fails "a map's fold over a value alone" (fromFrame 1 (Folding (MapEntries 0) noPairs) [Item one] 1)
+  , fails "a map's fold over a value and a parent" (fromFrame 1 (Folding (MapEntries 0) noPairs) [Item one, Parent Root] 1)
+  , fails "a closed root, where the value ends" (fromFrame 1 (Folding Root (commit [I 2])) [Parent Root] 1)
   , -- The summary is computed before the parent refuses it.
-    fails "a closed root, where the value does not end" (from 0 (Folding Root (commit [I 2])) [Parent Root] 1)
-  , fails "a closed fold" (from 1 (Folding (Folding ListItems noSeq) (commit [I 2])) [Parent ListItems] 1)
+    fails "a closed root, where the value does not end" (fromFrame 0 (Folding Root (commit [I 2])) [Parent Root] 1)
+  , fails "a closed fold" (fromFrame 1 (Folding (Folding ListItems noSeq) (commit [I 2])) [Parent ListItems] 1)
   , fails "an end past the bytes" (resumeArgs (walkD 1 Root "") "\x00" 2 [] "" 1)
   , fails "a negative offset" (resumeArgs (walkD (-1) Root "") "\x00" 1 [] "" 1)
   , fails "a byte string of 16,385 bytes" (whole (serialise (B (block 16385))))
@@ -392,7 +393,6 @@ summaryFailures =
     <> [returns "an integer whose CBOR is 16,384 bytes" (whole (serialise longest)) (summarised longest)]
   where
     one = summary (I 1)
-    from at frame stack = resumeArgs (walkD at frame (chainOf (entryD <$> stack) "")) "\x00" 1 (entryD <$> stack) ""
     whole bytes = fromState (Advanced 0 Root []) bytes (len bytes) everything
 
 {- | The integers whose CBOR is 16,384 bytes, the most @bounded_blob_root_v1@
@@ -756,7 +756,7 @@ refusedByThePortOnly =
     , refuses "bytes_leaf of a negative length" bytesLeafPort [B hA, I (-1), I 2]
     ]
   where
-    resumeFrom frame stack = resumeArgs (walkD 1 frame (chainOf (entryD <$> stack) "")) "\x00" 1 (entryD <$> stack) "" 1
+    resumeFrom frame stack = fromFrame 1 frame stack 1
     refuses :: String -> (forall s. Term s (PBuiltinList PData :--> PData)) -> [Data] -> TestTree
     refuses label port arguments = testCase label $
       alone port arguments @?= Nothing

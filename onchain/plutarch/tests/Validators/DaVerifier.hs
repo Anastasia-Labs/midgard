@@ -12,7 +12,7 @@ import PlutusLedgerApi.V3 (
   Credential (PubKeyCredential, ScriptCredential),
   CurrencySymbol (CurrencySymbol),
   Datum (Datum),
-  OutputDatum (NoOutputDatum, OutputDatum, OutputDatumHash),
+  OutputDatum (NoOutputDatum, OutputDatumHash),
   PubKeyHash (PubKeyHash),
   ScriptHash (ScriptHash),
   ScriptPurpose (Certifying, Minting, Rewarding, Spending),
@@ -298,9 +298,6 @@ scriptAddress h = Address (ScriptCredential (ScriptHash (builtin h))) Nothing
 
 walletInput :: TxOutRef -> TxInInfo
 walletInput ref = TxInInfo ref (TxOut wallet (adaValue 5_000_000) NoOutputDatum Nothing)
-
-inline :: Data -> OutputDatum
-inline = OutputDatum . Datum . dataToBuiltinData
 
 -- | @DaParamsDatum@ with one owner.
 paramsDatum :: ByteString -> Integer -> Data

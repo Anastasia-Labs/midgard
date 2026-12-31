@@ -31,7 +31,6 @@ import Validators.FaultProofs.StepCases (
   bytes,
   cancelCases,
   continueCases,
-  inline,
   none,
   purposeCases,
   refAt,
@@ -66,14 +65,14 @@ l1PointerAddr = Constr 0 [Constr 0 [B wVkh], Constr 0 [Constr 1 [I 127, I 128, I
 adaPairs :: Integer -> Data
 adaPairs love = Map [(B "", Map [(B "", I love)])]
 
-mkBody :: Integer -> Data -> Data -> Data -> Data
-mkBody _ l2Val addr dat = Constr 0 [wOutRef, B wVkh, l2Val, addr, dat]
+mkBody :: Data -> Data -> Data -> Data
+mkBody l2Val addr dat = Constr 0 [wOutRef, B wVkh, l2Val, addr, dat]
 
 bodyValid :: Data
-bodyValid = mkBody 1_500_000 (adaPairs 1_500_000) l1EnterpriseAddr (Constr 0 [])
+bodyValid = mkBody (adaPairs 1_500_000) l1EnterpriseAddr (Constr 0 [])
 
 bodyDust :: Data
-bodyDust = mkBody 1 (adaPairs 1) l1EnterpriseAddr (Constr 0 [])
+bodyDust = mkBody (adaPairs 1) l1EnterpriseAddr (Constr 0 [])
 
 mkInfo :: Data -> ByteString -> ByteString -> Integer -> Data
 mkInfo body vk sig valTag = Constr 0 [body, List [B vk, B sig], Constr valTag []]
@@ -101,31 +100,6 @@ mkDescFull isScript owner love assets =
         _ -> error "WithdrawalMistag: assembleM failed"
       cbor = maybe (error "WithdrawalMistag: encodeDesc failed") id (encodeDesc desc)
    in (cbor, desc.dValueSize, desc.dAssetCount, desc.dFrontier)
-
-hubRefInLocal :: TxInInfo
-hubRefInLocal =
-  TxInInfo hubRef $
-    TxOut
-      (scriptAddress hubHash)
-      (value 2_000_000 [(cs hubHash, tn "MIDGARD_HUB_ORACLE", 1)])
-      (inline (Constr 0 hubFields))
-      Nothing
-  where
-    misc = hash28 0x58
-    hubFields =
-      fmap B [misc, misc, misc, misc, sqHash, misc, misc, misc, misc, misc]
-        <> replicate 11 (toData (scriptAddress misc))
-        <> [B misc, B misc, toData (scriptAddress misc)]
-
-blockRefInLocal :: Data -> TxInInfo
-blockRefInLocal header =
-  let hh = blake224 (serialise header)
-   in TxInInfo blockRef $
-        TxOut
-          (scriptAddress sqHash)
-          (value 2_000_000 [(cs sqHash, tn ("MBLC" <> hh), 1)])
-          (inline (Constr 0 [Constr 1 [Constr 0 [header, I 1_700_000_000_000, B (bytes 32 0xdc), none, none]], none]))
-          Nothing
 
 s2Params :: CurrencySymbol -> [Data]
 s2Params thread = [B nextHash, B (symbolBytes thread)]
@@ -174,7 +148,7 @@ step01Cases =
           , signatories = [prover]
           }
       mkRed i o hi bi ev = Constr 1 [Constr 0 [I i, I o, I hi, I bi, ev]]
-      baseRefs = [hubRefInLocal, blockRefInLocal hdr]
+      baseRefs = [hubRefIn, blockRefIn hdr]
       goodTx = mkTx name baseRefs outSt
       structRef = refAt 0x60 0
       structRefIn = TxInInfo structRef (TxOut (scriptAddress nextHash) (adaValue 2_000_000) (inline payloadD) Nothing)
@@ -316,9 +290,9 @@ step04Cases =
       bPol1 = maybe (error "l2Policy") id (l2Policy pol1)
       (_, valSizeMulti, cntMulti, frontMulti) = mkDescFull False wVkh 2_000_000 [(bPol1 <> "tokA", 7), (bPol1 <> "tokB", 9)]
       multiVal = Map [(B "", Map [(B "", I 2_000_000)]), (B pol1, Map [(B "tokA", I 7), (B "tokB", I 9)])]
-      bodyMulti = mkBody 2_000_000 multiVal l1EnterpriseAddr (Constr 0 [])
-      bodyStakedHash = mkBody 1_500_000 (adaPairs 1_500_000) l1StakedAddr (Constr 1 [B (bytes 32 0x33)])
-      bodyPointerInline = mkBody 1_500_000 (adaPairs 1_500_000) l1PointerAddr (Constr 2 [I 42])
+      bodyMulti = mkBody multiVal l1EnterpriseAddr (Constr 0 [])
+      bodyStakedHash = mkBody (adaPairs 1_500_000) l1StakedAddr (Constr 1 [B (bytes 32 0x33)])
+      bodyPointerInline = mkBody (adaPairs 1_500_000) l1PointerAddr (Constr 2 [I 42])
       mkInSt body claimed pres sigOk vs love cnt front =
         Constr 0 [B hh, wOutRef, B (blake (serialise body)), boolD claimed, boolD pres, boolD sigOk, I vs, I love, I cnt, B front]
       mkOutSt claimed actual exactBytes =

@@ -32,11 +32,6 @@ spend redeemer. Every written output datum matches the canonical wire layout
 verbatim, and spend redeemers are read by position (D1).
 -}
 module Midgard.FaultProof.ExecutionNativeScriptInvalid (
-  -- * Constants
-  executionNativeScriptFalseTag,
-  nativeLanguageTag,
-  nativeScriptEvaluationSubcheck,
-
   -- * Validators
   executionNativeScriptInvalidFamilyEntry,
   executionNativeScriptInvalidLookup,

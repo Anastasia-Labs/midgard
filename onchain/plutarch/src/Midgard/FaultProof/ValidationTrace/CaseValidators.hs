@@ -1,7 +1,7 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 
 {- | Validation-trace case configuration, award/receipt policy, and case
-mint/spend validators (P081):
+mint/spend validators:
 
 * @fraud_proofs/validation_trace/case_config_v1.main@ ('vtCaseConfigV1')
 * @fraud_proofs/validation_trace/award_v1.main@ ('vtAwardV1')

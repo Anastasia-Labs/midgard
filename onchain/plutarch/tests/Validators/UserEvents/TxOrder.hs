@@ -1186,7 +1186,7 @@ dOf r = d0 {dId = toData r}
 richDatum :: D
 richDatum =
   d0
-    { dAddress = toData (Address (PubKeyCredential (PubKeyHash (toBuiltin ownerKey))) (Just (StakingHash (ScriptCredential (ScriptHash (toBuiltin lowH))))))
+    { dAddress = toData richAddress
     , dRefundDatum = Constr 2 [List [I 1, B "refund"]]
     }
 

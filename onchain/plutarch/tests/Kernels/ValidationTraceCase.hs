@@ -35,7 +35,8 @@ import Midgard.FaultProof.ValidationTrace.Core (
   winnerNeitherClaimValid,
  )
 import Midgard.Lib.Context (txReferenceInputs)
-import Midgard.Lib.Data (pat, pconstrOf)
+import Midgard.Lib.Data (pat, pconstrFields, pconstrOf)
+import Midgard.Lib.NativeTx.Compact (NativeTxWitnessSetCompact (..))
 import Midgard.Lib.NativeTx.FieldAccess.Doors (emptyFieldCommitment)
 import Midgard.Lib.TransitionTrace (
   eventToStepRootDomain,
@@ -267,7 +268,18 @@ claimProbes =
         claimSourceAuthCases
     , probe
         "validation_trace_claim_v1.source_requires_trace.mint"
-        (plam $ \a -> boolOut (psourceRequiresTrace (pat 0 a) (pat 1 a)))
+        ( plam $ \a ->
+            let field i = pasByteStr # pat i (pconstrFields (pat 1 a))
+             in boolOut
+                  ( psourceRequiresTraceOf
+                      (pat 0 a)
+                      NativeTxWitnessSetCompact
+                        { addrTxWitsHash = field 0
+                        , scriptTxWitsHash = field 1
+                        , redeemerTxWitsHash = field 2
+                        }
+                  )
+        )
         sourceRequiresTraceCases
     , probe
         "validation_trace_claim_v1.committed_claim_is_valid.mint"

@@ -25,10 +25,6 @@ module Midgard.FaultProof.ScriptIntegrityHashMismatch (
   -- * Constants
   scriptIntegrityHashMismatchReasonTag,
 
-  -- * Rule helpers
-  pmismatchV1,
-  pconvictsV1,
-
   -- * Validators
   scriptIntegrityHashMismatchFamilyEntry,
   scriptIntegrityHashMismatchTerminal,

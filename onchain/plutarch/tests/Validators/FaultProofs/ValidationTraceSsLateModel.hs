@@ -3,7 +3,7 @@
 
 {- | Independent Haskell oracle, fixtures, and transaction builders for
 @Validators.FaultProofs.ValidationTraceSsLate@ (all 19 real ScriptSources
-late-stage semantic & yield validators / 38 handlers + monolithic stages 7–12
+late-stage semantic & yield validators / 38 handlers + monolithic stages 7-8
 direct checks). Does not import any module under test.
 -}
 module Validators.FaultProofs.ValidationTraceSsLateModel (
@@ -30,7 +30,6 @@ module Validators.FaultProofs.ValidationTraceSsLateModel (
   redStepYieldH,
   sem3Params,
   mkYieldRefIn,
-  mkLateSpendTx,
   mkLateYieldSpendTx,
   mkLateYieldWithdrawTx,
   purposeAuxD,
@@ -71,7 +70,6 @@ import Kernels.VmWitness2Model (
   emptyObserverSpec,
   emptyReceiveSpec,
  )
-import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.ValidationTrace.Core (
   noRejectionCodeHash,
   phaseNativeScripts,
@@ -103,10 +101,7 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   awardH,
   ctxHash,
   encodeTerminalRejW,
-  hashOneStepEvidence,
   hashRejectionCode,
-  hashState,
-  mkSpendTx,
   opHighOther,
   ownH,
   preparedStateD,
@@ -115,9 +110,9 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   resolutionStateD,
   stepDatumD,
   threadPolicy,
-  winningStateD,
  )
 import Validators.FaultProofs.ValidationTraceSsEarlyModel (
+  mkEarlySpendTx,
   txProofCommitmentFor,
  )
 
@@ -400,30 +395,6 @@ mkYieldRefIn idx roleName yieldSh =
           , txOutReferenceScript = Just (ScriptHash (toBuiltin yieldSh))
           }
 
-mkLateSpendTx ::
-  (StateSpec, StateSpec, Data) ->
-  Data ->
-  Data ->
-  [TxInInfo] ->
-  [TxInInfo] ->
-  Tx
-mkLateSpendTx (pre, post, trans) aux red extraIns refs =
-  let res = resolutionStateD (stateD pre) opHighOther (hashState post)
-      prep = preparedStateD res (hashOneStepEvidence trans aux)
-      inLov = 2_000_000
-      outLov = if null extraIns then inLov - preprodTesting.maxDisputeMoveFeeLovelace else inLov
-   in mkSpendTx
-        (Just (stepDatumD proverVkh (Just prep)))
-        awardH
-        (Just (stepDatumD proverVkh (Just winningStateD)))
-        red
-        inLov
-        outLov
-        preprodTesting.maxDisputeMoveFeeLovelace
-        []
-        extraIns
-        refs
-
 -- | Spend tx that also attaches yield reference inputs and zero withdrawals (+ withdraw redeemers for Aiken).
 mkLateYieldSpendTx ::
   (StateSpec, StateSpec, Data) ->
@@ -434,7 +405,7 @@ mkLateYieldSpendTx ::
   [ByteString] ->
   Tx
 mkLateYieldSpendTx tr aux red extraIns refs yieldShs =
-  let base = mkLateSpendTx tr aux red extraIns refs
+  let base = mkEarlySpendTx tr aux red extraIns refs
       wCreds = [ScriptCredential (ScriptHash (toBuiltin sh)) | sh <- yieldShs]
    in base
         { withdrawals = [(c, 0) | c <- wCreds]

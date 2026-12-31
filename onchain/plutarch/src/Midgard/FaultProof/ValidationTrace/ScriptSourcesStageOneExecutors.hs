@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Validation-trace ScriptSources stage-one redeemer semantic executors
-(Batch 1: 21 real blueprint validators, 42 handlers `.spend` + `.else`) under
+(21 real blueprint validators, 42 handlers `.spend` + `.else`) under
 @onchain/aiken/validators/fraud-proofs/validation-trace/@:
 
 * Family 0 (@fold_map@): @script_sources_stage_one_redeemer_fold_map_executor_v1.main@

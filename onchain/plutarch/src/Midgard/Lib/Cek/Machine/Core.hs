@@ -1,4 +1,4 @@
-{- | First slice (K146, slice 1 of 2) of the CEK machine core in
+{- | The CEK machine core in
 @onchain/aiken/lib/midgard/cek-machine-v1.ak@ (lines 1–1023):
 
 * constants: @mode_*@ (@0..8@), @error_*@ (@0..8@), @unit_type_root@,
@@ -36,32 +36,6 @@ allocating an intermediate @MachineStateV1@ constructor or calling @equalsData@.
 record's integer @Data@ fields directly with @serialiseData@ without unpacking
 and re-boxing them, matching @cbor.serialise@ on all integers (negative,
 @uint64@ and multi-word) while cutting both script size and memory.
-
-Where this slice (K146, together with "Midgard.Lib.Cek.Proof.Machine") ends and
-K147 (final slice 2 of 2 of @cek-machine-v1.ak@) starts:
-
-* @cek-proof-v1.ak@: COMPLETE (all 32 live @pub fn@s ported across K141, K142
-  and K146).
-* @cek-machine-v1.ak@ lines 1–1023: COMPLETE.
-* Exact remaining functions in @cek-machine-v1.ak@ for K147 (lines 1024–2656):
-  @verify_return_empty@ (:1024), @verify_return_apply_argument@ (:1047),
-  @verify_return_apply_lambda@ (:1067), @verify_return_apply_builtin@ (:1095),
-  @verify_return_apply_invalid@ (:1149), @verify_return_apply_value_lambda@
-  (:1170), @verify_return_apply_value_builtin@ (:1204),
-  @verify_return_apply_value_invalid@ (:1259), @verify_return_force_delay@
-  (:1282), @verify_return_force_builtin@ (:1300), @verify_return_force_invalid@
-  (:1341), @verify_return_constr_next@ (:1356), @verify_return_constr_done@
-  (:1401), @verify_return_case_constr@ (:1438), @verify_return_case_invalid@
-  (:1474), @verify_return_case_constant@ (:1502), @verify_return_step@ (:1542),
-  @verify_case_select_step@ (:1788), @verify_case_apply_step@ (:1874),
-  @verify_builtin_direct_step@ (:1948), @verify_builtin_semantic_step@ (:1994),
-  @verify_builtin_start_map_conversion@ (:2040),
-  @verify_builtin_semantic_failure_step@ (:2169),
-  @verify_builtin_bls_final_step@ (:2202), @verify_builtin_failure_step@
-  (:2254), @verify_builtin_type_failure_step@ (:2300), @verify_builtin_step@
-  (:2340), @verify_semantic_builtin_control_step_v1@ (:2410),
-  @verify_core_step_v1@ (:2548), @verify_authenticated_map_conversion_nodes@
-  (:2574).
 -}
 module Midgard.Lib.Cek.Machine.Core (
   -- * Constants

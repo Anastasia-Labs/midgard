@@ -1,11 +1,5 @@
-{- | Validation-machine @Signatures@ phase verifiers (P094): ports 100% of
-@onchain/aiken/lib/midgard/validation-machine/signatures.ak@ (501/501 lines):
-
-* 'pverifySignaturesAdvanceSemanticsV1'
-* 'pverifySignatureAddressItemSemanticsV1'
-* 'pverifyRequiredSignerItemSemanticsV1'
-* 'pverifySignaturesHandoffSemanticsV1'
-* 'pverifySignatures'
+{- | Validation-machine @Signatures@ phase verifiers, ported from
+@validation-machine/signatures.ak@.
 
 Optimization notes:
 * Fields 7 (address witnesses, stride 103, payload 101 under @58 65@) and 4

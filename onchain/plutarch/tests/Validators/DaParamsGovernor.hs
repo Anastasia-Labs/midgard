@@ -39,9 +39,6 @@ govAddress = scriptAddress govHash
 stakedGovAddress = Address (ScriptCredential (ScriptHash govHash)) (Just (StakingHash (PubKeyCredential (ownerHash 1))))
 wallet = Address (PubKeyCredential (PubKeyHash (bytes 28 0x77))) Nothing
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 walletOut :: TxOut
 walletOut = TxOut wallet (adaValue 3_000_000) NoOutputDatum Nothing
 

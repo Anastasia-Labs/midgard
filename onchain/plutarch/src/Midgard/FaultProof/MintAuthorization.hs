@@ -3,7 +3,7 @@
 
 {- | Port of the @mint_authorization@ fault-proof family (P077+P078:
 @lib/midgard/fraud-proofs/mint-authorization/{mint-scan,witness-scan,evaluate}.ak@
-and the six unported validators beside the already-landed @step_05@ finalizer in
+and the six validators beside the @step_05@ finalizer in
 "Midgard.Validators.FaultProofs.Finalizers"):
 
 * @fraud_proofs/mint_authorization/step_01.main@ ('mintAuthorizationStep01')

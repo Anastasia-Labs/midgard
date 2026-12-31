@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Validation-trace ScriptSources stage-one redeemer pipeline validators
-(Batch 2: 7 real blueprint validators, 14 handlers `.spend` + `.else`) under
+(7 real blueprint validators, 14 handlers `.spend` + `.else`) under
 @onchain/aiken/validators/fraud-proofs/validation-trace/@:
 
 * @script_sources_stage_one_redeemer_cek_envelope.main@ ('vtSsS1RedeemerCekEnvelope')

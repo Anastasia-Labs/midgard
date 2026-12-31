@@ -1,5 +1,5 @@
 {- | Validation-trace CEK core BLS, map-conversion start, and type-failure
-validators (8 of the 17 validators in P151 + P152 / 16 handlers):
+validators:
 
 * @fraud_proofs/validation_trace/cek_core_bls_budget.main@ ('vtCekCoreBlsBudget')
 * @fraud_proofs/validation_trace/cek_core_bls_roots.main@ ('vtCekCoreBlsRoots')
@@ -10,7 +10,7 @@ validators (8 of the 17 validators in P151 + P152 / 16 handlers):
 * @fraud_proofs/validation_trace/cek_core_type_failure_roots.main@ ('vtCekCoreTypeFailureRoots')
 * @fraud_proofs/validation_trace/cek_core_type_failure_kinds.main@ ('vtCekCoreTypeFailureKinds')
 
-All 8 preserve D2 same-name sibling-thread uniqueness via
+All preserve D2 same-name sibling-thread uniqueness via
 'Midgard.Lib.Cek.SemanticChain.pcontinueCoreUnpacked'.
 -}
 module Midgard.FaultProof.ValidationTrace.CekCoreBlsMap (

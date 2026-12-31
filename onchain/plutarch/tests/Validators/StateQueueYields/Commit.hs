@@ -254,9 +254,6 @@ confirmedState =
 stateQueueNode :: Data -> Integer -> Data -> Data -> Data
 stateQueueNode hdr blockTime challenge fraud = Constr 0 [hdr, I blockTime, B commitment, challenge, fraud]
 
-inline :: Data -> OutputDatum
-inline = OutputDatum . Datum . dataToBuiltinData
-
 blockName :: ByteString -> ByteString
 blockName key = "MBLC" <> key
 

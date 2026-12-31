@@ -40,9 +40,6 @@ dataP = Constr 4 []
 filler :: Data -> Data
 filler purpose = ctl 13 [purpose]
 
-emptySink :: Data
-emptySink = Constr 0 [Constr 0 [I 0, I 0, List []], B ""]
-
 blob :: Data -> Data
 blob purpose = ctl 14 [purpose, Constr 0 [emptySink, I 0]]
 

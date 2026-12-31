@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Classic steps 01–03 and shared domain helpers for the @value_not_preserved@
-fault-proof family (P068+P069), beside the already-landed @step_04@ finalizer in
+fault-proof family, beside the @step_04@ finalizer in
 "Midgard.Validators.FaultProofs.Finalizers" and the thirteen union validators in
 "Midgard.FaultProof.ValueNotPreserved.Union":
 

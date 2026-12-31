@@ -13,13 +13,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Kernels.LoProof1Model (
-  SeqM (..),
-  SumM (..),
   assetLeafHashM,
-  boundedItemCommitmentM,
-  cborBytes,
-  cborUint,
-  emptyListSeqM,
   emptyPairSeqM,
   encodeRawItemM,
   mapSumM,
@@ -63,7 +57,6 @@ import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
   cancelCases,
-  inline,
   none,
   ownRef,
   prover,
@@ -990,107 +983,15 @@ l1EventYieldTests =
 -- =============================================================================
 -- 12..19. Output pipeline & deposit yields
 
-bytesSum :: ByteString -> SumM
-bytesSum bs =
-  let n = toInteger (BS.length bs)
-      cl = (if n < 24 then 1 else 2) + n
-      m = 4 + if n == 0 then 1 else (n - 1) `div` 8 + 1
-      chunkR = blake256 ("MidgardCekBlobChunkV1" <> cborBytes bs)
-      r = blake256 ("MidgardCekDataNodeV1\x85\x05\x58\x20" <> chunkR <> cborUint n <> cborUint cl <> cborUint m)
-   in SumM r cl m
-
-uintSum :: Integer -> SumM
-uintSum n =
-  let cbor = cborUint n
-      cl = toInteger (BS.length cbor)
-      r = blake256 ("MidgardCekDataNodeV1\x84\x04\x58\x20" <> blake256 ("MidgardCekBlobChunkV1" <> cborBytes cbor) <> cborUint cl <> cborUint 5)
-   in SumM r cl 5
-
-prependPair :: SumM -> SumM -> SeqM -> SeqM
-prependPair (SumM kr kcl km) (SumM vr vcl vm) (SeqM tr tc tcl tm) =
-  let c = tc + 1
-      cl = kcl + vcl + tcl
-      m = km + vm + tm
-      r =
-        blake256
-          ( "MidgardCekDataPairNodeV1\x8a\x58\x20"
-              <> kr
-              <> cborUint kcl
-              <> cborUint km
-              <> "\x58\x20"
-              <> vr
-              <> cborUint vcl
-              <> cborUint vm
-              <> "\x58\x20"
-              <> tr
-              <> cborUint c
-              <> cborUint cl
-              <> cborUint m
-          )
-   in SeqM r c cl m
-
-constrSum :: Integer -> [SumM] -> SumM
-constrSum tag fields =
-  let SeqM lr lc lcl lm = foldr prependList emptyListSeqM fields
-      prependList (SumM fr fcl fm) (SeqM tr tc tcl tm) =
-        let c = tc + 1
-            cl = fcl + tcl
-            m = fm + tm
-            r =
-              blake256
-                ( "MidgardCekDataListNodeV1\x87\x58\x20"
-                    <> fr
-                    <> cborUint fcl
-                    <> cborUint fm
-                    <> "\x58\x20"
-                    <> tr
-                    <> cborUint c
-                    <> cborUint cl
-                    <> cborUint m
-                )
-         in SeqM r c cl m
-      tagBytes = if tag <= 6 then 2 else 3
-      listOverhead = if lc == 0 then 1 else 2
-      totalCl = tagBytes + listOverhead + lcl
-      totalM = 4 + lm
-      r = blake256 ("MidgardCekDataNodeV1\x86\x00" <> cborUint tag <> cborUint lc <> "\x58\x20" <> lr <> cborUint totalCl <> cborUint totalM)
-   in SumM r totalCl totalM
-
-encodeAdaOnlyDesc :: Integer -> ByteString -> (SumM, SumM, SumM) -> ByteString
-encodeAdaOnlyDesc idx rawOut (s1, s2, s3) =
-  let encSum (SumM r cl m) = "\x83\x58\x20" <> r <> cborUint cl <> cborUint m
-      emptyFront = blake256 "MidgardValidationMerkleFrontierV1\x00\x80"
-      (ic, _, _) = boundedItemCommitmentM 2 idx rawOut
-   in "\x90\x01"
-        <> cborUint idx
-        <> cborUint (toInteger (BS.length rawOut))
-        <> "\x58\x20"
-        <> ic
-        <> cborBytes ("\x60" <> bytes 28 0x1c)
-        <> cborUint 2_000_000
-        <> "\x00"
-        <> "\x58\x20"
-        <> emptyFront
-        <> "\x05"
-        <> "\x20"
-        <> "\x40\x00\x40"
-        <> encSum s1
-        <> encSum s2
-        <> encSum s3
-
 bridgedL2Pol :: ByteString -> ByteString
 bridgedL2Pol l1Pol = blake224 ("\xffMidgardBridgedL1PolicyV1" <> l1Pol)
 
-ada2MValSumM :: SumM
-ada2MValSumM =
-  mapSumM (prependPair (bytesSum "") (mapSumM (prependPair (bytesSum "") (uintSum 2_000_000) emptyPairSeqM)) emptyPairSeqM)
-
 baseOutDescAt3 :: ByteString
 baseOutDescAt3 =
-  let payCred = constrSum 0 [bytesSum (bytes 28 0x1c)]
-      noneSum = constrSum 1 []
-      addrSum = constrSum 0 [payCred, noneSum]
-      txOutSum = constrSum 0 [addrSum, ada2MValSumM, constrSum 0 [], noneSum]
+  let payCred = constrSumM 0 [shortBytesSumM (bytes 28 0x1c)]
+      noneSum = constrSumM 1 []
+      addrSum = constrSumM 0 [payCred, noneSum]
+      txOutSum = constrSumM 0 [addrSum, baseOutValSumM, constrSumM 0 [], noneSum]
    in encodeAdaOnlyDesc 3 baseOutCbor (txOutSum, txOutSum, noneSum)
 
 mkDispYieldTx :: Data -> Data -> [TxInInfo] -> [Integer] -> [Integer] -> Data -> Tx
@@ -1123,12 +1024,12 @@ outputPipelineYieldTests =
         mkScanCtrl 7 45 3 1 unprot 2_000_000 5 0 0 0 "" "" "" 0 [] 43 2 0 (-1) (-1) (-1) 0
       datOutScanDoneCbor = encodeRawItemM datOutScanDoneW
       datOutSummariesM =
-        let payCred = constrSum 0 [bytesSum (bytes 28 0x1c)]
-            noneSum = constrSum 1 []
-            addrSum = constrSum 0 [payCred, noneSum]
-            d42 = uintSum 42
-            txOutSum = constrSum 0 [addrSum, ada2MValSumM, constrSum 2 [d42], noneSum]
-         in (txOutSum, txOutSum, constrSum 0 [d42])
+        let payCred = constrSumM 0 [shortBytesSumM (bytes 28 0x1c)]
+            noneSum = constrSumM 1 []
+            addrSum = constrSumM 0 [payCred, noneSum]
+            d42 = uintSumM 42
+            txOutSum = constrSumM 0 [addrSum, baseOutValSumM, constrSumM 2 [d42], noneSum]
+         in (txOutSum, txOutSum, constrSumM 0 [d42])
       datOutSummaries =
         let (s1, s2, s3) = datOutSummariesM
          in List [sumD s1, sumD s2, sumD s3]
@@ -1171,7 +1072,6 @@ outputPipelineYieldTests =
           , (15, some baseOutValSum)
           ]
       txVal = mkDispYieldTx stScanDone stValDone [] [] [] none
-      txValEmpty = mkDispYieldTx stScanDone stValDone [] [] [] none
       -- 16. output_summaries.summaries (phase 8 -> 3, datumless and inline-datum)
       stSumsDone =
         updateStateD
@@ -1279,7 +1179,7 @@ outputPipelineYieldTests =
           ]
       witZZ = Constr 1 [B l2Pol1, B "zz", I 15, List [B leafAA]]
       witAA = Constr 1 [B l2Pol1, B "aa", I 10, List [B leafZZ]]
-      curAssets1 = prependPair (bytesSum "zz") (uintSum 15) emptyPairSeqM
+      curAssets1 = prependPairM (shortBytesSumM "zz") (uintSumM 15) emptyPairSeqM
       multiValCtrl1Cbor = encodeRawItemM . snd $ mkValueCtrl 0 1 l2Pol1 curAssets1 emptyPairSeqM Nothing
       stDepValMultiMid =
         updateStateD
@@ -1288,10 +1188,10 @@ outputPipelineYieldTests =
           , (12, B multiValCtrl1Cbor)
           , (15, none)
           ]
-      pol1ToksSum = mapSumM (prependPair (bytesSum "aa") (uintSum 10) curAssets1)
-      pol1Entries = prependPair (bytesSum l2Pol1) pol1ToksSum emptyPairSeqM
-      adaToksSum = mapSumM (prependPair (bytesSum "") (uintSum 2_000_000) emptyPairSeqM)
-      multiValSumM = mapSumM (prependPair (bytesSum "") adaToksSum pol1Entries)
+      pol1ToksSum = mapSumM (prependPairM (shortBytesSumM "aa") (uintSumM 10) curAssets1)
+      pol1Entries = prependPairM (shortBytesSumM l2Pol1) pol1ToksSum emptyPairSeqM
+      adaToksSum = mapSumM (prependPairM (shortBytesSumM "") (uintSumM 2_000_000) emptyPairSeqM)
+      multiValSumM = mapSumM (prependPairM (shortBytesSumM "") adaToksSum pol1Entries)
       multiValCtrlDoneCbor = encodeRawItemM . snd $ mkValueCtrl 2 0 "" emptyPairSeqM emptyPairSeqM (Just multiValSumM)
       stDepValMultiDone =
         updateStateD
@@ -1373,8 +1273,8 @@ outputPipelineYieldTests =
           , B (blake256 (serialise depPayload))
           , B (blake256 (serialise origAssetsNft))
           ]
-      nftToksSum = mapSumM (prependPair (bytesSum depKey) (uintSum 1) emptyPairSeqM)
-      nftValSumM = mapSumM (prependPair (bytesSum "") adaToksSum (prependPair (bytesSum l2DepPol) nftToksSum emptyPairSeqM))
+      nftToksSum = mapSumM (prependPairM (shortBytesSumM depKey) (uintSumM 1) emptyPairSeqM)
+      nftValSumM = mapSumM (prependPairM (shortBytesSumM "") adaToksSum (prependPairM (shortBytesSumM l2DepPol) nftToksSum emptyPairSeqM))
       nftValCtrlDoneCbor = encodeRawItemM . snd $ mkValueCtrl 2 0 "" emptyPairSeqM emptyPairSeqM (Just nftValSumM)
       stDepScanNft = updateStateD stDepScan [(11, B nftScanCtrlCbor), (18, B (serialise commNft)), (19, I 1)]
       stDepValNftDone = updateStateD stDepScanNft [(1, I 10), (12, B nftValCtrlDoneCbor), (15, some (sumD nftValSumM))]
@@ -1511,7 +1411,7 @@ outputPipelineYieldTests =
           "fraud_proofs/transition_trace/output_value.value_output"
           dispParam
           [ withdrawCase dispParam "folds 0-asset value to terminal -> phase 8" Accept txVal (List baseOutValWitnesses)
-          , withdrawCase dispParam "empty witness list rejected" Reject txValEmpty (List [])
+          , withdrawCase dispParam "empty witness list rejected" Reject txVal (List [])
           ]
       , yieldGroup
           "fraud_proofs/transition_trace/output_summaries.summaries"
@@ -1924,15 +1824,6 @@ mkDispYieldCarrierTx curState nextState refs mkCarrier oIdxs depOpenOpt =
           }
       args = mkYieldArgsCarrierD 0 0 0 0 [] (mkCarrier tx) oIdxs 0 none depOpenOpt none
    in tx {redeemers = [(Spending ownRef, Constr 1 [args])]}
-
-rewardCtxFor :: Tx -> Data -> ScriptContext
-rewardCtxFor tx red =
-  let tx' =
-        tx
-          { withdrawals = (yieldCred, 0) : tx.withdrawals
-          , redeemers = (Rewarding yieldCred, red) : tx.redeemers
-          }
-   in rewardingContext tx' yieldCred
 
 structuredCarriageDepth64Tests :: TestTree
 structuredCarriageDepth64Tests =

@@ -24,7 +24,6 @@ import Validators.OperatorDirectory.RegisteredOperators (
   hubMint,
   hubOut,
   hubRef,
-  inline,
   inputIndex,
   link,
   listSpends,

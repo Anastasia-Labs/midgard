@@ -12,7 +12,7 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, purposeCases, roles, some, stepDatum)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, purposeCases, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
 
 cat4 :: [Word8]

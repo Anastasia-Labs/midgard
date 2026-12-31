@@ -7,9 +7,6 @@ cross-language golden.
 -}
 module Kernels.NativeScript.ScanTests (
   tests,
-  -- * Shared with the worst-case measurements
-  wide,
-  deep,
 ) where
 
 import Data.ByteString (ByteString)

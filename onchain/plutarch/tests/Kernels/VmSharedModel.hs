@@ -7,7 +7,6 @@ under test.
 module Kernels.VmSharedModel (
   -- * Primitives & CBOR
   blake2b256,
-  blake2b224,
   serialiseDataBS,
   cborInt,
   defBytes,
@@ -16,12 +15,9 @@ module Kernels.VmSharedModel (
   h32,
 
   -- * Validation Merkle frontiers & proofs
-  merkleBranch,
   buildPeaks,
   appendLeafPeaks,
-  encodeFrontierCBOR,
   frontierCommitment,
-  peakD,
   peaksD,
   rawPeaksD,
   builtFrontierD,
@@ -97,51 +93,28 @@ module Kernels.VmSharedModel (
 import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Word (Word8)
 import Kernels.NativeTxSupport (
-  Source (..),
   arrayHeader,
-  be,
-  bs,
   fieldOf,
   zero32,
  )
+import Kernels.VmWitness1Model (
+  NativeControlSpec (..),
+  StateSpec (..),
+  blake2b256,
+  cborInt,
+  defBytes,
+  encodeNativeControlModel,
+  h28,
+  h32,
+  nativeControlD,
+  optionD,
+  serialiseDataBS,
+  stateD,
+  transitionD,
+ )
 import Midgard.Lib.ScriptLanguageViews (canonicalCostModelView, emptyScriptIntegrityHash)
 import PlutusLedgerApi.V3 (Data (..))
-import PlutusTx.Builtins qualified as Builtins
-
--- Primitives & CBOR -----------------------------------------------------------
-
-blake2b256 :: ByteString -> ByteString
-blake2b256 = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
-blake2b224 :: ByteString -> ByteString
-blake2b224 = Builtins.fromBuiltin . Builtins.blake2b_224 . Builtins.toBuiltin
-
-serialiseDataBS :: Data -> ByteString
-serialiseDataBS = Builtins.fromBuiltin . Builtins.serialiseData . Builtins.dataToBuiltinData
-
-cborInt :: Integer -> ByteString
-cborInt = serialiseDataBS . I
-
-defBytes :: ByteString -> ByteString
-defBytes b
-  | n < 24 = BS.cons (fromIntegral (0x40 + n)) b
-  | n <= 0xff = BS.pack [0x58, fromIntegral n] <> b
-  | n <= 0xffff = BS.cons 0x59 (be 2 (toInteger n)) <> b
-  | otherwise = BS.cons 0x5a (be 4 (toInteger n)) <> b
-  where
-    n = BS.length b
-
-optionD :: Maybe Data -> Data
-optionD (Just x) = Constr 0 [x]
-optionD Nothing = Constr 1 []
-
-h28 :: Word8 -> ByteString
-h28 = bs 28
-
-h32 :: Word8 -> ByteString
-h32 = bs 32
 
 -- Validation Merkle frontiers & proofs ----------------------------------------
 
@@ -528,34 +501,6 @@ discoveryControlD purpKind purpIdx scriptHash subject execCnt execPeaks =
 
 -- NativeScriptsControlV1 & witness encoders -----------------------------------
 
-data NativeControlSpec = NativeControlSpec
-  { ncCompactCbor :: ByteString
-  , ncWitnessSetCbor :: ByteString
-  , ncLengthsCbor :: ByteString
-  , ncContextCbor :: ByteString
-  , ncResolvedInputCount :: Integer
-  , ncSpendInputCount :: Integer
-  , ncResolvedItemPeaks :: [(Integer, ByteString)]
-  , ncSignerCount :: Integer
-  , ncSignerFrontierCommitment :: ByteString
-  , ncSourceCount :: Integer
-  , ncSourcePeaks :: [(Integer, ByteString)]
-  , ncRedeemerCount :: Integer
-  , ncRedeemerPeaks :: [(Integer, ByteString)]
-  , ncPurposeCount :: Integer
-  , ncPurposePeaks :: [(Integer, ByteString)]
-  , ncOutputCount :: Integer
-  , ncOutputPeaks :: [(Integer, ByteString)]
-  , ncOutputDescriptorPeaks :: [(Integer, ByteString)]
-  , ncMintCount :: Integer
-  , ncMintPeaks :: [(Integer, ByteString)]
-  , ncExecutionCount :: Integer
-  , ncExecutionPeaks :: [(Integer, ByteString)]
-  , ncExecutionCursor :: Integer
-  , ncLanguageBitmap :: Integer
-  , ncResolutionScheduleHash :: ByteString
-  }
-
 mkDefaultControl :: TxFixture -> NativeControlSpec
 mkDefaultControl fx =
   let resPeaks = buildPeaks [h32 0xa1, h32 0xa2]
@@ -593,66 +538,6 @@ mkDefaultControl fx =
         , ncLanguageBitmap = 1
         , ncResolutionScheduleHash = h32 0x77
         }
-
-nativeControlD :: NativeControlSpec -> Data
-nativeControlD c =
-  Constr
-    0
-    [ B c.ncCompactCbor
-    , B c.ncWitnessSetCbor
-    , B c.ncLengthsCbor
-    , B c.ncContextCbor
-    , I c.ncResolvedInputCount
-    , I c.ncSpendInputCount
-    , peaksD c.ncResolvedItemPeaks
-    , I c.ncSignerCount
-    , B c.ncSignerFrontierCommitment
-    , I c.ncSourceCount
-    , peaksD c.ncSourcePeaks
-    , I c.ncRedeemerCount
-    , peaksD c.ncRedeemerPeaks
-    , I c.ncPurposeCount
-    , peaksD c.ncPurposePeaks
-    , I c.ncOutputCount
-    , peaksD c.ncOutputPeaks
-    , peaksD c.ncOutputDescriptorPeaks
-    , I c.ncMintCount
-    , peaksD c.ncMintPeaks
-    , I c.ncExecutionCount
-    , peaksD c.ncExecutionPeaks
-    , I c.ncExecutionCursor
-    , I c.ncLanguageBitmap
-    , B c.ncResolutionScheduleHash
-    ]
-
-encodeNativeControlModel :: NativeControlSpec -> ByteString
-encodeNativeControlModel c =
-  "\x98\x19"
-    <> defBytes c.ncCompactCbor
-    <> defBytes c.ncWitnessSetCbor
-    <> defBytes c.ncLengthsCbor
-    <> defBytes c.ncContextCbor
-    <> cborInt c.ncResolvedInputCount
-    <> cborInt c.ncSpendInputCount
-    <> encodeFrontierCBOR c.ncResolvedItemPeaks
-    <> cborInt c.ncSignerCount
-    <> defBytes c.ncSignerFrontierCommitment
-    <> cborInt c.ncSourceCount
-    <> encodeFrontierCBOR c.ncSourcePeaks
-    <> cborInt c.ncRedeemerCount
-    <> encodeFrontierCBOR c.ncRedeemerPeaks
-    <> cborInt c.ncPurposeCount
-    <> encodeFrontierCBOR c.ncPurposePeaks
-    <> cborInt c.ncOutputCount
-    <> encodeFrontierCBOR c.ncOutputPeaks
-    <> encodeFrontierCBOR c.ncOutputDescriptorPeaks
-    <> cborInt c.ncMintCount
-    <> encodeFrontierCBOR c.ncMintPeaks
-    <> cborInt c.ncExecutionCount
-    <> encodeFrontierCBOR c.ncExecutionPeaks
-    <> cborInt c.ncExecutionCursor
-    <> cborInt c.ncLanguageBitmap
-    <> defBytes c.ncResolutionScheduleHash
 
 encodeScriptIntegrityW0, encodeScriptIntegrityW1 :: NativeControlSpec -> ByteString
 encodeScriptIntegrityW0 c = "\x82" <> defBytes (encodeNativeControlModel c) <> "\x00"
@@ -709,7 +594,6 @@ field is = F is (fieldOf is)
 
 data TxFixture = TxFixture
   { fxSourceKind :: Integer
-  , fxBodyCbor :: ByteString
   , fxCompactCbor :: ByteString
   , fxWitnessSetCbor :: ByteString
   , fxWitnessSetHash :: ByteString
@@ -718,7 +602,6 @@ data TxFixture = TxFixture
   , fxLengthsCbor :: ByteString
   , fxTxId :: ByteString
   , fxTxComm :: ByteString
-  , fxSource :: Source
   }
 
 mkTxFixture :: Integer -> [(Integer, F)] -> Maybe ByteString -> TxFixture
@@ -755,15 +638,8 @@ mkTxFixture srcKind fs mSih =
           then "MidgardForcedTxProofSourceV1\x01\x83"
           else "MidgardNativeTxProofSourceV1\x01\x83"
       txComm = blake2b256 (prefix <> defBytes compactCbor <> defBytes wsCbor <> defBytes lengthsCbor)
-      src =
-        Source
-          { preimages = [(i, (getF i).fBytes) | i <- [0 .. 8]]
-          , witnessOverride = Nothing
-          , txId = txId
-          }
    in TxFixture
         { fxSourceKind = srcKind
-        , fxBodyCbor = bodyCbor
         , fxCompactCbor = compactCbor
         , fxWitnessSetCbor = wsCbor
         , fxWitnessSetHash = wsHash
@@ -772,7 +648,6 @@ mkTxFixture srcKind fs mSih =
         , fxLengthsCbor = lengthsCbor
         , fxTxId = txId
         , fxTxComm = txComm
-        , fxSource = src
         }
 
 defaultCtxCbor :: ByteString
@@ -801,42 +676,6 @@ encodeFieldScanW compact ws lengths ctx fi ii ci cnt enc =
     <> cborInt ci
     <> cborInt cnt
     <> cborInt enc
-
-data StateSpec = StateSpec
-  { stTxId :: ByteString
-  , stTxComm :: ByteString
-  , stCtxHash :: ByteString
-  , stSourceKind :: Integer
-  , stPriorRoot :: ByteString
-  , stPhase :: Integer
-  , stPc :: Integer
-  , stWorkRoot :: ByteString
-  , stVerdict :: Integer
-  , stRejHash :: ByteString
-  }
-
-stateD :: StateSpec -> Data
-stateD s =
-  Constr
-    0
-    [ I 1
-    , B (h32 0x11)
-    , B s.stTxId
-    , B s.stTxComm
-    , B s.stCtxHash
-    , Constr s.stSourceKind []
-    , B s.stPriorRoot
-    , Constr s.stPhase []
-    , I s.stPc
-    , B s.stWorkRoot
-    , I 1_000_000_000
-    , I 10_000_000
-    , Constr s.stVerdict []
-    , B s.stRejHash
-    ]
-
-transitionD :: ByteString -> Data -> Data
-transitionD w post = Constr 0 [B w, post]
 
 evidenceD :: Data -> Data -> Data
 evidenceD trans aux = Constr 0 [trans, aux]

@@ -1,6 +1,5 @@
 {- | Builtin, semantic map-conversion, and top-level core step verifiers of
-@onchain/aiken/lib/midgard/cek-machine-v1.ak@ (final slice 2 of 2, K147, lines
-1921–2656, completing 100% of @cek-machine-v1.ak@ together with
+@onchain/aiken/lib/midgard/cek-machine-v1.ak@ (lines 1921–2656; the rest is in
 "Midgard.Lib.Cek.Machine.Core" and "Midgard.Lib.Cek.Machine.Return"):
 
 * builtin step verifiers: @verify_builtin_direct_step@ (:1921),

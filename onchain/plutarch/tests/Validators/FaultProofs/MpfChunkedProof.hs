@@ -12,7 +12,7 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (bytes, inline, none, ownRef, prover, refAt, wallet)
+import Validators.FaultProofs.StepCases (bytes, none, ownRef, prover, refAt, wallet)
 import Validators.FaultProofs.SubjectFixture (
   blake224,
   cs,

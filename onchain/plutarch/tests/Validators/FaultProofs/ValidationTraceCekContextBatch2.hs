@@ -16,7 +16,6 @@ module Validators.FaultProofs.ValidationTraceCekContextBatch2 (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Text qualified as T
 import Kernels.NativeTxSupport (zero32)
 import Kernels.VmSsRedeemerModel (
   RedeemerItemSpec (..),
@@ -50,36 +49,26 @@ import Kernels.VmWitness1Model (
  )
 import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3 (
-  Address (..),
-  Credential (..),
-  CurrencySymbol (..),
   Data (..),
   Datum (..),
   OutputDatum (..),
   PubKeyHash (..),
   ScriptContext (..),
   TxInfo (..),
-  ScriptHash (..),
   ScriptPurpose (..),
-  TokenName (..),
-  TxId (..),
   TxInInfo (..),
   TxOut (..),
-  TxOutRef (..),
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (
   Case (..),
   Expect (..),
-  differentialPort,
  )
 import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRefWithSlots)
 import Testing.Tx (
   Tx (..),
   emptyTx,
-  mintingContext,
-  rewardingContext,
   spendingContext,
   value,
  )
@@ -87,15 +76,10 @@ import Validators.FaultProofs.ValidationTraceCekContextBatch1Model hiding (verif
 
 -- Common fixtures & transaction builders --------------------------------------
 
-ownScriptH, nextScriptH, wrongScriptH, certPolicyId :: ByteString
-ownScriptH = h28 0xa0
+nextScriptH, wrongScriptH, certPolicyId :: ByteString
 nextScriptH = h28 0xa2
 wrongScriptH = h28 0xaf
 certPolicyId = h28 0xc8
-
-proverVkh, threadPolicy :: ByteString
-proverVkh = h28 0xc0
-threadPolicy = h28 0xc9
 
 returnHashes :: [ByteString]
 returnHashes = [h28 0xb0, h28 0xb1, h28 0xb2, h28 0xb3, h28 0xb4]
@@ -117,22 +101,6 @@ slotCfgD :: Data
 slotCfgD =
   let (zt, zs, sl) = slotCfgTuple
    in Constr 0 [I zt, I zs, I sl]
-
-threadCs :: CurrencySymbol
-threadCs = CurrencySymbol (toBuiltin threadPolicy)
-
-threadTok :: TokenName
-threadTok = TokenName (toBuiltin ("ctx-thread" :: ByteString))
-
-ownRef, siblingRef :: TxOutRef
-ownRef = TxOutRef (TxId (toBuiltin (h32 0xc1))) 0
-siblingRef = TxOutRef (TxId (toBuiltin (h32 0xc2))) 0
-
-scriptAddr :: ByteString -> Address
-scriptAddr h = Address (ScriptCredential (ScriptHash (toBuiltin h))) Nothing
-
-stepDatumD :: ByteString -> Maybe Data -> Data
-stepDatumD prover mState = Constr 0 [B prover, optionD mState]
 
 stateWithBudgetsD :: StateSpec -> Integer -> Integer -> Data
 stateWithBudgetsD s cpu mem =
@@ -235,27 +203,6 @@ mkCase ps lbl sc ex = Case {name = lbl, params = ps, scriptContext = context, ex
     context
       | ps == txInfoParams = sc {scriptContextTxInfo = sc.scriptContextTxInfo {txInfoReferenceInputs = [protocolRefWithSlots 1 2 slotCfgD]}}
       | otherwise = sc
-
-elseCases :: [Data] -> [Case]
-elseCases ps =
-  let mintTx = emptyTx {mint = [(threadCs, threadTok, 1)], redeemers = [(Minting threadCs, I 0)]}
-      wCred = ScriptCredential (ScriptHash (toBuiltin ownScriptH))
-      wdrlTx = emptyTx {withdrawals = [(wCred, 0)], redeemers = [(Rewarding wCred, I 0)]}
-   in [ mkCase ps "else: minting rejected" (mintingContext mintTx threadCs) Reject
-      , mkCase ps "else: rewarding rejected" (rewardingContext wdrlTx wCred) Reject
-      ]
-
-checkValidator ::
-  String ->
-  [Data] ->
-  [Case] ->
-  TestTree
-checkValidator title ps spendCases =
-  testGroup
-    title
-    [ differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".spend")) spendCases
-    , differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".else")) (elseCases ps)
-    ]
 
 siblingThreadCases :: [Data] -> ByteString -> Data -> Data -> Data -> Data -> [Case]
 siblingThreadCases ps outHash inState outState auxD transD =

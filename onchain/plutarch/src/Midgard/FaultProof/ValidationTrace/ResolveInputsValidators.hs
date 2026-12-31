@@ -14,7 +14,7 @@ validators, 14 handlers `.spend` + `.else`, ALL @Env@-free) under
 7. @resolve_inputs_finish_semantic_v1.main@ ('vtResolveInputsFinishSemanticV1')
 
 All 7 spend validators route through "Midgard.FaultProof.ValidationTrace.Resolution"
-('prepareSelectedValidator' / 'pcontinueWinning' / 'semanticWinningValidator'),
+('prepareSelectedValidator' / 'pcontinueWinningState' / 'semanticWinningActionValidator'),
 enforcing @ThreadFee maxDisputeMoveFeeLovelace@ and D2 same-name sibling-thread
 uniqueness via 'pthreadInput'. Both yield-authenticating validators
 (@membership_step@ and @membership_finalize@) rely on L3, L8, L10, and L17 via

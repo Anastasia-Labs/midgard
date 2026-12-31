@@ -39,6 +39,8 @@ module Kernels.LoProof1Model (
   seqWireD,
   emptyListSeqM,
   emptyPairSeqM,
+  prependListM,
+  shortBytesSumM,
   mapSumM,
   factDigestM,
   longTerminalCbor,

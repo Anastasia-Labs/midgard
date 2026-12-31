@@ -26,7 +26,6 @@ module Kernels.CekStaged2Model (
   optD,
   intToBE,
   beToInt,
-  intToLE,
   leToInt,
 
   -- * Chunk trees, staging & reference inputs
@@ -110,8 +109,6 @@ module Kernels.CekStaged2Model (
   armBoundWith,
   loopCursorD,
   productStateD,
-  carryD,
-  serialiseStateD,
   serialiseHopD,
   writeBitsStartD,
   writeBitsHopD,
@@ -129,7 +126,6 @@ module Kernels.CekStaged2Model (
   onCurveKey,
   offCurveKey,
   ed25519Sig9216,
-  ed25519Sig65536,
   schnorrSig9216,
   schnorrSig65536,
 ) where
@@ -141,6 +137,7 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Lazy qualified as LBS
 import Data.Word (Word8)
+import Kernels.CekStaged1Model (blake, boolD, cborBytes, cborUint, serialiseD)
 import PlutusLedgerApi.V3 (
   Address (..),
   Credential (..),
@@ -160,16 +157,12 @@ import Testing.Tx (Tx (..), adaValue, emptyTx)
 
 -- Primitives, CBOR & hex -------------------------------------------------------
 
-blake, sha256, sha3_256, blake2b224, keccak256, ripemd160 :: ByteString -> ByteString
-blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
+sha256, sha3_256, blake2b224, keccak256, ripemd160 :: ByteString -> ByteString
 sha256 = Builtins.fromBuiltin . Builtins.sha2_256 . Builtins.toBuiltin
 sha3_256 = Builtins.fromBuiltin . Builtins.sha3_256 . Builtins.toBuiltin
 blake2b224 = Builtins.fromBuiltin . Builtins.blake2b_224 . Builtins.toBuiltin
 keccak256 = Builtins.fromBuiltin . Builtins.keccak_256 . Builtins.toBuiltin
 ripemd160 = Builtins.fromBuiltin . Builtins.ripemd_160 . Builtins.toBuiltin
-
-serialiseD :: Data -> ByteString
-serialiseD = LBS.toStrict . Serialise.serialise
 
 deserialiseD :: ByteString -> Data
 deserialiseD = Serialise.deserialise . LBS.fromStrict
@@ -182,9 +175,6 @@ hexBS h = case Base16.decode h of
 hexData :: ByteString -> Data
 hexData = deserialiseD . hexBS
 
-intToBEFixed :: Int -> Integer -> ByteString
-intToBEFixed k n = BS.pack [fromInteger ((n `shiftR` (8 * (k - 1 - i))) .&. 0xff) | i <- [0 .. k - 1]]
-
 intToBE :: Integer -> ByteString
 intToBE 0 = BS.empty
 intToBE n = BS.reverse (go n)
@@ -195,34 +185,8 @@ intToBE n = BS.reverse (go n)
 beToInt :: ByteString -> Integer
 beToInt = BS.foldl' (\acc b -> (acc `shiftL` 8) + toInteger b) 0
 
-intToLE :: Integer -> ByteString
-intToLE = BS.reverse . intToBE
-
 leToInt :: ByteString -> Integer
 leToInt = beToInt . BS.reverse
-
-cborUint :: Integer -> ByteString
-cborUint n
-  | n < 0 = error "cborUint: negative"
-  | n < 24 = BS.singleton (fromInteger n)
-  | n < 256 = BS.pack [0x18, fromInteger n]
-  | n < 65536 = BS.pack [0x19, fromInteger (n `div` 256), fromInteger (n `mod` 256)]
-  | n < 4294967296 = BS.cons 0x1a (intToBEFixed 4 n)
-  | otherwise = BS.cons 0x1b (intToBEFixed 8 n)
-
-cborBytes :: ByteString -> ByteString
-cborBytes bs =
-  let len = toInteger (BS.length bs)
-      hd
-        | len < 24 = BS.singleton (fromInteger (0x40 + len))
-        | len < 256 = BS.pack [0x58, fromInteger len]
-        | len < 65536 = BS.pack [0x59, fromInteger (len `div` 256), fromInteger (len `mod` 256)]
-        | otherwise = BS.cons 0x5a (intToBEFixed 4 len)
-   in hd <> bs
-
-boolD :: Bool -> Data
-boolD False = Constr 0 []
-boolD True = Constr 1 []
 
 optD :: Maybe Data -> Data
 optD Nothing = Constr 1 []
@@ -659,12 +623,6 @@ loopCursorD (Just (cur, st)) = Constr 0 [Constr 0 [I cur, st]]
 productStateD :: Integer -> Integer -> Integer -> Integer -> Data
 productStateD carry borrow ord inc = Constr 0 [I carry, I borrow, I ord, I inc]
 
-carryD :: TxOutRef -> Integer -> Data
-carryD ref off = Constr 0 [toData ref, I off]
-
-serialiseStateD :: Data -> ByteString -> Data -> Maybe Data -> Data
-serialiseStateD frame stackRoot frontier carry = Constr 0 [frame, B stackRoot, frontier, optD carry]
-
 serialiseHopD :: [TxOutRef] -> [Integer] -> [Data] -> ByteString -> Data
 serialiseHopD refs order restore base =
   Constr 0 [List (map toData refs), List (map I order), List restore, B base]
@@ -725,8 +683,7 @@ schnorrKey = hexBS "56b328b30c8bf5839e24058747879408bdb36241dc9c2e7c619faa12b292
 onCurveKey = BS.replicate 31 0 <> "\x01"
 offCurveKey = BS.replicate 32 0xff
 
-ed25519Sig9216, ed25519Sig65536, schnorrSig9216, schnorrSig65536 :: ByteString
+ed25519Sig9216, schnorrSig9216, schnorrSig65536 :: ByteString
 ed25519Sig9216 = hexBS "d961b8397dbf30f76137bd920c359287df486c4cc3429ac75d66c07ed190ee71f35222fdd9d67e7418ab5b6c93099e6ffa30f5ffb50460695f1239386e9b030d"
-ed25519Sig65536 = hexBS "04ed5fc52f4a8159c2ad55d0e9f0ff67c4f3164646bd7c34ca24ffcd4b1d893d9dfab324d99afc373aa9cca144cd681fc43c94fff1449567fcf8c6ad57704807"
 schnorrSig9216 = hexBS "66e5eecf14219364f9540e4f1dbd92696b35baec085c75995e0f2cbe34f9668e7809385bdb78b1f74d522e2bdebbaca97625af6f261f4a78771141bea1b6bbcf"
 schnorrSig65536 = hexBS "5f88e4bb68977fe0cc5f49a5583e4c14d45767ff6f031dfbd46a664dccb7009b464344b921a72ec1c44edd9ae892654d683d3e67fe3cf7149e74aa20c22c17ca"

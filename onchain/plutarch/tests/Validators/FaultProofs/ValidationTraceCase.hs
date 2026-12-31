@@ -41,7 +41,7 @@ import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
 import Validators.ProtocolParams (policyParam, withParams)
 import Validators.FaultProofs.SubjectFixture (protocolPolicy, protocolRef)
-import Validators.FaultProofs.StepCases (inline, none, purposeCases, refAt, some)
+import Validators.FaultProofs.StepCases (none, purposeCases, refAt, some)
 
 -- Shared protocol hashes & tx helpers -----------------------------------------
 
@@ -906,32 +906,25 @@ caseV1Cases =
       bondIn = TxInInfo bondRef (TxOut (scrAddr bondV1H) (value bondLovelace [(cs casePolicyH, tn bMarker, 1)]) (inline (bondDatumD hdrHash proverH cid)) Nothing)
       afterDeadline = defenseDeadlineModel cOpen + 1
       -- Convicted: open_threads=0, defender_won=False, neither=False
-      convictTx =
-        let fpOut = TxOut (scrAddr fpAddrH) (value fraudProofOutputLovelace [(cs fpPolicyH, tn thTokName, 1)]) (inline (Constr 0 [B proverH])) Nothing
-            lockOut = TxOut (scrAddr fpAddrH) (value fraudProofOutputLovelace [(cs casePolicyH, tn cid, 1), (cs casePolicyH, tn bMarker, 1)]) NoOutputDatum Nothing
-            bondOut = TxOut (keyAddr proverH) (adaValue bondLovelace) (inline (toData bondRef)) Nothing
-            remOut = TxOut (keyAddr proverH) (adaValue (caseFloorLovelace - 2 * fraudProofOutputLovelace - 200_000)) (inline (toData caseRef)) Nothing
-         in emptyTx
-              { inputs = [caseInOf cOpen, bondIn]
-              , referenceInputs = [configRef, hubRefIn]
-              , outputs = [bondOut, remOut, fpOut, lockOut]
-              , fee = 200_000
-              , mint = [(cs threadPolicyH, tn thTokName, -1), (cs fpPolicyH, tn thTokName, 1)]
-              , validRange = fromLower afterDeadline
-              }
       -- Case floor is 2M + 2M = 4M, and 2 * 2M = 4M, so fund case with 6M so remainder > 0!
       caseVal6M = value 6_000_000 [(cs threadPolicyH, tn thTokName, 1), (cs casePolicyH, tn cid, 1)]
       caseIn6M csSpec = TxInInfo caseRef (TxOut (scrAddr casePolicyH) caseVal6M (inline (caseD csSpec)) Nothing)
       convictTx6M =
-        convictTx
-          { inputs = [caseIn6M cOpen, bondIn]
-          , outputs =
-              [ TxOut (keyAddr proverH) (adaValue bondLovelace) (inline (toData bondRef)) Nothing
-              , TxOut (keyAddr proverH) (adaValue (6_000_000 - 2 * fraudProofOutputLovelace - 200_000)) (inline (toData caseRef)) Nothing
-              , convictTx.outputs !! 2
-              , convictTx.outputs !! 3
-              ]
-          }
+        let fpOut = TxOut (scrAddr fpAddrH) (value fraudProofOutputLovelace [(cs fpPolicyH, tn thTokName, 1)]) (inline (Constr 0 [B proverH])) Nothing
+            lockOut = TxOut (scrAddr fpAddrH) (value fraudProofOutputLovelace [(cs casePolicyH, tn cid, 1), (cs casePolicyH, tn bMarker, 1)]) NoOutputDatum Nothing
+         in emptyTx
+              { inputs = [caseIn6M cOpen, bondIn]
+              , referenceInputs = [configRef, hubRefIn]
+              , outputs =
+                  [ TxOut (keyAddr proverH) (adaValue bondLovelace) (inline (toData bondRef)) Nothing
+                  , TxOut (keyAddr proverH) (adaValue (6_000_000 - 2 * fraudProofOutputLovelace - 200_000)) (inline (toData caseRef)) Nothing
+                  , fpOut
+                  , lockOut
+                  ]
+              , fee = 200_000
+              , mint = [(cs threadPolicyH, tn thTokName, -1), (cs fpPolicyH, tn thTokName, 1)]
+              , validRange = fromLower afterDeadline
+              }
       convictRed = caseCloseRedeemerD (inIdxOf convictTx6M bondRef) 0 1
       -- Regression test: spending 2 Convicted case_v1 UTxOs with the SAME (threadPolicy, threadName)
       -- must be REJECTED by pnoOtherHolder (blocks thread-token detachment & bounty theft).

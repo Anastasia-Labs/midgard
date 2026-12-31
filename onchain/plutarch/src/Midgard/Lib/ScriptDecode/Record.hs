@@ -10,8 +10,6 @@ held only under the token named by its script hash, which
 field, so no other shape can stand under that token. Probe agreement holds on
 well-formed records; on a datum of another shape under the token the port
 reads on where Aiken fails.
-
-They belong in "Midgard.Lib.ScriptDecode.Machine".
 -}
 module Midgard.Lib.ScriptDecode.Record (
   phase2None,

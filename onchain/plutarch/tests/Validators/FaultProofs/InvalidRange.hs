@@ -130,7 +130,7 @@ step02Closing =
       forInputAbsent = forcedSubject tid "\x81" (Just inputAbsentReason)
       forPhase8Net = forcedSubject tid "\x81" (Just netMismatchReason)
       forPhase12 = forcedSubject tid "\x81" (Just phase12Reason)
-      badSub = Constr 0 [I 1, I 0, I 0, bytes 31 0xd2 `seq` B (bytes 31 0xd2), B "", none]
+      badSub = Constr 0 [I 1, I 0, I 0, B (bytes 31 0xd2), B "", none]
    in Closing
         { parameters = blueprintOrder3
         , threadName = BS.pack cat4 <> hash28 0x5a

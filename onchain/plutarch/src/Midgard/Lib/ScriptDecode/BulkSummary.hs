@@ -15,8 +15,6 @@ the bits of one script, or read from a frame or control a step wrote (C4,
 -}
 module Midgard.Lib.ScriptDecode.BulkSummary (
   -- * Summaries and entries
-  pcborNat,
-  pconsCborNat,
   listNodeHead,
   unitSummary,
   trueSummary,

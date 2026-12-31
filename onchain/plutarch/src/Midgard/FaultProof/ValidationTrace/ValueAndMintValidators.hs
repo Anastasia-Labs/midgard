@@ -1,8 +1,8 @@
-{- | Validation-trace @ValueAndMint@ validators (P100 + P101): ports all 13
+{- | Validation-trace @ValueAndMint@ validators: ports all 13
 blueprint validators (26 handlers) under
 @onchain/aiken/validators/fraud-proofs/validation-trace/@:
 
-* P100 (8 spend semantic validators):
+* 8 spend semantic validators:
   * @value_and_mint_begin_semantic_v1.main@ ('vtValueAndMintBeginSemanticV1')
   * @value_and_mint_finalize_semantic_v1.main@ ('vtValueAndMintFinalizeSemanticV1')
   * @value_and_mint_mint_finish_semantic_v1.main@ ('vtValueAndMintMintFinishSemanticV1')
@@ -11,7 +11,7 @@ blueprint validators (26 handlers) under
   * @value_and_mint_replay_finish_semantic_v1.main@ ('vtValueAndMintReplayFinishSemanticV1')
   * @value_and_mint_output_descriptor_semantic_v1.main@ ('vtValueAndMintOutputDescriptorSemanticV1', takes 'Env')
   * @value_and_mint_replay_input_semantic_v1.main@ ('vtValueAndMintReplayInputSemanticV1')
-* P101 (5 validators: 3 yield-dispatched asset spend + 1 withdraw yield + 1 prepare):
+* 5 validators: 3 yield-dispatched asset spend + 1 withdraw yield + 1 prepare:
   * @value_and_mint_v1.main@ ('vtValueAndMintV1')
   * @value_and_mint_asset_fold_yield.main@ ('vtValueAndMintAssetFoldYield', withdraw)
   * @value_and_mint_replay_asset_semantic_v1.main@ ('vtValueAndMintReplayAssetSemanticV1')
@@ -22,11 +22,11 @@ Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/@ builds transactions
 and reads datums / auxiliary evidence only, never decoding spend redeemers. All
 12 spend validators enforce D2 same-name sibling-thread uniqueness via
-'pcontinueValidationTrace' / 'pthreadInput'; the 3 asset-fold spend validators
+'pcontinueValidationTraceUnpacked' / 'pthreadInput'; the 3 asset-fold spend validators
 authenticate the shared rewarding yield via 'prequireSemanticYieldV1' (L3/L8/L17).
 -}
 module Midgard.FaultProof.ValidationTrace.ValueAndMintValidators (
-  -- * P100 (8 validators)
+  -- * Spend semantic validators (8)
   vtValueAndMintBeginSemanticV1,
   vtValueAndMintFinalizeSemanticV1,
   vtValueAndMintMintFinishSemanticV1,
@@ -36,7 +36,7 @@ module Midgard.FaultProof.ValidationTrace.ValueAndMintValidators (
   vtValueAndMintOutputDescriptorSemanticV1,
   vtValueAndMintReplayInputSemanticV1,
 
-  -- * P101 (5 validators)
+  -- * Prepare, asset-fold yield and asset-fold dispatchers (5)
   vtValueAndMintV1,
   vtValueAndMintAssetFoldYield,
   vtValueAndMintReplayAssetSemanticV1,
@@ -112,7 +112,7 @@ prequireAssetFoldYield tx authPolicy yieldIdxD body =
     (prequireSemanticYieldV1 tx authPolicy (pconstant assetFoldRole) (pasInt # yieldIdxD))
     body
 
--- P100: 8 spend semantic validators -------------------------------------------
+-- 8 spend semantic validators -------------------------------------------------
 
 -- | @fraud_proofs/validation_trace/value_and_mint_begin_semantic_v1.main@.
 vtValueAndMintBeginSemanticV1 :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
@@ -191,7 +191,7 @@ vtValueAndMintReplayInputSemanticV1 env =
           )
       _ -> \_ -> error "pfieldsN 9 binds nine fields"
 
--- P101: 5 validators (prepare + withdraw yield + 3 asset-fold dispatchers) ----
+-- 5 validators (prepare + withdraw yield + 3 asset-fold dispatchers) ----------
 
 {- | @fraud_proofs/validation_trace/value_and_mint_v1.main@.
 

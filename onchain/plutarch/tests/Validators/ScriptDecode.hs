@@ -11,7 +11,6 @@ import Validators.ScriptDecode.StakeFixtures (
   bs,
   emptyRoot,
   false,
-  inline,
   link,
   mh,
   refData,

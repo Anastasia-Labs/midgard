@@ -142,9 +142,6 @@ redeemerCases = [minting label redeemer [] verdict | (label, redeemer, verdict) 
 scriptAddress :: Address
 scriptAddress = Address (ScriptCredential (ScriptHash (unCurrencySymbol policy))) Nothing
 
-inline :: Data -> OutputDatum
-inline = OutputDatum . Datum . dataToBuiltinData
-
 output :: OutputDatum -> TxOut
 output datum = TxOut scriptAddress (adaValue 2_000_000) datum Nothing
 

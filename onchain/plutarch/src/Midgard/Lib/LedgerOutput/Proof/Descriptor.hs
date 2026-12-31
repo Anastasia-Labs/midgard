@@ -5,7 +5,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Terminal descriptor fact checkers, descriptor-yield dispatch, and
-step-yield dispatch/witness/attestation helpers (K127-lo-proof, Part 1 of 2):
+step-yield dispatch/witness/attestation helpers:
 
 * @onchain/aiken/lib/midgard/ledger-output-proof-descriptor.ak@ (100%):
   'pterminalScan', 'pvalueSummaryIsPinned', 'pdatumSummaryIsPinned',

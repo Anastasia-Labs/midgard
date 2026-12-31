@@ -24,7 +24,6 @@ import AdversarialMatrix.Common (
   ScriptRun (..),
   blake256,
   chunkCred,
-  chunkPurpose,
   forced64Membership,
   mkBranch64Neighbors,
   mkBranch64NonMemRoot,
@@ -76,7 +75,6 @@ import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
-  inline,
   none,
   ownRef,
   refAt,

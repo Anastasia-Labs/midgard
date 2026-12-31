@@ -335,7 +335,7 @@ signerMembershipSiblings hashes leafIdx =
       findPeakRange offset bit
         | bit < 0 = error "signerMembershipSiblings: index out of range"
         | testBit n bit =
-            let size = 1 * (2 ^ bit)
+            let size = 2 ^ bit
              in if leafIdx < offset + size
                   then (offset, size)
                   else findPeakRange (offset + size) (bit - 1)

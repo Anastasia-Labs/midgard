@@ -4,27 +4,29 @@ through the probes of @tests/fixtures/aiken-kernel-probes@.
 Expected values come from the Aiken unit-test goldens
 (@ledger-output-scan-v1.test.ak@, @ledger-output-scan-narrow.test.ak@,
 @ledger-output-value-size-fixture-v1.ak@) and from an independent Haskell model
-of the scanner and its wire codec in this module.
+of the scanner and its wire codec in this module, with the Merkle helpers from
+the shared "Kernels.LedgerOutput.Model".
 -}
 module Kernels.LedgerOutputScan (tests) where
 
-import Data.Bits (shiftL, testBit)
+import Data.Bits (shiftL)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Char8 qualified as Char8
 import Data.Maybe (fromJust)
 import Data.Text (Text)
-import Kernels.Cbor.Batch (Family, probes)
+import Kernels.Cbor.Batch (fails, probes)
 import Kernels.Cbor.Model (decode, headAt, minimalHead, serialise)
-import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pconstrOf, pnonEmpty)
+import Kernels.LedgerOutput.Model (assetLeaf, branch, hx, peaksOf)
+import Kernels.LedgerOutput.Support (boolD, boolData, expecting, int, maybeD, optionData, str)
+import Midgard.Lib.Data (pat, pcaseInt, pcaseList, pcheck, pconstr, pconstrFields, pnonEmpty)
 import Midgard.Lib.LedgerOutput.Scan
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
 import Midgard.Scripts (compiled)
 import Plutarch.Prelude
 import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3 (CurrencySymbol (CurrencySymbol), Data (B, Constr, I, List), ScriptPurpose (Minting), TokenName (TokenName), toData)
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase, (@?=))
 import Testing.Differential (evaluated)
@@ -33,27 +35,10 @@ import Testing.Tx (Tx (..), emptyTx, mintingContext)
 
 -- Helpers -------------------------------------------------------------------------
 
-hx :: ByteString -> ByteString
-hx s = case Base16.decode s of
-  Right b -> b
-  Left err -> error ("bad hex: " <> err)
-
-blake256 :: ByteString -> ByteString
-blake256 = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
 maxLeafCount, maxValueBytes, uint64Bound :: Integer
 maxLeafCount = 4_294_967_295
 maxValueBytes = 5_000
 uint64Bound = 18_446_744_073_709_551_616
-
-boolData :: Bool -> Data
-boolData b = Constr (if b then 1 else 0) []
-
-optionData :: Maybe Data -> Data
-optionData = maybe (Constr 1 []) (\d -> Constr 0 [d])
-
-expecting :: (a -> Data) -> Maybe a -> Want
-expecting f = maybe Fails (Returns . f)
 
 hexName :: ByteString -> String
 hexName b
@@ -61,26 +46,6 @@ hexName b
   | otherwise = Char8.unpack (Base16.encode (BS.take 10 b)) <> "..(" <> show (BS.length b) <> "B)"
 
 -- Independent Merkle frontier & CBOR model ----------------------------------------
-
-branchHash :: ByteString -> ByteString -> ByteString
-branchHash l r = blake256 ("MidgardValidationMerkleBranchV1" <> l <> r)
-
-fullTree :: [ByteString] -> ByteString
-fullTree [x] = x
-fullTree xs = branchHash (fullTree l) (fullTree r)
-  where
-    (l, r) = splitAt (length xs `div` 2) xs
-
-peaksOf :: [ByteString] -> [(Integer, ByteString)]
-peaksOf leaves = reverse (go 31 leaves)
-  where
-    go :: Int -> [ByteString] -> [(Integer, ByteString)]
-    go h rest
-      | h < 0 = []
-      | testBit (length leaves) h =
-          let (mine, others) = splitAt (1 `shiftL` h) rest
-           in (toInteger h, fullTree mine) : go (h - 1) others
-      | otherwise = go (h - 1) rest
 
 frontierWfM :: Integer -> [(Integer, ByteString)] -> Bool
 frontierWfM count peaks = count >= 0 && count <= maxLeafCount && go count 0 peaks
@@ -102,7 +67,7 @@ appendLeafM count peaks leaf
     carry remCount h c ps
       | remCount `mod` 2 == 0 = (h, c) : ps
       | otherwise = case ps of
-          ((_, l) : more) -> carry (remCount `div` 2) (h + 1) (branchHash l c) more
+          ((_, l) : more) -> carry (remCount `div` 2) (h + 1) (branch l c) more
           [] -> error "well-formed frontier missing peak"
 
 encodeBytesM :: ByteString -> ByteString
@@ -117,16 +82,6 @@ encodeFrontierM :: [(Integer, ByteString)] -> ByteString
 encodeFrontierM peaks =
   minimalHead 4 (toInteger (length peaks))
     <> mconcat ["\x82" <> encodeIntM h <> encodeBytesM hsh | (h, hsh) <- peaks]
-
-assetLeafHashM :: ByteString -> ByteString -> Integer -> Maybe ByteString
-assetLeafHashM policy name qty
-  | BS.length policy == 28 && BS.length name <= 32 && qty > 0 =
-      Just . blake256 $
-        "MidgardLedgerOutputAssetLeafV1\x83\x58\x1c"
-          <> policy
-          <> encodeBytesM name
-          <> encodeIntM qty
-  | otherwise = Nothing
 
 isCanonicalAddrM :: ByteString -> Bool
 isCanonicalAddrM bs = case BS.length bs of
@@ -611,7 +566,7 @@ stepAssetM c win wOff = do
   let ordered = c.cPolicyAssetCursor == 0 || c.cPreviousAssetName < name
   if BS.length c.cCurrentPolicy == 28 && BS.length name <= 32 && ordered && qty > 0 && c.cAssetRemaining > 0 && c.cAssetCount < maxLeafCount
     then do
-      leaf <- assetLeafHashM c.cCurrentPolicy name qty
+      leaf <- assetLeaf c.cCurrentPolicy name qty
       peaks' <- appendLeafM c.cAssetCount c.cAssetPeaks leaf
       let remA = c.cAssetRemaining - 1
           donePol = remA == 0
@@ -1437,20 +1392,6 @@ terminalCases checkWf =
 
 -- Port marshalling ----------------------------------------------------------------
 
-intArg :: Integer -> Term s (PBuiltinList PData) -> Term s PInteger
-intArg n xs = pasInt # pat n xs
-
-strArg :: Integer -> Term s (PBuiltinList PData) -> Term s PByteString
-strArg n xs = pasByteStr # pat n xs
-
-boolD :: Term s PBool -> Term s PData
-boolD b = pif b (pconstant (Constr 1 [])) (pconstant (Constr 0 []))
-
-maybeD :: (PlutusType a) => (Term s a -> Term s PData) -> Term s (PMaybe a) -> Term s PData
-maybeD f m = pmatch m $ \case
-  PJust x -> pconstrOf 0 [f x]
-  PNothing -> pconstant (Constr 1 [])
-
 scanControlOf :: Term s PData -> Term s PScanControl
 scanControlOf = pfromControlData
 
@@ -1460,12 +1401,12 @@ scanControlD = ptoControlData
 -- | Mirrors @written_field@ of @ledger_output_scan_v1.ak@.
 writtenFieldPort :: Term s (PBuiltinList PData :--> PData)
 writtenFieldPort = plam $ \a ->
-  pwithScanControl (pdecodeWrittenControl # strArg 0 a) $ \c ->
+  pwithScanControl (pdecodeWrittenControl # str 0 a) $ \c ->
     let plus2 d = pasInt # d + 2
         lenB d = plengthBS # (pasByteStr # d)
         listLen = pfix $ \self -> plam $ \xs -> pcaseList xs 0 (\_ rest -> 1 + self # rest)
         firstPeak f = pcaseList c.assetPeaks 0 (\p _ -> f (pconstrFields p))
-     in plet (intArg 1 a) $ \field ->
+     in plet (int 1 a) $ \field ->
           pI $
             pif
               (field #< 0 #|| 24 #< field)
@@ -1502,9 +1443,6 @@ writtenFieldPort = plam $ \a ->
 
 -- Test tree -----------------------------------------------------------------------
 
-failsOf :: [Family] -> [ProbeCase]
-failsOf fams = [c | (_, cs) <- fams, c <- cs, case c.want of Fails -> True; _ -> False]
-
 -- | Duplicate key 2 in a 4-entry output map is cleanly rejected (returns @None@).
 dupKey2DefectTests :: TestTree
 dupKey2DefectTests =
@@ -1512,13 +1450,13 @@ dupKey2DefectTests =
     "duplicate key 2 in 4-entry output map (rejected as None)"
     [ defectProbe
         "ledger_output_scan_v1.step.mint"
-        (\a -> maybeD scanControlD (pstep # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (\a -> maybeD scanControlD (pstep # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
     , defectProbe
         "ledger_output_scan_v1.step_well_formed.mint"
-        (\a -> maybeD scanControlD (pstepWellFormed # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (\a -> maybeD scanControlD (pstepWellFormed # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
     , defectProbe
         "ledger_output_scan_v1.step_optional.mint"
-        (\a -> maybeD scanControlD (pstepOptional # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (\a -> maybeD scanControlD (pstepOptional # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
     ]
   where
     policy = CurrencySymbol "\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa"
@@ -1606,30 +1544,30 @@ tests =
     , probes
         "ledger_output_scan_v1.control_from_data.mint"
         (plam $ \a -> pat 0 (pto (pcontrolFromData # pat 0 a)))
-        [("refused, read for version alone", failsOf fromDataFamilies)]
+        [("refused, read for version alone", fails fromDataFamilies)]
     , probes
         "ledger_output_scan_v1.decode_written_control.mint"
-        (plam $ \a -> scanControlD (pdecodeWrittenControl # strArg 0 a))
+        (plam $ \a -> scanControlD (pdecodeWrittenControl # str 0 a))
         writtenFamilies
     , probes
         "ledger_output_scan_v1.decode_written_control.mint"
-        (plam $ \a -> pat 0 (pto (pdecodeWrittenControl # strArg 0 a)))
-        [("refused, read for version alone", failsOf writtenFamilies)]
+        (plam $ \a -> pat 0 (pto (pdecodeWrittenControl # str 0 a)))
+        [("refused, read for version alone", fails writtenFamilies)]
     , probes
         "ledger_output_scan_v1.decode_written_control_field.mint"
         writtenFieldPort
         writtenFieldFamilies
     , probes
         "ledger_output_scan_v1.decode_written_then_terminal.mint"
-        (plam $ \a -> boolD (pterminalIsExact # (pdecodeWrittenControl # strArg 0 a) # intArg 1 a))
+        (plam $ \a -> boolD (pterminalIsExact # (pdecodeWrittenControl # str 0 a) # int 1 a))
         (writtenThenTerminalFamilies terminalRawM)
     , probes
         "ledger_output_scan_v1.decode_written_then_terminal_well_formed.mint"
-        (plam $ \a -> boolD (pterminalIsExactWellFormed # (pdecodeWrittenControl # strArg 0 a) # intArg 1 a))
+        (plam $ \a -> boolD (pterminalIsExactWellFormed # (pdecodeWrittenControl # str 0 a) # int 1 a))
         (writtenThenTerminalFamilies terminalWellFormedRawM)
     , probes
         "ledger_output_scan_v1.step.mint"
-        (plam $ \a -> maybeD scanControlD (pstep # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (plam $ \a -> maybeD scanControlD (pstep # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
         [ ("full output traces", traceStepCases stepCase)
         , ("5000B/5001B chunk-boundary cap", capBoundarySteps stepCase)
         , ("each guard and stage", wellFormedGuardSteps [0 .. 6] stepCase)
@@ -1637,21 +1575,21 @@ tests =
         ]
     , probes
         "ledger_output_scan_v1.step_well_formed.mint"
-        (plam $ \a -> maybeD scanControlD (pstepWellFormed # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (plam $ \a -> maybeD scanControlD (pstepWellFormed # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
         [ ("full output traces", traceStepCases stepWfCase)
         , ("5000B/5001B chunk-boundary cap", capBoundarySteps stepWfCase)
         , ("each guard and stage", wellFormedGuardSteps [0 .. 6] stepWfCase)
         ]
     , probes
         "ledger_output_scan_v1.step_headers.mint"
-        (plam $ \a -> maybeD scanControlD (pstepHeaders # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (plam $ \a -> maybeD scanControlD (pstepHeaders # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
         [ ("full output traces (parity & wrong stages)", traceStepCases (narrowCase [0, 1]))
         , ("stage 0-7 guards", wellFormedGuardSteps [0, 1] (narrowCase [0, 1]))
         , ("malformed controls", malformedStepCases (narrowCase [0, 1]))
         ]
     , probes
         "ledger_output_scan_v1.step_assets.mint"
-        (plam $ \a -> maybeD scanControlD (pstepAssets # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (plam $ \a -> maybeD scanControlD (pstepAssets # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
         [ ("full output traces (parity & wrong stages)", traceStepCases (narrowCase [2, 3]))
         , ("5000B/5001B chunk-boundary cap", capBoundarySteps (narrowCase [2, 3]))
         , ("stage 0-7 guards", wellFormedGuardSteps [2, 3] (narrowCase [2, 3]))
@@ -1659,26 +1597,26 @@ tests =
         ]
     , probes
         "ledger_output_scan_v1.step_optional.mint"
-        (plam $ \a -> maybeD scanControlD (pstepOptional # scanControlOf (pat 0 a) # intArg 1 a # strArg 2 a # intArg 3 a))
+        (plam $ \a -> maybeD scanControlD (pstepOptional # scanControlOf (pat 0 a) # int 1 a # str 2 a # int 3 a))
         [ ("full output traces (parity & wrong stages)", traceStepCases (narrowCase [4, 5, 6]))
         , ("stage 0-7 guards", wellFormedGuardSteps [4, 5, 6] (narrowCase [4, 5, 6]))
         , ("malformed controls", malformedStepCases (narrowCase [4, 5, 6]))
         ]
     , probes
         "ledger_output_scan_v1.finish.mint"
-        (plam $ \a -> maybeD scanControlD (pfinish # scanControlOf (pat 0 a) # intArg 1 a))
+        (plam $ \a -> maybeD scanControlD (pfinish # scanControlOf (pat 0 a) # int 1 a))
         [("finish cases", finishCases True)]
     , probes
         "ledger_output_scan_v1.finish_well_formed.mint"
-        (plam $ \a -> maybeD scanControlD (pfinishWellFormed # scanControlOf (pat 0 a) # intArg 1 a))
+        (plam $ \a -> maybeD scanControlD (pfinishWellFormed # scanControlOf (pat 0 a) # int 1 a))
         [("finish well-formed cases", finishCases False)]
     , probes
         "ledger_output_scan_v1.terminal_is_exact.mint"
-        (plam $ \a -> boolD (pterminalIsExact # scanControlOf (pat 0 a) # intArg 1 a))
+        (plam $ \a -> boolD (pterminalIsExact # scanControlOf (pat 0 a) # int 1 a))
         [("terminal cases", terminalCases True)]
     , probes
         "ledger_output_scan_v1.terminal_is_exact_well_formed.mint"
-        (plam $ \a -> boolD (pterminalIsExactWellFormed # scanControlOf (pat 0 a) # intArg 1 a))
+        (plam $ \a -> boolD (pterminalIsExactWellFormed # scanControlOf (pat 0 a) # int 1 a))
         [("terminal well-formed cases", terminalCases False)]
     ]
   where
@@ -1775,7 +1713,7 @@ tests =
         , testCase "multi-asset scan peaks match independent Merkle model" $ do
             let (term, exact) = runScan outputMultiAsset
                 pol55 = BS.replicate 28 0x55
-                leaves = [fromJust (assetLeafHashM pol55 "\x00\x00" 42), fromJust (assetLeafHashM pol55 "\xff" 7)]
+                leaves = [fromJust (assetLeaf pol55 "\x00\x00" 42), fromJust (assetLeaf pol55 "\xff" 7)]
             exact @?= True
             term.cCardanoValueSize @?= 46
             term.cAssetCount @?= 2

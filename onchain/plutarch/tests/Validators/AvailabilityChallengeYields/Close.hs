@@ -130,9 +130,6 @@ challengerAddr = keyAddr challengerKey
 txIdOf :: Word8 -> TxId
 txIdOf = TxId . toBuiltin . bs 32
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 none :: Data
 none = Constr 1 []
 

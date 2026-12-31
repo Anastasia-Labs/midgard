@@ -15,12 +15,12 @@ module Validators.FaultProofs.NativeScriptInvalid (tests) where
 import Control.Exception (evaluate)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.List (elemIndex, isInfixOf, sortOn)
+import Data.List (isInfixOf, sortOn)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Word (Word8)
-import Kernels.LoProof1Model (boundedItemCommitmentM, hashChunkM)
+import Kernels.LoProof1Model (boundedItemCommitmentM)
 import Kernels.NativeTxSupport (be, blake, certifiedC, encItem, inlineC, split)
 import Midgard.FaultProof.NativeScriptInvalid (witnessNativeScriptFalseTag)
 import PlutusCore qualified as PLC
@@ -29,23 +29,30 @@ import PlutusLedgerApi.V3 (Data (..), ScriptPurpose (..), TxInInfo (..), TxOut (
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
-import Testing.Tx (Tx (..), adaValue, emptyTx, value)
+import Testing.Tx (Tx (..), adaValue, inline, value)
 import Validators.FaultProofs.ScriptDecodingModel (
+  EvalSnap (..),
   FrameM (..),
-  cborBytesM,
+  HopPlan (..),
+  allPayload,
+  buildSignerPeaksM,
   cborUintM,
+  chunkProofAny,
   frameDataM,
-  hashFrameM,
+  peaksDataM,
   plutusV3Item,
+  relinkFrames,
+  sigPayload,
+  signerProofM,
+  snapRoot,
+  wrapNative,
  )
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
   cancelCases,
   continueCases,
-  inline,
   none,
-  prover,
   purposeCases,
   refAt,
   roles,
@@ -74,8 +81,8 @@ import Validators.FaultProofs.SubjectFixture (
   hash28,
   headerDataFor,
   inputAt,
+  mkContTx,
   mkTxFixture,
-  nextOut,
   otherVkey,
   otherVkeyHash,
   outputAtAddr,
@@ -90,7 +97,6 @@ import Validators.FaultProofs.SubjectFixture (
   symbolBytes,
   terminalHash,
   threadCs,
-  threadIn,
   threadNameFor,
   threadOut,
   tn,
@@ -125,30 +131,15 @@ assertFitsL1 title c = testCase (c.name <> " [within L1 10B CPU / 14M MEM]") $ d
 
 -- Script, checkpoint, MMR & ChunkProofV1 models -------------------------------
 
-sigPayload :: ByteString -> ByteString
-sigPayload kh = "\x82\x00\x58\x1c" <> kh
-
 afterPayload :: Integer -> ByteString
 afterPayload slot = "\x82\x04" <> cborUintM slot
 
 beforePayload :: Integer -> ByteString
 beforePayload slot = "\x82\x05" <> cborUintM slot
 
-allPayload :: [ByteString] -> ByteString
-allPayload xs =
-  let n = toInteger (length xs)
-      arrHd
-        | n < 24 = BS.singleton (fromInteger (0x80 + n))
-        | n < 256 = BS.pack [0x98, fromInteger n]
-        | otherwise = "\x99" <> be 2 n
-   in "\x82\x01" <> arrHd <> mconcat xs
-
 nestedAllPayload :: Int -> ByteString -> ByteString
 nestedAllPayload 0 leaf = leaf
 nestedAllPayload n leaf = allPayload [nestedAllPayload (n - 1) leaf]
-
-wrapNative :: ByteString -> ByteString
-wrapNative pay = "\x82\x00" <> cborBytesM pay
 
 walkCheckpointBytes :: ByteString -> Integer -> Integer -> Integer -> Integer -> Integer -> ByteString
 walkCheckpointBytes txId fIdx total cnt next off =
@@ -186,86 +177,8 @@ gramCheckpointBytes txId fIdx comm total decl next off =
 gramCheckpointHash :: ByteString -> ByteString
 gramCheckpointHash bs = blake ("MidgardFieldGrammarCheckpointV1" <> bs)
 
-signerLeafM :: ByteString -> ByteString
-signerLeafM kh = blake ("MidgardSignerLeafV1\x58\x1c" <> kh)
-
-branchM :: ByteString -> ByteString -> ByteString
-branchM l r = blake ("MidgardValidationMerkleBranchV1" <> l <> r)
-
-buildSignerPeaksM :: [ByteString] -> [(Integer, ByteString)]
-buildSignerPeaksM = foldl add []
-  where
-    add ps kh = merge (0, signerLeafM kh) ps
-    merge (h, r) ((h', l) : rest) | h == h' = merge (h + 1, branchM l r) rest
-    merge p ps = p : ps
-
-peaksDataM :: [(Integer, ByteString)] -> Data
-peaksDataM ps = List [Constr 0 [I h, B r] | (h, r) <- ps]
-
--- | Independent MMR sibling path for arbitrary leaf count and index.
-mmrSiblingsM :: [ByteString] -> Int -> [ByteString]
-mmrSiblingsM leaves = go leaves
-  where
-    go level ix
-      | odd (length level) && ix == length level - 1 = []
-      | otherwise =
-          let sibIx = if even ix then ix + 1 else ix - 1
-              sib = level !! sibIx
-           in sib : go (pairUp level) (ix `div` 2)
-    pairUp (l : r : rest) = branchM l r : pairUp rest
-    pairUp _ = []
-
--- | Arbitrary-size @ChunkProofV1@ matching @Midgard.Lib.Cbor.BoundedItem.pverifyChunk@.
-chunkProofAny :: Integer -> Integer -> ByteString -> Int -> Data
-chunkProofAny fieldIdx itemIdx item chunkIdx =
-  let (_, peaks, chunks) = boundedItemCommitmentM fieldIdx itemIdx item
-      leaves = [hashChunkM fieldIdx itemIdx (toInteger i) c | (i, c) <- zip [0 :: Int ..] chunks]
-      sibs = mmrSiblingsM leaves chunkIdx
-   in Constr
-        0
-        [ I 1
-        , I fieldIdx
-        , I itemIdx
-        , I (toInteger (BS.length item))
-        , I (toInteger chunkIdx)
-        , B (chunks !! chunkIdx)
-        , peaksDataM peaks
-        , List (B <$> sibs)
-        ]
-
 itemCommM :: Integer -> ByteString -> ByteString
 itemCommM itemIdx item = let (comm, _, _) = boundedItemCommitmentM 6 itemIdx item in comm
-
--- | Build @SignerSetProofV1@ (tags 1..5) for any sorted signer key list and target key.
-signerProofM :: [ByteString] -> ByteString -> Data
-signerProofM signers kh =
-  let leaves = signerLeafM <$> signers
-      peaks = peaksDataM (buildSignerPeaksM signers)
-   in case elemIndex kh signers of
-        Just ix ->
-          Constr 1 [peaks, I (toInteger ix), List (B <$> mmrSiblingsM leaves ix)]
-        Nothing -> case signers of
-          [] -> Constr 2 [peaks]
-          (s0 : _)
-            | kh < s0 ->
-                Constr 3 [peaks, B s0, List (B <$> mmrSiblingsM leaves 0)]
-          _ ->
-            let lastIx = length signers - 1
-                sLast = signers !! lastIx
-             in if sLast < kh
-                  then Constr 4 [peaks, B sLast, List (B <$> mmrSiblingsM leaves lastIx)]
-                  else
-                    let loIx = length (takeWhile (< kh) signers) - 1
-                        hiIx = loIx + 1
-                     in Constr
-                          5
-                          [ peaks
-                          , I (toInteger loIx)
-                          , B (signers !! loIx)
-                          , List (B <$> mmrSiblingsM leaves loIx)
-                          , B (signers !! hiIx)
-                          , List (B <$> mmrSiblingsM leaves hiIx)
-                          ]
 
 -- | Tier 3 @FieldPreimageCertificate@ reference inputs & carriage for a >15,148 B field.
 tier3RefsFor :: ByteString -> ByteString -> Integer -> ByteString -> ([TxInInfo], Data)
@@ -298,38 +211,8 @@ tier3RefsFor pol txId fieldIdx preimage =
 
 -- Independent NativeScriptEval hop simulator ----------------------------------
 
-data EvalSnap = EvalSnap
-  { esTotLen :: Integer
-  , esCur :: Integer
-  , esStack :: [FrameM]
-  , esPend :: Maybe Bool
-  }
-
-data HopPlan = HopPlan
-  { hpIn :: EvalSnap
-  , hpOut :: EvalSnap
-  , hpChunks :: [Data]
-  , hpFrames :: [Data]
-  , hpSigners :: [Data]
-  , hpBudget :: Integer
-  }
-
-snapRoot :: EvalSnap -> ByteString
-snapRoot s = case s.esStack of
-  [] -> ""
-  (f : _) -> hashFrameM f
-
 snapDepth :: EvalSnap -> Integer
 snapDepth s = toInteger (length s.esStack)
-
-relinkFrames :: [FrameM] -> [FrameM] -> [FrameM]
-relinkFrames [] carried = carried
-relinkFrames (f : rest) carried =
-  let below = relinkFrames rest carried
-      belowRoot = case below of
-        [] -> ""
-        (b : _) -> hashFrameM b
-   in f {fmTail = belowRoot} : below
 
 readCborArg :: ByteString -> Int -> (Integer, Int)
 readCborArg bs off =
@@ -475,14 +358,6 @@ step05StateD subj tid itemComm vs ve cnt peaks snap =
 
 initialSnap :: EvalSnap
 initialSnap = EvalSnap 0 0 [] Nothing
-
-mkContTx :: ByteString -> ByteString -> Data -> Data -> Tx
-mkContTx dest name inSt outSt =
-  emptyTx
-    { inputs = [threadIn name (stepDatum (some inSt))]
-    , outputs = [nextOut dest name (stepDatum (some outSt))]
-    , signatories = [prover]
-    }
 
 -- Step 01 -----------------------------
 

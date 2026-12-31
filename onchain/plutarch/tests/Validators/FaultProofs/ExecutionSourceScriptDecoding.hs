@@ -5,15 +5,10 @@ module Validators.FaultProofs.ExecutionSourceScriptDecoding (tests) where
 
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
-import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
+import PlutusLedgerApi.V3 (Data (B, Constr, I))
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case, differentialPort)
-import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, finalizeCases, purposeCases, roles, some)
-
-blueprintOrder :: Roles -> [Data]
-blueprintOrder r = [symbol r.proofPolicy, toData (r.proofAddress :: Address), symbol r.threadPolicy]
-  where
-    symbol (CurrencySymbol b) = B (fromBuiltin b)
+import Validators.FaultProofs.StepCases (Closing (..), Roles (..), blueprintOrder, bytes, cancelCases, finalizeCases, purposeCases, roles, some)
 
 named :: [Word8] -> BS.ByteString
 named cat4 = BS.pack cat4 <> bytes 28 0x5a

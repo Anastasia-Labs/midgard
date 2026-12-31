@@ -8,6 +8,7 @@ import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.ScriptDecode.StakeFixtures
 import Validators.ScriptDecode.TermGolden qualified as G
+import Validators.ScriptDecode.ValueFixtures (at, initialMachine, typeBits)
 
 tests :: TestTree
 tests =
@@ -44,9 +45,6 @@ enc = \case
 -- | A program: the version's three naturals, the term, the final padding.
 program :: (Integer, Integer, Integer) -> T -> Run
 program (major, minor, patch) t = runOf (padded (word major <> word minor <> word patch <> enc t))
-
-initial :: Data
-initial = machineAt 0 0 0 0 False [] (ctl 0 [ctl 0 [I 0], I 0, I 0, I 0, I 1, false])
 
 -- | Every term form, in 1.1.0.
 mainProgram :: Run
@@ -103,7 +101,7 @@ frameName = \case
 tickCases :: String -> Run -> [Case]
 tickCases name run =
   [ stakeCase (name <> ": " <> label seg m') Accept (stakeTx run [(seg, m')])
-  | (seg, m') <- nubBy (\(a, x) (b, y) -> label a x == label b y) (walkSegments prover run 1 400 initial [])
+  | (seg, m') <- nubBy (\(a, x) (b, y) -> label a x == label b y) (walkSegments prover run 1 400 initialMachine [])
   ]
   where
     label seg m' =
@@ -114,10 +112,6 @@ tickCases name run =
     isReturn m = case controlOf m of Constr 3 _ -> True; _ -> False
 
 -- * Crafted machines
-
--- | A machine at bit @cursor@ of the Flat bytes, version 1.1.0 unless given.
-at :: Integer -> [Data] -> Data -> Data
-at cursor = machineAt cursor 12 0 0 False
 
 cTerm, cConsBit :: Data
 cTerm = ctl 2 []
@@ -141,10 +135,6 @@ assetInner = frame 15 [B (bs 28 0x0c), I 0, none, false]
 
 cTypes :: Data
 cTypes = ctl 7 [I 0, I 1, I 0, false, List []]
-
--- | Type tags: a cons bit and four bits each, then the closing bit.
-typeBits :: [Integer] -> [Bit]
-typeBits tags = concatMap (\t -> True : bitsOf 4 t) tags <> [False]
 
 -- | A natural of @n@ groups, each carrying @payload@, the last one closing it.
 groups :: Int -> Integer -> [Bit]
@@ -237,11 +227,11 @@ walkCases =
   tickCases "main program" mainProgram
     <> tickCases "open program" openProgram
     <> tickCases "constant program" constantProgram
-    <> [ stakeCase "main program: the whole walk in segments of 7 ticks" Accept (stakeTx mainProgram (walkSegments prover mainProgram 7 50 initial []))
-       , stakeCase "main program: the whole walk in one segment" Accept (stakeTx mainProgram (take 1 (walkSegments prover mainProgram 400 2 initial [])))
-       , stakeCase "constr in 1.0.0: the walk to its refusal" Accept (let r = program (1, 0, 0) (TConstr 0 []) in stakeTx r (walkSegments prover r 3 20 initial []))
+    <> [ stakeCase "main program: the whole walk in segments of 7 ticks" Accept (stakeTx mainProgram (walkSegments prover mainProgram 7 50 initialMachine []))
+       , stakeCase "main program: the whole walk in one segment" Accept (stakeTx mainProgram (take 1 (walkSegments prover mainProgram 400 2 initialMachine [])))
+       , stakeCase "constr in 1.0.0: the walk to its refusal" Accept (let r = program (1, 0, 0) (TConstr 0 []) in stakeTx r (walkSegments prover r 3 20 initialMachine []))
        , stakeCase "no segment and no link" Accept (stakeTx mainProgram [])
-       , stakeCase "open program: the whole walk, a tick a segment" Accept (stakeTx openProgram (walkSegments prover openProgram 1 400 initial []))
+       , stakeCase "open program: the whole walk, a tick a segment" Accept (stakeTx openProgram (walkSegments prover openProgram 1 400 initialMachine []))
        ]
 
 -- * The withdrawal's own checks
@@ -255,7 +245,7 @@ termSample :: Sample
 termSample =
   Sample
     { sampleRun = mainProgram
-    , honest = tick1 mainProgram initial []
+    , honest = tick1 mainProgram initialMachine []
     , popless = let r = rawRun (enc (Delay Err)) in (r, tick1 r (at 0 [frame 2 []] cTerm) [frame 2 []])
     , otherClass = at 0 [] (ctl 13 [ctl 0 []])
     }
@@ -270,7 +260,7 @@ withdrawCases =
     <> [Case "walk: the coordinator's walk of the main program, as the staker sees it" [] (snd (coordinatorWalk mainProgram mainWalk)) Accept]
 
 mainWalk :: [(Seg, Data)]
-mainWalk = walkSegments prover mainProgram 9 50 initial []
+mainWalk = walkSegments prover mainProgram 9 50 initialMachine []
 
 -- * The same Walk through the coordinator
 
@@ -281,9 +271,6 @@ coordinatorCases =
 
 -- * Vectors of @onchain/aiken/lib/midgard/script-decode-v1.test.ak@
 
-blake :: BS.ByteString -> BS.ByteString
-blake = blake256
-
 -- | @cbor.serialise@ of a natural below @2^64@.
 cborUint :: Integer -> BS.ByteString
 cborUint n
@@ -293,17 +280,17 @@ cborUint n
   | otherwise = BS.cons 27 (BS.pack [fromInteger (n `div` (256 ^ k) `mod` 256) | k <- [7, 6 .. 0 :: Integer]])
 
 termHash :: BS.ByteString -> BS.ByteString
-termHash preimage = blake ("MidgardCekTermNodeV1" <> preimage)
+termHash preimage = blake256 ("MidgardCekTermNodeV1" <> preimage)
 
 errorTermHash :: BS.ByteString
 errorTermHash = termHash (BS.pack [0x81, 0x06])
 
 emptySequence :: BS.ByteString
-emptySequence = blake ("MidgardCekSequenceNodeV1" <> BS.pack [0x81, 0x00])
+emptySequence = blake256 ("MidgardCekSequenceNodeV1" <> BS.pack [0x81, 0x00])
 
 -- | @sequence_root@ of these hashes, the first at the head.
 sequenceRoot :: [BS.ByteString] -> BS.ByteString
-sequenceRoot hs = snd (foldr (\h (n, t) -> (n + 1, blake ("MidgardCekSequenceNodeV1" <> BS.pack [0x84, 0x01, 0x58, 0x20] <> h <> BS.pack [0x58, 0x20] <> t <> cborUint (n + 1)))) (0 :: Integer, emptySequence) hs)
+sequenceRoot hs = snd (foldr (\h (n, t) -> (n + 1, blake256 ("MidgardCekSequenceNodeV1" <> BS.pack [0x84, 0x01, 0x58, 0x20] <> h <> BS.pack [0x58, 0x20] <> t <> cborUint (n + 1)))) (0 :: Integer, emptySequence) hs)
 
 transcribedCases :: [Case]
 transcribedCases =
@@ -366,7 +353,7 @@ hash the row holds; the staker steps all of them as one withdrawal.
 -}
 goldenCases :: [Case]
 goldenCases =
-  [ stakeCase ("golden " <> name) Accept (stakeTx r (walkGolden name r fuel walks initial []))
+  [ stakeCase ("golden " <> name) Accept (stakeTx r (walkGolden name r fuel walks initialMachine []))
   | G.Golden name lang b fuel walks <- G.goldenRows
   , let r = runOfScript lang b
   ]

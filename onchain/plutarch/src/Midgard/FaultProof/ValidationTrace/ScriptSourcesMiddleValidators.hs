@@ -15,7 +15,7 @@ validators (14 real blueprint validators, 28 handlers `.withdraw`/`.spend` +
   6. @script_sources_middle_yields_v1.stage_six_begin_policy@ ('vtSsMidStageSixBeginPolicy')
   7. @script_sources_middle_yields_v1.stage_six_fold_asset@ ('vtSsMidStageSixFoldAsset')
   8. @script_sources_middle_yields_v1.stage_six_finish@ ('vtSsMidStageSixFinish')
-* 6 @P137@ spend validators:
+* 6 spend validators:
   9. @script_sources_v1.main@ ('vtScriptSourcesV1')
   10. @script_sources_non_output_semantic_v1.main@ ('vtSsNonOutputSemanticV1')
   11. @script_sources_output_proof_begin_semantic_v1.main@ ('vtSsOutputProofBeginSemanticV1')
@@ -24,7 +24,7 @@ validators (14 real blueprint validators, 28 handlers `.withdraw`/`.spend` +
   14. @script_sources_output_proof_finish_semantic_v1.main@ ('vtSsOutputProofFinishSemanticV1')
 
 All 6 spend validators route through "Midgard.FaultProof.ValidationTrace.Resolution"
-('prepareSelectedValidator' / 'pcontinueWinning' / 'semanticWinningValidator'),
+('prepareSelectedValidator' / 'pcontinueWinningState' / 'semanticWinningActionValidator'),
 enforcing @ThreadFee maxDisputeMoveFeeLovelace@ and D2 same-name sibling-thread
 uniqueness via 'pthreadInput'. All yield authenticators rely on L3, L8, L10, and
 L17 via "Midgard.FaultProof.ValidationTrace.Yields".
@@ -44,7 +44,7 @@ module Midgard.FaultProof.ValidationTrace.ScriptSourcesMiddleValidators (
   vtSsMidStageSixFoldAsset,
   vtSsMidStageSixFinish,
 
-  -- * 6 Spend validators (@P137@)
+  -- * 6 Spend validators
   vtScriptSourcesV1,
   vtSsNonOutputSemanticV1,
   vtSsOutputProofBeginSemanticV1,
@@ -233,7 +233,7 @@ vtSsMidStageSixFoldAsset = plam $ \hashesD ctx ->
 vtSsMidStageSixFinish :: Term s (PData :--> PData :--> PUnit)
 vtSsMidStageSixFinish = middleNoAuxYield 7 pstageSixFinish
 
--- Group B: 6 P137 spend validators --------------------------------------------
+-- Group B: 6 spend validators -------------------------------------------------
 
 -- 9. script_sources_v1.main ---------------------------------------------------
 

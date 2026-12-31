@@ -32,11 +32,9 @@ module Midgard.FaultProof.OutputReferenceScriptDecoding (
   resultPlutusRefusedBase,
   itemKind,
   resultUnreachableClass,
-  outputChunkBytes,
   absentOutputCommitment,
   pbindOutputV1,
   pcheckpointV1,
-  pscanStateIsAuthenticV1,
 
   -- * Validators
   outputReferenceScriptDecodingStep01,

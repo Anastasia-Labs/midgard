@@ -12,7 +12,6 @@ module Validators.FaultProofs.ValidationTraceValueAndMintModel (
   authPolicy,
   proverVkh,
   awardH,
-  ownH,
   yieldH,
   replayDispH,
   outputDispH,
@@ -21,24 +20,17 @@ module Validators.FaultProofs.ValidationTraceValueAndMintModel (
   res1H,
   polA,
   polB,
-  threadTokenName,
-  priorRoot,
   opHighOther,
   ownRef,
   otherRef,
-  yieldRef,
 
   -- * Validation-trace datums, hashes & L1 txs
   hashState,
   hashOneStepEvidence,
-  hashRejectionCode,
-  encodeTerminalRejW,
-  terminalAccW,
   stepDatumD,
   resolutionStateD,
   preparedStateD,
   winningStateD,
-  mkOut,
   mkSpendTx,
   mkYieldRefIn,
   mkAssetFoldSpendTx,
@@ -50,8 +42,6 @@ module Validators.FaultProofs.ValidationTraceValueAndMintModel (
   siblingIn,
 
   -- * ValueAndMint state & work-witness builders
-  baseTxFixture,
-  ctxHash,
   mkVamState,
   mkRejectPost,
   mkAcceptPost,
@@ -60,7 +50,6 @@ module Validators.FaultProofs.ValidationTraceValueAndMintModel (
 
   -- * Descriptors & Merkle frontiers
   encodeDescriptorModel,
-  assetLeafHashModel,
   mintLeafHashModel,
   resolvedItemLeafHashModel,
   outputDescLeafHashModel,
@@ -441,7 +430,7 @@ merkleSiblings leaves leafIdx =
       findPeakRange offset bit
         | bit < 0 = error "merkleSiblings: index out of range"
         | testBit n bit =
-            let size = 1 * (2 ^ bit)
+            let size = 2 ^ bit
              in if leafIdx < offset + size
                   then (offset, size)
                   else findPeakRange (offset + size) (bit - 1)

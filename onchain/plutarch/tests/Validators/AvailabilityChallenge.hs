@@ -11,6 +11,19 @@ import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
+import Validators.AvailabilityChallengeYields.Open (
+  byHash,
+  extraField,
+  hubDatum,
+  onInput,
+  onOutput,
+  retag,
+  setField,
+  withAddress,
+  withDatum,
+  withScript,
+  withValue,
+ )
 
 tests :: TestTree
 tests =
@@ -75,9 +88,6 @@ wallet = Address (PubKeyCredential (PubKeyHash (toBuiltin walletKey))) Nothing
 txIdOf :: Word8 -> TxId
 txIdOf = TxId . toBuiltin . bs 32
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 none :: Data
 none = Constr 1 []
 
@@ -106,42 +116,6 @@ walletIn ref = TxInInfo ref (TxOut wallet (adaValue 5_000_000) NoOutputDatum Not
 
 walletOut :: TxOut
 walletOut = TxOut wallet (adaValue 3_000_000) NoOutputDatum Nothing
-
-onInput :: TxOutRef -> (TxOut -> TxOut) -> Tx -> Tx
-onInput ref f tx =
-  tx {inputs = [if txInInfoOutRef i == ref then i {txInInfoResolved = f (txInInfoResolved i)} else i | i <- tx.inputs]}
-
-onOutput :: Int -> (TxOut -> TxOut) -> Tx -> Tx
-onOutput n f tx = tx {outputs = [if k == n then f o else o | (k, o) <- zip [0 ..] tx.outputs]}
-
-withDatum :: Data -> TxOut -> TxOut
-withDatum d o = o {txOutDatum = inline d}
-
-withValue :: Value -> TxOut -> TxOut
-withValue v o = o {txOutValue = v}
-
-withAddress :: Address -> TxOut -> TxOut
-withAddress a o = o {txOutAddress = a}
-
-withScript :: TxOut -> TxOut
-withScript o = o {txOutReferenceScript = Just (ScriptHash (toBuiltin otherH))}
-
-byHash :: TxOut -> TxOut
-byHash o = o {txOutDatum = OutputDatumHash (DatumHash (toBuiltin (bs 32 0x0d)))}
-
--- | Appends a field to a constructor.
-extraField :: Data -> Data
-extraField (Constr i fs) = Constr i (fs <> [I 7])
-extraField d = d
-
--- | Replaces field @n@ of a constructor.
-setField :: Int -> Data -> Data -> Data
-setField n x (Constr i fs) = Constr i [if k == n then x else f | (k, f) <- zip [0 ..] fs]
-setField _ _ d = d
-
-retag :: Integer -> Data -> Data
-retag i (Constr _ fs) = Constr i fs
-retag _ d = d
 
 -- * Parameters
 
@@ -624,7 +598,7 @@ advanceCases =
       "AdvanceTranche thread output with a stake credential"
       Reject
       middleB
-      (onOutput (threadOutIx middleB) (withAddress (Address (ScriptCredential (ScriptHash (toBuiltin availabilityH))) (Just (StakingHash (PubKeyCredential (PubKeyHash (toBuiltin walletKey))))))))
+      (onOutput (threadOutIx middleB) (withAddress stakedAvail))
   , advCaseTx "AdvanceTranche thread output with a reference script" Reject middleB (onOutput (threadOutIx middleB) withScript)
   , advCaseTx
       "AdvanceTranche thread output without its tranche token"
@@ -1176,13 +1150,6 @@ terminalDatum detached =
     , I 9_000_000
     , detached
     ]
-
-hubDatum :: Data
-hubDatum =
-  Constr 0 $
-    (B <$> [bs 28 0x41, bs 28 0x42, bs 28 0x43, otherH, sqH, otherH, otherH, otherH, otherH, otherH])
-      <> replicate 10 (toData (scriptAddr otherH))
-      <> [toData (scriptAddr otherH), B otherH, B (bs 28 0x54), toData (scriptAddr otherH)]
 
 hubRefIn :: TxOutRef -> Data -> TxInInfo
 hubRefIn ref d = TxInInfo ref (TxOut (scriptAddr hubH) (value 2_000_000 [(hubCs, tok "MIDGARD_HUB_ORACLE", 1)]) (inline d) Nothing)

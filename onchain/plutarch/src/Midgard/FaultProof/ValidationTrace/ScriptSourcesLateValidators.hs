@@ -33,8 +33,8 @@
   'vtSsRedeemerItemStepYieldV1'
 
 All 16 spend validators route through
-"Midgard.FaultProof.ValidationTrace.Resolution"'s 'pcontinueWinning' /
-'semanticWinningValidator' (enforcing @Anyone@ mover, @ThreadFee
+"Midgard.FaultProof.ValidationTrace.Resolution"'s 'pcontinueWinningState' /
+'semanticWinningActionValidator' (enforcing @Anyone@ mover, @ThreadFee
 maxDisputeMoveFeeLovelace@, and D2 same-name sibling-thread uniqueness via
 'pthreadInput'). All 4 yield-dispatching spend validators force every
 'prequireSemanticYieldV1' call via 'pevaluated'.

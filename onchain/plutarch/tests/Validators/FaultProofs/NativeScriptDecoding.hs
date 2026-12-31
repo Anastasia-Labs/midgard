@@ -13,7 +13,6 @@ validators, `.spend` + `.else`):
 -}
 module Validators.FaultProofs.NativeScriptDecoding (tests) where
 
-import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
@@ -93,9 +92,12 @@ import Validators.FaultProofs.SubjectFixture (
   hubRef,
   inputAt,
   inputItem,
+  merkle16Branch,
+  mkContTx,
   mkTxFixture,
   nextHash,
   nextOut,
+  nibAt,
   outputAtAddr,
   ownScript,
   redeemerAt,
@@ -166,24 +168,6 @@ preBindStateD dir src tid oid rcls prior opSrc opCur =
 compoundStateWith :: Data -> Data -> Bool -> Data
 compoundStateWith (Constr 0 fs) subj mismatch = Constr 0 (fs <> [subj, boolD mismatch])
 compoundStateWith other _ _ = other
-
-nibAt :: ByteString -> Int -> Int
-nibAt bs i =
-  let b = fromIntegral (BS.index bs (i `div` 2))
-   in if even i then b `div` 16 else b `mod` 16
-
-merkle16Branch :: Int -> ByteString -> ByteString -> ByteString
-merkle16Branch nibble node neighbors =
-  let s8 = BS.take 32 neighbors
-      s4 = BS.take 32 (BS.drop 32 neighbors)
-      s2 = BS.take 32 (BS.drop 64 neighbors)
-      s1 = BS.take 32 (BS.drop 96 neighbors)
-      comb a b = blake (a <> b)
-      side b n s = if b then comb s n else comb n s
-      pair = side (testBit nibble 0) node s1
-      four = side (testBit nibble 1) pair s2
-      eight = side (testBit nibble 2) four s4
-   in side (testBit nibble 3) eight s8
 
 depth64BranchMpf :: Data -> Data -> (ByteString, [Data])
 depth64BranchMpf k v =
@@ -302,14 +286,6 @@ claimHeaderAndProofs forcedCountedRoot forcedCount evKey phaseTag priorRoot =
       evMemb = Constr 0 [Constr eventToStepRootDomain [], B evCounted, B evPhas, I 1, evKey, evVal, List []]
       stepMemb = Constr 0 [Constr transitionTraceRootDomain [], B stepCounted, B stepPhas, I 1, I 0, stepVal, List []]
    in (hdr, evMemb, stepMemb)
-
-mkContTx :: ByteString -> ByteString -> Data -> Data -> Tx
-mkContTx dest name inSt outSt =
-  emptyTx
-    { inputs = [threadIn name (stepDatum (some inSt))]
-    , outputs = [nextOut dest name (stepDatum (some outSt))]
-    , signatories = [prover]
-    }
 
 -- Step 01 ---------------------------------------------------------------------
 

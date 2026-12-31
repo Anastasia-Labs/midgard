@@ -17,8 +17,7 @@ the @direct_script_derivation@ family (P065 + P066):
   (:37-262: @resolve_v1@, @lookup_v1@, @lookup_scan_v1@, @claimed_certify_v1@,
   @claimed_advance_v1@, @claimed_decision_v1@)
 
-Separated from already-landed "Midgard.FaultProof.DirectScriptDerivation.Claim"
-and "Midgard.FaultProof.DirectScriptDerivation.ClaimAdjudicate" (@convicts_v1@).
+@convicts_v1@ is in "Midgard.FaultProof.DirectScriptDerivation.ClaimAdjudicate".
 -}
 module Midgard.FaultProof.DirectScriptDerivation.ClaimWork (
   -- * Claim start (@claim-start.ak@ + @claim-mint.initial_v1@ + @claim-receive.initial_v1@)

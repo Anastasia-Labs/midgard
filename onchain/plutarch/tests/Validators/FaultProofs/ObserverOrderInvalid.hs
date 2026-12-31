@@ -9,7 +9,7 @@ module Validators.FaultProofs.ObserverOrderInvalid (tests) where
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
-import Kernels.NativeTxSupport (be, blake)
+import Kernels.NativeTxSupport (walkCheckpoint, walkDigest)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
@@ -68,24 +68,6 @@ scanState subject idx ckHash seen prevObs outcome =
 
 decisionState :: Data -> Integer -> Bool -> Data
 decisionState subject idx violation = Constr 0 [subject, I idx, boolD violation]
-
-walkCkBytes :: ByteString -> Integer -> Integer -> Integer -> Integer -> Integer -> ByteString
-walkCkBytes tid fieldIdx total count nextIdx nextOff =
-  "\x86\x58\x20"
-    <> tid
-    <> "\x41"
-    <> BS.singleton (fromInteger fieldIdx)
-    <> "\x43\x00"
-    <> be 2 total
-    <> "\x43\x00"
-    <> be 2 count
-    <> "\x43\x00"
-    <> be 2 nextIdx
-    <> "\x43\x00"
-    <> be 2 nextOff
-
-walkCkHash :: ByteString -> ByteString
-walkCkHash ck = blake ("MidgardFieldWalkCheckpointV1" <> ck)
 
 step2Params :: CurrencySymbol -> [Data]
 step2Params thread = [B nextHash, B (symbolBytes thread), B fpPolicy]
@@ -147,8 +129,8 @@ step02Cases =
   let name = BS.pack cat4 <> hash28 0x32
       params = step2Params threadCs
       f3 = txDup.tfFields !! 3
-      ck0 = walkCkBytes txDup.tfTxId 3 (toInteger (BS.length f3)) 3 0 1
-      ckHash0 = walkCkHash ck0
+      ck0 = walkCheckpoint txDup.tfTxId 3 (toInteger (BS.length f3)) 3 0 1
+      ckHash0 = walkDigest ck0
       accSub = acceptedSubject txDup.tfTxId
       openNorm = bodyOpening txDup.tfCompactNormal (Constr 0 [B f3])
       inSt = boundAuthState accSub 1
@@ -189,11 +171,11 @@ step03Cases =
       f3Ord = txOrdered.tfFields !! 3
       f3Desc = txDesc.tfFields !! 3
       f3Emp = txEmpty.tfFields !! 3
-      ckDup0 = walkCkBytes txDup.tfTxId 3 (toInteger (BS.length f3Dup)) 3 0 1
-      ckDup1 = walkCkBytes txDup.tfTxId 3 (toInteger (BS.length f3Dup)) 3 1 31
-      ckOrd0 = walkCkBytes txOrdered.tfTxId 3 (toInteger (BS.length f3Ord)) 3 0 1
-      ckDesc0 = walkCkBytes txDesc.tfTxId 3 (toInteger (BS.length f3Desc)) 2 0 1
-      ckEmp0 = walkCkBytes txEmpty.tfTxId 3 (toInteger (BS.length f3Emp)) 0 0 1
+      ckDup0 = walkCheckpoint txDup.tfTxId 3 (toInteger (BS.length f3Dup)) 3 0 1
+      ckDup1 = walkCheckpoint txDup.tfTxId 3 (toInteger (BS.length f3Dup)) 3 1 31
+      ckOrd0 = walkCheckpoint txOrdered.tfTxId 3 (toInteger (BS.length f3Ord)) 3 0 1
+      ckDesc0 = walkCheckpoint txDesc.tfTxId 3 (toInteger (BS.length f3Desc)) 2 0 1
+      ckEmp0 = walkCheckpoint txEmpty.tfTxId 3 (toInteger (BS.length f3Emp)) 0 0 1
       openDup = bodyOpening txDup.tfCompactNormal (Constr 0 [B f3Dup])
       openDupF = bodyOpening txDup.tfCompactForced (Constr 0 [B f3Dup])
       openOrd = bodyOpening txOrdered.tfCompactForced (Constr 0 [B f3Ord])
@@ -214,8 +196,8 @@ step03Cases =
       run label expect inS target outS op ck b =
         let tx = mkTx inS target outS
          in spend params label expect tx (mkRed (inputAt tx) (outputAtAddr (scriptAddress target) tx) op ck b)
-      inDup0 = scanState accDup 1 (walkCkHash ckDup0) 0 "" 0
-      outDupMid = scanState accDup 1 (walkCkHash ckDup1) 1 obsA 0
+      inDup0 = scanState accDup 1 (walkDigest ckDup0) 0 "" 0
+      outDupMid = scanState accDup 1 (walkDigest ckDup1) 1 obsA 0
       outDupDec = decisionState accDup 1 True
       goodTx = mkTx inDup0 terminalHash outDupDec
       continueSkeleton =
@@ -227,20 +209,20 @@ step03Cases =
           goodTx
           (\edit tx -> let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress terminalHash) tx) in mkRed i o openDup ckDup0 4)
    in [ run "duplicate observer at index 1 -> violation True" Accept inDup0 terminalHash outDupDec openDup ckDup0 4
-      , run "descending observer at index 1 -> violation True" Accept (scanState accDesc 1 (walkCkHash ckDesc0) 0 "" 0) terminalHash (decisionState accDesc 1 True) openDesc ckDesc0 4
+      , run "descending observer at index 1 -> violation True" Accept (scanState accDesc 1 (walkDigest ckDesc0) 0 "" 0) terminalHash (decisionState accDesc 1 True) openDesc ckDesc0 4
       , run "budget 1 self-loops after item 0" Accept inDup0 ownScript outDupMid openDup ckDup0 1
       , run "resumed scan at item 1 reaches violation True" Accept outDupMid terminalHash outDupDec openDup ckDup1 1
-      , run "ordered observer at index 2 -> violation False" Accept (scanState (forOrd 2) 2 (walkCkHash ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd 2) 2 False) openOrd ckOrd0 4
-      , run "ordinal 0 on non-empty field -> violation False" Accept (scanState (forOrd 0) 0 (walkCkHash ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd 0) 0 False) openOrd ckOrd0 4
-      , run "negative ordinal -1 exhausts -> violation False" Accept (scanState (forOrd (-1)) (-1) (walkCkHash ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd (-1)) (-1) False) openOrd ckOrd0 1
-      , run "out-of-range ordinal 5 exhausts -> violation False" Accept (scanState (forOrd 5) 5 (walkCkHash ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd 5) 5 False) openOrd ckOrd0 4
-      , run "forced rejection: out-of-range ordinal 5 with earlier violation at 1 -> O(1) violation False" Accept (scanState (forDup 5) 5 (walkCkHash ckDup0) 0 "" 0) terminalHash (decisionState (forDup 5) 5 False) openDupF ckDup0 1
-      , run "forced rejection: later valid ordinal 2 with earlier violation at 1 -> violation False" Accept (scanState (forDup 2) 2 (walkCkHash ckDup0) 0 "" 0) terminalHash (decisionState (forDup 2) 2 False) openDupF ckDup0 4
-      , run "forced rejection: exact first violation at index 1 -> violation True" Accept (scanState (forDup 1) 1 (walkCkHash ckDup0) 0 "" 0) terminalHash (decisionState (forDup 1) 1 True) openDupF ckDup0 4
-      , run "empty field exhausts -> violation False" Accept (scanState (forEmp 1) 1 (walkCkHash ckEmp0) 0 "" 0) terminalHash (decisionState (forEmp 1) 1 False) openEmp ckEmp0 1
+      , run "ordered observer at index 2 -> violation False" Accept (scanState (forOrd 2) 2 (walkDigest ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd 2) 2 False) openOrd ckOrd0 4
+      , run "ordinal 0 on non-empty field -> violation False" Accept (scanState (forOrd 0) 0 (walkDigest ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd 0) 0 False) openOrd ckOrd0 4
+      , run "negative ordinal -1 exhausts -> violation False" Accept (scanState (forOrd (-1)) (-1) (walkDigest ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd (-1)) (-1) False) openOrd ckOrd0 1
+      , run "out-of-range ordinal 5 exhausts -> violation False" Accept (scanState (forOrd 5) 5 (walkDigest ckOrd0) 0 "" 0) terminalHash (decisionState (forOrd 5) 5 False) openOrd ckOrd0 4
+      , run "forced rejection: out-of-range ordinal 5 with earlier violation at 1 -> O(1) violation False" Accept (scanState (forDup 5) 5 (walkDigest ckDup0) 0 "" 0) terminalHash (decisionState (forDup 5) 5 False) openDupF ckDup0 1
+      , run "forced rejection: later valid ordinal 2 with earlier violation at 1 -> violation False" Accept (scanState (forDup 2) 2 (walkDigest ckDup0) 0 "" 0) terminalHash (decisionState (forDup 2) 2 False) openDupF ckDup0 4
+      , run "forced rejection: exact first violation at index 1 -> violation True" Accept (scanState (forDup 1) 1 (walkDigest ckDup0) 0 "" 0) terminalHash (decisionState (forDup 1) 1 True) openDupF ckDup0 4
+      , run "empty field exhausts -> violation False" Accept (scanState (forEmp 1) 1 (walkDigest ckEmp0) 0 "" 0) terminalHash (decisionState (forEmp 1) 1 False) openEmp ckEmp0 1
       , run "budget 0 rejected" Reject inDup0 terminalHash outDupDec openDup ckDup0 0
       , run "budget 25 (> 24) rejected" Reject inDup0 terminalHash outDupDec openDup ckDup0 25
-      , run "non-first offending ordinal 2 on duplicate at 1 rejected" Reject (scanState accDup 2 (walkCkHash ckDup0) 0 "" 0) terminalHash (decisionState accDup 2 False) openDup ckDup0 4
+      , run "non-first offending ordinal 2 on duplicate at 1 rejected" Reject (scanState accDup 2 (walkDigest ckDup0) 0 "" 0) terminalHash (decisionState accDup 2 False) openDup ckDup0 4
       , run "forged checkpoint_bytes rejected" Reject inDup0 terminalHash outDupDec openDup ckDup1 4
       ]
         <> cancelCases step3Params name (some inDup0)

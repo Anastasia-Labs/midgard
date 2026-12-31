@@ -10,7 +10,6 @@ module Kernels.VmSsRedeemerModel (
   serialiseDataBS,
   cborInt,
   be,
-  defArrayHeader,
   defBytes,
   boolD,
   optionD,
@@ -19,19 +18,13 @@ module Kernels.VmSsRedeemerModel (
   zero32,
 
   -- * Validation Merkle & BoundedItem chunks
-  merkleBranch,
-  appendLeafPeaks,
   buildPeaks,
   encodeFrontierCBOR,
   frontierCommitment,
   peakD,
-  rawPeakD,
   merkleProofSiblings,
-  chunkBytes,
-  hashChunkModel,
   boundedCommitmentModel,
   chunkProofsForItem,
-  chunkProofD,
 
   -- * CekDataTraverse & RedeemerItemProof models
   dataSummaryIntD,
@@ -65,8 +58,6 @@ module Kernels.VmSsRedeemerModel (
   defaultRawWitnessSpec,
   encodeRawWitnessItems,
   encodeRawWitnessCbor,
-  rawWitnessDataItems,
-  rawFramePrefixModel,
   rawFrameD,
   sampleCompactNormal,
   sampleWsCompact,
@@ -93,10 +84,10 @@ module Kernels.VmSsRedeemerModel (
   finalizeFrameTmplModel,
 ) where
 
-import Data.Bits (shiftR, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
+import Kernels.NativeTxSupport (be, boolD, bs, zero32)
 import PlutusLedgerApi.V3 (Data (..))
 import PlutusTx.Builtins qualified as Builtins
 
@@ -110,9 +101,6 @@ serialiseDataBS = Builtins.fromBuiltin . Builtins.serialiseData . Builtins.dataT
 
 cborInt :: Integer -> ByteString
 cborInt = serialiseDataBS . I
-
-be :: Int -> Integer -> ByteString
-be width n = BS.pack [fromInteger ((n `shiftR` (8 * i)) .&. 0xff) | i <- [width - 1, width - 2 .. 0]]
 
 defHeader :: Word8 -> Integer -> ByteString
 defHeader major n
@@ -129,22 +117,15 @@ defArrayHeader = defHeader 0x80 . toInteger
 defBytes :: ByteString -> ByteString
 defBytes b = defHeader 0x40 (toInteger (BS.length b)) <> b
 
-boolD :: Bool -> Data
-boolD False = Constr 0 []
-boolD True = Constr 1 []
-
 optionD :: Maybe Data -> Data
 optionD (Just x) = Constr 0 [x]
 optionD Nothing = Constr 1 []
 
 h28 :: Word8 -> ByteString
-h28 = BS.replicate 28
+h28 = bs 28
 
 h32 :: Word8 -> ByteString
-h32 = BS.replicate 32
-
-zero32 :: ByteString
-zero32 = BS.replicate 32 0
+h32 = bs 32
 
 -- Validation Merkle & BoundedItem chunks --------------------------------------
 

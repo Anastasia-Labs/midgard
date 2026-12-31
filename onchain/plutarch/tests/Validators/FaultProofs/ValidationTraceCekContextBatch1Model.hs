@@ -16,6 +16,18 @@ module Validators.FaultProofs.ValidationTraceCekContextBatch1Model (
   h32,
   optionD,
 
+  -- * Shared identities & transaction fixtures
+  ownScriptH,
+  proverVkh,
+  threadPolicy,
+  threadCs,
+  threadTok,
+  ownRef,
+  siblingRef,
+  scriptAddr,
+  stepDatumD,
+  checkValidator,
+
   -- * CEK DataSummaryV1 & DataSequenceSummaryV1 models
   SummaryM (..),
   SeqSummaryM (..),
@@ -83,12 +95,12 @@ module Validators.FaultProofs.ValidationTraceCekContextBatch1Model (
   prependMintAssetModel,
   txInfoTailFieldsModel,
   txInfoFromTailModel,
-  scriptContextSummaryModel,
   seedHashModel,
 ) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.Text qualified as T
 import Kernels.VmSsRedeemerModel (
   blake2b256,
   cborInt,
@@ -107,7 +119,84 @@ import Kernels.VmWitness1Model (
   frontierCommitment,
   mkTxFixture,
  )
-import PlutusLedgerApi.V3 (Data (..))
+import PlutusLedgerApi.V3 (
+  Address (..),
+  Credential (..),
+  CurrencySymbol (..),
+  Data (..),
+  ScriptHash (..),
+  ScriptPurpose (..),
+  TokenName (..),
+  TxId (..),
+  TxOutRef (..),
+  toBuiltin,
+ )
+import Test.Tasty (TestTree, testGroup)
+import Testing.Differential (
+  Case (..),
+  Expect (..),
+  differentialPort,
+ )
+import Testing.Tx (
+  Tx (..),
+  emptyTx,
+  mintingContext,
+  rewardingContext,
+ )
+
+-- Shared identities & transaction fixtures ------------------------------------
+
+ownScriptH, proverVkh, threadPolicy :: ByteString
+ownScriptH = h28 0xa0
+proverVkh = h28 0xc0
+threadPolicy = h28 0xc9
+
+threadCs :: CurrencySymbol
+threadCs = CurrencySymbol (toBuiltin threadPolicy)
+
+threadTok :: TokenName
+threadTok = TokenName (toBuiltin ("ctx-thread" :: ByteString))
+
+ownRef, siblingRef :: TxOutRef
+ownRef = TxOutRef (TxId (toBuiltin (h32 0xc1))) 0
+siblingRef = TxOutRef (TxId (toBuiltin (h32 0xc2))) 0
+
+scriptAddr :: ByteString -> Address
+scriptAddr h = Address (ScriptCredential (ScriptHash (toBuiltin h))) Nothing
+
+stepDatumD :: ByteString -> Maybe Data -> Data
+stepDatumD prover mState = Constr 0 [B prover, optionD mState]
+
+elseCases :: [Data] -> [Case]
+elseCases ps =
+  let mintTx = emptyTx {mint = [(threadCs, threadTok, 1)], redeemers = [(Minting threadCs, I 0)]}
+      wCred = ScriptCredential (ScriptHash (toBuiltin ownScriptH))
+      wdrlTx = emptyTx {withdrawals = [(wCred, 0)], redeemers = [(Rewarding wCred, I 0)]}
+   in [ Case
+          { name = "else: minting rejected"
+          , params = ps
+          , scriptContext = mintingContext mintTx threadCs
+          , expect = Reject
+          }
+      , Case
+          { name = "else: rewarding rejected"
+          , params = ps
+          , scriptContext = rewardingContext wdrlTx wCred
+          , expect = Reject
+          }
+      ]
+
+checkValidator ::
+  String ->
+  [Data] ->
+  [Case] ->
+  TestTree
+checkValidator title ps spendCases =
+  testGroup
+    title
+    [ differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".spend")) spendCases
+    , differentialPort (T.pack ("fraud_proofs/validation_trace/" <> title <> ".else")) (elseCases ps)
+    ]
 
 -- CEK DataSummaryV1 & DataSequenceSummaryV1 models ----------------------------
 

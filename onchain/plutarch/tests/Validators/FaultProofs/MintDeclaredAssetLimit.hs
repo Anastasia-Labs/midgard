@@ -38,6 +38,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
 import Testing.Tx
+import Validators.FaultProofs.ScriptDecodingModel (cborHeadM, mintItemM)
 import Validators.FaultProofs.StepCases (
   bytes,
   cancelCases,
@@ -65,42 +66,20 @@ wrongReason = Constr 16 [I 0] -- ObserverOrderInvalid
 
 -- CBOR mint-item builders -----------------------------------------------------
 
-cborHead :: Word8 -> Integer -> ByteString
-cborHead major n
-  | n < 24 = BS.singleton (major * 32 + fromInteger n)
-  | n < 256 = BS.pack [major * 32 + 24, fromInteger n]
-  | n < 65_536 = BS.singleton (major * 32 + 25) <> be 2 n
-  | otherwise = BS.singleton (major * 32 + 26) <> be 4 n
-
-cborInt :: Integer -> ByteString
-cborInt n
-  | n >= 0 = cborHead 0 n
-  | otherwise = cborHead 1 (-1 - n)
-
-cborBytes :: ByteString -> ByteString
-cborBytes bs = cborHead 2 (toInteger (BS.length bs)) <> bs
-
-mintItem :: ByteString -> [(ByteString, Integer)] -> ByteString
-mintItem pol entries =
-  "\x82\x58\x1c"
-    <> pol
-    <> cborHead 5 (toInteger (length entries))
-    <> mconcat [cborBytes nm <> cborInt qty | (nm, qty) <- entries]
-
 -- | Policy declaring @declaredCount@ assets with a tiny body (for crossing tests:
 -- @policy_header_v1@ decides crossing before scanning the body).
 mintItemDeclared :: ByteString -> Integer -> ByteString
 mintItemDeclared pol declaredCount =
-  "\x82\x58\x1c" <> pol <> cborHead 5 declaredCount <> "\x41\x01\x01"
+  "\x82\x58\x1c" <> pol <> cborHeadM 5 declaredCount <> "\x41\x01\x01"
 
 polA, polB :: ByteString
 polA = hash28 0x11
 polB = hash28 0x22
 
 itemA1, itemA3, itemBCross, itemBTwo :: ByteString
-itemA1 = mintItem polA [("\x01", 1)]
-itemA3 = mintItem polA [("\x01", 1), ("\x02", -5), ("\x03", 10)]
-itemBTwo = mintItem polB [("\x01", 2), ("\x02", -3)]
+itemA1 = mintItemM polA [("\x01", 1)]
+itemA3 = mintItemM polA [("\x01", 1), ("\x02", -5), ("\x03", 10)]
+itemBTwo = mintItemM polB [("\x01", 2), ("\x02", -3)]
 itemBCross = mintItemDeclared polB 16_384
 
 -- Fixtures --------------------------------------------------------------------
@@ -109,13 +88,13 @@ txTwo, txCross, txEmpty, txTier3, txTier3_16382, txMalfTarget, txEarlyCross, txU
 txTwo = mkTxFixture baseBody {bMint = [itemA3, itemBTwo]}
 txCross = mkTxFixture baseBody {bMint = [itemA1, itemBCross]}
 txEmpty = mkTxFixture baseBody {bMint = []}
-txTier3 = mkTxFixture baseBody {bMint = [mintItem (polAt i) [("", 1)] | i <- [0 .. 907]]}
+txTier3 = mkTxFixture baseBody {bMint = [mintItemM (polAt i) [("", 1)] | i <- [0 .. 907]]}
 txTier3_16382 = mkTxFixture baseBody {bMint = replicate 16_381 "" <> [itemBCross]}
 txMalfTarget = mkTxFixture baseBody {bMint = ["\x00"]}
 txEarlyCross = mkTxFixture baseBody {bMint = [mintItemDeclared polA 16_385, itemBTwo]}
 txUnsorted = mkTxFixture baseBody {bMint = [itemBTwo, itemA1]}
 txMalfEarlier = mkTxFixture baseBody {bMint = ["\x00", itemBTwo]}
-txZeroQtyEarlier = mkTxFixture baseBody {bMint = [mintItem polA [("\x01", 0)], itemBTwo]}
+txZeroQtyEarlier = mkTxFixture baseBody {bMint = [mintItemM polA [("\x01", 0)], itemBTwo]}
 
 polAt :: Int -> ByteString
 polAt i = BS.replicate 26 0x10 <> be 2 (toInteger i)

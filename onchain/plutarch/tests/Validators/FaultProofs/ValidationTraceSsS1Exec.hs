@@ -47,6 +47,7 @@ import Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   execParams,
   execStateD,
   frameD,
+  h28,
   h32,
   hashFrameModel,
   intBlobD,
@@ -536,14 +537,13 @@ tests =
               , B (h32 0x65)
               , I 0
               , I 2
-              , B (h28' 0x52)
-              , B (h28' 0x53)
-              , B (h28' 0x54)
+              , B (h28 0x52)
+              , B (h28 0x53)
+              , B (h28 0x54)
               , B ownH
               , B settleH
               , B (h32 0x66)
               ]
-          h28' b = BS.replicate 28 (fromIntegral (b :: Int))
        in testGroup
             "ItemNormalization direct runtime checks"
             [ testCase "pexecutorIndex maps all 21 roster slots 0..20" $

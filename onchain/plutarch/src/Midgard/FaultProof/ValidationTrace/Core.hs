@@ -1,16 +1,13 @@
-{- | Core validation-trace primitives (K079-vt-core): ports
+{- | Core validation-trace primitives: ports
 
 * @onchain/aiken/lib/midgard/validation-trace-v1.ak@ (100% — machine state
   well-formedness, CBOR encoding, hashing, work-witness / rejection-code /
   validation-context hashing, trace Merkle leaves/branches/depth/proofs);
 * @onchain/aiken/lib/midgard/validation-dispute-v1.ak@ (100% — dispute timing
   and fee-reserve constants, 'pcaseCanOpen', 'pnextTurn', 'pcharge');
-* @onchain/aiken/lib/midgard/validation-case-v1.ak@ (base slice — 'threadVersion';
-  the remaining 226 live lines of case/thread transitions belong to @K080-vt-case@);
-* @onchain/aiken/lib/midgard/validation-machine/shared.ak@ (base K079 slice,
-  lines 28-146 — 'pstructuralTransitionIsValid'; the remaining 503 live lines
-  of terminal witnesses, min-Ada, validity intervals, signers, script discovery
-  and CEK helpers belong to @P084@, @K085-vm-decode@ and @K086-vm-shared@).
+* @onchain/aiken/lib/midgard/validation-case-v1.ak@ ('threadVersion');
+* @onchain/aiken/lib/midgard/validation-machine/shared.ak@
+  ('pstructuralTransitionIsValid').
 
 Precondition notes for callers: functions taking a @ValidationMachineStateV1@,
 @ValidationTraceProof@, or @ValidationOneStepWitnessV1@ as raw @Data@ read

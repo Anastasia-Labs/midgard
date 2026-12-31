@@ -2,12 +2,12 @@
 probes. Fixed expectations are the vectors of
 @ledger-output-commitment-v1.test.ak@; every other one is the model's.
 -}
-module Kernels.LedgerOutput.Commitment (tests, fixture, drawnSummary) where
+module Kernels.LedgerOutput.Commitment (tests, drawnSummary) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Maybe (fromJust)
-import Kernels.Cbor.Batch (Family, probes)
+import Kernels.Cbor.Batch (Family, fails, probes)
 import Kernels.LedgerOutput.Goldens (expectedDescriptor, expectedItemCommitment)
 import Kernels.LedgerOutput.Model
 import Kernels.LedgerOutput.Support
@@ -189,11 +189,6 @@ wire toCase =
   , ("one byte changed", toCase <$> concatMap (mutations 36 [0x01, 0x80, 0xff] . snd) (take 16 drawnEncodings))
   ]
 
-fails :: [Family] -> [ProbeCase]
-fails families = [c | (_, cases) <- families, c <- cases, isFailure c.want]
-  where
-    isFailure = \case Fails -> True; _ -> False
-
 -- Leaves and memberships ----------------------------------------------------------
 
 policy55 :: ByteString
@@ -214,9 +209,6 @@ itemCases :: [ProbeCase]
 itemCases =
   ProbeCase "cost: 5,000 bytes at index 7, the Aiken vector" [I 7, B (BS.replicate 5_000 0x5a)] (Returns (B (hx expectedItemCommitment)))
     : [ProbeCase (show n <> " bytes at index " <> show i) [I i, B b] (if i < 0 then Fails else Returns (B (itemCommitment 2 i b))) | i <- [-1, 0, 65_535], n <- [0, 1, 4_095, 4_096, 8_191, 16_384], let b = BS.replicate n 0xab]
-
-peaksD :: [(Integer, ByteString)] -> Data
-peaksD peaks = List [Constr 0 [I h, B hash] | (h, hash) <- peaks]
 
 type Leaf = (ByteString, ByteString, Integer)
 

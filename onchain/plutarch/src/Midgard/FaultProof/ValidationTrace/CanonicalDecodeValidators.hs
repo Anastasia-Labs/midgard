@@ -1,6 +1,6 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 
-{- | Validation-trace CanonicalDecode phase validators (P087): ports all seven
+{- | Validation-trace CanonicalDecode phase validators: ports all seven
 validators under @onchain/aiken/validators/fraud-proofs/validation-trace/@:
 
 * @canonical_decode_v1.main@ ('vtCanonicalDecodeV1'): prepares a
@@ -26,7 +26,7 @@ validators under @onchain/aiken/validators/fraud-proofs/validation-trace/@:
 Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/one-step-canonical-decode.ts@
 builds transactions and reads datums\/auxiliary evidence only, never decoding
-spend redeemers. All seven validators route through 'pcontinueValidationTrace'
+spend redeemers. All seven validators route through 'pcontinueValidationTraceUnpacked'
 and enforce D2 same-name sibling-thread uniqueness via 'pthreadInput'.
 -}
 module Midgard.FaultProof.ValidationTrace.CanonicalDecodeValidators (

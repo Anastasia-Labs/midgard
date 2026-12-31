@@ -1,6 +1,5 @@
 {- | Builtin type-failure and known-failure predicates and verifiers of
-@onchain/aiken/lib/midgard/cek-builtin-v1.ak@ (part of slice 4 of 5, K144,
-paired with "Midgard.Lib.Cek.Builtin.Semantic.Core"):
+@onchain/aiken/lib/midgard/cek-builtin-v1.ak@:
 
 * @verify_builtin_type_failure_v1@ (:3852);
 * UTF-8 validation: @continuation_byte_v1@ (:3874), @utf8_tail_v1@ (:3881),
@@ -24,8 +23,7 @@ paired with "Midgard.Lib.Cek.Builtin.Semantic.Core"):
 
 @bls_uncompress_failure_v1@, @any_value_entry_v1@, @power_of_256_v1@,
 @outside_signed_bound_v1@, @bls_scalar_in_bound_v1@, @outside_int64_v1@ and
-@all_bit_indices_valid_v1@ are already in "Midgard.Lib.Cek.Builtin.Scalar"
-(K142) and are reused without duplication.
+@all_bit_indices_valid_v1@ are in "Midgard.Lib.Cek.Builtin.Scalar".
 
 Every function takes values a fraud-proof script read from a redeemer or datum,
 so each keeps every check and strict argument unlifting of its Aiken function

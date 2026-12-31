@@ -1,10 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Remaining validation-trace CEK context validators (P156 + P157: 14
-validators \/ 28 handlers, all @Env@-free, completing 34\/34 = 100% of
-@cek_context_*@):
+{- | Remaining validation-trace CEK context validators:
 
-P156 (8 stage & fold validators):
+Stage and fold validators:
 
 * @fraud_proofs/validation_trace/cek_context_assemble.main@ ('vtCekContextAssemble')
 * @fraud_proofs/validation_trace/cek_context_mint_init.main@ ('vtCekContextMintInit')
@@ -15,7 +13,7 @@ P156 (8 stage & fold validators):
 * @fraud_proofs/validation_trace/cek_context_signer.main@ ('vtCekContextSigner')
 * @fraud_proofs/validation_trace/cek_context_spend.main@ ('vtCekContextSpend')
 
-P157 (6 control, entry, observer-auth, seed, settle, and tx-info validators):
+Control, entry, observer-auth, seed, settle, and tx-info validators:
 
 * @fraud_proofs/validation_trace/cek_context_control.main@ ('vtCekContextControl')
 * @fraud_proofs/validation_trace/cek_context_observer_authenticate.main@ ('vtCekContextObserverAuthenticate')
@@ -27,7 +25,7 @@ P157 (6 control, entry, observer-auth, seed, settle, and tx-info validators):
 Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/one-step-context*.ts@
 only encodes @VerifyContext@ spend redeemers and never decodes them. All 14
-validators route through 'pcontinueValidationTrace' (13 @ProverOnly@,
+validators route through 'pcontinueValidationTraceUnpacked' (13 @ProverOnly@,
 @cek_context_settle.main@ @Anyone@) and enforce D2 same-name sibling-thread
 uniqueness; unread trailing fields on @ContextAction@ are D1 @ShapeOnly@.
 
@@ -43,7 +41,7 @@ Optimizations over the Aiken sources:
   than duplicated.
 -}
 module Midgard.FaultProof.ValidationTrace.CekContextRest (
-  -- * P156 (8 stage & fold validators)
+  -- * Stage and fold validators
   vtCekContextAssemble,
   vtCekContextMintInit,
   vtCekContextMintItem,
@@ -53,7 +51,7 @@ module Midgard.FaultProof.ValidationTrace.CekContextRest (
   vtCekContextSigner,
   vtCekContextSpend,
 
-  -- * P157 (6 control, auth, seed, settle, entry, and tx-info validators)
+  -- * Control, auth, seed, settle, entry, and tx-info validators
   vtCekContextControl,
   vtCekContextObserverAuthenticate,
   vtCekContextSeed,
@@ -160,7 +158,7 @@ pstagedContinueValidator env expectedStage computeNext = plam $ \settleHashD thr
             #&& outState #== pcontinueContextVerified stagedD (computeNext boundD contextD nativeD auxD)
       _ -> \_ -> error "pfieldsN 3 binds three fields"
 
--- P156: 8 stage & fold validators ---------------------------------------------
+-- Stage and fold validators ---------------------------------------------------
 
 -- | @fraud_proofs/validation_trace/cek_context_assemble.main@ (stage 11).
 vtCekContextAssemble :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)
@@ -221,7 +219,7 @@ vtCekContextSpend env =
   pstagedContinueValidator env 2 $ \_ contextD nativeD auxD ->
     pnextResolved # contextD # nativeD # auxD # 0
 
--- P157: 6 control, auth, seed, settle, entry, and tx-info validators ----------
+-- Control, auth, seed, settle, entry, and tx-info validators ------------------
 
 -- | @fraud_proofs/validation_trace/cek_context_control.main@.
 vtCekContextControl :: Env -> Term s (PData :--> PData :--> PData :--> PUnit)

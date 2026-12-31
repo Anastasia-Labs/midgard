@@ -11,6 +11,7 @@ module Testing.Tx (
   emptyTx,
   value,
   adaValue,
+  inline,
   txInfo,
   mintingContext,
   spendingContext,
@@ -71,6 +72,9 @@ value lovelace assets
 
 adaValue :: Integer -> Value
 adaValue lovelace = value lovelace []
+
+inline :: Data -> OutputDatum
+inline d = OutputDatum (Datum (dataToBuiltinData d))
 
 nested ::
   [(CurrencySymbol, TokenName, Integer)] ->

@@ -500,6 +500,7 @@ test-suite midgard-tests
     Validators.FaultProofs.TransactionOutputNonCanonical
     Validators.FaultProofs.FabricatedEvents
     Validators.FaultProofs.FieldItemWidthIllegal
+    Validators.FaultProofs.FieldWalkFixture
     Validators.FaultProofs.FieldPreimageLengthMismatch
     Validators.FaultProofs.ObserverOrderInvalid
     Validators.FaultProofs.WithdrawalMistag
@@ -518,6 +519,7 @@ test-suite midgard-tests
     Kernels.VmSsRedeemerModel
     Kernels.VmSsRedeemer
     Validators.FaultProofs.DirectScriptDerivationSource
+    Validators.FaultProofs.RawMpfFixture
     Validators.FaultProofs.RedeemerCanonicity
     Validators.FaultProofs.UnusedScriptWitness
     Validators.FaultProofs.DirectScriptDerivationAllPurposes
@@ -526,6 +528,7 @@ test-suite midgard-tests
     Validators.FaultProofs.ValidationTraceExpiry
     Validators.FaultProofs.MissingSignature
     Validators.FaultProofs.ScriptIntegrityHashMissing
+    Validators.FaultProofs.DirectScriptDerivationModel
     Validators.FaultProofs.DirectScriptDerivationMain
     Validators.FaultProofs.DirectScriptDerivationClaim
     Validators.FaultProofs.DistinctAssetAccumulationLimit

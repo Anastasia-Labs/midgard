@@ -29,12 +29,12 @@ module Kernels.LedgerOutput.Model (
   Seq (..),
   summaryD,
   seqD,
+  peaksD,
   emptyPairs,
   prependPair,
   mapSummary,
   bytesSummary,
   intSummary,
-  summaryWf,
 
   -- * Value controls
   Control (..),
@@ -72,7 +72,6 @@ module Kernels.LedgerOutput.Model (
   Output (..),
   outputD,
   encodeOutput,
-  cardanoValue,
   assembleM,
 
   -- * Bridged policies
@@ -220,6 +219,9 @@ summaryD (Summary r c m) = Constr 0 [B r, I c, I m]
 
 seqD :: Seq -> Data
 seqD (Seq r n p m) = Constr 0 [B r, I n, I p, I m]
+
+peaksD :: [(Integer, ByteString)] -> Data
+peaksD peaks = List [Constr 0 [I h, B hash] | (h, hash) <- peaks]
 
 summaryWf :: Summary -> Bool
 summaryWf (Summary r c m) = BS.length r == 32 && u64 c && u64 m

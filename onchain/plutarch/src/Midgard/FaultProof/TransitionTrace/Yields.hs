@@ -1,8 +1,7 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Batch 2 of the @fraud_proofs/transition_trace@ family (all 14 remaining
-withdraw yields — completing 25 / 25 @transition_trace@ validators):
+{- | Withdraw yields of the @fraud_proofs/transition_trace@ family:
 
 * @fraud_proofs/transition_trace/output_step.descriptor@
 * @fraud_proofs/transition_trace/output_step.summary@

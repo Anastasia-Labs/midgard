@@ -11,8 +11,6 @@
   (@selected_v1@, @initial_mint_v1@, @finish_mint_v1@, @initial_spend_v1@,
   @fold_spend_rank_v1@, @advance_spend_rank_v1@, @advance_spend_v1@,
   @finish_spend_v1@)
-
-Reusable by @P059-dsd-main@ and downstream @P065+P066@ (@claim_*@) lanes.
 -}
 module Midgard.FaultProof.DirectScriptDerivation.Purpose (
   -- * Spend credential opening (@purpose.ak@)

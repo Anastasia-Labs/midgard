@@ -51,9 +51,6 @@ updaterCred, otherCred :: Credential
 updaterCred = ScriptCredential (ScriptHash updaterHash)
 otherCred = ScriptCredential (ScriptHash otherHash)
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 datumHash :: DatumHash
 datumHash = DatumHash (bytes 32 0x0d)
 

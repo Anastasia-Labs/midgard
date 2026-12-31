@@ -1,34 +1,8 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Validation-machine @ScriptSources@ late stages (Part 2: stages 9–12 +
-redeemer descriptor yield & step semantics), porting lines 1109–2474 of
-@onchain/aiken/lib/midgard/validation-machine/script-sources-late-stages.ak@:
-
-* Stage 9 (source scan):
-  'pscriptSourcesStageNine',
-  'pverifyScriptSourcesStageNineMismatchSemanticsV1',
-  'pverifyScriptSourcesStageNineNativeMatchSemanticsV1',
-  'pverifyScriptSourcesStageNineEffectfulMatchSemanticsV1',
-  'pverifyScriptSourcesStageNineMissingSemanticsV1';
-* Stage 10 (redeemer match/mismatch/missing):
-  'predeemerDescriptorMatchesCurrentPurpose',
-  'pscriptSourcesStageTen',
-  'pverifyScriptSourcesStageTenMissingSemanticsV1';
-* Stage 11 (unused inline witness audit):
-  'pscriptSourcesStageEleven',
-  'pverifyScriptSourcesStageElevenFinishSemanticsV1',
-  'pverifyScriptSourcesStageElevenSourceSemanticsV1';
-* Stage 12 (unused redeemer audit & @NativeScripts@ handoff):
-  'pscriptSourcesStageTwelve',
-  'pverifyScriptSourcesStageTwelveFinishSemanticsV1';
-* Split redeemer descriptor yield & step verifiers:
-  'pverifyDescriptorStepClaim',
-  'pverifyDescriptorMatch',
-  'pverifyDescriptorMismatch',
-  'pverifyDescriptorUsed',
-  'pverifyDescriptorBeginTen',
-  'pverifyDescriptorBeginTwelve'.
+{- | Validation-machine @ScriptSources@ late stages 9-12, and the split
+redeemer-descriptor yield and step verifiers.
 
 Optimization notes:
 
@@ -43,24 +17,19 @@ Optimization notes:
 -}
 module Midgard.FaultProof.ValidationMachine.ScriptSourcesLate912 (
   -- * Stage 9 verifiers
-  pscriptSourcesStageNine,
   pverifyScriptSourcesStageNineMismatchSemanticsV1,
   pverifyScriptSourcesStageNineNativeMatchSemanticsV1,
   pverifyScriptSourcesStageNineEffectfulMatchSemanticsV1,
   pverifyScriptSourcesStageNineMissingSemanticsV1,
 
   -- * Stage 10 verifiers
-  predeemerDescriptorMatchesCurrentPurpose,
-  pscriptSourcesStageTen,
   pverifyScriptSourcesStageTenMissingSemanticsV1,
 
   -- * Stage 11 verifiers
-  pscriptSourcesStageEleven,
   pverifyScriptSourcesStageElevenFinishSemanticsV1,
   pverifyScriptSourcesStageElevenSourceSemanticsV1,
 
   -- * Stage 12 verifiers
-  pscriptSourcesStageTwelve,
   pverifyScriptSourcesStageTwelveFinishSemanticsV1,
 
   -- * Split descriptor yield & step verifiers
@@ -73,16 +42,9 @@ module Midgard.FaultProof.ValidationMachine.ScriptSourcesLate912 (
 ) where
 
 import Midgard.FaultProof.ValidationMachine.ScriptSources.RedeemerItem qualified as RedeemerItem
-import Midgard.FaultProof.ValidationMachine.ScriptSourcesEarlyStages (
-  auxNoAuxiliaryWitness,
-  auxRedeemerItemStepWitness,
- )
 import Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78 (
   DiscoveryFrame (..),
-  auxRedeemerScanBeginWitness,
-  auxScriptSourceScanWitness,
   pdiscoveryCommonBound,
-  pscriptDiscoverySuccessorIsExact,
   reasonRedeemerMissing,
   reasonScriptSourceMissing,
   reasonUnusedRedeemer,
@@ -123,9 +85,7 @@ import Midgard.Lib.Data (
   pconstrFields,
   pconstrOf,
   pfieldsN,
-  pguard,
   pinvert,
-  pisNone,
   pnoMore,
   (#&&),
   (#||),
@@ -258,67 +218,6 @@ pstage9MismatchNextDisc :: Term s PData -> Term s PData
 pstage9MismatchNextDisc discD =
   withDisc15 discD $ \fs ->
     mkDisc15 $ setAt 1 (pI (pasInt # (fs !! 1) + 1)) fs
-
--- | @script_sources_stage_nine@.
-pscriptSourcesStageNine :: Term s (PData :--> PData :--> PData :--> PData :--> PBool)
-pscriptSourcesStageNine = phoistAcyclic $ plam $ \pre witness auxiliary ctrlD ->
-  pats [9, 26] (pconstrFields ctrlD) $ \case
-    [srcCntD, discD] ->
-      withDisc15 discD $ \dfs ->
-        plet (pasInt # (dfs !! 1)) $ \sCur ->
-          pif
-            (sCur #== pasInt # srcCntD)
-            ( auxiliary #== pconstant (PD.Constr auxNoAuxiliaryWitness [])
-                #&& prejectedSuccessorIsExact
-                  # pre
-                  # pat 1 (pconstrFields witness)
-                  # pconstrOf reasonScriptSourceMissing [dfs !! 3, dfs !! 4]
-            )
-            ( pconstr auxiliary $ \aTag aFs ->
-                pguard (aTag #== pconstant auxScriptSourceScanWitness) $
-                  pfieldsN 8 aFs $ \case
-                    [siD, okD, skD, ltD, shD, tlD, icD, sibsD] -> \_ ->
-                      plet (pasInt # siD) $ \srcIdx ->
-                        plet (pasInt # okD) $ \originKind ->
-                          plet (pasInt # ltD) $ \langTag ->
-                            plet (pasByteStr # shD) $ \sh ->
-                              pauthSourceLeaf ctrlD (pstage9PhysIdx ctrlD) srcIdx originKind (pasByteStr # skD) langTag sh (pasInt # tlD) (pasByteStr # icD) (pasList # sibsD) $ \srcLeaf authOk ->
-                                pif
-                                  authOk
-                                  ( pif
-                                      (sh #== pasByteStr # (dfs !! 5))
-                                      ( plet (pasInt # (dfs !! 10)) $ \oldInl ->
-                                          plet (pif (originKind #== 0) (pscriptDiscoveryBitmapInsert # oldInl # srcIdx) oldInl) $ \nextInl ->
-                                            pif
-                                              (langTag #== 0)
-                                              ( plet (pappendScriptExecution # discD # (pcurrentScriptPurposeLeaf # discD) # srcLeaf # 0 # pconstant "") $ \nextExec ->
-                                                  pscriptDiscoverySuccessorIsExact
-                                                    # pre
-                                                    # witness
-                                                    # ctrlD
-                                                    # 8
-                                                    # pcompleteExecutionDisc discD nextInl (pasInt # (dfs !! 11)) nextExec
-                                              )
-                                              ( pscriptDiscoverySuccessorIsExact
-                                                  # pre
-                                                  # witness
-                                                  # ctrlD
-                                                  # 10
-                                                  # pstage9EffectfulNextDisc discD srcIdx langTag srcLeaf nextInl
-                                              )
-                                      )
-                                      ( pscriptDiscoverySuccessorIsExact
-                                          # pre
-                                          # witness
-                                          # ctrlD
-                                          # 9
-                                          # pstage9MismatchNextDisc discD
-                                      )
-                                  )
-                                  (pconstant False)
-                    _ -> \_ -> perror
-            )
-    _ -> perror
 
 -- | @verify_script_sources_stage_nine_mismatch_semantics_v1@.
 pverifyScriptSourcesStageNineMismatchSemanticsV1 ::
@@ -472,21 +371,6 @@ pverifyScriptSourcesStageNineMissingSemanticsV1 = phoistAcyclic $ plam $ \pre wi
 
 -- Stage 10 ---------------------------------------------------------------------
 
--- | @redeemer_descriptor_matches_current_purpose(descriptor, discovery)@.
-predeemerDescriptorMatchesCurrentPurpose :: Term s (PData :--> PData :--> PBool)
-predeemerDescriptorMatchesCurrentPurpose = phoistAcyclic $ plam $ \descD discD ->
-  pats [4, 5] (pconstrFields descD) $ \case
-    [purpTagD, ptrIdxD] ->
-      pats [3, 4] (pconstrFields discD) $ \case
-        [cpKindD, cpIdxD] ->
-          predeemerPointerMatchesPurposeV1
-            # (pasInt # cpKindD)
-            # (pasInt # cpIdxD)
-            # (pasInt # purpTagD)
-            # (pasInt # ptrIdxD)
-        _ -> perror
-    _ -> perror
-
 pstage10ControlBound :: Term s PData -> Term s PData -> Term s PBool -> Term s PBool
 pstage10ControlBound pre ctrlD frameExact =
   frameExact
@@ -537,125 +421,6 @@ padvanceRedCursorDisc :: Term s PData -> Term s PInteger -> Term s PData
 padvanceRedCursorDisc discD itemIdx =
   withDisc15 discD $ \fs ->
     mkDisc15 $ setAt 2 (pI (itemIdx + 1)) $ setAt 12 (pconstant (PD.B "")) fs
-
--- | Shared monolithic begin-redeemer step (stages 10 & 12).
-pmonolithicRedeemerBegin ::
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s PInteger ->
-  Term s PBool
-pmonolithicRedeemerBegin pre witness auxiliary ctrlD stageVal =
-  pconstr auxiliary $ \aTag aFs ->
-    pguard (aTag #== pconstant auxRedeemerScanBeginWitness) $
-      pfieldsN 5 aFs $ \case
-        [iiD, icD, tlD, commD, sibsD] -> \_ ->
-          pats [11, 12, 26] (pconstrFields ctrlD) $ \case
-            [redCntD, redPeaksD, discD] ->
-              plet (pasInt # iiD) $ \itemIdx ->
-                plet (pasInt # icD) $ \itemCnt ->
-                  plet (pasInt # tlD) $ \totLen ->
-                    plet (pasByteStr # commD) $ \comm ->
-                      plet (pasInt # redCntD) $ \redCnt ->
-                        plet (RedeemerItem.pinitialControlHash # pconstant RedeemerItem.modeDescriptor # itemIdx # itemCnt # totLen # comm # (-1) # (-1)) $ \initHash ->
-                          itemIdx #== pasInt # pat 2 (pconstrFields discD)
-                            #&& itemCnt #== redCnt
-                            #&& pverifyMembership # redCnt # (pasList # redPeaksD) # itemIdx # predeemerItemLeafHash itemIdx totLen comm # (pasList # sibsD)
-                            #&& pscriptDiscoverySuccessorIsExact # pre # witness # ctrlD # stageVal # psetRedHashDisc discD initHash
-            _ -> perror
-        _ -> \_ -> perror
-
--- | @script_sources_stage_ten@.
-pscriptSourcesStageTen :: Term s (PData :--> PData :--> PData :--> PData :--> PBool)
-pscriptSourcesStageTen = phoistAcyclic $ plam $ \pre witness auxiliary ctrlD ->
-  pats [11, 26] (pconstrFields ctrlD) $ \case
-    [redCntD, discD] ->
-      plet (pasInt # redCntD) $ \redCnt ->
-        pats [2, 3, 4, 8, 9, 10, 11, 12] (pconstrFields discD) $ \case
-          [rCurD, cpKindD, cpIdxD, mLangD, mLeafD, inlBmpD, redBmpD, redHashD] ->
-            plet (pasInt # rCurD) $ \rCur ->
-              plet (pasByteStr # redHashD) $ \redHash ->
-                pif
-                  (rCur #== redCnt)
-                  ( redHash #== pconstant ""
-                      #&& auxiliary #== pconstant (PD.Constr auxNoAuxiliaryWitness [])
-                      #&& prejectedSuccessorIsExact
-                        # pre
-                        # pat 1 (pconstrFields witness)
-                        # pconstrOf reasonRedeemerMissing [cpKindD, cpIdxD]
-                  )
-                  ( pif
-                      (redHash #== pconstant "")
-                      (pmonolithicRedeemerBegin pre witness auxiliary ctrlD 10)
-                      ( pconstr auxiliary $ \aTag aFs ->
-                          pguard (aTag #== pconstant auxRedeemerItemStepWitness) $
-                            pfieldsN 3 aFs $ \case
-                              [rcOptD, itemCtrlD, itemWitD] -> \_ ->
-                                pguard (pisNone # rcOptD) $
-                                  pats [1, 3, 4] (pconstrFields itemCtrlD) $ \case
-                                    [icModeD, icIdxD, icCntD] ->
-                                      plet
-                                        ( pasInt # icModeD #== pconstant RedeemerItem.modeDescriptor
-                                            #&& pasInt # icIdxD #== rCur
-                                            #&& pasInt # icCntD #== redCnt
-                                            #&& RedeemerItem.phashControlV1 # itemCtrlD #== redHash
-                                        )
-                                        $ \curMatches ->
-                                          pmatch (RedeemerItem.pstepV1 # itemCtrlD # itemWitD) $ \case
-                                            PNothing -> pconstant False
-                                            PJust stepRes ->
-                                              pconstr stepRes $ \srTag srFs ->
-                                                pif
-                                                  (srTag #== 0)
-                                                  ( plet (pat 0 srFs) $ \nextCtrlD ->
-                                                      pif
-                                                        (pasInt # pat 2 (pconstrFields nextCtrlD) #== pconstant RedeemerItem.stageTerminal)
-                                                        ( pmatch (RedeemerItem.pdescriptorV1 # nextCtrlD) $ \case
-                                                            PNothing -> pconstant False
-                                                            PJust descD ->
-                                                              pats [0, 2, 3] (pconstrFields descD) $ \case
-                                                                [dIdxD, dLenD, dCommD] ->
-                                                                  plet (pasInt # dIdxD) $ \dIdx ->
-                                                                    pif
-                                                                      (predeemerDescriptorMatchesCurrentPurpose # descD # discD)
-                                                                      ( plet (predeemerItemLeafHash dIdx (pasInt # dLenD) (pasByteStr # dCommD)) $ \rLeaf ->
-                                                                          plet (pappendScriptExecution # discD # (pcurrentScriptPurposeLeaf # discD) # (pasByteStr # mLeafD) # (pasInt # mLangD) # rLeaf) $ \nextExec ->
-                                                                            plet (pscriptDiscoveryBitmapInsert # (pasInt # redBmpD) # dIdx) $ \nextRedBmp ->
-                                                                              curMatches
-                                                                                #&& pscriptDiscoverySuccessorIsExact
-                                                                                  # pre
-                                                                                  # witness
-                                                                                  # ctrlD
-                                                                                  # 8
-                                                                                  # pcompleteExecutionDisc discD (pasInt # inlBmpD) nextRedBmp nextExec
-                                                                      )
-                                                                      ( curMatches
-                                                                          #&& pscriptDiscoverySuccessorIsExact
-                                                                            # pre
-                                                                            # witness
-                                                                            # ctrlD
-                                                                            # 10
-                                                                            # padvanceRedCursorDisc discD dIdx
-                                                                      )
-                                                                _ -> perror
-                                                        )
-                                                        ( curMatches
-                                                            #&& pscriptDiscoverySuccessorIsExact
-                                                              # pre
-                                                              # witness
-                                                              # ctrlD
-                                                              # 10
-                                                              # psetRedHashDisc discD (RedeemerItem.phashControlV1 # nextCtrlD)
-                                                        )
-                                                  )
-                                                  (pconstant False)
-                                    _ -> perror
-                              _ -> \_ -> perror
-                      )
-                  )
-          _ -> perror
-    _ -> perror
 
 -- | @verify_script_sources_stage_ten_missing_semantics_v1@.
 pverifyScriptSourcesStageTenMissingSemanticsV1 :: Term s (PData :--> PData :--> PBool)
@@ -720,49 +485,6 @@ pstage11FinishNextDisc discD =
 pstage11SourceNextDisc :: Term s PData -> Term s PInteger -> Term s PData
 pstage11SourceNextDisc discD srcIdx =
   withDisc15 discD $ \fs -> mkDisc15 (setAt 1 (pI (srcIdx + 1)) fs)
-
--- | @script_sources_stage_eleven@.
-pscriptSourcesStageEleven :: Term s (PData :--> PData :--> PData :--> PData :--> PBool)
-pscriptSourcesStageEleven = phoistAcyclic $ plam $ \pre witness auxiliary ctrlD ->
-  pats [9, 26] (pconstrFields ctrlD) $ \case
-    [srcCntD, discD] ->
-      pats [1, 10] (pconstrFields discD) $ \case
-        [sCurD, inlBmpD] ->
-          plet (pasInt # sCurD) $ \sCur ->
-            pif
-              (sCur #== pasInt # srcCntD)
-              ( auxiliary #== pconstant (PD.Constr auxNoAuxiliaryWitness [])
-                  #&& pscriptDiscoverySuccessorIsExact # pre # witness # ctrlD # 12 # pstage11FinishNextDisc discD
-              )
-              ( pconstr auxiliary $ \aTag aFs ->
-                  pguard (aTag #== pconstant auxScriptSourceScanWitness) $
-                    pfieldsN 8 aFs $ \case
-                      [siD, okD, skD, ltD, shD, tlD, icD, sibsD] -> \_ ->
-                        plet (pasInt # siD) $ \srcIdx ->
-                          plet (pasInt # okD) $ \originKind ->
-                            pauthSourceLeaf ctrlD sCur srcIdx originKind (pasByteStr # skD) (pasInt # ltD) (pasByteStr # shD) (pasInt # tlD) (pasByteStr # icD) (pasList # sibsD) $ \_ authOk ->
-                              pif
-                                authOk
-                                ( pif
-                                    (originKind #== 0 #&& pinvert (pscriptDiscoveryBitmapHas # (pasInt # inlBmpD) # srcIdx))
-                                    ( prejectedSuccessorIsExact
-                                        # pre
-                                        # pat 1 (pconstrFields witness)
-                                        # pconstrOf reasonUnusedScriptWitness [pI srcIdx]
-                                    )
-                                    ( pscriptDiscoverySuccessorIsExact
-                                        # pre
-                                        # witness
-                                        # ctrlD
-                                        # 11
-                                        # pstage11SourceNextDisc discD srcIdx
-                                    )
-                                )
-                                (pconstant False)
-                      _ -> \_ -> perror
-              )
-        _ -> perror
-    _ -> perror
 
 -- | @verify_script_sources_stage_eleven_finish_semantics_v1@.
 pverifyScriptSourcesStageElevenFinishSemanticsV1 :: Term s (PData :--> PData :--> PBool)
@@ -863,94 +585,6 @@ pstage12ControlBound pre ctrlD frameExact =
                         #&& redBmp #< pscriptDiscoveryBit # redCnt
             _ -> \_ -> perror
       )
-
--- | @script_sources_stage_twelve@.
-pscriptSourcesStageTwelve :: Term s (PData :--> PData :--> PData :--> PData :--> PBool)
-pscriptSourcesStageTwelve = phoistAcyclic $ plam $ \pre witness auxiliary ctrlD ->
-  pats [11, 26] (pconstrFields ctrlD) $ \case
-    [redCntD, discD] ->
-      plet (pasInt # redCntD) $ \redCnt ->
-        pats [2, 11, 12] (pconstrFields discD) $ \case
-          [rCurD, redBmpD, redHashD] ->
-            plet (pasInt # rCurD) $ \rCur ->
-              plet (pasByteStr # redHashD) $ \redHash ->
-                pif
-                  (rCur #== redCnt)
-                  ( plet (pencodeNativeScriptsWitnessV1 # ctrlD # 0 # 0) $ \nextCtrl ->
-                      pats [7, 9] (pconstrFields (pat 1 (pconstrFields witness))) $ \case
-                        [succPhaseD, succWorkRootD] ->
-                          redHash #== pconstant ""
-                            #&& auxiliary #== pconstant (PD.Constr auxNoAuxiliaryWitness [])
-                            #&& pconstrTag succPhaseD #== pconstant phaseNativeScripts
-                            #&& pasByteStr # succWorkRootD
-                              #== phashWorkWitness
-                                # pconstant phaseNativeScripts
-                                # (pasInt # pat 8 (pconstrFields pre) + 1)
-                                # nextCtrl
-                        _ -> perror
-                  )
-                  ( pif
-                      (redHash #== pconstant "")
-                      (pmonolithicRedeemerBegin pre witness auxiliary ctrlD 12)
-                      ( pconstr auxiliary $ \aTag aFs ->
-                          pguard (aTag #== pconstant auxRedeemerItemStepWitness) $
-                            pfieldsN 3 aFs $ \case
-                              [rcOptD, itemCtrlD, itemWitD] -> \_ ->
-                                pguard (pisNone # rcOptD) $
-                                  pats [1, 3, 4] (pconstrFields itemCtrlD) $ \case
-                                    [icModeD, icIdxD, icCntD] ->
-                                      plet
-                                        ( pasInt # icModeD #== pconstant RedeemerItem.modeDescriptor
-                                            #&& pasInt # icIdxD #== rCur
-                                            #&& pasInt # icCntD #== redCnt
-                                            #&& RedeemerItem.phashControlV1 # itemCtrlD #== redHash
-                                        )
-                                        $ \curMatches ->
-                                          pmatch (RedeemerItem.pstepV1 # itemCtrlD # itemWitD) $ \case
-                                            PNothing -> pconstant False
-                                            PJust stepRes ->
-                                              pconstr stepRes $ \srTag srFs ->
-                                                pif
-                                                  (srTag #== 0)
-                                                  ( plet (pat 0 srFs) $ \nextCtrlD ->
-                                                      pif
-                                                        (pasInt # pat 2 (pconstrFields nextCtrlD) #== pconstant RedeemerItem.stageTerminal)
-                                                        ( pmatch (RedeemerItem.pdescriptorV1 # nextCtrlD) $ \case
-                                                            PNothing -> pconstant False
-                                                            PJust descD ->
-                                                              plet (pasInt # pat 0 (pconstrFields descD)) $ \dIdx ->
-                                                                curMatches
-                                                                  #&& pif
-                                                                    (pinvert (pscriptDiscoveryBitmapHas # (pasInt # redBmpD) # dIdx))
-                                                                    ( prejectedSuccessorIsExact
-                                                                        # pre
-                                                                        # pat 1 (pconstrFields witness)
-                                                                        # pconstrOf reasonUnusedRedeemer [pI dIdx]
-                                                                    )
-                                                                    ( pscriptDiscoverySuccessorIsExact
-                                                                        # pre
-                                                                        # witness
-                                                                        # ctrlD
-                                                                        # 12
-                                                                        # padvanceRedCursorDisc discD dIdx
-                                                                    )
-                                                        )
-                                                        ( curMatches
-                                                            #&& pscriptDiscoverySuccessorIsExact
-                                                              # pre
-                                                              # witness
-                                                              # ctrlD
-                                                              # 12
-                                                              # psetRedHashDisc discD (RedeemerItem.phashControlV1 # nextCtrlD)
-                                                        )
-                                                  )
-                                                  (pconstant False)
-                                    _ -> perror
-                              _ -> \_ -> perror
-                      )
-                  )
-          _ -> perror
-    _ -> perror
 
 -- | @verify_script_sources_stage_twelve_finish_semantics_v1@.
 pverifyScriptSourcesStageTwelveFinishSemanticsV1 :: Term s (PData :--> PData :--> PBool)

@@ -10,7 +10,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (isPrefixOf, nub, sort)
 import Data.Maybe (fromJust)
-import Kernels.Cbor.Batch (Family, probes)
+import Kernels.Cbor.Batch (Family, fails, probes)
 import Kernels.Cbor.Model (decode)
 import Kernels.LedgerOutput.Model
 import Kernels.LedgerOutput.Support hiding (controlD)
@@ -76,9 +76,6 @@ type Leaf = (ByteString, ByteString, Integer)
 
 policy :: Integer -> ByteString
 policy = BS.replicate 28 . fromInteger
-
-peaksD :: [(Integer, ByteString)] -> Data
-peaksD peaks = List [Constr 0 [I h, B hash] | (h, hash) <- peaks]
 
 -- | A value's leaves, its frontier and the witness of each leaf.
 data Folded = Folded {count :: Integer, peaks :: [(Integer, ByteString)], witness :: Int -> Witness}
@@ -267,11 +264,6 @@ fieldFamilies =
   , ("one byte changed, no field read", concatMap (fieldCases [-1]) changed)
   , ("an item of another kind, each field read", concatMap (fieldCases [0 .. 15]) [c | c@(_, b) <- changed, illKinded b])
   ]
-
-fails :: [Family] -> [ProbeCase]
-fails families = [c | (_, cases) <- families, c <- cases, isFailure c.want]
-  where
-    isFailure = \case Fails -> True; _ -> False
 
 -- Steps ---------------------------------------------------------------------------
 

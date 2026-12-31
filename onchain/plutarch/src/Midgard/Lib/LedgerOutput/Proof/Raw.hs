@@ -5,7 +5,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | Canonical 17-item ledger-output-proof (LOP) control frame grammar and
-reference-script-auth role table (K127-lo-proof, Part 1 of 2):
+reference-script-auth role table:
 
 * @onchain/aiken/lib/midgard/ledger-output-proof-raw.ak@ (100%):
   'PFrame', 'itemCount', 'spanWindowIndex', 'firstFactIndex', 'pencodeItem',

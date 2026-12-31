@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | The thirteen union validators of the @value_not_preserved@ fault-proof
-family (P068+P069):
+family:
 
 * @union_accepted_source.main@ ('valueNotPreservedUnionAcceptedSource', takes 'Env')
 * @union_forced_source.main@ ('valueNotPreservedUnionForcedSource')

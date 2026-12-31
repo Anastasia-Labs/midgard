@@ -14,10 +14,23 @@ module Validators.FaultProofs.ScriptDecodingModel (
   cborUintM,
   cborIntM,
   cborBytesM,
-  encodeVerdictSubjectM,
+  cborHeadM,
+  mintItemM,
   boundedItemCommM,
   boundedItemChunkProofM,
-  outputChunkHashesM,
+
+  -- * MMR, signer proofs & NativeScriptEval snapshots
+  peaksDataM,
+  chunkProofAny,
+  buildSignerPeaksM,
+  signerProofM,
+  sigPayload,
+  allPayload,
+  wrapNative,
+  EvalSnap (..),
+  HopPlan (..),
+  snapRoot,
+  relinkFrames,
 
   -- * Versioned script items & outputs
   sigNativePayload,
@@ -42,12 +55,10 @@ module Validators.FaultProofs.ScriptDecodingModel (
 
   -- * WitnessScriptDecoding state models
   wsBoundData,
-  wsCheckpointM,
   wsStateData,
 
   -- * OutputReferenceScriptDecoding state models
   orsdBoundData,
-  orsdCheckpointM,
   orsdScanStateData,
   orsdInitialCtrlData,
   orsdCtrlData,
@@ -56,7 +67,9 @@ module Validators.FaultProofs.ScriptDecodingModel (
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.List (elemIndex)
 import Data.Word (Word8)
+import Kernels.LoProof1Model (boundedItemCommitmentM, hashChunkM)
 import Kernels.NativeTxSupport (be, blake)
 import PlutusLedgerApi.V3 (
   Data (..),
@@ -64,8 +77,8 @@ import PlutusLedgerApi.V3 (
   TxOut (..),
   TxOutRef,
  )
-import Testing.Tx (value)
-import Validators.FaultProofs.StepCases (bytes, inline, refAt)
+import Testing.Tx (inline, value)
+import Validators.FaultProofs.StepCases (bytes, refAt)
 import Validators.FaultProofs.SubjectFixture (
   blake224,
   cs,
@@ -128,6 +141,20 @@ cborBytesM bs =
         | l < 65_536 = "\x59" <> be 2 l
         | otherwise = "\x5a" <> be 4 l
    in hd <> bs
+
+cborHeadM :: Word8 -> Integer -> ByteString
+cborHeadM major n
+  | n < 24 = BS.singleton (major * 32 + fromInteger n)
+  | n < 256 = BS.pack [major * 32 + 24, fromInteger n]
+  | n < 65_536 = BS.singleton (major * 32 + 25) <> be 2 n
+  | otherwise = BS.singleton (major * 32 + 26) <> be 4 n
+
+mintItemM :: ByteString -> [(ByteString, Integer)] -> ByteString
+mintItemM pol entries =
+  "\x82\x58\x1c"
+    <> pol
+    <> cborHeadM 5 (toInteger (length entries))
+    <> mconcat [cborBytesM nm <> cborIntM qty | (nm, qty) <- entries]
 
 encodeVerdictSubjectM :: Data -> ByteString
 encodeVerdictSubjectM (Constr 0 [I 1, I dir, I kind, B tid, B srcKey, reasonOpt]) =
@@ -210,11 +237,9 @@ boundedItemChunkProofM fieldIdx itemIdx item chunkIdx =
         ]
 
 outputChunkHashesM :: ByteString -> [ByteString]
-outputChunkHashesM = fmap blake . go
-  where
-    go s
-      | BS.null s = []
-      | otherwise = let (h, t) = BS.splitAt chunkBytesM s in h : go t
+outputChunkHashesM bs
+  | BS.null bs = []
+  | otherwise = blake <$> splitChunksM bs
 
 -- Versioned script items & outputs --------------------------------------------
 
@@ -425,3 +450,125 @@ orsdOutputStateData bnd item ctrlD outcome =
     , ctrlD
     , I outcome
     ]
+
+-- MMR, signer proof & NativeScriptEval snapshot models -------------------------
+
+-- | Independent MMR sibling path for arbitrary leaf count and index.
+mmrSiblingsM :: [ByteString] -> Int -> [ByteString]
+mmrSiblingsM leaves = go leaves
+  where
+    go level ix
+      | odd (length level) && ix == length level - 1 = []
+      | otherwise =
+          let sibIx = if even ix then ix + 1 else ix - 1
+              sib = level !! sibIx
+           in sib : go (pairUp level) (ix `div` 2)
+    pairUp (l : r : rest) = branchHashM l r : pairUp rest
+    pairUp _ = []
+
+peaksDataM :: [(Integer, ByteString)] -> Data
+peaksDataM ps = List [Constr 0 [I h, B r] | (h, r) <- ps]
+
+-- | Arbitrary-size @ChunkProofV1@ matching @Midgard.Lib.Cbor.BoundedItem.pverifyChunk@.
+chunkProofAny :: Integer -> Integer -> ByteString -> Int -> Data
+chunkProofAny fieldIdx itemIdx item chunkIdx =
+  let (_, peaks, chunks) = boundedItemCommitmentM fieldIdx itemIdx item
+      leaves = [hashChunkM fieldIdx itemIdx (toInteger i) c | (i, c) <- zip [0 :: Int ..] chunks]
+      sibs = mmrSiblingsM leaves chunkIdx
+   in Constr
+        0
+        [ I 1
+        , I fieldIdx
+        , I itemIdx
+        , I (toInteger (BS.length item))
+        , I (toInteger chunkIdx)
+        , B (chunks !! chunkIdx)
+        , peaksDataM peaks
+        , List (B <$> sibs)
+        ]
+
+signerLeafM :: ByteString -> ByteString
+signerLeafM kh = blake ("MidgardSignerLeafV1\x58\x1c" <> kh)
+
+buildSignerPeaksM :: [ByteString] -> [(Integer, ByteString)]
+buildSignerPeaksM = foldl add []
+  where
+    add ps kh = merge (0, signerLeafM kh) ps
+    merge (h, r) ((h', l) : rest) | h == h' = merge (h + 1, branchHashM l r) rest
+    merge p ps = p : ps
+
+-- | Build @SignerSetProofV1@ (tags 1..5) for any sorted signer key list and target key.
+signerProofM :: [ByteString] -> ByteString -> Data
+signerProofM signers kh =
+  let leaves = signerLeafM <$> signers
+      peaks = peaksDataM (buildSignerPeaksM signers)
+   in case elemIndex kh signers of
+        Just ix ->
+          Constr 1 [peaks, I (toInteger ix), List (B <$> mmrSiblingsM leaves ix)]
+        Nothing -> case signers of
+          [] -> Constr 2 [peaks]
+          (s0 : _)
+            | kh < s0 ->
+                Constr 3 [peaks, B s0, List (B <$> mmrSiblingsM leaves 0)]
+          _ ->
+            let lastIx = length signers - 1
+                sLast = signers !! lastIx
+             in if sLast < kh
+                  then Constr 4 [peaks, B sLast, List (B <$> mmrSiblingsM leaves lastIx)]
+                  else
+                    let loIx = length (takeWhile (< kh) signers) - 1
+                        hiIx = loIx + 1
+                     in Constr
+                          5
+                          [ peaks
+                          , I (toInteger loIx)
+                          , B (signers !! loIx)
+                          , List (B <$> mmrSiblingsM leaves loIx)
+                          , B (signers !! hiIx)
+                          , List (B <$> mmrSiblingsM leaves hiIx)
+                          ]
+
+sigPayload :: ByteString -> ByteString
+sigPayload kh = "\x82\x00\x58\x1c" <> kh
+
+allPayload :: [ByteString] -> ByteString
+allPayload xs =
+  let n = toInteger (length xs)
+      arrHd
+        | n < 24 = BS.singleton (fromInteger (0x80 + n))
+        | n < 256 = BS.pack [0x98, fromInteger n]
+        | otherwise = "\x99" <> be 2 n
+   in "\x82\x01" <> arrHd <> mconcat xs
+
+wrapNative :: ByteString -> ByteString
+wrapNative pay = "\x82\x00" <> cborBytesM pay
+
+data EvalSnap = EvalSnap
+  { esTotLen :: Integer
+  , esCur :: Integer
+  , esStack :: [FrameM]
+  , esPend :: Maybe Bool
+  }
+
+data HopPlan = HopPlan
+  { hpIn :: EvalSnap
+  , hpOut :: EvalSnap
+  , hpChunks :: [Data]
+  , hpFrames :: [Data]
+  , hpSigners :: [Data]
+  , hpBudget :: Integer
+  }
+
+snapRoot :: EvalSnap -> ByteString
+snapRoot s = case s.esStack of
+  [] -> ""
+  (f : _) -> hashFrameM f
+
+relinkFrames :: [FrameM] -> [FrameM] -> [FrameM]
+relinkFrames [] carried = carried
+relinkFrames (f : rest) carried =
+  let below = relinkFrames rest carried
+      belowRoot = case below of
+        [] -> ""
+        (b : _) -> hashFrameM b
+   in f {fmTail = belowRoot} : below

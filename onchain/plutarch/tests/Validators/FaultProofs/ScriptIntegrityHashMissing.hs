@@ -112,11 +112,6 @@ walkCpFor tf fieldIdx nextIdx =
       off = hdrLen + sum (BS.length . encItem <$> take nextIdx items)
    in walkCheckpoint tf.tfTxId fieldIdx (toInteger (BS.length fBytes)) (toInteger (length items)) (toInteger nextIdx) (toInteger off)
 
-contEdit :: ByteString -> (Integer -> Integer -> Data) -> ((Integer, Integer) -> (Integer, Integer)) -> Tx -> Data
-contEdit targetH mk edit tx =
-  let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress targetH) tx)
-   in mk i o
-
 stagedStateD :: Data -> ByteString -> ByteString -> Data -> Data
 stagedStateD subj wsHash sih phase = Constr 0 [subj, B wsHash, B sih, phase]
 

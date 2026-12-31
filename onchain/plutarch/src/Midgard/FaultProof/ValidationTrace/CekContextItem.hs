@@ -1,7 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Validation-trace CEK context redeemer-item validators (P122: 9 validators
-\/ 18 handlers, all @Env@-free):
+{- | Validation-trace CEK context redeemer-item validators:
 
 * @fraud_proofs/validation_trace/cek_context_item_bind.main@
   ('vtCekContextItemBind')
@@ -25,7 +24,7 @@
 Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/one-step-context*.ts@
 only encodes @VerifyContext@ \/ @VerifyItem@ spend redeemers and never decodes
-them. All 9 spend validators route through 'pcontinueValidationTrace'
+them. All 9 spend validators route through 'pcontinueValidationTraceUnpacked'
 (@ProverOnly@) and enforce D2 same-name sibling-thread uniqueness; unread
 trailing fields on @ContextAction@ \/ @ItemAction@ are D1 @ShapeOnly@.
 

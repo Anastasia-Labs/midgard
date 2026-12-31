@@ -19,9 +19,6 @@ Optimisations over the Aiken source:
 * 'pappendChild', 'pfoldListChild', and 'pfoldMapPair' reuse unchanged frame
   fields as @PData@ without unpacking and re-boxing them, and 'pappendChild'
   merges the new leaf directly into the already-validated child peaks.
-
-K115 slice 1 of 3 for @cek-data@; K116 adds @cek-data-bytes-v1@ and
-@cek-data-integer-v1@, and K117 builds @cek-data-traverse-v1@ over 'PDataFrame'.
 -}
 module Midgard.Lib.CekData.Frame (
   constrSmallFrame,

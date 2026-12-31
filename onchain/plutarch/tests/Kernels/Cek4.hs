@@ -150,9 +150,6 @@ materialD dn ln pn sp = Constr 0 [List dn, List ln, List pn, List sp]
 
 -- Independent Data summary & node model (matches cek-data-v1.ak) ----------------
 
-branchHash :: ByteString -> ByteString -> Integer -> ByteString
-branchHash l r len = blake ("MidgardCekBlobBranchV1\x83" <> item l <> item r <> uint len)
-
 blobRoot :: ByteString -> ByteString
 blobRoot bs
   | len <= 4095 = chunkHash bs

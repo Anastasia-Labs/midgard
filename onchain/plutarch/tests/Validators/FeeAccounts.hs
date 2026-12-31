@@ -67,9 +67,6 @@ wallet = Address (PubKeyCredential (PubKeyHash (hash28 0x77))) Nothing
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 -- Elements -----------------------------------------------------------------------
 
 link :: Maybe BuiltinByteString -> Data

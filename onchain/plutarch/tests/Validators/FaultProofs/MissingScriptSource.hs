@@ -2,17 +2,14 @@ module Validators.FaultProofs.MissingScriptSource (tests) where
 
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
-import Data.Word (Word8)
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, roles, some, stepDatum)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, ownRef, prover, purposeCases, roles, some, stepDatum)
+import Validators.FaultProofs.SubjectFixture (hash28, scriptAddress, tn)
 
 -- Parameters and scripts ------------------------------------------------------
-
-hash28 :: Word8 -> BS.ByteString
-hash28 = bytes 28
 
 purposeSelectHash, claimStartHash, ownScript, otherScript :: BS.ByteString
 purposeSelectHash = hash28 0x1b
@@ -30,12 +27,6 @@ entryParams (CurrencySymbol thread) = [B purposeSelectHash, B claimStartHash, B 
 -- | Blueprint order: claim start, the thread policy.
 decisionParams :: CurrencySymbol -> [Data]
 decisionParams (CurrencySymbol thread) = [B claimStartHash, B (fromBuiltin thread)]
-
-tn :: BS.ByteString -> TokenName
-tn = TokenName . toBuiltin
-
-scriptAddress :: BS.ByteString -> Address
-scriptAddress h = Address (ScriptCredential (ScriptHash (toBuiltin h))) Nothing
 
 -- The family's states -----------------------------------------------------------
 

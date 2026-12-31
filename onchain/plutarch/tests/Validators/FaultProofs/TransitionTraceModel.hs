@@ -18,12 +18,8 @@ module Validators.FaultProofs.TransitionTraceModel (
   tn,
   scriptAddress,
   emptyRoot,
-  nullRoot,
-  singleLeafRoot,
   countedRoot,
   outrefKey,
-  outrefD,
-  vkAddrD,
   closedRange,
 
   -- * Roles & references
@@ -36,12 +32,8 @@ module Validators.FaultProofs.TransitionTraceModel (
   hubHash,
   sqHash,
   depPolicy,
-  wdrPolicy,
-  txOrderPolicy,
-  retHash,
   retAddr,
   depAddr,
-  wdrAddr,
   finalHashes,
   hubRef,
   sqRef,
@@ -61,7 +53,6 @@ module Validators.FaultProofs.TransitionTraceModel (
   origAssetsData,
 
   -- * Header, step & MPF builders
-  hdrStart,
   hdrEnd,
   catchUpBlockTime,
   HeaderCfg (..),
@@ -74,7 +65,6 @@ module Validators.FaultProofs.TransitionTraceModel (
   mkSingleLeafPair,
   mkTwoLeafRoots,
   mkBranch64Neighbors,
-  foldBranch64,
   mkBranch64Steps,
   mkBranch64Root,
   mkBranch64NonMemRoot,
@@ -84,7 +74,6 @@ module Validators.FaultProofs.TransitionTraceModel (
   threadNameForHdr,
 
   -- * StructuredDataCarriage builders
-  sdcInline,
   sdcStruct,
   sdcRef,
   sdcConstr,
@@ -95,8 +84,6 @@ module Validators.FaultProofs.TransitionTraceModel (
   depIdAuth,
   depInfoAuth,
   wdrIdAuth,
-  wdrBodyAuth,
-  wdrSigAuth,
   wdrInfoValid,
   wdrInfoInvalid,
   txOrderIdAuth,
@@ -127,7 +114,6 @@ module Validators.FaultProofs.TransitionTraceModel (
   mkL1EventCarriedArgsD,
 
   -- * Tx & case helpers
-  position,
   inputAt,
   refIdx,
   outIdx,
@@ -138,6 +124,13 @@ module Validators.FaultProofs.TransitionTraceModel (
   spendWith,
   mkElseCases,
   withdrawCase,
+  rewardCtxFor,
+  shortBytesSumM,
+  uintSumM,
+  prependPairM,
+  constrSumM,
+  baseOutValSumM,
+  encodeAdaOnlyDesc,
 ) where
 
 import Data.Bits (testBit, xor)
@@ -169,7 +162,6 @@ import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
-  inline,
   none,
   ownRef,
   refAt,
@@ -488,11 +480,9 @@ mkBranch64Neighbors seed =
   | i <- [0 .. 63 :: Word8]
   ]
 
--- | Fold a depth-64 all-@Branch@ proof bottom-up from @bottomHash@ to the MPF root.
-foldBranch64 :: ByteString -> ByteString -> [ByteString] -> ByteString
-foldBranch64 key bottomHash neighs =
-  let path = blake256 key
-      comb a b = blake256 (a <> b)
+foldBranchPath :: ByteString -> ByteString -> [(Int, ByteString)] -> ByteString
+foldBranchPath path bottomHash neighs =
+  let comb a b = blake256 (a <> b)
       side bit node sib = if bit then comb sib node else comb node sib
       stepAt (c, neigh) below =
         let byte = BS.index path (c `div` 2)
@@ -507,7 +497,12 @@ foldBranch64 key bottomHash neighs =
             eight = side (testBit nib 2) four s4
             m16 = side (testBit nib 3) eight s8
          in comb "" m16
-   in foldr stepAt bottomHash (zip [0 .. 63 :: Int] neighs)
+   in foldr stepAt bottomHash neighs
+
+-- | Fold a depth-64 all-@Branch@ proof bottom-up from @bottomHash@ to the MPF root.
+foldBranch64 :: ByteString -> ByteString -> [ByteString] -> ByteString
+foldBranch64 key bottomHash neighs =
+  foldBranchPath (blake256 key) bottomHash (zip [0 .. 63 :: Int] neighs)
 
 mkBranch64Steps :: [ByteString] -> [Data]
 mkBranch64Steps neighs = [Constr 0 [I 0, B n] | n <- neighs]
@@ -543,24 +538,8 @@ mkTwoLeafBranch64Roots k1 v1 neighs1 k2 v2 neighs2 =
       n1 = nib0 p1
       n2 = nib0 p2
       comb a b = blake256 (a <> b)
-      side bit node sib = if bit then comb sib node else comb node sib
-      foldFrom1 path bottomHash ns =
-        let stepAt (c, neigh) below =
-              let byte = BS.index path (c `div` 2)
-                  nib :: Int
-                  nib = fromIntegral (if odd c then byte `mod` 16 else byte `div` 16)
-                  s8 = BS.take 32 neigh
-                  s4 = BS.take 32 (BS.drop 32 neigh)
-                  s2 = BS.take 32 (BS.drop 64 neigh)
-                  s1 = BS.take 32 (BS.drop 96 neigh)
-                  pair = side (testBit nib 0) below s1
-                  four = side (testBit nib 1) pair s2
-                  eight = side (testBit nib 2) four s4
-                  m16 = side (testBit nib 3) eight s8
-               in comb "" m16
-         in foldr stepAt bottomHash (zip [1 .. 63 :: Int] (drop 1 ns))
-      sub1 = foldFrom1 p1 (blake256 ("\xff" <> blake256 v1)) neighs1
-      sub2 = foldFrom1 p2 (blake256 ("\xff" <> blake256 v2)) neighs2
+      sub1 = foldBranchPath p1 (blake256 ("\xff" <> blake256 v1)) (zip [1 .. 63 :: Int] (drop 1 neighs1))
+      sub2 = foldBranchPath p2 (blake256 ("\xff" <> blake256 v2)) (zip [1 .. 63 :: Int] (drop 1 neighs2))
       slots = [if i == n1 then sub1 else if i == n2 then sub2 else nullRoot | i <- [0 .. 15]]
       pairs2 [] = []
       pairs2 (a : b : rs) = comb a b : pairs2 rs
@@ -580,9 +559,6 @@ mkTwoLeafBranch64Roots k1 v1 neighs1 k2 v2 neighs2 =
    in if n1 == n2 then error "mkTwoLeafBranch64Roots: colliding nibble 0" else (root, steps1, steps2)
 
 -- StructuredDataCarriage builders ---------------------------------------------
-
-sdcInline :: Data -> Data
-sdcInline d = Constr 0 [d]
 
 sdcStruct :: Data -> Data
 sdcStruct tree = Constr 1 [tree]
@@ -813,14 +789,14 @@ baseOutSummaries =
   let (s1, s2, s3) = baseOutSummariesM
    in List [sumD s1, sumD s2, sumD s3]
 
-baseOutDesc :: ByteString
-baseOutDesc =
-  let (s1, s2, s3) = baseOutSummariesM
-      encSum (SumM r cl m) = "\x83\x58\x20" <> r <> cborUint cl <> cborUint m
+encodeAdaOnlyDesc :: Integer -> ByteString -> (SumM, SumM, SumM) -> ByteString
+encodeAdaOnlyDesc idx rawOut (s1, s2, s3) =
+  let encSum (SumM r cl m) = "\x83\x58\x20" <> r <> cborUint cl <> cborUint m
       emptyFront = blake256 "MidgardValidationMerkleFrontierV1\x00\x80"
-      (ic, _, _) = boundedItemCommitmentM 2 0 baseOutCbor
-   in "\x90\x01\x00"
-        <> cborUint (toInteger (BS.length baseOutCbor))
+      (ic, _, _) = boundedItemCommitmentM 2 idx rawOut
+   in "\x90\x01"
+        <> cborUint idx
+        <> cborUint (toInteger (BS.length rawOut))
         <> "\x58\x20"
         <> ic
         <> cborBytes unprotAddr
@@ -834,6 +810,9 @@ baseOutDesc =
         <> encSum s1
         <> encSum s2
         <> encSum s3
+
+baseOutDesc :: ByteString
+baseOutDesc = encodeAdaOnlyDesc 0 baseOutCbor baseOutSummariesM
 
 -- Yield state & args builders -------------------------------------------------
 
@@ -1003,14 +982,17 @@ spendWith ps label expect tx mkRed =
     , expect
     }
 
-withdrawCase :: [Data] -> String -> Expect -> Tx -> Data -> Case
-withdrawCase ps label expect tx red =
+rewardCtxFor :: Tx -> Data -> ScriptContext
+rewardCtxFor tx red =
   let tx' =
         tx
           { withdrawals = (yieldCred, 0) : tx.withdrawals
           , redeemers = (Rewarding yieldCred, red) : tx.redeemers
           }
-   in Case label ps (rewardingContext tx' yieldCred) expect
+   in rewardingContext tx' yieldCred
+
+withdrawCase :: [Data] -> String -> Expect -> Tx -> Data -> Case
+withdrawCase ps label expect tx red = Case label ps (rewardCtxFor tx red) expect
 
 mkElseCases :: [Data] -> [Case]
 mkElseCases ps =

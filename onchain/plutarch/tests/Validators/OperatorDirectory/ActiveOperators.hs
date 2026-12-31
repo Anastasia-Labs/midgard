@@ -69,9 +69,6 @@ opC = hash28 0xc3
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 none :: Data
 none = Constr 1 []
 

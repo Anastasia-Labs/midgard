@@ -30,10 +30,12 @@ module Validators.ScriptDecode.StakeFixtures (
   machineAt,
   ctl,
   frame,
+  emptySink,
 
   -- * Stepping
   Stepper,
   stepper,
+  stepperWith,
   Run (..),
   runOf,
   runOfScript,
@@ -45,17 +47,13 @@ module Validators.ScriptDecode.StakeFixtures (
   -- * Transactions
   txIdOf,
   scriptCred,
-  inline,
   walletIn,
-  stakerH,
-  coordinatorH,
   stakerHashes,
   runRef,
   refData,
   link,
   stakeRedeemer,
   stakeTx,
-  stakeTxWith,
   stakeCase,
   purposeCases,
   Sample (..),
@@ -69,9 +67,10 @@ import Data.Bits (shiftL, testBit, (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (foldl')
+import Data.Maybe (listToMaybe)
 import Data.Word (Word8)
 import Midgard.Lib.Data (pconstrOf, pcaseList, punpair)
-import Midgard.Lib.ScriptDecode.Exec (Ex (..), NoPart (..), Tick, penv, pmachineOfEx, prunTicks)
+import Midgard.Lib.ScriptDecode.Exec (Ex (..), NoPart (..), Part, Tick, penv, pmachineOfEx, prunTicks)
 import Midgard.Scripts (compiled)
 import Plutarch.Evaluate (applyArguments, evalScript')
 import Plutarch.Prelude
@@ -170,6 +169,10 @@ machineAt :: Integer -> Integer -> Integer -> Integer -> Bool -> [Data] -> Data 
 machineAt cursor version binders depth open frames control =
   Constr 0 [I cursor, I version, I binders, I depth, bool open, B (stackRoot frames emptyRoot), control]
 
+-- | A byte sink that holds nothing.
+emptySink :: Data
+emptySink = Constr 0 [Constr 0 [I 0, I 0, List []], B ""]
+
 -- Stepping --------------------------------------------------------------------
 
 -- | A compiled prover of one class.
@@ -180,9 +183,13 @@ after it (the pushed ones, then the revealed ones not popped), as Aiken's
 @step_revealing_v1@ does.
 -}
 stepper :: (forall s. Tick NoPart s) -> Stepper
-stepper tick = Stepper $ compiled $ plam $ \bytes flatStart flatLength byteLength machine reveals base fuel ->
+stepper tick = stepperWith tick NoPart
+
+-- | 'stepper' for a class that carries a part, starting from the given one.
+stepperWith :: Part p => (forall s. Tick p s) -> (forall s. p s) -> Stepper
+stepperWith tick initial = Stepper $ compiled $ plam $ \bytes flatStart flatLength byteLength machine reveals base fuel ->
   penv (pasByteStr # bytes) (pasInt # flatStart) (pasInt # flatLength) (pasInt # byteLength) $ \env ->
-    prunTicks tick done NoPart env machine (pasList # reveals) (pasByteStr # base) (pasInt # fuel)
+    prunTicks tick done initial env machine (pasList # reveals) (pasByteStr # base) (pasInt # fuel)
   where
     done ex = pconstrOf 0 [pmachineOfEx ex, punsafeBuiltin PLC.ListData # (pframes # ex.mem # ex.revealed)]
     pframes :: Term s (PBuiltinList PData :--> PBuiltinList (PBuiltinPair PData PData) :--> PBuiltinList PData)
@@ -280,9 +287,6 @@ stakeRedeemer run links staging segs = Constr 0 [run, List links, List (I <$> st
 segData :: Seg -> Data
 segData s = Constr 0 [s.machine, List s.reveals, B s.base, I s.fuel]
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 walletIn :: TxInInfo
 walletIn = TxInInfo (TxOutRef (txIdOf 0xfe) 0) (TxOut (Address (PubKeyCredential (PubKeyHash (toBuiltin (bs 28 0x77)))) Nothing) (adaValue 100_000_000) NoOutputDatum Nothing)
 
@@ -311,26 +315,19 @@ staging b = zipWith (\i chunk -> TxInInfo (TxOutRef (txIdOf 0x51) i) (TxOut (Add
       | otherwise = BS.take 4000 x : pieces (BS.drop 4000 x)
 
 {- | The withdrawal of the staker for @run@ with the given segments and the
-links they reach, positions from 0, given a redeemer built from them.
+links they reach, positions from 0.
 -}
-stakeTxWith :: Run -> [(Seg, Data)] -> ([Data] -> [Integer] -> [Data] -> Data) -> Tx
-stakeTxWith run segs redeemerOf =
+stakeTx :: Run -> [(Seg, Data)] -> Tx
+stakeTx run segs =
   emptyTx
-    { inputs = [runIn run (maybe (I 0) (\(s, _) -> s.machine) (safeHead segs)), walletIn]
+    { inputs = [runIn run (maybe (I 0) (\(s, _) -> s.machine) (listToMaybe segs)), walletIn]
     , referenceInputs = staged
     , withdrawals = [(scriptCred stakerH, 0)]
-    , redeemers = [(Rewarding (scriptCred stakerH), redeemerOf links [0 .. toInteger (length staged) - 1] (segData . fst <$> segs))]
+    , redeemers = [(Rewarding (scriptCred stakerH), stakeRedeemer (refData runRef) links [0 .. toInteger (length staged) - 1] (segData . fst <$> segs))]
     }
   where
     staged = staging run.script
     links = zipWith (\i (s, m') -> link i s.machine m') [0 ..] segs
-    safeHead xs = case xs of
-      (x : _) -> Just x
-      [] -> Nothing
-
--- | The honest withdrawal for these segments.
-stakeTx :: Run -> [(Seg, Data)] -> Tx
-stakeTx run segs = stakeTxWith run segs (stakeRedeemer (refData runRef))
 
 stakeCase :: String -> Expect -> Tx -> Case
 stakeCase name expect tx = Case name [] (rewardingContext tx (scriptCred stakerH)) expect

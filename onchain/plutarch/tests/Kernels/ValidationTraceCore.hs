@@ -3,9 +3,10 @@
 {- | Kernel probe tests for K079-vt-core across all 12 Aiken modules:
 
 * @validation_trace_core_v1@ (27 pure/data probes);
-* @validation_trace_tx_v1@ (10 transaction-context probes via 'probeWith');
-* Direct D2 verification that 'pprepareSelected' and 'pcontinueWinning' reject
-  duplicate same-name thread tokens (which Aiken's skeleton accepts by defect).
+* @validation_trace_tx_v1@ (9 transaction-context probes);
+* Direct D2 verification that 'prepareSelectedValidator' and
+  'semanticWinningActionValidator' reject duplicate same-name thread tokens
+  (which Aiken's skeleton accepts by defect).
 -}
 module Kernels.ValidationTraceCore (tests) where
 
@@ -619,39 +620,27 @@ txProbes =
   testGroup
     "validation_trace_tx_v1"
     [ runTxDirect
-        "validation_trace_tx_v1.prepare_selected (Plutarch 3-field StepDatum)"
+        "validation_trace_tx_v1.continue_winning_state (Plutarch 3-field StepDatum)"
         ( \info a ->
-            boolOut $
-              pprepareSelected
-                preprodTesting
-                (pconstrTag (pat 0 a))
-                (pasList # pat 1 a)
-                (str 2 a)
-                (pat 3 a)
-                (pat 4 a)
-                (pat 5 a)
-                info
+            let stepFields = pconstrFields (pat 3 a)
+             in boolOut $
+                  pcontinueWinningState
+                    preprodTesting
+                    (pconstrTag (pat 0 a))
+                    (str 1 a)
+                    (str 2 a)
+                    (pat 0 stepFields)
+                    (pat 2 stepFields)
+                    (pat 0 (pconstrFields (pat 1 stepFields)))
+                    (int 4 a)
+                    (int 5 a)
+                    (pat 6 a)
+                    (pat 7 a)
+                    (\pre -> pasInt # pat 8 (pconstrFields pre) #== int 8 a)
+                    (pat 9 a)
+                    info
         )
-        prepareSelectedCases
-    , runTxDirect
-        "validation_trace_tx_v1.continue_winning (Plutarch 3-field StepDatum)"
-        ( \info a ->
-            boolOut $
-              pcontinueWinning
-                preprodTesting
-                (pconstrTag (pat 0 a))
-                (str 1 a)
-                (str 2 a)
-                (pat 3 a)
-                (int 4 a)
-                (int 5 a)
-                (pat 6 a)
-                (pat 7 a)
-                (\pre -> pasInt # pat 8 (pconstrFields pre) #== int 8 a)
-                (pat 9 a)
-                info
-        )
-        continueWinningCases
+        continueWinningStateCases
     , probeWith
         "validation_trace_tx_v1.require_semantic_yield_v1.mint"
         ( ofTransaction $ \info a ->
@@ -699,12 +688,6 @@ txProbes =
         )
         holderReleasesCases
     , runTxDirect
-        "validation_trace_tx_v1.holder_releases_to_expiry_from_datum (Plutarch 3-field StepDatum)"
-        ( \info a ->
-            boolOut (pholderReleasesToExpiryFromDatum # str 0 a # pat 1 a # pat 2 a # info)
-        )
-        holderReleasesFromDatumCases
-    , runTxDirect
         "validation_trace_tx_v1.expires (Plutarch 3-field StepDatum)"
         ( \info a ->
             boolOut (pexpires preprodTesting # str 0 a # int 1 a # info)
@@ -714,107 +697,8 @@ txProbes =
 
 -- Cases for tx-context probes -------------------------------------------------
 
-prepareSelectedCases :: [(ProbeCase, Tx -> Tx)]
-prepareSelectedCases =
-  let w = "\x80"
-      pre = runningState 6 6 w
-      post = pre {msPhase = 7, msPc = 7, msWorkRoot = bytes32 0x88}
-      tr = oneStepWitnessData w post
-      aux = Constr 0 []
-      res = resolutionStateData 1 pre (bytes32 0x11) (modelHashMachineState post)
-      prepared = preparedResolutionData 1 res (modelHashOneStepEvidence tr aux)
-      inDatum = stepDatum3Data (unPkh proverPkh) (Just res) defaultExpiryHeader3
-      outDatum = stepDatum3Data (unPkh proverPkh) (Just prepared) defaultExpiryHeader3
-      mutatedHdr = expiryHeader3 10_001 (unPkh defenderPkh) (unSh expiryHash)
-      resolvers = List [B (unSh resolverHash0), B (unSh resolverHash1)]
-      mkTx inLov outLov outHash outDat extraIns signers txFeeVal = \tx ->
-        tx
-          { inputs =
-              TxInInfo
-                threadOutRef
-                ( TxOut
-                    (scriptAddress prepareHash)
-                    (value inLov [(threadPolicy, threadAssetName, 1)])
-                    (OutputDatum (Datum (dataToBuiltinData inDatum)))
-                    Nothing
-                )
-                : extraIns
-          , outputs =
-              [ TxOut
-                  (scriptAddress outHash)
-                  (value outLov [(threadPolicy, threadAssetName, 1)])
-                  (OutputDatum (Datum (dataToBuiltinData outDat)))
-                  Nothing
-              ]
-          , fee = txFeeVal
-          , signatories = signers
-          }
-      extraKeyIn = TxInInfo otherOutRef (TxOut (pubKeyAddress otherPkh) (adaValue 5_000_000) NoOutputDatum Nothing)
-      argsFor phaseIdx mDat red =
-        [ Constr phaseIdx []
-        , resolvers
-        , B (unCs threadPolicy)
-        , maybe (Constr 1 []) (\d -> Constr 0 [d]) mDat
-        , red
-        , toData threadOutRef
-        ]
-      red0 = prepareSelectedRedeemerData 0 0 0 tr aux
-      red1 = prepareSelectedRedeemerData 0 0 1 tr aux
-   in [ ( ProbeCase "cost: route index 0, sole input pays fee" (argsFor 6 (Just inDatum) red0) (Returns (boolD True))
-        , mkTx 5_000_000 4_800_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "sole input caps fee deduction at maxDisputeMoveFeeLovelace" (argsFor 6 (Just inDatum) red0) (Returns (boolD True))
-        , mkTx 5_000_000 (5_000_000 - preprodTesting.maxDisputeMoveFeeLovelace) resolverHash0 outDatum [] [proverPkh] (preprodTesting.maxDisputeMoveFeeLovelace + 500_000)
-        )
-      , ( ProbeCase "cost: route index 1 beside extra input (preserved lovelace)" (argsFor 6 (Just inDatum) red1) (Returns (boolD True))
-        , mkTx 5_000_000 5_000_000 resolverHash1 outDatum [extraKeyIn] [proverPkh] 200_000
-        )
-      , ( ProbeCase "wrong expected_phase -> False" (argsFor 7 (Just inDatum) red0) (Returns (boolD False))
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "lazy binding: wrong phase + invalid transition -> False (not fail)" (argsFor 7 (Just inDatum) (prepareSelectedRedeemerData 0 0 0 (oneStepWitnessData "\x81" post) aux)) (Returns (boolD False))
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "wrong output script hash -> False" (argsFor 6 (Just inDatum) red0) (Returns (boolD False))
-        , mkTx 5_000_000 5_000_000 resolverHash1 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "wrong output state -> False" (argsFor 6 (Just inDatum) red0) (Returns (boolD False))
-        , mkTx 5_000_000 5_000_000 resolverHash0 (stepDatum3Data (unPkh proverPkh) (Just (preparedResolutionData 1 res (bytes32 0x00))) defaultExpiryHeader3) [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "mutated expiry header on output fails" (argsFor 6 (Just inDatum) red0) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 (stepDatum3Data (unPkh proverPkh) (Just prepared) mutatedHdr) [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "legacy 2-field output StepDatum fails" (argsFor 6 (Just inDatum) red0) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 (stepDatumData (unPkh proverPkh) (Just prepared)) [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "legacy 2-field input StepDatum fails" (argsFor 6 (Just (stepDatumData (unPkh proverPkh) (Just res))) red0) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "sole input over-deducts fee by 1 lovelace fails" (argsFor 6 (Just inDatum) red0) Fails
-        , mkTx 5_000_000 4_799_999 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "fee deducted when extra input present fails" (argsFor 6 (Just inDatum) red0) Fails
-        , mkTx 5_000_000 4_999_999 resolverHash0 outDatum [extraKeyIn] [proverPkh] 200_000
-        )
-      , ( ProbeCase "missing prover signature fails" (argsFor 6 (Just inDatum) red0) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [] 200_000
-        )
-      , ( ProbeCase "Cancel redeemer fails" (argsFor 6 (Just inDatum) (Constr 0 [I 0, I 0])) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "None datum fails" (argsFor 6 Nothing red0) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "out-of-bounds resolver index fails" (argsFor 6 (Just inDatum) (prepareSelectedRedeemerData 0 0 2 tr aux)) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      , ( ProbeCase "negative resolver index fails" (argsFor 6 (Just inDatum) (prepareSelectedRedeemerData 0 0 (-1) tr aux)) Fails
-        , mkTx 5_000_000 5_000_000 resolverHash0 outDatum [] [proverPkh] 200_000
-        )
-      ]
-
-continueWinningCases :: [(ProbeCase, Tx -> Tx)]
-continueWinningCases =
+continueWinningStateCases :: [(ProbeCase, Tx -> Tx)]
+continueWinningStateCases =
   let w = "\x80"
       pre = runningState 6 6 w
       post = pre {msPhase = 7, msPc = 7, msWorkRoot = bytes32 0x88}
@@ -847,11 +731,11 @@ continueWinningCases =
           , fee = txFeeVal
           }
       extraKeyIn = TxInInfo otherOutRef (TxOut (pubKeyAddress otherPkh) (adaValue 5_000_000) NoOutputDatum Nothing)
-      argsFor phaseIdx mDat auxArg expectedPc =
+      argsFor phaseIdx inDat auxArg expectedPc =
         [ Constr phaseIdx []
         , B (unSh awardHash)
         , B (unCs threadPolicy)
-        , maybe (Constr 1 []) (\d -> Constr 0 [d]) mDat
+        , inDat
         , I 0
         , I 0
         , tr
@@ -859,134 +743,123 @@ continueWinningCases =
         , I expectedPc
         , toData threadOutRef
         ]
-   in [ ( ProbeCase "cost: Anyone moves without signature, sole input pays fee" (argsFor 6 (Just inDatum) aux 6) (Returns (boolD True))
+   in [ ( ProbeCase "cost: Anyone moves without signature, sole input pays fee" (argsFor 6 inDatum aux 6) (Returns (boolD True))
         , mkTx 5_000_000 4_800_000 awardHash outDatum [] 200_000
         )
-      , ( ProbeCase "beside extra input (preserved lovelace)" (argsFor 6 (Just inDatum) aux 6) (Returns (boolD True))
+      , ( ProbeCase "beside extra input (preserved lovelace)" (argsFor 6 inDatum aux 6) (Returns (boolD True))
         , mkTx 5_000_000 5_000_000 awardHash outDatum [extraKeyIn] 200_000
         )
-      , ( ProbeCase "predicate False (wrong expected_pre_pc) -> False" (argsFor 6 (Just inDatum) aux 99) (Returns (boolD False))
+      , ( ProbeCase "predicate False (wrong expected_pre_pc) -> False" (argsFor 6 inDatum aux 99) (Returns (boolD False))
         , mkTx 5_000_000 5_000_000 awardHash outDatum [] 200_000
         )
-      , ( ProbeCase "wrong expected_phase -> False" (argsFor 7 (Just inDatum) aux 6) (Returns (boolD False))
+      , ( ProbeCase "wrong expected_phase -> False" (argsFor 7 inDatum aux 6) (Returns (boolD False))
         , mkTx 5_000_000 5_000_000 awardHash outDatum [] 200_000
         )
-      , ( ProbeCase "tampered auxiliary (evidence_hash mismatch) -> False" (argsFor 6 (Just inDatum) (Constr 1 []) 6) (Returns (boolD False))
+      , ( ProbeCase "tampered auxiliary (evidence_hash mismatch) -> False" (argsFor 6 inDatum (Constr 1 []) 6) (Returns (boolD False))
         , mkTx 5_000_000 5_000_000 awardHash outDatum [] 200_000
         )
-      , ( ProbeCase "wrong award_script_hash -> False" (argsFor 6 (Just inDatum) aux 6) (Returns (boolD False))
+      , ( ProbeCase "wrong award_script_hash -> False" (argsFor 6 inDatum aux 6) (Returns (boolD False))
         , mkTx 5_000_000 5_000_000 resolverHash1 outDatum [] 200_000
         )
-      , ( ProbeCase "wrong output state -> False" (argsFor 6 (Just inDatum) aux 6) (Returns (boolD False))
+      , ( ProbeCase "wrong output state -> False" (argsFor 6 inDatum aux 6) (Returns (boolD False))
         , mkTx 5_000_000 5_000_000 awardHash (stepDatum3Data (unPkh proverPkh) (Just (Constr 0 [I 2])) defaultExpiryHeader3) [] 200_000
         )
-      , ( ProbeCase "malformed prepared state version ignored downstream (enforced upstream by prepareSelectedValidator) -> True" (argsFor 6 (Just (stepDatum3Data (unPkh proverPkh) (Just (preparedResolutionData 2 res (modelHashOneStepEvidence tr aux))) defaultExpiryHeader3)) aux 6) (Returns (boolD True))
+      , ( ProbeCase "malformed prepared state version ignored downstream (enforced upstream by prepareSelectedValidator) -> True" (argsFor 6 (stepDatum3Data (unPkh proverPkh) (Just (preparedResolutionData 2 res (modelHashOneStepEvidence tr aux))) defaultExpiryHeader3) aux 6) (Returns (boolD True))
         , mkTx 5_000_000 5_000_000 awardHash outDatum [] 200_000
         )
-      , ( ProbeCase "mutated expiry header on output fails" (argsFor 6 (Just inDatum) aux 6) Fails
+      , ( ProbeCase "mutated expiry header on output fails" (argsFor 6 inDatum aux 6) Fails
         , mkTx 5_000_000 5_000_000 awardHash (stepDatum3Data (unPkh proverPkh) (Just (Constr 0 [I 1])) mutatedHdr) [] 200_000
         )
-      , ( ProbeCase "legacy 2-field output StepDatum fails" (argsFor 6 (Just inDatum) aux 6) Fails
+      , ( ProbeCase "legacy 2-field output StepDatum fails" (argsFor 6 inDatum aux 6) Fails
         , mkTx 5_000_000 5_000_000 awardHash (stepDatumData (unPkh proverPkh) (Just (Constr 0 [I 1]))) [] 200_000
         )
-      , ( ProbeCase "over-deducted fee fails" (argsFor 6 (Just inDatum) aux 6) Fails
+      , ( ProbeCase "over-deducted fee fails" (argsFor 6 inDatum aux 6) Fails
         , mkTx 5_000_000 4_799_999 awardHash outDatum [] 200_000
         )
-      , ( ProbeCase "None datum fails" (argsFor 6 Nothing aux 6) Fails
-        , mkTx 5_000_000 5_000_000 awardHash outDatum [] 200_000
-        )
       ]
+
+yieldRole0, yieldRole1 :: ByteString
+yieldRole0 = "RoleZero"
+yieldRole1 = "RoleOne"
+
+yieldRef0, yieldRef1 :: TxInInfo
+yieldRef0 = mkRefInput refOutRef0 yieldHash0 [(authPolicy, TokenName (toBuiltin yieldRole0), 1)] (Just yieldHash0)
+yieldRef1 = mkRefInput refOutRef1 yieldHash1 [(authPolicy, TokenName (toBuiltin yieldRole1), 1)] (Just yieldHash1)
+
+yieldBaseTx :: Tx -> Tx
+yieldBaseTx tx =
+  tx
+    { referenceInputs = [yieldRef0, yieldRef1]
+    , withdrawals = [(ScriptCredential yieldHash0, 0), (ScriptCredential yieldHash1, 0)]
+    , redeemers =
+        [ (Rewarding (ScriptCredential yieldHash0), Constr 0 [])
+        , (Rewarding (ScriptCredential yieldHash1), Constr 0 [])
+        ]
+          <> tx.redeemers
+    }
 
 requireSemanticYieldCases :: [(ProbeCase, Tx -> Tx)]
 requireSemanticYieldCases =
-  let role0 = "RoleZero"
-      role1 = "RoleOne"
-      ref0 = mkRefInput refOutRef0 yieldHash0 [(authPolicy, TokenName (toBuiltin role0), 1)] (Just yieldHash0)
-      ref1 = mkRefInput refOutRef1 yieldHash1 [(authPolicy, TokenName (toBuiltin role1), 1)] (Just yieldHash1)
-      baseTx = \tx ->
+  [ ( ProbeCase "cost: ref index 0" [B (unCs authPolicy), B yieldRole0, I 0] (Returns (B (unSh yieldHash0)))
+    , yieldBaseTx
+    )
+  , ( ProbeCase "ref index 1 beside ref 0" [B (unCs authPolicy), B yieldRole1, I 1] (Returns (B (unSh yieldHash1)))
+    , yieldBaseTx
+    )
+  , ( ProbeCase "negative index fails" [B (unCs authPolicy), B yieldRole0, I (-1)] Fails
+    , yieldBaseTx
+    )
+  , ( ProbeCase "out-of-bounds index fails" [B (unCs authPolicy), B yieldRole0, I 2] Fails
+    , yieldBaseTx
+    )
+  , ( ProbeCase "wrong role fails" [B (unCs authPolicy), B yieldRole1, I 0] Fails
+    , yieldBaseTx
+    )
+  , ( ProbeCase "missing reference script fails" [B (unCs authPolicy), B yieldRole0, I 0] Fails
+    , \tx -> (yieldBaseTx tx) {referenceInputs = [mkRefInput refOutRef0 yieldHash0 [(authPolicy, TokenName (toBuiltin yieldRole0), 1)] Nothing]}
+    )
+  , ( ProbeCase "non-zero withdrawal fails" [B (unCs authPolicy), B yieldRole0, I 0] Fails
+    , \tx -> (yieldBaseTx tx) {withdrawals = [(ScriptCredential yieldHash0, 1), (ScriptCredential yieldHash1, 0)]}
+    )
+  , ( ProbeCase "missing withdrawal fails" [B (unCs authPolicy), B yieldRole0, I 0] Fails
+    , \tx ->
         tx
-          { referenceInputs = [ref0, ref1]
-          , withdrawals = [(ScriptCredential yieldHash0, 0), (ScriptCredential yieldHash1, 0)]
-          , redeemers =
-              [ (Rewarding (ScriptCredential yieldHash0), Constr 0 [])
-              , (Rewarding (ScriptCredential yieldHash1), Constr 0 [])
-              ]
-                <> tx.redeemers
+          { referenceInputs = [yieldRef0]
+          , withdrawals = []
           }
-   in [ ( ProbeCase "cost: ref index 0" [B (unCs authPolicy), B role0, I 0] (Returns (B (unSh yieldHash0)))
-        , baseTx
-        )
-      , ( ProbeCase "ref index 1 beside ref 0" [B (unCs authPolicy), B role1, I 1] (Returns (B (unSh yieldHash1)))
-        , baseTx
-        )
-      , ( ProbeCase "negative index fails" [B (unCs authPolicy), B role0, I (-1)] Fails
-        , baseTx
-        )
-      , ( ProbeCase "out-of-bounds index fails" [B (unCs authPolicy), B role0, I 2] Fails
-        , baseTx
-        )
-      , ( ProbeCase "wrong role fails" [B (unCs authPolicy), B role1, I 0] Fails
-        , baseTx
-        )
-      , ( ProbeCase "missing reference script fails" [B (unCs authPolicy), B role0, I 0] Fails
-        , \tx -> (baseTx tx) {referenceInputs = [mkRefInput refOutRef0 yieldHash0 [(authPolicy, TokenName (toBuiltin role0), 1)] Nothing]}
-        )
-      , ( ProbeCase "non-zero withdrawal fails" [B (unCs authPolicy), B role0, I 0] Fails
-        , \tx -> (baseTx tx) {withdrawals = [(ScriptCredential yieldHash0, 1), (ScriptCredential yieldHash1, 0)]}
-        )
-      , ( ProbeCase "missing withdrawal fails" [B (unCs authPolicy), B role0, I 0] Fails
-        , \tx ->
-            tx
-              { referenceInputs = [ref0]
-              , withdrawals = []
-              }
-        )
-      , ( ProbeCase "extra token under auth policy fails" [B (unCs authPolicy), B role0, I 0] Fails
-        , \tx ->
-            (baseTx tx)
-              { referenceInputs =
-                  [ mkRefInput
-                      refOutRef0
-                      yieldHash0
-                      [(authPolicy, TokenName (toBuiltin role0), 1), (authPolicy, TokenName (toBuiltin role1), 1)]
-                      (Just yieldHash0)
-                  ]
-              }
-        )
-      ]
+    )
+  , ( ProbeCase "extra token under auth policy fails" [B (unCs authPolicy), B yieldRole0, I 0] Fails
+    , \tx ->
+        (yieldBaseTx tx)
+          { referenceInputs =
+              [ mkRefInput
+                  refOutRef0
+                  yieldHash0
+                  [(authPolicy, TokenName (toBuiltin yieldRole0), 1), (authPolicy, TokenName (toBuiltin yieldRole1), 1)]
+                  (Just yieldHash0)
+              ]
+          }
+    )
+  ]
 
 requireSemanticYieldsCases :: [(ProbeCase, Tx -> Tx)]
 requireSemanticYieldsCases =
-  let role0 = "RoleZero"
-      role1 = "RoleOne"
-      ref0 = mkRefInput refOutRef0 yieldHash0 [(authPolicy, TokenName (toBuiltin role0), 1)] (Just yieldHash0)
-      ref1 = mkRefInput refOutRef1 yieldHash1 [(authPolicy, TokenName (toBuiltin role1), 1)] (Just yieldHash1)
-      baseTx = \tx ->
-        tx
-          { referenceInputs = [ref0, ref1]
-          , withdrawals = [(ScriptCredential yieldHash0, 0), (ScriptCredential yieldHash1, 0)]
-          , redeemers =
-              [ (Rewarding (ScriptCredential yieldHash0), Constr 0 [])
-              , (Rewarding (ScriptCredential yieldHash1), Constr 0 [])
-              ]
-                <> tx.redeemers
-          }
-   in [ ( ProbeCase "empty roles & indices -> True" [B (unCs authPolicy), List [], List []] (Returns (boolD True))
-        , baseTx
-        )
-      , ( ProbeCase "empty roles & extra index -> False" [B (unCs authPolicy), List [], List [I 0]] (Returns (boolD False))
-        , baseTx
-        )
-      , ( ProbeCase "cost: two roles in order -> True" [B (unCs authPolicy), List [B role0, B role1], List [I 0, I 1]] (Returns (boolD True))
-        , baseTx
-        )
-      , ( ProbeCase "fewer indices than roles fails" [B (unCs authPolicy), List [B role0, B role1], List [I 0]] Fails
-        , baseTx
-        )
-      , ( ProbeCase "second role mismatch fails" [B (unCs authPolicy), List [B role0, B role0], List [I 0, I 1]] Fails
-        , baseTx
-        )
-      ]
+  [ ( ProbeCase "empty roles & indices -> True" [B (unCs authPolicy), List [], List []] (Returns (boolD True))
+    , yieldBaseTx
+    )
+  , ( ProbeCase "empty roles & extra index -> False" [B (unCs authPolicy), List [], List [I 0]] (Returns (boolD False))
+    , yieldBaseTx
+    )
+  , ( ProbeCase "cost: two roles in order -> True" [B (unCs authPolicy), List [B yieldRole0, B yieldRole1], List [I 0, I 1]] (Returns (boolD True))
+    , yieldBaseTx
+    )
+  , ( ProbeCase "fewer indices than roles fails" [B (unCs authPolicy), List [B yieldRole0, B yieldRole1], List [I 0]] Fails
+    , yieldBaseTx
+    )
+  , ( ProbeCase "second role mismatch fails" [B (unCs authPolicy), List [B yieldRole0, B yieldRole0], List [I 0, I 1]] Fails
+    , yieldBaseTx
+    )
+  ]
 
 uniqueSemanticDispatchCases :: [(ProbeCase, Tx -> Tx)]
 uniqueSemanticDispatchCases =
@@ -1168,28 +1041,6 @@ holderReleasesCases =
         )
       ]
 
-holderReleasesFromDatumCases :: [(ProbeCase, Tx -> Tx)]
-holderReleasesFromDatumCases =
-  let threadIn = TxInInfo threadOutRef (TxOut (scriptAddress prepareHash) (value 2_000_000 [(threadPolicy, threadAssetName, 1)]) NoOutputDatum Nothing)
-      adaOnlyIn = TxInInfo threadOutRef (TxOut (scriptAddress prepareHash) (adaValue 2_000_000) NoOutputDatum Nothing)
-      otherIn = TxInInfo otherOutRef (TxOut (pubKeyAddress otherPkh) (adaValue 2_000_000) NoOutputDatum Nothing)
-      datum3 = stepDatum3Data (unPkh proverPkh) (Just (Constr 0 [I 1])) defaultExpiryHeader3
-      datum2 = stepDatumData (unPkh proverPkh) (Just (Constr 0 [I 1]))
-      argsFor d = [B (unCs threadPolicy), d, toData threadOutRef]
-   in [ ( ProbeCase "3-field StepDatum with matching expiry withdrawal -> True" (argsFor datum3) (Returns (boolD True))
-        , \tx -> tx {inputs = [otherIn, threadIn], withdrawals = [(ScriptCredential expiryHash, 0)]}
-        )
-      , ( ProbeCase "3-field StepDatum with wrong withdrawal hash -> False" (argsFor datum3) (Returns (boolD False))
-        , \tx -> tx {inputs = [threadIn], withdrawals = [(ScriptCredential yieldHash0, 0)]}
-        )
-      , ( ProbeCase "3-field StepDatum without thread token on own input -> False" (argsFor datum3) (Returns (boolD False))
-        , \tx -> tx {inputs = [adaOnlyIn], withdrawals = [(ScriptCredential expiryHash, 0)]}
-        )
-      , ( ProbeCase "legacy 2-field StepDatum fails" (argsFor datum2) Fails
-        , \tx -> tx {inputs = [threadIn], withdrawals = [(ScriptCredential expiryHash, 0)]}
-        )
-      ]
-
 expiresCases :: [(ProbeCase, Tx -> Tx)]
 expiresCases =
   let startedAt = 10_000
@@ -1302,7 +1153,7 @@ expiresCases =
 -- 3. D2 same-name sibling-thread uniqueness tests -----------------------------
 
 {- | Direct Plutarch-side verification that 'prepareSelectedValidator' and
-'semanticWinningValidator' inherit 'pthreadInput''s D2 fix: spending two inputs
+'semanticWinningActionValidator' inherit 'pthreadInput''s D2 fix: spending two inputs
 carrying the same computation-thread token name in one transaction is rejected.
 -}
 d2SiblingUniquenessTests :: TestTree
@@ -1355,7 +1206,7 @@ d2SiblingUniquenessTests =
             (resEval, _) = evaluated script [List [B (unSh resolverHash0)], B (unCs threadPolicy), mkSpendCtx tx]
         assertBool "expected single thread input to be accepted" (isJust singleEval)
         assertBool "expected duplicate same-name thread input to be rejected" (isNothing resEval)
-    , testCase "semanticWinningValidator rejects duplicate same-name thread input" $ do
+    , testCase "semanticWinningActionValidator rejects duplicate same-name thread input" $ do
         let w = "\x80"
             pre = runningState 6 6 w
             post = pre {msPhase = 7, msPc = 7, msWorkRoot = bytes32 0x88}
@@ -1394,7 +1245,7 @@ d2SiblingUniquenessTests =
                 }
             script =
               compiled $
-                semanticWinningValidator preprodTesting 6 $ \_ _ k ->
+                semanticWinningActionValidator preprodTesting 6 $ \_ _ k ->
                   k 0 0 (pconstant tr) (pconstant aux) (\_ -> pconstant True)
             mkSpendCtx t =
               let ctx = toData (mintingContext t {mint = [(threadPolicy, threadAssetName, 1)], redeemers = (Minting threadPolicy, Constr 0 []) : t.redeemers} threadPolicy)

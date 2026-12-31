@@ -5,22 +5,17 @@ module Validators.OperatorDirectory.RegisteredOperators (
   bytes,
   hash28,
   bData,
-  be,
   bool,
   range,
-  inline,
   refAt,
   scriptAddress,
-  keyAddress,
   stakedAt,
   hubHash,
-  regHash,
   activeHash,
   retHash,
   sqHash,
   otherHash,
   hubCs,
-  regCs,
   activeCs,
   retCs,
   sqCs,
@@ -30,11 +25,8 @@ module Validators.OperatorDirectory.RegisteredOperators (
   opB,
   opC,
   claimant,
-  hubName,
-  lockName,
   hubMint,
   hubDatumWith,
-  hubDatum,
   hubOut,
   hubRef,
   walletIn,
@@ -42,28 +34,20 @@ module Validators.OperatorDirectory.RegisteredOperators (
   wallet,
   link,
   rootDatum,
-  nodeDatum,
   elementOut,
-  activeAddr,
-  activeRoot,
   activeNode,
-  activeRootOut,
-  activeNodeOut,
   retAddr,
   retRoot,
   retNode,
   retRootOut,
   retNodeOut,
-  regAddr,
-  regRootOut,
-  regNodeOut,
   bountyOut,
   inputIndex,
   refIndex,
   redeemerIndex,
   tie,
   listSpends,
-  withReferenceScript,
+  hubHolderIn,
 ) where
 
 import Data.ByteString qualified as BS
@@ -99,9 +83,6 @@ bool b = Constr (if b then 1 else 0) []
 
 range :: Integer -> Integer -> POSIXTimeRange
 range a b = Interval (LowerBound (Finite (POSIXTime a)) True) (UpperBound (Finite (POSIXTime b)) False)
-
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
 
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))

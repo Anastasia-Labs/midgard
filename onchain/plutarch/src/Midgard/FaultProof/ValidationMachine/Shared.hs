@@ -1,20 +1,5 @@
-{- | Base validation-machine shared helpers and witness codecs (P083/P084
-slice): ports
-
-* @onchain/aiken/lib/midgard/validation-machine/shared.ak@ (base P084 slice —
-  'pencodeTerminalRejectionWitness', 'terminalAcceptanceWitness',
-  'pdecodeValidationContext', 'prejectedSuccessorIsExact',
-  'pacceptedSuccessorIsExact'; the remaining live lines of field-length helpers,
-  min-Ada, validity intervals, signers, script discovery, and CEK helpers belong
-  to @K085-vm-decode@ and @K086-vm-shared@);
-* @onchain/aiken/lib/midgard/validation-machine/witness.ak@ (base P083/P084
-  slice — 'pencodeCompactBindingWitness' [lines 46-61],
-  'pencodeStaticRulesWitness' [lines 92-103], 'pencodeInputSetsScanWitness'
-  [lines 105-139], and 'emptyResolutionScheduleHash' [lines 304-309];
-  @encode_transaction_field_scan_witness@ [lines 63-90] is already landed in
-  "Midgard.FaultProof.ValidationTrace.Claim"; the remaining witness codecs
-  belong to @K089-vm-witness@).
--}
+-- | Base validation-machine helpers and witness codecs shared by the phase
+-- modules.
 module Midgard.FaultProof.ValidationMachine.Shared (
   -- * Rejection reason tags (@rejection_reason_v1@)
   reasonNetworkIdMismatch,

@@ -672,6 +672,15 @@ compactBindingSemanticTests =
             , mkCase "reject: output paid to wrong script (not award_script_hash)" prepN resolverA winningStateD (semanticRedeemerD 0 0 transN) 5_000_000 5_000_000 200_000 [] Reject
             , mkCase "reject: wrong output state (WinningResolution version=2)" prepN awardHash (Constr 0 [I 2]) (semanticRedeemerD 0 0 transN) 5_000_000 5_000_000 200_000 [] Reject
             , mkCase "reject: Cancel redeemer refused" prepN awardHash winningStateD cancelRedeemerD 5_000_000 5_000_000 200_000 [] Reject
+            , Case
+                { name = "reject: None datum"
+                , params = params
+                , scriptContext =
+                    spendingContext
+                      (mkSpendTx semanticHash Nothing awardHash (Just (stepDatumD proverVkh (Just winningStateD))) (semanticRedeemerD 0 0 transN) 5_000_000 5_000_000 200_000 [] [])
+                      ownRef
+                , expect = Reject
+                }
             , mkCase
                 "duplicate same-name thread token in second input"
                 prepN

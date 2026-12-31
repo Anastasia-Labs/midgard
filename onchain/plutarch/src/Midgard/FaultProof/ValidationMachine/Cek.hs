@@ -8,7 +8,7 @@ CEK blueprint validators (P098 + P153):
   'pverifyCekCoreSuccessor', @cek.ak:57-178@);
 * Execution selection authentication & successor checks
   ('pauthenticateCekExecutionSelection',
-  'pverifyCekExecutionSelectionSuccessor', 'pverifyCekExecutionSelection',
+  'pverifyCekExecutionSelectionSuccessor',
   @cek.ak:297-665@);
 * CEK finish semantic verifier ('pverifyCekFinishSemanticsV1',
   @cek.ak:2067-2089, 2203-2212@).

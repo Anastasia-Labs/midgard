@@ -401,9 +401,6 @@ itemFrame d = frame 11 [summaryD d]
 pairFrame :: Data -> Data -> Data
 pairFrame k v = frame 16 [summaryD k, summaryD v]
 
-emptySink :: Data
-emptySink = Constr 0 [Constr 0 [I 0, I 0, List []], B ""]
-
 sinkOf :: ByteString -> Data
 sinkOf b = Constr 0 [Constr 0 [I 0, I 0, List []], B b]
 

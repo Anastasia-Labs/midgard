@@ -1,7 +1,7 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Batch 1 of the @fraud_proofs/transition_trace@ family (11 validators / 22
+{- | Validators of the @fraud_proofs/transition_trace@ family (11 validators / 22
 handlers — all nine spend validators plus both L1-event timing withdraw yields):
 
 * @fraud_proofs/transition_trace/control_v1.main@ ('transitionTraceControlV1')

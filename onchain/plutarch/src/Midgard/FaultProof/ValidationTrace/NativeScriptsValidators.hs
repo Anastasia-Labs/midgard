@@ -10,7 +10,7 @@ validators (8 handlers) under
 Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/@ never decodes spend
 redeemers for @native_scripts_*@. All 4 spend validators enforce D2 same-name
-sibling-thread uniqueness via 'pcontinueValidationTrace' / 'pthreadInput'.
+sibling-thread uniqueness via 'pcontinueValidationTraceUnpacked' / 'pthreadInput'.
 -}
 module Midgard.FaultProof.ValidationTrace.NativeScriptsValidators (
   vtNativeScriptsV1,

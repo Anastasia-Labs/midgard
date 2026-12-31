@@ -3,7 +3,7 @@
 
 {- | Narrow ledger-output-proof datum traversal stage transitions and scalar
 attestations of @onchain/aiken/lib/midgard/ledger-output-proof-datum.ak@
-(100%, K128):
+(100%):
 
 * Fold / frame steps: 'pfoldMap', 'pfoldList', 'pfinalizeFrame'.
 * Head steps: 'pheadScalar', 'pheadSequence', 'pheadMap', 'pheadLargeConstructor'.

@@ -19,10 +19,6 @@ Cardano's 15,872 B cap:
   @97@ @valueContains@, @99@ @unValueData@).
 -}
 module Midgard.Lib.Cek.Staged.Pv11Value (
-  -- * Constants
-  valueTypeCbor,
-  emptyValCountStack,
-
   -- * Dual-mode loop advancers
   padvancePv11ValueCoin,
   padvancePv11ValueMap,

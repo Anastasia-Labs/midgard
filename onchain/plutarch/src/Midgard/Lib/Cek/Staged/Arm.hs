@@ -1,7 +1,6 @@
 {- | Staged semantic arms (byte-string, string, signature, bitwise, conversion,
 linear integer, and staged failure / failure budget) of
-@onchain/aiken/lib/midgard/cek-staged-arm-v1.ak@ (K159 — part of the final 4
-CEK staged modules completing 100% of all @cek-*@ kernels):
+@onchain/aiken/lib/midgard/cek-staged-arm-v1.ak@:
 
 * constants: 'maxBoundedBytesCborLength', 'integerTypeCbor', 'bytesTypeCbor',
   'stringTypeCbor', 'trueResultData', 'falseResultData', 'zeroIntegerData';

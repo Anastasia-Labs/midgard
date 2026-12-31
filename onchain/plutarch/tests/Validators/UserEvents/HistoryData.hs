@@ -17,7 +17,6 @@ import Validators.UserEvents.HistoryRetirement (
   hubHash,
   hubIn,
   hubOut,
-  inline,
   keyAddress,
   kindData,
   linkData,

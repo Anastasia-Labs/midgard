@@ -1,22 +1,17 @@
 {- | Canonical integer CBOR readers/writers (per-segment and bulk) and
-512-byte limb arithmetic (K158 — part 1 of 2 of the remaining CEK staged
-kernels):
+512-byte limb arithmetic:
 
-* @onchain/aiken/lib/midgard/cek-staged-integer-v1.ak@ (100% — 588 lines):
+* @onchain/aiken/lib/midgard/cek-staged-integer-v1.ak@:
   'limbBytes', 'plimbBase', 'pparseCanonicalIntegerCbor',
   'pencodeCanonicalIntegerCbor', 'pmagnitudeWords', 'pintegerLeafFromCbor',
   'ptoLimbs', 'pfromLimbs', 'paddLimbs', 'psubLimbs', 'pcmpMagnitude',
   'psignedLimbs', 'paddSigned', 'psubtractSigned', 'pproductColumns',
   'pcarryColumns', 'pmulLimbs', 'pintegerCborFromMagnitude';
-* @onchain/aiken/lib/midgard/cek-staged-integer-cbor-v1.ak@ (100% — 334 lines):
+* @onchain/aiken/lib/midgard/cek-staged-integer-cbor-v1.ak@:
   'pfullHeadsHold', 'ppayloads', 'pparseIntegerCborBulk',
   'pencodeIntegerCborPieces', 'pencodeIntegerCborBulk',
   'pintegerCborPiecesFromMagnitude', 'pintegerCborFromMagnitudeBulk',
   'pcompareCanonicalIntegers'.
-
-Exact handoff for K159 (remaining 4 staged modules):
-@cek-staged-arm-v1.ak@, @cek-staged-product-v1.ak@,
-@cek-serialise-loop-v1.ak@, @cek-write-bits-loop-v1.ak@.
 
 Key optimisations over Aiken:
 

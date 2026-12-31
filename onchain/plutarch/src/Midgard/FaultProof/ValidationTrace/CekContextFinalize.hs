@@ -1,7 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Validation-trace CEK context finalization validators (P092: 6 validators /
-12 handlers, all @Env@-free):
+{- | Validation-trace CEK context finalization validators:
 
 * @fraud_proofs/validation_trace/cek_context_finalize_authenticate.main@
   ('vtCekContextFinalizeAuthenticate')
@@ -20,7 +19,7 @@ Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/one-step-context-finalize.ts@
 reads @ContextControl@ and auxiliary evidence only and never decodes spend
 redeemers. All 5 reachable spend validators route through
-'pcontinueValidationTrace' (@ProverOnly@) and enforce D2 same-name
+'pcontinueValidationTraceUnpacked' (@ProverOnly@) and enforce D2 same-name
 sibling-thread uniqueness; unread trailing fields on @ContextAction@ are D1
 @ShapeOnly@.
 

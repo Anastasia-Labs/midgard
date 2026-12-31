@@ -19,7 +19,7 @@
    * Verifies @thread_expiry_v1@ rejects early expiry, missing thread burn,
      insufficient refund, wrong payee, wrong/missing refund datum, missing
      @StepDatum@ field 2, case-input co-spend, and multi-thread co-spend.
-   * Verifies @pcontinueValidationTrace@ rejects mutating any field of
+   * Verifies @pcontinueValidationTraceUnpacked@ rejects mutating any field of
      @ThreadExpiryHeaderV1@ or dropping field 2 across @game_v1@,
      @boundary_v1@, @compact_binding_v1@, and @cek_core_arm_compute@.
 -}
@@ -27,7 +27,6 @@ module Validators.FaultProofs.ValidationTraceExpiry (tests) where
 
 import Data.Aeson (FromJSON (parseJSON), Value (Object), eitherDecodeFileStrict, withObject, (.:), (.:?))
 import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromMaybe)
@@ -36,7 +35,6 @@ import Data.Text qualified as Text
 import Kernels.ValidationTraceCaseModel (
   MachineStateSpec (..),
   ThreadSpec (..),
-  blake2b256,
   buildTraceProof,
   buildTraceRoot,
   defaultStateSpec,
@@ -48,10 +46,10 @@ import Kernels.ValidationTraceCaseModel (
   openCaseSpec,
   openThreadSpec,
   revealDefenderMidpointModel,
-  serialiseDataBS,
   threadD,
   threadTokenNameModel,
  )
+import Kernels.VmWitness1Model (hashWorkWitness)
 import Midgard.Env (Env (..), preprodTesting)
 import Midgard.FaultProof.ValidationTrace.Case qualified as VtCase
 import Midgard.FaultProof.ValidationTrace.Core (
@@ -90,9 +88,10 @@ import PlutusLedgerApi.V3 (
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase)
 import Testing.Differential (evaluated, preprodScripts, units)
-import Testing.Tx (Tx (..), adaValue, emptyTx, rewardingContext, spendingContext, value)
-import Validators.FaultProofs.StepCases (inline, refAt, some)
+import Testing.Tx (Tx (..), adaValue, emptyTx, inline, rewardingContext, spendingContext, value)
+import Validators.FaultProofs.StepCases (refAt, some)
 import Validators.FaultProofs.ValidationTraceCekCore1Model qualified as Cek1
+import Validators.FaultProofs.ValidationTraceNativeScriptsModel (hashOneStepEvidence)
 
 -- Constants & protocol identities ---------------------------------------------
 
@@ -331,14 +330,6 @@ universalExpirySweepTest =
 
 -- Shared fixtures for Test 2 (Refund + Immutability) --------------------------
 
-hashWorkWitness :: Integer -> Integer -> ByteString -> ByteString
-hashWorkWitness phaseTag pc wCbor =
-  blake2b256 ("MidgardValidationWorkWitnessV1\x83" <> BS.cons (fromIntegral phaseTag) (serialiseDataBS (I pc) <> serialiseDataBS (B wCbor)))
-
-hashOneStepEvidence :: Data -> Data -> ByteString
-hashOneStepEvidence trans aux =
-  blake2b256 ("MidgardValidationOneStepEvidenceV1" <> serialiseDataBS (List [trans, aux]))
-
 sampleCoreBound :: (Data, Data, Data)
 sampleCoreBound =
   let h01 = h32 0x01
@@ -533,7 +524,7 @@ expiryRefundTests =
           assertReject "two thread inputs" expiryScript expiryParams (wCtx (baseTx {inputs = baseTx.inputs <> [thIn2], outputs = [fullRefundOut]}))
       ]
 
--- Test 2b: pcontinueValidationTrace ThreadExpiryHeaderV1 immutability suite ---
+-- Test 2b: pcontinueValidationTraceUnpacked ThreadExpiryHeaderV1 immutability suite
 
 immutabilityGroup ::
   String ->
@@ -674,5 +665,5 @@ tests =
     "Validation-trace expiry & 3-field StepDatum (Phase 6 Item 3)"
     [ universalExpirySweepTest
     , testGroup "End-to-end 82.4 ADA defender reserve refund across all 6 stages" expiryRefundTests
-    , testGroup "ThreadExpiryHeaderV1 immutability across pcontinueValidationTrace" immutabilityTests
+    , testGroup "ThreadExpiryHeaderV1 immutability across pcontinueValidationTraceUnpacked" immutabilityTests
     ]

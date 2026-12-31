@@ -30,7 +30,6 @@ import AdversarialMatrix.Common (
   ScriptRun (..),
   blake256,
   chunkCred,
-  chunkPurpose,
   fieldOffsets,
   grammarCpAt,
   mkBranch64Neighbors,
@@ -77,7 +76,7 @@ import PlutusLedgerApi.V3 (
   toData,
  )
 import Test.Tasty (TestTree, testGroup)
-import Testing.Tx (Tx (..), adaValue, emptyTx, mintingContext, rewardingContext, spendingContext, value)
+import Testing.Tx (Tx (..), adaValue, emptyTx, inline, mintingContext, rewardingContext, spendingContext, value)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
   StructCtrlM (..),
@@ -104,7 +103,6 @@ import Validators.FaultProofs.ScriptDecodingModel (
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
-  inline,
   none,
   ownRef,
   prover,
@@ -122,6 +120,7 @@ import Validators.FaultProofs.SubjectFixture (
   blake224,
   blockRef,
   bodyOpening,
+  chunkPurpose,
   boolD,
   countedRoot,
   cs,
