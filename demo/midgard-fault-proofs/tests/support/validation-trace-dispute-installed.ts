@@ -20,7 +20,7 @@ import {
   watcherDeploymentReleaseFinalityAuthority,
 } from "mg-challenger";
 
-import { validationTraceComputationSteps } from "../../src/validation-trace-dispute/removal.js";
+import { validationTraceComputationSteps } from "../../src/validation-trace-dispute/computation-steps.js";
 import type { ValidationTraceAwaitingCounterparty } from "../../src/validation-trace-dispute/waiting.js";
 import { createWorkflowActuationPermitController } from "../../src/workflow/actuation-permit.create-workflow-reconciliation-permit-controller.js";
 import type { WorkflowAdapterRunnerInput } from "../../src/workflow/adapters.js";

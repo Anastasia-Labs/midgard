@@ -38,7 +38,7 @@ import {
   type ValidationTraceCaseHistory,
   validationTraceThreadTokenName,
 } from "./case-history.js";
-import { validationTraceComputationSteps } from "./removal.js";
+import { validationTraceComputationSteps } from "./computation-steps.js";
 import {
   type ValidationTraceDisputeDeployment,
   validationTraceThreadUnit,

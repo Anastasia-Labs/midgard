@@ -5,7 +5,8 @@
  * Resolution checks each recorded step against the reapplied chain, refuses a
  * later step whose recorded hash is another script's, and refuses a deployment
  * that omits a later step, so a missing reference script fails at startup
- * rather than mid-dispute.
+ * rather than mid-dispute. A finished dispute is read back at the three
+ * scripts its thread visits, however many the deployment publishes.
  */
 import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
@@ -14,6 +15,7 @@ import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { resolveFaultProofDeploymentContracts } from "../src/runtime.resolve-fault-proof-deployment-contracts.js";
+import { bindFraudProofTerminalDeployment } from "../src/workflow/deployment-manifest-binding.js";
 
 type RecordedContracts = Record<
   string,
@@ -75,6 +77,29 @@ describe("validation-trace dispute deployment resolution", () => {
     const chain = resolved.contracts.validationTraceDispute!;
     expect(chain.steps.map((step) => step.spendingScriptHash)).toEqual(
       STEP_NAMES.map((name) => contracts[name]!.scriptHash),
+    );
+  }, 120_000);
+
+  it("binds a finished dispute to the scripts its thread visits, not to every published step", async () => {
+    const { definition } = await bindFraudProofTerminalDeployment({
+      manifest: installed.manifest,
+      blueprintJson: installed.blueprintJson,
+      deploymentInfo: installed.manifest,
+      category: "validationTraceDispute",
+      headerHash: "99".repeat(28),
+      proverCredential: "aa".repeat(28),
+    });
+    const {
+      opener,
+      source,
+      case: disputeCase,
+    } = (await resolve(installed.manifest)).contracts.validationTraceDispute!;
+    expect(
+      definition.computationThread.steps.map(({ address }) => address),
+    ).toEqual(
+      [opener, source, disputeCase].map(
+        ({ spendingScriptAddress }) => spendingScriptAddress,
+      ),
     );
   }, 120_000);
 

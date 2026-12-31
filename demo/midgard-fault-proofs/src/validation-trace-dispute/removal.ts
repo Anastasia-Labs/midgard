@@ -3,8 +3,6 @@
  * other family's do: the shared cursor-family remove stage over the family's
  * authenticated raw-L1 observation, the shared state-queue mutation lease,
  * and the shared remove-fraudulent-block builder. */
-import * as SDK from "@al-ft/midgard-sdk/da";
-import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
@@ -25,7 +23,6 @@ import type {
   FraudProofWorkflowAction,
   FraudProofWorkflowObservation,
 } from "../workflow/orchestrator.js";
-import type { FraudProofRawL1FamilyDefinition } from "../workflow/raw-l1-family-derivation.js";
 import type { ValidationTraceDisputeDeployment } from "./transactions.js";
 
 const CATEGORY = "validationTraceDispute" as const;
@@ -53,50 +50,6 @@ export const VALIDATION_TRACE_REMOVAL_SPEC: CursorFamilySpec<typeof CATEGORY> =
       3: Object.freeze(["proof_token"] as const),
     }),
   });
-
-/**
- * The case datum read as a thread datum: its bounty claimant, the challenger
- * VerifySource copied from the pending claim, is the thread's fraud prover.
- * Field order is the case datum's; only that field's name differs.
- */
-const CaseAsThreadDatumSchema: typeof SDK.CaseSchema = (() => {
-  const [constructor] = SDK.CaseSchema.anyOf;
-  return {
-    ...SDK.CaseSchema,
-    anyOf: [
-      {
-        ...constructor,
-        fields: constructor.fields.map((field: { readonly title?: string }) =>
-          field.title === "bounty_claimant"
-            ? { ...field, title: "fraud_prover" }
-            : field,
-        ),
-      },
-    ],
-  } as typeof SDK.CaseSchema;
-})();
-
-/** The family's computation steps, as its raw-L1 observation reads them. */
-export const validationTraceComputationSteps = (
-  chain: ValidationTraceDisputeDeployment["chain"],
-): FraudProofRawL1FamilyDefinition["computationThread"]["steps"] =>
-  Object.freeze([
-    {
-      role: "computation_thread_step_01",
-      address: chain.opener.spendingScriptAddress,
-      datumSchema: SDKFraudProof.FraudProofComputationThreadStepDatumSchema,
-    },
-    {
-      role: "computation_thread_step_02",
-      address: chain.source.spendingScriptAddress,
-      datumSchema: SDK.PendingValidationClaimDatumSchema,
-    },
-    {
-      role: "computation_thread_step_03",
-      address: chain.case.spendingScriptAddress,
-      datumSchema: CaseAsThreadDatumSchema,
-    },
-  ]);
 
 /** What the removal of a convicted block needs beyond the dispute itself. */
 export type ValidationTraceRemovalConfig = Readonly<{
