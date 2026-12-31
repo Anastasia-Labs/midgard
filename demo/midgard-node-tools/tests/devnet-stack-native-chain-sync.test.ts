@@ -193,6 +193,29 @@ describe("native Cardano node-to-client chain-sync supervisor", () => {
     );
   });
 
+  it("admits a chain whose first block is at slot 0", async () => {
+    const events: WatcherNativeChainSyncEvent[] = [];
+    const runtime = await start(
+      "first_block_at_slot_zero",
+      async (event) => {
+        events.push(event);
+      },
+      undefined,
+      { kind: "origin" },
+    );
+    try {
+      await waitFor(() => events.length === 2);
+      expect(events[1]).toMatchObject({
+        kind: "roll_forward",
+        slot: "0",
+        blockNo: "0",
+        prevHash: "",
+      });
+    } finally {
+      await runtime.close();
+    }
+  });
+
   it("revokes a receipt at close entry while its callback remains pending", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {

@@ -48,7 +48,16 @@ export default (options, controls) => {
       });
       if (step === "no_ready") return await new Promise(() => {});
       const intersection = points[0];
-      if (intersection === "origin") return { intersection, tip };
+      if (intersection === "origin") {
+        if (step === "first_block_at_slot_zero")
+          stream.rollForward({
+            ...forward,
+            point: { slot: 0, hash: hash("bb") },
+            blockNo: 0,
+            prevHash: null,
+          });
+        return { intersection, tip };
+      }
       switch (step) {
         case "runtime_failure":
           later(25, () =>
