@@ -4,6 +4,7 @@ import {
   directArgumentsMatchKinds,
   type MidgardCekDirectValueWitness,
 } from "./cek-builtin.argument-kinds.js";
+import { outsideInt64 } from "./cek-builtin.known-failure.readers.js";
 import { directInteger } from "./cek-builtin.selected-control-result.js";
 
 /** The fewest words of a dividend the direct failure arm refuses. */
@@ -35,9 +36,6 @@ export const midgardCekDivisionByZero = (
   );
 };
 
-const INT64_MIN = -(2n ** 63n);
-const INT64_MAX = 2n ** 63n - 1n;
-
 /**
  * consByteString, sliceByteString, shiftByteString and rotateByteString over
  * a compacted byte string: their failures (a byte outside [0, 255], a start,
@@ -55,7 +53,7 @@ export const compactedSourceFailure = (
   const fails =
     tag === 11n
       ? integers[0]! < 0n || integers[0]! > 255n
-      : integers.some((value) => value < INT64_MIN || value > INT64_MAX);
+      : integers.some(outsideInt64);
   if (!fails) {
     throw new Error("V1 builtin over a compacted byte string must fail");
   }

@@ -138,6 +138,4 @@ describe("committee node API", () => {
 });
 
 const apiPort = (address: AddressInfo | string | null): number =>
-  typeof address === "object" && address !== null
-    ? (address as AddressInfo).port
-    : 0;
+  typeof address === "object" && address !== null ? address.port : 0;

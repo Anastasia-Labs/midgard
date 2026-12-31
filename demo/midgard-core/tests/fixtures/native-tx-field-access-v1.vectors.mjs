@@ -10,20 +10,12 @@
  * vitest suite (`tests/native-tx-field-access-goldens.test.ts`) drives them
  * through `src/`. The `codec` parameter is the module namespace of
  * `codec/native-tx-field-access` from whichever build is under test, so this
- * module imports nothing from the package.
+ * module imports nothing from the package's code (only the shared filler).
  */
+
+import { filler } from "./native-tx-field-items-v1.vectors.mjs";
 
 const hex = (value) => Buffer.from(value).toString("hex");
-
-/**
- * A deterministic filler so a vector's payload bytes are reproducible from its
- * declared length alone. Byte `i` is `(i * 7 + 3) mod 256`: never all-zero,
- * never a repeating single byte, so a length/offset slip cannot pass unnoticed.
- */
-const filler = (length, seed = 0) =>
-  Buffer.from(
-    Array.from({ length }, (_, index) => (index * 7 + 3 + seed * 31) % 256),
-  );
 
 /**
  * Rebuilds `length` bytes by repeating `block`.

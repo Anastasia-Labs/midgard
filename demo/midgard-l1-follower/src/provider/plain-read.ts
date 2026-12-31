@@ -16,7 +16,7 @@ import {
 import * as reads from "../store/reads.js";
 import type { Cursor, OutRef } from "../types.js";
 import { L1ProviderTransientError } from "./errors.js";
-import { lucidUtxo, outRefKey } from "./ledger-provider.js";
+import { lucidUtxo, outRefKey } from "./ledger-answers.js";
 import {
   byOutRef,
   isPlain,

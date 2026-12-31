@@ -29,7 +29,6 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/protocol.js";
 import { ValidationPool } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import {
@@ -37,8 +36,11 @@ import {
   type CommitDaFrameNotice,
   commitDaFrameNoticeForOutcome,
 } from "../src/workers/utils/commit-block-planner.commit-da-frame-notice.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 import { seedCaughtUpL1Follower } from "./readiness-l1-follower.fixture.js";
+import {
+  readinessNodeConfig,
+  responsiveOwner,
+} from "./readiness-route.fixture.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 /**
@@ -46,35 +48,6 @@ import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
  * serving, so `/readyz` must name it: unready (503) while it is raised, with
  * its source, age and escalation, and ready again once it clears.
  */
-
-// Only the settings /readyz reads. Provider evidence is published before
-// every request, so the handler never probes a real provider.
-const nodeConfig = makeTestNodeConfig({
-  READINESS_L1_PROVIDER_EVIDENCE_MAX_AGE_MS: 60_000,
-  L1_PROVIDER_PREFLIGHT_TIMEOUT_MS: 1_000,
-  READINESS_MAX_HEARTBEAT_AGE_MS: 60_000,
-  READINESS_PENDING_POOL_MAX_TXS: 1_000,
-  READINESS_PENDING_POOL_MAX_AGE_MS: 60_000,
-  UNCONFIRMED_BLOCK_MAX_AGE_MS: 60_000,
-  VALIDATION_WORKER_JOB_TIMEOUT_MS: 60_000,
-  STATE_QUEUE_MUTATION_LEASE_MAX_HOLD_MS: 600_000,
-});
-
-const responsiveOwner = {
-  diagnostics: () =>
-    Promise.resolve({
-      ownerEpoch: Buffer.alloc(16, 1),
-      durableRoot: "ab".repeat(32),
-      cachedNodes: 0,
-      cachedBytes: 0,
-      activeGenerations: 0,
-      generatedNodes: 0,
-      generatedBytes: 0,
-      rssBytes: 0,
-      peakRssBytes: 0,
-      childRestarts: 0,
-    }),
-} as unknown as NativeMpfOwnerService;
 
 type Readyz = {
   readonly status: number;
@@ -106,6 +79,8 @@ const onNode = <A, E>(
           yield* seedCaughtUpL1Follower(globals);
           yield* Ref.set(globals.NATIVE_MPF_OWNER, responsiveOwner);
           const readyz = Effect.gen(function* () {
+            // Provider evidence is published before every request, so the handler
+            // never probes a real provider.
             yield* Ref.update(globals.L1_PROVIDER_HEALTH, (current) =>
               nextL1ProviderHealthEvidence({
                 current,
@@ -132,7 +107,7 @@ const onNode = <A, E>(
           return yield* scenario({ globals, readyz });
         }).pipe(Effect.ensuring(Effect.orDie(clear)));
       }).pipe(
-        Effect.provideService(NodeConfig, nodeConfig),
+        Effect.provideService(NodeConfig, readinessNodeConfig),
         Effect.provideService(ValidationPool, {
           poolSize: 1,
           stats: Effect.succeed({
@@ -232,37 +207,38 @@ describe("GET /readyz liveness reasons", () => {
     expect(cleared.reasons).toEqual([]);
   });
 
-  it.each([[COMMIT_DA_FRAME_EVENTS_OVERFLOW]] as const)(
-    "projects the parent's DA frame refusal as %s and clears on fitting evidence",
-    async (reason) => {
-      const [before, raised, cleared] = await onNode(({ globals, readyz }) =>
-        Effect.gen(function* () {
-          const before = yield* readyz;
-          const notice: CommitDaFrameNotice = {
-            type: "CommitDaFrameNotice",
-            status: "events_overflow",
-            detail: "effective_inner_limit=100000",
-          };
-          expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();
-          const raised = yield* readyz;
-          // A subsequent measured block supplies the evidence that clears it.
-          takeCommitWorkerOutput(globals, COMMIT_DA_FRAME_FITS_NOTICE);
-          return [before, raised, yield* readyz] as const;
-        }),
-      );
-      expect(before.status).toBe(200);
-      expect(raised.status).toBe(503);
-      expect(raised.ready).toBe(false);
-      expect(raised.reasons).toEqual([reason]);
-      expect(raised.livenessReasons).toEqual([
-        expect.objectContaining({ source: COMMIT_DA_FRAME_SOURCE, reason }),
-      ]);
-      expect(cleared.status).toBe(200);
-      expect(cleared.ready).toBe(true);
-      expect(cleared.reasons).toEqual([]);
-      expect(cleared.livenessReasons).toEqual([]);
-    },
-  );
+  it("projects the parent's DA frame refusal as commit_da_frame_events_overflow and clears on fitting evidence", async () => {
+    const [before, raised, cleared] = await onNode(({ globals, readyz }) =>
+      Effect.gen(function* () {
+        const before = yield* readyz;
+        const notice: CommitDaFrameNotice = {
+          type: "CommitDaFrameNotice",
+          status: "events_overflow",
+          detail: "effective_inner_limit=100000",
+        };
+        expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();
+        const raised = yield* readyz;
+        // A subsequent measured block supplies the evidence that clears it.
+        takeCommitWorkerOutput(globals, COMMIT_DA_FRAME_FITS_NOTICE);
+        return [before, raised, yield* readyz] as const;
+      }),
+    );
+    expect(before.status).toBe(200);
+    expect(raised.status).toBe(503);
+    expect(raised.ready).toBe(false);
+    expect(raised.reasons).toEqual([COMMIT_DA_FRAME_EVENTS_OVERFLOW]);
+    expect(raised.livenessReasons).toEqual([
+      expect.objectContaining({
+        source: COMMIT_DA_FRAME_SOURCE,
+        reason: COMMIT_DA_FRAME_EVENTS_OVERFLOW,
+      }),
+    ]);
+    expect(cleared.status).toBe(200);
+    expect(cleared.ready).toBe(true);
+    expect(cleared.reasons).toEqual([]);
+    expect(cleared.livenessReasons).toEqual([]);
+  });
+
   it("serves a commit submission refused before broadcast as a detail until its run escalates", async () => {
     const [detail, escalated] = await onNode(({ globals, readyz }) =>
       Effect.gen(function* () {

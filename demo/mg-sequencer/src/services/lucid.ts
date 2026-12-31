@@ -114,8 +114,6 @@ const makeLucid: Effect.Effect<
         }),
     ),
   );
-  const readLedgerTip = () =>
-    Effect.tryPromise({ try: access.submitSlotSnapshot, catch: asError });
   const operatorMainAddress = LE.walletFromSeed(
     nodeConfig.L1_OPERATOR_SEED_PHRASE,
     {
@@ -168,7 +166,8 @@ const makeLucid: Effect.Effect<
   // L1 view: `l1SlotNow` from its tip, view points and the submit slot from
   // it (`l1-access.ts`). The ledger-tip submit-slot read only bounds a new
   // tx's validity interval; it never moves `l1SlotNow`.
-  const readSubmitSlotSnapshotOnce = readLedgerTip;
+  const readSubmitSlotSnapshotOnce = () =>
+    Effect.tryPromise({ try: access.submitSlotSnapshot, catch: asError });
   const referenceScriptsWalletAddress = yield* Effect.tryPromise({
     try: () => referenceScriptsApi.wallet().address(),
     catch: (e) =>

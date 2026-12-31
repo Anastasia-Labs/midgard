@@ -1,10 +1,4 @@
-import {
-  castConfirmedStateToData,
-  encodeLinkedListNodeView,
-  makeGenesisConfirmedState,
-} from "@al-ft/midgard-sdk/core";
-import { STATE_QUEUE_ROOT_ASSET_NAME } from "@al-ft/midgard-sdk/state-queue";
-import { CML, toUnit } from "@lucid-evolution/lucid";
+import { CML } from "@lucid-evolution/lucid";
 import { expect, it, vi } from "vitest";
 
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
@@ -21,9 +15,8 @@ import {
 import { signed, transaction } from "./cursor-family-adapter.terminal.js";
 import { fixture } from "./support/raw-l1-terminal-fixture.fixture.js";
 import {
+  genesisRootUtxo,
   hash32,
-  output,
-  raw,
   releaseFinality,
 } from "./support/raw-l1-terminal-fixture.output.js";
 import {
@@ -46,24 +39,7 @@ it("completes on another caller's correction over our in-flight descendant, and 
   const bond = peel.resolvedInputs[1]!;
   const child = peel.resolvedInputs[2]!;
   const proof = peel.resolvedReferenceInputs[0]!;
-  const root = raw(
-    `${hash32("80")}#0`,
-    output({
-      address: value.definition.stateQueue.address,
-      assets: {
-        lovelace: 3_000_000n,
-        [toUnit(
-          value.definition.stateQueue.policyId,
-          STATE_QUEUE_ROOT_ASSET_NAME,
-        )]: 1n,
-      },
-      datum: encodeLinkedListNodeView({
-        key: "Empty",
-        next: { Key: { key: value.definition.headerHash } },
-        data: castConfirmedStateToData(makeGenesisConfirmedState(0n)) as never,
-      }),
-    }),
-  );
+  const root = genesisRootUtxo(value.definition, `${hash32("80")}#0`);
   const snapshotBefore: FraudProofRawL1Snapshot = {
     ...value.snapshot,
     transactions: value.snapshot.transactions.slice(2),

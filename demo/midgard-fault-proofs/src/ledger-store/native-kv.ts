@@ -271,7 +271,7 @@ export const openNativeKvLedgerStore = (
             res.ref,
             { parent: this, eventOps, outputs },
           );
-          if (this.staged !== undefined) this.staged = undefined;
+          this.staged = undefined;
           activeStaged = { ledger: next, ref: res.ref };
           return { kind: "done" as const, ledger: next, roots: res.eventRoots };
         });

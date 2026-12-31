@@ -1,6 +1,4 @@
-import { compareCanonicalJsonKeys } from "@al-ft/midgard-core/canonical-json";
-import { Data, toHex } from "@lucid-evolution/lucid";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { Data } from "@lucid-evolution/lucid";
 
 import {
   StateQueueRedeemer,
@@ -16,14 +14,6 @@ import { isCanonicalStateQueueRedeemerCbor } from "./state-queue-correction-tran
 
 export const STATE_QUEUE_AUTHENTICATED_REPLAY_CHECKPOINT_SCHEMA_VERSION =
   "midgard-state-queue-authenticated-replay-checkpoint-v1" as const;
-
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-export const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export type StateQueueAuthenticatedReplayCheckpointKind =
   | "init"
@@ -73,42 +63,6 @@ export type DeriveStateQueueAuthenticatedReplayCheckpointInput = Readonly<{
   correctionLockWitness: StateQueueCorrectionLockWitness;
   queueDelta: StateQueueTransitionDelta;
 }>;
-
-export type Json =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly Json[]
-  | { readonly [key: string]: Json };
-
-export const stableJson = (value: Json): string => {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  return `{${Object.entries(value)
-    .sort(([left], [right]) => compareCanonicalJsonKeys(left, right))
-    .map(([key, member]) => `${JSON.stringify(key)}:${stableJson(member)}`)
-    .join(",")}}`;
-};
-
-export const digest = (value: unknown): string =>
-  toHex(sha256(new TextEncoder().encode(stableJson(value as Json))));
-
-export const exactRecord = (
-  value: unknown,
-  keys: readonly string[],
-): Record<string, unknown> | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
-  }
-  const actual = Reflect.ownKeys(value);
-  const expected = new Set(keys);
-  return Object.getPrototypeOf(value) === Object.prototype &&
-    actual.length === keys.length &&
-    actual.every((key) => typeof key === "string" && expected.has(key))
-    ? (value as Record<string, unknown>)
-    : null;
-};
 
 export const canonicalRedeemer = (
   input: DeriveStateQueueAuthenticatedReplayCheckpointInput,

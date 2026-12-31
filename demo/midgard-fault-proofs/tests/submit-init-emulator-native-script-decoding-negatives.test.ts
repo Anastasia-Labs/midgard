@@ -16,7 +16,7 @@
  *   name and resumed from the `machine_state_hash` boundary to the mint.
  *
  * The adversarial-prover negatives — an honest commitment attacked from
- * outside — live in their own file (suite 7).
+ * outside — live in their own file.
  */
 import * as SDK from "@al-ft/midgard-sdk";
 import { Data, toUnit } from "@lucid-evolution/lucid";
@@ -29,11 +29,13 @@ import {
   type NativeScriptDecodingFinding,
   NativeScriptDecodingProvability,
 } from "../src/native-script-decoding/index.js";
+import { subjectOutpointKeyCbor } from "./submit-init-emulator-native-script-decoding-adversarial.submit-raw-verdict.js";
 import {
   decodingCanonicalItem,
   decodingMalformedMultiChunkItem,
   decodingProverDeps,
   type DecodingScenario,
+  FORCED_ORDER_KEY,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
@@ -53,11 +55,6 @@ import {
   network,
 } from "./support/submit-init-emulator-shared.js";
 import { submitLinearFaultCancel } from "./support/submit-steps.linear-fault.js";
-
-const FORCED_ORDER_KEY: SDK.OutputReference = {
-  transactionId: "cd".repeat(32),
-  outputIndex: 0n,
-};
 
 /** A rejection accusing the named (source kind, ordinal) pair. */
 const rejectionAccusing = (
@@ -82,11 +79,6 @@ const catalogueOf = (harness: Harness) => ({
     harness.contracts.fraudProofCatalogue.spendingScriptAddress,
   root: harness.catalogue.root,
 });
-
-const subjectOutpointKeyCbor = (scenario: DecodingScenario): string =>
-  Buffer.from(
-    SDK.encodeMidgardTxInputCanonical(scenario.subjectFieldInputs[0]!),
-  ).toString("hex");
 
 describe("native-script-decoding aborts, refusals and resume", () => {
   it("cancels a thread at each of the six validators and re-initialises after every abort", async () => {

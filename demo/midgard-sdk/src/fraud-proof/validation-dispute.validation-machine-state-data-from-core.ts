@@ -32,16 +32,13 @@ export const ValidationBoundarySpendRedeemer =
     ValidationBoundarySpendRedeemerSchema,
   );
 
-const ValidationPrepareSelectedFieldsSchema = Data.Object({
+export const ValidationPrepareSelectedActionSchema = Data.Object({
   input_index: Data.Integer(),
   output_index: Data.Integer(),
   semantic_resolver_index: Data.Integer(),
   transition: ValidationOneStepWitnessSchema,
   auxiliary: ValidationAuxiliaryWitnessSchema,
 });
-
-export const ValidationPrepareSelectedActionSchema =
-  ValidationPrepareSelectedFieldsSchema;
 
 export const ValidationPrepareSelectedSpendRedeemerSchema = Data.Enum([
   cancelActionSchema,

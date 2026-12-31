@@ -34,6 +34,10 @@ import {
   midgardMinimalArrayHeader,
   sizedMidgardFieldEnvelope,
 } from "../src/fraud-proof/committed-field-shape.js";
+import {
+  buildPreimage,
+  type Construction,
+} from "./support/committed-field-shape-construction.js";
 
 /**
  * The TypeScript half of the §12.8 golden channel.
@@ -45,15 +49,6 @@ import {
  * — recomputes the same verdicts under the fork runner. Neither half is
  * authoritative on its own: the fixture is what they are both held to.
  */
-
-type Construction =
-  | { readonly kind: "literal"; readonly hex: string }
-  | { readonly kind: "envelope"; readonly items: readonly string[] }
-  | {
-      readonly kind: "sized";
-      readonly totalLength: number;
-      readonly fill: number;
-    };
 
 const golden = JSON.parse(
   readFileSync(
@@ -90,19 +85,6 @@ const golden = JSON.parse(
     readonly value: unknown;
     readonly cborHex: string;
   }[];
-};
-
-/** The same three constructions the generator and the Aiken golden build. */
-const buildPreimage = (construction: Construction): Buffer => {
-  if (construction.kind === "literal") {
-    return Buffer.from(construction.hex, "hex");
-  }
-  if (construction.kind === "envelope") {
-    return encodeMidgardFieldPreimage(
-      construction.items.map((item) => Buffer.from(item, "hex")),
-    );
-  }
-  return sizedMidgardFieldEnvelope(construction.totalLength, construction.fill);
 };
 
 describe("§12.8 committed-field-shape golden channel", () => {

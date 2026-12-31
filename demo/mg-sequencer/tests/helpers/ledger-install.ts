@@ -29,6 +29,33 @@ import {
 
 export const memoryStore = () => createLedgerStore(createMemoryLedgerStorage());
 
+export type LedgerEntry = {
+  readonly outRef: Buffer;
+  readonly output: Buffer;
+};
+
+/** A ledger store that keeps the ledger of `entries`; its root. */
+export const keepLedger = async (
+  store: LedgerStore,
+  entries: readonly LedgerEntry[],
+) => {
+  const ledger = await (
+    await store.at(EMPTY_LEDGER_ROOT)
+  ).apply(entries.map((entry) => ({ type: "insert" as const, ...entry })));
+  await store.persist(ledger);
+  return ledger.root;
+};
+
+type Pairs = [outRef: string, output: string][];
+
+export const pairs = (rows: readonly LedgerEntry[]): Pairs =>
+  rows
+    .map((row): [string, string] => [
+      row.outRef.toString("hex"),
+      row.output.toString("hex"),
+    ])
+    .sort(([left], [right]) => (left < right ? -1 : 1));
+
 /** The node's `ledger-snapshot` lookup over `store`. */
 export const storeLookup =
   (store: LedgerStore): DaLedgerSnapshotLookup =>

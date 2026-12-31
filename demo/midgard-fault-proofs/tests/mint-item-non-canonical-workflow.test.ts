@@ -63,8 +63,6 @@ describe("mintItemNonCanonical production workflow", () => {
     const { nodeTxId, block } = blockWithOutputs([canonical, malformed]);
     const detections = detectMintItemNonCanonicalCompleteReplay(block as never);
     expect(detections).toHaveLength(1);
-    // Position, header and coordinate are all part of the detection contract:
-    // transaction 0, field 2, item 1, and the malformed item's own width.
     expect(detections[0]).toEqual({
       detectionId: `${MINT_ITEM_NON_CANONICAL_VIOLATION_ID}:0:${nodeTxId}:1`,
       headerHash: "a".repeat(56),
@@ -87,7 +85,6 @@ describe("mintItemNonCanonical production workflow", () => {
     expect(evidence.canonical).toBe(false);
     expect(evidence.decisiveFaultHolds).toBe(true);
 
-    // The scan must not flag a canonical retained output ...
     const honest = blockWithOutputs([canonical]);
     expect(
       detectMintItemNonCanonicalCompleteReplay(honest.block as never),

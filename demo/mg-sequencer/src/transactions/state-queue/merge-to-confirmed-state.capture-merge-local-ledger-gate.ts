@@ -261,7 +261,6 @@ export const captureMergeLocalLedgerGate = ({
         callerLabel: "merge",
         reason: "merge_submit_validity_not_reached",
         plan: gate.submitTimingNotDuePlan,
-        nowMs: Date.now(),
       });
       registerSlotAwareDueWork(dueWork);
       yield* Effect.logInfo(

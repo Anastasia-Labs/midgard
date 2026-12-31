@@ -111,10 +111,6 @@ export type WithdrawnReferenceInputScenario = {
   readonly header: SDK.Header;
   readonly headerHash: string;
   readonly setup: Awaited<ReturnType<typeof submitSetupTx>>;
-  readonly blockTxs: readonly [
-    { readonly nodeTxId: string; readonly txCbor: string },
-  ];
-  readonly withdrawals: readonly [SDK.WithdrawalEvent];
   readonly prepared: PreparedWithdrawnReferenceInput;
 };
 
@@ -211,7 +207,7 @@ export const setupWithdrawnReferenceInputScenario = async ({
     catalogue: harness.catalogue,
     header,
   });
-  return { header, headerHash, setup, blockTxs, withdrawals, prepared };
+  return { header, headerHash, setup, prepared };
 };
 
 /**
@@ -310,7 +306,6 @@ export const setupWithdrawnReferenceInputUncheckedScenario = async ({
       txMembershipProof: txProof,
       txMembershipProofCbor: Data.to(txProof, SDK.Proof),
     },
-    withdrawal,
     blockTxs,
     withdrawals,
     withdrawalMembership: {

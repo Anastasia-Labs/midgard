@@ -1,5 +1,3 @@
-import "./state-queue-correction-transition.state-queue-correction-transition-v1.js";
-
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { describe, expect, it } from "vitest";
 

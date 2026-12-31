@@ -3,7 +3,10 @@ import { fileURLToPath } from "node:url";
 
 import { type CborInput, CborTag, encodeCbor } from "@al-ft/l1-node-transport";
 import { MIDGARD_DEPLOYMENT_MANIFEST_SCHEMA_VERSION } from "@al-ft/midgard-core/consensus-profile";
-import { DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
+  verifyFinalizedDeploymentManifest,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import { referenceScriptAuthTokenName } from "@al-ft/midgard-sdk/state-queue";
 import { it } from "@effect/vitest";
 import {
@@ -30,19 +33,18 @@ import {
   cardanoProtocolParametersIdentityFromLedger,
   ledgerProtocolParametersReader,
 } from "../src/commands/contract-deployment-info.exact-protocol-parameter-snapshot.js";
-import { parseRuntimeDeploymentManifest } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { midgardContractsFromDeploymentManifest } from "../src/services/midgard-contracts.midgard-contracts-from-deployment-manifest.js";
 import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
 import {
   buildFinalizedContractDeploymentInfo,
   ONE_SHOT_TX_HASH,
-  TEST_CARDANO_PARAMETERS,
   TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
   testFraudProofCatalogue,
   testReferenceScriptAuthPolicy,
   validatorHashesByPath,
 } from "./contract-deployment-info.validator-hashes-by-path.js";
 import { AlwaysSucceedsContract } from "./helpers/always-succeeds.always-succeeds-contract.js";
+import { TEST_CARDANO_PROTOCOL_PARAMETERS } from "./helpers/cardano-protocol-parameters.js";
 import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 
@@ -71,9 +73,9 @@ describe("contract deployment info", () => {
         },
       );
       expect(calls).toBe(1);
-      expect(identity.snapshot).toEqual(TEST_CARDANO_PARAMETERS);
+      expect(identity.snapshot).toEqual(TEST_CARDANO_PROTOCOL_PARAMETERS);
       expect(identity).toEqual(
-        cardanoProtocolParametersIdentity(TEST_CARDANO_PARAMETERS),
+        cardanoProtocolParametersIdentity(TEST_CARDANO_PROTOCOL_PARAMETERS),
       );
     },
   );
@@ -95,10 +97,7 @@ describe("contract deployment info", () => {
           yield* AlwaysSucceedsContract,
           { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
         );
-        const authPolicy = testReferenceScriptAuthPolicy(
-          contracts.referenceScriptAuth.policyId,
-          contracts.referenceScriptAuth.mintingScriptCBOR,
-        );
+        const authPolicy = testReferenceScriptAuthPolicy();
         const manifest = buildContractDeploymentInfoFromContracts(
           contracts,
           authPolicy,
@@ -189,10 +188,7 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const fraudProofCatalogue = yield* testFraudProofCatalogue(contracts);
       const manifest = buildContractDeploymentInfoFromContracts(
         contracts,
@@ -218,10 +214,7 @@ describe("contract deployment info", () => {
           yield* AlwaysSucceedsContract,
           { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
         );
-        const authPolicy = testReferenceScriptAuthPolicy(
-          contracts.referenceScriptAuth.policyId,
-          contracts.referenceScriptAuth.mintingScriptCBOR,
-        );
+        const authPolicy = testReferenceScriptAuthPolicy();
         const stateQueueMintRef: UTxO = {
           txHash: "01".repeat(32),
           outputIndex: 0,
@@ -255,10 +248,7 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const roleUnit = toUnit(
         authPolicy.policyId,
         referenceScriptAuthTokenName("state-queue minting"),
@@ -297,10 +287,7 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const roleUnit = toUnit(
         authPolicy.policyId,
         referenceScriptAuthTokenName("state-queue minting"),
@@ -343,10 +330,7 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const roleUnit = toUnit(
         authPolicy.policyId,
         referenceScriptAuthTokenName("state-queue minting"),
@@ -386,10 +370,7 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const roleUnit = toUnit(
         authPolicy.policyId,
         referenceScriptAuthTokenName("state-queue minting"),
@@ -429,10 +410,7 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const roleUnit = toUnit(
         authPolicy.policyId,
         referenceScriptAuthTokenName("state-queue minting"),
@@ -496,10 +474,7 @@ describe("contract deployment info", () => {
           yield* AlwaysSucceedsContract,
           { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
         );
-        const authPolicy = testReferenceScriptAuthPolicy(
-          contracts.referenceScriptAuth.policyId,
-          contracts.referenceScriptAuth.mintingScriptCBOR,
-        );
+        const authPolicy = testReferenceScriptAuthPolicy();
         const deploymentInfo = yield* buildFinalizedContractDeploymentInfo(
           contracts,
           authPolicy,
@@ -546,10 +521,7 @@ describe("contract deployment info", () => {
           yield* AlwaysSucceedsContract,
           { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
         );
-        const authPolicy = testReferenceScriptAuthPolicy(
-          contracts.referenceScriptAuth.policyId,
-          contracts.referenceScriptAuth.mintingScriptCBOR,
-        );
+        const authPolicy = testReferenceScriptAuthPolicy();
         const deploymentInfo = yield* buildFinalizedContractDeploymentInfo(
           contracts,
           authPolicy,
@@ -577,9 +549,7 @@ describe("contract deployment info", () => {
               ...deploymentInfo,
               contracts: withoutValidationDispute,
             },
-            {
-              ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-            },
+            TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
           ),
         ).toThrow(/contracts\.validationTraceDispute/);
       }).pipe(Effect.provide(AlwaysSucceedsContract.Default)),
@@ -591,17 +561,15 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const deploymentInfo = yield* buildFinalizedContractDeploymentInfo(
         contracts,
         authPolicy,
       );
-      const manifest = buildDeploymentManifest(deploymentInfo, {
-        ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-      });
+      const manifest = buildDeploymentManifest(
+        deploymentInfo,
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
+      );
 
       const report = verifyDeploymentManifestAgainstConfig(manifest, {
         network: "Preview",
@@ -628,15 +596,10 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const manifest = buildDeploymentManifest(
         yield* buildFinalizedContractDeploymentInfo(contracts, authPolicy),
-        {
-          ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-        },
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
       );
 
       expect(() =>
@@ -653,7 +616,7 @@ describe("contract deployment info", () => {
 
   it("rejects unsupported schemas in the runtime contract source", () => {
     expect(() =>
-      parseRuntimeDeploymentManifest({
+      verifyFinalizedDeploymentManifest({
         schemaVersion: "unsupported-contract-deployment-info",
         contracts: {},
       }),
@@ -666,15 +629,10 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const manifest = buildDeploymentManifest(
         yield* buildFinalizedContractDeploymentInfo(contracts, authPolicy),
-        {
-          ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-        },
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
       );
 
       expect(() =>
@@ -693,15 +651,10 @@ describe("contract deployment info", () => {
           yield* AlwaysSucceedsContract,
           { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
         );
-        const authPolicy = testReferenceScriptAuthPolicy(
-          contracts.referenceScriptAuth.policyId,
-          contracts.referenceScriptAuth.mintingScriptCBOR,
-        );
+        const authPolicy = testReferenceScriptAuthPolicy();
         const manifest = buildDeploymentManifest(
           yield* buildFinalizedContractDeploymentInfo(contracts, authPolicy),
-          {
-            ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-          },
+          TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
         );
 
         const reconstructed = midgardContractsFromDeploymentManifest(
@@ -792,13 +745,10 @@ describe("contract deployment info", () => {
         await Effect.runPromise(
           buildFinalizedContractDeploymentInfo(
             contracts,
-            testReferenceScriptAuthPolicy(
-              contracts.referenceScriptAuth.policyId,
-              contracts.referenceScriptAuth.mintingScriptCBOR,
-            ),
+            testReferenceScriptAuthPolicy(),
           ),
         ),
-        { ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT },
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
       );
       const reconstructed = midgardContractsFromDeploymentManifest(
         "Preprod",
@@ -853,13 +803,10 @@ describe("contract deployment info", () => {
         await Effect.runPromise(
           buildFinalizedContractDeploymentInfo(
             contracts,
-            testReferenceScriptAuthPolicy(
-              contracts.referenceScriptAuth.policyId,
-              contracts.referenceScriptAuth.mintingScriptCBOR,
-            ),
+            testReferenceScriptAuthPolicy(),
           ),
         ),
-        { ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT },
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
       );
       // The loader once filled every validation-trace role outside the six
       // control scripts from a caller-supplied base bundle. The node runtime
@@ -912,17 +859,15 @@ describe("contract deployment info", () => {
           yield* AlwaysSucceedsContract,
           { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
         );
-        const authPolicy = testReferenceScriptAuthPolicy(
-          contracts.referenceScriptAuth.policyId,
-          contracts.referenceScriptAuth.mintingScriptCBOR,
-        );
+        const authPolicy = testReferenceScriptAuthPolicy();
         const deploymentInfo = yield* buildFinalizedContractDeploymentInfo(
           contracts,
           authPolicy,
         );
-        const manifest = buildDeploymentManifest(deploymentInfo, {
-          ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-        });
+        const manifest = buildDeploymentManifest(
+          deploymentInfo,
+          TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
+        );
         const reconstructed = midgardContractsFromDeploymentManifest(
           "Preprod",
           manifest,
@@ -997,15 +942,12 @@ describe("contract deployment info", () => {
         txHash: ONE_SHOT_TX_HASH,
         outputIndex: 0,
       });
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const manifest = buildDeploymentManifest(
         await Effect.runPromise(
           buildFinalizedContractDeploymentInfo(contracts, authPolicy),
         ),
-        { ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT },
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
       );
       const reconstructed = midgardContractsFromDeploymentManifest(
         "Preprod",
@@ -1079,15 +1021,10 @@ describe("contract deployment info", () => {
         yield* AlwaysSucceedsContract,
         { txHash: ONE_SHOT_TX_HASH, outputIndex: 0 },
       );
-      const authPolicy = testReferenceScriptAuthPolicy(
-        contracts.referenceScriptAuth.policyId,
-        contracts.referenceScriptAuth.mintingScriptCBOR,
-      );
+      const authPolicy = testReferenceScriptAuthPolicy();
       const manifest = buildDeploymentManifest(
         yield* buildFinalizedContractDeploymentInfo(contracts, authPolicy),
-        {
-          ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
-        },
+        TEST_FINALIZED_MANIFEST_BUILD_CONTEXT,
       );
 
       expect(() =>

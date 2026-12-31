@@ -444,7 +444,7 @@ export const ensureSchedulerAlignedForCommit = (
           `🔹 Scheduler refresh transaction submitted: ${refreshTxHash}`,
         );
         yield* Effect.raceFirst(
-          awaitSubmittedSchedulerTx(lucid, refreshTxHash, "refresh"),
+          awaitSubmittedSchedulerTx(lucid, refreshTxHash),
           Effect.either(nextSchedulerUtxo).pipe(
             Effect.repeat({
               until: (next) =>

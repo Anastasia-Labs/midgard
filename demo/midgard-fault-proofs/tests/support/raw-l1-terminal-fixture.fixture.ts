@@ -213,24 +213,10 @@ export const fixture = async ({
       datum: descendantState?.continuedTargetDatum ?? rootDatum,
     }),
   );
-  if (duplicateReward) {
+  for (let n = 0; n < (duplicateReward ? 2 : 1); n += 1)
     slashOutputs.add(
-      output({
-        address: rewardAddress,
-        assets: {
-          lovelace: BigInt(verifiedEconomics.policy.fraudProverRewardLovelace),
-        },
-      }),
+      output({ address: rewardAddress, assets: { lovelace: reward } }),
     );
-  }
-  slashOutputs.add(
-    output({
-      address: rewardAddress,
-      assets: {
-        lovelace: BigInt(verifiedEconomics.policy.fraudProverRewardLovelace),
-      },
-    }),
-  );
   if (continueBond)
     slashOutputs.add(CML.TransactionOutput.from_cbor_hex(bond.outputCbor));
   const inputs = CML.TransactionInputList.new();

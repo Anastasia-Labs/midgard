@@ -438,11 +438,12 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
     }
   }
   const clientSubmission = parsed.metrics.clientSubmission;
-  const expectedClientDurationMs = submissionFinishedAtMs - startedAtMs;
   const expectedClientPerSecond =
-    parsed.submittedCount === 0 || expectedClientDurationMs <= 0
+    parsed.submittedCount === 0 || expectedSubmissionDurationMs <= 0
       ? null
-      : roundMetric(parsed.submittedCount / (expectedClientDurationMs / 1_000));
+      : roundMetric(
+          parsed.submittedCount / (expectedSubmissionDurationMs / 1_000),
+        );
   if (
     clientSubmission.count !== parsed.submittedCount ||
     clientSubmission.missingCount !==
@@ -460,7 +461,7 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
         clientSubmission.perSecond !== null
       : clientSubmission.startedAt !== parsed.startedAt ||
         clientSubmission.finishedAt !== parsed.submissionFinishedAt ||
-        clientSubmission.durationMs !== expectedClientDurationMs ||
+        clientSubmission.durationMs !== expectedSubmissionDurationMs ||
         clientSubmission.perSecond !== expectedClientPerSecond) ||
     clientSubmission.source !== "stress_artifact.submissions" ||
     clientSubmission.precision !== "artifact_timestamp" ||

@@ -36,10 +36,7 @@ import {
   submitSigned,
   walletLovelace,
 } from "./operator-exit-emulator.build-retire-tx.js";
-import {
-  expectOnChainRefusal,
-  fetchRetiredNodes,
-} from "./operator-exit-emulator.force-activate-operator.js";
+import { expectOnChainRefusal } from "./operator-exit-emulator.force-activate-operator.js";
 
 describe("operator exit emulator", () => {
   it("retires an unscheduled operator and returns the bond on recovery", async () => {
@@ -148,7 +145,9 @@ describe("operator exit emulator", () => {
     const delta = balanceAfterRecovery - balanceBeforeRecovery;
     expect(delta).toBeLessThanOrEqual(BOND_LOVELACE);
     expect(delta).toBeGreaterThan(BOND_LOVELACE - 5_000_000n);
-    expect(await fetchRetiredNodes(lucid, contracts)).toHaveLength(1);
+    expect(
+      (await fetchDirectorySnapshot(lucid, contracts)).retired,
+    ).toHaveLength(1);
   }, 240_000);
 
   it("refuses a retirement the operator did not sign, and a forced retirement below the strike limit", async () => {

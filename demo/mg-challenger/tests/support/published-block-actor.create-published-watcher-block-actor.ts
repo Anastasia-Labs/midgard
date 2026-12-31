@@ -89,9 +89,6 @@ export const createPublishedWatcherBlockActor = async ({
   // clock; the ledger checks it against its tip, so build on a fresh tip.
   const awaitFreshTip = () => chain.awaitLedgerTime(chain.now() - FRESH_TIP_MS);
   const address = await lucid.wallet().address();
-  const awaitConfirmed = async (txHash: string) => {
-    await lucid.awaitTx(txHash, 500);
-  };
   /**
    * Wait for a transaction with a validity upper bound. Confirmation is the
    * appearance of its expected output; crossing the local bound plus indexing
@@ -257,7 +254,12 @@ export const createPublishedWatcherBlockActor = async ({
     const schedulerDatum = Data.from(scheduler.datum!, SDK.SchedulerDatum);
     if (schedulerDatum !== "NoActiveOperators" && sharedScheduler !== undefined)
       return awaitSharedSchedulerShift({
-        ...{ lucid, contracts, chain, operatorVkey, schedulerUnit, onStage },
+        lucid,
+        contracts,
+        chain,
+        operatorVkey,
+        schedulerUnit,
+        onStage,
         work: sharedScheduler,
         schedulerSpendingScriptRef: reference("schedulerSpend"),
       });
@@ -569,6 +571,5 @@ export const createPublishedWatcherBlockActor = async ({
       localDaCommitProof(block, await readDaReferences()),
     commit,
     attest,
-    awaitConfirmed,
   };
 };

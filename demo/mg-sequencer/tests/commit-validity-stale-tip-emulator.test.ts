@@ -4,7 +4,6 @@
  * submit slot is placed 79 slots ahead of it, as Ogmios derives it from wall
  * time between blocks (the devnet refusal had tip 32861, submit slot 32940).
  */
-import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import type { LucidEvolution, TxBuilder } from "@lucid-evolution/lucid";
 import { describe, expect, it, vi } from "vitest";
@@ -19,6 +18,7 @@ import {
   commitAvailabilityBlock,
   createAvailabilityCommitFixture,
 } from "./helpers/availability-challenge-emulator.js";
+import { nodeTipSnapshot } from "./helpers/emulator-submit-slot-snapshot.js";
 
 const EMULATOR_TIMEOUT_MS = 600_000;
 const SUBMIT_SLOT_LEAD = 79;
@@ -31,18 +31,6 @@ const staleTipFixture = async (): Promise<AvailabilityCommitFixture> => {
   return f;
 };
 
-const snapshot = (
-  lucid: LucidEvolution,
-  currentSlot: number,
-  ledgerTipSlot?: number,
-): SubmitSlotSnapshot => ({
-  source: "l1_node_tip",
-  currentSlot,
-  ...(ledgerTipSlot === undefined ? {} : { ledgerTipSlot }),
-  observedAtMs: lucid.slotToUnixTime(currentSlot),
-  slotLengthMs: 1_000,
-});
-
 /** The node's interval for a commit valid to `validToLead` slots past the
  * derived submit slot, with or without the tip the snapshot reports. */
 const intervalAtStaleTip = (
@@ -54,7 +42,7 @@ const intervalAtStaleTip = (
   const currentSlot = tipSlot + SUBMIT_SLOT_LEAD;
   return resolveCommitValidityInterval({
     lucid: f.lucid,
-    submitSlotSnapshot: snapshot(
+    submitSlotSnapshot: nodeTipSnapshot(
       f.lucid,
       currentSlot,
       reportLedgerTip ? tipSlot : undefined,
@@ -142,7 +130,7 @@ describe("commit validity lower bound on the real validators", () => {
       const slot = f.emulator.slot;
       const validity = resolveCommitValidityInterval({
         lucid: f.lucid,
-        submitSlotSnapshot: snapshot(f.lucid, slot, slot),
+        submitSlotSnapshot: nodeTipSnapshot(f.lucid, slot, slot),
         validToMs: f.lucid.slotToUnixTime(slot + 420),
       });
       expect(validity.validToMs - validity.validFromMs).toBe(

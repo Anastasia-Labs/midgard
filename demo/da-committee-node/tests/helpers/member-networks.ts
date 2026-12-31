@@ -93,13 +93,11 @@ export const registryOf = (
       signerIndex,
       roles: ["committee" as const],
       multiaddrs: [peer.address],
-      bootstrap: false,
     })),
     ...[...producers, ...others].map((peer) => ({
       peerId: peer.peerId,
       roles: producers.includes(peer) ? ["producer" as const] : [],
       multiaddrs: [peer.address],
-      bootstrap: false,
     })),
   ]);
 

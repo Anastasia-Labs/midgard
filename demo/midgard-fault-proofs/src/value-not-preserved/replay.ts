@@ -217,10 +217,10 @@ export const prepareValueConservationArtifact = async ({
     reconstruction: block.reconstruction,
     stepIndex: event.value.step_index,
   });
-  const claim: ConservationClaim = expectsBalanced
-    ? "ForcedConservation"
-    : finding.kind === "fault"
-      ? forced
+  const claim: ConservationClaim =
+    finding.kind !== "fault"
+      ? "ForcedConservation"
+      : forced
         ? {
             ForcedAcceptedImbalance: {
               asset: finding.claimedAsset,
@@ -232,10 +232,7 @@ export const prepareValueConservationArtifact = async ({
               asset: finding.claimedAsset,
               direction: finding.claimedDirection,
             },
-          }
-      : (() => {
-          throw new Error("value conservation: inconsistent finding");
-        })();
+          };
   const accepted = forced
     ? null
     : block.reconstruction.transactions[sourceIndex]!;

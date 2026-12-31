@@ -135,12 +135,7 @@ const fakeConfig = makeTestNodeConfig({
   COMMIT_EVENT_DEPTH: 0,
 });
 
-const switchToOperatorsMainWalletMock = vi.fn();
-const fakeLucid = lucidServiceStub({
-  switchToOperatorsMainWallet: Effect.sync(() => {
-    switchToOperatorsMainWalletMock();
-  }),
-});
+const fakeLucid = lucidServiceStub();
 
 const fakeContracts = {
   stateQueue: {
@@ -181,7 +176,6 @@ describe("block commitment provider-evidence preflight", () => {
     fetchRealStateQueueWitnessContextMock.mockReset();
     tryWithLeaseMock.mockReset();
     mempoolState.txCount = 1n;
-    switchToOperatorsMainWalletMock.mockReset();
 
     landedStateQueueSnapshotMock.mockReturnValue(Effect.succeed(snapshot));
     resolveEarliestCommitSchedulerDueWorkPlanMock.mockReturnValue(

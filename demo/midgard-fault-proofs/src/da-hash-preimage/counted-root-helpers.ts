@@ -176,7 +176,7 @@ export const prepareCountedRootMembership = ({
           membership_proof: inclusion.membershipProof,
         },
       }),
-      attachWithdrawal: <T>(tx: T): T => tx,
+      attachWithdrawal: (tx: ReturnType<LucidEvolution["newTx"]>) => tx,
     };
   }
   const chunkedVerifyScript = chunkedVerifyWithdrawalScript(blueprint);
@@ -215,18 +215,16 @@ export const prepareCountedRootMembership = ({
       ],
     }),
     attachWithdrawal: (tx: ReturnType<LucidEvolution["newTx"]>) =>
-      chunkedCarriage.attach(
-        tx.withdraw(rewardAddress, 0n, ((ctx) =>
-          chunkedMembershipClaimRedeemer({
-            merkleRoot: inclusion.phasRoot,
-            keyBytes: inclusion.keyCborHex,
-            valueBytes: inclusion.leafValueCborHex,
-            orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
-              ctx,
-              chunks: publishedProofChunks,
-              label,
-            }),
-          })) satisfies BuildTxWithRedeemer),
-      ),
+      tx.withdraw(rewardAddress, 0n, ((ctx) =>
+        chunkedMembershipClaimRedeemer({
+          merkleRoot: inclusion.phasRoot,
+          keyBytes: inclusion.keyCborHex,
+          valueBytes: inclusion.leafValueCborHex,
+          orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
+            ctx,
+            chunks: publishedProofChunks,
+            label,
+          }),
+        })) satisfies BuildTxWithRedeemer),
   };
 };

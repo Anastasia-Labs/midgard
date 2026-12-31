@@ -1,5 +1,3 @@
-import "./tx-order.transaction-cbor.js";
-
 import {
   decodeMidgardForcedTxFullFromCanonicalCbor,
   MIDGARD_CONSENSUS_LIMITS,

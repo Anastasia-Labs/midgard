@@ -16,7 +16,6 @@ export {
   outRefFromTxId,
   plutusV3ScriptWitness,
   TEST_ADDRESS_BYTES,
-  TEST_ADDRESS_TEXT,
   TEST_SIGNER_HASH,
 } from "./validation-fixtures.make-min-ada-funded-exact-size-output-item.js";
 export {

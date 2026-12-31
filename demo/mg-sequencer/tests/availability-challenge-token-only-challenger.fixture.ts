@@ -216,22 +216,6 @@ export const makeSyntheticCommitTxCbor = (input: {
   };
 };
 
-/** The Open's commitment source: commit-tx CBOR carrying the committee verifier redeemer. */
-export const commitTxCborLookup = (
-  f: AvailabilityFixture,
-  commitment: SDK.DaAvailabilityCommitment,
-) => {
-  const synthetic = makeSyntheticCommitTxCbor({
-    daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
-    headerHash: f.target.headerHash,
-    commitment,
-  });
-  return {
-    commitTxHash: synthetic.txHash,
-    fetchTransactionCbor: async (_txHash: string) => synthetic.txCbor,
-  };
-};
-
 export const workflowCollateral = (f: AvailabilityFixture) => {
   const protocol = f.lucid.config().protocolParameters!;
   return SDK.daAvailabilityWorkflowCollateralLovelace({

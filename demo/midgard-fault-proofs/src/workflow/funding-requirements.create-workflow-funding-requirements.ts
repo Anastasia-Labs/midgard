@@ -1,7 +1,4 @@
-import {
-  digestInput,
-  normalizedRequirements,
-} from "./funding-requirements.normalized-requirements.js";
+import { normalizedRequirements } from "./funding-requirements.normalized-requirements.js";
 import {
   digest,
   WORKFLOW_FUNDING_REQUIREMENTS,
@@ -24,6 +21,6 @@ export const createWorkflowFundingRequirements = (
     measurementToolVersion: normalized.measurementToolVersion,
     measurementArtifactSha256: normalized.measurementArtifactSha256,
     actions: normalized.actions,
-    profileDigest: digest(digestInput(normalized)),
+    profileDigest: digest(normalized),
   });
 };

@@ -83,21 +83,6 @@ export type MidgardCekProgramMaterialVerification = {
 
 export type MidgardCekProgramMaterialVerificationOptions = {
   readonly allowUnreachable?: boolean;
-  /**
-   * Allocation observability for resource-bound tests and metrics. It fires
-   * only when a final content root is assembled, never for branch validation
-   * or a local cache hit. Callback failures are ignored so observability
-   * cannot change verifier acceptance.
-   */
-  readonly onBlobMaterialized?: (rootHex: string, byteLength: bigint) => void;
-  /**
-   * Fires on the first validated constant-result materialization for a value
-   * content root in a local derivation. Callback failures are ignored.
-   */
-  readonly onConstantMaterialized?: (
-    valueRootHex: string,
-    payloadByteLength: bigint,
-  ) => void;
 };
 
 export type NormalizedProgramMaterial = ReadonlyMap<
@@ -111,14 +96,6 @@ export type ProgramMaterialCache = {
    * copies, so cached bytes are immutable for the lifetime of verification.
    */
   readonly materializedBlobs: Map<string, Buffer>;
-  readonly validatedConstants: Map<
-    string,
-    {
-      readonly typeCbor: Buffer;
-      readonly payloadMemory: bigint;
-      readonly payloadCbor: Buffer | undefined;
-    }
-  >;
 };
 
 export const normalizeProgramMaterial = (

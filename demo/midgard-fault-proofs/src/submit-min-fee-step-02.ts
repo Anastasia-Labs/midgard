@@ -57,6 +57,7 @@ import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
 } from "./witness-reference-scripts.js";
+import { witnessSetCore } from "./workflow/min-fee.parse-artifact.js";
 import type { ProofMaterialsAccess } from "./workflow/proof-materials-view.js";
 import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
 
@@ -74,12 +75,6 @@ export type MinFeeFieldItemCbors = readonly [
   readonly Uint8Array[],
   readonly Uint8Array[],
 ];
-
-const witnessSetCore = (witnessSet: NativeTxWitnessSetCompact) => ({
-  addrTxWitsHash: Buffer.from(witnessSet.addr_tx_wits_hash, "hex"),
-  scriptTxWitsHash: Buffer.from(witnessSet.script_tx_wits_hash, "hex"),
-  redeemerTxWitsHash: Buffer.from(witnessSet.redeemer_tx_wits_hash, "hex"),
-});
 
 const planFields = ({
   state,
@@ -371,7 +366,7 @@ export const buildMinFeeStep02 = async ({
       FraudProofTokenMintRedeemer,
     );
   }) satisfies BuildTxWithRedeemer;
-  const base = funding.tx
+  const tx = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
     .readFrom([...referenceInputs])
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
@@ -384,9 +379,6 @@ export const buildMinFeeStep02 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(base),
-  );
   const signed = await completeStep(tx, funding);
   if (
     spendLayout === undefined ||

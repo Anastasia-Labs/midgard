@@ -89,7 +89,7 @@ export const openLandedBlocks = async (args: {
   });
   const ports = nodeLandedBlockPorts(
     store,
-    { projection: events, forcedOrders, stateQueue },
+    { projection: events, forcedOrders },
     args.rebase,
     // As the node takes it for a derived (manifest-less) bundle.
     () => ({

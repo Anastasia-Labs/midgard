@@ -17,7 +17,6 @@ import { describe, expect, it } from "vitest";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { MISSING_REDEEMER_DIRECT_WALK } from "../src/missing-redeemer/index.js";
-import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
@@ -26,10 +25,8 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
-import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { driveMissingRedeemerThread } from "./support/missing-redeemer-emulator.js";
 import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
@@ -149,34 +146,6 @@ describe("missing-redeemer accepted forced transaction", () => {
       outcome.fraudProofUnit,
     );
 
-    const removalReferenceScripts = await publishRemovalReferenceScripts({
-      lucid: harness.proverLucid,
-      contracts: harness.contracts,
-    });
-    const now = BigInt(harness.emulator.now());
-    const removal = await submitRemoveFraudulentBlock({
-      lucid: harness.proverLucid,
-      blueprint: harness.realBlueprint,
-      deploymentInfo: buildRemovalDeploymentInfo(
-        harness.contracts,
-        harness.catalogue,
-        { removalReferenceScripts: removalReferenceScripts.published },
-      ),
-      network,
-      signer: harness.proverSigner,
-      fraudCategory: "missingRedeemer",
-      fraudulentHeaderHash: scenario.setup.headerHash,
-      awaitConfirmation: true,
-      requireReferenceScripts: true,
-      validFrom: now > 120_000n ? now - 120_000n : 0n,
-      validTo: now + 300_000n,
-    });
-    expect(removal.fraudCategory).toBe("missingRedeemer");
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
+    await removeDirectWalkBlock(harness, scenario.setup, "missingRedeemer");
   }, 1_200_000);
 });

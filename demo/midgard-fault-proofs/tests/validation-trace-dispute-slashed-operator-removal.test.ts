@@ -146,6 +146,30 @@ const facts = (value: FraudProofWorkflowTerminal) => ({
 
 const REFUSED = /exactly one bond-consuming proof-referenced slash/u;
 
+/** The L1 history, with the foreign transaction rewritten to burn the
+ * operator's bond unit and each of `extraBurnUnits`, and nothing else. */
+const foreignMintReader =
+  (extraBurnUnits: readonly string[] = []): FraudProofRawL1HistoryReader =>
+  async (unit) =>
+    (
+      await fraudProofRawL1HistoryReader({
+        ...dispute.removal!.raw,
+        headerHash: dispute.scene.failing.evidence.headerHash,
+      })(unit)
+    ).map((transaction) => {
+      if (transaction.txHash !== foreign.txHash) return transaction;
+      const body = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor);
+      const mint = CML.Mint.new();
+      for (const burnt of [dispute.a.defender.nodeUnit, ...extraBurnUnits])
+        mint.set(
+          CML.ScriptHash.from_hex(burnt.slice(0, 56)),
+          CML.AssetName.from_hex(burnt.slice(56)),
+          -1n,
+        );
+      body.set_mint(mint);
+      return { ...transaction, bodyCbor: body.to_canonical_cbor_hex() };
+    });
+
 describe("validation-trace dispute runner: removal of a block whose operator was already slashed by its receipt", () => {
   beforeAll(async () => {
     dispute = await defendTwoThreads({
@@ -341,7 +365,7 @@ describe("validation-trace dispute runner: removal of a block whose operator was
   });
 
   it("derives the same terminal from the raw L1, taking the bond's end only from the burn of this case's receipt for the operator", async () => {
-    const { scene, a, b } = dispute;
+    const { scene, b } = dispute;
     const derived = await derive();
     expect(derived.kind).toBe("removed");
     expect(facts(removedTerminal(derived))).toStrictEqual(facts(terminal));
@@ -382,25 +406,7 @@ describe("validation-trace dispute runner: removal of a block whose operator was
       }),
     ).rejects.toThrow(REFUSED);
     // A transaction that consumed the bond without burning the receipt.
-    const unburned: FraudProofRawL1HistoryReader = async (unit) =>
-      (
-        await fraudProofRawL1HistoryReader({
-          ...dispute.removal!.raw,
-          headerHash: scene.failing.evidence.headerHash,
-        })(unit)
-      ).map((transaction) => {
-        if (transaction.txHash !== foreign.txHash) return transaction;
-        const body = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor);
-        const mint = CML.Mint.new();
-        const bondUnit = a.defender.nodeUnit;
-        mint.set(
-          CML.ScriptHash.from_hex(bondUnit.slice(0, 56)),
-          CML.AssetName.from_hex(bondUnit.slice(56)),
-          -1n,
-        );
-        body.set_mint(mint);
-        return { ...transaction, bodyCbor: body.to_canonical_cbor_hex() };
-      });
+    const unburned = foreignMintReader();
     await expect(derive({ history: () => unburned })).rejects.toThrow(REFUSED);
     // Two such burns prove no single one.
     await expect(
@@ -441,32 +447,11 @@ describe("validation-trace dispute runner: removal of a block whose operator was
   });
 
   it("reports no terminal of ours when another receipt's burn slashed the operator's bond", async () => {
-    const { scene, a } = dispute;
+    const { scene } = dispute;
     // The slash that ended the bond burned another case's receipt, not ours.
-    const otherReceipt: FraudProofRawL1HistoryReader = async (unit) =>
-      (
-        await fraudProofRawL1HistoryReader({
-          ...dispute.removal!.raw,
-          headerHash: scene.failing.evidence.headerHash,
-        })(unit)
-      ).map((transaction) => {
-        if (transaction.txHash !== foreign.txHash) return transaction;
-        const body = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor);
-        const mint = CML.Mint.new();
-        const bondUnit = a.defender.nodeUnit;
-        mint.set(
-          CML.ScriptHash.from_hex(bondUnit.slice(0, 56)),
-          CML.AssetName.from_hex(bondUnit.slice(56)),
-          -1n,
-        );
-        mint.set(
-          CML.ScriptHash.from_hex(scene.chain.award.policyId),
-          CML.AssetName.from_hex("ab".repeat(28)),
-          -1n,
-        );
-        body.set_mint(mint);
-        return { ...transaction, bodyCbor: body.to_canonical_cbor_hex() };
-      });
+    const otherReceipt = foreignMintReader([
+      scene.chain.award.policyId + "ab".repeat(28),
+    ]);
     await expect(derive({ history: () => otherReceipt })).resolves.toEqual({
       kind: "terminal_not_ours",
       reason: "another prover's receipt slashed the operator's bond",

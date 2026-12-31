@@ -133,10 +133,8 @@ describe("fault-proof emulator integration", () => {
         ...withPlaceholderDeposit(makeHeader(funderKeyHash, successorStart)),
         prevHeaderHash: headerHash,
       },
-      hubOracle: setup.hubOracle,
       scheduler: setup.scheduler,
       activeOperatorNode: setup.activeOperatorNode,
-      activeOperatorNodeUnit: setup.activeOperatorNodeUnit,
     });
     await expectStateQueueHeaderOrder({
       lucid: funderLucid,
@@ -526,15 +524,9 @@ describe("fault-proof emulator integration", () => {
           requireReferenceScripts: true,
           validFrom: removeNow > 120_000n ? removeNow - 120_000n : 0n,
           validTo: removeNow + 300_000n,
-          stateQueueMutationLeaseCoordinator: {
-            acquire: async () => ({
-              token: "emulator-fault-proof-removal",
-              source: "emulator",
-              renew: async () => {},
-              release: async () => {},
-              fail: async () => {},
-            }),
-          },
+          stateQueueMutationLeaseCoordinator: createRecordingLeaseCoordinator(
+            [],
+          ),
         }),
     );
     const removeResult = removeResultCapture.result;

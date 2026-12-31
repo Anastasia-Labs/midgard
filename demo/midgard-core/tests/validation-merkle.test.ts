@@ -25,7 +25,6 @@ describe("validation Merkle frontier", () => {
         ),
       ),
     ).toBe(true);
-    expect(commitMidgardValidationMerkleFrontier(frontier)).toHaveLength(32);
     expect(
       commitMidgardValidationMerkleFrontier(frontier).toString("hex"),
     ).toBe("f257467b03621e7d54b952ac6be9dd6b965bd9f86da60b367ec62b3eb1118ea0");

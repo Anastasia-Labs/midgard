@@ -262,8 +262,6 @@ export const referenceInputItemCbor = ({
     }),
   ).toString("hex");
 
-// The committed transaction and its block fixture
-
 export const fieldPreimageOf = (itemCbors: readonly string[]): Buffer =>
   itemCbors.length === 0
     ? Buffer.from(EMPTY_CBOR_LIST)

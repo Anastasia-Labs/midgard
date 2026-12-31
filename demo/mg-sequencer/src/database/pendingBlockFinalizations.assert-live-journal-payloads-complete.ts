@@ -3,16 +3,12 @@ import { Effect } from "effect";
 import { Database } from "../services/database.js";
 import {
   Columns,
-  depositsTableName,
-  forcedTransactionsTableName,
   MemberColumns,
   type MemberRecord,
   tableName,
-  txsTableName,
-  withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import { retrieveLiveChain } from "./pendingBlockFinalizations.retrieve-record.js";
-import { clearTable, DatabaseError } from "./utils/common.js";
+import { DatabaseError } from "./utils/common.js";
 
 /** The live journal retains transaction ids and the L1 event payloads. */
 export const assertLiveJournalPayloadsComplete: Effect.Effect<
@@ -50,14 +46,3 @@ export const assertLiveJournalPayloadsComplete: Effect.Effect<
     }
   }
 }).pipe(Effect.withLogSpan(`assertLiveJournalPayloadsComplete ${tableName}`));
-
-export const clear = Effect.all(
-  [
-    clearTable(depositsTableName),
-    clearTable(forcedTransactionsTableName),
-    clearTable(withdrawalsTableName),
-    clearTable(txsTableName),
-    clearTable(tableName),
-  ],
-  { discard: true },
-);

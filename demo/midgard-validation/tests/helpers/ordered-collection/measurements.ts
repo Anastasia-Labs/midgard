@@ -1,5 +1,10 @@
 import { CML } from "@lucid-evolution/lucid";
 
+const hasPlutusScripts = (witnessSet: CML.TransactionWitnessSet): boolean =>
+  (witnessSet.plutus_v1_scripts()?.len() ?? 0) > 0 ||
+  (witnessSet.plutus_v2_scripts()?.len() ?? 0) > 0 ||
+  (witnessSet.plutus_v3_scripts()?.len() ?? 0) > 0;
+
 export const measureSignedCardanoOutputs = (
   signedCardanoCborHex: string,
 ): {
@@ -165,10 +170,7 @@ export const measureSignedCardanoMintNativePolicies = (
     outputAssetNameHexes,
     outputAssetQuantities,
     hasWithdrawals: body.withdrawals() !== undefined,
-    hasPlutusScripts:
-      (witnessSet.plutus_v1_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v2_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v3_scripts()?.len() ?? 0) > 0,
+    hasPlutusScripts: hasPlutusScripts(witnessSet),
     hasRedeemers: witnessSet.redeemers() !== undefined,
     hasDatums: witnessSet.plutus_datums() !== undefined,
     collateralInputCount: body.collateral_inputs()?.len() ?? 0,
@@ -210,10 +212,7 @@ export const measureSignedCardanoNestedDatum = (
     datumCborBytes: datumCbor.length,
     hasWithdrawals: body.withdrawals() !== undefined,
     hasMint: body.mint() !== undefined,
-    hasPlutusScripts:
-      (witnessSet.plutus_v1_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v2_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v3_scripts()?.len() ?? 0) > 0,
+    hasPlutusScripts: hasPlutusScripts(witnessSet),
     hasRedeemers: witnessSet.redeemers() !== undefined,
     collateralInputCount: body.collateral_inputs()?.len() ?? 0,
   };
@@ -289,10 +288,7 @@ export const measureSignedCardanoNestedValue = (
     assetQuantities,
     hasWithdrawals: body.withdrawals() !== undefined,
     hasMint: body.mint() !== undefined,
-    hasPlutusScripts:
-      (witnessSet.plutus_v1_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v2_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v3_scripts()?.len() ?? 0) > 0,
+    hasPlutusScripts: hasPlutusScripts(witnessSet),
     hasRedeemers: witnessSet.redeemers() !== undefined,
     hasDatums: witnessSet.plutus_datums() !== undefined,
     collateralInputCount: body.collateral_inputs()?.len() ?? 0,
@@ -410,10 +406,7 @@ export const measureSignedCardanoObserverNativeScripts = (
     observerScriptHashHexes,
     nativeScriptHashHexes,
     withdrawalAmounts,
-    hasPlutusScripts:
-      (witnessSet.plutus_v1_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v2_scripts()?.len() ?? 0) > 0 ||
-      (witnessSet.plutus_v3_scripts()?.len() ?? 0) > 0,
+    hasPlutusScripts: hasPlutusScripts(witnessSet),
     hasRedeemers: witnessSet.redeemers() !== undefined,
     hasDatums: witnessSet.plutus_datums() !== undefined,
     collateralInputCount: body.collateral_inputs()?.len() ?? 0,

@@ -1,5 +1,3 @@
-import "./public-da-transport-lifecycle.public-da-negotiated-stream-lifecycle.js";
-
 import { DaBlobProtocolFrames } from "@al-ft/midgard-core/da-messages";
 import {
   DaRequestResponseProtocol,

@@ -11,34 +11,16 @@ import { describe, expect, it } from "vitest";
 import {
   type AuthoredOutput,
   BuilderInvariantError,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
   LucidMidgard,
   type MidgardProvider,
-  type MidgardUtxo,
-  type OutRef,
-  outRefToCbor,
   ProviderPayloadError,
 } from "../src/index.js";
 import {
   address,
   fakeProvider,
   makeOutRef,
+  makeUtxo,
 } from "./finalization.fake-provider.js";
-
-const makeUtxo = (ref: OutRef): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(address, { lovelace: 3_000_000n }),
-  });
-
-const makeUtxoAtAddress = (ref: OutRef, outputAddress: string): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(outputAddress, { lovelace: 3_000_000n }),
-  });
 
 describe("LucidMidgard builder fluent API", () => {
   it("rejects direct-provider script-language self-attestation", async () => {
@@ -96,7 +78,7 @@ describe("LucidMidgard builder fluent API", () => {
       network: "Preview",
       networkId: 0,
     });
-    const input = makeUtxo(makeOutRef(0x11));
+    const input = makeUtxo(makeOutRef(0x11), { lovelace: 3_000_000n });
     const tx = midgard
       .newTx()
       .collectFrom([input])
@@ -153,7 +135,7 @@ describe("LucidMidgard builder fluent API", () => {
 
   it("rejects duplicate spend/reference inputs and overlap", async () => {
     const midgard = await LucidMidgard.new(fakeProvider);
-    const input = makeUtxo(makeOutRef(0x11));
+    const input = makeUtxo(makeOutRef(0x11), { lovelace: 3_000_000n });
 
     expect(() => midgard.newTx().collectFrom([input, input])).toThrow(
       BuilderInvariantError,
@@ -247,10 +229,12 @@ describe("LucidMidgard builder fluent API", () => {
 
   it("retains spend redeemers in canonical V1 builder state", async () => {
     const midgard = await LucidMidgard.new(fakeProvider);
-    const tx = midgard.newTx().collectFrom([makeUtxo(makeOutRef(0x11))], {
-      data: CML.PlutusData.new_integer(CML.BigInteger.from_str("1")),
-      exUnits: { mem: 1n, steps: 2n },
-    });
+    const tx = midgard
+      .newTx()
+      .collectFrom([makeUtxo(makeOutRef(0x11), { lovelace: 3_000_000n })], {
+        data: CML.PlutusData.new_integer(CML.BigInteger.from_str("1")),
+        exUnits: { mem: 1n, steps: 2n },
+      });
     expect(tx.debugSnapshot().scripts.spendRedeemers).toHaveLength(1);
   });
 
@@ -266,8 +250,8 @@ describe("LucidMidgard builder fluent API", () => {
     const tx = midgard
       .newTx()
       .collectFrom([
-        makeUtxoAtAddress(makeOutRef(0x12), scriptAddress),
-        makeUtxoAtAddress(makeOutRef(0x13), protectedAddress),
+        makeUtxo(makeOutRef(0x12), { lovelace: 3_000_000n }, scriptAddress),
+        makeUtxo(makeOutRef(0x13), { lovelace: 3_000_000n }, protectedAddress),
       ]);
     expect(tx.debugSnapshot().spendInputs).toHaveLength(2);
   });
@@ -275,10 +259,12 @@ describe("LucidMidgard builder fluent API", () => {
   it("clones byte redeemers before retaining caller data", async () => {
     const midgard = await LucidMidgard.new(fakeProvider);
     const originalData = Buffer.from([0x01, 0x02, 0x03]);
-    const tx = midgard.newTx().collectFrom([makeUtxo(makeOutRef(0x11))], {
-      data: originalData,
-      exUnits: { mem: 1n, steps: 2n },
-    });
+    const tx = midgard
+      .newTx()
+      .collectFrom([makeUtxo(makeOutRef(0x11), { lovelace: 3_000_000n })], {
+        data: originalData,
+        exUnits: { mem: 1n, steps: 2n },
+      });
     originalData[0] = 0xff;
     const retained = tx.debugSnapshot().scripts.spendRedeemers[0]?.redeemer
       ?.data as Uint8Array;

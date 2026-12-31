@@ -186,6 +186,19 @@ export const createDaBondPoolEmulatorPort = async (
     };
   };
 
+  const readPoolStatus = async () => {
+    const pool = await SDK.fetchDaBondPool(lucid, {
+      policyId: contracts.daBondPool.policyId,
+      address: contracts.daBondPool.spendingScriptAddress,
+      parameters,
+    });
+    return SDK.daBondPoolStatus({
+      lovelace: pool.utxo.assets.lovelace ?? 0n,
+      datum: pool.datum,
+      parameters,
+    });
+  };
+
   const observeAlerts = async (): Promise<DaBondPoolJourneyAlerts> => {
     const nowMs = f.emulator.now();
     const poolAddress = contracts.daBondPool.spendingScriptAddress;
@@ -203,17 +216,8 @@ export const createDaBondPoolEmulatorPort = async (
     });
     // The committee's read: the SDK pool fetch and status, then its check,
     // readiness reasons and monitor transitions.
-    const pool = await SDK.fetchDaBondPool(lucid, {
-      policyId,
-      address: poolAddress,
-      parameters,
-    });
     const check = daBondPoolCheckFromStatus(
-      SDK.daBondPoolStatus({
-        lovelace: pool.utxo.assets.lovelace ?? 0n,
-        datum: pool.datum,
-        parameters,
-      }),
+      await readPoolStatus(),
       new Date(nowMs).toISOString(),
     );
     monitorEvents.length = 0;
@@ -233,16 +237,7 @@ export const createDaBondPoolEmulatorPort = async (
   };
 
   const commitBlock: DaBondPoolJourneyPort["commitBlock"] = async (intent) => {
-    const pool = await SDK.fetchDaBondPool(lucid, {
-      policyId: contracts.daBondPool.policyId,
-      address: contracts.daBondPool.spendingScriptAddress,
-      parameters,
-    });
-    const status = SDK.daBondPoolStatus({
-      lovelace: pool.utxo.assets.lovelace ?? 0n,
-      datum: pool.datum,
-      parameters,
-    });
+    const status = await readPoolStatus();
     if (status.state === "withdrawing")
       return {
         kind: "refused",
@@ -264,7 +259,6 @@ export const createDaBondPoolEmulatorPort = async (
       label: intent.label,
       responder: intent.responder,
       fixture,
-      signed: true,
       removed: false,
     });
     return {

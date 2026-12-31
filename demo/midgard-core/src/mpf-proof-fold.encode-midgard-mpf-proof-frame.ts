@@ -91,9 +91,6 @@ export const foldExcludingFrame = (
   childRoot: Uint8Array,
   isTerminalFrame: boolean,
 ): Hash32 => {
-  if (frame.step.kind === "branch") {
-    return doBranch(path, frame, childRoot);
-  }
   if (isTerminalFrame && frame.step.kind === "fork") {
     return combine(
       Buffer.concat([
@@ -107,24 +104,7 @@ export const foldExcludingFrame = (
   if (isTerminalFrame && frame.step.kind === "leaf") {
     return combine(suffix(frame.step.key, frame.cursor), frame.step.value);
   }
-  if (frame.step.kind === "fork") {
-    return doFork(
-      path,
-      frame,
-      childRoot,
-      frame.step.neighbor.nibble,
-      frame.step.neighbor.prefix,
-      frame.step.neighbor.root,
-    );
-  }
-  return doFork(
-    path,
-    frame,
-    childRoot,
-    nibbleAt(frame.step.key, frame.nextCursor - 1),
-    suffix(frame.step.key, frame.nextCursor),
-    frame.step.value,
-  );
+  return foldIncludingFrame(path, frame, childRoot);
 };
 
 const validateFrameStructure = (frame: MidgardMpfProofFrame): void => {

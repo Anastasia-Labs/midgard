@@ -20,14 +20,12 @@ import {
   missingSignatureSubmitError,
 } from "./submit-common.js";
 
-export type MissingSignatureInitBuild = ResolvedInitBuild;
-
 export const buildMissingSignatureInit = async (
   params: Omit<SubmitResolvedInitParams, "contracts" | "category"> & {
     readonly contracts: MissingSignatureContracts;
     readonly category: MissingSignatureCatalogueCategory;
   },
-): Promise<MissingSignatureInitBuild> => {
+): Promise<ResolvedInitBuild> => {
   const { contracts, category } = params;
   if (category.scriptHash !== contracts.steps[0].spendingScriptHash) {
     throw missingSignatureSubmitError(

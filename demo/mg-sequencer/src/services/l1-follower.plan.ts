@@ -24,6 +24,7 @@ import {
   stateQueueProjectionConfig,
 } from "../l1-state-queue/config.js";
 import type { NodeConfigDep } from "./config.js";
+import { nodeDatabaseConnectionString } from "./l1-provider.js";
 
 /**
  * The plan fields that do not depend on the origin or the local node: what
@@ -173,13 +174,10 @@ export const l1FollowerPlan = (input: {
     securityParameter: input.securityParameter,
   });
   if (index.kind === "unconfigured") return index;
-  const user = encodeURIComponent(config.POSTGRES_USER);
-  const password = encodeURIComponent(config.POSTGRES_PASSWORD);
-  const database = encodeURIComponent(config.POSTGRES_DB);
   return {
     ...index.plan,
     kind: "run",
-    connectionString: `postgres://${user}:${password}@${config.POSTGRES_HOST}:${config.POSTGRES_PORT.toString()}/${database}`,
+    connectionString: nodeDatabaseConnectionString(config),
     socketPath: config.L1_NATIVE_LEDGER.socketPath,
     binaryPath: config.L1_NATIVE_LEDGER.binaryPath,
     nodeConfigPath: config.L1_NATIVE_LEDGER.nodeConfigPath,

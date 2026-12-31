@@ -108,28 +108,6 @@ const registerPreLeaseCommitSchedulerDueWork = (
     ),
   );
 
-export const registerPreLeaseCommitSchedulerDueWorkIfProven = Effect.gen(
-  function* () {
-    const plan = yield* Effect.either(planPreLeaseCommitSchedulerDueWork);
-    if (plan._tag === "Left") {
-      yield* Effect.logWarning(
-        `🔹 Earliest block commitment scheduler preflight failed; skipping this tick before the mutation lease: ${String(plan.left)}`,
-      );
-      return true;
-    }
-    if (plan.right.status === "register_due_work") {
-      yield* registerPreLeaseCommitSchedulerDueWork(plan.right);
-      return true;
-    }
-    if (plan.right.status === "ambiguous") {
-      yield* Effect.logInfo(
-        `🔹 Earliest block commitment scheduler preflight ambiguous; continuing to full planner (reason=${plan.right.reason}).`,
-      );
-    }
-    return false;
-  },
-);
-
 export const shouldRunPreLeaseSchedulerAlignment = (
   plan: EarliestCommitSchedulerPlan,
 ): boolean =>

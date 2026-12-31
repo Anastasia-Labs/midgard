@@ -9,7 +9,6 @@ import type { FraudProofWorkflowIdentity } from "./identity.js";
 import type { FraudProofWorkflowObservation } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import {
   type FraudProofWorkflowAlarm,
-  type FraudProofWorkflowNamedState,
   type FraudProofWorkflowRunResult,
 } from "./orchestrator.fraud-proof-workflow-run-result.js";
 import { threadReclaimNamedState } from "./own-thread-reclaim.js";
@@ -120,14 +119,10 @@ export const workflowRunOutcomes = ({
     }),
     pending: (reason: string): FraudProofWorkflowRunResult =>
       named(reason) ?? result("pending", reason),
-    resumeOnObservation: (
-      reason: string,
-      namedState?: FraudProofWorkflowNamedState,
-    ): FraudProofWorkflowRunResult =>
+    resumeOnObservation: (reason: string): FraudProofWorkflowRunResult =>
       named(reason) ?? {
         ...result("pending", reason),
         resumeOnObservation: true,
-        ...(namedState === undefined ? {} : { namedState }),
       },
   });
 };

@@ -42,10 +42,6 @@ export type WatcherFaultDecisionJournal = Readonly<{
   schemaVersion: typeof WATCHER_FAULT_DECISION_JOURNAL_SCHEMA_VERSION;
   /** Every recorded decision, in the order the journal recorded them. */
   readAll(): Promise<readonly WatcherPersistedFaultDecisionRecord[]>;
-  /** One decision by digest, read from its row. */
-  read(
-    decisionDigest: string,
-  ): Promise<WatcherPersistedFaultDecisionRecord | undefined>;
   /** Records a live decision; an exact repeat returns the recorded row. At
    * the cap it throws `WatcherJournalCapacityError` and records nothing. */
   appendLiveDecision(

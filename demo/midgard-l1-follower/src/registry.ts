@@ -74,8 +74,6 @@ export type TemporalRegistry = Readonly<{
   has(name: string): boolean;
   /** Children first (reverse dependency order), each cut at `slot`. */
   rewindStatements(slot: number): Statement[];
-  /** The slot columns of a table, for checks and reads. */
-  slotColumns(table: TemporalTableSpec): readonly string[];
 }>;
 
 export const slotColumnsOf = (table: TemporalTableSpec): readonly string[] =>
@@ -159,7 +157,6 @@ export const createTemporalRegistry = (
   return {
     tables: ordered,
     has: (name) => byName.has(name),
-    slotColumns: slotColumnsOf,
     rewindStatements: (slot) =>
       rewindOrder.flatMap((table): Statement[] =>
         table.shape === "versioned"

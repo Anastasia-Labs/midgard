@@ -20,7 +20,7 @@ import {
 import {
   ATTESTED,
   operations,
-  records,
+  outcomes,
   unavailable,
 } from "./fault-decision-bridge.released-fixture.js";
 
@@ -34,12 +34,6 @@ const header = (suffix: string, endTime = END): HeaderType => ({
   operatorVkey: suffix.repeat(28),
   endTime,
 });
-
-const outcomes = (observability: ReturnType<typeof operations>) =>
-  records(observability).map(({ headerHash, outcome }) => ({
-    headerHash,
-    outcome,
-  }));
 
 /** A failed fetch for `headerHash`, as the libp2p transport raises it. */
 const failedFetch = (

@@ -16,19 +16,13 @@
  */
 import {
   type Dialect,
-  type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
   type SqlTx,
-  type StoredOutput,
   type View,
-  walkLinkedQueue,
 } from "@al-ft/midgard-l1-follower";
-import { toLucidUtxo } from "@al-ft/midgard-l1-follower/provider";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { StateQueueProjectionConfig } from "./config.js";
 import {
   asBuffer,
   type ConfirmedMmrLeafRow,
@@ -36,7 +30,6 @@ import {
   type LandedStateQueue,
   type LandedStateQueueElement,
   type LandedStateQueueRefusal,
-  outRefText,
   parseProjectedRow,
   PROJECTED_COLUMNS,
   readHealthRowIn,
@@ -76,77 +69,6 @@ export {
   type StateQueueHeaderOutRefRead,
 } from "./landed.projection-reads.js";
 
-type Entry = LinkedQueueEntry &
-  Readonly<{ landed: LandedStateQueueElement | null }>;
-
-/** One live output at the queue address as a walk entry, or null if it is not a queue output. */
-const entryOf = (
-  stored: StoredOutput,
-  config: StateQueueProjectionConfig,
-): Entry | null => {
-  const decoded = SDKStateQueue.decodeStateQueueOutput(
-    stored.output,
-    config.policyId,
-  );
-  if (decoded === null) return null;
-  const id = outRefText(stored.outRef.txHash, stored.outRef.index);
-  if (
-    decoded.kind === "invalid" ||
-    decoded.datum === null ||
-    decoded.assetName === null
-  )
-    return { id, kind: "invalid", key: null, next: null, landed: null };
-  const landed: LandedStateQueueElement = {
-    outRef: id,
-    element: {
-      utxo: toLucidUtxo(stored.outRef, stored.output),
-      datum: SDK.linkedListDatumToNodeView(decoded.datum, decoded.assetName),
-      assetName: decoded.assetName,
-    },
-    headerHash: decoded.headerHash ?? "",
-    endTimeMs: decoded.endTimeMs ?? 0n,
-    blockTimeMs: decoded.blockTimeMs,
-    daStatus: decoded.daStatus,
-    problems: decoded.problems,
-    created: stored.created,
-  };
-  return {
-    id,
-    kind: decoded.kind,
-    key: decoded.nodeKey,
-    next: decoded.nextKey,
-    landed,
-  };
-};
-
-/** The landed queue from the live outputs at `view`. A pure function. */
-export const walkLandedStateQueue = (
-  view: View,
-  live: readonly StoredOutput[],
-  config: StateQueueProjectionConfig,
-): LandedStateQueue => {
-  const address = Buffer.from(config.address, "hex");
-  const entries = live
-    .filter((stored) => stored.output.address.equals(address))
-    .flatMap((stored) => {
-      const entry = entryOf(stored, config);
-      return entry === null ? [] : [entry];
-    });
-  const walk = walkLinkedQueue(entries);
-  return {
-    view,
-    healthy: walk.healthy,
-    reason: walk.reason,
-    detail: walk.detail,
-    root: walk.root?.landed ?? null,
-    nodes: walk.nodes.flatMap((entry) =>
-      entry.landed === null ? [] : [entry.landed],
-    ),
-    strays: walk.strays,
-    policyOutputCount: entries.length,
-  };
-};
-
 /** Whether a landed block node carries a completed fraud proof (or undecodable datum). */
 export const stateQueueElementHasProvenFraud = (
   element: LandedStateQueueElement,
@@ -161,19 +83,6 @@ export const stateQueueElementHasProvenFraud = (
     return true;
   }
 };
-
-/** Where a stored output entered the facts: its block's slot, or its seed's. */
-export const enteredSlot = (stored: StoredOutput): number =>
-  stored.created?.slot ?? stored.seedSlot ?? 0;
-
-/** A stored output as a queue element, or null if it is not a well-formed one. */
-export const queueElementOf = (
-  stored: StoredOutput,
-  config: StateQueueProjectionConfig,
-): LandedStateQueueElement | null =>
-  stored.output.address.equals(Buffer.from(config.address, "hex"))
-    ? (entryOf(stored, config)?.landed ?? null)
-    : null;
 
 /** The elements root first, in list order (the root is absent only when unhealthy). */
 export const landedElements = (

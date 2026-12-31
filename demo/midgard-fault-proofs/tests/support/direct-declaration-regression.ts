@@ -1,4 +1,4 @@
-import { computeHash28, encodeMidgardTxOutput } from "@al-ft/midgard-core";
+import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -21,6 +21,7 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { createDirectComponentStepper } from "./direct-component-stepper.js";
 import { directHandoffContext } from "./direct-handoff-fixture.js";
+import { directThreadUnit } from "./direct-source-fixture.js";
 import {
   network,
   readBlueprint,
@@ -93,12 +94,7 @@ export const driveDirectDeclarationRegression = async (
       { fraud_prover: prover, data },
       SDKFraudProof.DirectReceiveOutputDatum,
     );
-  const unit =
-    policy +
-    "0000002b" +
-    computeHash28(SDK.encodeHeaderCbor(material.sourceBound.header)).toString(
-      "hex",
-    );
+  const unit = directThreadUnit(policy, material);
   const emulator = new Emulator(
     [
       owner,

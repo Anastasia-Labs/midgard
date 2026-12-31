@@ -15,9 +15,6 @@ export const fullScanCounter = Metric.counter(
   },
 );
 
-/**
- * Inserts multiple confirmed-ledger entries.
- */
 export const insertMultiple = (entries: Ledger.Entry[]) =>
   Ledger.insertEntries(tableName, entries);
 
@@ -25,9 +22,6 @@ export const retrieve = Metric.increment(fullScanCounter).pipe(
   Effect.zipRight(Ledger.retrieveAllEntries(tableName)),
 );
 
-/**
- * Deletes confirmed-ledger entries for the supplied UTxO references.
- */
 export const clearUTxOs = (refs: Buffer[]) =>
   Ledger.delEntries(tableName, refs);
 

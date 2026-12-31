@@ -124,16 +124,15 @@ describe("fault-proof spend-input preimage cardinality", () => {
     expect(MIDGARD_CONSENSUS_LIMITS.maxSpendInputsPreimageBytes).toBe(
       2 * L1_MAX_TX_SIZE,
     );
-    const admissibleByPreimageBytes = ADMISSIBLE_CARDINALITY_BY_PREIMAGE_BYTES;
-    expect(admissibleByPreimageBytes).toBe(862);
-    expect(admissibleByPreimageBytes).toBeLessThan(
+    expect(ADMISSIBLE_CARDINALITY_BY_PREIMAGE_BYTES).toBe(862);
+    expect(ADMISSIBLE_CARDINALITY_BY_PREIMAGE_BYTES).toBeLessThan(
       MIDGARD_CONSENSUS_LIMITS.maxSpendInputCount,
     );
 
     // (3) The Cardano script-spend shape, the smallest of the three and hence
     //     the cardinality a fraud proof of these families must survive.
     expect(CARDANO_SCRIPT_SPEND_SHAPE_CARDINALITY).toBeLessThan(
-      admissibleByPreimageBytes,
+      ADMISSIBLE_CARDINALITY_BY_PREIMAGE_BYTES,
     );
 
     // The ceiling the measured boundaries below are judged against, named so

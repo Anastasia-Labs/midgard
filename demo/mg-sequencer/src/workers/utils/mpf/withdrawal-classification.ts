@@ -1,5 +1,4 @@
 import { findLedgerSignatureVerifierUnavailable } from "@al-ft/midgard-core";
-import { LOVELACE_UNIT, normalizeAssets } from "@al-ft/midgard-core/assets";
 import {
   attributeWithdrawalClassificationFault,
   isReplayLocalFault,
@@ -71,8 +70,6 @@ export type ClassifiedWithdrawal = {
   readonly settlementEventInfo: Buffer;
   readonly shouldDeleteLedgerUtxo: boolean;
 };
-
-export { LOVELACE_UNIT, normalizeAssets };
 
 export const classifyWithdrawal = ({
   entry,

@@ -43,8 +43,7 @@ import {
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   parseSubmitStep01TxInclusion,
   PHAS_MEMBERSHIP_WITHDRAW_TITLE,
@@ -316,10 +315,7 @@ export const buildNetworkIdStep01 = async ({
         [threadToken.unit]: 1n,
       },
     );
-  const signed = await completeStep(
-    membershipCarriage.attach(chained),
-    funding,
-  );
+  const signed = await completeStep(chained, funding);
   if (layout === undefined) {
     throw networkIdSubmitError("step-01 layout was not resolved");
   }

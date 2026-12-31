@@ -1,11 +1,10 @@
-import { computeHash28, computeMidgardNativeTxId } from "@al-ft/midgard-core";
+import { computeMidgardNativeTxId } from "@al-ft/midgard-core";
 import {
   decodeMidgardForcedTxFullFromCanonicalCbor,
   deriveMidgardForcedTxProofSource,
 } from "@al-ft/midgard-core/codec/forced";
 import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import {
-  encodeHeaderCbor,
   forcedLeafMembershipV1,
   type ForcedTransactionSourceMembershipProof,
   type Header,
@@ -97,8 +96,6 @@ export const conservationForcedSource = ({
     },
   ];
   return {
-    headerHash: computeHash28(encodeHeaderCbor(header)).toString("hex"),
-    transaction: tx,
     source,
     actions,
     nativeTxCompactCbor: actual.compact_cbor,

@@ -1,6 +1,11 @@
+import { inspect } from "node:util";
+
 import { expect } from "vitest";
 
-import { type CompleteSignedTransactionMeasurement } from "./measurement.js";
+import {
+  captureEmulatorSubmission,
+  type CompleteSignedTransactionMeasurement,
+} from "./measurement.js";
 
 /**
  * Proof-fit thresholds (`docs/spec/protocol-decisions.md#margin-thresholds`), shared by every emulator suite that
@@ -46,6 +51,37 @@ export const expectProofFit = ({
     `${stage} execution steps ${measurement.executionSteps.toString()} exceeds the 20%-reserve ceiling ${stepCeiling.toString()}`,
   ).toBe(true);
 };
+
+export const checkStepFit = (
+  measurement: CompleteSignedTransactionMeasurement,
+) => {
+  expect(measurement.completeSignedBytes).toBeLessThanOrEqual(16_384);
+  expect(measurement.executionMemory).toBeLessThanOrEqual(13_200_000n);
+  expect(measurement.executionSteps).toBeLessThanOrEqual(8_000_000_000n);
+};
+
+/** A `record` that submits `operation` on `emulator`, names it by `label` in
+ * any failure, and checks every submitted measurement for proof fit. */
+export const proofFitRecorder =
+  (emulator: Parameters<typeof captureEmulatorSubmission>[0]) =>
+  async <T>(label: string, operation: () => Promise<T>): Promise<T> => {
+    const capture = await captureEmulatorSubmission(emulator, async () => {
+      try {
+        return await operation();
+      } catch (cause) {
+        throw new Error(`${label}: ${inspect(cause, { depth: 10 })}`);
+      }
+    });
+    for (const measurement of capture.measurements) {
+      expectProofFit({
+        stage: label,
+        measurement,
+        maxTxExMem: emulator.protocolParameters.maxTxExMem,
+        maxTxExSteps: emulator.protocolParameters.maxTxExSteps,
+      });
+    }
+    return capture.result;
+  };
 
 /**
  * Debug-only proof-fit dump, gated on `MIDGARD_PRINT_PROOF_FIT=1`. `headline`

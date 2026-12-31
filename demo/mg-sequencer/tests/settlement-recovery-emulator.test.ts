@@ -1,25 +1,5 @@
-import type { L1NodeTransport } from "@al-ft/l1-node-transport";
-import {
-  applyChainSyncEvent,
-  decodeLedgerUtxos,
-  openSqliteFactStore,
-} from "@al-ft/midgard-l1-follower";
-import {
-  createPendingRead,
-  L1FollowerProvider,
-} from "@al-ft/midgard-l1-follower/provider";
-import {
-  encodeSimTx,
-  encodeUtxoAnswer,
-  SIM_ORIGIN,
-  SimChain,
-  simStoreOptions,
-  type SimTx,
-  simTxHash,
-  simUniverse,
-  type SimUtxo,
-} from "@al-ft/midgard-l1-follower/testing";
-import { CML } from "@lucid-evolution/lucid";
+import { applyChainSyncEvent } from "@al-ft/midgard-l1-follower";
+import { type SimTx, simTxHash } from "@al-ft/midgard-l1-follower/testing";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -30,78 +10,27 @@ import {
   settlementTick,
   type SettlementTickEnv,
 } from "../src/services/settlement.scheduler.js";
+import {
+  setupSettlementSimProvider,
+  signSimTx,
+} from "./helpers/settlement-sim-provider.js";
 import { makeReserveLifecycleBuilderFixture } from "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
 
 describe("Blocker #2 stateless settlement recovery across 3-block rollback & restart", () => {
   it("re-derives live settlement state cleanly after a 3-block L1 rollback and fresh worker restart", async () => {
-    const ownKey = CML.PrivateKey.generate_ed25519();
-    const ownCmlAddr = CML.BaseAddress.new(
-      0,
-      CML.Credential.new_pub_key(ownKey.to_public().hash()),
-      CML.Credential.new_pub_key(ownKey.to_public().hash()),
-    ).to_address();
-    const ownAddrBytes = Buffer.from(ownCmlAddr.to_raw_bytes());
-    const ownAddr = ownCmlAddr.to_bech32();
-    const signSimTx = (tx: SimTx): Uint8Array => {
-      const cml = CML.Transaction.from_cbor_bytes(encodeSimTx(tx));
-      const ws = CML.TransactionWitnessSet.new();
-      const list = CML.VkeywitnessList.new();
-      list.add(
-        CML.Vkeywitness.new(ownKey.to_public(), ownKey.sign(simTxHash(tx))),
-      );
-      ws.set_vkeywitnesses(list);
-      return CML.Transaction.new(
-        cml.body(),
-        ws,
-        cml.is_valid(),
-        cml.auxiliary_data(),
-      ).to_cbor_bytes();
-    };
-    const U = simUniverse();
-    const seed: SimUtxo = {
-      outRef: { txHash: Buffer.alloc(32, 0x01), index: 0 },
-      output: { address: ownAddrBytes, lovelace: 40_000_000n },
-    };
-    const baseOpts = simStoreOptions([], 3, "sqlite");
-    const store = openSqliteFactStore({
-      ...baseOpts,
-      trackedSet: {
-        ...baseOpts.trackedSet,
-        addresses: new Set([
-          ...baseOpts.trackedSet.addresses,
-          ownAddrBytes.toString("hex"),
-        ]),
-      },
-      path: ":memory:",
-    });
-    expect((await store.start()).kind).toBe("ready");
-    expect((await store.initialize(SIM_ORIGIN)).kind).toBe("initialized");
-    await store.insertSeedOutputs(
-      SIM_ORIGIN.point,
-      decodeLedgerUtxos(encodeUtxoAnswer([seed])).map(({ outRef, output }) => ({
-        outRef,
-        output,
-      })),
-    );
-    const chain = new SimChain(U, SIM_ORIGIN, store.trackedSet(), [seed]);
     const mempool: Uint8Array[] = [];
-    const pendingRead = createPendingRead({
+    const {
+      ownKey,
+      ownAddr,
+      ownAddrBytes,
+      seed,
       store,
-      node: { mempoolTxs: async () => [...mempool] },
-      nodeTip: async () => ({
-        slot: chain.tip.point.slot,
-        hash: chain.tip.point.hash.toString("hex"),
-      }),
-    });
-    const provider = new L1FollowerProvider({
-      store,
-      transport: {
-        withLedgerState: async (
-          _at: unknown,
-          use: (session: { query: () => Promise<Uint8Array> }) => unknown,
-        ) => await use({ query: async () => encodeUtxoAnswer([]) }),
-      } as unknown as L1NodeTransport,
-      pending: pendingRead.latest,
+      chain,
+      pendingRead,
+      provider,
+    } = await setupSettlementSimProvider({
+      seedLovelace: 40_000_000n,
+      mempoolTxs: () => mempool,
     });
 
     // Advance 3 blocks applying 3 chained settlement txs + 1 in-flight mempool tx.
@@ -124,11 +53,14 @@ describe("Blocker #2 stateless settlement recovery across 3-block rollback & res
       prev = { txHash: simTxHash(tx), index: 0 };
     }
     mempool.push(
-      signSimTx({
-        inputs: [prev],
-        outputs: [{ address: ownAddrBytes, lovelace: 32_000_000n }],
-        nonce: chain.nonce(),
-      }),
+      signSimTx(
+        {
+          inputs: [prev],
+          outputs: [{ address: ownAddrBytes, lovelace: 32_000_000n }],
+          nonce: chain.nonce(),
+        },
+        ownKey,
+      ),
     );
     expect(
       countOwnInFlightSettlementTxs(

@@ -43,12 +43,18 @@ import {
 } from "../src/landed-blocks/store.js";
 import type { Globals } from "../src/services/globals.js";
 import { MPF_CLOSURE_MISSING } from "../src/services/liveness-halt.js";
-import { makeHistoryWithdrawalEntry } from "./database.test/fixtures.events.js";
 import { testWrite } from "./helpers/driver-recompute.js";
 import { insertWithdrawals } from "./helpers/event-rows.js";
 import { foldPorts } from "./helpers/fold-ports.js";
 import { prepareUnderTestLease } from "./helpers/mutation-lease.js";
-import { ownJournal } from "./landed-blocks-own-journal.fixture.js";
+import {
+  ADMISSION_KEY,
+  ADMISSION_ORIGIN,
+  ownJournal,
+  SETTLEMENT,
+  WITHDRAWAL,
+  WITHDRAWAL_ID,
+} from "./landed-blocks-own-journal.fixture.js";
 import {
   attempt,
   E0,
@@ -70,14 +76,6 @@ let journal: PendingBlockFinalizationsDB.PrepareInput;
 let TX: Awaited<ReturnType<typeof ownJournal>>["tx"];
 let HEADER: Buffer;
 let OWN: string;
-const WITHDRAWAL = makeHistoryWithdrawalEntry();
-const WITHDRAWAL_ID = WITHDRAWAL[WithdrawalsDB.Columns.ID];
-const SETTLEMENT = Buffer.from("d87980", "hex");
-const ADMISSION_KEY = Buffer.alloc(32, 0x5a);
-const ADMISSION_ORIGIN = Buffer.concat([
-  Buffer.alloc(32, 0x5b),
-  Buffer.alloc(2),
-]);
 
 beforeAll(async () => {
   ({ journal, tx: TX } = await ownJournal());
@@ -137,7 +135,7 @@ const landOwn = async (
 };
 
 /**
- * The block's derived status, its DA payload, and withdrawal as stored.
+ * The block's derived status and withdrawal as stored.
  */
 const shownOwn = (globals: Globals) =>
   run(

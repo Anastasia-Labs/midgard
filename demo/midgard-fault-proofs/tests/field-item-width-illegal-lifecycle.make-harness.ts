@@ -29,6 +29,7 @@ import {
 } from "./field-item-width-illegal-lifecycle.record.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
+import { witnessSetCompactCborHex } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import {
@@ -39,7 +40,6 @@ import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deploymen
 import {
   compactCborHex,
   type WidthShape,
-  witnessSetCompactCborHex,
 } from "./support/field-item-width-illegal-shapes.build-accepted-width-inclusions.js";
 import {
   submitWidthStep02Raw,
@@ -47,8 +47,6 @@ import {
 } from "./support/field-item-width-illegal-shapes.submit-width-step02-raw.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
-
-export let publicationsRecorded = false;
 
 /**
  * The registered chain is the deployed identity: the harness folds its first
@@ -119,12 +117,9 @@ export const makeHarness = async () => {
           label: `width-step-${(index + 1).toString()}`,
         }),
       );
-      if (!publicationsRecorded) {
-        record(`publish-step0${(index + 1).toString()}`, published.measurement);
-      }
+      record(`publish-step0${(index + 1).toString()}`, published.measurement);
       references.push(published.result.utxo);
     }
-    publicationsRecorded = true;
     certificateReference = (
       await publishPlainReferenceScriptUtxo({
         lucid: harness.funderLucid,

@@ -1,8 +1,3 @@
-import "../canonical-fraud-proof-catalogue.js";
-import "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
-import "./rule-bundle.canonical-manifest-identity.js";
-import "./rule-bundle.fixture.js";
-
 import {
   MIDGARD_CONSENSUS_FEATURES,
   MIDGARD_CONSENSUS_LIMITS,

@@ -34,6 +34,11 @@ const hash = (byte: number, length = 28): Cbor =>
 const describeHex = (hex: string): string =>
   describeLedgerRejection(Buffer.from(hex, "hex"));
 
+const BAD_INPUTS_HEX =
+  "81820684820182008201d90102818258205aabeb87fda9424f6be6669f1d9b15f3f519b5143109356ce085398d3a2253cd008201820083061b000046e71af4b3cd821b000046e71b086e95a1581c50bcd6fdccb571a0c90e63a0dc9c81c19dc4d3794b5e2ba12c6ce436a1514d4944474152445f5343484544554c4552018201831282815820b78fcf7fc71b5e46a01235ec40d98c0dbc6b4e0871f03771cc8bc2aebece0b9c81582053649b6e51217dcf0f698622efe62fbd4c46f3b649c4101f017cf2a2acbc89de81581d81840000d8799f0000d87a9f020103ffff821a00053c8c1a06fe8bbba08201820f81820000";
+const ALL_INPUTS_SPENT_HEX =
+  "8182068182077844416c6c20696e7075747320617265207370656e742e205472616e73616374696f6e206861732070726f6261626c7920616c7265616479206265656e20696e636c75646564";
+
 // Rejections cardano-node 11.1.0 returned on a local devnet, as the
 // transport delivered them.
 describe("real devnet rejections", () => {
@@ -44,21 +49,13 @@ describe("real devnet rejections", () => {
   });
 
   it("carries the mempool's text", () => {
-    expect(
-      describeHex(
-        "8182068182077844416c6c20696e7075747320617265207370656e742e205472616e73616374696f6e206861732070726f6261626c7920616c7265616479206265656e20696e636c75646564",
-      ),
-    ).toBe(
+    expect(describeHex(ALL_INPUTS_SPENT_HEX)).toBe(
       'ConwayMempoolFailure "All inputs are spent. Transaction has probably already been included"',
     );
   });
 
   it("names every failure of a spent input, with a multi-asset value delta", () => {
-    expect(
-      describeHex(
-        "81820684820182008201d90102818258205aabeb87fda9424f6be6669f1d9b15f3f519b5143109356ce085398d3a2253cd008201820083061b000046e71af4b3cd821b000046e71b086e95a1581c50bcd6fdccb571a0c90e63a0dc9c81c19dc4d3794b5e2ba12c6ce436a1514d4944474152445f5343484544554c4552018201831282815820b78fcf7fc71b5e46a01235ec40d98c0dbc6b4e0871f03771cc8bc2aebece0b9c81582053649b6e51217dcf0f698622efe62fbd4c46f3b649c4101f017cf2a2acbc89de81581d81840000d8799f0000d87a9f020103ffff821a00053c8c1a06fe8bbba08201820f81820000",
-      ),
-    ).toBe(
+    expect(describeHex(BAD_INPUTS_HEX)).toBe(
       [
         "BadInputsUTxO {5aabeb87fda9424f6be6669f1d9b15f3f519b5143109356ce085398d3a2253cd#0}",
         "ValueNotConservedUTxO consumed 77958403634125 lovelace, produced 77958404927125 lovelace + 1 50bcd6fdccb571a0c90e63a0dc9c81c19dc4d3794b5e2ba12c6ce436.MIDGARD_SCHEDULER (produced - consumed: +1293000 lovelace, +1 50bcd6fdccb571a0c90e63a0dc9c81c19dc4d3794b5e2ba12c6ce436.MIDGARD_SCHEDULER)",
@@ -235,14 +232,8 @@ describe("rejectedValidityInterval", () => {
   });
 
   it.each([
-    [
-      "a spent input only",
-      "81820684820182008201d90102818258205aabeb87fda9424f6be6669f1d9b15f3f519b5143109356ce085398d3a2253cd008201820083061b000046e71af4b3cd821b000046e71b086e95a1581c50bcd6fdccb571a0c90e63a0dc9c81c19dc4d3794b5e2ba12c6ce436a1514d4944474152445f5343484544554c4552018201831282815820b78fcf7fc71b5e46a01235ec40d98c0dbc6b4e0871f03771cc8bc2aebece0b9c81582053649b6e51217dcf0f698622efe62fbd4c46f3b649c4101f017cf2a2acbc89de81581d81840000d8799f0000d87a9f020103ffff821a00053c8c1a06fe8bbba08201820f81820000",
-    ],
-    [
-      "the mempool's text",
-      "8182068182077844416c6c20696e7075747320617265207370656e742e205472616e73616374696f6e206861732070726f6261626c7920616c7265616479206265656e20696e636c75646564",
-    ],
+    ["a spent input only", BAD_INPUTS_HEX],
+    ["the mempool's text", ALL_INPUTS_SPENT_HEX],
     ["another era", array(array(uint(5), array())).toString("hex")],
     [
       "a malformed interval",
@@ -255,10 +246,6 @@ describe("rejectedValidityInterval", () => {
 });
 
 describe("rejectedSpentInputs", () => {
-  const BAD_INPUTS_HEX =
-    "81820684820182008201d90102818258205aabeb87fda9424f6be6669f1d9b15f3f519b5143109356ce085398d3a2253cd008201820083061b000046e71af4b3cd821b000046e71b086e95a1581c50bcd6fdccb571a0c90e63a0dc9c81c19dc4d3794b5e2ba12c6ce436a1514d4944474152445f5343484544554c4552018201831282815820b78fcf7fc71b5e46a01235ec40d98c0dbc6b4e0871f03771cc8bc2aebece0b9c81582053649b6e51217dcf0f698622efe62fbd4c46f3b649c4101f017cf2a2acbc89de81581d81840000d8799f0000d87a9f020103ffff821a00053c8c1a06fe8bbba08201820f81820000";
-  const ALL_INPUTS_SPENT_HEX =
-    "8182068182077844416c6c20696e7075747320617265207370656e742e205472616e73616374696f6e206861732070726f6261626c7920616c7265616479206265656e20696e636c75646564";
   const fromHex = (hex: string) => rejectedSpentInputs(Buffer.from(hex, "hex"));
 
   it("reads the spent inputs of a real BadInputsUTxO refusal, among its other failures", () => {

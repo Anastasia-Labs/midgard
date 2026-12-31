@@ -1,13 +1,7 @@
-import "../../midgard-validation/tests/validation-fixtures.js";
-import "../../da-committee-node/tests/helpers.js";
-import "./midgard-output-helpers.js";
-import "./forced-transactions.make-signed-effectful-transaction.js";
-
 import { createHash } from "node:crypto";
 
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { decodeSingleCbor, encodeCbor } from "@al-ft/midgard-core/codec/cbor";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
@@ -23,6 +17,7 @@ import {
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import {
   encodedTransaction,
+  FORCED_VALIDATION,
   forcedEntry,
   makeOutput,
   makeSignedEffectfulTransaction,
@@ -321,14 +316,7 @@ describe("V1 forced transaction material", () => {
         entries,
         ledger: await ledgerOfOutputs([[initialInput, output]]),
         blockTime: new Date("2026-07-23T12:01:00.000Z"),
-        validation: {
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
-          bucketConcurrency: 1,
-          slotForUnixTime: () => 100n,
-        },
+        validation: FORCED_VALIDATION,
       }),
     );
 
@@ -411,14 +399,7 @@ describe("V1 forced transaction material", () => {
         entries: [await forcedEntry({ label: 3, transaction })],
         ledger: await ledgerOf([]),
         blockTime: new Date("2026-07-23T12:01:00.000Z"),
-        validation: {
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
-          bucketConcurrency: 1,
-          slotForUnixTime: () => 100n,
-        },
+        validation: FORCED_VALIDATION,
       }),
     );
 
@@ -457,14 +438,6 @@ describe("forced transaction references at their ledger position", () => {
       scriptBytes: encodeCbor(Buffer.from("01010061", "hex")),
     },
   });
-  const validation = {
-    l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    bucketConcurrency: 1,
-    slotForUnixTime: () => 100n,
-  };
 
   /** Classifies `transaction` as the block's only event. */
   const classifyAlone = async (
@@ -476,7 +449,7 @@ describe("forced transaction references at their ledger position", () => {
         entries: [await forcedEntry({ label: 9, transaction })],
         ledger: await ledgerOfOutputs(initialState),
         blockTime: new Date("2026-07-23T12:01:00.000Z"),
-        validation,
+        validation: FORCED_VALIDATION,
       }),
     );
     return { classified: classified! };

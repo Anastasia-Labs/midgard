@@ -34,7 +34,7 @@ import {
 } from "./overlay.js";
 import type { NodeHash, OutRefHex, StoredLeaf, StoredNode } from "./storage.js";
 
-export { type Overlay, overlayNode, overlayOutput, storedEntryLeaf };
+export { type Overlay, overlayNode, overlayOutput };
 
 /** One edit: delete a held out-ref, or insert an entry not held. */
 export type LedgerMutation =

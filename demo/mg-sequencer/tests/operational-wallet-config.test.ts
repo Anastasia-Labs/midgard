@@ -4,17 +4,9 @@ import {
   paymentCredentialOf,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { NodeConfig } from "../src/services/config.make-config.js";
-
-const loadConfig = () =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* NodeConfig;
-    }).pipe(Effect.provide(NodeConfig.layer)),
-  );
+import { loadNodeConfig } from "./helpers/test-node-config.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -63,7 +55,7 @@ const SCRIPT_DEPLOY_ADDRESS = credentialToAddress("Preprod", {
 describe("operational wallet topology at config load", () => {
   it("loads four distinct wallets and defaults the deploy address to the reference-script wallet", async () => {
     stubWallets();
-    const config = await loadConfig();
+    const config = await loadNodeConfig();
     expect(config.L1_REFERENCE_SCRIPT_SEED_PHRASE).toBe(reference);
     expect(config.L1_REFERENCE_SCRIPT_ADDRESS).toBe(addressOf(reference));
     expect(config.L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS).toBe(
@@ -74,7 +66,7 @@ describe("operational wallet topology at config load", () => {
   it("treats a blank deploy address, as .env.example leaves it, as unset", async () => {
     stubWallets();
     vi.stubEnv("L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS", " ");
-    const config = await loadConfig();
+    const config = await loadNodeConfig();
     expect(config.L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS).toBe(
       addressOf(reference),
     );
@@ -82,7 +74,7 @@ describe("operational wallet topology at config load", () => {
 
   it("loads without a settlement wallet", async () => {
     stubWallets({ settlement: "" });
-    await expect(loadConfig()).resolves.toMatchObject({
+    await expect(loadNodeConfig()).resolves.toMatchObject({
       L1_SETTLEMENT_SEED_PHRASE: "",
     });
   });
@@ -90,11 +82,11 @@ describe("operational wallet topology at config load", () => {
   it("refuses a missing or empty reference-script seed instead of using the operator wallet", async () => {
     stubWallets();
     vi.stubEnv("L1_REFERENCE_SCRIPT_SEED_PHRASE", undefined);
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /L1_REFERENCE_SCRIPT_SEED_PHRASE/,
     );
     vi.stubEnv("L1_REFERENCE_SCRIPT_SEED_PHRASE", "");
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /L1_REFERENCE_SCRIPT_SEED_PHRASE is required/,
     );
   });
@@ -107,7 +99,7 @@ describe("operational wallet topology at config load", () => {
     "refuses the %s and %s roles on one wallet",
     async (left, right) => {
       stubWallets({ [right]: SEEDS[left] });
-      await expect(loadConfig()).rejects.toThrow(
+      await expect(loadNodeConfig()).rejects.toThrow(
         new RegExp(
           `${SEED_SETTINGS[left]} and ${SEED_SETTINGS[right]} derive the same wallet`,
         ),
@@ -124,16 +116,16 @@ describe("operational wallet topology at config load", () => {
     stubWallets({ reference: respaced });
     // Not the defaulted reference address, so only the pairwise check refuses.
     vi.stubEnv("L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS", SCRIPT_DEPLOY_ADDRESS);
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /L1_OPERATOR_SEED_PHRASE and L1_REFERENCE_SCRIPT_SEED_PHRASE derive the same wallet/,
     );
     stubWallets({ settlement: `  ${merge}\n` });
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX and L1_SETTLEMENT_SEED_PHRASE derive the same wallet/,
     );
     // A case change is not a spelling of the same phrase: it does not parse.
     stubWallets({ reference: operator.toUpperCase() });
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /L1_REFERENCE_SCRIPT_SEED_PHRASE is not a valid wallet seed phrase/,
     );
   });
@@ -147,7 +139,7 @@ describe("operational wallet topology at config load", () => {
       ]) {
         stubWallets();
         vi.stubEnv("L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS", deployAddress);
-        await expect(loadConfig()).rejects.toThrow(
+        await expect(loadNodeConfig()).rejects.toThrow(
           new RegExp(
             `L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS is the ${SEED_SETTINGS[role]} wallet`,
           ),
@@ -160,56 +152,9 @@ describe("operational wallet topology at config load", () => {
     for (const deployAddress of [addressOf(reference), SCRIPT_DEPLOY_ADDRESS]) {
       stubWallets();
       vi.stubEnv("L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS", deployAddress);
-      await expect(loadConfig()).resolves.toMatchObject({
+      await expect(loadNodeConfig()).resolves.toMatchObject({
         L1_REFERENCE_SCRIPT_DEPLOY_ADDRESS: deployAddress,
       });
     }
   });
-});
-
-/**
- * The config refusal is the only operational-wallet overlap and
- * publisher/operator separation check: the Lucid layer and the public listener
- * run on a loaded NodeConfig, which a refused topology never reaches.
- */
-describe("config refusal covers the wallet-overlap checks", () => {
-  const reachedAfterLoad = async () => {
-    let reached = false;
-    const exit = await Effect.runPromiseExit(
-      Effect.gen(function* () {
-        yield* NodeConfig;
-        reached = true;
-      }).pipe(Effect.provide(NodeConfig.layer)),
-    );
-    return { reached, failed: exit._tag === "Failure" };
-  };
-
-  // The Lucid layer compared the operator-main, operator-merge and
-  // reference-scripts wallet addresses.
-  it.each([
-    ["merge", "operator"],
-    ["reference", "operator"],
-    ["reference", "merge"],
-  ] as const)(
-    "refuses the %s role on the %s wallet before the Lucid layer is built",
-    async (role, wallet) => {
-      stubWallets({ [role]: SEEDS[wallet] });
-      expect(await reachedAfterLoad()).toEqual({
-        reached: false,
-        failed: true,
-      });
-    },
-  );
-
-  // The public listener compared the publisher seed with both operator seeds.
-  it.each(["operator", "merge"] as const)(
-    "refuses the reference publisher on the %s wallet before the public listener reads the config",
-    async (wallet) => {
-      stubWallets({ reference: SEEDS[wallet] });
-      expect(await reachedAfterLoad()).toEqual({
-        reached: false,
-        failed: true,
-      });
-    },
-  );
 });

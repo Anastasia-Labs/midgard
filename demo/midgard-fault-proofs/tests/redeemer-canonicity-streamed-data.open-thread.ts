@@ -156,14 +156,13 @@ export const openAcceptedThread = async (redeemerData: Buffer) => {
   };
   return {
     ...thread,
-    envelope: [init, step01, step02] as const,
     threadOutRef: step02.result.nextThreadOutRef,
   };
 };
 
 type Thread = Omit<
   Awaited<ReturnType<typeof openAcceptedThread>>,
-  "envelope" | "threadOutRef"
+  "threadOutRef"
 >;
 
 /** One honest data step from `threadOutRef`. */

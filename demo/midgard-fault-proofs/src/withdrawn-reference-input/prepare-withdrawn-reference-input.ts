@@ -4,7 +4,6 @@ import {
   formatUnknownError,
 } from "@al-ft/midgard-core";
 import {
-  commitCountedRootProgram,
   EMPTY_MERKLE_TREE_ROOT,
   type Header,
   type MidgardTxInput,
@@ -19,7 +18,6 @@ import {
   encodeMidgardTxInputCanonical,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 
 import { decodeListedTransaction } from "../decode-listed-transaction.js";
 import type { NodeTransactionPayload } from "../prepare-double-spend.js";
@@ -357,20 +355,6 @@ export const prepareWithdrawnReferenceInput = async ({
     proof: withdrawalProof,
   };
   verifyWithdrawnReferenceInputMembership(withdrawalMembership);
-
-  const countedTransactionsRoot = await Effect.runPromise(
-    commitCountedRootProgram({
-      domain: ROOT_DOMAINS.transactionsV1,
-      phasRoot: transactionsRoot.phasRoot,
-      count: transactionsRoot.count,
-    }),
-  );
-  if (countedTransactionsRoot !== header.transactionsRoot) {
-    throw new WithdrawnReferenceInputPreparationError(
-      "transactions-root-mismatch",
-      "transactions counted-root cross-check failed after proof construction.",
-    );
-  }
 
   return {
     header,

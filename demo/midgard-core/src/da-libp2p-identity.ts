@@ -17,12 +17,8 @@ import { hexToBytes } from "./hex.js";
  * DA network: the producer inside `midgard-node`, the committee node, and the
  * public retained-DA listener.
  *
- * `midgard-node` and `da-committee-node` each carried their own copy of this
- * parser. They had already drifted — one exposed the protobuf re-encoding the
- * committee node persists and the other did not, and their hex validation
- * disagreed on error wording — while both parsed the same
- * `DA_LIBP2P_PRIVATE_KEY_SOURCE` grammar. A peer id derived by one side must be
- * the peer id the other side expects, so the derivation lives once, here.
+ * A peer id derived by one side must be the peer id the other side expects, so
+ * the derivation lives once, here.
  *
  * The source grammar is `<scheme>:<payload>` with three schemes:
  *

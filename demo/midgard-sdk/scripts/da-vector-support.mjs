@@ -18,8 +18,6 @@
  * reading of them.
  */
 
-import { createHash } from "node:crypto";
-
 import { blake2b } from "@noble/hashes/blake2.js";
 
 // ---------------------------------------------------------------------------
@@ -134,9 +132,6 @@ export const utf8 = (text) => Uint8Array.from(Buffer.from(text, "utf8"));
 export const blake2b256 = (value) => blake2b(value, { dkLen: 32 });
 
 export const blake2b224 = (value) => blake2b(value, { dkLen: 28 });
-
-export const sha256 = (value) =>
-  Uint8Array.from(createHash("sha256").update(value).digest());
 
 // ---------------------------------------------------------------------------
 // The DA types (`lib/midgard/availability-challenge.ak`)
@@ -299,13 +294,16 @@ export const outputReferenceData = (outputReference) =>
 export const commitmentHashV1 = (commitment) =>
   blake2b256(serialiseData(commitmentV1Data(commitment)));
 
-/** `attestation_message_v1` over any commitment Data value. */
+/** The block time the attestation vectors and the tests that read them use. */
+const VECTOR_BLOCK_TIME_MS = 999n;
+
+/** `attestation_message_v1` over any commitment Data value at the vectors' block time. */
 export const attestationMessageForData = (commitmentData) =>
   blake2b256(
     concatBytes(
       utf8(ATTESTATION_MESSAGE_DOMAIN_V1),
       serialiseData(commitmentData),
-      serialiseData(999n),
+      serialiseData(VECTOR_BLOCK_TIME_MS),
     ),
   );
 
@@ -319,7 +317,7 @@ export const challengeAssetNameV1 = (outputReference) =>
     blake2b224(serialiseData(outputReferenceData(outputReference))),
   );
 
-const ceilDiv = (numerator, denominator) =>
+export const ceilDiv = (numerator, denominator) =>
   (numerator + denominator - 1n) / denominator;
 
 /**

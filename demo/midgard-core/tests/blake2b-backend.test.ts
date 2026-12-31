@@ -8,6 +8,7 @@ import {
   midgardBlake2b,
   midgardBlake2bReady,
 } from "../src/index.js";
+import { bytes, prng } from "./da-blob.fixtures.js";
 
 // Every Midgard Blake2b digest comes from libsodium once it is ready and from
 // noble before that, so the two must agree on every input and every output
@@ -41,25 +42,6 @@ const BOUNDARY_LENGTHS = [
   1024 * 1024,
   1024 * 1024 + 1,
 ];
-
-/** xorshift32, so the "random" corpus is identical on every run. */
-const prng = (seed: number) => {
-  let state = seed >>> 0 || 1;
-  return () => {
-    state ^= state << 13;
-    state >>>= 0;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    state >>>= 0;
-    return state;
-  };
-};
-
-const bytes = (length: number, next: () => number): Uint8Array => {
-  const out = new Uint8Array(length);
-  for (let i = 0; i < length; i++) out[i] = next() & 0xff;
-  return out;
-};
 
 const noble = (message: Uint8Array, dkLen: number): string =>
   Buffer.from(nobleBlake2b(message, { dkLen })).toString("hex");

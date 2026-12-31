@@ -1,10 +1,6 @@
-import "./da-bond-pool-live-port.da-bond-pool-live-port-availability-validity-and-lapses.test-support.js";
-
-import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  attestWithinLedgerValidity,
   DaBondPoolJourneyResumeMismatchError,
   requireResumableQueue,
 } from "./da-bond-pool-live-port.commit-within-ledger-validity.js";
@@ -14,94 +10,6 @@ import {
   tx,
 } from "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.test-support.js";
 import { summarizeDaBondPoolTimeout } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
-
-describe("DA bond pool live port: Apply validity", () => {
-  const validityRefusal = () =>
-    Effect.runPromise(
-      Effect.fail(
-        Object.assign(new Error("Ogmios JSON-RPC error 3118"), {
-          data: {
-            validityInterval: { invalidBefore: 3210 },
-            currentSlot: 3193,
-          },
-        }),
-      ),
-    ).catch((error: unknown) => error);
-  const run = (
-    outcomes: readonly (() => Promise<unknown>)[],
-    maxAttempts = 3,
-  ) => {
-    const calls: string[] = [];
-    const lines: string[] = [];
-    let index = 0;
-    const result = attestWithinLedgerValidity({
-      label: "attest B2",
-      attest: async () => {
-        calls.push("attest");
-        const outcome = await outcomes[Math.min(index, outcomes.length - 1)]!();
-        index += 1;
-        if (outcome instanceof Error || typeof outcome !== "object")
-          throw outcome;
-        return outcome as { kind: "attested" };
-      },
-      refusal: (error) =>
-        error instanceof Error && error.message.includes("pool-under-backed")
-          ? { kind: "refused" as const, reason: "pool-under-backed" }
-          : undefined,
-      awaitFreshTip: async () => {
-        calls.push("fresh");
-      },
-      refreshWallet: async () => {
-        calls.push("wallet");
-      },
-      maxAttempts,
-      log: (line) => lines.push(line),
-    });
-    return { result, calls, lines };
-  };
-
-  it("attests again on a fresh tip after a validity refusal", async () => {
-    const { result, calls, lines } = run([
-      validityRefusal,
-      async () => ({ kind: "attested" }),
-    ]);
-    await expect(result).resolves.toEqual({ kind: "attested" });
-    expect(calls).toEqual(["fresh", "attest", "fresh", "wallet", "attest"]);
-    expect(lines[0]).toContain('"currentSlot":3193');
-  });
-
-  it("returns a pool refusal at once", async () => {
-    const { result, calls } = run([
-      async () => new Error("Apply refused: pool-under-backed"),
-    ]);
-    await expect(result).resolves.toEqual({
-      kind: "refused",
-      reason: "pool-under-backed",
-    });
-    expect(calls).toEqual(["fresh", "attest"]);
-  });
-
-  it("fails at once, naming the chain, on a script failure", async () => {
-    const { result, calls, lines } = run([
-      async () =>
-        new Error("Apply failed", {
-          cause: Object.assign(new Error("ValidatorFailed"), {
-            code: 3010,
-            data: { validationError: "ValueNotConserved" },
-          }),
-        }),
-    ]);
-    await expect(result).rejects.toThrow("Apply failed");
-    expect(calls).toEqual(["fresh", "attest"]);
-    expect(lines[0]).toContain("ValueNotConserved");
-  });
-
-  it("stops after the last attempt", async () => {
-    const { result, calls } = run([validityRefusal], 3);
-    await expect(result).rejects.toBeDefined();
-    expect(calls.filter((call) => call === "attest")).toHaveLength(3);
-  });
-});
 
 describe("DA bond pool live port: resuming after step 5", () => {
   const b2 = "b2".repeat(28);

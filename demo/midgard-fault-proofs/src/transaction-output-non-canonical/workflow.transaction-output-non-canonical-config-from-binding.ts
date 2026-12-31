@@ -111,7 +111,6 @@ export type TransactionOutputNonCanonicalStage = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
   publishedCarriageUtxos?: readonly UTxO[];

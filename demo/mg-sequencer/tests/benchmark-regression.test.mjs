@@ -533,14 +533,9 @@ describe("histogram delta reporting", () => {
 });
 
 /**
- * The open-loop start scheduler, exercised directly against a fake clock.
- *
- * This replaces three tests that asserted ~40 substrings of
- * `scripts/throughput-valid-stress.mjs` as proof of runtime scheduling: they
- * broke on any rename and never ran a single start. The contract they were
- * reaching for — one coarse timer wake dispatches every start that became due,
- * instead of `await sleep(intervalMs)` per start — is a behavioural claim and
- * is asserted as one here.
+ * The open-loop start scheduler, exercised directly against a fake clock: one
+ * coarse timer wake dispatches every start that became due, instead of one
+ * `await sleep(intervalMs)` per start.
  */
 describe("deadline-batched open-loop scheduler", () => {
   const makeFakeClock = (startMs = 0) => {
@@ -554,12 +549,6 @@ describe("deadline-batched open-loop scheduler", () => {
         await Promise.resolve();
       },
       sleeps,
-      advance: (ms) => {
-        clockMs += ms;
-      },
-      get clockMs() {
-        return clockMs;
-      },
     };
   };
 

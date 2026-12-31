@@ -11,6 +11,7 @@ import {
   type SubmitTxResult,
   type TxStatus,
 } from "../core/index.js";
+import { isHeadLevel } from "./event-status.js";
 import {
   assertExactObjectKeys,
   isObject,
@@ -261,8 +262,6 @@ export const parseSubmitTxResult = (
   };
 };
 
-const HEAD_LEVELS = new Set(["soft", "landed", "safe", "merged", "final"]);
-
 export const parseTxStatus = (payload: unknown, endpoint: string): TxStatus => {
   const response = requireObject(payload, "tx-status", endpoint);
   const txId = requireString(response.txId, "txId", endpoint);
@@ -293,16 +292,9 @@ export const parseTxStatus = (payload: unknown, endpoint: string): TxStatus => {
     status === "queued" ||
     status === "not_found"
   ) {
-    const headLevel =
-      typeof response.headLevel === "string" &&
-      HEAD_LEVELS.has(response.headLevel)
-        ? (response.headLevel as
-            | "soft"
-            | "landed"
-            | "safe"
-            | "merged"
-            | "final")
-        : undefined;
+    const headLevel = isHeadLevel(response.headLevel)
+      ? response.headLevel
+      : undefined;
     const headerHash =
       typeof response.headerHash === "string" ? response.headerHash : undefined;
     const confirmedLedgerFinalized =

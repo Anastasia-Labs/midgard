@@ -9,7 +9,7 @@ import {
   confirmRemoval,
   type RemovalConfirmation,
 } from "./family-l1-observation.confirm-removal.js";
-import type { FraudProofWorkflowTerminal } from "./identity.js";
+import { type FraudProofWorkflowTerminal, sameTerminal } from "./identity.js";
 import type { FraudProofL1Source } from "./l1-source.js";
 import {
   FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER,
@@ -287,19 +287,6 @@ export const createFraudProofFamilyL1ObservationPort = <
     releaseEconomics,
     definition,
   });
-};
-
-const sameTerminal = (
-  left: FraudProofWorkflowTerminal,
-  right: FraudProofWorkflowTerminal,
-): boolean => {
-  // Slot/hash identify the removal's original inclusion and remain immutable.
-  // Only its depth may grow while a completion is reconciled again.
-  const facts = (terminal: FraudProofWorkflowTerminal) => ({
-    ...terminal,
-    observedAt: { ...terminal.observedAt, confirmationDepth: 0 },
-  });
-  return JSON.stringify(facts(left)) === JSON.stringify(facts(right));
 };
 
 /** Independent second raw-L1 observation for terminal acceptance. */

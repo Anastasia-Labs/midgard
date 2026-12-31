@@ -1,9 +1,9 @@
+import { PEXCLUDES_EXCLUSION_WITHDRAW_TITLE } from "@al-ft/midgard-sdk/core";
 import { Lucid, type Script, type UTxO } from "@lucid-evolution/lucid";
 
 import { chunkedVerifyWithdrawalScript } from "../../../src/proof-chunk-carriage.js";
 import { type RemoveFraudulentBlockReferenceScriptName } from "../../../src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import { getCompiledScript } from "../../../src/runtime.js";
-import { PEXCLUDES_EXCLUSION_WITHDRAW_TITLE } from "../../../src/step-support.js";
 import { PHAS_MEMBERSHIP_WITHDRAW_TITLE } from "../../../src/step-support.js";
 import { type FaultProofWitnessReferenceScripts } from "../../../src/witness-reference-scripts.js";
 import { type CompleteSignedTransactionMeasurement } from "./measurement.js";

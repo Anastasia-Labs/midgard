@@ -28,7 +28,6 @@ const realBlueprintPath = resolve(repoRoot, "onchain/plutarch/plutus.json");
 
 const EMULATOR_PROTOCOL_PARAMETERS = {
   ...PROTOCOL_PARAMETERS_DEFAULT,
-  maxTxSize: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize,
   maxCollateralInputs: 3,
 } as const;
 

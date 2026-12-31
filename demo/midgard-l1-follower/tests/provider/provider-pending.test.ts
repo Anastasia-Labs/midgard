@@ -23,11 +23,9 @@ import { encodeSimTx, type SimTx, simTxHash } from "../../src/testing/index.js";
 import { testDatabases } from "../support/postgres.js";
 import {
   built,
-  type BuiltOutput,
   DEVNET_LEDGER,
   fakeLedgerTransport,
   ledgerEntry,
-  type OutputSpec,
   providerAdapters,
 } from "../support/provider.js";
 import { fill, ORIGIN, tx } from "../support/small-chain.js";
@@ -54,32 +52,30 @@ const at = (byte: number, index = 0): OutRef => ({
   txHash: fill(byte),
   index,
 });
-const out = (outRef: OutRef, spec: OutputSpec): BuiltOutput =>
-  built(outRef, spec);
 
 /** In the facts at the wallet: two coins, a token, three datum copies, one other datum. */
-const COIN_0 = out(at(0x10), { address: wallet, assets: ada(5) });
-const COIN_1 = out(at(0x11), { address: wallet, assets: ada(6) });
-const TOKEN = out(at(0x12), {
+const COIN_0 = built(at(0x10), { address: wallet, assets: ada(5) });
+const COIN_1 = built(at(0x11), { address: wallet, assets: ada(6) });
+const TOKEN = built(at(0x12), {
   address: wallet,
   assets: { ...ada(2), [UNIT]: 1n },
 });
-const COPY_0 = out(at(0x20), {
+const COPY_0 = built(at(0x20), {
   address: wallet,
   assets: ada(2),
   inlineDatum: DATUM,
 });
-const COPY_1 = out(at(0x21), {
+const COPY_1 = built(at(0x21), {
   address: wallet,
   assets: ada(2),
   inlineDatum: DATUM,
 });
-const COPY_2 = out(at(0x22), {
+const COPY_2 = built(at(0x22), {
   address: wallet,
   assets: ada(2),
   inlineDatum: DATUM,
 });
-const OTHER = out(at(0x23), {
+const OTHER = built(at(0x23), {
   address: wallet,
   assets: ada(2),
   inlineDatum: OTHER_DATUM,
@@ -87,8 +83,8 @@ const OTHER = out(at(0x23), {
 const STORED = [COIN_0, COIN_1, TOKEN, COPY_0, COPY_1, COPY_2, OTHER];
 
 /** On the ledger only, outside the tracked scope. */
-const LEDGER_KEPT = out(at(0x71), { address: untracked, assets: ada(4) });
-const LEDGER_SPENT = out(at(0x72), { address: untracked, assets: ada(4) });
+const LEDGER_KEPT = built(at(0x71), { address: untracked, assets: ada(4) });
+const LEDGER_SPENT = built(at(0x72), { address: untracked, assets: ada(4) });
 
 const raw = (address: string): Buffer =>
   built(at(0), { address, assets: ada(1) }).summary.address;

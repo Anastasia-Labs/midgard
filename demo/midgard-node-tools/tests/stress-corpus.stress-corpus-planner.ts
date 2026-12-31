@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -93,7 +93,6 @@ const writePreparedWallet = async ({
 
 export const makeWalletDir = async (): Promise<string> => {
   const dir = await mkdtemp(join(tmpdir(), "midgard-stress-corpus-wallets-"));
-  await mkdir(dir, { recursive: true });
   await Promise.all(
     TEST_SEEDS.map((seedPhrase, index) =>
       writePreparedWallet({

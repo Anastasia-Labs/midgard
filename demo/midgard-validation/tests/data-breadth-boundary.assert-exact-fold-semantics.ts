@@ -1,35 +1,8 @@
-import { readFileSync } from "node:fs";
-
-import {
-  advanceMidgardCekDataTraverse,
-  encodeMidgardCekDataFrame,
-} from "@al-ft/midgard-core";
+import { advanceMidgardCekDataTraverse } from "@al-ft/midgard-core";
 import { CML } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 export type DataBreadthKind = "constructor" | "list" | "map";
-
-type BlueprintValidator = {
-  readonly title: string;
-  readonly compiledCode: string;
-};
-
-const alwaysSucceedsBlueprint = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as {
-  readonly validators: readonly BlueprintValidator[];
-};
-
-export const alwaysSucceedsCompiledCode =
-  alwaysSucceedsBlueprint.validators.find(
-    (validator) => validator.title === "midgard.deposit_spend.else",
-  )?.compiledCode;
 
 const cborUnsignedHex = (value: number): string => {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -80,11 +53,6 @@ export const cardanoBreadthDataCbor = (
   ).join("");
   return `${cborMapHeaderHex(breadth)}${entries}`;
 };
-
-export const dataNodeCount = (
-  kind: DataBreadthKind,
-  breadth: number,
-): number => (kind === "map" ? breadth * 2 + 1 : breadth + 1);
 
 export type DataTraverseStep = {
   readonly control: Parameters<
@@ -241,45 +209,3 @@ export const assertExactTerminalSummary = ({
   expect(summary.cborLength).toBe(BigInt(dataCborHex.length / 2));
   expect(summary.memory).toBe(exactBreadthMemory(kind, breadth));
 };
-
-export const jsonSummary = (summary: {
-  readonly root: Uint8Array;
-  readonly cborLength: bigint;
-  readonly memory: bigint;
-}) => ({
-  rootHex: Buffer.from(summary.root).toString("hex"),
-  cborLength: summary.cborLength.toString(),
-  memory: summary.memory.toString(),
-});
-
-export const jsonFrame = (
-  frame: Parameters<typeof encodeMidgardCekDataFrame>[0],
-) => ({
-  cborHex: encodeMidgardCekDataFrame(frame).toString("hex"),
-  kind: frame.kind,
-  ...(frame.kind === "constrSmall"
-    ? { constructor: frame.constructor.toString() }
-    : frame.kind === "constrLarge"
-      ? {
-          constructorCborRootHex: Buffer.from(
-            frame.constructorCborRoot,
-          ).toString("hex"),
-          constructorCborLength: frame.constructorCborLength.toString(),
-          constructorMemory: frame.constructorMemory.toString(),
-        }
-      : {}),
-  tailHex: Buffer.from(frame.tail).toString("hex"),
-  expectedChildren: frame.expectedChildren,
-  childCount: frame.childCount,
-  childPeaks: frame.childFrontier.peaks.map(({ height, hash }) => ({
-    height,
-    hashHex: Buffer.from(hash).toString("hex"),
-  })),
-  foldCursor: frame.foldCursor,
-  sequence: {
-    rootHex: Buffer.from(frame.sequence.root).toString("hex"),
-    length: frame.sequence.length.toString(),
-    payloadCborLength: frame.sequence.payloadCborLength.toString(),
-    memory: frame.sequence.memory.toString(),
-  },
-});

@@ -208,9 +208,6 @@ const awaitMergeLanded = ({
     } satisfies MergeActionResult;
   });
 
-/**
- * Fiber wrapper that repeats merge attempts on the provided schedule.
- */
 export const mergeFiber = (
   schedule: Schedule.Schedule<number>,
 ): Effect.Effect<

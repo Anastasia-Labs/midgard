@@ -296,7 +296,9 @@ export const expectAwaitingScan = async (f: Fixture, detail: string) => {
   expectNothingReleased(f);
 };
 
-export const expectNothingReleased = (f: Fixture) => {
+export const expectNothingReleased = (
+  f: Pick<Fixture, "discover" | "state" | "journal" | "ours" | "normal">,
+) => {
   expect(f.discover).not.toHaveBeenCalled();
   expect(f.state()).toBe("pending");
   expect(f.journal.reservedOutRefs(f.ours.actor)).toEqual(

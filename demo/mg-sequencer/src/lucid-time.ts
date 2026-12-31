@@ -5,11 +5,6 @@
  */
 import { type LucidEvolution, type SlotConfig } from "@lucid-evolution/lucid";
 
-export {
-  type CustomSlotConfig,
-  customSlotConfigFromShelleyGenesis,
-} from "@al-ft/midgard-core/ogmios-slot";
-
 const assertValidSlotConfig = (
   slotConfig: SlotConfig,
   label: string,

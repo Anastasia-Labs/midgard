@@ -1,5 +1,3 @@
-import "./da-bond-pool-committee-process.the-committee-node.test-support.js";
-
 import { describe, expect, it } from "vitest";
 
 import {

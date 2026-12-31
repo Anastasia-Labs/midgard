@@ -171,7 +171,6 @@ export const openCommitJourney = async () => {
   return {
     h,
     node,
-    live: h,
     get winner() {
       return state.winner;
     },
@@ -206,8 +205,6 @@ export const openCommitJourney = async () => {
       });
       await retainAndAttestSubmittedHeader({
         fixture: h.fixture,
-        lucidService: h.lucidService,
-        globals: h.globals,
         headerHash: journal.header,
         submittedTxHash: journal.txHash,
       });

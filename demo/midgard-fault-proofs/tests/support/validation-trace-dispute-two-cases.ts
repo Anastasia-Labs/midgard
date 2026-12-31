@@ -34,8 +34,6 @@ export type Run = Readonly<{
   removal: RecordedRemoval;
   /** The later process, which reads the case as its own. */
   ours: Runner;
-  /** The earlier process on our key, which opened the case. */
-  other: Runner;
   /** A fresh process of ours: a restart. */
   restarted: () => Runner;
   ourCase: ConfirmedValidationTraceStage;
@@ -66,7 +64,6 @@ export const openByTheOtherRun = async (): Promise<Run> => {
     scene,
     removal,
     ours,
-    other,
     restarted: () => makeRunner(scene, options),
     ourCase: opened,
   };

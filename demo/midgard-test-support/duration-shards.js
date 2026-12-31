@@ -9,11 +9,7 @@ import {
   readShardDurationTable,
 } from "./duration-plan.js";
 
-export {
-  planDurationShards,
-  projectShardSeconds,
-  readShardDurationTable,
-} from "./duration-plan.js";
+export { planDurationShards, readShardDurationTable } from "./duration-plan.js";
 
 /**
  * Duration-aware `--shard` for packages whose CI job runs as several shards.

@@ -234,7 +234,7 @@ export const executionNativeScriptInvalidWalk = ({
   const transitions: DirectPurposeTransition[] = [];
   let role: ExecutionNativeScriptInvalidWalkRole = "signers";
   let datum = evalDatum(initialState);
-  let satisfied: boolean | undefined;
+  let satisfied: boolean;
   for (;;) {
     if (role === "signers") {
       const [transition] = signersPage(datum, signerBatch).transitions;
@@ -251,8 +251,6 @@ export const executionNativeScriptInvalidWalk = ({
       break;
     }
   }
-  if (satisfied === undefined)
-    throw new Error("execution-native-script-invalid: the walk did not end");
   return Object.freeze({
     initial: evalDatum(initialState),
     page,

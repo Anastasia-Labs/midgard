@@ -114,7 +114,7 @@ export const startJourneyRetainedDa = async ({
       blobs,
       config: {
         peerId: identity.peerId,
-        privateKeySource: `file:${join(runDirectory, "secrets/public-da-key.hex")}`,
+        privateKeySource: `file:${keyPath}`,
         listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0"],
         announceMultiaddrs: [],
         protocols: DA_PUBLIC_RETAINED_DA_PROTOCOLS,

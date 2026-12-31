@@ -285,7 +285,7 @@ export const stateQueueSimProjection = (
       )
         canonical.pop();
     }
-    const read = await readLandedStateQueueFrom(store, SIM_QUEUE_CONFIG);
+    const read = await readLandedStateQueueFrom(store);
     const model = modelQueue(canonical);
     if (read.kind === "not_initialized" && canonical.length === 0) return null;
     if (read.kind !== "ok") return `queue read refused: ${read.kind}`;

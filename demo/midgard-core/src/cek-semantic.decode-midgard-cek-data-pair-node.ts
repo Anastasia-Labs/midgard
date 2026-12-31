@@ -1,13 +1,15 @@
 import { midgardCekBytesMemoryWords } from "./cek-memory-size.js";
 import {
+  type Bytes,
+  exactHash,
+  hash32,
+} from "./cek-proof.encode-midgard-cek-term-node.js";
+import {
   asArray,
   asBigInt,
   asBytes,
-  type Bytes,
   DATA_LIST_NODE_DOMAIN,
   DATA_PAIR_NODE_DOMAIN,
-  exactHash,
-  hash32,
   uint32,
   uint64,
   UINT64_MAX,

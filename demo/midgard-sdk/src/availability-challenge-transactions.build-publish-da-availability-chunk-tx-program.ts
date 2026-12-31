@@ -83,7 +83,7 @@ export const buildPublishDaAvailabilityChunkTxProgram = (
       assets: { ...p.thread.assets },
       datum: Availability.encodeDaAvailabilityTrancheDatum(next),
     };
-    const transition =
+    output.assets.lovelace =
       Availability.planDaAvailabilityPublicationValueTransition({
         threadInputLovelace: p.thread.assets.lovelace,
         previousCarrierInputLovelace: p.previousCarrier?.assets.lovelace ?? 0n,
@@ -93,7 +93,6 @@ export const buildPublishDaAvailabilityChunkTxProgram = (
         isFirstPublication: active.latest_carrier_output_index === null,
         parameters: d.parameters,
       });
-    output.assets.lovelace = transition;
     const refs = baseRefs(d);
     let tx = lucid
       .newTx()

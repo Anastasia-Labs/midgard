@@ -25,28 +25,14 @@ import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.
 import { driveMissingRedeemerThread } from "./support/missing-redeemer-emulator.js";
 import {
   buildMissingRedeemerSubject,
+  fieldBytes,
+  largest,
   type MissingRedeemerSubjectShape,
   plutusScript,
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
-
-const fieldBytes = (shape: MissingRedeemerSubjectShape) => {
-  const { nativeTx } = buildMissingRedeemerSubject(shape);
-  return {
-    observers: nativeTx.body.requiredObserversPreimageCbor.length,
-    witnesses: nativeTx.witnessSet.scriptTxWitsPreimageCbor.length,
-    redeemers: nativeTx.witnessSet.redeemerTxWitsPreimageCbor.length,
-  };
-};
-
-/** The largest value in [low, ∞) for which `fits` holds (`fits(low)` must). */
-const largest = (low: number, fits: (value: number) => boolean): number => {
-  let value = low;
-  while (fits(value + 1)) value += 1;
-  return value;
-};
 
 const shapeOf = ({
   count,

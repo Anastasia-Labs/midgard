@@ -184,13 +184,6 @@ export const entry = (key: Buffer, value: Buffer): SDKDa.DaPayloadEntry => [
   value.toString("hex"),
 ];
 
-export const sorted = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
-
 export const LEDGER_OUTPUT_CBOR =
   "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0";
 
@@ -231,19 +224,13 @@ export const encodedEntry = <K, V>({
 }): SDKDa.DaPayloadEntry =>
   entry(encodeData(key, keySchema), encodeData(value, valueSchema));
 
-const traceEntryWithKey = (
-  key: bigint,
-  step: SDK.TransitionStep,
-): SDKDa.DaPayloadEntry =>
+export const traceEntry = (step: SDK.TransitionStep): SDKDa.DaPayloadEntry =>
   encodedEntry({
-    key,
+    key: step.step_index,
     keySchema: Data.Integer() as never,
     value: step,
     valueSchema: SDK.TransitionStepSchema,
   });
-
-export const traceEntry = (step: SDK.TransitionStep): SDKDa.DaPayloadEntry =>
-  traceEntryWithKey(step.step_index, step);
 
 export const eventToStepEntry = (
   key: SDK.EventKey,

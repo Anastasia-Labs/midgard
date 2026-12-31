@@ -1,5 +1,4 @@
 import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { Data, Network } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -7,13 +6,11 @@ import {
   MintingValidator,
   SpendingValidator,
 } from "../../../common.js";
+import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
-  applyBlueprintParams,
-  type FaultProofBlueprint,
-  makeSpendingValidator,
-  tryBuild,
-} from "../blueprint.js";
-import { buildSharedFaultProofContracts } from "../shared.js";
+  buildFaultProofSpendingStep,
+  buildSharedFaultProofContracts,
+} from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
   type FraudProofChain,
@@ -58,81 +55,49 @@ export const buildNoReferenceInputChain = ({
   fraudProof,
   fraudProofTokenAddressData,
   fieldPreimageCertificatePolicyId,
-}: {
-  readonly blueprint: FaultProofBlueprint;
-  readonly network: Network;
-  readonly hubOraclePolicyId: string;
-  readonly computationThread: MintingValidator;
-  readonly fraudProof: AuthenticatedValidator;
-  readonly fraudProofTokenAddressData: Data;
-  readonly fieldPreimageCertificatePolicyId: string;
-}): Effect.Effect<
+}: CertifiedFaultProofChainInputs): Effect.Effect<
   NoReferenceInputFaultProofContracts["noReferenceInput"],
   Error
 > =>
   Effect.gen(function* () {
-    const step04 = yield* tryBuild(
+    const step04 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step04,
+      [
+        fraudProof.policyId,
+        fraudProofTokenAddressData,
+        computationThread.policyId,
+      ],
       "Failed to build no-reference-input step 04",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step04,
-            [
-              fraudProof.policyId,
-              fraudProofTokenAddressData,
-              computationThread.policyId,
-            ],
-          ),
-        ),
     );
 
-    const step03 = yield* tryBuild(
+    const step03 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step03,
+      [step04.spendingScriptHash, computationThread.policyId],
       "Failed to build no-reference-input step 03",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step03,
-            [step04.spendingScriptHash, computationThread.policyId],
-          ),
-        ),
     );
 
-    const step02 = yield* tryBuild(
+    const step02 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step02,
+      [
+        step03.spendingScriptHash,
+        computationThread.policyId,
+        fieldPreimageCertificatePolicyId,
+      ],
       "Failed to build no-reference-input step 02",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step02,
-            [
-              step03.spendingScriptHash,
-              computationThread.policyId,
-              fieldPreimageCertificatePolicyId,
-            ],
-          ),
-        ),
     );
 
-    const step01 = yield* tryBuild(
+    const step01 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step01,
+      [
+        step02.spendingScriptHash,
+        computationThread.policyId,
+        hubOraclePolicyId,
+      ],
       "Failed to build no-reference-input step 01",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            NO_REFERENCE_INPUT_FAULT_PROOF_TITLES.step01,
-            [
-              step02.spendingScriptHash,
-              computationThread.policyId,
-              hubOraclePolicyId,
-            ],
-          ),
-        ),
     );
 
     return {

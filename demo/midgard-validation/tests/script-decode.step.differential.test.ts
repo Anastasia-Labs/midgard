@@ -1,3 +1,4 @@
+import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -24,18 +25,6 @@ import { scriptDecodeStepScripts } from "./fixtures/script-decode-step-v1.vector
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
 const bytes = (value: string): Buffer => Buffer.from(value, "hex");
-
-/** The Flat program wrapped in one definite CBOR byte string. */
-const wrap = (flat: Buffer): Buffer => {
-  const n = flat.length;
-  const head =
-    n < 24
-      ? Buffer.from([0x40 + n])
-      : n < 256
-        ? Buffer.from([0x58, n])
-        : Buffer.from([0x59, n >> 8, n & 255]);
-  return Buffer.concat([head, flat]);
-};
 
 /** The Flat inside a script's CBOR byte-string wrapper. */
 const unwrap = (script: Buffer): Buffer =>
@@ -75,7 +64,7 @@ const PROJECTION: Readonly<
 const walkVerdict = (flat: Buffer) => {
   const { record } = planScriptDecodeWalk(
     SCRIPT_DECODE_LANGUAGE_PLUTUS_V3,
-    wrap(flat),
+    encodeCbor(flat),
     64,
   );
   return record;
@@ -143,7 +132,7 @@ describe("the script-decode step port against the Flat reader", () => {
     "%s ends one-shot where it ends walked",
     { timeout: 60_000 },
     (_label, raw) => {
-      const script = wrap(bytes(raw));
+      const script = encodeCbor(bytes(raw));
       expect(
         scriptDecodeRecordOfScript(SCRIPT_DECODE_LANGUAGE_PLUTUS_V3, script),
       ).toEqual(
@@ -171,7 +160,7 @@ describe("the script-decode step port against the Flat reader", () => {
     expect(
       planScriptDecodeWalk(
         SCRIPT_DECODE_LANGUAGE_PLUTUS_V3,
-        Buffer.concat([wrap(flat), bytes("00")]),
+        Buffer.concat([encodeCbor(flat), bytes("00")]),
         64,
       ).record,
     ).toMatchObject({

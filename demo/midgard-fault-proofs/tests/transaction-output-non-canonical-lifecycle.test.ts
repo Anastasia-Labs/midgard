@@ -268,8 +268,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
           signer: harness.proverSigner,
           threadOutRef,
           evidence,
-          nativeTxCompactCbor: "",
-          witnessSetCompactCbor: "",
           referenceScriptUtxo: references[2]!,
         }),
       );
@@ -517,8 +515,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
           canonicalTx,
           0,
         ),
-      nativeTxCompactCbor: "",
-      witnessSetCompactCbor: "",
     });
     expect(honestScan.scans).toBe(canonicalEvidence.scanControls.length - 1);
     const honestTerminal = await readOutputScanState(
@@ -712,9 +708,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       threadOutRef: authenticated.result.nextThreadOutRef,
       evidence,
       rederive: () => evidenceOf(subject, forced.nativeTx, 0),
-      nativeTxCompactCbor: forced.transaction.submitted_source.compact_cbor,
-      witnessSetCompactCbor:
-        forced.transaction.submitted_source.witness_set_compact_cbor,
     });
     expect(scanned.scans).toBe(evidence.scanControls.length - 1);
     const minted = await captureEmulatorSubmission(harness.emulator, () =>
@@ -811,9 +804,6 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       signer: harness.proverSigner,
       threadOutRef: authenticated.nextThreadOutRef,
       evidence,
-      nativeTxCompactCbor: forced.transaction.submitted_source.compact_cbor,
-      witnessSetCompactCbor:
-        forced.transaction.submitted_source.witness_set_compact_cbor,
       referenceScriptUtxo: references[2]!,
     });
     expect(scanned.terminal).toBe(true);

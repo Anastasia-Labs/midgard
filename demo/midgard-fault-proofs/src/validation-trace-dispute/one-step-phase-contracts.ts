@@ -2,8 +2,6 @@
  * manifest's name for each. */
 import { SCRIPT_SOURCES_REDEEMER_SEMANTIC } from "./one-step-script-sources-redeemer.js";
 
-/** The holders of each phase's resolution, with the deployment manifest's
- * name for each. */
 export const PHASE_CONTRACT_NAMES = Object.freeze({
   compactBindingPrepare: "validationTraceDisputeCompactBindingPrepare",
   compactBindingSemantic: "validationTraceDisputeCompactBindingSemantic",

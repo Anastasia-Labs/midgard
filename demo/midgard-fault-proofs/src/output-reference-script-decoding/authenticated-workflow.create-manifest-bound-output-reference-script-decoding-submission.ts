@@ -5,9 +5,6 @@ import {
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
-import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
-import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { requireScriptDecodeRecordForItem } from "../script-decode/record.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import {
@@ -24,25 +21,17 @@ import { buildOutputReferenceScriptDecodingStep03 } from "./submit-step-03.js";
 import { buildOutputReferenceScriptDecodingStep04 } from "./submit-step-04.js";
 import { buildOutputReferenceScriptDecodingStep05 } from "./submit-step-05.js";
 import { buildOutputReferenceScriptDecodingStep06 } from "./submit-step-06.js";
-import { type OutputReferenceScriptDecodingStage } from "./workflow.js";
 
 export const createManifestBoundOutputReferenceScriptDecodingSubmission = ({
   config,
-  observe,
   resolveStage,
-  stateQueueMutationLeaseCoordinator,
   materials,
 }: {
   readonly config: ManifestBoundOutputReferenceScriptDecodingConfig;
-  readonly observe: (
-    identity: string,
-  ) => Promise<OutputReferenceScriptDecodingStage>;
   readonly resolveStage: OutputReferenceScriptDecodingRuntimeLoader["resolveStage"];
-  readonly stateQueueMutationLeaseCoordinator?: StateQueueMutationLeaseCoordinator;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => ({
-  observe,
   submit: async (
     action:
       | "submitInit"
@@ -51,8 +40,7 @@ export const createManifestBoundOutputReferenceScriptDecodingSubmission = ({
       | "submitOutputScan"
       | "submitReferenceBind"
       | "submitStructuralScan"
-      | "submitStep06"
-      | "removeDescendants",
+      | "submitStep06",
     evidence: OutputReferenceScriptDecodingEvidence,
   ) => {
     if (evidence.subject.transaction_id.length !== 64)
@@ -243,94 +231,19 @@ export const createManifestBoundOutputReferenceScriptDecodingSubmission = ({
         outputReference: result.nextThreadOutRef,
       };
     }
-    if (action === "submitStep06") {
-      const result = await buildOutputReferenceScriptDecodingStep06({
-        lucid: config.lucid,
-        contracts: config.contracts,
-        categoryId: config.binding.resolvedContracts.category.categoryId,
-        signer: config.signer,
-        threadOutRef: required(stage.threadOutRef, "step06 thread out-ref"),
-        evidence,
-        referenceScriptUtxo: config.referenceScripts.step06,
-        witnessReferenceScripts: config.referenceScripts.witnesses,
-      });
-      return {
-        transaction: result.transaction,
-        stage: "proven" as const,
-        txHash: result.transaction.txHash,
-        outputReference: null,
-      };
-    }
-    const result = await buildRemoveFraudulentBlock({
+    const result = await buildOutputReferenceScriptDecodingStep06({
       lucid: config.lucid,
-      blueprint: config.binding.blueprint,
-      deploymentInfo: config.binding.deploymentInfo,
-      network: config.binding.network,
-      signer: config.signer,
-      fraudCategory: "outputReferenceScriptDecoding",
-      fraudulentHeaderHash: config.binding.definition.headerHash,
-      requireReferenceScripts: true,
-      stateQueueMutationLeaseCoordinator:
-        stateQueueMutationLeaseCoordinator ??
-        (() => {
-          throw new Error(
-            "outputReferenceScriptDecoding production removal requires a state-queue mutation lease coordinator",
-          );
-        })(),
-      validFrom: stage.validFrom,
-      validTo: stage.validTo,
-    });
-    return {
-      transaction: result.transaction,
-      stateQueueMutationLease: result.stateQueueMutationLease,
-      // A removal of a successor leaves the fraud proof in place.
-      stage:
-        result.kind === "remove-target"
-          ? ("removed" as const)
-          : ("proven" as const),
-      txHash: result.transaction.txHash,
-      outputReference: null,
-    };
-  },
-  cancel: async (
-    current: "step01" | "step02" | "outputScan" | "referenceBind" | "scan",
-    evidence: OutputReferenceScriptDecodingEvidence,
-  ) => {
-    const stage = await resolveStage({
-      action: "cancel",
-      evidence,
-      currentStage: current,
-    });
-    const index =
-      current === "step01"
-        ? 0
-        : current === "step02"
-          ? 1
-          : current === "outputScan"
-            ? 2
-            : current === "referenceBind"
-              ? 3
-              : 4;
-    const result = await buildLinearFaultCancel({
-      lucid: config.lucid,
-      family: OUTPUT_REFERENCE_SCRIPT_DECODING_CATEGORY_LABEL,
-      steps: config.contracts.steps,
-      computationThread: config.contracts.computationThread,
+      contracts: config.contracts,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
-      threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),
-      referenceScriptUtxo: [
-        config.referenceScripts.step01,
-        config.referenceScripts.step02,
-        config.referenceScripts.step03,
-        config.referenceScripts.step04,
-        config.referenceScripts.step05,
-      ][index]!,
+      threadOutRef: required(stage.threadOutRef, "step06 thread out-ref"),
+      evidence,
+      referenceScriptUtxo: config.referenceScripts.step06,
       witnessReferenceScripts: config.referenceScripts.witnesses,
     });
     return {
       transaction: result.transaction,
-      stage: "cancelled" as const,
+      stage: "proven" as const,
       txHash: result.transaction.txHash,
       outputReference: null,
     };

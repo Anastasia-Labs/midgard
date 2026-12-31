@@ -27,22 +27,14 @@ const address = "addr_test1reference";
 const utxo = ({
   txHash,
   assets,
-  outputIndex = 0,
-  scriptRef,
-  datum,
 }: {
   readonly txHash: string;
   readonly assets: Assets;
-  readonly outputIndex?: number;
-  readonly scriptRef?: UTxO["scriptRef"];
-  readonly datum?: string;
 }): UTxO => ({
   txHash: txHash.padStart(64, "0"),
-  outputIndex,
+  outputIndex: 0,
   address,
   assets,
-  ...(scriptRef === undefined ? {} : { scriptRef }),
-  ...(datum === undefined ? {} : { datum }),
 });
 
 describe("reference-script SDK boundary", () => {

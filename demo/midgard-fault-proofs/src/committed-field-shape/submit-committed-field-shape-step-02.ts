@@ -27,8 +27,7 @@ import {
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -197,12 +196,12 @@ export const buildCommittedFieldShapeStep02 = async ({
   }) satisfies BuildTxWithRedeemer;
   const computationThreadMintCarriage = witnessMintingPolicyCarriage({
     script: contracts.computationThread.mintingScript,
-    referenceUtxo: witnessReferenceScripts?.computationThreadMint,
+    referenceUtxo: witnessReferenceScripts.computationThreadMint,
     label: `${STEP_LABEL} computation-thread mint`,
   });
   const fraudProofMintCarriage = witnessMintingPolicyCarriage({
     script: contracts.fraudProof.mintingScript,
-    referenceUtxo: witnessReferenceScripts?.fraudProofMint,
+    referenceUtxo: witnessReferenceScripts.fraudProofMint,
     label: `${STEP_LABEL} fraud-proof mint`,
   });
   const referenceInputs = [
@@ -215,7 +214,7 @@ export const buildCommittedFieldShapeStep02 = async ({
     ...computationThreadMintCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
   ];
-  const base = funding.tx
+  const tx = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
     .mintAssets({ [fraudProofUnit]: 1n }, fraudProofMintRedeemer)
@@ -228,9 +227,6 @@ export const buildCommittedFieldShapeStep02 = async ({
       },
     )
     .readFrom(referenceInputs);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(base),
-  );
   const signed = await completeStep(tx, funding);
   if (
     spendLayout === undefined ||
@@ -249,12 +245,12 @@ export const buildCommittedFieldShapeStep02 = async ({
       },
       {
         role: "V1 fraud-proof computation-thread minting",
-        utxo: witnessReferenceScripts?.computationThreadMint,
+        utxo: witnessReferenceScripts.computationThreadMint,
         expectedScript: contracts.computationThread.mintingScript,
       },
       {
         role: "V1 fraud-proof token minting",
-        utxo: witnessReferenceScripts?.fraudProofMint,
+        utxo: witnessReferenceScripts.fraudProofMint,
         expectedScript: contracts.fraudProof.mintingScript,
       },
     ],

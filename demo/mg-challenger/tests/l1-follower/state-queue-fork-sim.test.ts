@@ -43,7 +43,6 @@ const isProtocolOutput = (output: SimOutput): boolean =>
 
 const TRAFFIC = {
   commitChance: 0.6,
-  attestChance: 0.4,
   mergeChance: 0.15,
 } as const;
 

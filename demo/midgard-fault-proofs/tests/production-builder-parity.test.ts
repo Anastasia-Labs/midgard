@@ -10,7 +10,6 @@ import { applyObserverOrderInvalidScripts } from "../src/observer-order-invalid/
 import { applyObserversForbiddenScripts } from "../src/observers-forbidden-on-untagged-network/contracts.js";
 import { applyOutputReferenceScriptDecodingScripts } from "../src/output-reference-script-decoding/contracts.js";
 import { applyProtectedOutputSignerMissingScripts } from "../src/protected-output-signer-missing/contracts.js";
-import { applyRedeemerCanonicityScripts } from "../src/redeemer-canonicity/contracts.js";
 import { applyResolvedOutputNonCanonicalScripts } from "../src/resolved-output-non-canonical/contracts.js";
 import { applySpendInputSignerMissingScripts } from "../src/spend-input-signer-missing/contracts.js";
 import { applyTransactionOutputNonCanonicalScripts } from "../src/transaction-output-non-canonical/contracts.js";
@@ -50,7 +49,6 @@ const builders = [
     applyOutputReferenceScriptDecodingScripts,
   ],
   ["protected-output-signer-missing", applyProtectedOutputSignerMissingScripts],
-  ["redeemer-canonicity", applyRedeemerCanonicityScripts],
   ["resolved-output-non-canonical", applyResolvedOutputNonCanonicalScripts],
   ["spend-input-signer-missing", applySpendInputSignerMissingScripts],
   [

@@ -74,7 +74,6 @@ export type EmulatorFixture = {
     readonly daCosignerSeedPhrase: string;
   };
   readonly emulator: Emulator;
-  readonly emulatorCreationTimeMs: number;
   readonly contracts: SDK.MidgardValidators;
   readonly referenceScripts: DepositFlowReferenceScripts;
   readonly operatorAccount: ReturnType<typeof generateEmulatorAccount>;
@@ -202,7 +201,6 @@ const deployFixture = async (): Promise<{
     EMULATOR_PROTOCOL_PARAMETERS,
   );
   const creation = { time: emulator.time, slot: emulator.slot };
-  const emulatorCreationTimeMs = emulator.now();
   const operatorLucid = await makeCustomLucid(emulator);
   const depositorLucid = await makeCustomLucid(emulator);
   const referenceScriptsLucid = await makeCustomLucid(emulator);
@@ -251,7 +249,6 @@ const deployFixture = async (): Promise<{
   return {
     fixture: {
       emulator,
-      emulatorCreationTimeMs,
       contracts,
       referenceScripts,
       operatorAccount,
@@ -280,7 +277,6 @@ const restoreFixture = async (
     recreateLucid(emulator, deployed.creation, seedPhrase, makeCustomLucid);
   return {
     emulator,
-    emulatorCreationTimeMs: deployed.creation.time,
     contracts: structuredClone(deployed.contracts),
     referenceScripts: structuredClone(deployed.referenceScripts),
     operatorAccount,
@@ -360,9 +356,6 @@ export const runNodeDatabaseEffect = <A, E>(
     ),
   );
 
-/**
- * Builds the filesystem paths used by the emulator runtime.
- */
 export const makeRuntimePaths = () => {
   const suffix = randomUUID();
   const ledgerMpfPath = `/tmp/midgard-deposit-flow-${suffix}-ledger`;

@@ -70,7 +70,7 @@ export const functionChain = (sourceCode, node) => [
   ...sourceCode.getAncestors(node).filter(isFunction),
 ];
 
-const resolveVariable = (sourceCode, identifier) => {
+export const resolveVariable = (sourceCode, identifier) => {
   let scope = sourceCode.getScope(identifier);
   while (scope !== null) {
     const variable = scope.set.get(identifier.name);

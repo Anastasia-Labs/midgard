@@ -102,7 +102,7 @@ const positionalCategoryProofs = Object.fromEntries(
 ) as DeploymentManifestFraudProofCatalogueIdentity["categories"];
 
 /** Exact positional identity for the current canonical deployment registry. */
-export const POSITIONAL_FRAUD_PROOF_CATALOGUE_ROOT = Buffer.from(
+const POSITIONAL_FRAUD_PROOF_CATALOGUE_ROOT = Buffer.from(
   positionalTrie.hash,
 ).toString("hex");
 

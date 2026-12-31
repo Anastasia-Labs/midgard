@@ -380,7 +380,7 @@ export const runE2EL2StressThroughput = async (
       ? {
           transactions: pendingFinalityTransactions.map((entry) => entry.tx),
           summary: {
-            mode: "post-submit-bounded" as const,
+            mode: "post-submit-bounded",
             maxConcurrentRequests: Math.max(
               1,
               config.finalityObserverMaxConcurrentRequests,
@@ -495,7 +495,6 @@ export const runE2EL2StressThroughput = async (
     observedCommittedCount,
     startedAt,
     submissionFinishedAt,
-    finishedAt,
     transactions: sortedTransactions,
     ...(dbMetricSources === undefined ? {} : { dbSources: dbMetricSources }),
     ...(runtime.fullFinalityDrainProof === undefined

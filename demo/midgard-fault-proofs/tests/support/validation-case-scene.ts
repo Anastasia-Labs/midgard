@@ -378,7 +378,10 @@ export const setUpCaseWorld = async (): Promise<CaseWorld> => {
 };
 
 /** The script reference for `script`, which the world published. */
-export const referenceOf = (world: CaseWorld, script: DeployedScript) => {
+export const referenceOf = (
+  world: CaseWorld,
+  script: Pick<DeployedScript, "hash">,
+) => {
   const reference = world.scriptReferences.get(script.hash);
   if (reference === undefined) throw new Error("unpublished script");
   return reference;

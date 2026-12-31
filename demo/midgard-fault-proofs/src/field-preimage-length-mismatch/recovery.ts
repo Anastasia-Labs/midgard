@@ -241,12 +241,8 @@ export const createFieldPreimageLengthRecoveryPorts = (
     const evidence = requireMaterial(artifact);
     if (!inDomainFieldPreimageLengthEvidence(evidence)) return null;
     if (
-      action.input.stage !== "step_02" &&
-      action.input.stage !== "step_03" &&
-      !(
-        action.input.stage === "step_01" &&
-        evidence.prepared.sourceKind === "normal"
-      )
+      action.input.stage === "step_01" &&
+      evidence.prepared.sourceKind !== "normal"
     )
       return null;
     const planned = planFieldPreimageLengthCarriage({ workflow, evidence });

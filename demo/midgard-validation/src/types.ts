@@ -192,9 +192,6 @@ export type PhaseBResult = {
   readonly rejected: readonly RejectedTx[];
 };
 
-/**
- * Configuration knobs for phase-A validation.
- */
 export type PhaseAConfig = {
   readonly expectedNetworkId: bigint;
   readonly minFeeA: bigint;
@@ -237,9 +234,6 @@ export type LocalScriptEvalResult =
       readonly cause?: unknown;
     };
 
-/**
- * Configuration knobs for phase-B validation.
- */
 export type PhaseBConfig = {
   readonly nowCardanoSlotNo: bigint;
   /**

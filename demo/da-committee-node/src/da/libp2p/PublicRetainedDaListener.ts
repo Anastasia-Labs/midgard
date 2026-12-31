@@ -43,7 +43,6 @@ type PublicRetainedDaRuntimeNode = {
     },
   ): Promise<void> | void;
   unhandle(protocol: string): Promise<void> | void;
-  getProtocols?(): readonly string[];
   getMultiaddrs?(): readonly { toString(): string }[];
 };
 

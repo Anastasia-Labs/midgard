@@ -80,7 +80,7 @@ const commitChain = async () => {
     listOrderTransaction(deployment, "deposit", ID.depositAfterCommit),
     forcedOrderTransaction(deployment, ID.forcedAfterCommit),
   ]);
-  const laterBlock = chain.next([
+  chain.next([
     listOrderTransaction(deployment, "deposit", ID.depositLaterBlock),
   ]);
   chain.empties(RELEASE_FINALITY_DEPTH - 2);
@@ -92,12 +92,10 @@ const commitChain = async () => {
   expect(header.observedBlockHash).toBe(commitBlock.point.blockHash);
   return {
     follower,
-    chain,
     header,
     forcedTx,
     initializationBlock,
     commitBlock,
-    laterBlock,
   };
 };
 

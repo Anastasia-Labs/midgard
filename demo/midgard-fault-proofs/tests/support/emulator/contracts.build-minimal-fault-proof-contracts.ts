@@ -814,8 +814,6 @@ export const buildMinimalFaultProofContracts = async (
           hubOraclePolicyId: hubOracle.policyId,
           stateQueuePolicyId: productionStateQueue.policyId,
           fieldPreimageCertificatePolicyId,
-          referenceScriptAuthPolicyId:
-            referenceScriptAuthPolicyId ?? base.referenceScriptAuth.policyId,
         };
   const canonicalDecodability: CanonicalDecodabilityContracts | undefined =
     directRecord(

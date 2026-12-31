@@ -13,34 +13,16 @@ import {
   encodeMidgardTxOutput,
   type MidgardVersionedScript,
 } from "@al-ft/midgard-core";
-import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import {
-  type BuildTxWithRedeemer,
-  generateEmulatorAccount,
-  Lucid,
-  type Script,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { generateEmulatorAccount, Lucid } from "@lucid-evolution/lucid";
 import { afterAll, describe, expect, it } from "vitest";
 
-import type { DirectPurposeTransition } from "../src/direct-purpose-family/custody.js";
-import {
-  type DirectPurposeRole,
-  directPurposeRoleValidator,
-} from "../src/direct-purpose-family/family.js";
-import { EXECUTION_NATIVE_SCRIPT_INVALID_FAMILY } from "../src/execution-native-script-invalid/contracts.js";
+import type { DirectPurposeRole } from "../src/direct-purpose-family/family.js";
 import { prepareExecutionNativeScriptInvalidProof } from "../src/execution-native-script-invalid/prover.js";
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
-import { faultProofFieldOpening } from "../src/field-opening.publish-fault-proof-field-carriage.js";
 import type { LedgerEntry } from "../src/ledger-at.js";
-import {
-  getCompiledScript,
-  phasMembershipRewardAddress,
-  resolveProverSigner,
-} from "../src/runtime.js";
-import { PHAS_MEMBERSHIP_WITHDRAW_TITLE } from "../src/step-support.js";
-import { computationThreadOutputPredicate } from "../src/tx-layout.js";
+import { resolveProverSigner } from "../src/runtime.js";
+import { strangerTransition } from "./support/direct-purpose-stranger.js";
 import {
   driveDirectWalkThread,
   makeDirectWalkHarness,
@@ -112,84 +94,23 @@ const strangerAtEveryRole = async (
     harness.proverSigner.paymentKeyHash,
   );
 
-  const phasScript: Script = {
-    type: "PlutusV3",
-    script: getCompiledScript(
-      harness.realBlueprint,
-      PHAS_MEMBERSHIP_WITHDRAW_TITLE,
-    ),
-  };
-  const phasReward = phasMembershipRewardAddress(network, phasScript);
-
-  /** The planned transition, built and signed by the stranger alone. */
-  const strangerTransition = async (
-    thread: UTxO,
-    transition: DirectPurposeTransition,
-  ) => {
-    const next = directPurposeRoleValidator(
-      EXECUTION_NATIVE_SCRIPT_INVALID_FAMILY,
-      harness.direct,
-      transition.next,
-    );
-    const label = `stranger ${transition.label}`;
-    const carriage = transition.fields.flatMap((field) =>
-      run.custody.carriage(field),
-    );
-    const redeemer = ((ctx) =>
-      transition.redeemer({
-        indices: {
-          input_index: SDK.requireInputIndex(ctx, thread, label),
-          output_index: SDK.requireUniqueOutputIndex(
-            ctx.outputs,
-            computationThreadOutputPredicate({
-              address: next.spendingScriptAddress,
-              datum: transition.datum,
-              unit: run.unit,
-            }),
-            label,
-          ),
-        },
-        open: (field) =>
-          faultProofFieldOpening({
-            planned: run.prepared.plan(field).openingPlan,
-            referenceInputs: ctx.referenceInputs,
-            certificatePolicyId:
-              harness.direct.fieldPreimageCertificatePolicyId,
-            label: `${label} field ${field.toString()}`,
-          }),
-        ctx,
-        thread,
-        unit: run.unit,
-        nextAddress: next.spendingScriptAddress,
-      })) satisfies BuildTxWithRedeemer;
-    let tx = strangerLucid
-      .newTx()
-      .collectFrom([thread], redeemer)
-      .readFrom([
-        references.get(transition.role)!.utxo,
-        ...carriage,
-        ...(transition.membership === undefined
-          ? []
-          : [harness.witnessReferenceScripts.phasMembershipWithdraw!]),
-      ])
-      .pay.ToContract(
-        next.spendingScriptAddress,
-        { kind: "inline", value: transition.datum },
-        thread.assets,
-      )
-      .addSignerKey(strangerSigner.paymentKeyHash);
-    if (transition.membership !== undefined)
-      tx = tx.withdraw(phasReward, 0n, transition.membership.redeemer);
-    const signed = await (await tx.complete({ localUPLCEval: true })).sign
-      .withWallet()
-      .complete();
-    await strangerLucid.awaitTx(await signed.submit());
-  };
-
   let thread = run.thread;
   const refused: DirectPurposeRole[] = [];
   for (const transition of run.prepared.transitions) {
-    await expectOnchainRefusal(() => strangerTransition(thread, transition));
+    await expectOnchainRefusal(() =>
+      strangerTransition(
+        {
+          harness,
+          scenario,
+          reference: (role) => references.get(role)!.utxo,
+          strangerLucid,
+          strangerSigner,
+        },
+        run.custody,
+        thread,
+        transition,
+      ),
+    );
     refused.push(transition.role);
     thread = (
       await submitDirectPurposeTransition(run.custody, thread, transition)

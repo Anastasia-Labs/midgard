@@ -363,8 +363,6 @@ describe(
         // Merge the block: confirmed state, settlement and SQL all advance.
         await attestQueuedStateQueueHeader({
           fixture,
-          lucidService,
-          globals: h.globals,
           headerHash,
         });
         // A pre-committed header has no DA attestation timeout.

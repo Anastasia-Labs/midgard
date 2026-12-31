@@ -19,8 +19,7 @@ const T = { slot: 4_200, blockHash: "ab".repeat(32) };
 /** A committee env over a deployment whose manifest records `l1Origin` T. */
 const recordedEnv = async () => {
   const dir = await tempDir();
-  const { l1Origin: _l1Origin, ...identity } = await readDaDeploymentFixture();
-  const withOrigin = { ...identity, l1Origin: T };
+  const withOrigin = { ...(await readDaDeploymentFixture()), l1Origin: T };
   const deploymentInfoPath = join(dir, "deployment.json");
   const manifestPath = join(dir, "manifest.json");
   await writeFile(deploymentInfoPath, JSON.stringify(withOrigin));

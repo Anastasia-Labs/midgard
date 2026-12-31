@@ -63,11 +63,10 @@ describe("mint-authorization direction-B emulator lifecycle", () => {
       mintItemCbors: [directionB.mintItemCbor],
       addrWitnessItemCbors: addressWitnessItemCbors(2),
     });
-    const scenario = await setupMintAuthorizationScenario({
+    const { block, setup } = await setupMintAuthorizationScenario({
       harness,
       subject,
     });
-    const { block, setup } = scenario;
     if (block.txInclusion === null) {
       throw new Error("normal mint-authorization fixture has no inclusion");
     }

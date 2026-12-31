@@ -17,48 +17,23 @@ import {
   type LandedBlockRow,
   retrieveRows,
 } from "../src/landed-blocks/store.js";
-import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
 import {
   A1,
   type Block,
-  block,
   entry,
   fixture,
   G0,
-  G1,
-  harness,
   inInstalledNode,
   localFaultAlarms,
+  ownBlockOnA,
   ports,
   queueOf,
-  rootOf,
 } from "./landed-blocks-own.fixture.js";
 
-const B1 = entry("b1", 5_000_000n);
-
-/** `a`, own block `b` on it with its journal, and a harness that holds
- * both journals. */
+/** `ownBlockOnA` on a fresh fixture, with a run over a queue of `nodes`. */
 const setup = async () => {
   const fx = await fixture();
-  const { a } = fx;
-  const b = block(
-    3,
-    { hash: a.hash, root: a.header.utxosRoot, endTime: a.header.endTime },
-    await rootOf([G1, B1]),
-  );
-  const state = harness();
-  state.journals.set(a.hash, fx.journalA);
-  state.journals.set(b.hash, {
-    baseTailHeaderHash: a.hash,
-    baseUtxosRoot: a.header.utxosRoot,
-    expectedUtxosRoot: b.header.utxosRoot,
-    spent: [A1.outref],
-    produced: [B1],
-    depositIds: [],
-    withdrawals: [],
-    forcedIds: [],
-    txIds: [simDigest("own:tx-b")],
-  });
+  const { b, state } = await ownBlockOnA(fx);
   const process = (nodes: readonly Block[]) =>
     processLandedQueue(ports(state), queueOf(fx.genesisState, nodes));
   return { ...fx, b, state, process };

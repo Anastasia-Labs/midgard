@@ -245,8 +245,6 @@ export const DoubleWithdrawStep02CarriedSpendRedeemer =
     DoubleWithdrawStep02CarriedSpendRedeemerSchema,
   );
 
-// ## Step resolver
-
 // ## Handoffs
 
 /**

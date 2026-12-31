@@ -126,14 +126,11 @@ export type ProtectedOutputSignerMissingStage = Readonly<{
   forcedDirection?: bigint;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
-  publishedCarriageUtxos?: readonly UTxO[];
   publishedProofChunks?: readonly PublishedProofChunk[];
-  certificateUtxo?: UTxO;
   validFrom?: bigint;
   validTo?: bigint;
 }>;
 
-/** Derives the only admissible family evidence from L1-bound public retained DA. */
 export type ProtectedOutputSignerMissingAuthenticatedSource = Readonly<{
   nativeTxCompactCbor: string;
   witnessSetCompactCbor: string;
@@ -143,7 +140,6 @@ export type ProtectedOutputSignerMissingAuthenticatedSource = Readonly<{
   forcedDirection?: bigint;
 }>;
 
-/** Complete replay member: scans every accepted field-2 output and exact forced reason. */
 export type ProtectedOutputSignerMissingRuntimeLoader = Readonly<{
   config: LoadManifestBoundProtectedOutputSignerMissingConfig;
   observe: (identity: string) => Promise<ProtectedOutputSignerStage>;

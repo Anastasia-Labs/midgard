@@ -10,7 +10,7 @@
  *
  * Rows here: script-decode staging and run, and the validation-trace
  * dispute's pending claim, case and bond; field publication and certificate
- * rows are in `own-field-carriage-installed.ts`. Other roles join later.
+ * rows are in `own-field-carriage-installed.ts`.
  */
 import {
   CML,

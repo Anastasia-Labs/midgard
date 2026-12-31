@@ -76,7 +76,6 @@ export const createWatcherJournalDatabase = (
     return name;
   };
 
-  // A journal's revision counter.
   const readRevision = (journal: WatcherJournalName): number => {
     const stored = prepare(
       "SELECT revision FROM watcher_journal_heads WHERE journal = ?",

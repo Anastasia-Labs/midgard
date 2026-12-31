@@ -38,12 +38,9 @@ import type {
   RealStateQueueWitnessContext,
 } from "../utils/scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 import {
-  type BuiltCommitTx,
   type CommitBlock,
   type CommitBuildResult,
   commitSubmitDeferError,
-  commitSubmitDeferMessage,
-  type PrepareDaCommitProofFn,
 } from "./build-unsigned-tx.types.js";
 import { coSignCommitExtraSigners } from "./co-sign-extra-signers.js";
 import {
@@ -53,13 +50,7 @@ import {
   verifyCommitTailUnchangedLocal,
 } from "./state-queue.js";
 
-export {
-  type BuiltCommitTx,
-  type CommitBuildResult,
-  commitSubmitDeferError,
-  commitSubmitDeferMessage,
-  type PrepareDaCommitProofFn,
-};
+export { commitSubmitDeferError };
 
 const COMMIT_WINDOW_STABILIZATION_MAX_ATTEMPTS = 4;
 
@@ -188,11 +179,10 @@ export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
           ? HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS
           : COMMIT_MINIMUM_FUTURE_BUFFER_MS,
       });
-    const fixedHistoryEnd = fixedBlockTimeMs;
     const finalEndTimeCap =
-      fixedHistoryEnd === undefined
+      fixedBlockTimeMs === undefined
         ? maximumEndTimeMs
-        : Math.min(fixedHistoryEnd, maximumEndTimeMs ?? fixedHistoryEnd);
+        : Math.min(fixedBlockTimeMs, maximumEndTimeMs ?? fixedBlockTimeMs);
     const enforceCommitValidityCap = (
       commitValidityWindow: ReturnType<typeof resolveCommitValidityWindow>,
       stage: string,

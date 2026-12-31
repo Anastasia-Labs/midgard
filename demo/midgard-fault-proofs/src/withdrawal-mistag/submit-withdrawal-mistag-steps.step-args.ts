@@ -284,9 +284,23 @@ export const stepArgs = (
   },
 ) => {
   const inline = inlineStepArgs(args);
-  const { input_index, output_index, ...rest } = inline;
+  const { input_index, output_index, ...payload } = inline;
   const indexes = { input_index, output_index };
-  const payload = { ...rest };
+  const structuredEvidence = (references: readonly UTxO[]) => ({
+    StructuredEvidence: {
+      tree: structuredDataTreeData(
+        structuredDataPublicationPlan(
+          withdrawalMistagStepPayloadCbor(args.prepared, args.stepIndex),
+        ).tree,
+        (index) =>
+          requireReferenceInputIndex(
+            args.ctx,
+            references[index]!,
+            "withdrawal evidence",
+          ),
+      ),
+    },
+  });
   if (args.stepIndex === 0 && "hub_ref_input_index" in payload) {
     const {
       hub_ref_input_index,
@@ -300,24 +314,7 @@ export const stepArgs = (
       payload:
         args.evidenceReferences === undefined
           ? { InlineEvidence: { value: { committed_withdrawal } } }
-          : {
-              StructuredEvidence: {
-                tree: structuredDataTreeData(
-                  structuredDataPublicationPlan(
-                    withdrawalMistagStepPayloadCbor(
-                      args.prepared,
-                      args.stepIndex,
-                    ),
-                  ).tree,
-                  (index) =>
-                    requireReferenceInputIndex(
-                      args.ctx,
-                      args.evidenceReferences![index]!,
-                      "withdrawal evidence",
-                    ),
-                ),
-              },
-            },
+          : structuredEvidence(args.evidenceReferences),
     };
   }
   return {
@@ -325,24 +322,7 @@ export const stepArgs = (
     payload:
       args.evidenceReferences === undefined
         ? { InlineEvidence: { value: payload } }
-        : {
-            StructuredEvidence: {
-              tree: structuredDataTreeData(
-                structuredDataPublicationPlan(
-                  withdrawalMistagStepPayloadCbor(
-                    args.prepared,
-                    args.stepIndex,
-                  ),
-                ).tree,
-                (index) =>
-                  requireReferenceInputIndex(
-                    args.ctx,
-                    args.evidenceReferences![index]!,
-                    "withdrawal evidence",
-                  ),
-              ),
-            },
-          },
+        : structuredEvidence(args.evidenceReferences),
   };
 };
 

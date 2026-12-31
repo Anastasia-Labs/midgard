@@ -2,13 +2,13 @@ import {
   encodeMidgardTxOutput,
   protectMidgardAddress,
 } from "@al-ft/midgard-core/codec";
-import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { RejectCodes } from "../src/index.js";
 import { MidgardRedeemerTag } from "../src/midgard-redeemers.js";
 import {
+  FOREIGN_ADDRESS_BYTES,
   phaseBRejection,
   scriptAddressBytes,
 } from "./reject-subject.support.js";
@@ -32,16 +32,6 @@ import {
  * in field order where the namespace is sorted, or skipped native executions
  * names the sound subject instead and fails.
  */
-
-const foreignKey = CML.PrivateKey.generate_ed25519();
-const foreignAddress = CML.EnterpriseAddress.new(
-  0,
-  CML.Credential.new_pub_key(foreignKey.to_public().hash()),
-).to_address();
-afterAll(() => {
-  foreignAddress.free();
-  foreignKey.free();
-});
 
 const funded = makeOutput(FUNDED_OUTPUT_LOVELACE);
 const passing = nativeScriptWitness({ type: "all", scripts: [] });
@@ -169,7 +159,7 @@ describe("phase B script-source subjects", () => {
           funded,
           makeOutput(
             FUNDED_OUTPUT_LOVELACE,
-            protectMidgardAddress(Buffer.from(foreignAddress.to_raw_bytes())),
+            protectMidgardAddress(FOREIGN_ADDRESS_BYTES),
           ),
         ],
       }),

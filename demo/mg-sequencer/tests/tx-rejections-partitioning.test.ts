@@ -9,10 +9,8 @@ import {
   resetApplicationTables,
 } from "./utils.js";
 
-const runDb = <A, E>(eff: Effect.Effect<A, E, never>) => Effect.runPromise(eff);
-
 const withReset = <A, E>(body: Effect.Effect<A, E, SqlClient.SqlClient>) =>
-  runDb(
+  Effect.runPromise(
     provideDatabaseLayers(
       Effect.gen(function* () {
         yield* resetApplicationTables;
@@ -261,10 +259,10 @@ describe("tx_rejections daily range partitioning and O(1) partition-drop retenti
           "day3",
         );
 
-        // Run O(1) partition-drop retention via pruneOlderThan at cutoff = 2025-02-03T06:00:00Z.
+        // Run O(1) partition-drop retention via prunePartitionsOlderThan at cutoff = 2025-02-03T06:00:00Z.
         // day1 and day2 MUST be dropped, day0Default MUST be pruned from *_default,
         // and day3 MUST remain intact.
-        const pruned = yield* TxRejectionsDB.pruneOlderThan(cutoff);
+        const pruned = yield* TxRejectionsDB.prunePartitionsOlderThan(cutoff);
         expect(pruned.droppedRejectionPartitions).toEqual([p1Rej, p2Rej]);
         expect(pruned.droppedCausePartitions).toEqual([p1Cause, p2Cause]);
         expect(pruned.prunedDefaultRows).toBe(1);

@@ -1,6 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
-
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { encodeMidgardCekPlutusData } from "@al-ft/midgard-validation/cek-constant";
 import {
@@ -18,32 +15,7 @@ import {
   makeMidgardTxOutput,
   makeOutRefCbor,
 } from "./midgard-output-helpers.js";
-
-type BlueprintValidator = {
-  readonly title: string;
-  readonly compiledCode: string;
-};
-
-const alwaysSucceedsBlueprintPath = path.resolve(
-  __dirname,
-  "../blueprints/always-succeeds/plutus.json",
-);
-
-const alwaysSucceedsBlueprint = JSON.parse(
-  fs.readFileSync(alwaysSucceedsBlueprintPath, "utf8"),
-) as {
-  readonly validators: readonly BlueprintValidator[];
-};
-
-const loadAlwaysSucceedsCompiledCode = (title: string): string => {
-  const compiledCode = alwaysSucceedsBlueprint.validators.find(
-    (validator) => validator.title === title,
-  )?.compiledCode;
-  if (compiledCode === undefined) {
-    throw new Error(`missing always-succeeds blueprint entry: ${title}`);
-  }
-  return compiledCode;
-};
+import { loadAlwaysSucceedsCompiledCode } from "./native-transaction-integration.script-witness-item-to-versioned.js";
 
 export const MIDGARD_SPEND_GUARD_SCRIPT_HEX = loadAlwaysSucceedsCompiledCode(
   "midgard.midgard_v1_spend_guard.else",

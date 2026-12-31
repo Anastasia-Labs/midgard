@@ -48,7 +48,6 @@ export const registerFinalAcceptance = (
         await provisionReserveFloat(
           context.layout,
           context.run,
-          journal,
           undefined,
           abort.signal,
         );

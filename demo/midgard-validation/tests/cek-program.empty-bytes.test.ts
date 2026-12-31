@@ -4,27 +4,24 @@ import {
   type MidgardCekDirectValueWitness,
   semanticizeMidgardCekDirectConstant,
 } from "../src/cek-builtin.js";
-import {
-  decodeMidgardCekConstantWitness,
-  encodeMidgardCekPlutusData,
-} from "../src/cek-constant.js";
+import { encodeMidgardCekPlutusData } from "../src/cek-constant.js";
 import { executeMidgardCekStructuralProgram } from "../src/cek-executor.js";
-import {
-  MidgardCekErrorCodes,
-  verifyMidgardCekCoreStep,
-} from "../src/cek-machine.js";
-import { CardanoFlatRefusal } from "../src/cek-program.cardano-flat.js";
+import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
 import {
   midgardEnvelopeDataFromCborIterative,
   plutusDataFromCborIterative,
 } from "../src/plutus-data-iterative.decode.js";
-import { DataB, DataConstr, DataI } from "../src/uplc-data.js";
 import {
   EMPTY_BYTES_CONSTANTS,
   EMPTY_BYTES_REFUSED,
   EMPTY_BYTES_RUNS,
   EMPTY_BYTES_STRUCTURED_RUNS,
 } from "./cek-program.empty-bytes.vectors.js";
+import {
+  cardanoResult,
+  invalidDataRefusal,
+  prove,
+} from "./helpers/cek-data-constant-runs.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
 /**
@@ -50,74 +47,6 @@ const programView = (flat: Buffer) => {
       .sort(),
     program,
   };
-};
-
-/** The detail of the `invalidData` refusal building the program raises. */
-const invalidDataRefusal = (flat: Buffer): string => {
-  try {
-    buildCekProgramFromRawFlat(flat);
-  } catch (error) {
-    expect(error).toBeInstanceOf(CardanoFlatRefusal);
-    expect((error as CardanoFlatRefusal).refusal).toBe("invalidData");
-    return `${(error as CardanoFlatRefusal).bitOffset}: ${(error as CardanoFlatRefusal).detail}`;
-  }
-  throw new Error("the program was accepted");
-};
-
-/**
- * Runs the program in proof mode and checks every recorded step. A program
- * returning its builtin's result rather than unit halts with the non-unit
- * error after the whole run is charged; the result is read from the last
- * builtin step.
- */
-const prove = (flat: Buffer) => {
-  const { program } = programView(flat);
-  const execution = executeMidgardCekStructuralProgram({
-    root: program.termRoot,
-    material: program.material.values(),
-    constantWitnesses: program.constantWitnesses,
-    maxSteps: 64,
-  });
-  expect(execution.terminalState.mode).toBe("haltError");
-  expect(execution.terminalState.auxiliary).toBe(
-    MidgardCekErrorCodes.NonUnitHalt,
-  );
-  expect(
-    execution.steps.every((step) =>
-      verifyMidgardCekCoreStep(step.pre, step.post, step.witness),
-    ),
-  ).toBe(true);
-  const builtinStep = [...execution.steps]
-    .reverse()
-    .find(
-      (step) =>
-        step.witness.kind === "executeBuiltinDirect" ||
-        step.witness.kind === "executeBuiltinSemantic",
-    );
-  let result: unknown;
-  if (
-    builtinStep !== undefined &&
-    (builtinStep.witness.kind === "executeBuiltinDirect" ||
-      builtinStep.witness.kind === "executeBuiltinSemantic") &&
-    builtinStep.witness.result.kind === "constant"
-  ) {
-    result = decodeMidgardCekConstantWitness(
-      builtinStep.witness.result.witness,
-    ).payload;
-  }
-  return {
-    cpu: execution.terminalState.cpu,
-    memory: execution.terminalState.memory,
-    result,
-  };
-};
-
-const cardanoResult = (result: unknown): string => {
-  if (result instanceof DataB) return `(con bytestring #${hex(result.bytes)})`;
-  if (result instanceof DataI) return `(con integer ${result.int})`;
-  if (result instanceof DataConstr && result.fields.length === 0)
-    return `(con bool ${result.constr === 1n ? "True" : "False"})`;
-  throw new Error("unexpected builtin result");
 };
 
 // [payload, its canonical serialisation], the second as Cardano's

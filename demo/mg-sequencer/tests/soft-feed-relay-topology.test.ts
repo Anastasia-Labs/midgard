@@ -1,13 +1,11 @@
-import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
-import { computeHash28 } from "@al-ft/midgard-core/codec";
 import {
   decodeSoftFeedEnvelope,
   SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   SoftFeedContentEncoding,
   softFeedGossipTopic,
-  type SoftFeedSigner,
   type SoftFeedTxDelta,
   verifyAndDecodeSoftFeedBatch,
   verifySoftFeedEnvelope,
@@ -36,26 +34,11 @@ import {
   type SoftFeedPublisherDropReason,
 } from "../src/soft-feed/publisher.js";
 import { startSoftFeedRelayPublisherTransport } from "../src/soft-feed/relay-transport.js";
+import { makeOperatorSigner } from "./helpers/soft-feed-signer.js";
 
 const POLICY_ID = "5e".repeat(28);
 const PARENT_1 = "11".repeat(28);
 const PARENT_2 = "22".repeat(28);
-
-const makeSigner = (): Readonly<{
-  signer: SoftFeedSigner;
-  operatorKeyHash: string;
-}> => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const spki = publicKey.export({ format: "der", type: "spki" });
-  const rawPub = Buffer.from(spki.subarray(spki.length - 32));
-  return {
-    operatorKeyHash: computeHash28(rawPub).toString("hex"),
-    signer: {
-      verificationKeyHex: rawPub.toString("hex"),
-      sign: (msg) => Buffer.from(sign(null, msg, privateKey)).toString("hex"),
-    },
-  };
-};
 
 const makeDelta = (index: number, txCborOverride?: Buffer): SoftFeedTxDelta => {
   const txId = Buffer.alloc(32);
@@ -88,7 +71,7 @@ const waitFor = async (
 
 describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
   it("streams enqueueBatch with async zstd compression, auto-splits oversized incompressible batches, and surfaces queue-full drops", async () => {
-    const { signer, operatorKeyHash } = makeSigner();
+    const { signer, operatorKeyHash } = makeOperatorSigner();
     const wires: Uint8Array[] = [];
     const pub = createSoftFeedPublisher({
       hubOraclePolicyId: POLICY_ID,
@@ -210,7 +193,7 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
   });
 
   it("publishes over real libp2p 2-tier relay transport (1 sequencer -> 2 relays -> 6 subscribers) with constant 2-peer egress", async () => {
-    const { signer, operatorKeyHash } = makeSigner();
+    const { signer, operatorKeyHash } = makeOperatorSigner();
     const topic = softFeedGossipTopic(POLICY_ID);
 
     const startRelayNode = async () => {
@@ -336,7 +319,6 @@ describe("sequencer zstd soft-feed publisher & 2-tier relay transport", () => {
       expect(tStats.maxRecipientsPerPublish).toBe(2);
       expect(tStats.totalRecipientSends).toBe(10); // 5 batches x 2 relays
 
-      // Every subscriber decodes and verifies every zstd-compressed batch!
       for (const bucket of receivedBySub) {
         let totalTxs = 0;
         for (const wire of bucket) {

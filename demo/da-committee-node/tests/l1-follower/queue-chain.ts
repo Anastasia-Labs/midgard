@@ -10,7 +10,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 
 import { committeeProjection } from "../../src/l1/follower/projection.js";
-import { type SlotTime, slotTimeMs } from "./obligations.js";
+import { slotTimeMs } from "./obligations.js";
 import {
   nodeDatum,
   queueOutput,
@@ -39,24 +39,9 @@ type QueueRoot = {
 };
 
 /**
- * How many blocks `rollBack` can drop. The queue below older blocks is not
- * kept: a long history (the tick bench's) would hold a copy of the whole
- * queue per block.
- */
-export const QUEUE_CHAIN_ROLLBACK_BOUND = 64;
-
-type QueueState = {
-  root: QueueRoot | null;
-  nodes: QueueChainNode[];
-  merged: (QueueChainNode & { mergedAt: number })[];
-  attested: number;
-};
-
-/**
  * A linear state queue on the simulator's chain: a root, then one append or
- * one attestation per block. The tail is relinked by each append, as the
- * validator requires. `rollBack` drops blocks and restores the queue as it
- * stood below them.
+ * merge per block. The tail is relinked by each append, as the validator
+ * requires.
  */
 export class QueueChain {
   readonly chain = new SimChain(
@@ -66,36 +51,6 @@ export class QueueChain {
   );
   private root: QueueRoot | null = null;
   readonly nodes: QueueChainNode[] = [];
-  /** Headers merged into the root, oldest first, with the merge's height. */
-  readonly merged: (QueueChainNode & { mergedAt: number })[] = [];
-  private attested = 0;
-  /**
-   * The queue below each of the last `QUEUE_CHAIN_ROLLBACK_BOUND` blocks,
-   * oldest first.
-   */
-  private readonly below: QueueState[] = [];
-
-  /** `slotTime` dates each appended header's end time (default the sim's). */
-  constructor(private readonly slotTime: SlotTime = SIM_SLOT_TIME) {}
-
-  private snapshot(): QueueState {
-    const node = (n: QueueChainNode): QueueChainNode => ({
-      ...n,
-      outRef: { ...n.outRef },
-    });
-    return {
-      root: this.root === null ? null : { ...this.root },
-      nodes: this.nodes.map(node),
-      merged: this.merged.map((n) => ({ ...node(n), mergedAt: n.mergedAt })),
-      attested: this.attested,
-    };
-  }
-
-  /** Records the queue below the block the caller is about to add. */
-  private beginBlock(): void {
-    this.below.push(this.snapshot());
-    if (this.below.length > QUEUE_CHAIN_ROLLBACK_BOUND) this.below.shift();
-  }
 
   private forward(tx: SimTx) {
     const step = this.chain.forward([tx]);
@@ -104,29 +59,10 @@ export class QueueChain {
 
   /** A block that touches nothing the queue holds. */
   empty() {
-    this.beginBlock();
     return this.chain.forward([]).event;
   }
 
-  /** Drops the top `depth` blocks; the queue is as it stood below them. */
-  rollBack(depth: number) {
-    if (depth > this.below.length)
-      throw new RangeError(
-        `cannot roll back ${depth.toString()} blocks: the queue below only the last ${this.below.length.toString()} is kept`,
-      );
-    const event = this.chain.backward(depth);
-    const restored = this.below.splice(this.below.length - depth)[0];
-    if (restored !== undefined) {
-      this.root = restored.root;
-      this.nodes.splice(0, this.nodes.length, ...restored.nodes);
-      this.merged.splice(0, this.merged.length, ...restored.merged);
-      this.attested = restored.attested;
-    }
-    return event;
-  }
-
   init() {
-    this.beginBlock();
     const step = this.forward({
       inputs: [this.chain.outsideInput()],
       outputs: [
@@ -147,14 +83,13 @@ export class QueueChain {
   }
 
   append() {
-    this.beginBlock();
     const root = this.root!;
     const tail = this.nodes.at(-1);
     const nonce = this.chain.nonce();
     const header = simHeader(
       nonce,
       tail?.hash ?? root.headerHash,
-      slotTimeMs(this.chain.tip.point.slot + 3, this.slotTime),
+      slotTimeMs(this.chain.tip.point.slot + 3, SIM_SLOT_TIME),
     );
     const hash = SDKStateQueue.stateQueueHeaderHash(header);
     const relinked =
@@ -201,40 +136,10 @@ export class QueueChain {
     return step.event;
   }
 
-  /** Transitions the oldest unchallenged node to Challenged (simulates a status update). */
-  attest() {
-    this.beginBlock();
-    const node = this.nodes[this.attested]!;
-    this.attested += 1;
-    const nonce = this.chain.nonce();
-    node.status = {
-      daCommitment: node.status.daCommitment,
-      availabilityChallenge: {
-        Published: {
-          terminal_commitment: nonce.toString(16).padStart(64, "0"),
-        },
-      },
-    };
-    const step = this.forward({
-      inputs: [node.outRef],
-      outputs: [
-        queueOutput(
-          `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${node.hash}`,
-          nodeDatum(node.header, node.status, node.link),
-        ),
-      ],
-      nonce,
-    });
-    node.outRef = { txHash: step.txHash, index: 0 };
-    return step.event;
-  }
-
   /** Merges the oldest node into the root: both spent, one new root. */
   merge() {
-    this.beginBlock();
     const root = this.root!;
     const node = this.nodes.shift()!;
-    this.attested = Math.max(0, this.attested - 1);
     const endTimeMs = Number(node.header.endTime);
     const step = this.forward({
       inputs: [root.outRef, node.outRef],
@@ -252,7 +157,6 @@ export class QueueChain {
       endTimeMs,
       link: node.link,
     };
-    this.merged.push({ ...node, mergedAt: this.chain.tip.height });
     return step.event;
   }
 }

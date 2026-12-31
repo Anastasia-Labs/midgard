@@ -182,7 +182,7 @@ export const serveOverChannel = (
     main.postMessage({ type: "seal-port", port: daEnd }, [daEnd]);
     return workerEnd;
   };
-  return { main, envelopes, served, request, envelope, sealPort };
+  return { main, served, request, envelope, sealPort };
 };
 
 const bytes = (length: number, seed: number): Uint8Array =>

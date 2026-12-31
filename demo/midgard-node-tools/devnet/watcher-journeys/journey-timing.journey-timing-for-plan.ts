@@ -281,7 +281,7 @@ export const journeyTimingForPlan = (
   // Node timers above this limit wrap down to approximately one millisecond.
   if (
     !Number.isSafeInteger(journeyTimeoutMs) ||
-    journeyTimeoutMs > 2_147_483_647
+    journeyTimeoutMs > MAX_TIMER_MS
   ) {
     throw new Error("Journey timing exceeds the supported timer range");
   }

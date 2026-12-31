@@ -281,9 +281,8 @@ export const buildDaHashPreimageStep01OversizedBlake2b = async (
       { kind: "inline", value: nextDatum },
       threadAssets,
     );
-  const completedTx = common.stepScriptCarriage.attach(
-    membership !== null ? membership.attachWithdrawal(baseTx) : baseTx,
-  );
+  const completedTx =
+    membership !== null ? membership.attachWithdrawal(baseTx) : baseTx;
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {
     throw new Error(

@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { RejectCodes, runPhaseBValidationWithPatch } from "../src/index.js";
+import { preState } from "./phase-b.harness.js";
 import { phaseBRejection } from "./reject-subject.support.js";
 import {
   FUNDED_OUTPUT_LOVELACE,
@@ -45,17 +46,11 @@ const phaseB = (
   state: readonly (readonly [Buffer, Buffer])[],
 ) =>
   Effect.runPromise(
-    runPhaseBValidationWithPatch(
-      [candidate],
-      new Map(
-        state.map(([outRef, output]) => [outRef.toString("hex"), output]),
-      ),
-      {
-        nowCardanoSlotNo: 100n,
-        bucketConcurrency: 1,
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      },
-    ),
+    runPhaseBValidationWithPatch([candidate], preState(state), {
+      nowCardanoSlotNo: 100n,
+      bucketConcurrency: 1,
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+    }),
   );
 
 describe("phase B resolved-output script sources", () => {

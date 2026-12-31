@@ -11,11 +11,10 @@ import {
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
+import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { ResolvedProverSigner } from "../src/runtime.js";
 import {
   nativeTxFromCoreCompact,
   type SubmitStep01TxInclusion,
@@ -43,78 +42,16 @@ import {
 } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
-import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
+import { oversizedWithdrawalInfo } from "./support/structured-withdrawal-evidence.js";
+import {
+  buildAndSubmit,
+  publishStructuredDatums,
+  submitTurns,
+} from "./support/submit-steps.js";
 import {
   advanceWithdrawnInputToStep03,
   makeWithdrawnInputEmulatorScenario,
 } from "./support/withdrawn-input-emulator.js";
-
-const oversizedWithdrawalInfo = (
-  outRef: SDK.OutputReference,
-): SDK.WithdrawalInfo => {
-  const tokenAssets = new Map<string, Map<string, bigint>>(
-    Array.from({ length: 100 }, (_, i) => [
-      `${i.toString(16).padStart(4, "0")}${"aa".repeat(26)}`,
-      new Map([[i.toString(16).padStart(64, "0"), BigInt(i + 1)]]),
-    ]),
-  );
-  const payoutDatumBytes = 12_000;
-  return {
-    body: {
-      l2_outref: outRef,
-      l2_owner: "21".repeat(28),
-      l2_value: new Map([["", new Map([["", 100_000_000n]])], ...tokenAssets]),
-      l1_address: {
-        paymentCredential: { PublicKeyCredential: ["41".repeat(28)] },
-        stakeCredential: null,
-      },
-      l1_datum: {
-        InlineDatum: {
-          data: Array.from(
-            { length: Math.ceil(payoutDatumBytes / 64) },
-            (_, i) => "aa".repeat(Math.min(64, payoutDatumBytes - i * 64)),
-          ),
-        },
-      },
-    },
-    signature: ["51".repeat(32), "61".repeat(64)],
-    validity: "WithdrawalIsValid",
-  };
-};
-
-const publishStructuredDatums = async ({
-  lucid,
-  signer,
-  datums,
-}: {
-  readonly lucid: LucidEvolution;
-  readonly signer: ResolvedProverSigner;
-  readonly datums: readonly string[];
-}): Promise<UTxO[]> => {
-  const published: UTxO[] = [];
-  for (const datum of datums) {
-    signer.selectWallet(lucid);
-    const unsigned = await lucid
-      .newTx()
-      .pay.ToAddressWithData(
-        signer.proofMaterialsAddress,
-        { kind: "inline", value: datum },
-        { lovelace: 100_000_000n },
-      )
-      .complete({ localUPLCEval: true });
-    const signed = await unsigned.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await lucid.awaitTx(txHash);
-    const utxo = (await lucid.utxosAt(signer.proofMaterialsAddress)).find(
-      (candidate) => candidate.txHash === txHash && candidate.datum === datum,
-    );
-    if (utxo === undefined) {
-      throw new Error("published structured evidence datum disappeared");
-    }
-    published.push(utxo);
-  }
-  return published;
-};
 
 describe("withdrawn-input step-03 StructuredEvidence / InlineEvidence", () => {
   it("convicts via StructuredEvidence on an oversized >16 KB withdrawal and supports InlineEvidence", async () => {
@@ -158,10 +95,13 @@ describe("withdrawn-input step-03 StructuredEvidence / InlineEvidence", () => {
       transactionId: "74".repeat(32),
       outputIndex: 0n,
     };
-    const withdrawalInfo = oversizedWithdrawalInfo({
-      transactionId: withdrawnInput.tx_id,
-      outputIndex: withdrawnInput.output_index,
-    });
+    const withdrawalInfo = oversizedWithdrawalInfo(
+      {
+        transactionId: withdrawnInput.tx_id,
+        outputIndex: withdrawnInput.output_index,
+      },
+      "aa",
+    );
     const withdrawalKey = Buffer.from(
       SDKFraudProof.committedWithdrawalKeyBytes(withdrawalId),
       "hex",

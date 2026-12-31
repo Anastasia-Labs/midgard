@@ -1,9 +1,7 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { isAbsolute, join, resolve } from "node:path";
-import { promisify } from "node:util";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
@@ -12,7 +10,6 @@ import {
 } from "@al-ft/midgard-core/deployment-profile";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { validateMnemonic } from "bip39";
-import { parse } from "dotenv";
 
 import {
   assertOutsideStackRelease,
@@ -22,6 +19,7 @@ import {
 import { isCelestiaStack } from "./celestia.js";
 import {
   type CommitteeStackConfig,
+  composeEnvironment,
   localUrl,
   parseStackConfig,
   type StackConfig,
@@ -190,25 +188,6 @@ export function parseAttachedStackConfig(
     );
   if (isPublic) assertOutsideStackRelease(config);
   return config;
-}
-
-/** The node environment Compose reads, with the wrapper's derived ports. */
-async function composeEnvironment(config: StackConfig) {
-  const env = parse(await readFile(config.envFile));
-  const derived = await promisify(execFile)(
-    "bash",
-    [
-      "scripts/operator-compose.sh",
-      "--print-env",
-      "--env-file",
-      config.envFile,
-    ],
-    {
-      cwd: config.nodeRoot,
-      env: { ...env, PATH: process.env.PATH, HOME: process.env.HOME },
-    },
-  );
-  return { ...env, ...parse(derived.stdout) };
 }
 
 /** A host port as Compose publishes it: the variable, else the main checkout's. */

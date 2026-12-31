@@ -1,6 +1,5 @@
 import type { DaBlobProtocol } from "@al-ft/midgard-core/da-blob";
 import type { DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
-import { normalizeHex } from "@al-ft/midgard-core/hex";
 import type { DaTimer } from "@al-ft/midgard-da/blob-net";
 import {
   admitEvidenceProvenance,
@@ -48,7 +47,6 @@ export type RetainedDaPayloadFetchResult = {
   readonly sourceId: string;
   readonly sourcePeerId: string;
   readonly payloadEnvelopeCbor: Buffer;
-  readonly metadata?: unknown;
   readonly attempts: readonly RetainedDaFetchAttempt[];
 };
 
@@ -138,10 +136,3 @@ export const admitRetainedDaProvenance = (
       },
     }),
   );
-
-export const normalizeHeaderHash = (value: string): string =>
-  normalizeHex(value, {
-    fieldName: "header_hash",
-    byteLength: 28,
-    trim: true,
-  });

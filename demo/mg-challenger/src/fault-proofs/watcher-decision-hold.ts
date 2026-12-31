@@ -25,11 +25,6 @@ export type WatcherDecisionHold = Readonly<{
  */
 type WatcherObjectiveHoldReadiness = "fault_proof_start_deadline_passed";
 
-/** The readiness reason a hold names. */
-export const watcherDecisionHoldReason = (
-  hold: WatcherDecisionHold,
-): WatcherObjectiveHoldReadiness => hold.readiness;
-
 /** Work held by name: never a process failure. */
 export class WatcherProofDecisionMissingError extends Error {
   constructor(readonly hold: WatcherDecisionHold) {

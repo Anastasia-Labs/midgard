@@ -171,7 +171,7 @@ const bindFamily = (context: BoundContext) => {
     fieldPreimageCertificatePolicyId: certificate.policyId,
     fieldPreimageCertificateMintingScript: certificate.mintingScript,
   });
-  const actuator = createObserverOrderInvalidActuator({
+  return createObserverOrderInvalidActuator({
     binding,
     lucid: context.lucid,
     signer: context.signer,
@@ -180,7 +180,6 @@ const bindFamily = (context: BoundContext) => {
     stateQueueMutationLeaseCoordinator:
       context.stateQueueMutationLeaseCoordinator,
   });
-  return actuator;
 };
 const bound = new WeakMap<BoundContext, ReturnType<typeof bindFamily>>();
 const boundFor = (context: BoundContext) => {

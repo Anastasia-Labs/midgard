@@ -15,6 +15,7 @@ import { RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK } from "../src/receive-purpose-lan
 import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
+  largest,
   type MissingRedeemerSubjectShape,
   plutusScript,
   setupMissingRedeemerScenario,
@@ -31,13 +32,6 @@ const fieldBytes = (shape: MissingRedeemerSubjectShape) => {
     witnesses: nativeTx.witnessSet.scriptTxWitsPreimageCbor.length,
     redeemers: nativeTx.witnessSet.redeemerTxWitsPreimageCbor.length,
   };
-};
-
-/** The largest value in [low, ∞) for which `fits` holds (`fits(low)` must). */
-const largest = (low: number, fits: (value: number) => boolean): number => {
-  let value = low;
-  while (fits(value + 1)) value += 1;
-  return value;
 };
 
 /** Every receive output pays its own PlutusV3 script, carried as a witness

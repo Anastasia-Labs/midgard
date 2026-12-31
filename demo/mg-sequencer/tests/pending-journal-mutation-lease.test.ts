@@ -10,7 +10,6 @@
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import { CML } from "@lucid-evolution/lucid";
 import { Effect, Either, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -24,7 +23,7 @@ import { discardStoppedUnsignedJournals } from "../src/fibers/block-commitment.d
 import { retainedLedgerRoots } from "../src/landed-blocks/ledger-retention.js";
 import { Frontier } from "../src/landed-blocks/store.js";
 import { makeDepositEntry } from "./database.test/fixtures.events.js";
-import { makeCardanoSignedMapOutputTxBytes } from "./helpers/cardano-native-fixtures.js";
+import { signedTx } from "./helpers/cardano-native-fixtures.js";
 import { insertDeposits } from "./helpers/event-rows.js";
 import { simCommitAnchor } from "./helpers/landed-blocks-sim.own.js";
 import {
@@ -34,7 +33,7 @@ import {
 import { insertCommitIntent, retainFold } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
 import { confirmedAt, queueOf } from "./landed-blocks-own.fixture.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import { runOnResetDatabase as run } from "./utils.js";
 
 const Journals = PendingBlockFinalizationsDB;
 
@@ -47,31 +46,6 @@ const baseOnChain = Frontier.upsert({
   headerHash: header("base-tail").toString("hex"),
   utxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
 });
-
-const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.runPromise(
-    provideDatabaseLayers(
-      Effect.gen(function* () {
-        yield* resetApplicationTables;
-        return yield* effect.pipe(
-          Effect.ensuring(Effect.orDie(resetApplicationTables)),
-        );
-      }),
-    ) as Effect.Effect<A, unknown, never>,
-  );
-
-/** A signed transaction and its body hash. */
-const signedTx = () => {
-  const cbor = Buffer.from(makeCardanoSignedMapOutputTxBytes());
-  const tx = CML.Transaction.from_cbor_bytes(cbor);
-  const body = tx.body();
-  const hash = CML.hash_transaction(body);
-  const txHash = Buffer.from(hash.to_hex(), "hex");
-  hash.free();
-  body.free();
-  tx.free();
-  return { cbor, txHash };
-};
 
 /** A journal for `label` with one deposit member projected under it. */
 const journalWithDeposit = (label: string, preparedTxHash?: Buffer) =>

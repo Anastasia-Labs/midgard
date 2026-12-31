@@ -179,13 +179,8 @@ export const writeBitsSteps = (
       step.witness.kind === "executeBuiltinWriteBitsFailure",
   );
 
-/** What a step charges. */
-export const stepCharge = (step: MidgardCekExecutionStep) => ({
-  cpu: BigInt(step.post.cpu) - BigInt(step.pre.cpu),
-  memory: BigInt(step.post.memory) - BigInt(step.pre.memory),
-});
-
 export {
   pattern,
   spread,
 } from "../fixtures/cek-write-bits-loop-v1.vectors.mjs";
+export { stepCharge } from "./cek-serialise-runs.js";

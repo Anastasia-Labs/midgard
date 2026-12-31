@@ -190,7 +190,7 @@ export const createJourneyVerifiedHeaders = (
         await readJourneySuccessorPredecessor(directory, predecessor),
         successor,
       ])),
-    /** Persist the healthy records the evidence verifier re-checks. */
+    /** Persist the healthy records a resumed journey starts from. */
     retain: async () => {
       assert(healthy !== undefined, "Healthy blocks were not verified");
       await writeJourneyArtifact(
@@ -217,21 +217,4 @@ export const createJourneyVerifiedHeaders = (
       });
     },
   };
-};
-
-/** Each healthy block needs a retained verified record bound to its payload. */
-export const verifyJourneyVerifiedHeaders = async (
-  directory: string,
-  blocks: readonly JourneyBlock[],
-) => {
-  const path = join(directory, JOURNEY_VERIFIED_HEADERS_ARTIFACT);
-  assert(existsSync(path), "Healthy predecessor/successor decision is missing");
-  const records =
-    await readJourneyArtifact<WatcherVerificationDiagnostic[]>(path);
-  assert(Array.isArray(records), "Verified header evidence is malformed");
-  for (const block of blocks)
-    assertJourneyVerifiedHeader(
-      records.find((record) => record.headerHash === block.headerHash),
-      block,
-    );
 };

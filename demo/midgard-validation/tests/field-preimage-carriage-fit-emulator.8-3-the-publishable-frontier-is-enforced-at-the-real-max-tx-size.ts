@@ -1,5 +1,3 @@
-import "./field-preimage-carriage-fit-emulator.8-3-the-tier-2-raw-utx-o-bound.js";
-
 import {
   healMidgardFieldCarriage,
   MIDGARD_MAX_PUBLISHABLE_CARRIAGE_BYTES,

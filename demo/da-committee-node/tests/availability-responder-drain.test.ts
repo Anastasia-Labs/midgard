@@ -77,7 +77,7 @@ describe("availability responder draining every open challenge", () => {
     expect(closed).toEqual(["aa".repeat(28), "bb".repeat(28)]);
   });
 
-  it("answers only the nearest one per single step, as before", async () => {
+  it("answers only the nearest one per single step", async () => {
     const { responder, closed } = twoNearDeadlines();
     expect(await responder.tick()).toMatchObject({
       action: "close",

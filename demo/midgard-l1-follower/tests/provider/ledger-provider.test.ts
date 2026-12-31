@@ -29,6 +29,7 @@ import {
   L1TxStatusUnknownError,
   LedgerProvider,
 } from "../../src/provider/index.js";
+import { head } from "../../src/testing/cbor-writer.js";
 import { built, type BuiltOutput, DEVNET_LEDGER } from "../support/provider.js";
 
 const fill = (byte: number, length = 32): Buffer => Buffer.alloc(length, byte);
@@ -41,15 +42,6 @@ const otherAddress = credentialToAddress("Custom", {
 
 const addressBytes = (address: string): Buffer =>
   Buffer.from(getAddressDetails(address).address.hex, "hex");
-
-const head = (major: number, length: number): Buffer => {
-  if (length < 24) return Buffer.from([(major << 5) | length]);
-  if (length < 0x100) return Buffer.from([(major << 5) | 24, length]);
-  const bytes = Buffer.alloc(3);
-  bytes[0] = (major << 5) | 25;
-  bytes.writeUInt16BE(length, 1);
-  return bytes;
-};
 
 /** `{[txHash, index] => output}`, as local state query answers it. */
 const utxoAnswer = (entries: readonly BuiltOutput[]): Buffer =>

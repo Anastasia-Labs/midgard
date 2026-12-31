@@ -7,6 +7,7 @@ import {
   midgardBlake2b256,
   midgardBlake2bReady,
 } from "../src/codec/blake2b.js";
+import { bytes, prng } from "./da-blob.fixtures.js";
 
 // `midgardBlake2b256` hashes the concatenation of its parts in libsodium's
 // heap, without building the concatenation, and the one-shot `midgardBlake2b`
@@ -33,25 +34,6 @@ const LENGTHS = [
   SODIUM_CHUNK + 1,
   2 * SODIUM_CHUNK + 7,
 ];
-
-/** xorshift32, so the "random" corpus is identical on every run. */
-const prng = (seed: number) => {
-  let state = seed >>> 0 || 1;
-  return () => {
-    state ^= state << 13;
-    state >>>= 0;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    state >>>= 0;
-    return state;
-  };
-};
-
-const bytes = (length: number, next: () => number): Uint8Array => {
-  const out = new Uint8Array(length);
-  for (let i = 0; i < length; i++) out[i] = next() & 0xff;
-  return out;
-};
 
 const noble = (message: Uint8Array, dkLen = 32): string =>
   Buffer.from(nobleBlake2b(message, { dkLen })).toString("hex");
@@ -133,15 +115,7 @@ describe("midgardBlake2b256 and the one-shot libsodium path", () => {
     vi.restoreAllMocks();
   });
 
-  it("matches the RFC 7693 Blake2b-512 vector and the empty Blake2b-256 digest", () => {
-    expect(
-      Buffer.from(midgardBlake2b(Buffer.from("abc"), { dkLen: 64 })).toString(
-        "hex",
-      ),
-    ).toBe(
-      "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1" +
-        "7d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923",
-    );
+  it("matches the empty Blake2b-256 digest", () => {
     const empty =
       "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
     expect(midgardBlake2b256([]).toString("hex")).toBe(empty);

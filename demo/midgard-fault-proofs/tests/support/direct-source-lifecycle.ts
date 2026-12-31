@@ -1,4 +1,3 @@
-import { computeHash28 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
   credentialToAddress,
@@ -20,6 +19,7 @@ import {
   directSourceAdmissionRedeemer,
   directSourceAuthenticationRedeemer,
   directSourceBatchFixture,
+  directThreadUnit,
 } from "./direct-source-fixture.js";
 import { createDirectSourceStepper } from "./direct-source-stepper.js";
 import {
@@ -72,12 +72,7 @@ export const driveDirectSourceLifecycle = async (
       nextStepScriptHash: returnHash,
     }),
   );
-  const unit =
-    policy +
-    "0000002b" +
-    computeHash28(SDK.encodeHeaderCbor(material.sourceBound.header)).toString(
-      "hex",
-    );
+  const unit = directThreadUnit(policy, material);
   const plans = new Map(
     [0, 1, 6].map((field) => [
       field,

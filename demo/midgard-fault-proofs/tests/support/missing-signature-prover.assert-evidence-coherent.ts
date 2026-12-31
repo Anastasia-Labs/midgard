@@ -24,8 +24,6 @@ export type MissingSignatureProverPolicy = {
   /** Projected fee cap for init, proof steps, resumable scans and removal. */
   readonly maxThreadBudgetLovelace: bigint | null;
   readonly assumedFeePerTxLovelace: bigint;
-  /** Enforced by the autonomous adapter. */
-  readonly singleFlight: number;
 };
 
 export const MISSING_SIGNATURE_PROVER_POLICY_DEFAULTS: MissingSignatureProverPolicy =
@@ -33,7 +31,6 @@ export const MISSING_SIGNATURE_PROVER_POLICY_DEFAULTS: MissingSignatureProverPol
     minSettlementDepth: 2_160n,
     maxThreadBudgetLovelace: 20_000_000n,
     assumedFeePerTxLovelace: 1_450_000n,
-    singleFlight: 1,
   });
 
 export type MissingSignatureSubjectEvidence = {
@@ -61,14 +58,7 @@ export type MissingSignatureProverObservations = {
 };
 
 export type MissingSignatureProverEvent = {
-  readonly phase:
-    | "boundary"
-    | "policy"
-    | "init"
-    | "step01"
-    | "step02"
-    | "step04"
-    | "outcome";
+  readonly phase: "init" | "step01" | "step02" | "step04" | "outcome";
   readonly message: string;
   readonly headerHash: string;
   readonly txHash?: string;
@@ -112,8 +102,6 @@ export type MissingSignatureProverDeps = {
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
   /** Externally minted §8.6 manifests; certification is deployment-owned. */
   readonly fieldCertificates?: MissingSignatureFieldCertificates;
-  /** Force carriage publication in tests; tier selection remains planner-owned. */
-  readonly publishCarriage?: boolean;
 };
 
 export type MissingSignatureProofOutcome =

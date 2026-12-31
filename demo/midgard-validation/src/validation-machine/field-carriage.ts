@@ -124,13 +124,6 @@ export const countedMachineFieldChunkSteps = (
   return steps;
 };
 
-/*
- * Under §8 the door authenticates the whole §5.1 preimage once against the
- * flat §4 commitment and an item is a slice of it, so there is no per-item
- * opening to check. A caller that wants a field authenticated calls
- * `verifyMidgardV1TxFieldPreimage`, once, over the whole preimage.
- */
-
 /**
  * What a field-reading step says about the field it read, before anything knows
  * how the bytes will travel.

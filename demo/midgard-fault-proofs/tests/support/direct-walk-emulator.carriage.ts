@@ -7,10 +7,7 @@ import type { DirectPurposeFieldPlan } from "../../src/direct-purpose-family/ind
 import type { DirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
 import { network } from "./emulator/blueprints.js";
 import type { FaultProofEmulatorHarness } from "./emulator/harness.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./emulator/measurement.js";
+import { captureEmulatorSubmission } from "./emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { certifyFieldCarriage, publishFieldCarriage } from "./submit-steps.js";
 
@@ -30,11 +27,6 @@ export const publishDirectWalkCarriage = async ({
   readonly plan: (field: number) => DirectPurposeFieldPlan;
 }) => {
   const carriage = new Map<number, readonly UTxO[]>();
-  const measurements: {
-    field: number;
-    tier: string;
-    measurement: CompleteSignedTransactionMeasurement;
-  }[] = [];
   let certificateReference: UTxO | undefined;
   for (const field of fields) {
     const planned = plan(field).openingPlan;
@@ -49,8 +41,6 @@ export const publishDirectWalkCarriage = async ({
         label: `${label} field ${field.toString()}`,
       }),
     );
-    for (const measurement of published.measurements)
-      measurements.push({ field, tier, measurement });
     const references = [...published.result];
     if (tier === "Certified") {
       certificateReference ??= (
@@ -79,14 +69,9 @@ export const publishDirectWalkCarriage = async ({
             ),
         }),
       );
-      measurements.push({
-        field,
-        tier: "certificate",
-        measurement: certified.measurement,
-      });
       references.push(certified.result.certificateUtxo);
     }
     carriage.set(field, references);
   }
-  return { carriage, measurements };
+  return carriage;
 };

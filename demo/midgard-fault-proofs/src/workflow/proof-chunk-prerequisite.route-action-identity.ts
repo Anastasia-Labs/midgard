@@ -13,6 +13,7 @@ import {
 } from "../publish-proof-chunks.js";
 import type { WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { exactArtifactRecord, stringKeyedRecord } from "./plain-record.js";
 import type { LocallyEvaluatedTransaction } from "./transaction-boundary.js";
 
 export const PROOF_CHUNK_PREREQUISITE =
@@ -139,39 +140,6 @@ export const resolveDirectFirstProofChunks = async ({
   return route.published;
 };
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-export const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
 // Artifacts carry the proof as the MPF library encodes it (an indefinite-length
 // CBOR list), so the chunk identity is bound to the canonical re-encoding and
 // any encoding of the same proof steps names the same publication.
@@ -240,9 +208,8 @@ export const routeActionIdentity = (
   action: FraudProofWorkflowAction,
 ): Readonly<{
   baseAction: FraudProofWorkflowAction;
-  requirement: ProofChunkRequirement;
 }> => {
-  const input = exact(
+  const input = exactArtifactRecord(
     action.input,
     [
       "schemaVersion",
@@ -266,7 +233,7 @@ export const routeActionIdentity = (
   ) {
     throw new Error("proof-carriage route action changed identity");
   }
-  const rawAction = exact(
+  const rawAction = exactArtifactRecord(
     input.forAction,
     ["actionId", "input"],
     "proof-carriage route base action",
@@ -277,18 +244,10 @@ export const routeActionIdentity = (
   return Object.freeze({
     baseAction: Object.freeze({
       actionId: rawAction.actionId,
-      input: record(
+      input: stringKeyedRecord(
         rawAction.input,
         "proof-carriage route base action input",
       ) as WorkflowJsonObject,
-    }),
-    requirement: Object.freeze({
-      proofCbor: "",
-      proofCborSha256: input.proofCborSha256,
-      chunkDatums: Object.freeze([]),
-      chunkDatumSha256s: Object.freeze(
-        input.chunkDatumSha256s as readonly string[],
-      ),
     }),
   });
 };

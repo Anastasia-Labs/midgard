@@ -5,7 +5,10 @@ import {
 } from "@al-ft/midgard-sdk/core";
 
 import { decodeListedTransaction } from "./decode-listed-transaction.js";
-import { type NodeTransactionPayload } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import {
+  type NodeTransactionPayload,
+  type PreparedTxInclusionJson,
+} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
 
 /**
@@ -17,18 +20,6 @@ import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
 export type ReferenceInputNoIdxPreimageEntry = {
   readonly txId: string;
   readonly index: number | bigint;
-};
-
-/** step-01/step-03 material: a committed tx and its membership proof. */
-export type PreparedReferenceInputNoIdxTxInclusionJson = {
-  readonly nativeTxId: string;
-  readonly nativeTx: NativeTxCompactData;
-  readonly nativeTxCompactCbor: string;
-  readonly l2TransactionSourceCbor: string;
-  // Raw transactions MPF root the membership proof opens; authenticated on-chain
-  // against the header's counted `transactions_root`.
-  readonly transactionsPhasRoot: string;
-  readonly txMembershipProofCbor: string;
 };
 
 export type PreparedReferenceInputNoIdxOutput = {
@@ -50,11 +41,11 @@ export type PreparedReferenceInputNoIdxOutput = {
     readonly matches: boolean;
   };
   /** step-01 material: the bad tx and its membership proof. */
-  readonly badTxInclusion: PreparedReferenceInputNoIdxTxInclusionJson;
+  readonly badTxInclusion: PreparedTxInclusionJson;
   /** step-02 material: the bad tx's reference-inputs preimage. */
   readonly referenceInputsPreimage: readonly ReferenceInputNoIdxPreimageEntry[];
   /** step-03 material: the producing tx and its membership proof. */
-  readonly producingTxInclusion: PreparedReferenceInputNoIdxTxInclusionJson;
+  readonly producingTxInclusion: PreparedTxInclusionJson;
   /**
    * step-04 material: the producing tx's canonical outputs preimage, one raw
    * `encode_midgard_tx_output` item per output. The step-04 redeemer carries

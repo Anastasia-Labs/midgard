@@ -79,7 +79,9 @@ const absoluteOffset = ({
   readonly localOffset: number;
 }): number => cursor + localOffset - windowOffset;
 
-export const readToken = ({
+// The exact parser the token step consumes, exported so the decoding-fault
+// engine twin can reconstruct pushed frames without a second CBOR parser.
+export const readMidgardNativeScriptStructureToken = ({
   control,
   window,
   windowOffset,
@@ -150,10 +152,6 @@ export const readToken = ({
   };
 };
 
-// The exact parser the token step consumes, exported so the decoding-fault
-// engine twin can reconstruct pushed frames without a second CBOR parser.
-export const readMidgardNativeScriptStructureToken = readToken;
-
 const advanced = (
   control: MidgardNativeScriptStructureControl,
 ): MidgardNativeScriptStructureStepResult =>
@@ -183,7 +181,11 @@ export const advanceMidgardNativeScriptStructureToken = ({
     return null;
   }
   try {
-    const token = readToken({ control, window, windowOffset });
+    const token = readMidgardNativeScriptStructureToken({
+      control,
+      window,
+      windowOffset,
+    });
     if (
       token.nextOffset <= control.cursor ||
       token.nextOffset > control.endOffset

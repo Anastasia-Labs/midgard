@@ -1,7 +1,6 @@
 import {
   computeMidgardNativeTxId,
   decodeMidgardFieldPreimage,
-  encodeCbor,
   encodeMidgardTxOutput,
   initialMidgardLedgerOutputScanControl,
 } from "@al-ft/midgard-core";
@@ -32,6 +31,7 @@ import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { nodeForcedVerdict } from "./support/emulator/node-forced-verdict.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { deployHarnessFieldGrammarCertificate } from "./support/field-grammar-certificate-deployment-fixture.js";
+import { maxShapeOutputCbor } from "./support/max-shape-output.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 import { buildForcedOutputFixture } from "./support/transaction-output-non-canonical-emulator.build-forced-output-fixture.js";
 import {
@@ -216,7 +216,6 @@ const setupForcedThread = async ({
   return {
     harness,
     registered,
-    setup,
     forced,
     evidence,
     step,
@@ -248,7 +247,6 @@ const setupScenario = async (offset: bigint) => {
         buildTransactionOutputNonCanonicalStep03,
         {
           ...s.step,
-          ...s.source,
           threadOutRef,
           evidence: s.evidence,
           referenceScriptUtxo: s.references[2]!,
@@ -263,16 +261,6 @@ const setupScenario = async (offset: bigint) => {
 
 /** 761 outputs of 43 preimage bytes fill field 2 to the tier-3 maximum. */
 const MAX_OUTPUT_COUNT = 761;
-
-/** One canonical output: enterprise pubkey address, lovelace only. */
-const maxShapeOutputCbor = (index: number): Buffer =>
-  Buffer.concat([
-    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
-    Buffer.alloc(28, (0x40 + index) % 0x100),
-    Buffer.from([0x01, 0x82]),
-    encodeCbor(5_000_000n + BigInt(index)),
-    Buffer.from([0xa0]),
-  ]);
 
 describe("forced OutputNonCanonical coordinate the node writes", () => {
   it("convicts a coordinate one position early, where the output is canonical", async () => {

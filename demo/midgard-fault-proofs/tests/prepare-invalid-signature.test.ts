@@ -1,45 +1,33 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
-  computeHash32,
   computeMidgardNativeTxId,
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
   encodeCbor,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
-import {
-  commitCountedRootProgram,
-  type MidgardAddressWitness,
-  ROOT_DOMAINS,
-} from "@al-ft/midgard-sdk/core";
+import { type MidgardAddressWitness } from "@al-ft/midgard-sdk/core";
 import {
   invalidSignatureAddressWitnessesCommitment,
   invalidSignatureWitnessSetCommitment,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { CML } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { NodeTransactionPayload } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
-import {
-  buildTrieView,
-  decodeTransactionMaterial,
-  transactionSourceTrieItem,
-} from "../src/prepare-double-spend.resolve-double-spend-pair.js";
 import { prepareInvalidSignatureFromTransactions } from "../src/prepare-invalid-signature.js";
 import {
   inputCbor,
   payloadFromTx,
+  transactionRoots,
+  withTempDir,
 } from "./prepare-input-no-idx.make-native-tx.js";
-
-const EMPTY_CBOR_LIST = encodeCbor([]);
-const EMPTY_CBOR_NULL = encodeCbor(null);
-const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
 
 const witnessCbor = (witness: MidgardAddressWitness): Buffer =>
   encodeCbor([
@@ -99,7 +87,6 @@ const signedTx = ({
   readonly corruptIndices: readonly number[];
 }): {
   readonly payload: NodeTransactionPayload;
-  readonly nodeTxId: string;
   readonly addrTxWits: readonly MidgardAddressWitness[];
 } => {
   const placeholder: MidgardAddressWitness = {
@@ -132,36 +119,7 @@ const signedTx = ({
   const payload = payloadFromTx(tx);
   // Signing must not have perturbed the id the signatures commit to.
   expect(payload.nodeTxId).toBe(nodeTxId);
-  return { payload, nodeTxId, addrTxWits };
-};
-
-const transactionRoots = async (
-  transactions: readonly NodeTransactionPayload[],
-): Promise<{
-  readonly transactionsPhasRoot: string;
-  readonly committedTransactionsRoot: string;
-}> => {
-  const decoded = await Promise.all(
-    transactions.map(decodeTransactionMaterial),
-  );
-  const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
-  const committedTransactionsRoot = await Effect.runPromise(
-    commitCountedRootProgram({
-      domain: ROOT_DOMAINS.transactionsV1,
-      phasRoot: trie.root,
-      count: BigInt(decoded.length),
-    }),
-  );
-  return { transactionsPhasRoot: trie.root, committedTransactionsRoot };
-};
-
-const withTempDir = async <A>(run: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = await mkdtemp(join(tmpdir(), "midgard-invalid-signature-"));
-  try {
-    return await run(dir);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  return { payload, addrTxWits };
 };
 
 describe("prepare-invalid-signature", () => {

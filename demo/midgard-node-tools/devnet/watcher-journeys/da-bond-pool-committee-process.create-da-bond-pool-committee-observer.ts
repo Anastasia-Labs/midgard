@@ -12,10 +12,6 @@ import {
 } from "./da-bond-pool-committee-process.spawn-da-bond-pool-committee-node.js";
 import { createDaBondPoolStderrCursor } from "./da-bond-pool-process-evidence.create-da-bond-pool-stderr-cursor.js";
 
-// ---------------------------------------------------------------------------
-// The observer
-// ---------------------------------------------------------------------------
-
 /** What one observation of the node returns to the journey driver. */
 export type DaBondPoolCommitteeObservation = Readonly<{
   readinessReasons: readonly string[];

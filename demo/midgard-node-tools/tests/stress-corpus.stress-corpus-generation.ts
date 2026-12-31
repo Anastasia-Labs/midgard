@@ -23,29 +23,38 @@ import {
   walletLabel,
 } from "./stress-corpus.stress-corpus-planner.js";
 
+const generateConfig = (
+  walletsDir: string,
+  outDir: string,
+  overrides: Readonly<Record<string, string>> = {},
+) =>
+  parseStressCorpusGenerateConfig(
+    {
+      targetRateTps: "1",
+      durationMs: "4000",
+      walletCount: "2",
+      safetyFactor: "1",
+      amountLovelace: "1000000",
+      minFeeA: "0",
+      minFeeB: "0",
+      maxSubmitTxCborBytes: MAX_SUBMIT_TX_CBOR_BYTES_TEXT,
+      walletsDir,
+      outDir,
+      workers: "1",
+      ...overrides,
+      yes: true,
+    },
+    {},
+  );
+
 describe("stress corpus generation", () => {
   it("generates, assembles, manifests, and verifies a grouped chain corpus", async () => {
     const walletsDir = await makeWalletDir();
     const outDir = await mkdtemp(join(tmpdir(), "midgard-stress-corpus-out-"));
-    const config = parseStressCorpusGenerateConfig(
-      {
-        targetRateTps: "1",
-        durationMs: "4000",
-        walletCount: "2",
-        safetyFactor: "1",
-        amountLovelace: "1000000",
-        minFeeA: "0",
-        minFeeB: "0",
-        maxSubmitTxCborBytes: MAX_SUBMIT_TX_CBOR_BYTES_TEXT,
-        walletsDir,
-        outDir,
-        workers: "1",
-        sliceWalletCounts: "1,1",
-        corpusSliceIdPrefix: "slice",
-        yes: true,
-      },
-      {},
-    );
+    const config = generateConfig(walletsDir, outDir, {
+      sliceWalletCounts: "1,1",
+      corpusSliceIdPrefix: "slice",
+    });
 
     const result = await generateStressCorpus(config);
 
@@ -257,23 +266,7 @@ describe("stress corpus generation", () => {
     const outDir = await mkdtemp(
       join(tmpdir(), "midgard-corpus-extra-wallet-"),
     );
-    const config = parseStressCorpusGenerateConfig(
-      {
-        targetRateTps: "1",
-        durationMs: "4000",
-        walletCount: "2",
-        safetyFactor: "1",
-        amountLovelace: "1000000",
-        minFeeA: "0",
-        minFeeB: "0",
-        maxSubmitTxCborBytes: MAX_SUBMIT_TX_CBOR_BYTES_TEXT,
-        walletsDir,
-        outDir,
-        workers: "1",
-        yes: true,
-      },
-      {},
-    );
+    const config = generateConfig(walletsDir, outDir);
 
     await expect(generateStressCorpus(config)).rejects.toThrow(
       "expected exactly 2 for the current run",
@@ -285,24 +278,9 @@ describe("stress corpus generation", () => {
     const outDir = await mkdtemp(
       join(tmpdir(), "midgard-corpus-full-funding-"),
     );
-    const config = parseStressCorpusGenerateConfig(
-      {
-        targetRateTps: "1",
-        durationMs: "4000",
-        walletCount: "2",
-        safetyFactor: "1",
-        amountLovelace: "1000000",
-        minFeeA: "0",
-        minFeeB: "0",
-        maxSubmitTxCborBytes: MAX_SUBMIT_TX_CBOR_BYTES_TEXT,
-        walletsDir,
-        outDir,
-        workers: "1",
-        rebuildSampleRate: "0.5",
-        yes: true,
-      },
-      {},
-    );
+    const config = generateConfig(walletsDir, outDir, {
+      rebuildSampleRate: "0.5",
+    });
     const result = await generateStressCorpus(config);
     const sampled = new Set(result.verified.rebuildSample.sampledChainIds);
     const unsampledIndex = sampled.has("stress-wallet-0001") ? 2 : 1;
@@ -337,23 +315,7 @@ describe("stress corpus generation", () => {
   it("standalone verification rejects wallet records outside the exact indexed chain set", async () => {
     const walletsDir = await makeWalletDir();
     const outDir = await mkdtemp(join(tmpdir(), "midgard-corpus-exact-set-"));
-    const config = parseStressCorpusGenerateConfig(
-      {
-        targetRateTps: "1",
-        durationMs: "4000",
-        walletCount: "2",
-        safetyFactor: "1",
-        amountLovelace: "1000000",
-        minFeeA: "0",
-        minFeeB: "0",
-        maxSubmitTxCborBytes: MAX_SUBMIT_TX_CBOR_BYTES_TEXT,
-        walletsDir,
-        outDir,
-        workers: "1",
-        yes: true,
-      },
-      {},
-    );
+    const config = generateConfig(walletsDir, outDir);
     const result = await generateStressCorpus(config);
     await writeFile(
       join(walletsDir, "wallet-0003.json"),
@@ -434,23 +396,7 @@ describe("stress corpus generation", () => {
   it("rejects duplicate selected inputs during verification", async () => {
     const walletsDir = await makeWalletDir();
     const outDir = await mkdtemp(join(tmpdir(), "midgard-stress-corpus-bad-"));
-    const config = parseStressCorpusGenerateConfig(
-      {
-        targetRateTps: "1",
-        durationMs: "4000",
-        walletCount: "2",
-        safetyFactor: "1",
-        amountLovelace: "1000000",
-        minFeeA: "0",
-        minFeeB: "0",
-        maxSubmitTxCborBytes: MAX_SUBMIT_TX_CBOR_BYTES_TEXT,
-        walletsDir,
-        outDir,
-        workers: "1",
-        yes: true,
-      },
-      {},
-    );
+    const config = generateConfig(walletsDir, outDir);
     const result = await generateStressCorpus(config);
     const lines = (await readFile(result.corpusPath, "utf8"))
       .trim()

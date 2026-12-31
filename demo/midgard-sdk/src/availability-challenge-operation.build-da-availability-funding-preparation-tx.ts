@@ -25,6 +25,7 @@ import {
 import {
   DA_AVAILABILITY_MAX_VALIDITY_RANGE_MS,
   fail,
+  refKey,
   sameAssets,
 } from "./availability-challenge-transactions.at.js";
 import { daAvailabilityPlainCoinMinAda } from "./availability-challenge-transactions.da-availability-opening-input.js";
@@ -58,9 +59,6 @@ export type DaAvailabilityFundingPreparationInput = Readonly<{
   validFrom: bigint;
   validTo: bigint;
 }>;
-
-const refOf = (u: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${u.txHash}#${u.outputIndex}`;
 
 /** A coin the preparation may spend: no datum, datum hash or reference script. */
 const carriesNoDatumOrScript = (u: UTxO): boolean =>
@@ -147,7 +145,7 @@ export const buildDaAvailabilityFundingPreparationTx = async (
     ...(input.walletInputs ?? (await read(() => lucid.wallet().getUtxos()))),
   ];
   if (
-    new Set(offered.map(refOf)).size !== offered.length ||
+    new Set(offered.map(refKey)).size !== offered.length ||
     offered.some((u) => u.address !== walletAddress)
   )
     fail(
@@ -160,7 +158,7 @@ export const buildDaAvailabilityFundingPreparationTx = async (
       "Availability funding preparation found no wallet coin without a datum or reference script to spend",
       "preparation-no-wallet-inputs",
     );
-  const byRef = new Map(candidates.map((u) => [refOf(u), u]));
+  const byRef = new Map(candidates.map((u) => [refKey(u), u]));
   const lovelaceOf = (coins: readonly UTxO[]) =>
     coins.reduce((sum, u) => sum + (u.assets.lovelace ?? 0n), 0n);
   const tokensOfCoins = (coins: readonly UTxO[]) => {
@@ -285,16 +283,16 @@ export const buildDaAvailabilityFundingPreparationTx = async (
       "preparation-layout-mismatch",
     );
   const live = await read(() => lucid.utxosByOutRef(spent));
-  const observed = new Map(live.map((u) => [refOf(u), u]));
+  const observed = new Map(live.map((u) => [refKey(u), u]));
   for (const u of spent) {
-    const now = observed.get(refOf(u));
+    const now = observed.get(refKey(u));
     if (
       now === undefined ||
       now.address !== u.address ||
       !sameAssets(now.assets, u.assets)
     )
       fail(
-        `Availability funding preparation input ${refOf(u)} is no longer unspent as observed`,
+        `Availability funding preparation input ${refKey(u)} is no longer unspent as observed`,
         "preparation-input-stale",
       );
   }

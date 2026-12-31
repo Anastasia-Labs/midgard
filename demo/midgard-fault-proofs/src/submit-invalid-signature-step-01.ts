@@ -64,8 +64,7 @@ import {
   resolveFraudulentHeaderHash,
   resolveInvalidSignatureDeploymentContracts,
 } from "./runtime.js";
-import { completeStep, fundStep } from "./step-completion.js";
-import { finishStep } from "./step-completion.js";
+import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import {
   requireComputationThreadToken,
   requireInitialStepDatum,
@@ -332,9 +331,7 @@ export const buildInvalidSignatureStep01 = async ({
       },
       threadAssets,
     );
-  const completedTx = inclusionCarriage.attachWithdrawal(
-    stepScriptCarriage.attach(tx),
-  );
+  const completedTx = inclusionCarriage.attachWithdrawal(tx);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

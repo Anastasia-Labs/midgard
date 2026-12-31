@@ -1,5 +1,3 @@
-import "./deployment-manifest-identity.finalized-manifest.js";
-
 import { describe, expect, it } from "vitest";
 
 import { verifyDeploymentManifestFraudProofCatalogueIdentity } from "../src/deployment-manifest-identity.js";

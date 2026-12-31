@@ -53,7 +53,7 @@ const hex = (bytes: Buffer) => bytes.toString("hex");
 describe("an L2 transfer funded by a deposit that leaves the chain", () => {
   it("is rejected with its dependent, and the next commit omits both transfers and the deposit", async () => {
     const ancestor = j.ancestor();
-    const before = await depositorL2Utxos(j.live);
+    const before = await depositorL2Utxos(j.h);
 
     // The deposit lands in an own block, which the node confirms: its L2
     // output is spendable from then on. It funds a transfer, and that
@@ -69,24 +69,24 @@ describe("an L2 transfer funded by a deposit that leaves the chain", () => {
           WHERE event_id = ${Buffer.from(eventIdHex, "hex")}`,
       );
     const [departed] = await depositL1Tx(holder.deposits[0]!);
-    const [depositOutput, ...others] = (await depositorL2Utxos(j.live)).filter(
+    const [depositOutput, ...others] = (await depositorL2Utxos(j.h)).filter(
       (utxo) => !before.some((old) => old.outrefCbor.equals(utxo.outrefCbor)),
     );
     expect(others).toEqual([]);
     const funded = await buildDepositorTransfer(
-      j.live,
+      j.h,
       [depositOutput!],
       3_000_000n,
     );
-    expect(await admitTransfer(j.live, funded)).toBe("accepted");
+    expect(await admitTransfer(j.h, funded)).toBe("accepted");
     const dependent = await buildDepositorTransfer(
-      j.live,
-      (await depositorL2Utxos(j.live)).filter(
+      j.h,
+      (await depositorL2Utxos(j.h)).filter(
         ({ txHash }) => txHash === funded.txIdHex,
       ),
       1_000_000n,
     );
-    expect(await admitTransfer(j.live, dependent)).toBe("accepted");
+    expect(await admitTransfer(j.h, dependent)).toBe("accepted");
 
     // An own commit holds both transfers and is lost before any block.
     const old = await j.commitUnlanded();
@@ -99,10 +99,10 @@ describe("an L2 transfer funded by a deposit that leaves the chain", () => {
     // landed-block hook at that view rebases off the departed block, then
     // the own-commit disposition.
     await j.rollBackTo(ancestor, { synchronize: false });
-    await j.live.driveOnce();
+    await j.h.driveOnce();
     expect(await j.node.processLanded()).toBeUndefined();
     await j.node.disposeDead();
-    await synchronizeBounded(j.live);
+    await synchronizeBounded(j.h);
     expect(await j.statusOf(old)).toBe(Pending.OwnBlockStatus.Unlanded);
     expect(await j.deadOf(old)).toBe(true);
     // S6's next pass: the lost commit spends the departed block's output, so
@@ -174,7 +174,7 @@ describe("an L2 transfer funded by a deposit that leaves the chain", () => {
     );
     // The follower's tip passes the validity window with the next block.
     j.h.fixture.emulator.awaitBlock(1);
-    await synchronizeBounded(j.live);
+    await synchronizeBounded(j.h);
     expect(await j.node.intentStatus(holder.txHash)).toMatchObject({
       kind: "expired",
     });

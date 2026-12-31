@@ -14,14 +14,11 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../src/ledger-at.js";
-import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { UNUSED_REDEEMER_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
+import { replayDetectionIds } from "./support/direct-replay-detections.js";
 import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
-  buildMissingRedeemerBlock,
   buildMissingRedeemerSubject,
   honestForcedObserverShape,
   machineForcedVerdict,
@@ -32,14 +29,7 @@ import {
   plutusScript,
 } from "./support/missing-redeemer-emulator.subject.js";
 import { scriptSourceMissingVerdict } from "./support/missing-script-source-emulator.js";
-import { singleLedgerAt } from "./support/predecessor-ledger.js";
 import { unusedRedeemerVerdict } from "./support/unused-redeemer-emulator.js";
-
-const daProvenance = {
-  trustClass: "public_or_permissionless_da",
-  sourceId: "test/unused-redeemer-replay",
-  grade: "security",
-} as const;
 
 const DATA = Buffer.from(Data.to(0n), "hex");
 
@@ -104,38 +94,14 @@ const rejected = (reason: SDK.RejectionReason): SDK.OperatorVerdict => ({
 const replayUnder = async (
   source: MissingRedeemerSource,
   shape: MissingRedeemerSubjectShape,
-  /** The predecessor ledger; every spent and referenced entry by default. */
-  ledger: readonly LedgerEntry[] = [
-    ...(shape.spend ?? []),
-    ...(shape.reference ?? []),
-  ],
-) => {
-  const built = await buildMissingRedeemerBlock({ shape, source, ledger });
-  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({
-      header: built.block.header,
-      headerHash: built.headerHash,
-    }),
-    payloadEnvelopeCbor: built.block.reconstruction.payloadEnvelopeCbor,
-    daProvenance,
-  });
-  const decision = await UNUSED_REDEEMER_COMPLETE_CANONICAL_REPLAY.replay(
-    evidence,
-    (shape.spend ?? []).length + (shape.reference ?? []).length === 0
-      ? {}
-      : {
-          predecessor: await admitCompleteCanonicalReplayPredecessor({
-            ledgerAt: singleLedgerAt(
-              evidence.header.prevHeaderHash,
-              ledger,
-              evidence.header.prevUtxosRoot,
-            ),
-            currentEvidence: evidence,
-          }),
-        },
+  ledger?: readonly LedgerEntry[],
+) =>
+  await replayDetectionIds(
+    UNUSED_REDEEMER_COMPLETE_CANONICAL_REPLAY,
+    source,
+    shape,
+    ledger,
   );
-  return decision.detections.map((detection) => detection.detectionId);
-};
 
 const forced = (verdict: SDK.OperatorVerdict): MissingRedeemerSource => ({
   kind: "forced",

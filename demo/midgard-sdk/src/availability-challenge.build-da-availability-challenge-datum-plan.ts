@@ -9,6 +9,7 @@ import {
 import {
   assertCanonicalDaAvailabilityParameters,
   daAvailabilityTerminalAccumulatorStart,
+  daAvailabilityTerminalFeeCeiling,
   daAvailabilityTrancheStartAccumulator,
 } from "./availability-challenge.assert-canonical-da-availability-parameters.js";
 import {
@@ -107,11 +108,7 @@ export const planDaAvailabilityTrancheFunding = (input: {
   );
   const totalSettlementFeeReserve =
     BigInt(trancheCount) * input.parameters.max_settlement_fee_lovelace;
-  const terminalFeeCeiling =
-    input.parameters.max_close_fee_lovelace >
-    input.parameters.max_timeout_fee_lovelace
-      ? input.parameters.max_close_fee_lovelace
-      : input.parameters.max_timeout_fee_lovelace;
+  const terminalFeeCeiling = daAvailabilityTerminalFeeCeiling(input.parameters);
   const distributable =
     input.parameters.challenger_bond_lovelace -
     totalPublicationFeeReserve -
@@ -206,11 +203,9 @@ export const buildDaAvailabilityChallengeDatumPlan = (input: {
     commitment,
     parameters: input.parameters,
   });
-  const terminalAccumulatorFundingLovelace =
-    input.parameters.max_close_fee_lovelace >
-    input.parameters.max_timeout_fee_lovelace
-      ? input.parameters.max_close_fee_lovelace
-      : input.parameters.max_timeout_fee_lovelace;
+  const terminalAccumulatorFundingLovelace = daAvailabilityTerminalFeeCeiling(
+    input.parameters,
+  );
   const terminalAccumulator: DaAvailabilityTerminalAccumulatorDatum = {
     deployment_identity: commitment.deployment_identity,
     header_hash: commitment.header_hash,

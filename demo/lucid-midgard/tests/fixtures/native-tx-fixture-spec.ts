@@ -71,12 +71,12 @@ const FIELD_NAMES = [
  */
 const OUTREF_ITEM = /^5826825820([0-9a-f]{64})19([0-9a-f]{4})$/u;
 
-export const parseOutRefListPreimage = (
+export const expectOutRefListPreimage = (
   preimageHex: string,
   expectedCount: number,
   label: string,
   requireAscending = false,
-): readonly { readonly txHash: string; readonly index: number }[] => {
+): void => {
   const header = cborArrayHeaderHex(expectedCount);
   expect(
     preimageHex.slice(0, header.length),
@@ -91,13 +91,12 @@ export const parseOutRefListPreimage = (
   for (let offset = 0; offset < body.length; offset += 40 * 2) {
     items.push(body.slice(offset, offset + 40 * 2));
   }
-  const parsed = items.map((item, index) => {
+  items.forEach((item, index) => {
     const match = OUTREF_ITEM.exec(item);
     expect(
       match,
       `${label}[${String(index)}] is not a §5.3 out-ref item`,
     ).not.toBeNull();
-    return { txHash: match![1]!, index: Number.parseInt(match![2]!, 16) };
   });
   if (requireAscending) {
     expect(
@@ -108,7 +107,6 @@ export const parseOutRefListPreimage = (
   expect(new Set(items).size, `${label}: items must be unique`).toBe(
     items.length,
   );
-  return parsed;
 };
 
 export type NativeTxFixtureSpecExpectations = {
@@ -200,13 +198,13 @@ export const expectNativeTxFixtureFacetsSatisfySpec = (
   );
 
   // The two out-ref fields are canonical §5.3 lists of the declared size.
-  parseOutRefListPreimage(
+  expectOutRefListPreimage(
     facets.preimages.spendInputsCborHex,
     expectations.spendInputs,
     `${label}: spend inputs`,
     expectations.sortedInputs ?? false,
   );
-  parseOutRefListPreimage(
+  expectOutRefListPreimage(
     facets.preimages.referenceInputsCborHex,
     expectations.referenceInputs,
     `${label}: reference inputs`,

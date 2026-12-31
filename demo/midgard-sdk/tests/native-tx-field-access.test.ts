@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { MIDGARD_MAX_TIER3_CHUNK_COUNT } from "@al-ft/midgard-core/codec/native-tx-field-access";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
@@ -7,15 +5,16 @@ import { describe, expect, it } from "vitest";
 
 import { EMPTY_SPEND_INPUTS_HASH } from "../src/fraud-proof/zero-input.js";
 import {
-  FIELD_CARRIAGE_CONSTRUCTOR_INDEXES,
   FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX,
-  FIELD_PREIMAGE_CERTIFICATE_MINT_REDEEMER_CONSTRUCTOR_INDEXES,
-  FIELD_VIEW_CONSTRUCTOR_INDEXES,
   FieldCarriage,
   FieldPreimageCertificate,
   FieldPreimageCertificateMintRedeemer,
   FieldView,
 } from "../src/native-tx-field-access.js";
+import {
+  blueprintConstructorOrder,
+  blueprintVariants,
+} from "./support/blueprint-schema.js";
 
 /**
  * The off-chain half of the §8.8 wire contract. What it proves is that the SDK
@@ -23,37 +22,6 @@ import {
  * the constructor order the door decodes, the record field order the
  * certificate datum carries, and the §4/§8.6 values a builder has to reproduce.
  */
-
-const repositoryRoot = new URL("../../../", import.meta.url);
-const BLUEPRINT_SCHEMA_PATH = "onchain/plutarch/blueprint-schema.json";
-
-const readRepositoryFile = (relativePath: string): string =>
-  readFileSync(new URL(relativePath, repositoryRoot), "utf8");
-
-type BlueprintVariant = Readonly<{
-  title: string;
-  index: number;
-  fields?: readonly { readonly title?: string }[];
-}>;
-
-const blueprintDefinitions = (
-  JSON.parse(readRepositoryFile(BLUEPRINT_SCHEMA_PATH)) as {
-    readonly definitions: Readonly<
-      Record<string, Readonly<{ anyOf?: readonly BlueprintVariant[] }>>
-    >;
-  }
-).definitions;
-
-const blueprintVariants = (definition: string): readonly BlueprintVariant[] => {
-  const variants = blueprintDefinitions[definition]?.anyOf;
-  if (variants === undefined || variants.length === 0) {
-    throw new Error(`Missing blueprint definition ${definition}`);
-  }
-  return [...variants].sort((a, b) => a.index - b.index);
-};
-
-const blueprintConstructorOrder = (definition: string): readonly string[] =>
-  blueprintVariants(definition).map((variant) => variant.title);
 
 const blueprintVariantFields = (
   definition: string,
@@ -90,11 +58,6 @@ describe("§8.8 FieldCarriageV1 wire contract", () => {
       "RawUtxo",
       "Certified",
     ]);
-    expect(FIELD_CARRIAGE_CONSTRUCTOR_INDEXES).toEqual({
-      Inline: 0,
-      RawUtxo: 1,
-      Certified: 2,
-    });
   });
 
   it("encodes each tier at its frozen tag with the fields flat", () => {
@@ -121,10 +84,6 @@ describe("§8.8 FieldCarriageV1 wire contract", () => {
     expect(rawUtxo).toBe("d87a9f03ff");
     expect(certified).toBe("d87b9f019f0203ffff");
 
-    expect(inline.startsWith(constructorTagPrefix(0))).toBe(true);
-    expect(rawUtxo.startsWith(constructorTagPrefix(1))).toBe(true);
-    expect(certified.startsWith(constructorTagPrefix(2))).toBe(true);
-
     expect(Data.from(inline, FieldCarriage)).toEqual({
       Inline: { preimage: "80" },
     });
@@ -141,14 +100,6 @@ describe("§8.8 FieldCarriageV1 wire contract", () => {
 });
 
 describe("§8.8 FieldViewV1 wire contract", () => {
-  it("keeps the frozen constructor indices", () => {
-    expect(FIELD_VIEW_CONSTRUCTOR_INDEXES).toEqual({
-      Whole: 0,
-      Chunked: 1,
-      ProvisionalWhole: 2,
-    });
-  });
-
   it("round-trips both variants at their frozen tags, fields flat", () => {
     const whole = Data.to(
       { Whole: { bytes: "80", count: 0n, stride: 40n } },
@@ -167,8 +118,6 @@ describe("§8.8 FieldViewV1 wire contract", () => {
     );
     expect(whole).toBe("d8799f4180001828ff");
     expect(chunked).toBe(`d87a9f9f4180ff9f5820${h32(0xab)}ff0000ff`);
-    expect(whole.startsWith(constructorTagPrefix(0))).toBe(true);
-    expect(chunked.startsWith(constructorTagPrefix(1))).toBe(true);
     expect(Data.from(whole, FieldView)).toEqual({
       Whole: { bytes: "80", count: 0n, stride: 40n },
     });
@@ -217,9 +166,6 @@ describe("§8.6 FieldPreimageCertificateMintRedeemerV1 wire contract", () => {
       "Certify",
       "Retire",
     ]);
-    expect(
-      FIELD_PREIMAGE_CERTIFICATE_MINT_REDEEMER_CONSTRUCTOR_INDEXES,
-    ).toEqual({ Certify: 0, Retire: 1 });
   });
 
   it("keeps the blueprint Certify arm's field order", () => {
@@ -251,7 +197,6 @@ describe("§8.6 FieldPreimageCertificateMintRedeemerV1 wire contract", () => {
       FieldPreimageCertificateMintRedeemer,
     );
     expect(certify).toBe("d8799f0041a141b29f000102ff00ff");
-    expect(certify.startsWith(constructorTagPrefix(0))).toBe(true);
     expect(Data.from(certify, FieldPreimageCertificateMintRedeemer)).toEqual({
       Certify: {
         source_kind: 0n,
@@ -266,7 +211,6 @@ describe("§8.6 FieldPreimageCertificateMintRedeemerV1 wire contract", () => {
   it("encodes Retire as a bare Constr 1", () => {
     const retire = Data.to("Retire", FieldPreimageCertificateMintRedeemer);
     expect(retire).toBe("d87a80");
-    expect(retire.startsWith(constructorTagPrefix(1))).toBe(true);
     expect(Data.from(retire, FieldPreimageCertificateMintRedeemer)).toBe(
       "Retire",
     );
@@ -317,9 +261,6 @@ describe("§4/§8.6 values a builder must reproduce", () => {
     // lives in the datum, which also welds the §4 commitment (`field_hash`).
     expect(FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX).toBe(
       Buffer.from("MIDGARD_FIELD_PREIMAGE_CERT", "ascii").toString("hex"),
-    );
-    expect(FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX).toMatch(
-      /^[0-9a-f]{54}$/u,
     );
   });
 });

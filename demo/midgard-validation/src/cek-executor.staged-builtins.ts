@@ -250,9 +250,7 @@ export const executeMidgardCekStagedBuiltin = (
   }
   // byteStringToInteger's and integerToByteString's endianness and the
   // logical builtins' padding are committed Booleans, not operands.
-  const conversion = tag === 74n;
-  const leading =
-    conversion || tag === 73n || (tag >= 75n && tag <= 77n) ? 1 : 0;
+  const leading = tag >= 73n && tag <= 77n ? 1 : 0;
   // writeBits' indices and Boolean are not operands: its failure reads its
   // input alone.
   const operands = arguments_
@@ -264,18 +262,10 @@ export const executeMidgardCekStagedBuiltin = (
   // reads it.
   let evaluation: UPLCConst | "failure" | undefined;
   const evaluate = (): UPLCConst | "failure" =>
-    (evaluation ??= evaluateMidgardCekBuiltinOnValues(
-      Number(tag),
-      conversion
-        ? [
-            committedBoolean(arguments_[0]!),
-            UPLCConst.byteString(operands[0]!.bytes),
-          ]
-        : [
-            ...arguments_.slice(0, leading).map(committedBoolean),
-            ...operands.map((operand) => operand.value),
-          ],
-    ));
+    (evaluation ??= evaluateMidgardCekBuiltinOnValues(Number(tag), [
+      ...arguments_.slice(0, leading).map(committedBoolean),
+      ...operands.map((operand) => operand.value),
+    ]));
   if (
     (tag === 60n || tag === 67n) &&
     operands[0]!.bytes.length <= 65_536 &&

@@ -95,10 +95,9 @@ export type WatcherFaultProofProgressAuthority = Readonly<{
     objective: WatcherProofObjective,
   ): WatcherProofCompletionMarker | null;
   /**
-   * Replaces the prior decision when nothing still drives it: releases its
-   * unused prover funding, forgets its rows and its decision row, then
-   * records a fresh fault as a live decision. A hold keeps it unchanged; a
-   * later call supersedes it once that clears.
+   * Replaces the prior decision when nothing still drives it: forgets its
+   * rows and its decision row, then records a fresh fault as a live decision.
+   * A hold keeps it unchanged; a later call supersedes it once that clears.
    */
   supersede(
     request: WatcherDecisionSupersedeRequest,

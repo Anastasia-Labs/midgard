@@ -15,6 +15,7 @@ import {
   midgardScriptPurposeData,
 } from "./midgard-redeemers.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
+import { compareRedeemerPointers } from "./script-context.encode-cbor.js";
 import {
   bytes,
   constr,
@@ -169,19 +170,6 @@ const decodedInputDatum = (
     ? undefined
     : memoDecodeData(byOutRef, input.outRefHex, input.output.datum.cbor);
 };
-
-// Cardano orders its redeemer map by (tag, index), and Midgard's redeemer
-// tags follow the same order: spend, mint, reward, then receiving.
-const compareRedeemerPointers = (
-  left: ScriptContextView["redeemers"][number],
-  right: ScriptContextView["redeemers"][number],
-): number =>
-  left.redeemer.tag - right.redeemer.tag ||
-  (left.redeemer.index < right.redeemer.index
-    ? -1
-    : left.redeemer.index > right.redeemer.index
-      ? 1
-      : 0);
 
 const redeemersData = (
   redeemers: ScriptContextView["redeemers"],

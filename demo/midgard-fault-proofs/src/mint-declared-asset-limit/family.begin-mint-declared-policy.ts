@@ -10,8 +10,6 @@ import {
 export const MINT_DECLARED_ASSET_LIMIT_CATEGORY =
   "mintDeclaredAssetLimit" as const;
 
-export const MINT_DECLARED_ASSET_LIMIT_CATEGORY_ID = "0000002c" as const;
-
 export const MINT_DECLARED_ASSET_LIMIT_FIELD_INDEX = 5 as const;
 
 export const MINT_DECLARED_ASSET_LIMIT_MAX_ASSETS = 16_384 as const;

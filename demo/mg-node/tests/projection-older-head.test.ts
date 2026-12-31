@@ -10,7 +10,6 @@ import {
 import { ALICE_ADDR_BYTES } from "@al-ft/midgard-replica/tests/test-block-builder";
 import { expect, it } from "vitest";
 
-import type { ProjectionBlock } from "../src/projection/bulk-write.js";
 import { MgNodeProjectionStore } from "../src/projection/store.js";
 import { bulkProjectionBlock } from "./support/bulk-projection.js";
 import { ALICE_ADDR, BOB_ADDR_BYTES } from "./support/chain-fixture.js";
@@ -77,12 +76,10 @@ it("pages an address at an older head through later spends, rollback and finalit
       seeds.map((seed) => [seed.outRef.toString("hex"), seed.output] as const),
     );
     const apply = async (spent: readonly string[], to: readonly Buffer[]) => {
-      const block: ProjectionBlock = {
-        ...(await bulkProjectionBlock(
-          spent.map((outRef) => Buffer.from(outRef, "hex")),
-          to,
-        )),
-      };
+      const block = await bulkProjectionBlock(
+        spent.map((outRef) => Buffer.from(outRef, "hex")),
+        to,
+      );
       store.applyBlock(block);
       for (const outRef of spent) live.delete(outRef);
       for (const [outRef, bytes] of block.produced) live.set(outRef, bytes);

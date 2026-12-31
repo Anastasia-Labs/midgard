@@ -12,8 +12,11 @@ import {
 import { readCursor } from "../store/rows.js";
 import type { Cursor, OutRef } from "../types.js";
 import {
+  chunks,
+  distinctHashes,
   type IntentHead,
   journaledHashesIn,
+  placeholders,
   readIntentHeadsIn,
 } from "./journal.js";
 
@@ -89,18 +92,6 @@ export type IntentStatusRead = Readonly<{
   state: IntentState | null;
 }>;
 
-const IN_CHUNK = 500;
-
-const placeholders = (count: number): string =>
-  Array.from({ length: count }, () => "?").join(", ");
-
-const chunked = <T>(items: readonly T[]): T[][] => {
-  const out: T[][] = [];
-  for (let start = 0; start < items.length; start += IN_CHUNK)
-    out.push(items.slice(start, start + IN_CHUNK));
-  return out;
-};
-
 type Landing = Readonly<{
   isValid: boolean;
   slot: number;
@@ -122,8 +113,7 @@ const landingsIn = async (
   hashes: readonly Buffer[],
 ): Promise<Map<string, Landing>> => {
   const landed = new Map<string, Landing>();
-  const distinct = [...new Map(hashes.map((h) => [hex(h), h])).values()];
-  for (const chunk of chunked(distinct))
+  for (const chunk of chunks(distinctHashes(hashes)))
     for (const row of await tx.query(
       `SELECT t.tx_hash, t.is_valid, t.block_slot, t.output_count, t.has_collateral_return, b.height FROM l1_txs t
          JOIN l1_blocks b ON b.slot = t.block_slot
@@ -146,10 +136,7 @@ const outputFactsIn = async (
   outRefs: readonly OutRef[],
 ): Promise<Map<string, OutputFact>> => {
   const facts = new Map<string, OutputFact>();
-  const parents = [
-    ...new Map(outRefs.map((o) => [hex(o.txHash), o.txHash])).values(),
-  ];
-  for (const chunk of chunked(parents))
+  for (const chunk of chunks(distinctHashes(outRefs.map((o) => o.txHash))))
     for (const row of await tx.query(
       `SELECT tx_hash, output_index, spent_tx, spent_slot FROM l1_outputs
         WHERE tx_hash IN (${placeholders(chunk.length)})`,
@@ -191,7 +178,7 @@ const abandonedIn = async (
     );
     return abandoned;
   }
-  for (const chunk of chunked(txHashes))
+  for (const chunk of chunks(txHashes))
     collect(
       await tx.query(
         `SELECT tx_hash, min(tip_slot) AS tip_slot FROM l1_intent_events

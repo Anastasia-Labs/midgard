@@ -257,9 +257,7 @@ export const submitCanonicalDecodabilityStep01Raw = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await phasCarriage
-    .attach(base)
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   if (outputIndex === undefined)
     throw new Error("Raw step-01 layout unresolved");
   const signed = await unsigned.sign.withWallet().complete();

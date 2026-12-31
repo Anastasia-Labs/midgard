@@ -13,9 +13,7 @@ import { encodeMidgardVersionedScript } from "@al-ft/midgard-core";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
-import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../src/ledger-at.js";
-import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
   createCompleteCanonicalReplayUnion,
   MINT_ITEM_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY,
@@ -24,16 +22,14 @@ import {
   TRANSACTION_OUTPUT_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY,
   UNUSED_SCRIPT_WITNESS_COMPLETE_CANONICAL_REPLAY,
 } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
+import { replayDetectionIds } from "./support/direct-replay-detections.js";
 import {
-  buildMissingRedeemerBlock,
   machineForcedVerdict,
   missingRedeemerLedgerEntries,
   type MissingRedeemerSource,
   type MissingRedeemerSubjectShape,
   plutusScript,
 } from "./support/missing-redeemer-emulator.subject.js";
-import { singleLedgerAt } from "./support/predecessor-ledger.js";
 import {
   expectedHash,
   honestForcedShape,
@@ -41,12 +37,6 @@ import {
 } from "./support/script-integrity-hash-mismatch-emulator.subject.js";
 import { unreadableItemViolations } from "./support/unreadable-item-block.js";
 import { holdingNativeScript } from "./support/unused-script-witness-emulator.subject.js";
-
-const daProvenance = {
-  trustClass: "public_or_permissionless_da",
-  sourceId: "test/unused-script-witness-replay",
-  grade: "security",
-} as const;
 
 /** One Plutus observer with its witness and redeemer: every witness used. */
 const USED: MissingRedeemerSubjectShape = {
@@ -96,38 +86,14 @@ const forced = (verdict: SDK.OperatorVerdict): MissingRedeemerSource => ({
 const replayUnder = async (
   source: MissingRedeemerSource,
   shape: MissingRedeemerSubjectShape,
-  /** The predecessor ledger; every spent and referenced entry by default. */
-  ledger: readonly LedgerEntry[] = [
-    ...(shape.spend ?? []),
-    ...(shape.reference ?? []),
-  ],
-) => {
-  const built = await buildMissingRedeemerBlock({ shape, source, ledger });
-  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({
-      header: built.block.header,
-      headerHash: built.headerHash,
-    }),
-    payloadEnvelopeCbor: built.block.reconstruction.payloadEnvelopeCbor,
-    daProvenance,
-  });
-  const decision = await UNUSED_SCRIPT_WITNESS_COMPLETE_CANONICAL_REPLAY.replay(
-    evidence,
-    (shape.spend ?? []).length + (shape.reference ?? []).length === 0
-      ? {}
-      : {
-          predecessor: await admitCompleteCanonicalReplayPredecessor({
-            ledgerAt: singleLedgerAt(
-              evidence.header.prevHeaderHash,
-              ledger,
-              evidence.header.prevUtxosRoot,
-            ),
-            currentEvidence: evidence,
-          }),
-        },
+  ledger?: readonly LedgerEntry[],
+) =>
+  await replayDetectionIds(
+    UNUSED_SCRIPT_WITNESS_COMPLETE_CANONICAL_REPLAY,
+    source,
+    shape,
+    ledger,
   );
-  return decision.detections.map((detection) => detection.detectionId);
-};
 
 describe("unusedScriptWitness replay over accepted transactions", () => {
   it.each([

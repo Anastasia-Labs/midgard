@@ -8,7 +8,6 @@ import {
   type WatcherOperationsStatus,
 } from "./operations-observability.watcher-operations-metrics.js";
 
-/** The content type of the Prometheus text exposition format. */
 export const WATCHER_PROMETHEUS_CONTENT_TYPE =
   "text/plain; version=0.0.4; charset=utf-8";
 

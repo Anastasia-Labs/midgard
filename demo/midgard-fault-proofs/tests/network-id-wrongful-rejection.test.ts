@@ -5,8 +5,8 @@ import {
 import {
   deriveMidgardForcedTxProofSource,
   encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { materializeMidgardForcedTxFromCanonical } from "@al-ft/midgard-core/codec/forced";
 import { forcedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 

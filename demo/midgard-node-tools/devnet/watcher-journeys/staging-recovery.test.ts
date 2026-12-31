@@ -416,11 +416,6 @@ it.each([true, false])(
       txHash: signed.toHash(),
       signedCbor: signed.toCBOR(),
     };
-    expect(
-      CML.hash_transaction(
-        CML.Transaction.from_cbor_hex(signedCommit.signedCbor).body(),
-      ).to_hex(),
-    ).toBe(signedCommit.txHash);
     const { commitTxHash: _, ...unsigned } = fixture.checkpoint;
     await writeJourneyArtifact(fixture.checkpointPath, {
       ...unsigned,

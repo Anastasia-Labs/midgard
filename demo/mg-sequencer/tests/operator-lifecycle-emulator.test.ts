@@ -26,19 +26,20 @@ import { inspectSignedTxValidityInterval } from "../src/transactions/utils.await
 import { selectNodeWallet } from "../src/transactions/utils.wallet-view.js";
 import { observeEmulatorTip } from "./helpers/emulator-observed-tip.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
+import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   EMULATOR_PROTOCOL_PARAMETERS,
   EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
   EMULATOR_REQUIRED_BOND_LOVELACE,
   fragmentOperatorWalletUtxos,
   initOperatorLifecycleFixture,
-  loadOperatorContracts,
 } from "./operator-lifecycle-emulator.build-operator-lifecycle-snapshot.js";
 import {
   advanceEmulatorPastRegistrationDelay,
   assertOperatorActivatedState,
   describePosixTime,
   fetchRegisteredOperatorNodes,
+  fundSecondOperator,
   registeredActivationTime,
   registerSecondOperatorBehindActiveFirst,
 } from "./operator-lifecycle-emulator.register-second-operator-behind-active-first.js";
@@ -53,16 +54,7 @@ describe("operator lifecycle emulator", () => {
       operatorKeyHash,
       activeNodeUnit,
     } = await initOperatorLifecycleFixture();
-    const second = generateEmulatorAccount({ lovelace: 0n });
-    const funding = await lucid
-      .newTx()
-      .pay.ToAddress(second.address, { lovelace: 4_000_000_000n })
-      .complete({ localUPLCEval: true });
-    await lucid.awaitTx(
-      await (await funding.sign.withWallet().complete()).submit(),
-    );
-    const secondLucid = await Lucid(emulator, "Custom");
-    secondLucid.selectWallet.fromSeed(second.seedPhrase);
+    const { secondLucid } = await fundSecondOperator(lucid, emulator);
     for (const operatorLucid of [lucid, secondLucid]) {
       await runWithoutFollower(
         registerOperatorProgram(
@@ -227,9 +219,8 @@ describe("operator lifecycle emulator", () => {
                 quantity === 1n,
             ),
           )
-          .map(
-            async (utxo) =>
-              await Effect.runPromise(SDK.getLinkedListNodeViewFromUTxO(utxo)),
+          .map((utxo) =>
+            Effect.runPromise(SDK.getLinkedListNodeViewFromUTxO(utxo)),
           ),
       );
       expect(nodes).toHaveLength(activatedKeys.length + 1);
@@ -298,7 +289,7 @@ describe("operator lifecycle emulator", () => {
       emulator.now(),
       EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
     );
-    const contracts = await loadOperatorContracts(
+    const contracts = await loadRealMidgardContractsForTest(
       oneShotNonce,
       referenceScriptAuth,
     );

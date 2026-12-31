@@ -160,9 +160,7 @@ export const submitRawCommittedFieldShapeStep02 = async ({
       },
     )
     .addSignerKey(harness.proverSigner.paymentKeyHash);
-  const unsigned = await fraudProofCarriage
-    .attach(computationThreadCarriage.attach(base))
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await harness.proverLucid.awaitTx(txHash);
@@ -248,35 +246,11 @@ export const submitRawCommittedFieldShapeCancel = async ({
     ])
     .mintAssets({ [threadUnit]: -1n }, burnRedeemer)
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await computationThreadCarriage
-    .attach(base)
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await lucid.awaitTx(txHash);
   return txHash;
-};
-
-/** Exact evaluator-failure assertion: off-chain errors are not security proof. */
-export const expectCommittedFieldShapeOnchainRefusal = async (
-  build: () => Promise<unknown>,
-): Promise<string> => {
-  let failure: unknown;
-  try {
-    await build();
-  } catch (error) {
-    failure = error;
-  }
-  if (failure === undefined) {
-    throw new Error("expected an on-chain refusal, but the transaction landed");
-  }
-  const text = failure instanceof Error ? failure.message : String(failure);
-  if (!/failed script execution/u.test(text)) {
-    throw new Error(
-      `expected failed script execution, got an off-chain failure: ${text}`,
-    );
-  }
-  return text;
 };
 
 /** Convenience inline claim for raw adversarial builders. */

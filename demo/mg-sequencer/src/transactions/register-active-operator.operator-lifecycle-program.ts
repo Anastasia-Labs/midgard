@@ -351,21 +351,11 @@ const operatorLifecycleAttempt = (
               cause,
             }),
         });
-        const deregisterSubmitResult = yield* Effect.either(
-          handleSignSubmit(
-            lucid,
-            deregisterUnsignedTx,
-            journaledIntent(
-              "deregister",
-              `deregister:${operatorKeyHash}`,
-              plan,
-            ),
-          ),
+        deregisterTxHash = yield* handleSignSubmit(
+          lucid,
+          deregisterUnsignedTx,
+          journaledIntent("deregister", `deregister:${operatorKeyHash}`, plan),
         );
-        if (deregisterSubmitResult._tag === "Left") {
-          return yield* Effect.fail(deregisterSubmitResult.left);
-        }
-        deregisterTxHash = deregisterSubmitResult.right;
         let registrationCleared = false;
         for (
           let attempt = 0;
@@ -777,7 +767,6 @@ const operatorLifecycleAttempt = (
     );
     const transferredOperatorAssets = {
       ...registeredNode.utxo.assets,
-      [registeredNodeUnit]: 0n,
       [activeNodeUnit]: 1n,
     };
     delete transferredOperatorAssets[registeredNodeUnit];
@@ -804,9 +793,6 @@ const operatorLifecycleAttempt = (
       ...registeredAnchor.datum,
       next: registeredNode.datum.next,
     };
-    /**
-     * Builds the activation transaction for a registered operator.
-     */
     let activateLayout: SDK.ActivateRedeemerLayout | undefined;
     const mkActivateTx = (layout?: SDK.ActivateRedeemerLayout) => {
       const { validFrom, validTo } = resolveActivationValidityWindow();

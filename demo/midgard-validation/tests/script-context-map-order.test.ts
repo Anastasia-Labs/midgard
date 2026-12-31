@@ -10,11 +10,6 @@ import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  type MidgardCekBuiltinName,
-  midgardCekBuiltinTagOfName,
-} from "../src/cek-builtin.cardano-tags.js";
-import { midgardCekBuiltinForceCount } from "../src/cek-machine.js";
 import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import {
   buildMidgardScriptContext,
@@ -29,7 +24,6 @@ import {
 import { UPLCConst } from "../src/uplc-constant.js";
 import {
   Application,
-  Builtin,
   Delay,
   ErrorUPLC,
   Force,
@@ -39,6 +33,7 @@ import {
   UPLCVar,
 } from "../src/uplc-term.js";
 import { buildDeterministicValidationMachineTrace } from "./helpers/trace-commit-golden.js";
+import { forcedBuiltin as builtin } from "./helpers/uplc-builtins.js";
 import {
   orderingView,
   redeemerMapEntries,
@@ -73,18 +68,6 @@ const DUPLICATE_KEY_MAP = "a241ff0141ff02";
 
 const EX_UNITS = [5_000_000n, 1_000_000_000n] as const;
 
-const builtin = (name: MidgardCekBuiltinName): UPLCTerm => {
-  const tag = midgardCekBuiltinTagOfName(name);
-  let term: UPLCTerm = new Builtin(tag);
-  for (
-    let force = 0n;
-    force < midgardCekBuiltinForceCount(BigInt(tag));
-    force += 1n
-  ) {
-    term = new Force(term);
-  }
-  return term;
-};
 const apply = (fn: UPLCTerm, ...args: UPLCTerm[]): UPLCTerm =>
   args.reduce<UPLCTerm>((term, arg) => new Application(term, arg), fn);
 const constrFields = (data: UPLCTerm): UPLCTerm =>

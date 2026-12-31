@@ -7,10 +7,11 @@
  * (validation-trace-dispute-max-shape-case.ts). A transaction that
  * uncompresses a valid G2 point, in an honest block that accepts it, starts
  * no workflow and signs nothing. */
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, it } from "vitest";
 
 import {
   deepestCase,
+  expectNoWorkflow,
   LONGEST_FAILING_BUILTIN_SCRIPTS,
   TIMEOUT,
 } from "./support/validation-trace-dispute-max-shape-case.js";
@@ -19,7 +20,6 @@ import {
   type Scene,
   setUpScene,
 } from "./support/validation-trace-dispute-open-scene.js";
-import { makeRunner } from "./support/validation-trace-dispute-runner.js";
 
 /**
  * `(program 1.1.0 (lam ctx [(lam _ ()) [(builtin bls12_381_G2_uncompress)
@@ -49,18 +49,7 @@ describe("validation-trace dispute runner at the deepest trace admission takes",
     it(
       "starts no workflow and signs nothing",
       async () => {
-        const unspent = () =>
-          Object.values(scene.h.emulator.ledger)
-            .filter(({ spent }) => !spent)
-            .map(({ utxo }) => `${utxo.txHash}#${utxo.outputIndex.toString()}`);
-        const signed = new Set(scene.l1.signedCbors.keys());
-        const before = unspent();
-        const result = await makeRunner(scene).runOnce(scene.passing);
-        expect(result.kind).toBe("no_fault_detected");
-        expect(
-          [...scene.l1.signedCbors.keys()].filter((hash) => !signed.has(hash)),
-        ).toStrictEqual([]);
-        expect(unspent()).toStrictEqual(before);
+        await expectNoWorkflow(scene, scene.passing);
       },
       TIMEOUT,
     );

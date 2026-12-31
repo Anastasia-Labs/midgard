@@ -5,8 +5,6 @@
  * (from the ledger-exact signature vectors) is refused with `SigningError`.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import { MIDGARD_SUPPORTED_SCRIPT_LANGUAGES } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { CML } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -20,55 +18,13 @@ import {
   decodeMidgardUtxo,
   encodeMidgardTxOutput,
   LucidMidgard,
-  type MidgardProvider,
   type MidgardUtxo,
   outRefToCbor,
   SigningError,
 } from "../src/index.js";
+import { zeroFeeProvider } from "./finalization.fake-provider.js";
 
 beforeAll(() => ledgerEd25519SignatureReady());
-
-/** A provider that serves only the protocol parameters building needs. */
-const provider: MidgardProvider = {
-  getUtxos: async () => [],
-  getUtxoByOutRef: async () => undefined,
-  getProtocolInfo: async () => ({
-    apiVersion: 1,
-    network: "Preview",
-    midgardNativeTxVersion: 1,
-    currentSlot: 0n,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-    supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    protocolFeeParameters: { minFeeA: 0n, minFeeB: 0n },
-    submissionLimits: {
-      maxSubmitTxCborBytes:
-        MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
-    },
-    validation: {
-      strictnessProfile: "phase1_midgard",
-      localValidationIsAuthoritative: false,
-    },
-  }),
-  getProtocolParameters: async () => ({
-    minFeeA: 0n,
-    minFeeB: 0n,
-    networkId: 0n,
-    currentSlot: 0n,
-    strictnessProfile: "phase1_midgard",
-  }),
-  getCurrentSlot: async () => 0n,
-  submitTx: async () => ({
-    txId: "00".repeat(32),
-    status: "queued",
-    httpStatus: 202,
-    duplicate: false,
-  }),
-  getTxStatus: async (txId) => ({ kind: "queued", txId }),
-  diagnostics: () => ({
-    endpoint: "memory://from-tx",
-    protocolInfoSource: "node",
-  }),
-};
 
 describe("fromTx and ledger-exact signature vectors", () => {
   it("refuses a signed transaction whose address witness the ledger refuses", async () => {
@@ -83,7 +39,7 @@ describe("fromTx and ledger-exact signature vectors", () => {
     )
       .to_address()
       .to_bech32();
-    const midgard = await LucidMidgard.new(provider, {
+    const midgard = await LucidMidgard.new(zeroFeeProvider, {
       network: "Preview",
       networkId: 0,
     });

@@ -45,12 +45,6 @@ export const buildTransactionOutputNonCanonicalStep03 = async ({
   readonly signer: ResolvedProverSigner;
   readonly threadOutRef: string;
   readonly evidence: TransactionOutputEvidence;
-  readonly nativeTxCompactCbor: string;
-  readonly witnessSetCompactCbor: string;
-  readonly publishCarriage?: boolean;
-  readonly publishedCarriageUtxos?: readonly UTxO[];
-  readonly certificateUtxo?: UTxO;
-  readonly certificateReferenceScriptUtxo?: UTxO;
   readonly referenceScriptUtxo: UTxO;
 }) => {
   const stepIndex = 2;

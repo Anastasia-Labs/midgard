@@ -23,6 +23,7 @@ import {
   runForcedOrder,
 } from "./forced-order.js";
 import { FORCED_ORDER_SHAPE_NAMES, FORCED_ORDER_SHAPES } from "./l2-shapes.js";
+import { errorText } from "./options.js";
 import {
   formatPlutusTx,
   type PlutusTxOptions,
@@ -420,9 +421,6 @@ const program = (
   return root;
 };
 
-const message = (cause: unknown) =>
-  cause instanceof Error ? cause.message : String(cause);
-
 export const runUserCli = async (
   argv: readonly string[],
   deps: UserCliDeps,
@@ -452,7 +450,7 @@ export const runUserCli = async (
       );
       return EXIT_PENDING;
     }
-    deps.stderr(`midgard-user: ${message(cause)}\n`);
+    deps.stderr(`midgard-user: ${errorText(cause)}\n`);
     return EXIT_REFUSED;
   }
 };

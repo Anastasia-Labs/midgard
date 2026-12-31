@@ -135,8 +135,6 @@ it("a restart before the node followed its own block's landing applies the block
 
     await attestQueuedStateQueueHeader({
       fixture,
-      lucidService,
-      globals: h.globals,
       headerHash,
     });
     await advanceEmulatorPastUnixTime(

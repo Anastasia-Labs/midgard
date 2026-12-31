@@ -136,7 +136,6 @@ export type TransactionOutputNonCanonicalAuthenticatedSource = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
 }>;
 
 /** Rebuilds all accepted/forced submitter material from the authenticated block. */
@@ -240,6 +239,5 @@ export const deriveTransactionOutputNonCanonicalAuthenticatedSource = async ({
       reconstruction: block.reconstruction,
       eventKey,
     }),
-    forcedDirection: 1n,
   });
 };

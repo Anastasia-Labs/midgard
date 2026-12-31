@@ -30,8 +30,7 @@ import {
   requireSingletonUtxo,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireInitialStepDatum,
@@ -41,9 +40,9 @@ import {
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessWithdrawalValidatorCarriage } from "../witness-reference-scripts.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
-import type { FieldPreimageLengthForcedDispatchBuild } from "./submit-lucid.submit-field-preimage-length-cancel.js";
 import {
   type FieldPreimageLengthClaimResolver,
+  type FieldPreimageLengthForcedDispatchBuild,
   LABEL,
   requireReference,
   requireThread,
@@ -217,7 +216,7 @@ export const buildFieldPreimageLengthAcceptedDispatch = async ({
         [threadToken.unit]: 1n,
       },
     );
-  const signed = await completeStep(carriage.attach(base), funding);
+  const signed = await completeStep(base, funding);
   if (layout === undefined) throw new Error(`${LABEL}: layout did not resolve`);
   const resolved = layout;
   const transaction = finishStep(signed, {

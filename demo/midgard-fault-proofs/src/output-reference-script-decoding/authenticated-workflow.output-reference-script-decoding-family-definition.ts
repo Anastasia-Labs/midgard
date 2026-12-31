@@ -33,10 +33,7 @@ import {
   type OutputReferenceScriptDecodingDeploymentBinding,
 } from "./authenticated-workflow.create-output-reference-script-decoding-bound-config.js";
 import { createOutputReferenceScriptDecodingRawL1StageResolver } from "./authenticated-workflow.create-output-reference-script-decoding-raw-l1-stage-resolver.js";
-import {
-  type OutputReferenceScriptDecodingAssemblyRuntime,
-  outputReferenceScriptDecodingStageFromL1,
-} from "./authenticated-workflow.derive-output-reference-script-decoding-authenticated-source.js";
+import { type OutputReferenceScriptDecodingAssemblyRuntime } from "./authenticated-workflow.derive-output-reference-script-decoding-authenticated-source.js";
 import {
   OutputReferenceStep02DatumSchema,
   OutputReferenceStep03DatumSchema,
@@ -170,14 +167,6 @@ export const OUTPUT_REFERENCE_SCRIPT_DECODING_FAMILY_DEFINITION = defineFamily<
                 holder,
               }),
               config,
-              observe: async () =>
-                outputReferenceScriptDecodingStageFromL1(
-                  (
-                    await l1.observe({
-                      headerHash: binding.definition.headerHash,
-                    })
-                  ).stage,
-                ),
               resolveStage:
                 createOutputReferenceScriptDecodingRawL1StageResolver({
                   config,

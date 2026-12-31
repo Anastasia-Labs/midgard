@@ -22,9 +22,9 @@ import {
 } from "../src/transactions/reference-scripts.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
 import {
-  type CaptureSnapshot,
-  restoreCapture,
-  snapshotCapture,
+  cloneEmulator,
+  type EmulatorFields,
+  snapshotEmulator,
 } from "./helpers/emulator-chain-capture.js";
 import { followerEmulatorInstalled } from "./helpers/follower-emulator.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
@@ -69,20 +69,7 @@ const OPERATOR_EXIT_REFERENCE_SCRIPT_FAMILIES = [
 type OperatorExitSnapshot = {
   readonly operatorSeedPhrase: string;
   readonly referenceScriptsSeedPhrase: string;
-  readonly emulatorState: Pick<
-    Emulator,
-    | "ledger"
-    | "mempool"
-    | "chain"
-    | "blockHeight"
-    | "slot"
-    | "time"
-    | "protocolParameters"
-    | "datumTable"
-    | "treasury"
-    | "transactionHistory"
-  > &
-    CaptureSnapshot;
+  readonly emulatorState: EmulatorFields;
   readonly contracts: SDK.MidgardValidators;
   readonly operatorKeyHash: string;
 };
@@ -140,42 +127,6 @@ export const runProgram = async <A, E>(
       ...Array.from(Cause.defects(exit.cause)).map(describeFailure),
     ].join("; ") || Cause.pretty(exit.cause);
   throw new Error(flattened);
-};
-
-const snapshotEmulator = (
-  emulator: Emulator,
-): OperatorExitSnapshot["emulatorState"] => ({
-  ledger: structuredClone(emulator.ledger),
-  mempool: structuredClone(emulator.mempool),
-  chain: structuredClone(emulator.chain),
-  blockHeight: emulator.blockHeight,
-  slot: emulator.slot,
-  time: emulator.time,
-  protocolParameters: structuredClone(emulator.protocolParameters),
-  datumTable: structuredClone(emulator.datumTable),
-  treasury: emulator.treasury,
-  transactionHistory: structuredClone(emulator.transactionHistory),
-  ...snapshotCapture(emulator),
-});
-
-const cloneEmulator = (
-  snapshot: OperatorExitSnapshot["emulatorState"],
-): Emulator => {
-  const emulator = new Emulator(
-    [],
-    structuredClone(snapshot.protocolParameters),
-    snapshot.treasury,
-  );
-  emulator.ledger = structuredClone(snapshot.ledger);
-  emulator.mempool = structuredClone(snapshot.mempool);
-  emulator.chain = structuredClone(snapshot.chain);
-  emulator.blockHeight = snapshot.blockHeight;
-  emulator.slot = snapshot.slot;
-  emulator.time = snapshot.time;
-  emulator.datumTable = structuredClone(snapshot.datumTable);
-  emulator.transactionHistory = structuredClone(snapshot.transactionHistory);
-  restoreCapture(emulator, snapshot);
-  return emulator;
 };
 
 /**

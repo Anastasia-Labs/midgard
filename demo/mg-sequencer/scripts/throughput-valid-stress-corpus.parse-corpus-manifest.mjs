@@ -251,19 +251,13 @@ export const parseCorpusManifest = (value) => {
       `corpus manifest files.${artifact}`,
       ["path", "sha256", "rowCount"],
     );
-    if (
-      exactString(entry.path, `corpus manifest files.${artifact}.path`) ===
-        "" ||
-      exactSha256(entry.sha256, `corpus manifest files.${artifact}.sha256`) ===
-        "" ||
-      safeInteger(
-        entry.rowCount,
-        `corpus manifest files.${artifact}.rowCount`,
-        1,
-      ) < 1
-    ) {
-      throw new Error(`corpus manifest files.${artifact} is malformed`);
-    }
+    exactString(entry.path, `corpus manifest files.${artifact}.path`);
+    exactSha256(entry.sha256, `corpus manifest files.${artifact}.sha256`);
+    safeInteger(
+      entry.rowCount,
+      `corpus manifest files.${artifact}.rowCount`,
+      1,
+    );
   }
   if (
     !Array.isArray(files.shards) ||

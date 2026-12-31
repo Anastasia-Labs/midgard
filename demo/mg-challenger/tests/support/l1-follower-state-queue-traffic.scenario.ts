@@ -1,8 +1,7 @@
 /**
  * The fork simulator's scenario traffic over the state-queue txs of
  * `l1-follower-state-queue-traffic.ts`: per block, the init tx, appends,
- * attestations and applies, merges, stray attestations and stranger
- * payments, each drawn with its configured chance.
+ * merges and stranger payments, each drawn with its configured chance.
  */
 import type {
   ScenarioTraffic,
@@ -49,17 +48,11 @@ export const stateQueueTraffic = (
     deployment?: WatcherProjectionDeployment;
     commitChance?: number;
     strangerChance?: number;
-    /** Attest the tail, or apply a live attestation. */
-    attestChance?: number;
     /** Merge the oldest header while three or more are queued. */
     mergeChance?: number;
     mergeCount?: 1 | 2;
-    /** Mint a DAAT naming a header that was never queued. */
-    strayAttestChance?: number;
     /** Where the init tx puts the root (the state-queue address unless set). */
     rootAddress?: Buffer;
-    /** Apply sets the node's DA status to Attested. */
-    attestNodes?: boolean;
   }> = {},
 ): ScenarioTraffic => {
   const deployment = options.deployment ?? SIM_WATCHER_DEPLOYMENT;

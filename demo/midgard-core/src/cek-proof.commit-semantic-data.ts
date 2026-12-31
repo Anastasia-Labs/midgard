@@ -96,9 +96,6 @@ export const decodeSemanticConstantType = (
   return stack[0]!;
 };
 
-export const semanticIntegerMemory = (value: bigint): bigint =>
-  midgardCekIntegerMemoryWords(value);
-
 type SemanticDataSummary = {
   readonly root: Hash32;
   readonly cborLength: bigint;
@@ -146,7 +143,7 @@ const commitLeaf = (value: bigint | string): CommittedNode => {
       kind: "integer",
       cborRoot: commitMidgardCekBlob(canonicalCbor).root,
       cborLength: BigInt(canonicalCbor.length),
-      memory: 4n + semanticIntegerMemory(value),
+      memory: 4n + midgardCekIntegerMemoryWords(value),
     };
   } else {
     const bytes = Buffer.from(value, "hex");
@@ -242,7 +239,7 @@ const closeCommitFrame = (frame: CommitFrame): CommittedNode => {
       kind: "constrLarge",
       constructorCborRoot: commitMidgardCekBlob(constructorCbor).root,
       constructorCborLength: BigInt(constructorCbor.length),
-      constructorMemory: 4n + semanticIntegerMemory(constructor),
+      constructorMemory: 4n + midgardCekIntegerMemoryWords(constructor),
       fieldsCount: summary.length,
       fieldsRoot: summary.root,
       cborLength: midgardCekDataConstrCborLength(

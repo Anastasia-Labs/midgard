@@ -4,7 +4,6 @@
  * `OTHER`, references that output and mints under a policy no resolved
  * output carries, over a predecessor holding outputs neither touches.
  */
-import { encodeMidgardMintPolicyItem } from "@al-ft/midgard-core/codec";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { describe, expect, it } from "vitest";
 
@@ -26,6 +25,7 @@ import {
   NATIVE,
   OTHER,
   SPENT,
+  unauthorizedMint,
 } from "./helpers/event-ledger-committed-steps.js";
 import { outRef } from "./helpers/event-ledger-seeded-blocks.js";
 import { testLedgerEntries } from "./support/ledger-store-conformance.js";
@@ -36,19 +36,6 @@ import {
   tamperedWitnesses,
   withPredecessorWitness,
 } from "./support/predecessor-witness-artifact.js";
-
-const unauthorizedMint = (spent: Buffer, referenceInputs: Buffer[] = []) => ({
-  spendInputs: [spent],
-  referenceInputs,
-  outputs: [makeOutput(2_999_993n)],
-  mintPolicyItems: [
-    encodeMidgardMintPolicyItem({
-      policyId: Buffer.alloc(28, 0x11),
-      assets: [{ assetName: Buffer.alloc(0), quantity: 1n }],
-    }),
-  ],
-  fee: 7n,
-});
 
 const creator = {
   spendInputs: [SPENT.outRef],

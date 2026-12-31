@@ -231,8 +231,8 @@ export const buildCommittedFieldShapeStep01 = async ({
   const membershipCarriage = witnessWithdrawalValidatorCarriage({
     script: carriedByChunks ? chunkedVerifyScript : phasMembershipScript,
     referenceUtxo: carriedByChunks
-      ? witnessReferenceScripts?.chunkedVerifyWithdraw
-      : witnessReferenceScripts?.phasMembershipWithdraw,
+      ? witnessReferenceScripts.chunkedVerifyWithdraw
+      : witnessReferenceScripts.phasMembershipWithdraw,
     label: `${STEP_LABEL} ${carriedByChunks ? "chunked verify" : "PHAS membership"}`,
   });
   const fieldPlan = planMidgardFieldCarriage({
@@ -401,12 +401,11 @@ export const buildCommittedFieldShapeStep01 = async ({
           membershipProofCbor: txInclusion.txMembershipProofCbor,
         }),
       );
-  const paid = withCarriage.pay.ToContract(
+  const tx = withCarriage.pay.ToContract(
     nextOutput.address,
     { kind: "inline", value: nextOutput.datum },
     threadAssets,
   );
-  const tx = membershipCarriage.attach(paid);
   const signed = await completeStep(tx, funding);
   if (resolvedLayout === undefined) {
     throw committedFieldShapeSubmitError(
@@ -422,12 +421,12 @@ export const buildCommittedFieldShapeStep01 = async ({
       },
       {
         role: "membership proof withdrawal",
-        utxo: witnessReferenceScripts?.phasMembershipWithdraw,
+        utxo: witnessReferenceScripts.phasMembershipWithdraw,
         expectedScript: phasMembershipScript,
       },
       {
         role: "V1 MPF chunked-verify withdrawal",
-        utxo: witnessReferenceScripts?.chunkedVerifyWithdraw,
+        utxo: witnessReferenceScripts.chunkedVerifyWithdraw,
         expectedScript: chunkedVerifyScript,
       },
     ],

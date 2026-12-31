@@ -50,8 +50,6 @@ import {
   step03Result,
 } from "./submit-native-script-decoding-step-03.advance-step03-thread.js";
 
-// ## OpenSubject
-
 export const buildNativeScriptDecodingStep03OpenSubject = async ({
   lucid,
   contracts,

@@ -46,10 +46,6 @@ import {
   type InputExistenceStepCarriagePlan,
   prepareInputExistenceStepCarriage,
 } from "./prepare-step-carriage.js";
-export {
-  type InputExistenceContracts,
-  inputExistenceStates,
-} from "./prepare-step-carriage.js";
 
 export const buildInputExistenceStep = async ({
   lucid,

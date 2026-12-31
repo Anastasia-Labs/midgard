@@ -57,7 +57,6 @@ const initDifferentialState = async (
   const base = createFuzzWorld(rng, {
     minFeeA: rng.bigintBetween(0n, 20n),
     minFeeB: rng.bigintBetween(150_000n, 300_000n),
-    expectedNetworkId: 0n,
   });
   const ada = (): bigint => rng.bigintBetween(8_000_000n, 25_000_000n);
   const extraPk: CanonicalLedgerEntry[] = Array.from(

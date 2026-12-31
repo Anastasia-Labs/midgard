@@ -87,9 +87,7 @@ export const runExactGatedDirectL1ProviderProbe = <E, R>({
             const error =
               current.lastExactSuccessAtMs <= 0
                 ? "Direct L1 provider fallback requires prior exact HubOracle evidence"
-                : current.lastExactObservationKind === "exact_failure"
-                  ? `Direct L1 provider fallback blocked by exact HubOracle failure: ${current.lastExactFailure ?? "unknown exact failure"}`
-                  : `Exact HubOracle evidence is ${Math.max(0, observedAtMs - current.lastExactSuccessAtMs).toString()}ms old (max ${maxExactAgeMs.toString()}ms)`;
+                : `Exact HubOracle evidence is ${Math.max(0, observedAtMs - current.lastExactSuccessAtMs).toString()}ms old (max ${maxExactAgeMs.toString()}ms)`;
             if (current.lastExactObservationKind === "exact_failure") {
               return {
                 mode: "exact_gated_direct_preflight",

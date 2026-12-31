@@ -315,13 +315,6 @@ describe("mkCons emission by element type", () => {
     },
   );
 
-  it.each(MATRIX)(
-    "the split chain accepts the compacted semantic witness over a $name list exactly when it is emitted",
-    ({ element, semantic }) => {
-      expect(splitChainAccepts(mkConsStep(element).step)).toBe(semantic);
-    },
-  );
-
   it("each row's evidence is pinned in the vector file", () => {
     const pinned = pinnedEvidence();
     for (const { pin, element, semantic } of ROWS) {

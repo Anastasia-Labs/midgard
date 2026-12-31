@@ -11,6 +11,7 @@ import {
   type FraudProofWorkflowAction,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { LocallyEvaluatedTransaction } from "../src/workflow/transaction-boundary.js";
+import { signedTransactionWithoutScripts } from "./support/signed-transaction-without-scripts.js";
 
 export const txHash = "11".repeat(32);
 
@@ -71,23 +72,9 @@ export const context = {
   artifact: { source: "public-da" },
 } as const;
 
-const signed = (): LocallyEvaluatedTransaction["signed"] =>
-  ({
-    toHash: () => txHash,
-    submit: async () => txHash,
-    toTransaction: () => ({
-      witness_set: () => ({
-        native_scripts: () => undefined,
-        plutus_v1_scripts: () => undefined,
-        plutus_v2_scripts: () => undefined,
-        plutus_v3_scripts: () => undefined,
-      }),
-    }),
-  }) as unknown as LocallyEvaluatedTransaction["signed"];
-
 const transaction = (): LocallyEvaluatedTransaction => ({
   txHash,
-  signed: signed(),
+  signed: signedTransactionWithoutScripts(txHash),
   referenceScripts: [],
 });
 

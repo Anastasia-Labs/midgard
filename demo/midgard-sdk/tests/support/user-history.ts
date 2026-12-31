@@ -70,16 +70,13 @@ export const setupUserHistoryScene = async ({
     maxPayloadBytes: 5000n,
     maxPayloadNodes: 512n,
   },
-  userCoins = [300_000_000n, 50_000_000n, 50_000_000n],
 }: {
   readonly blueprint: FaultProofBlueprint;
   readonly protectionDurationMs?: bigint;
   readonly bounds?: EventHistoryPayloadBounds;
-  /** The user's wallet: one UTxO per amount. */
-  readonly userCoins?: readonly bigint[];
 }) => {
-  const [first, ...rest] = userCoins;
-  if (first === undefined) throw new Error("The user needs at least one coin");
+  // The user's wallet holds one UTxO per amount.
+  const [first, ...rest] = [300_000_000n, 50_000_000n, 50_000_000n] as const;
   const deployer = generateEmulatorAccount({ lovelace: 2_000_000_000n });
   const user: EmulatorAccount = generateEmulatorAccount({ lovelace: first });
   const emulator = new Emulator(
@@ -296,7 +293,6 @@ export const setupUserHistoryScene = async ({
       outputIndex: nonce.outputIndex,
     },
     protectionDurationMs,
-    bounds,
   };
 };
 

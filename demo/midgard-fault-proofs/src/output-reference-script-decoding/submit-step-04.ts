@@ -193,8 +193,6 @@ export const buildOutputReferenceScriptDecodingStep04 = async ({
       nextAddress: contracts.steps[4].spendingScriptAddress,
       nextDatum,
       redeemer,
-      carriageUtxos: [],
-      extraReferenceInputs: [],
     });
     if (outputIndex === undefined)
       throw new Error(`${FAMILY}: step04 layout unresolved`);

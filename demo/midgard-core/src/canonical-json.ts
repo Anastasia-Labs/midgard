@@ -4,12 +4,6 @@ import { isUnknownArray, prototypeOf } from "./narrowing.js";
  * Canonical strict-JSON encoding for records whose bytes are hashed or
  * compared.
  *
- * `capability-parity.ts` and `consensus-profile.ts` each carried a
- * character-for-character copy of this walk, differing only in the noun their
- * error messages used, and both fed a digest that must not move. One
- * implementation with a `subject` label keeps the messages they had and makes
- * the encoding itself reviewable in one place.
- *
  * Canonical means: object keys sorted by {@link compareCanonicalJsonKeys}, numbers
  * restricted to safe integers, arrays required to be dense, objects required to
  * be plain records with string keys only. Anything else throws rather than

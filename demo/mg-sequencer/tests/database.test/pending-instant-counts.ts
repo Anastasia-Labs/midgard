@@ -27,7 +27,6 @@ export const registerPendingInstantCountCase = () => {
                 awaitingStatus: "awaiting",
                 projectedStatus: "projected",
                 terminalStatus: "final",
-                entitySingular: "event",
                 entityPlural: "events",
                 idLabel: "id",
               };

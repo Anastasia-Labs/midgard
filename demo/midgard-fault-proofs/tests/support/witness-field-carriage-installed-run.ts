@@ -9,6 +9,7 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import {
+  BESIDE_LOVELACE,
   type CarriageOutput,
   certificateOf,
   fieldCarriageOf,
@@ -16,7 +17,6 @@ import {
   otherParty,
   placeCertificateBefore,
   placeSameDatum,
-  placeSameDatumBefore,
   publicationsOf,
 } from "./own-field-carriage-installed.js";
 import {
@@ -27,6 +27,7 @@ import {
   ledgerTimeline,
   type LedgerTransaction,
   type LedgerWatch,
+  plantCopyBefore,
   scriptDecodeRoles,
   strictShape,
   takenPlanted,
@@ -292,10 +293,11 @@ export const placeBeside = (
     for (const { address, datum } of outputs) {
       copies += 1;
       if (!confirmed) {
-        await placeSameDatumBefore(watch, other, {
+        await plantCopyBefore(watch, other, {
           address,
           datum,
           below: transaction.txHash,
+          lovelace: BESIDE_LOVELACE,
         });
         continue;
       }

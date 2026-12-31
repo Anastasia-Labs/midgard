@@ -16,6 +16,7 @@ import {
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   type NativeChildRpc,
   NativeMpfRpcKind,
+  rpcListRetainedRoots,
   rpcStoreStats,
 } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -23,10 +24,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { NativeMpfWorkerPortClient } from "../src/services/mpf-native-owner/client.js";
 import { NativeMpfRootNotRetained } from "../src/services/mpf-native-owner/protocol.js";
-import {
-  kvListRetainedRoots,
-  kvReadNodes,
-} from "../src/services/mpf-native-owner/service.kv-helpers.js";
+import { kvReadNodes } from "../src/services/mpf-native-owner/service.kv-helpers.js";
 import type {
   NativeMpfEventOp,
   NativeMpfOwnerServiceOptions,
@@ -130,7 +128,7 @@ describe.skipIf(!binaryPresent)("native MPF owner retention", () => {
     const records = async (): Promise<Held> => {
       const rpc = rpcOf(service);
       const stats = await rpcStoreStats(rpc);
-      const retained = new Set(await kvListRetainedRoots(rpc));
+      const retained = new Set(await rpcListRetainedRoots(rpc));
       const reachable = new Set<string>();
       let level: string[] = [...retained].filter(
         (h) => h !== SDK.EMPTY_MERKLE_TREE_ROOT,

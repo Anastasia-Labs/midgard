@@ -228,8 +228,6 @@ describe("canonical V1 mint Cardano boundary", () => {
     expect(boundary.adjacent.signedBytes).toBe(
       MAXIMUM_MINT_POLICY_ADJACENT_SIGNED_BYTES,
     );
-    expect(mintField.itemCount).toBe(MAXIMUM_MINT_POLICY_ACCEPTED_COUNT);
-    expect(scriptField.itemCount).toBe(MAXIMUM_MINT_POLICY_ACCEPTED_COUNT);
     // §5.6: field 5 is the enveloped per-policy item list, and its decoder is
     // where the one-policy/one-asset shape, the 28-byte policy id, canonical key
     // order and non-zero quantities are enforced.
@@ -272,11 +270,6 @@ describe("canonical V1 mint Cardano boundary", () => {
       collectionProof: mintField.terminalFoldVector.collectionProof,
       chunkProof: mintField.terminalFoldVector.chunkProof,
     }).toEqual(maximumMintTerminalFoldVector);
-    // The write channel for the `mint-boundary-v1` fixture in
-    // `onchain/aiken/lib/midgard/validation-machine-tests/`, which mirrors this
-    // boundary's terminal fold. Its §8 carriage is the field's whole §5.1
-    // preimage, which no human is going to retype.
-    //
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

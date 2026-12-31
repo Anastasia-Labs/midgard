@@ -15,10 +15,7 @@ import {
   classifyNextSafeAction,
   operatorVerdict,
 } from "./summary.parse-e2-erun-summary.js";
-import {
-  type E2ERunSummary,
-  stepTxObservations,
-} from "./summary.parse-step-retry-summary.js";
+import { type E2ERunSummary } from "./summary.parse-step-retry-summary.js";
 
 export const updateE2ERunSummary = (
   summary: E2ERunSummary,
@@ -42,7 +39,7 @@ export const updateE2ERunSummary = (
     updatedAt: now.toISOString(),
   };
   const stepRetrySummary = buildStepRetrySummary(patched.steps);
-  const txObservations = patched.steps.flatMap(stepTxObservations);
+  const txObservations = patched.steps.flatMap((step) => step.txObservations);
   const transactions = mergeTransactionEvidence([
     ...patched.transactions,
     ...transactionEvidenceFromStepSummaries(patched.steps),
@@ -63,14 +60,13 @@ export const updateE2ERunSummary = (
     txObservations,
     transactions,
     finalFunctionalGates,
-    cleanRunGates: patched.cleanRunGates,
     cleanRunVerdict,
     functionalVerdict,
     verdict,
   };
   return {
     ...next,
-    nextSafeAction: classifyNextSafeAction({ ...next, verdict }),
+    nextSafeAction: classifyNextSafeAction(next),
   };
 };
 
@@ -179,7 +175,7 @@ export const renderSummaryMarkdown = (summary: E2ERunSummary): string => {
     ...summary.notes.map((note) => `- ${note}`),
     "",
   ];
-  return `${lines.join("\n")}`;
+  return lines.join("\n");
 };
 
 export const writeSummaryMarkdownAtomic = async (

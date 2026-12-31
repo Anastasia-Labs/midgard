@@ -24,7 +24,7 @@ import {
 import {
   addValues,
   type DepositRecord,
-  drained,
+  drainResidue,
   expectedHoldings,
   sameValue,
   type TransferRecord,
@@ -33,6 +33,7 @@ import {
 import { makeLayout, type RunEnv } from "../src/devnet-stack/layout.js";
 import {
   acquireLock,
+  alive,
   lockOwner,
   processStartTime,
 } from "../src/devnet-stack/lock.js";
@@ -52,6 +53,7 @@ import {
   type SupervisorPolicy,
   sweepOrphans,
 } from "../src/devnet-stack/supervisor.js";
+import { waitFor } from "./support/wait-for.js";
 
 const FAST: SupervisorPolicy = {
   startGraceMs: 2_000,
@@ -90,27 +92,6 @@ const events = (paths: SupervisorPaths) =>
         .split("\n")
         .map((line) => JSON.parse(line) as Record<string, unknown>)
     : [];
-
-const waitFor = async (
-  what: string,
-  check: () => boolean,
-  timeoutMs = 10_000,
-) => {
-  const deadline = Date.now() + timeoutMs;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-};
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const stackLayout = () => {
   const layout = makeLayout(scratch());
@@ -260,9 +241,7 @@ describe("sweepOrphans", () => {
     // A recycled PID: the file names it, but the process is not ours.
     const stranger = spawnIdle({});
     try {
-      await import("node:fs").then(({ mkdirSync }) =>
-        mkdirSync(paths.pidDir, { recursive: true }),
-      );
+      mkdirSync(paths.pidDir, { recursive: true });
       writeFileSync(
         join(paths.pidDir, "orphan.json"),
         JSON.stringify({ pid: orphan }),
@@ -326,6 +305,8 @@ describe("journey accounting", () => {
         value: { lovelace: ada(5n), [bridged]: "20" },
         txId: "t1",
         selectedInputs: [],
+        submissionId: "run1-T1",
+        excludeOutRefs: [],
       },
     ];
     const withdrawals: WithdrawalRecord[] = [
@@ -373,23 +354,26 @@ describe("journey accounting", () => {
         readyDeposits: "0",
       },
     };
-    expect(drained(idle)).toBe(true);
+    expect(drainResidue(idle)).toEqual([]);
     expect(
-      drained({ ...idle, stateQueue: { ...idle.stateQueue, queueLength: 1 } }),
-    ).toBe(false);
+      drainResidue({
+        ...idle,
+        stateQueue: { ...idle.stateQueue, queueLength: 1 },
+      }),
+    ).not.toEqual([]);
     expect(
-      drained({
+      drainResidue({
         ...idle,
         localResidue: { ...idle.localResidue, mempoolTxCount: "2" },
       }),
-    ).toBe(false);
+    ).not.toEqual([]);
     expect(
-      drained({
+      drainResidue({
         ...idle,
         settlement: { ...idle.settlement, inFlightTxs: "1" },
       }),
-    ).toBe(false);
-    expect(drained({})).toBe(false);
+    ).not.toEqual([]);
+    expect(drainResidue({})).not.toEqual([]);
   });
 });
 

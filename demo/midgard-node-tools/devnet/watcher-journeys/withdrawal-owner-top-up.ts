@@ -129,7 +129,6 @@ const devnetTopUp = async (
     resume,
     onCheckpoint: (checkpoint) =>
       writeJourneyArtifact(checkpointPath, checkpoint),
-    finalityDepth: JOURNEY_ACTION_DEPTH,
     liveTail: { ledgerAt },
   });
   if (

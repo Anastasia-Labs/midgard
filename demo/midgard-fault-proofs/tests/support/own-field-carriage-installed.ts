@@ -113,7 +113,7 @@ export const fieldCarriageOf = (
  * Ada for an output another party places beside a publication: past the
  * minimum a publication-sized inline datum needs.
  */
-const BESIDE_LOVELACE = 120_000_000n;
+export const BESIDE_LOVELACE = 120_000_000n;
 
 /** Coins the other party's wallet holds, and the ada of each. */
 const OTHER_PARTY_COINS = 6;
@@ -177,32 +177,6 @@ export const placeSameDatum = async (
       await (await unsigned.sign.withWallet().complete()).submit();
     }
   });
-};
-
-/**
- * An exact copy of `datum` at `address` whose transaction id sorts before
- * `below`: submitted ahead of the transaction it copies, into the same block.
- */
-export const placeSameDatumBefore = async (
-  watch: LedgerWatch,
-  lucid: LucidEvolution,
-  { address, datum, below }: { address: string; datum: string; below: string },
-) => {
-  lucid.clearUTxOOverride();
-  for (let attempt = 0n; attempt < 4_096n; attempt += 1n) {
-    const unsigned = await lucid
-      .newTx()
-      .pay.ToAddressWithData(
-        address,
-        { kind: "inline", value: datum },
-        { lovelace: BESIDE_LOVELACE + attempt },
-      )
-      .complete();
-    const signed = await unsigned.sign.withWallet().complete();
-    if (signed.toHash() < below)
-      return await watch.asOtherParty(async () => await signed.submit());
-  }
-  throw new Error("no copy sorting first was found");
 };
 
 /** The datum of the mint redeemer `transaction` carries, as CBOR. */

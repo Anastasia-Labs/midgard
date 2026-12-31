@@ -84,16 +84,16 @@ describe.skipIf(!dbEnabled)("DA payload retention held to L1 finality", () => {
     );
   }, 120_000);
 
-  const clearAll = resetApplicationTables;
-
   const run = <A>(
     effect: Effect.Effect<A, unknown, SqlClient.SqlClient | NodeConfig>,
   ) =>
     Effect.runPromise(
       provideDatabaseLayers(
         Effect.gen(function* () {
-          yield* clearAll;
-          return yield* effect.pipe(Effect.ensuring(Effect.orDie(clearAll)));
+          yield* resetApplicationTables;
+          return yield* effect.pipe(
+            Effect.ensuring(Effect.orDie(resetApplicationTables)),
+          );
         }),
       ) as Effect.Effect<A, never, never>,
     );

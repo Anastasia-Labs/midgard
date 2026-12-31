@@ -29,13 +29,15 @@ import {
 } from "../../src/verification/rule-bundle.parse-watcher-rule-bundle.js";
 import {
   appliedScriptHashes,
+  cataloguePolicy,
+  referenceScriptPolicy,
+} from "../runtime/deployment-identity.canonical-identity.js";
+import {
   BLUEPRINT_HASH,
   canonicalManifestIdentity,
-  cataloguePolicy,
   h32,
   makeTrustRoot,
   type MutableRecord,
-  referenceScriptPolicy,
   type SignedAuthorityFixture,
   TARGET_PARAMETERS,
 } from "./rule-bundle.canonical-manifest-identity.js";

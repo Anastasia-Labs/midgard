@@ -42,6 +42,12 @@ import { journeyDaPath } from "./staging.journey-da-path.js";
 import { stagingAppendPoint } from "./state-queue-root-anchor.js";
 import { buildJourneyTransactionControl } from "./transaction-cases.js";
 
+type SuccessorCheckpoint = {
+  block: JourneyBlock;
+  commitTxHash?: string;
+  signedCommit?: NonNullable<StagingCheckpoint["signedCommit"]>;
+};
+
 export async function stageJourney(
   {
     context,
@@ -131,8 +137,7 @@ export async function stageJourney(
     return ` ${tail}`;
   };
   // tailOutput(block): what a block built on `block` is committed on, its
-  // node while it is the exact tail or the root once it merged. queueHead:
-  // the queue's first block, absent when the queue is empty.
+  // node while it is the exact tail or the root once it merged.
   const { tailOutput } = stagingAppendPoint({
     provider,
     stateQueue: contracts.stateQueue,
@@ -602,18 +607,10 @@ export async function stageJourney(
           : buildJourneyTransactionControl(successorInput);
       });
       const resumedSuccessor = existsSync(successorPath)
-        ? await readJourneyArtifact<{
-            block: JourneyBlock;
-            commitTxHash?: string;
-            signedCommit?: NonNullable<StagingCheckpoint["signedCommit"]>;
-          }>(successorPath)
+        ? await readJourneyArtifact<SuccessorCheckpoint>(successorPath)
         : undefined;
       let successor = resumedSuccessor?.block ?? (await buildSuccessor());
-      const successorCheckpoint: {
-        block: JourneyBlock;
-        commitTxHash?: string;
-        signedCommit?: NonNullable<StagingCheckpoint["signedCommit"]>;
-      } = resumedSuccessor ?? {
+      const successorCheckpoint: SuccessorCheckpoint = resumedSuccessor ?? {
         block: successor,
         commitTxHash: undefined,
       };

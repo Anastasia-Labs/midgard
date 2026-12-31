@@ -21,9 +21,6 @@ export type TransactionOutputDatumStep = CanonicalDataStreamStep;
 
 export type TransactionOutputDatumPlan = CanonicalDataStreamPlan;
 
-const minimum = (left: number, right: number): number =>
-  left < right ? left : right;
-
 /** The window `advance_datum_v1` authenticates for a cursor. */
 export const transactionOutputDatumWindow = ({
   itemLength,
@@ -35,13 +32,13 @@ export const transactionOutputDatumWindow = ({
   readonly cursor: number;
 }): { readonly start: number; readonly length: number } => {
   const chunkIndex = Math.floor(
-    minimum(cursor, itemLength - 1) / SCAN_CHUNK_BYTES,
+    Math.min(cursor, itemLength - 1) / SCAN_CHUNK_BYTES,
   );
   const base = chunkIndex * SCAN_CHUNK_BYTES;
-  const currentLength = minimum(SCAN_CHUNK_BYTES, itemLength - base);
+  const currentLength = Math.min(SCAN_CHUNK_BYTES, itemLength - base);
   const nextLength =
     datumEnd > base + currentLength
-      ? minimum(SCAN_CHUNK_BYTES, itemLength - base - currentLength)
+      ? Math.min(SCAN_CHUNK_BYTES, itemLength - base - currentLength)
       : 0;
   return { start: base, length: currentLength + nextLength };
 };

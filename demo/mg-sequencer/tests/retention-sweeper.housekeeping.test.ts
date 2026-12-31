@@ -114,8 +114,7 @@ const sweep = (setup: { readonly driverRecomputing?: boolean } = {}) =>
     provideDatabaseLayers(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        const clear = resetApplicationTables;
-        yield* clear;
+        yield* resetApplicationTables;
         return yield* Effect.gen(function* () {
           yield* seed;
           if (setup.driverRecomputing === true) {
@@ -159,7 +158,7 @@ const sweep = (setup: { readonly driverRecomputing?: boolean } = {}) =>
               row.event_id.toString("hex"),
             ),
           };
-        }).pipe(Effect.ensuring(Effect.orDie(clear)));
+        }).pipe(Effect.ensuring(Effect.orDie(resetApplicationTables)));
       }).pipe(
         Effect.provideService(ContractDeploymentIdentity, {
           hubOraclePolicyId: DEPLOYMENT,

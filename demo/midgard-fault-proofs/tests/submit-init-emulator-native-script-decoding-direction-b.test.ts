@@ -28,6 +28,7 @@ import {
 } from "../src/native-script-decoding/finding.js";
 import { buildNativeScriptDecodingScanPlan } from "../src/native-script-decoding/scan-plan.build-native-script-decoding-scan-plan.js";
 import { NativeScriptDecodingPlanRoutes } from "../src/native-script-decoding/scan-plan.native-script-decoding-plan-costs.js";
+import { MALFORMED_REJECTION_VERDICT } from "./submit-init-emulator-native-script-decoding-adversarial.submit-raw-verdict.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import {
   decodingCanonicalItem,
@@ -37,25 +38,12 @@ import {
 import {
   decodingProverDeps,
   type DecodingScenario,
+  FORCED_ORDER_KEY,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
 } from "./support/native-script-decoding-emulator.setup-decoding-scenario.js";
 import { proveNativeScriptDecodingFault } from "./support/native-script-decoding-prover.prove-native-script-decoding-fault.js";
-
-const FORCED_ORDER_KEY: SDK.OutputReference = {
-  transactionId: "cd".repeat(32),
-  outputIndex: 0n,
-};
-
-/** The rejection this family disputes, accusing (reference, 0). */
-const MALFORMED_REJECTION_VERDICT: SDK.OperatorVerdict = {
-  ForcedTxInvalid: {
-    reason: {
-      ResolvedReferenceScriptMalformed: { source_kind: 1n, input_index: 0n },
-    },
-  },
-};
 
 /** Asserts the thread NFT is gone from all six validators and the token is live. */
 const expectProvenAndBurned = async (

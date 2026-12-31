@@ -28,7 +28,6 @@ const boundedUtxoJson = async (response: Response): Promise<unknown> => {
 };
 export const readUtxoPage = async (
   url: string,
-  init: RequestInit,
   deadline: number,
   timeoutMs: number,
 ): Promise<unknown> => {
@@ -37,7 +36,6 @@ export const readUtxoPage = async (
     if (remaining <= 0)
       throw new Error("Midgard node UTxO query exceeded its overall deadline");
     const response = await fetch(url, {
-      ...init,
       signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, remaining))),
     });
     if (response.ok) return boundedUtxoJson(response);

@@ -22,12 +22,10 @@ import {
 
 export const MISSING_SCRIPT_SOURCE_VIOLATION_ID = "script-source-missing";
 
-export type MissingScriptSourceCoordinate = DirectPurposeSourceCoordinate;
-
 /** `<source kind>:<source index>:` then the observed purpose's
  * `<kind>:<index>`, or `claim` for a rejection's claim verdict. */
 export const missingScriptSourceDetectionId = (
-  coordinate: MissingScriptSourceCoordinate,
+  coordinate: DirectPurposeSourceCoordinate,
   observed: SDK.DirectPurposeCoordinate | null,
 ): string =>
   `${MISSING_SCRIPT_SOURCE_VIOLATION_ID}:${coordinate.sourceKind.toString()}:${coordinate.sourceIndex.toString()}:${observed === null ? "claim" : `${observed.kind.toString()}:${observed.index.toString()}`}`;

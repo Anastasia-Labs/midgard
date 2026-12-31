@@ -16,30 +16,14 @@ import {
   makeCardanoSignedMapOutputTxBytes,
   TEST_ADDRESS,
 } from "./helpers/cardano-native-fixtures.js";
-import {
-  makeCardanoTxOutput,
-  makeMidgardTxOutput,
-} from "./midgard-output-helpers.js";
+import { makeCardanoTxOutput } from "./midgard-output-helpers.js";
+import { makePubKeyValueOutput } from "./native-transaction-integration.script-witness-item-to-versioned.js";
 
 const phaseAConfig = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
 } as const;
-
-const makePubKeyOutput = (
-  keyHash: CML.Ed25519KeyHash,
-  value: CML.Value,
-): Buffer =>
-  Buffer.from(
-    makeMidgardTxOutput(
-      CML.EnterpriseAddress.new(
-        0,
-        CML.Credential.new_pub_key(keyHash),
-      ).to_address(),
-      value,
-    ).to_cbor_bytes(),
-  );
 
 describe("phase-a converted fixture signature bridge", () => {
   it("rejects converted Cardano witnesses that only sign the original Cardano body hash", async () => {
@@ -147,7 +131,7 @@ describe("phase-a converted fixture signature bridge", () => {
           txId: Buffer.from("11".repeat(32), "hex"),
           outputIndex: 0,
         }).toString("hex"),
-        makePubKeyOutput(
+        makePubKeyValueOutput(
           signerKey.to_public().hash(),
           CML.Value.from_coin(3_000_000n),
         ),

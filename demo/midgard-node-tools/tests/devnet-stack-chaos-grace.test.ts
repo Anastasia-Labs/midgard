@@ -31,7 +31,8 @@ const waits = vi.hoisted(() => ({
   graced: false,
 }));
 
-vi.mock("../src/devnet-stack/chain.js", () => ({
+vi.mock("../src/devnet-stack/chain.js", async (original) => ({
+  ...(await original<typeof import("../src/devnet-stack/chain.js")>()),
   waitL1Ready: async () => {},
 }));
 vi.mock("../src/devnet-stack/stack.js", () => ({

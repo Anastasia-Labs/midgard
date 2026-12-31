@@ -349,11 +349,7 @@ export const forcedOrderBurnTransaction = (
   orderTransactionCbor: string,
 ): string =>
   syntheticTransaction({
-    inputs: [
-      `${CML.hash_transaction(
-        CML.Transaction.from_cbor_hex(orderTransactionCbor).body(),
-      ).to_hex()}#0`,
-    ],
+    inputs: [`${transactionHash(orderTransactionCbor)}#0`],
     outputs: [{ addressHex: ELSEWHERE_ADDRESS_HEX, lovelace: 2_800_000n }],
     mint: [[deployment.scripts.forcedOrder.policyId, event.key, -1n]],
   });

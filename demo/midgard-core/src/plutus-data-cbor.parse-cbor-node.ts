@@ -61,7 +61,6 @@ export const parseCborNode = (
   type ParseFrame =
     | {
         readonly kind: "array";
-        readonly indefinite: boolean;
         remaining: bigint | null;
         readonly items: CborNode[];
       }
@@ -198,9 +197,6 @@ export const parseCborNode = (
           chunks.push(bytes.subarray(chunkLength.offset, end));
           cursor = end;
         }
-        if (bytes[cursor] !== 0xff) {
-          throw new Error("Unterminated indefinite CBOR bytes");
-        }
         cursor += 1;
         completed = attach({
           kind: "bytes",
@@ -231,7 +227,6 @@ export const parseCborNode = (
       } else {
         frames.push({
           kind: "array",
-          indefinite: length.value === null,
           remaining: length.value,
           items: [],
         });

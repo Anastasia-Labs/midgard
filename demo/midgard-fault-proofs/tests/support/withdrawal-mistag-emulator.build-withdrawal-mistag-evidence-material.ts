@@ -292,7 +292,6 @@ export const buildWithdrawalMistagEvidenceMaterial = async (
     source,
     event,
     trace,
-    ledger,
     args: {
       committedWithdrawal: {
         domain: SDK.ROOT_DOMAINS.withdrawals,

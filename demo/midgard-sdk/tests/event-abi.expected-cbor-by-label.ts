@@ -1,5 +1,3 @@
-import "./event-abi.vectors.js";
-
 export const EXPECTED_CBOR_BY_LABEL = {
   "user event mint authenticate tag0/4": "d8799f01020304ff",
   "user event mint burn tag1/2": "d87a9f41aa01ff",

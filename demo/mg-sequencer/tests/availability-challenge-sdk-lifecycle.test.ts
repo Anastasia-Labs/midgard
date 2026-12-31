@@ -1,7 +1,3 @@
-import "./helpers/availability-challenge.js";
-import "./helpers/availability-challenge-emulator.js";
-import "./availability-challenge-sdk-lifecycle.open.js";
-
 import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,12 +9,12 @@ import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
+import { resources } from "./availability-challenge-pool-slash-lifecycle.submit-built.js";
 import {
   deployment,
   fundChallenger,
   open,
   recordOf,
-  resources,
   submit,
   timeoutResources,
 } from "./availability-challenge-sdk-lifecycle.open.js";

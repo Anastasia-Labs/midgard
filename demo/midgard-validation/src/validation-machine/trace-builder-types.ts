@@ -1,8 +1,3 @@
-/**
- * buildDeterministicValidationMachineTrace: the phase-by-phase construction of the deterministic
- * validation-machine trace for one transaction.
- */
-
 import { type MidgardValidationMerkleFrontier } from "@al-ft/midgard-core";
 import { type MidgardVersionedScript } from "@al-ft/midgard-core/codec";
 

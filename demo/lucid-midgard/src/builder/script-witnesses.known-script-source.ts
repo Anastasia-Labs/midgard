@@ -11,7 +11,7 @@ import { CML } from "@lucid-evolution/lucid";
 
 import { type Assets, normalizeAssets } from "../core/assets.js";
 import { BuilderInvariantError } from "../core/errors.js";
-import { normalizeScriptRef, redeemerDataCbor } from "../core/output.js";
+import { normalizeScriptRef } from "../core/output.js";
 import type {
   Redeemer,
   ScriptLanguage,
@@ -153,9 +153,6 @@ export const normalizeExUnits = (
   };
 };
 
-export const redeemerDataBytes = (redeemer: Redeemer): Buffer =>
-  redeemerDataCbor(redeemer.data);
-
 const nativeScriptFromLike = (
   script: CML.NativeScript | Uint8Array | string,
 ): CML.NativeScript =>
@@ -215,16 +212,12 @@ export const knownScriptSource = (
     case "plutus-v3": {
       if (source.script instanceof CML.Script) {
         const known = knownPlutusScriptFromCml(source.script, sourceId, inline);
-        const plutusHash = known.hashes.get("PlutusV3");
-        if (plutusHash === undefined) {
+        if (!known.hashes.has("PlutusV3")) {
           throw new BuilderInvariantError(
             "PlutusV3 script source did not hash as PlutusV3",
           );
         }
-        return {
-          ...known,
-          hashes: new Map([["PlutusV3", plutusHash]]),
-        };
+        return known;
       }
       if (
         !(

@@ -14,11 +14,8 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   FieldPreimageLengthStep02Datum,
-  FieldPreimageLengthStep02DatumSchema,
   FieldPreimageLengthStep02ForcedOversizedStartRedeemerSchema,
   FieldPreimageLengthStep02ForcedOversizedStepRedeemerSchema,
-  type FieldPreimageLengthStep02OversizedBlake2bState,
-  FieldPreimageLengthStep03DatumSchema,
   forcedVerdictSubject,
   initialBlake2b256ChainingValue,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -28,7 +25,10 @@ import { claimedReasonReachesPhase } from "../evidence/claimed-coordinate.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
-import { planFieldPreimageLengthOversizedBlake2bBatch } from "./submit-lucid.prove-oversized-accepted.js";
+import {
+  nextFieldPreimageLengthOversizedOutput,
+  planFieldPreimageLengthOversizedBlake2bBatch,
+} from "./submit-lucid.prove-oversized-accepted.js";
 import {
   type FieldPreimageLengthForcedDispatchBuild,
   LABEL,
@@ -41,13 +41,6 @@ type ForcedMembership = RootMembershipProof<
   OutputReference,
   ForcedInclusionTxV1
 >;
-
-export type FieldPreimageLengthOversizedForcedBuild =
-  FieldPreimageLengthForcedDispatchBuild &
-    Readonly<{
-      completedStep02: boolean;
-      oversizedBlake2bState?: FieldPreimageLengthStep02OversizedBlake2bState;
-    }>;
 
 const allowsForcedOversizedReason = (
   reason: NonNullable<
@@ -73,15 +66,13 @@ export const buildFieldPreimageLengthOversizedForced = async ({
   header,
   membership,
   prepared,
-  blake2bBatchBytes,
 }: {
   readonly config: ManifestBoundFieldPreimageLengthConfig;
   readonly threadOutRef: string;
   readonly header: Header;
   readonly membership: ForcedMembership;
   readonly prepared: PreparedFieldPreimageLengthWorkflow;
-  readonly blake2bBatchBytes?: number;
-}): Promise<FieldPreimageLengthOversizedForcedBuild> => {
+}): Promise<FieldPreimageLengthForcedDispatchBuild> => {
   const preimage = Buffer.from(prepared.preimageHex, "hex");
   if (preimage.length <= MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES) {
     throw new Error(
@@ -156,50 +147,21 @@ export const buildFieldPreimageLengthOversizedForced = async ({
       ? initialBlake2b256ChainingValue()
       : Buffer.from(existing!.chaining_value, "hex"),
     cursor: isStart ? 0 : Number(existing!.cursor),
-    batchBytes: blake2bBatchBytes,
   });
   if (hop.isFinal && hop.digest?.toString("hex") !== expectedCommitment) {
     throw new Error(
       `${LABEL}: ProveOversizedForced final Blake2b-256 digest mismatch`,
     );
   }
-  const terminal = config.contracts.fieldPreimageLengthMismatch.steps[3];
-  const nextOversizedState:
-    | FieldPreimageLengthStep02OversizedBlake2bState
-    | undefined = hop.isFinal
-    ? undefined
-    : {
-        subject,
-        field_index: BigInt(prepared.fieldIndex),
-        declared_length: BigInt(prepared.declaredLength),
-        expected_commitment: expectedCommitment,
-        chaining_value: hop.nextChainingValue.toString("hex"),
-        cursor: BigInt(hop.nextCursor),
-        total_length: BigInt(preimage.length),
-      };
-  const nextAddress = hop.isFinal
-    ? terminal.spendingScriptAddress
-    : step.spendingScriptAddress;
-  const nextDatum = hop.isFinal
-    ? Data.to(
-        {
-          fraud_prover: config.signer.paymentKeyHash,
-          data: {
-            subject,
-            field_index: BigInt(prepared.fieldIndex),
-            declared_length: BigInt(prepared.declaredLength),
-            actual_length: BigInt(preimage.length),
-          },
-        } as never,
-        FieldPreimageLengthStep03DatumSchema as never,
-      )
-    : Data.to(
-        {
-          fraud_prover: config.signer.paymentKeyHash,
-          data: { OversizedBlake2bState: nextOversizedState! },
-        } as never,
-        FieldPreimageLengthStep02DatumSchema as never,
-      );
+  const { nextAddress, nextDatum } = nextFieldPreimageLengthOversizedOutput({
+    config,
+    step,
+    prepared,
+    subject,
+    expectedCommitment,
+    totalLength: preimage.length,
+    hop,
+  });
   const outputMatches = computationThreadOutputPredicate({
     address: nextAddress,
     datum: nextDatum,
@@ -286,9 +248,5 @@ export const buildFieldPreimageLengthOversizedForced = async ({
     computationThreadUnit: threadToken.unit,
     inputIndex: Number(resolved.inputIndex),
     outputIndex: Number(resolved.outputIndex),
-    completedStep02: hop.isFinal,
-    ...(nextOversizedState === undefined
-      ? {}
-      : { oversizedBlake2bState: nextOversizedState }),
   };
 };

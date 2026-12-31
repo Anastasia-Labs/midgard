@@ -29,6 +29,7 @@ import {
   hideFromProvider,
   onLedger,
 } from "./support/validation-trace-dispute-one-step-staging-ledger.js";
+import { inputsOf } from "./support/validation-trace-dispute-staging-left-for-sweep.js";
 
 /** How many blocks under the tip a transaction is final. */
 const RELEASE_DEPTH = 4;
@@ -73,15 +74,6 @@ let stagings: UTxO[] = [];
 const history: string[] = [];
 /** Ends the provider's blind spot over the last staging output. */
 let hidden: (() => void) | undefined;
-
-/** The out-refs the signed transaction `cbor` spends. */
-const inputsOf = (cbor: string): readonly string[] => {
-  const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  });
-};
 
 /** Runs the runner until `until` holds over the run; the run, and the tip
  * it observed. */

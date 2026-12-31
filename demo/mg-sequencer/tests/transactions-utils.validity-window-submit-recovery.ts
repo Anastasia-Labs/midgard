@@ -278,7 +278,6 @@ describe("validity-window submit recovery", () => {
 
   it("uses provider-reported slot lag when local evidence is already ready", async () => {
     const waits: number[] = [];
-    const slots = [12, 12, 12];
     let calls = 0;
     const submitProgram = vi.fn(() => {
       calls += 1;
@@ -301,7 +300,7 @@ describe("validity-window submit recovery", () => {
             slotSnapshot: () =>
               Effect.succeed({
                 source: "test",
-                currentSlot: slots.shift() ?? 12,
+                currentSlot: 12,
                 observedAtMs: 1_779_150_000_000,
                 slotLengthMs: 1_000,
               }),

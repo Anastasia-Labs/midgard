@@ -120,9 +120,6 @@ const scriptOrdinal = (domain: string, index: number): number => {
 
 const scriptBytes = (domain: string, index: number): Buffer => {
   const ordinal = scriptOrdinal(domain, index);
-  if (ordinal > 63) {
-    throw new Error(`Fixture script ordinal exceeds the compact integer form`);
-  }
   // UPLC 1.1.0, constant integer. Distinct constants keep every attached
   // script/policy hash unique while remaining valid for strict V1 wrapping.
   const encoded = [

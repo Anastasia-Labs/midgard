@@ -1,4 +1,4 @@
-import { computeHash32 } from "./hash.js";
+import { computeHash32, ensureHash32 } from "./hash.js";
 import {
   decodeItemHeaderAt,
   decodeMidgardFieldArrayHeader,
@@ -138,11 +138,6 @@ const u24 = (value: number): Buffer => {
   return encoded;
 };
 
-const hash32 = (value: Uint8Array, label: string): Buffer => {
-  if (value.length !== 32) throw new Error(`${label} must be 32 bytes`);
-  return Buffer.from(value);
-};
-
 /** The 87-byte grammar checkpoint after `next` items of `txId`'s field. */
 export const encodeMidgardFieldGrammarCheckpoint = (
   txId: Uint8Array,
@@ -152,7 +147,7 @@ export const encodeMidgardFieldGrammarCheckpoint = (
   const reached = requireItemIndex(grammar, next);
   return Buffer.concat([
     Buffer.from([0x87, 0x58, 0x20]),
-    hash32(txId, "field grammar tx id"),
+    ensureHash32(txId, "field grammar tx id"),
     Buffer.from([0x41, grammar.fieldIndex, 0x58, 0x20]),
     grammar.fieldHash,
     u24(grammar.totalLength),
@@ -197,7 +192,7 @@ export const deriveMidgardFieldGrammarCertificate = ({
     throw new Error("certificate owner must be 28 bytes");
   const shared = {
     owner: Buffer.from(owner),
-    txId: hash32(txId, "field grammar tx id"),
+    txId: ensureHash32(txId, "field grammar tx id"),
     fieldIndex: grammar.fieldIndex,
     fieldHash: grammar.fieldHash,
     totalLength: grammar.totalLength,

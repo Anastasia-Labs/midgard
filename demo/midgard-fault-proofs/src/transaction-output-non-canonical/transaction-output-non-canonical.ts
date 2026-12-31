@@ -325,17 +325,3 @@ export const TransactionOutputBoundOutputSchema = Data.Object({
 });
 
 export { outputReferenceScriptControlData as transactionOutputScanControlData } from "../output-reference-script-decoding/output-reference-script-decoding.step-state.js";
-
-export const TRANSACTION_OUTPUT_NON_CANONICAL_STAGES = [
-  "none",
-  "step01",
-  "step02",
-  "step03",
-  "step03Datum",
-  "step04",
-  "proven",
-  "removed",
-  "cancelled",
-] as const;
-export type TransactionOutputStage =
-  (typeof TRANSACTION_OUTPUT_NON_CANONICAL_STAGES)[number];

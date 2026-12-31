@@ -8,10 +8,9 @@ import {
 import { outputReferenceFromUTxO } from "./common.js";
 import {
   type ActivateOperatorTxConfig,
-  ACTIVE_OPERATOR_LIST_STATE_TRANSITION_REDEEMER,
-  encodeLinkedListNodeView,
   registeredActivateRedeemer,
 } from "./operator-lifecycle.build-register-operator-tx.js";
+import { ACTIVE_OPERATOR_LIST_STATE_TRANSITION_REDEEMER } from "./operator-lifecycle/exit.complete-in-two-passes.js";
 import {
   type ActivateRedeemerLayout,
   type NodeWithDatum,
@@ -122,11 +121,12 @@ export const buildActivateOperatorTx = (
     ...config.activeInsertionAnchor.datum,
     next: { Key: { key: config.operatorKeyHash } },
   };
-  const activatedNodeDatumCbor = encodeLinkedListNodeView(activatedNodeDatum);
-  const updatedActiveAnchorDatumCbor = encodeLinkedListNodeView(
+  const activatedNodeDatumCbor =
+    SDK.encodeLinkedListNodeView(activatedNodeDatum);
+  const updatedActiveAnchorDatumCbor = SDK.encodeLinkedListNodeView(
     updatedActiveAnchorDatum,
   );
-  const updatedRegisteredAnchorDatumCbor = encodeLinkedListNodeView(
+  const updatedRegisteredAnchorDatumCbor = SDK.encodeLinkedListNodeView(
     config.updatedRegisteredAnchorDatum,
   );
   const layoutFromContext = (
@@ -264,7 +264,7 @@ export type DeregisterRegisteredOperatorTxConfig = {
 export const buildDeregisterRegisteredOperatorTx = (
   config: DeregisterRegisteredOperatorTxConfig,
 ): TxBuilder => {
-  const updatedRegisteredAnchorDatumCbor = encodeLinkedListNodeView(
+  const updatedRegisteredAnchorDatumCbor = SDK.encodeLinkedListNodeView(
     config.updatedRegisteredAnchorDatum,
   );
   const registeredAnchorNodeUnit = requirePolicyNftUnit(

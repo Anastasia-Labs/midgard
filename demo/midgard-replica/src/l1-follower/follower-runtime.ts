@@ -280,9 +280,7 @@ export const openWatcherFollowerRuntime = (
     if (seeder !== undefined && !seeder.ready()) void seeder.step();
   };
   // A rewind below the seed point owes the seed again (the seeder hears it).
-  const unsubscribeRewind = store.onGeneration(() => {
-    if (seeder !== undefined && !seeder.ready()) stepSeed();
-  });
+  const unsubscribeRewind = store.onGeneration(stepSeed);
 
   // Set once the follow loop threw; it is not restarted.
   let loopFailure: string | null = null;
@@ -299,8 +297,7 @@ export const openWatcherFollowerRuntime = (
       onStatus: (status) => {
         latest = status;
         roster.observe(status);
-        if (status.cursor !== null && seeder !== undefined && !seeder.ready())
-          stepSeed();
+        if (status.cursor !== null) stepSeed();
         for (const listener of listeners) {
           try {
             listener(status);

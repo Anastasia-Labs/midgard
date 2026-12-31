@@ -103,7 +103,6 @@ export {
 export {
   decodeStoredNodeBody,
   encodeStoredNodeBody,
-  encodeStoredNodeRecord,
   encodeTrustedStoredNodeRecord,
   parsePromotionRecords,
   parsePromotionRecordsMap,

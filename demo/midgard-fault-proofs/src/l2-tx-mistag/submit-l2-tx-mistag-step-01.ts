@@ -38,8 +38,7 @@ import {
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireInitialStepDatum,
@@ -185,8 +184,8 @@ export const buildL2TxMistagStep01 = async ({
   const membershipCarriage = witnessWithdrawalValidatorCarriage({
     script: carriedByChunks ? chunkedVerifyScript : phasMembershipScript,
     referenceUtxo: carriedByChunks
-      ? witnessReferenceScripts?.chunkedVerifyWithdraw
-      : witnessReferenceScripts?.phasMembershipWithdraw,
+      ? witnessReferenceScripts.chunkedVerifyWithdraw
+      : witnessReferenceScripts.phasMembershipWithdraw,
     label: `${STEP_LABEL} ${carriedByChunks ? "chunked verify" : "PHAS membership"}`,
   });
   const referenceInputs = [
@@ -285,7 +284,7 @@ export const buildL2TxMistagStep01 = async ({
           membershipProofCbor: txInclusion.txMembershipProofCbor,
         }),
       );
-  const paid = withMembership.pay.ToContract(
+  const completedTx = withMembership.pay.ToContract(
     contracts.steps[1].spendingScriptAddress,
     { kind: "inline", value: step02Datum },
     {
@@ -293,7 +292,6 @@ export const buildL2TxMistagStep01 = async ({
       [threadToken.unit]: 1n,
     },
   );
-  const completedTx = membershipCarriage.attach(paid);
   const signed = await completeStep(completedTx, funding);
   if (layout === undefined) {
     throw l2TxMistagSubmitError("step-01 layout was not resolved.");
@@ -307,12 +305,12 @@ export const buildL2TxMistagStep01 = async ({
       },
       {
         role: "membership proof withdrawal",
-        utxo: witnessReferenceScripts?.phasMembershipWithdraw,
+        utxo: witnessReferenceScripts.phasMembershipWithdraw,
         expectedScript: phasMembershipScript,
       },
       {
         role: "V1 MPF chunked-verify withdrawal",
-        utxo: witnessReferenceScripts?.chunkedVerifyWithdraw,
+        utxo: witnessReferenceScripts.chunkedVerifyWithdraw,
         expectedScript: chunkedVerifyScript,
       },
     ],

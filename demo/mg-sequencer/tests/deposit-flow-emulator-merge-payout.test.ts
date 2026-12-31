@@ -319,11 +319,12 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
 
       const fetchedWithdrawalUtxos = await Effect.runPromise(
-        SDK.fetchWithdrawalUTxOsProgram(fixture.depositorLucid, {
-          ...SDK.eventHistoryDeploymentFromContracts(
+        SDK.fetchWithdrawalUTxOsProgram(
+          fixture.depositorLucid,
+          SDK.eventHistoryDeploymentFromContracts(
             SDK.requireEventHistoryContracts(fixture.contracts).withdrawal,
           ),
-        }),
+        ),
       );
       expect(fetchedWithdrawalUtxos).toHaveLength(1);
       const withdrawalUtxo = fetchedWithdrawalUtxos[0]!;
@@ -577,11 +578,12 @@ describe("deposit flow emulator", { concurrent: false }, () => {
 
       expect(
         await Effect.runPromise(
-          SDK.fetchWithdrawalUTxOsProgram(fixture.operatorLucid, {
-            ...SDK.eventHistoryDeploymentFromContracts(
+          SDK.fetchWithdrawalUTxOsProgram(
+            fixture.operatorLucid,
+            SDK.eventHistoryDeploymentFromContracts(
               SDK.requireEventHistoryContracts(fixture.contracts).withdrawal,
             ),
-          }),
+          ),
         ),
       ).toHaveLength(0);
       expect(

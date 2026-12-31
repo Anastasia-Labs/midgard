@@ -4,6 +4,7 @@
  * families that read it: `NATIVE` holds a native script that does not
  * decode, `SPENT` and `OTHER` are plain key-owned outputs.
  */
+import { encodeMidgardMintPolicyItem } from "@al-ft/midgard-core/codec";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { Data } from "@lucid-evolution/lucid";
@@ -49,6 +50,36 @@ export type Step = Readonly<{
    * steps leave. */
   pre?: string;
 }>;
+
+/** An accepted transaction spending `spent` whose reference input is
+ * `NATIVE`, a native script that does not decode: a wrongful acceptance. */
+export const nativeFault = (spent: Buffer): Step => ({
+  input: {
+    spendInputs: [spent],
+    referenceInputs: [NATIVE.outRef],
+    outputs: [makeOutput(1_000_000n)],
+    fee: 7n,
+  },
+  applied: true,
+});
+
+/** A transaction that spends `spent` and mints one unit of a policy no
+ * resolved output carries: an absent policy, proved at direction 0. */
+export const unauthorizedMint = (
+  spent: Buffer,
+  referenceInputs: Buffer[] = [],
+) => ({
+  spendInputs: [spent],
+  referenceInputs,
+  outputs: [makeOutput(2_999_993n)],
+  mintPolicyItems: [
+    encodeMidgardMintPolicyItem({
+      policyId: Buffer.alloc(28, 0x11),
+      assets: [{ assetName: Buffer.alloc(0), quantity: 1n }],
+    }),
+  ],
+  fee: 7n,
+});
 
 /** The steps over `predecessor`, committed with the operator's roots. */
 export const block = async (

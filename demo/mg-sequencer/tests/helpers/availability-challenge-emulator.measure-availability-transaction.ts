@@ -59,9 +59,6 @@ export const availabilityRequiredCollateralLovelace = (
     99n) /
   100n;
 
-export const AVAILABILITY_REQUIRED_COLLATERAL_LOVELACE =
-  availabilityRequiredCollateralLovelace(TEST_AVAILABILITY_PARAMETERS);
-
 /**
  * One plain-ADA collateral coin covers the largest collateral alone and
  * leaves a collateral return above min-UTxO.
@@ -78,12 +75,6 @@ export const AVAILABILITY_COLLATERAL_COIN_LOVELACE =
  * grows the node datum stays above min-UTxO.
  */
 export const AVAILABILITY_QUEUE_NODE_LOVELACE = 5_000_000n;
-
-/**
- * Any amount at or above the attestation output's min-UTxO; Apply refunds it
- * whole to the rescue beneficiary. Covers the 16-tranche commitment datum.
- */
-export const AVAILABILITY_ATTESTATION_OUTPUT_LOVELACE = 25_000_000n;
 
 /** `floor + 2 * da_bond`: backs two attestations and one full slash. */
 export const availabilityDefaultPoolLovelace = (

@@ -82,7 +82,6 @@ export const createWatcherAvailabilityObservation = (input: {
       read,
     );
   };
-  const pointOf = observationPoint;
   // An Attested node's commitment never changes, so each verified recovery is
   // kept for the node's lifetime in the finalized queue.
   const commitments = new Map<string, SDKDa.DaAvailabilityCommitment>();
@@ -185,7 +184,7 @@ export const createWatcherAvailabilityObservation = (input: {
       const cached = commitments.get(key);
       if (cached !== undefined) return cached;
       const recovered = await capture(observation, async () => {
-        const point = pointOf(observation);
+        const point = observationPoint(observation);
         return await recoverWatcherAttestedCommitment({
           headerHash,
           expectedCommitmentHash,
@@ -233,7 +232,7 @@ export const createWatcherAvailabilityObservation = (input: {
       recorded?: WatcherRecordedWorkflowRelease,
     ): Promise<SDKDa.DaAvailabilityWorkflowRelease | undefined> {
       return await capture(observation, async () => {
-        const point = pointOf(observation);
+        const point = observationPoint(observation);
         const boundaryBlockNo =
           Number(point.blockNo) +
           Number(observation.nativePoint.finalityDepth) -
@@ -403,7 +402,10 @@ export const createWatcherAvailabilityObservation = (input: {
         // wallet coin the follower's origin already held has none stored,
         // and is unspent until a recorded spend.
         const observed = required(
-          await reads.outRefLivenessAtPoint(consumed, pointOf(observation)),
+          await reads.outRefLivenessAtPoint(
+            consumed,
+            observationPoint(observation),
+          ),
         );
         // A row the store pruned, or one whose creating transaction it never
         // held (a parent a rollback dropped), is not unspent here: the store

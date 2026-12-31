@@ -30,18 +30,6 @@ import { admitScriptIntegrityHashMissingArtifact } from "./artifact.js";
 import type { ScriptIntegrityHashMissingContracts } from "./contracts.js";
 import { ScriptIntegrityStepDatums } from "./schemas.js";
 
-export const SCRIPT_INTEGRITY_HASH_MISSING_MANIFEST_CONTRACTS = Object.freeze({
-  witnesses: {
-    computationThreadMint: "computationThreadMint",
-    fraudProofMint: "fraudProofMint",
-    phasMembershipWithdraw: "phasMembershipWithdraw",
-    chunkedVerifyWithdraw: "chunkedVerifyWithdraw",
-    pexcludesWithdraw: "pexcludesWithdraw",
-  },
-  fieldPreimageCertificateMint: "fieldPreimageCertificateMint",
-  removal: STATE_QUEUE_REMOVAL_REFERENCE_SCRIPTS,
-} as const);
-
 export const SCRIPT_INTEGRITY_HASH_MISSING_CURSOR_SPEC: CursorFamilySpec<"scriptIntegrityHashMissing"> &
   Readonly<{ stepCount: 7 }> = Object.freeze({
   category: "scriptIntegrityHashMissing",
@@ -156,8 +144,7 @@ export const SCRIPT_INTEGRITY_HASH_MISSING_FAMILY_DEFINITION = defineFamily<
   stepDatumSchemas: ScriptIntegrityStepDatums,
   witnessRoles: WITNESS_ROLES,
   fieldPreimageCertificate: true,
-  auxiliaryReferenceScripts:
-    SCRIPT_INTEGRITY_HASH_MISSING_MANIFEST_CONTRACTS.removal,
+  auxiliaryReferenceScripts: STATE_QUEUE_REMOVAL_REFERENCE_SCRIPTS,
   replayer: () => SCRIPT_INTEGRITY_HASH_MISSING_COMPLETE_CANONICAL_REPLAY,
   adapter: {
     kind: "cursor",

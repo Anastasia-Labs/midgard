@@ -26,7 +26,6 @@ import {
   buildMidgardBoundedItem,
   buildMidgardBoundedItemChunkProof,
   encodeMidgardSpendInputItem,
-  MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
   midgardBoundedItemChunkCount,
   type MidgardBoundedItemChunkProof,
   type MidgardNativeScriptScanFrame,
@@ -344,8 +343,10 @@ export type NativeScriptDecodingScanAccusation = {
 };
 
 /**
- * Returns the decoding accusation for one of the family's three decoding
- * rejection arms, or `null` for any other rejection reason.
+ * Twin of `engine.scan_accusation_of_v1` (2026-08-24 ruling): the three
+ * decoding rejection arms map onto refusal classes 0/1/2 with the accused
+ * pair copied verbatim. Returns `null` for any other rejection, a foreign arm
+ * this family cannot dispute directly in direction B.
  */
 export const nativeScriptDecodingScanAccusationOrNull = (
   reason: SDK.RejectionReason,
@@ -410,22 +411,6 @@ export const nativeScriptDecodingCompoundFaultAdmitted = (
     8,
   );
 
-/**
- * Twin of `engine.scan_accusation_of_v1` (2026-08-24 ruling): the three
- * decoding rejection arms map onto refusal classes 0/1/2 with the accused
- * pair copied verbatim; any other rejection is a foreign arm this family
- * cannot dispute directly in direction B.
- */
-export const nativeScriptDecodingScanAccusationOf = (
-  reason: SDK.RejectionReason,
-): NativeScriptDecodingScanAccusation => {
-  const accusation = nativeScriptDecodingScanAccusationOrNull(reason);
-  if (accusation !== null) return accusation;
-  throw evidenceError(
-    "the disputed rejection is not one of the family's three decoding arms, so a direction-B thread cannot dispute it.",
-  );
-};
-
 // ## §7.2 out-of-domain faces (direction B closing arm)
 
 export const NativeScriptDecodingOutOfDomainFaces = Object.freeze({
@@ -478,6 +463,3 @@ export const classifyNativeScriptDecodingOutOfDomainFace = ({
     ? NativeScriptDecodingOutOfDomainFaces.CountFace
     : null;
 };
-
-/** Re-exported so submitters name the shared constant, not a literal. */
-export { MIDGARD_BOUNDED_ITEM_CHUNK_BYTES };

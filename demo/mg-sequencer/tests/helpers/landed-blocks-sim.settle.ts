@@ -57,7 +57,7 @@ type Run = <A, E>(
   effect: Effect.Effect<A, E, Database | NodeConfig>,
 ) => Promise<A>;
 
-/** The settle step; `rebuilds()` counts the working-ledger rebuilds so far. */
+/** The settle step. */
 export const simSettler = (
   env: LandedSimEnv,
   node: ReturnType<typeof simNode>,
@@ -65,7 +65,6 @@ export const simSettler = (
   served: Set<string>,
 ) => {
   const { stats } = env;
-  let rebuilds = 0;
   // A rollback's rebase is held back for the next few events now and then,
   // so the blocks it removed can reland before it runs.
   let deferUntil = 0;
@@ -166,10 +165,9 @@ export const simSettler = (
       }
       await run(withFollowerWrite(rebaseSql(plan.target)));
       await node.followRebase(plan.target.journals, onQueue);
-      rebuilds += 1;
     }
     return { error: "landed-block processing did not settle" };
   };
 
-  return { settle, rebuilds: () => rebuilds };
+  return { settle };
 };

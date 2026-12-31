@@ -13,15 +13,12 @@ import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-v
 import { Data, getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import type { PreparedInputExistenceWrongfulRejection } from "../src/input-existence/wrongful-rejection.js";
 import { submitNoReferenceInputForcedStep } from "../src/no-reference-input/submit.js";
-import {
-  noReferenceInputForcedSourceMaterial,
-  type PreparedNoReferenceInputWrongfulRejection,
-} from "../src/no-reference-input/wrongful-rejection.js";
+import { noReferenceInputForcedSourceMaterial } from "../src/no-reference-input/wrongful-rejection.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
 import {
-  buildCountedRoot,
   keyValuePhasProof,
   keyValuePhasRootWithCount,
 } from "../src/transition-trace/phas.js";
@@ -36,6 +33,7 @@ import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deploymen
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
 import { makeReferenceNativeTx } from "./support/no-reference-input-native.js";
 import { submitRawForcedInputExistenceStep } from "./support/raw-input-existence-step.js";
+import { membership } from "./support/single-leaf-membership.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -81,33 +79,6 @@ const writtenReason = async () => {
     },
   });
   return { source_kind: 1n, input_index: 1n };
-};
-
-const membership = async <K, V>(
-  domain: SDK.RootDomain,
-  key: K,
-  value: V,
-  keyCbor: string,
-  valueCbor: string,
-): Promise<SDK.RootMembershipProof<K, V>> => {
-  const keyBytes = Buffer.from(keyCbor, "hex");
-  const valueBytes = Buffer.from(valueCbor, "hex");
-  const root = await buildCountedRoot(domain, [
-    { key: keyBytes, value: valueBytes },
-  ]);
-  return {
-    domain,
-    root: root.root,
-    phas_root: root.phasRoot,
-    count: 1n,
-    key,
-    value,
-    proof: await keyValuePhasProof(
-      { ...root, root: root.phasRoot },
-      keyBytes,
-      valueBytes,
-    ),
-  };
 };
 
 /**
@@ -230,7 +201,7 @@ const setupScenario = async (inputIndex: bigint) => {
   };
   const fullTransactionCbor =
     encodeMidgardForcedTxCanonical(native).toString("hex");
-  const prepared: PreparedNoReferenceInputWrongfulRejection = {
+  const prepared: PreparedInputExistenceWrongfulRejection = {
     headerHash: computeHash28(SDK.encodeHeaderCbor(header)).toString("hex"),
     forcedSource,
     fullTransactionCbor,

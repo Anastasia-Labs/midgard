@@ -51,14 +51,12 @@ export type TransferRecord = {
   readonly value: Record<string, string>;
   readonly txId: string;
   readonly selectedInputs: readonly string[];
-  /** Absent only on records written before transfers had one. */
-  readonly submissionId?: string;
+  readonly submissionId: string;
   /**
    * The sender outputs the transfer was told never to spend
-   * (`--exclude-out-ref`). Absent on records written before it existed,
-   * which excluded nothing.
+   * (`--exclude-out-ref`).
    */
-  readonly excludeOutRefs?: readonly string[];
+  readonly excludeOutRefs: readonly string[];
 };
 export type WithdrawalRecord = {
   readonly user: UserRole;
@@ -132,9 +130,6 @@ export const drainResidue = (status: Json): string[] => {
   return problems;
 };
 
-/** No local work and no settlement job left: see drainResidue. */
-export const drained = (status: Json) => drainResidue(status).length === 0;
-
 /** Projects an L1 asset map into Midgard's domain-separated L2 bridged namespace. */
 export const bridgeL1ValueToL2 = (value: Value): Value => {
   const bridged: Value = {};
@@ -175,6 +170,8 @@ export const unbridgeL2ValueToL1 = (
   );
 };
 
+const FEE_BOUND_PER_TRANSFER = 2n * ADA;
+
 /**
  * Each user's L2 holdings implied by the journaled activity. Deposits record
  * L1 units and are projected into Midgard's bridged L2 policy namespace;
@@ -186,7 +183,6 @@ export const expectedHoldings = (
   deposits: readonly DepositRecord[],
   transfers: readonly TransferRecord[],
   withdrawals: readonly WithdrawalRecord[],
-  feeBoundPerTransfer = 2n * ADA,
 ) => {
   const holdings = Object.fromEntries(
     USER_ROLES.map((user) => [user, {}]),
@@ -208,7 +204,7 @@ export const expectedHoldings = (
       holdings[transfer.to],
       toValue(transfer.value),
     );
-    feeBound[transfer.from] += feeBoundPerTransfer;
+    feeBound[transfer.from] += FEE_BOUND_PER_TRANSFER;
   }
   for (const withdrawal of withdrawals)
     holdings[withdrawal.user] = addValues(

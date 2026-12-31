@@ -23,11 +23,6 @@ export type FindOriginOptions = Readonly<{
   txHash: string;
   /** A known point before the tx's block; the scan starts after it. Default: genesis. */
   from?: L1Origin;
-  /** Called with each scanned block and the node tip's height, for progress output. */
-  onBlock?: (
-    block: L1Origin & Readonly<{ height: number }>,
-    tipHeight: number,
-  ) => void;
 }>;
 
 export type FindOriginResult =
@@ -96,14 +91,6 @@ export const findOrigin = async (
         previous = event.point;
         continue;
       }
-      options.onBlock?.(
-        {
-          slot: Number(event.point.slot),
-          blockHash: event.point.hash,
-          height: Number(event.blockNo),
-        },
-        Number(event.tip.blockNo),
-      );
       const index =
         event.blockType < FIRST_SHELLEY_BLOCK_TYPE
           ? -1

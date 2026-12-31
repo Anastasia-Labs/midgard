@@ -14,7 +14,6 @@ import {
   witnessScriptDecodingEvidenceCloses,
   WitnessScriptDecodingResultClasses,
 } from "../src/witness-script-decoding/witness-script-decoding.js";
-import { witnessScriptDecodingViolationId } from "../src/witness-script-decoding/workflow.witness-script-decoding-config-from-binding.js";
 
 const txId = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const witnessSetHash = "11".repeat(32);
@@ -67,9 +66,6 @@ describe("witnessScriptDecoding Plutus items", () => {
     expect(refused.resultClass).toBe(101);
     expect(refused.initialResultClass).toBe(101);
     expect(witnessScriptDecodingEvidenceCloses(refused)).toBe(true);
-    expect(witnessScriptDecodingViolationId(101)).toBe(
-      "witness-plutus-script-undecodable",
-    );
   });
 
   it("binds the Plutus undecodable reason to its item, kind, and class", () => {

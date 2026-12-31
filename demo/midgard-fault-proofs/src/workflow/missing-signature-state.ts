@@ -3,6 +3,7 @@ import {
   type EvidenceProvenance,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { canonicalOutRef } from "./canonical-out-ref.js";
 import type {
   FraudProofWorkflowAction,
   FraudProofWorkflowObservation,
@@ -13,14 +14,6 @@ export const MISSING_SIGNATURE_ACTION =
   "midgard-production-missing-signature-action-v1" as const;
 
 const CATEGORY = "missingSignature" as const;
-const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-const canonicalOutRef = (value: string, label: string): string => {
-  if (!OUT_REF.test(value)) {
-    throw new Error(`${label} is not a canonical Cardano output reference`);
-  }
-  return value;
-};
 
 const admitStage = ({
   headerHash,

@@ -41,9 +41,6 @@ export type ReferenceScriptDeploymentPlan = {
   readonly maxTargetsPerBatch: number;
 };
 
-export const SCRIPT_REF_PUBLICATION_FUNDING_BUFFER_LOVELACE =
-  SDK.SCRIPT_REF_PUBLICATION_FUNDING_BUFFER_LOVELACE;
-
 export const REFERENCE_SCRIPT_WALLET_WORKING_CAPITAL_LOVELACE = 50_000_000n;
 
 export const REFERENCE_SCRIPT_PUBLICATION_DEFAULT_MAX_TARGETS_PER_BATCH = 4;
@@ -58,9 +55,6 @@ const REFERENCE_SCRIPT_PROVIDER_FETCH_RETRY = {
   maxDelayMs: 8_000,
   jitterRatio: 0.25,
 } as const;
-
-export const REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT =
-  SDK.REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT;
 
 export const REFERENCE_SCRIPT_CONFIRMATION_TIMEOUT_MS = 30 * 60 * 1_000;
 
@@ -272,7 +266,3 @@ export const formatReferenceScriptWalletStatusCause = (
       ? "sweep_hint=none"
       : `sweep_hint_dry_run="${status.sweepHint.dryRunCommand}",sweep_hint_execute="${status.sweepHint.executeCommand}"`,
   ].join(",");
-
-export const resolveReferenceScriptPublicationFundingTarget = (
-  missingTargetCount: number,
-): bigint => SDK.referenceScriptPublicationFundingTarget(missingTargetCount);

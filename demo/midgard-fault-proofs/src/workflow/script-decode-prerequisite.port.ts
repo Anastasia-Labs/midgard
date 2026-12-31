@@ -60,7 +60,6 @@ export type ScriptDecodeItemForAction = (
 
 export type ScriptDecodeInspection =
   | { readonly kind: "not_required" | "satisfied" }
-  | { readonly kind: "pending"; readonly reason: string }
   | {
       readonly kind: "required";
       readonly action: FraudProofWorkflowAction;
@@ -71,14 +70,12 @@ export interface ScriptDecodePrerequisitePort<
 > {
   readonly category: Category;
   inspect(input: {
-    readonly headerHash: string;
     /** The workflow that finds the staged chunks, and its objective. */
     readonly holder: ProofMaterialsHolder;
     readonly baseAction: FraudProofWorkflowAction;
     readonly artifact: WorkflowJsonObject;
   }): Promise<ScriptDecodeInspection>;
   capture(input: {
-    readonly headerHash: string;
     readonly holder: ProofMaterialsHolder;
     readonly action: FraudProofWorkflowAction;
     readonly artifact: WorkflowJsonObject;

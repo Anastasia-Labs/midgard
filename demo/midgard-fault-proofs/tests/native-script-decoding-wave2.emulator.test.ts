@@ -23,6 +23,7 @@ import {
 import {
   decodingProverDeps,
   type DecodingScenario,
+  FORCED_ORDER_KEY,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
@@ -35,11 +36,6 @@ import {
   submitNativeScriptDecodingStep01RecordForced,
   submitNativeScriptDecodingStep02,
 } from "./support/submit-steps.native-script-decoding.js";
-
-const FORCED_ORDER_KEY: SDK.OutputReference = {
-  transactionId: "cd".repeat(32),
-  outputIndex: 0n,
-};
 
 const NODE_LIMIT_VERDICT: SDK.OperatorVerdict = {
   ForcedTxInvalid: {

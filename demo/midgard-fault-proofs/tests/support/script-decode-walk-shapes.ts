@@ -8,6 +8,9 @@
 
 const SCRIPT_BOUND = 16_384;
 
+/** The most Walks a record may take. */
+export const WALK_CEILING = 1_500;
+
 export class FlatBits {
   readonly bits: number[] = [];
 

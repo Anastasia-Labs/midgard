@@ -1,7 +1,6 @@
 import { encodeCbor } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
-import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
 import {
   decodeCardanoFlatProgram,
   encodeMidgardCekCardanoFlatProgram,
@@ -9,14 +8,13 @@ import {
 import { evaluateMidgardCekScript } from "../src/phase-b/cek-evaluation.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI } from "../src/uplc-data.js";
+import { ErrorUPLC, UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
+import { data } from "./cek-executor.semantic-presentation.shapes.js";
 import {
-  type Builtin,
-  ErrorUPLC,
-  UPLCProgram,
-  type UPLCTerm,
-} from "../src/uplc-term.js";
-import { apply, data } from "./cek-executor.semantic-presentation.shapes.js";
-import { staged } from "./helpers/cek-staged-route-terms.js";
+  call,
+  everyStepVerifies,
+  pattern,
+} from "./helpers/cek-staged-route-terms.js";
 import {
   discard,
   ifThenElse,
@@ -38,12 +36,6 @@ import { builtin } from "./helpers/uplc-builtins.js";
  */
 
 const LEAF_BYTES = 12_000;
-
-/** `length` bytes, the pattern moved by `salt`. */
-const pattern = (length: number, salt = 0): Buffer =>
-  Buffer.from(
-    Uint8Array.from({ length }, (_, index) => (index * 7 + salt) & 0xff),
-  );
 
 /** An integer of 10,000 magnitude bytes, its canonical CBOR past the bound. */
 const longInteger = (low: bigint): bigint => 2n ** (8n * 10_000n) + low;
@@ -78,23 +70,8 @@ const unit = UPLCConst.unit;
 const check = (condition: UPLCTerm): UPLCTerm =>
   ifThenElse(condition, unit, new ErrorUPLC());
 
-const call = (builtin: Builtin, ...args: readonly UPLCTerm[]): UPLCTerm =>
-  apply(builtin as never, ...args);
-
 const LONG = pattern(LEAF_BYTES);
 const LONG_INTEGER = longInteger(3n);
-
-/** Every step of the proof-mode run, a staged step over its staged operands. */
-const everyStepVerifies = (proof: ReturnType<typeof run>): boolean =>
-  (proof.execution?.steps ?? []).every((step) =>
-    verifyMidgardCekCoreStep(
-      step.pre,
-      step.post,
-      step.witness.kind === "executeBuiltinStaged"
-        ? staged(step, 9)
-        : step.witness,
-    ),
-  );
 
 const tagsOf = (proof: ReturnType<typeof run>, kind: string): bigint[] =>
   (proof.execution?.steps ?? []).flatMap((step) =>

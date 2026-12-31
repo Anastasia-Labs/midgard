@@ -15,7 +15,12 @@ import {
 } from "@al-ft/midgard-l1-follower";
 import { insertSeedRowsIn } from "@al-ft/midgard-l1-follower/testing";
 import { SqlClient } from "@effect/sql";
-import { getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
+import {
+  credentialToAddress,
+  getAddressDetails,
+  toUnit,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { followerSqlTx } from "../../src/database/follower-schema.js";
@@ -25,6 +30,31 @@ import {
 } from "../../src/l1-state-queue/index.js";
 import { type StateQueueContract } from "../../src/services/landed-state-queue.js";
 import { FOLLOWER_GENERATION, followerBlockHash } from "./follower-view.js";
+
+/** A stub state-queue contract for seeded queues. */
+export const stubStateQueue = {
+  spendingScriptAddress: credentialToAddress("Preprod", {
+    type: "Script",
+    hash: "5a".repeat(28),
+  }),
+  policyId: "71".repeat(28),
+};
+
+/** A `stubStateQueue` output holding the queue token `assetName`. */
+export const stateQueueUtxo = (
+  nonce: number,
+  assetName: string,
+  datum: Buffer,
+): UTxO => ({
+  txHash: nonce.toString(16).padStart(64, "0"),
+  outputIndex: 0,
+  address: stubStateQueue.spendingScriptAddress,
+  assets: {
+    lovelace: 5_000_000n,
+    [toUnit(stubStateQueue.policyId, assetName)]: 1n,
+  },
+  datum: datum.toString("hex"),
+});
 
 /** A Lucid UTxO's output as the follower stores it (no reference script). */
 export const outputSummaryOf = (utxo: UTxO): OutputSummary => {

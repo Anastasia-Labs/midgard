@@ -36,12 +36,12 @@ import {
   ResolvedOutputStep02DatumSchema,
 } from "./schemas.js";
 
-const FAMILY = "resolved-output-non-canonical";
+export const FAMILY = "resolved-output-non-canonical";
 
 /** Combined inline MPF proof threshold above which `step_01_pre_state` splits into Arms 1–2. */
 export const RESOLVED_OUTPUT_PRE_STATE_MAX_INLINE_PROOF_BYTES = 6_000;
 
-const fail = (message: string): never => {
+export const fail = (message: string): never => {
   throw new Error(`${FAMILY}: ${message}`);
 };
 
@@ -55,7 +55,7 @@ export const shouldUseStagedResolvedOutputPreState = (
   );
 };
 
-type PreStateEitherState =
+export type PreStateEitherState =
   | {
       readonly PendingInput: {
         readonly subject: unknown;

@@ -50,7 +50,6 @@ it("enforces reserve accounting and exact direct-withdrawal payout economics on 
   const lucid = fixture.operatorLucid;
   const owner = fixture.depositorLucid;
   const pair = SDK.requireEventHistoryContracts(fixture.contracts);
-  const failures: Record<string, unknown>[] = [];
   const rawDestinationDatum = "a3020a010b020c";
   const align = async () => {
     await alignCommitSchedulerBeforeTestWorker({
@@ -97,7 +96,6 @@ it("enforces reserve accounting and exact direct-withdrawal payout economics on 
       `${label} must fail actual phase-two evaluation`,
     ).toBeDefined();
     const message = String(failure);
-    failures.push({ label, mutatedCbor, error: message });
     expect(message).toMatch(
       /(?:Validator returned false|EvaluationFailure|failed script execution)/i,
     );
@@ -393,7 +391,6 @@ it("enforces reserve accounting and exact direct-withdrawal payout economics on 
     );
     expect(receipts).toHaveLength(1);
     expect(receipts[0]!.signedCbor).toBe(settledCbor);
-    expect(failures).toHaveLength(5);
   } finally {
     try {
       await h.close();

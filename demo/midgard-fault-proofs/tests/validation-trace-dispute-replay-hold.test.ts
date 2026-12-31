@@ -14,20 +14,16 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EventLedgerReplayRefusal } from "../src/event-ledger.steps.js";
-import type { CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
-import {
-  VALIDATION_TRACE_REPLAY_HELD,
-  ValidationTraceReplayHeldError,
-} from "../src/validation-trace-dispute/replay-hold.js";
-import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
+import { VALIDATION_TRACE_REPLAY_HELD } from "../src/validation-trace-dispute/replay-hold.js";
 import { EVENT_PRE_STATE_UNAVAILABLE_VIOLATION_ID } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
-import {
-  createValidationTraceDisputeCompleteCanonicalReplay,
-  requireCompleteCanonicalReplayDecision,
-} from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
-import type { CompleteCanonicalReplayContext } from "../src/workflow/complete-replay.replay-context-identity.js";
-import { plutusExecutionBlockFixture } from "./helpers/plutus-execution-block-fixture.js";
+import { createValidationTraceDisputeCompleteCanonicalReplay } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { plutusExecutionEventsBlockFixture } from "./helpers/plutus-execution-events-fixture.js";
+import {
+  type Block,
+  decide,
+  heldBy,
+  oneEventBlock,
+} from "./support/validation-trace-replay-decision.js";
 
 type Fault = { stage: "verdict" | "trace"; error: Error; remaining: number };
 
@@ -94,20 +90,6 @@ vi.mock("../src/event-ledger.ledger.js", async (importOriginal) => {
 
 const DISAGREEMENT = "validation-trace-replay-disagreement";
 
-/** A committed block and its L2 transactions in the order the block
- * applies them. */
-type Block = Readonly<{
-  evidence: CanonicalBlockEvidence;
-  context: CompleteCanonicalReplayContext;
-  txs: readonly Readonly<{ txId: string }>[];
-}>;
-
-const oneEventBlock = async () => {
-  const { evidence, context, tx } =
-    await plutusExecutionBlockFixture("failing");
-  return { evidence, context, txs: [tx] };
-};
-
 /** The block's transactions in applied order, by txId and committed CBOR. */
 const transactions = (block: Block) =>
   block.txs.map(({ txId }) => {
@@ -152,33 +134,6 @@ const clockedReplayer = () => {
       now: () => clock.now,
     }),
   };
-};
-type Replayer = ReturnType<typeof clockedReplayer>["replayer"];
-
-const decide = async (replayer: Replayer, block: Block) => {
-  const decision = await replayer.replay(block.evidence, block.context);
-  const detections = requireCompleteCanonicalReplayDecision({
-    evidence: block.evidence,
-    replayer,
-    decision,
-    context: block.context,
-  });
-  return await classifyCanonicalBlockViolations({
-    evidence: block.evidence,
-    detections,
-  });
-};
-
-/** The replay's rejection, which must be the hold. */
-const heldBy = async (replayer: Replayer, block: Block) => {
-  const error: unknown = await decide(replayer, block).then(
-    (classification) => {
-      throw new Error(`replay decided ${classification.decision}`);
-    },
-    (rejection: unknown) => rejection,
-  );
-  expect(error).toBeInstanceOf(ValidationTraceReplayHeldError);
-  return error as ValidationTraceReplayHeldError;
 };
 
 const indeterminate = (block: Block, position: number) =>

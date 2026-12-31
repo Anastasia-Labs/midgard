@@ -47,6 +47,25 @@ export const validityIntervalFault = (
   return null;
 };
 
+export const candidateRejection =
+  (node: CandidateNode) =>
+  (
+    code: RejectedTx["code"],
+    detail: string | null = null,
+    consensusPhase: MidgardValidationPhaseName = "resolveInputs",
+    subject?: RejectSubject,
+  ) => ({
+    index: node.index,
+    accepted: false as const,
+    rejection: reject(
+      node.candidate.ledgerTx.txId,
+      code,
+      detail,
+      consensusPhase,
+      subject,
+    ),
+  });
+
 export const validateCandidateAgainstState = (
   node: CandidateNode,
   stateValue: (outRefHex: string) => Buffer | undefined,
@@ -56,16 +75,7 @@ export const validateCandidateAgainstState = (
   Effect.gen(function* () {
     const candidate = node.candidate;
     const { ledgerTx } = candidate;
-    const fail = (
-      code: RejectedTx["code"],
-      detail: string | null = null,
-      consensusPhase: MidgardValidationPhaseName = "resolveInputs",
-      subject?: RejectSubject,
-    ) => ({
-      index: node.index,
-      accepted: false as const,
-      rejection: reject(ledgerTx.txId, code, detail, consensusPhase, subject),
-    });
+    const fail = candidateRejection(node);
     const validityFault = validityIntervalFault(
       ledgerTx,
       config.nowCardanoSlotNo,

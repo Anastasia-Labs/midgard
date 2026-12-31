@@ -13,11 +13,7 @@ import {
 } from "./helpers/ordered-collection-boundary.js";
 import { exerciseMidgardRetainedDaBoundary } from "./helpers/retained-da-boundary.js";
 
-// The exact genuine signed-Cardano field-0 boundary. Every value below is also
-// pinned byte-for-byte by
-// `onchain/aiken/lib/midgard/validation-machine-tests/`
-// (`maximum_spend_input_field_terminal_fixture_v1`), so this object is the
-// TypeScript half of the cross-language agreement for the spend-input maximum.
+// The exact genuine signed-Cardano field-0 boundary.
 const MAXIMUM_SPEND_INPUT_ACCEPTED_COUNT = 434;
 const MAXIMUM_SPEND_INPUT_ACCEPTED_SIGNED_BYTES = 16_379;
 const MAXIMUM_SPEND_INPUT_ADJACENT_COUNT = 435;
@@ -241,11 +237,6 @@ describe("canonical V1 spend-inputs Cardano boundary", () => {
       collectionProof: inputField.terminalFoldVector.collectionProof,
       chunkProof: inputField.terminalFoldVector.chunkProof,
     }).toEqual(maximumSpendInputTerminalFoldVector);
-    // The write channel for the `spend-inputs-boundary-v1` fixture in
-    // `onchain/aiken/lib/midgard/validation-machine-tests/`, which mirrors this
-    // boundary's terminal fold. Its §8 carriage is the field's whole §5.1
-    // preimage, which no human is going to retype.
-    //
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

@@ -215,11 +215,7 @@ export const summarizeRun = ({
         : 0,
     queuedSubmitSuccessPerSec:
       measuredElapsedSec > 0 ? measuredSubmitted / measuredElapsedSec : 0,
-    durablyAdmittedPerSecond:
-      measuredElapsedSec > 0 ? measuredSubmitted / measuredElapsedSec : 0,
     avgAcceptedTps:
-      measuredElapsedSec > 0 ? measuredAcceptedDelta / measuredElapsedSec : 0,
-    acceptedPerSecond:
       measuredElapsedSec > 0 ? measuredAcceptedDelta / measuredElapsedSec : 0,
     committedTxPerSec:
       measuredElapsedSec > 0 ? measuredCommitTxDelta / measuredElapsedSec : 0,

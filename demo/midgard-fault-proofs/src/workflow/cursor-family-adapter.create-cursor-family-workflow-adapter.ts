@@ -3,7 +3,6 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { WorkflowActionChangedError } from "./action-changed.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import {
-  cacheKey,
   type CursorFamilyCapturedAction,
   type CursorFamilyTransactionPort,
   preflightOf,
@@ -21,6 +20,7 @@ import {
   type FraudProofWorkflowAction,
   type FraudProofWorkflowObservation,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
+import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import { submitCapturedTransaction } from "./transaction-boundary.js";
 
 /**

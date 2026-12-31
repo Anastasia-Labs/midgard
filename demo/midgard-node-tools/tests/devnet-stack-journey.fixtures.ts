@@ -107,3 +107,26 @@ export const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 export const argAfter = (request: CliRequest, flag: string) =>
   request.args[request.args.indexOf(flag) + 1];
+
+export const idle = {
+  pendingPool: { txs: "0" },
+  localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
+  stateQueue: { queueLength: 0, unconfirmedSubmittedBlockTxHash: null },
+  pendingBlockFinalizations: { oldestActive: null },
+  settlement: {
+    state: "waiting",
+    inFlightTxs: "0",
+    readyWithdrawals: "0",
+    readyDeposits: "0",
+  },
+};
+
+export const utxosResponse = (lovelace: bigint) => ({
+  utxos: [
+    {
+      txHash: "aa".repeat(32),
+      outputIndex: 0,
+      assets: { lovelace: lovelace.toString() },
+    },
+  ],
+});

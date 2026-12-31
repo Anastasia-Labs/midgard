@@ -30,11 +30,6 @@ export const countedTransactionsRoot = (
     }),
   );
 
-export const transitionTraceRawEntry = (
-  key: string,
-  value: string,
-): [string, string] => [key, value];
-
 export const sortedDaEntries = (
   entries: readonly [string, string][],
 ): [string, string][] =>

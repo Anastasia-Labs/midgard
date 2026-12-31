@@ -1,5 +1,3 @@
-import "./replay-prerequisite.complete-replay-proof-prerequisites.js";
-
 import {
   type OutputReference,
   WITHDRAWAL_MISTAG_VIOLATION_ID,

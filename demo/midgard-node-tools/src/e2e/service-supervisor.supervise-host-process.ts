@@ -6,6 +6,7 @@ import {
 } from "mg-sequencer/e2e/env";
 
 import { runLoggedChildProcessAttempt } from "./logged-child-process.js";
+import { redactedCommand } from "./runner.parse-e2-estep.js";
 import {
   E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
   type HostProcessServiceSpec,
@@ -15,27 +16,22 @@ import {
   type ServiceErrorClassification,
   type ServiceSupervisorSummary,
 } from "./service-supervisor.parse-http-probe-sample.js";
-import {
-  classifyServiceError,
-  redactedCommand,
-} from "./service-supervisor.parse-service-supervisor-summary.js";
+import { classifyServiceError } from "./service-supervisor.parse-service-supervisor-summary.js";
 
 export const probeHttpEndpoint = async ({
   label,
   url,
-  fetchFn = fetch,
   timeoutMs = 5_000,
 }: {
   readonly label: string;
   readonly url: string;
-  readonly fetchFn?: typeof fetch;
   readonly timeoutMs?: number;
 }): Promise<HttpProbeSample> => {
   const started = Date.now();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetchFn(url, { signal: controller.signal });
+    const response = await fetch(url, { signal: controller.signal });
     const latencyMs = Date.now() - started;
     let json: unknown | null = null;
     try {
@@ -126,10 +122,7 @@ const runAttempt = async (
   spec: HostProcessServiceSpec,
   attempt: number,
   resolvedEnv: BuiltE2EProcessEnv,
-): Promise<{
-  readonly summary: ServiceAttemptSummary;
-  readonly output: string;
-}> => {
+): Promise<ServiceAttemptSummary> => {
   const startedAtDate = new Date();
   const attemptResult = await runLoggedChildProcessAttempt({
     command: spec.command,
@@ -183,20 +176,17 @@ const runAttempt = async (
               }
             : classifyServiceError({ text: attemptResult.combinedOutput });
   return {
-    summary: {
-      attempt,
-      pid: attemptResult.pid,
-      startedAt: attemptResult.startedAt,
-      finishedAt: attemptResult.finishedAt,
-      durationMs: attemptResult.durationMs,
-      exitCode: attemptResult.exitCode,
-      signal: attemptResult.signal,
-      timedOut: attemptResult.timedOut,
-      classification,
-      cleanup: attemptResult.cleanup,
-      outputTermination: attemptResult.outputTermination,
-    },
-    output: attemptResult.combinedOutput,
+    attempt,
+    pid: attemptResult.pid,
+    startedAt: attemptResult.startedAt,
+    finishedAt: attemptResult.finishedAt,
+    durationMs: attemptResult.durationMs,
+    exitCode: attemptResult.exitCode,
+    signal: attemptResult.signal,
+    timedOut: attemptResult.timedOut,
+    classification,
+    cleanup: attemptResult.cleanup,
+    outputTermination: attemptResult.outputTermination,
   };
 };
 
@@ -224,7 +214,7 @@ export const superviseHostProcess = async (
   };
 
   for (let attempt = 1; attempt <= maxRestarts + 1; attempt += 1) {
-    const { summary } = await runAttempt(spec, attempt, resolvedEnv);
+    const summary = await runAttempt(spec, attempt, resolvedEnv);
     attempts.push(summary);
     terminalClassification = summary.classification;
     if (

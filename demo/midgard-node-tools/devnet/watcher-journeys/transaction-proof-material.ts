@@ -88,6 +88,14 @@ export const prepareJourneyTransactionProof = async (input: {
       grade: "security" as const,
     },
   };
+  const predecessorLedger = async () =>
+    ledgerAfter(
+      await canonicalBlockEvidenceFromVerifiedPayload({
+        ...raw,
+        observation: authenticatedHeaderObservation(input.predecessor),
+        payloadEnvelopeCbor: input.predecessor.payloadEnvelopeCbor,
+      }),
+    );
   if (category === "observersForbiddenOnUntaggedNetwork")
     return prepareObserversForbiddenAcceptedArtifact(
       await observersForbiddenRawBlockEvidenceFromVerifiedPayload(raw),
@@ -128,13 +136,7 @@ export const prepareJourneyTransactionProof = async (input: {
     category === "spendInputSignerMissing" ||
     category === "resolvedOutputNonCanonical"
   ) {
-    const predecessor = await ledgerAfter(
-      await canonicalBlockEvidenceFromVerifiedPayload({
-        ...raw,
-        observation: authenticatedHeaderObservation(input.predecessor),
-        payloadEnvelopeCbor: input.predecessor.payloadEnvelopeCbor,
-      }),
-    );
+    const predecessor = await predecessorLedger();
     if (category === "spendInputSignerMissing") {
       const prepared =
         await deriveSpendInputSignerMissingEvidenceFromCompleteReplay({
@@ -214,13 +216,7 @@ export const prepareJourneyTransactionProof = async (input: {
     case "mintItemNonCanonical":
       return deriveMintItemNonCanonicalEvidenceFromCanonicalBlock(evidence);
     case "mintAuthorization": {
-      const predecessor = await ledgerAfter(
-        await canonicalBlockEvidenceFromVerifiedPayload({
-          ...raw,
-          observation: authenticatedHeaderObservation(input.predecessor),
-          payloadEnvelopeCbor: input.predecessor.payloadEnvelopeCbor,
-        }),
-      );
+      const predecessor = await predecessorLedger();
       const prepared = await prepareMintAuthorizationReplay({
         current: evidence.reconstruction,
         predecessor,
@@ -233,13 +229,7 @@ export const prepareJourneyTransactionProof = async (input: {
       return prepared[0];
     }
     case "valueNotPreserved": {
-      const predecessor = await ledgerAfter(
-        await canonicalBlockEvidenceFromVerifiedPayload({
-          ...raw,
-          observation: authenticatedHeaderObservation(input.predecessor),
-          payloadEnvelopeCbor: input.predecessor.payloadEnvelopeCbor,
-        }),
-      );
+      const predecessor = await predecessorLedger();
       const prepared = await prepareValueConservationArtifact({
         block: evidence,
         predecessor,

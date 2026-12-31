@@ -33,11 +33,10 @@ import { EMULATOR_PROTOCOL_PARAMETERS } from "./emulator/protocol-parameters.js"
 import { injectScriptDecodeDeployment } from "./script-decode-emulator.js";
 import {
   largestScriptOf,
+  WALK_CEILING,
   type WalkShape,
 } from "./script-decode-walk-shapes.js";
 
-/** The most Walks a record may take. */
-export const WALK_CEILING = 1_500;
 /** D_case / 2 over the public profile's transaction interval. */
 const PUBLIC_WALK_TARGET = 877;
 const PLUTUS_V3 = 3;

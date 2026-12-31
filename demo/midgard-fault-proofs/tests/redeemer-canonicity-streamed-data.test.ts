@@ -102,10 +102,10 @@ describe("redeemer-canonicity streamed data verdict", () => {
       expect(opened.evidence.canonical).toBe(true);
       expect(opened.evidence.carriage).toBe("Certified");
       const planned = opened.evidence.dataPlan!.steps;
-      const stepMemory: [string, number][] = [];
+      let index = 0;
       const read = await readToVerdict(opened, opened.threadOutRef, (m) => {
-        const estimate = planned[stepMemory.length]!.estimatedMemory;
-        stepMemory.push([m.executionMemory.toString(), estimate]);
+        const estimate = planned[index]!.estimatedMemory;
+        index += 1;
         // Never above the planned estimate, which the planner keeps below
         // one transaction's budget.
         expect(m.executionMemory).toBeLessThanOrEqual(BigInt(estimate));

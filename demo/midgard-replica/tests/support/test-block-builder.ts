@@ -71,20 +71,32 @@ export type TestBlockAction =
       txHashHex?: string;
       outputIndex?: number;
       addressBytes?: Buffer;
-      lovelace?: bigint;
     }>
   | Readonly<{
       kind: "tx";
       spend: readonly Buffer[];
       recipientBytes?: Buffer;
       signer?: CML.PrivateKey;
-      lovelace?: bigint;
       /** Forced by an L1 order, and the reason the block gives when it is invalid. */
       forced?: Readonly<{
         orderTxHashHex: string;
         rejection?: SDK.RejectionReason;
       }>;
     }>;
+
+export const ledgerRootHexOf = async (
+  entries: ReadonlyMap<string, Buffer>,
+): Promise<string> =>
+  entries.size === 0
+    ? EMPTY_LEDGER_ROOT
+    : (
+        await ledgerRootOver(
+          [...entries].map(([key, output]) => ({
+            outRef: Buffer.from(key, "hex"),
+            output,
+          })),
+        )
+      ).toString("hex");
 
 export const testOrderId = (orderTxHashHex: string): string =>
   Data.to(
@@ -101,20 +113,7 @@ export const buildTestBlock = async (
   }>,
 ): Promise<BuiltTestBlock> => {
   const ledger = new Map<string, Buffer>(input.preLedger);
-  const rootOf = async (
-    entries: ReadonlyMap<string, Buffer>,
-  ): Promise<string> =>
-    entries.size === 0
-      ? EMPTY_LEDGER_ROOT
-      : (
-          await ledgerRootOver(
-            [...entries].map(([key, output]) => ({
-              outRef: Buffer.from(key, "hex"),
-              output,
-            })),
-          )
-        ).toString("hex");
-  const preRoot = await rootOf(ledger);
+  const preRoot = await ledgerRootHexOf(ledger);
   let currentRoot = preRoot;
   const userEvents = new Map<
     string,
@@ -138,7 +137,7 @@ export const buildTestBlock = async (
     if (action.kind === "deposit") {
       phase = "Deposit";
       const output = makeOutput(
-        action.lovelace ?? FUNDED_OUTPUT_LOVELACE,
+        FUNDED_OUTPUT_LOVELACE,
         action.addressBytes ?? ALICE_ADDR_BYTES,
       );
       const id = {
@@ -159,7 +158,7 @@ export const buildTestBlock = async (
       phase = forced === undefined ? "L2Transaction" : "ForcedTransaction";
       const sourceKind = forced === undefined ? "normal" : "forced";
       const output = makeOutput(
-        action.lovelace ?? FUNDED_OUTPUT_LOVELACE * BigInt(action.spend.length),
+        FUNDED_OUTPUT_LOVELACE * BigInt(action.spend.length),
         action.recipientBytes ?? ALICE_ADDR_BYTES,
       );
       const { txId, txCbor } = makeNativeTx({
@@ -237,7 +236,7 @@ export const buildTestBlock = async (
         });
       }
     }
-    const postRoot = await rootOf(ledger);
+    const postRoot = await ledgerRootHexOf(ledger);
     const preFees = runningFees;
     runningFees += stepFee;
     body.transitionTrace.push([

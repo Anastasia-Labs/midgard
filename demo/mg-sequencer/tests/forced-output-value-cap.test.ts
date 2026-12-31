@@ -37,6 +37,7 @@ import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
 import {
+  FORCED_VALIDATION,
   forcedEntry,
   makeOutput,
   makeSignedEffectfulTransaction,
@@ -47,14 +48,6 @@ import { expectForcedBlockAdmission } from "./helpers/forced-block-admission.js"
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
 
 const time = new Date("2026-07-23T12:01:00.000Z");
-const validation = {
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
-  bucketConcurrency: 1,
-  slotForUnixTime: () => 100n,
-};
 
 const CHANGE_LOVELACE = 2_000_000n;
 const TAIL_HELD_LOVELACE = 4_000_000n;
@@ -138,7 +131,7 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
         ],
         ledger: await ledgerOfOutputs(initialState),
         blockTime: time,
-        validation,
+        validation: FORCED_VALIDATION,
       }),
     );
     expect(classified).toHaveLength(2);
@@ -174,7 +167,7 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
           ],
           ledger: await ledgerOfOutputs(initialState),
           blockTime: time,
-          validation,
+          validation: FORCED_VALIDATION,
         }),
       );
       expect(result!.rejectionCode).toBe(expectedCode);

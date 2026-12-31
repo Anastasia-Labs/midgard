@@ -178,6 +178,3 @@ export const eventKeyPhase = (eventKey: SDK.EventKey): SDK.TransitionPhase => {
   }
   return "Deposit";
 };
-
-export const sourceEventKey = (source: SourceEventRecord): SDK.EventKey =>
-  source.eventKey;

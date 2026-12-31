@@ -7,7 +7,6 @@ export type TransitionTraceChallengerErrorCode =
   | "rootMismatch"
   | "countMismatch"
   | "missingWitnessData"
-  | "unsupportedWitness"
   | "proofConstructionFailed"
   | "fetchFailed"
   | "submissionRejected";

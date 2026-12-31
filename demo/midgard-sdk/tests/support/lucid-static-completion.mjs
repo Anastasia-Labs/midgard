@@ -24,7 +24,6 @@ const lucidRequire = createRequire(lucidRequirePath);
 const uplc = lucidRequire("@lucid-evolution/uplc");
 const original = uplc.eval_phase_two_raw;
 const requests = [];
-let CML;
 uplc.eval_phase_two_raw = function (...args) {
   const result = original(...args);
   requests.push({
@@ -40,7 +39,7 @@ const L =
     : await import(
         pathToFileURL(join(dirname(lucidRequirePath), "index.js")).href
       );
-CML = L.CML;
+const CML = L.CML;
 const {
   Data,
   Emulator,

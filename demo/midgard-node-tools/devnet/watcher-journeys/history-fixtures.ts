@@ -11,8 +11,8 @@ import {
   retainHistoryTransactions,
 } from "./history-cases.js";
 import {
-  journeyLedgerOwnerKey,
   journeyWithdrawalQuote,
+  ownerKey,
   publishJourneyDeposit,
   publishJourneyWithdrawals,
 } from "./history-event-staging.js";
@@ -38,9 +38,6 @@ import {
   smallestQualifyingOutput,
   type WithdrawalFundingShape,
 } from "./withdrawal-owner-funding.js";
-
-const ownerKey = (input: JourneyFaultPreparationInput) =>
-  journeyLedgerOwnerKey(input.ledgerOwnerSeedPhrase);
 
 const fabricatedDepositJourneyFixture = createPreparedJourneyFixture(
   "fabricatedDeposit",

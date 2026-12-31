@@ -14,7 +14,6 @@ import {
 } from "../src/native-script-decoding/artifact.js";
 import {
   nativeScriptDecodingCompoundFaultAdmitted,
-  nativeScriptDecodingScanAccusationOf,
   nativeScriptDecodingScanAccusationOrNull,
 } from "../src/native-script-decoding/evidence.js";
 import {
@@ -104,9 +103,6 @@ describe("native-script-decoding Wave-2 finding, evidence, scan-plan, and step-0
     expect(
       nativeScriptDecodingScanAccusationOrNull("FeeBelowMinimum"),
     ).toBeNull();
-    expect(() =>
-      nativeScriptDecodingScanAccusationOf("FeeBelowMinimum"),
-    ).toThrow(/three decoding arms/);
     expect(
       nativeScriptDecodingScanAccusationOrNull({
         ResolvedReferenceScriptNodeLimit: { source_kind: 1n, input_index: 2n },

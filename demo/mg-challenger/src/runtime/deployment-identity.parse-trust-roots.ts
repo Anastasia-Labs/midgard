@@ -2,7 +2,6 @@ import { createHash, createPublicKey, timingSafeEqual } from "node:crypto";
 
 import {
   computeDeploymentManifestJsonDigest,
-  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   type DeploymentManifest,
@@ -33,6 +32,7 @@ import {
   type WatcherReferenceScriptIdentity,
 } from "./deployment-identity.catalogue-category-to-contract.js";
 import {
+  COMMITTEE_ONLY_CONTRACT_SET,
   type ParsedTrustRoot,
   type ReleaseBindings,
 } from "./deployment-identity.parse-policy.js";
@@ -92,17 +92,13 @@ export const parseTrustRoots = (
   return roots;
 };
 
-const COMMITTEE_ONLY_SET = new Set<string>(
-  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
-);
-
 const mapManifestContracts = (
   manifest: DeploymentManifest,
 ): Readonly<Record<string, string>> => {
   const isCelestia = manifest.da.scheme === "celestia-v1";
   const hashes: Record<string, string> = {};
   for (const contractName of DEPLOYMENT_MANIFEST_CONTRACT_NAMES) {
-    if (isCelestia && COMMITTEE_ONLY_SET.has(contractName)) continue;
+    if (isCelestia && COMMITTEE_ONLY_CONTRACT_SET.has(contractName)) continue;
     const entry = manifest.contracts[contractName];
     if (entry === undefined) {
       fail("mismatched_identity", `$.manifest.contracts.${contractName}`);
@@ -123,7 +119,7 @@ const assertReferenceScripts = (
       DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE[
         role as keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE
       ];
-    if (isCelestia && COMMITTEE_ONLY_SET.has(contractName)) {
+    if (isCelestia && COMMITTEE_ONLY_CONTRACT_SET.has(contractName)) {
       if (expected[role] !== undefined || scripts[role] !== undefined) {
         fail("mismatched_identity", `$.manifest.referenceScripts.${role}`);
       }

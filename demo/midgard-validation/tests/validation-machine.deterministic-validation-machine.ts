@@ -58,7 +58,6 @@ import {
   canonicalDecodeFieldIndex,
   collectMintFoldWitnesses,
   expectedFieldPlanInput,
-  stepFieldPreimage,
 } from "./validation-machine.v1-purpose-kind-to-redeemer-pointer-mapping.js";
 import {
   buildAcceptingUnitProgram,
@@ -67,6 +66,7 @@ import {
   validateBoundaryAbiAndCollectAuxiliaryKinds,
 } from "./validation-machine.validate-boundary-abi-and-collect-auxiliary-kinds.js";
 
+// Several cases take about 15 s on a 2-core CI runner.
 describe("deterministic validation machine", { timeout: 60_000 }, () => {
   it("replays an accepted transaction through bounded field-reveal instructions", async () => {
     const spent = outRefFromByte(0x11);
@@ -113,10 +113,9 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
       "signatures",
       "phaseANativeScripts",
       "phaseAScriptPreconditions",
-      // Each family's output-proof finalize is now three descriptor
-      // fact-attach steps plus a thin terminal, so both membership phases
-      // grew by three steps (this trace's span window is empty, so no
-      // span-attach step appears).
+      // Each family's output-proof finalize is three descriptor fact-attach
+      // steps plus a thin terminal; this trace's span window is empty, so no
+      // span-attach step appears.
       ...Array<string>(14).fill("resolveInputs"),
       ...Array<string>(25).fill("scriptSources"),
       "nativeScripts",
@@ -138,7 +137,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
         // refuses above the cap — so this measures the whole admitted domain.
         if (witness.auxiliary.kind === "transactionFieldItem") {
           return (
-            witness.cbor.length + stepFieldPreimage(witness.auxiliary).length <
+            witness.cbor.length + witness.auxiliary.fieldPreimage.length <
             16 * 1024
           );
         }
@@ -289,9 +288,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
         if (witness.cbor.includes(transaction.txCbor)) return false;
         if (witness.auxiliary === null) return true;
         if (witness.auxiliary.kind === "transactionFieldItem") {
-          return !stepFieldPreimage(witness.auxiliary).includes(
-            transaction.txCbor,
-          );
+          return !witness.auxiliary.fieldPreimage.includes(transaction.txCbor);
         }
         return false;
       }),
@@ -371,7 +368,6 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
         auxiliary: { kind: "ledgerOutputProofFinalize" },
       });
     },
-    60_000,
   );
 
   it("emits the exact incremental context and CEK trace for PlutusV3", async () => {
@@ -893,10 +889,6 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
         expect.arrayContaining(["cekMintContextItem", "valueMintAsset"]),
       );
     },
-    // Measured 15.0 s for the burn case on a 2-core CI runner against the
-    // former 15 s budget, and both mint and burn timed out there while
-    // siblings legitimately take 14.3-16.1 s; calibrated on 32 cores.
-    60_000,
   );
 
   it("executes a MidgardV1 protected-output receiving script", async () => {
@@ -994,7 +986,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
         "cekContextFinalize",
       ]),
     );
-  }, 60_000);
+  });
 
   it("executes an authenticated PlutusV3 observer", async () => {
     const spent = outRefFromByte(0x34);
@@ -1116,7 +1108,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
         "cekCoreStep",
       ]),
     );
-  }, 60_000);
+  });
 
   it("proves duplicate observers at the second authenticated item", async () => {
     const spent = outRefFromByte(0x35);
@@ -1230,7 +1222,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
           // Tier-1 carriage is bounded by §8.4's own cap, which the producer
           // refuses above.
           return (
-            stepFieldPreimage(witness).length <=
+            witness.fieldPreimage.length <=
             MIDGARD_MAX_TIER1_REDEEMER_PREIMAGE_BYTES
           );
         }
@@ -1290,9 +1282,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
     expect([
       ...validateBoundaryAbiAndCollectAuxiliaryKinds(trace).kinds,
     ]).toEqual(expect.arrayContaining(["valueOutputAsset", "valueMintAsset"]));
-    // Same CI-timing class as the mint/burn each above: ~6.5 s locally on
-    // 32 cores, ~14-15 s on a 2-core runner, i.e. on the 15 s boundary.
-  }, 60_000);
+  });
 
   it("replays signed burn through the same authenticated mint leaf path", async () => {
     const spent = outRefFromByte(0x22);
@@ -1357,9 +1347,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
     expect([
       ...validateBoundaryAbiAndCollectAuxiliaryKinds(trace).kinds,
     ]).toEqual(expect.arrayContaining(["valueInputAsset", "valueMintAsset"]));
-    // Same CI-timing class as the mint/burn each above: ~6.5 s locally on
-    // 32 cores, ~14-15 s on a 2-core runner, i.e. on the 15 s boundary.
-  }, 60_000);
+  });
 
   it("constructs bounded mint proofs across an authenticated chunk boundary", async () => {
     const spent = outRefFromByte(0x23);
@@ -1408,7 +1396,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
           // Tier-1 carriage is bounded by §8.4's own cap, which the producer
           // refuses above.
           return (
-            stepFieldPreimage(witness).length <=
+            witness.fieldPreimage.length <=
             MIDGARD_MAX_TIER1_REDEEMER_PREIMAGE_BYTES
           );
         }
@@ -1422,7 +1410,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
       phase: "terminal",
       verdict: "rejected",
     });
-  }, 60_000);
+  });
 
   it("commits an invalid forced transaction as a proved no-op", async () => {
     const spent = outRefFromByte(0x11);
@@ -1719,7 +1707,7 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
       canonicalOutputItems.every(
         (auxiliary) =>
           auxiliary.kind === "transactionFieldItem" &&
-          stepFieldPreimage(auxiliary).equals(outputsPreimage),
+          auxiliary.fieldPreimage.equals(outputsPreimage),
       ),
     ).toBe(true);
     // Stage 4 emits the carriage-only witness. The stage-1 redeemer begin
@@ -1729,13 +1717,13 @@ describe("deterministic validation machine", { timeout: 60_000 }, () => {
       .filter((witness) => witness.phase === "scriptSources")
       .flatMap((witness) =>
         witness.auxiliary?.kind === "transactionRedeemerItemBegin" &&
-        stepFieldPreimage(witness.auxiliary).equals(outputsPreimage)
+        witness.auxiliary.fieldPreimage.equals(outputsPreimage)
           ? [witness.auxiliary]
           : [],
       );
     expect(outputItems).toHaveLength(outputs.length);
     expect(trace.verdict).toBe("rejected");
-  }, 60_000);
+  });
 
   // E_MIN_ADA / MIN-ADA-TX (R8 of decision 0005). The TypeScript
   // twin of the ValueAndMint stage-three output-descriptor conviction. The

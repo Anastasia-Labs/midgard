@@ -27,6 +27,7 @@ import {
   proof,
   roundTrip,
   transitionPhases,
+  transitionStepFixture,
   transitionTraceAbiGolden,
   value,
 } from "./sdk-abi-fixtures.header-fixture.js";
@@ -539,23 +540,13 @@ describe("SDK canonical ABI fixtures", () => {
         SDK.TransitionStep,
       );
     }
-    const transitionStep: SDK.TransitionStep = {
-      schema_version: 1n,
-      step_index: 0n,
-      event_key: eventKeys[0]!,
-      phase: "Withdrawal",
-      pre_utxos_root: h32,
-      post_utxos_root: "44".repeat(32),
-      pre_fees_collected: 0n,
-      post_fees_collected: 0n,
-    };
     const traceProof: SDK.IndexedTraceProof = {
       domain: SDK.ROOT_DOMAINS.transitionTrace,
       root: "55".repeat(32),
       phas_root: "66".repeat(32),
       count: 1n,
       key: 0n,
-      value: transitionStep,
+      value: transitionStepFixture,
       proof,
     };
     const transitionHeader: SDK.Header = {

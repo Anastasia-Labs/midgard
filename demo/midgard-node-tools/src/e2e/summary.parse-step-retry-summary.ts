@@ -106,9 +106,3 @@ export type E2ERunSummary = {
   readonly rawEvidence: readonly RawEvidenceRef[];
   readonly notes: readonly string[];
 };
-
-export const stepTxObservations = (
-  step: StepSummary,
-): readonly TxObservation[] =>
-  (step as StepSummary & { readonly txObservations?: readonly TxObservation[] })
-    .txObservations ?? [];

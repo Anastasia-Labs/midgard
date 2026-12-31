@@ -200,9 +200,7 @@ export const buildWithdrawalMistagStep05 = async ({
       { kind: "inline", value: fraudProofDatum },
       { lovelace: threadUtxo.assets.lovelace ?? 0n, [fraudProofUnit]: 1n },
     );
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(base.readFrom(referenceInputs)),
-  );
+  const tx = base.readFrom(referenceInputs);
   const signed = await completeStep(tx, funding);
   if (layout === undefined || threadMintIndex === undefined) {
     throw withdrawalMistagError(

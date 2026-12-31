@@ -64,7 +64,7 @@ export const normalizeDeploymentManifestJsonValueInternal = (
       ),
     );
   }
-  if (typeof value !== "object" || value === null) {
+  if (typeof value !== "object") {
     throw new Error(`${field} must contain only JSON-safe values`);
   }
   const prototype = prototypeOf(value);

@@ -14,6 +14,7 @@ import {
   ABSORB_WITHIN_MS,
   DECISION_WITHIN_MS,
   drillDirectories,
+  refusal,
   verifiedPredecessorDrill,
 } from "./stack-verified-predecessor.test-support.js";
 
@@ -22,13 +23,6 @@ afterAll(() =>
     drillDirectories.map((path) => rm(path, { recursive: true, force: true })),
   ),
 );
-
-const refusal = (reason: string, headerHash: string) =>
-  expect.objectContaining({
-    name: "StackVerifiedPredecessorRefusal",
-    reason,
-    headerHash,
-  });
 
 describe("the stack's verified predecessor before a family", () => {
   it("does nothing when the watcher verified the tail from its payload", async () => {

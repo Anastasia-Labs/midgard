@@ -6,14 +6,10 @@ import {
   nativeFixture,
   ogmiosFixture,
   readConfig,
+  refs,
+  scope,
 } from "./acceptance-native.fixture.js";
-const refs = [{ txHash: "ee".repeat(32), outputIndex: 2 }];
-const scope = (signal?: AbortSignal, timeoutMs = 2000) =>
-  createDaAvailabilityReadScope({
-    deadlineEpochMs: Date.now() + timeoutMs,
-    attemptTimeoutMs: timeoutMs,
-    signal,
-  });
+
 it("expires one absolute deadline during actual stalled I/O and joins native/TCP without renewing a budget", async () => {
   const server = await ogmiosFixture({ stallQuery: true });
   const helper = await nativeFixture();

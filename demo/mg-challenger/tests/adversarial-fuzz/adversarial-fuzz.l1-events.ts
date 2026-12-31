@@ -109,7 +109,7 @@ export const createL1EventMinters = ({
 }: Readonly<{
   readonly deployment: PublishedEmulatorDeployment;
   readonly txOrderMintRefUtxo: UTxO;
-  readonly forcedPublisherLucid?: LucidEvolution;
+  readonly forcedPublisherLucid: LucidEvolution;
 }>) => {
   const { contracts, chain, references, operatorLucid } = deployment;
   const histories = SDKUsers.requireEventHistoryContracts(contracts);
@@ -133,7 +133,7 @@ export const createL1EventMinters = ({
               l2Address: input.l2Address,
               l2Datum: input.l2Datum ?? null,
               lovelace: input.lovelace,
-              additionalAssets: input.additionalAssets ?? {},
+              additionalAssets: {},
               referenceScripts: {
                 depositMinting: requireReference(references, "depositMint"),
               },
@@ -191,11 +191,6 @@ export const createL1EventMinters = ({
     const l2ValueMap = new Map<string, Map<string, bigint>>([
       ["", new Map([["", input.l2Value]])],
     ]);
-    if (input.additionalAssets !== undefined) {
-      for (const [policyId, assets] of input.additionalAssets) {
-        l2ValueMap.set(policyId, new Map(assets));
-      }
-    }
     const body: SDK.WithdrawalBody = {
       l2_outref: input.l2OutRef,
       l2_owner: l2Owner,
@@ -278,15 +273,17 @@ export const createL1EventMinters = ({
       for (const publication of SDKStateQueue.fieldPreimagePublicationOutputs(
         field.plan,
       )) {
-        const pubLucid = forcedPublisherLucid ?? operatorLucid;
         const pubTx = await Effect.runPromise(
-          SDKStateQueue.buildUnsignedFieldPreimagePublicationProgram(pubLucid, {
-            publication,
-            publisherAddress: enterprisePublisherAddress,
-          }),
+          SDKStateQueue.buildUnsignedFieldPreimagePublicationProgram(
+            forcedPublisherLucid,
+            {
+              publication,
+              publisherAddress: enterprisePublisherAddress,
+            },
+          ),
         );
-        const pubHash = await signSubmitAndAwait(pubLucid, pubTx);
-        const [utxo] = await pubLucid.utxosByOutRef([
+        const pubHash = await signSubmitAndAwait(forcedPublisherLucid, pubTx);
+        const [utxo] = await forcedPublisherLucid.utxosByOutRef([
           { txHash: pubHash, outputIndex: 0 },
         ]);
         if (utxo === undefined) {
@@ -340,7 +337,7 @@ export const createL1EventMinters = ({
           fieldPreimageCertificatePolicyId:
             contracts.fieldPreimageCertificate.policyId,
           refundAddress,
-          lovelace: input.lovelace ?? 3_000_000n,
+          lovelace: 3_000_000n,
           referenceScripts: { txOrderMinting: txOrderMintRefUtxo },
         },
       ),

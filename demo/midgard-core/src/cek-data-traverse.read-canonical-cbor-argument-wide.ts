@@ -304,11 +304,7 @@ export const parseIntegerEnd = (
   if (first === undefined) return null;
   if (first >>> 5 <= 1) {
     const argument = readCanonicalCborArgumentWide(bytes, start);
-    if (
-      argument === null ||
-      argument.major > 1 ||
-      argument.value > UINT64_MAX
-    ) {
+    if (argument === null || argument.value > UINT64_MAX) {
       return null;
     }
     return argument.nextOffset;
@@ -353,10 +349,7 @@ export const parseIntegerEnd = (
     return null;
   }
   const endBigInt = BigInt(magnitude.nextOffset) + magnitude.value;
-  if (
-    endBigInt > BigInt(bytes.length) ||
-    endBigInt > BigInt(Number.MAX_SAFE_INTEGER)
-  ) {
+  if (endBigInt > BigInt(bytes.length)) {
     return null;
   }
   const end = Number(endBigInt);

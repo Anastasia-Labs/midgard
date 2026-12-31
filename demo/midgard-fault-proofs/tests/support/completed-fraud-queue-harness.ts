@@ -159,7 +159,6 @@ export const setupCompletedFraudQueue = async ({
   expect(queueReferenceScript).toBeDefined();
   const input = await lucid.utxoByUnit(unit);
   return {
-    wallet,
     owner,
     lucid,
     emulator,

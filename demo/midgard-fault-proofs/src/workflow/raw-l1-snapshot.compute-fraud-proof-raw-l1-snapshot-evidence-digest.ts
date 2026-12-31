@@ -8,6 +8,7 @@ import {
   COMPUTATION_THREAD_STEP_ROLES,
   type ComputationThreadStepRole,
 } from "./computation-thread-steps.js";
+import { plainRecord } from "./plain-record.js";
 
 export const FRAUD_PROOF_RAW_L1_SNAPSHOT_SCHEMA_VERSION =
   "midgard-fraud-proof-raw-l1-snapshot-v1" as const;
@@ -257,27 +258,12 @@ export const RAW_L1_SCOPE_ROLES = new Set<FraudProofRawL1ScopeRole>([
   "field_certificate",
 ]);
 
-const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${label} must be a plain object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
 export const exact = (
   value: unknown,
   keys: readonly string[],
   label: string,
 ): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
+  const parsed = plainRecord(value, label);
   const actual = Object.keys(parsed).sort();
   const expected = [...keys].sort();
   if (

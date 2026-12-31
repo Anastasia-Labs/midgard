@@ -5,7 +5,9 @@ import {
   type ForkRunOptions,
   openSqlite,
   runForkScenario,
+  type SeedStats,
 } from "../../src/testing/index.js";
+import { zeroSeedStats } from "../../src/testing/wallet-seed-run.js";
 import { SIM_K } from "../support/fork-sim.js";
 import {
   addWalletSeedTotals,
@@ -14,17 +16,15 @@ import {
   WALLET_SEED,
   WALLET_SEED_CORPUS,
   WALLET_SEED_PROJECTIONS,
-  type WalletSeedTotals,
-  zeroWalletSeedTotals,
 } from "../support/wallet-seed-fork-sim.js";
 
 const RUNS = Number(process.env.L1_FORK_SIM_RUNS ?? "200");
 
 const runCorpus = async (
   options: Partial<ForkRunOptions>,
-): Promise<{ failures: string[]; totals: WalletSeedTotals }> => {
+): Promise<{ failures: string[]; totals: SeedStats }> => {
   const failures: string[] = [];
-  const totals = zeroWalletSeedTotals();
+  const totals = zeroSeedStats();
   for (const { name, scenario } of WALLET_SEED_CORPUS) {
     const outcome = await runForkScenario(scenario, {
       open: openSqlite,

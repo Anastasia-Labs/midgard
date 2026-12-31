@@ -8,11 +8,7 @@ import {
   Status,
   tableName,
 } from "./forcedTransactions.exact-forced-transaction-journal-member.js";
-import {
-  clearTable,
-  DatabaseError,
-  sqlErrorToDatabaseError,
-} from "./utils/common.js";
+import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import { byteaArray } from "./utils/statement-size.js";
 
 export const markFinalizedByEventIds = (
@@ -58,5 +54,3 @@ export const toRootKeyValue = (
   key: Buffer.from(entry[Columns.TX_ORDER_ID]),
   value: Buffer.from(entry[Columns.FORCED_INCLUSION_VALUE]),
 });
-
-export const clear = clearTable(tableName);

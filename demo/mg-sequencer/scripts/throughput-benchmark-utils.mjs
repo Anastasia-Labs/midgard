@@ -1,8 +1,4 @@
-import "./throughput-benchmark-utils.summarize-latency.mjs";
-import "./throughput-benchmark-utils.summarize-metric-samples.mjs";
-import "./throughput-benchmark-utils.classify-likely-bottleneck-with-evidence.mjs";
 export {
-  classifyLikelyBottleneck,
   classifyLikelyBottleneckWithEvidence,
   createPhaseRecorder,
 } from "./throughput-benchmark-utils.classify-likely-bottleneck-with-evidence.mjs";

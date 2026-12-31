@@ -148,10 +148,7 @@ export const measureMidgardCompleteItemCarriageFit = ({
     itemBytes: itemCbor.length,
     commitmentHex: commitment.toString("hex"),
     carriage:
-      fitsItemPublicationBound &&
-      itemCbor.length <= maxReliableDirectCompleteItemBytes
-        ? "direct"
-        : "reference",
+      fitsItemPublicationBound && fitsDirectCarriage ? "direct" : "reference",
     boundedFallbackChunkCount: midgardBoundedItemChunkCount(itemCbor.length),
     maxReliableDirectCompleteItemBytes,
     maxSinglePublicationCompleteItemBytes,

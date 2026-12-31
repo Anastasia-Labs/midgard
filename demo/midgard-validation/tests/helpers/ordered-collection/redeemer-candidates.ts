@@ -1,6 +1,7 @@
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core";
 import { CML, createCostModels, type UTxO } from "@lucid-evolution/lucid";
 
+import { convergeFee } from "./fee-convergence.js";
 import {
   type CardanoRedeemerBoundaryInput,
   compareCardanoRedeemerBoundaryInputs,
@@ -186,12 +187,7 @@ export const buildSignedCardanoSpendRedeemersCandidate = async ({
     );
     const body = CML.TransactionBody.new(inputs, outputs, fee);
     const collateralInputs = CML.TransactionInputList.new();
-    collateralInputs.add(
-      cmlInput({
-        txHash: collateralInput.txHash,
-        outputIndex: collateralInput.outputIndex,
-      }),
-    );
+    collateralInputs.add(cmlInput(collateralInput));
     body.set_collateral_inputs(collateralInputs);
     body.set_total_collateral(CARDANO_BOUNDARY_TOTAL_COLLATERAL);
     body.set_collateral_return(
@@ -258,26 +254,12 @@ export const buildSignedCardanoSpendRedeemersCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_fee(
-      signed.transaction,
-      linearFee,
-      exUnitPrices,
-      0n,
-    );
-    if (nextFee === fee) {
-      return {
-        requestedItemCount: requestedRedeemerCount,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Cardano spend-redeemer candidate ${requestedRedeemerCount.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) =>
+      CML.min_fee(transaction, linearFee, exUnitPrices, 0n),
+    requestedItemCount: requestedRedeemerCount,
+    label: "Cardano spend-redeemer",
+  });
 };

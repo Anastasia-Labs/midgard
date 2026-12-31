@@ -7,7 +7,7 @@ import {
 } from "@al-ft/midgard-core";
 import { EXPECTED_NETWORK_ID } from "@al-ft/midgard-core/deployment-profile";
 import { replacePlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
-import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
+import { countedEntriesRoot } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -31,6 +31,7 @@ import {
   type HistoryEventBlockInput,
   requireEventWindow,
   retainJourneyWithdrawals,
+  sortEntries,
   type StagedHistoryEvent,
 } from "./history-events.retain-journey-withdrawals.js";
 import { buildAtJourneyMinFee } from "./journey-fee.js";
@@ -144,16 +145,12 @@ export const journeyWithdrawalBody = (input: {
     outRef === undefined
       ? owned[0]
       : owned.find((entry) => entry.outRef.equals(outRef));
-  const entry =
-    selected === undefined
-      ? undefined
-      : [selected.outRef.toString("hex"), selected.output.toString("hex")];
-  if (entry === undefined)
+  if (selected === undefined)
     throw new Error("Withdrawal journey has no deposited ledger output");
   return ownedOutputWithdrawalBody({
     owner: input.owner,
-    outRef: Buffer.from(entry[0], "hex"),
-    output: decodeMidgardTxOutput(Buffer.from(entry[1], "hex")),
+    outRef: selected.outRef,
+    output: decodeMidgardTxOutput(selected.output),
   });
 };
 
@@ -375,17 +372,9 @@ export const buildJourneyWithdrawnTransaction = async (
       ],
     ),
   ];
-  const root = (domain: SDK.RootDomain, entries: DaBlockEntry[]) =>
-    buildCountedRoot(
-      domain,
-      entries.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    );
   const [eventRoot, traceRoot] = await Promise.all([
-    root(SDK.ROOT_DOMAINS.eventToStep, mappings),
-    root(SDK.ROOT_DOMAINS.transitionTrace, transitions),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.eventToStep, mappings),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.transitionTrace, transitions),
   ]);
   const eventCounts = {
     withdrawalCount: 1n,
@@ -398,18 +387,16 @@ export const buildJourneyWithdrawnTransaction = async (
     prevHeaderHash: input.predecessor.headerHash,
     prevUtxosRoot: input.predecessor.header.utxosRoot,
     withdrawalsRoot: withdrawalBlock.header.withdrawalsRoot,
-    eventToStepRoot: eventRoot.root,
-    transitionTraceRoot: traceRoot.root,
+    eventToStepRoot: eventRoot,
+    transitionTraceRoot: traceRoot,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const sort = (entries: DaBlockEntry[]) =>
-    entries.sort(([left], [right]) => left.localeCompare(right));
   const block: DaBlock = {
     ...transactions.block,
     header,
     withdrawals: withdrawalBlock.block.withdrawals,
-    eventToStep: sort(mappings),
-    transitionTrace: sort(transitions),
+    eventToStep: sortEntries(mappings),
+    transitionTrace: sortEntries(transitions),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return checkedJourneyConstruction(

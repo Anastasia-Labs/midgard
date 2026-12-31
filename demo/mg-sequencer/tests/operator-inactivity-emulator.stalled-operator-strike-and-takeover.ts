@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   advanceEmulatorPastUnixTime,
   appointFirstSchedulerOperator,
+  EMULATOR_REQUIRED_BOND_LOVELACE,
   expectInactivityStrikeRefusal,
   fetchInactivityDirectorySnapshot,
   fetchNeglectedUserEvent,
@@ -19,7 +20,6 @@ import {
 import {
   activeNodeDatum,
   activeNodeUtxo,
-  EMULATOR_REQUIRED_BOND_LOVELACE,
   expectNeglectedEventStrike,
   requireActiveOperatorShift,
   requireOperator,
@@ -156,9 +156,6 @@ describe("stalled-operator strike and takeover", () => {
     // The strike neither seizes the bond nor skims the node's lovelace.
     const nodeAfter = await activeNodeUtxo(fixture, skipped);
     expect(nodeAfter.assets).toStrictEqual(nodeBefore.assets);
-    expect(nodeAfter.assets["lovelace"]).toBe(
-      nodeBefore.assets["lovelace"] ?? 0n,
-    );
     expect(nodeBefore.assets["lovelace"]).toBeGreaterThanOrEqual(
       EMULATOR_REQUIRED_BOND_LOVELACE,
     );
@@ -397,10 +394,6 @@ describe("stalled-operator strike and takeover", () => {
     );
   }, 420_000);
 });
-
-// ---------------------------------------------------------------------------
-// Planner unit tests (no emulator)
-// ---------------------------------------------------------------------------
 
 export const FAKE_SHIFT_START = 1_700_000_000_000n;
 

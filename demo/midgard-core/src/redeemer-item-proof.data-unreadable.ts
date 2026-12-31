@@ -1,7 +1,4 @@
-import {
-  buildMidgardBoundedItemChunkProof,
-  type MidgardBoundedItem,
-} from "./bounded-item.js";
+import { type MidgardBoundedItem } from "./bounded-item.js";
 import { driveMidgardCekDataTraverse } from "./cek-data-traverse.drive.js";
 import { type MidgardCekDataTraverseAction } from "./cek-data-traverse.js";
 import { isUnreadableMidgardCekDataTraverse } from "./cek-data-traverse.unreadable.js";
@@ -12,9 +9,9 @@ import {
 import {
   advanceMidgardRedeemerItemProof,
   buildMidgardRedeemerItemProofTrace,
+  spanProofs,
 } from "./redeemer-item-proof.advance-midgard-redeemer-item-proof.js";
 import {
-  midgardRedeemerItemSpanChunks,
   nextMidgardRedeemerItemProofSpan,
   readMidgardRedeemerItemProofSource,
 } from "./redeemer-item-proof.authenticated-span.js";
@@ -97,17 +94,11 @@ const traverseWitness = (
   action: MidgardCekDataTraverseAction,
 ): MidgardRedeemerItemProofWitness => {
   const span = nextMidgardRedeemerItemProofSpan(control);
-  const chunks = span === null ? null : midgardRedeemerItemSpanChunks(span);
   return {
     action: { kind: "traverseData", action },
-    chunkProof:
-      chunks === null
-        ? null
-        : buildMidgardBoundedItemChunkProof(item, chunks.first),
-    nextChunkProof:
-      chunks === null || chunks.first === chunks.last
-        ? null
-        : buildMidgardBoundedItemChunkProof(item, chunks.last),
+    ...(span === null
+      ? { chunkProof: null, nextChunkProof: null }
+      : spanProofs({ item, ...span })),
   };
 };
 

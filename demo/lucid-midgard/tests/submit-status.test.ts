@@ -13,14 +13,10 @@ import { describe, expect, it } from "vitest";
 import {
   BuilderInvariantError,
   CompleteTx,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
   LucidMidgard,
   makeVKeyWitness,
   type MidgardProvider,
   type MidgardUtxo,
-  type OutRef,
-  outRefToCbor,
   ProviderHttpError,
   ProviderPayloadError,
   SigningError,
@@ -31,22 +27,10 @@ import {
   walletFromExternalSigner,
 } from "../src/index.js";
 import { makeOutRef } from "./finalization.fake-provider.js";
-
-const addressFromKeyHash = (keyHash: CML.Ed25519KeyHash): string =>
-  CML.EnterpriseAddress.new(0, CML.Credential.new_pub_key(keyHash))
-    .to_address()
-    .to_bech32();
-
-const makeUtxo = (
-  ref: OutRef,
-  address: string,
-  assets: Readonly<Record<string, bigint>>,
-): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(address, assets),
-  });
+import {
+  addressFromKeyHash,
+  makeUtxo,
+} from "./provider-switching-overrides.make-provider.js";
 
 const makeProvider = (opts?: {
   readonly utxos?: readonly MidgardUtxo[];
@@ -126,7 +110,7 @@ const makeSignedFixture = async () => {
     .pay.ToAddress(address, { lovelace: 2_000_000n })
     .complete({ fee: 0n });
 
-  return { completed, wallet, keyHash, address };
+  return { completed, wallet, keyHash };
 };
 
 describe("submit/status chaining", () => {

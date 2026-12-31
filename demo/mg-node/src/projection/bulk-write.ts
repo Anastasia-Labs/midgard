@@ -50,14 +50,11 @@ export type ProjectionBulkStmts = Readonly<{
 const repeatedTuple = (tuple: string, count: number): string =>
   Array.from({ length: count }, () => tuple).join(", ");
 
-const repeatedPlaceholders = (count: number): string =>
-  Array.from({ length: count }, () => "?").join(", ");
-
 export const prepareBulkWriteStmts = (
   db: DatabaseSync,
   options: Readonly<{ archive: boolean }>,
 ): ProjectionBulkStmts => {
-  const outRefs = repeatedPlaceholders(PROJECTION_BULK_CHUNK_ROWS);
+  const outRefs = repeatedTuple("?", PROJECTION_BULK_CHUNK_ROWS);
   return {
     upsertUtxoBatch: db.prepare(
       `INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor, produced_seq) VALUES ${repeatedTuple("(?, ?, ?, ?)", PROJECTION_BULK_CHUNK_ROWS)}`,

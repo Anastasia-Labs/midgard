@@ -77,6 +77,21 @@ export const MISSING_CLIENT_IP_RESULT: CoalescedForwardResult = Object.freeze({
   retryAfter: "5",
 });
 
+const errorResult = (
+  status: number,
+  error: string,
+  retryAfter?: string,
+): CoalescedForwardResult => {
+  const bodyObject = { error };
+  return {
+    status,
+    bodyObject,
+    bodyText: JSON.stringify(bodyObject),
+    contentType: "application/json",
+    ...(retryAfter === undefined ? {} : { retryAfter }),
+  };
+};
+
 // Validate the complete response before handing any client a result.
 // A generic 503 applies to the request, a batch 503 to individual items.
 const parseBatchResponse = (
@@ -257,18 +272,12 @@ export const createSubmitBatchCoalescer = (
           wireBody = await compressBatch(encoded, zstdLevel);
           headers["content-encoding"] = SUBMIT_BATCH_CONTENT_ENCODING_ZSTD;
         } catch (error) {
-          const bodyObject = {
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to compress submit batch",
-          };
-          const failure: CoalescedForwardResult = {
-            status: 500,
-            bodyObject,
-            bodyText: JSON.stringify(bodyObject),
-            contentType: "application/json",
-          };
+          const failure = errorResult(
+            500,
+            error instanceof Error
+              ? error.message
+              : "Failed to compress submit batch",
+          );
           for (const item of chunk) item.resolve(failure);
           return;
         }
@@ -280,16 +289,11 @@ export const createSubmitBatchCoalescer = (
       try {
         upstream = await options.sendUpstreamBatch(headers, wireBody);
       } catch {
-        const bodyObject = {
-          error: "All configured sequencer submit endpoints are unreachable",
-        };
-        const failure: CoalescedForwardResult = {
-          status: 503,
-          bodyObject,
-          bodyText: JSON.stringify(bodyObject),
-          contentType: "application/json",
-          retryAfter: options.retryAfterSeconds.toString(),
-        };
+        const failure = errorResult(
+          503,
+          "All configured sequencer submit endpoints are unreachable",
+          options.retryAfterSeconds.toString(),
+        );
         for (const item of chunk) item.resolve(failure);
         return;
       }

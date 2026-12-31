@@ -45,8 +45,6 @@ import {
   withLaterEvent as laterEvent,
 } from "./support/transition-l1-snapshot.js";
 
-const transport = vi.hoisted(() => ({ raw: undefined as unknown }));
-
 let seed: FraudProofRawL1Snapshot;
 let retained: Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>;
 beforeAll(async () => {
@@ -190,11 +188,10 @@ describe("transition trace immutable L1 evidence", () => {
       const { binding, authority } = captureInput(
         requireTransitionTraceL1Events(transitionTraceEvents).snapshot,
       );
-      transport.raw = authority;
       const transitionTraceEventAuthority = createTransitionTraceEventAuthority(
         {
           binding,
-          l1: fraudProofL1SourceForTest({ authority: () => transport.raw }),
+          l1: fraudProofL1SourceForTest({ authority: () => authority }),
         },
       );
       return (

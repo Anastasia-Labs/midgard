@@ -27,7 +27,6 @@ import { createCanonicalFamilyArtifactPort } from "../workflow/manifest-bound-fa
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { workflowTransactionInputOutRefs } from "../workflow/transaction-boundary.js";
-import { type WitnessScriptDecodingObservation } from "./witness-script-decoding.js";
 import { createManifestBoundWitnessScriptDecodingSubmission } from "./workflow.create-manifest-bound-witness-script-decoding-submission.js";
 import {
   deriveWitnessScriptDecodingAuthenticatedSource,
@@ -60,60 +59,6 @@ export type ManifestBoundWitnessScriptDecodingInstallation = Readonly<{
   stateQueueMutationLeaseCoordinator: StateQueueMutationLeaseCoordinator;
   decisionDigest: string;
 }>;
-
-export const witnessScriptDecodingObservationFromL1 = (
-  stage: Awaited<
-    ReturnType<
-      FraudProofFamilyL1ObservationPort<"witnessScriptDecoding">["observe"]
-    >
-  >["stage"],
-): WitnessScriptDecodingObservation => {
-  switch (stage.kind) {
-    case "not_started":
-      return {
-        stage: "none",
-        transactionId: "0".repeat(64),
-        outputReference: null,
-        checkpointHash: null,
-      };
-    case "step":
-      if (stage.step > 4)
-        throw new Error(
-          "witnessScriptDecoding L1 stage exceeds four-step topology",
-        );
-      return {
-        stage:
-          stage.step === 1
-            ? "step01"
-            : stage.step === 2
-              ? "step02"
-              : stage.step === 3
-                ? "scan"
-                : "step04",
-        transactionId: stage.threadOutRef.split("#")[0]!,
-        outputReference: stage.threadOutRef,
-        checkpointHash: null,
-      };
-    case "pending":
-      throw new Error(
-        `witnessScriptDecoding L1 stage requires no action: ${stage.reason}`,
-      );
-    case "proof_token":
-      return {
-        stage: "proven",
-        transactionId: stage.fraudProofOutRef.split("#")[0]!,
-        outputReference: stage.fraudProofOutRef,
-        checkpointHash: null,
-      };
-    case "removed":
-      return {
-        stage: "removed",
-        transactionId: stage.terminal.correction.removalTxHash,
-        outputReference: null,
-        checkpointHash: null,
-      };
-  }
-};
 
 /** Material re-derived from admitted canonical evidence before durable encoding. */
 export const prepareWitnessScriptDecodingRecoveryMaterial = async (
@@ -193,14 +138,6 @@ export const createWitnessScriptDecodingRecoveryPorts = (
           holder,
         }),
         config,
-        observe: async () =>
-          witnessScriptDecodingObservationFromL1(
-            (
-              await l1.observe({
-                headerHash: binding.definition.headerHash,
-              })
-            ).stage,
-          ),
         resolveStage: createWitnessScriptDecodingRawL1StageResolver({
           config,
           l1,

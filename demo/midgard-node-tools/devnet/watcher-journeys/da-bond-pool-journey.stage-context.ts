@@ -2,7 +2,6 @@ import {
   type DaBondPoolJourneyAlerts,
   type DaBondPoolJourneyAssertion,
   type DaBondPoolJourneyBlockStatus,
-  type DaBondPoolJourneyCommittedBlock,
   type DaBondPoolJourneyParams,
   type DaBondPoolJourneyResume,
   type DaBondPoolJourneySnapshot,
@@ -139,8 +138,6 @@ export class StageContext {
       throw new DaBondPoolJourneyAssertionError(this.#outcome.step, failed);
   }
 }
-
-export type CommittedBlock = DaBondPoolJourneyCommittedBlock;
 
 export const describePool = (pool: DaBondPoolJourneySnapshot): string =>
   `state=${pool.state}, lovelace=${pool.lovelace}, backing=${pool.backing}` +

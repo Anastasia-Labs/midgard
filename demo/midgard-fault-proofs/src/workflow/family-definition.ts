@@ -54,5 +54,4 @@ export {
   type LinearFamilyDefinition,
   type LinearFamilyDefinitionOf,
   type ManifestBoundFamilyWorkflow,
-  type ManifestBoundLinearFamilyWorkflow,
 } from "./family-definition.family-definition.js";

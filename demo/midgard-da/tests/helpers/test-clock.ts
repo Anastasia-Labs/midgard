@@ -68,5 +68,3 @@ export const testClock = () => {
       }),
   };
 };
-
-export type TestClock = ReturnType<typeof testClock>;

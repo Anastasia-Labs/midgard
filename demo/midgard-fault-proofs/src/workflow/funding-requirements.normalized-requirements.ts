@@ -282,15 +282,3 @@ export const normalizedRequirements = (
     actions: Object.freeze(actions),
   });
 };
-
-export const digestInput = (value: NormalizedRequirements): unknown => ({
-  scope: value.scope,
-  hubOraclePolicyId: value.hubOraclePolicyId,
-  blueprintSha256: value.blueprintSha256,
-  protocolParametersDigest: value.protocolParametersDigest,
-  economicsPolicyDigest: value.economicsPolicyDigest,
-  fundingPaymentKeyHash: value.fundingPaymentKeyHash,
-  measurementToolVersion: value.measurementToolVersion,
-  measurementArtifactSha256: value.measurementArtifactSha256,
-  actions: value.actions,
-});

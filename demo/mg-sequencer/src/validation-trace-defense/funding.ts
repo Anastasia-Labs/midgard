@@ -18,6 +18,8 @@ import {
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
 import type { UTxO } from "@lucid-evolution/lucid";
 
+import { lovelaceOf } from "../transactions/wallet-hygiene.js";
+
 /** What a Defend keeps above the floor for its fee, collateral and change. */
 export const VALIDATION_TRACE_DEFEND_MARGIN_LOVELACE = 10_000_000n;
 
@@ -30,8 +32,6 @@ export type DefendFunding =
       payPocket: boolean;
     }>
   | Readonly<{ kind: "short"; shortfall: bigint }>;
-
-const lovelaceOf = (utxo: UTxO): bigint => utxo.assets.lovelace ?? 0n;
 
 const total = (utxos: readonly UTxO[]): bigint =>
   utxos.reduce((sum, utxo) => sum + lovelaceOf(utxo), 0n);

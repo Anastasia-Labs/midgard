@@ -6,7 +6,7 @@
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { Constr, Data } from "@lucid-evolution/lucid";
 
-import { sortRedeemers } from "../codec.js";
+import { compareOutRefs, sortRedeemers } from "../codec.js";
 import type {
   OutRef,
   RedeemerSummary,
@@ -54,11 +54,6 @@ const zeroWithdrawalRedeemer = (
     (r) => r.purpose === "reward" && r.index === index,
   );
   return ordinal < 0 ? null : { redeemer: ordered[ordinal]!, ordinal };
-};
-
-const compareInputs = (a: OutRef, b: OutRef): number => {
-  const hashOrder = Buffer.compare(a.txHash, b.txHash);
-  return hashOrder !== 0 ? hashOrder : a.index - b.index;
 };
 
 type DecodedRetirementAction =
@@ -173,7 +168,7 @@ export const resolveTxRetirementEvidence = (
       };
       return () => absorbed;
     }
-    const sortedInputs = [...tx.inputs].sort(compareInputs);
+    const sortedInputs = [...tx.inputs].sort(compareOutRefs);
     const reasonByOutRef = new Map<string, RetirementReason>();
     let itemIdx = 0;
     for (const removedIndices of decoded.removedInputIndices) {

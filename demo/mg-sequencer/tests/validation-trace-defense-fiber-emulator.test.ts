@@ -19,11 +19,7 @@
  * - with no L1 follower view the tick does nothing and names nothing.
  */
 import { MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS } from "@al-ft/midgard-core";
-import {
-  commitSceneSuccessor,
-  falseClaimMaterial,
-  openFalseClaim,
-} from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
+import { commitSceneSuccessor } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
 import { SqlClient } from "@effect/sql";
 import {
   generateEmulatorAccount,
@@ -48,10 +44,10 @@ import {
   ownLandedRow,
 } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
+import { openWithClaim } from "./helpers/validation-trace-defense-play.js";
 import {
   type DefenseScene,
   inputsOf,
-  openDefenseScene,
   outRefOf,
   referenceInputsOf,
   startedAtOf,
@@ -65,19 +61,6 @@ afterEach(async () => {
 afterAll(async () => {
   await databases.dropAll();
 });
-
-/** The scene with a false claim opened on our passing block. */
-const openWithClaim = async () => {
-  const s = await openDefenseScene(databases);
-  opened.push(s);
-  const claim = await openFalseClaim(
-    s.scene,
-    await falseClaimMaterial(s.scene),
-    40,
-  );
-  await s.env.follow();
-  return { s, claim };
-};
 
 /** The Defend that left `caseUnit`'s live case output. */
 const defendOf = (s: DefenseScene, caseUnit: string) => {
@@ -134,7 +117,7 @@ const workerOf = (
 
 describe("the validation-trace defender's tick", () => {
   it("lands the Defend of a case on our block before our clock runs out, referencing our active node without spending it", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const activeNodeBefore = s.liveByUnit(s.scene.operator.nodeUnit)!;
     const holders: (string | undefined)[] = [];
     const played = await s.tick(s.port, async () => {
@@ -180,7 +163,7 @@ describe("the validation-trace defender's tick", () => {
   });
 
   it("builds no Defend while a signed commit is unresolved, and defends over the commit once it is reconciled", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const commitHeader = header("defender-commit-in-flight");
     await prepareSignedCommit(s, commitHeader);
     // The commit's fiber may hold the L1 control plane meanwhile: the
@@ -228,7 +211,7 @@ describe("the validation-trace defender's tick", () => {
   });
 
   it("builds no Defend over a commit signed while it waited for the control plane", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const plane = await s.holdControlPlane();
     const sentBefore = s.env.sent.length;
     const ticking = s.inNode(validationTraceDefenseTick(s.port));
@@ -244,7 +227,7 @@ describe("the validation-trace defender's tick", () => {
   });
 
   it("names a case on our block with no active node of ours as failing readiness, and builds nothing", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const stranger = getAddressDetails(
       generateEmulatorAccount({ lovelace: 0n }).address,
     ).paymentCredential!.hash;
@@ -271,7 +254,7 @@ describe("the validation-trace defender's tick", () => {
   });
 
   it("retries a case whose material worker fails or never answers, keeps nothing for it, and defends once the worker builds", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const hung = "validation-trace-defense-hung-worker";
     const heard = new BroadcastChannel(hung);
     let beats = 0;
@@ -318,7 +301,7 @@ describe("the validation-trace defender's tick", () => {
   });
 
   it("builds no Defend once our side clock has run out, and names it late", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const { emulator } = s.scene.h;
     const deadline =
       startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS;
@@ -343,7 +326,7 @@ describe("the validation-trace defender's tick", () => {
   });
 
   it("does nothing and names nothing with no L1 follower view", async () => {
-    const { s } = await openWithClaim();
+    const { s } = await openWithClaim(databases, opened);
     const sentBefore = s.env.sent.length;
     const played = await s.inNode(
       validationTraceDefenseTick(s.port).pipe(

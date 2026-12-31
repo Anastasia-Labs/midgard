@@ -42,9 +42,6 @@ describe("manifest-bound family assembly", () => {
     for (const category of categories) {
       expect(definitionOf(category).category).toBe(category);
     }
-    expect(
-      new Set(categories.map((c) => definitionOf(c).adapter.kind)),
-    ).toEqual(new Set(["linear", "cursor"]));
   });
 
   describe.each(categories)("%s", (category) => {

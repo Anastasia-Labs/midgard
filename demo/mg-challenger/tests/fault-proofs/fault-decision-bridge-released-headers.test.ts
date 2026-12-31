@@ -13,6 +13,7 @@ import {
   ATTESTED,
   MERGE_TX,
   operations,
+  outcomes,
   proof,
   records,
   REMOVAL_TX,
@@ -38,12 +39,6 @@ const twoAttested = () =>
     ATTESTED,
     ATTESTED,
   ]);
-
-const outcomes = (observability: ReturnType<typeof operations>) =>
-  records(observability).map(({ headerHash, outcome }) => ({
-    headerHash,
-    outcome,
-  }));
 
 /**
  * The fixture headers end at 2 ms. A clock just after that keeps every header

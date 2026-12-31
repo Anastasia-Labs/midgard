@@ -219,7 +219,6 @@ export const makeReservePayoutBuilderFixture = async ({
   return {
     contracts,
     hubOracleRefInput,
-    l1Address: beneficiary.address,
     lucid,
     feeInputs: [
       findPureAdaUtxo(referenceUtxos, 10_000_000n),

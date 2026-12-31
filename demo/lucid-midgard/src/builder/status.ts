@@ -203,14 +203,17 @@ const pollingAbortReason = (signal: AbortSignal | undefined): string =>
       ? signal.reason.message
       : String(signal.reason);
 
+const pollingAbortedError = (signal: AbortSignal | undefined): ProviderError =>
+  new ProviderError({
+    endpoint: "/tx-status",
+    message: "Transaction status polling aborted",
+    detail: pollingAbortReason(signal),
+    retryable: false,
+  });
+
 const throwIfPollingAborted = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted) {
-    throw new ProviderError({
-      endpoint: "/tx-status",
-      message: "Transaction status polling aborted",
-      detail: pollingAbortReason(signal),
-      retryable: false,
-    });
+    throw pollingAbortedError(signal);
   }
 };
 
@@ -225,14 +228,7 @@ const waitForPollInterval = (
     let timeout: ReturnType<typeof setTimeout>;
     const onAbort = () => {
       clearTimeout(timeout);
-      reject(
-        new ProviderError({
-          endpoint: "/tx-status",
-          message: "Transaction status polling aborted",
-          detail: pollingAbortReason(signal),
-          retryable: false,
-        }),
-      );
+      reject(pollingAbortedError(signal));
     };
     timeout = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);

@@ -233,20 +233,6 @@ export const provideTxServices = <A, E>(
 export const provideOperatorTxServices: typeof provideTxServices = (effect) =>
   provideTxServices(effect, operatorLucid());
 
-export const provideReferenceScriptDeploymentServices = <A, E>(
-  effect: Effect.Effect<
-    A,
-    E,
-    Services.NodeConfig | Services.Lucid | IntentJournal
-  >,
-): Effect.Effect<A, E | Services.ConfigError, never> =>
-  pipe(
-    effect,
-    Effect.provide(IntentJournalWithoutFollower),
-    Effect.provide(Services.NodeConfig.layer),
-    Effect.provide(ToolLucidLive),
-  );
-
 export const provideLucidOnlyServices = <A, E>(
   effect: Effect.Effect<
     A,

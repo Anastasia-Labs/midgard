@@ -10,8 +10,8 @@
  * computed over. `readWalletViewIn` reads its operands in the caller's
  * transaction, so it is recomputed at whatever head the store has applied.
  *
- * Live is the derived status `live` only (`isLiveStatus`), with or without
- * its inputs available yet. A landed intent is in the facts already; a dead
+ * Live is the derived status `live` only, with or without its inputs
+ * available yet. A landed intent is in the facts already; a dead
  * one (conflicted, expired, dependency_dead, abandoned, failed_landed) holds
  * nothing back, so its inputs that are still live facts are available again
  * on the next read.
@@ -22,7 +22,7 @@ import type { Dialect, SqlTx } from "../sql/backend.js";
 import { liveUtxosIn } from "../store/reads.js";
 import type { Cursor, OutputSummary, OutRef } from "../types.js";
 import { readIntentsIn } from "./journal.js";
-import { deriveIntentStatusesIn, type IntentStatus } from "./status.js";
+import { deriveIntentStatusesIn } from "./status.js";
 
 /** One spendable output of the wallet. */
 export type WalletViewOutput = Readonly<{
@@ -54,12 +54,6 @@ export type WalletView = Readonly<{
    */
   held: readonly OutRef[];
 }>;
-
-/** The statuses whose inputs, collaterals and outputs the view counts. */
-const LIVE_INTENT_STATUSES = ["live"] as const;
-
-const isLiveStatus = (status: IntentStatus): boolean =>
-  (LIVE_INTENT_STATUSES as readonly string[]).includes(status.kind);
 
 /**
  * The wallet view over `facts` (the live outputs at the head, any address) and the
@@ -122,7 +116,7 @@ export const readWalletViewIn = async (
   if (facts.kind !== "ok")
     throw new Error(`the wallet's facts are unreadable: ${facts.detail}`);
   const live = states
-    .filter((state) => isLiveStatus(state.status))
+    .filter((state) => state.status.kind === "live")
     .map((state) => state.intent);
   const predicting = live.filter((head) =>
     head.ownOutputs.some((own) => own.address.equals(ownAddress)),

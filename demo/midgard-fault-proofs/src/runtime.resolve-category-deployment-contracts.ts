@@ -14,7 +14,6 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { categoryLabel } from "./runtime.category-label.js";
 import {
   type ResolvedDaHashPreimageDeploymentContracts,
   type ResolvedInputNoIdxDeploymentContracts,
@@ -194,8 +193,6 @@ export const resolveInvalidSignatureDeploymentContracts = async (params: {
     contracts: resolved.contracts as InvalidSignatureFaultProofContracts,
   };
 };
-
-export const faultProofCategoryLabel = categoryLabel;
 
 export const requireSingletonUtxo = async ({
   lucid,

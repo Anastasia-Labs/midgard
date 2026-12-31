@@ -73,8 +73,6 @@ export type WatcherUserEventHeaderFence = Readonly<{
 }>;
 
 export type WatcherUserEvents = Readonly<{
-  hubOraclePolicyId: string;
-  blueprintHash: string;
   /** The event `eventId` as of `throughHeader`'s cutoff; refused when a rewind removed the cutoff during the read. */
   event(request: WatcherUserEventRequest): Promise<WatcherUserEvent>;
   /** The fence over `header`'s cutoff, taken before the reads it covers. */
@@ -120,11 +118,10 @@ export const createWatcherFollowerUserEvents = (
     >;
     rawReads: Pick<FollowerRawReads, "unitHistoryAtPoint">;
     proofRetention: Pick<WatcherProofRetention, "holdUnits" | "holdEvents">;
-    identity: WatcherUserEventIdentity;
     scripts: WatcherUserEventScripts;
   }>,
 ): WatcherUserEvents => {
-  const { store, rawReads, proofRetention, identity, scripts } = input;
+  const { store, rawReads, proofRetention, scripts } = input;
   let seq = 0;
   let heard: HeardRewind[] = [];
   /** Closed: rewinds are no longer heard, so no read can stand. */
@@ -338,8 +335,6 @@ export const createWatcherFollowerUserEvents = (
   };
 
   return Object.freeze({
-    hubOraclePolicyId: identity.hubOraclePolicyId,
-    blueprintHash: identity.blueprintHash,
     event: async (request) => {
       const since = seq;
       const cutoff = await cutoffAt(request.throughHeader);

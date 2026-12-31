@@ -43,9 +43,8 @@ import {
   makeOutRef,
   MutableTestChainSource,
 } from "./support/chain-fixture.js";
+import { PLUTUS_V3_ALWAYS_SUCCEEDS } from "./support/soft-feed-fixture.js";
 
-// (program 1.1.0 (lam context (con unit ()))): valid PlutusV3 always-succeeds script.
-const PLUTUS_V3_ALWAYS_SUCCEEDS = Buffer.from("450101002499", "hex");
 const PLUTUS_V3_SCRIPT_HASH = hashMidgardVersionedScript({
   language: "PlutusV3",
   scriptBytes: PLUTUS_V3_ALWAYS_SUCCEEDS,

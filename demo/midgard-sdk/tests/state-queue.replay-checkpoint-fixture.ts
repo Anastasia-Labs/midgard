@@ -39,10 +39,7 @@ export const deriveRaw = ({
   const transactionHash = h32(sequence.toString(16));
   const lockOutRef = outRef("f", sequence);
   const lock =
-    value !== undefined &&
-    typeof value === "object" &&
-    value !== null &&
-    "InitV1" in value
+    typeof value === "object" && "InitV1" in value
       ? ({
           kind: "genesis",
           producedOutRef: `${transactionHash}#9`,
@@ -54,27 +51,19 @@ export const deriveRaw = ({
             consumedOutRef: lockOutRef,
             previousDatum: "Idle",
           } as const)
-        : value !== undefined &&
-            typeof value === "object" &&
-            value !== null &&
-            "CommitBlockHeader" in value
+        : typeof value === "object" && "CommitBlockHeader" in value
           ? ({
               kind: "idle_reference",
               referenceOutRef: lockOutRef,
               datum: "Idle",
             } as const)
-          : value !== undefined &&
-              typeof value === "object" &&
-              value !== null &&
-              "MergeToConfirmedStateV1" in value
+          : typeof value === "object" && "MergeToConfirmedStateV1" in value
             ? ({
                 kind: "idle_reference",
                 referenceOutRef: lockOutRef,
                 datum: "Idle",
               } as const)
-            : value !== undefined &&
-                typeof value === "object" &&
-                value !== null &&
+            : typeof value === "object" &&
                 "RemoveUnavailableBlockAfterTimeout" in value
               ? (() => {
                   const timeout = value.RemoveUnavailableBlockAfterTimeout;
@@ -102,9 +91,7 @@ export const deriveRaw = ({
                           },
                   } as const;
                 })()
-              : value !== undefined &&
-                  typeof value === "object" &&
-                  value !== null &&
+              : typeof value === "object" &&
                   "RemoveFraudulentBlockHeader" in value
                 ? (() => {
                     const target =

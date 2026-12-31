@@ -49,9 +49,6 @@ export const repeatScheduledWithCauseLogging = <R>(
     );
   });
 
-/**
- * Clamps a numeric value into an inclusive range.
- */
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
@@ -79,10 +76,6 @@ export const selectValidationBatchSize = (
   return maxBatchSize;
 };
 
-/**
- * Runs one queue-processing tick, draining queued payloads and validating an
- * effective batch against the current mempool-ledger pre-state.
- */
 export type TxQueueProcessorActionResult = {
   readonly processed: boolean;
   readonly claimedCount: number;

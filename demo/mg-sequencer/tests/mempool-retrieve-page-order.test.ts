@@ -12,16 +12,9 @@ import { beforeAll, describe, expect } from "vitest";
 
 import { L2PeerShareDB, MempoolDB, NodeSchema } from "../src/database/index.js";
 import type * as Tx from "../src/database/utils/tx.js";
+import { isolatedDb } from "./helpers/own-journal-fixture.js";
 import { deferAdmissions } from "./helpers/pending-pool.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
-
-const isolatedDb = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  provideDatabaseLayers(
-    Effect.gen(function* () {
-      yield* resetApplicationTables;
-      return yield* effect;
-    }),
-  );
+import { provideDatabaseLayers } from "./utils.js";
 
 beforeAll(async () => {
   await Effect.runPromise(provideDatabaseLayers(NodeSchema.ensure));

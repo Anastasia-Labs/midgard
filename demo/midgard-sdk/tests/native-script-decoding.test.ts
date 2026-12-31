@@ -9,10 +9,6 @@
  * own `thread_fixture_v1` fixtures). Nothing here compares one TypeScript
  * derivation against another: if either side's encoding moves, the literal
  * stops matching.
- *
- * The family is reached by direct module import rather than through
- * `src/fraud-proof/catalogue.ts`, because its catalogue category is not
- * registered yet (the expected id at registration is `0000000d`).
  */
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";

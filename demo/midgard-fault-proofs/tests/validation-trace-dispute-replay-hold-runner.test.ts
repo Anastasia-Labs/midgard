@@ -186,13 +186,7 @@ describe("validation-trace dispute runner: an evaluator failure holds, then the 
     // The event now decides, but the claim's own re-execution fails without
     // a result: the run is pending under the claim build's state, with
     // nothing prepared or submitted.
-    injected.openFaults.push(
-      new ScriptEvaluationIndeterminateError(
-        Buffer.from(txId, "hex"),
-        "spend: Plutus evaluation stopped without a verdict",
-        { cause: new RangeError("Array buffer allocation failed") },
-      ),
-    );
+    failNextClaimBuild();
     const pending = await runner.runOnce(scene.failing);
     expect(pending).toMatchObject({
       kind: "pending",
@@ -226,13 +220,7 @@ describe("validation-trace dispute runner: an evaluator failure holds, then the 
     // A restarted watcher's run, in a fresh process, rebuilds the claim to
     // check it; a rebuild that fails without a result holds the run the same
     // way, sending nothing.
-    injected.openFaults.push(
-      new ScriptEvaluationIndeterminateError(
-        Buffer.from(txId, "hex"),
-        "spend: Plutus evaluation stopped without a verdict",
-        { cause: new RangeError("Array buffer allocation failed") },
-      ),
-    );
+    failNextClaimBuild();
     const restarted = makeRunner(scene);
     const resumed = await restarted.runOnce(scene.failing);
     expect(resumed).toMatchObject({

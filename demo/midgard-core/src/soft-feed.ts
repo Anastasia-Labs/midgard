@@ -21,13 +21,11 @@ import {
   isSoftFeedRejectionsCbor,
   normalizeMaxUncompressedBytes,
   prepareSoftFeedTxsPayload,
-  requireLength,
 } from "./soft-feed.codec.js";
 import {
-  type BatchSigningHeader,
+  buildBatchSigningHeader,
   decodeSoftFeedEnvelope,
   getCachedEd25519Key,
-  parseSignerVkey,
   signDigest,
   signingDigestV1,
   signingDigestV2,
@@ -158,22 +156,7 @@ export const signAndEncodeSoftFeedBatchCbor = (
   batch: SoftFeedBatchSignInput,
   signer: SoftFeedSigner,
 ): Buffer => {
-  const operatorVkey = parseSignerVkey(signer);
-  const header: BatchSigningHeader = {
-    hubOraclePolicyId: requireLength(
-      batch.hubOraclePolicyId,
-      28,
-      "soft_feed.policy_id",
-    ),
-    parentHeaderHash: requireLength(
-      batch.parentHeaderHash,
-      28,
-      "soft_feed.parent_header",
-    ),
-    seq: batch.seq,
-    publishedAtMs: batch.publishedAtMs,
-    operatorVkey,
-  };
+  const header = buildBatchSigningHeader(batch, signer);
   const txsCbor = encodeSoftFeedTxsCbor(batch.txs);
   const signature = signDigest(signer, signingDigestV1(header, txsCbor));
   return encodeCborArrayRaw([

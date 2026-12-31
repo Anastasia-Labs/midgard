@@ -232,8 +232,7 @@ const makeValidationPool = Effect.gen(function* () {
     poolSize: size,
     ready,
     stats: Effect.sync(() => pool.stats()),
-    evaluateImportCheck: (request, options) =>
-      evaluateImportCheckOn(pool)(request, options),
+    evaluateImportCheck: evaluateImportCheckOn(pool),
     importCheckBacklogShare: pool.backlogShare,
   };
   return yield* ready.pipe(Effect.as(service));

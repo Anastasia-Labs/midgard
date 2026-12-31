@@ -35,12 +35,5 @@ export const buildCanonicalDecodabilityInit = async (
   return await buildResolvedInit({
     ...params,
     label: CANONICAL_DECODABILITY_CATEGORY_LABEL,
-    // Journal roles predate the shared init; kept so recorded preflights
-    // are unchanged.
-    referenceScriptRoles: {
-      computationThreadMint:
-        "canonical-decodability-init-computation-thread-mint",
-      phasMembershipWithdraw: "canonical-decodability-init-phas-membership",
-    },
   });
 };

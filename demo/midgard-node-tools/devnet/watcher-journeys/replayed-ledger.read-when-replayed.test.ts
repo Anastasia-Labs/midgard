@@ -158,7 +158,6 @@ it("fails a read still waiting once the stall allowance passes without L1 progre
 it("fails a ready follower's read that keeps waiting within the stall allowance, though its cursor advances", async () => {
   const openedAt = performance.now();
   const liveBlocks = 24;
-  const startedAt = performance.now();
   await expect(
     readWhenJourneyReplayed(
       {
@@ -185,7 +184,7 @@ it("fails a ready follower's read that keeps waiting within the stall allowance,
       options,
     ),
   ).rejects.toThrow("no retained-DA source served the payload");
-  expect(performance.now() - startedAt).toBeLessThan(STALL_MS * 2);
+  expect(performance.now() - openedAt).toBeLessThan(STALL_MS * 2);
 });
 
 it("gives a read a fresh allowance once its follower falls back to catching up and returns", async () => {

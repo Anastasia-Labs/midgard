@@ -1,58 +1,9 @@
 /**
- * MPF value size estimates and the UTxO entries a batch materializes.
+ * The UTxO entries a batch materializes.
  */
 
 import * as Ledger from "../database/utils/ledger.js";
-import {
-  type MpfBatchOp,
-  type MpfStoredValue,
-  type UtxoPayloadEntry,
-} from "./types.js";
-
-export const estimateMpfStoredValueBytes = (value: MpfStoredValue): number => {
-  if (typeof value === "string") {
-    return 128 + 2 * Buffer.byteLength(value);
-  }
-  const kind = value.__kind;
-  const prefix = value.prefix;
-  if (kind === "Leaf") {
-    if (
-      typeof prefix !== "string" ||
-      typeof value.key !== "string" ||
-      typeof value.value !== "string"
-    ) {
-      throw new Error("Invalid serialized MPF leaf in block path cache");
-    }
-    return (
-      512 +
-      2 *
-        (Buffer.byteLength(prefix) +
-          Buffer.byteLength(value.key) +
-          Buffer.byteLength(value.value))
-    );
-  }
-  if (kind === "Branch") {
-    if (
-      typeof prefix !== "string" ||
-      !Array.isArray(value.children) ||
-      value.children.length !== 16 ||
-      !value.children.every(
-        (child) =>
-          child === undefined || child === null || typeof child === "string",
-      ) ||
-      !Number.isSafeInteger(value.size)
-    ) {
-      throw new Error("Invalid serialized MPF branch in block path cache");
-    }
-    const childBytes = value.children.reduce<number>(
-      (total, child) =>
-        total + (typeof child === "string" ? Buffer.byteLength(child) : 8),
-      0,
-    );
-    return 768 + 2 * (Buffer.byteLength(prefix) + childBytes);
-  }
-  throw new Error("Invalid serialized MPF node kind in block path cache");
-};
+import { type MpfBatchOp, type UtxoPayloadEntry } from "./types.js";
 
 const compareBufferHex = (left: Buffer, right: Buffer): number => {
   const leftHex = left.toString("hex");

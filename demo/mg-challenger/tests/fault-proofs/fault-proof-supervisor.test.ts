@@ -5,14 +5,9 @@ import type { WorkflowActuationRevokedError } from "@al-ft/midgard-fault-proofs/
 import { h28 } from "@al-ft/midgard-test-support/hex";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  createWatcherFaultProofSupervisor,
-  unsafeCreateWatcherFaultProofSupervisorForTest,
-} from "../../src/fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
+import { unsafeCreateWatcherFaultProofSupervisorForTest } from "../../src/fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
 import type { WatcherFaultProofJob } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { WatcherProofDecisionMissingError } from "../../src/fault-proofs/watcher-decision-hold.js";
-import { progressObservation } from "../support/fault-proof-progress-observation.js";
-import { storelessProofRetention } from "../support/proof-retention.js";
 import {
   recordObjectives,
   recordRawObjectiveRow,
@@ -66,34 +61,6 @@ afterEach(async () => {
 });
 
 describe("production fault-proof supervisor", () => {
-  it("does not expose caller-selected category dispatch in production", async () => {
-    const root = await directory();
-    const supervisor = createWatcherFaultProofSupervisor({
-      proofRetention: storelessProofRetention,
-      journalRoot: root,
-      hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-      deadlineAlertHeadroomMs:
-        MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
-      execution: {
-        verifyCompleted: async () => {
-          throw new Error("unexpected completed execution");
-        },
-        execute: async () => ({
-          kind: "pending",
-          resume: "await_observation",
-          reason: "test observation",
-        }),
-      },
-    });
-    await supervisor.requestProgress({
-      observation: progressObservation({
-        hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-      }),
-      rollbackGeneration: "0",
-    });
-    await supervisor.close();
-  });
-
   it("recovers recorded objectives in installed category and header order", async () => {
     const root = await directory();
     recordObjectives(

@@ -4,17 +4,11 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { CML } from "@lucid-evolution/lucid";
 
-import {
-  type MidgardCekBuiltinName,
-  midgardCekBuiltinTagOfName,
-} from "../src/cek-builtin.cardano-tags.js";
-import { midgardCekBuiltinForceCount } from "../src/cek-machine.js";
 import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import { MidgardRedeemerTag } from "../src/index.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import {
   Application,
-  Builtin,
   Delay,
   ErrorUPLC,
   Force,
@@ -23,6 +17,7 @@ import {
   type UPLCTerm,
   UPLCVar,
 } from "../src/uplc-term.js";
+import { forcedBuiltin as builtin } from "./helpers/uplc-builtins.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 import {
   FUNDED_OUTPUT_LOVELACE,
@@ -34,18 +29,6 @@ import {
   plutusV3ScriptWitness,
 } from "./validation-fixtures.js";
 
-const builtin = (name: MidgardCekBuiltinName): UPLCTerm => {
-  const tag = midgardCekBuiltinTagOfName(name);
-  let term: UPLCTerm = new Builtin(tag);
-  for (
-    let force = 0n;
-    force < midgardCekBuiltinForceCount(BigInt(tag));
-    force += 1n
-  ) {
-    term = new Force(term);
-  }
-  return term;
-};
 const apply = (fn: UPLCTerm, ...args: UPLCTerm[]): UPLCTerm =>
   args.reduce<UPLCTerm>((term, arg) => new Application(term, arg), fn);
 

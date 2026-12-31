@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import {
@@ -33,12 +32,9 @@ import {
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
+import { plainRecord } from "./plain-record.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 
 const WITNESS_ROLES = ["stateQueueSpend", ...CORE_WITNESS_ROLES] as const;
 
@@ -65,25 +61,13 @@ type BoundConfig = Readonly<{
   stateQueueMutationLeaseCoordinator: StateQueueMutationLeaseCoordinator;
 }>;
 
-const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${label} must be a plain object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
 const actionInput = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "fabricated-withdrawal workflow action");
+  const input = plainRecord(
+    action.input,
+    "fabricated-withdrawal workflow action",
+  );
   if (
     input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
     input.category !== "fabricatedWithdrawal" ||
@@ -111,9 +95,9 @@ const captureRemoval = async (
 ) => {
   const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
   const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
+  return await captureFamilyRemoval({
+    name: "fabricated-withdrawal",
+    build: {
       lucid: config.lucid,
       blueprint: config.binding.blueprint,
       deploymentInfo: config.binding.deploymentInfo,
@@ -121,28 +105,15 @@ const captureRemoval = async (
       signer: config.signer,
       fraudCategory: "fabricatedWithdrawal",
       fraudulentHeaderHash: config.binding.definition.headerHash,
-      requireReferenceScripts: true,
       stateQueueMutationLeaseCoordinator:
         config.stateQueueMutationLeaseCoordinator,
       fraudProverRewardLovelace: BigInt(
         config.binding.releaseEconomics.policy.fraudProverRewardLovelace,
       ),
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "fabricated-withdrawal removal changed authenticated inputs",
-        );
-      }
     },
-  );
+    nextRemovalOutRef,
+    fraudProofOutRef,
+  });
 };
 
 const transactionPort = (

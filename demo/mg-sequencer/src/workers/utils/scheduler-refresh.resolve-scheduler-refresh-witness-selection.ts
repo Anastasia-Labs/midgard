@@ -333,7 +333,6 @@ export const resolveRefreshedSchedulerStartTime = ({
 export const awaitSubmittedSchedulerTx = (
   lucid: LucidEvolution,
   txHash: string,
-  purpose: "refresh",
 ): Effect.Effect<void, SDKStateQueue.StateQueueError> =>
   Effect.gen(function* () {
     yield* Effect.tryPromise({
@@ -345,7 +344,7 @@ export const awaitSubmittedSchedulerTx = (
         }),
       catch: (cause) =>
         new SDKStateQueue.StateQueueError({
-          message: `Failed waiting for scheduler ${purpose} tx confirmation`,
+          message: "Failed waiting for scheduler refresh tx confirmation",
           cause,
         }),
     });

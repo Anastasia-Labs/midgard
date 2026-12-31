@@ -45,12 +45,12 @@ export const scanCorpusPrefixEvidence = async ({
       ["chainIndex", "chainId", "rowCount", "prefixSha256"],
     );
     if (
-      expected?.chainIndex !== chainIndex ||
-      expected?.chainId !== entry.chainId ||
-      !Number.isSafeInteger(expected?.rowCount) ||
+      expected.chainIndex !== chainIndex ||
+      expected.chainId !== entry.chainId ||
+      !Number.isSafeInteger(expected.rowCount) ||
       expected.rowCount < 0 ||
       expected.rowCount > entry.rowCount ||
-      !SHA256_PATTERN.test(expected?.prefixSha256 ?? "")
+      !SHA256_PATTERN.test(expected.prefixSha256 ?? "")
     ) {
       throw new Error(
         `corpus prefix evidence is invalid for selected chain ${chainIndex.toString()}`,

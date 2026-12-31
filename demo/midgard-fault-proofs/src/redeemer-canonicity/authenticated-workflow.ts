@@ -161,7 +161,3 @@ const malformedRedeemers = ({
     return [];
   }
 };
-
-/** Canonical all-detections adapter consumed by complete replay registries. */
-export const detectRedeemerCanonicityCompleteReplay =
-  detectRedeemerCanonicityFromCanonicalBlock;

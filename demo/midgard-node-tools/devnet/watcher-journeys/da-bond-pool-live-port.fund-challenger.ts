@@ -21,7 +21,6 @@ export const fundJourneyChallenger = async ({
   runDirectory,
   evidenceDirectory,
   parameters,
-  operatingLovelace,
   availabilitySeed,
   newLucid,
   awaitActionDepth,
@@ -32,7 +31,6 @@ export const fundJourneyChallenger = async ({
   runDirectory: string;
   evidenceDirectory: string;
   parameters: ReturnType<typeof availabilityParametersFromManifest>;
-  operatingLovelace: bigint | undefined;
   availabilitySeed: string;
   newLucid: () => Promise<LucidEvolution>;
   awaitActionDepth: () => Promise<void>;
@@ -64,7 +62,6 @@ export const fundJourneyChallenger = async ({
   const plan = planDaBondPoolChallengerFunding({
     parameters,
     collateralPercentage: protocol.collateralPercentage,
-    ...(operatingLovelace === undefined ? {} : { operatingLovelace }),
   });
   const shortfall = daBondPoolChallengerFundingShortfall({
     utxos: await challengerLucid.wallet().getUtxos(),

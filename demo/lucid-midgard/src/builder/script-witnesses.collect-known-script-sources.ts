@@ -275,12 +275,6 @@ export const findSpendRedeemer = (
   )?.redeemer;
 };
 
-export const findMintRedeemer = (
-  mints: readonly EffectiveMint[],
-  policyId: string,
-): Redeemer | undefined =>
-  mints.find((mint) => mint.policyId === policyId)?.redeemer;
-
 export const findObserverRedeemer = (
   state: BuilderState,
   scriptHash: string,

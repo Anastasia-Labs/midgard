@@ -19,11 +19,9 @@ const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 /**
  * The reserved non-production category ids: every literal category id in
- * the repository that is deliberately not in the catalogue. The 2026-08-26
- * fan-out reserved test ids 0000000e-0000001b; all of them have since been
- * registered as production ids, so no test-only range remains. A new
- * test-only id is added here with its reason; an entry whose use is gone
- * fails the scan, so the list only shrinks unless someone argues an addition.
+ * the repository that is deliberately not in the catalogue. A new test-only
+ * id is added here with its reason; an entry whose use is gone fails the
+ * scan, so the list only shrinks unless someone argues an addition.
  */
 const UNREGISTERED_CATEGORY_ID_USES: readonly {
   readonly path: string;

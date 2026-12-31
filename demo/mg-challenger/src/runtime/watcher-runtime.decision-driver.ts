@@ -263,13 +263,13 @@ export const createWatcherDecisionDriver = (
       return;
     }
     const pulled = await catchUp();
-    const reasons: WatcherDecisionReadiness[] = [];
     await recordHandled(pulled);
     const tip = await observe(1);
     if (tip.kind === "unready") {
-      held = [{ reason: tip.reason, detail: tip.detail }, ...reasons];
+      held = [{ reason: tip.reason, detail: tip.detail }];
       return;
     }
+    const reasons: WatcherDecisionReadiness[] = [];
     inclusion = tip.observation;
     const release = await observe(input.releaseDepth);
     if (release.kind === "ok")

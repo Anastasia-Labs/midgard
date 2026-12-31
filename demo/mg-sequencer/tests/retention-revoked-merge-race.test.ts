@@ -35,7 +35,6 @@ import {
   resetApplicationTables,
 } from "./utils.js";
 
-const clear = resetApplicationTables;
 const run = <A>(
   work: Effect.Effect<A, unknown, SqlClient.SqlClient | NodeConfig>,
 ) => Effect.runPromise(provideDatabaseLayers(work) as Effect.Effect<A, never>);
@@ -57,7 +56,7 @@ it.each(["pre-rollback", "restored"] as const)(
   "retains a header a rollback put back in the queue with a %s topology view",
   async (topology) => {
     const outcome = await run(
-      clear.pipe(
+      resetApplicationTables.pipe(
         Effect.zipRight(
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient;
@@ -129,7 +128,7 @@ it.each(["pre-rollback", "restored"] as const)(
             };
           }),
         ),
-        Effect.ensuring(Effect.orDie(clear)),
+        Effect.ensuring(Effect.orDie(resetApplicationTables)),
       ),
     );
     expect({
@@ -150,7 +149,7 @@ it.each(["pre-rollback", "restored"] as const)(
 
 it("does not hold an unrelated eligible payload for another header's live node", async () => {
   const result = await run(
-    clear.pipe(
+    resetApplicationTables.pipe(
       Effect.zipRight(
         Effect.gen(function* () {
           const bytes = daPayloadFixture("live-node-elsewhere", OLD);
@@ -177,7 +176,7 @@ it("does not hold an unrelated eligible payload for another header's live node",
           };
         }),
       ),
-      Effect.ensuring(Effect.orDie(clear)),
+      Effect.ensuring(Effect.orDie(resetApplicationTables)),
     ),
   );
   expect({ deleted: result.deleted, payload: result.payload._tag }).toEqual({

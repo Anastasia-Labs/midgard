@@ -27,12 +27,6 @@ import {
   headerDecisionReplayContext,
   requireRunnableHeaderFault,
 } from "../src/workflow/header-classifier.js";
-import {
-  computeFraudProofReleaseFinalityPolicyDigest,
-  FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY,
-  FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
-  type FraudProofReleaseFinalityAuthority,
-} from "../src/workflow/release-finality-policy.js";
 import { forcedLengthMismatchFixture } from "./field-preimage-length-evidence.fixture.js";
 import {
   authenticatedHeaderObservation,
@@ -42,22 +36,10 @@ import {
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { retainedDaSource } from "./helpers/header-classifier.retained-da-source.js";
 import { fixtureLedgerAt } from "./support/fixture-ledger.js";
-
-const HUB_ORACLE_POLICY_ID = "d1".repeat(28);
-const RELEASE_FINALITY_POLICY = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
-
-const finalityAuthority = (): FraudProofReleaseFinalityAuthority => ({
-  authorityVersion: FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY,
-  verifyForWorkflow: async () => ({
-    schemaVersion: FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
-    hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-    blueprintHash: "e1".repeat(32),
-    policyDigest: computeFraudProofReleaseFinalityPolicyDigest(
-      RELEASE_FINALITY_POLICY,
-    ),
-    policy: RELEASE_FINALITY_POLICY,
-  }),
-});
+import {
+  HUB_ORACLE_POLICY_ID,
+  releaseFinalityAuthority,
+} from "./support/workflow-authorities.js";
 
 describe("production authenticated-header classifier V1", () => {
   it("admits only closed replay unions in canonical catalogue order", async () => {
@@ -79,7 +61,7 @@ describe("production authenticated-header classifier V1", () => {
       createHeaderClassifier({
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
         replayer: forged,
-        releaseFinalityAuthority: finalityAuthority(),
+        releaseFinalityAuthority: releaseFinalityAuthority(),
       }),
     ).rejects.toThrow("closed canonical replay bundle");
   });
@@ -96,7 +78,7 @@ describe("production authenticated-header classifier V1", () => {
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer: DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({
@@ -136,7 +118,7 @@ describe("production authenticated-header classifier V1", () => {
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer: FIELD_PREIMAGE_LENGTH_MISMATCH_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({
@@ -181,7 +163,7 @@ describe("production authenticated-header classifier V1", () => {
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer:
         OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({
@@ -233,7 +215,7 @@ describe("production authenticated-header classifier V1", () => {
         MINT_DECLARED_ASSET_LIMIT_COMPLETE_CANONICAL_REPLAY,
         OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_COMPLETE_CANONICAL_REPLAY,
       ]),
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({
@@ -283,7 +265,7 @@ describe("production authenticated-header classifier V1", () => {
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer: PROTECTED_OUTPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({
@@ -316,7 +298,7 @@ describe("production authenticated-header classifier V1", () => {
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer: DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({
@@ -357,7 +339,7 @@ describe("production authenticated-header classifier V1", () => {
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer: DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const fetched = { count: 0 };
     await expect(
@@ -401,7 +383,7 @@ describe("production authenticated-header classifier V1", () => {
     const classifier = await createHeaderClassifier({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       replayer: NO_REFERENCE_INPUT_COMPLETE_CANONICAL_REPLAY,
-      releaseFinalityAuthority: finalityAuthority(),
+      releaseFinalityAuthority: releaseFinalityAuthority(),
     });
     const authenticatedObservationDigest =
       await authenticatedStateQueueObservationDigest({

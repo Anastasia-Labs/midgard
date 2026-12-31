@@ -18,7 +18,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import type { NativeScriptDecodingAnyScanThreadState } from "@al-ft/midgard-sdk/fraud-proof";
 import {
-  decodeNativeScriptDecodingScanStepDatum,
   FraudProofComputationThreadRedeemer,
   FraudProofTokenDatum,
   FraudProofTokenMintRedeemer,
@@ -40,7 +39,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { outRefLabel, type ResolvedProverSigner } from "../runtime.js";
+import type { ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
@@ -57,6 +56,7 @@ import {
   requireNativeScriptDecodingReferenceScript,
   requireNativeScriptDecodingThreadUtxo,
 } from "./submit-common.js";
+import { requireStep03State } from "./submit-native-script-decoding-step-03.advance-step03-thread.js";
 
 const STEP_LABEL = nativeScriptDecodingStepLabel(5);
 
@@ -190,25 +190,7 @@ export const buildNativeScriptDecodingStep04 = async ({
       stepIndex: 5,
       threadOutRef,
     });
-  if (threadUtxo.datum == null) {
-    throw nativeScriptDecodingSubmitError(
-      `thread UTxO ${outRefLabel(threadUtxo)} at ${STEP_LABEL} has no inline datum.`,
-    );
-  }
-  const decodedDatum = decodeNativeScriptDecodingScanStepDatum(
-    threadUtxo.datum,
-  );
-  if (decodedDatum.fraud_prover !== signer.paymentKeyHash) {
-    throw nativeScriptDecodingSubmitError(
-      `${STEP_LABEL} thread names fraud prover ${decodedDatum.fraud_prover}, not the signing wallet ${signer.paymentKeyHash}.`,
-    );
-  }
-  if (decodedDatum.data === null) {
-    throw nativeScriptDecodingSubmitError(
-      `${STEP_LABEL} thread datum carries no step state.`,
-    );
-  }
-  const state: NativeScriptDecodingAnyScanThreadState = decodedDatum.data;
+  const state = requireStep03State({ threadUtxo, signer, stepIndex: 5 });
   assertNativeScriptDecodingStep04Finalizable(state);
 
   const funding = await fundStep(lucid, { signer });
@@ -310,7 +292,7 @@ export const buildNativeScriptDecodingStep04 = async ({
     ...computationThreadBurnCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
   ];
-  const base = funding.tx
+  const tx = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
     .mintAssets({ [fraudProofUnit]: 1n }, fraudProofMintRedeemer)
@@ -323,9 +305,6 @@ export const buildNativeScriptDecodingStep04 = async ({
       },
     )
     .readFrom(referenceInputs);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadBurnCarriage.attach(base),
-  );
 
   const signed = await completeStep(tx, funding);
   if (

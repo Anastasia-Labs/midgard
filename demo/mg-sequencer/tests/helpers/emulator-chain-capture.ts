@@ -59,17 +59,64 @@ Emulator.prototype.submitTx = function (
 };
 
 /** The capture as plain data, for a snapshot that copies fields one by one. */
-export type CaptureSnapshot = Readonly<{ capturedChain?: Capture }>;
+type CaptureSnapshot = Readonly<{ capturedChain?: Capture }>;
 
-export const snapshotCapture = (emulator: Emulator): CaptureSnapshot => ({
+const snapshotCapture = (emulator: Emulator): CaptureSnapshot => ({
   capturedChain: structuredClone((emulator as Capturing)[CAPTURE]),
 });
 
 /** Gives an emulator rebuilt from a snapshot the capture it was taken with. */
-export const restoreCapture = (
+const restoreCapture = (
   emulator: Emulator,
   snapshot: CaptureSnapshot,
 ): void => {
   if (snapshot.capturedChain !== undefined)
     (emulator as Capturing)[CAPTURE] = structuredClone(snapshot.capturedChain);
+};
+
+export type EmulatorFields = Pick<
+  Emulator,
+  | "ledger"
+  | "mempool"
+  | "chain"
+  | "blockHeight"
+  | "slot"
+  | "time"
+  | "protocolParameters"
+  | "datumTable"
+  | "treasury"
+  | "transactionHistory"
+> &
+  CaptureSnapshot;
+
+export const snapshotEmulator = (emulator: Emulator): EmulatorFields => ({
+  ledger: structuredClone(emulator.ledger),
+  mempool: structuredClone(emulator.mempool),
+  chain: structuredClone(emulator.chain),
+  blockHeight: emulator.blockHeight,
+  slot: emulator.slot,
+  time: emulator.time,
+  protocolParameters: structuredClone(emulator.protocolParameters),
+  datumTable: structuredClone(emulator.datumTable),
+  treasury: emulator.treasury,
+  transactionHistory: structuredClone(emulator.transactionHistory),
+  ...snapshotCapture(emulator),
+});
+
+export const cloneEmulator = (snapshot: EmulatorFields): Emulator => {
+  const emulator = new Emulator(
+    [],
+    structuredClone(snapshot.protocolParameters),
+    snapshot.treasury,
+  );
+  emulator.ledger = structuredClone(snapshot.ledger);
+  emulator.mempool = structuredClone(snapshot.mempool);
+  emulator.chain = structuredClone(snapshot.chain);
+  emulator.blockHeight = snapshot.blockHeight;
+  emulator.slot = snapshot.slot;
+  emulator.time = snapshot.time;
+  emulator.datumTable = structuredClone(snapshot.datumTable);
+  emulator.transactionHistory = structuredClone(snapshot.transactionHistory);
+  restoreCapture(emulator, snapshot);
+  return emulator;
 };

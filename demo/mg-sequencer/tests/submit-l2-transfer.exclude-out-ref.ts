@@ -1,5 +1,3 @@
-import "./submit-l2-transfer.submission-journal.js";
-
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

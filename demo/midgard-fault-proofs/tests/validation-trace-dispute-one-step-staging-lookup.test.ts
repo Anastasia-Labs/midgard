@@ -94,7 +94,6 @@ const stagingOf = (seed: number) => {
         datum: datumCbor,
       });
       return {
-        run: `${datumCbor.slice(0, 8)}${run.toString()}`,
         txHash: tx.hash,
         outRef: `${tx.hash}#0`,
         datumCbor,

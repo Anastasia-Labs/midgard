@@ -12,7 +12,7 @@
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
-import { Clock, Effect, Option } from "effect";
+import { Effect, Option } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FOREIGN_DA_RETRY_MAX_MS } from "../src/da/foreign-retained-da.js";
@@ -21,6 +21,7 @@ import { landedBlockHook } from "../src/landed-blocks/hook.js";
 import type { LandedBlockPorts } from "../src/landed-blocks/ports.js";
 import { foreignBlockReplayer } from "../src/landed-blocks/replay-foreign.js";
 import { insertRow } from "../src/landed-blocks/store.js";
+import { clockOver } from "./helpers/clock-over.js";
 import {
   FORCED_CONFIG,
   nativeTransactionCbor,
@@ -33,12 +34,13 @@ import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import {
   attested,
   AVAILABILITY,
+  envelope,
+  type ForeignDaState,
   published,
   recompressed,
 } from "./landed-blocks-replay-foreign.availability.js";
 import {
   clock,
-  envelope,
   FIXTURE_ORDER_ID,
   fixtureOrderTx,
   followChain,
@@ -54,14 +56,7 @@ import { resetApplicationTables } from "./utils.js";
 
 const opened: FactStore[] = [];
 const time = { ms: 1_000_000 };
-const clockAt: Clock.Clock = {
-  [Clock.ClockTypeId]: Clock.ClockTypeId,
-  unsafeCurrentTimeMillis: () => time.ms,
-  currentTimeMillis: Effect.sync(() => time.ms),
-  unsafeCurrentTimeNanos: () => BigInt(time.ms) * 1_000_000n,
-  currentTimeNanos: Effect.sync(() => BigInt(time.ms) * 1_000_000n),
-  sleep: () => Effect.void,
-};
+const clockAt = clockOver(time);
 
 beforeEach(async () => {
   clock.offsetMs = 0;
@@ -92,13 +87,7 @@ const setup = async (options: { forcedOrder?: boolean } = {}) => {
     forcedOrders: FORCED_CONFIG,
     availability: () => AVAILABILITY,
   });
-  const run = async (
-    block: ForeignBlock,
-    daState: {
-      readonly daCommitment: string;
-      readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
-    },
-  ) =>
+  const run = async (block: ForeignBlock, daState: ForeignDaState) =>
     inNode(
       replayer
         .replay(await inputFor(followed.store, block, daState))
@@ -127,13 +116,7 @@ const retainedBytes = async (block: ForeignBlock) => {
 };
 
 /** The landed queue at one node: `block`'s, carrying `status`. */
-const queueOf = (
-  block: ForeignBlock,
-  daState: {
-    readonly daCommitment: string;
-    readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
-  },
-) => {
+const queueOf = (block: ForeignBlock, daState: ForeignDaState) => {
   const { header, headerHash } = block;
   const data = Data.castTo(
     {

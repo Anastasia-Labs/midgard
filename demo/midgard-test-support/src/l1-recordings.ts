@@ -260,10 +260,6 @@ export type RecordedOgmiosSocket = {
 
 export type RecordedOgmiosReplay = {
   readonly WebSocket: new (url: string) => RecordedOgmiosSocket;
-  /** How many connections were opened. */
-  readonly sockets: () => number;
-  /** Every JSON-RPC request sent, across connections, in order. */
-  readonly requests: () => readonly JsonRpcRequest[];
 };
 
 /**
@@ -280,8 +276,6 @@ export const recordedOgmiosWebSocket = (
     (candidate): candidate is OgmiosWebSocketExchange =>
       candidate.surface === "ogmios-websocket",
   );
-  const requests: JsonRpcRequest[] = [];
-  let sockets = 0;
 
   class RecordedOgmiosWebSocket implements RecordedOgmiosSocket {
     onopen: ((event: unknown) => void) | null = null;
@@ -298,7 +292,6 @@ export const recordedOgmiosWebSocket = (
     );
 
     constructor(_url: string) {
-      sockets += 1;
       queueMicrotask(() => this.emit("open", {}));
     }
 
@@ -312,7 +305,6 @@ export const recordedOgmiosWebSocket = (
 
     send(raw: string): void {
       const sent = JSON.parse(raw) as JsonRpcRequest;
-      requests.push(sent);
       const isChainSync = ["findIntersection", "nextBlock"].includes(
         sent.method,
       );
@@ -351,9 +343,5 @@ export const recordedOgmiosWebSocket = (
     }
   }
 
-  return {
-    WebSocket: RecordedOgmiosWebSocket,
-    sockets: () => sockets,
-    requests: (): readonly JsonRpcRequest[] => requests,
-  };
+  return { WebSocket: RecordedOgmiosWebSocket };
 };

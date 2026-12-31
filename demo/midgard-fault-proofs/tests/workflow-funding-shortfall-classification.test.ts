@@ -64,13 +64,7 @@ describe("a transaction-build failure as a funding shortfall", () => {
   let address: string;
 
   beforeAll(async () => {
-    const account = generateEmulatorAccount({ lovelace: 10_000_000n });
-    lucid = await Lucid(
-      new Emulator([account], EMULATOR_PROTOCOL_PARAMETERS),
-      "Custom",
-    );
-    lucid.selectWallet.fromSeed(account.seedPhrase);
-    address = account.address;
+    ({ lucid, address } = await walletWith(10_000_000n));
   });
 
   it("pauses a build the wallet is short of ada for", async () => {

@@ -199,7 +199,6 @@ export async function celestiaConfigFixture(options?: {
   };
   await write();
   return {
-    dir,
     sample,
     config,
     configPath,
@@ -207,7 +206,6 @@ export async function celestiaConfigFixture(options?: {
     watcherSecrets,
     writeTokenFilePath,
     readTokenFilePath,
-    write,
   };
 }
 

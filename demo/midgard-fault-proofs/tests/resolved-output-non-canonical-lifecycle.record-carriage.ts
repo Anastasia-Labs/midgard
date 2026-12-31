@@ -47,9 +47,7 @@ export const coverage = createLifecycleCoverageRecorder();
 export const record = (
   name: string,
   measurement: CompleteSignedTransactionMeasurement,
-  { runsScripts = true } = {},
 ) => {
-  if (!runsScripts) return;
   expect(measurement.executionMemory, name).toBeGreaterThan(0n);
   expect(measurement.executionSteps, name).toBeGreaterThan(0n);
 };
@@ -63,15 +61,6 @@ export const recordCarriage = (
 ) => {
   const auxiliary = captured.measurements.slice(0, -1);
   expect(auxiliary.length).toBeGreaterThanOrEqual(2);
-  auxiliary.forEach((measurement, index) => {
-    const last = index === auxiliary.length - 1;
-    // Chunk publications carry bytes only; the certificate runs its mint.
-    record(
-      last
-        ? `${prefix}-carriage-certificate`
-        : `${prefix}-carriage-chunk${(index + 1).toString().padStart(2, "0")}`,
-      measurement,
-      { runsScripts: last },
-    );
-  });
+  // Chunk publications carry bytes only; the certificate runs its mint.
+  record(`${prefix}-carriage-certificate`, auxiliary.at(-1)!);
 };

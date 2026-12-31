@@ -356,7 +356,7 @@ export const buildAcceptedTransitionFixture = async ({
       producedUtxos: produced,
     },
   };
-  return { header, headerHash, proof: material, drainedEntry };
+  return { header, headerHash, proof: material };
 };
 
 export const buildDepositTransitionFixture = async ({

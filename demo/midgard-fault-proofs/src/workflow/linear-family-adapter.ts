@@ -5,16 +5,14 @@ import type { StateQueueMutationLease } from "../remove-fraudulent-block.js";
 import { WorkflowActionChangedError } from "./action-changed.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import type { CompleteCanonicalReplayContext } from "./complete-replay.js";
-import {
-  cacheKey,
-  preflightOf,
-} from "./cursor-family-adapter.admit-reference-scripts.js";
+import { preflightOf } from "./cursor-family-adapter.admit-reference-scripts.js";
 import { type FraudProofFamilyL1ObservationPort } from "./family-l1-observation.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { LinearFamilyCategory } from "./linear-family-spec.js";
 import { linearFamilyObservation } from "./linear-family-state.js";
 import { type FraudProofFamilyWorkflowAdapter } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
   type LocallyEvaluatedTransaction,
@@ -103,15 +101,12 @@ export const createLinearFamilyWorkflowAdapter = <
   const prepared = new Map<string, LinearFamilyCapturedAction>();
   const current = async (headerHash: string) => {
     const observed = await l1.observe({ headerHash });
-    return {
-      observed,
-      workflow: linearFamilyObservation({
-        category,
-        headerHash,
-        provenance: observed.provenance,
-        stage: observed.stage,
-      }),
-    };
+    return linearFamilyObservation({
+      category,
+      headerHash,
+      provenance: observed.provenance,
+      stage: observed.stage,
+    });
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
@@ -138,7 +133,7 @@ export const createLinearFamilyWorkflowAdapter = <
           `${category} adapter received another workflow identity`,
         );
       }
-      return (await current(identity.target.headerHash)).workflow;
+      return await current(identity.target.headerHash);
     },
     preflight: async ({ identity, workflowId, artifact, action }) => {
       if (identity.category !== category) {
@@ -146,7 +141,7 @@ export const createLinearFamilyWorkflowAdapter = <
       }
       const snapshot = await current(identity.target.headerHash);
       assertExactCurrentAction({
-        expected: snapshot.workflow,
+        expected: snapshot,
         requested: action,
         category,
       });

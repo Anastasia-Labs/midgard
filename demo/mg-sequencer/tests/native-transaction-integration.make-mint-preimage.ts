@@ -1,3 +1,4 @@
+import { protectMidgardOutputCbor } from "@al-ft/lucid-midgard";
 import {
   encodeCbor,
   encodeMidgardDefiniteBytes,
@@ -12,15 +13,12 @@ import { plutusDataToCborHex } from "@al-ft/midgard-validation/plutus-data";
 import { txOutRefData } from "@al-ft/midgard-validation/tx-out-ref";
 import { CML, Constr } from "@lucid-evolution/lucid";
 
-import {
-  makeMidgardTxOutput,
-  protectOutputAddressBytes,
-} from "./midgard-output-helpers.js";
+import { makeMidgardTxOutput } from "./midgard-output-helpers.js";
 import { EMPTY_REDEEMER_DATA } from "./native-transaction-integration.script-witness-item-to-versioned.js";
 
-export const makeScriptOutput = (
+const makeScriptValueOutput = (
   scriptHash: CML.ScriptHash,
-  lovelace: bigint,
+  value: CML.Value,
   opts?: {
     readonly datum?: CML.PlutusData;
     readonly scriptRef?: CML.Script;
@@ -32,13 +30,23 @@ export const makeScriptOutput = (
         0,
         CML.Credential.new_script(scriptHash),
       ).to_address(),
-      CML.Value.from_coin(lovelace),
+      value,
       opts?.datum !== undefined
         ? CML.DatumOption.new_datum(opts.datum)
         : undefined,
       opts?.scriptRef,
     ).to_cbor_bytes(),
   );
+
+export const makeScriptOutput = (
+  scriptHash: CML.ScriptHash,
+  lovelace: bigint,
+  opts?: {
+    readonly datum?: CML.PlutusData;
+    readonly scriptRef?: CML.Script;
+  },
+): Buffer =>
+  makeScriptValueOutput(scriptHash, CML.Value.from_coin(lovelace), opts);
 
 export const makeDatumHashScriptOutput = (
   scriptHash: CML.ScriptHash,
@@ -70,29 +78,7 @@ export const makeProtectedScriptOutput = (
     readonly scriptRef?: CML.Script;
   },
 ): Buffer =>
-  protectOutputAddressBytes(makeScriptOutput(scriptHash, lovelace, opts));
-
-const makeScriptValueOutput = (
-  scriptHash: CML.ScriptHash,
-  value: CML.Value,
-  opts?: {
-    readonly datum?: CML.PlutusData;
-    readonly scriptRef?: CML.Script;
-  },
-): Buffer =>
-  Buffer.from(
-    makeMidgardTxOutput(
-      CML.EnterpriseAddress.new(
-        0,
-        CML.Credential.new_script(scriptHash),
-      ).to_address(),
-      value,
-      opts?.datum !== undefined
-        ? CML.DatumOption.new_datum(opts.datum)
-        : undefined,
-      opts?.scriptRef,
-    ).to_cbor_bytes(),
-  );
+  protectMidgardOutputCbor(makeScriptOutput(scriptHash, lovelace, opts));
 
 export const makeProtectedScriptValueOutput = (
   scriptHash: CML.ScriptHash,
@@ -102,7 +88,7 @@ export const makeProtectedScriptValueOutput = (
     readonly scriptRef?: CML.Script;
   },
 ): Buffer =>
-  protectOutputAddressBytes(makeScriptValueOutput(scriptHash, value, opts));
+  protectMidgardOutputCbor(makeScriptValueOutput(scriptHash, value, opts));
 
 /**
  * The §5.1 preimage of field 8, built through the production encoder.

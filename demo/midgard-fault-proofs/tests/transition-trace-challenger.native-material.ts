@@ -144,18 +144,13 @@ export const forcedTx = (
   verdict: SDK.OperatorVerdict = forcedTxInvalidPlutus,
 ): SDK.ForcedInclusionTxV1 => {
   const material = nativeMaterial(byte);
-  const adjudicated = deriveMidgardForcedTxProofSource(
-    materializeMidgardForcedTxFromCanonical(
-      decodeMidgardNativeTxFullFromCanonicalCbor(material.canonicalCbor),
-    ),
+  const submitted = materializeMidgardForcedTxFromCanonical(
+    decodeMidgardNativeTxFullFromCanonicalCbor(material.canonicalCbor),
   );
+  const adjudicated = deriveMidgardForcedTxProofSource(submitted);
   canonicalPreimageByCommitment.set(
     computeMidgardForcedTxProofCommitment(adjudicated).toString("hex"),
-    encodeMidgardForcedTxCanonical(
-      materializeMidgardForcedTxFromCanonical(
-        decodeMidgardNativeTxFullFromCanonicalCbor(material.canonicalCbor),
-      ),
-    ),
+    encodeMidgardForcedTxCanonical(submitted),
   );
   return {
     tx_id: material.txId,
@@ -174,13 +169,6 @@ export const entry = (key: Buffer, value: Buffer): SDKDa.DaPayloadEntry => [
   key.toString("hex"),
   value.toString("hex"),
 ];
-
-export const sorted = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
 
 export const LEDGER_OUTPUT_CBOR =
   "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0";

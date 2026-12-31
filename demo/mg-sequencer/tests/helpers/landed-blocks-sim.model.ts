@@ -119,7 +119,6 @@ export type ModelStop = Readonly<{
 }>;
 
 export type ModelProcessing = Readonly<{
-  kind: "processed";
   /** The frontier the check started from (`undefined`: none yet). */
   from: string | undefined;
   /** The header the frontier unfolded back to first, if it was off the root's lineage. */
@@ -185,7 +184,6 @@ export const modelProcessing = (
     : [];
   const frontier = passed.at(-1) ?? rooted[start]!;
   return {
-    kind: "processed",
     from: previous,
     unfoldedTo,
     equalRoot,

@@ -1,5 +1,3 @@
-import "./consensus-validation.canonical.js";
-
 import { describe, expect, it } from "vitest";
 
 import {

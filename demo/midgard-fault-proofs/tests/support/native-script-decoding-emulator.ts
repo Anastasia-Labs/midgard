@@ -29,6 +29,7 @@
  * and one Verdict cover the whole machine route.
  */
 
+export { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 export {
   buildDecodingLedgerFixture,
   type DecodingBlockFixture,
@@ -40,6 +41,7 @@ export {
   DECODING_ACCUSED_TX_ID,
   decodingProverDeps,
   type DecodingScenario,
+  FORCED_ORDER_KEY,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
@@ -49,16 +51,4 @@ export {
   submitRawDecodingCancel,
   submitRawDecodingStep,
 } from "./native-script-decoding-emulator.submit-raw-decoding-step.js";
-
-/**
- * Asserts a transaction the validator must refuse does not land, and that it
- * died IN THE VALIDATOR rather than in the transaction builder.
- *
- * `localUPLCEval: true` runs the script during `.complete()`, so a validator
- * abort surfaces as an evaluator failure here. The `failed script execution`
- * requirement is what keeps these negatives honest: an offchain builder
- * error — a missing fee input, an unresolvable layout — would otherwise read
- * as a passing security assertion.
- */
-export { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 export * from "./submit-steps.native-script-decoding.js";

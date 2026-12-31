@@ -35,8 +35,8 @@ import { runWithoutFollower } from "./helpers/intent-journal.js";
 import {
   advanceEmulatorPastUnixTime,
   appointFirstSchedulerOperator,
-  fetchSchedulerDatum,
   initOperatorInactivityFixture,
+  shiftHolder,
   submitNeglectedDeposit,
 } from "./helpers/operator-inactivity.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
@@ -63,12 +63,6 @@ describe("operator watchdog wallet selection", () => {
       throw new Error(`Expected a not-yet plan, got ${early.plan.kind}`);
     }
     advanceEmulatorPastUnixTime(fixture.emulator, early.plan.thresholdMs);
-    const shiftHolder = async (): Promise<string | null> => {
-      const datum = await fetchSchedulerDatum(fixture);
-      return datum === "NoActiveOperators"
-        ? null
-        : datum.ActiveOperator.operator;
-    };
 
     // The node's shared Lucid: the successor's node, whose merge wallet is
     // unfunded, so a strike balanced by it cannot be built.
@@ -130,14 +124,18 @@ describe("operator watchdog wallet selection", () => {
             return yield* selectedAddress;
           }),
         );
-        const holderAfterBusyTick = yield* Effect.promise(shiftHolder);
+        const holderAfterBusyTick = yield* Effect.promise(() =>
+          shiftHolder(fixture),
+        );
         const deferredAfterBusyTick = watchdogDeferrals();
         // The merge released the permit and left its wallet selected. The
         // wall clock is past the threshold, but no block has landed for a
         // minute, so the observed tip is not.
         tipBehindSlots = 60;
         yield* operatorWatchdogTick;
-        const holderBehindTip = yield* Effect.promise(shiftHolder);
+        const holderBehindTip = yield* Effect.promise(() =>
+          shiftHolder(fixture),
+        );
         const deferredBehindTip = watchdogDeferrals();
         // Blocks land again; the tick is due once the tip can have reached
         // the lower bound.
@@ -191,9 +189,9 @@ describe("operator watchdog wallet selection", () => {
 
     // Holding the permit, the tick selected the operator wallet itself and
     // struck the shift over to its own operator.
-    expect(await shiftHolder()).toBe(successor.keyHash);
+    expect(await shiftHolder(fixture)).toBe(successor.keyHash);
     const snapshot = await Effect.runPromise(
-      SDK.fetchOperatorDirectorySnapshotProgram(
+      SDK.fetchOperatorDirectoryTargetedProgram(
         fixture.lucid,
         fixture.contracts,
       ),

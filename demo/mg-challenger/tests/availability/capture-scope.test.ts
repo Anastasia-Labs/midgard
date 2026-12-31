@@ -16,8 +16,8 @@ import { createWatcherAvailabilityReadAttempt } from "../../src/availability/run
 import type { WatcherProcessConfig } from "../../src/runtime/process-config.fault-proof-infrastructure.js";
 import { watcherRetainedDaReadScope } from "../../src/storage/retained-da-runtime.read-scope.js";
 import { daBondPoolUtxo } from "../support/availability-challenge-fixture.js";
+import { deferredAvailabilityRead as deferred } from "../support/availability-operation-intent.js";
 import {
-  deferred,
   deployment,
   identity,
   intake,

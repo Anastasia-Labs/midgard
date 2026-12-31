@@ -74,7 +74,6 @@ export const submitSetupTx = async ({
   readonly activeOperatorRefInput: UTxO;
   readonly fraudProof: UTxO;
   readonly correctionLock: UTxO;
-  readonly feeAccountsRoot: UTxO;
   readonly commitYield: UTxO;
   readonly mergeYield: UTxO;
   readonly fraudRemovalYield: UTxO;
@@ -406,10 +405,6 @@ export const submitSetupTx = async ({
     contracts.stateQueue.spendingScriptAddress,
     Object.keys(stateQueueAssets)[0]!,
   );
-  const [feeAccountsRoot] = await lucid.utxosAtWithUnit(
-    contracts.feeAccounts.spendingScriptAddress,
-    Object.keys(feeAccountsAssets)[0]!,
-  );
   const [hubOracle] = await lucid.utxosAtWithUnit(
     credentialToAddress(
       network,
@@ -463,7 +458,6 @@ export const submitSetupTx = async ({
     activeOperatorRefInput === undefined ||
     fraudProof === undefined ||
     correctionLock === undefined ||
-    feeAccountsRoot === undefined ||
     commitYield === undefined ||
     mergeYield === undefined ||
     fraudRemovalYield === undefined
@@ -480,7 +474,6 @@ export const submitSetupTx = async ({
     activeOperatorRefInput,
     fraudProof,
     correctionLock,
-    feeAccountsRoot,
     commitYield,
     mergeYield,
     fraudRemovalYield,

@@ -14,7 +14,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
-import { credentialToAddress, toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect, Either, Fiber, Option, Ref, Schedule } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -31,7 +30,11 @@ import {
   requireLandedStateQueue,
 } from "../src/services/landed-state-queue.js";
 import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import { seedLandedStateQueue } from "./helpers/landed-state-queue.js";
+import {
+  seedLandedStateQueue,
+  stateQueueUtxo as utxo,
+  stubStateQueue as stateQueue,
+} from "./helpers/landed-state-queue.js";
 import {
   nodeDatum,
   rootDatum,
@@ -44,22 +47,6 @@ import {
 import { provideDatabaseLayers } from "./utils.js";
 
 const GENESIS = "00".repeat(28);
-const POLICY = "71".repeat(28);
-const stateQueue = {
-  spendingScriptAddress: credentialToAddress("Preprod", {
-    type: "Script",
-    hash: "5a".repeat(28),
-  }),
-  policyId: POLICY,
-};
-
-const utxo = (nonce: number, assetName: string, datum: Buffer): UTxO => ({
-  txHash: nonce.toString(16).padStart(64, "0"),
-  outputIndex: 0,
-  address: stateQueue.spendingScriptAddress,
-  assets: { lovelace: 5_000_000n, [toUnit(POLICY, assetName)]: 1n },
-  datum: datum.toString("hex"),
-});
 
 const first = simHeader(1, GENESIS);
 const firstHash = SDKStateQueue.stateQueueHeaderHash(first);
@@ -92,11 +79,7 @@ const clearFollowerView = Effect.flatMap(
 );
 
 const run = <A, E>(
-  effect: Effect.Effect<
-    A,
-    E,
-    Globals | MidgardContracts | SqlClient.SqlClient | never
-  >,
+  effect: Effect.Effect<A, E, Globals | MidgardContracts | SqlClient.SqlClient>,
   globals: Globals,
 ) =>
   Effect.runPromise(

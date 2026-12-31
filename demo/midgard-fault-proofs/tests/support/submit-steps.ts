@@ -25,6 +25,7 @@ import {
   type PublishedProof,
   readPublishedProofChunks,
 } from "../../src/publish-proof-chunks.js";
+import type { ResolvedProverSigner } from "../../src/runtime.js";
 import {
   settleFaultProofTurns,
   submitFaultProofTurns,
@@ -324,6 +325,44 @@ export const publishProofChunks = async ({
     awaitConfirmation: true,
   });
   return await readPublishedProofChunks({ ...args, txHash });
+};
+
+/**
+ * Publishes each datum as its own inline-datum output at the signer's
+ * proof-materials address and returns the outputs in order.
+ */
+export const publishStructuredDatums = async ({
+  lucid,
+  signer,
+  datums,
+}: {
+  readonly lucid: LucidEvolution;
+  readonly signer: ResolvedProverSigner;
+  readonly datums: readonly string[];
+}): Promise<UTxO[]> => {
+  const published: UTxO[] = [];
+  for (const datum of datums) {
+    signer.selectWallet(lucid);
+    const unsigned = await lucid
+      .newTx()
+      .pay.ToAddressWithData(
+        signer.proofMaterialsAddress,
+        { kind: "inline", value: datum },
+        { lovelace: 100_000_000n },
+      )
+      .complete({ localUPLCEval: true });
+    const signed = await unsigned.sign.withWallet().complete();
+    const txHash = await signed.submit();
+    await lucid.awaitTx(txHash);
+    const utxo = (await lucid.utxosAt(signer.proofMaterialsAddress)).find(
+      (candidate) => candidate.txHash === txHash && candidate.datum === datum,
+    );
+    if (utxo === undefined) {
+      throw new Error("published structured evidence datum disappeared");
+    }
+    published.push(utxo);
+  }
+  return published;
 };
 
 /**

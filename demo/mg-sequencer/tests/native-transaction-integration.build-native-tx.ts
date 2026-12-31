@@ -1,5 +1,3 @@
-import "./native-transaction-integration.make-mint-preimage.js";
-
 import {
   computeHash32,
   computeMidgardNativeTxId,
@@ -25,12 +23,14 @@ import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import { makeMidgardTxOutput } from "./midgard-output-helpers.js";
+import {
+  makeMidgardTxOutput,
+  makeOutRefCbor,
+} from "./midgard-output-helpers.js";
 import {
   EMPTY_CBOR_LIST,
   EMPTY_CBOR_NULL,
   encodeByteList,
-  makeOutRef,
   type ScriptWitnessItem,
   scriptWitnessItemToVersioned,
   TEST_ADDRESS,
@@ -61,8 +61,10 @@ export const buildNativeTx = (opts?: {
   referenceInputOutRef: Buffer;
   outputCbor: Buffer;
 } => {
-  const spendInputs = opts?.spendInputOutRefs ?? [makeOutRef(0x11, 0n)];
-  const referenceInputs = opts?.referenceInputOutRefs ?? [makeOutRef(0x22, 1n)];
+  const spendInputs = opts?.spendInputOutRefs ?? [makeOutRefCbor(0x11, 0n)];
+  const referenceInputs = opts?.referenceInputOutRefs ?? [
+    makeOutRefCbor(0x22, 1n),
+  ];
   const spendInput = spendInputs[0];
   const referenceInput = referenceInputs[0];
   const defaultOutput = Buffer.from(

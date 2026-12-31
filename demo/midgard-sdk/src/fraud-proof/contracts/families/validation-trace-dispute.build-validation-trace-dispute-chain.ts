@@ -467,6 +467,9 @@ export const buildValidationTraceDisputeChain = ({
         ),
       );
     }
+    // `boundary_v1` dispatches on a one-step resolver index over this list and
+    // does not re-check its length against `resolver_count`: the deployed list
+    // is trusted on chain, so the cardinality is pinned here.
     if (builtPrepareResolvers.length !== VALIDATION_TRACE_RESOLVER_COUNT) {
       return yield* Effect.fail(
         new Error("Validation-trace prepare resolver set is incomplete"),
@@ -488,39 +491,13 @@ export const buildValidationTraceDisputeChain = ({
       builtPrepareResolvers[12]!,
     ] as const;
 
-    const resolvers = [
-      prepareResolvers[0],
-      prepareResolvers[1],
-      prepareResolvers[2],
-      prepareResolvers[3],
-      prepareResolvers[4],
-      prepareResolvers[5],
-      prepareResolvers[6],
-      prepareResolvers[7],
-      prepareResolvers[8],
-      prepareResolvers[9],
-      prepareResolvers[10],
-      prepareResolvers[11],
-      prepareResolvers[12],
-    ] as const;
+    const resolvers = prepareResolvers;
     if (
       new Set(resolvers.map(({ spendingScriptHash }) => spendingScriptHash))
         .size !== VALIDATION_TRACE_RESOLVER_COUNT
     ) {
       return yield* Effect.fail(
         new Error("Validation-trace resolver hashes must be distinct"),
-      );
-    }
-    // `boundary_v1` dispatches on a one-step resolver index over this list and
-    // does not re-check its length against `resolver_count`: the deployed list
-    // is trusted on chain, so the cardinality is pinned here.
-    const resolverCount: number = resolvers.length;
-    if (resolverCount !== VALIDATION_TRACE_RESOLVER_COUNT) {
-      return yield* Effect.fail(
-        new Error(
-          `Validation-trace boundary routes over ${VALIDATION_TRACE_RESOLVER_COUNT.toString()} ` +
-            `one-step resolvers but ${resolverCount.toString()} were deployed`,
-        ),
       );
     }
     const resolverHashesSchema = Data.Array(Data.Bytes());

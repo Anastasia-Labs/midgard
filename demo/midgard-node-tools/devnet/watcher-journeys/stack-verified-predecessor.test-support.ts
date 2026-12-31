@@ -28,6 +28,7 @@ import {
   makeMidgardTxOutput,
   makeOutRefCbor,
 } from "mg-sequencer/tests/midgard-output-helpers";
+import { expect } from "vitest";
 
 import type { JourneyLedger } from "../../src/full-stack/journey.js";
 import type { JourneyBlock } from "./fixture.js";
@@ -45,6 +46,13 @@ import {
 
 /** Every drill's directory, for the suite to remove. */
 export const drillDirectories: string[] = [];
+
+export const refusal = (reason: string, headerHash: string) =>
+  expect.objectContaining({
+    name: "StackVerifiedPredecessorRefusal",
+    reason,
+    headerHash,
+  });
 
 /** The scripted bounds; the real ones come from the drill's own names. */
 export const ABSORB_WITHIN_MS = 30_000;
@@ -133,10 +141,6 @@ export const verifiedPredecessorDrill = async () => {
     pauses += 1;
     now += PAUSE_MS;
     await steps.shift()?.();
-  };
-  const stages: string[] = [];
-  const onStage = (name: string) => {
-    stages.push(name);
   };
   const readAttestedTail = () =>
     readStateQueueTail({
@@ -310,7 +314,7 @@ export const verifiedPredecessorDrill = async () => {
     pause,
     absorbWithinMs: ABSORB_WITHIN_MS,
     decisionWithinMs: DECISION_WITHIN_MS,
-    onStage,
+    onStage: () => {},
   });
 
   const l1Ops = {
@@ -373,7 +377,6 @@ export const verifiedPredecessorDrill = async () => {
     node,
     ports,
     steps,
-    stages,
     standings,
     diagnosticsPaths,
     ourNodeCommits,

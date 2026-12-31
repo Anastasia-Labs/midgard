@@ -53,7 +53,7 @@ const unlinkIfPresent = (path: string) => {
 /** The lock's live holder; null once the lock is gone. */
 const liveHolder = (lock: string) => {
   try {
-    return lockOwner(lock) ?? undefined;
+    return lockOwner(lock);
   } catch (error) {
     if (missing(error)) return null;
     throw error;
@@ -77,7 +77,6 @@ const withPidJournalLock = <T>(
   const record =
     `${process.pid.toString()} ${processStartTime(process.pid) ?? ""}`.trim();
   const staging = `${lock}.${process.pid.toString()}`;
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(staging, record, { mode: 0o600 });
   const deadline = performance.now() + waitMs;
   try {

@@ -7,46 +7,9 @@ import {
   FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
 } from "../src/workflow/identity.js";
 import type { LocallyEvaluatedTransaction } from "../src/workflow/transaction-boundary.js";
+import { outRef, signed, txHash } from "./linear-family-adapter.terminal.js";
 const hash = (byte: string) => byte.repeat(32);
-const outRef = (byte: string, index = 0) => `${hash(byte)}#${index}`;
-const txHash = hash("44");
 const referenceOutRef = outRef("55");
-const signed = ({
-  submittedHash = txHash,
-  includedReferenceOutRef = referenceOutRef,
-  inlineScriptKind,
-}: {
-  readonly submittedHash?: string;
-  readonly includedReferenceOutRef?: string;
-  readonly inlineScriptKind?: "native" | "plutusV1" | "plutusV2" | "plutusV3";
-} = {}): LocallyEvaluatedTransaction["signed"] => {
-  const [referenceTxHash, referenceIndex] = includedReferenceOutRef.split("#");
-  return {
-    toHash: () => txHash,
-    submit: async () => submittedHash,
-    toTransaction: () => ({
-      witness_set: () => ({
-        native_scripts: () =>
-          inlineScriptKind === "native" ? { len: () => 1 } : undefined,
-        plutus_v1_scripts: () =>
-          inlineScriptKind === "plutusV1" ? { len: () => 1 } : undefined,
-        plutus_v2_scripts: () =>
-          inlineScriptKind === "plutusV2" ? { len: () => 1 } : undefined,
-        plutus_v3_scripts: () =>
-          inlineScriptKind === "plutusV3" ? { len: () => 1 } : undefined,
-      }),
-      body: () => ({
-        reference_inputs: () => ({
-          len: () => 1,
-          get: () => ({
-            transaction_id: () => ({ to_hex: () => referenceTxHash! }),
-            index: () => BigInt(referenceIndex!),
-          }),
-        }),
-      }),
-    }),
-  } as unknown as LocallyEvaluatedTransaction["signed"];
-};
 
 const transaction = (
   overrides: Partial<LocallyEvaluatedTransaction> = {},

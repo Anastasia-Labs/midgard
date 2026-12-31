@@ -95,6 +95,27 @@ const EVENT_COLUMNS = `e.kind, e.event_key, e.event_id, e.inclusion_time, e.fact
   r.retired_slot, r.retirement_tx_hash, r.retirement_tx_index, r.retired_block_hash, r.retired_height,
   r.order_tx_hash, r.order_output_index, r.reason, r.observer_redeemer_index, r.witness_cbor`;
 
+const admittedFromRow = (row: Record<string, unknown>): AdmittedEventAt => ({
+  kind: row.kind as EventKind,
+  key: hex(row.event_key),
+  idCbor: hex(row.event_id),
+  inclusionTime: BigInt(row.inclusion_time as string | number | bigint),
+  factsCbor: hex(row.facts_cbor),
+  payloadCbor: hex(row.payload_cbor),
+  originalAssetsCbor: hex(row.original_assets_cbor),
+  admission: {
+    blockHash: hex(row.admitted_block_hash),
+    slot: num(row.admitted_slot),
+    height: num(row.admitted_height),
+    txHash: hex(row.admission_tx_hash),
+    txIndex: num(row.admission_tx_index),
+    outRef: {
+      txHash: buf(row.admission_tx_hash),
+      index: num(row.admission_output_index),
+    },
+  },
+});
+
 const eventFromRow = (
   row: Record<string, unknown>,
   live: ReadonlyMap<string, readonly StoredOutput[]>,
@@ -130,24 +151,7 @@ const eventFromRow = (
       `event ${key} has ${holders.length} live token holders at the point`,
     );
   return {
-    kind: row.kind as EventKind,
-    key,
-    idCbor: hex(row.event_id),
-    inclusionTime: BigInt(row.inclusion_time as string | number | bigint),
-    factsCbor: hex(row.facts_cbor),
-    payloadCbor: hex(row.payload_cbor),
-    originalAssetsCbor: hex(row.original_assets_cbor),
-    admission: {
-      blockHash: hex(row.admitted_block_hash),
-      slot: num(row.admitted_slot),
-      height: num(row.admitted_height),
-      txHash: hex(row.admission_tx_hash),
-      txIndex: num(row.admission_tx_index),
-      outRef: {
-        txHash: buf(row.admission_tx_hash),
-        index: num(row.admission_output_index),
-      },
-    },
+    ...admittedFromRow(row),
     retirement,
     location: retirement?.outRef ?? holders[0]!.outRef,
   };
@@ -215,26 +219,7 @@ export const eventAdmittedThrough = (
     if (row === undefined) return null;
     if (!buf(row.event_id).equals(id))
       throw new Error("event key names another event id");
-    return {
-      kind: row.kind as EventKind,
-      key: hex(row.event_key),
-      idCbor: hex(row.event_id),
-      inclusionTime: BigInt(row.inclusion_time as string | number | bigint),
-      factsCbor: hex(row.facts_cbor),
-      payloadCbor: hex(row.payload_cbor),
-      originalAssetsCbor: hex(row.original_assets_cbor),
-      admission: {
-        blockHash: hex(row.admitted_block_hash),
-        slot: num(row.admitted_slot),
-        height: num(row.admitted_height),
-        txHash: hex(row.admission_tx_hash),
-        txIndex: num(row.admission_tx_index),
-        outRef: {
-          txHash: buf(row.admission_tx_hash),
-          index: num(row.admission_output_index),
-        },
-      },
-    };
+    return admittedFromRow(row);
   });
 
 /** One deposit spendable on L2 at the point. */

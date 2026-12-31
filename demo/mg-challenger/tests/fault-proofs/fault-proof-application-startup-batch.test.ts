@@ -1,7 +1,3 @@
-import "../funding/funding-handoff-fixture.js";
-import "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
-import "./fault-proof-application.raw-config.js";
-
 import { FAMILY_REFERENCE_LOOKUP_CONCURRENCY } from "@al-ft/midgard-fault-proofs/workflow/family-application";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { expect, it } from "vitest";

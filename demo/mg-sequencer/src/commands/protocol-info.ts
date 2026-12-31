@@ -13,8 +13,6 @@ import type { Network } from "@lucid-evolution/lucid";
 
 import { positiveSafeInteger } from "../artifact-schema.js";
 
-export const PROTOCOL_INFO_API_VERSION = MIDGARD_PROTOCOL_INFO_API_VERSION;
-
 type ProtocolInfoConfig = {
   readonly NETWORK: Network;
   readonly MIN_FEE_A: bigint;
@@ -45,7 +43,7 @@ type ProtocolInfoCommon = {
 };
 
 export type ProtocolInfo = ProtocolInfoCommon & {
-  readonly apiVersion: typeof PROTOCOL_INFO_API_VERSION;
+  readonly apiVersion: typeof MIDGARD_PROTOCOL_INFO_API_VERSION;
   readonly midgardNativeTxVersion: 1;
   readonly consensusProfile: MidgardConsensusProfile;
   readonly supportedScriptLanguages: typeof MIDGARD_SUPPORTED_SCRIPT_LANGUAGES;
@@ -120,7 +118,7 @@ export const encodeProtocolInfo = ({
   };
   return {
     ...common,
-    apiVersion: PROTOCOL_INFO_API_VERSION,
+    apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
     midgardNativeTxVersion: Number(MIDGARD_NATIVE_TX_VERSION) as 1,
     consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,

@@ -1,11 +1,9 @@
-import type { QueuedTx } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 
 import {
   decodeNodeUtxo,
   type NodeUtxo,
 } from "../../src/commands/command-utils.js";
-import type { BuiltTransferTx } from "../../src/commands/transfer-build-core.js";
 import * as MempoolLedgerDB from "../../src/database/mempoolLedger.js";
 import type { Database } from "../../src/services/database.js";
 
@@ -29,11 +27,3 @@ export const fetchLocalUtxos = (
         ),
     ),
   );
-
-/** Shapes a built transfer as the validation queue entry of a key-signed tx. */
-export const toQueuedTx = (built: BuiltTransferTx): QueuedTx => ({
-  txId: built.txId,
-  txCbor: built.txCbor,
-  arrivalSeq: 0n,
-  createdAt: new Date(),
-});

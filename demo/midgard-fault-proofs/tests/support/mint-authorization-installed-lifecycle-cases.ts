@@ -129,7 +129,6 @@ export const captureAndRestart = async (name: string): Promise<void> => {
     return;
   }
   const present = !name.startsWith("absent") && name !== "cancel-witness-scan";
-  const scenario = { name, item: Buffer.alloc(0) };
   // None of these lifecycles sits at the memory limit, so the faster
   // Aiken/WASM evaluator is safe here; see the harness option's note.
   const h = await makeMintAuthorizationEmulatorHarness({
@@ -192,7 +191,6 @@ export const captureAndRestart = async (name: string): Promise<void> => {
     ).toBe(32768);
   if (name.startsWith("maximum-native"))
     expect(encodeMidgardFieldPreimage([script]).length).toBe(32768);
-  scenario.item = nativePayload;
   const { setup, fixture } = await (async () => {
     if (name.startsWith("reference-") || name === "maximum-reference-tail") {
       const operatorVkey = getAddressDetails(

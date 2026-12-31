@@ -251,17 +251,12 @@ export const isMerged = (ctx: Context, headerHash: string): boolean =>
 
 export const rootsDiff = (
   label: string,
-  onChain: Partial<HeaderRoots>,
-  local: Partial<HeaderRoots>,
+  onChain: HeaderRoots,
+  local: HeaderRoots,
 ): string[] =>
   (Object.keys(onChain) as (keyof HeaderRoots)[])
-    .filter(
-      (key) =>
-        local[key] !== undefined &&
-        onChain[key] !== undefined &&
-        onChain[key] !== local[key],
-    )
+    .filter((key) => onChain[key] !== local[key])
     .map(
       (key) =>
-        `${label}: ${key} root differs (L1=${short(onChain[key] ?? null)}, SQL=${short(local[key] ?? null)})`,
+        `${label}: ${key} root differs (L1=${short(onChain[key])}, SQL=${short(local[key])})`,
     );

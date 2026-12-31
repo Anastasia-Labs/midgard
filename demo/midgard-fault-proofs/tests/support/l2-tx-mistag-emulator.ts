@@ -323,9 +323,7 @@ export const forceL2TxMistagStep01ForAdversarialTest = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await phasCarriage
-    .attach(base)
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const txHash = await (await unsigned.sign.withWallet().complete()).submit();
   await lucid.awaitTx(txHash, DEFAULT_CONFIRMATION_POLL_MS);
   return txHash;

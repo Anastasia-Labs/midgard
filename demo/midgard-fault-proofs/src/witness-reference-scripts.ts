@@ -13,7 +13,6 @@
  */
 import {
   type Script,
-  type TxBuilder,
   type UTxO,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
@@ -79,8 +78,6 @@ export type WitnessScriptCarriage = {
    * canonical sorted set those derivations see is the complete built set.
    */
   readonly referenceInputs: readonly UTxO[];
-  /** Retained as an identity composition seam for existing submitter chains. */
-  readonly attach: (tx: TxBuilder) => TxBuilder;
 };
 
 const witnessScriptCarriage = ({
@@ -103,7 +100,6 @@ const witnessScriptCarriage = ({
         label,
       }),
     ],
-    attach: (tx) => tx,
   };
 };
 
@@ -112,18 +108,18 @@ export const witnessMintingPolicyCarriage = (options: {
   readonly script: Script;
   readonly referenceUtxo: UTxO | undefined;
   readonly label: string;
-}): WitnessScriptCarriage => witnessScriptCarriage({ ...options });
+}): WitnessScriptCarriage => witnessScriptCarriage(options);
 
 /** Carriage for a withdrawal-validator witness. */
 export const witnessWithdrawalValidatorCarriage = (options: {
   readonly script: Script;
   readonly referenceUtxo: UTxO | undefined;
   readonly label: string;
-}): WitnessScriptCarriage => witnessScriptCarriage({ ...options });
+}): WitnessScriptCarriage => witnessScriptCarriage(options);
 
 /** Carriage for a spending-validator witness. */
 export const witnessSpendingValidatorCarriage = (options: {
   readonly script: Script;
   readonly referenceUtxo: UTxO | undefined;
   readonly label: string;
-}): WitnessScriptCarriage => witnessScriptCarriage({ ...options });
+}): WitnessScriptCarriage => witnessScriptCarriage(options);

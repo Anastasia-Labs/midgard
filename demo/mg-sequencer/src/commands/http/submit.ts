@@ -52,8 +52,6 @@ import {
 } from "./submit-batch.js";
 import type { CheckedSubmittedTx } from "./transaction-admission.js";
 
-export { isSubmitBatchRequest } from "./submit-batch.js";
-
 /**
  * A full submission queue answers 503 with this Retry-After, about one
  * cap-sized script verdict on a worker.

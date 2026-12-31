@@ -17,6 +17,7 @@ import type { Header } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import { sortedByKey } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { inject } from "vitest";
 
@@ -27,7 +28,7 @@ import { type FixturePayload, headerOverPayload } from "./helpers.da-blocks.js";
 export const tempDir = (): Promise<string> =>
   mkdtemp(join(inject("tempRoot"), "case-"));
 
-export const fixtureHeaderBase = (): Omit<
+const fixtureHeaderBase = (): Omit<
   Header,
   | "utxosRoot"
   | "forcedTransactionsRoot"
@@ -93,9 +94,6 @@ const transactionSource = (
 
 export const makePayloadFixture = async (
   transactionCount = 3,
-  headerOverrides: Partial<
-    Pick<Header, "prevHeaderHash" | "prevUtxosRoot" | "utxosRoot">
-  > = {},
 ): Promise<{
   readonly payload: FixturePayload;
   readonly header: Header;
@@ -131,7 +129,6 @@ export const makePayloadFixture = async (
   const placeholderHeader: Header = {
     ...fixtureHeaderBase(),
     utxosRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-    ...headerOverrides,
     forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
@@ -170,26 +167,6 @@ export const makePayloadFixture = async (
   };
 };
 
-const sortedEntries = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
-
-const eventPhase = (eventKey: SDK.EventKey): SDK.TransitionPhase => {
-  if ("WithdrawalEventKey" in eventKey) {
-    return "Withdrawal";
-  }
-  if ("ForcedTransactionEventKey" in eventKey) {
-    return "ForcedTransaction";
-  }
-  if ("L2TransactionEventKey" in eventKey) {
-    return "L2Transaction";
-  }
-  return "Deposit";
-};
-
 const transitionTraceEntries = (
   sourceEvents: readonly SDK.EventKey[],
 ): SDKDa.DaPayloadEntry[] =>
@@ -198,7 +175,7 @@ const transitionTraceEntries = (
       schema_version: 1n,
       step_index: BigInt(index),
       event_key: eventKey,
-      phase: eventPhase(eventKey),
+      phase: "L2Transaction",
       pre_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
       post_utxos_root: SDK.EMPTY_MERKLE_TREE_ROOT,
       pre_fees_collected: 0n,
@@ -213,13 +190,13 @@ const transitionTraceEntries = (
 const eventToStepEntriesFor = (
   sourceEvents: readonly SDK.EventKey[],
 ): SDKDa.DaPayloadEntry[] =>
-  sortedEntries(
+  sortedByKey(
     sourceEvents.map((eventKey, index) => [
       LucidData.to(eventKey as never, SDK.EventKeySchema as never),
       LucidData.to(
         {
           step_index: BigInt(index),
-          phase: eventPhase(eventKey),
+          phase: "L2Transaction",
         } satisfies SDK.EventToStepValue as never,
         SDK.EventToStepValueSchema as never,
       ),

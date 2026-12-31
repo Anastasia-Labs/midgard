@@ -41,6 +41,10 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { awaitEmulatorTipPastDeadline } from "./helpers/emulator-observed-tip.js";
 import { testDatabases } from "./helpers/l1-events-store.js";
 import {
+  ourThreadUnit,
+  threadOf,
+} from "./helpers/validation-trace-defense-play.js";
+import {
   at,
   type DefenseScene,
   inputsOf,
@@ -60,13 +64,6 @@ afterAll(async () => {
 
 /** The false claim's step count. */
 const STEP_COUNT = 40;
-
-const threadOf = (s: DefenseScene, unit: string) => {
-  const utxo = s.liveByUnit(unit);
-  if (utxo === undefined) return undefined;
-  const { data } = Data.from(utxo.datum!, SDK.CaseThreadDatum);
-  return { utxo, thread: data! };
-};
 
 const caseDatumOf = (utxo: UTxO) => Data.from(utxo.datum!, SDK.Case);
 
@@ -104,13 +101,7 @@ describe("the validation-trace defender against the challenger", () => {
     expect(await s.tick()).toStrictEqual([
       { kind: "defend", subject: claim.caseUnit, outcome: "landed" },
     ]);
-    const defendHash = s.liveByUnit(claim.caseUnit)!.txHash;
-    const [defended] = await scene.h.funderLucid.utxosByOutRef([
-      { txHash: defendHash, outputIndex: 1 },
-    ]);
-    const threadUnit = Object.keys(defended!.assets).find(
-      (unit) => unit !== "lovelace",
-    )!;
+    const threadUnit = await ourThreadUnit(s, claim.caseUnit);
 
     // Both sides reveal, the node through its ticks, down to the one-step
     // resolution.

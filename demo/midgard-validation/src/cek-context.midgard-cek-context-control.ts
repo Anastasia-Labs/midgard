@@ -33,7 +33,7 @@ const CONTEXT_PARTS_DOMAIN = Buffer.from(
   "ascii",
 );
 
-export const TX_INFO_ASSEMBLY_DOMAIN = Buffer.from(
+const TX_INFO_ASSEMBLY_DOMAIN = Buffer.from(
   "MidgardCekTxInfoAssemblyControlV1",
   "ascii",
 );

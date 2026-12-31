@@ -40,32 +40,10 @@ import {
   HEX_28,
   HEX_32,
 } from "./native-index-artifact.js";
+import { naturalNumber } from "./plain-record.js";
 
 export type CanonicalDecodabilityArtifact = WorkflowJsonObject &
   CanonicalDecodabilityRawArtifact;
-
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-const natural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} is not a non-negative safe integer`);
-  }
-  return value as number;
-};
 
 export const parseArtifact = (
   value: unknown,
@@ -121,7 +99,7 @@ export const parseArtifact = (
       });
     }),
   );
-  const l2TransactionCount = natural(
+  const l2TransactionCount = naturalNumber(
     parsed.l2TransactionCount,
     "canonical-decodability transaction count",
   );
@@ -142,15 +120,15 @@ export const parseArtifact = (
       HEX_32,
       "transactions PHAS root",
     ),
-    selectedTransactionIndex: natural(
+    selectedTransactionIndex: naturalNumber(
       parsed.selectedTransactionIndex,
       "selected transaction index",
     ),
-    selectedFieldIndex: natural(
+    selectedFieldIndex: naturalNumber(
       parsed.selectedFieldIndex,
       "selected field index",
     ),
-    selectedVerdict: natural(parsed.selectedVerdict, "selected verdict"),
+    selectedVerdict: naturalNumber(parsed.selectedVerdict, "selected verdict"),
     txMembershipProofCbor: canonicalHex(
       parsed.txMembershipProofCbor,
       EVEN_HEX,

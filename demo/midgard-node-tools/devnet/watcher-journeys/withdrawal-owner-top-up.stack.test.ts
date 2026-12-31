@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  decodeMidgardTxOutput,
-  encodeMidgardTxOutput,
-} from "@al-ft/midgard-core";
+import { encodeMidgardTxOutput } from "@al-ft/midgard-core";
 import {
   buildCanonicalBlockFixture,
   outRefCbor,
@@ -19,6 +16,7 @@ import {
 import { expect, it } from "vitest";
 
 import { checkedFixtureBlock } from "./journey-fixture-ledger.test-support.js";
+import { lovelaceOf } from "./owner-output-selection.js";
 import type { StackLedgerOwnerDeposit } from "./stack-ledger-owner.js";
 import { verifiedPredecessorBeforeFamily } from "./stack-verified-predecessor.before-family.js";
 import {
@@ -39,8 +37,6 @@ const ownerAddress = Buffer.concat([
   Buffer.from([0x60]),
   Buffer.from(owner, "hex"),
 ]);
-const lovelaceOf = (entry: OwnedOutput) =>
-  decodeMidgardTxOutput(entry.output).value.lovelace;
 const ownedOutput = (lovelace: bigint) =>
   encodeMidgardTxOutput({
     address: ownerAddress,

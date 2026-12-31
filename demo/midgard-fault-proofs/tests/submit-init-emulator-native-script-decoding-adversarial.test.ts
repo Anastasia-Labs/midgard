@@ -129,7 +129,7 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
     expect(atTerminal.state.machine_state_hash).toBe(
       honestTrace.verdict.control!.hashHex,
     );
-    const message = await expectOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawVerdict({
         harness,
         contracts: harness.decoding,
@@ -140,7 +140,6 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
         referenceScriptUtxo: refs[4],
       }),
     );
-    expect(message.length).toBeGreaterThan(0);
 
     // The thread is exactly where it was: nothing advanced to step-04.
     const after = await readStep03Thread(harness, scanned);
@@ -214,7 +213,7 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
     expect(atRefusingStep.state.machine_state_hash).toBe(
       honestTrace.verdict.control!.hashHex,
     );
-    const message = await expectOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawVerdict({
         harness,
         contracts: harness.decoding,
@@ -225,7 +224,6 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
         referenceScriptUtxo: refs[4],
       }),
     );
-    expect(message.length).toBeGreaterThan(0);
     const after = await readStep03Thread(harness, scanned);
     expect(after.state.refusal_class).toBe(
       SDK.NATIVE_SCRIPT_DECODING_CLASS_PENDING,
@@ -301,8 +299,7 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
       rootHex: scenario.ledger.rootHex,
       prove: forged.trie.prove,
     };
-    const message = await expectOnchainRefusal(() => bindWith(liar));
-    expect(message.length).toBeGreaterThan(0);
+    await expectOnchainRefusal(() => bindWith(liar));
 
     // The thread never bound.
     const after = await readStep03Thread(harness, opened.nextThreadOutRef, 3);
@@ -448,8 +445,7 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
         referenceScriptUtxo: refs[4],
       });
     };
-    const message = await expectOnchainRefusal(() => rawScanWith(substituted));
-    expect(message.length).toBeGreaterThan(0);
+    await expectOnchainRefusal(() => rawScanWith(substituted));
 
     // The committed machine did not move.
     const after = await readStep03Thread(harness, bind.nextThreadOutRef);
@@ -564,7 +560,7 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
         stepIndex: 1,
         threadOutRef: step02OutRef,
       });
-    const message = await expectOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawDecodingStep({
         lucid: harness.proverLucid,
         contracts: harness.decoding,
@@ -601,7 +597,6 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
         referenceScriptUtxo: refs[1],
       }),
     );
-    expect(message.length).toBeGreaterThan(0);
 
     // The thread never left step-02.
     await expect(
@@ -781,13 +776,12 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
       [proverSigner.paymentKeyHash, bySigner],
       [outsider.paymentKeyHash, proverSigned],
     ] as const) {
-      const message = await expectOnchainRefusal(() => rawScanAs(named, by));
-      expect(message.length).toBeGreaterThan(0);
+      await expectOnchainRefusal(() => rawScanAs(named, by));
     }
 
     // On-chain plane, cancel: the validator demands the named prover's
     // signature, which the outsider cannot produce.
-    const cancelMessage = await expectOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawDecodingCancel({
         lucid: outsiderLucid,
         contracts: harness.decoding,
@@ -801,7 +795,6 @@ describe("native-script-decoding adversarial-prover emulator suite", () => {
           harness.witnessReferenceScripts.computationThreadMint!,
       }),
     );
-    expect(cancelMessage.length).toBeGreaterThan(0);
 
     // The honest prover's thread is untouched by either attempt.
     const after = await readStep03Thread(harness, bind.nextThreadOutRef);

@@ -1,5 +1,3 @@
-import { writeFile } from "node:fs/promises";
-
 import {
   encodeMidgardForcedTxCanonical,
   encodeMidgardSpendInputItem,
@@ -204,34 +202,9 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
         },
       ),
     );
-    const headerHash = await Effect.runPromise(hashBlockHeaderLocal(header));
+    await Effect.runPromise(hashBlockHeaderLocal(header));
     const content = await Effect.runPromise(commitDaEntries(processed));
-    const payload = (
-      await encodeDaBlockBytes(allCommitDaEntries(content))
-    ).toString("hex");
-    await writeFile(
-      "/tmp/c2b-forced-reference-actual80-material-boundary.json",
-      JSON.stringify(
-        {
-          base: "80fb45a3633c1ea2410ec3b916deb8afc20c78fd",
-          scope:
-            "real L1 forced order; native verified supplier with model ConfirmedState parent; no L2 landing claim",
-          signedOrderCbor: signed.toCBOR(),
-          txHash,
-          preState: base.map((r) => ({
-            key: r[LedgerColumns.OUTREF].toString("hex"),
-            value: r[LedgerColumns.OUTPUT].toString("hex"),
-          })),
-          supplierCanonicalCbor: supplier.txCbor.toString("hex"),
-          forcedCanonicalCbor: cbor.toString("hex"),
-          headerHash,
-          header,
-          payload,
-        },
-        (_, v) => (typeof v === "bigint" ? v.toString() : v),
-        2,
-      ),
-    );
+    await encodeDaBlockBytes(allCommitDaEntries(content));
     await h.native.discard(handle);
   } finally {
     await h.close();

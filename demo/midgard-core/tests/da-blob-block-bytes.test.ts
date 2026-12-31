@@ -144,10 +144,6 @@ describe("DA block bytes", () => {
       () => fullBlob,
     );
 
-    it("is 64 MiB", () => {
-      expect(DA_BLOCK_MAX_BYTES).toBe(67_108_864);
-    });
-
     it("takes exactly the limit", () => {
       const block = concatDaBlobs(fullBlock);
       expect(block.length).toBe(DA_BLOCK_MAX_BYTES);

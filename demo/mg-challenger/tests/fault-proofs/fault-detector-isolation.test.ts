@@ -22,23 +22,14 @@ import {
   watcherFaultDetectorIsolation,
 } from "../../src/fault-proofs/fault-detector-isolation.js";
 import { watcherFaultDetectorFailedAlertSubject } from "../../src/runtime/operations-observability.alert-book.js";
-import { operations } from "./fault-decision-bridge.released-fixture.js";
+import {
+  detectorFailureRecords,
+  detectorFailures,
+  operations,
+} from "./fault-decision-bridge.released-fixture.js";
 
 const HEADER = "ab".repeat(28);
 const OTHER_HEADER = "cd".repeat(28);
-
-const detectorFailures = (observability: ReturnType<typeof operations>) =>
-  observability.api
-    .status()
-    .activeAlerts.filter(({ code }) => code === "fault_detector_failed")
-    .map(({ subjectDigest }) => subjectDigest);
-
-const alertRecords = (observability: ReturnType<typeof operations>) =>
-  observability.api
-    .diagnostics({ kind: "alert" })
-    .records.filter(
-      (record) => "code" in record && record.code === "fault_detector_failed",
-    );
 
 const decided = (
   observability: ReturnType<typeof operations>,
@@ -185,6 +176,6 @@ describe("watcher fault detector isolation", () => {
         watcherFaultDetectorFailedAlertSubject(OTHER_HEADER),
       ].sort(),
     );
-    expect(alertRecords(observability)).toHaveLength(2);
+    expect(detectorFailureRecords(observability)).toHaveLength(2);
   });
 });

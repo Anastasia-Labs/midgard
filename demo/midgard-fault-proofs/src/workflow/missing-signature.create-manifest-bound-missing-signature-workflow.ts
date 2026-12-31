@@ -25,8 +25,6 @@ import {
 } from "./family-l1-observation.js";
 import { withFieldCarriagePrerequisite } from "./field-carriage-prerequisite.js";
 import {
-  type BoundMissingSignatureTransactionsConfig,
-  type MissingSignatureBuilderSet,
   type MissingSignatureWorkflowReferenceScripts,
   productionBuilders,
 } from "./missing-signature.admit-missing-signature-artifact.js";
@@ -36,10 +34,7 @@ import {
   type ManifestBoundMissingSignatureWorkflowConfig,
 } from "./missing-signature.create-bound-transaction-port.js";
 import { createMissingSignatureFieldPrerequisite } from "./missing-signature.create-missing-signature-field-prerequisite.js";
-import {
-  createMissingSignatureWorkflowAdapter,
-  type MissingSignatureTransactionPort,
-} from "./missing-signature-adapter.js";
+import { createMissingSignatureWorkflowAdapter } from "./missing-signature-adapter.js";
 import type { FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-workflow-run-result.js";
 import {
   createFraudProofWorkflowRegistry,
@@ -278,8 +273,3 @@ export const runOrResumeManifestBoundMissingSignatureWorkflow = async ({
     releaseFinalityAuthority: workflow.releaseFinalityAuthority,
   });
 };
-
-export const unsafeCreateMissingSignatureTransactionPortForTest = (input: {
-  readonly config: BoundMissingSignatureTransactionsConfig;
-  readonly builders: MissingSignatureBuilderSet;
-}): MissingSignatureTransactionPort => createBoundTransactionPort(input);

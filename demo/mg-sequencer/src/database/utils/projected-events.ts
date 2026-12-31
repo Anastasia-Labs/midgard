@@ -16,7 +16,6 @@ export type ProjectedEventTable = {
   readonly awaitingStatus: string;
   readonly projectedStatus: string;
   readonly terminalStatus: string;
-  readonly entitySingular: string;
   readonly entityPlural: string;
   readonly idLabel: string;
   readonly touchUpdatedAt?: boolean;

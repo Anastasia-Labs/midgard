@@ -6,11 +6,7 @@ import { Effect, Option } from "effect";
 
 import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
-import {
-  clearTable,
-  DatabaseError,
-  sqlErrorToDatabaseError,
-} from "./utils/common.js";
+import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
 import * as ProjectedEvents from "./utils/projected-events.js";
 import { byteaArray } from "./utils/statement-size.js";
@@ -57,7 +53,6 @@ const projectedEventsTable = {
   awaitingStatus: Status.Awaiting,
   projectedStatus: Status.Projected,
   terminalStatus: Status.Consumed,
-  entitySingular: "deposit",
   entityPlural: "deposits",
   idLabel: "event_id",
 } as const satisfies ProjectedEvents.ProjectedEventTable;
@@ -127,24 +122,6 @@ export const retrieveByProjectedHeaderHash = (
   projectedHeaderHash: Buffer,
 ): Effect.Effect<readonly Entry[], DatabaseError, Database> =>
   projectedEventAdapter.retrieveByProjectedHeaderHash(projectedHeaderHash);
-
-export const retrieveTimeBoundEntries = (
-  startTime: Date,
-  endTime: Date,
-): Effect.Effect<readonly Entry[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
-      WHERE ${startTime} < ${sql(Columns.INCLUSION_TIME)}
-        AND ${sql(Columns.INCLUSION_TIME)} <= ${endTime}
-      ORDER BY ${sql(Columns.INCLUSION_TIME)} ASC, ${sql(Columns.ID)} ASC`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveTimeBoundEntries ${tableName}`),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to retrieve time-bound deposit UTxOs",
-    ),
-  );
 
 export const retrieveProjectedPendingHeaderEntries = (): Effect.Effect<
   readonly Entry[],
@@ -240,23 +217,6 @@ export const toMempoolLedgerEntry = (
     })),
   );
 
-export const delEntries = (
-  ids: readonly Buffer[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (ids.length <= 0) {
-      return;
-    }
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
-      Columns.ID,
-    )} = ANY(${byteaArray(ids)}::bytea[])`;
-  }).pipe(
-    withFollowerWrite,
-    Effect.withLogSpan(`delEntries ${tableName}`),
-    sqlErrorToDatabaseError(tableName, "Failed to delete deposit UTxOs"),
-  );
-
 /** Restores deposits whose ledger output is spendable again after the
  * transaction that consumed it was reverted. */
 export const unconsumeByEventIds = (
@@ -273,5 +233,3 @@ export const unconsumeByEventIds = (
     Effect.withLogSpan(`unconsumeByEventIds ${tableName}`),
     sqlErrorToDatabaseError(tableName, "Failed to unconsume deposits"),
   );
-
-export const clear = clearTable(tableName);

@@ -1,5 +1,3 @@
-import "./ordered-collection-mint-boundary.canonical-v1-mint-cardano-boundary.js";
-
 import { CML, Emulator, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -9,14 +7,11 @@ import {
   PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
 } from "./helpers/ordered-collection-boundary.js";
 
-// Mirrors the Aiken
-// `mint_and_burn_authorization_rejects_unbacked_policy` selector's frontier
-// membership check at the Cardano layer this package actually submits
-// through: a mint step may only move value for a policy a native script in
-// the SAME transaction's witness set actually witnesses (Emulator's
-// `checkAndConsumeHash` walks every `body.mint()` policy id and throws
-// "Missing script witness" for any that lack one) -- the direct analogue of
-// the authenticated mint frontier's leaf-membership check.
+// Checks mint authorization at the Cardano layer this package submits through:
+// a mint step may only move value for a policy a native script in the SAME
+// transaction's witness set witnesses (Emulator's `checkAndConsumeHash` walks
+// every `body.mint()` policy id and throws "Missing script witness" for any
+// that lack one).
 //
 // ATTRIBUTION: all four legs mint or burn the identical asset under the
 // identical policy id, with the identical value-conservation shape (mint

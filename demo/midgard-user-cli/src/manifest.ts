@@ -31,7 +31,7 @@ import {
 } from "@al-ft/midgard-sdk/users";
 import { type Network, type OutRef } from "@lucid-evolution/lucid";
 
-import { refuse } from "./options.js";
+import { errorText, refuse } from "./options.js";
 
 export type UserDeployment = {
   /** The deployment's identity, 56 lowercase hex characters. */
@@ -41,9 +41,6 @@ export type UserDeployment = {
   readonly contracts: UserHistoryContracts;
   readonly referenceScripts: UserHistoryReferenceScripts;
 };
-
-const errorText = (cause: unknown) =>
-  cause instanceof Error ? cause.message : String(cause);
 
 type VerifiedManifest = {
   readonly value: unknown;

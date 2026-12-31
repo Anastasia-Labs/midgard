@@ -9,13 +9,9 @@ import type { Script, UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
-import {
-  type PreparedInputExistence,
-  prepareInputExistence,
-} from "../src/input-existence/prepare.js";
+import { prepareInputExistence } from "../src/input-existence/prepare.js";
 import { buildInputExistenceStep } from "../src/input-existence/submit.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { keyValuePhasNonMembershipProof } from "../src/transition-trace/phas.js";
 import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import { referenceLedgerOf } from "./helpers/event-ledger-reference.js";
 import type { InputChronology } from "./helpers/input-existence-chronology-fixture.js";
@@ -24,20 +20,19 @@ import {
   alignUnixTimeToEmulatorSlotBoundary,
   funderPaymentKeyHash,
 } from "./support/emulator/emulator-context.js";
-import {
-  expectOnchainRefusal,
-  type RefusalPin,
-} from "./support/emulator/expect-onchain-refusal.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
+import { checkStepFit } from "./support/emulator/proof-fit.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import {
-  checkStepFit,
+  refusedAt,
   startChronologyJourney,
+  withAbsence,
 } from "./support/input-existence-chronology-journey.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { registerPexcludesExclusionRewardAccount } from "./support/submit-init/wallet.js";
@@ -45,15 +40,6 @@ import { buildAndSubmit } from "./support/submit-steps.js";
 
 const TIMEOUT = 600_000;
 const FIELDS = [0, 1] as const;
-/** The physical step validator that holds the refusing check. */
-const refusedAt = (field: 0 | 1, step: 3 | 4, check: RegExp): RefusalPin =>
-  field === 0
-    ? step === 3
-      ? { refusedBy: "fraud_proofs/no_input/step_03", check }
-      : { refusedBy: "fraud_proofs/no_input/step_04", check }
-    : step === 3
-      ? { refusedBy: "fraud_proofs/no_reference_input/step_03", check }
-      : { refusedBy: "fraud_proofs/no_reference_input/step_04", check };
 /** Checks, as their verbose traces name them. Both are the boolean result of
  * the step: the pre-state step's output ledger state, and the terminal
  * step's verdict. */
@@ -216,17 +202,6 @@ const startHonestRejectionJourney = async (field: 0 | 1) => {
   };
   return { send, expectThreadKept };
 };
-
-const withAbsence = async (
-  prepared: PreparedInputExistence,
-  ledger: Parameters<typeof keyValuePhasNonMembershipProof>[0],
-  key: Buffer,
-): Promise<PreparedInputExistence> => ({
-  ...prepared,
-  ledgerEvidence: {
-    Absent: { proof: await keyValuePhasNonMembershipProof(ledger, key) },
-  },
-});
 
 const presentUnderMissingClaim = [
   "forced_creator",

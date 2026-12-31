@@ -292,7 +292,7 @@ export const createIntentReconciler = (
             intent.txHash,
             "submit_attempt",
             {
-              detail: { generation: cursor?.generation ?? null },
+              detail: { generation: cursor.generation },
               tipSlot,
             },
           );

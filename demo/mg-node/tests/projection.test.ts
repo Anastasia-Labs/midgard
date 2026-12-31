@@ -26,6 +26,7 @@ import {
   makeOutRef,
   MutableTestChainSource,
 } from "./support/chain-fixture.js";
+import { CONFIRMED_GENESIS } from "./support/soft-feed-fixture.js";
 
 // A failed SQLite write must leave the driver able to retry that same delta.
 const abortProjectionWrite = async (
@@ -169,19 +170,12 @@ describe("MgNodeProjectionStore (#1003)", () => {
       handlers: projection.handlers(),
     });
 
-    const genesisConfirmed = {
-      headerHash: SDK.GENESIS_HEADER_HASH,
-      utxosRoot: EMPTY_LEDGER_ROOT,
-      endTimeMs: 0n,
-      isFinal: true,
-    };
-
     try {
       // 1. Sync original branch: B1 (safe), B2 (landed), B3 (landed)
       chain.setCanonical({
         tipHeight: 100,
         tipSlot: 1_000,
-        confirmed: genesisConfirmed,
+        confirmed: CONFIRMED_GENESIS,
         queue: [
           queuedFrom(b1, "safe", 900, 90),
           queuedFrom(b2, "landed", 950, 95),
@@ -230,7 +224,7 @@ describe("MgNodeProjectionStore (#1003)", () => {
         {
           tipHeight: 105,
           tipSlot: 1_050,
-          confirmed: genesisConfirmed,
+          confirmed: CONFIRMED_GENESIS,
           queue: [
             queuedFrom(b1, "safe", 900, 90),
             queuedFrom(b2Alt, "landed", 1_020, 102),

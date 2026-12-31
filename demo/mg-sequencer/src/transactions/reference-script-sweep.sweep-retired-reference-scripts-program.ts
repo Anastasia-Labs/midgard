@@ -2,7 +2,6 @@ import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
-  CML,
   getAddressDetails,
   type LucidEvolution,
   type Script,
@@ -28,6 +27,7 @@ import {
   type ReferenceScriptSweepLimits,
   type ReferenceScriptSweepPlan,
   SIGNED_TX_WITNESS_ALLOWANCE_BYTES,
+  transactionInputOutRefs,
 } from "./reference-script-sweep.reference-script-fee.js";
 import { decideRetiredAuthPolicyDisposition } from "./reference-script-sweep.select-retired-reference-script-utxos.js";
 import {
@@ -95,14 +95,6 @@ const walletPaymentKeyHash = (address: string): string => {
     throw new Error("Reference-script wallet must have a payment key");
   }
   return paymentCredential.hash;
-};
-
-const transactionInputOutRefs = (tx: CML.Transaction): readonly string[] => {
-  const inputs = tx.body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  }).sort();
 };
 
 const buildBatchTransaction = (

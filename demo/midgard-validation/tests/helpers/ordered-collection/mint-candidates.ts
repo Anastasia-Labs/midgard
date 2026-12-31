@@ -1,5 +1,6 @@
 import { CML, type UTxO } from "@lucid-evolution/lucid";
 
+import { convergeFee } from "./fee-convergence.js";
 import {
   CARDANO_BOUNDARY_MINT_ADA_PER_EXTRA_OUTPUT,
   CARDANO_BOUNDARY_MINT_ASSET_NAME,
@@ -199,23 +200,13 @@ export const buildSignedCardanoMintNativePoliciesCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_no_script_fee(signed.transaction, linearFee);
-    if (nextFee === fee) {
-      return {
-        requestedItemCount: requestedPolicyCount,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Cardano mint candidate ${requestedPolicyCount.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) => CML.min_no_script_fee(transaction, linearFee),
+    requestedItemCount: requestedPolicyCount,
+    label: "Cardano mint",
+  });
 };
 
 export type CardanoRedeemerBoundaryInput = {

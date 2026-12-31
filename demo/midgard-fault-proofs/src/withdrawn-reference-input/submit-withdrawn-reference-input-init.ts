@@ -2,9 +2,7 @@
  * `withdrawn-reference-input` thread init.
  *
  * Delegates to the shared `buildResolvedInit` in `src/submit-init.ts` with
- * the family's explicit contracts record and catalogue category: the
- * `withdrawnReferenceInput` entry in the production `buildInit` category
- * union is deliberately deferred to the registration wave.
+ * the family's explicit contracts record and catalogue category.
  */ import type {
   ResolvedInitBuild,
   SubmitResolvedInitParams,

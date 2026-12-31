@@ -3,8 +3,8 @@ import {
   type EvidenceProvenance,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { canonicalOutRef } from "./canonical-out-ref.js";
 import {
-  LINEAR_FAMILY_SPEC,
   type LinearFamilyCategory,
   type LinearFamilySpec,
   linearFamilySpec,
@@ -18,15 +18,6 @@ import type { FraudProofRawL1FamilyStage } from "./raw-l1-family-derivation.js";
 
 export const LINEAR_FAMILY_ACTION =
   "midgard-production-linear-family-action-v1" as const;
-
-const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-const canonicalOutRef = (value: string, label: string): string => {
-  if (!OUT_REF.test(value)) {
-    throw new Error(`${label} is not a canonical Cardano output reference`);
-  }
-  return value;
-};
 
 const stageStep = (
   spec: LinearFamilySpec,
@@ -53,9 +44,6 @@ const admitLinearFamilyStage = ({
   readonly provenance: EvidenceProvenance;
   readonly stage: FraudProofRawL1FamilyStage;
 }): FraudProofRawL1FamilyStage => {
-  if (spec.schemaVersion !== LINEAR_FAMILY_SPEC) {
-    throw new Error(`${spec.category} linear family spec version changed`);
-  }
   const admitted = assertSecurityGradeEvidence(provenance);
   if (admitted.trustClass !== "authenticated_cardano_l1") {
     throw new Error(

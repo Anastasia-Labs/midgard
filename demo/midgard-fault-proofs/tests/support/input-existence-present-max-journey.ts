@@ -13,6 +13,7 @@ import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-v
 import { Data, getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
+import type { PreparedInputExistenceWrongfulRejection } from "../../src/input-existence/wrongful-rejection.js";
 import {
   admitNoReferenceInputForcedArtifact,
   noReferenceInputForcedArtifact,
@@ -30,10 +31,7 @@ import {
   nonExistentInputForcedFieldPlan,
   submitNonExistentInputForcedStep,
 } from "../../src/non-existent-input/submit.js";
-import {
-  nonExistentInputForcedSourceMaterial,
-  type PreparedNonExistentInputWrongfulRejection,
-} from "../../src/non-existent-input/wrongful-rejection.js";
+import { nonExistentInputForcedSourceMaterial } from "../../src/non-existent-input/wrongful-rejection.js";
 import { submitRemoveFraudulentBlock } from "../../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { buildInit } from "../../src/submit-init.submit-init.js";
 import { commitCountedRoot } from "../../src/transition-trace/phas.js";
@@ -323,7 +321,7 @@ export const runPresentMaxJourney = async ({
     expect(material.inputIndex).toBe(-1n);
     expect(material.selectedInput).toBeNull();
   }
-  const prepared: PreparedNonExistentInputWrongfulRejection = {
+  const prepared: PreparedInputExistenceWrongfulRejection = {
     headerHash: computeHash28(SDK.encodeHeaderCbor(header)).toString("hex"),
     forcedSource,
     fullTransactionCbor,

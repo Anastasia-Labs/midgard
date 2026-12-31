@@ -10,8 +10,7 @@
 import "./helpers/follower-emulator-installed.js";
 
 import { SqlClient } from "@effect/sql";
-import { generateSeedPhrase, walletFromSeed } from "@lucid-evolution/lucid";
-import { Effect, Layer, Ref } from "effect";
+import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { makeOperatorWatchdogTick } from "../src/fibers/operator-watchdog.js";
@@ -25,7 +24,6 @@ import {
   listSlotAwareDueWork,
 } from "../src/fibers/slot-aware-due-work.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { Database } from "../src/services/database.js";
 import { Globals } from "../src/services/globals.globals.js";
 import type { IntentJournal } from "../src/services/intent-journal.js";
 import { Lucid } from "../src/services/lucid.js";
@@ -36,11 +34,11 @@ import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import {
   advanceEmulatorPastUnixTime,
   appointFirstSchedulerOperator,
-  fetchSchedulerDatum,
   initOperatorInactivityFixture,
+  shiftHolder,
   submitNeglectedDeposit,
 } from "./helpers/operator-inactivity.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import { watchdogNodeLayer } from "./helpers/watchdog-node-layer.js";
 import { resetApplicationTables } from "./utils.js";
 
 const SOURCE = "operator_watchdog_manifest";
@@ -66,12 +64,6 @@ describe("operator watchdog manifest gate on ticks with no strike due", () => {
       throw new Error(`Expected a not-yet plan, got ${early.plan.kind}`);
     }
     const thresholdMs = Number(early.plan.thresholdMs);
-    const shiftHolder = async (): Promise<string | null> => {
-      const datum = await fetchSchedulerDatum(fixture);
-      return datum === "NoActiveOperators"
-        ? null
-        : datum.ActiveOperator.operator;
-    };
 
     /** Runs `effect` as the node of `operator`, sharing the fixture's Lucid. */
     const runAs = <A>(
@@ -89,36 +81,7 @@ describe("operator watchdog manifest gate on ticks with no strike due", () => {
     ) =>
       Effect.runPromise(
         withoutFollowerJournal(effect).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              Globals.Default,
-              // The follower facts the operator set reads.
-              Database.layer,
-              Layer.succeed(Lucid, {
-                api: fixture.lucid,
-                operatorMainAddress: operator.address,
-                operatorMergeAddress: walletFromSeed(generateSeedPhrase(), {
-                  network: "Custom",
-                }).address,
-                referenceScriptsAddress: fixture.referenceScriptsAddress,
-                switchToOperatorsMainWallet: Effect.sync(() =>
-                  fixture.lucid.selectWallet.fromSeed(operator.seedPhrase),
-                ),
-                switchToOperatorsMergingWallet: Effect.void,
-              } as unknown as Lucid),
-              Layer.succeed(
-                MidgardContracts,
-                fixture.contracts as unknown as MidgardContracts,
-              ),
-              Layer.succeed(
-                NodeConfig,
-                makeTestNodeConfig({
-                  OPERATOR_WATCHDOG_ENABLED: true,
-                  OPERATOR_WATCHDOG_PATIENCE_MS: 120_000,
-                }),
-              ),
-            ),
-          ),
+          Effect.provide(watchdogNodeLayer(fixture, operator)),
         ),
       );
     /** A verification that fails `failures` times, then succeeds. */
@@ -260,6 +223,6 @@ describe("operator watchdog manifest gate on ticks with no strike due", () => {
     expect(idleOutcome.afterGoodRetry).toBeUndefined();
 
     // No strike was attempted: the shift never moved.
-    expect(await shiftHolder()).toBe(appointed.operatorKeyHash);
+    expect(await shiftHolder(fixture)).toBe(appointed.operatorKeyHash);
   });
 });

@@ -1,5 +1,3 @@
-import "./deployment-manifest-identity.deployment-manifest-v1-shared-identity.js";
-
 import { credentialToAddress } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 

@@ -109,7 +109,6 @@ export const reconcileDaAttestedProgram = (options: {
     const { headerHash } = options;
     const headerHashHex = headerHash.toString("hex");
     const localPayload = yield* readRetainedBlock(headerHash);
-    const repairActions: string[] = [];
     const evidenceEntries: ReconciliationEvidence[] = [
       evidence(
         "local_da_payload",
@@ -144,7 +143,6 @@ export const reconcileDaAttestedProgram = (options: {
         target: { headerHash: headerHashHex },
         status: "blocked",
         evidence: evidenceEntries,
-        repairActions,
         nextAction:
           "The configured Cardano source could not prove the canonical state-queue attestation marker; restore a consistent L1 query path before continuing.",
       });
@@ -171,8 +169,7 @@ export const reconcileDaAttestedProgram = (options: {
       target: { headerHash: headerHashHex },
       status: decision.status,
       evidence: evidenceEntries,
-      repairActions,
-      nextAction: decision.status === "satisfied" ? null : decision.nextAction,
+      nextAction: decision.nextAction,
     });
   });
 

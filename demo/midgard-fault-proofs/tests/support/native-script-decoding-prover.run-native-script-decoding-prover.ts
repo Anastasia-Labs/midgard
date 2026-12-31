@@ -319,8 +319,6 @@ export const runNativeScriptDecodingProver = async (
   // 7. Drive. Every submitter is idempotent-by-reconstruction; an
   //    unexpected abort stalls loudly with the thread's position.
   const txHashes: string[] = [];
-  // The carriage this run publishes, reused across its steps.
-  const submittedThisRun = () => txHashes.length;
   let currentOutRef: string | null =
     cursor.at === "init" ? null : cursor.threadOutRef;
   try {
@@ -452,16 +450,15 @@ export const runNativeScriptDecodingProver = async (
           txHashes.push(result.txHash);
           const nextOutRef = result.nextThreadOutRef;
           currentOutRef = nextOutRef;
-          const opened = needsDescriptorBinding;
           await journal({
             phase: "openSubject",
-            message: opened
+            message: needsDescriptorBinding
               ? "accused outpoint opened"
               : "out-of-domain accusation closed",
             txHash: result.txHash,
             threadOutRef: nextOutRef,
           });
-          cursor = opened
+          cursor = needsDescriptorBinding
             ? { at: "bindDescriptor", threadOutRef: nextOutRef }
             : { at: "step04", threadOutRef: nextOutRef };
           break;
@@ -617,7 +614,7 @@ export const runNativeScriptDecodingProver = async (
           txHashes.push(result.txHash);
           await journal({
             phase: "step04",
-            message: `fraud-proof token minted (${submittedThisRun().toString()} txs this run)`,
+            message: `fraud-proof token minted (${txHashes.length.toString()} txs this run)`,
             txHash: result.txHash,
             threadOutRef: result.fraudProofOutRef,
           });

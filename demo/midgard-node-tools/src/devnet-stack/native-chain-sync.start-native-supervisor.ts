@@ -144,14 +144,13 @@ export const startWatcherNativeChainSync = async (
     return closePromise;
   };
 
-  const startupBoundMs = input.startupTimeoutMs;
   const opened = (async () => {
     const transport = sharedL1NodeTransport({
       binaryPath,
       socketPath: source.chainSync.socketPath,
       networkMagic,
     });
-    await transport.whenReady(startupBoundMs);
+    await transport.whenReady(input.startupTimeoutMs);
     if (closing) throw new Error("native chain-sync read was closed");
     const owned = transport.openChainSync({
       points: [toChainPoint(intersection)],
@@ -174,7 +173,7 @@ export const startWatcherNativeChainSync = async (
   });
   const startupTimer = setTimeout(
     () => rejectStartup(new NativeChainSyncStartupFailure("startup_timed_out")),
-    startupBoundMs,
+    input.startupTimeoutMs,
   );
   const abortStartup = (): void => rejectStartup(input.signal?.reason);
   input.signal?.addEventListener("abort", abortStartup, { once: true });

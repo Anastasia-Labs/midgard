@@ -45,7 +45,6 @@ export type CekPrepared = Pick<
   | "resolutionScheduleNodes"
   | "ledgerDescriptorState"
   | "decodedProofRedeemers"
-  | "input"
   | "requiredObserversCollection"
   | "phaseALedgerTx"
   | "signerFrontier"

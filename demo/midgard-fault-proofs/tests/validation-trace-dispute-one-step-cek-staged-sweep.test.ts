@@ -29,10 +29,7 @@ import {
   parseValidationTraceAction,
   VALIDATION_TRACE_DISPUTE_ACTION,
 } from "../src/validation-trace-dispute/actions.js";
-import {
-  type ValidationTraceOneStepHolder,
-  validationTraceOneStepHolder,
-} from "../src/validation-trace-dispute/one-step-holders.js";
+import { validationTraceOneStepHolder } from "../src/validation-trace-dispute/one-step-holders.js";
 import { VALIDATION_TRACE_STAGING_OUTSTANDING } from "../src/validation-trace-dispute/one-step-staging-sweep.js";
 import { validationTraceDefenseDeadlineMs } from "../src/validation-trace-dispute/waiting.js";
 import { WorkflowActionUnbuiltError } from "../src/workflow/orchestrator.unbuilt-actions.js";
@@ -85,34 +82,10 @@ let holdAtCore = false;
 const ledgerHas = (label: string) =>
   onLedger(drive.dispute().scene, parseOutRefLabel(label));
 
-/** The moves the runner landed whose thread output pays to `holder`. */
-const movesTo = (holder: ValidationTraceOneStepHolder) => {
-  const { scene, deployment, prepared } = drive.dispute();
-  const address = validationTraceOneStepHolder(deployment, holder).address;
-  return prepared.filter(({ stage, hash, cbor }) => {
-    if (stage !== "resolve" || !scene.l1.signedCbors.has(hash)) return false;
-    const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
-    return Array.from(
-      { length: outputs.len() },
-      (_, index) => coreToTxOutput(outputs.get(index)).address,
-    ).includes(address);
-  });
-};
-
 /** Where `side`'s thread stands. */
 const placeOf = async (side: Side) => {
   const { scene, deployment } = drive.dispute();
   return (await threadPlace(scene, deployment, side.unit))?.holder;
-};
-
-/** Where both threads stand. */
-const places = async () => {
-  const { scene, deployment, a, b } = drive.dispute();
-  return await Promise.all(
-    [a.unit, b.unit].map(
-      async (unit) => (await threadPlace(scene, deployment, unit))?.holder,
-    ),
-  );
 };
 
 /** Plays `runs` runs while no thread move builds. */
@@ -207,7 +180,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
     let played: readonly string[];
     try {
       played = await drive.play(async () => {
-        const at = await places();
+        const at = await drive.places();
         return !at.includes("prepare") && at.includes(undefined);
       }, 40);
     } finally {
@@ -232,7 +205,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
       .filter(({ outRef: label }) => label !== unseen)
       .map(({ outRef: label }) => label)
       .sort();
-    const selected = movesTo("core");
+    const selected = drive.movesTo("core");
     expect(selected).toHaveLength(2);
     for (const { hash } of selected) {
       expect(drive.readsOf(hash)).toEqual(expect.arrayContaining([...read]));
@@ -240,7 +213,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
     }
     // Thread a played on to its award and close; thread b stands at the
     // core.
-    expect(await places(), played.join("\n")).toStrictEqual([
+    expect(await drive.places(), played.join("\n")).toStrictEqual([
       undefined,
       "core",
     ]);
@@ -346,7 +319,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
         (await threadClosed(drive.dispute(), b.unit)),
       40,
     );
-    const awards = movesTo("award");
+    const awards = drive.movesTo("award");
     expect(awards).toHaveLength(2);
     const stagings = (await drive.stagings()).map(({ outRef: label }) => label);
     for (const { hash } of awards)

@@ -96,7 +96,7 @@ export const buildObserverOrderInvalidStep03 = async ({
     stepIndex,
   });
   if (
-    state.observer_index !== BigInt(evidence.observerIndex) ||
+    state.observer_index !== evidence.observerIndex ||
     state.checkpoint_hash !==
       hashObserverOrderWalkCheckpoint(priorCheckpoint) ||
     state.outcome !== 0n
@@ -158,12 +158,12 @@ export const buildObserverOrderInvalidStep03 = async ({
   const nextData = terminal
     ? {
         subject: evidence.subject,
-        observer_index: BigInt(evidence.observerIndex),
+        observer_index: evidence.observerIndex,
         violation: evidence.violation,
       }
     : {
         subject: evidence.subject,
-        observer_index: BigInt(evidence.observerIndex),
+        observer_index: evidence.observerIndex,
         checkpoint_hash: hashObserverOrderWalkCheckpoint(nextCheckpoint),
         seen: BigInt(nextPrefix!.seen),
         previous_observer: nextPrefix!.previousObserver,

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { encodeCbor } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +8,10 @@ import { scriptDecodeRecordOfScript } from "../src/script-decode.step-walk.js";
 import { constT, UPLCConst } from "../src/uplc-constant.js";
 import { type Data, DataB, DataI, DataList } from "../src/uplc-data.js";
 import { Application, Lambda, UPLCProgram } from "../src/uplc-term.js";
-import { scriptDecodeStepScripts } from "./fixtures/script-decode-step-v1.vectors.mjs";
+import {
+  runnableRows,
+  scriptOf,
+} from "./helpers/script-decode-haskell-rows.js";
 
 /**
  * The dispute program built from a stored script is the program its decode
@@ -20,37 +21,6 @@ import { scriptDecodeStepScripts } from "./fixtures/script-decode-step-v1.vector
  * variable index; the builder refuses exactly those, and never builds a
  * different program.
  */
-
-type HaskellRow = {
-  readonly label: string;
-  readonly flipBit?: number;
-  readonly record: { readonly k: string; readonly phase2Class?: number };
-};
-
-const { rows } = JSON.parse(
-  readFileSync(
-    new URL(
-      "./fixtures/script-decode-haskell-v1.vectors.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as { readonly rows: readonly HaskellRow[] };
-const corpus = new Map(
-  scriptDecodeStepScripts()
-    .filter(([, language]) => language === 3)
-    .map(([label, , bytes]) => [label, bytes] as const),
-);
-const scriptOf = (row: HaskellRow): Buffer => {
-  const bytes = Buffer.from(corpus.get(row.label)!);
-  if (row.flipBit !== undefined)
-    bytes[row.flipBit >> 3]! ^= 0x80 >> (row.flipBit & 7);
-  return bytes;
-};
-// A program whose version or scope fails it before evaluation has no run.
-const decoded = rows.filter(
-  (row) => row.record.k === "decoded" && row.record.phase2Class === 0,
-);
 
 const builtRoot = (script: Buffer): Buffer | "unrepresentable" => {
   try {
@@ -67,14 +37,14 @@ const builtRoot = (script: Buffer): Buffer | "unrepresentable" => {
 
 describe("the dispute program is the decode record's program", () => {
   it("builds most of Cardano's decoded programs", () => {
-    const built = decoded.filter(
+    const built = runnableRows.filter(
       (row) => builtRoot(scriptOf(row)) !== "unrepresentable",
     );
-    expect(built.length).toBeGreaterThan(decoded.length * 0.8);
+    expect(built.length).toBeGreaterThan(runnableRows.length * 0.8);
   });
 
   it.each(
-    decoded.map(
+    runnableRows.map(
       (row) =>
         [
           row.flipBit === undefined

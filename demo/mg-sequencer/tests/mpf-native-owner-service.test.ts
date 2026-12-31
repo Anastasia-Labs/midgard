@@ -249,9 +249,6 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
       forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     });
     expect(roots.txRoot).toMatch(/^[0-9a-f]{64}$/);
-    expect(roots.depositsRoot).toMatch(/^[0-9a-f]{64}$/);
-    expect(roots.withdrawalsRoot).toMatch(/^[0-9a-f]{64}$/);
-    expect(roots.forcedTransactionsRoot).toMatch(/^[0-9a-f]{64}$/);
     expect(roots.transitionRoots).toEqual(
       trace.transitionTraceMembers.map((member) => ({
         pre: member.value.pre_utxos_root,

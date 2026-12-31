@@ -6,13 +6,11 @@ import {
   MintingValidator,
   SpendingValidator,
 } from "../../../common.js";
-import {
-  applyBlueprintParams,
-  makeSpendingValidator,
-  tryBuild,
-} from "../blueprint.js";
 import type { CertifiedFaultProofChainInputs } from "../shared.js";
-import { buildSharedFaultProofContracts } from "../shared.js";
+import {
+  buildFaultProofSpendingStep,
+  buildSharedFaultProofContracts,
+} from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
   type FraudProofChain,
@@ -47,39 +45,27 @@ export const buildZeroInputChain = ({
   Error
 > =>
   Effect.gen(function* () {
-    const zeroInputStep02 = yield* tryBuild(
+    const zeroInputStep02 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      ZERO_INPUT_FAULT_PROOF_TITLES.step02,
+      [
+        fraudProof.policyId,
+        fraudProofTokenAddressData,
+        computationThread.policyId,
+        fieldPreimageCertificatePolicyId,
+      ],
       "Failed to build zero-input step 02",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            ZERO_INPUT_FAULT_PROOF_TITLES.step02,
-            [
-              fraudProof.policyId,
-              fraudProofTokenAddressData,
-              computationThread.policyId,
-              fieldPreimageCertificatePolicyId,
-            ],
-          ),
-        ),
     );
 
-    const zeroInputStep01 = yield* tryBuild(
+    const zeroInputStep01 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      ZERO_INPUT_FAULT_PROOF_TITLES.step01,
+      [
+        zeroInputStep02.spendingScriptHash,
+        computationThread.policyId,
+        hubOraclePolicyId,
+      ],
       "Failed to build zero-input step 01",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            ZERO_INPUT_FAULT_PROOF_TITLES.step01,
-            [
-              zeroInputStep02.spendingScriptHash,
-              computationThread.policyId,
-              hubOraclePolicyId,
-            ],
-          ),
-        ),
     );
 
     return {

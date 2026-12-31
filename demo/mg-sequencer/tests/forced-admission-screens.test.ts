@@ -3,9 +3,7 @@ import {
   decodeSingleCbor,
   deriveMidgardForcedTxFaultEvidenceMaterial,
   encodeCbor,
-  encodeMidgardForcedTxCanonical,
   encodeMidgardTxOutput,
-  materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
@@ -25,7 +23,8 @@ import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
 import {
-  canonicalTransaction,
+  forced,
+  FORCED_VALIDATION,
   forcedEntry,
   makeInlineDatumOutput,
   makeOutput,
@@ -35,16 +34,6 @@ import {
 import { expectForcedBlockAdmission } from "./helpers/forced-block-admission.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
 const time = new Date("2026-07-23T12:01:00.000Z");
-const validation = {
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  expectedNetworkId: 0n,
-  minFeeA: 0n,
-  minFeeB: 0n,
-  bucketConcurrency: 1,
-  slotForUnixTime: () => 100n,
-};
-const forced = (tx: ReturnType<typeof canonicalTransaction>) =>
-  encodeMidgardForcedTxCanonical(materializeMidgardForcedTxFromCanonical(tx));
 const oversizedOutput = makeInlineDatumOutput(
   100_000_000n,
   "ab".repeat(17_000),
@@ -153,7 +142,7 @@ describe("forced admission screens", () => {
           entries: [await forcedEntry({ label: 8, transaction })],
           ledger: await ledgerOfOutputs(initialState),
           blockTime: time,
-          validation,
+          validation: FORCED_VALIDATION,
         }),
       );
       expect(classified).toBeDefined();

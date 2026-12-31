@@ -25,10 +25,10 @@ import {
   type DerivationContext,
   type DerivationHook,
   encodeOutRef,
-  type OutputSummary,
   type OutRef,
   type TxSummary,
 } from "@al-ft/midgard-l1-follower";
+import { lucidUtxo } from "@al-ft/midgard-l1-follower/events";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
@@ -49,21 +49,6 @@ const hex = (bytes: Buffer): string => bytes.toString("hex");
 /** An outref as a JSON key: `<tx hash hex>#<index>`. */
 export const outRefLabel = (outRef: OutRef): string =>
   `${hex(outRef.txHash)}#${outRef.index.toString()}`;
-
-/** A follower output as the SDK's UTxO. */
-export const lucidUtxo = (outRef: OutRef, output: OutputSummary): UTxO => {
-  const assets: Record<string, bigint> = { lovelace: output.lovelace };
-  for (const [policy, names] of output.assets)
-    for (const [name, quantity] of names) assets[policy + name] = quantity;
-  return {
-    txHash: hex(outRef.txHash),
-    outputIndex: outRef.index,
-    address: hex(output.address),
-    assets,
-    ...(output.datum === null ? {} : { datum: hex(output.datum) }),
-    ...(output.datumHash === null ? {} : { datumHash: hex(output.datumHash) }),
-  };
-};
 
 /**
  * What an output holding a tx-order token reads as, the one decision the

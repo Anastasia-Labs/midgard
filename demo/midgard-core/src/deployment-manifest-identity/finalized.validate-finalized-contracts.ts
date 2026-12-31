@@ -55,7 +55,7 @@ const CELESTIA_REFERENCE_SCRIPT_ROLES: readonly string[] = Object.freeze(
   ),
 );
 
-export const expectedDeploymentContractNamesForDaScheme = (
+const expectedDeploymentContractNamesForDaScheme = (
   daScheme: DeploymentManifestDaScheme,
 ): readonly string[] =>
   daScheme === "celestia-v1"
@@ -209,7 +209,7 @@ export const validateFinalizedContracts = (
     [],
     "contracts.fraudProofCatalogueMint.fraudProofCatalogue",
   );
-  requireHex(
+  const catalogueRoot = requireHex(
     catalogue.root,
     32,
     "contracts.fraudProofCatalogueMint.fraudProofCatalogue.root",
@@ -272,11 +272,7 @@ export const validateFinalizedContracts = (
   }
   verifyDeploymentManifestFraudProofCatalogueIdentity(
     {
-      root: requireHex(
-        catalogue.root,
-        32,
-        "contracts.fraudProofCatalogueMint.fraudProofCatalogue.root",
-      ),
+      root: catalogueRoot,
       categories: parsedCategories,
     },
     catalogueCategories,

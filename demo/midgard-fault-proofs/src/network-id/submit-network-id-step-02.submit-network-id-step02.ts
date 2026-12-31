@@ -371,10 +371,7 @@ export const buildNetworkIdStep02 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const signed = await completeStep(
-    fraudProofMintCarriage.attach(computationThreadMintCarriage.attach(minted)),
-    funding,
-  );
+  const signed = await completeStep(minted, funding);
   if (
     spendLayout === undefined ||
     computationThreadMintRedeemerIndex === undefined

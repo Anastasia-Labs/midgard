@@ -86,15 +86,12 @@ export const resolveMintDeclaredFieldCarriage = async ({
   });
   if (carriageUtxos === undefined)
     throw new Error("mintDeclaredAssetLimit: field carriage disappeared");
-  const certificateUtxo =
-    planned.plan.tier === "Certified"
-      ? await resolveFaultProofFieldPreimageCertificate({
-          lucid,
-          network: lucid.config().network!,
-          planned,
-          certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
-        })
-      : undefined;
+  const certificateUtxo = await resolveFaultProofFieldPreimageCertificate({
+    lucid,
+    network: lucid.config().network!,
+    planned,
+    certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
+  });
   if (planned.plan.tier === "Certified" && certificateUtxo === undefined)
     throw new Error("mintDeclaredAssetLimit: field certificate disappeared");
   return { carriageUtxos, certificateUtxo };

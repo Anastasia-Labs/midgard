@@ -17,36 +17,8 @@ import type {
 import { directClaimConvicts } from "../src/fraud-proof/direct-claim-verdict.js";
 import type { DirectSourceSelection } from "../src/fraud-proof/direct-purpose-workers.js";
 import type { DirectScriptBound } from "../src/fraud-proof/direct-script-derivation.js";
-import {
-  PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE,
-  PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
-  PROOF_THREAD_SOURCE_KIND_ACCEPTED,
-  PROOF_THREAD_SOURCE_KIND_FORCED,
-} from "../src/fraud-proof/proof-thread-substrate.js";
 import type { RejectionReason } from "../src/rejection-reason.js";
-
-const hex = (byte: number, length: number) =>
-  byte.toString(16).padStart(2, "0").repeat(length);
-
-const bound = (reason: RejectionReason | null): DirectScriptBound => ({
-  subject: {
-    version: 1n,
-    direction:
-      reason === null
-        ? PROOF_THREAD_DIRECTION_WRONGFUL_ACCEPTANCE
-        : PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
-    source_kind:
-      reason === null
-        ? PROOF_THREAD_SOURCE_KIND_ACCEPTED
-        : PROOF_THREAD_SOURCE_KIND_FORCED,
-    transaction_id: hex(4, 32),
-    source_key: reason === null ? "" : hex(5, 36),
-    rejection_reason: reason,
-  },
-  compact_cbor: hex(8, 5),
-  network_order_context: { body_network_mismatch: false },
-  event_pre_root: hex(9, 32),
-});
+import { directScriptBound, hex } from "./support/direct-script-bound.js";
 
 const observer = (
   leaf: DirectScriptBound,
@@ -90,7 +62,7 @@ const final = (
   observed: { index: bigint; sourced?: boolean } | null,
   claim: DirectClaimedPredicateFact,
 ): DirectClaimFinalState => {
-  const leaf = bound(reason);
+  const leaf = directScriptBound(reason);
   return {
     context: {
       bound: { bound: leaf, source_index: { root: hex(10, 32), count: 1n } },
@@ -112,7 +84,11 @@ const final = (
 };
 
 const fact = (arm: string): DirectClaimedPredicateFact => {
-  const selection = observer(bound(null), 0n, arm === "SourcePresent");
+  const selection = observer(
+    directScriptBound(null),
+    0n,
+    arm === "SourcePresent",
+  );
   if (
     arm === "SourceAbsent" ||
     arm === "SourcePresent" ||

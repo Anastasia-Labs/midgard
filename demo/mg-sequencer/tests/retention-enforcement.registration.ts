@@ -70,8 +70,7 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
       provideDatabaseLayers(
         Effect.gen(function* () {
           yield* resetApplicationTables;
-          const result = yield* effect;
-          return result;
+          return yield* effect;
         }),
       ) as Effect.Effect<A, never, never>,
     );
@@ -343,7 +342,7 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
         for (const [index, headerHash] of hashes.entries()) {
           yield* storeSealedBlock({
             ...daPayloadFixture(`check-${index.toString()}`, nearDeadline),
-            headerHash: headerHash,
+            headerHash,
           });
         }
         const control = yield* seedPayload("check-unreferenced", nearDeadline);

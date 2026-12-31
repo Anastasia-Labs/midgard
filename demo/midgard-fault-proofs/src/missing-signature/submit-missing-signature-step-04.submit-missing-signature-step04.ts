@@ -363,27 +363,18 @@ export const buildMissingSignatureStep04 = async ({
     );
   }) satisfies BuildTxWithRedeemer;
 
-  const withInputs = funding.tx.collectFrom([threadUtxo], spendRedeemer);
-  const withReferences =
-    referenceInputs.length === 0
-      ? withInputs
-      : withInputs.readFrom(referenceInputs);
+  const withReferences = funding.tx
+    .collectFrom([threadUtxo], spendRedeemer)
+    .readFrom(referenceInputs);
   const completed = willFinalize
-    ? fraudProofMintCarriage.attach(
-        computationThreadBurnCarriage.attach(
-          withReferences
-            .mintAssets(
-              { [threadToken.unit]: -1n },
-              computationThreadBurnRedeemer,
-            )
-            .mintAssets({ [fraudProofUnit]: 1n }, fraudProofMintRedeemer)
-            .pay.ToContract(
-              contracts.fraudProof.spendingScriptAddress,
-              { kind: "inline", value: fraudProofDatum },
-              fraudProofAssets,
-            ),
-        ),
-      )
+    ? withReferences
+        .mintAssets({ [threadToken.unit]: -1n }, computationThreadBurnRedeemer)
+        .mintAssets({ [fraudProofUnit]: 1n }, fraudProofMintRedeemer)
+        .pay.ToContract(
+          contracts.fraudProof.spendingScriptAddress,
+          { kind: "inline", value: fraudProofDatum },
+          fraudProofAssets,
+        )
     : withReferences.pay.ToContract(
         contracts.steps[2].spendingScriptAddress,
         { kind: "inline", value: nextDatum! },

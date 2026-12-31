@@ -32,27 +32,15 @@ import {
 } from "../src/native-script-decoding/finding.js";
 import { buildNativeScriptDecodingScanPlan } from "../src/native-script-decoding/scan-plan.build-native-script-decoding-scan-plan.js";
 import { NativeScriptDecodingPlanRoutes } from "../src/native-script-decoding/scan-plan.native-script-decoding-plan-costs.js";
-import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { decodingMalformedMultiChunkItem } from "./support/native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 import {
+  decodingProverDeps,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
 } from "./support/native-script-decoding-emulator.setup-decoding-scenario.js";
-import {
-  NATIVE_SCRIPT_DECODING_PROVER_POLICY_DEFAULTS,
-  type NativeScriptDecodingProverDeps,
-} from "./support/native-script-decoding-prover.locate-native-script-decoding-thread.js";
 import { proveNativeScriptDecodingFault } from "./support/native-script-decoding-prover.prove-native-script-decoding-fault.js";
-
-/** The emulator has no L1 depth or maturity to observe; both gates are off. */
-const EMULATOR_PROVER_POLICY = {
-  ...NATIVE_SCRIPT_DECODING_PROVER_POLICY_DEFAULTS,
-  minSettlementDepth: 0n,
-  maturityGuardFactor: 0,
-  maxThreadBudgetLovelace: null,
-};
 
 /**
  * 364 decoys plus the accused outpoint (constant §5.3 stride of 40 bytes
@@ -65,15 +53,8 @@ const TIER2_DECOY_SUBJECT_INPUT_COUNT = 364;
 describe("native-script-decoding emulator tier-2 carriage", () => {
   it("convicts the accused outpoint buried in a 14,603-byte subject field through a size-selected RawUtxo publication", async () => {
     const harness = await makeDecodingEmulatorHarness();
-    const {
-      realBlueprint,
-      funderLucid,
-      proverLucid,
-      proverSigner,
-      catalogue,
-      decoding,
-      category,
-    } = harness;
+    const { funderLucid, proverLucid, proverSigner, decoding, category } =
+      harness;
     const item = decodingMalformedMultiChunkItem();
     const scenario = await setupDecodingScenario({
       harness,
@@ -81,7 +62,7 @@ describe("native-script-decoding emulator tier-2 carriage", () => {
       source: { kind: "normal" },
       decoySubjectInputCount: TIER2_DECOY_SUBJECT_INPUT_COUNT,
     });
-    const { block, ledger, setup } = scenario;
+    const { block, setup } = scenario;
     // The size, not any flag, is what selects tier 2: past the tier-1
     // redeemer bound, within one publication.
     const preimage = encodeMidgardFieldPreimage(
@@ -130,42 +111,10 @@ describe("native-script-decoding emulator tier-2 carriage", () => {
       estimatedThreadTxCount: 7,
     };
     const journal: string[] = [];
-    const deps: NativeScriptDecodingProverDeps = {
-      lucid: proverLucid,
-      blueprint: realBlueprint,
-      network,
-      contracts: decoding,
-      category,
-      catalogue: {
-        policyId: harness.contracts.fraudProofCatalogue.policyId,
-        spendingScriptAddress:
-          harness.contracts.fraudProofCatalogue.spendingScriptAddress,
-        root: catalogue.root,
-      },
-      signer: proverSigner,
-      evidence: {
-        txInclusion: async () => {
-          if (block.txInclusion === null) {
-            throw new Error("normal-source fixture carries no tx inclusion");
-          }
-          return block.txInclusion;
-        },
-        reconstruction: async () => block.reconstruction,
-        subjectTx: async () => ({
-          nativeTxCompactCbor: block.nativeTxCompactCbor,
-          subjectFieldInputs: scenario.subjectFieldInputs,
-        }),
-        descriptor: async () => ({
-          descriptorCbor: ledger.descriptorCbor,
-          referenceScriptItemBytes: item,
-        }),
-        ledgerTrie: async () => ledger.trie,
-      },
-      observations: {},
-      journal: (event) => {
-        journal.push(`${event.phase}:${event.message}`);
-      },
-      policy: EMULATOR_PROVER_POLICY,
+    const deps = decodingProverDeps({
+      harness,
+      scenario,
+      referenceScriptItemBytes: item,
       referenceScriptUtxos: {
         step01: step01Ref,
         step02: step02Ref,
@@ -174,8 +123,10 @@ describe("native-script-decoding emulator tier-2 carriage", () => {
         step03AdvanceOrClose: step03AdvanceOrCloseRef,
         step04: step04Ref,
       },
-      witnessReferenceScripts: harness.witnessReferenceScripts,
-    };
+      journal: (event) => {
+        journal.push(`${event.phase}:${event.message}`);
+      },
+    });
 
     const outcome = await Effect.runPromise(
       proveNativeScriptDecodingFault(finding, deps),

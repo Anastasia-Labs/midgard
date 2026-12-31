@@ -11,10 +11,10 @@ import {
   createMemoryLedgerStorage,
   EMPTY_LEDGER_ROOT,
   LedgerNotRetained,
-  type LedgerStore,
 } from "../src/ledger-store/index.js";
 import { createReplayedLedger } from "../src/replayed-ledger.js";
 import {
+  readable,
   replayedLedgerChain,
   replayedLedgerChainSource,
 } from "./helpers/replayed-ledger-chain.js";
@@ -28,15 +28,6 @@ const storeOver = async (
   await store.admit(chain.base, chain.baseRoot);
   return store;
 };
-
-const readable = (store: LedgerStore, root: string) =>
-  store.at(root).then(
-    () => true,
-    (error: unknown) => {
-      if (error instanceof LedgerNotRetained) return false;
-      throw error;
-    },
-  );
 
 describe("the replayed ledger over a chain", { timeout: 120_000 }, () => {
   it("answers a lookup after a restart without asking for a payload it already replayed", async () => {

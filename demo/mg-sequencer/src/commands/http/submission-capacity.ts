@@ -1,6 +1,5 @@
 /** Submission body bounds and process-wide capacity reservations. All routers share the same pools. */
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
-import { HttpIncomingMessage, HttpServerRequest } from "@effect/platform";
 import { Effect, Option } from "effect";
 
 export const V1_SUBMISSION_MEDIA_TYPE = "application/vnd.midgard.v1+cbor";
@@ -77,62 +76,6 @@ export const isValidSubmitIngressPermit = ({
   Number.isSafeInteger(permitBytes) &&
   permitBytes > 0 &&
   permitBytes <= maxInFlightBytes;
-
-export type SubmitIngressReservation =
-  | { readonly kind: "invalid_content_length" }
-  | { readonly kind: "too_large"; readonly declaredBytes: number }
-  | {
-      readonly kind: "ready";
-      readonly declaredBytes: number | null;
-      readonly permitBytes: number;
-    };
-
-/**
- * Resolves the request's resource weight without consuming its body. A
- * request without a length (the HTTP ingress refuses one on `/submit`)
- * reserves the largest envelope, while a declared bounded length reserves its
- * exact byte weight.
- */
-export const resolveSubmitIngressReservation = (
-  contentLength: string | undefined,
-  maxBodyBytes = SUBMIT_HTTP_BODY_MAX_BYTES,
-): SubmitIngressReservation => {
-  if (contentLength === undefined) {
-    return {
-      kind: "ready",
-      declaredBytes: null,
-      permitBytes: maxBodyBytes,
-    };
-  }
-  if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
-    return { kind: "invalid_content_length" };
-  }
-  const declaredBytes = Number(contentLength);
-  if (!Number.isSafeInteger(declaredBytes)) {
-    return { kind: "invalid_content_length" };
-  }
-  if (declaredBytes > maxBodyBytes) {
-    return { kind: "too_large", declaredBytes };
-  }
-  return {
-    kind: "ready",
-    declaredBytes,
-    permitBytes: Math.max(1, declaredBytes),
-  };
-};
-
-export const readSubmitBodyWithProtocolLimit = (
-  request: HttpServerRequest.HttpServerRequest,
-) =>
-  HttpIncomingMessage.withMaxBodySize(
-    request.arrayBuffer,
-    Option.some(
-      Math.min(
-        SUBMIT_HTTP_BODY_MAX_BYTES,
-        Number(request.headers["content-length"] ?? SUBMIT_HTTP_BODY_MAX_BYTES),
-      ),
-    ),
-  );
 
 /**
  * Runs the body-read/decode/verification path only while both global

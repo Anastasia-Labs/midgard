@@ -4,7 +4,6 @@ import {
   advanceMidgardCekDataBytes,
   buildMidgardCekDataBytesTrace,
   commitMidgardCekBlob,
-  encodeCborBytes,
   encodeMidgardCekDataBytesControl,
   finalizeMidgardCekDataBytes,
   hashMidgardCekDataNode,
@@ -17,16 +16,7 @@ import {
   nextMidgardCekDataBytesSpan,
   parseMidgardCekDataBytesSyntax,
 } from "../src/index.js";
-
-const encodeCardanoDataBytes = (content: Uint8Array): Buffer => {
-  const bytes = Buffer.from(content);
-  if (bytes.length <= 64) return encodeCborBytes(bytes);
-  const chunks: Buffer[] = [];
-  for (let offset = 0; offset < bytes.length; offset += 64) {
-    chunks.push(encodeCborBytes(bytes.subarray(offset, offset + 64)));
-  }
-  return Buffer.concat([Buffer.from([0x5f]), ...chunks, Buffer.from([0xff])]);
-};
+import { encodeCardanoDataBytes } from "./cek-data-traverse.fold-list.js";
 
 describe("authenticated CEK Data bytes V1", () => {
   it.each([0, 1, 23, 24, 63, 64, 65, 127, 128, 129, 4_095, 4_096, 15_885])(

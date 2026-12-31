@@ -425,12 +425,11 @@ export const buildMintAuthorizationStep02 = async ({
     referenceInputs.length === 0
       ? withInputs
       : withInputs.readFrom(referenceInputs);
-  const paid = withReferences.pay.ToContract(
+  const tx = withReferences.pay.ToContract(
     nextAddress,
     { kind: "inline", value: step03Datum },
     threadAssets,
   );
-  const tx = stepCarriage.attach(paid);
 
   const signed = await completeStep(tx, funding);
   if (resolvedLayout === undefined) {

@@ -259,9 +259,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
       ).rejects.toThrow(/commitment/);
     });
     it("normalizes map wire encoding using the same Plutus commitments", async () => {
-      const { aikenSerialisedPlutusDataCborPreservingMapOrder } = await import(
-        "@al-ft/midgard-core/plutus-data-cbor"
-      );
       const result = await run({
         committedHash: "00".repeat(32),
         supplied: aikenSerialisedPlutusDataCborPreservingMapOrder(

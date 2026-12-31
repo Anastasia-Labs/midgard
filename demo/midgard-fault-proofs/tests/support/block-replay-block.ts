@@ -24,7 +24,7 @@ import {
   outRefFromByte,
   outRefFromTxId,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import { ledgerRootOver } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
+import { ledgerMapRoot } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Cause, Effect, Exit } from "effect";
@@ -113,16 +113,6 @@ export const producedOutRef = (
   event: Extract<FixtureEvent, { spend: readonly Buffer[] }>,
 ): Buffer => outRefFromTxId(transactionOf(event).txId, 0n);
 
-const ledgerRoot = async (ledger: ReadonlyMap<string, Buffer>) =>
-  (
-    await ledgerRootOver(
-      [...ledger].map(([key, output]) => ({
-        outRef: Buffer.from(key, "hex"),
-        output,
-      })),
-    )
-  ).toString("hex");
-
 const eventId = (index: number) => ({
   transactionId: (0xa0 + index).toString(16).padStart(2, "0").repeat(32),
   outputIndex: BigInt(index),
@@ -145,7 +135,7 @@ export const fixtureBlock = async (
   const ledger = new Map(
     parent.map((entry) => [entry.outRef.toString("hex"), entry.output]),
   );
-  const parentRoot = await ledgerRoot(ledger);
+  const parentRoot = await ledgerMapRoot(ledger);
   const roots = [parentRoot];
   let runningFees = 0n;
   const verdicts: ("accepted" | "rejected" | undefined)[] = [];
@@ -189,17 +179,12 @@ export const fixtureBlock = async (
       const sourceKind = event.phase === "L2Transaction" ? "normal" : "forced";
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          ...FIXTURE_REPLAY_SETTINGS,
           canonicalTransactionCbor: cbor,
           ledgerWitnessEntries: [...ledger].map(([key, output]) => ({
             outRef: Buffer.from(key, "hex"),
             output,
           })),
-          blockTimeMs: 2,
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
-          blockSlot: 0n,
           sourceKind,
         }),
       );
@@ -227,7 +212,7 @@ export const fixtureBlock = async (
         body.forced_transaction_preimages.push([idCbor, cbor.toString("hex")]);
       }
     }
-    const post = await ledgerRoot(ledger);
+    const post = await ledgerMapRoot(ledger);
     const preFees = runningFees;
     runningFees += stepFee;
     body.transition_trace.push([

@@ -9,18 +9,14 @@ import { Data } from "@lucid-evolution/lucid";
 
 import type { ResolvedOutputDatumPlan } from "./datum-plan.js";
 import {
-  RESOLVED_OUTPUT_NON_CANONICAL_CATEGORY,
   type ResolvedOutputEvidence,
   resolvedOutputScanControlData,
 } from "./resolved-output-non-canonical.js";
+import { fail } from "./resolved-output-non-canonical.prepare-resolved-output-non-canonical-evidence.js";
 import { ResolvedOutputScanControlSchema } from "./schemas.js";
 
 /** `bounded_item_v1.chunk_bytes`: the on-chain output chunk domain. */
 export const RESOLVED_OUTPUT_CHUNK_BYTES = 4_095;
-
-const fail = (message: string): never => {
-  throw new Error(`${RESOLVED_OUTPUT_NON_CANONICAL_CATEGORY}: ${message}`);
-};
 
 export const resolvedOutputChunkProofData = (
   proof: MidgardBoundedItemChunkProof,

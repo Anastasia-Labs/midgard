@@ -113,6 +113,11 @@ export const publishDecodingReferenceScripts = async ({
 /** The accused outpoint every scenario files, fixed so ids stay readable. */
 export const DECODING_ACCUSED_TX_ID = "ab".repeat(32);
 
+export const FORCED_ORDER_KEY: SDK.OutputReference = {
+  transactionId: "cd".repeat(32),
+  outputIndex: 0n,
+};
+
 export type DecodingScenarioSource =
   | { readonly kind: "normal" }
   | {
@@ -129,7 +134,6 @@ export type DecodingScenario = {
   /** Where the accused outpoint landed after the canonical §5.3 sort. */
   readonly accusedOrdinal: number;
   readonly accusedSourceKind: bigint;
-  readonly referenceScriptItemBytes: Buffer;
 };
 
 /**
@@ -217,10 +221,7 @@ export const setupDecodingScenario = async ({
         : {
             kind: "forced",
             nativeTx,
-            orderKey: source.orderKey ?? {
-              transactionId: "cd".repeat(32),
-              outputIndex: 0n,
-            },
+            orderKey: source.orderKey ?? FORCED_ORDER_KEY,
             verdict: source.verdict,
           },
   });
@@ -238,7 +239,6 @@ export const setupDecodingScenario = async ({
     subjectFieldInputs,
     accusedOrdinal,
     accusedSourceKind: 1n,
-    referenceScriptItemBytes,
   };
 };
 

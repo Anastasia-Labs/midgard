@@ -105,7 +105,6 @@ export type PreparedValidationTransaction = DeepReadonly<
     /** Input resolution's schedule, each node with its pre-state proof. */
     resolutionScheduleNodes: ResolutionScheduleNode[];
     resolutionScheduleHash: Buffer;
-    transactionContextWitnessCbor: Buffer;
     sourceContextWitnessCbor: Buffer;
     /** Field 7 in physical order; none after a canonical-decode refusal. */
     addressWitnessScanItems: {
@@ -361,10 +360,6 @@ export const buildPreparedValidationTransaction = (
       ...collections,
       resolutionScheduleNodes: resolution.nodes,
       resolutionScheduleHash: resolution.hash,
-      transactionContextWitnessCbor: encodeCbor([
-        input.canonicalTransactionCbor,
-        contextCbor,
-      ]),
       sourceContextWitnessCbor: encodeCbor([
         proofSource.compactCbor,
         proofSource.witnessSetCompactCbor,

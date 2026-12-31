@@ -2,6 +2,7 @@
  * move of a canonical-decode item reads when the field is too long to carry
  * inline, read from every transaction the emulator accepted: the copies,
  * the transactions that read each, and the one that spends it. */
+import { MIDGARD_CHUNK_BYTES_K } from "@al-ft/midgard-core/codec/native-tx-field-access";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
@@ -129,4 +130,30 @@ export const ownReadsOf = (scene: Scene, cbor: string) => {
       ? [{ outRef, datumCbor: datum.to_cbor_hex() }]
       : [];
   });
+};
+
+/** The observe move `observeCbor`, `observeBytes` long, reads the field's
+ * `bytes` bytes from our publications, which landed. */
+export const expectObservedFromPublications = ({
+  scene,
+  observeCbor,
+  observeBytes,
+  bytes,
+}: {
+  readonly scene: Scene;
+  readonly observeCbor: string;
+  readonly observeBytes: number;
+  readonly bytes: number;
+}) => {
+  const reads = ownReadsOf(scene, observeCbor);
+  const chunks = reads.map(({ datumCbor }) =>
+    Buffer.from(Data.from<string>(datumCbor), "hex"),
+  );
+  expect(chunks).toHaveLength(Math.ceil(bytes / MIDGARD_CHUNK_BYTES_K));
+  expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(bytes);
+  expect(observeBytes).toBeLessThan(MIDGARD_CHUNK_BYTES_K);
+  const publishes = landed(scene).filter(({ hash }) =>
+    reads.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
+  );
+  expect(publishes.length).toBeGreaterThan(0);
 };

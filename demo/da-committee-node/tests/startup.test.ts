@@ -9,7 +9,6 @@ import {
   listenStartingServer,
   retryStartup,
 } from "../src/startup.js";
-import { isInstanceLockHeldElsewhere } from "../src/store/postgres.instance-lock.js";
 
 const coded = (message: string, code: string, syscall?: string) =>
   Object.assign(new Error(message), {
@@ -154,10 +153,7 @@ describe("committee node startup retry", () => {
           : Promise.resolve("runtime");
       },
       classify: (error) =>
-        isInstanceLockHeldElsewhere(error) ||
-        (error as Error).message === "held"
-          ? "waiting"
-          : "fatal",
+        (error as Error).message === "held" ? "waiting" : "fatal",
       onFailure: () => undefined,
       write: () => undefined,
       budgetMs: 60_000,

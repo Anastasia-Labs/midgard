@@ -22,8 +22,7 @@ type DepositIntent = {
   readonly value: Record<string, string>;
 };
 /**
- * `excludeOutRefs` is fixed when the intent is first journaled (absent on
- * intents journaled before it existed, which excluded nothing): the CLI
+ * `excludeOutRefs` is fixed when the intent is first journaled: the CLI
  * journals it as part of the submission id's intent.
  */
 type TransferIntent = {
@@ -31,20 +30,16 @@ type TransferIntent = {
   readonly from: UserRole;
   readonly to: UserRole;
   readonly value: Record<string, string>;
-  readonly excludeOutRefs?: readonly string[];
+  readonly excludeOutRefs: readonly string[];
 };
 
-/**
- * `submissionId`, `user` and `l2Value` are absent on intents journaled
- * before they were recorded.
- */
 export type WithdrawalIntent = {
-  readonly submissionId?: string;
-  readonly user?: UserRole;
+  readonly submissionId: string;
+  readonly user: UserRole;
   readonly l2OutRef: string;
   readonly l1Address: string;
   /** The selected output's value: what the payout must pay exactly. */
-  readonly l2Value?: Record<string, string>;
+  readonly l2Value: Record<string, string>;
 };
 
 export const requireText = (
@@ -180,7 +175,7 @@ export class JourneyUserSubmissions extends JourneyRuntime {
       this.nodeUrl,
       "--read-endpoint",
       this.readUrl,
-      ...(intent.excludeOutRefs ?? []).flatMap((outRef) => [
+      ...intent.excludeOutRefs.flatMap((outRef) => [
         "--exclude-out-ref",
         outRef,
       ]),
@@ -195,16 +190,8 @@ export class JourneyUserSubmissions extends JourneyRuntime {
     value: Value,
   ): Promise<TransferRecord> {
     const key = `transfer:${id}`;
-    const existing = this.journal.get<
-      TransferRecord | TransferIntent | { intent: true }
-    >(key);
+    const existing = this.journal.get<TransferRecord | TransferIntent>(key);
     if (existing !== undefined && "txId" in existing) return existing;
-    // Written by a journey whose transfers had no submission id: that
-    // submission cannot be resumed, and a new one could pay twice.
-    if (existing !== undefined && !("submissionId" in existing))
-      throw new FatalJourneyError(
-        `transfer ${id} was started without a submission id and its outcome was not recorded; see ${this.logDir}`,
-      );
     const intent: TransferIntent = existing ?? {
       submissionId: this.submissionId(id),
       from,
@@ -240,9 +227,7 @@ export class JourneyUserSubmissions extends JourneyRuntime {
       txId,
       selectedInputs: (result.selectedInputs ?? []) as string[],
       submissionId: intent.submissionId,
-      ...(intent.excludeOutRefs === undefined
-        ? {}
-        : { excludeOutRefs: intent.excludeOutRefs }),
+      excludeOutRefs: intent.excludeOutRefs,
     };
     this.journal.set(key, record);
     this.log(
@@ -258,7 +243,7 @@ export class JourneyUserSubmissions extends JourneyRuntime {
   private claimedOutRefs(user: UserRole) {
     const claimed = this.journal
       .withPrefix<WithdrawalRecord | WithdrawalIntent>("withdrawal:")
-      .filter((record) => record.user === undefined || record.user === user)
+      .filter((record) => record.user === user)
       .map((record) => record.l2OutRef);
     return [...new Set(claimed)].sort();
   }
@@ -282,9 +267,7 @@ export class JourneyUserSubmissions extends JourneyRuntime {
 
   transfers() {
     return this.journal
-      .withPrefix<
-        TransferRecord | TransferIntent | { intent: true }
-      >("transfer:")
+      .withPrefix<TransferRecord | TransferIntent>("transfer:")
       .filter((record): record is TransferRecord => "txId" in record);
   }
 
@@ -307,15 +290,13 @@ export class JourneyUserSubmissions extends JourneyRuntime {
     timeoutMs = this.txDeadline(target),
   ) {
     const { submissionId } = record;
-    if (submissionId === undefined)
-      return this.waitTx(record.txId, target, timeoutMs);
     return this.waitTxStatus(record.txId, target, timeoutMs, async () => {
       this.log(
         `L2 tx ${record.txId} is unknown to the node; resubmitting ${submissionId}`,
       );
       const { result } = await this.attempt({
         user: record.from,
-        args: this.transferArgs({ ...record, submissionId }),
+        args: this.transferArgs(record),
         label: "transfer-resubmit",
         submissionId,
       });

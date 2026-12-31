@@ -4,7 +4,7 @@ import {
   createNativeMpfBatchEngine,
   decodeStoredNodeBody,
   encodeStoredNodeBody,
-  encodeStoredNodeRecord,
+  encodeTrustedStoredNodeRecord,
   NATIVE_MPF_EMPTY_ROOT,
   NativeMpfClosureIncomplete,
   NativeMpfMutationRefused,
@@ -55,8 +55,8 @@ describe("stored-node binary codec", () => {
     const hashA = "aa".repeat(32);
     const hashB = "bb".repeat(32);
     const wire = Buffer.concat([
-      encodeStoredNodeRecord(hashA, leaf),
-      encodeStoredNodeRecord(hashB, branch),
+      encodeTrustedStoredNodeRecord(hashA, leaf),
+      encodeTrustedStoredNodeRecord(hashB, branch),
     ]);
     expect(parsePromotionRecords(wire)).toEqual([
       { hashHex: hashA, stored: leaf },

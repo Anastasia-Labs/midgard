@@ -36,7 +36,7 @@ const buildFieldFixture = (itemBytes: number) => {
   expect(collection.items).toHaveLength(2);
   const item = collection.items[0]!;
   expect(item.bytes.length).toBe(itemBytes);
-  return { collection, item, probeItem };
+  return { collection, item };
 };
 
 describe("complete-item versus bounded-chunk semantic equivalence V1", () => {

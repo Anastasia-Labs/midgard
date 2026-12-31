@@ -146,39 +146,3 @@ export interface FieldCarriagePrerequisitePort<
 
 export const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
-
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-export const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-export const outRef = (utxo: UTxO): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;

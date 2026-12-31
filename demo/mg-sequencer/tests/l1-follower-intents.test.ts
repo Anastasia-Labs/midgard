@@ -5,10 +5,10 @@
  *
  * - a live, wanted intent the mempool lacks gets its exact journaled bytes,
  *   at most once per tip; one in the mempool is left alone;
- * - an intent whose family predicate fails (a merge of a header the landed queue does not
- *   hold at its head) is abandoned; one whose predicate holds (an
- *   attestation of a landed header, a payout funding step over live
- *   inputs) is sent; each predicate's polarities are in
+ * - an intent whose family predicate fails (a merge of a header the landed
+ *   queue does not hold at its head) is abandoned; one whose predicate holds
+ *   (a merge of the landed head, a dispute defense step over live inputs) is
+ *   sent; each predicate's polarities are in
  *   `l1-follower-intent-predicates.test.ts`;
  * - a landed intent, and one a foreign transaction beat to an input, are
  *   never sent;

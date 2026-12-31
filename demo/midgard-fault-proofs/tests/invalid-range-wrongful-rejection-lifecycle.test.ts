@@ -1,15 +1,8 @@
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import { computeMidgardNativeTxId } from "@al-ft/midgard-core";
 import {
   deriveMidgardForcedTxProofSource,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import {
-  ForcedInclusionTxV1Schema,
-  OutputReference,
-  Proof,
-  ROOT_DOMAINS,
-} from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { forcedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -28,7 +21,6 @@ import {
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { forcedTxFromCoreCompact } from "../src/step-support.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
-import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { admitNativeInclusionTwoStepArtifact } from "../src/workflow/native-inclusion-two-step.admit-native-inclusion-two-step-artifact.js";
 import { NATIVE_INCLUSION_TWO_STEP_ARTIFACT } from "../src/workflow/native-inclusion-two-step.parse-artifact.js";
 import { buildCatalogueDeploymentInfo } from "./support/emulator/catalogue.js";
@@ -41,6 +33,7 @@ import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
+import { singleForcedLeafMembership } from "./support/forced-leaf-membership.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
@@ -121,28 +114,7 @@ const stageForcedRejection = async (interval: {
     },
   } as const;
   const key = base.eventKey.ForcedTransactionEventKey.tx_order_id;
-  const keyBytes = Buffer.from(Data.to(key, OutputReference), "hex");
-  const valueBytes = Buffer.from(
-    Data.to(leaf as never, ForcedInclusionTxV1Schema as never),
-    "hex",
-  );
-  const root = await buildCountedRoot(ROOT_DOMAINS.forcedTransactionsV1, [
-    { key: keyBytes, value: valueBytes },
-  ]);
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  await trie.insert(keyBytes, valueBytes);
-  const membershipProof = await trie.prove(keyBytes);
-  const membership = {
-    domain: root.domain,
-    root: root.root,
-    phas_root: root.phasRoot,
-    count: root.count,
-    key,
-    value: leaf,
-    proof: Data.from(membershipProof.toCBOR().toString("hex"), Proof),
-  };
+  const { root, membership } = await singleForcedLeafMembership(key, leaf);
   const requestedHeader = {
     ...base.header,
     forcedTransactionsRoot: root.root,

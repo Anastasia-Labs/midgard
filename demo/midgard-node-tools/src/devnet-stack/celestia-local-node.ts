@@ -22,6 +22,7 @@ import {
   writeDurableJson,
   writeOnceFile,
 } from "./durable.js";
+import { signalGroup } from "./lock.js";
 
 export type LocalNodeCelestiaState = {
   readonly mode: "local-node";
@@ -99,18 +100,6 @@ export const isOwned = (pid: number, home: string, role: string): boolean => {
     return `\0${environ}\0`.includes(`\0${MARKER_ENV}=${home}#${role}\0`);
   } catch {
     return false;
-  }
-};
-
-const signalGroup = (pid: number, signal: NodeJS.Signals): void => {
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // Already exited.
-    }
   }
 };
 

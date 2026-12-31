@@ -98,9 +98,7 @@ const fixture = async () => {
   const [protocolInput] = await funding.utxosAt(scriptAddress);
   if (protocolInput === undefined) throw new Error("protocol input missing");
 
-  const config = {
-    ...(await emulatorCommitteeConfig(responder.seedPhrase)),
-  };
+  const config = await emulatorCommitteeConfig(responder.seedPhrase);
   const follower = await emulatorFollower(config);
   closers.push(follower.close);
   await follower.forward();

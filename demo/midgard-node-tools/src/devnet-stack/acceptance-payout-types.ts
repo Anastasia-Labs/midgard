@@ -14,7 +14,6 @@ export type AcceptanceTransaction = Readonly<{
     typeof import("@lucid-evolution/lucid").coreToTxOutput
   >[];
   mint: Readonly<Assets>;
-  policies: readonly string[];
   /** Reward script hashes in canonical Cardano Reward-redeemer index order (empty string for non-script entries). */
   withdrawals: readonly string[];
   redeemers: ReadonlyMap<string, string>;

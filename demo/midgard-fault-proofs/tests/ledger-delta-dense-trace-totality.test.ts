@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   detectTransitionTraceFaults,
   TRANSITION_TRACE_FAULT_KINDS,
-  type TransitionTraceDetection,
   type TransitionTraceFaultKind,
 } from "../src/transition-trace/index.js";
 import {
@@ -28,6 +27,36 @@ import {
   withdrawalInfo,
 } from "./ledger-delta-dense-trace-totality.native-material.js";
 import { probes } from "./ledger-delta-dense-trace-totality.probes.js";
+
+const expectDenseChain = (
+  reconstruction: Awaited<ReturnType<typeof reconstruct>>,
+  finalRoot: string,
+) => {
+  const ordered = reconstruction.transitionTrace;
+  expect(ordered[0]!.value.pre_utxos_root).toBe(
+    reconstruction.header.prevUtxosRoot,
+  );
+  for (let index = 0; index < ordered.length - 1; index += 1) {
+    expect(ordered[index]!.value.post_utxos_root).toBe(
+      ordered[index + 1]!.value.pre_utxos_root,
+    );
+  }
+  expect(ordered.at(-1)!.value.post_utxos_root).toBe(
+    reconstruction.header.utxosRoot,
+  );
+  expect(reconstruction.header.utxosRoot).toBe(finalRoot);
+
+  for (const source of reconstruction.sourceEvents) {
+    const mapped = reconstruction.eventToStepByFingerprint.get(
+      source.fingerprint,
+    );
+    expect(mapped).toBeDefined();
+    const step =
+      reconstruction.transitionTrace[Number(mapped!.value.step_index)];
+    expect(step).toBeDefined();
+    expect(step!.value.event_key).toEqual(source.eventKey);
+  }
+};
 
 describe("ledger-delta dense trace totality v1", () => {
   it("reconstructs a dense normal-transaction trace with every intermediate root reproduced and no operation missing or extra", async () => {
@@ -149,30 +178,7 @@ describe("ledger-delta dense trace totality v1", () => {
     expect(reconstruction.sourceEvents).toHaveLength(4);
     expect(reconstruction.eventToStep).toHaveLength(4);
 
-    const ordered = reconstruction.transitionTrace;
-    expect(ordered[0]!.value.pre_utxos_root).toBe(
-      reconstruction.header.prevUtxosRoot,
-    );
-    for (let index = 0; index < ordered.length - 1; index += 1) {
-      expect(ordered[index]!.value.post_utxos_root).toBe(
-        ordered[index + 1]!.value.pre_utxos_root,
-      );
-    }
-    expect(ordered.at(-1)!.value.post_utxos_root).toBe(
-      reconstruction.header.utxosRoot,
-    );
-    expect(reconstruction.header.utxosRoot).toBe(r3);
-
-    for (const source of reconstruction.sourceEvents) {
-      const mapped = reconstruction.eventToStepByFingerprint.get(
-        source.fingerprint,
-      );
-      expect(mapped).toBeDefined();
-      const step =
-        reconstruction.transitionTrace[Number(mapped!.value.step_index)];
-      expect(step).toBeDefined();
-      expect(step!.value.event_key).toEqual(source.eventKey);
-    }
+    expectDenseChain(reconstruction, r3);
   });
 
   it("reconstructs a dense forced-transaction trace with every intermediate root reproduced and no operation missing or extra", async () => {
@@ -303,30 +309,7 @@ describe("ledger-delta dense trace totality v1", () => {
     expect(reconstruction.sourceEvents).toHaveLength(4);
     expect(reconstruction.eventToStep).toHaveLength(4);
 
-    const ordered = reconstruction.transitionTrace;
-    expect(ordered[0]!.value.pre_utxos_root).toBe(
-      reconstruction.header.prevUtxosRoot,
-    );
-    for (let index = 0; index < ordered.length - 1; index += 1) {
-      expect(ordered[index]!.value.post_utxos_root).toBe(
-        ordered[index + 1]!.value.pre_utxos_root,
-      );
-    }
-    expect(ordered.at(-1)!.value.post_utxos_root).toBe(
-      reconstruction.header.utxosRoot,
-    );
-    expect(reconstruction.header.utxosRoot).toBe(r3);
-
-    for (const source of reconstruction.sourceEvents) {
-      const mapped = reconstruction.eventToStepByFingerprint.get(
-        source.fingerprint,
-      );
-      expect(mapped).toBeDefined();
-      const step =
-        reconstruction.transitionTrace[Number(mapped!.value.step_index)];
-      expect(step).toBeDefined();
-      expect(step!.value.event_key).toEqual(source.eventKey);
-    }
+    expectDenseChain(reconstruction, r3);
   });
 
   it("maps every enabled fault kind to a classified detection with a total event-to-step mapping", async () => {
@@ -444,10 +427,6 @@ describe("ledger-delta dense trace totality v1", () => {
     // TRANSITION_TRACE_FAULT_KINDS is read directly off detect.ts — nothing
     // here re-lists the kind strings — so a new kind added there without a
     // probe fails this assertion instead of silently going unmapped.
-    const detectionsByKind = new Map<
-      TransitionTraceFaultKind,
-      readonly TransitionTraceDetection[]
-    >();
     const seenKinds = new Set<TransitionTraceFaultKind>();
     for (const probe of probes) {
       const detections = await probe.run();
@@ -458,7 +437,6 @@ describe("ledger-delta dense trace totality v1", () => {
             detection.invariant === probe.invariant,
         ),
       ).toBe(true);
-      detectionsByKind.set(probe.kind, detections);
       for (const detection of detections) {
         seenKinds.add(detection.kind);
       }
@@ -668,8 +646,6 @@ describe("ledger-delta dense trace totality v1", () => {
     const stepBSubstituted: SDK.TransitionStep = {
       ...stepB,
       post_utxos_root: h32(940),
-      pre_fees_collected: 0n,
-      post_fees_collected: 0n,
     };
     const substitutedDetections = await detectTransitionTraceFaults(
       await reconstruct(

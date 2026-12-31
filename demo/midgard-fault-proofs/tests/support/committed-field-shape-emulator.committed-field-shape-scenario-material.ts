@@ -170,8 +170,6 @@ export type CommittedFieldShapeScenario = {
   readonly fieldIndex: number;
   readonly committedPreimage: Buffer;
   readonly inclusion: SubmitStep01TxInclusion;
-  readonly transactionsRoot: string;
-  readonly l2TransactionCount: bigint;
   readonly setup: Awaited<ReturnType<typeof setupFraudulentBlock>>;
 };
 
@@ -420,8 +418,6 @@ export const setupCommittedFieldShapeScenario = async ({
     fieldIndex: material.fieldIndex,
     committedPreimage: material.committedPreimage,
     inclusion,
-    transactionsRoot,
-    l2TransactionCount: 1n,
     setup,
   };
 };

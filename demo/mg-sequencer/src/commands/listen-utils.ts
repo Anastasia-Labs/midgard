@@ -4,9 +4,6 @@ import type { MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
 import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import type { MidgardSubmittedTx } from "@al-ft/midgard-validation/ledger-tx/types";
 
-/**
- * Paths that require explicit admin-key authorization.
- */
 export const ADMIN_ROUTE_PATHS: ReadonlySet<string> = new Set([
   "/init",
   "/commit",
@@ -23,15 +20,9 @@ export const ADMIN_ROUTE_PATHS: ReadonlySet<string> = new Set([
 const normalizePath = (path: string): string =>
   path.startsWith("/") ? path.replace(/\/+$/, "") || "/" : `/${path}`;
 
-/**
- * Returns whether a path belongs to the admin-only route set.
- */
 export const isAdminRoutePath = (path: string): boolean =>
   ADMIN_ROUTE_PATHS.has(normalizePath(path));
 
-/**
- * Result of evaluating admin-route authorization.
- */
 export type AdminRouteAuthorization =
   | { readonly authorized: true }
   | {
@@ -40,9 +31,6 @@ export type AdminRouteAuthorization =
       readonly error: string;
     };
 
-/**
- * Validates the provided admin key against the configured one.
- */
 export const authorizeAdminRoute = (
   configuredAdminKey: string,
   providedAdminKey: string | undefined,
@@ -69,9 +57,6 @@ export const authorizeAdminRoute = (
   return { authorized: true };
 };
 
-/**
- * Validation result for a submitted canonical transaction CBOR payload.
- */
 export type SubmitTxValidation =
   | {
       readonly ok: true;
@@ -84,9 +69,6 @@ export type SubmitTxValidation =
       readonly error: string;
     };
 
-/**
- * Validates maximum size and non-emptiness for a submitted canonical tx.
- */
 export const validateSubmitTxCanonicalCbor = (
   txCanonicalCbor: Uint8Array,
   maxTxBytes: number,

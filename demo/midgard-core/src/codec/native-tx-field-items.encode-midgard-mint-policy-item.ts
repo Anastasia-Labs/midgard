@@ -1,5 +1,6 @@
 import { encodeCborInteger } from "./cbor.js";
-import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
+import { exactBytes } from "./native-tx-field-access.decode-midgard-field-array-header-at.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 import {
   encodeMidgardDefiniteBytes,
   MIDGARD_HASH28_ITEM_BYTES,
@@ -13,25 +14,6 @@ import { compareMidgardAssetKeyBytes } from "./value.js";
 // would drop it silently — the two canonical encoders keep their own modules as
 // their single export site, and {@link encodeMidgardFieldItems} below is the
 // one place that dispatches all nine.
-
-export const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
-};
-
-export const exactBytes = (
-  value: Uint8Array,
-  length: number,
-  label: string,
-): Buffer => {
-  if (value.length !== length) {
-    return fail(`${label} must be ${length} bytes`, `got=${value.length}`);
-  }
-  return Buffer.from(value);
-};
 
 // §5.3 fields 0/1 — spend and reference inputs, fixed 3-byte output index
 

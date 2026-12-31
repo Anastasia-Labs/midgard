@@ -124,8 +124,7 @@ describe("ledger witnesses replay exactly as the full store", () => {
 
   it("collapses a two-leaf branch to a leaf", async () => {
     const entries = testLedgerEntries(0, 2);
-    const { ledger } = await persisted(entries);
-    const { expected } = await expectWitnessReplays(entries, {
+    const { ledger, expected } = await expectWitnessReplays(entries, {
       mutations: [event([0], [])],
       keys: [testOutRef(0), testOutRef(1)],
     });

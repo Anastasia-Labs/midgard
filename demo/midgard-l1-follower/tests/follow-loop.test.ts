@@ -7,8 +7,6 @@ import {
   FOLLOWER_APPLY_STUCK,
   FOLLOWER_CATCHING_UP,
   FOLLOWER_WAITING,
-  type FollowStatus,
-  openSqliteFactStore,
   stepSettled,
 } from "../src/index.js";
 import {
@@ -18,9 +16,16 @@ import {
   dumpStore,
   forkCorpus,
   SIM_ORIGIN,
-  simStoreOptions,
 } from "../src/testing/index.js";
-import { appliedAll, follow, script, UNSPENT } from "./support/follow-loop.js";
+import {
+  appliedAll,
+  behind,
+  follow,
+  openStore,
+  reasons,
+  script,
+  UNSPENT,
+} from "./support/follow-loop.js";
 import { FIXTURE_PROJECTION, SIM_K } from "./support/fork-sim.js";
 
 const corpus = forkCorpus(SIM_K);
@@ -32,20 +37,6 @@ const eventsOf = (name: string): readonly ChainSyncEvent[] =>
 /** A short scenario, and a long one (a 2k lead) whose spends fall past k. */
 const short = eventsOf(corpus[0]!.name);
 const long = eventsOf(`reland pruned around a depth-${SIM_K} rollback`);
-const lastTip = (events: readonly ChainSyncEvent[]) =>
-  events[events.length - 1]!.tip;
-/** The events as a lagging follower sees them: every tip is the final one. */
-const behind = (events: readonly ChainSyncEvent[]): ChainSyncEvent[] =>
-  events.map((event) => ({ ...event, tip: lastTip(events) }));
-
-const openStore = (): FactStore =>
-  openSqliteFactStore({
-    ...simStoreOptions([FIXTURE_PROJECTION], SIM_K, "sqlite"),
-    path: ":memory:",
-  });
-
-const reasons = (status: FollowStatus): string[] =>
-  status.readiness.map((r) => r.reason);
 
 /** Applies `s`'s events once, so a later run resumes from the store. */
 const caughtUpStore = async (events: readonly ChainSyncEvent[]) => {

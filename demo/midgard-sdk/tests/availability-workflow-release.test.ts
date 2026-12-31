@@ -1,5 +1,3 @@
-import "./availability-workflow-release.transaction.js";
-
 import { describe, expect, it } from "vitest";
 
 import {

@@ -120,7 +120,6 @@ export const prepareNetworkIdFromCanonicalEvidence = async ({
   };
 };
 
-/** Plans field-2's canonical tier for an output-network claim. */
 export const witnessSetCompactCborOfNetworkIdPrepared = (
   prepared:
     | PreparedNetworkIdProof

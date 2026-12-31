@@ -13,6 +13,7 @@ import { parseE2EL2StressSummary } from "../src/commands/e2e-stress-l2-throughpu
 import { type StressSubmitTransfer } from "../src/commands/e2e-stress-l2-throughput/types.js";
 import {
   corpusRow,
+  fakeSubmitResponse,
   fakeUtxo,
   jsonClone,
   makeClock,
@@ -39,17 +40,13 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(request.index + 1),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"22".repeat(32)}#${request.index.toString()}`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(
+        request,
+        txHashForIndex(request.index + 1),
+        `${"22".repeat(32)}#${request.index.toString()}`,
+      ),
+    );
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
       expect(String(input)).toContain("/tx-status?tx_hash=");
       return responseJson({
@@ -323,17 +320,13 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(request.index + 20),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"77".repeat(32)}#${request.index.toString()}`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(
+        request,
+        txHashForIndex(request.index + 20),
+        `${"77".repeat(32)}#${request.index.toString()}`,
+      ),
+    );
     const fetchUtxos = vi.fn(async () => {
       throw new Error("serial stress must not preflight per-transfer UTxOs");
     });
@@ -374,17 +367,13 @@ describe("e2e-stress-l2-throughput runner", () => {
       commitObservationTimeoutMs: "10000",
       finalityObserverMaxConcurrentRequests: "2",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(request.index + 30),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"88".repeat(32)}#${request.index.toString()}`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(
+        request,
+        txHashForIndex(request.index + 30),
+        `${"88".repeat(32)}#${request.index.toString()}`,
+      ),
+    );
     const statusReadsByTx = new Map<string, number>();
     let activeFinalityReads = 0;
     let maxActiveFinalityReads = 0;
@@ -433,17 +422,13 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(request.index + 40),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"99".repeat(32)}#${request.index.toString()}`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(
+        request,
+        txHashForIndex(request.index + 40),
+        `${"99".repeat(32)}#${request.index.toString()}`,
+      ),
+    );
     const fetchImpl = vi.fn(async () => {
       abortController.abort(new Error("test abort"));
       return responseJson({ status: "accepted" });
@@ -481,17 +466,9 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(7),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"55".repeat(32)}#0`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(request, txHashForIndex(7), `${"55".repeat(32)}#0`),
+    );
 
     const result = await runE2EL2StressThroughput(config, {
       submitTransfer,
@@ -527,17 +504,9 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(8),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"66".repeat(32)}#0`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(request, txHashForIndex(8), `${"66".repeat(32)}#0`),
+    );
     let txStatusPolls = 0;
 
     const result = await runE2EL2StressThroughput(config, {
@@ -650,17 +619,12 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(10),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"aa".repeat(32)}#0`],
-      requestedAssets: { lovelace: 1_000n },
-      changeAssets: { lovelace: 500n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(request, txHashForIndex(10), `${"aa".repeat(32)}#0`, {
+        requestedAssets: { lovelace: 1_000n },
+        changeAssets: { lovelace: 500n },
+      }),
+    );
 
     const result = await runE2EL2StressThroughput(config, {
       submitTransfer,
@@ -748,17 +712,13 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(request.index + 70),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"bb".repeat(32)}#${request.index.toString()}`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(
+        request,
+        txHashForIndex(request.index + 70),
+        `${"bb".repeat(32)}#${request.index.toString()}`,
+      ),
+    );
 
     const result = await runE2EL2StressThroughput(config, {
       submitTransfer,
@@ -789,17 +749,9 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "1000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(9),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"33".repeat(32)}#0`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(request, txHashForIndex(9), `${"33".repeat(32)}#0`),
+    );
 
     const result = await runE2EL2StressThroughput(config, {
       submitTransfer,
@@ -834,17 +786,9 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "100000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(80),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"cc".repeat(32)}#0`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(request, txHashForIndex(80), `${"cc".repeat(32)}#0`),
+    );
     let polls = 0;
     const fetchImpl = vi.fn(async () => {
       polls += 1;
@@ -880,17 +824,9 @@ describe("e2e-stress-l2-throughput runner", () => {
       acceptanceTimeoutMs: "100000",
       commitObservationTimeoutMs: "1000",
     });
-    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) => ({
-      txId: txHashForIndex(81),
-      status: "queued",
-      senderAddress: request.walletAddress,
-      destinationAddress: request.destinationAddress,
-      selectedInputs: [`${"cd".repeat(32)}#0`],
-      requestedAssets: { lovelace: 1_000_000n },
-      changeAssets: { lovelace: 9_000_000n },
-      walletSeedSource: request.walletSeedSource,
-      nodeEndpoint: request.config.nodeEndpoint,
-    }));
+    const submitTransfer = vi.fn<StressSubmitTransfer>(async (request) =>
+      fakeSubmitResponse(request, txHashForIndex(81), `${"cd".repeat(32)}#0`),
+    );
     let polls = 0;
     const fetchImpl = vi.fn(async () => {
       polls += 1;
@@ -930,7 +866,6 @@ describe("e2e-stress-l2-throughput runner", () => {
     const submitTransfer = vi.fn<StressSubmitTransfer>(async () => {
       throw new Error("open-loop must not call submit-l2-transfer");
     });
-    const observedSamples: unknown[] = [];
     let submittedAtValues: number[] = [];
 
     const result = await runE2EL2StressThroughput(config, {
@@ -991,10 +926,7 @@ describe("e2e-stress-l2-throughput runner", () => {
         await writeFile(paths.noopCalibrationJson, "{}\n", "utf8");
         return { exitCode: 0, signal: null };
       },
-      collectAggregateObserverSample: async (sample) => {
-        observedSamples.push(sample);
-        return { ok: true };
-      },
+      collectAggregateObserverSample: async () => ({ ok: true }),
       collectStageMetricSources: async ({ txHashes }) => ({
         l2Acceptances: txHashes.map((txHash, index) => ({
           txHash,
@@ -1010,7 +942,6 @@ describe("e2e-stress-l2-throughput runner", () => {
     });
 
     expect(submitTransfer).not.toHaveBeenCalled();
-    expect(observedSamples.length).toBeGreaterThanOrEqual(0);
     expect(result.summary.loadModel).toBe("open-loop-upper-bound");
     expect(result.summary.workloadProfile).toBe("synthetic-admission");
     expect(result.summary.rateSemantics).toBe("offered_tps_uncalibrated");

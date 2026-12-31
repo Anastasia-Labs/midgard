@@ -142,17 +142,10 @@ export const witnessScriptDecodingConfigFromBinding = (input: {
 export type WitnessScriptDecodingAuthenticatedStage = Readonly<{
   fraudulentBlockOutRef: string;
   threadOutRef?: string;
-  threadUtxo?: UTxO;
-  threadToken?: Readonly<{ unit: string; fraudulentHeaderHash: string }>;
   stateQueueBlockOutRef?: string;
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
-  publishedCarriageUtxos?: readonly UTxO[];
-  certificateUtxo?: UTxO;
-  validFrom?: bigint;
-  validTo?: bigint;
 }>;

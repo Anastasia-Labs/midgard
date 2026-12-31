@@ -144,9 +144,6 @@ export const openFundedDispute = async (
     readonly caseHistory?: (
       authentic: ValidationTraceCaseHistory,
     ) => ValidationTraceCaseHistory;
-    /** How many blocks under the tip a signed transaction of the watcher's
-     * is final, read at each observation; by default the tip. */
-    readonly releaseDepth?: () => number;
   } = {},
 ) => {
   const { h } = scene;
@@ -195,7 +192,6 @@ export const openFundedDispute = async (
     if (scene.l1.signedCbors.has(hash)) rebroadcasts.push(cbor);
     return await submit(cbor);
   };
-  const { releaseDepth } = options;
 
   /** One watcher turn: bind the permit to a fresh run, then run it. The run
    * makes one move unless `chain`, carrying on over its own moves in the
@@ -229,7 +225,7 @@ export const openFundedDispute = async (
       signer,
       deployment,
       removal: options.removal ?? unobservedRemoval,
-      releaseDepth: (releaseDepth?.() ?? 0) + 1,
+      releaseDepth: 1,
       caseHistory,
       // Our publications stand as the emulator shows them.
       publications: emulatorPublicationObserver(h.proverLucid),
@@ -262,8 +258,6 @@ export const openFundedDispute = async (
     caseHistory: authentic,
     rebroadcasts,
     turn,
-    /** The process the dispute runs in now. */
-    process: () => process,
     /** Every transaction the dispute's processes were asked to submit,
      * oldest process first. */
     sent: () => processes.flatMap((each) => each.sent()),

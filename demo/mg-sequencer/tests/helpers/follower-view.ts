@@ -11,7 +11,10 @@ import type { ProjectedEvent } from "@al-ft/midgard-l1-follower/events";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import { reconcileFollowerEvents } from "../../src/database/follower-events.js";
+import {
+  type FollowerIngestionOutcome,
+  reconcileFollowerEvents,
+} from "../../src/database/follower-events.js";
 import { countOrphansAwaitingRecovery } from "../../src/database/follower-orphan-repair.js";
 import { PendingBlockFinalizationsDB } from "../../src/database/index.js";
 import { DatabaseError } from "../../src/database/utils/common.js";
@@ -168,3 +171,15 @@ export const ingestFollowerViewUnowned = (
       );
     return outcome.ingestion;
   });
+
+/** The identity the follower's key set records (its own outref encoding). */
+export const identityOf = (event: ProjectedEvent) => ({
+  event_id: Buffer.from(event.idCbor, "hex"),
+  l1_event_key: Buffer.from(event.key, "hex"),
+  l1_origin_outref: encodeOutRef(event.admission.outRef),
+});
+
+export const applied = (outcome: FollowerIngestionOutcome) => {
+  if (outcome.kind !== "applied") throw new Error(`outcome ${outcome.kind}`);
+  return outcome.ingestion;
+};

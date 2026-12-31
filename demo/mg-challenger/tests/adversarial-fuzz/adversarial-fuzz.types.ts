@@ -2,7 +2,6 @@ import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKUsers from "@al-ft/midgard-sdk/users";
-import type { FuzzRng } from "@al-ft/midgard-test-support/plutus-data-fuzz";
 import type { CML, UTxO } from "@lucid-evolution/lucid";
 
 import type { WatcherInstalledWorkflowCategory } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
@@ -79,13 +78,11 @@ export type MintedL1ForcedTxOrder = Readonly<{
 /** Optional carriage material needed to publish a forced tx order on L1. */
 export type MintForcedTxOrderInput = Readonly<{
   readonly submittedTxCbor: Buffer;
-  readonly lovelace?: bigint;
 }>;
 
 export type MintDepositInput = Readonly<{
   readonly l2Address: string;
   readonly lovelace: bigint;
-  readonly additionalAssets?: Readonly<Record<string, bigint>>;
   readonly l2Datum?: string | null;
 }>;
 
@@ -93,7 +90,6 @@ export type MintWithdrawalInput = Readonly<{
   readonly l2OutRef: SDK.OutputReference;
   readonly l2OwnerKey: CML.PrivateKey;
   readonly l2Value: bigint;
-  readonly additionalAssets?: ReadonlyMap<string, ReadonlyMap<string, bigint>>;
   readonly l1Address: SDK.AddressData;
   readonly corruptSignature?: boolean;
 }>;
@@ -103,8 +99,6 @@ export type MintWithdrawalInput = Readonly<{
  * restored to its clean post-deployment snapshot.
  */
 export type AdversarialBuildContext = Readonly<{
-  readonly rng: FuzzRng;
-  readonly seed: number;
   readonly operatorVkey: string;
   readonly genesisHeaderHash: string;
   readonly genesisUtxosRoot: string;

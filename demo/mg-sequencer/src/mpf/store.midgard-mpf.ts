@@ -258,10 +258,6 @@ export class MidgardMpf {
     });
   }
 
-  public resetToEmpty(): Effect.Effect<void, MpfError> {
-    return this.resetToRoot(MPF_EMPTY_ROOT);
-  }
-
   public close(): Effect.Effect<void, MpfError> {
     return Effect.void;
   }

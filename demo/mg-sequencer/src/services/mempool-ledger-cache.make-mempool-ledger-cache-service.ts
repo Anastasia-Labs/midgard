@@ -371,26 +371,9 @@ export const makeMempoolLedgerCacheService = (
           persistenceTail,
           nextPersistence,
         );
-        const decisionCompleted = yield* Ref.make(false);
-        const persistenceCompleted = yield* Ref.make(false);
         const persisted = yield* Ref.make(false);
-        const finish = (
-          completed: Ref.Ref<boolean>,
-          deferred: Deferred.Deferred<void>,
-        ) =>
-          Ref.modify(completed, (alreadyCompleted) =>
-            alreadyCompleted
-              ? ([false, true] as const)
-              : ([true, true] as const),
-          ).pipe(
-            Effect.flatMap((shouldComplete) =>
-              shouldComplete
-                ? Deferred.succeed(deferred, undefined).pipe(Effect.asVoid)
-                : Effect.void,
-            ),
-          );
-        const finishDecision = finish(decisionCompleted, nextDecision);
-        const finishPersistence = finish(persistenceCompleted, nextPersistence);
+        const finishDecision = Deferred.succeed(nextDecision, undefined);
+        const finishPersistence = Deferred.succeed(nextPersistence, undefined);
         const poison = poisonEpoch(currentEpoch, sequence, previousPersistence);
         const protect = <A, E, R>(
           effect: Effect.Effect<A, E, R>,

@@ -18,6 +18,12 @@ export const prng = (seed: number) => {
 
 export type Prng = ReturnType<typeof prng>;
 
+export const bytes = (length: number, next: () => number): Uint8Array => {
+  const out = new Uint8Array(length);
+  for (let i = 0; i < length; i++) out[i] = next() & 0xff;
+  return out;
+};
+
 /** Bytes that zstd cannot shrink. */
 export const randomBytes = (next: Prng, length: number): Buffer => {
   const words = Buffer.allocUnsafe(Math.ceil(length / 4) * 4);

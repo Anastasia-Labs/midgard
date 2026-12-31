@@ -224,7 +224,6 @@ describe("output helpers", () => {
       },
     );
 
-    expect(output.datum).toBeDefined();
     expect(output.datum?.kind).toBe("inline");
   });
 

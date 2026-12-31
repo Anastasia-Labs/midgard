@@ -1,4 +1,3 @@
-import { createDaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
 import { expect, it } from "vitest";
 
 import { captureAcceptanceNativeRead } from "../src/devnet-stack/acceptance-native-boundary.js";
@@ -7,16 +6,10 @@ import {
   ogmiosFixture,
   POINT,
   readConfig,
+  refs,
+  scope,
 } from "./acceptance-native.fixture.js";
 import { waitFor } from "./helpers/native-chain-sync.config.js";
-
-const refs = [{ txHash: "ee".repeat(32), outputIndex: 2 }];
-const scope = (signal?: AbortSignal, timeoutMs = 2000) =>
-  createDaAvailabilityReadScope({
-    deadlineEpochMs: Date.now() + timeoutMs,
-    attemptTimeoutMs: timeoutMs,
-    signal,
-  });
 
 it("reads exact acquired current outputs losslessly and joins both physical owners before returning", async () => {
   const server = await ogmiosFixture();

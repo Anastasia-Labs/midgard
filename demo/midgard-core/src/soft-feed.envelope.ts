@@ -123,7 +123,7 @@ export const signingDigestV2 = (
     )
     .digest();
 
-export const parseSignerVkey = (signer: SoftFeedSigner): Buffer => {
+const parseSignerVkey = (signer: SoftFeedSigner): Buffer => {
   const operatorVkey = Buffer.from(signer.verificationKeyHex, "hex");
   if (operatorVkey.length !== 32) {
     throw new Error("SoftFeedSigner verificationKeyHex must be 32 bytes");
@@ -137,6 +137,28 @@ export const signDigest = (signer: SoftFeedSigner, digest: Buffer): Buffer => {
     throw new Error("SoftFeedSigner signature must be 64 bytes");
   }
   return signature;
+};
+
+export const buildBatchSigningHeader = (
+  header: SoftFeedHeaderSignInput,
+  signer: SoftFeedSigner,
+): BatchSigningHeader => {
+  const operatorVkey = parseSignerVkey(signer);
+  return {
+    hubOraclePolicyId: requireLength(
+      header.hubOraclePolicyId,
+      28,
+      "soft_feed.policy_id",
+    ),
+    parentHeaderHash: requireLength(
+      header.parentHeaderHash,
+      28,
+      "soft_feed.parent_header",
+    ),
+    seq: header.seq,
+    publishedAtMs: header.publishedAtMs,
+    operatorVkey,
+  };
 };
 
 /**
@@ -166,22 +188,7 @@ export const signSoftFeedWire = (
   >,
   signer: SoftFeedSigner,
 ): Buffer => {
-  const operatorVkey = parseSignerVkey(signer);
-  const fullHeader: BatchSigningHeader = {
-    hubOraclePolicyId: requireLength(
-      header.hubOraclePolicyId,
-      28,
-      "soft_feed.policy_id",
-    ),
-    parentHeaderHash: requireLength(
-      header.parentHeaderHash,
-      28,
-      "soft_feed.parent_header",
-    ),
-    seq: header.seq,
-    publishedAtMs: header.publishedAtMs,
-    operatorVkey,
-  };
+  const fullHeader = buildBatchSigningHeader(header, signer);
   const signature = signDigest(
     signer,
     signingDigestV2(

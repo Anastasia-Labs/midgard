@@ -1,12 +1,11 @@
 /**
  * Types for `ledger-output-proof-replay.vectors.mjs`.
  *
- * The rows are authored as plain ESM so the generator can load them on bare
- * `node` without a build step; this file lets the vitest suites consume them
- * with the types the trace builder exposes. A name here that no longer exists
- * in `src/` degrades silently to `any`, so the export list is checked against
- * the real module by `tests/ledger-output-proof-split-span.test.ts`, and every
- * row is driven through the real trace builder and its claims checked.
+ * This file lets the vitest suites consume the rows with the types the trace
+ * builder exposes. A name here that no longer exists in `src/` degrades
+ * silently to `any`, so the export list is checked against the real module by
+ * `tests/ledger-output-proof-split-span.test.ts`, and every row is driven
+ * through the real trace builder and its claims checked.
  */
 
 import type {

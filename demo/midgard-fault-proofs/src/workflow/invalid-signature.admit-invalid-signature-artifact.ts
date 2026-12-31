@@ -35,8 +35,6 @@ import {
   INVALID_SIGNATURE_ARTIFACT,
   type InvalidSignatureArtifact,
   parseAddressWitnesses,
-  parseWitnessSet,
-  record,
 } from "./invalid-signature.parse-address-witnesses.js";
 import {
   canonicalHex,
@@ -45,9 +43,11 @@ import {
   HEX_28,
   HEX_32,
   NATURAL_DECIMAL,
+  parseWitnessSet,
   safeNaturalNumber,
 } from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { stringKeyedRecord } from "./plain-record.js";
 
 export const admitInvalidSignatureArtifact = (
   value: unknown,
@@ -81,7 +81,10 @@ export const admitInvalidSignatureArtifact = (
   ) {
     throw new Error("invalid-signature artifact identity changed");
   }
-  const witnessSet = parseWitnessSet(parsed.witnessSet);
+  const witnessSet = parseWitnessSet(
+    parsed.witnessSet,
+    "invalid-signature witness set",
+  );
   const addressWitnesses = parseAddressWitnesses(parsed.addressWitnesses);
   const artifact = Object.freeze({
     schemaVersion: INVALID_SIGNATURE_ARTIFACT,
@@ -333,7 +336,10 @@ export type BoundConfig = Readonly<{
 export const actionInput = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "invalid-signature workflow action");
+  const input = stringKeyedRecord(
+    action.input,
+    "invalid-signature workflow action",
+  );
   if (
     input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
     input.category !== "invalidSignature" ||

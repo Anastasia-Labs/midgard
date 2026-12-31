@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { MidgardCekDirectValueWitness } from "../src/cek-builtin.argument-kinds.js";
 import {
   builtinValueToDirectWitness,
   evaluateMidgardCekBuiltinOnValues,
@@ -13,14 +12,13 @@ import {
   type MidgardCekStagedOperand,
 } from "../src/cek-executor.staged-failure.js";
 import type { MidgardCekCoreStepWitness } from "../src/cek-machine.js";
-import { errorSuccessor } from "../src/cek-machine.midgard-cek-builtin-argument-count.js";
-import { MidgardCekErrorCodes } from "../src/cek-machine.midgard-cek-core-step-witness.js";
-import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import type { Builtin } from "../src/uplc-term.js";
-import { evaluatorCharge } from "./helpers/cek-staged-failure-charge.js";
 import {
-  builtinState,
+  evaluatorCharge,
+  failureVerifies,
+} from "./helpers/cek-staged-failure-charge.js";
+import {
   integerOperand,
   presented,
 } from "./helpers/cek-staged-failure-steps.js";
@@ -70,20 +68,6 @@ const ROWS = DIVISIONS.flatMap(([name, tag, builtin]) =>
 );
 
 const ZERO = integerOperand(0n);
-
-const verifies = (
-  tag: bigint,
-  arguments_: readonly MidgardCekDirectValueWitness[],
-  witness: MidgardCekCoreStepWitness,
-  charge: MidgardCekBuiltinBudget,
-): boolean => {
-  const pre = builtinState(tag, arguments_);
-  return verifyMidgardCekCoreStep(
-    pre,
-    errorSuccessor(pre, MidgardCekErrorCodes.BuiltinFailure, charge),
-    witness,
-  );
-};
 
 /** The direct failure arm's witness: the dividend compacted, as a staged
  * step's argument is, and the divisor revealed. */
@@ -136,8 +120,12 @@ describe("a division by zero has one provable result", () => {
 
     const direct = directWitness(tag, dividend);
     const staged = stagedWitness(tag, dividend);
-    expect(verifies(tag, arguments_, direct, charge)).toBe(arm === "direct");
-    expect(verifies(tag, arguments_, staged, charge)).toBe(arm === "staged");
+    expect(failureVerifies(tag, arguments_, direct, charge)).toBe(
+      arm === "direct",
+    );
+    expect(failureVerifies(tag, arguments_, staged, charge)).toBe(
+      arm === "staged",
+    );
     // Neither arm proves the other charge.
     const other = charged
       ? UNCHARGED
@@ -145,8 +133,8 @@ describe("a division by zero has one provable result", () => {
           tag,
           arguments_.map(semanticizeMidgardCekDirectConstant),
         );
-    expect(verifies(tag, arguments_, direct, other)).toBe(false);
-    expect(verifies(tag, arguments_, staged, other)).toBe(false);
+    expect(failureVerifies(tag, arguments_, direct, other)).toBe(false);
+    expect(failureVerifies(tag, arguments_, staged, other)).toBe(false);
 
     // The staged route gives the staged failure hop's dividends their
     // witness and charge.
@@ -164,7 +152,9 @@ describe("a division by zero has one provable result", () => {
       expect(failure).toBeNull();
     } else {
       expect(failure!.budget).toEqual(charge);
-      expect(verifies(tag, arguments_, failure!.witness, charge)).toBe(true);
+      expect(failureVerifies(tag, arguments_, failure!.witness, charge)).toBe(
+        true,
+      );
     }
   });
 
@@ -177,7 +167,7 @@ describe("a division by zero has one provable result", () => {
       3n,
       arguments_.map(semanticizeMidgardCekDirectConstant),
     );
-    expect(verifies(3n, arguments_, witness, charge)).toBe(true);
+    expect(failureVerifies(3n, arguments_, witness, charge)).toBe(true);
     const leafOnly: MidgardCekCoreStepWitness = {
       ...witness,
       material: {
@@ -186,8 +176,8 @@ describe("a division by zero has one provable result", () => {
       },
       stagedOperands: [],
     };
-    expect(verifies(3n, arguments_, leafOnly, charge)).toBe(false);
-    expect(verifies(3n, arguments_, leafOnly, UNCHARGED)).toBe(false);
+    expect(failureVerifies(3n, arguments_, leafOnly, charge)).toBe(false);
+    expect(failureVerifies(3n, arguments_, leafOnly, UNCHARGED)).toBe(false);
   });
 
   it("refuses the charged step over a divisor other than zero", () => {
@@ -208,7 +198,7 @@ describe("a division by zero has one provable result", () => {
       3n,
       arguments_.map(semanticizeMidgardCekDirectConstant),
     );
-    expect(verifies(3n, arguments_, witness, charge)).toBe(false);
-    expect(verifies(3n, arguments_, witness, UNCHARGED)).toBe(false);
+    expect(failureVerifies(3n, arguments_, witness, charge)).toBe(false);
+    expect(failureVerifies(3n, arguments_, witness, UNCHARGED)).toBe(false);
   });
 });

@@ -1,6 +1,9 @@
 import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
 import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
-import { type MidgardTxInput } from "@al-ft/midgard-sdk/core";
+import {
+  type MidgardTxInput,
+  type NativeTxWitnessSetCompact,
+} from "@al-ft/midgard-sdk/core";
 import {
   encodeMidgardTxOutputCanonical,
   type MidgardTxOutput,
@@ -12,6 +15,9 @@ import {
   nativeTxFromCoreCompact,
   parseSubmitStep01TxInclusion,
 } from "../step-support.js";
+import { exactArtifactRecord } from "./plain-record.js";
+
+export { exactArtifactRecord } from "./plain-record.js";
 
 export const HEX_28 = /^[0-9a-f]{56}$/u;
 export const HEX_32 = /^[0-9a-f]{64}$/u;
@@ -26,32 +32,6 @@ export type NativeInclusionArtifact = Readonly<{
   txMembershipProofCbor: string;
 }>;
 
-export const exactArtifactRecord = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  const record = value as Readonly<Record<string, unknown>>;
-  const actual = Object.keys(record).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return record;
-};
-
 export const canonicalHex = (
   value: unknown,
   pattern: RegExp,
@@ -61,6 +41,18 @@ export const canonicalHex = (
     throw new Error(`${label} is not canonical lowercase hex`);
   }
   return value;
+};
+
+export const canonicalHexList = (
+  value: unknown,
+  label: string,
+): readonly string[] => {
+  if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
+  return Object.freeze(
+    value.map((item, index) =>
+      canonicalHex(item, EVEN_HEX, `${label}[${index.toString()}]`),
+    ),
+  );
 };
 
 export const canonicalNaturalString = (
@@ -78,6 +70,34 @@ export const safeNaturalNumber = (value: unknown, label: string): number => {
     throw new Error(`${label} must be a non-negative safe integer`);
   }
   return value as number;
+};
+
+export const parseWitnessSet = (
+  value: unknown,
+  label: string,
+): NativeTxWitnessSetCompact => {
+  const parsed = exactArtifactRecord(
+    value,
+    ["addr_tx_wits_hash", "script_tx_wits_hash", "redeemer_tx_wits_hash"],
+    label,
+  );
+  return Object.freeze({
+    addr_tx_wits_hash: canonicalHex(
+      parsed.addr_tx_wits_hash,
+      HEX_32,
+      "address-witness hash",
+    ),
+    script_tx_wits_hash: canonicalHex(
+      parsed.script_tx_wits_hash,
+      HEX_32,
+      "script-witness hash",
+    ),
+    redeemer_tx_wits_hash: canonicalHex(
+      parsed.redeemer_tx_wits_hash,
+      HEX_32,
+      "redeemer-witness hash",
+    ),
+  });
 };
 
 export const admitNativeInclusionArtifact = (

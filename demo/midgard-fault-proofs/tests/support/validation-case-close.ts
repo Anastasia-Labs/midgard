@@ -25,6 +25,7 @@ import {
 
 import { network } from "./emulator/blueprints.js";
 import {
+  caseRedeemer,
   caseUnit,
   computationThreadUnit,
   fraudProofUnit,
@@ -50,8 +51,6 @@ import {
 
 const lovelaceOf = (utxo: UTxO) => BigInt(utxo.assets.lovelace ?? 0n);
 const bigMax = (a: bigint, b: bigint) => (a > b ? a : b);
-const caseRedeemer = (redeemer: CaseRedeemer) =>
-  Data.to(redeemer, CaseRedeemer);
 
 /** What a convicted close leaves beside the locked case NFT and marker. */
 export const lockLovelace = 1_500_000n;
@@ -321,11 +320,6 @@ export const buildCloseCase = async (
  */
 export const buildExpireThread = (world: CaseWorld, thread: Thread) => {
   const window = moveWindow(world.emulator.now());
-  const references = [
-    world.game.hash,
-    world.caseValidator.hash,
-    world.threadExpiry.hash,
-  ];
   return world.lucid
     .newTx()
     .collectFrom([thread.utxo], (ctx) =>
@@ -341,11 +335,9 @@ export const buildExpireThread = (world: CaseWorld, thread: Thread) => {
     )
     .readFrom([
       world.config,
-      ...references.map((hash) => {
-        const reference = world.scriptReferences.get(hash);
-        if (reference === undefined) throw new Error("unpublished script");
-        return reference;
-      }),
+      ...[world.game, world.caseValidator, world.threadExpiry].map((s) =>
+        referenceOf(world, s),
+      ),
     ])
     .pay.ToAddressWithData(
       keyAddress(thread.identity.defenderVkh),

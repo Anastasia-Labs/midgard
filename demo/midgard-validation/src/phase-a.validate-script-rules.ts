@@ -68,9 +68,6 @@ export const validateWitnessScripts = (
 export const validateRequiredObservers = (
   tx: Pick<MidgardLedgerTx, "txId" | "requiredObserverHashes">,
 ): RejectedTx | null => {
-  if (tx.requiredObserverHashes.length < 2) {
-    return null;
-  }
   for (let index = 1; index < tx.requiredObserverHashes.length; index += 1) {
     if (
       Buffer.compare(

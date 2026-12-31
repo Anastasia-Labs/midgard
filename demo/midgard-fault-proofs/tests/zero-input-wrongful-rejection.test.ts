@@ -7,8 +7,8 @@ import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import {
   deriveMidgardForcedTxProofSource,
   encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { materializeMidgardForcedTxFromCanonical } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,

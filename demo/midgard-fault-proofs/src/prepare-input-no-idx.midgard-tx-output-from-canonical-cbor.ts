@@ -14,7 +14,6 @@ import type {
 import { decodeTransactionMaterial } from "./prepare-double-spend.resolve-double-spend-pair.js";
 import {
   byteAt,
-  type Cursor,
   INPUT_NO_IDX_EVIDENCE_SCHEMA_VERSION,
   readAddress,
   readBytes,
@@ -43,10 +42,9 @@ export const midgardTxOutputFromCanonicalCbor = (
     return reject("malformed_native_output", "output.value key must be 1");
   }
   const [value, afterValue] = readValue(bytes, afterAddress + 1);
-  const end: Cursor = { value: afterValue };
   let datumCbor: string | null = null;
   let scriptRef: SDK.MidgardVersionedScript | null = null;
-  let cursor = end.value;
+  let cursor = afterValue;
   if (entryCount > 2) {
     const extraKey = byteAt(bytes, cursor, "output.extra_key");
     cursor += 1;
@@ -83,8 +81,6 @@ export const midgardTxOutputFromCanonicalCbor = (
     script_ref: scriptRef,
   };
 };
-
-// ## Builder
 
 /** step-02 material: the complete spend-inputs preimage of the bad tx. */
 export type PreparedInputNoIdxInputsPreimageJson = {

@@ -6,7 +6,6 @@ import {
   type DeterministicValidationMachineTrace,
   redeemerPointerMatchesPurpose,
   redeemerTagForPurposeKind,
-  type ValidationMachineFieldCarriagePlanInput,
   type ValidationMachineWorkWitness,
 } from "../src/index.js";
 
@@ -98,17 +97,6 @@ export const expectedFieldPlanInput = (
   fieldPreimage:
     deriveMidgardTxFieldPreimages(txCbor)[fieldIndex]!.preimageCbor,
 });
-
-/**
- * The §5.1 preimage a field-reading step read.
- *
- * A step carries the carriage **plan input**, so this is a field read
- * rather than a tier assertion: the tier is chosen later, at evidence
- * commitment, and these rows are about which bytes a step named.
- */
-export const stepFieldPreimage = (
-  planInput: ValidationMachineFieldCarriagePlanInput,
-): Buffer => planInput.fieldPreimage;
 
 type MintFoldWitness = Extract<
   NonNullable<ValidationMachineWorkWitness["auxiliary"]>,

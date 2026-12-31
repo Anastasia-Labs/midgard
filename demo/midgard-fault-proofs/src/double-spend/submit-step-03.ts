@@ -229,9 +229,6 @@ export const buildStep03 = async ({
       `doubleSpentInputIndex ${doubleSpentInputIndex.toString()} is out of bounds for ${tx1SpendInputCbors.length.toString()} tx1 inputs.`,
     );
   }
-  if (doubleSpentInputIndex > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error("doubleSpentInputIndex exceeds the safe integer range.");
-  }
   const tx1SpendInputsWitness = spendInputsWitnessFromCbors(
     tx1SpendInputCbors,
     "tx1 spend inputs",
@@ -323,7 +320,7 @@ export const buildStep03 = async ({
   const txWithInputs = funding.tx.collectFrom([threadUtxo], redeemer);
   // Tier 1 references nothing, and `readFrom([])` is an error rather than a
   // no-op, so the branch is on whether §8 produced carriage at all.
-  const tx = (
+  const completedTx = (
     referenceInputs.length === 0
       ? txWithInputs
       : txWithInputs.readFrom([...referenceInputs])
@@ -335,7 +332,6 @@ export const buildStep03 = async ({
     },
     threadAssets,
   );
-  const completedTx = stepScriptCarriage.attach(tx);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

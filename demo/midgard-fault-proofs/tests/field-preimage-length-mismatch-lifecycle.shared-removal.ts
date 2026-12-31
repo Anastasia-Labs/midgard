@@ -85,10 +85,8 @@ export const appendFieldRecoverySuccessor = async (
       contracts: fixture.harness.contracts,
       anchorBlockUnit,
       header,
-      hubOracle: fixture.fraudulent.hubOracle,
       scheduler: fixture.fraudulent.scheduler,
       activeOperatorNode,
-      activeOperatorNodeUnit: fixture.fraudulent.activeOperatorNodeUnit,
     });
     if (index === 0) targetOutRef = successor.continuedAnchorOutRef;
     predecessorHeader = successor.header;
@@ -232,13 +230,12 @@ export const removeThroughSharedFieldRecovery = async (
     .spyOn(Date, "now")
     .mockImplementation(() => h.emulator.now());
   try {
-    const transactions: { kind: "remove-successor" | "remove-target" }[] = [];
     let measurement:
       | Awaited<ReturnType<typeof captureEmulatorSubmission>>["measurement"]
       | undefined;
     const actionIds = new Set<string>();
     const txHashes = new Set<string>();
-    for (const [index, expectsBond] of expectedBondInputs.entries()) {
+    for (const expectsBond of expectedBondInputs) {
       const context = {
         identity,
         workflowId,
@@ -360,12 +357,6 @@ export const removeThroughSharedFieldRecovery = async (
           }),
         ).resolves.toBe(false);
       }
-      transactions.push({
-        kind:
-          index + 1 === expectedBondInputs.length
-            ? "remove-target"
-            : "remove-successor",
-      });
     }
     expect(
       (await l1.observe({ headerHash: fixture.fraudulent.headerHash })).stage
@@ -373,10 +364,7 @@ export const removeThroughSharedFieldRecovery = async (
     ).toBe("removed");
     if (measurement === undefined)
       throw new Error("missing removal measurement");
-    return {
-      result: { transactions, fraudCategoryId: "00000020" },
-      measurement,
-    };
+    return { measurement };
   } finally {
     clock.mockRestore();
   }

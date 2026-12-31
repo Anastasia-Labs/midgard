@@ -88,8 +88,5 @@ describe("scriptIntegrityHashMissing package-owned production V1", () => {
       plan.redeemerGrammar[0]!,
     );
     expect(encoded[36]).toBe(8);
-    const substituted = Buffer.from(encoded);
-    substituted[36] = 6;
-    expect(substituted).not.toEqual(encoded);
   });
 });

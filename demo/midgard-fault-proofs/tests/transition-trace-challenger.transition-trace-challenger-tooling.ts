@@ -47,7 +47,6 @@ import {
   withdrawalEventKey,
 } from "./transition-trace-challenger.build-payload-fixture.js";
 import {
-  address,
   depositInfo,
   encodedEntry,
   eventToStepEntry,
@@ -288,17 +287,6 @@ describe("transition-trace challenger tooling", () => {
   it("builds witness redeemers for each Task08 proof family from reconstructed DA data", async () => {
     const withdrawalId = outRef(2);
     const eventKey = withdrawalEventKey(withdrawalId);
-    const withdrawalInfo: SDK.WithdrawalInfo = {
-      body: {
-        l2_outref: outRef(22),
-        l2_owner: h28(23),
-        l2_value: new Map(),
-        l1_address: address(24),
-        l1_datum: "NoDatum",
-      },
-      signature: [h32(25), h32(26)],
-      validity: "IncorrectWithdrawalSignature",
-    };
     const step: SDK.TransitionStep = {
       schema_version: 1n,
       step_index: 0n,
@@ -315,7 +303,7 @@ describe("transition-trace challenger tooling", () => {
         encodedEntry({
           key: withdrawalId,
           keySchema: SDK.OutputReference as never,
-          value: withdrawalInfo,
+          value: withdrawalInfo(22),
           valueSchema: SDK.WithdrawalInfoSchema,
         }),
       ],
@@ -554,7 +542,6 @@ describe("transition-trace challenger tooling", () => {
       key: txOrderId,
       value: forced,
     });
-    expect(production.prepared.direction).toBe("wrongfulRejection");
   });
 
   it("does not classify an honest forced field-length rejection", async () => {
@@ -1364,15 +1351,6 @@ describe("transition-trace challenger tooling", () => {
           },
         ],
       },
-    );
-    expect(omittedDetections).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          buildable: true,
-          kind: "omittedDueL1Event",
-          invariant: "due_l1_event_is_in_source_root",
-        }),
-      ]),
     );
     expect(
       omittedDetections.filter(

@@ -123,7 +123,6 @@ export const MIDGARD_CEK_BUILTIN_NAMES = Object.freeze([
   "scaleValue",
 ] as const);
 
-/** A builtin's textual name. */
 export type MidgardCekBuiltinName = (typeof MIDGARD_CEK_BUILTIN_NAMES)[number];
 
 /** The textual name of Cardano builtin `tag`; throws on an unknown tag. */

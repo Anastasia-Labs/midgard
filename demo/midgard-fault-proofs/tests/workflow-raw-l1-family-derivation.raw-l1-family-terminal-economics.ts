@@ -1,15 +1,9 @@
-import "./workflow-raw-l1-family-derivation.raw-l1-live-header-observation.js";
-
 import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
-  castConfirmedStateToData,
-  encodeLinkedListNodeView,
-  makeGenesisConfirmedState,
   RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import { FraudProofTokenDatum } from "@al-ft/midgard-sdk/fraud-proof";
-import { STATE_QUEUE_ROOT_ASSET_NAME } from "@al-ft/midgard-sdk/state-queue";
 import { CML, Data, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -27,6 +21,7 @@ import {
 } from "../src/workflow/index.js";
 import {
   fixture,
+  genesisRootUtxo,
   hash32,
   OPERATOR,
   output,
@@ -67,22 +62,7 @@ const liveFinalStep = async (stepCount: number) => {
     }),
   );
   const target = value.snapshot.transactions[0]!.resolvedInputs[0]!;
-  const root = raw(
-    `${hash32("64")}#0`,
-    output({
-      address: definition.stateQueue.address,
-      assets: {
-        lovelace: 3_000_000n,
-        [toUnit(definition.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]:
-          1n,
-      },
-      datum: encodeLinkedListNodeView({
-        key: "Empty",
-        next: { Key: { key: definition.headerHash } },
-        data: castConfirmedStateToData(makeGenesisConfirmedState(0n)) as never,
-      }),
-    }),
-  );
+  const root = genesisRootUtxo(definition, `${hash32("64")}#0`);
   const snapshot: FraudProofRawL1Snapshot = {
     ...value.snapshot,
     scopes: value.snapshot.scopes
@@ -200,99 +180,8 @@ describe("raw L1 family terminal economics", () => {
     ).rejects.toThrow("one authenticated NFT mint");
   });
 
-  it("derives a live sixth computation step from exact scoped bytes", async () => {
-    const value = await fixture();
-    const extraAddresses = [scriptAddress("3a"), scriptAddress("3b")];
-    const definition: FraudProofRawL1FamilyDefinition = {
-      ...value.definition,
-      computationThread: {
-        ...value.definition.computationThread,
-        steps: [
-          ...value.definition.computationThread.steps,
-          {
-            role: "computation_thread_step_05",
-            address: extraAddresses[0]!,
-            datumSchema: FraudProofTokenDatum,
-          },
-          {
-            role: "computation_thread_step_06",
-            address: extraAddresses[1]!,
-            datumSchema: FraudProofTokenDatum,
-          },
-        ],
-      },
-    };
-    const threadUnit = toUnit(
-      definition.computationThread.policyId,
-      `${definition.categoryId}${definition.headerHash}`,
-    );
-    const thread = raw(
-      `${hash32("61")}#0`,
-      output({
-        address: extraAddresses[1]!,
-        assets: { lovelace: 3_000_000n, [threadUnit]: 1n },
-        datum: Data.to({ fraud_prover: PROVER }, FraudProofTokenDatum),
-      }),
-    );
-    const target = value.snapshot.transactions[0]!.resolvedInputs[0]!;
-    const root = raw(
-      `${hash32("62")}#0`,
-      output({
-        address: definition.stateQueue.address,
-        assets: {
-          lovelace: 3_000_000n,
-          [toUnit(definition.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]:
-            1n,
-        },
-        datum: encodeLinkedListNodeView({
-          key: "Empty",
-          next: { Key: { key: definition.headerHash } },
-          data: castConfirmedStateToData(
-            makeGenesisConfirmedState(0n),
-          ) as never,
-        }),
-      }),
-    );
-    const snapshot: FraudProofRawL1Snapshot = {
-      ...value.snapshot,
-      scopes: value.snapshot.scopes
-        .map((scope) => {
-          if (scope.role === "state_queue") {
-            return { ...scope, utxos: [root, target] };
-          }
-          if (scope.role === "permanent_proof_token") {
-            return { ...scope, utxos: [] };
-          }
-          return scope;
-        })
-        .concat([
-          {
-            role: "computation_thread_step_05",
-            address: extraAddresses[0]!,
-            utxos: [],
-          },
-          {
-            role: "computation_thread_step_06",
-            address: extraAddresses[1]!,
-            utxos: [thread],
-          },
-        ]),
-    };
-    await expect(
-      deriveFraudProofRawL1FamilyStage({
-        snapshot,
-        definition,
-        releaseEconomics,
-      }),
-    ).resolves.toMatchObject({
-      kind: "step",
-      step: 6,
-      threadOutRef: thread.outRef,
-    });
-  });
-
-  it("derives a live ninth and 39th final step without truncating the exact role set", async () => {
-    for (const stepCount of [9, 39]) {
+  it("derives a live sixth, ninth and 39th final step without truncating the exact role set", async () => {
+    for (const stepCount of [6, 9, 39]) {
       const { snapshot, definition, thread } = await liveFinalStep(stepCount);
       await expect(
         deriveFraudProofRawL1FamilyStage({
@@ -456,24 +345,7 @@ describe("raw L1 family terminal economics", () => {
     const terminal = await observe(snapshot);
     expect(terminal.kind).toBe("removed");
     const [target, bond] = snapshot.transactions[0]!.resolvedInputs;
-    const root = raw(
-      `${hash32("63")}#0`,
-      output({
-        address: definition.stateQueue.address,
-        assets: {
-          lovelace: 3_000_000n,
-          [toUnit(definition.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]:
-            1n,
-        },
-        datum: encodeLinkedListNodeView({
-          key: "Empty",
-          next: { Key: { key: definition.headerHash } },
-          data: castConfirmedStateToData(
-            makeGenesisConfirmedState(0n),
-          ) as never,
-        }),
-      }),
-    );
+    const root = genesisRootUtxo(definition, `${hash32("63")}#0`);
     const rolledBack: FraudProofRawL1Snapshot = {
       ...snapshot,
       transactions: [],

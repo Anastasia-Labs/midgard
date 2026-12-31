@@ -65,6 +65,8 @@ import {
   constantInitializer,
   enclosingFunction,
   isFunction,
+  isParameter,
+  resolveVariable,
   staticName,
   unwrap,
 } from "../ast.mjs";
@@ -174,7 +176,7 @@ export default defineRule({
         }
         if (typeof current.type !== "string") return;
         if (current.type === "Identifier") {
-          const variable = findVariable(current);
+          const variable = resolveVariable(sourceCode, current);
           if (variable === undefined) return;
           const [definition] = variable.defs;
           if (
@@ -216,21 +218,11 @@ export default defineRule({
       return found;
     };
 
-    const findVariable = (identifier) => {
-      let scope = sourceCode.getScope(identifier);
-      while (scope !== null) {
-        const variable = scope.set.get(identifier.name);
-        if (variable !== undefined) return variable;
-        scope = scope.upper;
-      }
-      return undefined;
-    };
-
     const isPassThroughParameter = (node) => {
       const expression = unwrap(node);
-      if (expression?.type !== "Identifier") return false;
-      const variable = findVariable(expression);
-      return variable?.defs[0]?.type === "Parameter";
+      return (
+        expression?.type === "Identifier" && isParameter(sourceCode, expression)
+      );
     };
 
     const isNumericLiteral = (node, depth = 0) => {

@@ -455,9 +455,7 @@ export const buildRemoveFraudulentBlock = async ({
             registeredOperatorsElementUtxo:
               registeredOperatorsElementForSlashing,
           }),
-      ...(fraudProverRewardPlan === undefined
-        ? {}
-        : { fraudProverReward: fraudProverRewardPlan }),
+      fraudProverReward: fraudProverRewardPlan,
       bondExcessLovelace: slashEconomics?.excessLovelace ?? 0n,
     });
     // A bond-backed slash is balanced by its fee, the reward and the continued
@@ -648,42 +646,42 @@ export const buildRemoveFraudulentBlock = async ({
           },
           {
             role: "correction-lock-spend",
-            utxo: referenceScripts?.correctionLockSpend,
+            utxo: referenceScripts.correctionLockSpend,
             expectedScript: contracts.correctionLockSpendingScript,
           },
           {
             role: "state-queue-spend",
-            utxo: referenceScripts?.stateQueueSpend,
+            utxo: referenceScripts.stateQueueSpend,
             expectedScript: contracts.stateQueueSpendingScript,
           },
           {
             role: "state-queue-mint",
-            utxo: referenceScripts?.stateQueueMint,
+            utxo: referenceScripts.stateQueueMint,
             expectedScript: contracts.stateQueueMintingScript,
           },
           {
             role: "active-operators-spend",
-            utxo: referenceScripts?.activeOperatorsSpend,
+            utxo: referenceScripts.activeOperatorsSpend,
             expectedScript: contracts.activeOperatorsSpendingScript,
           },
           {
             role: "active-operators-mint",
-            utxo: referenceScripts?.activeOperatorsMint,
+            utxo: referenceScripts.activeOperatorsMint,
             expectedScript: contracts.activeOperatorsMintingScript,
           },
           {
             role: "retired-operators-spend",
-            utxo: referenceScripts?.retiredOperatorsSpend,
+            utxo: referenceScripts.retiredOperatorsSpend,
             expectedScript: contracts.retiredOperatorsSpendingScript,
           },
           {
             role: "retired-operators-mint",
-            utxo: referenceScripts?.retiredOperatorsMint,
+            utxo: referenceScripts.retiredOperatorsMint,
             expectedScript: contracts.retiredOperatorsMintingScript,
           },
           {
             role: "scheduler-spend",
-            utxo: referenceScripts?.schedulerSpend,
+            utxo: referenceScripts.schedulerSpend,
             expectedScript: contracts.schedulerSpendingScript,
           },
         ],

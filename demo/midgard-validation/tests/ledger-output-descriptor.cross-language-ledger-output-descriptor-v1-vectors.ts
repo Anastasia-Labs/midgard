@@ -1,5 +1,3 @@
-import "./ledger-output-descriptor.canonical-ledger-output-descriptor-v1.js";
-
 import {
   buildMidgardLedgerOutputProofTrace,
   decodeMidgardLedgerOutputCommitment,

@@ -2,10 +2,8 @@
  * State-queue traffic for the L1 follower's fork simulator: the
  * protocol-init tx (hub oracle, Idle CorrectionLock, queue root),
  * CommitBlockHeader appends shaped as the authenticated observation admits
- * them, DA attestations (a DAAT minted for the tail header, later burned by
- * an apply that re-outputs the node), merges of the oldest header, and
- * third-party payments to the queue and lock addresses that no side may
- * pick up.
+ * them, merges of the oldest header, and third-party payments to the queue
+ * and lock addresses that no side may pick up.
  *
  * Every tx is a pure function of the queue it extends: the same queue on
  * another branch yields the same tx, so a rollback followed by the same
@@ -143,8 +141,6 @@ export type QueueState = Readonly<{
   tail: SimUtxo;
   tailHeaderHash: string | null;
   lock: SimUtxo;
-  /** Live DAAT outputs by header hash. */
-  attestations: ReadonlyMap<string, SimUtxo>;
 }>;
 
 const unitOf = (utxo: SimUtxo, policy: string): string | null => {
@@ -205,14 +201,12 @@ export const queueState = (
   if (ordered.length !== queue.length)
     throw new Error("the model queue has unlinked nodes");
   const tail = ordered.at(-1) as SimUtxo;
-  const attestations = new Map<string, SimUtxo>();
   return {
     length: queue.length,
     ordered,
     tail,
     tailHeaderHash: headerOf(tail, deployment),
     lock,
-    attestations,
   };
 };
 

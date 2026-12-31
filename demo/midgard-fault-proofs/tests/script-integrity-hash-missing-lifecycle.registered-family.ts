@@ -1,5 +1,4 @@
 import {
-  computeHash32,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
   encodeMidgardVersionedScript,
@@ -16,61 +15,24 @@ import { expect } from "vitest";
 
 import type { ScriptIntegrityHashMissingContracts } from "../src/script-integrity-hash-missing/contracts.js";
 import {
-  advanceFieldGrammarCheckpoint,
-  decodeFieldGrammarCheckpoint,
-  encodeFieldGrammarCheckpoint,
-  initialFieldGrammarCheckpoint,
-} from "../src/staged-field-walk/grammar-checkpoint.js";
+  type ScriptIntegrityField8Checkpoint,
+  scriptIntegrityField8Checkpoint,
+} from "../src/script-integrity-hash-missing/staged-plan.js";
+import { decodeFieldGrammarCheckpoint } from "../src/staged-field-walk/grammar-checkpoint.js";
 import { network } from "./support/emulator/blueprints.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { expectRegisteredChainParity } from "./support/emulator/registered-chain.js";
 import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
 
-export const field8Checkpoint = (
-  checkpoint: ReturnType<typeof initialFieldGrammarCheckpoint>,
-) => ({ ...checkpoint, fieldIndex: 8 });
-
-export const advanceField8 = (
-  checkpoint: ReturnType<typeof field8Checkpoint>,
-  items: readonly Uint8Array[],
-  budget = 32,
-) =>
-  field8Checkpoint(
-    advanceFieldGrammarCheckpoint({
-      checkpoint: { ...checkpoint, fieldIndex: 6 },
-      items,
-      budget,
-    }),
-  );
-
-export const encodeField8 = (
-  checkpoint: ReturnType<typeof field8Checkpoint>,
-): Buffer => {
-  const bytes = encodeFieldGrammarCheckpoint({
-    ...checkpoint,
-    fieldIndex: 6,
-  });
-  bytes[36] = 8;
-  return bytes;
-};
-
 export const decodeField8 = (
   bytes: Uint8Array,
-): ReturnType<typeof field8Checkpoint> => {
+): ScriptIntegrityField8Checkpoint => {
   const canonicalField6Bytes = Buffer.from(bytes);
   canonicalField6Bytes[36] = 6;
-  return field8Checkpoint(decodeFieldGrammarCheckpoint(canonicalField6Bytes));
+  return scriptIntegrityField8Checkpoint(
+    decodeFieldGrammarCheckpoint(canonicalField6Bytes),
+  );
 };
-
-export const hashField8 = (
-  checkpoint: ReturnType<typeof field8Checkpoint>,
-): string =>
-  computeHash32(
-    Buffer.concat([
-      Buffer.from("MidgardFieldGrammarCheckpointV1", "ascii"),
-      encodeField8(checkpoint),
-    ]),
-  ).toString("hex");
 
 export const REASON = "ScriptIntegrityHashMissing";
 

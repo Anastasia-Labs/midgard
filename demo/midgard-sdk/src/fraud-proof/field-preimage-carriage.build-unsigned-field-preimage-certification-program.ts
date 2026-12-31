@@ -62,11 +62,6 @@ export const buildUnsignedFieldPreimageCertificationProgram = (
   Effect.tryPromise({
     try: async () => {
       const certification = deriveFieldPreimageCertification(plan);
-      if (chunkUtxos.length !== certification.chunkCount) {
-        throw new Error(
-          "certification must reference exactly the plan's chunks",
-        );
-      }
       const { referenceInputs } =
         resolveFieldPreimageCertificationReferenceLayout({
           plan,

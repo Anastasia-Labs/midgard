@@ -36,8 +36,7 @@ import {
  * is the **order creator's own payment key hash**: raw carriage
  * and certificates alike are reclaimed by an ordinary key spend at any time after
  * the mint, with no reclaim contract and no time gate, so the authority has to be
- * a key the creator can sign with. `buildTxOrderV1` passes the wallet's payment
- * credential for exactly that reason.
+ * a key the creator can sign with.
  *
  * The plans this returns are the §8.4 length partition's — tier 1 for anything
  * that fits a redeemer, tier 2 up to `K`, tier 3 above it. Which of tiers 1–2 a
@@ -213,7 +212,7 @@ export const planTxOrderMaterialCarriage = ({
     );
   }
   const transactionId = Buffer.from(material.transactionId, "hex");
-  const inlineCandidates = [...material.carriage]
+  const inlineCandidates = material.carriage
     .filter((field) => field.plan.tier === "Inline")
     .sort(
       (left, right) =>

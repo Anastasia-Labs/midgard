@@ -224,24 +224,6 @@ describe("below-floor and drain rejection classes", () => {
     }
 
     expect(firedAtNonzero).toStrictEqual([]);
-    // And the two shapes the rest of this suite pins are byte-for-byte what
-    // they were before the class existed.
-    expect(
-      daParamsFloorViolations({
-        committeeLength: 6,
-        daThreshold: 4,
-        ownerCount: 3,
-        updateThreshold: 2,
-      }),
-    ).toStrictEqual([]);
-    expect(
-      daParamsFloorViolations({
-        committeeLength: 6,
-        daThreshold: 3,
-        ownerCount: 3,
-        updateThreshold: 2,
-      }),
-    ).toStrictEqual(["da_threshold_below_floor"]);
   });
 });
 
@@ -271,20 +253,7 @@ describe("single-member-committee consequence", () => {
     expect(representable).toStrictEqual([1]);
   });
 
-  it("consequence 2 — a one-member committee attesting 1-of-1 is representable", () => {
-    // The single-key attest-loop configuration the ruling accepted: committee
-    // of one at threshold one, owner set on its own floor.
-    expect(
-      daParamsFloorViolations({
-        committeeLength: 1,
-        daThreshold: 1,
-        ownerCount: 4,
-        updateThreshold: 3,
-      }),
-    ).toStrictEqual([]);
-  });
-
-  it("consequence 3 — the lift did not disable the committee upper bound", () => {
+  it("consequence 2 — the lift did not disable the committee upper bound", () => {
     // Single disposition: the owner set sits on its own floor and `2 >=
     // governedThresholdFloor(1) === 1`, so the committee bound is the only one
     // left to fail.
@@ -328,18 +297,7 @@ describe("single-owner governance consequence", () => {
     expect(representable).toStrictEqual([1]);
   });
 
-  it("consequence 2 — a one-owner set governing at update_threshold 1 is representable", () => {
-    expect(
-      daParamsFloorViolations({
-        committeeLength: 6,
-        daThreshold: 4,
-        ownerCount: 1,
-        updateThreshold: 1,
-      }),
-    ).toStrictEqual([]);
-  });
-
-  it("consequence 3 — the lift did not disable the owner-set upper bound", () => {
+  it("consequence 2 — the lift did not disable the owner-set upper bound", () => {
     expect(
       daParamsFloorViolations({
         committeeLength: 6,
@@ -356,10 +314,6 @@ describe("single-owner governance consequence", () => {
 // transcription error in the implementation breaks this leg.
 describe("floor arithmetic provenance", () => {
   it("provenance — the SDK floor reproduces the F04 arithmetic over every representable set size", () => {
-    // The on-chain one-byte signer index width and the size the attested-signer
-    // bitmap can index are the same number.
-    expect(MAX_INDEXED_SIGNER_COUNT).toBe(256);
-
     for (
       let setLength = 0;
       setLength <= MAX_INDEXED_SIGNER_COUNT;

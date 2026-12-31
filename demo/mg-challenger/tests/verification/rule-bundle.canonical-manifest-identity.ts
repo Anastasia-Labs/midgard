@@ -277,52 +277,6 @@ export const makeTrustRoot = (): {
   };
 };
 
-export const appliedScriptHashes = (
-  manifest: MutableRecord,
-): Record<string, string> =>
-  Object.fromEntries(
-    DEPLOYMENT_MANIFEST_CONTRACT_NAMES.map((contractName) => [
-      contractName,
-      manifest.contracts[contractName].scriptHash,
-    ]),
-  );
-
-export const referenceScriptPolicy = (
-  manifest: MutableRecord,
-): Record<string, { scriptHash: string; outRef: string }> =>
-  Object.fromEntries(
-    Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE).map(
-      (role) => [
-        role,
-        {
-          scriptHash: manifest.referenceScripts[role].scriptHash,
-          outRef: manifest.referenceScripts[role].outRef,
-        },
-      ],
-    ),
-  );
-
-export const cataloguePolicy = (
-  manifest: MutableRecord,
-): WatcherDeploymentIdentityPolicy["fraudProofCatalogue"] => {
-  const catalogue =
-    manifest.contracts.fraudProofCatalogueMint.fraudProofCatalogue;
-  return {
-    root: catalogue.root as string,
-    categories: Object.fromEntries(
-      Object.entries(catalogue.categories as MutableRecord).map(
-        ([category, value]) => [
-          category,
-          {
-            categoryId: value.categoryId as string,
-            scriptHash: value.scriptHash as string,
-          },
-        ],
-      ),
-    ),
-  } as WatcherDeploymentIdentityPolicy["fraudProofCatalogue"];
-};
-
 export type SignedAuthorityFixture = Readonly<{
   signedIdentity: MutableRecord;
   policy: WatcherDeploymentIdentityPolicy;

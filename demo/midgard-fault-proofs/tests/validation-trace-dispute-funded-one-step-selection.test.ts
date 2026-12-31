@@ -19,18 +19,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { VALIDATION_TRACE_CASE_OPEN } from "../src/validation-trace-dispute/adapter.js";
 import { VALIDATION_TRACE_MOVE_FEE_CAP_LOVELACE } from "../src/validation-trace-dispute/move-fee.js";
-import {
-  validationTraceOneStepContracts,
-  type ValidationTraceOneStepHolder,
-} from "../src/validation-trace-dispute/one-step-holders.js";
 import type { ValidationTraceOneStepReferences } from "../src/validation-trace-dispute/transactions.js";
 import { drainProver, topUpProver } from "./support/installed-prover-wallet.js";
 import { sceneOperator } from "./support/validation-trace-dispute-defend.js";
 import {
   type CapturedMove,
-  captureMoves,
   recordedOutput,
 } from "./support/validation-trace-dispute-funded-moves.js";
+import { fundedOneStepTurns } from "./support/validation-trace-dispute-funded-one-step-turns.js";
 import {
   type AdapterWrap,
   type FundedDispute,
@@ -57,7 +53,6 @@ import {
   confirmedOneStepMoves,
   playThreads,
   type Side,
-  threadPlace,
 } from "./support/validation-trace-dispute-one-step-play.js";
 import {
   failingMaterial,
@@ -78,20 +73,12 @@ const moves: CapturedMove[] = [];
 /** The stage of each action the watcher preflighted, in order. */
 const order: string[] = [];
 
-/** The watcher process's turns, each move it builds captured. */
-const turns = () => ({
-  runOnce: async () => await dispute.turn(captureMoves(scene, moves)),
+const { turns, place, holderAddress } = fundedOneStepTurns({
+  scene: () => scene,
+  dispute: () => dispute,
+  side: () => side,
+  moves,
 });
-
-/** Where the thread stands now. */
-const place = async () =>
-  await threadPlace(scene, dispute.deployment, side.unit);
-
-/** The address of the one-step holder `holder`. */
-const holderAddress = (holder: ValidationTraceOneStepHolder) =>
-  validationTraceOneStepContracts(dispute.deployment).find(
-    (contract) => contract.holder === holder,
-  )!.address;
 
 /** Records the stage of each action the watcher preflights. */
 const recordOrder: AdapterWrap = (adapter) => ({

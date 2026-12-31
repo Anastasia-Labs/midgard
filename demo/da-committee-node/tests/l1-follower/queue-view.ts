@@ -169,10 +169,9 @@ const readExits = async (
 };
 
 /**
- * One committee tick's read: the landed queue, the headers awaiting
- * attestation, the obligations, the queue at the latest final block and the
- * asked exits, all in one read transaction (a snapshot) at the store's
- * cursor. Null before the store is initialized.
+ * One committee tick's read: the landed queue, the obligations, the queue at
+ * the latest final block and the asked exits, all in one read transaction (a
+ * snapshot) at the store's cursor. Null before the store is initialized.
  */
 export const readCommitteeView = async (
   store: FactStore,

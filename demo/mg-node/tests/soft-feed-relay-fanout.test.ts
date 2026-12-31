@@ -34,20 +34,13 @@ import {
   createTestSoftFeedPublisher,
   makeOperatorSigner,
   makeOutRef,
+  makeTxId,
   refusalNotice,
   waitFor,
 } from "./support/soft-feed-fixture.js";
 
 const POLICY_BUF = Buffer.from(HUB_ORACLE_POLICY_ID, "hex");
 const PARENT_1_HEX = "11".repeat(28);
-
-const makeTxId = (index: number): Buffer => {
-  const buf = Buffer.alloc(32);
-  buf.writeUInt32BE(index + 1, 0);
-  buf.fill(0x5c, 4, 28);
-  buf.writeUInt32BE((index * 2654435761) >>> 0, 28);
-  return buf;
-};
 
 describe("mg-node reactive operator-key cache & 2-tier libp2p relay fanout", () => {
   it.each(["rollback", "rotation"])(

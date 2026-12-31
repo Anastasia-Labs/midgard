@@ -15,7 +15,7 @@ import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
-  CML,
+  type CML,
   getAddressDetails,
   type LucidEvolution,
   type UTxO,
@@ -39,6 +39,7 @@ import {
   ledgerMinimumFee,
   type ReferenceScriptSweepLimits,
   SIGNED_TX_WITNESS_ALLOWANCE_BYTES,
+  transactionInputOutRefs,
 } from "./reference-script-sweep.reference-script-fee.js";
 import {
   deploymentInitializationNonceOutRefKeys,
@@ -97,14 +98,6 @@ const planningError = (cause: unknown): SDKStateQueue.StateQueueError =>
 
 const paymentKeyHashOf = (address: string): string | undefined =>
   getAddressDetails(address).paymentCredential?.hash;
-
-const transactionInputOutRefs = (tx: CML.Transaction): readonly string[] => {
-  const inputs = tx.body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  }).sort();
-};
 
 /** Why a built batch is refused, or undefined when it keeps to its plan. */
 const builtBatchMismatch = ({

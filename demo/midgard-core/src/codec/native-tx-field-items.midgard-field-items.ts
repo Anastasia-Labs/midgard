@@ -1,4 +1,6 @@
 import { encodeCborUnsigned } from "./cbor.js";
+import { exactBytes } from "./native-tx-field-access.decode-midgard-field-array-header-at.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 import {
   encodeMidgardDefiniteBytes,
   encodeMidgardFieldPreimage,
@@ -9,8 +11,6 @@ import {
   encodeMidgardHash28Item,
   encodeMidgardMintFieldItems,
   encodeMidgardSpendInputItem,
-  exactBytes,
-  fail,
   type MidgardMintPolicyItem,
   type MidgardTxInput,
 } from "./native-tx-field-items.encode-midgard-mint-policy-item.js";

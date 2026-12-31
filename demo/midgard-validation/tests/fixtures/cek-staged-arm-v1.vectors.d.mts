@@ -1,8 +1,7 @@
 /**
  * Types for `cek-staged-arm-v1.vectors.mjs`.
  *
- * The rows are authored as plain ESM so the generator can load them on bare
- * `node`; this file lets the vitest suite consume them with the types the
+ * This file lets the vitest suite consume the rows with the types the
  * validation package exposes. A name here that no longer exists in the
  * `.mjs` degrades silently to `any` under `skipLibCheck`, so
  * `tests/cek-staged-arm-goldens.test.ts` drives every exported value through

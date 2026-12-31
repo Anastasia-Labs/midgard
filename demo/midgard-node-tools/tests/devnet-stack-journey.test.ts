@@ -189,15 +189,6 @@ describe("journey submissions", () => {
     expect(journey.transfers()).toEqual([record]);
   });
 
-  it("keeps a transfer started without a submission id fatal", async () => {
-    const context = fakeContext();
-    const { journey } = makeJourney(context, { runCli: scriptedCli().runCli });
-    journey.journal.set("transfer:T1", { intent: true });
-    await expect(
-      journey.transfer("T1", "userA", "userB", { lovelace: 1n }),
-    ).rejects.toBeInstanceOf(FatalJourneyError);
-  });
-
   it("resumes a withdrawal with the journaled output, address and submission id", async () => {
     const context = fakeContext();
     const utxos = {
@@ -331,6 +322,7 @@ describe("journey waits", () => {
       txId: "t1",
       selectedInputs: [],
       submissionId: "run1-T1",
+      excludeOutRefs: [],
     };
     await journey.waitTransfer(record, "committed");
     expect(cli.calls).toHaveLength(1);

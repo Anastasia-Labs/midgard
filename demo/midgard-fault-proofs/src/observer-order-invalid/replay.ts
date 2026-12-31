@@ -1,4 +1,3 @@
-import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 export {
   type AuthenticatedObserverOrderInvalidRawTransaction,
   detectObserverOrderInvalidAcceptedRawReplay,
@@ -16,5 +15,3 @@ export {
   prepareObserverOrderInvalidForcedArtifact,
   selectCanonicalObserverOrderInvalidDetection,
 } from "./replay.prepare-observer-order-invalid-forced-artifact.js";
-
-export { buildForcedTransactionLeafMembershipProof };

@@ -1,5 +1,3 @@
-import "./provider-switching-overrides.make-provider.js";
-
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -11,11 +9,11 @@ import {
   ProviderCapabilityError,
   ProviderPayloadError,
 } from "../src/index.js";
+import { makeOutRef } from "./finalization.fake-provider.js";
 import {
   addressFromKeyHash,
   deferred,
   inputLabels,
-  makeOutRef,
   makeProvider,
   makeUtxo,
   makeWalletFixture,

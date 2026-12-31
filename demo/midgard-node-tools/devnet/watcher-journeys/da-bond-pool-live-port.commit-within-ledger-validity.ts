@@ -1,5 +1,3 @@
-import "./da-bond-pool-live-port.await-availability-inclusion.js";
-
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +16,6 @@ import type {
   DaBondPoolJourneyPort,
   DaBondPoolJourneyResume,
 } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
-import { type JourneyProcess } from "./da-bond-pool-live-port.da-bond-pool-apply-refusal.js";
 import { validityIntervalRefusal } from "./da-bond-pool-live-port.summarize-da-bond-pool-timeout.js";
 import { describeErrorChain } from "./error-chain.js";
 
@@ -102,73 +99,13 @@ export const commitWithinLedgerValidity = async <T>({
   }
 };
 
-/**
- * Attests a block through `attest`, and runs it again when the ledger refused
- * one of its transactions outside the validity interval. The Apply's interval
- * opens sixty seconds before the wall clock, and the ledger checks it against
- * its tip, so a long block gap refuses it. The actor resumes an attestation
- * from its on-chain progress, and a refused transaction never entered the
- * mempool. `awaitFreshTip` runs before every attempt, and `refreshWallet`
- * before every attempt after the first. An error `refusal` maps (a pool
- * refusal of the Apply) is returned as the result at once; every other error
- * fails the attestation, and so does the validity refusal once `maxAttempts`
- * is reached.
- */
-export const attestWithinLedgerValidity = async <T, R>({
-  label,
-  attest,
-  refusal,
-  awaitFreshTip,
-  refreshWallet,
-  maxAttempts,
-  log,
-}: Readonly<{
-  label: string;
-  attest: () => Promise<T>;
-  refusal: (error: unknown) => R | undefined;
-  awaitFreshTip: () => Promise<void>;
-  refreshWallet: () => Promise<void>;
-  maxAttempts: number;
-  log: (line: string) => void;
-}>): Promise<T | R> => {
-  for (let attempt = 1; ; attempt += 1) {
-    await awaitFreshTip();
-    if (attempt > 1) await refreshWallet();
-    try {
-      return await attest();
-    } catch (error) {
-      const refused = refusal(error);
-      if (refused !== undefined) return refused;
-      const validity = validityIntervalRefusal(error);
-      if (validity === undefined || attempt >= maxAttempts) {
-        log(`${label}: failed: ${describeErrorChain(error)}`);
-        throw error;
-      }
-      log(
-        `${label}: refused outside its validity interval (${validity}); attesting again on a fresh ledger tip`,
-      );
-    }
-  }
-};
-
-// ---------------------------------------------------------------------------
-// The live port
-// ---------------------------------------------------------------------------
-
 export type LiveDaBondPoolJourneyPortOptions = Readonly<{
-  /** Default `daBondPoolJourneyDirectory(context.runDirectory)`. */
-  artifactDirectory?: string;
-  /** Default `DA_BOND_POOL_CHALLENGER_OPERATING_LOVELACE`. */
-  operatingLovelace?: bigint;
-  /** Progress lines; default `console.info`. */
-  log?: (line: string) => void;
-  /** Default `readLinuxProcesses`. */
-  listProcesses?: () => readonly JourneyProcess[];
   /**
-   * Resume a run that passed steps 1, 3, 4 and 5 in `artifactDirectory`: a
-   * smoke of steps 2 and 6 on a kept devnet, never journey evidence. The
-   * port reuses that run's committee runtime, keys, database and journals,
-   * and writes its own evidence under a fresh `resume-<time>` directory.
+   * Resume a run that passed steps 1, 3, 4 and 5 in the run's journey
+   * directory: a smoke of steps 2 and 6 on a kept devnet, never journey
+   * evidence. The port reuses that run's committee runtime, keys, database
+   * and journals, and writes its own evidence under a fresh `resume-<time>`
+   * directory.
    */
   resume?: Readonly<{ afterStep: 5 }>;
 }>;
@@ -253,7 +190,6 @@ export type LiveDaBondPoolJourneyPort = DaBondPoolJourneyPort &
     artifactDirectory: string;
     hubOraclePolicyId: string;
     networkMagic: number;
-    challengerAddress: string;
     /**
      * Whether the committee node still runs. False after a passed journey
      * only when the checked stop at the end of step 6 ran; `dispose`

@@ -25,8 +25,7 @@ import {
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
 import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
@@ -252,7 +251,7 @@ export const buildMintAuthorizationEvaluate = async ({
       { kind: "inline", value: datum },
       { lovelace: threadUtxo.assets.lovelace ?? 0n, [threadToken.unit]: 1n },
     );
-  const signed = await completeStep(carriage.attach(builder), funding);
+  const signed = await completeStep(builder, funding);
   if (outputIndex === undefined)
     throw new Error("mint evaluator did not resolve output index");
   const transaction = finishStep(signed, {

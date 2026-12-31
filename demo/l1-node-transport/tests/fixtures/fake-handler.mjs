@@ -66,6 +66,5 @@ export default (options, controls) => ({
     controls.writeFrame({ type: "ok", id: "not a number" });
     return new Promise(() => {});
   },
-  ...(options.crashOnSubmit ? { submit: () => controls.exit(1) } : {}),
   ignoreInputEnd: options.ignoreInputEnd === true,
 });

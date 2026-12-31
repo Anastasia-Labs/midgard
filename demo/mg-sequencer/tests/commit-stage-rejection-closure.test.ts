@@ -107,7 +107,6 @@ describe(
           ? [...outcome.ledgerReverted].sort()
           : outcome,
       ).toEqual(heldBefore.filter((key) => !heldAfter.includes(key)));
-      expect(outcome).toMatchObject({ _tag: "Persisted" });
       expect(await rejections(globals)).toEqual(
         sorted([
           [b.id, COMMIT_REJECT_CODE_WITHDRAWN_REFERENCE_INPUT],

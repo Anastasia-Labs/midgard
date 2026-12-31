@@ -41,8 +41,6 @@ export const ADA = 1_000_000n;
 
 export const NETWORK: Network = "Custom";
 
-const PROTOCOL_PARAMETERS = PV11_PROTOCOL_PARAMETERS;
-
 // Any positive delay: the always-succeeds stand-in does not compile one in.
 export const WITHDRAW_DELAY_MS = 60_000n;
 
@@ -256,7 +254,7 @@ export const daParamsDatum = (
 
 export const setupScene = async (): Promise<Scene> => {
   const account = generateEmulatorAccount({ lovelace: 100_000n * ADA });
-  const emulator = new Emulator([account], PROTOCOL_PARAMETERS);
+  const emulator = new Emulator([account], PV11_PROTOCOL_PARAMETERS);
   const lucid = await Lucid(emulator, NETWORK);
   lucid.selectWallet.fromSeed(account.seedPhrase);
   const payment = getAddressDetails(account.address).paymentCredential;

@@ -91,11 +91,11 @@ export const emptyPayloadShape = () =>
     1_002n,
   );
 
-export const smallCanonicalShape = (fee = 1_003n) =>
+export const smallCanonicalShape = () =>
   shapeOf(
     "all[sig]: canonical, four primitive steps (Inline)",
     [smallCanonicalItem()],
-    fee,
+    1_003n,
   );
 
 /** A PlutusV3 item whose script, the flat program 1.1.0 `(con unit ())`, decodes. */
@@ -107,18 +107,18 @@ export const plutusShape = (fee = 1_004n) =>
   );
 
 /** A PlutusV3 item whose bytes Cardano refuses to decode (class 1). */
-export const undecodablePlutusShape = (fee = 1_009n) =>
+export const undecodablePlutusShape = () =>
   shapeOf(
     "[3, h'01020304']: undecodable PlutusV3 bytes (Inline)",
     [decodingPlutusItem()],
-    fee,
+    1_009n,
   );
 
-export const headerSmallShape = (fee = 1_005n) =>
+export const headerSmallShape = () =>
   shapeOf(
     "[1, h'0a']: undecodable wrapper (Inline)",
     [headerMalformedItem()],
-    fee,
+    1_005n,
   );
 
 export const wideMaximumShape = () =>

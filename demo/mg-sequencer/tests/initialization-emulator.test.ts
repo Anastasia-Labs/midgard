@@ -1,7 +1,3 @@
-import "./helpers/mainnet-protocol-parameters.js";
-import "./helpers/real-midgard-contracts.js";
-import "./initialization-emulator.init-emulator-lucid.js";
-
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";

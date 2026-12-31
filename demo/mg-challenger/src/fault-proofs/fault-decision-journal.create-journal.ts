@@ -7,7 +7,6 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 
 import {
-  exactLaunchScope,
   exactString,
   MAX_RECORDS,
   POLICY_ID,
@@ -91,7 +90,7 @@ const createJournal = (
     POLICY_ID,
     "watcher fault decision hub-oracle policy id",
   );
-  const launchScope = exactLaunchScope(input.launchScope, input.launchScope);
+  const launchScope = Object.freeze([...input.launchScope]);
   const database = openWatcherJournalDatabase({
     journalRoot: input.directory,
     hubOraclePolicyId,
@@ -165,10 +164,6 @@ const createJournal = (
         ),
       );
     },
-    read: async (decisionDigest) => {
-      refresh();
-      return byDigest.get(decisionDigest);
-    },
     appendLiveDecision: async (decision: HeaderDecision) =>
       await appendEnvelope(headerDecisionEnvelope(decision)),
   });
@@ -182,13 +177,13 @@ const createJournal = (
 
 /**
  * Startup's check of the journal configuration, before the operations server
- * binds: the deployment fingerprint, launch scope, directory and key. A
- * configuration error throws `WatcherJournalConfigurationError`. The
- * journals' own state does not throw here: an integrity failure is latched and
- * an open that could not complete is retried, both reported by readiness.
+ * binds: the deployment fingerprint, directory and key. A configuration
+ * error throws `WatcherJournalConfigurationError`. The journals' own state
+ * does not throw here: an integrity failure is latched and an open that could
+ * not complete is retried, both reported by readiness.
  */
 export const validateWatcherFaultDecisionJournalConfiguration = (
-  input: JournalInput,
+  input: Omit<JournalInput, "launchScope">,
 ): void => {
   try {
     exactString(
@@ -196,7 +191,6 @@ export const validateWatcherFaultDecisionJournalConfiguration = (
       POLICY_ID,
       "watcher fault decision hub-oracle policy id",
     );
-    exactLaunchScope(input.launchScope, input.launchScope);
   } catch (error) {
     throw new WatcherJournalConfigurationError(
       error instanceof Error ? error.message : String(error),

@@ -28,7 +28,6 @@ import type { ValidationTraceDisputeDeployment } from "./transactions.js";
  * staged step: the run datums its move reads. */
 export type ValidationTraceStagingPlan = Readonly<{
   unit: string;
-  outRef: string;
   datums: readonly string[];
 }>;
 
@@ -104,7 +103,7 @@ export const validationTraceStagingHolds = ({
             : [];
         planned.set(outRef, datums);
       }
-      if (datums.length > 0) plans.push({ unit, outRef, datums });
+      if (datums.length > 0) plans.push({ unit, datums });
     }
     return plans;
   };

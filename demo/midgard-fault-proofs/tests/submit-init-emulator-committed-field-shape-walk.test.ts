@@ -35,12 +35,10 @@ import {
   fundCommittedFieldShapeOutsider,
   submitRawCommittedFieldShapeStep01,
 } from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step01.js";
-import {
-  committedFieldShapeInlineClaim,
-  expectCommittedFieldShapeOnchainRefusal,
-} from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step02.js";
+import { committedFieldShapeInlineClaim } from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step02.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
 const B = MIDGARD_ENVELOPE_BATCH_ITEMS;
@@ -160,9 +158,7 @@ describe("committed-field-shape batched walk", () => {
       { step: 2, state: verdict(MIDGARD_FIELD_SHAPE_VERDICT_ADMISSIBLE) },
     ];
     for (const successor of firstForgeries) {
-      await expectCommittedFieldShapeOnchainRefusal(() =>
-        raw(firstStep, successor),
-      );
+      await expectOnchainRefusal(() => raw(firstStep, successor));
     }
     expect(outRefLabel(await threadAt(0))).toBe(firstStep);
 
@@ -200,7 +196,7 @@ describe("committed-field-shape batched walk", () => {
     expect(harness.outsiderSigner.paymentKeyHash).not.toBe(
       proverSigner.paymentKeyHash,
     );
-    await expectCommittedFieldShapeOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       raw(
         first.nextThreadOutRef,
         { step: 2, state: convicting },
@@ -222,9 +218,7 @@ describe("committed-field-shape batched walk", () => {
       },
     ];
     for (const successor of resumedForgeries) {
-      await expectCommittedFieldShapeOnchainRefusal(() =>
-        raw(first.nextThreadOutRef, successor),
-      );
+      await expectOnchainRefusal(() => raw(first.nextThreadOutRef, successor));
     }
     expect(outRefLabel(await threadAt(0))).toBe(first.nextThreadOutRef);
 

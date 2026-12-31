@@ -95,12 +95,8 @@ export const validateMidgardValidationMerkleFrontier = (
 
 const encodeMidgardValidationMerkleFrontier = (
   frontier: MidgardValidationMerkleFrontier,
-): Buffer => {
-  validateMidgardValidationMerkleFrontier(frontier);
-  return encodeCbor(
-    frontier.peaks.map((peak) => [BigInt(peak.height), peak.hash]),
-  );
-};
+): Buffer =>
+  encodeCbor(frontier.peaks.map((peak) => [BigInt(peak.height), peak.hash]));
 
 export const commitMidgardValidationMerkleFrontier = (
   frontier: MidgardValidationMerkleFrontier,

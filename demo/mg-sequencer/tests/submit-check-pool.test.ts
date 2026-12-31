@@ -278,7 +278,6 @@ describe("submit check pool", () => {
     const sizes = batchSizes(outcomes);
     // Four equal chunks of 25 bodies across the four workers.
     expect(new Set(sizes)).toEqual(new Set([25n]));
-    expect(sizes).toHaveLength(100);
     for (const [index, outcome] of outcomes.entries())
       if (outcome.kind === "checked" && outcome.check.ok)
         expect(outcome.check.normalized.txCanonicalCbor).toEqual(

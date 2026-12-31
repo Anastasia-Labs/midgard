@@ -32,6 +32,16 @@ import {
   type ObserverOrderInvalidReplayDetection,
 } from "./replay.observer-order-invalid-raw-block-evidence-from-verified-payload.js";
 
+const compareDetections = (
+  left: Pick<ObserverOrderInvalidReplayDetection, "position" | "detectionId">,
+  right: Pick<ObserverOrderInvalidReplayDetection, "position" | "detectionId">,
+) =>
+  left.position === right.position
+    ? left.detectionId.localeCompare(right.detectionId)
+    : left.position < right.position
+      ? -1
+      : 1;
+
 /**
  * Family-owned complete replay adapter for the closed production replay union.
  * It visits every accepted transaction and every forced transaction, then
@@ -68,12 +78,7 @@ export const detectObserverOrderInvalidCompleteReplay = (
   });
   return Object.freeze(
     [...accepted, ...detectObserverOrderInvalidForcedReplay(block)].sort(
-      (left, right) =>
-        left.position === right.position
-          ? left.detectionId.localeCompare(right.detectionId)
-          : left.position < right.position
-            ? -1
-            : 1,
+      compareDetections,
     ),
   );
 };
@@ -85,13 +90,7 @@ export const selectCanonicalObserverOrderInvalidDetection = (
     throw new Error(
       `${OBSERVER_ORDER_INVALID_CATEGORY}: no authenticated detection`,
     );
-  return [...detections].sort((left, right) =>
-    left.position === right.position
-      ? left.detectionId.localeCompare(right.detectionId)
-      : left.position < right.position
-        ? -1
-        : 1,
-  )[0]!;
+  return [...detections].sort(compareDetections)[0]!;
 };
 
 export const observerOrderInvalidAcceptedMembership = async ({

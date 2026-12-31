@@ -23,8 +23,8 @@
  * Every distinct request still reaches the wrapped evaluator; a failed
  * evaluation is never retained, so a refusal is re-evaluated (and re-reports
  * its own error) every time. Callers never share the retained objects: a hit
- * returns a structured clone. The cache holds at most `capacity` results and
- * evicts the least recently used.
+ * returns a structured clone. The cache holds at most `REUSE_CAPACITY` results
+ * and evicts the least recently used.
  */
 
 type EvaluationRequest = {
@@ -48,8 +48,8 @@ type ReusableEvaluator = {
   evaluate(request: EvaluationRequest): Promise<unknown>;
 };
 
-/** Default bound on retained results per wrapped evaluator. */
-export const DEFAULT_EVALUATOR_REUSE_CAPACITY = 16;
+/** Bound on retained results per wrapped evaluator. */
+const REUSE_CAPACITY = 16;
 
 const withBigInts = (_key: string, value: unknown): unknown =>
   typeof value === "bigint" ? `${value.toString()}n` : value;
@@ -79,10 +79,7 @@ const exactRequestKey = ({
  */
 export const withExactRequestReuse = <Wrapped extends ReusableEvaluator>(
   evaluator: Wrapped,
-  { capacity = DEFAULT_EVALUATOR_REUSE_CAPACITY } = {},
 ): Wrapped => {
-  if (!Number.isInteger(capacity) || capacity < 1)
-    throw new Error(`evaluator reuse capacity must be >= 1, got ${capacity}`);
   const retained = new Map<string, unknown>();
   const evaluate = async (request: EvaluationRequest): Promise<unknown> => {
     const key = exactRequestKey(request);
@@ -95,7 +92,7 @@ export const withExactRequestReuse = <Wrapped extends ReusableEvaluator>(
     }
     const fresh = await evaluator.evaluate(request);
     retained.set(key, structuredClone(fresh));
-    if (retained.size > capacity)
+    if (retained.size > REUSE_CAPACITY)
       retained.delete(retained.keys().next().value as string);
     return fresh;
   };

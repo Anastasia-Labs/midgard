@@ -1,5 +1,3 @@
-import "./canonical-evidence-source.canonical-block-evidence.js";
-
 import { describe, expect, it } from "vitest";
 
 import {

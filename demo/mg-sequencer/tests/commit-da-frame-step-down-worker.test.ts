@@ -29,7 +29,6 @@ import {
   blockContentFor,
   type BlockShape,
   CANONICAL_TX,
-  SYNTHETIC_TX_DA_BYTES,
 } from "./helpers/commit-da-frame-fixtures.js";
 import {
   deploymentIdentity,
@@ -209,7 +208,6 @@ const candidateTx = (seed: number): EntryWithTimeStamp => ({
 const runWorker = async (
   txCount: number,
   shape: BlockShape,
-  invalidateOnRebuild = false,
   catchUp = false,
 ) => {
   seams.candidates = Array.from({ length: txCount }, (_, index) =>
@@ -239,14 +237,7 @@ const runWorker = async (
         txs.map((entry) => entry[TxTable.Columns.TX_ID].toString("hex")),
       );
       return {
-        ...blockContentFor(txs, {
-          ...shape,
-          ...(invalidateOnRebuild && builds.length > 1
-            ? {
-                stepBytes: (shape.stepBytes ?? SYNTHETIC_TX_DA_BYTES) + 112,
-              }
-            : {}),
-        }),
+        ...blockContentFor(txs, shape),
         effectiveBlockTime: config.fixedBlockTime,
         effectiveBlockEndTime:
           config.fixedBlockEndTime ??
@@ -306,7 +297,7 @@ const HEAVY_TRANSFER: BlockShape = { stepBytes: 896_000 };
 
 describe("commit worker DA frame step-down", () => {
   it("keeps the commit clock current when catch-up removes normal transactions", async () => {
-    const run = await runWorker(3, { eventBytes: 100 }, false, true);
+    const run = await runWorker(3, { eventBytes: 100 }, true);
     expect(run.builds).toEqual([[]]);
     expect(vi.mocked(readCommitTxDeltas).mock.calls).toEqual([[[]]]);
     expect(run.sourceWindows).toEqual([BLOCK_TIME - 299_000]);

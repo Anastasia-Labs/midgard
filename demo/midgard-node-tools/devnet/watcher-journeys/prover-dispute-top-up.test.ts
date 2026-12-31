@@ -115,7 +115,6 @@ describe("ensureProverDisputeFunding", () => {
     expect(wallet.slice(0, before.length)).toStrictEqual(before);
     const margin = spendable(before);
     expect(spendable(wallet)).toBe(productRequirement() + margin);
-    expect(spendable(wallet)).toBeGreaterThanOrEqual(productRequirement());
   });
 
   it("counts a tagged refund as funding, as the prover's wallet does", async () => {

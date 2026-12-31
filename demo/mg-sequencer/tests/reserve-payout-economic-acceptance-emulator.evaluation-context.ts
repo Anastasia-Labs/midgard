@@ -174,7 +174,7 @@ export const withRedeemer = (
   signedCbor: string,
   inputIndex: bigint,
   data: string,
-  tag: CML.RedeemerTag = CML.RedeemerTag.Spend,
+  tag: CML.RedeemerTag,
 ): string => {
   const tx = Buffer.from(signedCbor, "hex");
   const witnesses = cborMap(tx, cborEntries(tx, 0, 4)?.[1]);
@@ -299,14 +299,6 @@ export const evaluationContext = async (
   expect(evaluate(withOutputs(signedCbor, identity))).toEqual(positive);
   return {
     evaluate,
-    evidence: {
-      signedCbor,
-      inputCbor,
-      outputCbor,
-      costModelsCbor,
-      parameters,
-      slots,
-      positive,
-    },
+    evidence: { signedCbor },
   };
 };

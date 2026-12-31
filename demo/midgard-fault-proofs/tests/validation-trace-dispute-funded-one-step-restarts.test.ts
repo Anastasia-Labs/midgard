@@ -20,6 +20,7 @@ import { VALIDATION_TRACE_CASE_OPEN } from "../src/validation-trace-dispute/adap
 import { workflowPreflightTransaction } from "../src/workflow/transaction-boundary.js";
 import { drainProver } from "./support/installed-prover-wallet.js";
 import { sceneOperator } from "./support/validation-trace-dispute-defend.js";
+import { confirmsSpendOf } from "./support/validation-trace-dispute-funded-one-step-turns.js";
 import {
   type AdapterWrap,
   type FundedDispute,
@@ -116,12 +117,6 @@ const stopBeforeResolveBroadcast = async () => {
   return signed;
 };
 
-/** Whether the ledger confirms a move of ours spending `consumes`. */
-const confirmsSpendOf = async (consumes: string) =>
-  confirmedOneStepMoves(await dispute.confirmed()).some(
-    (move) => move.consumes === consumes,
-  );
-
 describe("validation-trace dispute one-step resolution across a watcher process stop", () => {
   beforeAll(async () => {
     scene = await setUpScene();
@@ -156,7 +151,7 @@ describe("validation-trace dispute one-step resolution across a watcher process 
         scene,
         runner: turns(),
         sides: [side],
-        until: async () => await confirmsSpendOf(stop.consumes),
+        until: async () => await confirmsSpendOf(dispute, stop.consumes),
         limit: 20,
       });
       // Exactly one move spent the stopped move's thread.

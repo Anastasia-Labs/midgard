@@ -254,30 +254,28 @@ export const parseE2EL2StressRoute = ({
 };
 
 export const routeEvidence = (
-  route: E2EL2StressRoute | undefined,
-): E2EL2StressRouteEvidence | undefined =>
-  route === undefined
-    ? undefined
-    : route.kind === "public-ingress"
+  route: E2EL2StressRoute,
+): E2EL2StressRouteEvidence =>
+  route.kind === "public-ingress"
+    ? {
+        kind: route.kind,
+        label: route.label,
+        clientActiveMax: route.clientActiveMax,
+      }
+    : route.kind === "mg-node"
       ? {
           kind: route.kind,
           label: route.label,
           clientActiveMax: route.clientActiveMax,
+          clientSpread: route.clientSpread,
         }
-      : route.kind === "mg-node"
-        ? {
-            kind: route.kind,
-            label: route.label,
-            clientActiveMax: route.clientActiveMax,
-            clientSpread: route.clientSpread,
-          }
-        : {
-            kind: route.kind,
-            label: route.label,
-            clientActiveMax: route.clientActiveMax,
-            socketPath: route.socketPath,
-            clientSpread: route.clientSpread,
-          };
+      : {
+          kind: route.kind,
+          label: route.label,
+          clientActiveMax: route.clientActiveMax,
+          socketPath: route.socketPath,
+          clientSpread: route.clientSpread,
+        };
 
 export const assertRouteEvidence = (
   value: unknown,

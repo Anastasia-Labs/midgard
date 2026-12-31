@@ -33,7 +33,6 @@ export type AvailabilityResponseLoopDeps = {
   readonly write: (stream: "stdout" | "stderr", line: string) => void;
   readonly pollIntervalMs: number;
   readonly timers?: AvailabilityResponseLoopTimers;
-  readonly retryPolicy?: typeof AVAILABILITY_RESPONDER_RETRY_POLICY;
 };
 
 export type AvailabilityResponseLoop = {
@@ -91,7 +90,6 @@ export const createAvailabilityResponseLoop = (
   deps: AvailabilityResponseLoopDeps,
 ): AvailabilityResponseLoop => {
   const timers = deps.timers ?? defaultTimers;
-  const retryPolicy = deps.retryPolicy ?? AVAILABILITY_RESPONDER_RETRY_POLICY;
   let inFlight: Promise<void> | undefined;
   let followUp: Promise<void> | undefined;
   let interval: unknown;
@@ -117,14 +115,14 @@ export const createAvailabilityResponseLoop = (
       return;
     }
     consecutiveFailures += 1;
-    if (consecutiveFailures > retryPolicy.retries) {
+    if (consecutiveFailures > AVAILABILITY_RESPONDER_RETRY_POLICY.retries) {
       clearRetry();
       if (exhausted === undefined)
         deps.write(
           "stderr",
           `${JSON.stringify({
             event: "availability_responder_retries_exhausted",
-            retries: retryPolicy.retries,
+            retries: AVAILABILITY_RESPONDER_RETRY_POLICY.retries,
             error: failure,
           })}\n`,
         );
@@ -133,8 +131,9 @@ export const createAvailabilityResponseLoop = (
     }
     if (interval === undefined || retryTimer !== undefined) return;
     const backoffMs = Math.min(
-      retryPolicy.initialBackoffMs * 2 ** (consecutiveFailures - 1),
-      retryPolicy.backoffCeilingMs,
+      AVAILABILITY_RESPONDER_RETRY_POLICY.initialBackoffMs *
+        2 ** (consecutiveFailures - 1),
+      AVAILABILITY_RESPONDER_RETRY_POLICY.backoffCeilingMs,
     );
     retryTimer = timers.setTimeout(() => {
       retryTimer = undefined;

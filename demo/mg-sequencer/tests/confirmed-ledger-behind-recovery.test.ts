@@ -13,7 +13,6 @@ import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { isRetriedHold } from "../src/l1-events/driver.js";
-import type { LandedStateQueueElement } from "../src/l1-state-queue/index.js";
 import {
   CONFIRMED_LEDGER_BEHIND,
   LANDED_BLOCK_REBASE_PENDING,
@@ -37,6 +36,7 @@ import {
   AFTER_A,
   confirmedAt,
   confirmedKeys,
+  createdAt,
   fixture,
   GENESIS,
   harness,
@@ -47,12 +47,6 @@ import {
   queueOf,
   sortedKeys,
 } from "./landed-blocks-own.fixture.js";
-
-/** A queue output as the history retains it, created at `slot`. */
-const createdAt = (
-  element: LandedStateQueueElement,
-  slot: number,
-): LandedStateQueueElement => ({ ...element, created: { slot, txIndex: 0 } });
 
 describe("confirmed_ledger behind across a queue history outage", () => {
   it("holds the fold while the history cannot reach the merged root, and folds and serves the commit base once it can", async () => {

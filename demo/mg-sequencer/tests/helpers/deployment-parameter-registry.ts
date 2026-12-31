@@ -119,10 +119,7 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
       await Effect.runPromise(
         buildFinalizedContractDeploymentInfo(
           contracts,
-          testReferenceScriptAuthPolicy(
-            contracts.referenceScriptAuth.policyId,
-            contracts.referenceScriptAuth.mintingScriptCBOR,
-          ),
+          testReferenceScriptAuthPolicy(),
         ),
       ),
       {

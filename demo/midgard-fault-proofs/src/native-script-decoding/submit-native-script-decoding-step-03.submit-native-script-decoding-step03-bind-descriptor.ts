@@ -47,8 +47,6 @@ import {
   step03Result,
 } from "./submit-native-script-decoding-step-03.advance-step03-thread.js";
 
-// ## BindDescriptor
-
 export const buildNativeScriptDecodingStep03BindDescriptor = async ({
   lucid,
   contracts,
@@ -199,7 +197,6 @@ export const buildNativeScriptDecodingStep03BindDescriptor = async ({
     destinationAddress = contracts.steps[STEP_04_INDEX].spendingScriptAddress;
   }
 
-  const proof = firstChunkProof;
   const { transaction, layout } = await advanceStep03Thread({
     lucid,
     contracts,
@@ -219,7 +216,7 @@ export const buildNativeScriptDecodingStep03BindDescriptor = async ({
               outpoint_key_cbor: outpointKeyCbor,
               descriptor_cbor: descriptorCbor,
               ledger_membership_proof: ledgerMembershipProof,
-              first_chunk_proof: proof,
+              first_chunk_proof: firstChunkProof,
             },
           ],
         },

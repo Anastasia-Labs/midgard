@@ -150,7 +150,7 @@ const makeCandidate = (
     status === "skipped_oldest_block_not_mature"
       ? readyAfterUnixTime - 1_000
       : readyAfterUnixTime;
-  const currentDaChallenge: SDK.DaAvailabilityChallengeStatus | null =
+  const currentDaChallenge: SDK.DaAvailabilityChallengeStatus =
     status === "skipped_oldest_block_challenged"
       ? { Challenged: { challenge_asset_name: "44".repeat(32) } }
       : { Published: { terminal_commitment: "22".repeat(32) } };
@@ -158,11 +158,9 @@ const makeCandidate = (
   const candidateIdentity = [
     firstBlockOutRef,
     headerHash,
-    currentDaChallenge === null
-      ? "None"
-      : "Challenged" in currentDaChallenge
-        ? `Challenged:${currentDaChallenge.Challenged.challenge_asset_name}`
-        : `Published:${currentDaChallenge.Published.terminal_commitment}`,
+    "Challenged" in currentDaChallenge
+      ? `Challenged:${currentDaChallenge.Challenged.challenge_asset_name}`
+      : `Published:${currentDaChallenge.Published.terminal_commitment}`,
     readyAfterUnixTime.toString(),
   ].join("|");
   return {
@@ -315,7 +313,6 @@ describe("merge maturity semantic preflight", () => {
     expect(fetchCanonicalMergeCandidateReadinessMock).toHaveBeenCalledWith(
       mergeApiStub,
       expect.anything(),
-      fakeContracts,
     );
     expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();
     expect(landedStateQueueSnapshotMock).not.toHaveBeenCalled();

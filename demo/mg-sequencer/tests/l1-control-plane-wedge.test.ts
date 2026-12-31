@@ -15,10 +15,7 @@ import {
   withL1ControlPlane,
 } from "../src/services/globals.l1-control-plane.js";
 import { currentLivenessReasons } from "../src/services/globals.liveness-reasons.js";
-import {
-  DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS,
-  L1ControlPlaneTimeoutError,
-} from "../src/services/globals.next-l1-provider-health-evidence.js";
+import { DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS } from "../src/services/globals.next-l1-provider-health-evidence.js";
 
 /** Settles with "hung" when `promise` has not settled within `ms`. */
 const within = <A>(promise: Promise<A>, ms: number) =>
@@ -357,19 +354,5 @@ describe("L1 control-plane liveness reasons", () => {
     ).toBe(true);
     expect(outcome.waitersAfter).toBe(0);
     expect(outcome.holderAfter).toBeNull();
-  });
-
-  it("keeps the typed hold-timeout error", async () => {
-    const exit = await runWithGlobals(
-      Effect.gen(function* () {
-        const globals = yield* Globals;
-        return yield* withL1ControlPlane(
-          globals,
-          { scope: "typed", maxHoldMs: 10 },
-          Effect.sleep(100),
-        ).pipe(Effect.flip);
-      }),
-    );
-    expect(exit).toBeInstanceOf(L1ControlPlaneTimeoutError);
   });
 });

@@ -1,30 +1,10 @@
-import type { L1NodeTransport } from "@al-ft/l1-node-transport";
-import {
-  decodeLedgerUtxos,
-  openSqliteFactStore,
-} from "@al-ft/midgard-l1-follower";
-import {
-  createPendingRead,
-  L1FollowerProvider,
-} from "@al-ft/midgard-l1-follower/provider";
-import {
-  encodeSimTx,
-  encodeUtxoAnswer,
-  SIM_ORIGIN,
-  SimChain,
-  simStoreOptions,
-  type SimTx,
-  simTxHash,
-  simUniverse,
-  type SimUtxo,
-} from "@al-ft/midgard-l1-follower/testing";
+import { type SimTx, simTxHash } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type Assets,
   calculateMinLovelaceFromUTxO,
   CML,
-  credentialToAddress,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
@@ -35,19 +15,15 @@ import {
 } from "../src/services/settlement.planner.js";
 import { countOwnInFlightSettlementTxs } from "../src/services/settlement.scheduler.js";
 import { MAX_IN_FLIGHT_SETTLEMENT_TXS } from "../src/services/settlement.types.js";
-
-const COINS_PER_BYTE = 4_310n;
-const TEST_RESERVE_ADDR = credentialToAddress("Preprod", {
-  type: "Script",
-  hash: "ab".repeat(28),
-});
-
-const mkReserve = (index: number, assets: Assets): UTxO => ({
-  txHash: "aa".repeat(32),
-  outputIndex: index,
-  address: TEST_RESERVE_ADDR,
-  assets,
-});
+import {
+  COINS_PER_BYTE,
+  mkReserve,
+  TEST_RESERVE_ADDR,
+} from "./helpers/settlement-reserve-utxos.js";
+import {
+  setupSettlementSimProvider,
+  signSimTx,
+} from "./helpers/settlement-sim-provider.js";
 
 const makeDistinctTokens = (
   prefixHex: string,
@@ -261,86 +237,34 @@ describe("settlement adversarial regressions (F1, F2, F6, C1)", () => {
   });
 
   it("C1: caps in-flight mempool chaining at MAX_IN_FLIGHT_SETTLEMENT_TXS = 4 despite 4 third-party dust txs to ownAddr", async () => {
-    const ownKey = CML.PrivateKey.generate_ed25519();
     const attackerKey = CML.PrivateKey.generate_ed25519();
-    const ownCmlAddr = CML.BaseAddress.new(
-      0,
-      CML.Credential.new_pub_key(ownKey.to_public().hash()),
-      CML.Credential.new_pub_key(ownKey.to_public().hash()),
-    ).to_address();
-    const ownAddrBytes = Buffer.from(ownCmlAddr.to_raw_bytes());
-    const ownAddr = ownCmlAddr.to_bech32();
-    const signSimTx = (tx: SimTx, signer: CML.PrivateKey): Uint8Array => {
-      const cml = CML.Transaction.from_cbor_bytes(encodeSimTx(tx));
-      const ws = CML.TransactionWitnessSet.new();
-      const list = CML.VkeywitnessList.new();
-      list.add(
-        CML.Vkeywitness.new(signer.to_public(), signer.sign(simTxHash(tx))),
-      );
-      ws.set_vkeywitnesses(list);
-      return CML.Transaction.new(
-        cml.body(),
-        ws,
-        cml.is_valid(),
-        cml.auxiliary_data(),
-      ).to_cbor_bytes();
-    };
-    const U = simUniverse();
-    const seed: SimUtxo = {
-      outRef: { txHash: Buffer.alloc(32, 0x01), index: 0 },
-      output: { address: ownAddrBytes, lovelace: 50_000_000n },
-    };
-    const baseOpts = simStoreOptions([], 3, "sqlite");
-    const store = openSqliteFactStore({
-      ...baseOpts,
-      trackedSet: {
-        ...baseOpts.trackedSet,
-        addresses: new Set([
-          ...baseOpts.trackedSet.addresses,
-          ownAddrBytes.toString("hex"),
-        ]),
-      },
-      path: ":memory:",
+    const spamTxs: Uint8Array[] = [];
+    const ownMempool: Uint8Array[] = [];
+    const {
+      ownKey,
+      ownAddr,
+      ownAddrBytes,
+      seed,
+      store,
+      chain,
+      pendingRead,
+      provider,
+    } = await setupSettlementSimProvider({
+      seedLovelace: 50_000_000n,
+      mempoolTxs: () => [...spamTxs, ...ownMempool],
     });
-    expect((await store.start()).kind).toBe("ready");
-    expect((await store.initialize(SIM_ORIGIN)).kind).toBe("initialized");
-    await store.insertSeedOutputs(
-      SIM_ORIGIN.point,
-      decodeLedgerUtxos(encodeUtxoAnswer([seed])).map(({ outRef, output }) => ({
-        outRef,
-        output,
-      })),
-    );
-    const chain = new SimChain(U, SIM_ORIGIN, store.trackedSet(), [seed]);
-    const spamTxs = Array.from({ length: 4 }, (_, i) =>
-      signSimTx(
-        {
-          inputs: [{ txHash: Buffer.alloc(32, 0x80 + i), index: 0 }],
-          outputs: [{ address: ownAddrBytes, lovelace: 1_500_000n }],
-          nonce: chain.nonce(),
-        },
-        attackerKey,
+    spamTxs.push(
+      ...Array.from({ length: 4 }, (_, i) =>
+        signSimTx(
+          {
+            inputs: [{ txHash: Buffer.alloc(32, 0x80 + i), index: 0 }],
+            outputs: [{ address: ownAddrBytes, lovelace: 1_500_000n }],
+            nonce: chain.nonce(),
+          },
+          attackerKey,
+        ),
       ),
     );
-    const ownMempool: Uint8Array[] = [];
-    const pendingRead = createPendingRead({
-      store,
-      node: { mempoolTxs: async () => [...spamTxs, ...ownMempool] },
-      nodeTip: async () => ({
-        slot: chain.tip.point.slot,
-        hash: chain.tip.point.hash.toString("hex"),
-      }),
-    });
-    const provider = new L1FollowerProvider({
-      store,
-      transport: {
-        withLedgerState: async (
-          _at: unknown,
-          use: (session: { query: () => Promise<Uint8Array> }) => unknown,
-        ) => await use({ query: async () => encodeUtxoAnswer([]) }),
-      } as unknown as L1NodeTransport,
-      pending: pendingRead.latest,
-    });
 
     let prevOutRef = seed.outRef;
     for (let i = 1; i <= MAX_IN_FLIGHT_SETTLEMENT_TXS; i += 1) {

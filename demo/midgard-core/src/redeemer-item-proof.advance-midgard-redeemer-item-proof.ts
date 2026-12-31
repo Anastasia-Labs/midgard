@@ -152,7 +152,7 @@ export const advanceMidgardRedeemerItemProof = ({
   }
 };
 
-const spanProofs = ({
+export const spanProofs = ({
   item,
   absoluteStart,
   length,

@@ -63,9 +63,6 @@ describe("deployment member admission", () => {
   });
 
   it("derives every roster order and token name from the member rows", () => {
-    expect(DEPLOYMENT_MANIFEST_MEMBERS).toEqual(
-      DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
-    );
     // Publication keeps the members that carry a role, in list order.
     expect(DEPLOYMENT_PUBLICATION_MEMBERS).toEqual(
       DEPLOYMENT_MANIFEST_CONTRACT_NAMES.filter(

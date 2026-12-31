@@ -38,8 +38,6 @@ import {
   step03Result,
 } from "./submit-native-script-decoding-step-03.advance-step03-thread.js";
 
-// ## AdvanceOrClose
-
 export const buildNativeScriptDecodingStep03AdvanceOrCloseSegment = async ({
   lucid,
   contracts,

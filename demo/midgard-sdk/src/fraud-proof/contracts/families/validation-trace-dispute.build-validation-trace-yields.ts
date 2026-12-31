@@ -35,21 +35,19 @@ export const buildValidationTraceYields = ({
   Error
 > =>
   Effect.gen(function* () {
+    const semanticHash = (
+      key: keyof typeof validationTraceTitles.semantics,
+    ): string =>
+      builtSemanticResolvers[
+        semanticTitles.indexOf(validationTraceTitles.semantics[key])
+      ]!.spendingScriptHash;
     const scriptSourcesStageTwoAdvance = yield* tryBuild(
       "Failed to build ScriptSources stage_two_advance yield",
       () =>
         makeWithdrawalValidator(
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageTwoAdvance,
-            [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
-            ],
+            [[semanticHash("scriptSourcesNonOutput")]],
           ),
         ),
     );
@@ -59,15 +57,7 @@ export const buildValidationTraceYields = ({
         makeWithdrawalValidator(
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageThreeReplay,
-            [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
-            ],
+            [[semanticHash("scriptSourcesNonOutput")]],
           ),
         ),
     );
@@ -77,15 +67,7 @@ export const buildValidationTraceYields = ({
         makeWithdrawalValidator(
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageThreeFinish,
-            [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
-            ],
+            [[semanticHash("scriptSourcesNonOutput")]],
           ),
         ),
     );
@@ -96,13 +78,7 @@ export const buildValidationTraceYields = ({
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageFourBegin,
             [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
+              [semanticHash("scriptSourcesNonOutput")],
               fieldPreimageCertificatePolicyId,
               fieldGrammarCertificatePolicyId,
             ],
@@ -115,15 +91,7 @@ export const buildValidationTraceYields = ({
         makeWithdrawalValidator(
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageFourFinish,
-            [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
-            ],
+            [[semanticHash("scriptSourcesNonOutput")]],
           ),
         ),
     );
@@ -134,13 +102,7 @@ export const buildValidationTraceYields = ({
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageSixBeginPolicy,
             [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
+              [semanticHash("scriptSourcesNonOutput")],
               fieldPreimageCertificatePolicyId,
               fieldGrammarCertificatePolicyId,
             ],
@@ -153,15 +115,7 @@ export const buildValidationTraceYields = ({
         makeWithdrawalValidator(
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageSixFoldAsset,
-            [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
-            ],
+            [[semanticHash("scriptSourcesNonOutput")]],
           ),
         ),
     );
@@ -171,15 +125,7 @@ export const buildValidationTraceYields = ({
         makeWithdrawalValidator(
           applyHolder(
             validationTraceTitles.yields.scriptSourcesStageSixFinish,
-            [
-              [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesNonOutput,
-                  )
-                ]!.spendingScriptHash,
-              ],
-            ],
+            [[semanticHash("scriptSourcesNonOutput")]],
           ),
         ),
     );
@@ -188,11 +134,7 @@ export const buildValidationTraceYields = ({
       () =>
         makeWithdrawalValidator(
           applyHolder(validationTraceTitles.yields.scriptSourcesObserverItem, [
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.scriptSourcesStageSevenObserver,
-              )
-            ]!.spendingScriptHash,
+            semanticHash("scriptSourcesStageSevenObserver"),
             fieldPreimageCertificatePolicyId,
           ]),
         ),
@@ -202,11 +144,7 @@ export const buildValidationTraceYields = ({
       () =>
         makeWithdrawalValidator(
           applyHolder(validationTraceTitles.yields.scriptSourcesObserverBound, [
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.scriptSourcesStageSevenObserver,
-              )
-            ]!.spendingScriptHash,
+            semanticHash("scriptSourcesStageSevenObserver"),
           ]),
         ),
     );
@@ -218,360 +156,188 @@ export const buildValidationTraceYields = ({
             validationTraceTitles.yields.scriptSourcesRedeemerDescriptor,
             [
               [
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics.scriptSourcesStageTenMatch,
-                  )
-                ]!.spendingScriptHash,
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics
-                      .scriptSourcesStageTenMismatch,
-                  )
-                ]!.spendingScriptHash,
-                builtSemanticResolvers[
-                  semanticTitles.indexOf(
-                    validationTraceTitles.semantics
-                      .scriptSourcesStageTwelveRedeemer,
-                  )
-                ]!.spendingScriptHash,
+                semanticHash("scriptSourcesStageTenMatch"),
+                semanticHash("scriptSourcesStageTenMismatch"),
+                semanticHash("scriptSourcesStageTwelveRedeemer"),
               ],
             ],
           ),
         ),
     );
     const stepDispatcherHashes = [
-      builtSemanticResolvers[
-        semanticTitles.indexOf(
-          validationTraceTitles.semantics.scriptSourcesOutputProofStep,
-        )
-      ]!.spendingScriptHash,
-      builtSemanticResolvers[
-        semanticTitles.indexOf(
-          validationTraceTitles.semantics.resolveInputsMembershipStep,
-        )
-      ]!.spendingScriptHash,
+      semanticHash("scriptSourcesOutputProofStep"),
+      semanticHash("resolveInputsMembershipStep"),
     ];
     const finalizeDispatcherHashes = [
-      builtSemanticResolvers[
-        semanticTitles.indexOf(
-          validationTraceTitles.semantics.scriptSourcesOutputProofFinalize,
-        )
-      ]!.spendingScriptHash,
-      builtSemanticResolvers[
-        semanticTitles.indexOf(
-          validationTraceTitles.semantics.resolveInputsMembershipFinalize,
-        )
-      ]!.spendingScriptHash,
+      semanticHash("scriptSourcesOutputProofFinalize"),
+      semanticHash("resolveInputsMembershipFinalize"),
     ];
-    const ledgerOutputProofStructure = yield* tryBuild(
+    const buildYield = (
+      message: string,
+      key: keyof typeof validationTraceTitles.yields,
+      params: readonly Data[],
+    ) =>
+      tryBuild(message, () =>
+        makeWithdrawalValidator(
+          applyHolder(validationTraceTitles.yields[key], params),
+        ),
+      );
+    const ledgerOutputProofStructure = yield* buildYield(
       "Failed to build ledger-output-proof structure yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(validationTraceTitles.yields.ledgerOutputProofStructure, [
-            stepDispatcherHashes,
-          ]),
-        ),
+      "ledgerOutputProofStructure",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofValue = yield* tryBuild(
+    const ledgerOutputProofValue = yield* buildYield(
       "Failed to build ledger-output-proof value yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(validationTraceTitles.yields.ledgerOutputProofValue, [
-            stepDispatcherHashes,
-          ]),
-        ),
+      "ledgerOutputProofValue",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumFoldMap = yield* tryBuild(
+    const ledgerOutputProofDatumFoldMap = yield* buildYield(
       "Failed to build ledger-output-proof datum fold-map yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumFoldMap,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumFoldMap",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumFinalizeFrame = yield* tryBuild(
+    const ledgerOutputProofDatumFinalizeFrame = yield* buildYield(
       "Failed to build ledger-output-proof datum finalize-frame yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumFinalizeFrame,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumFinalizeFrame",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumHeadScalar = yield* tryBuild(
+    const ledgerOutputProofDatumHeadScalar = yield* buildYield(
       "Failed to build ledger-output-proof datum head-scalar yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumHeadScalar,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumHeadScalar",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumAttachInteger = yield* tryBuild(
+    const ledgerOutputProofDatumAttachInteger = yield* buildYield(
       "Failed to build ledger-output-proof datum attach-integer yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumAttachInteger,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumAttachInteger",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumFoldList = yield* tryBuild(
+    const ledgerOutputProofDatumFoldList = yield* buildYield(
       "Failed to build ledger-output-proof datum fold-list yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumFoldList,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumFoldList",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumAdvanceInteger = yield* tryBuild(
+    const ledgerOutputProofDatumAdvanceInteger = yield* buildYield(
       "Failed to build ledger-output-proof datum advance-integer yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumAdvanceInteger,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumAdvanceInteger",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofReferenceScript = yield* tryBuild(
+    const ledgerOutputProofReferenceScript = yield* buildYield(
       "Failed to build ledger-output-proof reference-script yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofReferenceScript,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofReferenceScript",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofScriptHash = yield* tryBuild(
+    const ledgerOutputProofScriptHash = yield* buildYield(
       "Failed to build ledger-output-proof script-hash yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofScriptHash,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofScriptHash",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofNativeScript = yield* tryBuild(
+    const ledgerOutputProofNativeScript = yield* buildYield(
       "Failed to build ledger-output-proof native-script yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofNativeScript,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofNativeScript",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofStructureAssets = yield* tryBuild(
+    const ledgerOutputProofStructureAssets = yield* buildYield(
       "Failed to build ledger-output-proof structure assets yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofStructureAssets,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofStructureAssets",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofStructureOptional = yield* tryBuild(
+    const ledgerOutputProofStructureOptional = yield* buildYield(
       "Failed to build ledger-output-proof structure optional yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofStructureOptional,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofStructureOptional",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofStructureFinish = yield* tryBuild(
+    const ledgerOutputProofStructureFinish = yield* buildYield(
       "Failed to build ledger-output-proof structure finish yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofStructureFinish,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofStructureFinish",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumHeadSequence = yield* tryBuild(
+    const ledgerOutputProofDatumHeadSequence = yield* buildYield(
       "Failed to build ledger-output-proof datum head-sequence yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumHeadSequence,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumHeadSequence",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumHeadMap = yield* tryBuild(
+    const ledgerOutputProofDatumHeadMap = yield* buildYield(
       "Failed to build ledger-output-proof datum head-map yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumHeadMap,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumHeadMap",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumHeadLargeConstructor = yield* tryBuild(
+    const ledgerOutputProofDatumHeadLargeConstructor = yield* buildYield(
       "Failed to build ledger-output-proof datum head-large-constructor yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields
-              .ledgerOutputProofDatumHeadLargeConstructor,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumHeadLargeConstructor",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumAttachBytes = yield* tryBuild(
+    const ledgerOutputProofDatumAttachBytes = yield* buildYield(
       "Failed to build ledger-output-proof datum attach-bytes yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumAttachBytes,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumAttachBytes",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumAdvanceBytes = yield* tryBuild(
+    const ledgerOutputProofDatumAdvanceBytes = yield* buildYield(
       "Failed to build ledger-output-proof datum advance-bytes yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumAdvanceBytes,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumAdvanceBytes",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumFinish = yield* tryBuild(
+    const ledgerOutputProofDatumFinish = yield* buildYield(
       "Failed to build ledger-output-proof datum finish yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumFinish,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumFinish",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumLargeConstructor = yield* tryBuild(
+    const ledgerOutputProofDatumLargeConstructor = yield* buildYield(
       "Failed to build ledger-output-proof datum large-constructor yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumLargeConstructor,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumLargeConstructor",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumLargeFields = yield* tryBuild(
+    const ledgerOutputProofDatumLargeFields = yield* buildYield(
       "Failed to build ledger-output-proof datum large-fields yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumLargeFields,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumLargeFields",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofDatumClose = yield* tryBuild(
+    const ledgerOutputProofDatumClose = yield* buildYield(
       "Failed to build ledger-output-proof datum close yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofDatumClose,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofDatumClose",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofSpan = yield* tryBuild(
+    const ledgerOutputProofSpan = yield* buildYield(
       "Failed to build ledger-output-proof span yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(validationTraceTitles.yields.ledgerOutputProofSpan, [
-            stepDispatcherHashes,
-          ]),
-        ),
+      "ledgerOutputProofSpan",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofScalarInteger = yield* tryBuild(
+    const ledgerOutputProofScalarInteger = yield* buildYield(
       "Failed to build ledger-output-proof scalar-integer yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofScalarInteger,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofScalarInteger",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputProofScalarBytes = yield* tryBuild(
+    const ledgerOutputProofScalarBytes = yield* buildYield(
       "Failed to build ledger-output-proof scalar-bytes yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputProofScalarBytes,
-            [stepDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputProofScalarBytes",
+      [stepDispatcherHashes],
     );
-    const ledgerOutputDescriptorScanFacts = yield* tryBuild(
+    const ledgerOutputDescriptorScanFacts = yield* buildYield(
       "Failed to build ledger-output-descriptor scan-facts yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputDescriptorScanFacts,
-            [finalizeDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputDescriptorScanFacts",
+      [finalizeDispatcherHashes],
     );
-    const ledgerOutputDescriptorReferenceScript = yield* tryBuild(
+    const ledgerOutputDescriptorReferenceScript = yield* buildYield(
       "Failed to build ledger-output-descriptor reference-script yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputDescriptorReferenceScript,
-            [finalizeDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputDescriptorReferenceScript",
+      [finalizeDispatcherHashes],
     );
-    const ledgerOutputDescriptorDatumSummary = yield* tryBuild(
+    const ledgerOutputDescriptorDatumSummary = yield* buildYield(
       "Failed to build ledger-output-descriptor datum-summary yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputDescriptorDatumSummary,
-            [finalizeDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputDescriptorDatumSummary",
+      [finalizeDispatcherHashes],
     );
-    const ledgerOutputDescriptorValueSummary = yield* tryBuild(
+    const ledgerOutputDescriptorValueSummary = yield* buildYield(
       "Failed to build ledger-output-descriptor value-summary yield",
-      () =>
-        makeWithdrawalValidator(
-          applyHolder(
-            validationTraceTitles.yields.ledgerOutputDescriptorValueSummary,
-            [finalizeDispatcherHashes],
-          ),
-        ),
+      "ledgerOutputDescriptorValueSummary",
+      [finalizeDispatcherHashes],
     );
     const phaseANativeItemNative = yield* tryBuild(
       "Failed to build phase-A item native yield",
       () =>
         makeWithdrawalValidator(
           applyHolder(validationTraceTitles.yields.phaseANativeItemNative, [
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.phaseANativeScriptsItem,
-              )
-            ]!.spendingScriptHash,
+            semanticHash("phaseANativeScriptsItem"),
             award.spendingScriptHash,
             fieldPreimageCertificatePolicyId,
             fieldGrammarCertificatePolicyId,
@@ -583,23 +349,14 @@ export const buildValidationTraceYields = ({
       () =>
         makeWithdrawalValidator(
           applyHolder(validationTraceTitles.yields.phaseANativeItemForeign, [
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.phaseANativeScriptsItem,
-              )
-            ]!.spendingScriptHash,
+            semanticHash("phaseANativeScriptsItem"),
             award.spendingScriptHash,
             fieldPreimageCertificatePolicyId,
             fieldGrammarCertificatePolicyId,
           ]),
         ),
     );
-    const selectionDispatcherHash =
-      builtSemanticResolvers[
-        semanticTitles.indexOf(
-          validationTraceTitles.semantics.cekExecutionSelection,
-        )
-      ]!.spendingScriptHash;
+    const selectionDispatcherHash = semanticHash("cekExecutionSelection");
     const cekSelectionAuthenticate = yield* tryBuild(
       "Failed to build CEK selection authenticate yield",
       () =>
@@ -624,21 +381,9 @@ export const buildValidationTraceYields = ({
       () =>
         makeWithdrawalValidator(
           applyHolder(validationTraceTitles.yields.valueAndMintAssetFold, [
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.valueAndMintReplayAsset,
-              )
-            ]!.spendingScriptHash,
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.valueAndMintOutputAsset,
-              )
-            ]!.spendingScriptHash,
-            builtSemanticResolvers[
-              semanticTitles.indexOf(
-                validationTraceTitles.semantics.valueAndMintMintAsset,
-              )
-            ]!.spendingScriptHash,
+            semanticHash("valueAndMintReplayAsset"),
+            semanticHash("valueAndMintOutputAsset"),
+            semanticHash("valueAndMintMintAsset"),
           ]),
         ),
     );

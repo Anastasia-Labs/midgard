@@ -1,5 +1,3 @@
-import "./mempool-ledger-cache.canonical-history-cache-retirement.js";
-
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
 import { Deferred, Effect, Fiber, Metric } from "effect";
@@ -476,8 +474,6 @@ describe("mempool ledger cache", () => {
           durable.toString("hex"),
           persistedBeforeFailure.toString("hex"),
         ]);
-        expect(afterRecovery.has(interrupted.toString("hex"))).toBe(false);
-        expect(afterRecovery.has(later.toString("hex"))).toBe(false);
         expect(loads).toBe(1);
         expect(yield* fullReloads).toBe(reloadsBefore);
         expect(reads.asked).toStrictEqual([
@@ -520,7 +516,6 @@ describe("mempool ledger cache", () => {
         // rebase that takes in its landed block.
         let cached = yield* read();
         expect(cached.size).toBe(0);
-        expect(cached.size).toBe(retrieveSpendableRows.length);
 
         retrieveSpendableRows = [row(spent, output)];
         yield* markMempoolLedgerStale(globals, [spent.toString("hex")]);

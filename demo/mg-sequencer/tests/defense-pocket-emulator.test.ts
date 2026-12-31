@@ -24,7 +24,6 @@ import {
   getAddressDetails,
   Lucid,
   type LucidEvolution,
-  type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -48,12 +47,14 @@ import {
   selectNodeWallet,
   signOverWalletView,
 } from "../src/transactions/utils.wallet-view.js";
+import { refOf } from "./helpers/builder-wallet-view.js";
 import { RECORD_ONLY } from "./helpers/intent-journal.js";
 import {
   type IntentEmulator,
   openIntentEmulator,
 } from "./helpers/intent-journal-emulator.js";
 import { testDatabases } from "./helpers/l1-events-store.js";
+import { operatorConfig } from "./helpers/validation-trace-defense-scene.landed.js";
 
 const databases = testDatabases();
 const opened: IntentEmulator[] = [];
@@ -62,15 +63,6 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await databases.dropAll();
-});
-
-/** The node's wallet configuration with `seed` as its operator seed. */
-const operatorConfig = (seed: string) => ({
-  NETWORK: "Custom" as const,
-  L1_OPERATOR_SEED_PHRASE: seed,
-  L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX: "",
-  L1_SETTLEMENT_SEED_PHRASE: "",
-  L1_REFERENCE_SCRIPT_SEED_PHRASE: "",
 });
 
 /** The emulator with the node's own wallets for the own account's seed. */
@@ -86,9 +78,6 @@ const open = async () => {
     pocket: defensePocketAddress(operatorConfig(env.own.seedPhrase)),
   };
 };
-
-const refOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const viewAt = (env: IntentEmulator, lucid: LucidEvolution, address: string) =>
   Effect.runPromise(

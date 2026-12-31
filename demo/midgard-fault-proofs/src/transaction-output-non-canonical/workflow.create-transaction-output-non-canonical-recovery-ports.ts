@@ -24,7 +24,6 @@ import { createCanonicalFamilyArtifactPort } from "../workflow/manifest-bound-fa
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { workflowTransactionInputOutRefs } from "../workflow/transaction-boundary.js";
-import { type TransactionOutputStage } from "./transaction-output-non-canonical.js";
 import { createManifestBoundTransactionOutputNonCanonicalSubmission } from "./workflow.create-manifest-bound-transaction-output-non-canonical-submission.js";
 import {
   deriveTransactionOutputNonCanonicalAuthenticatedSource,
@@ -55,36 +54,6 @@ export type ManifestBoundTransactionOutputNonCanonicalInstallation = Readonly<{
   stateQueueMutationLeaseCoordinator: StateQueueMutationLeaseCoordinator;
   decisionDigest: string;
 }>;
-
-export const transactionOutputStageFromL1 = (
-  stage: Awaited<
-    ReturnType<
-      FraudProofFamilyL1ObservationPort<FraudProofCatalogueCategoryName>["observe"]
-    >
-  >["stage"],
-): TransactionOutputStage => {
-  switch (stage.kind) {
-    case "not_started":
-      return "none";
-    case "step":
-      if (stage.step === 1) return "step01";
-      if (stage.step === 2) return "step02";
-      if (stage.step === 3) return "step03";
-      if (stage.step === 4) return "step03Datum";
-      if (stage.step === 5) return "step04";
-      throw new Error(
-        "transactionOutputNonCanonical L1 stage exceeds five-step topology",
-      );
-    case "pending":
-      throw new Error(
-        `transactionOutputNonCanonical L1 stage requires no action: ${stage.reason}`,
-      );
-    case "proof_token":
-      return "proven";
-    case "removed":
-      return "removed";
-  }
-};
 
 /** Material re-derived from admitted canonical evidence before durable encoding. */
 export const prepareTransactionOutputNonCanonicalRecoveryMaterial = async (
@@ -160,14 +129,6 @@ const createTransactionOutputNonCanonicalRecoveryPorts = (
             holder,
           }),
           config,
-          observe: async () =>
-            transactionOutputStageFromL1(
-              (
-                await l1.observe({
-                  headerHash: binding.definition.headerHash,
-                })
-              ).stage,
-            ),
           resolveStage: createTransactionOutputNonCanonicalRawL1StageResolver({
             config,
             l1,

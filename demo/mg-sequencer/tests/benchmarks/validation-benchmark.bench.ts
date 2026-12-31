@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import * as LedgerUtils from "../../src/database/utils/ledger.js";
 import {
+  type BenchmarkMeta,
   buildBenchmarkMeta,
   formatMs,
   formatTps,
@@ -71,16 +72,7 @@ type BenchSizeResult = {
 };
 
 type BenchmarkReport = {
-  meta: {
-    generatedAtIso: string;
-    benchmarkVersion: string;
-    hostname: string;
-    cpuModel: string;
-    cpuCount: number;
-    platform: string;
-    nodeVersion: string;
-    gitCommit: string;
-  };
+  meta: BenchmarkMeta;
   config: {
     fixtureDirectory: string;
     initialLedgerFixturePath: string;
@@ -131,9 +123,6 @@ const phaseAConfig = {
   minFeeB: MIN_FEE_B,
 } as const;
 
-/**
- * Throws when a benchmark precondition is not satisfied.
- */
 const assertOrThrow = (condition: boolean, message: string) => {
   if (!condition) {
     throw new Error(message);
@@ -217,9 +206,6 @@ const buildQueuedBlock = (
   });
 };
 
-/**
- * Runs Phase A validation for the benchmark fixture.
- */
 const runPhaseA = (queued: readonly QueuedTx[]) =>
   Effect.runPromise(runPhaseAValidation(queued, phaseAConfig));
 
@@ -336,16 +322,10 @@ const measureBlockSize = async (
   };
 };
 
-/**
- * Writes the benchmark report to disk.
- */
 const writeReport = (report: BenchmarkReport) => {
   writeBenchmarkJson(OUTPUT_JSON_PATH, report, { trailingNewline: true });
 };
 
-/**
- * Prints the benchmark summary to stdout.
- */
 const printSummary = (report: BenchmarkReport) => {
   console.log(
     `\nValidation benchmark written to ${report.config.resultPath}\n`,
@@ -391,10 +371,6 @@ describe("validation benchmark", () => {
     const results: BenchSizeResult[] = [];
     for (const size of BENCHMARK_SIZES) {
       const result = resultsBySize.get(size);
-      assertOrThrow(
-        result !== undefined,
-        `Missing benchmark result for size ${size}`,
-      );
       if (result === undefined) {
         throw new Error(`Missing benchmark result for size ${size}`);
       }

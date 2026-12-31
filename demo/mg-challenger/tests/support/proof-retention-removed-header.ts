@@ -28,6 +28,7 @@ import {
   commitTx,
   initTx,
   queueState,
+  scriptAddress,
 } from "./l1-follower-state-queue-traffic.js";
 
 const FOLLOWED = "70".repeat(28);
@@ -36,8 +37,6 @@ export const FOLLOWING: WatcherProjectionDeployment = {
   followedScripts: [FOLLOWED],
 };
 export const FOLLOWED_UNIT = `${FOLLOWED}aa`;
-const scriptAddress = (hash: string): Buffer =>
-  Buffer.concat([Buffer.of(0x70), Buffer.from(hash, "hex")]);
 const one = (policy: string, name: string, quantity = 1n) =>
   new Map([[policy, new Map([[name, quantity]])]]);
 export const nodeUnit = (header: string): string =>

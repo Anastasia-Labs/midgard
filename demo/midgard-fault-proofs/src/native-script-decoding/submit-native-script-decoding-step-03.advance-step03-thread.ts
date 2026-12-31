@@ -59,8 +59,6 @@ export type NativeScriptDecodingStep03Build = {
   readonly outputIndex: number;
 };
 
-// ## Shared plumbing
-
 type Step03Layout = {
   readonly inputIndex: bigint;
   readonly outputIndex: bigint;
@@ -73,7 +71,7 @@ export const requireStep03State = ({
 }: {
   readonly threadUtxo: UTxO;
   readonly signer: ResolvedProverSigner;
-  readonly stepIndex: 2 | 3 | 4;
+  readonly stepIndex: 2 | 3 | 4 | 5;
 }): NativeScriptDecodingAnyScanThreadState => {
   const label = nativeScriptDecodingStepLabel(stepIndex);
   if (threadUtxo.datum == null) {
@@ -249,19 +247,16 @@ export const advanceStep03Thread = async ({
       stepIndex: spendingStepIndex,
     }),
   ];
-  const withInputs = funding.tx.collectFrom([threadUtxo], redeemer);
-  const withReferences =
-    referenceInputs.length === 0
-      ? withInputs
-      : withInputs.readFrom(referenceInputs);
-  const paid = withReferences.pay.ToContract(
-    destinationAddress,
-    { kind: "inline", value: nextDatum },
-    threadAssets,
-  );
-  const tx = paid;
+  const paid = funding.tx
+    .collectFrom([threadUtxo], redeemer)
+    .readFrom(referenceInputs)
+    .pay.ToContract(
+      destinationAddress,
+      { kind: "inline", value: nextDatum },
+      threadAssets,
+    );
 
-  const signed = await completeStep(tx, funding);
+  const signed = await completeStep(paid, funding);
   if (resolvedLayout === undefined) {
     throw nativeScriptDecodingSubmitError(
       "BuildTxWithRedeemer did not resolve the step-03 layout.",

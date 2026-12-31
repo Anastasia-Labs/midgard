@@ -22,7 +22,6 @@ import {
   midgardCekBuiltinForceCount,
   returnEmptySuccessor,
   sameState,
-  valueHash,
 } from "./cek-machine.midgard-cek-builtin-argument-count.js";
 import {
   type MidgardCekCoreStepWitness,
@@ -42,7 +41,7 @@ export const verifyReturn = (
     case "returnEmptyContinuation":
       return (
         sameBytes(pre.continuationRoot, MIDGARD_CEK_EMPTY_CONTINUATION_ROOT) &&
-        sameBytes(pre.focusRoot, valueHash(witness.value)) &&
+        sameBytes(pre.focusRoot, hashMidgardCekValueNode(witness.value)) &&
         sameState(post, returnEmptySuccessor(pre, witness.value))
       );
     case "returnApplyArgument": {
@@ -132,7 +131,7 @@ export const verifyReturn = (
       return expected !== null && sameState(post, expected);
     }
     case "returnApplyInvalid": {
-      const functionValue = valueHash(witness.function);
+      const functionValue = hashMidgardCekValueNode(witness.function);
       return (
         !isLambdaOrBuiltin(witness.function) &&
         sameBytes(
@@ -217,7 +216,7 @@ export const verifyReturn = (
     case "returnApplyValueInvalid":
       return (
         !isLambdaOrBuiltin(witness.function) &&
-        sameBytes(pre.focusRoot, valueHash(witness.function)) &&
+        sameBytes(pre.focusRoot, hashMidgardCekValueNode(witness.function)) &&
         sameBytes(
           pre.continuationRoot,
           hashMidgardCekContinuationFrame({
@@ -303,7 +302,7 @@ export const verifyReturn = (
     case "returnForceInvalid":
       return (
         !isDelayOrForceableBuiltin(witness.value) &&
-        sameBytes(pre.focusRoot, valueHash(witness.value)) &&
+        sameBytes(pre.focusRoot, hashMidgardCekValueNode(witness.value)) &&
         sameBytes(
           pre.continuationRoot,
           hashMidgardCekContinuationFrame({
@@ -471,7 +470,7 @@ export const verifyReturn = (
           witness.branchesRoot,
           witness.branchesCount,
         ) &&
-        sameBytes(pre.focusRoot, valueHash(witness.value)) &&
+        sameBytes(pre.focusRoot, hashMidgardCekValueNode(witness.value)) &&
         sameBytes(
           pre.continuationRoot,
           hashMidgardCekContinuationFrame({

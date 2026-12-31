@@ -17,12 +17,12 @@ import {
 
 import {
   type DaBlobRetainedDaSourceOptions,
-  normalizeHeaderHash,
   type RetainedDaPayloadFetchOptions,
   type RetainedDaPayloadSource,
   type RetainedDaPayloadSourceResult,
 } from "./fetch.admit-retained-da-provenance.js";
 import { fetchDaBlobBlock } from "./fetch.da-blob-block-fetch.js";
+import { normalizeHeaderHash } from "./reconstruct.transition-trace-reconstruction.js";
 
 const bufferView = (bytes: Uint8Array): Buffer =>
   Buffer.isBuffer(bytes)
@@ -59,7 +59,7 @@ export class DaBlobRetainedDaSource implements RetainedDaPayloadSource {
     headerHash: string,
     options: RetainedDaPayloadFetchOptions = {},
   ): Promise<RetainedDaPayloadSourceResult> {
-    const normalized = normalizeHeaderHash(headerHash);
+    const normalized = normalizeHeaderHash(headerHash, "header_hash");
     const headerHashBytes = Buffer.from(normalized, "hex");
     const source = this.options;
     const fingerprint = this.deploymentFingerprint;

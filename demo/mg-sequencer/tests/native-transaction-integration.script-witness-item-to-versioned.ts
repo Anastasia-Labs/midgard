@@ -12,7 +12,6 @@ import {
   hashMidgardScript,
   hashPlutusV3Script,
   makeMidgardTxOutput,
-  makeOutRefCbor,
 } from "./midgard-output-helpers.js";
 
 export const EMPTY_CBOR_LIST = Buffer.from([0x80]);
@@ -54,7 +53,7 @@ const alwaysSucceedsBlueprint = JSON.parse(
   readonly validators: readonly BlueprintValidator[];
 };
 
-const loadAlwaysSucceedsCompiledCode = (title: string): string => {
+export const loadAlwaysSucceedsCompiledCode = (title: string): string => {
   const compiledCode = alwaysSucceedsBlueprint.validators.find(
     (validator) => validator.title === title,
   )?.compiledCode;
@@ -105,12 +104,6 @@ export const PLUTUS_V3_CONTEXT_PROBE_SCRIPT_HEX =
   loadAlwaysSucceedsCompiledCode("midgard.plutus_v3_context_probe.else");
 
 export type ScriptWitnessItem = MidgardVersionedScript | Uint8Array;
-
-export const makeAlwaysSucceedsScript = (compiledCode: string): CML.Script => {
-  return CML.Script.new_plutus_v3(
-    CML.PlutusV3Script.from_raw_bytes(Buffer.from(compiledCode, "hex")),
-  );
-};
 
 export const makeRawUplcWitness = (
   scriptHex: string,
@@ -196,16 +189,8 @@ export const uniqueScriptWitnessItems = (
 export const encodeByteList = (items: readonly Uint8Array[]): Buffer =>
   Buffer.from(encodeCbor(items.map((item) => Buffer.from(item))));
 
-export const makeOutRef = (txHashByte: number, outputIndex: bigint): Buffer =>
-  makeOutRefCbor(txHashByte, outputIndex);
-
 export const makeOutput = (address: string, lovelace: bigint): Buffer =>
-  Buffer.from(
-    makeMidgardTxOutput(
-      CML.Address.from_bech32(address),
-      CML.Value.from_coin(lovelace),
-    ).to_cbor_bytes(),
-  );
+  makeValueOutput(address, CML.Value.from_coin(lovelace));
 
 export const makePubKeyOutput = (
   keyHash: CML.Ed25519KeyHash,

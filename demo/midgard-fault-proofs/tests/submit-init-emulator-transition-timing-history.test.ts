@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { network } from "./support/emulator/blueprints.js";
+import { churnHistoryPointer } from "./support/emulator/churn-history-pointer.js";
 import {
   alignUnixTimeToEmulatorSlotBoundary,
   funderPaymentKeyHash,
@@ -24,9 +25,7 @@ import {
   withPlaceholderDeposit,
   withPlaceholderWithdrawal,
 } from "./support/emulator/header-fixtures.js";
-import { insertHistoryFillerAfter } from "./support/emulator/history-pair.js";
-import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
+import { enforceTransactionLimits } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
@@ -72,21 +71,7 @@ describe("applied timed history final", () => {
           eventHistoryBounds: bounds,
         },
       });
-      const submit = h.emulator.submitTx.bind(h.emulator);
-      h.emulator.submitTx = async (cbor) => {
-        const measurement = measureCompleteSignedTransaction(cbor);
-        expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-          EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-        );
-        expect(measurement.executionMemory).toBeLessThanOrEqual(
-          EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-        );
-        expect(measurement.executionSteps).toBeLessThanOrEqual(
-          EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-        );
-        const txHash = await submit(cbor);
-        return txHash;
-      };
+      enforceTransactionLimits(h.emulator);
       const history = await prepareFamilyHistory(h, bounds);
       const contracts = history.contracts;
       const yields = await publishTransitionTraceYields(
@@ -332,38 +317,13 @@ describe("applied timed history final", () => {
         proof,
       });
       const staleOrder = admitted.witness.anchor.utxo;
-      const targetTime =
-        Number(admitted.witness.anchor.node.protected_until) + 61_000;
-      if (h.emulator.now() < targetTime)
-        h.emulator.awaitSlot(Math.ceil((targetTime - h.emulator.now()) / 1000));
-      const churn = await insertHistoryFillerAfter(
-        {
-          applied: history.applied,
-          scripts: history.scripts,
-          lucid: h.proverLucid,
-          hub,
-          owner: h.proverSigner.paymentKeyHash,
-          funding: async () =>
-            (await h.proverLucid.wallet().getUtxos()).filter(
-              (u) => u.datum == null && u.scriptRef == null,
-            ),
-          bounds: () => {
-            const lower = h.emulator.now() - 60_000;
-            const validTo = h.emulator.now() + 10_000;
-            return {
-              lower,
-              validTo,
-              protectedUntil:
-                BigInt(validTo - 1) + history.recipes[0]!.protectionDurationMs,
-            };
-          },
-        },
+      await churnHistoryPointer({
+        h,
+        history,
+        hub,
         kind,
-        admitted.witness,
-        "ff".repeat(32),
-        [],
-      );
-      await history.submit(churn);
+        witness: admitted.witness,
+      });
       expect(
         await h.proverLucid.utxosByOutRef([
           { txHash: staleOrder.txHash, outputIndex: staleOrder.outputIndex },

@@ -54,7 +54,7 @@ const outRefOf = (ref: { txHash: string; outputIndex: number }) =>
   `${ref.txHash}#${ref.outputIndex.toString()}`;
 
 /** A transaction's outputs, each at its own reference. */
-const transactionOutputs = (transaction: CML.Transaction) => {
+export const transactionOutputs = (transaction: CML.Transaction) => {
   const txHash = CML.hash_transaction(transaction.body());
   const outputs = transaction.body().outputs();
   return Array.from({ length: outputs.len() }, (_, index) =>
@@ -234,8 +234,7 @@ export const rebuildMergedRootBlock = async (
 /**
  * Where staging commits a block after `block`: the block's node while it is
  * the exact tail with the same header, or the root once the block merged and
- * nothing follows it (and its header hashes to the root's). The queue's head
- * is absent on an empty queue: a commit on the root takes none.
+ * nothing follows it (and its header hashes to the root's).
  */
 export const stagingAppendPoint = ({
   provider,
@@ -280,16 +279,6 @@ export const stagingAppendPoint = ({
         block.headerHash
         ? point
         : undefined;
-    },
-    queueHead: async () => {
-      const root = await Effect.runPromise(
-        SDK.getLinkedListNodeViewFromUTxO(await readRoot()),
-      );
-      if (root.next === "Empty") return undefined;
-      const head = await readNode(root.next.Key.key);
-      if (head === undefined)
-        throw new Error(`Missing journey header ${root.next.Key.key}`);
-      return head;
     },
   };
 };

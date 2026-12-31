@@ -10,7 +10,6 @@
  */
 import {
   forkCorpus,
-  type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
   runForkScenario,
@@ -40,11 +39,10 @@ const openPostgres = openPooledPostgres(databases);
 
 const run = async (
   scenario: ForkScenario,
-  open: ForkRunOptions["open"],
   stats: ForcedOrderSimStats,
 ): Promise<void> => {
   const outcome = await runForkScenario(scenario, {
-    open,
+    open: openPostgres,
     k: SIM_K,
     projections: [forcedOrderSimProjection(stats)],
   });
@@ -82,26 +80,22 @@ const LONG: ForkScenario = {
   })),
 };
 
-describe.each([["postgres", openPostgres]] as const)(
-  "forced-order projection under the fork simulator (%s)",
-  (_, open) => {
-    it("holds over the follower's fork corpus and a long multi-episode run", async () => {
-      const stats = zeroForcedOrderSimStats();
-      for (const { scenario } of forkCorpus(SIM_K))
-        await run(scenario, open, stats);
-      await run(LONG, open, stats);
-      expectEveryCase(stats);
-    });
+describe("forced-order projection under the fork simulator (postgres)", () => {
+  it("holds over the follower's fork corpus and a long multi-episode run", async () => {
+    const stats = zeroForcedOrderSimStats();
+    for (const { scenario } of forkCorpus(SIM_K)) await run(scenario, stats);
+    await run(LONG, stats);
+    expectEveryCase(stats);
+  });
 
-    it(`holds for ${RUNS} random scenarios (fast-check)`, async () => {
-      const stats = zeroForcedOrderSimStats();
-      await fc.assert(
-        fc.asyncProperty(forkScenarioArbitrary(SIM_K), (scenario) =>
-          run(scenario, open, stats),
-        ),
-        { numRuns: RUNS, seed: 0x0f0_0001 },
-      );
-      expect(stats.checks).toBeGreaterThan(0);
-    });
-  },
-);
+  it(`holds for ${RUNS} random scenarios (fast-check)`, async () => {
+    const stats = zeroForcedOrderSimStats();
+    await fc.assert(
+      fc.asyncProperty(forkScenarioArbitrary(SIM_K), (scenario) =>
+        run(scenario, stats),
+      ),
+      { numRuns: RUNS, seed: 0x0f0_0001 },
+    );
+    expect(stats.checks).toBeGreaterThan(0);
+  });
+});

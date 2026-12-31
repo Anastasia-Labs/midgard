@@ -7,11 +7,9 @@
  * a one-step holder that our key signed, and what they read at our staging
  * address is our staging. Every answer is of the next view: the ledger
  * with our node's mempool applied (own-view.chain-capture.ts). */
-import { createHash } from "node:crypto";
-
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
+import { Data, type LucidEvolution } from "@lucid-evolution/lucid";
 
 import { selectOwnFraudProofRecord } from "../fraud-proof-record-selection.js";
 import type { ResolvedProverSigner } from "../runtime.js";
@@ -54,13 +52,6 @@ import type {
   ValidationTraceOwnViewOf,
 } from "./own-view.js";
 import type { ValidationTraceDisputeDeployment } from "./transactions.js";
-
-const digestOf = (datumCbor: string): string =>
-  createHash("sha256").update(Buffer.from(datumCbor, "hex")).digest("hex");
-
-/** The out-ref of `utxo`. */
-const label = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The inline datum of `raw`, in the canonical encoding the capture holds
  * outputs in (raw-l1-snapshot.admit-fraud-proof-raw-l1-snapshot.ts). */
@@ -282,7 +273,6 @@ export const validationTraceChainOwnView = ({
           bound.set(
             raw.outRef,
             Object.freeze({
-              run: digestOf(datumCbor),
               txHash: raw.outRef.split("#")[0]!,
               outRef: raw.outRef,
               datumCbor,
@@ -395,13 +385,12 @@ export const validationTraceChainOwnView = ({
               copies = await copiesOf(copies.length * 2);
             return copies.flatMap((utxo) =>
               utxo === undefined ||
-              bound.some(({ outRef }) => outRef === label(utxo))
+              bound.some(({ outRef }) => outRef === outRefLabel(utxo))
                 ? []
                 : [
                     Object.freeze({
-                      run: digestOf(datumCbor),
                       txHash: utxo.txHash,
-                      outRef: label(utxo),
+                      outRef: outRefLabel(utxo),
                       datumCbor,
                       thread: undefined,
                       threadUnit: undefined,

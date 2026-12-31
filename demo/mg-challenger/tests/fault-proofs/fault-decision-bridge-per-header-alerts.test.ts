@@ -15,15 +15,7 @@ import {
   watcherDaFetchAlertSubject,
   watcherValidationTraceReplayStuckAlertSubject,
 } from "../../src/runtime/operations-observability.alert-book.js";
-import { createWatcherRetainedDaRuntime } from "../../src/storage/retained-da-runtime.create-watcher-retained-da-runtime-owner.js";
-import {
-  bindWatcherRetainedDaOperations,
-  registerWatcherDaFetcher,
-} from "../../src/storage/retained-da-runtime.retained-da-request-permits.js";
-import {
-  admittedConfig,
-  transportFactory,
-} from "../storage/retained-da-runtime.fixtures.js";
+import { registerWatcherDaFetcher } from "../../src/storage/retained-da-runtime.retained-da-request-permits.js";
 import {
   active,
   AUTHORITY,
@@ -94,17 +86,7 @@ describe("fault decision bridge on the per-header alerts raised outside it", () 
 
   it("clears the failed DA fetch alert of a header a rollback drops and keeps the alert of a header still queued", async () => {
     const observability = operations();
-    const binding = bindWatcherRetainedDaOperations({
-      deploymentIdentity: AUTHORITY.result,
-      sink: observability.sink,
-    });
-    const fake = transportFactory();
-    fake.request.mockRejectedValue(new Error("public DA peer did not answer"));
-    const runtime = await createWatcherRetainedDaRuntime({
-      watcherConfig: admittedConfig(),
-      deploymentIdentity: AUTHORITY.result,
-      unsafeTransportFactoryForTest: fake.factory,
-    });
+    const { binding, runtime, close } = await failingFetches(observability);
     try {
       const { before, after, kept, dropped, failure, h } = rolledBackQueue(
         observability,
@@ -128,8 +110,7 @@ describe("fault decision bridge on the per-header alerts raised outside it", () 
         watcherDaFetchAlertSubject(kept),
       ]);
     } finally {
-      await runtime.close();
-      binding.close();
+      await close();
     }
   });
 
@@ -138,20 +119,12 @@ describe("fault decision bridge on the per-header alerts raised outside it", () 
     // Availability's pending set, read at release depth: the merge has not
     // reached it, so the merged header is still pending there.
     const pending = new Set<string>();
-    const binding = bindWatcherRetainedDaOperations({
-      deploymentIdentity: AUTHORITY.result,
-      sink: observability.sink,
-    });
-    const fake = transportFactory();
-    fake.request.mockRejectedValue(new Error("public DA peer did not answer"));
     // Availability fetches through its own runtime, and names its pending
     // headers as those it may still fetch.
-    const runtime = await createWatcherRetainedDaRuntime({
-      watcherConfig: admittedConfig(),
-      deploymentIdentity: AUTHORITY.result,
-      unsafeTransportFactoryForTest: fake.factory,
-      mayStillFetch: () => pending,
-    });
+    const { binding, runtime, close } = await failingFetches(
+      observability,
+      () => pending,
+    );
     try {
       const {
         before,
@@ -185,8 +158,7 @@ describe("fault decision bridge on the per-header alerts raised outside it", () 
       await expect(h.bridge.reconcileAndDispatch(after)).rejects.toBe(failure);
       expect(active(observability, "da_fetch_failure")).toEqual([]);
     } finally {
-      await runtime.close();
-      binding.close();
+      await close();
     }
   });
 

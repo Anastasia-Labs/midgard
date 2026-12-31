@@ -167,7 +167,6 @@ export const payloadOf = (
       view: view.right,
       verifiedRoots: undefined,
       bound,
-
       acquired: undefined,
     };
   });

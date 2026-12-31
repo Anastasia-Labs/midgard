@@ -31,10 +31,6 @@ export {
   decodeFieldPreimageCertificateOwner,
   type DeploymentInspectReport,
   FIELD_PREIMAGE_CERT_ASSET_NAME,
-  type FieldPreimageCertificateSummary,
-  type InspectDeploymentInput,
-  type PermanentlyLockedFloorBreakdown,
-  type WalletBalanceSummary,
 } from "./inspect.helpers.js";
 
 export const inspectDeploymentProgram = (
@@ -200,9 +196,6 @@ export const inspectDeploymentProgram = (
       catch: (cause) =>
         new Error(`Failed reading role wallet balances: ${String(cause)}`),
     });
-
-    const challengedBlockCount = stateQueueSummary.challengedBlockCount;
-    const fraudulentBlockCount = stateQueueSummary.fraudulentBlockCount;
 
     const registered = directory.registered
       .filter((n) => n.datum.key !== "Empty")
@@ -384,8 +377,8 @@ export const inspectDeploymentProgram = (
       stateQueue: {
         totalNodes: stateQueueSummary.totalNodes,
         unmergedBlockCount: stateQueueSummary.unmergedBlockCount,
-        challengedBlockCount,
-        fraudulentBlockCount,
+        challengedBlockCount: stateQueueSummary.challengedBlockCount,
+        fraudulentBlockCount: stateQueueSummary.fraudulentBlockCount,
       },
       operators: { registered, active, retired },
       reserve: {

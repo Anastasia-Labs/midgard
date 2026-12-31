@@ -12,32 +12,23 @@
  * clock, reads and process as dependencies, so both polarities are testable
  * without a node.
  */
-import "./ledger-tip.js";
 export {
   buildDaBondPoolCommitteeEnv,
-  DA_BOND_POOL_COMMITTEE_OWNED_ENV,
-  DA_BOND_POOL_COMMITTEE_REFUSED_ENV,
   DA_BOND_POOL_INHERITED_ENV,
-  type DaBondPoolCommitteeEnv,
   DaBondPoolCommitteeEnvError,
   type DaBondPoolCommitteeExpectedView,
   daBondPoolCommitteeExpectedView,
-  type DaBondPoolCommitteeKey,
-  type DaBondPoolCommitteeSync,
   daBondPoolCommitteeViewAgrees,
-  type DaBondPoolReadyzRead,
   redactDaBondPoolEnv,
   worktreeDerivedPort,
 } from "./da-bond-pool-committee-process.build-da-bond-pool-committee-env.js";
 export {
   createDaBondPoolCommitteeObserver,
-  type DaBondPoolCommitteeObservation,
   DaBondPoolCommitteeProcessError,
   type DaBondPoolCommitteeRecord,
 } from "./da-bond-pool-committee-process.create-da-bond-pool-committee-observer.js";
 export {
   awaitDaBondPoolCommitteeSync,
-  DA_BOND_POOL_RESPONDER_EVENT,
   type DaBondPoolCommitteeExit,
   daBondPoolCommitteeLifecycle,
   type DaBondPoolCommitteeProcess,

@@ -9,55 +9,24 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
-import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
-import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import {
-  buildMissingRedeemerBlock,
   honestForcedObserverShape,
   machineForcedVerdict,
   redeemerMissingVerdict,
 } from "./support/missing-redeemer-emulator.subject.js";
-import { singleLedgerAt } from "./support/predecessor-ledger.js";
-
-const daProvenance = {
-  trustClass: "public_or_permissionless_da",
-  sourceId: "test/missing-redeemer-honest-forced",
-  grade: "security",
-} as const;
+import { replayDetectionIds } from "./support/missing-redeemer-replay.js";
 
 const shape = honestForcedObserverShape(5);
 
 /** Installed replay of the block committing the subject under `verdict`. */
-const replayUnder = async (verdict: SDK.OperatorVerdict) => {
-  const built = await buildMissingRedeemerBlock({
+const replayUnder = (verdict: SDK.OperatorVerdict) =>
+  replayDetectionIds({
+    replay: MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY,
     shape,
     source: { kind: "forced", verdict },
+    sourceId: "test/missing-redeemer-honest-forced",
   });
-  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({
-      header: built.block.header,
-      headerHash: built.headerHash,
-    }),
-    payloadEnvelopeCbor: built.block.reconstruction.payloadEnvelopeCbor,
-    daProvenance,
-  });
-  const decision = await MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY.replay(
-    evidence,
-    {
-      predecessor: await admitCompleteCanonicalReplayPredecessor({
-        ledgerAt: singleLedgerAt(
-          evidence.header.prevHeaderHash,
-          [...(shape.spend ?? []), ...(shape.reference ?? [])],
-          evidence.header.prevUtxosRoot,
-        ),
-        currentEvidence: evidence,
-      }),
-    },
-  );
-  return decision.detections.map((detection) => detection.detectionId);
-};
 
 describe("missingRedeemer honest forced rejection", () => {
   it("is the verdict the node writes for the subject", async () => {

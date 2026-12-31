@@ -1,11 +1,31 @@
 import { CML } from "@lucid-evolution/lucid";
 
+import { convergeFee } from "./fee-convergence.js";
 import {
   CARDANO_BOUNDARY_MAX_VALUE_SIZE,
   CARDANO_BOUNDARY_NESTED_VALUE_LOVELACE,
   CARDANO_BOUNDARY_NESTED_VALUE_POLICY_ID_HEXES,
   type SignedCardanoCollectionCandidate,
 } from "./parameters.js";
+
+/**
+ * A closed-form reference model for the number of traverse steps a balanced
+ * `cardanoBoundaryNestedDataCbor` datum owes.
+ *
+ * The builder emits one balanced binary tree of indefinite lists over
+ * `leafCount` leaves inside a fixed outer frame, so the traversal's step count
+ * is a linear function of the leaf count rather than a measurement: every leaf
+ * costs the same fixed run of head/fold/finalize transitions, and the outer
+ * `d866 82 1880 9f a1 d87980 … ff` framing costs a constant. The tests check the
+ * model against the real producer at small leaf counts, and then require the
+ * boundary datum to satisfy it — which is what a traversal that stopped early,
+ * or that grew a step per byte, would fail.
+ */
+const NESTED_DATA_TRAVERSE_STEPS_PER_LEAF = 24;
+const NESTED_DATA_TRAVERSE_FRAMING_STEPS = 23;
+export const balancedNestedDataTraverseSteps = (leafCount: number): number =>
+  NESTED_DATA_TRAVERSE_STEPS_PER_LEAF * leafCount +
+  NESTED_DATA_TRAVERSE_FRAMING_STEPS;
 
 export const cardanoBoundaryNestedDataCbor = (
   nestedLeafCount: number,
@@ -183,21 +203,11 @@ export const buildSignedCardanoNestedValueCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_no_script_fee(signed.transaction, linearFee);
-    if (nextFee === fee) {
-      return {
-        requestedItemCount: requestedValueCborBytes,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Nested Cardano Value candidate ${requestedValueCborBytes.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) => CML.min_no_script_fee(transaction, linearFee),
+    requestedItemCount: requestedValueCborBytes,
+    label: "Nested Cardano Value",
+  });
 };

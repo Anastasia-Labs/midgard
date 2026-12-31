@@ -112,6 +112,13 @@ const assertRecordedHistoryFacts = (
     );
 };
 
+/** Only ordinary funding is spent by an event publication. */
+export const isOrdinaryFunding = (utxo: UTxO) =>
+  utxo.datum == null &&
+  utxo.datumHash == null &&
+  utxo.scriptRef == null &&
+  Object.keys(utxo.assets).every((unit) => unit === "lovelace");
+
 /**
  * Submit one recorded SDK-built event and await its confirmation. Restart
  * reconciles its canonical output and resubmits only the original bytes.
@@ -148,13 +155,7 @@ const confirmEvent = async (
     await input.beforeUserEvent();
     const funding = (
       await lucid.utxosAt(await lucid.wallet().address())
-    ).filter(
-      (utxo) =>
-        utxo.datum == null &&
-        utxo.datumHash == null &&
-        utxo.scriptRef == null &&
-        Object.keys(utxo.assets).every((unit) => unit === "lovelace"),
-    );
+    ).filter(isOrdinaryFunding);
     if (funding.length === 0)
       throw new Error("No ordinary funding inputs for event publication");
     lucid.overrideUTxOs(funding);
@@ -268,7 +269,7 @@ export const journeyLedgerOwnerKey = (seedPhrase: string) =>
       .paymentKey,
   );
 
-const ownerKey = (input: JourneyFaultPreparationInput) =>
+export const ownerKey = (input: JourneyFaultPreparationInput) =>
   journeyLedgerOwnerKey(input.ledgerOwnerSeedPhrase);
 
 /** Publication request shared by live staging and local event verification. */

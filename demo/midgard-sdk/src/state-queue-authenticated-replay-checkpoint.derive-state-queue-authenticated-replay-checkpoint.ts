@@ -1,11 +1,6 @@
 import {
   canonicalRedeemer,
   type DeriveStateQueueAuthenticatedReplayCheckpointInput,
-  digest,
-  HEX_28,
-  HEX_32,
-  NATURAL,
-  OUT_REF,
   STATE_QUEUE_AUTHENTICATED_REPLAY_CHECKPOINT_SCHEMA_VERSION,
   type StateQueueAuthenticatedReplayCheckpoint,
   type StateQueueAuthenticatedReplayCheckpointKind,
@@ -17,6 +12,14 @@ import {
   type StateQueueAuthenticatedTransition,
   type StateQueueTransitionRedeemer,
 } from "./state-queue-correction-transition.js";
+import {
+  digest,
+  HEX_28,
+  HEX_32,
+  type Json,
+  NATURAL,
+  OUT_REF,
+} from "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
 
 const isTerminalStateQueueRedeemer = (value: unknown): boolean =>
   typeof value === "object" &&
@@ -194,5 +197,8 @@ export const deriveStateQueueAuthenticatedReplayCheckpoint = (
     queueDelta: delta,
     terminalTransition: terminal,
   } satisfies Omit<StateQueueAuthenticatedReplayCheckpoint, "checkpointDigest">;
-  return Object.freeze({ ...canonical, checkpointDigest: digest(canonical) });
+  return Object.freeze({
+    ...canonical,
+    checkpointDigest: digest(canonical as unknown as Json),
+  });
 };

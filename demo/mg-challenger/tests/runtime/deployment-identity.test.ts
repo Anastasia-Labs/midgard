@@ -1,8 +1,3 @@
-import "../canonical-fraud-proof-catalogue.js";
-import "../support/deployment-authority-fixture.js";
-import "./deployment-identity.canonical-identity.js";
-import "./deployment-identity.make-fixture.js";
-
 import {
   daBondManifestAmounts,
   DEPLOYMENT_PROFILES,
@@ -29,29 +24,26 @@ import {
 } from "./deployment-identity.canonical-identity.js";
 import { makeFixture, rejection } from "./deployment-identity.make-fixture.js";
 
+const verifyFixture = (fixture: ReturnType<typeof makeFixture>) =>
+  verifyWatcherDeploymentIdentity({
+    signedIdentity: fixture.signedIdentity,
+    policy: fixture.policy,
+    trustRoots: [fixture.trustRoot],
+  });
+
 describe("watcher deployment identity", () => {
   it("authenticates the funding bundle digest with the deployment signature", () => {
     const fixture = makeFixture();
     fixture.signedIdentity.releaseBindings.fundingProfileBundleDigest =
       "cd".repeat(32);
     rejection(
-      () =>
-        verifyWatcherDeploymentIdentity({
-          signedIdentity: fixture.signedIdentity,
-          policy: fixture.policy,
-          trustRoots: [fixture.trustRoot],
-        }),
+      () => verifyFixture(fixture),
       "invalid_signature",
       "$.attestation.signature",
     );
     fixture.resign();
     rejection(
-      () =>
-        verifyWatcherDeploymentIdentity({
-          signedIdentity: fixture.signedIdentity,
-          policy: fixture.policy,
-          trustRoots: [fixture.trustRoot],
-        }),
+      () => verifyFixture(fixture),
       "mismatched_identity",
       "$.releaseBindings.fundingProfileBundleDigest",
     );
@@ -59,12 +51,7 @@ describe("watcher deployment identity", () => {
 
   it("refuses a signature over a manifest that differs in one field under the same hub-oracle policy id", () => {
     const fixture = makeFixture();
-    const verify = () =>
-      verifyWatcherDeploymentIdentity({
-        signedIdentity: fixture.signedIdentity,
-        policy: fixture.policy,
-        trustRoots: [fixture.trustRoot],
-      });
+    const verify = () => verifyFixture(fixture);
     const policyId = verify().hubOraclePolicyId;
     fixture.signedIdentity.manifest.updatedAt = "2026-07-29T00:00:00.000Z";
     rejection(verify, "invalid_signature", "$.attestation.signature");
@@ -95,13 +82,7 @@ describe("watcher deployment identity", () => {
   it("verifies the exact signed deployment identity", () => {
     const fixture = makeFixture();
 
-    expect(
-      verifyWatcherDeploymentIdentity({
-        signedIdentity: fixture.signedIdentity,
-        policy: fixture.policy,
-        trustRoots: [fixture.trustRoot],
-      }),
-    ).toEqual({
+    expect(verifyFixture(fixture)).toEqual({
       hubOraclePolicyId:
         fixture.signedIdentity.manifest.contracts.hubOracleMint.scriptHash,
       network: "Preprod",
@@ -116,11 +97,7 @@ describe("watcher deployment identity", () => {
 
   it("mints an opaque deployment-bound state-queue and CorrectionLock script authority", () => {
     const fixture = makeFixture();
-    const identity = verifyWatcherDeploymentIdentity({
-      signedIdentity: fixture.signedIdentity,
-      policy: fixture.policy,
-      trustRoots: [fixture.trustRoot],
-    });
+    const identity = verifyFixture(fixture);
     const authority = watcherDeploymentProtocolScriptAuthority(identity);
 
     expect(authority).toMatchObject({
@@ -166,11 +143,7 @@ describe("watcher deployment identity", () => {
 
   it("mints exact availability parameters only from the signed deployment identity", () => {
     const fixture = makeFixture();
-    const identity = verifyWatcherDeploymentIdentity({
-      signedIdentity: fixture.signedIdentity,
-      policy: fixture.policy,
-      trustRoots: [fixture.trustRoot],
-    });
+    const identity = verifyFixture(fixture);
     const authority = watcherDeploymentAvailabilityChallengeAuthority(identity);
 
     expect(authority).toEqual({
@@ -209,11 +182,7 @@ describe("watcher deployment identity", () => {
 
   it("mints release finality only from the exact signed deployment identity", async () => {
     const fixture = makeFixture();
-    const identity = verifyWatcherDeploymentIdentity({
-      signedIdentity: fixture.signedIdentity,
-      policy: fixture.policy,
-      trustRoots: [fixture.trustRoot],
-    });
+    const identity = verifyFixture(fixture);
     const authority = watcherDeploymentReleaseFinalityAuthority(identity);
 
     await expect(
@@ -268,11 +237,7 @@ describe("watcher deployment identity", () => {
     expect(fixture.signedIdentity.manifest.l1Finality.confirmationDepth).toBe(
       selectedDepth,
     );
-    const identity = verifyWatcherDeploymentIdentity({
-      signedIdentity: fixture.signedIdentity,
-      policy: fixture.policy,
-      trustRoots: [fixture.trustRoot],
-    });
+    const identity = verifyFixture(fixture);
     const releaseFinality = watcherDeploymentReleaseFinalityPolicy(identity);
     expect(releaseFinality.policy.confirmationDepth).toBe(selectedDepth);
     expect(releaseFinality.policy.automaticRecoveryMaxDepth).toBe(2160);
@@ -306,11 +271,7 @@ describe("watcher deployment identity", () => {
 
   it("mints exact release economics only from the signed deployment identity", async () => {
     const fixture = makeFixture();
-    const identity = verifyWatcherDeploymentIdentity({
-      signedIdentity: fixture.signedIdentity,
-      policy: fixture.policy,
-      trustRoots: [fixture.trustRoot],
-    });
+    const identity = verifyFixture(fixture);
     const authority = watcherDeploymentReleaseEconomicsAuthority(identity);
 
     await expect(
@@ -445,12 +406,7 @@ describe("watcher deployment identity", () => {
       },
     };
     rejection(
-      () =>
-        verifyWatcherDeploymentIdentity({
-          signedIdentity: fixture.signedIdentity,
-          policy: fixture.policy,
-          trustRoots: [fixture.trustRoot],
-        }),
+      () => verifyFixture(fixture),
       "mismatched_identity",
       "$.manifest.contracts.fraudProofCatalogueMint.fraudProofCatalogue.categories.zeroInput",
     );
@@ -459,12 +415,7 @@ describe("watcher deployment identity", () => {
   it("rejects an untrusted signer and any signature mutation", () => {
     const fixture = makeFixture();
     const other = makeTrustRoot();
-    const verify = () =>
-      verifyWatcherDeploymentIdentity({
-        signedIdentity: fixture.signedIdentity,
-        policy: fixture.policy,
-        trustRoots: [fixture.trustRoot],
-      });
+    const verify = () => verifyFixture(fixture);
 
     fixture.signedIdentity.attestation.trustRootId =
       other.trustRoot.trustRootId;
@@ -478,12 +429,7 @@ describe("watcher deployment identity", () => {
 
   it("rejects unknown, missing, and malformed signed-identity fields", () => {
     const fixture = makeFixture();
-    const verify = () =>
-      verifyWatcherDeploymentIdentity({
-        signedIdentity: fixture.signedIdentity,
-        policy: fixture.policy,
-        trustRoots: [fixture.trustRoot],
-      });
+    const verify = () => verifyFixture(fixture);
 
     fixture.signedIdentity.historicalVersion = 9;
     rejection(verify, "unknown_field", "$.historicalVersion");
@@ -658,22 +604,12 @@ describe("watcher deployment identity", () => {
     const fixture = makeFixture();
     mutate(fixture);
 
-    const error = rejection(
-      () =>
-        verifyWatcherDeploymentIdentity({
-          signedIdentity: fixture.signedIdentity,
-          policy: fixture.policy,
-          trustRoots: [fixture.trustRoot],
-        }),
+    rejection(
+      () => verifyFixture(fixture),
       _label === "network"
         ? "canonical_manifest_invalid"
         : "mismatched_identity",
       _label === "network" ? "$.manifest" : expectedPath,
-    );
-    expect(error.code).toBe(
-      _label === "network"
-        ? "canonical_manifest_invalid"
-        : "mismatched_identity",
     );
   });
 });

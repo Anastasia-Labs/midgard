@@ -104,14 +104,6 @@ describe("frame bounds", () => {
         p: new Uint8Array(MAX_HEADER_BYTES - overhead + 1),
       }),
     ).toThrow(FrameError);
-    expect(() =>
-      new FrameReader().push(
-        Buffer.concat([
-          lengths(MAX_HEADER_BYTES + 1, 0),
-          Buffer.alloc(MAX_HEADER_BYTES + 1),
-        ]),
-      ),
-    ).toThrow(FrameError);
   });
 });
 

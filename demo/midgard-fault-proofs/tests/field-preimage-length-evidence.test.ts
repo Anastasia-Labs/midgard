@@ -10,7 +10,6 @@ import {
   resolveFieldPreimageLengthCarriage,
 } from "../src/field-preimage-length-mismatch/carriage.js";
 import {
-  detectAuthenticatedFieldPreimageLengthEvidence,
   detectFieldPreimageLengthCompleteReplay,
   fieldPreimageLengthEvidenceFromCanonicalBlock,
   fieldPreimageLengthEvidenceFromVerifiedPayload,
@@ -58,11 +57,6 @@ it("routes a committed forced wrong acceptance after full reconstruction refuses
       value: { verdict: "ForcedTxValid" },
     },
   });
-  const direct = await detectAuthenticatedFieldPreimageLengthEvidence({
-    observation: authenticatedObservation(fixture),
-    sources: [retainedSource(fixture)],
-  });
-  expect(direct.prepared).toEqual(evidence.prepared);
   const workflow = (
     await bound(fixture.headerHash, {
       value: {

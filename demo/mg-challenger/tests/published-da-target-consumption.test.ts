@@ -1,7 +1,3 @@
-import "./support/published-block-actor.create-published-watcher-block-actor.js";
-import "./support/published-da-target-consumption.js";
-import "./published-da-target-consumption.scenario.js";
-
 import {
   CML,
   credentialToAddress,

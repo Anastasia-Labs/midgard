@@ -1,7 +1,4 @@
-import {
-  midgardCekFlatRoot,
-  type MidgardCekMachineState,
-} from "@al-ft/midgard-core";
+import { type MidgardCekMachineState } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -25,6 +22,7 @@ import { DataB } from "../src/uplc-data.js";
 import type { UPLCTerm } from "../src/uplc-term.js";
 import {
   builtinState,
+  bytesOperand,
   integerOperand,
   presented,
 } from "./helpers/cek-staged-failure-steps.js";
@@ -66,19 +64,8 @@ const BOTTOM = MIN - 1n;
 /** The least magnitude of 4,097 words. */
 const PAST_BAND = 2n ** 262_144n;
 
-const bytesOperand = (length: number): MidgardCekStagedOperand => {
-  const value = Buffer.alloc(length, 0x61);
-  return {
-    type: "bytes",
-    bytes: value,
-    value: UPLCConst.byteString(value),
-    leaf: {
-      kind: "bytesLeaf",
-      root: midgardCekFlatRoot(value),
-      length: BigInt(length),
-    },
-  };
-};
+const letters = (length: number): MidgardCekStagedOperand =>
+  bytesOperand(Buffer.alloc(length, 0x61));
 
 type Step = {
   readonly pre: MidgardCekMachineState;
@@ -242,7 +229,7 @@ describe("staged failure steps of the integer builtins", () => {
   it("proves consByteString fails on a 10,000-byte integer", () => {
     const step = failureStep(CONS, [
       integerOperand(2n ** 80_000n),
-      bytesOperand(100),
+      letters(100),
     ])!;
     expect(sources(step)).toEqual([]);
     expect(verifies(step)).toBe(true);
@@ -259,10 +246,7 @@ describe("staged failure steps of the integer builtins", () => {
   });
 
   it("refuses an argument revealed rather than compacted", () => {
-    const step = failureStep(INDEX, [
-      bytesOperand(20_000),
-      integerOperand(-1n),
-    ])!;
+    const step = failureStep(INDEX, [letters(20_000), integerOperand(-1n)])!;
     expect(verifies(step)).toBe(true);
     const witness = step.witness;
     if (witness.kind !== "executeBuiltinStagedFailure") throw new Error("kind");
@@ -442,11 +426,11 @@ describe("tampered staged failure steps", () => {
   });
 
   it("refuses a focus with the wrong argument count", () => {
-    const step = failureStep(SHA2_256, [bytesOperand(65_537)])!;
+    const step = failureStep(SHA2_256, [letters(65_537)])!;
     expect(verifies(step)).toBe(true);
     const witness = step.witness;
     if (witness.kind !== "executeBuiltinStagedFailure") throw new Error("kind");
-    const arguments_ = [...witness.arguments, presented(bytesOperand(1))];
+    const arguments_ = [...witness.arguments, presented(letters(1))];
     const pre = builtinState(SHA2_256, arguments_);
     expect(
       verifies({
@@ -458,9 +442,9 @@ describe("tampered staged failure steps", () => {
   });
 
   it("refuses a 65,536-byte argument as past its bound", () => {
-    const step = failureStep(DECODE_UTF8, [bytesOperand(65_537)])!;
+    const step = failureStep(DECODE_UTF8, [letters(65_537)])!;
     expect(verifies(step)).toBe(true);
-    const atBound = bytesOperand(65_536);
+    const atBound = letters(65_536);
     const witness = step.witness;
     if (witness.kind !== "executeBuiltinStagedFailure") throw new Error("kind");
     expect(

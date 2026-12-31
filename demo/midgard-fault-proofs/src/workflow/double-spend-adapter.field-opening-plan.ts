@@ -20,13 +20,9 @@ export const witnessSetCompactCborOfDoubleSpendTx = (
     parseSubmitStep01TxInclusion(tx.inclusion).l2TransactionSourceCbor,
   );
 
-export const createDoubleSpendFieldOpeningPlan = (
-  config: DoubleSpendConstrainedWorkflowAdapterConfig,
-) => {
-  const fieldPlan = (
-    proofStage: "step_03" | "step_04",
-    artifact: DoubleSpendArtifact,
-  ) => {
+export const createDoubleSpendFieldOpeningPlan =
+  (config: DoubleSpendConstrainedWorkflowAdapterConfig) =>
+  (proofStage: "step_03" | "step_04", artifact: DoubleSpendArtifact) => {
     const tx = proofStage === "step_03" ? artifact.tx1 : artifact.tx2;
     return planFaultProofFieldOpening({
       anchorSourceKind: 0n,
@@ -38,9 +34,6 @@ export const createDoubleSpendFieldOpeningPlan = (
       label: `${proofStage} production preflight`,
     });
   };
-
-  return fieldPlan;
-};
 
 /**
  * The double-spend proof chunks of a workflow, found by content at the

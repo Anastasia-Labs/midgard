@@ -43,8 +43,7 @@ import {
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -369,7 +368,7 @@ export const buildDoubleWithdrawStep02 = async ({
     ...computationThreadMintCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
   ]);
-  const base = funding.tx
+  const tx = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
     .readFrom([...referenceInputs])
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
@@ -382,9 +381,6 @@ export const buildDoubleWithdrawStep02 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(base),
-  );
   const signed = await completeStep(tx, funding);
   if (
     layout === undefined ||

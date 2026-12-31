@@ -37,7 +37,7 @@ export type AppliedLedgerChange = BlockReplayLedgerChange & {
   readonly wasPresent: boolean;
 };
 
-const localFault = (what: string, cause: unknown) =>
+export const localFault = (what: string, cause: unknown) =>
   isReplayLocalFault(cause)
     ? cause
     : new ReplayLocalFault({
@@ -54,7 +54,7 @@ const onLedger = <A>(what: string, run: () => Promise<A>) =>
 
 /** Whether `error` is the store's `LedgerEntryNotCanonical`, matched by
  * name: the package ships more than one entry bundle. */
-const isEntryNotCanonical = (
+export const isEntryNotCanonical = (
   error: unknown,
 ): error is LedgerEntryNotCanonical =>
   error instanceof Error && error.name === "LedgerEntryNotCanonical";

@@ -233,7 +233,7 @@ describe("mkCons list item summary memory", () => {
 
   it.each(
     BOUND.flatMap((row) =>
-      [1n, -1n].map((delta) => ({ ...row, delta, shift: Number(delta) })),
+      [1n, -1n, 100n].map((delta) => ({ ...row, delta, shift: Number(delta) })),
     ),
   )(
     "mkCons refuses a presented $element item whose summary memory is off by $shift",
@@ -241,14 +241,6 @@ describe("mkCons list item summary memory", () => {
       expect(withPresentedItem(step(), delta).accepted).toBe(false);
     },
   );
-
-  it("mkCons refuses an item whose summary memory differs from its memory", () => {
-    const step = BOUND[0].step();
-    expect(withPresentedItem(step, 0n).accepted).toBe(true);
-    for (const delta of [1n, -1n, 100n]) {
-      expect(withPresentedItem(step, delta).accepted).toBe(false);
-    }
-  });
 
   it.each(REVEALED_ONLY)(
     "mkCons refuses a presented $element item at any summary memory",

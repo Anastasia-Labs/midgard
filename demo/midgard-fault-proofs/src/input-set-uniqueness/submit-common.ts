@@ -2,8 +2,7 @@ import { INPUT_SET_UNIQUENESS_CATEGORY_LABEL } from "./contracts.js";
 
 /**
  * The deployed catalogue category the thread mints under. Mirrors
- * `FraudProofCatalogueCategoryDeploymentInfo`, passed explicitly because the
- * family's catalogue entry is parent-owned and lands at registration.
+ * `FraudProofCatalogueCategoryDeploymentInfo`.
  */
 export type InputSetUniquenessCatalogueCategory = {
   /** 4-byte category id, hex. */

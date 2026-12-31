@@ -18,6 +18,7 @@ import {
   turnUntil,
 } from "./validation-trace-dispute-funded-runner.js";
 import { isVerifySource } from "./validation-trace-dispute-funded-verify-source.js";
+import { outRefsOf } from "./validation-trace-dispute-observe-copies.js";
 import {
   BOND_LOVELACE,
   failingMaterial,
@@ -29,13 +30,8 @@ import {
 const ADA = 1_000_000n;
 
 /** The out-refs `signedHex` spends. */
-export const spentBy = (signedHex: string): readonly string[] => {
-  const inputs = CML.Transaction.from_cbor_hex(signedHex).body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  });
-};
+export const spentBy = (signedHex: string): readonly string[] =>
+  outRefsOf(CML.Transaction.from_cbor_hex(signedHex).body().inputs());
 
 /**
  * Runs the watcher until it signs our VerifySource and journals it, then

@@ -32,6 +32,7 @@ import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 import {
   buildValueNotPreservedFixture,
+  paddedOutputs,
   vnpOutput,
   vnpOutRef,
   vnpValue,
@@ -151,16 +152,7 @@ describe("value-not-preserved adversarial scenarios", () => {
         { input: vnpOutRef("31", 0), spentValue: vnpValue(6_000_000n) },
         { input: vnpOutRef("42", 1), spentValue: vnpValue(4_000_000n) },
       ],
-      outputs: [
-        vnpOutput({ value: vnpValue(9_500_000n) }),
-        ...[23, 23, 23, 21, 21, 21, 21, 21, 21, 21].map((datumChunks, index) =>
-          vnpOutput({
-            value: vnpValue(1_000_000n),
-            datumChunks,
-            seed: index * 29,
-          }),
-        ),
-      ],
+      outputs: [vnpOutput({ value: vnpValue(9_500_000n) }), ...paddedOutputs()],
       fee: 1_000_000n,
     });
     expect(fixture.outputsPreimageCbor.length).toBeGreaterThan(

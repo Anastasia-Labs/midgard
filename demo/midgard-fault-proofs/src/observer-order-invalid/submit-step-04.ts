@@ -59,7 +59,7 @@ export const buildObserverOrderInvalidStep04 = async ({
     stepIndex,
   });
   if (
-    state.observer_index !== BigInt(evidence.observerIndex) ||
+    state.observer_index !== evidence.observerIndex ||
     state.violation !== evidence.violation
   )
     throw new Error(

@@ -350,7 +350,7 @@ export const buildDaHashPreimageStep01 = async ({
     [threadToken.unit]: 1n,
   };
 
-  const tx = funding.tx
+  const completedTx = funding.tx
     .collectFrom([threadUtxo], redeemer)
     .readFrom(referenceInputs)
     .withdraw(
@@ -371,9 +371,6 @@ export const buildDaHashPreimageStep01 = async ({
       },
       threadAssets,
     );
-  const completedTx = phasMembershipCarriage.attach(
-    stepScriptCarriage.attach(tx),
-  );
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

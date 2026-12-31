@@ -25,7 +25,6 @@ import { describe, expect, it } from "vitest";
 import { fullScanCounter } from "../src/database/confirmedLedger.js";
 import { DepositsDB } from "../src/database/index.js";
 import { isRetriedHold } from "../src/l1-events/driver.js";
-import type { LandedStateQueueElement } from "../src/l1-state-queue/index.js";
 import {
   pruneMerges,
   retrieveMergeLinks,
@@ -50,6 +49,7 @@ import {
   block,
   confirmedAt,
   confirmedKeys,
+  createdAt,
   fixture,
   G0,
   GENESIS,
@@ -87,12 +87,6 @@ const mempoolMarks = Effect.gen(function* () {
       `${hex(row.tx_id)}@${row.included_by === null ? "-" : hex(row.included_by)}`,
   );
 });
-
-/** A queue output as the history retains it, created at `slot`. */
-const createdAt = (
-  element: LandedStateQueueElement,
-  slot: number,
-): LandedStateQueueElement => ({ ...element, created: { slot, txIndex: 0 } });
 
 describe("temporal confirmed_ledger on an own merged block", () => {
   it("unfolds a merge a rollback undid back to the root's header, then folds it again", async () => {

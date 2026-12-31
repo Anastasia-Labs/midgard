@@ -137,5 +137,4 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
   });
   expect(calls.at(-1)).toEqual({ time: 8, slot: 8n });
   if (result._tag === "Left") throw result.left;
-  expect(result._tag).toBe("Right");
 });

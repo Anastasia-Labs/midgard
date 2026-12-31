@@ -32,14 +32,9 @@
  * Aiken goldens derived from it.
  */
 
-import "./native-tx-fixture-shape.js";
-import "./native-size-balanced.size-balanced-parameters.js";
-import "./native-size-balanced.build-size-balanced-native-tx-fixture.js";
 export { buildSizeBalancedNativeTxFixture } from "./native-size-balanced.build-size-balanced-native-tx-fixture.js";
 export {
   SIZE_BALANCED_COUNTS,
   SIZE_BALANCED_FIXTURE_NAME,
   SIZE_BALANCED_PARAMETERS,
-  SIZE_BALANCED_PRODUCER,
-  type SizeBalancedNativeTxFixture,
 } from "./native-size-balanced.size-balanced-parameters.js";

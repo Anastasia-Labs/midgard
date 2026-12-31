@@ -153,7 +153,7 @@ export const makeRecentTxIds = (
 
   const write = (slot: number, entry: RecentTxId): void => {
     entry.txFullHash.copy(hashes, slot * HASH_BYTES, 0, HASH_BYTES);
-    statuses[slot] = Math.max(0, STATUSES.indexOf(entry.status));
+    statuses[slot] = STATUSES.indexOf(entry.status);
     firstSeen[slot] = entry.firstSeenAt.getTime();
   };
 

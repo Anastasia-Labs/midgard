@@ -19,24 +19,15 @@ import { positiveSafeInteger } from "../../artifact-schema.js";
 import { createEventFlatDigest } from "../../workers/utils/mpf-event-flat-digest.js";
 
 export {
-  assertBufferLength,
-  type DecodedPromotionRecord,
-  DEFAULT_RESTART_WINDOW_MS,
   EVENT_LOG_DIGEST_DOMAIN,
   EVENT_LOG_HEADER_BYTES,
-  EVENT_LOG_MAX_BYTES,
-  EVENT_STREAM_DIGEST_DOMAIN,
   type NativeMpfEventOp,
-  PROMOTION_DIGEST_DOMAIN,
-  SELF_TEST_DOMAIN,
   type StoredNode,
-  ZERO_EPOCH,
 } from "@al-ft/midgard-mpf-native";
 
 export {
   type NativeOwnerCgroupMemoryBudget,
   parseNativeOwnerCgroupMemoryLimit,
-  readCgroupMemoryBudget,
 };
 
 export type WorkerGenerationLease = {

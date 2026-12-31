@@ -25,6 +25,7 @@ import {
 } from "./block-replay.encoding.js";
 import {
   blockFault,
+  holdEventReplayDefect,
   isReplayLocalFault,
   locally,
   ReplayLocalFault,
@@ -36,9 +37,11 @@ import {
   prefetchLedgerOutputs,
   replayContiguousL2StepsNative,
 } from "./block-replay.l2-native.js";
-import type {
-  AppliedLedgerChange,
-  BlockReplayLedgerChange,
+import {
+  type AppliedLedgerChange,
+  type BlockReplayLedgerChange,
+  isEntryNotCanonical,
+  localFault,
 } from "./block-replay.ledger.js";
 import type { ParallelScriptReplay } from "./block-replay.parallel-scripts.js";
 import {
@@ -75,11 +78,6 @@ type PendingStepApply = Readonly<{
   applied: readonly AppliedLedgerChange[];
 }>;
 
-const isEntryNotCanonical = (
-  error: unknown,
-): error is LedgerEntryNotCanonical =>
-  error instanceof Error && error.name === "LedgerEntryNotCanonical";
-
 const applyStepBatch = (
   ledger: Ledger,
   steps: readonly (readonly LedgerMutation[])[],
@@ -106,14 +104,7 @@ const applyStepBatch = (
     Effect.catchAll((cause) =>
       isEntryNotCanonical(cause)
         ? Effect.fail(cause)
-        : Effect.die(
-            isReplayLocalFault(cause)
-              ? cause
-              : new ReplayLocalFault({
-                  message: `ledger apply failed locally: ${String(cause)}`,
-                  cause,
-                }),
-          ),
+        : Effect.die(localFault("ledger apply", cause)),
     ),
   );
 
@@ -338,19 +329,7 @@ export const replayContiguousL2Steps = (args: {
         sourceKind: "normal",
         preValidatedPhaseA: phaseA,
         ...scriptHook,
-      }).pipe(
-        Effect.catchAllDefect((cause) =>
-          Effect.die(
-            isReplayLocalFault(cause)
-              ? cause
-              : new ReplayLocalFault({
-                  message: `event replay failed locally: ${String(cause)}`,
-                  cause,
-                  held: true,
-                }),
-          ),
-        ),
-      );
+      }).pipe(holdEventReplayDefect);
       if (replay.verdict !== "accepted") {
         yield* flushPending;
         throw blockFault("foreign normal transaction was rejected by replay");

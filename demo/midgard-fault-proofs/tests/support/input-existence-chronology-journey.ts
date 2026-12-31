@@ -13,6 +13,7 @@ import {
 } from "../../src/input-existence/prepare.js";
 import { buildInputExistenceStep } from "../../src/input-existence/submit.js";
 import { buildInit } from "../../src/submit-init.submit-init.js";
+import { keyValuePhasNonMembershipProof } from "../../src/transition-trace/phas.js";
 import {
   type InputChronology,
   inputExistenceChronologyFixture,
@@ -23,11 +24,10 @@ import {
   alignUnixTimeToEmulatorSlotBoundary,
   funderPaymentKeyHash,
 } from "./emulator/emulator-context.js";
+import type { RefusalPin } from "./emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./emulator/measurement.js";
+import { captureEmulatorSubmission } from "./emulator/measurement.js";
+import { checkStepFit } from "./emulator/proof-fit.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSecondHeaderTx } from "./emulator/setup-tx.js";
@@ -48,13 +48,29 @@ export type JourneyStepCarriage = {
   readonly claimedPreUtxosRoot?: string;
 };
 
-export const checkStepFit = (
-  measurement: CompleteSignedTransactionMeasurement,
-) => {
-  expect(measurement.completeSignedBytes).toBeLessThanOrEqual(16_384);
-  expect(measurement.executionMemory).toBeLessThanOrEqual(13_200_000n);
-  expect(measurement.executionSteps).toBeLessThanOrEqual(8_000_000_000n);
-};
+/** The physical step validator that holds the refusing check. */
+export const refusedAt = (
+  field: 0 | 1,
+  step: 3 | 4,
+  check: RegExp,
+): RefusalPin =>
+  field === 0
+    ? step === 3
+      ? { refusedBy: "fraud_proofs/no_input/step_03", check }
+      : { refusedBy: "fraud_proofs/no_input/step_04", check }
+    : step === 3
+      ? { refusedBy: "fraud_proofs/no_reference_input/step_03", check }
+      : { refusedBy: "fraud_proofs/no_reference_input/step_04", check };
+export const withAbsence = async (
+  prepared: PreparedInputExistence,
+  ledger: Parameters<typeof keyValuePhasNonMembershipProof>[0],
+  key: Buffer,
+): Promise<PreparedInputExistence> => ({
+  ...prepared,
+  ledgerEvidence: {
+    Absent: { proof: await keyValuePhasNonMembershipProof(ledger, key) },
+  },
+});
 
 export const startChronologyJourney = async ({
   field,

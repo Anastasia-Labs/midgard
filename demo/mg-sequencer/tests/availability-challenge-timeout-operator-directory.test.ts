@@ -152,7 +152,7 @@ const forcedRetirementConfig = async (
   validTo: bigint,
 ): Promise<SDKOperators.RetireOperatorTxConfig> => {
   const directory = await Effect.runPromise(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(f.lucid, f.contracts),
+    SDKOperators.fetchOperatorDirectoryTargetedProgram(f.lucid, f.contracts),
   );
   const witnesses = SDKOperators.deriveRetireOperatorWitnesses({
     snapshot: directory,
@@ -197,7 +197,7 @@ const forcedRetirementConfig = async (
 
 const directoryState = async (f: AvailabilityFixture) => {
   const directory = await Effect.runPromise(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(f.lucid, f.contracts),
+    SDKOperators.fetchOperatorDirectoryTargetedProgram(f.lucid, f.contracts),
   );
   return {
     active: SDKOperators.findNodeByKey(directory.active, OPERATOR_KEY_HASH),

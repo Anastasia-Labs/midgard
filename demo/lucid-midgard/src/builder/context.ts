@@ -15,7 +15,4 @@ export {
   assertBuilderContextsComposable,
   readProviderSnapshot,
 } from "./context.read-provider-snapshot.js";
-export {
-  buildConfigSnapshot,
-  validateProtocolInfo,
-} from "./context.validate-protocol-info.js";
+export { buildConfigSnapshot } from "./context.validate-protocol-info.js";

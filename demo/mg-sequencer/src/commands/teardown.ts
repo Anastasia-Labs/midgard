@@ -26,13 +26,6 @@ import {
 } from "./teardown.actions.js";
 import { runOperatorFeeAccountTeardownPhase } from "./teardown.fee-accounts.js";
 
-export type {
-  TeardownInput,
-  TeardownPhaseResult,
-  TeardownPhaseStatus,
-  TeardownResult,
-} from "./teardown.actions.js";
-
 export const teardownDeploymentProgram = (
   input: TeardownInput,
 ): Effect.Effect<

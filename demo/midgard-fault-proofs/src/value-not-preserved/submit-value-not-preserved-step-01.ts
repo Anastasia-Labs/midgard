@@ -295,7 +295,7 @@ export const buildValueNotPreservedStep01 = async ({
     [threadToken.unit]: 1n,
   };
 
-  const base = lucid
+  const tx = lucid
     .newTx()
     .collectFrom([feeInput])
     .collectFrom([threadUtxo], redeemer)
@@ -316,7 +316,6 @@ export const buildValueNotPreservedStep01 = async ({
       threadAssets,
     )
     .addSignerKey(signer.paymentKeyHash);
-  const tx = phasMembershipCarriage.attach(stepCarriage.attach(base));
 
   const unsigned = await tx.complete({ localUPLCEval: true });
   if (resolvedLayout === undefined) {

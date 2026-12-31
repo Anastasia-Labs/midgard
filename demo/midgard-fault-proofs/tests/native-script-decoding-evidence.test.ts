@@ -28,7 +28,7 @@ import {
   nativeScriptDecodingFrameData,
   NativeScriptDecodingOutOfDomainFaces,
   nativeScriptDecodingOutpointKey,
-  nativeScriptDecodingScanAccusationOf,
+  nativeScriptDecodingScanAccusationOrNull,
   nativeScriptDecodingScanArgsEvidence,
   nativeScriptDecodingSubjectFieldIndex,
   nativeScriptDecodingWindowProofs,
@@ -208,9 +208,9 @@ describe("native-script-decoding evidence v1", () => {
     expect(evidence.next_chunk_proof).toBeNull();
   });
 
-  it("copies each decoding accusation verbatim and refuses foreign rejection arms", () => {
+  it("copies each decoding accusation verbatim and returns null for foreign rejection arms", () => {
     expect(
-      nativeScriptDecodingScanAccusationOf({
+      nativeScriptDecodingScanAccusationOrNull({
         ResolvedReferenceScriptMalformed: { source_kind: 1n, input_index: 0n },
       }),
     ).toStrictEqual({
@@ -219,7 +219,7 @@ describe("native-script-decoding evidence v1", () => {
       outpointCursor: 0n,
     });
     expect(
-      nativeScriptDecodingScanAccusationOf({
+      nativeScriptDecodingScanAccusationOrNull({
         ResolvedReferenceScriptNodeLimit: { source_kind: 0n, input_index: 7n },
       }),
     ).toStrictEqual({
@@ -228,7 +228,7 @@ describe("native-script-decoding evidence v1", () => {
       outpointCursor: 7n,
     });
     expect(
-      nativeScriptDecodingScanAccusationOf({
+      nativeScriptDecodingScanAccusationOrNull({
         ResolvedReferenceScriptDepthLimit: {
           source_kind: 2n,
           input_index: -3n,
@@ -239,9 +239,9 @@ describe("native-script-decoding evidence v1", () => {
       outpointSourceKind: 2n,
       outpointCursor: -3n,
     });
-    expect(() =>
-      nativeScriptDecodingScanAccusationOf("FeeBelowMinimum"),
-    ).toThrow(/three decoding arms/);
+    expect(
+      nativeScriptDecodingScanAccusationOrNull("FeeBelowMinimum"),
+    ).toBeNull();
   });
 
   it("classifies every SS7.2 out-of-domain face and refuses in-domain pairs", () => {

@@ -22,6 +22,7 @@ import {
   type TxStatus,
 } from "../src/index.js";
 import { makeOutRef } from "./finalization.fake-provider.js";
+import { jsonResponse } from "./provider.protocol-info.js";
 
 const address =
   "addr_test1wzylc3gg4h37gt69yx057gkn4egefs5t9rsycmryecpsenswtdp58";
@@ -61,7 +62,6 @@ const makeUtxo = (
 const makeProvider = (
   opts: {
     readonly utxos?: readonly MidgardUtxo[];
-    readonly currentSlot?: bigint;
     readonly byOutRefs?: (
       outRefs: readonly OutRef[],
     ) => Promise<readonly MidgardUtxo[]>;
@@ -83,18 +83,15 @@ const makeProvider = (
     ? {}
     : { getUtxosByOutRefs: opts.byOutRefs }),
   ...(opts.byUnit === undefined ? {} : { getUtxosByUnit: opts.byUnit }),
-  getProtocolInfo: async () => ({
-    ...protocolInfo,
-    currentSlot: opts.currentSlot ?? protocolInfo.currentSlot,
-  }),
+  getProtocolInfo: async () => protocolInfo,
   getProtocolParameters: async () => ({
     minFeeA: 0n,
     minFeeB: 0n,
     networkId: 0n,
-    currentSlot: opts.currentSlot ?? protocolInfo.currentSlot,
+    currentSlot: protocolInfo.currentSlot,
     strictnessProfile: "phase1_midgard",
   }),
-  getCurrentSlot: async () => opts.currentSlot ?? protocolInfo.currentSlot,
+  getCurrentSlot: async () => protocolInfo.currentSlot,
   submitTx: async () => ({
     txId: "00".repeat(32),
     status: "queued",
@@ -108,12 +105,6 @@ const makeProvider = (
     protocolInfoSource: "node",
   }),
 });
-
-const jsonResponse = (payload: unknown, status = 200): Response =>
-  new Response(JSON.stringify(payload), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
 
 describe("LucidMidgard provider convenience methods", () => {
   it("reads current slot from Midgard protocol info", async () => {

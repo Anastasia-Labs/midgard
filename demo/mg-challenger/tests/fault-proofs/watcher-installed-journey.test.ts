@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { DatabaseSync } from "node:sqlite";
@@ -35,6 +34,7 @@ import type { WatcherRuntime } from "../../src/runtime/watcher-runtime.launch-ch
 import { createWatcherRuntime } from "../../src/runtime/watcher-runtime.startup-hold.js";
 import { createEmulatorChainTransport } from "../support/emulator-chain-transport.js";
 import { serveEmulatorRetainedDa } from "../support/emulator-retained-da.js";
+import { freeOperationsEndpoint } from "../support/free-port.js";
 import { operationsVerifiedHeader } from "../support/operations-verified-header.js";
 import { createPublishedWatcherDeploymentAuthority } from "../support/published-deployment-authority.js";
 import { stagePublishedDepositTrace } from "../support/published-deposit-trace.stage-published-deposit-trace.js";
@@ -53,7 +53,6 @@ import { createSyntheticUserEventOriginFixture } from "../support/user-event-ori
 type ProbeBody = {
   ready?: boolean;
   reasons?: string[];
-  error?: string;
   supervisor?: { journalIntegrity: string | null };
 };
 
@@ -101,30 +100,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       clearTimeout(timer);
     }
   };
-  const listener = async () => {
-    const sockets = new Set<Socket>();
-    const server = createServer((socket) => {
-      sockets.add(socket);
-      socket.once("close", () => sockets.delete(socket));
-    });
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    if (address === null || typeof address === "string")
-      throw new Error("No local transport port");
-    cleanup.push(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          for (const socket of sockets) socket.destroy();
-          server.close((error) => (error ? reject(error) : resolve()));
-        }),
-    );
-    return { server, port: address.port };
-  };
-  const closeServer = (server: Server) =>
-    new Promise<void>((res, rej) => server.close((e) => (e ? rej(e) : res())));
   try {
     const availabilityAccount = generateEmulatorAccount({ lovelace: 0n });
     // A fresh key with no deployment role proves and submits.
@@ -207,9 +182,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         },
       }),
     );
-    const operations = await listener();
-    await closeServer(operations.server);
-    cleanup.pop();
+    const operationsEndpoint = await freeOperationsEndpoint();
     const initializationStatus = await deployment.emulator.getTransactionStatus(
       deployment.initialization.txHash,
     );
@@ -295,7 +268,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       ruleBundlePath: configuration.ruleBundlePath,
       fundingProfileBundlePath: configuration.fundingProfileBundlePath,
       l1NodeTransportBinaryPath: native.l1NodeTransportBinaryPath,
-      operationsEndpoint: `http://127.0.0.1:${operations.port}`,
+      operationsEndpoint,
       decisionJournalDirectory: join(directory, "workflows"),
       availability: {
         keySource: {
@@ -341,7 +314,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
             hubOraclePolicyId:
               deployment.manifest.contracts.hubOracleMint.scriptHash,
             launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-          }).map((decision) => ({ decision }))
+          })
         : [];
     const latestDiagnostics = (
       kind: "l1_source" | "verification" | "da_fetch",
@@ -365,7 +338,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       decisionDriver: watcher!.decisionDriver.status(),
       follower: watcher!.follower.status(),
       chainTip: chain.tip(),
-      decisions: (await readDecisions()).map(({ decision }) => ({
+      decisions: (await readDecisions()).map((decision) => ({
         headerHash: decision.headerHash,
         decision: decision.decision,
       })),
@@ -379,17 +352,16 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       for (;;) {
         const records = await readDecisions();
         const decision = records.find(
-          ({ decision }) => decision.headerHash === staged.current.headerHash,
+          (record) => record.headerHash === staged.current.headerHash,
         );
         if (decision !== undefined) {
-          expect(decision.decision).toMatchObject({
+          expect(decision).toMatchObject({
             decision: "fault_detected",
             category: "transitionTrace",
           });
           expect(
             records.some(
-              ({ decision }) =>
-                decision.headerHash === staged.predecessor.headerHash,
+              (record) => record.headerHash === staged.predecessor.headerHash,
             ),
           ).toBe(false);
           expect(verifiedHealthy(staged.predecessor.headerHash)).toBe(true);
@@ -633,7 +605,7 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
           if (verifiedHealthy(successor.headerHash)) {
             expect(
               (await readDecisions()).some(
-                ({ decision }) => decision.headerHash === successor.headerHash,
+                (decision) => decision.headerHash === successor.headerHash,
               ),
             ).toBe(false);
             expect(

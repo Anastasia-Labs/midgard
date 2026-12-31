@@ -18,7 +18,7 @@ import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { plutusV3ScriptWitness } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import { CML, credentialToAddress, Data } from "@lucid-evolution/lucid";
+import { credentialToAddress, Data } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -35,6 +35,7 @@ import { validationTraceOneStepHolder } from "../../src/validation-trace-dispute
 import { validationTraceDefenseDeadlineMs } from "../../src/validation-trace-dispute/waiting.js";
 import { ADMITTED_TX_EX_UNITS } from "../helpers/plutus-execution-block-fixture.js";
 import { network } from "./emulator/blueprints.js";
+import { firstOutputAddress } from "./validation-trace-dispute-compute-constant-step.js";
 import {
   expectRealMoveFee,
   landedMoveFee,
@@ -54,6 +55,7 @@ import {
   playThreads,
 } from "./validation-trace-dispute-one-step-play.js";
 import {
+  type Block,
   BOND_LOVELACE,
   type Scene,
   setUpScene,
@@ -159,17 +161,6 @@ type DrivenGroup = keyof typeof DRIVEN;
 export type DeepestSuccessor =
   | Readonly<{ fieldBytes: number }>
   | Readonly<{ group: DrivenGroup }>;
-
-/** The address of the first output of the signed transaction `cbor`. */
-const firstOutputAddress = (cbor: string) =>
-  CML.Address.from_hex(
-    CML.Transaction.from_cbor_hex(cbor)
-      .body()
-      .outputs()
-      .get(0)
-      .address()
-      .to_hex(),
-  ).to_bech32();
 
 /**
  * Our case at the deepest trace of `failingScript`, defended on the
@@ -393,6 +384,23 @@ export const deepestCase = ({
   });
 };
 
+/** The runner over `block` of `scene` starts no workflow, signs nothing and
+ * leaves the ledger's unspent outputs as they were. */
+export const expectNoWorkflow = async (scene: Scene, block: Block) => {
+  const unspent = () =>
+    Object.values(scene.h.emulator.ledger)
+      .filter(({ spent }) => !spent)
+      .map(({ utxo }) => outRefLabel(utxo));
+  const signed = new Set(scene.l1.signedCbors.keys());
+  const before = unspent();
+  const result = await makeRunner(scene).runOnce(block);
+  expect(result.kind).toBe("no_fault_detected");
+  expect(
+    [...scene.l1.signedCbors.keys()].filter((hash) => !signed.has(hash)),
+  ).toStrictEqual([]);
+  expect(unspent()).toStrictEqual(before);
+};
+
 /**
  * The failing transaction of `failingScript`, its redeemer `failingRedeemerData`
  * when given, in an honest block, which stamps it TxIsInvalid: the runner
@@ -420,18 +428,7 @@ export const honestBlock = ({
     it(
       "starts no workflow and signs nothing",
       async () => {
-        const unspent = () =>
-          Object.values(scene.h.emulator.ledger)
-            .filter(({ spent }) => !spent)
-            .map(({ utxo }) => outRefLabel(utxo));
-        const signed = new Set(scene.l1.signedCbors.keys());
-        const before = unspent();
-        const result = await makeRunner(scene).runOnce(scene.failing);
-        expect(result.kind).toBe("no_fault_detected");
-        expect(
-          [...scene.l1.signedCbors.keys()].filter((hash) => !signed.has(hash)),
-        ).toStrictEqual([]);
-        expect(unspent()).toStrictEqual(before);
+        await expectNoWorkflow(scene, scene.failing);
       },
       TIMEOUT,
     );

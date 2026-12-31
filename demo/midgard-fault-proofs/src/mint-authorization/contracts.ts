@@ -1,15 +1,6 @@
 /**
  * `mint-authorization` deployed-contract record.
  *
- * Like the `native-script-decoding` family, this family predates its
- * catalogue registration: the `SupportedFaultProofCategoryName` entry, the
- * SDK `contracts.ts` chain builder and the category-id constant are
- * parent-owned surfaces that land with registration. Until then, submitters
- * take this explicit already-resolved record instead of going through
- * `resolveFaultProofDeploymentContracts`, and the emulator harness assembles
- * it from the same parameterized chain whose step-01 hash the tests register
- * as an extra catalogue category (the reserved test id is `0000001b`).
- *
  * Blueprint-declared parameter order per step (the arity guard checks
  * count, not order, so the order is pinned here):
  *
@@ -30,7 +21,6 @@ import type { LinearFaultStepContract } from "../linear-fault-family.js";
 /** Human-readable family label used in every local failure message. */
 export const MINT_AUTHORIZATION_CATEGORY_LABEL = "mint-authorization";
 
-/** One deployed step of the `mint-authorization` chain. */
 /**
  * The already-resolved contracts a `mint-authorization` submission needs.
  *
@@ -40,7 +30,6 @@ export const MINT_AUTHORIZATION_CATEGORY_LABEL = "mint-authorization";
  * actually talking to.
  */
 export type MintAuthorizationContracts = {
-  /** Steps 01..05, in order. */
   readonly steps: readonly [
     LinearFaultStepContract,
     LinearFaultStepContract,

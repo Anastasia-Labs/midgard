@@ -12,10 +12,8 @@ import {
   WITNESS_ROLES,
 } from "./invalid-signature.admit-invalid-signature-artifact.js";
 import { createTransactionPort } from "./invalid-signature.create-transaction-port.js";
-import {
-  record,
-  witnessSetCbor,
-} from "./invalid-signature.parse-address-witnesses.js";
+import { witnessSetCbor } from "./invalid-signature.parse-address-witnesses.js";
+import { stringKeyedRecord } from "./plain-record.js";
 
 export const INVALID_SIGNATURE_FAMILY_DEFINITION = defineLinearFamily({
   category: "invalidSignature",
@@ -50,7 +48,7 @@ export const INVALID_SIGNATURE_FAMILY_DEFINITION = defineLinearFamily({
   fieldCarriage: [
     {
       requirementForAction: async (context, { action, artifact }) => {
-        const input = record(
+        const input = stringKeyedRecord(
           action.input,
           "invalid-signature field prerequisite action",
         );
@@ -74,7 +72,7 @@ export const INVALID_SIGNATURE_FAMILY_DEFINITION = defineLinearFamily({
     },
   ],
   proofChunk: async (context, { action, artifact }) => {
-    const input = record(
+    const input = stringKeyedRecord(
       action.input,
       "invalid-signature proof prerequisite action",
     );

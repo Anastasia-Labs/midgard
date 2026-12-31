@@ -1,5 +1,3 @@
-import "./transactions-utils.sign-submit-wrapper-recovery-options.js";
-
 import { Deferred, Effect, Fiber } from "effect";
 import { describe, expect, it, vi } from "vitest";
 

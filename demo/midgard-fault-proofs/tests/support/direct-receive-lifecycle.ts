@@ -1,4 +1,3 @@
-import { computeHash28 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -22,6 +21,7 @@ import {
 } from "./direct-receive-field-carriage.js";
 import { directReceiveLifecycleMaterial } from "./direct-receive-max-fixture.js";
 import { createDirectReceiveStepper } from "./direct-receive-stepper.js";
+import { directThreadUnit } from "./direct-source-fixture.js";
 import {
   network,
   readBlueprint,
@@ -104,12 +104,7 @@ export const driveDirectReceiveLifecycle = async (
       nextStepScriptHash: roles.start.spendingScriptHash,
     }),
   );
-  const unit =
-    policy +
-    "0000002b" +
-    computeHash28(SDK.encodeHeaderCbor(material.sourceBound.header)).toString(
-      "hex",
-    );
+  const unit = directThreadUnit(policy, material);
   let state: SDKFraudProof.DirectReceiveOutputState = {
     cursor: plan.position("Certifying", 0).cursor,
     source_index: sourceReceipt.source_index,

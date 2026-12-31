@@ -1,7 +1,5 @@
 import {
   hashMidgardCekBlobChunk,
-  hashMidgardCekTermNode,
-  MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
   MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
   MIDGARD_CEK_EMPTY_SEQUENCE_ROOT,
   type MidgardCekMachineState,
@@ -51,16 +49,16 @@ import {
   recordBlsDirectExpression,
   tryExecuteSemanticMemoryBuiltin,
 } from "./cek-executor.pv11-loops.js";
-import {
-  executeMidgardCekSemanticBuiltin,
-  type MidgardCekSemanticStepMaterial,
-  midgardCekSemanticTopMaterial,
-} from "./cek-executor.semantic-builtins.js";
+import { executeMidgardCekSemanticBuiltin } from "./cek-executor.semantic-builtins.js";
 import {
   isMidgardCekSemanticStep,
   presentMidgardCekSemanticArguments,
   presentMidgardCekSemanticResult,
 } from "./cek-executor.semantic-presentation.js";
+import {
+  type MidgardCekSemanticStepMaterial,
+  midgardCekSemanticTopMaterial,
+} from "./cek-executor.semantic-step.js";
 import {
   executeMidgardCekStagedBuiltin,
   isMidgardCekStagedStep,
@@ -645,15 +643,11 @@ export abstract class StructuralBuiltinSteps extends StructuralMachine {
           tag: builtin.tag,
           arguments: presented,
         },
-        exactState(pre, {
-          mode: "haltError",
-          focusRoot: hashMidgardCekTermNode({ kind: "error" }),
-          environmentRoot: MIDGARD_CEK_EMPTY_ENVIRONMENT_ROOT,
-          continuationRoot: MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
-          auxiliary: MidgardCekErrorCodes.BuiltinFailure,
-          cpuDelta: evaluated.budget.cpu,
-          memoryDelta: evaluated.budget.memory,
-        }),
+        errorSuccessor(
+          pre,
+          MidgardCekErrorCodes.BuiltinFailure,
+          evaluated.budget,
+        ),
       );
       return;
     }

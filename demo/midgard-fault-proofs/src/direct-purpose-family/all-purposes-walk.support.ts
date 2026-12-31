@@ -7,34 +7,12 @@ import {
 } from "@al-ft/midgard-core";
 import type * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
-import { createDirectFieldPlan } from "../direct-script-derivation/field-plan.js";
 import type { DirectScriptMaterial } from "../direct-script-derivation/index.js";
-import type { DirectPurposeFieldPlan } from "./custody.js";
 import type { DirectPurposeSourceEvidence } from "./source-walk.js";
 
 /** Every field an all-purposes thread transition opens: the input, output,
  * observer, mint and witness fields. */
 export const ALL_PURPOSES_FIELDS: readonly number[] = [0, 1, 2, 3, 5, 6];
-
-/** Every field the thread opens, planned once from the bound source. */
-export const allPurposesFieldPlans = (
-  label: string,
-  material: DirectScriptMaterial,
-  prover: string,
-): ((field: number) => DirectPurposeFieldPlan) => {
-  const plans = new Map(
-    ALL_PURPOSES_FIELDS.map((field) => [
-      field,
-      createDirectFieldPlan(material, field, prover),
-    ]),
-  );
-  return (field) => {
-    const plan = plans.get(field);
-    if (plan === undefined)
-      throw new Error(`${label}: field ${field.toString()} unplanned`);
-    return plan;
-  };
-};
 
 export type Execution = SDK.DirectAllPurposesExecutionWitness;
 

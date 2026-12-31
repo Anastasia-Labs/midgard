@@ -23,7 +23,6 @@ import {
   AUTHENTIC_INCLUSION_TIME,
   AUTHENTIC_WITHDRAWAL_ID,
   buildWithdrawalsBlockFixture,
-  DA_PROVENANCE,
   DATUM_AUTHENTIC_WITHDRAWAL_EVENT,
   FABRICATED_WITHDRAWAL_ID,
   FI_HEADER_HASH,
@@ -39,11 +38,14 @@ import {
   MM_LEAF,
   MM_WITHDRAWALS_ROOT,
   NONCE_AUTHENTIC_WITHDRAWAL_ID,
-  syntheticUtxo,
   VALUE_DIVERTED_WITHDRAWAL_INFO,
   WITHDRAWAL_POLICY_ID,
 } from "./fabricated-withdrawal.build-withdrawals-block-fixture.js";
 import { h28 } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  DA_PROVENANCE,
+  syntheticUtxo,
+} from "./helpers/fabricated-event-fixture.js";
 
 export const rootHistoryUtxo = (): UTxO => ({
   ...syntheticUtxo({
@@ -125,10 +127,6 @@ export const withdrawalEventDatum = ({
   refund_address: l1AddressOf(0x2b),
   refund_datum: "NoDatum",
 });
-
-/** The canonical datum bytes of a withdrawal event. */
-export const eventDatumBytes = (datum: SDK.WithdrawalOrderDatum): string =>
-  SDKFraudProof.withdrawalEventDatumBytes(datum);
 
 export const withdrawalEventUtxoFixture = ({
   policyId = WITHDRAWAL_POLICY_ID,

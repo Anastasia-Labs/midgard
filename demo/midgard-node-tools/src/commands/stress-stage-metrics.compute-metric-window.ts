@@ -103,7 +103,6 @@ export type BuildStressMetricsInput = {
   readonly observedCommittedCount: number;
   readonly startedAt: string;
   readonly submissionFinishedAt: string;
-  readonly finishedAt: string;
   readonly transactions: readonly StressStageTransaction[];
   readonly dbSources?: StressStageMetricDbSources;
   readonly fullFinalityDrainProof?: StressFullFinalityDrainProof;
@@ -132,11 +131,6 @@ export type SqlL1CommitRow = {
   readonly status: string;
   readonly created_at: Date;
   readonly observed_confirmed_at_ms: bigint | number | string | null;
-};
-
-export type SqlImmutableRow = {
-  readonly tx_hash: string;
-  readonly observed_at: Date;
 };
 
 export type SqlResidueRow = {

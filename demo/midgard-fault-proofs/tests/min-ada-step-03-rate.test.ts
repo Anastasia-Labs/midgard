@@ -65,7 +65,7 @@ describe("min-ada step 03 rate", () => {
         { spendingScriptAddress: address, spendingScriptHash: "34".repeat(28) },
       ],
     };
-    const threadAt = (lovelace: bigint, direction = 0n): UTxO => ({
+    const threadAt = (lovelace: bigint): UTxO => ({
       txHash: "56".repeat(32),
       outputIndex: 0,
       address,
@@ -76,7 +76,7 @@ describe("min-ada step 03 rate", () => {
       datum: Data.to(
         {
           fraud_prover: prover,
-          data: { MinAdaTxDescriptor: descriptor(direction, lovelace) },
+          data: { MinAdaTxDescriptor: descriptor(0n, lovelace) },
         } as never,
         MinAdaStep03DatumSchema as never,
       ),

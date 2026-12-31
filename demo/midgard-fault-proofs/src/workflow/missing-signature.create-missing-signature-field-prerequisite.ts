@@ -12,10 +12,8 @@ import {
 import type { ResolvedProverSigner } from "../runtime.js";
 import { createAuthenticatedFieldCarriagePrerequisitePort } from "./field-carriage-prerequisite.js";
 import { admitMissingSignatureArtifact } from "./missing-signature.admit-missing-signature-artifact.js";
-import {
-  type AdmittedMissingSignatureArtifact,
-  record,
-} from "./missing-signature.parse-artifact.js";
+import { type AdmittedMissingSignatureArtifact } from "./missing-signature.parse-artifact.js";
+import { plainRecord } from "./plain-record.js";
 
 export const createMissingSignatureFieldPrerequisite = ({
   lucid,
@@ -103,7 +101,7 @@ export const createMissingSignatureFieldPrerequisite = ({
     signer: signer,
     publications: publications,
     requirementForAction: async ({ action, artifact }) => {
-      const input = record(
+      const input = plainRecord(
         action.input,
         "missing-signature prerequisite action",
       );

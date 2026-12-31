@@ -5,39 +5,20 @@ import type {
   InputExistenceCategory,
   InputExistenceKind,
 } from "../input-existence/kind.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import {
   type LinearFamilyAssemblyContext,
   MEMBERSHIP_WITNESS_ROLES,
 } from "./family-definition.family-adapter-arm.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
+import { plainRecord } from "./plain-record.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import type { ProofMaterialsAccess } from "./proof-materials-view.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 
 export const WITNESS_ROLES = MEMBERSHIP_WITNESS_ROLES;
 
 export type BoundConfig<Category extends InputExistenceCategory> =
   LinearFamilyAssemblyContext<Category, (typeof WITNESS_ROLES)[number], true>;
-
-const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${label} must be a plain object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
 
 export const resolveChunks = async ({
   action,
@@ -48,15 +29,14 @@ export const resolveChunks = async ({
   readonly config: BoundConfig<InputExistenceCategory>;
   readonly proofCbor: string;
 }) => {
-  const chunks = await resolveDirectFirstProofChunks({
+  // Absence is the expected state for the direct-first attempt. Once a
+  // publication route is journal-authorized, the outer prerequisite refuses
+  // to expose the base step until the exact raw-L1-confirmed chunks exist.
+  return await resolveDirectFirstProofChunks({
     action,
     address: config.signer.proofMaterialsAddress,
     proofCbor,
   });
-  // Absence is the expected state for the direct-first attempt. Once a
-  // publication route is journal-authorized, the outer prerequisite refuses
-  // to expose the base step until the exact raw-L1-confirmed chunks exist.
-  return chunks;
 };
 
 /** A family's reading of its workflow actions, and its block removal. */
@@ -67,7 +47,7 @@ export const inputExistenceRemoval = <Category extends InputExistenceCategory>({
   const actionInput = (
     action: FraudProofWorkflowAction,
   ): Readonly<Record<string, unknown>> => {
-    const input = record(action.input, `${name} workflow action`);
+    const input = plainRecord(action.input, `${name} workflow action`);
     if (
       input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
       input.category !== category ||
@@ -121,9 +101,9 @@ export const inputExistenceRemoval = <Category extends InputExistenceCategory>({
   ) => {
     const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
     const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-    return await admitRemovalTransaction(
-      await buildRemoveFraudulentBlock({
-        fraudProofOutRef,
+    return await captureFamilyRemoval({
+      name,
+      build: {
         lucid: config.lucid,
         blueprint: config.binding.blueprint,
         deploymentInfo: config.binding.deploymentInfo,
@@ -131,26 +111,15 @@ export const inputExistenceRemoval = <Category extends InputExistenceCategory>({
         signer: config.signer,
         fraudCategory: category,
         fraudulentHeaderHash: config.binding.definition.headerHash,
-        requireReferenceScripts: true,
         stateQueueMutationLeaseCoordinator:
           config.stateQueueMutationLeaseCoordinator,
         fraudProverRewardLovelace: BigInt(
           config.binding.releaseEconomics.policy.fraudProverRewardLovelace,
         ),
-      }),
-      async (built) => {
-        if (
-          !workflowTransactionInputOutRefs(built.signed).includes(
-            nextRemovalOutRef,
-          ) ||
-          !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-            fraudProofOutRef,
-          )
-        ) {
-          throw new Error(`${name} removal changed authenticated inputs`);
-        }
       },
-    );
+      nextRemovalOutRef,
+      fraudProofOutRef,
+    });
   };
   return { actionInput, stringField, resolveField, captureRemoval };
 };

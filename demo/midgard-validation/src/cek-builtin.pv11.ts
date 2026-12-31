@@ -107,7 +107,7 @@ export const midgardCekDataNodeCount = (data: Data): bigint => {
 };
 
 /** A count costed by its absolute value, saturated to signed 64 bits. */
-const literalSize = (literal: bigint): bigint => {
+export const literalSize = (literal: bigint): bigint => {
   const magnitude = literal < 0n ? -literal : literal;
   return magnitude > MAX_SIGNED_64 ? MAX_SIGNED_64 : magnitude;
 };

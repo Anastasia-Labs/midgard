@@ -76,10 +76,8 @@ describe("redeemer-canonicity accepted lifecycle", () => {
         endTime: successorBase.startTime + 60_000n,
         prevHeaderHash: scenario.setup.headerHash,
       },
-      hubOracle: scenario.setup.hubOracle,
       scheduler: scenario.setup.scheduler,
       activeOperatorNode: scenario.setup.activeOperatorNode,
-      activeOperatorNodeUnit: scenario.setup.activeOperatorNodeUnit,
     });
     const references = await publishFamilyReferences(harness);
     const certificateReference = (

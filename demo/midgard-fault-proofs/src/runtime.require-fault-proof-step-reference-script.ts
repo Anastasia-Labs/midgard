@@ -21,11 +21,11 @@ import {
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 
+import { requireDeploymentScriptHash } from "./inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
 import { type ContractDeploymentInfo } from "./inspect-contracts.js";
 import {
   type ParsedOutRef,
   requireDeploymentReferenceScriptOutRef,
-  requireDeploymentScriptHash,
   requireMatchingScriptHash,
 } from "./runtime.resolve-prover-signer.js";
 

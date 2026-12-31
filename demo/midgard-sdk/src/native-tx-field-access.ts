@@ -13,10 +13,9 @@ import { H32Schema, VerificationKeyHashSchema } from "./common.js";
  * carriage and field-view sum types the single `authenticated_field_view` door
  * speaks, plus the §8.6 certificate datum an off-chain minter has to produce.
  *
- * Aiken source of truth:
- * `onchain/aiken/lib/midgard/native-tx-field-access-v1.ak`. Byte-level
- * derivations (the §5.1 envelope, the §4 flat commitment, the §8.4 chunk split,
- * the §8.6 asset name) live in
+ * On-chain twin: `onchain/plutarch/src/Midgard/Lib/NativeTx/FieldAccess.hs`.
+ * Byte-level derivations (the §5.1 envelope, the §4 flat commitment, the §8.4
+ * chunk split, the §8.6 asset name) live in
  * `@al-ft/midgard-core/codec/native-tx-field-access-v1` — the narrow subpath,
  * not the codec barrel, so declaring a carriage does not drag CML in — and the
  * two values a builder cannot compute for itself are re-exported here.
@@ -159,10 +158,8 @@ export const CertifyFieldPreimageCertificateMintRedeemerSchema = Data.Object({
  *
  * **Constructor order is frozen consensus wire format**: `Certify` is Constr 0
  * and `Retire` is Constr 1, because this off-chain minter emits the tag and the
- * compiled policy branches on it. Aiken source of truth:
- * `onchain/aiken/lib/midgard/native-tx-carriage-v1.ak` — a different module
- * from the rest of this file's twins, because §8.6's producer half lives with
- * the carriage producer rather than behind the access door.
+ * compiled policy branches on it. On-chain twin:
+ * `onchain/plutarch/src/Midgard/Validators/FieldPreimageCertificate.hs`.
  *
  * `Retire` is nullary, so it is spelled `Data.Literal` and encodes as a bare
  * `Constr 1 []`. It is the burn path; the owner's authority is checked by the

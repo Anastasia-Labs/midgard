@@ -111,6 +111,22 @@ export type DaBondPoolCommitteeRuntimeEvidence = Readonly<{
 const tail = (text: string): string =>
   text.trim().split("\n").slice(-20).join("\n");
 
+const requireObserverTopology = (
+  raw: Buffer,
+  plan: DaBondPoolCommitteeRuntimePlan,
+): void => {
+  const written = JSON.parse(raw.toString("utf8")) as {
+    runtime_topology?: { target?: unknown; local_signer_index?: unknown };
+  };
+  if (
+    written.runtime_topology?.target !== "committee" ||
+    written.runtime_topology.local_signer_index !== plan.observer.signerIndex
+  )
+    throw new DaBondPoolCommitteeRuntimeError(
+      `the runtime manifest's topology ${JSON.stringify(written.runtime_topology)} is not the committee target with local signer index ${plan.observer.signerIndex.toString()}`,
+    );
+};
+
 /**
  * Writes the plan's keys, then runs the real generator (`command` is the
  * built `mg-sequencer` entry, for example `[node, dist/index.js]`). Refuses a
@@ -143,16 +159,7 @@ export const produceDaBondPoolCommitteeRuntime = async (input: {
       `da-libp2p-generate-manifest exited 0 but wrote no ${plan.outPath}`,
     );
   const raw = readFileSync(plan.outPath);
-  const written = JSON.parse(raw.toString("utf8")) as {
-    runtime_topology?: { target?: unknown; local_signer_index?: unknown };
-  };
-  if (
-    written.runtime_topology?.target !== "committee" ||
-    written.runtime_topology.local_signer_index !== plan.observer.signerIndex
-  )
-    throw new DaBondPoolCommitteeRuntimeError(
-      `the runtime manifest's topology ${JSON.stringify(written.runtime_topology)} is not the committee target with local signer index ${plan.observer.signerIndex.toString()}`,
-    );
+  requireObserverTopology(raw, plan);
   const observerKey = keys.find(
     (key) => key.source === plan.observer.libp2pKeySource,
   );
@@ -212,16 +219,7 @@ export const reuseDaBondPoolCommitteeRuntime = (input: {
     throw new DaBondPoolCommitteeRuntimeError(
       `the runtime manifest ${plan.outPath} hashes to ${sha256}, not the recorded ${evidence.outputSha256}`,
     );
-  const written = JSON.parse(raw.toString("utf8")) as {
-    runtime_topology?: { target?: unknown; local_signer_index?: unknown };
-  };
-  if (
-    written.runtime_topology?.target !== "committee" ||
-    written.runtime_topology.local_signer_index !== plan.observer.signerIndex
-  )
-    throw new DaBondPoolCommitteeRuntimeError(
-      `the runtime manifest's topology ${JSON.stringify(written.runtime_topology)} is not the committee target with local signer index ${plan.observer.signerIndex.toString()}`,
-    );
+  requireObserverTopology(raw, plan);
   for (const path of plan.keyPaths) {
     if (!existsSync(path))
       throw new DaBondPoolCommitteeRuntimeError(

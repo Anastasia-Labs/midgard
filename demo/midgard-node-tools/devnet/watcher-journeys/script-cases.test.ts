@@ -73,8 +73,10 @@ import { expect, it } from "vitest";
 
 import { readJourneyArtifact } from "./artifacts.js";
 import { readCheckpointJourneyLedgerBlock } from "./journey-checkpoint-ledger.test-support.js";
-import { verifyJourneyFixture } from "./journey-classification.test-support.js";
-import { classifyFullCatalogueTransactionFixture } from "./journey-classification.test-support.js";
+import {
+  classifyFullCatalogueTransactionFixture,
+  verifyJourneyFixture,
+} from "./journey-classification.test-support.js";
 import {
   checkedFixtureBlock,
   depositEventsRetainedBlock,

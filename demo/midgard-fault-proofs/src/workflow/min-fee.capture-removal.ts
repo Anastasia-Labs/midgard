@@ -18,7 +18,6 @@ import {
   admitMinFeeForcedArtifact,
   MIN_FEE_FORCED_ARTIFACT,
 } from "../min-fee-forced-artifact.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { CanonicalBlockClassification } from "./classification.js";
@@ -35,16 +34,12 @@ import {
   type MinFeeArtifact,
   parseArtifact,
   parseFieldItems,
-  record,
   witnessSetCore,
 } from "./min-fee.parse-artifact.js";
 import { HEX_28, HEX_32, NATURAL_DECIMAL } from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
+import { stringKeyedRecord } from "./plain-record.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 
 export const admitMinFeeArtifact = (
   value: unknown,
@@ -236,7 +231,7 @@ export type BoundConfig = Readonly<{
 export const actionInput = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "min-fee workflow action");
+  const input = stringKeyedRecord(action.input, "min-fee workflow action");
   if (
     input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
     input.category !== "minFee" ||
@@ -267,9 +262,9 @@ export const captureRemoval = async ({
 }) => {
   const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
   const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
+  return await captureFamilyRemoval({
+    name: "min-fee",
+    build: {
       lucid: config.lucid,
       blueprint: config.blueprint,
       deploymentInfo: config.deploymentInfo,
@@ -277,30 +272,11 @@ export const captureRemoval = async ({
       signer: config.signer,
       fraudCategory: "minFee",
       fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
       stateQueueMutationLeaseCoordinator:
         config.stateQueueMutationLeaseCoordinator,
       fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        )
-      ) {
-        throw new Error(
-          "min-fee removal changed its authenticated queue input",
-        );
-      }
-      if (
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "min-fee removal omitted its authenticated proof token",
-        );
-      }
     },
-  );
+    nextRemovalOutRef,
+    fraudProofOutRef,
+  });
 };

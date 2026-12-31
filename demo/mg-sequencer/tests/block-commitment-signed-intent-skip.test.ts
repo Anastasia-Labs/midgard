@@ -2,7 +2,7 @@ import { inspect } from "node:util";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import { Effect, Logger, Option } from "effect";
+import { Effect, Option } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as PendingBlockFinalizationsDB from "../src/database/pendingBlockFinalizations.js";
@@ -23,7 +23,11 @@ import {
   ownLandedRow,
 } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import {
+  collectLogs,
+  provideDatabaseLayers,
+  resetApplicationTables,
+} from "./utils.js";
 
 const prepared = vi.hoisted(() => ({
   count: 0,
@@ -62,8 +66,6 @@ vi.mock(
     return {
       ...(await importOriginal<Record<string, unknown>>()),
       shouldSkipForRegisteredCommitDueWork: EffectModule.succeed(false),
-      registerPreLeaseCommitSchedulerDueWorkIfProven:
-        EffectModule.succeed(false),
       alignCommitSchedulerBeforeMutationWorkerIfIdle:
         EffectModule.succeed(false),
     };
@@ -118,18 +120,17 @@ const SIGNED_TX_HASH = Buffer.alloc(32, 9);
 /** A live journal holding a signed commit intent nothing has resolved yet. */
 const signedIntentJournal = (headerHash: Buffer) =>
   Effect.gen(function* () {
-    const txHash = SIGNED_TX_HASH;
     yield* baseOnFrontier;
     yield* prepareUnderTestLease(
-      { ...journalFixture(headerHash), preparedTxHash: txHash },
+      { ...journalFixture(headerHash), preparedTxHash: SIGNED_TX_HASH },
       anchored,
     );
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE pending_block_finalizations
-      SET intended_tx_hash = ${txHash} WHERE header_hash = ${headerHash}`;
+      SET intended_tx_hash = ${SIGNED_TX_HASH} WHERE header_hash = ${headerHash}`;
     yield* insertCommitIntent(
       headerHash,
-      txHash,
+      SIGNED_TX_HASH,
       Buffer.from("84a0a0f5f6", "hex"),
     );
   });
@@ -142,26 +143,6 @@ const counts = Effect.gen(function* () {
     FROM pending_block_finalizations`;
   return { leases: leases?.n ?? -1, journals: journals?.n ?? -1 };
 });
-
-const collectLogs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const logs: string[] = [];
-    const value = yield* effect.pipe(
-      Effect.provide(
-        Logger.replace(
-          Logger.defaultLogger,
-          Logger.make(({ message }) => {
-            logs.push(
-              (Array.isArray(message) ? message : [message])
-                .map(String)
-                .join(" "),
-            );
-          }),
-        ),
-      ),
-    );
-    return { value, logs };
-  });
 
 describe("block commitment over an unreconciled signed intent", () => {
   beforeEach(() => {

@@ -9,18 +9,10 @@ import {
   cardanoBlsMulMlResult,
 } from "../src/cek-builtin.cardano-exact-bls.js";
 import { midgardCekCoreStepWitnessData } from "../src/cek-data.js";
-import { executeMidgardCekStructuralProgram } from "../src/cek-executor.js";
-import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import { UPLCConst } from "../src/uplc-constant.js";
-import {
-  Application,
-  Lambda,
-  UPLCProgram,
-  type UPLCTerm,
-} from "../src/uplc-term.js";
+import { Application, type UPLCTerm } from "../src/uplc-term.js";
+import { runAndVerify } from "./helpers/cek-run-and-verify.js";
 import { builtin } from "./helpers/uplc-builtins.js";
-import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
 const app = (...terms: UPLCTerm[]): UPLCTerm =>
   terms.reduce((fn, arg) => new Application(fn, arg));
@@ -47,31 +39,7 @@ const leafTerm = (i: number): UPLCTerm =>
 const mulProduct = (terms: readonly UPLCTerm[]): UPLCTerm =>
   terms.reduce((acc, next) => app(builtin("bls12_381_mulMlResult"), acc, next));
 
-const runAndVerify = (term: UPLCTerm) => {
-  const flat = encodeMidgardCekCardanoFlatProgram(
-    new UPLCProgram(
-      [1, 1, 0],
-      new Application(new Lambda(UPLCConst.unit), term),
-    ),
-  );
-  const built = buildCekProgramFromRawFlat(flat);
-  const execution = executeMidgardCekStructuralProgram({
-    root: built.termRoot,
-    material: built.material.values(),
-    constantWitnesses: built.constantWitnesses,
-    maxSteps: 100_000,
-  });
-  for (let i = 0; i < execution.steps.length; i += 1) {
-    const step = execution.steps[i]!;
-    expect(
-      verifyMidgardCekCoreStep(step.pre, step.post, step.witness),
-      `step ${i} (${step.witness.kind})`,
-    ).toBe(true);
-  }
-  return execution;
-};
-
-describe("Task 5c: BLS finalVerify 20-leaf direct cap & Group 16 stagedBlsFinalLoop", () => {
+describe("BLS finalVerify 20-leaf direct cap & Group 16 stagedBlsFinalLoop", () => {
   it("keeps 20-leaf finalVerify on the direct executeBuiltinBlsFinal route", () => {
     const lhs = mulProduct(Array.from({ length: 10 }, (_, i) => leafTerm(i)));
     const rhs = mulProduct(

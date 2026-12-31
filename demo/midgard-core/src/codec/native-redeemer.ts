@@ -84,9 +84,8 @@ const ensureSupportedCardanoRedeemerTag = (
 /**
  * Validates one canonical Plutus Data value without materializing a CML
  * object. Well-formedness uses the recursion-free
- * `assertMidgardPlutusDataWellFormed` pass, which replaced a
- * `CML.PlutusData.from_cbor_bytes` probe, so validation depth is bounded only
- * by the bytes that carry the value.
+ * `assertMidgardPlutusDataWellFormed` pass, so validation depth is bounded
+ * only by the bytes that carry the value.
  */
 export const validateCanonicalPlutusDataCbor = (
   dataCbor: Uint8Array,

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { encodeCbor } from "@al-ft/midgard-core";
 import { apply_params_to_script } from "@lucid-evolution/uplc";
 import { describe, expect, it } from "vitest";
@@ -16,7 +14,10 @@ import {
   type UPLCTerm,
   UPLCVar,
 } from "../src/uplc-term.js";
-import { scriptDecodeStepScripts } from "./fixtures/script-decode-step-v1.vectors.mjs";
+import {
+  runnableRows,
+  scriptOf,
+} from "./helpers/script-decode-haskell-rows.js";
 
 /**
  * The PV11 evaluator runs a carried script's stored Flat program, applied to
@@ -194,44 +195,14 @@ const holdingUnevaluated = (scriptBytes: Buffer): Buffer => {
   throw new Error("no decodable holding program");
 };
 
-type HaskellRow = {
-  readonly label: string;
-  readonly flipBit?: number;
-  readonly record: { readonly k: string; readonly phase2Class?: number };
-};
-
-const { rows } = JSON.parse(
-  readFileSync(
-    new URL(
-      "./fixtures/script-decode-haskell-v1.vectors.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as { readonly rows: readonly HaskellRow[] };
-const corpus = new Map(
-  scriptDecodeStepScripts()
-    .filter(([, language]) => language === 3)
-    .map(([label, , bytes]) => [label, bytes] as const),
-);
-const scriptOf = (row: HaskellRow): Buffer => {
-  const bytes = Buffer.from(corpus.get(row.label)!);
-  if (row.flipBit !== undefined)
-    bytes[row.flipBit >> 3]! ^= 0x80 >> (row.flipBit & 7);
-  return bytes;
-};
-const runnable = rows.filter(
-  (row) => row.record.k === "decoded" && row.record.phase2Class === 0,
-);
-
 describe("the evaluator decodes what the decode record decodes", () => {
   it("covers the runnable programs of Cardano's own decoder verdicts", () => {
     expect(HOLDING_PREFIX).toHaveLength(64);
-    expect(runnable.length).toBeGreaterThan(50);
+    expect(runnableRows.length).toBeGreaterThan(50);
   });
 
   it.each(
-    runnable.map(
+    runnableRows.map(
       (row) =>
         [
           row.flipBit === undefined

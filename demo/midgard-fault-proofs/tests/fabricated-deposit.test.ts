@@ -2,11 +2,6 @@
  * `fabricated-deposit` family — evidence builder, L1 witness
  * authentication and submit-side re-derivation.
  *
- * The family is reached by **direct module import**: the `fabricatedDeposit`
- * catalogue category and its CLI wiring are parent-owned integration surfaces
- * that land with catalogue registration, so nothing here goes through
- * `src/index.js`, `fraud-proof/catalogue.ts` or `bin.ts`.
- *
  * Every committed-leaf, commitment, nonce and handoff constant below is the
  * value **measured out of the Aiken family modules**
  * `onchain/aiken/lib/midgard/fraud-proofs/fabricated-deposit/step-0{1,2,3,4}.ak`

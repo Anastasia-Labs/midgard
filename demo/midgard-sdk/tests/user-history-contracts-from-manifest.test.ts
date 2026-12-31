@@ -7,7 +7,6 @@ import { type DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest
 import {
   submitDepositProgram,
   userHistoryContractsFromDeploymentManifest,
-  type UserSubmissionAttempt,
 } from "@al-ft/midgard-sdk";
 import {
   loadUserHistoryBlueprint,
@@ -17,6 +16,8 @@ import {
 } from "@al-ft/midgard-sdk/test-support/user-history";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
+
+import { memoryStore } from "./submit-user-event.harness.js";
 
 const SCENE_TIMEOUT_MS = 300_000;
 
@@ -54,7 +55,6 @@ describe("userHistoryContractsFromDeploymentManifest", () => {
       const [depositMinting] = await scene.lucid.utxosByOutRef([
         referenceScripts.depositMinting,
       ]);
-      const attempts: UserSubmissionAttempt[] = [];
       const outcome = await Effect.runPromise(
         submitDepositProgram(
           scene.view,
@@ -67,13 +67,7 @@ describe("userHistoryContractsFromDeploymentManifest", () => {
             referenceScripts: { depositMinting: depositMinting! },
           },
           {
-            store: {
-              latest: async () => attempts.at(-1),
-              append: async (attempt) => {
-                attempts.push(attempt);
-                return "created";
-              },
-            },
+            store: memoryStore().store,
             deadlineMs: scene.emulator.now() + 3_600_000,
             ...scene.clock,
           },

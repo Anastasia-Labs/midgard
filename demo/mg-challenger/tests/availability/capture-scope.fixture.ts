@@ -8,7 +8,6 @@ import {
   availabilityFollowerIo,
   availabilityFollowerL1,
 } from "../support/availability-follower-l1.js";
-import { deferredAvailabilityRead } from "../support/availability-operation-intent.js";
 
 const sdk = vi.hoisted(() => ({
   snapshot: vi.fn<(...args: any[]) => any>(),
@@ -58,7 +57,6 @@ export const observation = {
 } as unknown as WatcherAuthenticatedStateQueueObservation;
 export const nextTurn = () =>
   new Promise<void>((resolve) => setImmediate(resolve));
-export const deferred = deferredAvailabilityRead;
 export const intake = (scope: SDK.DaAvailabilityReadScope) =>
   createWatcherAvailabilityObservation({
     identity,

@@ -74,11 +74,10 @@ describe("mint-authorization size-forced tier-2 carriage", () => {
     const subject = buildMintAuthorizationSubject({
       mintItemCbors: largeMint.itemCbors,
     });
-    const scenario = await setupMintAuthorizationScenario({
+    const { block, setup } = await setupMintAuthorizationScenario({
       harness,
       subject,
     });
-    const { block, setup } = scenario;
     if (block.txInclusion === null) {
       throw new Error("normal mint-authorization fixture has no inclusion");
     }
@@ -215,11 +214,10 @@ describe("mint-authorization size-forced tier-2 carriage", () => {
       mintItemCbors: [directionB.mintItemCbor],
       addrWitnessItemCbors: largeWitnesses.itemCbors,
     });
-    const scenario = await setupMintAuthorizationScenario({
+    const { block, setup } = await setupMintAuthorizationScenario({
       harness,
       subject,
     });
-    const { block, setup } = scenario;
     if (block.txInclusion === null) {
       throw new Error("normal mint-authorization fixture has no inclusion");
     }

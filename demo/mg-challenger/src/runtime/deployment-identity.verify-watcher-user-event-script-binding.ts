@@ -299,7 +299,7 @@ export const verifyWatcherUserEventScriptBinding = (input: {
   const binding = Object.freeze({}) as WatcherUserEventScriptBinding;
   userEventScriptBindings.set(
     binding,
-    Object.freeze({ deploymentIdentity: deploymentIdentity, description }),
+    Object.freeze({ deploymentIdentity, description }),
   );
   return binding;
 };

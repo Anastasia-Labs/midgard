@@ -161,9 +161,7 @@ describe("validation dispute orchestration", () => {
     const { operator, challenger } = trees();
     const opened = openMidgardValidationDispute({
       operatorDescriptor: operator.descriptor,
-      challengerDescriptor: {
-        ...challenger.descriptor,
-      },
+      challengerDescriptor: challenger.descriptor,
       sourceTimeUpper: 0,
     });
     expect(() =>

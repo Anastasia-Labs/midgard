@@ -3,6 +3,7 @@ import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
+import { resources } from "./availability-challenge-pool-slash-lifecycle.submit-built.js";
 import { TEST_AVAILABILITY_PARAMETERS as parameters } from "./helpers/availability-challenge.js";
 import {
   attestAvailability,
@@ -50,22 +51,6 @@ export const submit = async (
       outputIndex,
     })),
   );
-};
-
-export const resources = async (
-  f: AvailabilityFixture,
-  feeLovelace: bigint,
-  /** A publication's range must close by the challenge's response deadline. */
-  responseDeadline?: bigint,
-): Promise<SDK.DaAvailabilityTransactionResources> => {
-  const collateralInputs = await f.collateralInputs();
-  const validFrom = BigInt(f.emulator.now());
-  const validTo =
-    responseDeadline !== undefined &&
-    responseDeadline + 1n < validFrom + 60_000n
-      ? responseDeadline + 1n
-      : validFrom + 60_000n;
-  return { collateralInputs, feeLovelace, validFrom, validTo };
 };
 
 /** The timeout derives its own exact fee: resources without one. */

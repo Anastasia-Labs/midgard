@@ -222,8 +222,12 @@ export const validationTraceReaderPlan = async ({
   )
     return undefined;
   const plan = await resolvingPlan({
-    ...{ deployment, material, utxo, holder: at },
-    ...{ caseThread: undefined, carried: undefined },
+    deployment,
+    material,
+    utxo,
+    holder: at,
+    caseThread: undefined,
+    carried: undefined,
   });
   return Object.freeze({ plan, holder: at });
 };

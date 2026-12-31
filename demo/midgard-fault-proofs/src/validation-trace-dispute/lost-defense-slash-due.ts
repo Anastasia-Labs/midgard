@@ -231,9 +231,7 @@ export type ValidationTraceLostDefenseSlashDeadlines = ReturnType<
  * operator set, whose slash this run has not confirmed, before its
  * deadline. One this run skipped because it did not build is `held` until
  * its deadline, so the run that would otherwise end retries it at its next
- * observation. The receipts are the own view's; the confirmed `stages` of
- * a workflow's record and the outputs `live` shows of them are a test's
- * path only, which no runner takes.
+ * observation. The receipts are the own view's.
  */
 export const dueValidationTraceLostDefenseSlash = async ({
   lucid,

@@ -1,13 +1,6 @@
-import "./da-bond-pool-journey.faults.test-support.js";
-import "./da-bond-pool-journey.fake-port.test-support.js";
-import "./da-bond-pool-journey.meta.test-support.js";
-
 import { describe, expect, it } from "vitest";
 
-import {
-  DA_BOND_POOL_JOURNEY_CHRONOLOGY,
-  type DaBondPoolJourneyPort,
-} from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
+import { type DaBondPoolJourneyPort } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import { fakePort } from "./da-bond-pool-journey.fake-port.test-support.js";
 import {
   CHALLENGER_REMAINING,
@@ -35,9 +28,6 @@ describe("pooled DA bond journey driver", () => {
     const record = await runDaBondPoolJourney(port);
 
     expect(record.status).toBe("passed");
-    expect(record.stages.map(({ step }) => step)).toEqual([
-      ...DA_BOND_POOL_JOURNEY_CHRONOLOGY,
-    ]);
     expect(record.stages.map(({ step }) => step)).toEqual([1, 3, 4, 5, 2, 6]);
     for (const outcome of record.stages) {
       expect(outcome.status).toBe("passed");

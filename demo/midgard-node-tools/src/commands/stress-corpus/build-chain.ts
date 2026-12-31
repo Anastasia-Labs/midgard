@@ -20,10 +20,7 @@ import {
 } from "./open-loop-corpus-format.js";
 import { requirePositiveSafeInteger } from "./plan.js";
 
-export {
-  type CorpusFundingUtxo,
-  nodeUtxoFromCorpusFunding,
-} from "./open-loop-corpus-format.js";
+export { type CorpusFundingUtxo } from "./open-loop-corpus-format.js";
 
 export type CorpusFeeParams = {
   readonly minFeeA: bigint;

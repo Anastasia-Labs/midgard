@@ -23,7 +23,6 @@ import {
   hashMidgardCekDataNode,
   MIDGARD_CEK_EMPTY_DATA_LIST_ROOT,
   midgardCekBytesMemoryWords,
-  midgardCekDataBytesCborLength,
   type MidgardCekDataNode,
   type MidgardCekDataSequenceSummary,
   type MidgardCekDataSummary,
@@ -37,6 +36,7 @@ import type { MidgardCekBuiltinBudget } from "./cek-cost.js";
 import { computeMidgardCekBuiltinBudget } from "./cek-cost.js";
 import { buildMidgardCekDataIntegerNode } from "./cek-data-tree.js";
 import {
+  bytesSummary,
   type Compacted,
   compactValue,
   sameCompacted,
@@ -146,21 +146,8 @@ export const midgardCekWriteBitsOpened = (
 /** The byte-string payload of `bytes`: the summary of its Data leaf. */
 export const midgardCekWriteBitsBytesPayload = (
   bytes: Uint8Array,
-): Compacted["payload"] => {
-  const length = BigInt(bytes.length);
-  const node = {
-    kind: "bytes" as const,
-    bytesRoot: midgardCekFlatRoot(bytes),
-    bytesLength: length,
-    cborLength: midgardCekDataBytesCborLength(length),
-    memory: 4n + midgardCekBytesMemoryWords(length),
-  };
-  return {
-    root: hashMidgardCekDataNode(node),
-    cborLength: node.cborLength,
-    memory: node.memory,
-  };
-};
+): Compacted["payload"] =>
+  bytesSummary(BigInt(bytes.length), midgardCekFlatRoot(bytes));
 
 /** The compacted byte string `bytes`, as the result of a success. */
 export const midgardCekWriteBitsBytesValue = (
@@ -184,7 +171,7 @@ export const midgardCekWriteBitsCharge = (
   ]);
 
 /** Whether `index` names a bit of an input of `length` bytes. */
-const inside = (index: bigint, length: number): boolean =>
+export const inside = (index: bigint, length: number): boolean =>
   index >= 0n && index < 8n * BigInt(length);
 
 /** writeBits over `bytes`: bit `i` is bit `i % 8` of the byte `i / 8` from

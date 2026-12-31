@@ -8,8 +8,6 @@
  * local blueprint and measures what the pool adds to a transaction.
  */
 
-import "./da-bond-pool-transactions.setup-scene.js";
-import "./da-bond-pool-transactions.init-pool.js";
 import "./da-bond-pool-transactions.da-bond-pool-builders-refusals-before-assembly.js";
 import "./da-bond-pool-transactions.da-bond-pool-builders-the-transaction-lucid-assembles.js";
 import "./da-bond-pool-transactions.da-bond-pool-the-real-init-pool.js";

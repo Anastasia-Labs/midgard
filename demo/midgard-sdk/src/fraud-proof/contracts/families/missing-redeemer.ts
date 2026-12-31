@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -22,6 +20,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -99,25 +98,13 @@ export type MissingRedeemerRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const missingRedeemerRoles = (
   chain: FraudProofChain,
-): MissingRedeemerRoles => {
-  checkFamilyRoleOrder(
+): MissingRedeemerRoles =>
+  familyRoles(
     "missing-redeemer",
     MISSING_REDEEMER_ROLE_MEMBERS,
-    deploymentFamilyStepNames("missingRedeemer"),
+    "missingRedeemer",
+    chain,
   );
-  if (chain.steps.length !== MISSING_REDEEMER_ROLE_ORDER.length)
-    throw new Error(
-      `missing-redeemer chain has ${chain.steps.length} steps; expected ${MISSING_REDEEMER_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      MISSING_REDEEMER_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<MissingRedeemerRole, SpendingValidator>,
-  );
-};
 
 export type MissingRedeemerFaultProofContracts = {
   readonly computationThread: MintingValidator;

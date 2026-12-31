@@ -52,11 +52,6 @@ export type InMemoryDaBackendConfig = {
   readonly responseGeometry?: DaResponseGeometry;
   readonly availabilityChallengePolicyId?: string;
   readonly daBondPoolPolicyId?: string;
-  readonly committeeOutRefs?: {
-    readonly daParamsOutRef: DaOutRef;
-    readonly poolOutRef: DaOutRef;
-    readonly packedSignatures?: Buffer;
-  };
 };
 
 type StoredEntry = {
@@ -80,7 +75,6 @@ export class InMemoryDaBackend implements DaPublisher {
   private readonly authorityKeyHash?: string;
   private readonly celestiaNamespace: Buffer;
   private readonly responseGeometry: DaResponseGeometry;
-  private readonly committeeOutRefs?: InMemoryDaBackendConfig["committeeOutRefs"];
 
   private readonly stored = new Map<string, StoredEntry>();
   private readonly withheld = new Set<string>();
@@ -107,7 +101,6 @@ export class InMemoryDaBackend implements DaPublisher {
       config.celestiaNamespaceId ?? Buffer.from("midgard"),
     );
     this.responseGeometry = config.responseGeometry ?? DEFAULT_GEOMETRY;
-    this.committeeOutRefs = config.committeeOutRefs;
 
     if (this.scheme === "committee-v1") {
       this.availabilityChallenge = {
@@ -203,16 +196,12 @@ export class InMemoryDaBackend implements DaPublisher {
       daCommitment,
       committeeCommitment: commitment,
     });
-    const daParamsOutRef = this.committeeOutRefs?.daParamsOutRef ?? {
+    const daParamsOutRef: DaOutRef = {
       txHash: "aa".repeat(32),
       outputIndex: 0,
     };
-    const poolOutRef = this.committeeOutRefs?.poolOutRef ?? {
-      txHash: "bb".repeat(32),
-      outputIndex: 0,
-    };
-    const packedSignatures =
-      this.committeeOutRefs?.packedSignatures ?? Buffer.alloc(65);
+    const poolOutRef: DaOutRef = { txHash: "bb".repeat(32), outputIndex: 0 };
+    const packedSignatures = Buffer.alloc(65);
     return {
       scheme: "committee-v1",
       daCommitment,

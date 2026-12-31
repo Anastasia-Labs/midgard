@@ -18,6 +18,7 @@ import {
   MINT_REFUSED,
 } from "./forced-mint-boundary.fixtures.js";
 import {
+  FORCED_VALIDATION,
   forcedEntry,
   type makeSignedEffectfulTransaction,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
@@ -83,14 +84,7 @@ describe("forced admission at the tx-order mint", () => {
           ],
           ledger: await ledgerOf([]),
           blockTime: time,
-          validation: {
-            l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-            expectedNetworkId: 0n,
-            minFeeA: 0n,
-            minFeeB: 0n,
-            bucketConcurrency: 1,
-            slotForUnixTime: () => 100n,
-          },
+          validation: FORCED_VALIDATION,
         }),
       );
       const result = classified!;

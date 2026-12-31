@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
 import { UPLCConst } from "../src/uplc-constant.js";
-import { type Builtin, ErrorUPLC, type UPLCTerm } from "../src/uplc-term.js";
+import { ErrorUPLC, type UPLCTerm } from "../src/uplc-term.js";
 import { runOver, spent, valueNamed } from "./helpers/cek-serialise-runs.js";
+import { call } from "./helpers/cek-staged-route-terms.js";
 import {
-  app,
   fstPair,
   headList,
   ifThenElse,
@@ -22,9 +22,6 @@ import { builtin } from "./helpers/uplc-builtins.js";
  * the pinned PV11 evaluator's verdict and budget, and every step it records
  * verifies.
  */
-
-const call = (builtin: Builtin, ...args: readonly UPLCTerm[]): UPLCTerm =>
-  app(builtin as never, ...args);
 
 const items = call(builtin("unListData"), v(0));
 const first = headList(items);

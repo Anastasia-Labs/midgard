@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { exactOptionalHash } from "../src/cek-data-frame.validate-midgard-cek-data-frame.js";
 import { exactHash as exactProofHash } from "../src/cek-proof.encode-midgard-cek-term-node.js";
-import { exactHash as exactSemanticHash } from "../src/cek-semantic.decode-midgard-cek-data-node.js";
 import {
   encodeMidgardCekMachineState,
   hashMidgardCekMachineState,
@@ -222,7 +221,7 @@ describe("CEK machine state hash", () => {
   });
 
   it("copies a hash field it accepts, from an ArrayBuffer as from a view", () => {
-    for (const read of [exactProofHash, exactSemanticHash, exactOptionalHash]) {
+    for (const read of [exactProofHash, exactOptionalHash]) {
       const backing = new ArrayBuffer(32);
       const view = new Uint8Array(backing);
       view.set(hash(20));

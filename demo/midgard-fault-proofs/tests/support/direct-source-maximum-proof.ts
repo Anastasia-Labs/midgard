@@ -1,5 +1,5 @@
 import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
-import { computeHash28, computeHash32 } from "@al-ft/midgard-core";
+import { computeHash32 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -18,6 +18,7 @@ import {
   directSourceAdmissionRedeemer,
   directSourceAuthenticationRedeemer,
   directSourceBatchFixture,
+  directThreadUnit,
 } from "./direct-source-fixture.js";
 import { createDirectSourceStepper } from "./direct-source-stepper.js";
 import {
@@ -90,12 +91,7 @@ export const runDirectSourceMaximumProof = async (
   const account = generateEmulatorAccount({ lovelace: 40_000_000_000n });
   const prover = getAddressDetails(account.address).paymentCredential!.hash;
   const plan = createDirectFieldPlan(material, entry.fieldIndex, prover);
-  const unit =
-    policy +
-    "0000002b" +
-    computeHash28(SDK.encodeHeaderCbor(material.sourceBound.header)).toString(
-      "hex",
-    );
+  const unit = directThreadUnit(policy, material);
   const state: SDKFraudProof.DirectSourceScanState = {
     cursor: plan.position("Walking", entry.itemIndex + 1).cursor,
     source_index:

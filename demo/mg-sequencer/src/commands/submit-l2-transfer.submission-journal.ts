@@ -97,7 +97,6 @@ type StoredTransferSubmission = {
     readonly senderAddress: string;
     readonly destinationAddress: string;
     readonly requestedAssets: StoredAssets;
-    /** Absent in journals written before `--exclude-out-ref`: none. */
     readonly excludedOutRefs: readonly string[];
   };
   readonly transfer: {

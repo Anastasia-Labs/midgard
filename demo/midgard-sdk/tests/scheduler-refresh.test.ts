@@ -9,6 +9,5 @@
  * the on-chain validator would see, so that is what these tests compare.
  */
 
-import "./scheduler-refresh.setup-scheduler-scene.js";
 import "./scheduler-refresh.scheduler-refresh-sdk-builder-on-the-lucid-emulator.js";
 import "./scheduler-refresh.scheduler-refresh-redeemer-callback-consistency.js";

@@ -1,6 +1,5 @@
 /**
- * Types for `cek-write-bits-loop-v1.vectors.mjs` (plain ESM so the golden
- * generator loads it on bare `node`).
+ * Types for `cek-write-bits-loop-v1.vectors.mjs`.
  */
 
 export declare const pattern: (length: number, salt?: number) => Buffer;

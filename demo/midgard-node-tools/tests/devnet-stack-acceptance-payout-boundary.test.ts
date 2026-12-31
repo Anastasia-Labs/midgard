@@ -225,7 +225,7 @@ it("holds on a fresh history generation change and never makes the second payout
   expect(fixture.scope.queryExactOutRefs).toHaveBeenCalledTimes(1);
 });
 it("rejects final native revocation and changed journal before receipt publication", async () => {
-  const { fixture, layout, frame, journey } = setup();
+  const { fixture, layout, frame } = setup();
   wire(fixture);
   vi.mocked(fixture.scope.queryExactOutRefs)
     .mockResolvedValueOnce(frame)
@@ -247,7 +247,6 @@ it("rejects final native revocation and changed journal before receipt publicati
   await expect(sampleAcceptancePayouts(second.layout, limits)).rejects.toThrow(
     /journal changed/,
   );
-  expect(journey).not.toBe(second.journey);
 });
 it("refuses mismatched final deployment authority and unfinished journey", async () => {
   const { fixture, layout, journey } = setup();

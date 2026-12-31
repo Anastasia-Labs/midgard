@@ -50,6 +50,7 @@ import {
   ValidationSourceSpendRedeemer,
 } from "./validation-dispute.validation-game-action-schema.js";
 import {
+  bytesHex,
   validationMachineStateDataFromCore,
   validationTraceProofDataFromCore,
 } from "./validation-dispute.validation-machine-state-data-from-core.js";
@@ -306,18 +307,17 @@ export const appendValidationSourceVerification = (
     contracts.case.policyId,
     validationCaseBondMarkerName(caseId),
   );
-  const hex = (bytes: Buffer) => bytes.toString("hex");
   const caseDatum: Case = {
     version: 1n,
     block_header_hash: state.challenged_header_hash,
     event_key: eventKey,
     challenger_root: state.challenger_root,
     step_count: state.step_count,
-    challenger_terminal_hash: hex(
+    challenger_terminal_hash: bytesHex(
       hashMidgardValidationMachineState(params.challengerTerminal),
     ),
     bounty_claimant: pending.fraud_prover,
-    agreed_initial_hash: hex(
+    agreed_initial_hash: bytesHex(
       hashMidgardValidationMachineState(params.agreedInitialState),
     ),
     started_at: BigInt(

@@ -8,7 +8,6 @@ import {
   type FinalFunctionalGate,
   type RunVerdict,
   type StepRetrySummary,
-  stepTxObservations,
   type TransactionEvidence,
 } from "./summary.parse-step-retry-summary.js";
 
@@ -64,7 +63,7 @@ export const transactionEvidenceFromStepSummaries = (
   steps: readonly StepSummary[],
 ): readonly TransactionEvidence[] =>
   steps.flatMap((step) =>
-    stepTxObservations(step).flatMap((observation) => {
+    step.txObservations.flatMap((observation) => {
       if (!evidenceStatuses.has(observation.role)) {
         return [];
       }

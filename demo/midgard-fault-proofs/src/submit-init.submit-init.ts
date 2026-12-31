@@ -6,13 +6,13 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { parseContractDeploymentInfo } from "./inspect-contracts.parse-contract-deployment-info.js";
+import { categoryLabel } from "./runtime.category-label.js";
 import {
   requireDeploymentScriptHash,
   type ResolvedProverSigner,
   resolveFaultProofDeploymentContracts,
 } from "./runtime.js";
 import {
-  fraudCategoryLabel,
   type InitBuild,
   requireFraudProofCatalogue,
   resolveNonExistentInputNoIndexInit,
@@ -53,7 +53,7 @@ export const buildInit = async ({
     });
     if (resolvedNoIndex.firstStepHash !== resolvedNoIndex.category.scriptHash) {
       throw new Error(
-        `${fraudCategoryLabel(fraudCategory)} first-step script hash mismatch: catalogue=${resolvedNoIndex.category.scriptHash}, derived=${resolvedNoIndex.firstStepHash}.`,
+        `${categoryLabel(fraudCategory)} first-step script hash mismatch: catalogue=${resolvedNoIndex.category.scriptHash}, derived=${resolvedNoIndex.firstStepHash}.`,
       );
     }
   }
@@ -68,7 +68,7 @@ export const buildInit = async ({
   const selectedContracts = resolvedDeployment.contracts[fraudCategory];
   if (selectedContracts === undefined) {
     throw new Error(
-      `${fraudCategoryLabel(fraudCategory)} deployment resolution returned no category contracts.`,
+      `${categoryLabel(fraudCategory)} deployment resolution returned no category contracts.`,
     );
   }
   const firstStep = selectedContracts.firstStep;
@@ -86,14 +86,14 @@ export const buildInit = async ({
   );
   if (firstStep.spendingScriptHash !== category.scriptHash) {
     throw new Error(
-      `${fraudCategoryLabel(fraudCategory)} first-step script hash mismatch: catalogue=${category.scriptHash}, derived=${firstStep.spendingScriptHash}.`,
+      `${categoryLabel(fraudCategory)} first-step script hash mismatch: catalogue=${category.scriptHash}, derived=${firstStep.spendingScriptHash}.`,
     );
   }
   const result = await buildResolvedInit({
     lucid,
     blueprint,
     network,
-    label: fraudCategoryLabel(fraudCategory),
+    label: categoryLabel(fraudCategory),
     contracts: {
       steps: [firstStep],
       computationThread: resolvedDeployment.contracts.computationThread,

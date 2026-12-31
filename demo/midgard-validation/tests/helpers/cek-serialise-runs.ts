@@ -11,15 +11,10 @@ import type { MidgardCekSerialiseWitness } from "../../src/cek-serialise.js";
 import { evaluateMidgardCekScript } from "../../src/phase-b/cek-evaluation.js";
 import type { MidgardUplcEvalProgram } from "../../src/plutus-script-evaluator.js";
 import { UPLCConst } from "../../src/uplc-constant.js";
-import {
-  type Builtin,
-  ErrorUPLC,
-  UPLCProgram,
-  type UPLCTerm,
-} from "../../src/uplc-term.js";
+import { ErrorUPLC, UPLCProgram, type UPLCTerm } from "../../src/uplc-term.js";
 import { values } from "../fixtures/cek-serialise-loop-v1.vectors.mjs";
+import { call } from "./cek-staged-route-terms.js";
 import {
-  app,
   discard,
   ifThenElse,
   lam,
@@ -34,9 +29,6 @@ import { builtin } from "./uplc-builtins.js";
  * constant envelope reaches a script only as data it is given, so each
  * script takes the value under test as its argument.
  */
-
-const call = (builtin: Builtin, ...args: readonly UPLCTerm[]): UPLCTerm =>
-  app(builtin as never, ...args);
 
 const flat = (body: UPLCTerm): Buffer =>
   Buffer.from(
@@ -191,7 +183,7 @@ export const evaluatorSerialiseCharge = (hex: string) => {
   };
 };
 
-/** The charge the proof-mode run records for its serialise step. */
+/** The charge the proof-mode run records for a step. */
 export const stepCharge = (step: MidgardCekExecutionStep) => ({
   cpu: BigInt(step.post.cpu) - BigInt(step.pre.cpu),
   memory: BigInt(step.post.memory) - BigInt(step.pre.memory),

@@ -53,7 +53,9 @@ const flag = (value: boolean) => Effect.succeed(value ? 1n : 0n);
  * The in-memory signals: waiting work, planning mode, follower.
  * `planMaxAgeMs` is the age past which `/readyz` expires a selected plan.
  */
-const sampleInMemorySignals = (planMaxAgeMs: number) =>
+export const sampleAlertSignals = (
+  planMaxAgeMs: number,
+): Effect.Effect<void, never, Globals> =>
   Effect.gen(function* () {
     const globals = yield* Globals;
     const waitingSinceMs = yield* Ref.get(globals.COMMIT_WAITING_SINCE_MS);
@@ -90,11 +92,6 @@ const sampleInMemorySignals = (planMaxAgeMs: number) =>
       )(Effect.succeed(BigInt(count)));
   });
 
-/** Publishes every alert signal once. */
-export const sampleAlertSignals = (
-  planMaxAgeMs: number,
-): Effect.Effect<void, never, Globals> => sampleInMemorySignals(planMaxAgeMs);
-
 /**
  * Repeats `sampleAlertSignals` and the role wallets' balances on `schedule`.
  * A failed sample is logged and the next one runs: a database outage leaves
@@ -110,7 +107,7 @@ export const alertSignalsFiber = (
     yield* Effect.logInfo("Alert signal sampler fiber started.");
     const { api: lucid } = yield* Lucid;
     yield* Effect.repeat(
-      sampleInMemorySignals(planMaxAgeMs).pipe(
+      sampleAlertSignals(planMaxAgeMs).pipe(
         Effect.zipRight(sampleWalletBalances(lucid, wallets)),
         Effect.withSpan("alert-signals-fiber"),
         Effect.catchAllCause((cause) =>

@@ -40,9 +40,6 @@ const monitorMempoolAction: Effect.Effect<void, DatabaseError, SqlClient> =
     );
   });
 
-/**
- * Fiber wrapper that repeats mempool sampling on the provided schedule.
- */
 export const monitorMempoolFiber = (
   schedule: Schedule.Schedule<number>,
 ): Effect.Effect<void, never, SqlClient> =>

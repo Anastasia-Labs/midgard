@@ -33,8 +33,6 @@ export const actuateProtectedOutputSignerFieldOpening = async ({
   stepReference,
   certificateReferenceScriptUtxo,
   label,
-  publishedCarriageUtxos,
-  suppliedCertificateUtxo,
   materials,
 }: {
   readonly lucid: LucidEvolution;
@@ -46,8 +44,6 @@ export const actuateProtectedOutputSignerFieldOpening = async ({
   readonly stepReference: UTxO;
   readonly certificateReferenceScriptUtxo: UTxO;
   readonly label: string;
-  readonly publishedCarriageUtxos?: readonly UTxO[];
-  readonly suppliedCertificateUtxo?: UTxO;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<
@@ -59,20 +55,17 @@ export const actuateProtectedOutputSignerFieldOpening = async ({
   }>
 > => {
   signer.selectWallet(lucid);
-  const carriage =
-    publishedCarriageUtxos ??
-    (await publishFaultProofFieldCarriage({
-      materials,
-      lucid,
-      signer,
-      planned,
-      publisherAddress: signer.proofMaterialsAddress,
-      label,
-    }));
+  const carriage = await publishFaultProofFieldCarriage({
+    materials,
+    lucid,
+    signer,
+    planned,
+    publisherAddress: signer.proofMaterialsAddress,
+    label,
+  });
   if (isPrerequisiteTurn(carriage)) return carriage;
   const certificate =
-    suppliedCertificateUtxo ??
-    (planned.plan.tier === "Certified"
+    planned.plan.tier === "Certified"
       ? await reuseOrCertifyFaultProofFieldCarriage({
           lucid,
           network: lucid.config().network!,
@@ -88,7 +81,7 @@ export const actuateProtectedOutputSignerFieldOpening = async ({
           compactCbor: nativeTxCompactCbor,
           witnessSetCompactCbor,
         })
-      : undefined);
+      : undefined;
   if (isPrerequisiteTurn(certificate)) return certificate;
   const referenceInputs = [
     ...carriage,

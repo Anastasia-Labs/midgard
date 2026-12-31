@@ -8,7 +8,11 @@
  * rollback that removes the orphan, then one that removes the tail,
  * recomputes a healthy queue.
  */
-import type { FactStore, OutRef, TrackedSet } from "@al-ft/midgard-l1-follower";
+import {
+  type FactStore,
+  mergeTrackedSets,
+  type OutRef,
+} from "@al-ft/midgard-l1-follower";
 import {
   eventProjection,
   eventTrackedSet,
@@ -69,15 +73,6 @@ const GENESIS = "00".repeat(28);
 const ROOT = SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME;
 const PREFIX = SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX;
 
-const union = (a: TrackedSet, b: TrackedSet): TrackedSet => ({
-  addresses: new Set([...a.addresses, ...b.addresses]),
-  paymentCredentials: new Set([
-    ...a.paymentCredentials,
-    ...b.paymentCredentials,
-  ]),
-  policies: new Set([...a.policies, ...b.policies]),
-});
-
 const APPLIED: SinkResult = {
   kind: "applied",
   inserted: 0,
@@ -110,7 +105,7 @@ describe.each(["sqlite", "postgres"] as const)(
       opened.push(store);
       const chain = new ChainDriver(
         store,
-        union(
+        mergeTrackedSets(
           eventTrackedSet(EVENTS_CONFIG),
           stateQueueTrackedSet(SIM_QUEUE_CONFIG),
         ),
@@ -150,7 +145,6 @@ describe.each(["sqlite", "postgres"] as const)(
         hooks: {
           landedStateQueue: landedStateQueueHook({
             store,
-            config: SIM_QUEUE_CONFIG,
             publish: (change, read) => {
               published.push({
                 change: change.kind,
@@ -229,7 +223,7 @@ describe.each(["sqlite", "postgres"] as const)(
       });
       expect(driver.holds()[0]!.detail).toContain("reason=orphan_node");
       expect(readiness()).toEqual([STATE_QUEUE_UNHEALTHY]);
-      const served = await readLandedStateQueueFrom(store, SIM_QUEUE_CONFIG);
+      const served = await readLandedStateQueueFrom(store);
       expect(served.kind).toBe("ok");
       if (served.kind !== "ok") return;
       expect(served.queue).toMatchObject({

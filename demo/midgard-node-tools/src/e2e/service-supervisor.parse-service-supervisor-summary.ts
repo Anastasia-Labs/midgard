@@ -1,11 +1,4 @@
-import { type E2EEnvProvenance } from "mg-sequencer/e2e/env";
-
-import { type RedactedCommand } from "./runner.parse-child-process-cleanup.js";
-import { redactArg } from "./runner.parse-e2-estep.js";
-import {
-  type HostProcessServiceSpec,
-  type ServiceErrorClassification,
-} from "./service-supervisor.parse-http-probe-sample.js";
+import { type ServiceErrorClassification } from "./service-supervisor.parse-http-probe-sample.js";
 
 const TRANSIENT_PROVIDER_PATTERNS = [
   /fetch failed/i,
@@ -45,21 +38,12 @@ const FATAL_PROTOCOL_PATTERNS = [
 
 export const classifyServiceError = ({
   text,
-  recentTxHashes = new Set<string>(),
 }: {
   readonly text: string;
-  readonly recentTxHashes?: ReadonlySet<string>;
 }): ServiceErrorClassification => {
   const recent404Match = text.match(/\/txs\/([0-9a-f]{64}).*404/i);
   if (recent404Match !== null) {
     const txHash = recent404Match[1]!.toLowerCase();
-    if (recentTxHashes.has(txHash)) {
-      return {
-        class: "transient_provider",
-        reason: `recent submitted tx ${txHash} is not provider-visible yet`,
-        restartable: true,
-      };
-    }
     return {
       class: "unknown",
       reason: `provider 404 for untracked tx ${txHash}`,
@@ -96,15 +80,3 @@ export const classifyServiceError = ({
     restartable: false,
   };
 };
-
-export const redactedCommand = (
-  spec: HostProcessServiceSpec,
-  provenance: E2EEnvProvenance,
-): RedactedCommand => ({
-  command: spec.command,
-  args: (spec.args ?? []).map(redactArg),
-  cwd: spec.cwd,
-  envKeys: provenance.explicitEnvKeys,
-  envFiles: provenance.envFiles,
-  envInheritance: provenance.inheritance,
-});

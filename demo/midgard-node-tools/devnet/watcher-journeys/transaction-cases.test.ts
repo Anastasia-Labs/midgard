@@ -151,7 +151,7 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
         priorLedger: journeyLedgerPairs(
           (
             await readCheckpointJourneyLedgerBlock(
-              runDirectory!,
+              runDirectory,
               staged.predecessor,
             )
           ).ledgerEntries,

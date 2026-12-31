@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ACCEPTANCE_TRIGGER_TIMEOUT_MS } from "../src/devnet-stack/acceptance-journey.js";
 import { DEPLOYMENT_PROFILE } from "../src/devnet-stack/build.js";
 import {
-  type ChaosDeps,
   type Drill,
   drillCatalogue,
   type DrillRecord,
@@ -24,7 +23,10 @@ import {
   type Trigger,
   TRIGGERS,
 } from "../src/devnet-stack/chaos.js";
+import { alive } from "../src/devnet-stack/lock.js";
 import { SERVICE_MARKER_ENV } from "../src/devnet-stack/supervisor.js";
+import { fakes } from "./devnet-stack-chaos.fixtures.js";
+import { waitFor } from "./support/wait-for.js";
 
 const dirs: string[] = [];
 const pids: number[] = [];
@@ -43,27 +45,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0))
     rmSync(dir, { recursive: true, force: true });
 });
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const waitFor = async (
-  what: string,
-  check: () => boolean,
-  timeoutMs = 10_000,
-) => {
-  const deadline = Date.now() + timeoutMs;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-};
 
 /** A detached idle process, like a supervised service, with `env` added. */
 const spawnIdle = async (env: Record<string, string>) => {
@@ -95,45 +76,6 @@ const runWith = (service: string, pid: number) => {
     runDir,
     pidDir,
     drillsLog: join(runDir, "stack/logs/drills.ndjson"),
-  };
-};
-
-/**
- * Fakes with a virtual clock: sleep advances it instantly. Signals and compose
- * calls are recorded, never sent unless `signalGroup` is overridden.
- */
-const fakes = (overrides: Partial<ChaosDeps> = {}) => {
-  let clock = Date.parse("2026-09-30T00:00:00Z");
-  const signals: { pid: number; signal: string }[] = [];
-  const composeCalls: string[] = [];
-  const events: Record<string, unknown>[] = [];
-  const deps: ChaosDeps = {
-    signalGroup: (pid, signal) => {
-      signals.push({ pid, signal });
-    },
-    environ: () => undefined,
-    compose: async (args) => {
-      composeCalls.push(args.join(" "));
-      return { code: 0, stderr: "" };
-    },
-    fetchNode: async () => ({}),
-    now: () => clock,
-    sleep: async (ms) => {
-      clock += ms;
-    },
-    waitReady: async () => ({ graced: false }),
-    supervisorEvents: () => events,
-    readiness: async () => [],
-    ...overrides,
-  };
-  return {
-    deps,
-    signals,
-    composeCalls,
-    events,
-    advance: (ms: number) => {
-      clock += ms;
-    },
   };
 };
 

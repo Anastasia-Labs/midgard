@@ -17,7 +17,6 @@ import { buildNetworkIdStep02 } from "../src/network-id/submit-network-id-step-0
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import {
@@ -45,13 +44,6 @@ describe("network-id real-fault lifecycle", () => {
     "mints permanent evidence and removes $label",
     async ({ outputNetworkId, protectedAddress }) => {
       const harness = await makeNetworkIdEmulatorHarness();
-      const submitMeasured = async <T>(operation: () => Promise<T>) => {
-        const captured = await captureEmulatorSubmission(
-          harness.emulator,
-          operation,
-        );
-        return captured.result;
-      };
       const preSubmitStages: string[] = [];
       const checkBeforeSubmit =
         (stage: string) =>
@@ -83,25 +75,23 @@ describe("network-id real-fault lifecycle", () => {
         fixture,
       });
       const prepared = { ...fixture.prepared, headerHash: setup.headerHash };
-      const init = await submitMeasured(() =>
-        buildAndSubmit(buildNetworkIdInit, {
-          lucid: harness.proverLucid,
-          blueprint: harness.realBlueprint,
-          network,
-          contracts: harness.networkId,
-          category: harness.category,
-          catalogue: {
-            policyId: harness.contracts.fraudProofCatalogue.policyId,
-            spendingScriptAddress:
-              harness.contracts.fraudProofCatalogue.spendingScriptAddress,
-            root: harness.catalogue.root,
-          },
-          signer: harness.proverSigner,
-          fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
-          witnessReferenceScripts: harness.witnessReferenceScripts,
-          beforeSubmit: checkBeforeSubmit("init"),
-        }),
-      );
+      const init = await buildAndSubmit(buildNetworkIdInit, {
+        lucid: harness.proverLucid,
+        blueprint: harness.realBlueprint,
+        network,
+        contracts: harness.networkId,
+        category: harness.category,
+        catalogue: {
+          policyId: harness.contracts.fraudProofCatalogue.policyId,
+          spendingScriptAddress:
+            harness.contracts.fraudProofCatalogue.spendingScriptAddress,
+          root: harness.catalogue.root,
+        },
+        signer: harness.proverSigner,
+        fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
+        witnessReferenceScripts: harness.witnessReferenceScripts,
+        beforeSubmit: checkBeforeSubmit("init"),
+      });
       expect(init.fraudCategoryId).toBe(NETWORK_ID_EMULATOR_CATEGORY_ID);
 
       const firstStep = await expectSingleUtxoWithUnit(
@@ -109,22 +99,20 @@ describe("network-id real-fault lifecycle", () => {
         init.firstStepAddress,
         init.computationThreadUnit,
       );
-      const step01 = await submitMeasured(() =>
-        buildAndSubmit(buildNetworkIdStep01, {
-          lucid: harness.proverLucid,
-          blueprint: harness.realBlueprint,
-          contracts: harness.networkId,
-          categoryId: harness.category.categoryId,
-          network,
-          signer: harness.proverSigner,
-          threadOutRef: outRefLabel(firstStep),
-          stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
-          prepared,
-          referenceScriptUtxo: step01Ref,
-          witnessReferenceScripts: harness.witnessReferenceScripts,
-          beforeSubmit: checkBeforeSubmit("step01"),
-        }),
-      );
+      const step01 = await buildAndSubmit(buildNetworkIdStep01, {
+        lucid: harness.proverLucid,
+        blueprint: harness.realBlueprint,
+        contracts: harness.networkId,
+        categoryId: harness.category.categoryId,
+        network,
+        signer: harness.proverSigner,
+        threadOutRef: outRefLabel(firstStep),
+        stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
+        prepared,
+        referenceScriptUtxo: step01Ref,
+        witnessReferenceScripts: harness.witnessReferenceScripts,
+        beforeSubmit: checkBeforeSubmit("step01"),
+      });
       const secondStep = await expectSingleUtxoWithUnit(
         harness.proverLucid,
         step01.secondStepAddress,
@@ -139,22 +127,20 @@ describe("network-id real-fault lifecycle", () => {
         prepared,
         owner: harness.proverSigner.paymentKeyHash,
       });
-      const step02 = await submitMeasured(() =>
-        submitTurns(buildNetworkIdStep02, {
-          lucid: harness.proverLucid,
-          contracts: harness.networkId,
-          categoryId: harness.category.categoryId,
-          signer: harness.proverSigner,
-          threadOutRef: outRefLabel(secondStep),
-          prepared,
-          outputsOpeningPlan: opening,
-          referenceScriptUtxo: step02Ref,
-          witnessReferenceScripts: harness.witnessReferenceScripts,
-          witnessSetCompactCbor:
-            witnessSetCompactCborOfNetworkIdPrepared(prepared),
-          beforeSubmit: checkBeforeSubmit("step02"),
-        }),
-      );
+      const step02 = await submitTurns(buildNetworkIdStep02, {
+        lucid: harness.proverLucid,
+        contracts: harness.networkId,
+        categoryId: harness.category.categoryId,
+        signer: harness.proverSigner,
+        threadOutRef: outRefLabel(secondStep),
+        prepared,
+        outputsOpeningPlan: opening,
+        referenceScriptUtxo: step02Ref,
+        witnessReferenceScripts: harness.witnessReferenceScripts,
+        witnessSetCompactCbor:
+          witnessSetCompactCborOfNetworkIdPrepared(prepared),
+        beforeSubmit: checkBeforeSubmit("step02"),
+      });
       expect(step02.outputOpeningTier).toBe("Inline");
       expect(step02.fraudProofUnit).toBe(
         toUnit(
@@ -195,21 +181,19 @@ describe("network-id real-fault lifecycle", () => {
         },
       };
       const removeNow = BigInt(harness.emulator.now());
-      const removal = await submitMeasured(() =>
-        submitRemoveFraudulentBlock({
-          lucid: harness.proverLucid,
-          blueprint: harness.realBlueprint,
-          deploymentInfo,
-          network,
-          signer: harness.proverSigner,
-          fraudCategory: "networkId",
-          fraudulentHeaderHash: setup.headerHash,
-          requireReferenceScripts: true,
-          validFrom: removeNow > 120_000n ? removeNow - 120_000n : 0n,
-          validTo: removeNow + 300_000n,
-          beforeSubmit: checkBeforeSubmit("remove"),
-        }),
-      );
+      const removal = await submitRemoveFraudulentBlock({
+        lucid: harness.proverLucid,
+        blueprint: harness.realBlueprint,
+        deploymentInfo,
+        network,
+        signer: harness.proverSigner,
+        fraudCategory: "networkId",
+        fraudulentHeaderHash: setup.headerHash,
+        requireReferenceScripts: true,
+        validFrom: removeNow > 120_000n ? removeNow - 120_000n : 0n,
+        validTo: removeNow + 300_000n,
+        beforeSubmit: checkBeforeSubmit("remove"),
+      });
       expect(removal.fraudCategory).toBe("networkId");
       await expect(
         harness.proverLucid.utxosAtWithUnit(

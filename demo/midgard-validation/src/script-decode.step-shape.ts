@@ -33,7 +33,7 @@ export const pairSummary = (a: Summary, b: Summary): Summary =>
     ),
   );
 
-const emptyConstr = (constructor: bigint): Summary =>
+export const emptyConstr = (constructor: bigint): Summary =>
   summarizeMidgardCekSmallConstrData(
     constructor,
     emptyMidgardCekDataListSummary(),

@@ -189,10 +189,7 @@ export const setup = async (
   let execution:
     | ReturnType<typeof createWatcherFaultProofExecution>
     | undefined;
-  const createSupervisor = (
-    proofRetention = storelessProofRetention,
-    more: Partial<Parameters<typeof createWatcherFaultProofSupervisor>[0]> = {},
-  ) => {
+  const createSupervisor = (proofRetention = storelessProofRetention) => {
     execution = createWatcherFaultProofExecution({
       application: {
         runners: { doubleSpend: runner },
@@ -223,7 +220,6 @@ export const setup = async (
         MIDGARD_RETENTION_WINDOW.worstCaseProofTimeBoundMs,
       execution,
       sweepProofMaterials,
-      ...more,
     });
     supervisors.push(supervisor);
     return supervisor;
@@ -265,7 +261,6 @@ export const setup = async (
   return {
     fixture,
     terminal,
-    raw,
     completed,
     createSupervisor,
     request,
@@ -320,18 +315,6 @@ const objectiveRows = (journalRoot: string): readonly string[] =>
     }),
     ["doubleSpend"],
   ).map(({ objective }) => `${objective.category}/${objective.headerHash}`);
-
-/** The states of a journal's rows. */
-const journalStates = (
-  journalRoot: string,
-  journal: "fault_decisions",
-): readonly string[] =>
-  openWatcherJournalDatabase({
-    journalRoot,
-    hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-  })
-    .rows(journal)
-    .map(({ state }) => state);
 
 describe("proof objective progress with journals", () => {
   it("holds an objective past its maturity with no removal on chain by name, again after a restart, until its header leaves the queue", async () => {
@@ -878,7 +861,12 @@ describe("proof objective progress with journals", () => {
     });
     expect([...pinned]).toEqual([]);
     expect(objectiveRows(root)).toEqual([]);
-    expect(journalStates(root, "fault_decisions")).toHaveLength(0);
+    expect(
+      openWatcherJournalDatabase({
+        journalRoot: root,
+        hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
+      }).rows("fault_decisions"),
+    ).toHaveLength(0);
     expect(test.runOrResume).toHaveBeenCalledOnce();
     expect(test.verifyCompleted).toHaveBeenCalledOnce();
   });

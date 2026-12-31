@@ -25,7 +25,6 @@ import {
   convictAndCheck,
   driveMissingRedeemerThread,
 } from "./support/missing-redeemer-emulator.js";
-import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
   honestForcedObserverShape,
   missingRedeemerLedgerEntries,
@@ -33,6 +32,7 @@ import {
   type MissingRedeemerSubjectShape,
   plutusScript,
   redeemerMissingVerdict,
+  scriptSpend,
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
 
@@ -52,19 +52,6 @@ const signedSpend = (): MissingRedeemerSubjectShape => ({
   ...honestForcedObserverShape(5),
   observers: [],
   reference: [],
-});
-
-/** A spend of an output locked by a Plutus script sourced from a
- * reference input. */
-const scriptSpend = (redeemer: boolean): MissingRedeemerSubjectShape => ({
-  observers: [],
-  spend: missingRedeemerLedgerEntries(
-    0x41,
-    [null],
-    scriptAddress(plutusScript(9)),
-  ),
-  reference: missingRedeemerLedgerEntries(0x31, [plutusScript(9)]),
-  ...(redeemer ? { spendRedeemers: [0n] } : {}),
 });
 
 /** A signed spend plus a Plutus mint policy sourced from a reference input. */

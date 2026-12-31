@@ -54,10 +54,8 @@ import {
   ALWAYS_SUCCEEDS_WITHDRAW_SCRIPT_HEX,
   DATUM_EQUALS_REDEEMER_SPEND_SCRIPT_HEX,
   encodeByteList,
-  makeAlwaysSucceedsScript,
   makeMultiAssetValue,
   makeOutput,
-  makeOutRef,
   makePubKeyOutput,
   makePubKeyValueOutput,
   makeRawUplcWitness,
@@ -202,7 +200,7 @@ describe("native transaction integration", () => {
     const observerScriptHash = Buffer.from(
       observerScript.hash().to_raw_bytes(),
     );
-    const wrappedPlutusScript = makeAlwaysSucceedsScript(
+    const wrappedPlutusScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { txId, txCbor } = buildNativeTx({
@@ -513,7 +511,7 @@ describe("native transaction integration", () => {
 
   it("rejects extraneous inline non-native script witnesses", async () => {
     const signerKey = CML.PrivateKey.generate_ed25519();
-    const extraneousScript = makeAlwaysSucceedsScript(
+    const extraneousScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { txId, txCbor, inputOutRef, referenceInputOutRef } = buildNativeTx({
@@ -977,7 +975,7 @@ describe("native transaction integration", () => {
 
   it("accepts native-authored Plutus txs with pubkey inputs under local phase-two evaluation", async () => {
     const signerKey = CML.PrivateKey.generate_ed25519();
-    const withdrawScript = makeAlwaysSucceedsScript(
+    const withdrawScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_WITHDRAW_SCRIPT_HEX,
     );
     const base = buildNativeTx({
@@ -1081,7 +1079,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects Plutus witness bundles when the evaluator reports script failure", async () => {
-    const plutusScriptRef = makeAlwaysSucceedsScript(ALWAYS_FAILS_SCRIPT_HEX);
+    const plutusScriptRef = makeTypedPlutusV3Witness(ALWAYS_FAILS_SCRIPT_HEX);
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
       spendScript: plutusScriptRef,
       txOptions: {
@@ -1102,7 +1100,7 @@ describe("native transaction integration", () => {
   });
 
   it("still enforces value preservation after local Plutus success", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1125,7 +1123,7 @@ describe("native transaction integration", () => {
   });
 
   it("accepts inline always-succeeds Plutus spends with the real local evaluator", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1146,7 +1144,7 @@ describe("native transaction integration", () => {
   });
 
   it("accepts local Plutus evaluation when declared ex-units cover the spent budget", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1172,7 +1170,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects local Plutus evaluation when declared ex-units are too low", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1200,7 +1198,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects inline always-fails Plutus spends with the real local evaluator", async () => {
-    const spendScript = makeAlwaysSucceedsScript(ALWAYS_FAILS_SCRIPT_HEX);
+    const spendScript = makeTypedPlutusV3Witness(ALWAYS_FAILS_SCRIPT_HEX);
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
       spendScript,
       datum: makePlutusIntegerData(99n),
@@ -1221,7 +1219,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects inline Plutus spends when the datum and redeemer do not match", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       DATUM_EQUALS_REDEEMER_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1248,7 +1246,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects Plutus datum-hash spends at the Midgard output boundary", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const scriptHash = spendScript.hash();
@@ -1282,7 +1280,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects produced outputs with datum hashes in phase A", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const scriptHash = spendScript.hash();
@@ -1322,7 +1320,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects script integrity hashes that do not match Phase B language views", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const scriptHash = spendScript.hash();
@@ -1376,7 +1374,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects when the required PlutusV3 language view is missing", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const base = buildNativeTx({
@@ -1415,7 +1413,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects extraneous language views", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1442,7 +1440,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects inline Plutus spends when the spend redeemer index is wrong", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1465,7 +1463,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects duplicate Plutus redeemer pointers before local evaluation", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1488,7 +1486,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects inline Plutus spends when the redeemer purpose does not match the script purpose", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1511,7 +1509,7 @@ describe("native transaction integration", () => {
   });
 
   it("accepts reference-script always-succeeds Plutus spends with the real local evaluator", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const referenceOutput = Buffer.from(
@@ -1540,7 +1538,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects Plutus spent inputs when the matching script is neither attached inline nor supplied by reference input", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const scriptHash = spendScript.hash();
@@ -1563,7 +1561,7 @@ describe("native transaction integration", () => {
   });
 
   it("rejects inline Plutus spent inputs when the script is present but no matching redeemer is provided", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1585,10 +1583,10 @@ describe("native transaction integration", () => {
   });
 
   it("accepts always-succeeds Plutus spend plus mint txs with the real local evaluator", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
-    const mintScript = makeAlwaysSucceedsScript(
+    const mintScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_MINT_SCRIPT_HEX,
     );
     const datum = makePlutusIntegerData(7n);
@@ -1621,10 +1619,10 @@ describe("native transaction integration", () => {
   });
 
   it("accepts always-succeeds Plutus observers with the real local evaluator", async () => {
-    const spendScript = makeAlwaysSucceedsScript(
+    const spendScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
     );
-    const withdrawScript = makeAlwaysSucceedsScript(
+    const withdrawScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_WITHDRAW_SCRIPT_HEX,
     );
     const { phaseA, phaseB } = await runPlutusV3SpendScenario({
@@ -1689,10 +1687,10 @@ describe("native transaction integration", () => {
     const observerScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_WITHDRAW_SCRIPT_HEX,
     );
-    const scriptSpendOutRef = makeOutRef(0x10, 0n);
-    const pubkeySpendOutRef = makeOutRef(0x30, 0n);
-    const firstReferenceOutRef = makeOutRef(0x41, 0n);
-    const secondReferenceOutRef = makeOutRef(0x42, 0n);
+    const scriptSpendOutRef = makeOutRefCbor(0x10, 0n);
+    const pubkeySpendOutRef = makeOutRefCbor(0x30, 0n);
+    const firstReferenceOutRef = makeOutRefCbor(0x41, 0n);
+    const secondReferenceOutRef = makeOutRefCbor(0x42, 0n);
     const assetName = Buffer.from("0c", "hex");
     const policyId = Buffer.from(mintScript.hash().to_raw_bytes());
     const mintedOutput = makeValueOutput(
@@ -1785,10 +1783,10 @@ describe("native transaction integration", () => {
     const observerScript = makeTypedPlutusV3Witness(
       ALWAYS_SUCCEEDS_WITHDRAW_SCRIPT_HEX,
     );
-    const scriptSpendOutRef = makeOutRef(0x10, 0n);
-    const pubkeySpendOutRef = makeOutRef(0x30, 0n);
-    const firstReferenceOutRef = makeOutRef(0x41, 0n);
-    const secondReferenceOutRef = makeOutRef(0x42, 0n);
+    const scriptSpendOutRef = makeOutRefCbor(0x10, 0n);
+    const pubkeySpendOutRef = makeOutRefCbor(0x30, 0n);
+    const firstReferenceOutRef = makeOutRefCbor(0x41, 0n);
+    const secondReferenceOutRef = makeOutRefCbor(0x42, 0n);
     const assetName = Buffer.from("0d", "hex");
     const policyId = Buffer.from(mintScript.hash().to_raw_bytes());
     const datum = makePlutusIntegerData(7n);
@@ -1870,18 +1868,13 @@ describe("native transaction integration", () => {
   });
 
   it("accepts the MidgardV1 context probe with sorted inputs, authored outputs, mint, observer, signer, and redeemers", async () => {
-    expectBothPhasesAcceptOne(
-      await runMidgardContextProbeScenario({
-        marker: 0xb3,
-      }),
-    );
+    expectBothPhasesAcceptOne(await runMidgardContextProbeScenario());
   });
 
   it("rejects the MidgardV1 context probe when the expected first sorted spend input is wrong", async () => {
     const { phaseA, phaseB, probeHash } = await runMidgardContextProbeScenario({
-      marker: 0xb4,
       redeemerOverrides: {
-        expectedFirstInput: makeOutRef(0x09, 0n),
+        expectedFirstInput: makeOutRefCbor(0x09, 0n),
       },
     });
 
@@ -1891,9 +1884,8 @@ describe("native transaction integration", () => {
 
   it("rejects the MidgardV1 context probe when the expected first sorted reference input is wrong", async () => {
     const { phaseA, phaseB, probeHash } = await runMidgardContextProbeScenario({
-      marker: 0xb5,
       redeemerOverrides: {
-        expectedFirstReference: makeOutRef(0x40, 0n),
+        expectedFirstReference: makeOutRefCbor(0x40, 0n),
       },
     });
 
@@ -1903,7 +1895,6 @@ describe("native transaction integration", () => {
 
   it("rejects the MidgardV1 context probe when expected output order is swapped", async () => {
     const { phaseA, phaseB, probeHash } = await runMidgardContextProbeScenario({
-      marker: 0xb6,
       redeemerOverrides: {
         expectedFirstOutputScriptHash: midgardV1Hash(
           ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
@@ -1920,7 +1911,6 @@ describe("native transaction integration", () => {
 
   it("rejects the MidgardV1 context probe when an expected receive redeemer-map key is absent", async () => {
     const { phaseA, phaseB, probeHash } = await runMidgardContextProbeScenario({
-      marker: 0xb7,
       redeemerOverrides: {
         expectedReceiveScriptHash: "ee".repeat(28),
       },
@@ -2238,8 +2228,8 @@ describe("native transaction integration", () => {
 
   it("derives MidgardV1 spend redeemer indexes from sorted out-refs", async () => {
     const scriptHash = midgardV1Hash(MIDGARD_SPEND_OUT_REF_GUARD_SCRIPT_HEX);
-    const firstOutRef = makeOutRef(0x10, 0n);
-    const secondOutRef = makeOutRef(0x20, 0n);
+    const firstOutRef = makeOutRefCbor(0x10, 0n);
+    const secondOutRef = makeOutRefCbor(0x20, 0n);
     const authoredInputOrder = [secondOutRef, firstOutRef];
     const sortedIndexed = buildNativeTx({
       spendInputOutRefs: [secondOutRef, firstOutRef],
@@ -2538,8 +2528,8 @@ describe("native transaction integration", () => {
     const scriptHex = ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX;
     const plutusHash = CML.ScriptHash.from_hex(plutusV3Hash(scriptHex));
     const midgardHash = CML.ScriptHash.from_hex(midgardV1Hash(scriptHex));
-    const firstOutRef = makeOutRef(0x10, 0n);
-    const secondOutRef = makeOutRef(0x20, 0n);
+    const firstOutRef = makeOutRefCbor(0x10, 0n);
+    const secondOutRef = makeOutRefCbor(0x20, 0n);
     const base = buildNativeTx({
       spendInputOutRefs: [secondOutRef, firstOutRef],
       scriptWitnessItems: [
@@ -2588,8 +2578,8 @@ describe("native transaction integration", () => {
     const scriptHex = ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX;
     const plutusHash = CML.ScriptHash.from_hex(plutusV3Hash(scriptHex));
     const midgardHash = CML.ScriptHash.from_hex(midgardV1Hash(scriptHex));
-    const firstOutRef = makeOutRef(0x10, 0n);
-    const secondOutRef = makeOutRef(0x20, 0n);
+    const firstOutRef = makeOutRefCbor(0x10, 0n);
+    const secondOutRef = makeOutRefCbor(0x20, 0n);
     const base = buildNativeTx({
       spendInputOutRefs: [secondOutRef, firstOutRef],
       redeemerTxWitsPreimageCbor: makeRedeemersPreimageCbor([

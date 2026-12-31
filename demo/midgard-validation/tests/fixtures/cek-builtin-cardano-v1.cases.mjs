@@ -2,8 +2,7 @@
  * The argument mix of the `cek-builtin-cardano-v1` golden channel: seeded
  * random cases for every Plutus V3 builtin tag plus fixed edge vectors for the
  * size, range and encoding rules each builtin enforces. Every value is a pure
- * function of its tag's seed, so the generator and any reader rebuild the same
- * list.
+ * function of its tag's seed.
  *
  * Argument encoding (JSON):
  *   ty: "int" | "bs" | "str" | "unit" | "bool" | "data" | "g1" | "g2" | "ml"
@@ -18,7 +17,6 @@
  *       arguments because their result has no literal form).
  */
 import {
-  CEK_BUILTIN_CARDANO_MAX_TAG,
   CONSTR_INDEXES,
   G1_POOL,
   G2_POOL,
@@ -34,7 +32,6 @@ import {
   ed25519Case,
   hex,
   int,
-  makeRng,
   ml,
   randomBytes,
   randomData,
@@ -243,31 +240,3 @@ export const randomArguments = (tag, rng) => {
 
 /** The fixed edge vectors of `tag`, as `{ note, args, ... }`. */
 export const edgeCases = (tag) => (EDGES[tag] ?? PV11_EDGES[tag])?.() ?? [];
-
-const RANDOM_CASES = (tag) => {
-  if (tag === 68 || tag === 69) return 0;
-  if (tag >= 54 && tag <= 67) return 6;
-  if (tag === 70) return 8;
-  return 16;
-};
-
-/**
- * Every case of the channel, in tag order: `{ tag, note, args }`, plus
- * `cardano` and `reason` where the Cardano ledger's outcome differs from the
- * pinned Aiken evaluator's.
- */
-export const buildCekBuiltinCardanoCases = () => {
-  const cases = [];
-  for (let tag = 0; tag <= CEK_BUILTIN_CARDANO_MAX_TAG; tag++) {
-    const rng = makeRng(0x5eed0000 + tag);
-    for (let index = 0; index < RANDOM_CASES(tag); index++) {
-      cases.push({
-        tag,
-        note: `random ${index}`,
-        args: randomArguments(tag, rng),
-      });
-    }
-    for (const edge of edgeCases(tag)) cases.push({ tag, ...edge });
-  }
-  return cases;
-};

@@ -300,18 +300,19 @@ export const runClaimPayout = async (
     SDKUsers.subtractAssets(targetAssets, withdrawal.originalAssets),
   );
   const withdrawalOutRef = outRefLabel(withdrawal.utxo);
+  const awaitingFinality = (): ClaimPayoutResult => ({
+    withdrawalEventId: eventIdHex,
+    phase: "awaiting_finality",
+    dryRun: options.dryRun === true,
+    withdrawalOutRef,
+    deficitAssets: assetsToStrings(deficit),
+    absorbedDepositTxHashes: [],
+    consolidationTxHashes: [],
+  });
 
   const confirmed = await fetchConfirmedStateUtxo(lucid, deployment.stateQueue);
   if (!confirmed) {
-    return {
-      withdrawalEventId: eventIdHex,
-      phase: "awaiting_finality",
-      dryRun: options.dryRun === true,
-      withdrawalOutRef,
-      deficitAssets: assetsToStrings(deficit),
-      absorbedDepositTxHashes: [],
-      consolidationTxHashes: [],
-    };
+    return awaitingFinality();
   }
 
   const resolvedProof = await resolveWithdrawalProof(
@@ -320,15 +321,7 @@ export const runClaimPayout = async (
     confirmed.state,
   );
   if (!resolvedProof) {
-    return {
-      withdrawalEventId: eventIdHex,
-      phase: "awaiting_finality",
-      dryRun: options.dryRun === true,
-      withdrawalOutRef,
-      deficitAssets: assetsToStrings(deficit),
-      absorbedDepositTxHashes: [],
-      consolidationTxHashes: [],
-    };
+    return awaitingFinality();
   }
 
   const validity = resolvedProof.proof.validity ?? "WithdrawalIsValid";

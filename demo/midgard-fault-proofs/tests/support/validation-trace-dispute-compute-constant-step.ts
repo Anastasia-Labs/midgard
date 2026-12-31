@@ -20,7 +20,9 @@ import {
   type MidgardValidationTraceProof,
   validationTraceDepthForStepCount,
 } from "@al-ft/midgard-core";
+import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/da";
+import type { MidgardCekCoreStepWitness } from "@al-ft/midgard-validation/cek-machine";
 import { buildMidgardCanonicalCekProgram } from "@al-ft/midgard-validation/cek-program";
 import type { ValidationTraceSteps } from "@al-ft/midgard-validation/validation-machine";
 import {
@@ -56,8 +58,10 @@ import {
   movedThread,
   operatorReveal,
 } from "./validation-trace-dispute-defender-moves.js";
-import type { TwoThreadCase } from "./validation-trace-dispute-one-step-case.js";
-import { threadPlace } from "./validation-trace-dispute-one-step-play.js";
+import {
+  place,
+  type TwoThreadCase,
+} from "./validation-trace-dispute-one-step-case.js";
 import {
   BOND_LOVELACE,
   initAndOpen,
@@ -170,11 +174,6 @@ export const committedTrace = (
   return { root: node(depth, 0), proofAt };
 };
 
-export const outRef = (text: string) => ({
-  txHash: text.split("#")[0]!,
-  outputIndex: Number(text.split("#")[1]),
-});
-
 /** The address of the first output of the signed transaction `cbor`. */
 export const firstOutputAddress = (cbor: string) =>
   CML.Address.from_hex(
@@ -228,12 +227,13 @@ export const computeConstantStepOf = async (
   return { agreedUpTo, ours, valueRoot, otherRoot };
 };
 
-/** Our window over the step with its post state returning the other root
- * and its witness naming `named`: the successor's work witness binds that
- * post state. */
-export const otherWindow = (
-  { agreedUpTo, ours, otherRoot }: ComputeConstantStep,
-  named: Buffer,
+/** Our window over the step with its post state focused on `focusRoot` and
+ * `stepWitness` as its witness: the successor's work witness binds that post
+ * state. */
+export const windowWithPost = (
+  { agreedUpTo, ours }: Pick<ComputeConstantStep, "agreedUpTo" | "ours">,
+  focusRoot: Uint8Array,
+  stepWitness: MidgardCekCoreStepWitness,
 ): ValidationTraceSteps => {
   const pre = ours.states[agreedUpTo]!;
   const successor = ours.states[agreedUpTo + 1]!;
@@ -242,7 +242,7 @@ export const otherWindow = (
   const auxiliary = witness.auxiliary;
   if (auxiliary?.kind !== "cekCoreStep")
     throw new Error("the step is not a CEK core step");
-  const post = { ...auxiliary.step.post, focusRoot: otherRoot };
+  const post = { ...auxiliary.step.post, focusRoot };
   const postHash = hashMidgardCekMachineState(auxiliary.step.post);
   const at = next.cbor.indexOf(postHash);
   if (at === -1 || next.cbor.indexOf(postHash, at + 1) !== -1)
@@ -269,11 +269,7 @@ export const otherWindow = (
         ...witness,
         auxiliary: {
           kind: "cekCoreStep",
-          step: {
-            pre: auxiliary.step.pre,
-            post,
-            witness: { kind: "computeConstant", valueRoot: named },
-          },
+          step: { pre: auxiliary.step.pre, post, witness: stepWitness },
         },
       },
       [agreedUpTo + 1]: { ...next, cbor },
@@ -281,12 +277,17 @@ export const otherWindow = (
   };
 };
 
-/** The thread holding `unit`, wherever it stands. */
-export const place = async (dispute: TwoThreadCase, unit: string) => {
-  const found = await threadPlace(dispute.scene, dispute.deployment, unit);
-  if (found === undefined) throw new Error("the thread is not live");
-  return found;
-};
+/** Our window over the step with its post state returning the other root
+ * and its witness naming `named`: the successor's work witness binds that
+ * post state. */
+export const otherWindow = (
+  step: ComputeConstantStep,
+  named: Buffer,
+): ValidationTraceSteps =>
+  windowWithPost(step, step.otherRoot, {
+    kind: "computeConstant",
+    valueRoot: named,
+  });
 
 /** The hop of the thread holding `unit` from `holder` with `plan`, built
  * and completed as the runner completes it. */
@@ -431,9 +432,9 @@ export const secondCaseWithSuccessor = async (
       defense,
       priorDefenders,
     );
-    const [utxo] = await lucid.utxosByOutRef([outRef(thread)]);
+    const [utxo] = await lucid.utxosByOutRef([parseOutRefLabel(thread)]);
     const [caseAfter] = await lucid.utxosByOutRef([
-      { ...outRef(thread), outputIndex: 0 },
+      { ...parseOutRefLabel(thread), outputIndex: 0 },
     ]);
     return { thread: utxo!, caseAfter: caseAfter! };
   };

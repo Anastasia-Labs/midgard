@@ -110,12 +110,7 @@ describe("field preimage publication funding", () => {
     expect(protectedOutputs).toHaveLength(2);
     const unsigned = await Effect.runPromise(
       buildUnsignedFieldPreimagePublicationProgram(lucid, {
-        publication: {
-          chunkIndex: 0,
-          datumCbor: Data.to("cd".repeat(4096)),
-          byteLength: 4096,
-          digestHex: "00".repeat(32),
-        },
+        publication: PUBLICATION,
         publisherAddress: materials,
       }),
     );

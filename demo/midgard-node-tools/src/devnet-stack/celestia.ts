@@ -33,7 +33,6 @@ import {
 } from "./celestia-local-node.js";
 import { writeDurableFile, writeDurableJson } from "./durable.js";
 import { acquireLock } from "./lock.js";
-import type { ValidatedReadinessProbe } from "./service-readiness.js";
 
 export type LocalCelestiaOptions =
   | {
@@ -302,15 +301,6 @@ const checkHeadOnce = async (
     return false;
   }
 };
-
-/** Validated readiness probe for `devnet-stack` supervisors and standalone callers. */
-export const celestiaReadinessProbe = (
-  url: string,
-  authFile: string,
-): ValidatedReadinessProbe => ({
-  binding: `celestia-head:${url}#${resolve(authFile)}`,
-  check: (timeoutMs) => checkHeadOnce(url, authFile, timeoutMs),
-});
 
 /** Inspects whether a local Celestia instance in `home` is running and serving `header.NetworkHead`. */
 export const localCelestiaStatus = async (

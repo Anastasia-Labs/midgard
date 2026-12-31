@@ -167,12 +167,11 @@ export class CelestiaDaBackend implements DaPublisher {
       signal,
     );
     const daCommitment = encodeCelestiaDaCommitment(height, shareCommitment);
-    const verifierScriptHash = this.verifierScriptHash;
     const headerHash = verified.headerHash;
     return {
       scheme: "celestia-v1",
       daCommitment,
-      verifierScriptHash,
+      verifierScriptHash: this.verifierScriptHash,
       extraRefInputs: [],
       ...(this.authorityKeyHash === undefined
         ? {}

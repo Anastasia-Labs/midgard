@@ -15,12 +15,7 @@ import {
 } from "./helpers/ordered-collection-boundary.js";
 import { exerciseMidgardRetainedDaBoundary } from "./helpers/retained-da-boundary.js";
 
-// The exact genuine signed-Cardano field-3 boundary. Every value below is also
-// pinned byte-for-byte by
-// `onchain/aiken/lib/midgard/validation-machine-tests/`
-// (`cek_context_observer_cardano_maximum_224_first_item_and_terminal_agree`
-// and `maximum_observer_field_terminal_fixture_v1`), so this object is the
-// TypeScript half of the cross-language agreement for the observer maximum.
+// The exact genuine signed-Cardano field-3 boundary.
 const MAXIMUM_OBSERVER_ACCEPTED_COUNT = 224;
 const MAXIMUM_OBSERVER_ACCEPTED_SIGNED_BYTES = 16_338;
 const MAXIMUM_OBSERVER_ADJACENT_COUNT = 225;
@@ -313,12 +308,6 @@ describe("canonical V1 observer/native-script Cardano boundary", () => {
       collectionProof: observerField.terminalFoldVector.collectionProof,
       chunkProof: observerField.terminalFoldVector.chunkProof,
     }).toEqual(maximumObserverTerminalFoldVector);
-    // This suite is the producer for the field-6 constant family in
-    // `onchain/aiken/lib/midgard/fraud-proofs/native-tx-v1.test.ak`: field 6's
-    // 224 native-script witnesses, their preimage, and the compact forms that
-    // bind them. Publishing the vector after the assertions above is what lets
-    // `generate-ordered-collection-boundary-aiken-goldens.mjs` rebind those
-    // constants instead of a human retyping ~10 kB of hex.
     // §5.1's wrapped width of one field-6 item at this boundary — what the field
     // grows by when one identical native script is added. Every item here is the
     // same synthetic signer/expiry script, so the field is exactly its array

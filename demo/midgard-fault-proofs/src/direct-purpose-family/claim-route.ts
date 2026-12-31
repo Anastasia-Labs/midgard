@@ -105,10 +105,7 @@ export const directPurposeClaimRoute = async (
     stepDatum(prover, final, SDK.DirectClaimFinalDatum);
   const adjudicateDatum = (purpose: SDK.DirectClaimedPurposeFact) =>
     stepDatum(prover, { context, purpose }, SDK.DirectClaimAdjudicateDatum);
-  const resolve = (
-    purpose: SDK.DirectClaimedPurposeFact,
-    claim: SDK.DirectClaimedPredicateFact,
-  ) => {
+  const resolve = (claim: SDK.DirectClaimedPredicateFact) => {
     const final = { context, claim };
     return {
       final,
@@ -124,7 +121,6 @@ export const directPurposeClaimRoute = async (
             SDK.DirectClaimAdjudicateRedeemer,
           ),
       } satisfies DirectPurposeTransition,
-      purpose,
     };
   };
   const startComplete = (purpose: SDK.DirectClaimedPurposeFact) =>
@@ -141,7 +137,7 @@ export const directPurposeClaimRoute = async (
         ),
     }) satisfies DirectPurposeTransition;
   if (coordinate === null) {
-    const resolved = resolve("NotRequired", "NotRequired");
+    const resolved = resolve("NotRequired");
     return {
       transitions: [startComplete("NotRequired"), resolved.transition],
       final: resolved.final,
@@ -149,7 +145,7 @@ export const directPurposeClaimRoute = async (
   }
   if (!SDK.purposeCoordinateIsValid(coordinate)) {
     const fact = { ImpossiblePurpose: { coordinate } };
-    const resolved = resolve(fact, fact);
+    const resolved = resolve(fact);
     return {
       transitions: [startComplete(fact), resolved.transition],
       final: resolved.final,
@@ -168,7 +164,7 @@ export const directPurposeClaimRoute = async (
     if (purpose === null)
       throw new Error("direct purpose: observed purpose is absent");
     const fact = { ExistingPurpose: { purpose } };
-    const resolved = resolve(fact, observedFact(subcheck, observed));
+    const resolved = resolve(observedFact(subcheck, observed));
     return {
       transitions: [startComplete(fact), resolved.transition],
       final: resolved.final,
@@ -178,7 +174,7 @@ export const directPurposeClaimRoute = async (
   const purpose = domain.purpose;
   if (purpose === null) {
     const fact = { ImpossiblePurpose: { coordinate } };
-    const resolved = resolve(fact, fact);
+    const resolved = resolve(fact);
     return {
       transitions: [...domain.transitions, resolved.transition],
       final: resolved.final,

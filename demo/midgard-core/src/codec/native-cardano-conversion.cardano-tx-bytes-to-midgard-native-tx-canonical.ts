@@ -2,24 +2,27 @@ import { ensureHash32 } from "./hash.js";
 import { type MidgardNativeTxCanonical } from "./native.js";
 import {
   assertCardanoTxConvertibleToNative,
-  cmlAnyToPreimageCbor,
+  cmlMintToPreimageCbor,
   scriptWitnessesToPreimageCbor,
   withdrawalsToRequiredObserversPreimageCbor,
 } from "./native-cardano-conversion.cml-mint-to-preimage-cbor.js";
 import {
   asCollectionLike,
-  type CardanoToMidgardNativeConstants,
   cmlCollectionToPreimageCbor,
   cmlInputsToSpendInputPreimageCbor,
   cmlOutputsToNativePreimageCbor,
   parseCardanoTx,
 } from "./native-cardano-conversion.cml-script-to-midgard-versioned-script.js";
-import { EMPTY_NULL_ROOT } from "./native-constants.js";
+import {
+  EMPTY_NULL_ROOT,
+  MIDGARD_NATIVE_NETWORK_ID_NONE,
+  MIDGARD_NATIVE_TX_VERSION,
+  MIDGARD_POSIX_TIME_NONE,
+} from "./native-constants.js";
 import { cardanoRedeemersToMidgardPreimageCbor } from "./native-redeemer.js";
 
 export const cardanoTxBytesToMidgardNativeTxCanonical = (
   cardanoTxBytes: Uint8Array,
-  constants: CardanoToMidgardNativeConstants,
 ): MidgardNativeTxCanonical => {
   const tx = parseCardanoTx(cardanoTxBytes);
   assertCardanoTxConvertibleToNative(tx);
@@ -44,7 +47,7 @@ export const cardanoTxBytesToMidgardNativeTxCanonical = (
     asCollectionLike(txBody.required_signers()),
     "transaction_body.required_signers",
   );
-  const mintPreimageCbor = cmlAnyToPreimageCbor(
+  const mintPreimageCbor = cmlMintToPreimageCbor(
     txBody.mint(),
     "transaction_body.mint",
   );
@@ -63,10 +66,12 @@ export const cardanoTxBytesToMidgardNativeTxCanonical = (
   const auxDataHash = txBody.auxiliary_data_hash();
   const network = txBody.network_id();
   const encodedNetworkId =
-    network === undefined ? constants.networkIdNone : BigInt(network.network());
+    network === undefined
+      ? MIDGARD_NATIVE_NETWORK_ID_NONE
+      : BigInt(network.network());
 
   return {
-    version: constants.nativeTxVersion,
+    version: MIDGARD_NATIVE_TX_VERSION,
     validity: tx.is_valid() ? "TxIsValid" : "TxIsInvalid",
     body: {
       spendInputsPreimageCbor,
@@ -74,8 +79,8 @@ export const cardanoTxBytesToMidgardNativeTxCanonical = (
       outputsPreimageCbor,
       fee: txBody.fee(),
       validityIntervalStart:
-        txBody.validity_interval_start() ?? constants.posixTimeNone,
-      validityIntervalEnd: txBody.ttl() ?? constants.posixTimeNone,
+        txBody.validity_interval_start() ?? MIDGARD_POSIX_TIME_NONE,
+      validityIntervalEnd: txBody.ttl() ?? MIDGARD_POSIX_TIME_NONE,
       requiredObserversPreimageCbor,
       requiredSignersPreimageCbor,
       mintPreimageCbor,

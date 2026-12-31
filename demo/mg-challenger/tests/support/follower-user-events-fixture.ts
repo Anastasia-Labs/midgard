@@ -221,11 +221,6 @@ export const openFollowerUserEvents = async (
     store,
     rawReads,
     proofRetention,
-    identity: {
-      hubOraclePolicyId: deployment.deploymentIdentity.hubOraclePolicyId,
-      blueprintHash: deployment.deploymentIdentity.blueprintHash,
-      network: deployment.deploymentIdentity.network,
-    },
     scripts: {
       depositPolicyId: deployment.scripts.deposit.policyId,
       withdrawalPolicyId: deployment.scripts.withdrawal.policyId,

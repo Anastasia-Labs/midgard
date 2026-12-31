@@ -357,9 +357,6 @@ export const createNativeMpfBatchEngine = (
 
     applyEvents: (baseRoot, events, readNodes) =>
       exclusive(async () => {
-        if (events.length === 0) {
-          return { root: baseRoot, roots: [], nodes: new Map() };
-        }
         const maxEvents = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents;
         const maxOps = NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps;
         let totalOps = 0;

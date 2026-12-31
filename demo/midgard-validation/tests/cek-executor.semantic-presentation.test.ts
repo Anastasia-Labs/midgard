@@ -18,7 +18,6 @@ import {
 } from "../src/uplc-data.js";
 import { type UPLCTerm } from "../src/uplc-term.js";
 import {
-  apply,
   data,
   forced,
   ints,
@@ -29,6 +28,7 @@ import {
   unit,
 } from "./cek-executor.semantic-presentation.shapes.js";
 import VECTORS from "./fixtures/cek-builtin-step-evidence-vectors.json" with { type: "json" };
+import { app } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 // A semantic builtin step (tags 29 to 50 except mapData and unMapData)
@@ -51,25 +51,23 @@ const MAX_SHAPES: readonly {
     name: "sndPair",
     pinned: "max_snd_pair_9200",
     term: () =>
-      apply(
+      app(
         forced(builtin("sndPair"), 2),
         pairData(new DataI(0n), new DataList(ints(MAX_ITEMS))),
       ),
   },
   {
     name: "headList",
-    term: () =>
-      apply(forced(builtin("headList"), 1), listData(ints(MAX_ITEMS))),
+    term: () => app(forced(builtin("headList"), 1), listData(ints(MAX_ITEMS))),
   },
   {
     name: "tailList",
-    term: () =>
-      apply(forced(builtin("tailList"), 1), listData(ints(MAX_ITEMS))),
+    term: () => app(forced(builtin("tailList"), 1), listData(ints(MAX_ITEMS))),
   },
   {
     name: "tailList over integers",
     term: () =>
-      apply(
+      app(
         forced(builtin("tailList"), 1),
         UPLCConst.listOf(constT.int)(
           ints(MAX_ITEMS).map((item) => item.int) as never,
@@ -80,7 +78,7 @@ const MAX_SHAPES: readonly {
     name: "mkCons",
     pinned: "max_mk_cons_data_9200",
     term: () =>
-      apply(
+      app(
         forced(builtin("mkCons"), 1),
         data(new DataI(0n)),
         listData(ints(MAX_ITEMS)),
@@ -89,7 +87,7 @@ const MAX_SHAPES: readonly {
   {
     name: "chooseData",
     term: () =>
-      apply(
+      app(
         forced(builtin("chooseData"), 1),
         data(new DataList(ints(MAX_ITEMS))),
         unit,
@@ -103,12 +101,12 @@ const MAX_SHAPES: readonly {
     name: "unConstrData",
     pinned: "max_un_constr_data_9200",
     term: () =>
-      apply(builtin("unConstrData"), data(new DataConstr(0n, ints(MAX_ITEMS)))),
+      app(builtin("unConstrData"), data(new DataConstr(0n, ints(MAX_ITEMS)))),
   },
   {
     name: "equalsData",
     term: () =>
-      apply(
+      app(
         builtin("equalsData"),
         data(new DataList(ints(MAX_ITEMS))),
         data(new DataI(0n)),
@@ -117,7 +115,7 @@ const MAX_SHAPES: readonly {
   {
     name: "mkPairData",
     term: () =>
-      apply(
+      app(
         builtin("mkPairData"),
         data(new DataList(ints(MAX_ITEMS))),
         data(new DataI(0n)),
@@ -125,7 +123,7 @@ const MAX_SHAPES: readonly {
   },
   {
     name: "listData",
-    term: () => apply(builtin("listData"), listData(ints(MAX_ITEMS))),
+    term: () => app(builtin("listData"), listData(ints(MAX_ITEMS))),
   },
 ];
 

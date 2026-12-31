@@ -1,16 +1,17 @@
 import { TransitionTraceChallengerError } from "@al-ft/midgard-fault-proofs/transition-trace/errors";
-import { RetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { FraudProofL1RefusedError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { describe, expect, it } from "vitest";
 
-import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
-import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import { harness as anyTimeHarness } from "./fault-decision-bridge.harness.js";
 import {
-  DEPLOYMENT,
   headerFixture,
   observation,
 } from "./fault-decision-bridge.observation.js";
+import {
+  operations,
+  outcomes,
+  unavailable,
+} from "./fault-decision-bridge.released-fixture.js";
 
 /**
  * The fixture headers end at 2 ms. A wall clock just after that keeps every
@@ -19,44 +20,6 @@ import {
  */
 const harness = (input: Parameters<typeof anyTimeHarness>[0]) =>
   anyTimeHarness({ nowMs: () => 3n, ...input });
-
-const unavailable = (headerHash: string) =>
-  new RetainedDaPayloadUnavailableError(
-    headerHash,
-    `no public retained-DA source served header ${headerHash}`,
-  );
-
-const operations = () =>
-  createWatcherOperationsObservability({
-    hubOraclePolicyId: DEPLOYMENT,
-    supervisor: {
-      status: () => ({
-        phase: "accepting",
-        recovered: true,
-        queuedJobCount: 0,
-        activeJob: null,
-        blockedJob: null,
-        deadlineHealth: "safe",
-        earliestDeadlineJob: null,
-        remainingSafeStartMs: "1000",
-        journalDecisionMissing: [],
-        objectiveCleanupFailures: [],
-      }),
-    } as unknown as WatcherFaultProofSupervisor,
-    launchScopeStatus: () => ({
-      installedCategoryCount: 54,
-      requiredCategoryCount: 54,
-    }),
-    retainedDaTransportStatus: () => ({ state: "idle", failure: null }),
-  });
-
-const verifications = (observability: ReturnType<typeof operations>) =>
-  observability.api
-    .diagnostics({ kind: "verification" })
-    .records.map((record) => ({
-      headerHash: (record as { headerHash?: string }).headerHash,
-      outcome: (record as { outcome: string }).outcome,
-    }));
 
 describe("fault decision bridge public-DA fail-closed behavior", () => {
   it("targets a committed header immediately when its faulty payload is served", async () => {
@@ -96,7 +59,7 @@ describe("fault decision bridge public-DA fail-closed behavior", () => {
       },
     });
     expect((await h.bridge.reconcileAndDispatch(current)).target).toBeNull();
-    expect(verifications(observability)).toEqual(
+    expect(outcomes(observability)).toEqual(
       expect.arrayContaining([
         { headerHash: late!.headerHash, outcome: "pending_da" },
         { headerHash: live!.headerHash, outcome: "verified" },
@@ -146,7 +109,7 @@ describe("fault decision bridge public-DA fail-closed behavior", () => {
     });
     await expect(h.bridge.reconcileAndDispatch(current)).rejects.toBe(failure);
     expect(h.enqueued).toEqual([]);
-    expect(verifications(observability)).toEqual([
+    expect(outcomes(observability)).toEqual([
       { headerHash: header!.headerHash, outcome: "failed" },
     ]);
     // A failure is not a deferral: the next pass fails closed again.

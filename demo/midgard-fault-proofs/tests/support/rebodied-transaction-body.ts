@@ -1,21 +1,12 @@
-/** Rebuilding a transaction body with some of its fields replaced. */
+/** Rebuilding a transaction body with its outputs replaced. */
 import { CML } from "@lucid-evolution/lucid";
 
-/** `body` with its inputs, outputs and fee as given, every other field
- * kept. */
+/** `body` with its outputs replaced, every other field kept. */
 export const rebodied = (
   body: CML.TransactionBody,
-  {
-    inputs = body.inputs(),
-    outputs = body.outputs(),
-    fee = body.fee(),
-  }: {
-    readonly inputs?: CML.TransactionInputList;
-    readonly outputs?: CML.TransactionOutputList;
-    readonly fee?: bigint;
-  },
+  outputs: CML.TransactionOutputList,
 ): CML.TransactionBody => {
-  const next = CML.TransactionBody.new(inputs, outputs, fee);
+  const next = CML.TransactionBody.new(body.inputs(), outputs, body.fee());
   const keep = <T>(value: T | undefined, set: (value: T) => void) => {
     if (value !== undefined) set(value);
   };

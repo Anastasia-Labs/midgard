@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import {
   buildMidgardCekDataTraverseTrace,
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
@@ -22,7 +20,9 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { decodeMidgardRedeemers } from "../src/midgard-redeemers.js";
+import { alwaysSucceedsCompiledCode } from "./helpers/always-succeeds-blueprint.js";
 import {
+  balancedNestedDataTraverseSteps,
   buildCollateralFreeMidgardSchemaParallelCandidate,
   buildSignedCardanoSpendRedeemersCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -40,32 +40,6 @@ import {
   exerciseMidgardRetainedDaCanonicalBoundary,
 } from "./helpers/retained-da-boundary.js";
 
-type BlueprintValidator = {
-  readonly title: string;
-  readonly compiledCode: string;
-};
-
-const alwaysSucceedsBlueprint = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as {
-  readonly validators: readonly BlueprintValidator[];
-};
-
-const alwaysSucceedsCompiledCode = alwaysSucceedsBlueprint.validators.find(
-  (validator) => validator.title === "midgard.deposit_spend.else",
-)?.compiledCode;
-if (alwaysSucceedsCompiledCode === undefined) {
-  throw new Error(
-    "Missing always-succeeds blueprint entry midgard.deposit_spend.else",
-  );
-}
-
 const spendingScript: SpendingValidator = {
   type: "PlutusV3",
   script: applyDoubleCborEncoding(alwaysSucceedsCompiledCode),
@@ -78,20 +52,6 @@ const MAXIMUM_NESTED_REDEEMER_DATA_ACCEPTED_LEAF_COUNT = 5_324;
 const MAXIMUM_NESTED_REDEEMER_DATA_ACCEPTED_SIGNED_BYTES = 16_382;
 const MAXIMUM_NESTED_REDEEMER_DATA_ADJACENT_LEAF_COUNT = 5_325;
 const MAXIMUM_NESTED_REDEEMER_DATA_ADJACENT_SIGNED_BYTES = 16_385;
-
-/**
- * The same closed-form reference model the nested-datum boundary uses: the
- * redeemer carries a `cardanoBoundaryNestedDataCbor` tree, so its traversal
- * costs a fixed run of transitions per leaf plus a constant for the outer
- * frame. It is checked against the real producer at small leaf counts before
- * being applied to the boundary redeemer, so an early-stopping traversal
- * cannot satisfy it.
- */
-const NESTED_DATA_TRAVERSE_STEPS_PER_LEAF = 24;
-const NESTED_DATA_TRAVERSE_FRAMING_STEPS = 23;
-const balancedNestedDataTraverseSteps = (leafCount: number): number =>
-  NESTED_DATA_TRAVERSE_STEPS_PER_LEAF * leafCount +
-  NESTED_DATA_TRAVERSE_FRAMING_STEPS;
 
 describe("canonical V1 nested Cardano redeemer Data boundary", () => {
   it("normalizes, retains, and traverses one maximum nested redeemer without weakening collateral rejection", async () => {

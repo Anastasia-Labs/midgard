@@ -87,7 +87,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
         scene.userLucid,
         scene.recipient.address,
       );
-      const tamperedNode: UserNode = {
+      const nodeWithPhasRoot = (phasRoot: string): UserNode => ({
         hubOraclePolicyId: async () => scene.hubPolicy,
         utxoByOutRef: async () => undefined,
         utxosAt: async () => [],
@@ -105,13 +105,14 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
           validity: "WithdrawalIsValid",
           validityCbor: Data.to("WithdrawalIsValid", WithdrawalValidity),
           membership: {
-            phasRoot: "ff".repeat(32),
+            phasRoot,
             count: proof.count,
             proofCbor: proof.proofCborHex,
           },
           mmrProof: finalized.mmrProof,
         }),
-      };
+      });
+      const tamperedNode = nodeWithPhasRoot("ff".repeat(32));
       const tampered = await scene.runClaim(
         [
           "--withdrawal-event-id",
@@ -128,31 +129,7 @@ describe("midgard-user claim-payout (direct 1-tx settlement)", () => {
       ).toBe(recipientBefore);
 
       // 5. Honest --node-endpoint: --dry-run reports ready_direct_settle, then live run settles in 1 atomic tx!
-      const honestNode: UserNode = {
-        hubOraclePolicyId: async () => scene.hubPolicy,
-        utxoByOutRef: async () => undefined,
-        utxosAt: async () => [],
-        txStatus: async () => "not_found",
-        withdrawalStatus: async () => ({
-          eventId: wd.eventIdHex,
-          status: "projected",
-          cardanoTxHash: null,
-          inclusionTime: null,
-          retiredReason: null,
-          headerHash: finalized.headerHash,
-          withdrawalsRoot: finalized.withdrawalsRoot,
-          headLevel: "final",
-          withdrawalInfoCbor: wd.infoCbor,
-          validity: "WithdrawalIsValid",
-          validityCbor: Data.to("WithdrawalIsValid", WithdrawalValidity),
-          membership: {
-            phasRoot: proof.phasRoot,
-            count: proof.count,
-            proofCbor: proof.proofCborHex,
-          },
-          mmrProof: finalized.mmrProof,
-        }),
-      };
+      const honestNode = nodeWithPhasRoot(proof.phasRoot);
       const dryRun = await scene.runClaim(
         [
           "--withdrawal-event-id",

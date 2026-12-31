@@ -12,6 +12,7 @@ import {
 import * as NodeSchema from "../src/database/schema.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import {
+  dbEnabled,
   deploymentManifest,
   NOW,
   seedPayload,
@@ -27,14 +28,15 @@ import {
   resetApplicationTables,
 } from "./utils.js";
 
-const clear = resetApplicationTables;
-
 const run = <A>(
   work: Effect.Effect<A, unknown, SqlClient.SqlClient | NodeConfig>,
 ) =>
   Effect.runPromise(
     provideDatabaseLayers(
-      clear.pipe(Effect.zipRight(work), Effect.ensuring(Effect.orDie(clear))),
+      resetApplicationTables.pipe(
+        Effect.zipRight(work),
+        Effect.ensuring(Effect.orDie(resetApplicationTables)),
+      ),
     ) as Effect.Effect<A, never>,
   );
 
@@ -54,7 +56,7 @@ const pruneAt = (finalThroughHeight: number) =>
     hubOraclePolicyId: identity(),
   });
 
-describe.skipIf(process.env.MIDGARD_SKIP_DB_TESTS === "1")(
+describe.skipIf(!dbEnabled)(
   "DA retirement waits for the terminal tx to be final",
   () => {
     beforeAll(async () => {

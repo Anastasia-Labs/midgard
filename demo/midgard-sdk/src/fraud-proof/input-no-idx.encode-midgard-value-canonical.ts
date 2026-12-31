@@ -27,10 +27,9 @@ import {
 /**
  * Mirrors `midgard/fraud_proofs/input_no_idx/step_04.Args`.
  *
- * `outputs_preimage` became `outputs_opening`: the producing transaction's
- * field-2 preimage travels under one of §8's carriage tiers instead of being
- * reproduced as a `List<MidgardTxOutput>` in the redeemer. Its authenticated
- * item count is the output count the out-of-range verdict rests on (§5.2).
+ * `outputs_opening` carries the producing transaction's field-2 preimage under
+ * one of §8's carriage tiers; its authenticated item count is the output count
+ * the out-of-range verdict rests on (§5.2).
  */
 export const InputNoIdxStep04ArgsSchema = Data.Object({
   input_index: Data.Integer(),

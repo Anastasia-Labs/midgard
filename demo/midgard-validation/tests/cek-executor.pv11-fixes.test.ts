@@ -22,11 +22,9 @@ import {
   UPLCProgram,
   type UPLCTerm,
 } from "../src/uplc-term.js";
+import { app } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
-
-const app = (...terms: UPLCTerm[]): UPLCTerm =>
-  terms.reduce((fn, arg) => new Application(fn, arg));
 
 const runAndVerify = (term: UPLCTerm) => {
   const flat = encodeMidgardCekCardanoFlatProgram(
@@ -75,7 +73,7 @@ const makeValueMap = (
     }),
   );
 
-describe("Task 1: forces_remaining == 0 before builtin application", () => {
+describe("forces_remaining == 0 before builtin application", () => {
   it("halts with InvalidApplication for unforced [(builtin ifThenElse) (con bool True)]", () => {
     const execution = runAndVerify(
       app(builtin("ifThenElse"), UPLCConst.bool(true)),
@@ -123,7 +121,7 @@ describe("Task 1: forces_remaining == 0 before builtin application", () => {
   });
 });
 
-describe("Task 2: 6d PV11 direct compaction installs Data tree in semantic store", () => {
+describe("PV11 direct compaction installs Data tree in semantic store", () => {
   it("reads headList and tailList cleanly after direct-compacted dropList(1, ~6 KB list)", () => {
     // ~6 KB list of 8-byte integers fits inline (< 9,215 B) for direct dropList,
     // which returns a compacted semanticConstant whose tree must be installed.
@@ -162,7 +160,7 @@ describe("Task 2: 6d PV11 direct compaction installs Data tree in semantic store
   });
 });
 
-describe("Task 3: PV11 literal array and Value constants in Flat decoder & proof mode", () => {
+describe("PV11 literal array and Value constants in Flat decoder & proof mode", () => {
   it("decodes, verifies material, and executes small and large literal array constants", () => {
     const smallArr = new UPLCConst(
       [ConstTyTag.array, ConstTyTag.int],

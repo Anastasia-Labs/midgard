@@ -6,6 +6,7 @@
  * ReadyForOneStep on a trace of ours is planned from that trace. With every
  * thread closed and none the defender's, the case closes once its defense
  * deadline has passed, as an undefended case does. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import {
@@ -35,7 +36,6 @@ import {
 import {
   decideValidationTraceThreads,
   isThreadMaterial,
-  outRefOf,
   readValidationTraceThread,
   type ValidationTraceResolvingThread,
   type ValidationTraceThread,
@@ -133,7 +133,7 @@ export const discoverValidationTraceThreads = async ({
           resolving.push(
             Object.freeze({
               utxo,
-              outRef: outRefOf(utxo),
+              outRef: outRefLabel(utxo),
               unit,
               defenderVkh,
               holder,

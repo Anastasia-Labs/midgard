@@ -111,8 +111,7 @@ export const runDeadlineBatchedSchedule = async ({
       if (dispatched === null) {
         break;
       }
-      let tracked;
-      tracked = Promise.resolve(dispatched).finally(() => {
+      const tracked = Promise.resolve(dispatched).finally(() => {
         inFlight.delete(tracked);
       });
       inFlight.add(tracked);

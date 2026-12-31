@@ -24,6 +24,7 @@
  * timeout and close), and the run stops under its own state once no thread
  * of ours has a move left. */
 import { MIDGARD_VALIDATION_DISPUTE_MAX_DURATION_MS } from "@al-ft/midgard-core";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 
@@ -104,9 +105,6 @@ export type ValidationTraceResolvingThread = Readonly<{
   holder: Exclude<ValidationTraceOneStepHolder, "boundary">;
 }>;
 
-export const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /**
  * `utxo` as a thread of case `caseId` for `defenderVkh` under `unit`, or
  * undefined when it is not one.
@@ -141,7 +139,7 @@ export const readValidationTraceThread = ({
     thread.header.defender_vkh !== defenderVkh
   )
     return;
-  return Object.freeze({ utxo, outRef: outRefOf(utxo), unit, at, thread });
+  return Object.freeze({ utxo, outRef: outRefLabel(utxo), unit, at, thread });
 };
 
 export type ValidationTraceThreadMove =

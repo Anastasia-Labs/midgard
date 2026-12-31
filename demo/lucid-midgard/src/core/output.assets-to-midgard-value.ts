@@ -293,11 +293,8 @@ export const authoredDatumToCore = (
 };
 
 const publicDatumToCore = (
-  datum: MidgardTxOutput["datum"],
-): CoreMidgardDatum | undefined => {
-  if (datum === undefined || datum === null) {
-    return undefined;
-  }
+  datum: NonNullable<MidgardTxOutput["datum"]>,
+): CoreMidgardDatum => {
   return {
     kind: "inline",
     cbor: fromHex(datum.cbor, "output.datum.cbor"),

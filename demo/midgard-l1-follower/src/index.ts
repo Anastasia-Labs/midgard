@@ -78,7 +78,6 @@ export {
   type WalletSeedPendingReason,
   type WalletSeedResult,
   type WalletSeedStatus,
-  withTrackedAddresses,
 } from "./follow/wallet-seed.js";
 export {
   type ChainLevel,
@@ -340,6 +339,7 @@ export {
   trackedSetItems,
   type TrackedSetRecord,
   type TrackedSetReplayEnd,
+  withTrackedAddresses,
 } from "./store/tracked-set-record.js";
 export { currentViewIn, viewValidIn } from "./store/view.js";
 export type {

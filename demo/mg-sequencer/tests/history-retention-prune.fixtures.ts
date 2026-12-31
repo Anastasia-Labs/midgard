@@ -4,28 +4,12 @@ import { Effect } from "effect";
 import { prepareUnderTestLease } from "./helpers/mutation-lease.js";
 import { land, ownLandedRow, retainFold } from "./helpers/own-block-facts.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
-import {
-  deterministicFixtureBytes,
-  provideDatabaseLayers,
-  resetApplicationTables,
-} from "./utils.js";
+import { deterministicFixtureBytes } from "./utils.js";
 
 export const DAY_MS = 24 * 60 * 60_000;
 export const DEPLOYMENT = "07".repeat(28);
 
-export const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.runPromise(
-    provideDatabaseLayers(
-      Effect.gen(function* () {
-        yield* resetApplicationTables;
-        // Never leave a seeded active lease behind for a later file on
-        // this shard to find busy.
-        return yield* effect.pipe(
-          Effect.ensuring(Effect.orDie(resetApplicationTables)),
-        );
-      }),
-    ) as Effect.Effect<A, unknown, never>,
-  );
+export { runOnResetDatabase as run } from "./utils.js";
 
 /** The derived status a spec's journal is given. */
 export type JournalStatus = "folded" | "applied" | "landed" | "unlanded";

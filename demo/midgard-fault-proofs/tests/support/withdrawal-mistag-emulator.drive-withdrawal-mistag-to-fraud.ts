@@ -91,12 +91,11 @@ export const setupWithdrawalMistagScenario = async ({
     catalogue: harness.catalogue,
     header: requestedHeader,
   });
-  const header = setup.header;
   const prepared = await prepareWithdrawalMistag({
     challengedHeaderHash: setup.headerHash,
     ...material.args,
   });
-  return { header, setup, prepared };
+  return { setup, prepared };
 };
 
 export const publishWithdrawalMistagScripts = async ({

@@ -16,6 +16,7 @@
  * `retire_valid_to + M + max_validity_range_length`, strictly exceeding
  * `started_at + D_case + P`. */
 import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -48,7 +49,6 @@ import {
   ValidationTraceLostDefenseSlashUnfundedError,
 } from "./lost-defense-slash-due.js";
 import type { ValidationTraceRemovalConfig } from "./removal.js";
-import { outRefOf } from "./threads.js";
 import {
   captured,
   type CapturedValidationTraceStage,
@@ -196,7 +196,7 @@ const buildSlash = async ({
     ...slashingPlan.additionalRefInputs,
     ...scriptReferences,
   ])
-    if (utxo !== undefined) read.set(outRefOf(utxo), utxo);
+    if (utxo !== undefined) read.set(outRefLabel(utxo), utxo);
   const tx = SDKStateQueue.collectRemoveSlashingInputs(
     lucid
       .newTx()

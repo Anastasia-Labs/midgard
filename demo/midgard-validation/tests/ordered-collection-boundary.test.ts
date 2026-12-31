@@ -134,11 +134,6 @@ describe("canonical V1 ordered-collection Cardano boundaries", () => {
     expect(boundary.adjacent.signedBytes).toBe(
       MAXIMUM_OUTPUT_ADJACENT_SIGNED_BYTES,
     );
-    // The write channel for the `output-boundary-v1` fixture in
-    // `onchain/aiken/lib/midgard/validation-machine-tests/`, which mirrors this
-    // boundary's terminal fold. Its §8 carriage is the field's whole §5.1
-    // preimage, which no human is going to retype.
-    //
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

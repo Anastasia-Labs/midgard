@@ -23,10 +23,6 @@ import {
   runProgram,
 } from "./operator-exit-emulator.build-operator-exit-snapshot.js";
 
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
-
 /**
  * Lucid's own promises reject with an Effect `FiberFailure`, so every
  * submission goes through {@link describeFailure} as well.
@@ -50,7 +46,7 @@ export const fetchDirectorySnapshot = (
   contracts: SDK.MidgardValidators,
 ): Promise<SDKOperators.OperatorDirectorySnapshot> =>
   runProgram(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(lucid, contracts),
+    SDKOperators.fetchOperatorDirectoryTargetedProgram(lucid, contracts),
   );
 
 export const keyHashOf = async (lucid: LucidEvolution): Promise<string> => {

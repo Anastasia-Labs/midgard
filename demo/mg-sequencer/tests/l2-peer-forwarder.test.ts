@@ -31,6 +31,7 @@ import { createPeerDatabase } from "./helpers/l2-peer-database.js";
 import { startStandaloneL2PeerLibp2pServer } from "./helpers/l2-peer-libp2p-server.js";
 import {
   buildTransfer,
+  eventually,
   l2Output,
   operatorFromSeed,
   PEER_TEST_DEPLOYMENT,
@@ -88,15 +89,6 @@ const startOp1 = async (
   cleanups.push(node.close);
   await node.seedLedger([funding]);
   return node;
-};
-
-const eventually = async (check: () => Promise<boolean>, what: string) => {
-  const deadline = performance.now() + 10_000;
-  while (!(await check())) {
-    if (performance.now() >= deadline)
-      throw new Error(`Timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
 };
 
 const holds = async (node: PeerNode, txId: Buffer) =>

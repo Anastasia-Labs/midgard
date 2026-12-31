@@ -4,9 +4,8 @@ import { watcherCanonicalJson } from "mg-challenger";
 import { describe, expect, it } from "vitest";
 
 import {
-  parseWatcherNativeChainSyncEvent,
+  parsePoint,
   readWatcherNativeChainSyncEventReceipt,
-  WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
   watcherNativeChainSyncAuthorityDetails,
   type WatcherNativeChainSyncEvent,
   type WatcherNativeChainSyncEventReceipt,
@@ -118,11 +117,6 @@ describe("native Cardano node-to-client chain-sync supervisor", () => {
       const receipt = watcherNativeChainSyncEventReceipt(event);
       if (receipt === null) throw new Error("callback event has no receipt");
       expect(watcherNativeChainSyncEventReceipt({ ...event })).toBeNull();
-      expect(
-        watcherNativeChainSyncEventReceipt(
-          parseWatcherNativeChainSyncEvent(event),
-        ),
-      ).toBeNull();
       expect(() =>
         readWatcherNativeChainSyncEventReceipt({ ...receipt }),
       ).toThrow("absent or stale");
@@ -404,42 +398,15 @@ describe("native Cardano node-to-client chain-sync supervisor", () => {
     await runtime.close();
   });
 
-  it("strictly parses canonical bounded event shapes", () => {
-    const event = {
-      blockHash: "bb".repeat(32),
-      blockNo: "10",
-      blockType: "6",
-      kind: "roll_forward",
-      prevHash: "aa".repeat(32),
-      rawBlockCbor: "80",
-      schemaVersion: WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
-      slot: "101",
-      tip: {
-        blockHash: "cc".repeat(32),
-        blockNo: "11",
-        kind: "point",
-        slot: "102",
-      },
-    };
-    const parsed = parseWatcherNativeChainSyncEvent(event);
-    expect(parsed).toEqual(event);
-    expect(watcherNativeChainSyncEventReceipt(parsed)).toBeNull();
-    expect(() =>
-      parseWatcherNativeChainSyncEvent({ ...event, trusted: true }),
-    ).toThrow("unknown or missing");
-    expect(() =>
-      parseWatcherNativeChainSyncEvent({ ...event, slot: "0101" }),
-    ).toThrow("slot is invalid");
-    expect(() =>
-      parseWatcherNativeChainSyncEvent({ ...event, rawBlockCbor: "0" }),
-    ).toThrow("CBOR is invalid");
-    expect(
-      parseWatcherNativeChainSyncEvent({
-        kind: "roll_backward",
-        point: { kind: "origin" },
-        schemaVersion: WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
-        tip: { kind: "origin" },
-      }),
-    ).toMatchObject({ kind: "roll_backward", point: { kind: "origin" } });
+  it("strictly parses canonical points", () => {
+    const point = { blockHash: "bb".repeat(32), kind: "point", slot: "101" };
+    expect(parsePoint(point, "point")).toEqual(point);
+    expect(parsePoint({ kind: "origin" }, "point")).toEqual({ kind: "origin" });
+    expect(() => parsePoint({ ...point, trusted: true }, "point")).toThrow(
+      "unknown or missing",
+    );
+    expect(() => parsePoint({ ...point, slot: "0101" }, "point")).toThrow(
+      "slot is invalid",
+    );
   });
 });

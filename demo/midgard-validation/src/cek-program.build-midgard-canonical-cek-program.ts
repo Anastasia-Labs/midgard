@@ -72,7 +72,6 @@ export const buildVerifiedCekProgram = (scriptBytes: Uint8Array) => {
       `V1 supports only UPLC 1.0.0 and 1.1.0, received ${program.version.toString()}`,
     );
   }
-  const constrAndCaseAdmitted = program.version.minor !== 0;
 
   const material = new Map<string, MidgardCekProgramMaterialNode>();
   const constantWitnesses = new Map<string, MidgardCekConstantValueWitness>();
@@ -244,12 +243,6 @@ export const buildVerifiedCekProgram = (scriptBytes: Uint8Array) => {
       }
       if (task.kind === "parent") {
         const { term } = task;
-        if (
-          !constrAndCaseAdmitted &&
-          (term instanceof Constr || term instanceof Case)
-        ) {
-          throw new Error("UPLC 1.0.0 does not admit constr or case terms");
-        }
         let node: MidgardCekTermNode;
         if (term instanceof Delay) {
           node = { kind: "delay", body: roots.pop()! };
@@ -281,12 +274,6 @@ export const buildVerifiedCekProgram = (scriptBytes: Uint8Array) => {
       }
 
       const { term } = task;
-      if (
-        !constrAndCaseAdmitted &&
-        (term instanceof Constr || term instanceof Case)
-      ) {
-        throw new Error("UPLC 1.0.0 does not admit constr or case terms");
-      }
       if (term instanceof UPLCVar) {
         roots.push(
           addTermNode({ kind: "variable", index: BigInt(term.deBruijn) + 1n }),

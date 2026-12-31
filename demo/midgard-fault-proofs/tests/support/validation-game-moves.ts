@@ -24,19 +24,22 @@ import {
 
 type Indices = { readonly input_index: bigint; readonly output_index: bigint };
 
-export type ThreadMoveArgs = {
-  readonly scene: GameScene;
-  readonly thread: UTxO;
-  readonly script: Script;
-  readonly redeem: (indices: Indices) => string;
-  readonly toAddress: string;
-  readonly toDatum: string;
+export type MoveOptions = {
   readonly funding: Funding;
   readonly signed: boolean;
   readonly validFrom: number;
   readonly validTo: number;
   /** The successor's output index; the honest layout puts it first. */
   readonly outputIndex?: bigint;
+};
+
+export type ThreadMoveArgs = MoveOptions & {
+  readonly scene: GameScene;
+  readonly thread: UTxO;
+  readonly script: Script;
+  readonly redeem: (indices: Indices) => string;
+  readonly toAddress: string;
+  readonly toDatum: string;
 };
 
 /** One thread carried to its successor at output 0, keeping its value. */
@@ -97,15 +100,6 @@ export const gameRedeemer = (action: GameAction) => (indices: Indices) =>
     },
     ValidationGameSpendRedeemer,
   );
-
-export type MoveOptions = {
-  readonly funding: Funding;
-  readonly signed: boolean;
-  readonly validFrom: number;
-  readonly validTo: number;
-  /** The successor's output index; the honest layout puts it first. */
-  readonly outputIndex?: bigint;
-};
 
 /** A game move from `thread` to the game state `next`. */
 export const gameMove = (

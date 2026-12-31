@@ -28,17 +28,14 @@ import { join } from "node:path";
 
 const request = JSON.parse(process.argv[process.argv.length - 1]);
 const read = async (config) => {
-  if (request.read === "decisions") {
-    const directory = config.decisionJournalDirectory;
-    if (!existsSync(join(directory, "watcher-journals.sqlite"))) return [];
-    const { readWatcherFaultDecisionEvidence } = await import("./dist/index.js");
-    return readWatcherFaultDecisionEvidence({
-      directory,
-      hubOraclePolicyId: request.hubOraclePolicyId,
-      launchScope: request.launchScope,
-    });
-  }
-  throw new Error("Unknown watcher evidence read");
+  const directory = config.decisionJournalDirectory;
+  if (!existsSync(join(directory, "watcher-journals.sqlite"))) return [];
+  const { readWatcherFaultDecisionEvidence } = await import("./dist/index.js");
+  return readWatcherFaultDecisionEvidence({
+    directory,
+    hubOraclePolicyId: request.hubOraclePolicyId,
+    launchScope: request.launchScope,
+  });
 };
 try {
   const configBytes = readFileSync(request.processConfigPath);
@@ -60,7 +57,6 @@ try {
 
 /** One evidence read, as the reader script receives it. */
 type WatcherEvidenceRequest = Readonly<{
-  read: "decisions";
   processConfigPath: string;
   hubOraclePolicyId: string;
   launchScope: readonly string[];
@@ -190,7 +186,6 @@ export const createWatcherEvidenceReader = (input: {
   return Object.freeze({
     readDecisions: async () => {
       const decisions = await read({
-        read: "decisions",
         processConfigPath,
         hubOraclePolicyId: input.hubOraclePolicyId,
         launchScope: input.launchScope,

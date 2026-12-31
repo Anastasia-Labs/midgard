@@ -5,10 +5,6 @@ import {
   encodeMidgardNativeTxCompact,
   encodeMidgardNativeTxWitnessSetCompact,
   encodeMidgardVersionedScript,
-  materializeMidgardNativeTxFromCanonical,
-  MIDGARD_NATIVE_NETWORK_ID_NONE,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
 } from "@al-ft/midgard-core";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -20,6 +16,7 @@ import type { CanonicalBlockEvidence } from "../src/evidence/canonical-block-evi
 import { extractForcedLeafEvidence } from "../src/evidence/forced-leaf-evidence.js";
 import { planFaultProofFieldOpening } from "../src/field-opening.plan-fault-proof-field-opening.js";
 import { faultProofFieldOpening } from "../src/field-opening.publish-fault-proof-field-carriage.js";
+import { buildNativeScriptDecodingInit } from "../src/native-script-decoding/submit-native-script-decoding-init.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { createScriptIntegrityHashMissingTransactionPort } from "../src/script-integrity-hash-missing/actuator.create-script-integrity-hash-missing-transaction-port.js";
 import { testingOnlyScriptIntegrityHashMissingArtifact } from "../src/script-integrity-hash-missing/artifact.js";
@@ -30,16 +27,17 @@ import {
 } from "../src/script-integrity-hash-missing/replay.js";
 import { ScriptIntegrityStepDatums } from "../src/script-integrity-hash-missing/schemas.js";
 import {
+  advanceScriptIntegrityField8Checkpoint,
   encodeScriptIntegrityField8Checkpoint,
   hashScriptIntegrityField8Checkpoint,
   planScriptIntegrityHashMissingStagedWalk,
+  scriptIntegrityField8Checkpoint,
 } from "../src/script-integrity-hash-missing/staged-plan.js";
 import {
   buildScriptIntegrityHashMissingStep01Accepted,
   buildScriptIntegrityHashMissingStep02Accepted,
   buildScriptIntegrityHashMissingStep03Direct,
 } from "../src/script-integrity-hash-missing/submit-direct.js";
-import { buildScriptIntegrityHashMissingInit } from "../src/script-integrity-hash-missing/submit-init.js";
 import {
   buildScriptIntegrityHashMissingRedeemerGrammar,
   buildScriptIntegrityHashMissingScriptGrammar,
@@ -68,14 +66,10 @@ import { submitCapturedTransaction } from "../src/workflow/transaction-boundary.
 import { makeScenario } from "./script-integrity-hash-missing-lifecycle.make-scenario.js";
 import {
   ABSENT_HASH,
-  advanceField8,
   AUTHENTICATION_SEAMS,
   coverage,
   decodeField8,
-  encodeField8,
-  field8Checkpoint,
   FORCED_ORDER_KEY,
-  hashField8,
   nativeTxOf,
   PHYSICAL_STEPS,
   plutusScript,
@@ -112,28 +106,11 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       scriptBytes: Buffer.from([1]),
     });
     const scriptPreimage = encodeCbor([item]);
-    const nativeTx = materializeMidgardNativeTxFromCanonical({
-      version: MIDGARD_NATIVE_TX_VERSION,
-      validity: "TxIsValid",
-      body: {
-        spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-        referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-        outputsPreimageCbor: EMPTY_CBOR_LIST,
-        requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-        requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-        mintPreimageCbor: EMPTY_CBOR_LIST,
-        scriptIntegrityHash: EMPTY_NULL_ROOT,
-        auxiliaryDataHash: Buffer.alloc(32),
-        fee: 1_000n,
-        validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-        validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-        networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-      },
-      witnessSet: {
-        addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-        scriptTxWitsPreimageCbor: scriptPreimage,
-        redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-      },
+    const nativeTx = nativeTxOf({
+      scriptItems: [item],
+      redeemerItems: [],
+      scriptIntegrityHash: EMPTY_NULL_ROOT,
+      fee: 1_000n,
     });
     const block = await buildDecodingBlockFixture({
       operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
@@ -236,7 +213,6 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     });
     const rows: {
       label: string;
-      bytes: number;
       memory: string;
       cpu: string;
       margin: number;
@@ -252,7 +228,6 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       }
       rows.push({
         label,
-        bytes: captured.measurement.completeSignedBytes,
         memory: captured.measurement.executionMemory.toString(),
         cpu: captured.measurement.executionSteps.toString(),
         margin: captured.measurement.l1ByteMargin,
@@ -260,7 +235,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       return captured.result;
     };
     const initialize = () =>
-      buildAndSubmit(buildScriptIntegrityHashMissingInit, {
+      buildAndSubmit(buildNativeScriptDecodingInit, {
         lucid: harness.proverLucid,
         blueprint: harness.realBlueprint,
         network,
@@ -478,17 +453,12 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       family.fraudProof.policyId,
       `${category.categoryId}${setup.headerHash}`,
     );
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        family.fraudProof.spendingScriptAddress,
-        proofUnit,
-      ),
-    ).resolves.toHaveLength(1);
-    const [proof] = await harness.proverLucid.utxosAtWithUnit(
+    const proofs = await harness.proverLucid.utxosAtWithUnit(
       family.fraudProof.spendingScriptAddress,
       proofUnit,
     );
-    if (proof === undefined) throw new Error("package actuator omitted proof");
+    expect(proofs).toHaveLength(1);
+    const proof = proofs[0]!;
     vi.setSystemTime(harness.emulator.now());
     await measured("removal", async () => {
       const captured = await port.capture({
@@ -533,30 +503,12 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       scriptBytes: Buffer.from([2]),
     });
     const scriptPreimage = encodeCbor([item]);
-    const nativeTx = materializeMidgardNativeTxFromCanonical({
-      version: MIDGARD_NATIVE_TX_VERSION,
-      validity: "TxIsValid",
-      body: {
-        spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-        referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-        outputsPreimageCbor: EMPTY_CBOR_LIST,
-        requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-        requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-        mintPreimageCbor: EMPTY_CBOR_LIST,
-        scriptIntegrityHash: Buffer.alloc(32, 1),
-        auxiliaryDataHash: Buffer.alloc(32),
-        fee: 2_000n,
-        validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-        validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-        networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-      },
-      witnessSet: {
-        addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-        scriptTxWitsPreimageCbor: scriptPreimage,
-        redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-      },
+    const nativeTx = nativeTxOf({
+      scriptItems: [item],
+      redeemerItems: [],
+      scriptIntegrityHash: Buffer.alloc(32, 1),
+      fee: 2_000n,
     });
-    const orderKey = { transactionId: "ab".repeat(32), outputIndex: 0n };
     const block = await buildDecodingBlockFixture({
       operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
       startTime: BigInt(
@@ -569,7 +521,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       subject: {
         kind: "forced",
         nativeTx,
-        orderKey,
+        orderKey: FORCED_ORDER_KEY,
         verdict: { ForcedTxInvalid: { reason: "ScriptIntegrityHashMissing" } },
       },
     });
@@ -611,7 +563,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         ).utxo,
       );
     const eventKey = {
-      ForcedTransactionEventKey: { tx_order_id: orderKey },
+      ForcedTransactionEventKey: { tx_order_id: FORCED_ORDER_KEY },
     } as const;
     const membership = await buildForcedTransactionLeafMembershipProof({
       reconstruction: block.reconstruction,
@@ -623,7 +575,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     });
     const subject = SDKFraudProof.forcedVerdictSubject({
       transactionId: block.nativeTxId,
-      sourceKey: orderKey,
+      sourceKey: FORCED_ORDER_KEY,
       rejectionReason: "ScriptIntegrityHashMissing",
     });
     const compact = deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet);
@@ -745,7 +697,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         nextThreadOutRef: `${next.txHash}#${next.outputIndex.toString()}`,
       };
     };
-    const init = await buildAndSubmit(buildScriptIntegrityHashMissingInit, {
+    const init = await buildAndSubmit(buildNativeScriptDecodingInit, {
       lucid: harness.proverLucid,
       blueprint: harness.realBlueprint,
       network,
@@ -811,28 +763,11 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     );
     const scriptPreimage = encodeCbor(scriptItems);
     const redeemerPreimage = encodeCbor(redeemerItems);
-    const nativeTx = materializeMidgardNativeTxFromCanonical({
-      version: MIDGARD_NATIVE_TX_VERSION,
-      validity: "TxIsValid",
-      body: {
-        spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-        referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-        outputsPreimageCbor: EMPTY_CBOR_LIST,
-        requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-        requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-        mintPreimageCbor: EMPTY_CBOR_LIST,
-        scriptIntegrityHash: EMPTY_NULL_ROOT,
-        auxiliaryDataHash: Buffer.alloc(32),
-        fee: 3_000n,
-        validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-        validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-        networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-      },
-      witnessSet: {
-        addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-        scriptTxWitsPreimageCbor: scriptPreimage,
-        redeemerTxWitsPreimageCbor: redeemerPreimage,
-      },
+    const nativeTx = nativeTxOf({
+      scriptItems,
+      redeemerItems,
+      scriptIntegrityHash: EMPTY_NULL_ROOT,
+      fee: 3_000n,
     });
     const block = await buildDecodingBlockFixture({
       operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
@@ -1061,7 +996,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         { fraud_prover: owner, data } as never,
         ScriptIntegrityStepDatums[index] as never,
       );
-    const init = await buildAndSubmit(buildScriptIntegrityHashMissingInit, {
+    const init = await buildAndSubmit(buildNativeScriptDecodingInit, {
       lucid: harness.proverLucid,
       blueprint: harness.realBlueprint,
       network,
@@ -1304,21 +1239,21 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       }
       outRef = transition.nextThreadOutRef;
     }
-    let redeemerGrammar = advanceField8(
-      field8Checkpoint(
+    let redeemerGrammar = advanceScriptIntegrityField8Checkpoint({
+      checkpoint: scriptIntegrityField8Checkpoint(
         initialFieldGrammarCheckpoint({
           txId: block.nativeTxId,
           items: redeemerItems,
         }),
       ),
-      redeemerItems,
-      itemBudget,
-    );
+      items: redeemerItems,
+      budget: itemBudget,
+    });
     state = {
       ...state,
       phase: {
         RedeemerGrammar: {
-          checkpoint_hash: hashField8(redeemerGrammar),
+          checkpoint_hash: hashScriptIntegrityField8Checkpoint(redeemerGrammar),
           contains_non_native_script: true,
         },
       },
@@ -1349,16 +1284,17 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     let redeemerResumeIndex = 0;
     while (redeemerGrammar.nextItemIndex < redeemerItems.length) {
       const prior = redeemerGrammar;
-      redeemerGrammar = advanceField8(
-        redeemerGrammar,
-        redeemerItems,
-        itemBudget,
-      );
+      redeemerGrammar = advanceScriptIntegrityField8Checkpoint({
+        checkpoint: redeemerGrammar,
+        items: redeemerItems,
+        budget: itemBudget,
+      });
       state = {
         ...state,
         phase: {
           RedeemerGrammar: {
-            checkpoint_hash: hashField8(redeemerGrammar),
+            checkpoint_hash:
+              hashScriptIntegrityField8Checkpoint(redeemerGrammar),
             contains_non_native_script: true,
           },
         },
@@ -1380,7 +1316,8 @@ describe("script-integrity-hash-missing real lifecycle", () => {
               input_index,
               output_index,
               opening: opening(redeemerPlan, redeemerPublished, refs[5]!),
-              checkpoint_bytes: encodeField8(prior).toString("hex"),
+              checkpoint_bytes:
+                encodeScriptIntegrityField8Checkpoint(prior).toString("hex"),
               item_budget: BigInt(itemBudget),
             },
           }),
@@ -1388,14 +1325,20 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       );
       redeemerResumeIndex += 1;
       if (redeemerResumeIndex === 1) {
-        const durableCheckpoint = encodeField8(redeemerGrammar);
-        const durableHash = hashField8(redeemerGrammar);
+        const durableCheckpoint =
+          encodeScriptIntegrityField8Checkpoint(redeemerGrammar);
+        const durableHash =
+          hashScriptIntegrityField8Checkpoint(redeemerGrammar);
         expect(() => decodeFieldGrammarCheckpoint(durableCheckpoint)).toThrow(
           "must name field 6",
         );
         redeemerGrammar = decodeField8(durableCheckpoint);
-        expect(encodeField8(redeemerGrammar)).toEqual(durableCheckpoint);
-        expect(hashField8(redeemerGrammar)).toBe(durableHash);
+        expect(encodeScriptIntegrityField8Checkpoint(redeemerGrammar)).toEqual(
+          durableCheckpoint,
+        );
+        expect(hashScriptIntegrityField8Checkpoint(redeemerGrammar)).toBe(
+          durableHash,
+        );
       }
       outRef = transition.nextThreadOutRef;
     }
@@ -1422,7 +1365,10 @@ describe("script-integrity-hash-missing real lifecycle", () => {
             input_index,
             output_index,
             opening: opening(redeemerPlan, redeemerPublished, refs[5]!),
-            checkpoint_bytes: encodeField8(redeemerGrammar).toString("hex"),
+            checkpoint_bytes:
+              encodeScriptIntegrityField8Checkpoint(redeemerGrammar).toString(
+                "hex",
+              ),
           },
         }),
       },

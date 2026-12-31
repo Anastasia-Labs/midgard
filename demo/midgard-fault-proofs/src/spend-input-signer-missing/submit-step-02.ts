@@ -346,32 +346,28 @@ export const buildSpendInputSignerMissingStep02 = async ({
   const withMembership = (tx: TxBuilder): TxBuilder =>
     resolved === undefined
       ? tx
-      : membershipCarriage.attach(
-          published
-            ? tx.withdraw(membershipAddress, 0n, ((ctx) =>
-                chunkedMembershipClaimRedeemer({
-                  merkleRoot: evidence.priorRoot,
-                  keyBytes,
-                  valueBytes: resolved.descriptorCborHex,
-                  orderedChunkReferenceInputIndices: builtChunkReferenceIndices(
-                    {
-                      ctx,
-                      chunks: publishedProofChunks,
-                      label: "spend-input-signer-missing prior-ledger",
-                    },
-                  ),
-                })) satisfies BuildTxWithRedeemer)
-            : tx.withdraw(
-                membershipAddress,
-                0n,
-                encodeRawPhasMembershipProofRedeemer({
-                  root: evidence.priorRoot,
-                  keyBytes,
-                  valueBytes: resolved.descriptorCborHex,
-                  membershipProofCbor: resolved.membershipProofCborHex,
-                }),
-              ),
-        );
+      : published
+        ? tx.withdraw(membershipAddress, 0n, ((ctx) =>
+            chunkedMembershipClaimRedeemer({
+              merkleRoot: evidence.priorRoot,
+              keyBytes,
+              valueBytes: resolved.descriptorCborHex,
+              orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
+                ctx,
+                chunks: publishedProofChunks,
+                label: "spend-input-signer-missing prior-ledger",
+              }),
+            })) satisfies BuildTxWithRedeemer)
+        : tx.withdraw(
+            membershipAddress,
+            0n,
+            encodeRawPhasMembershipProofRedeemer({
+              root: evidence.priorRoot,
+              keyBytes,
+              valueBytes: resolved.descriptorCborHex,
+              membershipProofCbor: resolved.membershipProofCborHex,
+            }),
+          );
   const signed = await completeStep(
     withMembership(
       funding.tx

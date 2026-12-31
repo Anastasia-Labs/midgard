@@ -49,8 +49,7 @@ import {
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "./runtime.js";
-import { completeStep, fundStep } from "./step-completion.js";
-import { finishStep } from "./step-completion.js";
+import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import {
   requireComputationThreadToken,
   requireNativeTxMatchesCompactCbor,
@@ -311,9 +310,7 @@ export const buildNoIdxStep03 = async ({
       { kind: "inline", value: step04Datum },
       threadAssets,
     );
-  const completedTx = inclusionCarriage.attachWithdrawal(
-    stepScriptCarriage.attach(tx),
-  );
+  const completedTx = inclusionCarriage.attachWithdrawal(tx);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

@@ -92,9 +92,6 @@ export const fixtureTransaction = (
 
 export const canonicalEvidence = async (tx: ReturnType<typeof nativeTx>) => {
   const transaction = fixtureTransaction(tx);
-  const nativeFixture = await buildCanonicalBlockFixture({
-    transactions: [transaction],
-  });
   const payloadFixture = await buildCanonicalBlockFixture({
     transactions: [transaction],
   });
@@ -109,13 +106,12 @@ export const canonicalEvidence = async (tx: ReturnType<typeof nativeTx>) => {
   });
   return {
     ...evidence,
-    observation: authenticatedHeaderObservation(nativeFixture),
-    headerHash: nativeFixture.headerHash,
-    header: nativeFixture.header,
+    observation: authenticatedHeaderObservation(payloadFixture),
+    headerHash: payloadFixture.headerHash,
+    header: payloadFixture.header,
     inclusionRootAuthentication: await authenticateTransactionsInclusionRoots({
-      header: nativeFixture.header,
+      header: payloadFixture.header,
       reconstruction: evidence.reconstruction,
-      transactions: evidence.transactions,
     }),
   };
 };

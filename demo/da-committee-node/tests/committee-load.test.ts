@@ -130,7 +130,6 @@ it(
           signerIndex,
           roles: ["committee" as const],
           multiaddrs: [`/ip4/127.0.0.1/tcp/${port.toString()}/p2p/${peerId}`],
-          bootstrap: false,
         };
       }),
     );
@@ -199,7 +198,6 @@ it(
                 peerId: producer.peerId,
                 roles: ["producer"],
                 multiaddrs: [],
-                bootstrap: false,
               },
             ],
             commitment: COMMITMENT,

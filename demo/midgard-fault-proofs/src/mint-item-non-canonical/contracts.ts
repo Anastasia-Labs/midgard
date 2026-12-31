@@ -1,10 +1,9 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { buildMintItemNonCanonicalChain } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+
+import { appliedStepContract } from "../applied-step-contract.js";
 
 export const MINT_ITEM_NON_CANONICAL_BLUEPRINT_TITLES = {
   step01: "fraud_proofs/mint_item_non_canonical/step_01.main.spend",
@@ -93,11 +92,10 @@ export const applyMintItemNonCanonicalScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
-  return [adapt(steps[0]), adapt(steps[1]), adapt(steps[2]), adapt(steps[3])];
+  return [
+    appliedStepContract(steps[0]),
+    appliedStepContract(steps[1]),
+    appliedStepContract(steps[2]),
+    appliedStepContract(steps[3]),
+  ];
 };

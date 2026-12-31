@@ -8,7 +8,7 @@ import { projectOnlyEnvironment } from "./watcher-evidence-reader.js";
  * `afterAll` and no session close, and would leave operator-2's node stopped
  * after the run. The guard is its own process, in its own process group, so
  * the signal that ends the run does not reach it. It checks `holderPid`
- * every `pollMs`; once that process is gone it runs `startCommand` from `/`
+ * every second; once that process is gone it runs `startCommand` from `/`
  * with no `COMPOSE_*` variables, as the hold's own start does, and exits.
  * `disarm` ends it without starting anything, for a run that starts the
  * node itself.
@@ -16,23 +16,15 @@ import { projectOnlyEnvironment } from "./watcher-evidence-reader.js";
 export const armOperatorReleaseGuard = ({
   startCommand,
   holderPid = process.pid,
-  pollMs = 1000,
 }: Readonly<{
   startCommand: readonly string[];
   holderPid?: number;
-  pollMs?: number;
 }>): Readonly<{ disarm(): void }> => {
   if (startCommand.length === 0)
     throw new Error("Operator-2's release guard needs a start command");
   const guard = spawn(
     process.execPath,
-    [
-      "-e",
-      GUARD_SOURCE,
-      String(holderPid),
-      JSON.stringify(startCommand),
-      String(pollMs),
-    ],
+    ["-e", GUARD_SOURCE, String(holderPid), JSON.stringify(startCommand)],
     {
       cwd: "/",
       env: projectOnlyEnvironment(),
@@ -70,5 +62,5 @@ const timer = setInterval(() => {
   clearInterval(timer);
   spawnSync(command[0], command.slice(1), { cwd: "/", stdio: "ignore", timeout: 120000 });
   process.exit(0);
-}, Number(process.argv[3]));
+}, 1000);
 `;

@@ -79,6 +79,19 @@ export type FraudProofWorkflowTerminal = {
   };
 };
 
+export const sameTerminal = (
+  left: FraudProofWorkflowTerminal,
+  right: FraudProofWorkflowTerminal,
+): boolean => {
+  // Slot/hash identify the removal's original inclusion and remain immutable.
+  // Only its depth may grow while a completion is reconciled again.
+  const facts = (terminal: FraudProofWorkflowTerminal) => ({
+    ...terminal,
+    observedAt: { ...terminal.observedAt, confirmationDepth: 0 },
+  });
+  return JSON.stringify(facts(left)) === JSON.stringify(facts(right));
+};
+
 const normalizeHeaderHash = (value: string): string => {
   const normalized = value.trim().toLowerCase();
   if (!/^[0-9a-f]{56}$/u.test(normalized)) {

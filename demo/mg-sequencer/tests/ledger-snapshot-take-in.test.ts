@@ -5,10 +5,7 @@
  * installs it in one transaction. Expected rows come from the entries the
  * peer's ledger was built from.
  */
-import {
-  EMPTY_LEDGER_ROOT,
-  type LedgerStore,
-} from "@al-ft/midgard-fault-proofs/ledger-store";
+import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { SqlClient } from "@effect/sql";
 import { Effect, Either } from "effect";
@@ -26,37 +23,28 @@ import {
 import { DEPLOYMENT } from "./da-payload-libp2p-producer.manifest-fixture.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
 import {
+  keepLedger,
+  type LedgerEntry,
   memoryStore,
+  pairs,
   peerOver,
   storeLookup,
 } from "./helpers/ledger-install.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
-type Entry = { readonly outRef: Buffer; readonly output: Buffer };
-type Pairs = [outRef: string, output: string][];
-
-const entryOf = (label: string, n: number): Entry => ({
+const entryOf = (label: string, n: number): LedgerEntry => ({
   outRef: makeOutRefCbor(simDigest(`take-in:${label}:${n.toString()}`), n % 3),
   output: makeOutput(BigInt(2_000_000 + n)),
 });
 
-const entriesOf = (label: string, count: number): Entry[] =>
+const entriesOf = (label: string, count: number): LedgerEntry[] =>
   Array.from({ length: count }, (_, n) => entryOf(label, n));
-
-/** A ledger store that keeps the ledger of `entries`; its root. */
-const keep = async (store: LedgerStore, entries: readonly Entry[]) => {
-  const ledger = await (
-    await store.at(EMPTY_LEDGER_ROOT)
-  ).apply(entries.map((entry) => ({ type: "insert" as const, ...entry })));
-  await store.persist(ledger);
-  return ledger.root;
-};
 
 /** A peer that serves another ledger whatever root it is asked for. */
 const wrongPeer = async (identity: string) => {
   const store = memoryStore();
-  const root = await keep(store, entriesOf("wrong", 40));
+  const root = await keepLedger(store, entriesOf("wrong", 40));
   return peerOver(identity, async (_utxosRoot, after) =>
     (await store.at(root)).entries(after === undefined ? {} : { after }),
   );
@@ -95,14 +83,6 @@ const takeIn = (
       }),
     ),
   );
-
-const pairs = (rows: readonly Entry[]): Pairs =>
-  rows
-    .map((row): [string, string] => [
-      row.outRef.toString("hex"),
-      row.output.toString("hex"),
-    ])
-    .sort(([left], [right]) => (left < right ? -1 : 1));
 
 /** What the install wrote, read back. */
 const installed = () =>
@@ -152,7 +132,7 @@ describe("a node takes in its ledger from a snapshot peer", () => {
   it("installs a served ledger in one transaction: both ledgers hold its entries, the frontier and stamp are at (H, R) and the anchor is recorded", async () => {
     const entries = entriesOf("served", 2_500);
     const peerStore = memoryStore();
-    const root = await keep(peerStore, entries);
+    const root = await keepLedger(peerStore, entries);
     const anchor = anchorAt(root);
     const result = await takeIn(
       memoryStore(),
@@ -173,7 +153,7 @@ describe("a node takes in its ledger from a snapshot peer", () => {
   it("does not ask again a peer that served a wrong ledger, and installs the next peer's", async () => {
     const entries = entriesOf("served", 30);
     const peerStore = memoryStore();
-    const root = await keep(peerStore, entries);
+    const root = await keepLedger(peerStore, entries);
     const wrong = await wrongPeer("peer-wrong");
     const holder = memoryStore();
     const notYet = peerOver("peer-late", storeLookup(holder));
@@ -203,7 +183,7 @@ describe("a node takes in its ledger from a snapshot peer", () => {
   it("holds ledger_snapshot_pending while no peer serves the ledger, and installs it once one does", async () => {
     const entries = entriesOf("served", 30);
     const holder = memoryStore();
-    const root = await keep(memoryStore(), entries);
+    const root = await keepLedger(memoryStore(), entries);
     const peer = peerOver("peer-late", storeLookup(holder));
     const node = memoryStore();
     const none = await takeIn(node, anchorAt(root), sourceOf([]));
@@ -218,7 +198,7 @@ describe("a node takes in its ledger from a snapshot peer", () => {
         unserved.left.detail,
     ).toContain("peer-late");
     expect(await installed()).toEqual(nothingInstalled);
-    await keep(holder, entries);
+    await keepLedger(holder, entries);
     const served = await takeIn(node, anchorAt(root), sourceOf([peer]));
     expect(Either.isRight(served)).toBe(true);
     expect((await installed()).confirmed).toEqual(pairs(entries));
@@ -227,7 +207,7 @@ describe("a node takes in its ledger from a snapshot peer", () => {
   it("finishes on the next start a take-in that crashed between the store's admit and the install", async () => {
     const entries = entriesOf("served", 30);
     const peerStore = memoryStore();
-    const root = await keep(peerStore, entries);
+    const root = await keepLedger(peerStore, entries);
     const node = memoryStore();
     // The crashed start: the node's store took the ledger in and staging
     // holds rows, but nothing was installed.

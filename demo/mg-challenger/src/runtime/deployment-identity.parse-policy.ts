@@ -28,7 +28,7 @@ import {
   type WatcherReferenceScriptIdentity,
 } from "./deployment-identity.catalogue-category-to-contract.js";
 
-const COMMITTEE_ONLY_CONTRACT_SET = new Set<string>(
+export const COMMITTEE_ONLY_CONTRACT_SET = new Set<string>(
   DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
 );
 
@@ -238,16 +238,11 @@ export const parseReleaseBindings = (
   }
 };
 
-export const signaturePayload = (
-  manifest: DeploymentManifest,
-  bindings: ReleaseBindings,
-): Buffer => makeDeploymentReleaseSignaturePayload(manifest, bindings);
-
 export const makeWatcherDeploymentIdentitySignaturePayload = (
   manifest: DeploymentManifest,
   releaseBindings: unknown,
 ): Buffer =>
-  signaturePayload(
+  makeDeploymentReleaseSignaturePayload(
     manifest,
     parseReleaseBindings(releaseBindings, "$.releaseBindings"),
   );

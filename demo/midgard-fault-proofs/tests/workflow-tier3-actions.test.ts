@@ -494,7 +494,6 @@ describe("tier-3 workflow action chains", () => {
       artifact,
       action: observation.action,
     });
-    expect(workflowPreflightTransaction(preflight)).toBeDefined();
     expect(workflowPreflightTransaction(preflight)).toBe(capturedSigned);
     expect(preflight).toMatchObject({
       actionId: observation.action.actionId,

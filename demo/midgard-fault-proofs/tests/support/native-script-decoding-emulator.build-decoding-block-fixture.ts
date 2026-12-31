@@ -17,6 +17,7 @@ import {
   type DaBlockForcedTransaction,
   type DaBlockTransaction,
   daBlockTransactionLeaf,
+  sortedByKey,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -38,7 +39,6 @@ import {
   type DecodingSubjectSource,
   decodingSubjectTransaction,
   entry,
-  sorted,
 } from "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 
 /**
@@ -145,24 +145,14 @@ export const buildDecodingBlockFixture = async ({
 
   // Decoys are ordinary committed L2 transactions. They exist only so the
   // transactions trie holds more than one leaf.
-  // The placeholder validation-trace descriptor is stamped by the COMMITTED
-  // LEAF's verdict, not by what a replay would conclude. A
-  // `ForcedTxInvalid` leaf therefore carries `Rejected`, so a
-  // direction-B fixture never presents a block that accepts and rejects the
-  // same event at once.
   const events: {
     readonly eventKey: SDK.EventKey;
     readonly phase: SDK.TransitionPhase;
-    readonly verdict: "Accepted" | "Rejected";
     readonly fee: bigint;
   }[] = [
     {
       eventKey,
       phase,
-      verdict:
-        subject.kind === "forced" && subject.verdict !== "ForcedTxValid"
-          ? "Rejected"
-          : "Accepted",
       fee:
         subject.kind === "forced" && subject.verdict !== "ForcedTxValid"
           ? 0n
@@ -183,7 +173,6 @@ export const buildDecodingBlockFixture = async ({
     events.push({
       eventKey: { L2TransactionEventKey: { tx_id: decoyId } },
       phase: "L2Transaction",
-      verdict: "Accepted",
       fee: decoy.body.fee,
     });
   }
@@ -282,8 +271,8 @@ export const buildDecodingBlockFixture = async ({
     transactions: [...transactions].sort((left, right) =>
       byKey(left.id, right.id),
     ),
-    transitionTrace: sorted(transitionTrace),
-    eventToStep: sorted(committedEventToStep),
+    transitionTrace: sortedByKey(transitionTrace),
+    eventToStep: sortedByKey(committedEventToStep),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   const reconstruction = await reconstructDaPayload({

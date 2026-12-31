@@ -17,7 +17,6 @@ import {
   requireProof,
   transactionSourceTrieItem,
 } from "../prepare-double-spend.resolve-double-spend-pair.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
@@ -30,6 +29,7 @@ import {
 } from "./family-definition.family-adapter-arm.js";
 import { normalizeWorkflowJson } from "./identity.js";
 import {
+  admitAcceptedInputSetUniquenessArtifact,
   claimIdentity,
   claimJson,
   INPUT_SET_UNIQUENESS_ARTIFACT,
@@ -40,18 +40,13 @@ import {
   InputSetUniquenessForcedSourceSchema,
 } from "./input-set-uniqueness.admit-accepted-input-set-uniqueness-artifact.js";
 import {
-  admitInputSetUniquenessArtifact,
   admitInputSetUniquenessForcedArtifact,
   selectedIdentity,
 } from "./input-set-uniqueness.admit-input-set-uniqueness-forced-artifact.js";
 import { exactArtifactRecord } from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsAccess } from "./proof-materials-view.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 
 export const prepareInputSetUniquenessArtifact = async ({
   evidence,
@@ -154,7 +149,7 @@ export const prepareInputSetUniquenessArtifact = async ({
     referenceInputItemCbors: references,
     claim: claimJson(claim),
   }) as InputSetUniquenessArtifact;
-  admitInputSetUniquenessArtifact(artifact);
+  admitAcceptedInputSetUniquenessArtifact(artifact);
   return Object.freeze(artifact);
 };
 
@@ -255,9 +250,9 @@ export const captureRemoval = async (
 ) => {
   const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
   const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  const { transaction, mutationLease } = await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
+  return await captureFamilyRemoval({
+    name: "input-set-uniqueness",
+    build: {
       lucid: config.lucid,
       blueprint: config.blueprint,
       deploymentInfo: config.deploymentInfo,
@@ -265,28 +260,11 @@ export const captureRemoval = async (
       signer: config.signer,
       fraudCategory: "inputSetUniqueness",
       fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
       stateQueueMutationLeaseCoordinator:
         config.stateQueueMutationLeaseCoordinator,
       fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "input-set-uniqueness removal changed authenticated inputs",
-        );
-      }
     },
-  );
-  return Object.freeze({
-    transaction,
-    ...(mutationLease ? { mutationLease } : {}),
+    nextRemovalOutRef,
+    fraudProofOutRef,
   });
 };

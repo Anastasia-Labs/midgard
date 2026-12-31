@@ -67,10 +67,7 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
     const url1 = await primary.start();
     const url2 = await secondary.start();
 
-    const { headerHash, envelopeCbor: envelope } = await makeSampleEnvelope(
-      1,
-      {},
-    );
+    const { headerHash, envelopeCbor: envelope } = await makeSampleEnvelope(1);
     const pub1 = new CelestiaDaBackend({
       ...BASE_BACKEND,
       rpc: new HttpCelestiaRpcAdapter({ url: url1 }),
@@ -377,10 +374,7 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
     const publicReadUrl = await publicReadServer.start();
     const authReadUrl = await authReadServer.start();
 
-    const { headerHash, envelopeCbor: envelope } = await makeSampleEnvelope(
-      2,
-      {},
-    );
+    const { headerHash, envelopeCbor: envelope } = await makeSampleEnvelope(2);
     for (const [url, authToken] of [
       [publicReadUrl, undefined],
       [authReadUrl, "read-only-jwt"],

@@ -17,7 +17,6 @@ import {
   type ManifestBoundFamilyWorkflow,
 } from "../workflow/family-definition.family-definition.js";
 import { observeFraudProofWorkflowHeader } from "../workflow/family-l1-observation.js";
-import type { FieldCarriagePrerequisitePort } from "../workflow/field-carriage-prerequisite.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import { assembleManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import type { FraudProofWorkflowRunResult } from "../workflow/orchestrator.fraud-proof-workflow-run-result.js";
@@ -88,7 +87,6 @@ export type ManifestBoundMintDeclaredAssetLimitWorkflowConfig = Readonly<{
 
 export type ManifestBoundMintDeclaredAssetLimitWorkflow =
   ManifestBoundFamilyWorkflow<"mintDeclaredAssetLimit", true, 4> &
-    WorkflowExtension &
     Readonly<{ decisionDigest: string }>;
 
 const CATEGORY = "mintDeclaredAssetLimit" as const;
@@ -100,12 +98,6 @@ type BoundContext = FamilyAssemblyContext<
   true,
   4
 >;
-type WorkflowExtension = Readonly<{
-  actuator: ReturnType<typeof createMintDeclaredAssetLimitActuator>;
-  prerequisite: FieldCarriagePrerequisitePort<"mintDeclaredAssetLimit">;
-  lucid: LucidEvolution;
-  stateQueueMutationLeaseCoordinator: StateQueueMutationLeaseCoordinator;
-}>;
 const bindFamily = (context: BoundContext) => {
   const { binding, references } = context;
   // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift,
@@ -132,7 +124,7 @@ const bindFamily = (context: BoundContext) => {
     fieldPreimageCertificatePolicyId: certificate.policyId,
     fieldPreimageCertificateMintingScript: certificate.mintingScript,
   });
-  const actuator = createMintDeclaredAssetLimitActuator({
+  return createMintDeclaredAssetLimitActuator({
     binding,
     lucid: context.lucid,
     signer: context.signer,
@@ -141,20 +133,11 @@ const bindFamily = (context: BoundContext) => {
     stateQueueMutationLeaseCoordinator:
       context.stateQueueMutationLeaseCoordinator,
   });
-  return actuator;
-};
-const bound = new WeakMap<BoundContext, ReturnType<typeof bindFamily>>();
-const boundFor = (context: BoundContext) => {
-  const existing = bound.get(context);
-  if (existing !== undefined) return existing;
-  const created = bindFamily(context);
-  bound.set(context, created);
-  return created;
 };
 const createTransactionPort = (
   context: BoundContext,
 ): CursorFamilyTransactionPort<"mintDeclaredAssetLimit"> => {
-  const actuator = boundFor(context);
+  const actuator = bindFamily(context);
   return {
     category: CATEGORY,
     prepareRaw: async (routed) => {
@@ -241,13 +224,6 @@ export const MINT_DECLARED_ASSET_LIMIT_FAMILY_DEFINITION = defineFamily<
       },
     },
   ],
-  extend: (context): WorkflowExtension => ({
-    actuator: boundFor(context),
-    prerequisite: context.fieldCarriagePrerequisites[0]!,
-    lucid: context.lucid,
-    stateQueueMutationLeaseCoordinator:
-      context.stateQueueMutationLeaseCoordinator,
-  }),
 });
 
 export const createManifestBoundMintDeclaredAssetLimitWorkflow = async (
@@ -264,7 +240,7 @@ export const createManifestBoundMintDeclaredAssetLimitWorkflow = async (
     },
   );
   return Object.freeze({
-    ...(workflow as typeof workflow & WorkflowExtension),
+    ...workflow,
     decisionDigest,
   });
 };
@@ -274,7 +250,7 @@ const currentAction = async ({
   artifact,
   stage,
 }: {
-  readonly workflow: Pick<ManifestBoundMintDeclaredAssetLimitWorkflow, "lucid">;
+  readonly workflow: { readonly lucid: LucidEvolution };
   readonly artifact: MintDeclaredAssetLimitArtifact;
   readonly stage: FraudProofRawL1FamilyStage;
 }): Promise<MintDeclaredAssetLimitActuatorAction | "none"> => {

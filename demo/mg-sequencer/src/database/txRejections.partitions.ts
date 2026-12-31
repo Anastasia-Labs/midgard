@@ -7,8 +7,8 @@ import { insertableParts } from "./utils/statement-size.js";
 
 const DAY_MS = 86_400_000;
 const PARTITION_LOCK_KEY = "midgard-node:tx_rejections_partitions";
-const DEFAULT_LOOKBACK_DAYS = 1;
-const DEFAULT_LOOKAHEAD_DAYS = 7;
+const LOOKBACK_DAYS = 1;
+const LOOKAHEAD_DAYS = 7;
 
 export const TX_REJECTIONS_TABLE = "tx_rejections";
 export const TX_REJECTION_CAUSES_TABLE = "tx_rejection_causes";
@@ -119,14 +119,10 @@ const dedupeDayBounds = (dates: readonly Date[]): readonly UtcDayBounds[] => {
   );
 };
 
-const windowDates = (
-  centerDate: Date,
-  lookbackDays = DEFAULT_LOOKBACK_DAYS,
-  lookaheadDays = DEFAULT_LOOKAHEAD_DAYS,
-): readonly Date[] => {
+const windowDates = (centerDate: Date): readonly Date[] => {
   const baseMs = centerDate.getTime();
   const dates: Date[] = [];
-  for (let offset = -lookbackDays; offset <= lookaheadDays; offset += 1) {
+  for (let offset = -LOOKBACK_DAYS; offset <= LOOKAHEAD_DAYS; offset += 1) {
     dates.push(new Date(baseMs + offset * DAY_MS));
   }
   return dates;
@@ -229,18 +225,14 @@ export const ensurePartitionsInTx = (
   });
 
 /**
- * Ensures UTC daily partitions exist for `[centerDate - lookbackDays .. centerDate + lookaheadDays]`
+ * Ensures UTC daily partitions exist for `[centerDate - LOOKBACK_DAYS .. centerDate + LOOKAHEAD_DAYS]`
  * inside the caller's open transaction (used by `NodeSchema.ensure`).
  */
 export const ensurePartitionsForWindowInTx = (
   sql: SqlClient.SqlClient,
   centerDate: Date = new Date(),
-  options?: Readonly<{ lookbackDays?: number; lookaheadDays?: number }>,
 ): Effect.Effect<readonly string[], SqlError.SqlError> =>
-  ensurePartitionsInTx(
-    sql,
-    windowDates(centerDate, options?.lookbackDays, options?.lookaheadDays),
-  );
+  ensurePartitionsInTx(sql, windowDates(centerDate));
 
 /**
  * Ensures UTC daily partitions exist for the explicit `dates`. Short-circuits
@@ -283,11 +275,8 @@ export const ensurePartitionsForDays = (
  */
 export const ensurePartitionsForWindow = (
   centerDate: Date = new Date(),
-  options?: Readonly<{ lookbackDays?: number; lookaheadDays?: number }>,
 ): Effect.Effect<readonly string[], DatabaseError, Database> =>
-  ensurePartitionsForDays(
-    windowDates(centerDate, options?.lookbackDays, options?.lookaheadDays),
-  );
+  ensurePartitionsForDays(windowDates(centerDate));
 
 export type PrunedRejectionPartitions = Readonly<{
   droppedRejectionPartitions: readonly string[];

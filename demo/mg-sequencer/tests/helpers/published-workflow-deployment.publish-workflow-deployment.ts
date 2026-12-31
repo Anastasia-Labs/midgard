@@ -14,6 +14,7 @@ import { pv11EmulatorProtocolParameters } from "./mainnet-protocol-parameters.js
 import { publishWorkflowDeploymentOnChain } from "./published-workflow-deployment.publish-workflow-deployment-on-chain.js";
 import {
   createPublishedWorkflowDeploymentAccounts,
+  emulatorPublishedChain,
   type PublishedWorkflowDeploymentAccounts,
 } from "./published-workflow-deployment.submit-published-initialization.js";
 import { DEFAULT_PUBLICATION_SCHEDULE } from "./reference-publication-chain.publication-journal.js";
@@ -61,14 +62,7 @@ export const publishWorkflowDeployment = async (
     accounts,
     operatorLucid,
     publisherLucid,
-    chain: {
-      now: () => emulator.now(),
-      delaySlots: (slots) => emulator.awaitSlot(slots),
-      awaitLedgerTime: (targetUnixTimeMs) => {
-        const slots = Math.ceil((targetUnixTimeMs - emulator.now()) / 1000);
-        if (slots > 0) emulator.awaitSlot(slots);
-      },
-    },
+    chain: emulatorPublishedChain(emulator),
     protocolParameters: TEST_CARDANO_PROTOCOL_PARAMETERS,
     publicationMaxTargetsPerBatch: options.publicationMaxTargetsPerBatch,
     publicationJournalPath: join(

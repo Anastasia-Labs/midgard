@@ -4,6 +4,7 @@ import {
   type EvidenceProvenance,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { canonicalOutRef } from "./canonical-out-ref.js";
 import {
   computationThreadStage,
   type ComputationThreadStep,
@@ -32,15 +33,6 @@ export type CursorFamilySpec<
     Partial<Record<CursorFamilyStep, readonly CursorFamilySuccessor[]>>
   >;
 }>;
-
-const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-const canonicalOutRef = (value: string, label: string): string => {
-  if (!OUT_REF.test(value)) {
-    throw new Error(`${label} is not a canonical Cardano output reference`);
-  }
-  return value;
-};
 
 const action = (
   actionId: string,

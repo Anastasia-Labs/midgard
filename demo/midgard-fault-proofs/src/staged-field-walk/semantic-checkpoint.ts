@@ -1,9 +1,10 @@
+import { encodeMidgardFieldPreimage } from "@al-ft/midgard-core";
+
 import {
   advanceFieldGrammarCheckpoint,
   assertBudget,
   assertGrammarBound,
   assertHash32,
-  canonicalPreimage,
   encodeFieldSemanticCheckpoint,
   type FieldGrammarCheckpoint,
   fieldGrammarCheckpointIsComplete,
@@ -80,7 +81,7 @@ const assertSemanticBound = ({
   readonly txId: string;
   readonly items: readonly Uint8Array[];
 }): void => {
-  const preimage = canonicalPreimage(items);
+  const preimage = encodeMidgardFieldPreimage(items);
   if (
     checkpoint.txId !== assertHash32(txId, "semantic tx id") ||
     checkpoint.fieldIndex !== SCRIPT_WITNESS_FIELD_INDEX ||

@@ -117,6 +117,20 @@ export const vnpOutput = ({
     : {}),
 });
 
+/**
+ * Ten datum-padded outputs: three at 23 chunks and seven at 21 push the
+ * outputs preimage to ~14.8KB — inside (14,336, 15,148] with margin on both
+ * edges, so the §8.4 partition lands squarely on tier 2.
+ */
+export const paddedOutputs = () =>
+  [23, 23, 23, 21, 21, 21, 21, 21, 21, 21].map((datumChunks, index) =>
+    vnpOutput({
+      value: vnpValue(1_000_000n),
+      datumChunks,
+      seed: index * 29,
+    }),
+  );
+
 // The committed transaction, its MPF inclusion, and the pre-state ledger
 
 /** One spend input of the fixture transaction with its pre-state value. */
@@ -259,12 +273,13 @@ export const buildValueNotPreservedFixture = async ({
     readonly spentValue: MidgardValue;
   }[] = [];
   for (const { input, spentValue } of spentInputs) {
+    const outputCbor = encodeMidgardTxOutput({
+      address: VNP_LEDGER_OUTPUT_ADDRESS,
+      value: spentValue,
+    });
     const material = buildCanonicalMidgardLedgerOutputMaterial({
       outputIndex: Number(input.output_index),
-      outputCbor: encodeMidgardTxOutput({
-        address: VNP_LEDGER_OUTPUT_ADDRESS,
-        value: spentValue,
-      }),
+      outputCbor,
     });
     await ledgerTrie.insert(
       encodeMidgardTxInputCanonical(input),
@@ -273,10 +288,7 @@ export const buildValueNotPreservedFixture = async ({
     ledgerSpentInputs.push({
       input,
       descriptorCbor: material.descriptorCbor.toString("hex"),
-      outputCbor: encodeMidgardTxOutput({
-        address: VNP_LEDGER_OUTPUT_ADDRESS,
-        value: spentValue,
-      }).toString("hex"),
+      outputCbor: outputCbor.toString("hex"),
       spentValue,
     });
   }

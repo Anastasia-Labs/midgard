@@ -4,7 +4,6 @@
  */
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { it } from "@effect/vitest";
-import { CML } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
@@ -24,21 +23,24 @@ import {
 } from "../../src/mpf/commit-rejection.js";
 import { persistCommitStageRejectedTransactions } from "../../src/mpf/commit-rejection.persist-commit-stage-rejected-transactions.js";
 import { ProcessedTx } from "../../src/utils.js";
-import {
-  makeMidgardTxOutput,
-  makeOutRefCbor,
-} from ".././midgard-output-helpers.js";
+import { makeOutRefCbor } from ".././midgard-output-helpers.js";
 import { insertDeposits } from "../helpers/event-rows.js";
 import { deferAdmissions } from "../helpers/pending-pool.js";
 import { accept, withoutEffects } from "./acceptance.fixtures.js";
 import { databaseFixtureBytes } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
 import { makeDepositEntry } from "./fixtures.events.js";
-import { address1 } from "./fixtures.ledger.js";
+import { ledgerEntryAt } from "./fixtures.ledger.js";
 import {
   makeScriptProofSubmitTx,
   retrieveAllMempool,
 } from "./fixtures.submission.js";
+
+const rejectionFor = (txId: Buffer, detail: string) => ({
+  [TxRejectionsDB.Columns.TX_ID]: txId,
+  [TxRejectionsDB.Columns.REJECT_CODE]: RejectCodes.PlutusEvaluationUnavailable,
+  [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
+});
 
 export const registerRejectionTests = () => {
   describe("rejecting pending transactions", () => {
@@ -57,12 +59,6 @@ export const registerRejectionTests = () => {
                 txCbor: acceptedTx!.txCanonicalCbor,
               }),
             ]);
-            const verdict = (txId: Buffer, detail: string) => ({
-              [TxRejectionsDB.Columns.TX_ID]: txId,
-              [TxRejectionsDB.Columns.REJECT_CODE]:
-                RejectCodes.PlutusEvaluationUnavailable,
-              [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
-            });
             const stored = (txId: Buffer) =>
               TxRejectionsDB.retrieveByTxId(txId).pipe(
                 Effect.map((rows) =>
@@ -75,14 +71,16 @@ export const registerRejectionTests = () => {
 
             expect(
               yield* TxRejectionsDB.insertUnlessAccepted(
-                attempts.map(({ txId }) => verdict(txId, "first verdict")),
+                attempts.map(({ txId }) => rejectionFor(txId, "first verdict")),
               ),
             ).toEqual([acceptedTx!.txId]);
             expect(yield* stored(acceptedTx!.txId)).toEqual([]);
             // A batch validated again finds its rejected txs judged.
             expect(
               yield* TxRejectionsDB.insertUnlessAccepted(
-                rejected.map(({ txId }) => verdict(txId, "second verdict")),
+                rejected.map(({ txId }) =>
+                  rejectionFor(txId, "second verdict"),
+                ),
               ),
             ).toEqual([]);
             for (const { txId } of rejected)
@@ -115,12 +113,6 @@ export const registerRejectionTests = () => {
                 }),
               ),
             );
-            const rejectionFor = (txId: Buffer, detail: string) => ({
-              [TxRejectionsDB.Columns.TX_ID]: txId,
-              [TxRejectionsDB.Columns.REJECT_CODE]:
-                RejectCodes.PlutusEvaluationUnavailable,
-              [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
-            });
             yield* persistCommitStageRejectedTransactions({
               rejectionEntries: [
                 rejectionFor(successful.txId, "commit-stage rejection"),
@@ -175,18 +167,6 @@ export const registerRejectionTests = () => {
       () =>
         isolatedDb(
           Effect.gen(function* () {
-            const address = CML.Address.from_bech32(address1);
-            const entry = (byte: number): LedgerUtils.Entry => ({
-              [LedgerUtils.Columns.TX_ID]: Buffer.alloc(32, byte),
-              [LedgerUtils.Columns.OUTREF]: makeOutRefCbor(byte, 0),
-              [LedgerUtils.Columns.OUTPUT]: Buffer.from(
-                makeMidgardTxOutput(
-                  address,
-                  CML.Value.from_coin(1_000_000n + BigInt(byte)),
-                ).to_cbor_bytes(),
-              ),
-              [LedgerUtils.Columns.ADDRESS]: address1,
-            });
             const outRef = (e: LedgerUtils.Entry) =>
               e[LedgerUtils.Columns.OUTREF];
             const pendingTx = (
@@ -209,7 +189,7 @@ export const registerRejectionTests = () => {
                   Buffer.from("00ff", "hex"),
                 ]),
                 [DepositsDB.Columns.LEDGER_OUTPUT]:
-                  entry(byte)[LedgerUtils.Columns.OUTPUT],
+                  ledgerEntryAt(byte)[LedgerUtils.Columns.OUTPUT],
                 [DepositsDB.Columns.STATUS]: DepositsDB.Status.Projected,
               });
             // The rejected transaction spends one deposit; its pending child
@@ -225,14 +205,14 @@ export const registerRejectionTests = () => {
             expect(outRef(childDepositSource)).toEqual(makeOutRefCbor(0x15, 0));
             const [spentByBlock, unspent, unrelatedInput] = [
               0x11, 0x12, 0x14,
-            ].map(entry) as [
+            ].map(ledgerEntryAt) as [
               LedgerUtils.Entry,
               LedgerUtils.Entry,
               LedgerUtils.Entry,
             ];
             const [rejectedOut0, rejectedOut1, childOut, unrelatedOut] = [
               0x21, 0x22, 0x31, 0x41,
-            ].map(entry) as [
+            ].map(ledgerEntryAt) as [
               LedgerUtils.Entry,
               LedgerUtils.Entry,
               LedgerUtils.Entry,

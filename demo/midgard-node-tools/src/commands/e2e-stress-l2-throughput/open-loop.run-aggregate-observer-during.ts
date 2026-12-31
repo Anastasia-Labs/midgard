@@ -80,19 +80,17 @@ export const runAggregateObserverDuring = async <A>({
       await sleepImpl(config.aggregateObserverIntervalMs);
     }
   })();
+  let result: A;
   try {
-    const result = await action();
+    result = await action();
+  } finally {
     done = true;
     await observer;
-    return {
-      result,
-      observer: { sampleCount, errorCount, overloaded },
-    };
-  } catch (error) {
-    done = true;
-    await observer;
-    throw error;
   }
+  return {
+    result,
+    observer: { sampleCount, errorCount, overloaded },
+  };
 };
 
 const MAX_OPEN_LOOP_MISSED_START_RATIO = 0.001;

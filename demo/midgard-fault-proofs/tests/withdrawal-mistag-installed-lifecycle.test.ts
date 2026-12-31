@@ -110,7 +110,6 @@ describe("withdrawalMistag installed cursor actuator", () => {
         });
         const setup = {
           headerHash: committed.headerHash,
-          fraudulentBlockOutRef: committed.blockOutRef,
         };
         const publications = await captureEmulatorSubmission(
           h.emulator,

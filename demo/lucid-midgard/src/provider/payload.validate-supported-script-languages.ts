@@ -192,13 +192,10 @@ const fromHex = (hex: string, fieldName: string, endpoint: string): Buffer => {
 export const parseSubmitTxCanonicalCbor = (
   txCanonicalCborHex: string,
   endpoint: string,
-  maxSubmitTxCborBytes?: number,
+  maxSubmitTxCborBytes: number,
 ): Buffer => {
   const bytes = fromHex(txCanonicalCborHex, "tx_canonical_cbor", endpoint);
-  if (
-    maxSubmitTxCborBytes !== undefined &&
-    bytes.length > maxSubmitTxCborBytes
-  ) {
+  if (bytes.length > maxSubmitTxCborBytes) {
     throw new ProviderPayloadError(
       endpoint,
       "tx_canonical_cbor exceeds protocol submit size limit",

@@ -49,6 +49,10 @@
       "midgard-source": "./src/free-port.ts",
       "types": "./src/free-port.ts"
     },
+    "./within": {
+      "midgard-source": "./src/within.ts",
+      "types": "./src/within.ts"
+    },
     "./evaluator-reuse": {
       "midgard-source": "./src/evaluator-reuse.ts",
       "types": "./src/evaluator-reuse.ts"

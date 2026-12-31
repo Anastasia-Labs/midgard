@@ -34,9 +34,6 @@ const makeCursor = ({
     done: false,
     readAheadRows,
     async fill() {
-      if (this.done || this.queue.length >= this.readAheadRows) {
-        return;
-      }
       while (!this.done && this.queue.length < this.readAheadRows) {
         if (rowsRead >= entry.rowCount) {
           this.done = true;
@@ -138,9 +135,6 @@ export const openStreamingCorpusReader = ({
   Object.defineProperties(cursors, {
     close: {
       value: async () => (await fileHandlePromise).close(),
-    },
-    effectiveReadAheadRows: {
-      value: boundedReadAheadRows,
     },
     consumptionSnapshot: {
       value: () => ({

@@ -15,14 +15,13 @@ const BLOCKS_ENDPOINT = "/blocks";
 
 export const buildBlocksQuery = (
   options: MidgardBlocksQueryOptions | undefined,
-  endpoint: string = BLOCKS_ENDPOINT,
 ): Record<string, string> | undefined => {
   if (options === undefined) return undefined;
   const query: Record<string, string> = {};
   if (options.limit !== undefined) {
     if (!Number.isSafeInteger(options.limit) || options.limit <= 0) {
       throw new ProviderPayloadError(
-        endpoint,
+        BLOCKS_ENDPOINT,
         "limit must be a positive safe integer",
         `limit=${String(options.limit)}`,
       );
@@ -33,7 +32,7 @@ export const buildBlocksQuery = (
     const trimmed = options.cursor.trim();
     if (trimmed.length === 0) {
       throw new ProviderPayloadError(
-        endpoint,
+        BLOCKS_ENDPOINT,
         "cursor must be a non-empty string",
       );
     }
@@ -42,12 +41,13 @@ export const buildBlocksQuery = (
   return Object.keys(query).length === 0 ? undefined : query;
 };
 
-export const parseBlocksPage = (
-  payload: unknown,
-  endpoint: string = BLOCKS_ENDPOINT,
-): MidgardBlocksPage => {
+export const parseBlocksPage = (payload: unknown): MidgardBlocksPage => {
   const invalid = (detail: string) =>
-    new ProviderPayloadError(endpoint, "Invalid /blocks payload", detail);
+    new ProviderPayloadError(
+      BLOCKS_ENDPOINT,
+      "Invalid /blocks payload",
+      detail,
+    );
   if (!isObject(payload) || !Array.isArray(payload.blocks)) {
     throw invalid("expected { blocks: [...], nextCursor: string | null }");
   }
@@ -72,14 +72,14 @@ export const fetchBlocksPage = async (
   transport: MidgardNodeTransport,
   options?: MidgardBlocksQueryOptions,
 ): Promise<MidgardBlocksPage> => {
-  const query = buildBlocksQuery(options, BLOCKS_ENDPOINT);
+  const query = buildBlocksQuery(options);
   const { response, payload } = await transport.requestJson(
     BLOCKS_ENDPOINT,
     undefined,
     query,
   );
   if (response.ok) {
-    return parseBlocksPage(payload, BLOCKS_ENDPOINT);
+    return parseBlocksPage(payload);
   }
   if ([404, 405, 501].includes(response.status)) {
     throw new ProviderCapabilityError(

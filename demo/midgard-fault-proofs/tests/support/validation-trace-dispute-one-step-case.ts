@@ -8,7 +8,9 @@ import { parseOutRefLabel as outRef } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
+  CML,
   Constr,
+  coreToTxOutput,
   credentialToAddress,
   Data,
   type LucidEvolution,
@@ -52,6 +54,7 @@ import {
   capturePrepared,
   type PreparedMove,
   type Side,
+  threadOutputIndex,
   threadPlace,
 } from "./validation-trace-dispute-one-step-play.js";
 import {
@@ -462,4 +465,35 @@ export const defenderClosesItsWin = async ({
           .validTo(validTo),
     }),
   );
+};
+
+/** The thread holding `unit`, wherever it stands. */
+export const place = async (dispute: TwoThreadCase, unit: string) => {
+  const found = await threadPlace(dispute.scene, dispute.deployment, unit);
+  if (found === undefined) throw new Error("the thread is not live");
+  return found;
+};
+
+/** A drive's reads of the successor's thread and its moves. `dispute` is
+ * read on each call, as a drive assigns it in its setUp. */
+export const successorThreadReads = (dispute: () => TwoThreadCase) => {
+  /** The body of a transaction the emulator accepted. */
+  const bodyOf = (hash: string) =>
+    CML.Transaction.from_cbor_hex(
+      dispute().scene.l1.signedCbors.get(hash)!,
+    ).body();
+
+  /** The index of the output of `cbor` that carries the successor's thread. */
+  const threadOutput = (cbor: string) =>
+    threadOutputIndex(cbor, dispute().b.unit);
+
+  /** The address the successor's thread is paid to by `move`. */
+  const paidTo = (move: PreparedMove) =>
+    coreToTxOutput(bodyOf(move.hash).outputs().get(threadOutput(move.cbor)!))
+      .address;
+
+  /** The successor's thread where it stands. */
+  const placeOfB = async () => await place(dispute(), dispute().b.unit);
+
+  return { bodyOf, threadOutput, paidTo, placeOfB };
 };

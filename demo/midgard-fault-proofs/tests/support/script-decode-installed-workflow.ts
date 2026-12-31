@@ -409,8 +409,6 @@ export const installScriptDecodeApplication = async ({
     };
   return {
     decision,
-    l1,
-    hubOraclePolicyId,
     turn,
     /** Stops the watcher process and starts another, which has sent
      * nothing. */
@@ -421,6 +419,5 @@ export const installScriptDecodeApplication = async ({
     /** Every transaction the watcher sent for the objective, across
      * restarts, oldest first. */
     sent: () => Object.freeze([...before, ...process.sent()]),
-    close: async () => undefined,
   } as const;
 };

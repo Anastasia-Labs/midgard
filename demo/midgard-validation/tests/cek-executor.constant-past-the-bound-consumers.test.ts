@@ -2,12 +2,15 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI, DataList, DataMap, DataPair } from "../src/uplc-data.js";
 import { ErrorUPLC, type UPLCTerm } from "../src/uplc-term.js";
 import { forced } from "./cek-executor.semantic-presentation.shapes.js";
-import { run, staged } from "./helpers/cek-staged-route-terms.js";
+import {
+  everyStepVerifies,
+  pattern,
+  run,
+} from "./helpers/cek-staged-route-terms.js";
 import { app, data, ifThenElse } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
@@ -19,12 +22,6 @@ import { builtin } from "./helpers/uplc-builtins.js";
  */
 
 const LONG = 12_000;
-
-/** `length` bytes, the pattern moved by `salt`. */
-const pattern = (length: number, salt = 0): Buffer =>
-  Buffer.from(
-    Uint8Array.from({ length }, (_, index) => (index * 7 + salt) & 0xff),
-  );
 
 /** 1,200 integers of nine CBOR bytes each: a list past the bound whose every
  * leaf is within it. */
@@ -39,22 +36,9 @@ const LONG_INTEGER = 2n ** BigInt(8 * LONG - 1) + 5n;
 /** `LONG / 3` three-byte characters. */
 const LONG_TEXT = "€".repeat(LONG / 3);
 
-const call = (builtin: UPLCTerm, ...args: readonly UPLCTerm[]): UPLCTerm =>
-  app(builtin, ...args);
 /** Unit when `condition` holds, else a failure. */
 const check = (condition: UPLCTerm): UPLCTerm =>
   ifThenElse(condition, UPLCConst.unit, new ErrorUPLC());
-
-const everyStepVerifies = (proof: ReturnType<typeof run>): boolean =>
-  (proof.execution?.steps ?? []).every((step) =>
-    verifyMidgardCekCoreStep(
-      step.pre,
-      step.post,
-      step.witness.kind === "executeBuiltinStaged"
-        ? staged(step, 9)
-        : step.witness,
-    ),
-  );
 
 const RUNS: readonly (readonly [
   string,
@@ -64,7 +48,7 @@ const RUNS: readonly (readonly [
   [
     "equalsData of a 12,000-byte Data bytes leaf and itself",
     check(
-      call(
+      app(
         builtin("equalsData"),
         data(new DataB(pattern(LONG))),
         data(new DataB(pattern(LONG))),
@@ -75,7 +59,7 @@ const RUNS: readonly (readonly [
   [
     "equalsData of a 12,000-byte Data bytes leaf and another",
     check(
-      call(
+      app(
         builtin("equalsData"),
         data(new DataB(pattern(LONG))),
         data(new DataB(pattern(LONG, 1))),
@@ -86,7 +70,7 @@ const RUNS: readonly (readonly [
   [
     "equalsData of a Data list of 1,200 integers and itself",
     check(
-      call(
+      app(
         builtin("equalsData"),
         data(new DataList(WIDE_LIST)),
         data(new DataList(WIDE_LIST)),
@@ -97,11 +81,11 @@ const RUNS: readonly (readonly [
   [
     "headList of unListData of a Data list of 1,200 integers",
     check(
-      call(
+      app(
         builtin("equalsData"),
-        call(
+        app(
           forced(builtin("headList"), 1),
-          call(builtin("unListData"), data(new DataList(WIDE_LIST))),
+          app(builtin("unListData"), data(new DataList(WIDE_LIST))),
         ),
         data(WIDE_LIST[0]!),
       ),
@@ -111,13 +95,13 @@ const RUNS: readonly (readonly [
   [
     "the key of unMapData of a Data map with a 10,000-byte key",
     check(
-      call(
+      app(
         builtin("equalsData"),
-        call(
+        app(
           forced(builtin("fstPair"), 2),
-          call(
+          app(
             forced(builtin("headList"), 1),
-            call(
+            app(
               builtin("unMapData"),
               data(
                 new DataMap([
@@ -135,12 +119,9 @@ const RUNS: readonly (readonly [
   [
     "lengthOfByteString of a 12,000-byte string",
     check(
-      call(
+      app(
         builtin("equalsInteger"),
-        call(
-          builtin("lengthOfByteString"),
-          UPLCConst.byteString(pattern(LONG)),
-        ),
+        app(builtin("lengthOfByteString"), UPLCConst.byteString(pattern(LONG))),
         UPLCConst.int(BigInt(LONG)),
       ),
     ),
@@ -149,9 +130,9 @@ const RUNS: readonly (readonly [
   [
     "sha2_256 of a 12,000-byte string",
     check(
-      call(
+      app(
         builtin("equalsByteString"),
-        call(builtin("sha2_256"), UPLCConst.byteString(pattern(LONG))),
+        app(builtin("sha2_256"), UPLCConst.byteString(pattern(LONG))),
         UPLCConst.byteString(
           createHash("sha256").update(pattern(LONG)).digest(),
         ),
@@ -162,11 +143,11 @@ const RUNS: readonly (readonly [
   [
     "encodeUtf8 of a 12,000-byte multibyte string",
     check(
-      call(
+      app(
         builtin("equalsInteger"),
-        call(
+        app(
           builtin("lengthOfByteString"),
-          call(builtin("encodeUtf8"), UPLCConst.str(LONG_TEXT)),
+          app(builtin("encodeUtf8"), UPLCConst.str(LONG_TEXT)),
         ),
         UPLCConst.int(BigInt(LONG)),
       ),
@@ -176,9 +157,9 @@ const RUNS: readonly (readonly [
   [
     "addInteger onto an integer of 12,000 magnitude bytes",
     check(
-      call(
+      app(
         builtin("equalsInteger"),
-        call(
+        app(
           builtin("addInteger"),
           UPLCConst.int(LONG_INTEGER),
           UPLCConst.int(1n),

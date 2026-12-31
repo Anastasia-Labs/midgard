@@ -34,6 +34,9 @@ export type HistoryEventBlockInput = {
   endTime: bigint;
 };
 
+export const sortEntries = (entries: DaBlockEntry[]) =>
+  entries.sort(([left], [right]) => left.localeCompare(right));
+
 /** An event resolved by the shared authenticated history reader. */
 export type StagedHistoryEvent = {
   order: SDKUsers.DepositUTxO | SDKUsers.WithdrawalUTxO;
@@ -300,14 +303,12 @@ export const retainJourneyWithdrawals = async (
     transitionTraceRoot: transitionRoot.root,
   };
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
-  const sort = (entries: DaBlockEntry[]) =>
-    entries.sort(([left], [right]) => left.localeCompare(right));
   const block: DaBlock = {
     ...base.block,
     header,
-    withdrawals: sort(withdrawals),
-    eventToStep: sort(mappings),
-    transitionTrace: sort(transitions),
+    withdrawals: sortEntries(withdrawals),
+    eventToStep: sortEntries(mappings),
+    transitionTrace: sortEntries(transitions),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return checkedJourneyConstruction(

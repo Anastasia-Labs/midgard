@@ -33,12 +33,11 @@ export const createProtectedOutputSignerMissingRecoveryAdapter = (
         classification.selected.detectionId,
       ),
   );
-  const assembled = assembleBoundManifestBoundFamilyWorkflow(
+  return assembleBoundManifestBoundFamilyWorkflow(
     PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION,
     workflow.deployment,
     { config, material },
   );
-  return { ...assembled };
 };
 
 export type ManifestBoundProtectedOutputSignerMissingWorkflow =

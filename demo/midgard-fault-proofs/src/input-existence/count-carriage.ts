@@ -5,6 +5,7 @@ import {
   type BuildTxWithRedeemer,
   Data,
   type Network,
+  type TxBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
 
@@ -77,31 +78,29 @@ export const prepareCountedMembershipCarriage = <K, V>({
         publishedChunks: publishedProofChunks,
         label,
       }),
-    attachWithdrawal: (tx: Parameters<typeof validator.attach>[0]) =>
-      validator.attach(
-        published
-          ? tx.withdraw(rewardAddress, 0n, ((ctx) =>
-              chunkedMembershipClaimRedeemer({
-                merkleRoot: witness.phas_root,
-                keyBytes,
-                valueBytes,
-                orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
-                  ctx,
-                  chunks: publishedProofChunks,
-                  label,
-                }),
-              })) satisfies BuildTxWithRedeemer)
-          : tx.withdraw(
-              rewardAddress,
-              0n,
-              encodeRawPhasMembershipProofRedeemer({
-                root: witness.phas_root,
-                keyBytes,
-                valueBytes,
-                membershipProofCbor: Data.to(witness.proof, SDK.Proof),
+    attachWithdrawal: (tx: TxBuilder) =>
+      published
+        ? tx.withdraw(rewardAddress, 0n, ((ctx) =>
+            chunkedMembershipClaimRedeemer({
+              merkleRoot: witness.phas_root,
+              keyBytes,
+              valueBytes,
+              orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
+                ctx,
+                chunks: publishedProofChunks,
+                label,
               }),
-            ),
-      ),
+            })) satisfies BuildTxWithRedeemer)
+        : tx.withdraw(
+            rewardAddress,
+            0n,
+            encodeRawPhasMembershipProofRedeemer({
+              root: witness.phas_root,
+              keyBytes,
+              valueBytes,
+              membershipProofCbor: Data.to(witness.proof, SDK.Proof),
+            }),
+          ),
     referenceScriptCandidates: [
       { role: label, utxo: reference, expectedScript: script },
     ],

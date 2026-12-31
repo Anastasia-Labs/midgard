@@ -45,7 +45,7 @@ import {
   requireRecord,
 } from "./json-file.js";
 import {
-  compareUtxoOutRefs,
+  compareOutRefs,
   outRefLabel,
   type ResolvedProverSigner,
 } from "./runtime.js";
@@ -397,7 +397,7 @@ export const selectFeeInput = (walletUtxos: readonly UTxO[]): UTxO => {
       if (rightLovelace < leftLovelace) {
         return -1;
       }
-      return compareUtxoOutRefs(left, right);
+      return compareOutRefs(left, right);
     });
   const feeInput = candidates[0];
   if (feeInput === undefined) {
@@ -462,9 +462,6 @@ export const makeComputationThreadSuccessRedeemer =
       FraudProofComputationThreadRedeemer,
     );
   };
-
-export const PEXCLUDES_EXCLUSION_WITHDRAW_TITLE =
-  "pexcludes.exclusion.withdraw";
 
 /**
  * Encodes a `MidgardTxInput` as the node's ledger MPF key: the §5.3 field-0/1

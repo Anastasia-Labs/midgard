@@ -12,12 +12,12 @@ import {
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
-import type {
-  FactStore,
-  FactStoreOptions,
-  FollowerProjection,
-  OutRef,
-  TrackedSet,
+import {
+  type FactStore,
+  type FactStoreOptions,
+  type FollowerProjection,
+  mergeTrackedSets,
+  type OutRef,
 } from "@al-ft/midgard-l1-follower";
 import {
   eventProjection,
@@ -71,20 +71,13 @@ import {
   AVAILABILITY,
   type DaCopy,
   envelope,
+  type ForeignDaState,
   payloadOf,
 } from "./landed-blocks-replay-foreign.availability.js";
 import { provideDatabaseLayers } from "./utils.js";
 
 export const K = 2;
 export const NETWORK = "Preprod" as const;
-
-const union = (...sets: TrackedSet[]): TrackedSet => ({
-  addresses: new Set(sets.flatMap((set) => [...set.addresses])),
-  paymentCredentials: new Set(
-    sets.flatMap((set) => [...set.paymentCredentials]),
-  ),
-  policies: new Set(sets.flatMap((set) => [...set.policies])),
-});
 
 /** A follower store in the node database with both projections (and `more`), and its chain. */
 export const followChain = async (
@@ -102,7 +95,7 @@ export const followChain = async (
   );
   const chain = new ChainDriver(
     store,
-    union(
+    mergeTrackedSets(
       eventTrackedSet(EVENTS_CONFIG),
       forcedOrderTrackedSet(FORCED_CONFIG),
       ...more.flatMap((projection) => projection.trackedSet ?? []),
@@ -332,17 +325,10 @@ export const depositBlock = async (entry: {
   });
 };
 
-export { envelope };
-
-/** The DA row the node retains for `copy`, optionally altered. */
-export const retainedRow = async (
-  copy: DaCopy,
-  alter: (row: RetainedBlock) => RetainedBlock = (row) => row,
-) => {
+/** The DA row the node retains for `copy`. */
+export const retainedRow = async (copy: DaCopy) => {
   const { headerHash, header } = payloadOf(copy);
-  return alter(
-    fetchedBlock(headerHash, header, header.endTime, await envelope(copy)),
-  );
+  return fetchedBlock(headerHash, header, header.endTime, await envelope(copy));
 };
 
 export const HUB_ORACLE_POLICY_ID = AVAILABILITY.deploymentIdentity;
@@ -406,10 +392,7 @@ export const inNode = <A, E>(
 export const inputFor = async (
   store: FactStore,
   foreign: ForeignBlock,
-  daState?: {
-    readonly daCommitment: string;
-    readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
-  },
+  daState?: ForeignDaState,
 ): Promise<ReplayInput> => {
   const header = foreign.header;
   const view = (await store.currentView())!;

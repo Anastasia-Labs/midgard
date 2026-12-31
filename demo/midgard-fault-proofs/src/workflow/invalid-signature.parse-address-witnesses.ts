@@ -49,47 +49,6 @@ export type AdmittedArtifact = Readonly<{
 
 const HEX_64 = /^[0-9a-f]{128}$/u;
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-export const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
-  const parsed = exactArtifactRecord(
-    value,
-    ["addr_tx_wits_hash", "script_tx_wits_hash", "redeemer_tx_wits_hash"],
-    "invalid-signature witness set",
-  );
-  return Object.freeze({
-    addr_tx_wits_hash: canonicalHex(
-      parsed.addr_tx_wits_hash,
-      HEX_32,
-      "address-witness hash",
-    ),
-    script_tx_wits_hash: canonicalHex(
-      parsed.script_tx_wits_hash,
-      HEX_32,
-      "script-witness hash",
-    ),
-    redeemer_tx_wits_hash: canonicalHex(
-      parsed.redeemer_tx_wits_hash,
-      HEX_32,
-      "redeemer-witness hash",
-    ),
-  });
-};
-
 export const parseAddressWitnesses = (
   value: unknown,
 ): readonly MidgardAddressWitness[] => {

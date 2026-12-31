@@ -13,7 +13,6 @@ import {
 import { hashMidgardCekDataNode } from "./cek-semantic.js";
 import {
   advanceValidatedMidgardCekSourceBlob,
-  encodeValidatedMidgardCekSourceBlobControl,
   finalizeValidatedMidgardCekSourceBlob,
   initialMidgardCekSourceBlobControl,
   isWellFormedMidgardCekSourceBlobControl,
@@ -21,6 +20,7 @@ import {
   type MidgardCekSourceBlobSpan,
   MidgardCekSourceBlobStages,
   nextValidatedMidgardCekSourceBlobSpan,
+  optionalBlobDataCbor,
 } from "./cek-source-blob.js";
 import { encodeCbor, encodeCborArrayRaw } from "./codec/cbor.js";
 
@@ -164,17 +164,6 @@ export const initialMidgardCekDataIntegerControl = ({
   }
   return control;
 };
-
-const optionalBlobDataCbor = (
-  blob: MidgardCekSourceBlobControl | null,
-): Buffer =>
-  blob === null
-    ? Buffer.from("d87a80", "hex")
-    : Buffer.concat([
-        Buffer.from("d8799f", "hex"),
-        encodeValidatedMidgardCekSourceBlobControl(blob),
-        Buffer.from([0xff]),
-      ]);
 
 export const encodeMidgardCekDataIntegerControl = (
   control: MidgardCekDataIntegerControl,

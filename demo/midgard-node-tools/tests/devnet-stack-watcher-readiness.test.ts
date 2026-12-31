@@ -2,24 +2,10 @@ import { createServer } from "node:http";
 
 import { expect, it } from "vitest";
 
-import { type RunEnv, servicePorts } from "../src/devnet-stack/layout.js";
+import { servicePorts } from "../src/devnet-stack/layout.js";
 import { probeServiceReadiness } from "../src/devnet-stack/service-readiness.js";
 import type { ServiceSpec } from "../src/devnet-stack/supervisor.js";
-
-const run: RunEnv = {
-  runId: "synthetic",
-  composeProject: "synthetic",
-  networkMagic: 42,
-  ogmiosPort: 2337,
-  kupoPort: 2442,
-  postgresPort: 5432,
-  postgresUser: "synthetic",
-  postgresPassword: "synthetic",
-  postgresDatabase: "synthetic",
-  cardanoImage: "synthetic",
-  postgresImage: "synthetic",
-  portOffset: 0,
-};
+import { syntheticRunEnv as run } from "./support/synthetic-run-env.js";
 
 it.each([200, 503, 401])(
   "the real stack URL probe accepts readiness only on HTTP success: %s",

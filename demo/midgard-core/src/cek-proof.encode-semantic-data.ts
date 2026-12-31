@@ -57,9 +57,9 @@ const COMMITTED_LEAF_MESSAGE =
  * whose bytes it does not have; without, it only runs the checks, and a
  * subtree reached twice (a shared value) is checked once.
  *
- * The walk uses an explicit stack and checks the tree in the recursive
- * encoder's order: items and map entries left to right, and a constructor's
- * fields before its header. A value that contains itself is refused.
+ * The walk uses an explicit stack and checks the tree in this order: items and
+ * map entries left to right, and a constructor's fields before its header. A
+ * value that contains itself is refused.
  */
 const walkSemanticData = (
   value: SemanticDataValue,

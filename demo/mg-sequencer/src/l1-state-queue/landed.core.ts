@@ -177,7 +177,7 @@ export type ProjectedRow = Readonly<{
 export const asBuffer = (value: unknown): Buffer =>
   Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
 
-const asBigIntOrNull = (value: unknown): bigint | null =>
+export const asBigIntOrNull = (value: unknown): bigint | null =>
   value == null ? null : BigInt(value as string | number | bigint);
 
 export const outRefText = (txHash: Buffer, index: number): string =>

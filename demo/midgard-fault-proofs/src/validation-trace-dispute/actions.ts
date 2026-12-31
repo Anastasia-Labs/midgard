@@ -10,11 +10,11 @@
 import { CML } from "@lucid-evolution/lucid";
 
 import {
-  exact,
   OUT_REF,
   sha256,
 } from "../workflow/field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import type { FraudProofWorkflowAction } from "../workflow/orchestrator.js";
+import { exactArtifactRecord } from "../workflow/plain-record.js";
 
 export const VALIDATION_TRACE_DISPUTE_ACTION =
   "midgard-validation-trace-dispute-action-v1" as const;
@@ -99,7 +99,7 @@ export const validationTraceAction = (
 export const parseValidationTraceAction = (
   action: FraudProofWorkflowAction,
 ): ParsedValidationTraceAction => {
-  const input = exact(
+  const input = exactArtifactRecord(
     action.input,
     ["schemaVersion", "stage", "consumes"],
     "validation-trace action",

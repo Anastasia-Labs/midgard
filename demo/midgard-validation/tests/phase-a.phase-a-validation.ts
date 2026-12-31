@@ -41,14 +41,9 @@ describe("phase A validation", () => {
   it("keeps the exported single-tx validator identical to the batch reference", async () => {
     const fixture = makeNativeTx();
     const queued = makeQueued(fixture.txId, fixture.txCbor);
-    const config = {
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
-    };
-    const single = validatePhaseASingle(queued, config);
+    const single = validatePhaseASingle(queued, phaseAConfig);
     const batch = await Effect.runPromise(
-      runPhaseAValidation([queued], config),
+      runPhaseAValidation([queued], phaseAConfig),
     );
     expect(
       "ledgerTx" in single ? batch.accepted[0] : batch.rejected[0],

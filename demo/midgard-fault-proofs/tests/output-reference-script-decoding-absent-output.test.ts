@@ -7,7 +7,6 @@
  * and the route holds at the 761-output tier-3 maximum, through the field
  * grammar certificate for a coordinate past the field.
  */
-import { encodeCbor } from "@al-ft/midgard-core";
 import { forcedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
@@ -23,6 +22,7 @@ import {
 } from "../src/proof-fit/van-rossem.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { deployHarnessFieldGrammarCertificate } from "./support/field-grammar-certificate-deployment-fixture.js";
+import { maxShapeOutputCbor } from "./support/max-shape-output.js";
 import {
   createMeasurementRecorder,
   makeOutputReferenceHarness,
@@ -33,6 +33,7 @@ import {
 import {
   commitForcedBlock,
   type ForcedLeaf,
+  forcedSourceOf,
   publishFamilyReferences,
 } from "./support/output-reference-script-decoding-emulator.commit-forced-block.js";
 import { makeOutputReferenceStages } from "./support/output-reference-script-decoding-emulator.make-output-reference-stages.js";
@@ -64,12 +65,6 @@ const forcedEvidence = (leaf: ForcedLeaf, outputIndex: bigint) =>
     canonicalTransactionCbor: leaf.canonicalCbor,
   });
 
-const forcedSourceOf = (leaf: ForcedLeaf) => ({
-  compactCborHex: leaf.transaction.submitted_source.compact_cbor,
-  witnessSetCompactCborHex:
-    leaf.transaction.submitted_source.witness_set_compact_cbor,
-});
-
 /** A forced block of `leaves`, the family's references and its stage drivers. */
 const forcedScenario = async (
   leaves: Parameters<typeof commitForcedBlock>[1],
@@ -88,16 +83,6 @@ const forcedScenario = async (
 
 /** 761 outputs of 43 preimage bytes fill field 2 to the tier-3 maximum. */
 const MAX_OUTPUT_COUNT = 761;
-
-/** One canonical output: enterprise pubkey address, lovelace only. */
-const maxShapeOutputCbor = (index: number): Buffer =>
-  Buffer.concat([
-    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
-    Buffer.alloc(28, (0x40 + index) % 0x100),
-    Buffer.from([0x01, 0x82]),
-    encodeCbor(5_000_000n + BigInt(index)),
-    Buffer.from([0xa0]),
-  ]);
 
 describe("outputReferenceScriptDecoding forced rejection of an absent output", () => {
   it("convicts rejections naming an output past the last and a negative output, and refuses a claim that a held output is absent", async () => {

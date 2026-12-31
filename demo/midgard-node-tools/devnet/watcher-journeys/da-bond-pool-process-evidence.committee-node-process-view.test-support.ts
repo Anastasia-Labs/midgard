@@ -1,5 +1,3 @@
-import "./da-bond-pool-process-evidence.da-bond-cli-submit-evidence.test-support.js";
-
 import { describe, expect, it } from "vitest";
 
 import { parseDaBondPoolReadyz } from "./da-bond-pool-process-evidence.check-da-bond-cli-submit-evidence.js";

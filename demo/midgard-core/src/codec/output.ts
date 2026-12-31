@@ -18,6 +18,7 @@ import {
   type MidgardDatum,
 } from "./datum.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 import {
   decodeMidgardValueAt,
   encodeMidgardValue,
@@ -38,14 +39,6 @@ export type MidgardTxOutput = {
   readonly value: MidgardValue;
   readonly datum?: MidgardDatum;
   readonly script_ref?: MidgardVersionedScript;
-};
-
-const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
 };
 
 const readRawItem = (

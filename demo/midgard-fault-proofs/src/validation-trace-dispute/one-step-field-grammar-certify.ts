@@ -331,7 +331,11 @@ export const validationTraceFieldGrammarCertification = ({
         continue;
       if (
         (await findValidationTraceFieldGrammarCertificate({
-          ...{ lucid, deployment, material, fieldIndex, owner },
+          lucid,
+          deployment,
+          material,
+          fieldIndex,
+          owner,
         })) !== undefined
       )
         continue;
@@ -365,7 +369,11 @@ export const validationTraceFieldGrammarCertification = ({
         );
       if (
         (await findValidationTraceFieldGrammarCertificate({
-          ...{ lucid, deployment, material, fieldIndex, owner },
+          lucid,
+          deployment,
+          material,
+          fieldIndex,
+          owner,
         })) !== undefined
       )
         throw new WorkflowActionChangedError(

@@ -4,10 +4,8 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type Assets,
   CML,
-  credentialToAddress,
   generateSeedPhrase,
   type TxSignBuilder,
-  type UTxO,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -28,21 +26,12 @@ import {
   SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
   settlementWalletAddress,
 } from "../src/services/settlement.types.js";
+import {
+  COINS_PER_BYTE,
+  mkReserve,
+} from "./helpers/settlement-reserve-utxos.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 import { makeReserveLifecycleBuilderFixture } from "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
-
-const COINS_PER_BYTE = 4_310n;
-const TEST_RESERVE_ADDR = credentialToAddress("Preprod", {
-  type: "Script",
-  hash: "ab".repeat(28),
-});
-
-const mkReserve = (index: number, assets: Assets): UTxO => ({
-  txHash: "aa".repeat(32),
-  outputIndex: index,
-  address: TEST_RESERVE_ADDR,
-  assets,
-});
 
 const mkDeposit = (
   index: number,
@@ -144,7 +133,6 @@ describe("stateless settlement wallet isolation & planner", () => {
     });
     expect(action.kind).toBe("settle_withdrawals");
     if (action.kind !== "settle_withdrawals") return;
-    expect(action.items).toHaveLength(2);
     expect(action.items.map((item) => item.kind)).toEqual([
       "direct_payout",
       "refund_invalid",

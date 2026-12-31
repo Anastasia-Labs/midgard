@@ -20,6 +20,7 @@ import {
   runStackWorkflow,
   type StackStep,
 } from "../src/full-stack/workflow.js";
+import { committeeReady } from "./full-stack-runtime.fixtures.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -258,13 +259,6 @@ describe("stack input and payout verification", () => {
   });
 });
 
-const committeeReady = (signerIndex: number) => ({
-  ready: true,
-  deployment: {
-    hubOraclePolicyId: "a".repeat(56),
-  },
-  peer: { signerIndex, localPeerId: `peer-${signerIndex}` },
-});
 describe("published stack readiness schemas", () => {
   const ready = {
     hubOraclePolicyId: "a".repeat(56),

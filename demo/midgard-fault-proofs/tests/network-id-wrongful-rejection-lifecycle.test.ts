@@ -787,8 +787,3 @@ describe("networkId wrongful-rejection real lifecycle", () => {
     await stages.remove();
   }, 1_800_000);
 });
-
-export {
-  MAXIMUM_CERTIFIED_OUTPUT_COUNT,
-  MAXIMUM_SUPPORTED_OUTPUT_COUNT,
-} from "./support/network-id-shapes.js";

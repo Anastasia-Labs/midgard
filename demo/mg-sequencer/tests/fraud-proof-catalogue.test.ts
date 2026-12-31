@@ -52,8 +52,6 @@ describe("Fraud Proof Catalogue Root", () => {
         ),
       );
       // The tail IDs are a wire contract with the on-chain catalogue.
-      // `zeroInput` was appended at index 5, which shifted
-      // `validationTraceDispute` from 00000005 to 00000006.
       expect(indexedFraudProofs[5][0].toString("hex")).toBe("00000005");
       expect(indexedFraudProofs[5][2]).toBe("zeroInput");
       expect(indexedFraudProofs[6][0].toString("hex")).toBe("00000006");

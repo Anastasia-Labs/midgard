@@ -17,8 +17,6 @@ import {
 
 export const LIFECYCLE_TIMEOUT_MS = 600_000;
 
-export const HEADER_END_TIME_LEAD_MS = 900_000;
-
 /** The withdraw delay the preprod-testing blueprint compiles in. */
 export const PREPROD_TESTING_WITHDRAW_DELAY_MS = BigInt(
   DEPLOYMENT_PROFILES["preprod-testing"].timing.da_bond_withdraw_delay_ms,

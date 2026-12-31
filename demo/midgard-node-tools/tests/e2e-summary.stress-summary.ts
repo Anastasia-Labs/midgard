@@ -57,17 +57,15 @@ export const step = ({
 export const submittedObservation = ({
   stepId,
   txHash,
-  field = "$.txHash",
 }: {
   readonly stepId: string;
   readonly txHash: string;
-  readonly field?: string;
 }): TxObservation => ({
   txHash,
   role: "submitted",
   status: "submitted",
   source: "parsedJson",
-  field,
+  field: "$.txHash",
   stepId,
 });
 
@@ -202,7 +200,6 @@ export const stressSummary = (
         observedCommittedCount: merged.observedCommittedCount,
         startedAt: merged.startedAt,
         submissionFinishedAt: merged.submissionFinishedAt,
-        finishedAt: merged.finishedAt,
         transactions: merged.transactions,
       }),
   };

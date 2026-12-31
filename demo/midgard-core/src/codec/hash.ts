@@ -41,10 +41,6 @@ export const computeHash32 = (value: Uint8Array): Buffer =>
 export const computeHash28 = (value: Uint8Array): Buffer =>
   Buffer.from(midgardBlake2b(value, { dkLen: HASH28_LENGTH }));
 
-/**
- * Recomputes the payload hash and fails if it does not match the expected
- * value.
- */
 export const ensureHashMatch = (
   expectedHash: Uint8Array,
   payload: Uint8Array,

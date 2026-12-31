@@ -12,9 +12,9 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
-import { exact } from "../workflow/field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import type { WorkflowJsonObject } from "../workflow/identity.js";
 import type { FraudProofWorkflowAdapterContext } from "../workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
+import { exactArtifactRecord } from "../workflow/plain-record.js";
 import type { ValidationTraceClaimMaterial } from "./claim-material.js";
 
 export const VALIDATION_TRACE_DISPUTE_ARTIFACT =
@@ -82,7 +82,7 @@ const requireHex = (value: unknown, pattern: RegExp, label: string): string => {
 export const parseValidationTraceDisputeArtifact = (
   value: WorkflowJsonObject,
 ): ValidationTraceDisputeArtifact => {
-  const fields = exact(
+  const fields = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -99,7 +99,7 @@ export const parseValidationTraceDisputeArtifact = (
   );
   if (fields.schemaVersion !== VALIDATION_TRACE_DISPUTE_ARTIFACT)
     throw new Error("validation-trace artifact has another schema");
-  const proof = exact(
+  const proof = exactArtifactRecord(
     fields.terminalProof,
     ["stateIndex", "stateHash", "siblings"],
     "validation-trace artifact terminal proof",

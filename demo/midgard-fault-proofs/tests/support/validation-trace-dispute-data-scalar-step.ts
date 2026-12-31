@@ -3,11 +3,7 @@
  * scripts that take two such steps over constants past the bound, the step
  * of our trace that takes each, and our window over a step with its post
  * state returning another result. */
-import {
-  hashMidgardCekMachineState,
-  hashMidgardValidationMachineState,
-  hashMidgardValidationWorkWitness,
-} from "@al-ft/midgard-core";
+import { hashMidgardValidationMachineState } from "@al-ft/midgard-core";
 import {
   hashMidgardCekDirectValueWitness,
   type MidgardCekDirectValueWitness,
@@ -18,6 +14,7 @@ import type { ValidationTraceSteps } from "@al-ft/midgard-validation/validation-
 
 import type { ValidationTraceClaimMaterial } from "../../src/validation-trace-dispute/claim-material.js";
 import { FlatBits, program } from "./script-decode-walk-shapes.js";
+import { windowWithPost } from "./validation-trace-dispute-compute-constant-step.js";
 
 /** Flat builtin tags of the Data scalar steps. */
 export const DATA_SCALAR_TAG = Object.freeze({
@@ -219,60 +216,13 @@ export const resultOfAnotherLeaf = ({ result }: DataScalarStep) => {
 /** Our window over the step with its post state returning `result` and its
  * witness naming it: the successor's work witness binds that post state. */
 export const windowReturning = (
-  { agreedUpTo, ours }: DataScalarStep,
+  step: DataScalarStep,
   result: MidgardCekDirectValueWitness,
-): ValidationTraceSteps => {
-  const pre = ours.states[agreedUpTo]!;
-  const successor = ours.states[agreedUpTo + 1]!;
-  const witness = ours.witnesses[agreedUpTo]!;
-  const next = ours.witnesses[agreedUpTo + 1]!;
-  const auxiliary = witness.auxiliary;
-  if (
-    auxiliary?.kind !== "cekCoreStep" ||
-    auxiliary.step.witness.kind !== "executeBuiltinSemantic"
-  )
-    throw new Error("the step is not a semantic builtin step");
-  const post = {
-    ...auxiliary.step.post,
-    focusRoot: hashMidgardCekDirectValueWitness(result),
-  };
-  const postHash = hashMidgardCekMachineState(auxiliary.step.post);
-  const at = next.cbor.indexOf(postHash);
-  if (at === -1 || next.cbor.indexOf(postHash, at + 1) !== -1)
-    throw new Error("the successor's work witness names the post state once");
-  const cbor = Buffer.concat([
-    next.cbor.subarray(0, at),
-    hashMidgardCekMachineState(post),
-    next.cbor.subarray(at + postHash.length),
-  ]);
-  return {
-    states: {
-      [agreedUpTo]: pre,
-      [agreedUpTo + 1]: {
-        ...successor,
-        workRoot: hashMidgardValidationWorkWitness({
-          phase: next.phase,
-          programCounter: next.programCounter,
-          witnessCbor: cbor,
-        }),
-      },
-    },
-    witnesses: {
-      [agreedUpTo]: {
-        ...witness,
-        auxiliary: {
-          kind: "cekCoreStep",
-          step: {
-            pre: auxiliary.step.pre,
-            post,
-            witness: { ...auxiliary.step.witness, result },
-          },
-        },
-      },
-      [agreedUpTo + 1]: { ...next, cbor },
-    },
-  };
-};
+): ValidationTraceSteps =>
+  windowWithPost(step, hashMidgardCekDirectValueWitness(result), {
+    ...step.witness,
+    result,
+  });
 
 /** The hash of the successor state of `window` after the step. */
 export const successorHashOf = (

@@ -91,7 +91,7 @@ export const buildObserverOrderInvalidStep02 = async ({
       : undefined;
   if (
     selected === undefined ||
-    selected.observer_index !== BigInt(evidence.observerIndex)
+    selected.observer_index !== evidence.observerIndex
   )
     throw new Error("observerOrderInvalid: step-02 datum coordinate changed");
   const items = decodeMidgardFieldPreimage(
@@ -134,7 +134,7 @@ export const buildObserverOrderInvalidStep02 = async ({
   });
   const nextData = {
     subject: evidence.subject,
-    observer_index: BigInt(evidence.observerIndex),
+    observer_index: evidence.observerIndex,
     checkpoint_hash: hashObserverOrderWalkCheckpoint(staged.initialWalk),
     seen: 0n,
     previous_observer: "",

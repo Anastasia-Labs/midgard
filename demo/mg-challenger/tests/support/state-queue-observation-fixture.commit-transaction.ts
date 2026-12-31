@@ -25,7 +25,7 @@ type ProtocolAuthority = ReturnType<
   typeof watcherDeploymentProtocolScriptAuthority
 >;
 
-const value = (policyId: string, assetName: string): CML.Value => {
+export const value = (policyId: string, assetName: string): CML.Value => {
   const multiasset = CML.MultiAsset.new();
   multiasset.set(
     CML.ScriptHash.from_hex(policyId),
@@ -104,23 +104,19 @@ export const initializationTransaction = (
       undefined,
     ),
   );
-  {
-    outputs.add(
-      CML.TransactionOutput.new(
-        CML.Address.from_bech32(correctionLockAddress),
-        value(
-          authority.protocolScriptHashes.hubOracleMint,
-          SDK.CORRECTION_LOCK_ASSET_NAME,
-        ),
-        CML.DatumOption.new_datum(
-          CML.PlutusData.from_cbor_hex(
-            Data.to("Idle", SDK.CorrectionLockDatum),
-          ),
-        ),
-        undefined,
+  outputs.add(
+    CML.TransactionOutput.new(
+      CML.Address.from_bech32(correctionLockAddress),
+      value(
+        authority.protocolScriptHashes.hubOracleMint,
+        SDK.CORRECTION_LOCK_ASSET_NAME,
       ),
-    );
-  }
+      CML.DatumOption.new_datum(
+        CML.PlutusData.from_cbor_hex(Data.to("Idle", SDK.CorrectionLockDatum)),
+      ),
+      undefined,
+    ),
+  );
   outputs.add(
     CML.TransactionOutput.new(
       CML.Address.from_bech32(protocolParamsAddress),
@@ -214,10 +210,9 @@ export const commitTransaction = (
     scriptHashToCredential(authority.protocolScriptHashes.stateQueueSpend),
   );
   const headerCborHex = Data.to(nodeHeader, SDK.Header);
-  const computedHeaderHash = computeHash28(
+  const nodeAssetHeaderHash = computeHash28(
     Buffer.from(headerCborHex, "hex"),
   ).toString("hex");
-  const nodeAssetHeaderHash = computedHeaderHash;
   const stateQueueNode: SDK.StateQueueNode = {
     proven_fraud: null,
     header: nodeHeader,

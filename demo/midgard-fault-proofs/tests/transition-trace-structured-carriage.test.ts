@@ -8,7 +8,8 @@ import {
   TransitionTraceCarriedFinalSpendRedeemer,
   TransitionTraceRouteCarriedSpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { Constr, Data, type UTxO } from "@lucid-evolution/lucid";
+import { h28, h32 } from "@al-ft/midgard-test-support/hex";
+import { Constr, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { transitionProofCbor } from "../src/transition-trace/proof-material.js";
@@ -25,28 +26,16 @@ import {
   transitionTraceFinalIndex,
 } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
 import { makeTransitionTraceRouteSpendRedeemer } from "../src/transition-trace/submit.make-transition-trace-route-spend-redeemer.js";
-import { makeHeader } from "./support/emulator/header-fixtures.js";
 import { syntheticDeepMembershipProof } from "./support/synthetic-deep-proof.js";
-
-const h28 = (b: number) => b.toString(16).padStart(2, "0").repeat(28);
-const h32 = (b: number) => b.toString(16).padStart(2, "0").repeat(32);
-
-const mkUtxo = (txByte: number, outputIndex: number, datum?: string): UTxO => ({
-  txHash: h32(txByte),
-  outputIndex,
-  assets: { lovelace: 2_000_000n },
-  address: "addr_test1materials",
-  ...(datum === undefined ? {} : { datum }),
-});
-
-const sampleHeader = makeHeader(h28(0xbb), 1_000);
-const sampleHeaderHash = h28(0xaa);
-const sampleProver = h28(0x55);
-const sampleId = { transactionId: h32(0x11), outputIndex: 0n };
-const sampleAddr: SDK.AddressData = {
-  paymentCredential: { PublicKeyCredential: [h28(0x22)] },
-  stakeCredential: null,
-};
+import {
+  mkCtx,
+  mkUtxo,
+  sampleAddr,
+  sampleHeader,
+  sampleHeaderHash,
+  sampleId,
+  sampleProver,
+} from "./support/transition-trace-structured-carriage-fixtures.js";
 
 const mkTraceProof = (
   eventKey: SDK.EventKey,
@@ -84,38 +73,6 @@ const mkEventToStep = (
   value: { step_index: 0n, phase },
   proof,
 });
-
-const mkCtx = ({
-  threadUtxo,
-  outputUtxo,
-  referenceInputs,
-  fraudProofPolicyId,
-}: {
-  readonly threadUtxo: UTxO;
-  readonly outputUtxo: UTxO;
-  readonly referenceInputs: readonly UTxO[];
-  readonly fraudProofPolicyId?: string;
-}) =>
-  ({
-    ownPurpose: { tag: "spend", input: threadUtxo },
-    inputs: [threadUtxo],
-    outputs: [outputUtxo],
-    referenceInputs,
-    inputIndex: (u: UTxO) =>
-      u.txHash === threadUtxo.txHash && u.outputIndex === threadUtxo.outputIndex
-        ? 0n
-        : undefined,
-    referenceInputIndex: (u: UTxO) => {
-      const idx = referenceInputs.findIndex(
-        (r) => r.txHash === u.txHash && r.outputIndex === u.outputIndex,
-      );
-      return idx < 0 ? undefined : BigInt(idx);
-    },
-    redeemers:
-      fraudProofPolicyId === undefined
-        ? []
-        : [{ tag: "mint", index: 1n, policyId: fraudProofPolicyId }],
-  }) as never;
 
 describe("transition_trace Wave-1 StructuredCarriage (commitments & deep direct proofs)", () => {
   it("computes pyieldStructuredCommitment byte-for-byte for Deposit (wTag=3), L2 (wTag=4), and Forced (wTag=5)", () => {

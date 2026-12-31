@@ -50,7 +50,6 @@ import {
   hopFrom,
   maximumConstantScript,
   otherWindow,
-  place,
   secondCaseAtTheStep,
 } from "./support/validation-trace-dispute-compute-constant-step.js";
 import { landWith } from "./support/validation-trace-dispute-defender-moves.js";
@@ -63,6 +62,7 @@ import {
   awaitLastSlotAtOrBefore,
   defendTwoThreads,
   liveCase,
+  place,
   threadClosed,
   type TwoThreadCase,
 } from "./support/validation-trace-dispute-one-step-case.js";

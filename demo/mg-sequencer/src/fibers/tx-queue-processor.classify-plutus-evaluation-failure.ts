@@ -6,13 +6,6 @@ import {
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 import { Effect, Metric } from "effect";
 
-/**
- * Background validation loop for queued L2 transactions.
- *
- * The processor batches checked txs from the pending pool, judges their
- * Phase A candidates against the ledger (Phase B), applies accepted state
- * patches to the mempool ledger, and records rejections for later inspection.
- */
 export const validationPhaseBLatencyGauge = Metric.gauge(
   "validation_phase_b_latency_ms",
   {

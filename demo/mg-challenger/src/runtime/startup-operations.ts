@@ -114,7 +114,7 @@ export const createWatcherStartupOperations = (): WatcherStartupOperations => {
       latest = Object.freeze({
         stage: latest?.stage ?? "pending",
         outcome: "failed",
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
       });
     },
     attach: (operations: HttpObservability) => {

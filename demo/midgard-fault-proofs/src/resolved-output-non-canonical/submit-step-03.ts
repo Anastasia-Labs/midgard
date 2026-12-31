@@ -25,8 +25,7 @@ import {
   phasMembershipRewardAddress,
   type ResolvedProverSigner,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -179,29 +178,27 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
   }) satisfies BuildTxWithRedeemer;
   const funding = await fundStep(lucid, { signer });
   const signed = await completeStep(
-    membershipCarriage.attach(
-      funding.tx
-        .collectFrom([threadUtxo], redeemer)
-        .readFrom([stepReference, ...membershipCarriage.referenceInputs])
-        .withdraw(
-          membershipAddress,
-          0n,
-          encodeRawPhasMembershipProofRedeemer({
-            root: evidence.resolved.priorRoot,
-            keyBytes,
-            valueBytes: evidence.resolved.descriptorCborHex,
-            membershipProofCbor: evidence.resolved.membershipProofCborHex,
-          }),
-        )
-        .pay.ToContract(
-          contracts.steps[4].spendingScriptAddress,
-          { kind: "inline", value: nextDatum },
-          {
-            lovelace: threadUtxo.assets.lovelace ?? 0n,
-            [threadToken.unit]: 1n,
-          },
-        ),
-    ),
+    funding.tx
+      .collectFrom([threadUtxo], redeemer)
+      .readFrom([stepReference, ...membershipCarriage.referenceInputs])
+      .withdraw(
+        membershipAddress,
+        0n,
+        encodeRawPhasMembershipProofRedeemer({
+          root: evidence.resolved.priorRoot,
+          keyBytes,
+          valueBytes: evidence.resolved.descriptorCborHex,
+          membershipProofCbor: evidence.resolved.membershipProofCborHex,
+        }),
+      )
+      .pay.ToContract(
+        contracts.steps[4].spendingScriptAddress,
+        { kind: "inline", value: nextDatum },
+        {
+          lovelace: threadUtxo.assets.lovelace ?? 0n,
+          [threadToken.unit]: 1n,
+        },
+      ),
     funding,
   );
   if (outputIndex === undefined)

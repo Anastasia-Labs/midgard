@@ -7,8 +7,10 @@
  */
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import { midgardCekBytesMemoryWords } from "../src/cek-memory-size.js";
-import { semanticIntegerMemory } from "../src/cek-proof.commit-semantic-data.js";
+import {
+  midgardCekBytesMemoryWords,
+  midgardCekIntegerMemoryWords,
+} from "../src/cek-memory-size.js";
 import { commitMidgardCekBlob } from "../src/cek-proof.encode-midgard-cek-continuation-frame.js";
 import { type SemanticDataReconstructionSource } from "../src/cek-proof.reconstruct-semantic-data.js";
 import {
@@ -170,7 +172,7 @@ export const addIntegerNode = (
     kind: "integer",
     cborRoot: addBlob(material, cbor),
     cborLength: BigInt(cbor.length),
-    memory: 4n + semanticIntegerMemory(value),
+    memory: 4n + midgardCekIntegerMemoryWords(value),
   });
 
 export const addListNode = (
@@ -222,7 +224,7 @@ export const addConstrNode = (
     kind: "constrLarge",
     constructorCborRoot: addBlob(material, constructorCbor),
     constructorCborLength: BigInt(constructorCbor.length),
-    constructorMemory: 4n + semanticIntegerMemory(constructor),
+    constructorMemory: 4n + midgardCekIntegerMemoryWords(constructor),
     fieldsCount: fields.length,
     fieldsRoot: fields.root,
     cborLength,

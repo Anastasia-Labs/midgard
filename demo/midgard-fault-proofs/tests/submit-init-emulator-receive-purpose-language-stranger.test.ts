@@ -15,12 +15,7 @@
  */
 import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import {
-  Data,
-  generateEmulatorAccount,
-  Lucid,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import type { DirectPurposeRole } from "../src/direct-purpose-family/family.js";
@@ -30,8 +25,8 @@ import {
   RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK,
   RECEIVE_PURPOSE_LANGUAGE_FAMILY,
 } from "../src/receive-purpose-language/index.js";
-import { resolveProverSigner } from "../src/runtime.js";
 import {
+  fundedStranger,
   strangerStep01,
   strangerTransition,
 } from "./support/direct-purpose-stranger.js";
@@ -55,8 +50,6 @@ import {
 } from "./support/receive-purpose-language-emulator.js";
 import { submitDirectPurposeTransition } from "./support/submit-steps.direct-purpose.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
-
-const STRANGER_FUNDING_LOVELACE = 1_000_000_000n;
 
 const SIGNED_BY_PROVER = /has_signed/u;
 
@@ -99,40 +92,11 @@ const scene = async (subject: {
     source: subject.source,
   });
 
-  const stranger = generateEmulatorAccount({ lovelace: 0n });
-  const strangerLucid = await Lucid(harness.emulator, "Custom");
-  const strangerSigner = resolveProverSigner({
-    network,
-    walletSeedPhrase: stranger.seedPhrase,
-  });
-  strangerSigner.selectWallet(strangerLucid);
-  const funding = await harness.funderLucid
-    .newTx()
-    .pay.ToAddress(strangerSigner.address, {
-      lovelace: STRANGER_FUNDING_LOVELACE,
-    })
-    .pay.ToAddress(strangerSigner.address, {
-      lovelace: STRANGER_FUNDING_LOVELACE,
-    })
-    .complete();
-  await harness.funderLucid.awaitTx(
-    await (await funding.sign.withWallet().complete()).submit(),
-  );
-  expect(strangerSigner.paymentKeyHash).not.toBe(
-    harness.proverSigner.paymentKeyHash,
-  );
-  const reference = (role: DirectPurposeRole) => {
-    const found = references.get(role);
-    if (found === undefined) throw new Error(`${role} reference absent`);
-    return found.utxo;
-  };
   return {
     harness,
     references,
-    reference,
     scenario,
-    strangerLucid,
-    strangerSigner,
+    ...(await fundedStranger(harness, references)),
   };
 };
 

@@ -3,9 +3,6 @@ import { bls12_381 } from "@noble/curves/bls12-381.js";
 import { describe, expect, it } from "vitest";
 
 import { midgardCekCoreStepWitnessData } from "../src/cek-data.js";
-import { executeMidgardCekStructuralProgram } from "../src/cek-executor.js";
-import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import { constT, ConstTyTag, UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI, DataList, DataMap, DataPair } from "../src/uplc-data.js";
 import {
@@ -13,39 +10,14 @@ import {
   Case,
   Force,
   Lambda,
-  UPLCProgram,
   type UPLCTerm,
   UPLCVar,
 } from "../src/uplc-term.js";
+import { runAndVerify } from "./helpers/cek-run-and-verify.js";
 import { builtin } from "./helpers/uplc-builtins.js";
-import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
 const app = (...terms: UPLCTerm[]): UPLCTerm =>
   terms.reduce((fn, arg) => new Application(fn, arg));
-
-const runAndVerify = (term: UPLCTerm) => {
-  const flat = encodeMidgardCekCardanoFlatProgram(
-    new UPLCProgram(
-      [1, 1, 0],
-      new Application(new Lambda(UPLCConst.unit), term),
-    ),
-  );
-  const built = buildCekProgramFromRawFlat(flat);
-  const execution = executeMidgardCekStructuralProgram({
-    root: built.termRoot,
-    material: built.material.values(),
-    constantWitnesses: built.constantWitnesses,
-    maxSteps: 100_000,
-  });
-  for (let i = 0; i < execution.steps.length; i += 1) {
-    const step = execution.steps[i]!;
-    expect(
-      verifyMidgardCekCoreStep(step.pre, step.post, step.witness),
-      `step ${i} (${step.witness.kind})`,
-    ).toBe(true);
-  }
-  return execution;
-};
 
 const makeValue = (count: number, prefix = 0x10, neg = false): UPLCConst =>
   new UPLCConst(
@@ -70,7 +42,7 @@ const makeValue = (count: number, prefix = 0x10, neg = false): UPLCConst =>
     ),
   );
 
-describe("Task 6a: Wave 6a/6b-Part1 O(1) semantic success & failure routes", () => {
+describe("Wave 6a/6b-Part1 O(1) semantic success & failure routes", () => {
   it("executes compacted trace (28), lengthOfArray (89), listToArray (90), and valueData (98)", () => {
     const bigStr = UPLCConst.str("x".repeat(10_000));
     const traceExec = runAndVerify(
@@ -170,7 +142,7 @@ describe("Task 6a: Wave 6a/6b-Part1 O(1) semantic success & failure routes", () 
   });
 });
 
-describe("Task 6b: All 6 Wave-5 PV11 multi-step loops", () => {
+describe("All 6 Wave-5 PV11 multi-step loops", () => {
   it("routes compacted expModInteger (87) success and GCD failure (slot 7, Constr 1) to stagedExpModGcd", () => {
     // >56-word even base & modulus (63 words, <= 128-word EXP_MOD_BOUND) with
     // e = -1 routes non-invertible gcd(b, m) = 2 > 1 to O(1) stagedExpModGcd

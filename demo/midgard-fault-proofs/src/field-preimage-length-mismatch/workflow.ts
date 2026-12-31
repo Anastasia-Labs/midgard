@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import {
   decodeMidgardNativeTxProofFieldLengths,
+  MIDGARD_FIELD_COUNT,
   selectMidgardFieldCarriageTier,
 } from "@al-ft/midgard-core";
 
@@ -155,7 +156,6 @@ export const prepareFieldPreimageLengthWorkflow = ({
   });
 };
 
-const FIELD_COUNT = 9n;
 const REJECTION_CODEC_LIMIT = 1n << 64n;
 
 export const prepareFieldPreimageLengthOutOfDomainWorkflow = ({
@@ -167,7 +167,7 @@ export const prepareFieldPreimageLengthOutOfDomainWorkflow = ({
   readonly transactionId: string;
   readonly fieldIndex: bigint;
 }): PreparedFieldPreimageLengthOutOfDomain => {
-  if (fieldIndex >= 0n && fieldIndex < FIELD_COUNT)
+  if (fieldIndex >= 0n && fieldIndex < BigInt(MIDGARD_FIELD_COUNT))
     throw new Error("field index is inside 0..8");
   if (
     fieldIndex < -REJECTION_CODEC_LIMIT ||

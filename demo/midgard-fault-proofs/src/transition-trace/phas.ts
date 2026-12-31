@@ -33,9 +33,6 @@ const normalizeRoot = (root: Uint8Array | null | undefined): string => {
   return hex === "00".repeat(32) ? MIDGARD_EMPTY_ROOT : hex;
 };
 
-const compareBuffer = (left: Buffer, right: Buffer): number =>
-  Buffer.compare(left, right);
-
 export const canonicalizeKeyValuePhasEntries = (
   entries: readonly KeyValuePhasEntry[],
 ): readonly KeyValuePhasEntry[] => {
@@ -44,7 +41,7 @@ export const canonicalizeKeyValuePhasEntries = (
       key: Buffer.from(entry.key),
       value: Buffer.from(entry.value),
     }))
-    .sort((left, right) => compareBuffer(left.key, right.key));
+    .sort((left, right) => Buffer.compare(left.key, right.key));
   for (let i = 1; i < sorted.length; i += 1) {
     if (sorted[i - 1]!.key.equals(sorted[i]!.key)) {
       throw transitionTraceError(

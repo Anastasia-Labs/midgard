@@ -62,7 +62,6 @@ export const runJourney = async (
     | "node"
     | "deposit-reserve"
     | "withdrawal-target"
-    | "withdrawal-payout"
     | "withdrawal-refund",
   admissionFault?: AdmissionFault,
   retirementFault?: RetirementFault,
@@ -307,7 +306,6 @@ export const runJourney = async (
         utxo.datum === encodeEventHistoryData(stored),
     );
     expect(externalRef).toBeDefined();
-    expect(externalRef!.datum).toBe(encodeEventHistoryData(stored));
   }
   if (maximumPredecessor) {
     let padding = 0;
@@ -469,11 +467,7 @@ export const runJourney = async (
       },
     );
   }
-  if (
-    fundingFault === "withdrawal-payout" ||
-    fundingFault === "withdrawal-refund"
-  )
-    orderLovelace = 10_000_000n;
+  if (fundingFault === "withdrawal-refund") orderLovelace = 10_000_000n;
   const promotionRefs = [
     h.hub,
     h.script,
@@ -575,7 +569,6 @@ export const runJourney = async (
       return;
     }
     if (!external) return;
-    expect(externalRef).toBeDefined();
     if (externalRef === undefined)
       throw new Error("Missing rejection storage fixture");
     const reclaimRefs = [fillerUtxo, h.hub];

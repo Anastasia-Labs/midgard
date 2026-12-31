@@ -135,7 +135,7 @@ export const resumeUp = async (
   console.log(
     `deploy: complete (hub oracle ${oneShot.txHash}#${oneShot.outputIndex})`,
   );
-  await provisionReserveFloat(layout, run, journal);
+  await provisionReserveFloat(layout, run);
   if (shouldCaptureWarmSnapshot({ cacheKey, isFreshRun, warmRestored })) {
     if (daBackend.scheme === "committee-v1") {
       await backBondPoolOnce(devnetBondPool(context, oneShot), journal);

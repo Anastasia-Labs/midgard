@@ -175,13 +175,6 @@ export const computeMidgardNativeTxFullHashFromCanonicalCbor = (
 export const computeMidgardNativeTxFullHash = (
   tx: MidgardNativeTxFull,
 ): Buffer => {
-  if (tx.version !== MIDGARD_NATIVE_TX_VERSION) {
-    throw new MidgardTxCodecError(
-      MidgardTxCodecErrorCodes.SchemaMismatch,
-      "Full transaction commitment requires native transaction V1",
-      `actual=${tx.version.toString()}`,
-    );
-  }
   const canonicalCbor = encodeMidgardNativeTxCanonical(tx);
   return computeMidgardNativeTxFullHashFromCanonicalCbor(canonicalCbor);
 };

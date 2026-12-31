@@ -26,6 +26,7 @@ import {
   int,
   run,
   staged,
+  stagedSteps,
 } from "./helpers/cek-staged-route-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
@@ -112,15 +113,6 @@ const ROWS: readonly Row[] = [
     (size) => call(builtin("findFirstSetBit"), built(size, 1)),
   ],
 ];
-
-const stagedSteps = (
-  outcome: ReturnType<typeof run>,
-  tag: bigint,
-): MidgardCekExecutionStep[] =>
-  (outcome.execution?.steps ?? []).filter(
-    ({ witness }) =>
-      witness.kind === "executeBuiltinStaged" && witness.tag === tag,
-  );
 
 const UNCHARGED = { cpu: 0n, memory: 0n };
 

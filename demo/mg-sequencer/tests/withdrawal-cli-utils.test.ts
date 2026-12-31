@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { CML, Data, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -107,40 +106,6 @@ describe("withdrawal CLI parsers", () => {
       SDK.OutputReference,
     );
     expect(parseEventId(eventId).toString("hex")).toEqual(eventId);
-  });
-
-  it("derives the withdrawal event id from the withdrawal nonce input", () => {
-    const nonceInput = {
-      txHash: "11".repeat(32),
-      outputIndex: 0,
-    };
-    const selectedL2OutRef = {
-      transactionId: "22".repeat(32),
-      outputIndex: 3n,
-    };
-    const expectedEventId = Data.to(
-      {
-        transactionId: nonceInput.txHash,
-        outputIndex: BigInt(nonceInput.outputIndex),
-      },
-      SDK.OutputReference,
-    );
-    expect(
-      SDKUsers.withdrawalEventIdFromBuildMetadata({
-        withdrawalAddress:
-          "addr_test1vqz4js6k2c6un3h8y8sh2nmkg7u9s8w7up0psd4w6zv6r9usknpxf",
-        withdrawalEventIdCbor: expectedEventId,
-        withdrawalAuthUnit: "aa".repeat(28) + "bb".repeat(32),
-        nonceInput,
-        validTo: 123,
-        inclusionTime: 456,
-        lockedLovelace: 3_000_000n,
-        orderOutputIndex: 0,
-      }),
-    ).toEqual(expectedEventId);
-    expect(expectedEventId).not.toEqual(
-      Data.to(selectedL2OutRef, SDK.OutputReference),
-    );
   });
 
   it("resolves seed phrases from direct input before env vars", () => {

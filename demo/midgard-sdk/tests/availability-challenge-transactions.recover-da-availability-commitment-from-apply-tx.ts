@@ -1,5 +1,3 @@
-import "./availability-challenge-transactions.timeout-output-arithmetic.js";
-
 import { CML, Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 

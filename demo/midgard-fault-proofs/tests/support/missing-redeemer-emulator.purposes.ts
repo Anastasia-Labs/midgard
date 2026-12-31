@@ -41,7 +41,7 @@ export const redeemerItem = (
     executionUnits: { memory: 1_000n, steps: 1_000n },
   });
 
-const byHash = (entries: readonly MissingRedeemerPurposeScript[]) =>
+export const byHash = (entries: readonly MissingRedeemerPurposeScript[]) =>
   entries
     .map((entry) => ({
       ...entry,

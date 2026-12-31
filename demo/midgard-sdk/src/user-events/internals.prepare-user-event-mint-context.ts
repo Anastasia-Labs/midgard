@@ -184,12 +184,10 @@ type UserEventMintRedeemerParams = Pick<
   | "nonceInput"
 >;
 
-type UserEventMintRedeemerLayout = UserEventAuthenticateMintRedeemerParams;
-
 const deriveUserEventMintRedeemerLayout = (
   params: UserEventMintRedeemerParams,
   ctx: Parameters<BuildTxWithRedeemer>[0],
-): UserEventMintRedeemerLayout => {
+): UserEventAuthenticateMintRedeemerParams => {
   requireOwnMintPurpose(ctx, fromUnit(params.eventUnit).policyId, params.label);
 
   return {

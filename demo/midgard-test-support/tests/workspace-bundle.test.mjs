@@ -69,9 +69,7 @@ const fixture = (directory) => {
       target: "es2022",
       conditions: ["node"],
       resolveExternal: async () => undefined,
-      packages: new Map([
-        [name, { name, directory: pkg, exports: {}, dependencies: [] }],
-      ]),
+      packages: new Map([[name, { name, directory: pkg, exports: {} }]]),
       root,
     },
   };

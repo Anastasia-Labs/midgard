@@ -47,8 +47,10 @@ import { resolveCommitBase } from "./commit-block-header.resolve-commit-base.js"
 import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additive-da.js";
 import type { CommitEviction } from "./commit-block-header/commit-da-oversize-eviction.js";
 import { getLatestBlockDatumEndTime } from "./commit-block-header/state-queue.js";
-import { submitDepositOnlyCommit } from "./commit-block-header/submission.submit-deposit-only-commit.js";
-import { submitTxBackedCommit } from "./commit-block-header/submission.submit-tx-backed-commit.js";
+import {
+  submitDepositOnlyCommit,
+  submitTxBackedCommit,
+} from "./commit-block-header/submission.submit-tx-backed-commit.js";
 import { COMMIT_PLANNING_STARTED_NOTICE } from "./commit-planning-notice.js";
 import {
   type CommitCandidateRoots,
@@ -374,7 +376,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       return yield* nothingToCommitWithNoWork(notifyParent);
     const blockTimeMs = eventPlan.blockTimeMs;
     const blockEndTimeCapMs = eventPlan.clockFit.maximumEndTimeMs;
-    let fixedHistoryEndTime = new Date(eventPlan.window.endTimeMs);
     if (eventPlan.window.mode === "catch_up") candidateTxs = [];
     const { deposits, forcedTransactions, withdrawals } =
       eventPlan.window.counts;
@@ -460,7 +461,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       groups: eventPlan.groups,
       plan: additivePlan,
     });
-    fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
+    const fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
     if (additivePlan.candidateCount < candidateTxs.length) {
       candidateTxs = candidateTxs.slice(0, additivePlan.candidateCount);
     }

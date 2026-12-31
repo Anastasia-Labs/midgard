@@ -34,8 +34,6 @@ import { type FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-pro
 import { MISSING_SIGNATURE_CATEGORY_LABEL } from "./contracts.js";
 import { missingSignatureSubmitError } from "./submit-common.js";
 
-// ## Accused-ordinal selection
-
 // ## Field-4 opening plan (step-02, BodyAnchor)
 
 /**

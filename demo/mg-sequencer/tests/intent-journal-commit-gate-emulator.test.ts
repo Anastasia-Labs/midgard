@@ -56,23 +56,6 @@ afterAll(async () => {
 const INHERITED =
   "Signed intent must commit before broadcast outside an inherited transaction";
 
-const journalRows = async (env: IntentEmulator): Promise<number> => {
-  const runtime = ManagedRuntime.make(
-    PgClient.layer({ url: Redacted.make(env.connectionString) }),
-  );
-  try {
-    return await runtime.runPromise(
-      Effect.flatMap(SqlClient.SqlClient, (sql) =>
-        sql<{ n: string }>`SELECT count(*)::text AS n FROM l1_intents`.pipe(
-          Effect.map(([row]) => Number(row?.n ?? 0)),
-        ),
-      ),
-    );
-  } finally {
-    await runtime.dispose();
-  }
-};
-
 /** A commit submitted through the production gate, with no producer permit. */
 const submitThroughCommitGate = async (
   env: IntentEmulator,
@@ -133,7 +116,7 @@ describe("the commit gate under the follower-backed journal", () => {
     expect(text).toContain("Missing follower write permit");
     expect(direct).toEqual([]);
     expect(env.sent).toEqual([]);
-    expect(await journalRows(env)).toBe(0);
+    expect(await journaled(env)).toEqual([]);
     expect(env.journal.holds()).toEqual([]);
   });
 

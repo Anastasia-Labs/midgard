@@ -2,10 +2,12 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { CommitWorkerMessage } from "../src/fibers/block-commitment.promote-or-recover-native-mpf.js";
 import { shouldSkipIdleCommitPipelineBeforeSchedulerAlignment } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
+import {
+  type CommitWorkerMessage,
+  takeCommitWorkerOutput,
+} from "../src/workers/commit-worker-message.js";
 import { readyz } from "./readiness-honest-degradation-route.readyz-fixture.js";
 
 /**

@@ -9,7 +9,6 @@ import {
   EMPTY_NULL_ROOT,
   encodeMidgardTxOutput,
   encodeMidgardVersionedScript,
-  hashMidgardVersionedScript,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_NATIVE_TX_VERSION,
@@ -35,6 +34,7 @@ import { nodeForcedVerdict } from "./emulator/node-forced-verdict.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import {
+  byHash,
   missingRedeemerPurposeFields,
   type MissingRedeemerPurposeScript,
   type MissingRedeemerPurposeShape,
@@ -94,14 +94,6 @@ export type IntegritySubjectShape = MissingRedeemerPurposeShape & {
   /** Signs the body with one address witness. */
   readonly signer?: CML.PrivateKey;
 };
-
-const byHash = (entries: readonly MissingRedeemerPurposeScript[]) =>
-  entries
-    .map((entry) => ({
-      ...entry,
-      hash: Buffer.from(hashMidgardVersionedScript(entry.script), "hex"),
-    }))
-    .sort((left, right) => Buffer.compare(left.hash, right.hash));
 
 export const buildIntegritySubject = (
   shape: IntegritySubjectShape,

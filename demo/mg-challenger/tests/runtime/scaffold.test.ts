@@ -126,23 +126,20 @@ describe("production watcher commands", () => {
       writeError: (text: string) => lines.push(text),
     };
     let closes = 0;
-    const runtimeFor = (command: "start" | "replay") =>
+    const runtimeFor = () =>
       ready({
         faultProofReadiness: [
           { ready: true as const, category: "doubleSpend" },
           { ready: true as const, category: "missingSignature" },
         ],
         recoveredFaultProofWorkflowCount: 3,
-        ...(command === "replay" ? {} : {}),
         onClose: () => {
           closes += 1;
         },
       });
 
-    await expect(runCommand("replay", runtimeFor("replay"), io)).resolves.toBe(
-      0,
-    );
-    await expect(runCommand("start", runtimeFor("start"), io)).resolves.toBe(0);
+    await expect(runCommand("replay", runtimeFor(), io)).resolves.toBe(0);
+    await expect(runCommand("start", runtimeFor(), io)).resolves.toBe(0);
 
     // Both commands close the runtime they opened.
     expect(closes).toBe(2);

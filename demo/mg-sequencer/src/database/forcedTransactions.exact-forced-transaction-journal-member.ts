@@ -219,7 +219,6 @@ export const projectedEventsTable = {
   awaitingStatus: Status.Awaiting,
   projectedStatus: Status.Projected,
   terminalStatus: Status.Finalized,
-  entitySingular: "forced transaction",
   entityPlural: "forced transactions",
   idLabel: "tx_order_id",
   touchUpdatedAt: true,

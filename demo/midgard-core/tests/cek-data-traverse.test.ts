@@ -1,5 +1,3 @@
-import "./cek-data-traverse.fold-list.js";
-
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 

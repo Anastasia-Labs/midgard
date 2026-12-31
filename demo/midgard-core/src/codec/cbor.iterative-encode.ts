@@ -8,7 +8,7 @@
  * floats, strings as UTF-8 (lone surrogates become U+FFFD), byte-like values
  * as byte strings, and map entries sorted by their encoded key bytes.
  *
- * The encoding is produced in two modes, as before:
+ * The encoding is produced in two modes:
  * - arrays and scalars are written as they are visited (a too-large bigint
  *   fails at once);
  * - a map or plain object is first turned into a token tree for its whole
@@ -187,9 +187,6 @@ const attachToken = (frame: TokenFrame, node: TokenNode): void => {
 const closeTokenFrame = (frame: TokenFrame): TokenNode => {
   if (frame.kind === "array") {
     return { kind: "array", items: frame.items };
-  }
-  if (frame.entries.length === 0) {
-    return EMPTY_MAP_TOKEN;
   }
   frame.entries.sort(compareEntries);
   return { kind: "map", entries: frame.entries };

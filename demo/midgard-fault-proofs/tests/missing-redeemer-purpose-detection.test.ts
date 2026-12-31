@@ -8,14 +8,9 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../src/ledger-at.js";
-import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
-import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
-  buildMissingRedeemerBlock,
   honestForcedObserverShape,
   machineForcedVerdict,
   missingRedeemerLedgerEntries,
@@ -23,49 +18,23 @@ import {
   type MissingRedeemerSubjectShape,
   plutusScript,
   redeemerMissingVerdict,
+  scriptSpend,
 } from "./support/missing-redeemer-emulator.subject.js";
-import { singleLedgerAt } from "./support/predecessor-ledger.js";
-
-const daProvenance = {
-  trustClass: "public_or_permissionless_da",
-  sourceId: "test/missing-redeemer-purpose-detection",
-  grade: "security",
-} as const;
+import { replayDetectionIds } from "./support/missing-redeemer-replay.js";
 
 /** Installed replay of the block committing `shape` from `source`. */
-const replay = async (
+const replay = (
   shape: MissingRedeemerSubjectShape,
   source: MissingRedeemerSource,
-  /** The predecessor ledger; every spent and referenced entry by default. */
-  ledger: readonly LedgerEntry[] = [
-    ...(shape.spend ?? []),
-    ...(shape.reference ?? []),
-  ],
-) => {
-  const built = await buildMissingRedeemerBlock({ shape, source, ledger });
-  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({
-      header: built.block.header,
-      headerHash: built.headerHash,
-    }),
-    payloadEnvelopeCbor: built.block.reconstruction.payloadEnvelopeCbor,
-    daProvenance,
+  ledger?: readonly LedgerEntry[],
+) =>
+  replayDetectionIds({
+    replay: MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY,
+    shape,
+    source,
+    ledger,
+    sourceId: "test/missing-redeemer-purpose-detection",
   });
-  const decision = await MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY.replay(
-    evidence,
-    {
-      predecessor: await admitCompleteCanonicalReplayPredecessor({
-        ledgerAt: singleLedgerAt(
-          evidence.header.prevHeaderHash,
-          ledger,
-          evidence.header.prevUtxosRoot,
-        ),
-        currentEvidence: evidence,
-      }),
-    },
-  );
-  return decision.detections.map((detection) => detection.detectionId);
-};
 
 const forced = (kind: bigint, index: bigint): MissingRedeemerSource => ({
   kind: "forced",
@@ -96,19 +65,6 @@ const referenceReceive = (redeemer: boolean): MissingRedeemerSubjectShape => ({
   ...signedSpend(),
   receives: [{ script: plutusScript(8), witness: false, redeemer }],
   reference: missingRedeemerLedgerEntries(0x31, [plutusScript(8)]),
-});
-
-/** A spend of an output locked by a Plutus script sourced from a
- * reference input. */
-const scriptSpend = (redeemer: boolean): MissingRedeemerSubjectShape => ({
-  observers: [],
-  spend: missingRedeemerLedgerEntries(
-    0x41,
-    [null],
-    scriptAddress(plutusScript(9)),
-  ),
-  reference: missingRedeemerLedgerEntries(0x31, [plutusScript(9)]),
-  ...(redeemer ? { spendRedeemers: [0n] } : {}),
 });
 
 const CLAIM = "redeemer-missing:1:0:claim";

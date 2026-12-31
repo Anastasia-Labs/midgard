@@ -32,9 +32,6 @@ const assertBudget = (budget: number): number => {
   return budget;
 };
 
-const canonicalPreimage = (items: readonly Uint8Array[]): Buffer =>
-  encodeMidgardFieldPreimage(items);
-
 const offsetAt = (items: readonly Uint8Array[], itemIndex: number): number => {
   if (
     !Number.isSafeInteger(itemIndex) ||
@@ -98,7 +95,7 @@ export const initialMinAdaGrammarCheckpoint = ({
   readonly txId: string;
   readonly items: readonly Uint8Array[];
 }): FieldGrammarCheckpoint => {
-  const preimage = canonicalPreimage(items);
+  const preimage = encodeMidgardFieldPreimage(items);
   return {
     txId: assertHash32(txId, "grammar tx id"),
     fieldIndex: MIN_ADA_OUTPUT_FIELD_INDEX,
@@ -232,7 +229,7 @@ const assertSemanticBound = ({
   readonly txId: string;
   readonly items: readonly Uint8Array[];
 }): void => {
-  const preimage = canonicalPreimage(items);
+  const preimage = encodeMidgardFieldPreimage(items);
   if (
     checkpoint.txId !== assertHash32(txId, "semantic tx id") ||
     checkpoint.fieldIndex !== MIN_ADA_OUTPUT_FIELD_INDEX ||

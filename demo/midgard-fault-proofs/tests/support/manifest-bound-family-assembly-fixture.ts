@@ -6,7 +6,6 @@ import {
 import { type Mock, type MockInstance, vi } from "vitest";
 
 import { proofMaterialsAddress } from "../../src/funding/proof-materials-address.js";
-import * as inspection from "../../src/inspect-contracts.js";
 import * as deployment from "../../src/workflow/deployment-manifest-binding.js";
 import type { FamilyCategory } from "../../src/workflow/family-definition.family-adapter-arm.js";
 import { familyStepContractNames } from "../../src/workflow/family-definition.family-definition.js";
@@ -210,10 +209,6 @@ export const fixture = (category: FamilyCategory) => {
     ),
     stateQueueMutationLeaseCoordinator: { acquire: vi.fn() as Mock },
   };
-  vi.spyOn(
-    inspection,
-    "parseContractDeploymentReferenceScriptAuthPolicyId",
-  ).mockReturnValue("ab".repeat(28));
   const runtime =
     createAuthenticatedFamilyAssemblyRuntimeFixture(category, {
       binding,

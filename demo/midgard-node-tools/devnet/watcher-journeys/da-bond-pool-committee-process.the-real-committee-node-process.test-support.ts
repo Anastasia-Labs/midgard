@@ -1,5 +1,3 @@
-import "./da-bond-pool-committee-process.the-committee-node-2.test-support.js";
-
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

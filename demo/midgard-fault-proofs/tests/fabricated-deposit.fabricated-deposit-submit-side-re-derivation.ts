@@ -1,5 +1,3 @@
-import "./fabricated-deposit.fabricated-deposit-production-evidence-authority.js";
-
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { credentialToAddress, Data, type UTxO } from "@lucid-evolution/lucid";

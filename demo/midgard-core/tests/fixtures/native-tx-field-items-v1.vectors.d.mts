@@ -28,9 +28,9 @@
  * *inside* this file as well as inside third-party declarations. A name here
  * that no longer exists in `src/` therefore does not fail the build: it
  * degrades silently to `any`, and the suite that consumes these declarations
- * quietly stops being typed at all. Both fixture declaration files had drifted
- * that way. `npx tsc --noEmit --skipLibCheck false` from the package root
- * surfaces it — the only first-party errors it reports are in these files.
+ * quietly stops being typed at all. `npx tsc --noEmit --skipLibCheck false`
+ * from the package root surfaces it — the only first-party errors it reports
+ * are in these files.
  */
 
 import type {
@@ -114,8 +114,6 @@ export declare const ASSET_KEY_ORDER_PAIRS: readonly (readonly [
 ])[];
 
 export declare const CARRIAGE_BOUNDARY_LENGTHS: readonly number[];
-
-export declare const FIELD_PREIMAGE_LENGTHS: readonly number[];
 
 export declare const FIELD_PREIMAGE_LENGTH_SOURCE: {
   readonly body: MidgardNativeTxBodyCanonical;

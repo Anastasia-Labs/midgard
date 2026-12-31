@@ -43,7 +43,7 @@ const celestiaFetch: typeof globalThis.fetch = (input, init) =>
     dispatcher: celestiaHttpAgent,
   }) as unknown as Promise<Response>;
 
-const inside = (path: string, directory: string) => {
+export const inside = (path: string, directory: string) => {
   const offset = relative(directory, path);
   return offset === "" || (!offset.startsWith("..") && offset !== path);
 };

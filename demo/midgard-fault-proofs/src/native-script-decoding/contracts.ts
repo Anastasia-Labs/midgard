@@ -33,20 +33,6 @@ import type { LinearFaultStepContract } from "../linear-fault-family.js";
 /** Human-readable family label used in every local failure message. */
 export const NATIVE_SCRIPT_DECODING_CATEGORY_LABEL = "native-script-decoding";
 
-/** Blueprint titles of the six parameterized step validators. */
-export const NATIVE_SCRIPT_DECODING_BLUEPRINT_TITLES = {
-  step01: "fraud_proofs/native_script_decoding/step_01.main.spend",
-  step02: "fraud_proofs/native_script_decoding/step_02.main.spend",
-  step03OpenSubject:
-    "fraud_proofs/native_script_decoding/step_03_open_subject.main.spend",
-  step03BindDescriptor:
-    "fraud_proofs/native_script_decoding/step_03_bind_descriptor.main.spend",
-  step03AdvanceOrClose:
-    "fraud_proofs/native_script_decoding/step_03_advance_or_close.main.spend",
-  step04: "fraud_proofs/native_script_decoding/step_04.main.spend",
-} as const;
-
-/** One deployed step of the `native-script-decoding` chain. */
 /**
  * The already-resolved contracts a `native-script-decoding` submission needs.
  *

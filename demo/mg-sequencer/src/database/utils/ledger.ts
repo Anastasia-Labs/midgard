@@ -77,26 +77,6 @@ export const readProducedCbor = (bytes: Buffer, offset: number) => {
 };
 
 /**
- * Inserts one ledger entry, ignoring duplicates keyed by outref.
- */
-export const insertEntry = (
-  tableName: string,
-  entry: Entry,
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(`${tableName} db: attempt to insert Ledger UTxO`);
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entry)}
-      ON CONFLICT (${sql(Columns.OUTREF)}) DO NOTHING`;
-  }).pipe(
-    Effect.withLogSpan(`insertEntry ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "insertEntry", e),
-    ),
-    sqlErrorToDatabaseError(tableName, "Failed to insert the given UTxO"),
-  );
-
-/**
  * Bulk-inserts ledger entries and skips rows that already exist.
  */
 export const insertEntries = (
@@ -137,59 +117,6 @@ export const retrieveAllEntries = (
       logDatabaseError(tableName, "retrieveEntries", e),
     ),
     sqlErrorToDatabaseError(tableName, "Failed to retrieve the whole ledger"),
-  );
-
-/**
- * Looks up all ledger entries controlled by a specific Cardano address.
- */
-export const retrieveEntriesWithAddress = (
-  tableName: string,
-  address: Address,
-): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(`${tableName} db: attempt to retrieve Ledger UTxOs`);
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
-      tableName,
-    )} WHERE ${sql(Columns.ADDRESS)} = ${address}`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveEntriesWithAddress ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieveEntriesWithAddress", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      `Failed to retrieve UTxOs of address: ${address}`,
-    ),
-  );
-
-/**
- * Looks up ledger entries identified by their raw TxOutRef CBOR bytes.
- */
-export const retrieveEntriesByOutRefs = (
-  tableName: string,
-  outrefs: readonly Buffer[],
-): Effect.Effect<readonly EntryWithTimeStamp[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(
-      `${tableName} db: attempt to retrieve Ledger UTxOs by outref`,
-    );
-    if (outrefs.length === 0) {
-      return [];
-    }
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
-      tableName,
-    )} WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(outrefs)}::bytea[])`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveEntriesByOutRefs ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieveEntriesByOutRefs", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to retrieve UTxOs for the given outrefs",
-    ),
   );
 
 /**

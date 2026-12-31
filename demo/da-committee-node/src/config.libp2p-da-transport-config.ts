@@ -6,7 +6,10 @@ import {
   type Env,
   type Libp2pDaTransportConfig,
 } from "./config.committee-config.js";
-import { optionalNonEmpty } from "./config.operational-provider-identity.js";
+import {
+  optionalNonEmpty,
+  validateLibp2pPrivateKeySource,
+} from "./config.operational-provider-identity.js";
 import {
   parseLibp2pDaCommitteePeers,
   parseLibp2pDaProducerPeerIds,
@@ -79,7 +82,7 @@ export const libp2pPrivateKeySourceConfig = (env: Env): string => {
       "DA_LIBP2P_PRIVATE_KEY_SOURCE is required in libp2p DA mode",
     );
   }
-  validateLibp2pPrivateKeySource(source);
+  validateLibp2pPrivateKeySource(source, "DA_LIBP2P_PRIVATE_KEY_SOURCE");
   return source;
 };
 
@@ -95,35 +98,6 @@ export const rejectPublicRetainedDaCoHosting = (env: Env): void => {
       "public retained-DA must run as the dedicated midgard-public-retained-da process, not inside da-committee-node",
     );
   }
-};
-
-const validateLibp2pPrivateKeySource = (source: string): void => {
-  if (source.startsWith("seed:")) {
-    normalizeHex(source.slice("seed:".length), {
-      fieldName: "DA_LIBP2P_PRIVATE_KEY_SOURCE seed",
-      byteLength: 32,
-    });
-    return;
-  }
-  if (source.startsWith("hex:")) {
-    const encoded = source.slice("hex:".length);
-    if (encoded.length === 0) {
-      throw new Error("DA_LIBP2P_PRIVATE_KEY_SOURCE must include a hex key");
-    }
-    normalizeHex(encoded, {
-      fieldName: "DA_LIBP2P_PRIVATE_KEY_SOURCE protobuf key",
-    });
-    return;
-  }
-  if (source.startsWith("file:")) {
-    if (source.slice("file:".length).trim() === "") {
-      throw new Error("DA_LIBP2P_PRIVATE_KEY_SOURCE must include a file path");
-    }
-    return;
-  }
-  throw new Error(
-    "DA_LIBP2P_PRIVATE_KEY_SOURCE must use seed:, hex:, or file:",
-  );
 };
 
 export const validateLibp2pCommitteeMatchesDaParams = (

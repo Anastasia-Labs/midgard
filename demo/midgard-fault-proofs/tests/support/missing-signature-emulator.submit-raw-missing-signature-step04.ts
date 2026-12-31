@@ -267,9 +267,10 @@ export const submitRawMissingSignatureStep04 = async ({
       },
     )
     .addSignerKey(harness.proverSigner.paymentKeyHash);
-  const unsigned = await fraudProofCarriage
-    .attach(computationThreadCarriage.attach(base))
-    .complete({ localUPLCEval: true, ...walletInputs });
+  const unsigned = await base.complete({
+    localUPLCEval: true,
+    ...walletInputs,
+  });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await harness.proverLucid.awaitTx(txHash);

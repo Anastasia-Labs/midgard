@@ -156,4 +156,4 @@ export type Faults = {
   challengerOutputShortBy?: bigint;
 };
 
-export type Block = { status: DaBondPoolJourneyBlockStatus; endTime: number };
+export type Block = { status: DaBondPoolJourneyBlockStatus };

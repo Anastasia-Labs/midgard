@@ -68,7 +68,6 @@ export const buildConsolidateReserveTxProgram = (
       );
     }
     const validCompaction =
-      config.reserveOutputs.length >= 1 &&
       config.reserveOutputs.length < config.reserveInputs.length;
     const validSplit =
       config.reserveInputs.length === 1 && config.reserveOutputs.length === 2;

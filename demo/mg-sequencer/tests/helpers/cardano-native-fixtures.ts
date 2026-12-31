@@ -69,3 +69,16 @@ export const makeConvertibleCardanoTxBytes = (): Buffer => {
     ).to_cbor_bytes(),
   );
 };
+
+/** One signed transaction (its key is random per call): its bytes and body hash. */
+export const signedTx = () => {
+  const cbor = Buffer.from(makeCardanoSignedMapOutputTxBytes());
+  const tx = CML.Transaction.from_cbor_bytes(cbor);
+  const body = tx.body();
+  const hash = CML.hash_transaction(body);
+  const txHash = Buffer.from(hash.to_hex(), "hex");
+  hash.free();
+  body.free();
+  tx.free();
+  return { cbor, txHash };
+};

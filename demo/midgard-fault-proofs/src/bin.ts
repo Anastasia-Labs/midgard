@@ -12,7 +12,6 @@ if (
 }
 export { main } from "./bin.main.js";
 export { parseArgs } from "./bin.parse-args.js";
-export { type ParsedArgs, parseFraudCategory } from "./bin.parsed-args.js";
 export {
   buildRemoveFraudulentBlockCliConfig,
   isCliEntrypoint,

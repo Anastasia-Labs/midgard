@@ -72,7 +72,7 @@ export const getReadinessHandler = Effect.gen(function* () {
     );
   }
   const pendingPool = yield* PendingPool;
-  const pendingPoolTxs = BigInt(pendingPool.size().txs);
+  const pendingPoolTxs = pendingPool.size().txs;
   const pendingPoolOldestAgeMs = pendingPool.oldestQueuedAgeMs(Date.now());
   const {
     mempoolTxCount,
@@ -180,7 +180,7 @@ export const getReadinessHandler = Effect.gen(function* () {
     nowMillis,
     maxHeartbeatAgeMs: nodeConfig.READINESS_MAX_HEARTBEAT_AGE_MS,
     maxQueueDepth: nodeConfig.READINESS_PENDING_POOL_MAX_TXS,
-    queueDepth: Number(pendingPoolTxs),
+    queueDepth: pendingPoolTxs,
     workerHeartbeats: {
       blockCommitment: blockCommitmentHeartbeat,
       merge: mergeHeartbeat,

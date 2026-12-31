@@ -155,7 +155,7 @@ export type SetupOptions = Readonly<{
     readonly payloadEnvelopeCbor: Buffer;
     readonly view: DaBlockView;
   }>;
-  acceptedPreimageBytes?: number;
+  acceptedPreimageBytes?: 32_768;
   /** Commit the honest length vector: the accepted block is not at fault. */
   honestAccepted?: boolean;
   /**

@@ -1,12 +1,12 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
-import { Effect, Either } from "effect";
-import { describe, expect, it } from "vitest";
+import { Effect } from "effect";
+import { describe, it } from "vitest";
 
+import { runPhaseBValidationWithPatch } from "../src/index.js";
 import {
-  type PhaseBConfig,
-  RejectCodes,
-  runPhaseBValidationWithPatch,
-} from "../src/index.js";
+  expectAccepted,
+  expectScriptRejected,
+  scriptBudgetPhaseBConfig,
+} from "./phase-b.harness.js";
 import { type ProgramSpend } from "./phase-b.indeterminate.fixture.js";
 import { payloadBoundRows } from "./phase-b.payload-bound.fixture.js";
 
@@ -20,13 +20,6 @@ import { payloadBoundRows } from "./phase-b.payload-bound.fixture.js";
  * bound, both modes return the script's own verdict.
  */
 
-const config: PhaseBConfig = {
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  nowCardanoSlotNo: 100n,
-  bucketConcurrency: 1,
-  enforceScriptBudget: true,
-};
-
 const MODES = ["verdict", "proof"] as const;
 type Mode = (typeof MODES)[number];
 
@@ -34,63 +27,50 @@ const runPhaseB = (spend: ProgramSpend, mode: Mode) =>
   Effect.runPromise(
     Effect.either(
       runPhaseBValidationWithPatch([spend.candidate], spend.preState, {
-        ...config,
+        ...scriptBudgetPhaseBConfig,
         cekExecutionMode: mode,
       }),
     ),
   );
 
-const expectAccepted = async (spend: ProgramSpend, mode: Mode) => {
-  const result = await runPhaseB(spend, mode);
-  expect(Either.isRight(result)).toBe(true);
-  if (Either.isLeft(result)) return;
-  expect(result.right.rejected).toStrictEqual([]);
-  expect(result.right.accepted).toHaveLength(1);
-};
-
-const expectRejected = async (spend: ProgramSpend, mode: Mode) => {
-  const result = await runPhaseB(spend, mode);
-  expect(Either.isRight(result)).toBe(true);
-  if (Either.isLeft(result)) return;
-  expect(result.right.accepted).toStrictEqual([]);
-  expect(result.right.rejected.map((rejected) => rejected.code)).toStrictEqual([
-    RejectCodes.PlutusScriptInvalid,
-  ]);
-};
-
 const ROWS = payloadBoundRows(0x41);
 
 describe("Phase B: a builtin step past the proof evaluator's payload bounds", () => {
   describe("verdict mode", () => {
-    it.each(ROWS)("$label is accepted, as Cardano accepts it", ({ over }) =>
-      expectAccepted(over, "verdict"),
+    it.each(ROWS)(
+      "$label is accepted, as Cardano accepts it",
+      async ({ over }) => expectAccepted(await runPhaseB(over, "verdict")),
     );
 
     it.each(ROWS)(
       "$label, failing on its own, is rejected",
-      ({ overFailing }) => expectRejected(overFailing, "verdict"),
+      async ({ overFailing }) =>
+        expectScriptRejected(await runPhaseB(overFailing, "verdict")),
     );
   });
 
   describe("proof mode", () => {
-    it.each(ROWS)("$label is accepted, as Cardano accepts it", ({ over }) =>
-      expectAccepted(over, "proof"),
+    it.each(ROWS)(
+      "$label is accepted, as Cardano accepts it",
+      async ({ over }) => expectAccepted(await runPhaseB(over, "proof")),
     );
 
     it.each(ROWS)(
       "$label, failing on its own, is rejected",
-      ({ overFailing }) => expectRejected(overFailing, "proof"),
+      async ({ overFailing }) =>
+        expectScriptRejected(await runPhaseB(overFailing, "proof")),
     );
   });
 
   describe.each(MODES)("%s mode, one byte under the bound", (mode) => {
-    it.each(ROWS)("$label, one byte smaller, is accepted", ({ under }) =>
-      expectAccepted(under, mode),
+    it.each(ROWS)("$label, one byte smaller, is accepted", async ({ under }) =>
+      expectAccepted(await runPhaseB(under, mode)),
     );
 
     it.each(ROWS)(
       "$label, one byte smaller and failing on its own, is rejected",
-      ({ failing }) => expectRejected(failing, mode),
+      async ({ failing }) =>
+        expectScriptRejected(await runPhaseB(failing, mode)),
     );
   });
 });

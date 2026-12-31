@@ -45,7 +45,7 @@ const MEM_STACK_DOMAIN = Buffer.from("MidgardCekMemStackV1", "ascii");
 export const EMPTY_MEM_STACK_ROOT = blake2b256(
   Buffer.concat([MEM_STACK_DOMAIN, Buffer.from([0x80])]),
 );
-export const MAX_MEM_STEPS_PER_HOP = 16;
+const MAX_MEM_STEPS_PER_HOP = 16;
 
 const PAIR_DATA_DATA_TC = Buffer.from("9f060808ff", "hex");
 const PAIR_INT_LIST_DATA_TC = Buffer.from("9f06000508ff", "hex");
@@ -267,7 +267,6 @@ export const planMemFoldBatches = (
   store: MidgardCekSemanticStore,
   typeCbor: Uint8Array,
   nodeRoot: Uint8Array,
-  maxSteps = MAX_MEM_STEPS_PER_HOP,
 ): readonly MemFoldBatch[] => {
   const stack: MemStackFrame[] = [
     {
@@ -285,9 +284,9 @@ export const planMemFoldBatches = (
     const ops: Data[] = [];
     let steps = 0;
 
-    while (stack.length > 0 && steps < maxSteps) {
+    while (stack.length > 0 && steps < MAX_MEM_STEPS_PER_HOP) {
       const top = stack.pop()!;
-      const budget = maxSteps - steps;
+      const budget = MAX_MEM_STEPS_PER_HOP - steps;
 
       if (top.kind === 0) {
         const node = store.node(top.root);

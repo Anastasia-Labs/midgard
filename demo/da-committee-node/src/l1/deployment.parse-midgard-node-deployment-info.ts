@@ -178,7 +178,6 @@ export const parseMidgardNodeDeploymentInfo = (
 const authenticatedDeployment = (
   deploymentInfo: Record<string, unknown>,
   prefix:
-    | "hubOracle"
     | "availabilityChallenge"
     | "daBondPool"
     | "daParamsGovernor"

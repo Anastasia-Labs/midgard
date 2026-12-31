@@ -389,7 +389,7 @@ export const validationTraceStaging = ({
       );
     try {
       return {
-        signed: await signing.reclaim(context, found.utxo, found.pins),
+        signed: await signing.reclaim(found.utxo, found.pins),
       };
     } catch (cause) {
       if (

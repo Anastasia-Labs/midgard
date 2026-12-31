@@ -46,19 +46,22 @@ describe("fraud-proof reward idempotency", () => {
     );
   };
 
+  const atStage = async <T>(label: string, action: () => Promise<T>) => {
+    try {
+      return await action();
+    } catch (cause) {
+      throw new Error(`${label}: ${String(cause)}`);
+    }
+  };
+
   it("lets only one signed replacement removal consume the queue and operator bond", async () => {
     const fixture = await buildProvedDoubleSpendFixture();
 
-    const capture = async (label: string) => {
-      try {
-        return await buildRemovalForFixture(fixture);
-      } catch (cause) {
-        throw new Error(`${label}: ${String(cause)}`);
-      }
-    };
-    const first = await capture("first");
+    const first = await atStage("first", () => buildRemovalForFixture(fixture));
     fixture.emulator.awaitSlot(1);
-    const replacement = await capture("replacement");
+    const replacement = await atStage("replacement", () =>
+      buildRemovalForFixture(fixture),
+    );
 
     expect(replacement.txHash).not.toBe(first.txHash);
     expectExactNonZeroFullSlashEconomics(first.signed);
@@ -85,13 +88,6 @@ describe("fraud-proof reward idempotency", () => {
   }, 300_000);
 
   it("lets only one of two different-family proofs for the same header consume the bond and queue", async () => {
-    const atStage = async <T>(label: string, action: () => Promise<T>) => {
-      try {
-        return await action();
-      } catch (cause) {
-        throw new Error(`${label}: ${String(cause)}`);
-      }
-    };
     const fixture = await buildProvedDoubleSpendFixture({
       headerMinimumFee: 1n,
     });
@@ -269,9 +265,6 @@ describe("fraud-proof reward idempotency", () => {
       fixture.proverLucid,
       minFee.fraudProof.spendingScriptAddress,
       fixture.step04Result.fraudProofUnit,
-    );
-    expect(SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.minFee).toBe(
-      category.categoryId,
     );
   }, 600_000);
 });

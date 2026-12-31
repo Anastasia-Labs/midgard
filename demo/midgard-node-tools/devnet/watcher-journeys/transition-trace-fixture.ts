@@ -13,7 +13,6 @@ import {
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyFixture } from "./fixture.js";
 import { journeyDaSignerConfig, journeyNetwork } from "./journey-network.js";
-import { JOURNEY_ACTION_DEPTH } from "./live-context.js";
 import { isStackJourneyContext } from "./stack-da-publication.js";
 import {
   stackTraceAttachedStack,
@@ -22,17 +21,12 @@ import {
 } from "./stack-trace-staging.js";
 
 /**
- * The deposit-trace journey. By default it starts from the confirmed state,
- * removing abandoned headers first; with `liveTail` it appends after the
- * queue's current tail, whose ledger the journey's replay supplies. On an
- * attached stack it always extends the live tail, signing as operator-2 and
- * publishing through the stack's own committee.
+ * The deposit-trace journey. It starts from the confirmed state, removing
+ * abandoned headers first. An attached stack instead extends the live tail
+ * using the replay's ledger, signing as operator-2 and publishing through the
+ * stack's own committee.
  */
-const createTransitionTraceJourneyFixture = ({
-  liveTail,
-}: {
-  liveTail: boolean;
-}): JourneyFixture => ({
+export const transitionTraceJourneyFixture: JourneyFixture = {
   category: "transitionTrace",
   // On an attached stack: the predecessor deposit and the trace deposit,
   // and the empty block the fault waits for.
@@ -71,11 +65,8 @@ const createTransitionTraceJourneyFixture = ({
       resume,
       onCheckpoint: (checkpoint) =>
         writeJourneyArtifact(checkpointPath, checkpoint),
-      // The watcher observes the queue at its action depth, so the abandoned
-      // header removal only has to be that deep before the watcher starts.
-      finalityDepth: JOURNEY_ACTION_DEPTH,
       // Nothing on an attached stack's queue is the drill's to remove.
-      ...(liveTail || stack !== undefined ? { liveTail: { ledgerAt } } : {}),
+      ...(stack !== undefined ? { liveTail: { ledgerAt } } : {}),
     });
     const deposit = readPublishedDepositHistory(
       staged.checkpoint.depositHistory,
@@ -116,7 +107,4 @@ const createTransitionTraceJourneyFixture = ({
       target: { kind: "attested", txHash: staged.commits[1]! },
     };
   },
-});
-
-export const transitionTraceJourneyFixture =
-  createTransitionTraceJourneyFixture({ liveTail: false });
+};

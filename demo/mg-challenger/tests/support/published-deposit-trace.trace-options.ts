@@ -49,8 +49,6 @@ export type PublishedDepositTraceOptions = {
   onStage?: (name: string) => void;
   resume?: PublishedDepositTraceCheckpoint;
   onCheckpoint?: (checkpoint: PublishedDepositTraceCheckpoint) => Promise<void>;
-  /** Blocks a removal must be buried under before the watcher may start. */
-  finalityDepth?: number;
   /** Absent, abandoned headers are removed and the trace starts at the confirmed state. */
   liveTail?: PublishedDepositTraceLiveTail;
 };

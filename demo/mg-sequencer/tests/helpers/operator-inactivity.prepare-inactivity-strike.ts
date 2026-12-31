@@ -34,7 +34,7 @@ export const fetchInactivityDirectorySnapshot = (
   fixture: OperatorInactivityFixture,
 ): Promise<SDKOperators.OperatorDirectorySnapshot> =>
   Effect.runPromise(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(
+    SDKOperators.fetchOperatorDirectoryTargetedProgram(
       fixture.lucid,
       fixture.contracts,
     ),
@@ -60,6 +60,13 @@ export const fetchSchedulerDatum = async (
   fixture: OperatorInactivityFixture,
 ): Promise<SDK.SchedulerDatum> =>
   (await fetchInactivityDirectorySnapshot(fixture)).scheduler.datum;
+
+export const shiftHolder = async (
+  fixture: OperatorInactivityFixture,
+): Promise<string | null> => {
+  const datum = await fetchSchedulerDatum(fixture);
+  return datum === "NoActiveOperators" ? null : datum.ActiveOperator.operator;
+};
 
 const requireStrikeScriptRefs = async (
   fixture: OperatorInactivityFixture,
@@ -304,7 +311,6 @@ export const submitInactivityStrike = async (
  * be able to tell them apart.
  */
 export const BUILDER_PREFLIGHT_MARKERS = [
-  "expected exactly one matching redeemer purpose",
   "is missing from final tx inputs",
   "is missing from final tx reference inputs",
   "output selector matched multiple outputs",

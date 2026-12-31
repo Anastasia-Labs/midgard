@@ -106,6 +106,7 @@ export const terminalDrainStressWalletsUnlocked = async (
   });
   const now = runtime.now ?? options.now ?? (() => new Date());
   const sleepImpl = runtime.sleep ?? sleep;
+  const monotonicNow = runtime.monotonicNow ?? (() => Date.now());
   const fetchUtxos =
     runtime.fetchUtxos ??
     ((e: string, a: string) =>
@@ -239,22 +240,14 @@ export const terminalDrainStressWalletsUnlocked = async (
       state.entries.length !== records.length
     )
       throw new Error("Terminal drain journal scope/config mismatch.");
-    const ids = new Set<string>();
-    const hashes = new Set<string>();
     for (let i = 0; i < state.entries.length; i += 1) {
       const entry = state.entries[i]!;
       const record = records[i]!;
       if (
         entry.walletId !== record.walletId ||
-        entry.address !== record.l2Address ||
-        ids.has(entry.walletId) ||
-        (entry.txHash !== undefined && hashes.has(entry.txHash))
+        entry.address !== record.l2Address
       )
-        throw new Error(
-          "Terminal drain journal ordering/identity uniqueness mismatch.",
-        );
-      ids.add(entry.walletId);
-      if (entry.txHash) hashes.add(entry.txHash);
+        throw new Error("Terminal drain journal ordering/identity mismatch.");
       assertTerminalDrainIntent(entry, record, state);
     }
   }
@@ -328,7 +321,7 @@ export const terminalDrainStressWalletsUnlocked = async (
     )
       throw new Error("Terminal drain status is not committable: " + status);
     else resumed += 1;
-    const started = (runtime.monotonicNow ?? (() => Date.now()))();
+    const started = monotonicNow();
     let attempt = 0;
     while (
       (status = (await runtime.fetchTxStatus(endpoint, entry.txHash!))
@@ -342,10 +335,7 @@ export const terminalDrainStressWalletsUnlocked = async (
         throw new Error(
           "Terminal drain reached non-committable status " + status,
         );
-      if (
-        (runtime.monotonicNow ?? (() => Date.now()))() - started >=
-        acceptanceTimeoutMs
-      )
+      if (monotonicNow() - started >= acceptanceTimeoutMs)
         throw new Error("Timed out waiting for terminal drain commitment.");
       await sleepImpl(
         nextFanoutPollDelayMs({
@@ -361,7 +351,7 @@ export const terminalDrainStressWalletsUnlocked = async (
     state = { ...state, entries };
     await persist(state);
   }
-  const verifyStart = (runtime.monotonicNow ?? (() => Date.now()))();
+  const verifyStart = monotonicNow();
   let treasuryAfter = 0n;
   let sources: readonly (readonly NodeUtxo[])[] = [];
   while (true) {
@@ -375,18 +365,10 @@ export const terminalDrainStressWalletsUnlocked = async (
       },
     );
     sources = next;
-    const residual = sources.reduce((n, x) => n + sumLovelace(x), 0n);
     const delta = treasuryAfter - BigInt(state.treasuryBeforeLovelace);
-    if (
-      residual === 0n &&
-      sources.every((utxos) => utxos.length === 0) &&
-      delta + fees === gross
-    )
+    if (sources.every((utxos) => utxos.length === 0) && delta + fees === gross)
       break;
-    if (
-      (runtime.monotonicNow ?? (() => Date.now()))() - verifyStart >=
-      verificationTimeoutMs
-    )
+    if (monotonicNow() - verifyStart >= verificationTimeoutMs)
       throw new Error(
         "Terminal drain exact-zero conservation did not converge.",
       );

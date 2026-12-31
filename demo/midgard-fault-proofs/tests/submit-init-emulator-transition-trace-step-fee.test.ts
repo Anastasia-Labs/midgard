@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 
 import { resolveTransitionTraceDeploymentContracts } from "../src/runtime.resolve-category-deployment-contracts.js";
 import { detectTransitionTraceFaults } from "../src/transition-trace/detect.detect-single-ledger-transitions.js";
-import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
 import { buildTransitionFaultProof } from "../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
 import {
@@ -28,6 +27,7 @@ import {
   removeAndAssertPermanentProof,
 } from "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 import {
+  countedEntriesRoot,
   makeHarness,
   reconstruct,
   setupChallenge,
@@ -41,18 +41,6 @@ import {
   transitionTraceDaEntry,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
-
-const counted = async (
-  domain: SDK.RootDomain,
-  entries: readonly SDKDa.DaPayloadEntry[],
-) =>
-  await buildCountedRoot(
-    domain,
-    entries.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    })),
-  );
 
 const buildWithdrawalFeeBlock = async ({
   operator,
@@ -139,10 +127,10 @@ const buildWithdrawalFeeBlock = async ({
   ];
   const [withdrawalsRoot, transactionsRoot, traceRoot, mappingRoot] =
     await Promise.all([
-      counted(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
-      counted(SDK.ROOT_DOMAINS.transactionsV1, transactions),
-      counted(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
-      counted(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
+      countedEntriesRoot(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
+      countedEntriesRoot(SDK.ROOT_DOMAINS.transactionsV1, transactions),
+      countedEntriesRoot(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
+      countedEntriesRoot(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
     ]);
   const header: SDK.Header = {
     ...makeHeader(operator, startTime),
@@ -226,9 +214,9 @@ const buildL2TxFeeBlock = async ({
     claimedPostFees,
   );
   const [transactionsRoot, traceRoot, mappingRoot] = await Promise.all([
-    counted(SDK.ROOT_DOMAINS.transactionsV1, transactions),
-    counted(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
-    counted(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.transactionsV1, transactions),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
   ]);
   const header: SDK.Header = {
     ...makeHeader(operator, startTime),
@@ -293,9 +281,12 @@ const buildForcedTxFeeBlock = async ({
     claimedPostFees,
   );
   const [forcedRoot, traceRoot, mappingRoot] = await Promise.all([
-    counted(SDK.ROOT_DOMAINS.forcedTransactionsV1, forcedTransactions),
-    counted(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
-    counted(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
+    countedEntriesRoot(
+      SDK.ROOT_DOMAINS.forcedTransactionsV1,
+      forcedTransactions,
+    ),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
   ]);
   const header: SDK.Header = {
     ...makeHeader(operator, startTime),

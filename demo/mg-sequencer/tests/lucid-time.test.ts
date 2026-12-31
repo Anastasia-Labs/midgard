@@ -1,3 +1,4 @@
+import { customSlotConfigFromShelleyGenesis } from "@al-ft/midgard-core/ogmios-slot";
 import {
   Emulator,
   generateEmulatorAccount,
@@ -8,7 +9,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   canonicalSlotConfigForLucid,
-  customSlotConfigFromShelleyGenesis,
   slotToUnixTimeForLucid,
   slotToUnixTimeForLucidOrEmulatorFallback,
   unixTimeToSlotForConfig,

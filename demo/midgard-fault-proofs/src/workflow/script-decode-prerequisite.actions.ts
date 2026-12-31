@@ -8,13 +8,13 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { CML } from "@lucid-evolution/lucid";
 
 import {
-  exact,
   OUT_REF,
   sha256,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import { parseBaseAction } from "./field-carriage-prerequisite.requirement-identity.js";
 import type { WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { exactArtifactRecord } from "./plain-record.js";
 
 const SCRIPT_DECODE_PREREQUISITE =
   "midgard-script-decode-record-prerequisite-v1" as const;
@@ -115,7 +115,7 @@ export const parseScriptDecodeAction = (
   if (!SCRIPT_DECODE_STAGES.includes(stage)) {
     throw new Error(`${category} script decode action has no known stage`);
   }
-  const input = exact(
+  const input = exactArtifactRecord(
     action.input,
     [
       "schemaVersion",

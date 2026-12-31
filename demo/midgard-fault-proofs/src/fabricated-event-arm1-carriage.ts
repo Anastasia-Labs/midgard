@@ -223,19 +223,17 @@ export const prepareFabricatedEventArm1Carriage = ({
       },
     ];
     attachWithdrawal = (tx) =>
-      witness.attach(
-        tx.withdraw(rewardAddress, 0n, ((ctx) =>
-          chunkedMembershipClaimRedeemer({
-            merkleRoot: phasRoot,
-            keyBytes: keyCbor,
-            valueBytes: normalizedLeafHex,
-            orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
-              ctx,
-              chunks: publishedProofChunks,
-              label,
-            }),
-          })) satisfies BuildTxWithRedeemer),
-      );
+      tx.withdraw(rewardAddress, 0n, ((ctx) =>
+        chunkedMembershipClaimRedeemer({
+          merkleRoot: phasRoot,
+          keyBytes: keyCbor,
+          valueBytes: normalizedLeafHex,
+          orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
+            ctx,
+            chunks: publishedProofChunks,
+            label,
+          }),
+        })) satisfies BuildTxWithRedeemer);
   }
 
   const referenceInputs = [

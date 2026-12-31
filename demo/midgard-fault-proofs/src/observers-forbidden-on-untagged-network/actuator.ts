@@ -5,7 +5,6 @@ import {
 import { Proof } from "@al-ft/midgard-sdk/core";
 import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import { type FaultProofTurn } from "../fault-proof-turn.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
@@ -20,7 +19,7 @@ import {
 import type { FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
 import type { FieldCarriageRequirement } from "../workflow/field-carriage-prerequisite.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import { workflowStepTransaction } from "../workflow/step-transaction.js";
+import { capturedStepTransaction } from "../workflow/step-transaction.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   admitObserversForbiddenArtifact,
@@ -44,8 +43,6 @@ export type ObserversForbiddenWorkflowReferenceScripts = Readonly<{
 }>;
 
 export type BoundObserversForbiddenActuatorConfig = Readonly<{
-  // Structurally identical deployment binding; the central category union is
-  // intentionally protected until the serial integration pass.
   binding: FraudProofWorkflowDeploymentBinding<"observersForbiddenOnUntaggedNetwork">;
   lucid: LucidEvolution;
   signer: ResolvedProverSigner;
@@ -131,14 +128,6 @@ const inclusionFromArtifact = (
   });
 };
 
-const capture = async (
-  built: FaultProofTurn<{ readonly transaction: LocallyEvaluatedTransaction }>,
-  label: string,
-): Promise<ObserversForbiddenCapturedAction> =>
-  Object.freeze({
-    transaction: (await workflowStepTransaction(built, label)).transaction,
-  });
-
 /** Package-owned transaction actuator; callers receive no submission callback. */
 export const createObserversForbiddenActuator = (
   config: BoundObserversForbiddenActuatorConfig,
@@ -159,7 +148,7 @@ export const createObserversForbiddenActuator = (
         throw new Error("observersForbidden artifact changed bound header");
       const categoryId = config.binding.resolvedContracts.category.categoryId;
       if (action.stage === "init")
-        return await capture(
+        return await capturedStepTransaction(
           await buildInit({
             lucid: config.lucid,
             blueprint: config.binding.blueprint,
@@ -190,7 +179,7 @@ export const createObserversForbiddenActuator = (
           finding: admitted.evidence,
           referenceScriptUtxo: config.references.steps[0],
         } as const;
-        return await capture(
+        return await capturedStepTransaction(
           admitted.artifact.sourceKind === "accepted"
             ? await buildObserversForbiddenStep01Accepted({
                 ...common,
@@ -215,7 +204,7 @@ export const createObserversForbiddenActuator = (
         );
       }
       if (action.stage === "step_02")
-        return await capture(
+        return await capturedStepTransaction(
           await buildObserversForbiddenStep02({
             materials,
             lucid: config.lucid,

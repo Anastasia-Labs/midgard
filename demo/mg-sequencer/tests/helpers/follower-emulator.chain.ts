@@ -13,11 +13,9 @@
  * - The record is plain data in an own property of the emulator, so every
  *   snapshot of the emulator's state (`emulatorState`, a fixture shared
  *   across the run's processes) carries it, and a restored emulator's chain
- *   is the chain its ledger was made by. A rollback that keeps the clock
- *   (`rollBackEmulatorChain`) restores it with the ledger
- *   (`snapshotFollowedChain`, `restoreFollowedChain`). A ledger put back
- *   without its record (the ledger again holds an output a recorded block
- *   consumed) drops that block and every block after it.
+ *   is the chain its ledger was made by. A ledger put back without its
+ *   record (the ledger again holds an output a recorded block consumed)
+ *   drops that block and every block after it.
  * - Block hashes are the hashes of the raw blocks the follower decodes
  *   (`encodeFollowerBlock`): a function of the transactions, the parent and
  *   the slot, so two emulators restored from one snapshot share the blocks
@@ -214,16 +212,4 @@ Emulator.prototype.awaitSlot = function (this: Emulator, length?: number) {
   const before = this.blockHeight;
   awaitSlot.call(this, length);
   recordBlock(this, before);
-};
-
-/** The record as plain data, for a capture that copies fields one by one. */
-export const snapshotFollowedChain = (emulator: Emulator): FollowedChain =>
-  structuredClone(followedChainOf(emulator));
-
-/** Gives `emulator` back a record `snapshotFollowedChain` took. */
-export const restoreFollowedChain = (
-  emulator: Emulator,
-  snapshot: FollowedChain,
-): void => {
-  (emulator as Following)[FOLLOWED] = structuredClone(snapshot);
 };

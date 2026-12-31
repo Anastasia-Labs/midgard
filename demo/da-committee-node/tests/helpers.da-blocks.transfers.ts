@@ -10,6 +10,7 @@ import {
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import { sortedByKey } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import {
   assetsToValue,
   CML,
@@ -117,13 +118,6 @@ export const forcedSubmission = (
   );
   return { submission, leaf, value };
 };
-
-const sortedByKey = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
 
 /** A transfer's transactions member as the block builder commits it. */
 const transactionSourceEntry = (transfer: Buffer): SDKDa.DaPayloadEntry => [

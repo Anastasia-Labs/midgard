@@ -105,8 +105,6 @@ describe("spendInputSignerMissing step 02 and the scan built turn by turn", () =
       nativeTxCompactCbor: block.compactCbor,
       witnessSetCompactCbor: block.witnessSetCompactCbor,
       certificateReferenceScriptUtxo: certificateReference,
-      // The claims each turn's carriage is read back by, as a CLI run keeps
-      // them in memory.
     };
     const certificates = () =>
       fieldPreimageCertificateCount({

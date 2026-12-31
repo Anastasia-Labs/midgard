@@ -70,5 +70,3 @@ export const unusedScriptWitnessTerminalFamily = (
       ),
   },
 });
-
-export type UnusedScriptWitnessRole = SDK.UnusedScriptWitnessRole;

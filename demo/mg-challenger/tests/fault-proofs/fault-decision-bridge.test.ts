@@ -1,6 +1,3 @@
-import "./fault-decision-bridge.observation.js";
-import "./fault-decision-bridge.harness.js";
-
 import { FraudProofL1CheckpointChangedError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
@@ -504,18 +501,8 @@ describe("production fault decision bridge", () => {
   );
 
   it("rechecks deferred public DA on every pass and keeps one target after classification", async () => {
-    const original = observation([headerFixture("01")]);
-    const first = original.finalizedHeaders[0]!;
-    const current: WatcherAuthenticatedStateQueueObservation = {
-      ...original,
-      finalizedHeaders: [
-        {
-          ...first,
-          daCommitment: "44".repeat(32),
-          availabilityChallenge: null,
-        },
-      ],
-    };
+    const current = observation([headerFixture("01")]);
+    const first = current.finalizedHeaders[0]!;
     const pending = new Map([[first.headerHash, "pending" as const]]);
     const currentHarness = harness({
       current,
@@ -544,18 +531,8 @@ describe("production fault decision bridge", () => {
   });
 
   it("preserves the admitted target and replay authority through repeated availability rechecks", async () => {
-    const initial = observation([headerFixture("01")]);
-    const header = initial.finalizedHeaders[0]!;
-    const current: WatcherAuthenticatedStateQueueObservation = {
-      ...initial,
-      finalizedHeaders: [
-        {
-          ...header,
-          daCommitment: "44".repeat(32),
-          availabilityChallenge: null,
-        },
-      ],
-    };
+    const current = observation([headerFixture("01")]);
+    const header = current.finalizedHeaders[0]!;
     const pending = new Map<string, "pending">();
     const h = harness({
       current,
@@ -611,18 +588,8 @@ describe("production fault decision bridge", () => {
   ])(
     "does not preserve pending target authority after %s changes",
     async (change) => {
-      const original = observation([headerFixture("01")]);
-      const header = original.finalizedHeaders[0]!;
-      const current: WatcherAuthenticatedStateQueueObservation = {
-        ...original,
-        finalizedHeaders: [
-          {
-            ...header,
-            daCommitment: "44".repeat(32),
-            availabilityChallenge: null,
-          },
-        ],
-      };
+      const current = observation([headerFixture("01")]);
+      const header = current.finalizedHeaders[0]!;
       const pending = new Map<string, "pending">();
       const h = harness({
         current,
@@ -931,47 +898,42 @@ describe("production fault decision bridge", () => {
     expect(currentHarness.retainedDecisionAuthorities).toEqual([null, null]);
   });
 
-  it.each([
-    { invalidate: "invalidateForRollback", reason: "native_chain_rollback" },
-  ] as const)(
-    "preserves an exact target across unrelated observations, then revokes for $reason",
-    async ({ invalidate, reason }) => {
-      const current = observation([headerFixture("0d")]);
-      const header = current.finalizedHeaders[0]!;
-      const later = Object.freeze({
-        ...current,
-        nativePoint: Object.freeze({
-          ...current.nativePoint,
-          blockHash: "31".repeat(32),
-          parentBlockHash: current.nativePoint.blockHash,
-          slot: "1001",
-          blockNo: "101",
-          chainPointId: "32".repeat(32),
-        }),
-        previousObservationDigest: current.observationDigest,
-        observationDigest: "33".repeat(32),
-      });
-      const currentHarness = harness({
-        current,
-        categoryByHeader: { [header.headerHash]: "doubleSpend" },
-      });
-      currentHarness.admitted.add(later);
+  it("preserves an exact target across unrelated observations, then revokes for native_chain_rollback", async () => {
+    const current = observation([headerFixture("0d")]);
+    const header = current.finalizedHeaders[0]!;
+    const later = Object.freeze({
+      ...current,
+      nativePoint: Object.freeze({
+        ...current.nativePoint,
+        blockHash: "31".repeat(32),
+        parentBlockHash: current.nativePoint.blockHash,
+        slot: "1001",
+        blockNo: "101",
+        chainPointId: "32".repeat(32),
+      }),
+      previousObservationDigest: current.observationDigest,
+      observationDigest: "33".repeat(32),
+    });
+    const currentHarness = harness({
+      current,
+      categoryByHeader: { [header.headerHash]: "doubleSpend" },
+    });
+    currentHarness.admitted.add(later);
 
-      await currentHarness.bridge.reconcileAndDispatch(current);
-      expect(currentHarness.controllerGenerations).toEqual(["1"]);
-      expect(currentHarness.enqueuedGenerations).toEqual(["1"]);
+    await currentHarness.bridge.reconcileAndDispatch(current);
+    expect(currentHarness.controllerGenerations).toEqual(["1"]);
+    expect(currentHarness.enqueuedGenerations).toEqual(["1"]);
 
-      await currentHarness.bridge.prepareForRecovery(later);
-      expect(currentHarness.controllerGenerations).toEqual(["1"]);
-      expect(currentHarness.revocations).toEqual([]);
-      expect(currentHarness.bridge.status().target?.decisionDigest).toBe(
-        currentHarness.enqueued[0]!.decisionDigest,
-      );
+    await currentHarness.bridge.prepareForRecovery(later);
+    expect(currentHarness.controllerGenerations).toEqual(["1"]);
+    expect(currentHarness.revocations).toEqual([]);
+    expect(currentHarness.bridge.status().target?.decisionDigest).toBe(
+      currentHarness.enqueued[0]!.decisionDigest,
+    );
 
-      currentHarness.bridge[invalidate]();
-      expect(currentHarness.revocations).toEqual([reason]);
-    },
-  );
+    currentHarness.bridge.invalidateForRollback();
+    expect(currentHarness.revocations).toEqual(["native_chain_rollback"]);
+  });
 
   it("surfaces enqueue failure instead of reporting a reconciled dispatch", async () => {
     const current = observation([headerFixture("07")]);

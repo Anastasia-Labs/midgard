@@ -1,4 +1,4 @@
-type StressCorpusShape = "fanout" | "chain" | "mixed";
+import type { OpenLoopCorpusShape } from "./open-loop-corpus-format.js";
 
 type StressCorpusPlanInput = {
   readonly targetRateTps: number;
@@ -11,7 +11,6 @@ type StressCorpusPlanInput = {
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
   readonly assumedAcceptanceLatencyMs?: number;
-  readonly averageTxBytes?: number;
 };
 
 export type StressCorpusPlan = {
@@ -29,7 +28,7 @@ export type StressCorpusPlan = {
   readonly estimatedCorpusBytes: bigint;
   readonly assumedAcceptanceLatencyMs: number;
   readonly safetyFactor: number;
-  readonly corpusShape: StressCorpusShape;
+  readonly corpusShape: OpenLoopCorpusShape;
   readonly interleavingPlan: "grouped-by-chain";
 };
 
@@ -105,10 +104,6 @@ export const planStressCorpus = (
     input.safetyFactor ?? DEFAULT_SAFETY_FACTOR,
     "safetyFactor",
   );
-  const averageTxBytes = requirePositiveSafeInteger(
-    input.averageTxBytes ?? DEFAULT_AVERAGE_TX_BYTES,
-    "averageTxBytes",
-  );
   const measuredRows = Math.ceil((targetRateTps * durationMs) / 1_000);
   const rowCount =
     Math.ceil(measuredRows * safetyFactor) + warmupCount + cooldownCount;
@@ -128,7 +123,7 @@ export const planStressCorpus = (
   }
   const chainDepth = Math.ceil(rowCount / walletCount);
   const estimatedFeePerTxLovelace =
-    input.minFeeA * BigInt(averageTxBytes) + input.minFeeB;
+    input.minFeeA * BigInt(DEFAULT_AVERAGE_TX_BYTES) + input.minFeeB;
   const perWalletFundingLovelace =
     input.amountLovelace * BigInt(chainDepth + 1) +
     estimatedFeePerTxLovelace * BigInt(chainDepth);

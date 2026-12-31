@@ -36,6 +36,7 @@ import { nativeTxFromCoreCompact } from "../../src/step-support.js";
 import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import { membershipProof } from "../../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
+  countedRootOfHexEntries,
   makeHeader,
   transitionTraceDaEntry,
   transitionTraceOutRef,
@@ -127,20 +128,9 @@ const commitEvents = async (events: readonly BlockEvent[]) => {
       valueSchema: EventToStepValueSchema,
     }),
   );
-  const counted = async (
-    domain: Parameters<typeof buildCountedRoot>[0],
-    rows: readonly (readonly [string, string])[],
-  ) =>
-    await buildCountedRoot(
-      domain,
-      rows.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    );
   const [transitionRoot, eventRoot] = await Promise.all([
-    counted(ROOT_DOMAINS.transitionTrace, traceRows),
-    counted(ROOT_DOMAINS.eventToStep, eventRows),
+    countedRootOfHexEntries(ROOT_DOMAINS.transitionTrace, traceRows),
+    countedRootOfHexEntries(ROOT_DOMAINS.eventToStep, eventRows),
   ]);
   const openings = async (header: Header, index: number) => ({
     header,
@@ -395,10 +385,8 @@ export const commitBlock = async ({
     contracts: harness.contracts,
     anchorBlockUnit: predecessor.stateQueueBlockUnit,
     header,
-    hubOracle: predecessor.hubOracle,
     scheduler: predecessor.scheduler,
     activeOperatorNode: predecessor.activeOperatorNode,
-    activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
   });
   const subjectStep = preceding === undefined ? 0 : 1;
   return {

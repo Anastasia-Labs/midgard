@@ -341,12 +341,6 @@ export const buildUnsignedSchedulerRefreshTxProgram = (
           cause,
         ),
     });
-    if (callbackCount < 1) {
-      return yield* failScheduler(
-        "BuildTxWithRedeemer did not resolve scheduler refresh redeemer",
-        `callback_count=${callbackCount.toString()}`,
-      );
-    }
     if (layout === undefined || schedulerSpendRedeemerCbor === undefined) {
       return yield* failScheduler(
         "BuildTxWithRedeemer did not resolve scheduler refresh redeemer",

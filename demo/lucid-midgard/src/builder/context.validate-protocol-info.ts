@@ -12,10 +12,10 @@ import {
   ProviderPayloadError,
 } from "../core/errors.js";
 import type { MidgardProtocolInfo, ProviderDiagnostics } from "../provider.js";
+import { cloneSupportedScriptLanguages } from "../provider/payload.js";
 import {
   cloneProtocolInfo,
   cloneProviderDiagnostics,
-  cloneSupportedScriptLanguages,
   freezeDeep,
   type LucidMidgardConfig,
   type LucidMidgardConfigSnapshot,

@@ -1,5 +1,3 @@
-import "./field-preimage-carriage-fit-emulator.8-7-healing-carriage-lost-or-corrupted-is-re-published-by-a-second-identity.js";
-
 import {
   MIDGARD_EXACT_PUBLISHABLE_CARRIAGE_BYTES,
   MIDGARD_MAX_PUBLISHABLE_CARRIAGE_BYTES,

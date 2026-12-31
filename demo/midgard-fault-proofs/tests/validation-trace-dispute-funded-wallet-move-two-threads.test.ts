@@ -24,10 +24,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { VALIDATION_TRACE_MOVE_FEE_CAP_LOVELACE } from "../src/validation-trace-dispute/move-fee.js";
 import {
   VALIDATION_TRACE_THREAD_AWAITING,
+  validationTraceCaseExpiryMs,
   validationTraceChallengerDeadlineMs,
   validationTraceDefenderDeadlineMs,
 } from "../src/validation-trace-dispute/threads.js";
-import { validationTraceCaseExpiryMs } from "../src/validation-trace-dispute/threads.js";
 import { validationTraceRunState } from "../src/validation-trace-dispute/waiting.js";
 import { VALIDATION_DISPUTE_WALLET_MOVE_UNFUNDED } from "../src/validation-trace-dispute/wallet-move-unfunded-alarm.js";
 import {

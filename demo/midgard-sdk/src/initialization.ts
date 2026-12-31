@@ -143,13 +143,7 @@ const initRootOutputRedeemer =
       schema as never,
     );
 
-/**
- * Builds the unsigned transaction builder for initializing all Midgard contracts.
- *
- * @param lucid - The `LucidEvolution` API object.
- * @param initParams - Parameters for initializing all Midgard contracts.
- * @returns A promise that resolves to a `TxBuilder` instance.
- */
+/** Builds the unsigned transaction builder for initializing all Midgard contracts. */
 export const incompleteInitializationTxProgram = (
   lucid: LucidEvolution,
   params: InitializationParams,

@@ -220,20 +220,12 @@ export const parseCommitteePeers = (
     .sort((left, right) => left.signerIndex - right.signerIndex);
 };
 
-export const normalizeHex32 = (value: string, fieldName: string): string => {
-  return normalizeHexBytes(value, fieldName, 32);
-};
-
-export const normalizeHexBytes = (
-  value: string,
-  fieldName: string,
-  byteLength?: number,
-): string => {
+const normalizeHex32 = (value: string, fieldName: string): string => {
   const normalized = value.trim().toLowerCase();
   if (!/^[0-9a-f]*$/.test(normalized) || normalized.length % 2 !== 0) {
     throw new Error(`${fieldName} must be even-length hex`);
   }
-  if (byteLength !== undefined && normalized.length !== byteLength * 2) {
+  if (normalized.length !== 64) {
     throw new Error(`${fieldName} must be 32-byte hex`);
   }
   return normalized;

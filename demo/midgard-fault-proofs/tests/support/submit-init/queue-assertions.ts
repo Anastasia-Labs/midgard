@@ -38,9 +38,7 @@ export const expectStateQueueHeaderOrder = async ({
   );
 
   const sortedStateQueueUtxos = await Effect.runPromise(
-    Effect.succeed(parsedStateQueueUtxos).pipe(
-      Effect.andThen(sortStateQueueUTxOs),
-    ),
+    sortStateQueueUTxOs(parsedStateQueueUtxos),
   );
   expect(sortedStateQueueUtxos).toHaveLength(parsedStateQueueUtxos.length);
   const [root, ...blocks] = sortedStateQueueUtxos;

@@ -1,5 +1,3 @@
-import { inspect } from "node:util";
-
 import {
   decodeMidgardFieldPreimage,
   deriveMidgardNativeTxProofSource,
@@ -57,8 +55,7 @@ import {
   funderPaymentKeyHash,
   registerChunkedVerifyRewardAccount,
 } from "./emulator/emulator-context.js";
-import { captureEmulatorSubmission } from "./emulator/measurement.js";
-import { expectProofFit } from "./emulator/proof-fit.js";
+import { proofFitRecorder } from "./emulator/proof-fit.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
@@ -224,30 +221,7 @@ export const registerValueConservationCases = (
     const harness = await makeValueNotPreservedEmulatorHarness({
       alwaysFraudProofCatalogue: false,
     });
-    const record = async <T>(
-      label: string,
-      operation: () => Promise<T>,
-    ): Promise<T> => {
-      const capture = await captureEmulatorSubmission(
-        harness.emulator,
-        async () => {
-          try {
-            return await operation();
-          } catch (cause) {
-            throw new Error(`${label}: ${inspect(cause, { depth: 10 })}`);
-          }
-        },
-      );
-      for (const measurement of capture.measurements) {
-        expectProofFit({
-          stage: label,
-          measurement,
-          maxTxExMem: harness.emulator.protocolParameters.maxTxExMem,
-          maxTxExSteps: harness.emulator.protocolParameters.maxTxExSteps,
-        });
-      }
-      return capture.result;
-    };
+    const record = proofFitRecorder(harness.emulator);
     const policy = "ab".repeat(28);
     const tokens = (a: bigint, b: bigint) => [
       { policyIdHex: policy, assetNameHex: "01", quantity: a },

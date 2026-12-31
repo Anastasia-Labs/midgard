@@ -1,5 +1,3 @@
-import "./withdrawn-reference-input-emulator.setup-withdrawn-reference-input-unchecked-scenario.js";
-
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -255,9 +253,7 @@ export const submitRawWithdrawnReferenceInputStep03 = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await fraudProofCarriage
-    .attach(computationThreadCarriage.attach(base))
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await lucid.awaitTx(txHash);

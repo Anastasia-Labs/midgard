@@ -70,7 +70,6 @@ export const setupClaimScene = async (options?: {
     stateQueuePolicy,
     stateQueueAddress,
     pair,
-    reserve,
     depListRef,
     wdListRef,
     userContracts,
@@ -163,7 +162,6 @@ export const setupClaimScene = async (options?: {
       eventIdHex: built.metadata.withdrawalEventIdCbor,
       inclusionTime: built.metadata.inclusionTime,
       infoCbor,
-      lockedLovelace: built.metadata.lockedLovelace,
     };
   };
 
@@ -196,17 +194,17 @@ export const setupClaimScene = async (options?: {
       return [w.eventIdHex, info] as const;
     });
 
-    const depositsRoot = EMPTY_MERKLE_TREE_ROOT;
+    const phasEntries = withdrawalEntries.map(([k, v]) => ({
+      key: Buffer.from(k, "hex"),
+      value: Buffer.from(v, "hex"),
+    }));
 
     const withdrawalsRoot =
       withdrawalEntries.length === 0
         ? EMPTY_MERKLE_TREE_ROOT
         : await (async () => {
             const built = await buildPhasMembershipProof(
-              withdrawalEntries.map(([k, v]) => ({
-                key: Buffer.from(k, "hex"),
-                value: Buffer.from(v, "hex"),
-              })),
+              phasEntries,
               Buffer.from(withdrawalEntries[0]![0], "hex"),
               Buffer.from(withdrawalEntries[0]![1], "hex"),
             );
@@ -225,7 +223,7 @@ export const setupClaimScene = async (options?: {
       withdrawalsRoot,
       forcedTransactionsRoot: EMPTY_MERKLE_TREE_ROOT,
       transactionsRoot: EMPTY_MERKLE_TREE_ROOT,
-      depositsRoot,
+      depositsRoot: EMPTY_MERKLE_TREE_ROOT,
       transitionTraceRoot: EMPTY_MERKLE_TREE_ROOT,
       eventToStepRoot: EMPTY_MERKLE_TREE_ROOT,
       withdrawalCount: BigInt(withdrawalEntries.length),
@@ -315,10 +313,7 @@ export const setupClaimScene = async (options?: {
     const buildWithdrawalProof = async (wdEventIdHex: string) => {
       const info = withdrawalEntries.find(([k]) => k === wdEventIdHex)![1];
       return buildPhasMembershipProof(
-        withdrawalEntries.map(([k, v]) => ({
-          key: Buffer.from(k, "hex"),
-          value: Buffer.from(v, "hex"),
-        })),
+        phasEntries,
         Buffer.from(wdEventIdHex, "hex"),
         Buffer.from(info, "hex"),
       );
@@ -331,7 +326,6 @@ export const setupClaimScene = async (options?: {
 
     return {
       headerHash,
-      depositsRoot,
       withdrawalsRoot,
       mmrProof,
       daPayloadArgs,
@@ -408,7 +402,6 @@ export const setupClaimScene = async (options?: {
     recipient,
     refundTarget,
     hubPolicy,
-    reserve,
     admitDeposit,
     admitWithdrawal,
     finalizeBlockOnL1,

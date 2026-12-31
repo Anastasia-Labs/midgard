@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { connect, createServer } from "node:tls";
 
 import {
@@ -22,7 +22,7 @@ import {
 import { resolveValidationWorkerPoolSize } from "mg-sequencer/services/config.validation";
 
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
-import { isCelestiaStack } from "./celestia.js";
+import { inside, isCelestiaStack } from "./celestia.js";
 import { type StackConfig, stackDaPorts } from "./config.js";
 import { publicOriginHost } from "./node-tls.js";
 import { publicInputKeys } from "./public-inputs.js";
@@ -50,11 +50,6 @@ function refuse<T>(label: string, check: () => T): T {
     throw new Error(`${label}: ${(error as Error).message}`);
   }
 }
-
-export const inside = (path: string, directory: string) => {
-  const offset = relative(directory, path);
-  return offset === "" || (!offset.startsWith("..") && offset !== path);
-};
 
 /** A private input: a regular file of this user's that only it can read. */
 async function assertPrivateFile(label: string, path: string) {

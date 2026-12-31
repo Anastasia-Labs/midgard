@@ -16,6 +16,7 @@ import {
   type MidgardWallet,
   type VKeyWitness,
 } from "../wallet.js";
+import { compareCanonicalStrings } from "./script-witnesses.known-script-source.js";
 
 export type VKeyWitnessInput = VKeyWitness | Uint8Array | string;
 
@@ -49,9 +50,6 @@ export const PARTIAL_WITNESS_BUNDLE_FIELDS = [
   "witnesses",
   "signerKeyHashes",
 ] as const;
-
-const compareCanonicalStrings = (left: string, right: string): number =>
-  left < right ? -1 : left > right ? 1 : 0;
 
 export const assertExactObjectKeys = (
   value: object,
@@ -297,19 +295,16 @@ const partialBundleHexBytes = (
   return bytes;
 };
 
-const partialBundleHexString = (
-  value: unknown,
-  fieldName: string,
-  expectedBytes?: 28 | 32,
-): string =>
-  partialBundleHexBytes(value, fieldName, expectedBytes).toString("hex");
-
 export const canonicalPartialBundleHexString = (
   value: unknown,
   fieldName: string,
   expectedBytes?: 28 | 32,
 ): string => {
-  const normalized = partialBundleHexString(value, fieldName, expectedBytes);
+  const normalized = partialBundleHexBytes(
+    value,
+    fieldName,
+    expectedBytes,
+  ).toString("hex");
   if (value !== normalized) {
     throw new SigningError(`${fieldName} must use canonical lowercase hex`);
   }

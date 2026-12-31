@@ -114,9 +114,6 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
       const rawSource = deriveMidgardForcedTxProofSource(
         materializeMidgardForcedTxFromCanonical(submitted),
       );
-      const rejectedSource = deriveMidgardForcedTxProofSource(
-        materializeMidgardForcedTxFromCanonical(submitted),
-      );
       const sourceData = (
         source: typeof rawSource,
       ): SDK.ForcedTxProofSource => ({
@@ -125,12 +122,9 @@ describe("transition-trace omitted/out-of-window/count subvariant lifecycle", ()
         field_preimage_lengths_cbor:
           source.fieldPreimageLengthsCbor.toString("hex"),
       });
-      expect(sourceData(rawSource).compact_cbor).toBe(
-        sourceData(rejectedSource).compact_cbor,
-      );
       const committed: SDK.ForcedInclusionTxV1 = {
         tx_id: computeMidgardNativeTxId(submitted).toString("hex"),
-        submitted_source: sourceData(rejectedSource),
+        submitted_source: sourceData(rawSource),
         verdict: {
           ForcedTxInvalid: {
             reason: {

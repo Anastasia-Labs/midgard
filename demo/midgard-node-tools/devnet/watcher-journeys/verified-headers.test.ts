@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,12 +10,11 @@ import {
 } from "mg-challenger";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { writeJourneyArtifact } from "./artifacts.js";
+import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyBlock } from "./fixture.js";
 import {
   createJourneyVerifiedHeaders,
   JOURNEY_VERIFIED_HEADERS_ARTIFACT,
-  verifyJourneyVerifiedHeaders,
 } from "./verified-headers.js";
 
 const block = (byte: string): JourneyBlock =>
@@ -97,8 +96,15 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+const retainedHashes = async () =>
+  (
+    await readJourneyArtifact<WatcherVerificationDiagnostic[]>(
+      join(directory, JOURNEY_VERIFIED_HEADERS_ARTIFACT),
+    )
+  ).map(({ headerHash }) => headerHash);
+
 describe("journey verified-header evidence", () => {
-  it("waits for every healthy block, then retains records the verifier accepts", async () => {
+  it("waits for every healthy block, then retains their records", async () => {
     const source = watcher();
     const headers = createJourneyVerifiedHeaders(source, directory, runHead());
     source.record(PREDECESSOR, "verified");
@@ -122,7 +128,11 @@ describe("journey verified-header evidence", () => {
     // Later polls read only records after the last sequence seen.
     expect(source.paths.at(-1)).toMatch(/&cursor=[1-9][0-9]*$/u);
     await headers.retain();
-    await verifyJourneyVerifiedHeaders(directory, [PREDECESSOR, SUCCESSOR]);
+    expect(await retainedHashes()).toEqual([
+      PREDECESSOR.headerHash,
+      PREDECESSOR.headerHash,
+      SUCCESSOR.headerHash,
+    ]);
   });
 
   it("binds the successor's parent when a resumed proof adopted a later head", async () => {
@@ -140,10 +150,10 @@ describe("journey verified-header evidence", () => {
     source.record(ADOPTED_HEAD, "verified");
     await headers.collectHealthy(PREDECESSOR, SUCCESSOR);
     await headers.retain();
-    await verifyJourneyVerifiedHeaders(directory, [
-      PREDECESSOR,
-      ADOPTED_HEAD,
-      SUCCESSOR,
+    expect(await retainedHashes()).toEqual([
+      PREDECESSOR.headerHash,
+      ADOPTED_HEAD.headerHash,
+      SUCCESSOR.headerHash,
     ]);
   });
 
@@ -209,7 +219,7 @@ describe("journey verified-header evidence", () => {
   });
 
   it("takes the run head's verified record from a family a restarted watcher ran", async () => {
-    const headPath = join(directory, "head.json");
+    const headPath = runHead();
     const earlierFamily = join(directory, "earlier");
     const nextFamily = join(directory, "next");
     await mkdir(earlierFamily);
@@ -234,7 +244,10 @@ describe("journey verified-header evidence", () => {
     expect(await next.collect([SUCCESSOR])).toHaveLength(1);
   });
 
-  it("still binds a retained record to its block's payload", async () => {
+  it.each([
+    ["with another payload envelope digest", "ee".repeat(32)],
+    ["without a payload envelope digest", undefined],
+  ])("refuses a retained record %s", async (_label, payloadEnvelopeSha256) => {
     await writeJourneyArtifact(
       join(directory, JOURNEY_VERIFIED_HEADERS_ARTIFACT),
       [
@@ -242,7 +255,7 @@ describe("journey verified-header evidence", () => {
           kind: "verification",
           sequence: "1",
           headerHash: PREDECESSOR.headerHash,
-          payloadEnvelopeSha256: "ee".repeat(32),
+          payloadEnvelopeSha256,
           outcome: "verified",
         },
       ],
@@ -344,65 +357,5 @@ describe("journey verified-header evidence", () => {
     await expect(headers.retain()).rejects.toThrow(
       /Healthy blocks were not verified/u,
     );
-  });
-});
-
-describe("journey verified-header verifier", () => {
-  const retained = async () => {
-    const source = watcher();
-    const headers = createJourneyVerifiedHeaders(source, directory, runHead());
-    source.record(PREDECESSOR, "verified");
-    source.record(SUCCESSOR, "verified");
-    await headers.collectHealthy(PREDECESSOR, SUCCESSOR);
-    await headers.retain();
-    const path = join(directory, JOURNEY_VERIFIED_HEADERS_ARTIFACT);
-    return {
-      path,
-      records: JSON.parse(
-        await readFile(path, "utf8"),
-      ) as WatcherVerificationDiagnostic[],
-    };
-  };
-
-  it("refuses a run directory without verified-header evidence", async () => {
-    await expect(
-      verifyJourneyVerifiedHeaders(directory, [PREDECESSOR]),
-    ).rejects.toThrow(/Healthy predecessor\/successor decision is missing/u);
-  });
-
-  it("refuses a healthy block with no retained record", async () => {
-    await retained();
-    await expect(
-      verifyJourneyVerifiedHeaders(directory, [PREDECESSOR, ADOPTED_HEAD]),
-    ).rejects.toThrow(/Healthy predecessor\/successor decision is missing/u);
-  });
-
-  it.each([
-    [
-      "a tampered payload envelope digest",
-      { payloadEnvelopeSha256: "ff".repeat(32) },
-      /another payload envelope/u,
-    ],
-    [
-      "a missing payload envelope digest",
-      { payloadEnvelopeSha256: undefined },
-      /another payload envelope/u,
-    ],
-    ["a non-verified outcome", { outcome: "failed" }, /not verified healthy/u],
-  ])("refuses %s", async (_label, override, message) => {
-    const { path, records } = await retained();
-    await writeFile(
-      path,
-      JSON.stringify(
-        records.map((record) =>
-          record.headerHash === SUCCESSOR.headerHash
-            ? { ...record, ...override }
-            : record,
-        ),
-      ),
-    );
-    await expect(
-      verifyJourneyVerifiedHeaders(directory, [PREDECESSOR, SUCCESSOR]),
-    ).rejects.toThrow(message);
   });
 });

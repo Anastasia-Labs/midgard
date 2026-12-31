@@ -275,11 +275,10 @@ describe.each(adapters)("the tracked-set record ($name)", (adapter) => {
       const open = await adapter.database();
       await followed(open);
       const before = open();
-      let previousLive: string[];
       let previousRole;
       try {
         await before.start();
-        previousLive = await liveOutRefs(before);
+        const previousLive = await liveOutRefs(before);
         previousRole = await roleRows(before);
         expect(previousLive.length).toBeGreaterThan(0);
       } finally {
@@ -344,7 +343,6 @@ describe.each(adapters)("the tracked-set record ($name)", (adapter) => {
         });
         // Every live row is gone all the same.
         expect(await liveOutRefs(store)).toEqual([]);
-        expect(previousLive.length).toBeGreaterThan(0);
         expect(await roleRows(store)).toEqual(previousRole);
         expect(await store.trackedSetRecord()).toEqual({
           trackedSet: trackedSetItems(grown),

@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -8,19 +7,13 @@ import {
   runPhaseBValidationWithPatch,
 } from "../src/index.js";
 import type { PhaseBResultWithPatch } from "../src/phase-b.js";
-import type { PhaseBConfig } from "../src/types.js";
+import { phaseBConfig } from "./phase-b.harness.js";
 import {
   FUNDED_OUTPUT_LOVELACE,
   makeOutput,
   makePhaseBCandidate,
   outRefFromByte,
 } from "./validation-fixtures.js";
-
-const phaseBConfig: PhaseBConfig = {
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  nowCardanoSlotNo: 100n,
-  bucketConcurrency: 1,
-};
 
 const txIdHex = (tx: PhaseBResultWithPatch["accepted"][number]) =>
   tx.ledgerTx.txId.toString("hex");

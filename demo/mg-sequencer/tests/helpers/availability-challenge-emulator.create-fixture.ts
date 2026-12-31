@@ -565,11 +565,6 @@ export const createFixture = async (
             assetName: SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
           },
         };
-  const daReferences = {
-    daVerifierWithdrawal: reference("da-verifier withdrawal"),
-    stateQueueMinting: reference("state-queue minting"),
-    stateQueueSpending: reference("state-queue spending"),
-  };
   const poolReferences = {
     daBondPoolMinting: reference("da-bond-pool minting"),
     daBondPoolSpending: reference("da-bond-pool spending"),
@@ -795,7 +790,6 @@ export const createFixture = async (
     target,
     payload,
     commitment,
-    daReferences,
     poolReferences,
     reference,
     measurements,

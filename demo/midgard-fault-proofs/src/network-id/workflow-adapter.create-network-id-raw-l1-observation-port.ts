@@ -12,7 +12,10 @@ import type {
 } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
-import type { FraudProofWorkflowTerminal } from "../workflow/identity.js";
+import {
+  type FraudProofWorkflowTerminal,
+  sameTerminal,
+} from "../workflow/identity.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import {
   FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER,
@@ -182,13 +185,7 @@ export const createNetworkIdAuthenticatedL1TerminalVerifier = (
         "authenticated L1 still reports unfinished network-id correction",
       );
     }
-    const facts = (terminal: FraudProofWorkflowTerminal) => ({
-      ...terminal,
-      observedAt: { ...terminal.observedAt, confirmationDepth: 0 },
-    });
-    if (
-      JSON.stringify(facts(stage.terminal)) !== JSON.stringify(facts(candidate))
-    ) {
+    if (!sameTerminal(stage.terminal, candidate)) {
       throw new Error(
         "network-id terminal candidate differs from independent L1 observation",
       );

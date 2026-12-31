@@ -4,7 +4,6 @@ import type { UTxO } from "@lucid-evolution/lucid";
 import type { AvailabilityResponderChallenge } from "../../src/availability/responder.js";
 
 export const deploymentIdentity = "11".repeat(28);
-export const deploymentFingerprint = "22".repeat(28);
 export const payload = Uint8Array.from([1, 2, 3, 4]);
 export const commitment = SDK.buildDaAvailabilityCommitment({
   deploymentIdentity,

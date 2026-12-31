@@ -270,11 +270,7 @@ const assetName = (item: Item): string => {
 };
 
 const valueText = (amounts: ReadonlyMap<string, bigint>): string =>
-  [...amounts]
-    .map(([unit, quantity]) =>
-      unit === "lovelace" ? `${quantity} lovelace` : `${quantity} ${unit}`,
-    )
-    .join(" + ");
+  [...amounts].map(([unit, quantity]) => `${quantity} ${unit}`).join(" + ");
 
 /** `consumed C, produced P (produced - consumed: ...)`. */
 const valueNotConserved = ([consumed, produced]: readonly Item[]): string => {

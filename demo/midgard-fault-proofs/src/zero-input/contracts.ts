@@ -1,10 +1,9 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { buildZeroInputChain } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+
+import { appliedStepContract } from "../applied-step-contract.js";
 
 export type ZeroInputStepContract = Readonly<{
   spendingScript: Script;
@@ -26,8 +25,6 @@ export type ZeroInputContracts = Readonly<{
   hubOraclePolicyId: string;
   stateQueuePolicyId: string;
   fieldPreimageCertificatePolicyId: string;
-  /** Reserved for certificate publication; terminal submission only reads the policy id. */
-  fieldPreimageCertificateMintingScript?: Script;
 }>;
 
 type Blueprint = Readonly<{
@@ -66,11 +63,5 @@ export const applyZeroInputScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
-  return [adapt(steps[0]), adapt(steps[1])];
+  return [appliedStepContract(steps[0]), appliedStepContract(steps[1])];
 };

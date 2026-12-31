@@ -3,17 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   cardanoTxBytesToMidgardNativeTxFull,
-  EMPTY_CBOR_LIST,
-  EMPTY_NULL_ROOT,
   encodeMidgardFieldPreimageForField,
   materializeMidgardNativeTxFromCanonical,
-  MIDGARD_NATIVE_NETWORK_ID_NONE,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxCanonical,
   midgardNativeTxFullToCardanoTxEncoding,
   type MidgardRedeemerPurpose,
 } from "../src/index.js";
+import { makeCanonical as makeEmptyCanonical } from "./fixtures/empty-native-tx.js";
 
 /**
  * The field-8 preimage the bridge normalises two Cardano spellings onto, under
@@ -57,29 +53,13 @@ const NESTED_REDEEMER_DATA_CBOR_HEX = [
 
 const makeCanonical = (
   redeemerTxWitsPreimageCbor: Buffer,
-): MidgardNativeTxCanonical => ({
-  version: MIDGARD_NATIVE_TX_VERSION,
-  validity: "TxIsValid",
-  body: {
-    spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-    referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-    outputsPreimageCbor: EMPTY_CBOR_LIST,
-    fee: 0n,
-    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-    requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-    requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-    mintPreimageCbor: EMPTY_CBOR_LIST,
-    scriptIntegrityHash: EMPTY_NULL_ROOT,
-    auxiliaryDataHash: EMPTY_NULL_ROOT,
-    networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-  },
-  witnessSet: {
-    addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    redeemerTxWitsPreimageCbor,
-  },
-});
+): MidgardNativeTxCanonical => {
+  const empty = makeEmptyCanonical();
+  return {
+    ...empty,
+    witnessSet: { ...empty.witnessSet, redeemerTxWitsPreimageCbor },
+  };
+};
 
 const unitRedeemer = (): CML.LegacyRedeemer =>
   CML.LegacyRedeemer.new(

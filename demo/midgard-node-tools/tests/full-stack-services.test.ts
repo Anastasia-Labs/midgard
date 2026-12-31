@@ -45,6 +45,22 @@ import {
 
 afterEach(removeStackFixtures);
 
+const writeCommitteeDeploymentInfo = (
+  committee: Awaited<ReturnType<typeof configureStackCommittee>>,
+) =>
+  writeFinalizedDeploymentInfo((raw) => {
+    const da = raw.da as {
+      committeeVkeys: string[];
+      committeeSignersHash: string;
+      threshold: number;
+    };
+    da.committeeVkeys = committee.map((member) => member.daVkey);
+    da.committeeSignersHash = computeDeploymentManifestDaCommitteeSignersHash(
+      da.committeeVkeys,
+    );
+    da.threshold = 2;
+  });
+
 it("leaves the exported Cardano configuration readable to container users", async () => {
   const { config } = await stackFixture();
   const processes = new RecordingProcesses(config, stackEnvironment(config));
@@ -131,18 +147,7 @@ it("generates committee configurations accepted by the real loader: the run's L1
     env[config.da.databasePasswordEnv] = "writer-test-password";
     env[config.da.readerPasswordEnv] = "reader-test-password";
     const committee = await configureStackCommittee(config, env);
-    const fixture = await writeFinalizedDeploymentInfo((raw) => {
-      const da = raw.da as {
-        committeeVkeys: string[];
-        committeeSignersHash: string;
-        threshold: number;
-      };
-      da.committeeVkeys = committee.map((member) => member.daVkey);
-      da.committeeSignersHash = computeDeploymentManifestDaCommitteeSignersHash(
-        da.committeeVkeys,
-      );
-      da.threshold = 2;
-    });
+    const fixture = await writeCommitteeDeploymentInfo(committee);
     // The controller's umask; files the containers read must still be readable.
     const umask = process.umask(0o077);
     await mkdir(join(directory, "deploymentInfo"));
@@ -276,18 +281,7 @@ async function committeeStack(admittedProducers?: string[]) {
     L1_ORIGIN: `100.${"ab".repeat(32)}`,
   };
   const committee = await configureStackCommittee(config, env);
-  const fixture = await writeFinalizedDeploymentInfo((raw) => {
-    const da = raw.da as {
-      committeeVkeys: string[];
-      committeeSignersHash: string;
-      threshold: number;
-    };
-    da.committeeVkeys = committee.map((member) => member.daVkey);
-    da.committeeSignersHash = computeDeploymentManifestDaCommitteeSignersHash(
-      da.committeeVkeys,
-    );
-    da.threshold = 2;
-  });
+  const fixture = await writeCommitteeDeploymentInfo(committee);
   await mkdir(join(directory, "deploymentInfo"));
   const manifest = join(
     directory,

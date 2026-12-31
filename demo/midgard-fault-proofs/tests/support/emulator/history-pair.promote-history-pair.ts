@@ -81,7 +81,7 @@ export const promoteHistoryPair = async (
     const a = h.applied[i]!;
     const filler = fillers[i]!;
     const plan = plans[i]!;
-    const id = i === 0 ? h.eventNonces[0]! : h.eventNonces[1]!;
+    const id = h.eventNonces[i]!;
     const node: EventHistoryNode = {
       position: { Key: [h.keys[i]!] },
       next: null,

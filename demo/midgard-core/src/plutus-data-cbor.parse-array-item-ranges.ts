@@ -7,6 +7,9 @@ import {
   readCborLength,
 } from "./plutus-data-cbor.parse-cbor-node.js";
 
+export const isMidgardPlutusDataConstrTag = (tag: bigint): boolean =>
+  (tag >= 121n && tag <= 127n) || (tag >= 1_280n && tag <= 1_400n);
+
 const parseArrayItemRanges = (
   bytes: Buffer,
   offset: number,
@@ -30,9 +33,6 @@ const parseArrayItemRanges = (
       const range = parseCborRange(bytes, cursor);
       items.push(range);
       cursor = range.end;
-    }
-    if (bytes[cursor] !== 0xff) {
-      throw new Error("Unterminated indefinite CBOR array");
     }
     return { items, offset: cursor + 1 };
   }
@@ -58,10 +58,7 @@ export const constrFieldRanges = (
 
   const tag = readCborLength(bytes, 1, initial & 0x1f);
   const tagValue = expectCborLength(tag.value, "constructor tag");
-  if (
-    (121n <= tagValue && tagValue <= 127n) ||
-    (1280n <= tagValue && tagValue <= 1400n)
-  ) {
+  if (isMidgardPlutusDataConstrTag(tagValue)) {
     return parseArrayItemRanges(bytes, tag.offset);
   }
 
@@ -134,10 +131,7 @@ const plutusDataChildren = function* (node: CborNode): Generator<CborNode> {
       )
         throw new Error("Invalid general PlutusData constructor");
       yield* node.value.items[1]!.items;
-    } else if (
-      (node.tag >= 121n && node.tag <= 127n) ||
-      (node.tag >= 1280n && node.tag <= 1400n)
-    ) {
+    } else if (isMidgardPlutusDataConstrTag(node.tag)) {
       if (node.value.kind !== "array")
         throw new Error("PlutusData constructor requires fields");
       yield* node.value.items;

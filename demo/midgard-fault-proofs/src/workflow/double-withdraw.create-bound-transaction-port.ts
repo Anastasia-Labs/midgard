@@ -20,7 +20,6 @@ import {
   detectionIdForPrepared,
   DOUBLE_WITHDRAW_ARTIFACT,
   type DoubleWithdrawArtifact,
-  record,
   selectedPairFromClassification,
 } from "./double-withdraw.parse-artifact.js";
 import {
@@ -31,6 +30,7 @@ import {
 import { normalizeWorkflowJson } from "./identity.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
+import { plainRecord } from "./plain-record.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
 import {
@@ -147,7 +147,7 @@ export const productionBuilders: DoubleWithdrawBuilderSet = Object.freeze({
 const requiredAction = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "double-withdraw workflow action");
+  const input = plainRecord(action.input, "double-withdraw workflow action");
   if (
     input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
     input.category !== "doubleWithdraw" ||

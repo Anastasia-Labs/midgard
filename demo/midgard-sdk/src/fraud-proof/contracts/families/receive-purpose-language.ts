@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -19,6 +17,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -83,25 +82,13 @@ export type ReceivePurposeLanguageRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const receivePurposeLanguageRoles = (
   chain: FraudProofChain,
-): ReceivePurposeLanguageRoles => {
-  checkFamilyRoleOrder(
+): ReceivePurposeLanguageRoles =>
+  familyRoles(
     "receive-purpose-language",
     RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS,
-    deploymentFamilyStepNames("receivePurposeLanguage"),
+    "receivePurposeLanguage",
+    chain,
   );
-  if (chain.steps.length !== RECEIVE_PURPOSE_LANGUAGE_ROLE_ORDER.length)
-    throw new Error(
-      `receive-purpose-language chain has ${chain.steps.length} steps; expected ${RECEIVE_PURPOSE_LANGUAGE_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      RECEIVE_PURPOSE_LANGUAGE_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<ReceivePurposeLanguageRole, SpendingValidator>,
-  );
-};
 
 export type ReceivePurposeLanguageFaultProofContracts = {
   readonly computationThread: MintingValidator;

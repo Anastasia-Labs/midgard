@@ -45,7 +45,6 @@ import { requireInitialStepDatum } from "../../src/step-support.js";
 import { computationThreadOutputPredicate } from "../../src/tx-layout.js";
 import { type FaultProofWitnessReferenceScripts } from "../../src/witness-reference-scripts.js";
 import { admitNativeInclusionArtifact } from "../../src/workflow/native-index-artifact.js";
-import type { LocallyEvaluatedTransaction } from "../../src/workflow/transaction-boundary.js";
 import { withClaimedPreUtxosRoot } from "./claimed-pre-root.js";
 
 export const submitRawInputExistenceStep = async ({
@@ -64,7 +63,6 @@ export const submitRawInputExistenceStep = async ({
   fieldCarriageUtxos = [],
   certificatePolicyId,
   publishedProofChunks = [],
-  beforeSubmit,
   awaitConfirmation = true,
   claimedPreUtxosRoot,
 }: {
@@ -87,9 +85,6 @@ export const submitRawInputExistenceStep = async ({
   readonly fieldCarriageUtxos?: readonly UTxO[];
   readonly certificatePolicyId?: string;
   readonly publishedProofChunks?: readonly PublishedProofChunk[];
-  readonly beforeSubmit?: (
-    transaction: LocallyEvaluatedTransaction,
-  ) => Promise<void>;
   readonly awaitConfirmation?: boolean;
   readonly claimedPreUtxosRoot?: string;
 }) => {
@@ -452,7 +447,6 @@ export const submitRawInputExistenceStep = async ({
   const transaction = finishStep(signed, {
     referenceScriptCandidates: candidates,
   });
-  await beforeSubmit?.(transaction);
   const txHash = await signed.submit();
   if (txHash !== transaction.txHash)
     throw new Error(

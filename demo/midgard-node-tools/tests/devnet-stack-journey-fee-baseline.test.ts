@@ -7,28 +7,17 @@ import {
 import {
   exited,
   fakeContext,
+  idle,
   json,
   makeJourney,
   removeFakeContexts,
   scriptedCli,
+  utxosResponse,
 } from "./devnet-stack-journey.fixtures.js";
 
 afterEach(removeFakeContexts);
 
 const RESERVE_ADDRESS = "addr_test1wq_synthetic_reserve";
-
-const idle = {
-  pendingPool: { txs: "0" },
-  localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
-  stateQueue: { queueLength: 0, unconfirmedSubmittedBlockTxHash: null },
-  pendingBlockFinalizations: { oldestActive: null },
-  settlement: {
-    state: "waiting",
-    inFlightTxs: "0",
-    readyWithdrawals: "0",
-    readyDeposits: "0",
-  },
-};
 
 const inspectAccount = (keyHash: string, accrued: bigint) => () =>
   exited(0, {
@@ -47,16 +36,7 @@ const inspectAccount = (keyHash: string, accrued: bigint) => () =>
     },
   });
 
-const utxos = (lovelace: bigint) => () =>
-  exited(0, {
-    utxos: [
-      {
-        txHash: "aa".repeat(32),
-        outputIndex: 0,
-        assets: { lovelace: lovelace.toString() },
-      },
-    ],
-  });
+const utxos = (lovelace: bigint) => () => exited(0, utxosResponse(lovelace));
 
 /** One deposit each and one transfer, whose sender paid a 3,100 lovelace fee. */
 const seedActivity = (

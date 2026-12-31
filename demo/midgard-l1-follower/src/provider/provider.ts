@@ -27,13 +27,16 @@ import {
   L1ProviderTransientError,
   L1UnitLookupError,
 } from "./errors.js";
-import { distinctOutRefs, pollLanded } from "./ledger-answers.js";
+import {
+  distinctOutRefs,
+  lucidUtxo,
+  outRefKey,
+  pollLanded,
+  toOutRef,
+} from "./ledger-answers.js";
 import {
   DEFAULT_CHECK_INTERVAL_MS,
   LedgerProvider,
-  lucidUtxo,
-  outRefKey,
-  toOutRef,
 } from "./ledger-provider.js";
 import {
   applyPending,

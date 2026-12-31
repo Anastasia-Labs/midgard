@@ -20,6 +20,7 @@ import {
 import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
 import { canonicalHex, HEX_28, HEX_32 } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
+import { exactKeys } from "./plain-record.js";
 
 export const DA_HASH_PREIMAGE_ARTIFACT =
   "midgard-production-da-hash-preimage-artifact-v1" as const;
@@ -33,21 +34,6 @@ export type DaHashPreimageArtifact = WorkflowJsonObject & {
   readonly l2TransactionCount: number;
   readonly committedTxId: string;
   readonly entries: readonly DaHashPreimageArtifactEntry[];
-};
-
-const exactKeys = (
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[],
-  label: string,
-): void => {
-  const actual = Object.keys(value).sort();
-  const canonical = [...expected].sort();
-  if (
-    actual.length !== canonical.length ||
-    actual.some((key, index) => key !== canonical[index])
-  ) {
-    throw new Error(`${label} has unknown or missing fields`);
-  }
 };
 
 const record = (

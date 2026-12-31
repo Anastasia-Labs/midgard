@@ -32,6 +32,7 @@ import {
 import {
   advanceMidgardCekWriteBitsFailureHop,
   advanceMidgardCekWriteBitsHop,
+  inside,
   type MidgardCekWriteBitsHop,
   midgardCekWriteBitsItemSummary,
   type MidgardCekWriteBitsState,
@@ -101,9 +102,6 @@ export const midgardCekWriteBitsLoopOf = (step: {
   };
 };
 
-const outside = (index: bigint, length: number): boolean =>
-  index < 0n || index >= 8n * BigInt(length);
-
 /** Whether `index`'s `IntegerData` node has `memory >= 6` (`|index| >= 2^64`). */
 const isHugeInt = (index: bigint): boolean =>
   index >= 1n << 64n || index <= -(1n << 64n);
@@ -151,7 +149,7 @@ const hopSize = (
     if (loop.failure && isHugeInt(index)) break;
     const nextBytes = bytes + loop.itemBytes[cursor + size]!;
     const ends = loop.failure
-      ? outside(index, loop.input.length)
+      ? !inside(index, loop.input.length)
       : cursor + size + 1 === loop.indices.length;
     const tried = shapeOf(size + 1, nextBytes, ends);
     if (

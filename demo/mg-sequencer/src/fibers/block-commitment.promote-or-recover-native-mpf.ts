@@ -1,26 +1,13 @@
 import { Effect, Metric } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
+import { Database } from "../services/index.js";
 import type {
   NativeMpfGenerationHandle,
   NativeMpfOwnerService,
 } from "../services/mpf-native-owner/index.js";
 import { recoverNativeMpfJournals } from "../services/mpf-native-owner/recover-journal.js";
 
-export {
-  type CommitWorkerMessage,
-  takeCommitWorkerOutput,
-} from "../workers/commit-worker-message.js";
-import { Database } from "../services/index.js";
-
-/**
- * Background block-commitment loop that packages processed L2 transactions into
- * L1 commitment transactions.
- *
- * The fiber relies on a worker thread for the heavy lifting, then translates
- * the worker's outcome into updates of the node's shared global state and
- * operational metrics.
- */
 export const commitBlockNumTxGauge = Metric.gauge("commit_block_num_tx_count", {
   description:
     "A gauge for tracking the current number of transactions in the commit block",

@@ -8,13 +8,15 @@ import {
   daBlockEnvelope,
   type DaBlockTransaction,
   daBlockTransactionLeaf,
+  sortedByKey,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { fetchFraudProofEvidence } from "../src/evidence/fraud-proof-evidence.js";
 import {
-  detectAuthenticatedFieldPreimageLengthEvidence,
+  fieldPreimageLengthEvidenceFromCanonicalBlock,
   inDomainFieldPreimageLengthEvidence,
 } from "../src/field-preimage-length-mismatch/evidence.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
@@ -23,7 +25,6 @@ import type { TransitionTraceReconstruction } from "../src/transition-trace/reco
 import { recordFixtureLedger } from "./support/fixture-ledger.js";
 import {
   canonicalPreimageByCommitment,
-  sorted,
   traceEntry,
   utxoRootWithDescriptors,
 } from "./transition-trace-challenger.native-material.js";
@@ -167,15 +168,15 @@ export const buildPayloadFixture = async ({
     transactions: [...transactions].sort(({ id: left }, { id: right }) =>
       left < right ? -1 : left > right ? 1 : 0,
     ),
-    withdrawals: sorted(withdrawals),
-    deposits: sorted(deposits),
-    forcedTransactions: sorted(forcedTransactions).map(([key, value]) => ({
+    withdrawals: sortedByKey(withdrawals),
+    deposits: sortedByKey(deposits),
+    forcedTransactions: sortedByKey(forcedTransactions).map(([key, value]) => ({
       key,
       value,
       tx: forcedTx.get(key)!,
     })),
-    transitionTrace: sorted(transitionTraceEntries),
-    eventToStep: sorted(eventToStep),
+    transitionTrace: sortedByKey(transitionTraceEntries),
+    eventToStep: sortedByKey(eventToStep),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {
@@ -238,10 +239,15 @@ export const retainedSource = (fixture: PayloadFixtureBytes) => ({
 export const detectInDomainFieldPreimageLength = async (
   fixture: PayloadFixtureBytes,
 ) => {
-  const evidence = await detectAuthenticatedFieldPreimageLengthEvidence({
+  const routed = await fetchFraudProofEvidence({
     observation: authenticatedObservation(fixture),
     sources: [retainedSource(fixture)],
   });
+  if (routed.kind !== "canonical_block")
+    throw new Error("expected canonical block");
+  const evidence = await fieldPreimageLengthEvidenceFromCanonicalBlock(
+    routed.evidence,
+  );
   if (!inDomainFieldPreimageLengthEvidence(evidence))
     throw new Error("expected an in-domain field-length finding");
   return evidence;

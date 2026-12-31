@@ -2,6 +2,8 @@ import {
   computeHash32,
   deriveMidgardNativeTxBodyCompact,
   deriveMidgardNativeTxCompact,
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
   encodeCbor,
   encodeMidgardNativeTxBodyCompact,
   encodeMidgardNativeTxCanonical,
@@ -33,26 +35,10 @@ import {
   resolveValidationG4BucketConcurrency,
   resolveValidationWorkerPoolSize,
 } from "../src/services/config.validation.js";
-import {
-  makeMidgardTxOutput,
-  makeOutRefCbor,
-} from "./midgard-output-helpers.js";
+import { makeOutRefCbor } from "./midgard-output-helpers.js";
+import { makeOutput } from "./native-transaction-integration.script-witness-item-to-versioned.js";
 
-/**
- * Builds a fixed-width 32-byte hex string for validation tests.
- */
 const hex32 = (byte: number) => byte.toString(16).padStart(2, "0").repeat(32);
-
-const outRefFromHash = (txHashHex: string, index: bigint): Buffer =>
-  makeOutRefCbor(txHashHex, index);
-
-const makeOutput = (address: string, lovelace: bigint): Buffer =>
-  Buffer.from(
-    makeMidgardTxOutput(
-      CML.Address.from_bech32(address),
-      CML.Value.from_coin(lovelace),
-    ).to_cbor_bytes(),
-  );
 
 const testPrivateKey = CML.PrivateKey.generate_ed25519();
 const testPublicKeyHash = testPrivateKey.to_public().hash();
@@ -62,10 +48,6 @@ const testAddress = CML.EnterpriseAddress.new(
 )
   .to_address()
   .to_bech32();
-
-const EMPTY_CBOR_LIST = Buffer.from([0x80]);
-const EMPTY_CBOR_NULL = Buffer.from([0xf6]);
-const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
 
 const encodeByteList = (items: readonly Uint8Array[]): Buffer =>
   Buffer.from(encodeCbor(items.map((item) => Buffer.from(item))));
@@ -226,8 +208,8 @@ describe("validation parallelization", () => {
   });
 
   it("does not accept conflicting txs across parallel phase-B buckets", async () => {
-    const spentX = outRefFromHash(hex32(0x01), 0n);
-    const spentZ = outRefFromHash(hex32(0x02), 0n);
+    const spentX = makeOutRefCbor(hex32(0x01), 0n);
+    const spentZ = makeOutRefCbor(hex32(0x02), 0n);
     const preState = new Map<string, Buffer>([
       [
         spentX.toString("hex"),
@@ -277,7 +259,7 @@ describe("validation parallelization", () => {
   });
 
   it("evaluates validity intervals against the current Cardano slot number", async () => {
-    const spent = outRefFromHash(hex32(0x03), 0n);
+    const spent = makeOutRefCbor(hex32(0x03), 0n);
     const preState = new Map<string, Buffer>([
       [
         spent.toString("hex"),

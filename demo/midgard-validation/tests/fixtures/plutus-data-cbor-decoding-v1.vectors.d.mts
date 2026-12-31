@@ -1,6 +1,5 @@
 /**
- * Types for `plutus-data-cbor-decoding-v1.vectors.mjs`, authored as plain ESM
- * so the generator can load it on bare `node`. See
+ * Types for `plutus-data-cbor-decoding-v1.vectors.mjs`. See
  * `cek-core-step-v1.vectors.d.mts` for why a `.d.mts` beside a `.mjs`. A name
  * here that no longer exists in the module degrades silently to `any`, so
  * `tests/plutus-data-cbor-decoding-v1.golden.test.ts` checks the export list

@@ -44,6 +44,10 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { awaitEmulatorTipPastDeadline } from "./helpers/emulator-observed-tip.js";
 import { testDatabases } from "./helpers/l1-events-store.js";
 import {
+  ourThreadUnit,
+  threadOf,
+} from "./helpers/validation-trace-defense-play.js";
+import {
   at,
   type DefenseScene,
   inputsOf,
@@ -82,13 +86,6 @@ const caseDatumOf = (utxo: UTxO) => Data.from(utxo.datum!, SDK.Case);
 const TIMER_MS = 50;
 /** The longest the main thread may be held while our trace is built. */
 const MAX_TIMER_GAP_MS = 1_000;
-
-const threadOf = (s: DefenseScene, unit: string) => {
-  const utxo = s.liveByUnit(unit);
-  if (utxo === undefined) return undefined;
-  const { data } = Data.from(utxo.datum!, SDK.CaseThreadDatum);
-  return { utxo, thread: data! };
-};
 
 /** Runs `run` while a `TIMER_MS` timer fires; the longest gap between
  * firings. */
@@ -152,13 +149,7 @@ describe("the validation-trace defender at the consensus-maximum shape", () => {
       `Defend tick: ${Math.round(defending.ms).toString()} ms, ${defending.firings.toString()} timer firings, longest gap ${Math.round(defending.longest).toString()} ms; honest trace ${material.honest.claim.stepCount.toString()} steps, ${material.honest.terminal.executionMemory.toString()} mem`,
     );
     expect(defending.longest).toBeLessThan(MAX_TIMER_GAP_MS);
-    const defendHash = s.liveByUnit(claim.caseUnit)!.txHash;
-    const [defended] = await s.scene.h.funderLucid.utxosByOutRef([
-      { txHash: defendHash, outputIndex: 1 },
-    ]);
-    const threadUnit = Object.keys(defended!.assets).find(
-      (unit) => unit !== "lovelace",
-    )!;
+    const threadUnit = await ourThreadUnit(s, claim.caseUnit);
 
     // Every reveal of ours, down to the one-step resolution.
     const fees: bigint[] = [];

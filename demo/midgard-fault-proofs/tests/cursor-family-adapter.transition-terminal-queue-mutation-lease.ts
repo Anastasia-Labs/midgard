@@ -1,5 +1,3 @@
-import "./cursor-family-adapter.production-cursor-family-adapter-v1.js";
-
 import { describe, expect, it, vi } from "vitest";
 
 import { TRANSITION_TRACE_CURSOR_SPEC } from "../src/transition-trace/workflow-spec.js";
@@ -48,7 +46,6 @@ describe("authenticated family action refinement", () => {
     grammar = "start";
     await adapter.preflight({ ...context, action: observed.action });
     expect(capture).toHaveBeenCalledOnce();
-    expect(capture.mock.calls[0]).toBeDefined();
   });
   it("never permits canonical input overrides", async () => {
     const refineAction = vi.fn(async () => ({ stage: "remove" }));

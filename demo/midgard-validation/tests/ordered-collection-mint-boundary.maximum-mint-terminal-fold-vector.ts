@@ -1,7 +1,7 @@
-// The exact genuine signed-Cardano field-5/field-6 boundary. The terminal fold
-// vector below is the Aiken-replayed half; these four numbers pin the policy
-// cardinality and byte count the search must land on, so a silently shrunk mint
-// collection can no longer satisfy the relative bounds alone.
+// The exact genuine signed-Cardano field-5/field-6 boundary. These four numbers
+// pin the policy cardinality and byte count the search must land on, so a
+// silently shrunk mint collection can no longer satisfy the relative bounds
+// alone.
 export const MAXIMUM_MINT_POLICY_ACCEPTED_COUNT = 130;
 
 export const MAXIMUM_MINT_POLICY_ACCEPTED_SIGNED_BYTES = 16_376;

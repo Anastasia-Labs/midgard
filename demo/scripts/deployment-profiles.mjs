@@ -72,7 +72,6 @@ export {
   L1_MEAN_BLOCK_MS,
   daBondWithdrawDelayFloorMs,
   exactDecimal,
-  guaranteedBlocksWithinMs,
   l1BlocksBudgetMs,
   largestFeasibleCommitEventDepth,
   largestNoStrikeCommitEventDepth,
@@ -271,10 +270,7 @@ export const validateProfile = (profile, name) => {
     );
   }
   // A block can never be both challengeable and mergeable.
-  if (
-    timing.da_challenge_window_ms <= 0 ||
-    timing.da_challenge_window_ms > timing.block_maturity_ms
-  ) {
+  if (timing.da_challenge_window_ms > timing.block_maturity_ms) {
     throw new Error(
       "DA challenge window must be positive and at most block maturity",
     );

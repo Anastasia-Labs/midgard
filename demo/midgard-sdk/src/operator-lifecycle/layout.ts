@@ -50,17 +50,11 @@ const compareHash28 = (left: string, right: string): number =>
 const isPolicyAsset = (unit: string, quantity: bigint, policyId: string) =>
   unit !== "lovelace" && quantity > 0n && unit.startsWith(policyId);
 
-/**
- * Formats a register-layout derivation for logs.
- */
 export const registerLayoutToLogString = (
   layout: RegisterRedeemerLayout,
 ): string =>
   `hub_ref=${layout.hubOracleRefInputIndex.toString()},active_ref=${layout.activeOperatorRefInputIndex.toString()},retired_ref=${layout.retiredOperatorRefInputIndex.toString()},prepended_out=${layout.prependedNodeOutputIndex.toString()},anchor_out=${layout.anchorNodeOutputIndex.toString()}`;
 
-/**
- * Formats an activate-layout derivation for logs.
- */
 export const activateLayoutToLogString = (
   layout: ActivateRedeemerLayout,
 ): string =>
@@ -75,9 +69,6 @@ export const activateLayoutToLogString = (
     `active_anchor_out=${layout.activeOperatorsAnchorNodeOutputIndex.toString()}`,
   ].join(",");
 
-/**
- * Returns whether a node carries the provided key hash as its own key.
- */
 export const nodeKeyEquals = (
   node: SDK.LinkedListNodeView,
   keyHash: string,

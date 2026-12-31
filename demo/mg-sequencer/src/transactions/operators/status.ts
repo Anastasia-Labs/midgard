@@ -78,12 +78,7 @@ export type OperatorStatusInput = {
     /** This node's watchdog record (`Globals.OPERATOR_WATCHDOG`). */
     readonly record: OperatorWatchdogRecord;
   };
-  readonly nowMs?: bigint;
   readonly snapshot?: SDKOperators.OperatorDirectorySnapshot;
-  /** Pre-resolved state-queue tail (avoids any L1 state-queue lookup). */
-  readonly stateQueueTail?: SDKOperators.StateQueueTail;
-  /** The cited event, read from the provider when omitted. */
-  readonly neglectedEvent?: SDKOperators.NeglectedUserEventClaim | null;
 };
 
 const isoOf = (ms: number | null): string | null =>
@@ -169,7 +164,7 @@ const inactivityBlock = (
 /** Builds the report from a directory snapshot. */
 export const deriveOperatorStatusReport = (
   snapshot: SDKOperators.OperatorDirectorySnapshot,
-  input: Omit<OperatorStatusInput, "snapshot" | "nowMs" | "neglectedEvent"> & {
+  input: Omit<OperatorStatusInput, "snapshot"> & {
     readonly nowMs: bigint;
     readonly neglectedEvent: SDKOperators.NeglectedUserEventClaim | null;
   },
@@ -251,23 +246,16 @@ export const operatorStatusProgram = (
   Effect.gen(function* () {
     const snapshot =
       input.snapshot ??
-      (yield* resolveOperatorDirectorySnapshotProgram(
-        lucid,
-        contracts,
-        input.stateQueueTail,
-      ));
-    const nowMs =
-      input.nowMs ?? (yield* resolveL1NowMsOrRefuse(lucid, "status"));
+      (yield* resolveOperatorDirectorySnapshotProgram(lucid, contracts));
+    const nowMs = yield* resolveL1NowMsOrRefuse(lucid, "status");
     const neglectedEvent =
-      input.neglectedEvent !== undefined
-        ? input.neglectedEvent
-        : SDKOperators.schedulerCurrentOperator(snapshot.scheduler) === null
-          ? null
-          : yield* SDKOperators.fetchNeglectedUserEventProgram(
-              lucid,
-              contracts,
-              snapshot.stateQueueTail.endTime,
-            );
+      SDKOperators.schedulerCurrentOperator(snapshot.scheduler) === null
+        ? null
+        : yield* SDKOperators.fetchNeglectedUserEventProgram(
+            lucid,
+            contracts,
+            snapshot.stateQueueTail.endTime,
+          );
     return deriveOperatorStatusReport(snapshot, {
       ...input,
       nowMs,

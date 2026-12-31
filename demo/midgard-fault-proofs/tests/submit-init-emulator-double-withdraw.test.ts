@@ -18,7 +18,11 @@ import { parseSubmitDoubleWithdrawInclusion } from "../src/double-withdraw/submi
 import { buildLinearFaultCancel } from "../src/linear-fault-cancel.js";
 import { prepareDoubleWithdrawFromCommittedLeaves } from "../src/prepare-double-withdraw.prepare-double-withdraw-from-committed-leaves.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import { fetchUtxoByOutRef, parseOutRef } from "../src/runtime.js";
+import {
+  fetchUtxoByOutRef,
+  parseOutRef,
+  resolveProverSigner,
+} from "../src/runtime.js";
 import {
   FIRST_ID,
   HONEST_DUPLICATE_INFO,
@@ -247,18 +251,16 @@ describe("double-withdraw emulator lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     ).rejects.toThrow(/second leaf is identical.*not payable/su);
-    expect(
-      await expectOnchainRefusal(() =>
-        submitRawTerminal({
-          harness,
-          signer: harness.proverSigner,
-          threadOutRef: step01.nextThreadOutRef,
-          blockOutRef: block.setup.fraudulentBlockOutRef,
-          inclusion: secondInclusion,
-          referenceScript: refs[1],
-        }),
-      ),
-    ).not.toBe("");
+    await expectOnchainRefusal(() =>
+      submitRawTerminal({
+        harness,
+        signer: harness.proverSigner,
+        threadOutRef: step01.nextThreadOutRef,
+        blockOutRef: block.setup.fraudulentBlockOutRef,
+        inclusion: secondInclusion,
+        referenceScript: refs[1],
+      }),
+    );
     await expect(
       buildAndSubmit(buildDoubleWithdrawStep02, {
         lucid: harness.proverLucid,
@@ -273,25 +275,21 @@ describe("double-withdraw emulator lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     ).rejects.toThrow(/second leaf is identical/u);
-    expect(
-      await expectOnchainRefusal(() =>
-        submitRawTerminal({
-          harness,
-          signer: harness.proverSigner,
-          threadOutRef: step01.nextThreadOutRef,
-          blockOutRef: block.setup.fraudulentBlockOutRef,
-          inclusion: firstInclusion,
-          referenceScript: refs[1],
-        }),
-      ),
-    ).not.toBe("");
+    await expectOnchainRefusal(() =>
+      submitRawTerminal({
+        harness,
+        signer: harness.proverSigner,
+        threadOutRef: step01.nextThreadOutRef,
+        blockOutRef: block.setup.fraudulentBlockOutRef,
+        inclusion: firstInclusion,
+        referenceScript: refs[1],
+      }),
+    );
 
     const outsider = generateEmulatorAccount({ lovelace: 0n });
     const outsiderLucid = await Lucid(harness.emulator, "Custom");
     outsiderLucid.selectWallet.fromSeed(outsider.seedPhrase);
-    const outsiderSigner = (
-      await import("../src/runtime.js")
-    ).resolveProverSigner({
+    const outsiderSigner = resolveProverSigner({
       network,
       walletSeedPhrase: outsider.seedPhrase,
     });
@@ -342,20 +340,18 @@ describe("double-withdraw emulator lifecycle", () => {
       outRef: parseOutRef(step01.nextThreadOutRef, "thread"),
       label: "double-withdraw step-02 thread",
     });
-    expect(
-      await expectOnchainRefusal(() =>
-        submitRawCancel({
-          lucid: outsiderLucid,
-          contracts: harness.doubleWithdraw,
-          signer: outsiderSigner,
-          threadUtxo,
-          categoryId: harness.category.categoryId,
-          referenceScript: refs[1],
-          computationThreadReference:
-            harness.witnessReferenceScripts.computationThreadMint!,
-        }),
-      ),
-    ).not.toBe("");
+    await expectOnchainRefusal(() =>
+      submitRawCancel({
+        lucid: outsiderLucid,
+        contracts: harness.doubleWithdraw,
+        signer: outsiderSigner,
+        threadUtxo,
+        categoryId: harness.category.categoryId,
+        referenceScript: refs[1],
+        computationThreadReference:
+          harness.witnessReferenceScripts.computationThreadMint!,
+      }),
+    );
     const cancelled = await buildAndSubmit(buildLinearFaultCancel, {
       lucid: harness.proverLucid,
       family: DOUBLE_WITHDRAW_CATEGORY_LABEL,

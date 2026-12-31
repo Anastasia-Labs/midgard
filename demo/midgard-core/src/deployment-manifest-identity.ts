@@ -1,4 +1,3 @@
-// Public entrypoint; implementation is grouped by responsibility below.
 export {
   MIDGARD_DA_AVAILABILITY_MAX_RESPONSE_CHUNK_SAFETY_BYTES,
   parseDeploymentManifestAvailabilityChallenge,

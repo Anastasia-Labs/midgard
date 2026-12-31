@@ -34,40 +34,19 @@ export type PreparedMinAdaTx = {
 
 export const prepareMinAdaTxFromCanonicalEvidence = async ({
   evidence,
-  badTxId,
-  badOutputIndex,
-}: CanonicalEvidenceBuilderInput & {
-  readonly badTxId?: string;
-  readonly badOutputIndex?: bigint;
-}): Promise<PreparedMinAdaTx> => {
+}: CanonicalEvidenceBuilderInput): Promise<PreparedMinAdaTx> => {
   const admitted = admitCanonicalEvidenceForProofBuild(evidence);
   const decoded = await Promise.all(
     admitted.transactions.map(decodeTransactionMaterial),
   );
-  const requested = badTxId?.toLowerCase();
-  if (requested !== undefined && !/^[0-9a-f]{64}$/u.test(requested)) {
-    throw new Error("min-ada badTxId must be 32-byte lowercase hex");
-  }
-  if (badOutputIndex !== undefined && badOutputIndex < 0n) {
-    throw new Error("min-ada badOutputIndex must be non-negative");
-  }
   const selected = decoded.flatMap((tx) => {
-    if (
-      tx.nativeTx.validity !== "TxIsValid" ||
-      (requested !== undefined && tx.nodeTxId !== requested)
-    ) {
+    if (tx.nativeTx.validity !== "TxIsValid") {
       return [];
     }
     const outputs = decodeMidgardFieldPreimage(
       tx.nativeTx.body.outputsPreimageCbor,
     );
     return outputs.flatMap((outputCbor, outputIndex) => {
-      if (
-        badOutputIndex !== undefined &&
-        BigInt(outputIndex) !== badOutputIndex
-      ) {
-        return [];
-      }
       const facts = minAdaOutputFacts(outputCbor);
       return facts !== null &&
         !outputMeetsMinAda(

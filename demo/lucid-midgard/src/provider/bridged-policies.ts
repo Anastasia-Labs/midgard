@@ -16,11 +16,10 @@ const BRIDGED_POLICIES_BATCH_LIMIT = 100;
 
 export const parseBridgedPoliciesResponse = (
   payload: unknown,
-  endpoint: string = BRIDGED_POLICIES_ENDPOINT,
 ): Readonly<Record<string, string>> => {
   const invalid = (detail: string) =>
     new ProviderPayloadError(
-      endpoint,
+      BRIDGED_POLICIES_ENDPOINT,
       "Invalid /bridged-policies payload",
       detail,
     );
@@ -83,10 +82,7 @@ export const fetchBridgedPolicies = async (
       { l2_policy_id: chunk.join(",") },
     );
     if (response.ok) {
-      Object.assign(
-        verified,
-        parseBridgedPoliciesResponse(payload, BRIDGED_POLICIES_ENDPOINT),
-      );
+      Object.assign(verified, parseBridgedPoliciesResponse(payload));
       continue;
     }
     if ([404, 405, 501].includes(response.status)) {

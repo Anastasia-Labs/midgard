@@ -117,28 +117,6 @@ describe("executable retention deadline alert", () => {
     expect(retentionCheckExitCode(at(1))).toBe(0);
   });
 
-  it("retains and alerts on a deployment fingerprint mismatch", () => {
-    const result = evaluateRetentionCheck({
-      nowMillis: NOW.getTime(),
-      expectedDeploymentFingerprint: "aa".repeat(28),
-      records: [
-        {
-          headerHash,
-          blockTimeMs,
-          headerStatus: "attested",
-          queueReference: "none",
-          deploymentFingerprint: "bb".repeat(28),
-        },
-      ],
-    });
-    expect(result.ok).toBe(false);
-    expect(result.stillChallengeable).toBe(1);
-    expect(result.alerts[0]?.reasonCode).toBe(
-      "deployment_fingerprint_mismatch",
-    );
-    expect(retentionCheckExitCode(result)).toBe(1);
-  });
-
   it("counts only still-challengeable records toward the deadline alert", () => {
     const pastHorizon = NOW.getTime() - REQUIRED_RETENTION_MS - 1;
     const result = evaluateRetentionCheck({

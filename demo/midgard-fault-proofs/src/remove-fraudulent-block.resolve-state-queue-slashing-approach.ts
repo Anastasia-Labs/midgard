@@ -62,7 +62,6 @@ const buildRetiredSlashingInputs = ({
   buildSlashing: () => {
     const retiredLayoutContext: OperatorSlashingLayoutContext = {
       operatorDirectoryAnchor: plan.removalPlan.anchor.utxo,
-      operatorDirectoryNode: plan.removalPlan.node.utxo,
       operatorDirectoryAnchorUnit: plan.anchorUnit,
       slashedOperatorDirectory: "retired",
       hubOracle: hubOracleUtxo,

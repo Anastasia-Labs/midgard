@@ -399,11 +399,9 @@ export const daClientRig = () => {
       root,
       blobStore,
       sealed,
-      published,
       publishedOn,
       offered,
       untilPublished,
-      ready,
       untilReady,
       untilMeshed,
       firstHop,
@@ -412,7 +410,7 @@ export const daClientRig = () => {
     };
   };
 
-  return { start, startNode, tempDir };
+  return { start, tempDir };
 };
 
 export type DaClientRig = Awaited<

@@ -13,7 +13,6 @@ import {
   remainingTxCount,
   sleep,
   snapshotCursorPositions,
-  takeNextTx,
 } from "./throughput-valid-stress.create-runtime-sampler.mjs";
 import {
   fetchTxStatus,
@@ -73,7 +72,7 @@ const submitOne = async (
   stage,
   { scheduledAtPerfMs = null, retryLimit = retry503 } = {},
 ) => {
-  const tx = await takeNextTx(cursor);
+  const tx = await cursor.takeNextTx();
   if (tx === null) {
     return false;
   }

@@ -29,8 +29,10 @@ import {
   TxSubmitError,
 } from "../src/transactions/utils.await-required-output-visibility.js";
 import { commitSubmitDeferError } from "../src/workers/commit-block-header/build-unsigned-tx.js";
-import { submitDepositOnlyCommit } from "../src/workers/commit-block-header/submission.submit-deposit-only-commit.js";
-import { submitTxBackedCommit } from "../src/workers/commit-block-header/submission.submit-tx-backed-commit.js";
+import {
+  submitDepositOnlyCommit,
+  submitTxBackedCommit,
+} from "../src/workers/commit-block-header/submission.submit-tx-backed-commit.js";
 import type { WorkerInput } from "../src/workers/utils/commit-block-header.js";
 import { emptySql } from "./helpers/empty-sql.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";

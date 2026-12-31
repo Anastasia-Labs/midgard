@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
 import type { UPLCTerm } from "../src/uplc-term.js";
 import {
@@ -11,6 +10,7 @@ import {
   int,
   run,
   staged,
+  stagedSteps,
   text,
   wide,
 } from "./helpers/cek-staged-route-terms.js";
@@ -155,13 +155,6 @@ const honest: readonly (readonly [string, UPLCTerm, bigint])[] = [
     LESS_THAN_EQUALS_INTEGER,
   ],
 ];
-
-const stagedSteps = (
-  outcome: ReturnType<typeof run>,
-): MidgardCekExecutionStep[] =>
-  (outcome.execution?.steps ?? []).filter(
-    (step) => step.witness.kind === "executeBuiltinStaged",
-  );
 
 describe("CEK scalar builtins past the direct carriage bound", () => {
   it.each(honest)(

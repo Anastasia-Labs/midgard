@@ -244,10 +244,8 @@ export const stageDoubleSpendStep04 = async ({
         contracts,
         anchorBlockUnit,
         header: successorHeader,
-        hubOracle: setup.hubOracle,
         scheduler: setup.scheduler,
         activeOperatorNode,
-        activeOperatorNodeUnit: setup.activeOperatorNodeUnit,
       });
       successors.push(successor);
       anchorBlockUnit = successor.successorBlockUnit;

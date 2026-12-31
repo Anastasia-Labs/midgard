@@ -37,7 +37,7 @@ import {
   seed,
   spendingBlock,
 } from "./landed-blocks-foreign-ledger.fixture.js";
-import { localFaultAlarms } from "./landed-blocks-own.fixture.js";
+import { hex, localFaultAlarms } from "./landed-blocks-own.fixture.js";
 import { attested } from "./landed-blocks-replay-foreign.availability.js";
 import {
   followChain,
@@ -46,8 +46,6 @@ import {
   retainedRow,
 } from "./landed-blocks-replay-foreign.fixture.js";
 import { resetApplicationTables } from "./utils.js";
-
-const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
 const rowsByHash = retrieveRows.pipe(
   Effect.map((rows) =>
@@ -109,19 +107,19 @@ describe("foreign landed blocks on the node's ledger store", () => {
         // The row records the block's net delta: the output it spent, and
         // exactly what the kept ledger after it holds.
         const [row] = yield* retrieveRows;
-        expect(row!.spent.map(hexOf)).toEqual([hexOf(block.spent.outref)]);
+        expect(row!.spent.map(hex)).toEqual([hex(block.spent.outref)]);
         expect(row!.transientOutrefs).toEqual([]);
         const kept = yield* Effect.promise(async () => {
           const after = await store.at(block.header.utxosRoot);
           const entries: string[] = [];
           for await (const { outRef, output } of after.entries())
-            entries.push(`${hexOf(outRef)}=${hexOf(output)}`);
+            entries.push(`${hex(outRef)}=${hex(output)}`);
           return entries.sort();
         });
         expect(kept).toHaveLength(1);
         expect(
           row!.produced
-            .map(({ outref, output }) => `${hexOf(outref)}=${hexOf(output)}`)
+            .map(({ outref, output }) => `${hex(outref)}=${hex(output)}`)
             .sort(),
         ).toEqual(kept);
       }),

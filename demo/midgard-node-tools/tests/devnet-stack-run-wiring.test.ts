@@ -24,7 +24,7 @@ import {
   upDeps,
 } from "../src/devnet-stack/fresh-controller.js";
 import { type Layout, makeLayout } from "../src/devnet-stack/layout.js";
-import { lockOwner, processStartTime } from "../src/devnet-stack/lock.js";
+import { lockOwner } from "../src/devnet-stack/lock.js";
 import {
   recordSupervisorSpecs,
   supervisorRuns,
@@ -34,6 +34,7 @@ import {
   type ServiceSpec,
 } from "../src/devnet-stack/supervisor.js";
 import {
+  heldByOther,
   holdLockInChild,
   stopLockHolders,
 } from "./support/hold-lock-in-child.js";
@@ -84,12 +85,6 @@ const existingRun = (): Layout => {
 /** Makes the node's dist older than a source. */
 const staleNode = (layout: Layout) =>
   writeAt(join(layout.nodeRoot, "src/a.ts"), "a2", 0);
-
-/** A lock file naming a live process other than this one. */
-const heldByOther = (path: string) => {
-  writeFileSync(path, `${process.ppid} ${processStartTime(process.ppid)}`);
-  return process.ppid;
-};
 
 const noResume = async () => {};
 

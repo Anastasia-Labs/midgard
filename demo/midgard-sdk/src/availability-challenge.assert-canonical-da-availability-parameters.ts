@@ -90,6 +90,14 @@ export const availabilityResponseGeometry = (input: {
   return geometry;
 };
 
+/** The larger of the two terminal fee ceilings, close and timeout. */
+export const daAvailabilityTerminalFeeCeiling = (
+  parameters: DaAvailabilityParameters,
+): bigint =>
+  parameters.max_close_fee_lovelace > parameters.max_timeout_fee_lovelace
+    ? parameters.max_close_fee_lovelace
+    : parameters.max_timeout_fee_lovelace;
+
 export const assertCanonicalDaAvailabilityParameters = (
   parameters: DaAvailabilityParameters,
 ): void => {
@@ -142,15 +150,11 @@ export const assertCanonicalDaAvailabilityParameters = (
   const maximumPublicationCount = BigInt(
     maximumDaAvailabilityPublicationCount(parameters.response_geometry),
   );
-  const terminalFeeCeiling =
-    parameters.max_close_fee_lovelace > parameters.max_timeout_fee_lovelace
-      ? parameters.max_close_fee_lovelace
-      : parameters.max_timeout_fee_lovelace;
   if (
     maximumPublicationCount * parameters.max_publication_fee_lovelace +
       parameters.response_geometry.max_tranche_count *
         parameters.max_settlement_fee_lovelace +
-      terminalFeeCeiling >=
+      daAvailabilityTerminalFeeCeiling(parameters) >=
     parameters.challenger_bond_lovelace
   ) {
     throw new DaAvailabilityCommitmentError(

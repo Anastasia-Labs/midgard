@@ -170,8 +170,6 @@ describe("cross-kind history output ownership", () => {
     });
 });
 
-const promoteBoth = promoteHistoryPair;
-
 const settlementForBoth = async (
   h: Awaited<ReturnType<typeof setup>>,
   payloads: EventHistoryPayload[],
@@ -426,7 +424,7 @@ const retireBoth = async (
 describe("cross-kind promotion and finalized fund release", () => {
   it("promotes both fillers without owner approval and retires to identical destinations using distinct outputs", async () => {
     const h = await setup();
-    const payloads = await promoteBoth(h);
+    const payloads = await promoteHistoryPair(h);
     const authority = await settlementForBoth(h, payloads);
     await h.submit(
       "retire-distinct-deposit-reserve-and-withdrawal-refund",
@@ -437,7 +435,7 @@ describe("cross-kind promotion and finalized fund release", () => {
   });
   it("rejects a shared promotion refund", async () => {
     const h = await setup();
-    await expect(promoteBoth(h, true)).rejects.toThrow();
+    await expect(promoteHistoryPair(h, true)).rejects.toThrow();
   });
   for (const attack of [
     "shared-funds",
@@ -446,7 +444,7 @@ describe("cross-kind promotion and finalized fund release", () => {
   ] as const)
     it(`rejects retirement ${attack}`, async () => {
       const h = await setup();
-      const payloads = await promoteBoth(h);
+      const payloads = await promoteHistoryPair(h);
       const authority = await settlementForBoth(h, payloads);
       await expect(retireBoth(h, authority, attack)).rejects.toThrow();
       for (const a of h.applied)

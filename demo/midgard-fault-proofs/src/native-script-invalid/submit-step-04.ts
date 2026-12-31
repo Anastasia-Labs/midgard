@@ -145,7 +145,6 @@ export const buildNativeScriptInvalidStep04 = async ({
     committedCheckpointHash: state.signer_checkpoint_hash,
     batchSize,
   });
-  const itemBudget = batchSize;
   signer.selectWallet(lucid);
   const carriageUtxos =
     publishedCarriageUtxos ??
@@ -225,7 +224,7 @@ export const buildNativeScriptInvalidStep04 = async ({
                   output_index: outputIndex,
                   addr_tx_wits_opening: opening,
                   checkpoint_bytes: current.checkpointCbor,
-                  item_budget: BigInt(itemBudget),
+                  item_budget: BigInt(batchSize),
                 },
               }
             : {
@@ -234,7 +233,7 @@ export const buildNativeScriptInvalidStep04 = async ({
                   output_index: outputIndex,
                   addr_tx_wits_opening: opening,
                   checkpoint_bytes: current.checkpointCbor,
-                  item_budget: BigInt(itemBudget),
+                  item_budget: BigInt(batchSize),
                 },
               },
         ],

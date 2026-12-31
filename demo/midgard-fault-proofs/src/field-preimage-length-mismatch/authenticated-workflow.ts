@@ -40,11 +40,6 @@ import { createFieldPreimageLengthRecoveryPorts } from "./recovery.js";
 export const FIELD_PREIMAGE_LENGTH_AUTHENTICATED_WORKFLOW =
   "midgard-field-preimage-length-mismatch-production-workflow-v1" as const;
 
-/**
- * Evidence derived by the installed retained-DA authority. It contains no
- * caller verdict: direction, claim, source inclusion, forced reason and
- * membership are all authenticated outputs consumed by the real builders.
- */
 export type ManifestBoundFieldPreimageLengthWorkflowConfig =
   LoadManifestBoundFieldPreimageLengthConfig &
     Readonly<{
@@ -169,7 +164,6 @@ export const createManifestBoundFieldPreimageLengthWorkflow = async (
   });
 };
 
-/** Central-journal execute surface used by a ProductionWorkflowAdapterRunnerV1. */
 export const executeManifestBoundFieldPreimageLengthWorkflow = async ({
   workflow,
   sources,

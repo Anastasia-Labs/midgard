@@ -136,10 +136,11 @@ const chooseRoute = async (
   inputs: RouteInputs,
 ): Promise<UnusedRedeemerRouteChoice | null> => {
   const own = unusedRedeemerLeafIndex(inputs.material);
-  const count = BigInt(inputs.material.fields[8]!.length);
   const candidates = new Set([
     ...(own === null ? [] : [own]),
-    ...Array.from({ length: Number(count) }, (_, index) => BigInt(index)),
+    ...Array.from({ length: inputs.material.fields[8]!.length }, (_, index) =>
+      BigInt(index),
+    ),
   ]);
   for (const redeemerIndex of candidates) {
     const final = await unusedRedeemerFinalState(inputs, redeemerIndex);

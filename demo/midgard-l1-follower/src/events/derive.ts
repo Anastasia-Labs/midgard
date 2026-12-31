@@ -48,7 +48,8 @@ export type { RetirementReason };
 
 const hex = (bytes: Buffer): string => bytes.toString("hex");
 
-const lucidUtxo = (outRef: OutRef, output: OutputSummary): UTxO => {
+/** A follower output as the SDK's UTxO. */
+export const lucidUtxo = (outRef: OutRef, output: OutputSummary): UTxO => {
   const assets: Record<string, bigint> = { lovelace: output.lovelace };
   for (const [policy, names] of output.assets)
     for (const [name, quantity] of names) assets[policy + name] = quantity;

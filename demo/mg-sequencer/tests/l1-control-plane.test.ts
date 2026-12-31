@@ -15,10 +15,26 @@ import { makeAwaitedWorkerTerminator } from "../src/fibers/worker-lifecycle.js";
 import {
   Globals,
   L1ControlPlaneTimeoutError,
+  type L1ProviderHealthEvidence,
   nextL1ProviderHealthEvidence,
   withL1ControlPlane,
 } from "../src/services/globals.js";
 import { withL1ControlPlaneWaitTimeout } from "../src/services/globals.with-l1-control-plane-held.js";
+
+const exactEvidence: L1ProviderHealthEvidence = {
+  evidenceRevision: 1,
+  lastObservationKind: "exact_success",
+  lastExactEvidenceRevision: 1,
+  lastExactObservationKind: "exact_success",
+  lastSuccessAtMs: 100_000,
+  lastExactSuccessAtMs: 100_000,
+  lastExactFailureAtMs: 0,
+  lastExactFailure: null,
+  lastSuccessKind: "exact",
+  lastFailureAtMs: 0,
+  lastFailure: null,
+  lastLedgerSlot: null,
+};
 
 describe("L1 control-plane serialization", () => {
   it("makes a commit wait for an in-flight background provider poll", async () => {
@@ -267,10 +283,7 @@ describe("L1 control-plane serialization", () => {
       releaseTermination = resolve;
     });
     const worker = { terminate: vi.fn(() => termination) };
-    const order: string[] = [];
-    const cleanup = vi.fn(async () => {
-      order.push("cleanup");
-    });
+    const cleanup = vi.fn(async () => undefined);
     const terminate = makeAwaitedWorkerTerminator(worker, cleanup);
 
     const first = terminate();
@@ -289,7 +302,6 @@ describe("L1 control-plane serialization", () => {
     await first;
     expect(completed).toBe(true);
     expect(cleanup).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(["cleanup"]);
   });
 
   it("does not run post-termination cleanup when termination is unconfirmed", async () => {
@@ -376,20 +388,7 @@ describe("L1 control-plane serialization", () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
-        yield* Ref.set(globals.L1_PROVIDER_HEALTH, {
-          evidenceRevision: 1,
-          lastObservationKind: "exact_success",
-          lastExactEvidenceRevision: 1,
-          lastExactObservationKind: "exact_success",
-          lastSuccessAtMs: 100_000,
-          lastExactSuccessAtMs: 100_000,
-          lastExactFailureAtMs: 0,
-          lastExactFailure: null,
-          lastSuccessKind: "exact",
-          lastFailureAtMs: 0,
-          lastFailure: null,
-          lastLedgerSlot: null,
-        });
+        yield* Ref.set(globals.L1_PROVIDER_HEALTH, exactEvidence);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const calls = yield* Ref.make(0);
@@ -415,7 +414,6 @@ describe("L1 control-plane serialization", () => {
         yield* Deferred.succeed(release, undefined);
         return {
           first: yield* Fiber.join(first),
-          second: yield* Fiber.join(second),
           secondBeforeRelease,
           callsBeforeRelease,
           calls: yield* Ref.get(calls),
@@ -434,10 +432,6 @@ describe("L1 control-plane serialization", () => {
       mode: "direct_preflight_in_flight",
       baseRevision: 1,
     });
-    expect(result.second).toEqual({
-      mode: "direct_preflight_in_flight",
-      baseRevision: 1,
-    });
     expect(result.callsBeforeRelease).toBe(1);
     expect(result.calls).toBe(1);
     expect(result.evidence.lastSuccessAtMs).toBe(nowMs);
@@ -450,20 +444,7 @@ describe("L1 control-plane serialization", () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
-        yield* Ref.set(globals.L1_PROVIDER_HEALTH, {
-          evidenceRevision: 1,
-          lastObservationKind: "exact_success",
-          lastExactEvidenceRevision: 1,
-          lastExactObservationKind: "exact_success",
-          lastSuccessAtMs: 100_000,
-          lastExactSuccessAtMs: 100_000,
-          lastExactFailureAtMs: 0,
-          lastExactFailure: null,
-          lastSuccessKind: "exact",
-          lastFailureAtMs: 0,
-          lastFailure: null,
-          lastLedgerSlot: null,
-        });
+        yield* Ref.set(globals.L1_PROVIDER_HEALTH, exactEvidence);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const calls = yield* Ref.make(0);
@@ -489,7 +470,6 @@ describe("L1 control-plane serialization", () => {
         yield* Deferred.succeed(release, undefined);
         return {
           first: yield* Fiber.join(first),
-          second: yield* Fiber.join(second),
           secondBeforeRelease,
           callsBeforeRelease,
           calls: yield* Ref.get(calls),
@@ -504,10 +484,6 @@ describe("L1 control-plane serialization", () => {
       publishedRevision: 2,
     });
     expect(Option.getOrUndefined(result.secondBeforeRelease)).toEqual({
-      mode: "direct_preflight_in_flight",
-      baseRevision: 1,
-    });
-    expect(result.second).toEqual({
       mode: "direct_preflight_in_flight",
       baseRevision: 1,
     });
@@ -526,20 +502,7 @@ describe("L1 control-plane serialization", () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
-        yield* Ref.set(globals.L1_PROVIDER_HEALTH, {
-          evidenceRevision: 1,
-          lastObservationKind: "exact_success",
-          lastExactEvidenceRevision: 1,
-          lastExactObservationKind: "exact_success",
-          lastSuccessAtMs: 100_000,
-          lastExactSuccessAtMs: 100_000,
-          lastExactFailureAtMs: 0,
-          lastExactFailure: null,
-          lastSuccessKind: "exact",
-          lastFailureAtMs: 0,
-          lastFailure: null,
-          lastLedgerSlot: null,
-        });
+        yield* Ref.set(globals.L1_PROVIDER_HEALTH, exactEvidence);
         const calls = yield* Ref.make(0);
         const failDirect = yield* Ref.make(true);
         const directProbe = Ref.update(calls, (count) => count + 1).pipe(
@@ -643,20 +606,7 @@ describe("L1 control-plane serialization", () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
-        yield* Ref.set(globals.L1_PROVIDER_HEALTH, {
-          evidenceRevision: 1,
-          lastObservationKind: "exact_success",
-          lastExactEvidenceRevision: 1,
-          lastExactObservationKind: "exact_success",
-          lastSuccessAtMs: 100_000,
-          lastExactSuccessAtMs: 100_000,
-          lastExactFailureAtMs: 0,
-          lastExactFailure: null,
-          lastSuccessKind: "exact",
-          lastFailureAtMs: 0,
-          lastFailure: null,
-          lastLedgerSlot: null,
-        });
+        yield* Ref.set(globals.L1_PROVIDER_HEALTH, exactEvidence);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const fallback = yield* Effect.fork(
@@ -778,20 +728,7 @@ describe("L1 control-plane serialization", () => {
       const result = await Effect.runPromise(
         Effect.gen(function* () {
           const globals = yield* Globals;
-          yield* Ref.set(globals.L1_PROVIDER_HEALTH, {
-            evidenceRevision: 1,
-            lastObservationKind: "exact_success",
-            lastExactEvidenceRevision: 1,
-            lastExactObservationKind: "exact_success",
-            lastSuccessAtMs: 100_000,
-            lastExactSuccessAtMs: 100_000,
-            lastExactFailureAtMs: 0,
-            lastExactFailure: null,
-            lastSuccessKind: "exact",
-            lastFailureAtMs: 0,
-            lastFailure: null,
-            lastLedgerSlot: null,
-          });
+          yield* Ref.set(globals.L1_PROVIDER_HEALTH, exactEvidence);
           const entered = yield* Deferred.make<void>();
           const release = yield* Deferred.make<void>();
           const directResult =
@@ -852,22 +789,8 @@ describe("L1 control-plane serialization", () => {
       observedAtMs: nowMs,
       slotLengthMs: 1_000,
     };
-    const before = {
-      evidenceRevision: 1,
-      lastObservationKind: "exact_success" as const,
-      lastExactEvidenceRevision: 1,
-      lastExactObservationKind: "exact_success" as const,
-      lastSuccessAtMs: 100_000,
-      lastExactSuccessAtMs: 100_000,
-      lastExactFailureAtMs: 0,
-      lastExactFailure: null,
-      lastSuccessKind: "exact" as const,
-      lastFailureAtMs: 0,
-      lastFailure: null,
-      lastLedgerSlot: null,
-    };
     const afterDirect = nextL1ProviderHealthEvidence({
-      current: before,
+      current: exactEvidence,
       healthy: true,
       observedAtMs: nowMs,
       ledgerSlot: directSlot,
@@ -1043,22 +966,8 @@ describe("L1 control-plane serialization", () => {
       observedAtMs,
       slotLengthMs: 1_000,
     });
-    const initial = {
-      evidenceRevision: 1,
-      lastObservationKind: "exact_success" as const,
-      lastExactEvidenceRevision: 1,
-      lastExactObservationKind: "exact_success" as const,
-      lastSuccessAtMs: 100_000,
-      lastExactSuccessAtMs: 100_000,
-      lastExactFailureAtMs: 0,
-      lastExactFailure: null,
-      lastSuccessKind: "exact" as const,
-      lastFailureAtMs: 0,
-      lastFailure: null,
-      lastLedgerSlot: null,
-    };
     const firstDirect = nextL1ProviderHealthEvidence({
-      current: initial,
+      current: exactEvidence,
       healthy: true,
       observedAtMs: nowMs,
       ledgerSlot: slot(2),

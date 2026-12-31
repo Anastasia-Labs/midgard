@@ -27,8 +27,7 @@ import {
   requireDeploymentReferenceScript,
   requireSingletonUtxo,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   makeComputationThreadSuccessRedeemer,
   makeFraudProofMintRedeemer,
@@ -422,11 +421,8 @@ const buildDeployedTransitionTraceProof = async (
       0n,
       item.redeemer,
     );
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(base),
-  );
 
-  const signed = await completeStep(tx, funding);
+  const signed = await completeStep(base, funding);
   if (
     spendLayout === undefined ||
     computationThreadMintRedeemerIndex === undefined

@@ -75,7 +75,6 @@ const recommitLeaf = async ({
 }): Promise<{
   readonly entries: readonly (readonly [string, string])[];
   readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
-  readonly transactionsRoot: string;
 }> => {
   const counted = await buildCountedRoot(SDK.ROOT_DOMAINS.transactionsV1, [
     { key: Buffer.from(committedKey, "hex"), value: leafValue },
@@ -92,7 +91,6 @@ const recommitLeaf = async ({
       header,
       headerHash,
     }),
-    transactionsRoot: counted.root,
   };
 };
 
@@ -161,22 +159,12 @@ describe("da-hash-preimage proof plan", () => {
       committedKey: FOREIGN_COMMITTED_KEY,
       leafValue: tx.sourceValueBytes,
     });
-    const evidence = {
+    const plan = await prepareDaHashPreimageFromCommittedLeaves({
       headerHash: recommitted.observation.headerHash,
       committedTransactionsRoot:
         recommitted.observation.header.transactionsRoot,
       l2TransactionCount: recommitted.observation.header.l2TransactionCount,
       entries: recommitted.entries,
-    };
-    expect(evidence.committedTransactionsRoot).toBe(
-      recommitted.transactionsRoot,
-    );
-
-    const plan = await prepareDaHashPreimageFromCommittedLeaves({
-      headerHash: evidence.headerHash,
-      committedTransactionsRoot: evidence.committedTransactionsRoot,
-      l2TransactionCount: evidence.l2TransactionCount,
-      entries: evidence.entries,
     });
     expect(plan.violationId).toBe("da-hash-preimage");
     expect(plan.violation.committedTxId).toBe(FOREIGN_COMMITTED_KEY);
@@ -200,18 +188,12 @@ describe("da-hash-preimage proof plan", () => {
       committedKey: FOREIGN_COMMITTED_KEY,
       leafValue: garbage,
     });
-    const evidence = {
+    const plan = await prepareDaHashPreimageFromCommittedLeaves({
       headerHash: recommitted.observation.headerHash,
       committedTransactionsRoot:
         recommitted.observation.header.transactionsRoot,
       l2TransactionCount: recommitted.observation.header.l2TransactionCount,
       entries: recommitted.entries,
-    };
-    const plan = await prepareDaHashPreimageFromCommittedLeaves({
-      headerHash: evidence.headerHash,
-      committedTransactionsRoot: evidence.committedTransactionsRoot,
-      l2TransactionCount: evidence.l2TransactionCount,
-      entries: evidence.entries,
     });
     expect(plan.violation.committedLeafByteCount).toBe(4);
     expect(plan.violation.verdict).toBe("MalformedSource");
@@ -226,19 +208,13 @@ describe("da-hash-preimage proof plan", () => {
       committedKey: tx.txId,
       leafValue: tx.sourceValueBytes,
     });
-    const evidence = {
-      headerHash: recommitted.observation.headerHash,
-      committedTransactionsRoot:
-        recommitted.observation.header.transactionsRoot,
-      l2TransactionCount: recommitted.observation.header.l2TransactionCount,
-      entries: recommitted.entries,
-    };
     await expect(
       prepareDaHashPreimageFromCommittedLeaves({
-        headerHash: evidence.headerHash,
-        committedTransactionsRoot: evidence.committedTransactionsRoot,
-        l2TransactionCount: evidence.l2TransactionCount,
-        entries: evidence.entries,
+        headerHash: recommitted.observation.headerHash,
+        committedTransactionsRoot:
+          recommitted.observation.header.transactionsRoot,
+        l2TransactionCount: recommitted.observation.header.l2TransactionCount,
+        entries: recommitted.entries,
       }),
     ).rejects.toMatchObject({ code: "no_violating_leaf" });
   });

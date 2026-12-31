@@ -7,7 +7,7 @@ import type { MidgardNodeTransport } from "./transport.js";
 export const fetchAddressUtxos = async (
   transport: MidgardNodeTransport,
   requestedAddress: Address,
-  endpoint = "/utxos",
+  endpoint: string,
 ): Promise<readonly MidgardUtxo[]> => {
   const seenOutRefs = new Set<string>();
   const seenCursors = new Set<string>();

@@ -38,7 +38,6 @@ const BLOCK_MS = 20_000;
 type Deployment = {
   readonly emulator: Emulator;
   readonly lucid: LucidEvolution;
-  readonly address: string;
   readonly runStatePath: string;
   readonly resolve: (
     timelockDurationMs?: number,
@@ -65,7 +64,6 @@ const deployment = async (lovelace: bigint): Promise<Deployment> => {
   return {
     emulator,
     lucid,
-    address: account.address,
     runStatePath,
     resolve: (timelockDurationMs = TIMELOCK_MS) =>
       runWithoutFollower(

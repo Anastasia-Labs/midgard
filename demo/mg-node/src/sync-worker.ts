@@ -248,7 +248,6 @@ const startWorker = async (init: SyncWorkerInitPayload): Promise<void> => {
       store: follower.store,
       rawReads: follower.rawReads,
       proofRetention: follower.proofRetention,
-      identity,
       scripts: cfg.userEventScripts,
     });
     const replaySource = createWatcherFollowerReplaySource({

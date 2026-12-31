@@ -1,7 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -23,14 +19,12 @@ import {
 import { testDatabases } from "./support/postgres.js";
 
 const databases = testDatabases();
-const scratch = mkdtempSync(join(tmpdir(), "l1-changed-reads-"));
 const opened: FactStore[] = [];
 afterEach(async () => {
   await Promise.all(opened.splice(0).map((store) => store.close()));
 });
 afterAll(async () => {
   await databases.dropAll();
-  rmSync(scratch, { recursive: true, force: true });
 });
 
 const universe = simUniverse();

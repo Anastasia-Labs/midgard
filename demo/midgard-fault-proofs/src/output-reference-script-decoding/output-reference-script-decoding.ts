@@ -95,21 +95,12 @@ const exactOutputIndex = (subject: VerdictSubject): bigint => {
       PLUTUS_SCRIPT_ITEM_KIND_REFERENCE_SCRIPT
   )
     return reason.PlutusScriptUndecodable.item_index;
-  const entries = [
-    [
-      "OutputReferenceScriptMalformed",
-      OutputReferenceScriptResultClasses.Malformed,
-    ],
-    [
-      "OutputReferenceScriptNodeLimit",
-      OutputReferenceScriptResultClasses.NodeLimit,
-    ],
-    [
-      "OutputReferenceScriptDepthLimit",
-      OutputReferenceScriptResultClasses.DepthLimit,
-    ],
+  const kinds = [
+    "OutputReferenceScriptMalformed",
+    "OutputReferenceScriptNodeLimit",
+    "OutputReferenceScriptDepthLimit",
   ] as const;
-  for (const [kind] of entries) {
+  for (const kind of kinds) {
     if (!(kind in reason)) continue;
     const payload = (
       reason as unknown as Record<string, { output_index: bigint }>

@@ -8,14 +8,16 @@ import {
   type DaBlockForcedTransaction,
   type DaBlockTransaction,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
-import { Data } from "@lucid-evolution/lucid";
+import { Data, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "../src/runtime.fraud-proof-deployment-entries-by-category.js";
+import { resolveTransitionTraceDeploymentContracts } from "../src/runtime.resolve-category-deployment-contracts.js";
 import { buildInit } from "../src/submit-init.submit-init.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
+import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
 import { buildTransitionTraceProof } from "../src/transition-trace/submit.submit-transition-trace-proof.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -65,6 +67,19 @@ export const withdrawalInfo = (
   validity,
 });
 
+/** The counted root of hex-encoded DA entries under `domain`. */
+export const countedEntriesRoot = async (
+  domain: SDK.RootDomain,
+  entries: readonly SDKDa.DaPayloadEntry[],
+) =>
+  await buildCountedRoot(
+    domain,
+    entries.map(([key, value]) => ({
+      key: Buffer.from(key, "hex"),
+      value: Buffer.from(value, "hex"),
+    })),
+  );
+
 /**
  * `header` (which has no events of its own) carrying one withdrawal unrelated
  * to the event a test accuses, so the block can be committed (a committed
@@ -111,21 +126,10 @@ export const withUnrelatedWithdrawal = async (header: SDK.Header) => {
       valueSchema: SDK.EventToStepValueSchema,
     }),
   ];
-  const root = (
-    domain: SDK.RootDomain,
-    entries: readonly SDKDa.DaPayloadEntry[],
-  ) =>
-    buildCountedRoot(
-      domain,
-      entries.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    );
   const [withdrawalsRoot, traceRoot, mappingRoot] = await Promise.all([
-    root(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
-    root(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
-    root(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
   ]);
   return {
     header: {
@@ -365,3 +369,56 @@ export const submitChallengeProof = async (
     witnessReferenceScripts: landed.harness.witnessReferenceScripts,
     awaitConfirmation: true,
   });
+
+/**
+ * `proof` is refused by the check in final `finalIndex`: no fraud-proof token,
+ * block retained.
+ */
+export const expectRefusedAtFinal = async (
+  landed: {
+    readonly harness: Harness;
+    readonly lifecycle: Pick<
+      Awaited<ReturnType<typeof setupChallenge>>,
+      "setup" | "deploymentInfo" | "init"
+    >;
+  },
+  proof: SDKFraudProof.TransitionFaultProof,
+  finalIndex: 0 | 1,
+) => {
+  expect(transitionTraceFinalIndex(proof)).toBe(finalIndex);
+  const refusal = await submitChallengeProof(landed, proof).then(
+    () => undefined,
+    (error: unknown) => String(error),
+  );
+  // The final transaction's only script spend is the routed thread.
+  expect(refusal).toMatch(/failed script execution Spend\[\d+\]/u);
+  const { harness, lifecycle } = landed;
+  const resolved = await resolveTransitionTraceDeploymentContracts({
+    blueprint: harness.realBlueprint,
+    deploymentInfo: lifecycle.deploymentInfo,
+    network,
+    requireFraudProofSpend: true,
+  });
+  await expect(
+    harness.proverLucid.utxosAtWithUnit(
+      resolved.contracts.transitionTrace.finals[finalIndex]!
+        .spendingScriptAddress,
+      lifecycle.init.computationThreadUnit,
+    ),
+  ).resolves.toHaveLength(1);
+  await expect(
+    harness.proverLucid.utxosAtWithUnit(
+      resolved.contracts.fraudProof.spendingScriptAddress,
+      toUnit(
+        resolved.contracts.fraudProof.policyId,
+        lifecycle.init.computationThreadAssetName,
+      ),
+    ),
+  ).resolves.toHaveLength(0);
+  await expect(
+    harness.funderLucid.utxosAtWithUnit(
+      harness.contracts.stateQueue.spendingScriptAddress,
+      lifecycle.setup.stateQueueBlockUnit,
+    ),
+  ).resolves.toHaveLength(1);
+};

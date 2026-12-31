@@ -16,9 +16,9 @@ import {
   deriveIntentStatusIn,
   type FactStore,
   intentJournalProjection,
+  mergeTrackedSets,
   type OutRef,
   recordIntentIn,
-  type TrackedSet,
 } from "@al-ft/midgard-l1-follower";
 import {
   encodeSimTx,
@@ -62,14 +62,6 @@ export const OWN = operatorKey(0x50);
 export const FOREIGN = operatorKey(0x20);
 const SPARES = 8;
 
-const union = (...sets: readonly TrackedSet[]): TrackedSet => ({
-  addresses: new Set(sets.flatMap((set) => [...set.addresses])),
-  paymentCredentials: new Set(
-    sets.flatMap((set) => [...set.paymentCredentials]),
-  ),
-  policies: new Set(sets.flatMap((set) => [...set.policies])),
-});
-
 export const outRefText = (outRef: OutRef): string =>
   `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
 
@@ -93,7 +85,7 @@ export const openPredicateScenario = async (
   opened.push(store);
   const driver = new ChainDriver(
     store,
-    union(
+    mergeTrackedSets(
       stateQueueTrackedSet(SIM_QUEUE_CONFIG),
       operatorSetTrackedSet(fixture.config),
     ),

@@ -9,6 +9,7 @@ import {
   type Header,
   transactionLeafForEvidence,
 } from "@al-ft/midgard-sdk/core";
+import type { DaPayloadEntry } from "@al-ft/midgard-sdk/da";
 
 /** A keyed entry: its key and its value, in hex. */
 export type DaBlockEntry = readonly [key: string, value: string];
@@ -70,6 +71,14 @@ function* entries(block: DaBlock): Generator<DaEntry> {
     };
   }
 }
+
+/** The entries in key order, as a block's lists are committed. */
+export const sortedByKey = (
+  entries: readonly DaPayloadEntry[],
+): DaPayloadEntry[] =>
+  [...entries].sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
 
 /** Inner entry list for a single-blob fixture. */
 export const encodeDaBlock = (block: DaBlock): Buffer =>

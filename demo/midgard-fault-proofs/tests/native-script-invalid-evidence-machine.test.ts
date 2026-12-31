@@ -111,12 +111,7 @@ describe("native-script-invalid staged evidence machine", () => {
     const betweenHash = Buffer.from(signerSet.hashes[0]!);
     betweenHash[27] = (betweenHash[27]! + 1) & 0xff;
     const betweenProof = signerSet.proofFor(betweenHash);
-    if (
-      typeof betweenProof === "object" &&
-      "SignerBetweenProof" in betweenProof
-    ) {
-      expect(betweenProof.SignerBetweenProof.peaks).toEqual([]);
-    }
+    expect(betweenProof).toMatchObject({ SignerBetweenProof: { peaks: [] } });
     const empty = nativeScriptInvalidSignerSet([]);
     expect(empty.proofFor(Buffer.alloc(28, 0x77))).toEqual({
       EmptySignerSetProof: { peaks: [] },

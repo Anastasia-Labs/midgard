@@ -1,4 +1,3 @@
-import { EMPTY_NULL_ROOT } from "@al-ft/midgard-core";
 import {
   encodeMidgardFieldPreimage,
   midgardFieldCommitment,
@@ -60,12 +59,6 @@ const evidence = (
 };
 
 describe("observersForbiddenOnUntaggedNetwork V1 semantics", () => {
-  it("takes the empty null root as the absent hash", () => {
-    expect(MIDGARD_ABSENT_SCRIPT_INTEGRITY_HASH).toBe(
-      EMPTY_NULL_ROOT.toString("hex"),
-    );
-  });
-
   it("holds exactly on the phase-A observer arm: present hash, observers, scalar 255", () => {
     const holds = (
       count: number,

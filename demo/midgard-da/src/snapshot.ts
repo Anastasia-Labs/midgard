@@ -130,9 +130,7 @@ export const createDaReadSnapshot = (reader: DaReader): DaReadSnapshot => {
           if (inflight.get(inflightKey) === activeEntry) {
             inflight.delete(inflightKey);
           }
-          if (!activeEntry.controller.signal.aborted) {
-            activeEntry.controller.abort();
-          }
+          activeEntry.controller.abort();
         }
       });
     },

@@ -2,9 +2,7 @@ import { calculateMinLovelaceFromUTxO } from "@lucid-evolution/lucid";
 
 import { type DaAvailabilityParameters } from "./availability-challenge.js";
 import { type DaAvailabilityOpeningInputRequirement } from "./availability-challenge-transactions.at.js";
-
-/** The ledger's collateral input cap; the SDK builders select within it. */
-const MAX_COLLATERAL_COINS = 3;
+import { MAX_COLLATERAL_INPUTS } from "./availability-challenge-transactions.plan-da-availability-timeout.js";
 
 /** The widest coin a plain-ADA output can hold, so its min-ADA is the largest. */
 const WIDEST_COIN = 2n ** 63n;
@@ -74,7 +72,7 @@ export const describeDaAvailabilityOpeningInput = (
     r.queueTopUpLovelace !== undefined && r.queueTopUpLovelace > 0n
       ? ` + queue top-up ${r.queueTopUpLovelace.toString()}`
       : "";
-  return `one challenger-owned coin of at least ${r.lovelace.toString()} lovelace (challenger_bond_lovelace ${r.bondLovelace.toString()} + challenge_record_lovelace ${r.recordLovelace.toString()} + fee ${r.feeLovelace.toString()}${topUpPart}; exact ADA-only or with surplus covering change min-ADA) for ${r.address}, plus separate plain-ADA collateral of exactly ${r.collateralLovelace.toString()} or at least ${(r.collateralLovelace + r.collateralReturnLovelace).toString()} lovelace in at most ${MAX_COLLATERAL_COINS.toString()} coins`;
+  return `one challenger-owned coin of at least ${r.lovelace.toString()} lovelace (challenger_bond_lovelace ${r.bondLovelace.toString()} + challenge_record_lovelace ${r.recordLovelace.toString()} + fee ${r.feeLovelace.toString()}${topUpPart}; exact ADA-only or with surplus covering change min-ADA) for ${r.address}, plus separate plain-ADA collateral of exactly ${r.collateralLovelace.toString()} or at least ${(r.collateralLovelace + r.collateralReturnLovelace).toString()} lovelace in at most ${MAX_COLLATERAL_INPUTS.toString()} coins`;
 };
 
 /**

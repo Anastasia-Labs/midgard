@@ -26,7 +26,6 @@ vi.mock(
         original.provisionReserveFloat(
           args[0],
           args[1],
-          args[2],
           {
             reserveAddress: "owned-reserve-fixture",
             unspentAt: async () => {
@@ -52,7 +51,7 @@ vi.mock(
             now: Date.now,
             log: () => {},
           },
-          args[4],
+          args[3],
         ),
     };
   },
@@ -88,12 +87,7 @@ it("does not start later provisioning work after SIGTERM requests cancellation",
     "--deadline",
     "1",
   ]);
-  await expect(
-    task.catch((error) => {
-      console.error(error.stack);
-      throw error;
-    }),
-  ).rejects.toThrow(/cancelled/);
+  await expect(task).rejects.toThrow(/cancelled/);
   expect(state.invoked).toBe(false);
   expect(state.builds).toBe(0);
   expect(state.submissions).toBe(0);

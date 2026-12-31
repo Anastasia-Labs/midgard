@@ -1,5 +1,3 @@
-import "./contract-deployment-info.contract-deployment-info.js";
-
 import { deploymentDaRetentionDays } from "@al-ft/midgard-core/da-transport";
 import { assertRetentionWindowCoversDeployment } from "@al-ft/midgard-core/retention-window";
 import { describe, expect, it as unitIt } from "vitest";

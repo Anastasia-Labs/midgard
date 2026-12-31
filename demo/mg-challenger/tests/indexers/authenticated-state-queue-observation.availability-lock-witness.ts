@@ -14,16 +14,7 @@ import {
   h28,
   h32,
 } from "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
-
-const value = (policyId: string, assetName: string): CML.Value => {
-  const multiasset = CML.MultiAsset.new();
-  multiasset.set(
-    CML.ScriptHash.from_hex(policyId),
-    CML.AssetName.from_hex(assetName),
-    1n,
-  );
-  return CML.Value.new(2_000_000n, multiasset);
-};
+import { value } from "../support/state-queue-observation-fixture.commit-transaction.js";
 
 /**
  * The CorrectionLock witness of one RemoveUnavailableBlockAfterTimeout step,

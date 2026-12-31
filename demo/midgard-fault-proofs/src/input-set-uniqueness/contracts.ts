@@ -1,15 +1,6 @@
 /**
  * `input-set-uniqueness` deployed-contract record.
  *
- * Like native-script-decoding, this family predates its catalogue
- * registration: the `SupportedFaultProofCategoryName` entry, the SDK
- * `contracts.ts` chain builder and the category-id constant are parent-owned
- * surfaces that land with registration. Until then, submitters take this
- * explicit already-resolved record instead of going through
- * `resolveFaultProofDeploymentContracts`, and the emulator harness assembles it
- * from the same parameterized chain whose step-01 hash the tests register as an
- * extra catalogue category.
- *
  * Blueprint-declared parameter order per step (the arity guard checks
  * count, not order, so the order is pinned here):
  *
@@ -18,11 +9,9 @@
  * - step_03: `[step_04_hash, computation_thread_token_policy_id, field_preimage_certificate_policy_id]`
  * - step_04: `[fraud_proof_token_policy_id, fraud_proof_token_address, computation_thread_token_policy_id, field_preimage_certificate_policy_id]`
  *
- * Step-02 both concludes (opens fields 0/1 through the §8.8 door) and
- * finalizes (burns the thread, mints the permanent fraud-proof token), so the
- * chain is two steps: shorter than input-no-idx's four because the conviction
- * predicate is byte equality of two door-authenticated items, with no
- * per-field commitment reproduction to spread across steps.
+ * Step-02 both concludes an accepted proof (opens fields 0/1 through the §8.8
+ * door) and finalizes it (burns the thread, mints the permanent fraud-proof
+ * token).
  */
 import type { Script } from "@lucid-evolution/lucid";
 
@@ -31,14 +20,8 @@ import type { LinearFaultStepContract } from "../linear-fault-family.js";
 /** Human-readable family label used in every local failure message. */
 export const INPUT_SET_UNIQUENESS_CATEGORY_LABEL = "input-set-uniqueness";
 
-/** One deployed step of the `input-set-uniqueness` chain. */
 /**
  * The already-resolved contracts an `input-set-uniqueness` submission needs.
- *
- * There is deliberately no `categoryId` field yet: the id is assigned at
- * catalogue registration (`0000001a` reserved but not promised), so callers
- * that need one — thread-token asset names, catalogue lookups — take it
- * separately from the deployment they are actually talking to.
  */
 export type InputSetUniquenessContracts = {
   /** Steps 01..04, in order. Accepted proofs use 01→02; forced use 01→03→04*. */

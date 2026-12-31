@@ -6,7 +6,6 @@ import { L2TxMistagStep02Datum } from "../l2-tx-mistag/schemas.js";
 import { buildL2TxMistagInit } from "../l2-tx-mistag/submit-l2-tx-mistag-init.js";
 import { buildL2TxMistagStep01 } from "../l2-tx-mistag/submit-l2-tx-mistag-step-01.js";
 import { buildL2TxMistagStep02 } from "../l2-tx-mistag/submit-l2-tx-mistag-step-02.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { L2_TX_MISTAG_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
@@ -19,18 +18,14 @@ import {
   parseArtifact,
   prepareL2TxMistagArtifact,
   prepareL2TxMistagRawArtifact,
-  record,
   WITNESS_ROLES,
 } from "./l2-tx-mistag.parse-artifact.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
+import { stringKeyedRecord } from "./plain-record.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 
 type BoundConfig = Readonly<{
   lucid: LucidEvolution;
@@ -50,7 +45,7 @@ type BoundConfig = Readonly<{
 const actionInput = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "l2-tx-mistag workflow action");
+  const input = stringKeyedRecord(action.input, "l2-tx-mistag workflow action");
   if (
     input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
     input.category !== "l2TxMistag" ||
@@ -81,9 +76,9 @@ const captureRemoval = async ({
 }) => {
   const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
   const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
+  return await captureFamilyRemoval({
+    name: "l2-tx-mistag",
+    build: {
       lucid: config.lucid,
       blueprint: config.blueprint,
       deploymentInfo: config.deploymentInfo,
@@ -91,32 +86,13 @@ const captureRemoval = async ({
       signer: config.signer,
       fraudCategory: "l2TxMistag",
       fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
       stateQueueMutationLeaseCoordinator:
         config.stateQueueMutationLeaseCoordinator,
       fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        )
-      ) {
-        throw new Error(
-          "l2-tx-mistag removal changed its authenticated queue input",
-        );
-      }
-      if (
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "l2-tx-mistag removal did not reference the retained proof token",
-        );
-      }
     },
-  );
+    nextRemovalOutRef,
+    fraudProofOutRef,
+  });
 };
 
 const createTransactionPort = (

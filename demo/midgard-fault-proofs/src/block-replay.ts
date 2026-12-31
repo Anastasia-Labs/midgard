@@ -46,9 +46,8 @@ import {
 } from "./block-replay.encoding.js";
 import {
   blockFault,
-  isReplayLocalFault,
+  holdEventReplayDefect,
   locally,
-  ReplayLocalFault,
   yieldToEventLoop,
 } from "./block-replay.faults.js";
 import {
@@ -342,19 +341,7 @@ export const replayBlockEvents = (
             sourceKind: "forced",
             evaluateScriptRun: scriptReplay.evaluate,
             bucketConcurrency: scriptReplay.concurrency,
-          }).pipe(
-            Effect.catchAllDefect((cause) =>
-              Effect.die(
-                isReplayLocalFault(cause)
-                  ? cause
-                  : new ReplayLocalFault({
-                      message: `event replay failed locally: ${String(cause)}`,
-                      cause,
-                      held: true,
-                    }),
-              ),
-            ),
-          );
+          }).pipe(holdEventReplayDefect);
           yield* input.verifyForcedSource({
             source: source.source,
             canonicalTransactionCbor: cbor,

@@ -185,9 +185,6 @@ const fixedEmulatorAccount = (
   privateKey: "",
 });
 
-/**
- * Builds a Lucid emulator instance for initialization tests.
- */
 export const initEmulatorLucid = async () => {
   const operator = fixedEmulatorAccount(OPERATOR_SEED_PHRASE, 30_000_000_000n);
   const referenceScripts = fixedEmulatorAccount(

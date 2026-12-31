@@ -1,5 +1,3 @@
-import "./finalization.fake-provider.js";
-
 import {
   computeHash32,
   computeMidgardNativeTxId,

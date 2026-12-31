@@ -27,22 +27,17 @@ import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-v
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  buildCountedRoot,
-  keyValuePhasRootWithCount,
-} from "../../src/transition-trace/phas.js";
+import { keyValuePhasRootWithCount } from "../../src/transition-trace/phas.js";
 import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
+  countedRootOfHexEntries,
   h32,
   makeHeader,
   transitionTraceDaEntry,
   transitionTraceOutRef,
 } from "./emulator/header-fixtures.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
-import {
-  outputReferenceCbor,
-  transitionTraceRawEntry,
-} from "./submit-init/transaction-material.js";
+import { outputReferenceCbor } from "./submit-init/transaction-material.js";
 
 // Forced block: one forced leaf, rejected for the typed reason or accepted
 // when the reason is null
@@ -60,12 +55,12 @@ export const buildWidthForcedFixture = async ({
 }) => {
   const txOrderId = transitionTraceOutRef("f1");
   const eventKey = { ForcedTransactionEventKey: { tx_order_id: txOrderId } };
-  const finalUtxo = transitionTraceRawEntry(
+  const finalUtxo: [string, string] = [
     outputReferenceCbor({ transactionId: h32("01"), outputIndex: 0n }).toString(
       "hex",
     ),
     "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
-  );
+  ];
   const descriptor = buildCanonicalMidgardLedgerEntryOutputMaterial({
     outRef: Buffer.from(finalUtxo[0], "hex"),
     outputCbor: Buffer.from(finalUtxo[1], "hex"),
@@ -123,21 +118,10 @@ export const buildWidthForcedFixture = async ({
       valueSchema: EventToStepValueSchema,
     }),
   ];
-  const counted = async (
-    domain: Parameters<typeof buildCountedRoot>[0],
-    entries: readonly (readonly [string, string])[],
-  ) =>
-    await buildCountedRoot(
-      domain,
-      entries.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    );
   const [forcedRoot, transitionRoot, eventRoot] = await Promise.all([
-    counted(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
-    counted(ROOT_DOMAINS.transitionTrace, transitionEntries),
-    counted(ROOT_DOMAINS.eventToStep, eventEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.transitionTrace, transitionEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.eventToStep, eventEntries),
   ]);
   const counts = {
     withdrawalCount: 0n,

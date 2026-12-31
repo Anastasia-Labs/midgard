@@ -113,8 +113,6 @@ const POLL_INTERVAL_MS = 3_600_000;
 export type RuntimeChainOptions = Readonly<{
   /** The L1 slot length the follower reads (default 1 s). */
   slotLength?: number;
-  /** `da_transport.retention_days` (default 15). */
-  retentionDays?: number;
   /** The blob directory (default a fresh one). */
   blobStorePath?: string;
   /** Opens the trie builder (default the test owner binary). */
@@ -230,7 +228,7 @@ export const startRuntimeChain = async (
         deploymentFingerprint: FINGERPRINT,
         hubOraclePolicyId: COMMITMENT.deploymentIdentity,
         daParams: CONFIGURED_DA_PARAMS,
-        retentionDays: options.retentionDays ?? 15,
+        retentionDays: 15,
         pollIntervalMs: options.pollIntervalMs ?? POLL_INTERVAL_MS,
         l1ViewFatalMs: 600_000,
       },

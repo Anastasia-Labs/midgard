@@ -201,15 +201,7 @@ export const readPublishedProofChunks = async ({
         `Published proof chunk ${outRefLabel(confirmed)} carries a reference script.`,
       );
     }
-    const decoded = Data.from(datum, ProofChunkDatum) as unknown as {
-      readonly proof_steps: readonly unknown[];
-    };
-    chunks.push({
-      utxo: confirmed,
-      outRef: outRefLabel(confirmed),
-      datumCbor: datum,
-      stepCount: decoded.proof_steps.length,
-    });
+    chunks.push(publishedChunk(confirmed, datum));
   }
 
   return {

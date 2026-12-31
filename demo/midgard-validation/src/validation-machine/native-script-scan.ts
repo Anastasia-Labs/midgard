@@ -6,12 +6,12 @@
 import {
   buildMidgardBoundedItemChunkProof,
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
-  midgardBlake2b,
   type MidgardBoundedItem,
   midgardBoundedItemChunkCount,
 } from "@al-ft/midgard-core";
 import { type MidgardRejectionReasonV1 } from "@al-ft/midgard-core/validation-trace";
 
+import { hash32 } from "../bytes.js";
 import {
   encodeValidationControlList,
   encodeValidationFrontierPeaks,
@@ -72,7 +72,7 @@ export const phaseANativeScriptsScanWitnessCbor = (
     // A late execution scan binds its NativeScripts continuation here.
     continuationCbor.length === 0
       ? resolutionScheduleHash
-      : Buffer.from(midgardBlake2b(continuationCbor, { dkLen: 32 })),
+      : hash32(continuationCbor),
     BigInt(control.stage),
     BigInt(control.scriptCount),
     BigInt(control.scriptSeen),

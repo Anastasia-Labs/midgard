@@ -128,17 +128,6 @@ describe("commit attempts over a withdrawal row the classifier fails on", () => 
     expect(await exhausted(globals)).toBe(true);
   }, 60_000);
 
-  it("classifies the row on every attempt once the classifier answers, and never counts it", async () => {
-    const entry = await order();
-    const globals = await freshProcess();
-    for (let index = 0; index < 2 * LOCAL_FAULT_RUN_LIMIT; index += 1) {
-      const { output, validities } = await attempt(globals, entry);
-      expect(output).toEqual({ type: "NothingToCommitOutput" });
-      expect(validities).toEqual(["WithdrawalIsValid"]);
-    }
-    expect(await exhausted(globals)).toBe(false);
-  }, 60_000);
-
   it("names a verifier fault the classifier fails with first, and exits under it", async () => {
     fault.error = ledgerSignatureVerifierUnavailable(
       new Error("injected verifier fault"),

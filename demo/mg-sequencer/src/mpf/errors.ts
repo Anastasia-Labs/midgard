@@ -57,13 +57,6 @@ export class MpfError extends Data.TaggedError(
     });
   }
 
-  static close(trie: string, cause: unknown) {
-    return new MpfError({
-      message: `An error occurred closing ${trie} MPF store`,
-      cause,
-    });
-  }
-
   static prove(trie: string, cause: unknown) {
     return new MpfError({
       message: `An error occurred proving a key in ${trie} MPF`,
@@ -74,13 +67,6 @@ export class MpfError extends Data.TaggedError(
   static verify(trie: string, cause: unknown) {
     return new MpfError({
       message: `An error occurred verifying a proof for ${trie} MPF`,
-      cause,
-    });
-  }
-
-  static rootNotSet(trie: string, cause: unknown) {
-    return new MpfError({
-      message: `An error occurred getting ${trie} MPF root, the root is ${typeof cause}`,
       cause,
     });
   }

@@ -253,16 +253,14 @@ export const buildMissingSignatureStep02 = async ({
     [threadToken.unit]: 1n,
   };
 
-  const withInputs = funding.tx.collectFrom([threadUtxo], redeemer);
-  const withReferences =
-    referenceInputs.length === 0
-      ? withInputs
-      : withInputs.readFrom(referenceInputs);
-  const tx = withReferences.pay.ToContract(
-    contracts.steps[2].spendingScriptAddress,
-    { kind: "inline", value: step04Datum },
-    threadAssets,
-  );
+  const tx = funding.tx
+    .collectFrom([threadUtxo], redeemer)
+    .readFrom(referenceInputs)
+    .pay.ToContract(
+      contracts.steps[2].spendingScriptAddress,
+      { kind: "inline", value: step04Datum },
+      threadAssets,
+    );
   const signed = await completeStep(tx, funding);
   if (resolvedLayout === undefined) {
     throw missingSignatureSubmitError(

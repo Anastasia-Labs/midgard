@@ -115,11 +115,12 @@ const encodeList = (items: readonly ScriptDecodeData[]): Buffer =>
     ? Buffer.from([0x80])
     : Buffer.concat([
         Buffer.from([0x9f]),
-        ...items.map(encodeData),
+        ...items.map(serialiseScriptDecodeData),
         Buffer.from([0xff]),
       ]);
 
-const encodeData = (value: ScriptDecodeData): Buffer => {
+/** `cbor.serialise` of a Data value. */
+export const serialiseScriptDecodeData = (value: ScriptDecodeData): Buffer => {
   if (typeof value === "bigint") return encodePlutusInteger(value);
   if (value instanceof Uint8Array) return encodeBytes(value);
   if (Array.isArray(value)) return encodeList(value);
@@ -142,10 +143,6 @@ const encodeData = (value: ScriptDecodeData): Buffer => {
     encodeList(fields),
   ]);
 };
-
-/** `cbor.serialise` of a Data value. */
-export const serialiseScriptDecodeData = (value: ScriptDecodeData): Buffer =>
-  encodeData(value);
 
 export const blake2b256 = (bytes: Uint8Array): Buffer =>
   Buffer.from(midgardBlake2b(bytes, { dkLen: 32 }));

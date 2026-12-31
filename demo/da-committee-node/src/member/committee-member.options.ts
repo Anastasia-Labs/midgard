@@ -4,6 +4,7 @@ import type { DaBlobStore } from "@al-ft/midgard-da/blob-store";
 import type { NativeChildRpc } from "@al-ft/midgard-mpf-native";
 
 import type { BlockCheckReasonCode } from "../da/block-check.js";
+import type { DaParamsVerdict } from "../l1/da-params-verdict.js";
 import type {
   MemberBlobOptions,
   MemberGossipOptions,
@@ -33,12 +34,6 @@ export type Commitment = {
 
 export const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
-
-/** Whether the DA parameters on L1 are the ones the member signs under. */
-export type DaParamsVerdict =
-  | { readonly kind: "match" }
-  | { readonly kind: "mismatch"; readonly reason: string }
-  | { readonly kind: "unread"; readonly reason: string };
 
 /** The member's libp2p node: its key, the registry, its addresses and,
  * for the network's own timer only, a clock. */

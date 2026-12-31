@@ -51,11 +51,15 @@ export const registerStressWalletFanoutCommand = (program: Command): void => {
       "mg-node HTTP endpoint used for /utxos and /tx-status (default: MIDGARD_READ_URL, then --endpoint)",
     )
     .option("--start-index <index>", "First wallet index to use", "1")
-    .option("--out-dir <path>", "Stress wallet directory", ".stress-wallets")
+    .option(
+      "--out-dir <path>",
+      "Stress wallet directory",
+      StressWalletsCommand.DEFAULT_STRESS_WALLET_DIR,
+    )
     .option(
       "--env-prefix <prefix>",
       "Environment variable prefix for generated stress wallet records",
-      "STRESS_WALLET_SEED_PHRASE",
+      StressWalletsCommand.DEFAULT_STRESS_WALLET_ENV_PREFIX,
     )
     .option("--network <network>", "Wallet network; defaults to NETWORK env")
     .option("--create-missing", "Create missing wallet records before fanout")

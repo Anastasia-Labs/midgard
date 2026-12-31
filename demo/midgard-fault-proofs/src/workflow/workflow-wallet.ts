@@ -115,11 +115,12 @@ export const restrictWorkflowWallet = ({
         return utxos.filter(isPlainFundingOutput);
       };
       const addressHex = CML.Address.from_bech32(signer.address).to_hex();
+      const selectableCbor = async () =>
+        (await selectable()).map((utxo) => utxoToCore(utxo).to_cbor_hex());
       const api: WalletApi = Object.freeze({
         getNetworkId: async () =>
           CML.Address.from_bech32(signer.address).to_raw_bytes()[0]! & 0x0f,
-        getUtxos: async () =>
-          (await selectable()).map((utxo) => utxoToCore(utxo).to_cbor_hex()),
+        getUtxos: selectableCbor,
         getBalance: async () => balanceCbor(await selectable()),
         getUsedAddresses: async () => [addressHex],
         getUnusedAddresses: async () => [],
@@ -138,11 +139,9 @@ export const restrictWorkflowWallet = ({
             payload,
           ),
         submitTx: async (tx) => await original.submitTx(tx),
-        getCollateral: async () =>
-          (await selectable()).map((utxo) => utxoToCore(utxo).to_cbor_hex()),
+        getCollateral: selectableCbor,
         experimental: Object.freeze({
-          getCollateral: async () =>
-            (await selectable()).map((utxo) => utxoToCore(utxo).to_cbor_hex()),
+          getCollateral: selectableCbor,
           on: () => undefined,
           off: () => undefined,
         }),

@@ -14,7 +14,11 @@ import {
   refreshStateQueueGlobalsFromSnapshot,
 } from "../services/landed-state-queue.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { invalidateCommitViews } from "../workers/commit-worker-message.js";
+import {
+  type CommitWorkerMessage,
+  invalidateCommitViews,
+  takeCommitWorkerOutput,
+} from "../workers/commit-worker-message.js";
 import {
   WorkerInput,
   WorkerOutput,
@@ -30,9 +34,7 @@ import {
   commitBlockTxCounter,
   commitBlockTxSizeGauge,
   commitWorkerDurationTimer,
-  type CommitWorkerMessage,
   recoverNativeMpfFromLiveJournalAfterWorkerFailure,
-  takeCommitWorkerOutput,
   totalTxSizeGauge,
 } from "./block-commitment.promote-or-recover-native-mpf.js";
 import { runCommitWorkerInThread } from "./block-commitment.run-commit-worker-in-thread.js";

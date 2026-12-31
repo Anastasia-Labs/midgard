@@ -430,9 +430,6 @@ describe("production da-hash-preimage workflow V1", () => {
     expect(prepare).not.toHaveBeenCalled();
     if (result.kind !== "terminal_included")
       throw new Error("da-hash-preimage did not include");
-    expect(observedArtifacts[0]).toMatchObject({
-      schemaVersion: "midgard-production-da-hash-preimage-artifact-v1",
-    });
     expect(JSON.stringify(observedArtifacts[0])).toContain(committedTxId);
     expect(process.sent().map(({ actionId }) => actionId)).toEqual(actionIds);
     expect(process.sent().map(({ txHash: sent }) => sent)).toEqual(txHashes);

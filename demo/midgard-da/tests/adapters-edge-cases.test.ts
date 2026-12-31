@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   plutusConstr,
   serialisePlutusData,
-  skipCborItem,
 } from "../src/engine/plutus-data.js";
 import {
   createDaReadSnapshot,
@@ -88,7 +87,9 @@ describe("DA adapter edge cases and retryability", () => {
     const bigIntCbor = serialisePlutusData(
       plutusConstr(0, [(1n << 60n) + 7n, -((1n << 60n) + 9n)]),
     );
-    expect(skipCborItem(bigIntCbor, 0)).toBe(bigIntCbor.length);
+    expect(bigIntCbor.toString("hex")).toBe(
+      "d8799f1b10000000000000073b1000000000000008ff",
+    );
 
     const mem = new InMemoryDaBackend({ scheme: "celestia-v1" });
     const { headerHash, envelopeCbor } = await makeSampleEnvelope(

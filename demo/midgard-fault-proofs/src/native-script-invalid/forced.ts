@@ -24,7 +24,7 @@ import { forcedTransactionSubject } from "../workflow/detection-subject.js";
 import { nativeScriptInvalidSignerSet } from "./evidence-machine.native-script-invalid-signer-set.js";
 
 /** The witness item's script, or undefined when the item does not decode. */
-const decodedWitnessScript = (item: Uint8Array) => {
+export const decodedWitnessScript = (item: Uint8Array) => {
   try {
     return decodeMidgardVersionedScript(item);
   } catch (cause) {

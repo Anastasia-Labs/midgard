@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -18,6 +16,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -90,25 +89,13 @@ export type UnusedScriptWitnessRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const unusedScriptWitnessRoles = (
   chain: FraudProofChain,
-): UnusedScriptWitnessRoles => {
-  checkFamilyRoleOrder(
+): UnusedScriptWitnessRoles =>
+  familyRoles(
     "unused-script-witness",
     UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS,
-    deploymentFamilyStepNames("unusedScriptWitness"),
+    "unusedScriptWitness",
+    chain,
   );
-  if (chain.steps.length !== UNUSED_SCRIPT_WITNESS_ROLE_ORDER.length)
-    throw new Error(
-      `unused-script-witness chain has ${chain.steps.length} steps; expected ${UNUSED_SCRIPT_WITNESS_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      UNUSED_SCRIPT_WITNESS_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<UnusedScriptWitnessRole, SpendingValidator>,
-  );
-};
 
 export type UnusedScriptWitnessFaultProofContracts = {
   readonly computationThread: MintingValidator;

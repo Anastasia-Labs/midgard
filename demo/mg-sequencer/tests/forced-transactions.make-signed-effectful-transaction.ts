@@ -17,6 +17,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { CML, Data } from "@lucid-evolution/lucid";
@@ -25,10 +26,8 @@ import { Effect } from "effect";
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
 
-export const canonicalTransaction = (
-  version: bigint = MIDGARD_NATIVE_TX_VERSION,
-): MidgardNativeTxCanonical => ({
-  version,
+export const canonicalTransaction = (): MidgardNativeTxCanonical => ({
+  version: MIDGARD_NATIVE_TX_VERSION,
   validity: "TxIsValid",
   body: {
     spendInputsPreimageCbor: EMPTY_CBOR_LIST,
@@ -51,10 +50,19 @@ export const canonicalTransaction = (
   },
 });
 
-export const encodedTransaction = (version?: bigint): Buffer =>
-  encodeMidgardForcedTxCanonical(
-    materializeMidgardForcedTxFromCanonical(canonicalTransaction(version)),
-  );
+export const forced = (tx: MidgardNativeTxCanonical): Buffer =>
+  encodeMidgardForcedTxCanonical(materializeMidgardForcedTxFromCanonical(tx));
+
+export const encodedTransaction = (): Buffer => forced(canonicalTransaction());
+
+export const FORCED_VALIDATION = {
+  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+  expectedNetworkId: 0n,
+  minFeeA: 0n,
+  minFeeB: 0n,
+  bucketConcurrency: 1,
+  slotForUnixTime: () => 100n,
+};
 
 const TEST_PRIVATE_KEY = CML.PrivateKey.generate_ed25519();
 

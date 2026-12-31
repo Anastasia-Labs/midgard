@@ -1,7 +1,6 @@
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
-  type Assets,
   CML,
   coreToTxOutput,
   Data,
@@ -20,15 +19,11 @@ import {
   resolveMintPolicyContextIndex,
 } from "./helpers/redeemer-inspection.js";
 
-export const mkUtxo = (
-  txHashByte: string,
-  outputIndex: number,
-  assets: Assets = { lovelace: 5_000_000n },
-): UTxO => ({
+export const mkUtxo = (txHashByte: string, outputIndex: number): UTxO => ({
   txHash: txHashByte.repeat(32),
   outputIndex,
   address: "addr_test1qpz4js6k2c6un3h8y8sh2nmkg7u9s8w7up0psd4w6zv6r9u9gq3h",
-  assets,
+  assets: { lovelace: 5_000_000n },
 });
 
 export const EMULATOR_PROTOCOL_PARAMETERS = pv11EmulatorProtocolParameters({

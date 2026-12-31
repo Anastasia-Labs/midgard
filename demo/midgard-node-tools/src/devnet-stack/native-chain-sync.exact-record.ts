@@ -3,8 +3,8 @@ import type { WatcherConfig } from "mg-challenger";
 
 /**
  * The devnet stack's native chain-sync records: the events its supervisor
- * reads from the local node (`native-chain-sync.start-native-supervisor.ts`), their exact-record
- * parsers and the receipts that bind them to one live supervisor. The watcher
+ * reads from the local node (`native-chain-sync.start-native-supervisor.ts`), the exact-record
+ * point parser and the receipts that bind them to one live supervisor. The watcher
  * itself follows L1 through its chain follower and reads none of these.
  */
 export const WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION =
@@ -182,29 +182,6 @@ const string = (value: unknown, pattern: RegExp, label: string): string => {
   return value;
 };
 
-const parseTip = (value: unknown): NativeTip => {
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { kind?: unknown }).kind === "origin"
-  ) {
-    exactRecord(value, ["kind"], "native tip");
-    return Object.freeze({ kind: "origin" });
-  }
-  const tip = exactRecord(
-    value,
-    ["blockHash", "blockNo", "kind", "slot"],
-    "native tip",
-  );
-  if (tip.kind !== "point") throw new Error("native tip kind is invalid");
-  return Object.freeze({
-    kind: "point" as const,
-    blockHash: string(tip.blockHash, HEX_32, "native tip hash"),
-    blockNo: string(tip.blockNo, NATURAL, "native tip block number"),
-    slot: string(tip.slot, NATURAL, "native tip slot"),
-  });
-};
-
 export const parsePoint = (
   value: unknown,
   label: string,
@@ -223,67 +200,6 @@ export const parsePoint = (
     kind: "point" as const,
     blockHash: string(point.blockHash, HEX_32, `${label} hash`),
     slot: string(point.slot, NATURAL, `${label} slot`),
-  });
-};
-
-export const parseWatcherNativeChainSyncEvent = (
-  value: unknown,
-): WatcherNativeChainSyncEvent => {
-  const base = exactRecord(
-    value,
-    typeof value === "object" &&
-      value !== null &&
-      (value as { kind?: unknown }).kind === "roll_forward"
-      ? [
-          "blockHash",
-          "blockNo",
-          "blockType",
-          "kind",
-          "prevHash",
-          "rawBlockCbor",
-          "schemaVersion",
-          "slot",
-          "tip",
-        ]
-      : ["kind", "point", "schemaVersion", "tip"],
-    "native chain-sync event",
-  );
-  if (base.schemaVersion !== WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION) {
-    throw new Error("native chain-sync event schema changed");
-  }
-  const tip = parseTip(base.tip);
-  if (base.kind === "roll_forward") {
-    const rawBlockCbor = string(
-      base.rawBlockCbor,
-      /^(?:[0-9a-f]{2})+$/u,
-      "native raw block CBOR",
-    );
-    if (rawBlockCbor.length > MAX_BLOCK_CBOR_HEX) {
-      throw new Error("native raw block CBOR exceeds the supervisor bound");
-    }
-    return Object.freeze({
-      schemaVersion: WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
-      kind: "roll_forward",
-      blockHash: string(base.blockHash, HEX_32, "native block hash"),
-      blockType: string(base.blockType, NATURAL, "native block type"),
-      prevHash:
-        base.blockNo === "0" && base.prevHash === ""
-          ? ""
-          : string(base.prevHash, HEX_32, "native previous block hash"),
-      slot: string(base.slot, NATURAL, "native chain-sync slot"),
-      blockNo: string(base.blockNo, NATURAL, "native block number"),
-      rawBlockCbor,
-      tip,
-    });
-  }
-  if (base.kind !== "roll_backward") {
-    throw new Error("native chain-sync event kind is unsupported");
-  }
-  return Object.freeze({
-    schemaVersion: WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
-    kind: "roll_backward",
-    point: parsePoint(base.point, "native rollback point"),
-    tip,
   });
 };
 

@@ -98,7 +98,6 @@ export const createSyntheticUserEventOriginFixture = async (
   const blocks: SyntheticUserEventBlock[] = [];
   // Each registered transaction's hash, with the block that carries it when known.
   const creatingByHash = new Map<string, string | undefined>();
-  const closed: (() => Promise<void>)[] = [];
   // The node's ledger, for `utxo_by_address`: the outputs the initialization
   // frames leave unspent, and each native block's spends and outputs.
   type LedgerOutput = Readonly<{
@@ -518,12 +517,6 @@ export const createSyntheticUserEventOriginFixture = async (
       await controlWrites;
       control.closed = true;
       const stopControl = await Promise.allSettled([persistControl()]);
-      const outcomes = await Promise.allSettled(
-        closed
-          .splice(0)
-          .reverse()
-          .map((stop) => stop()),
-      );
       const transports = await Promise.allSettled([
         closeSharedL1NodeTransports(),
       ]);
@@ -531,13 +524,8 @@ export const createSyntheticUserEventOriginFixture = async (
         rm(dir, { recursive: true, force: true }),
         Promise.resolve().then(() => vi.unstubAllGlobals()),
       ]);
-      const errors = [
-        ...stopControl,
-        ...outcomes,
-        ...transports,
-        ...cleanup,
-      ].flatMap((result) =>
-        result.status === "rejected" ? [result.reason] : [],
+      const errors = [...stopControl, ...transports, ...cleanup].flatMap(
+        (result) => (result.status === "rejected" ? [result.reason] : []),
       );
       if (errors.length > 0)
         throw new AggregateError(

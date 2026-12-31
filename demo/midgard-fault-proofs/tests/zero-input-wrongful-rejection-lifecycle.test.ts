@@ -89,8 +89,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
       stateQueuePolicyId: harness.contracts.stateQueue.policyId,
       fieldPreimageCertificatePolicyId:
         harness.contracts.fieldPreimageCertificate.policyId,
-      fieldPreimageCertificateMintingScript:
-        harness.contracts.fieldPreimageCertificate.mintingScript,
     };
     expect(harness.contracts.fraudProofs.zeroInput.spendingScriptHash).toBe(
       applied[0].spendingScriptHash,
@@ -166,7 +164,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    const threadOutRef = `${initialized.result.txHash}#${initialized.result.firstStepOutputIndex.toString()}`;
     const [threadUtxo] = await harness.proverLucid.utxosByOutRef([
       {
         txHash: initialized.result.txHash,
@@ -194,7 +191,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    expect(threadOutRef).toContain("#");
     const final = await captureEmulatorSubmission(harness.emulator, () =>
       submitZeroInputStep02V1({
         lucid: harness.proverLucid,
@@ -251,8 +247,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
       stateQueuePolicyId: harness.contracts.stateQueue.policyId,
       fieldPreimageCertificatePolicyId:
         harness.contracts.fieldPreimageCertificate.policyId,
-      fieldPreimageCertificateMintingScript:
-        harness.contracts.fieldPreimageCertificate.mintingScript,
     };
     expect(harness.contracts.fraudProofs.zeroInput.spendingScriptHash).toBe(
       applied[0].spendingScriptHash,

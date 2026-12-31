@@ -34,15 +34,11 @@ export const scanToTerminal = async ({
   threadOutRef,
   evidence,
   rederive,
-  nativeTxCompactCbor,
-  witnessSetCompactCbor,
 }: {
   readonly registered: Registered;
   readonly threadOutRef: string;
   readonly evidence: Evidence;
   readonly rederive: () => Evidence;
-  readonly nativeTxCompactCbor: string;
-  readonly witnessSetCompactCbor: string;
 }) => {
   let current = threadOutRef;
   let scans = 0;
@@ -58,8 +54,6 @@ export const scanToTerminal = async ({
           signer: registered.harness.proverSigner,
           threadOutRef: current,
           evidence: active,
-          nativeTxCompactCbor,
-          witnessSetCompactCbor,
           referenceScriptUtxo: registered.references[2]!,
         }),
     );

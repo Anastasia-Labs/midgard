@@ -112,6 +112,5 @@ describe("foreign import over a parent ledger holding an output whose native scr
     ).toBe("imported");
     if (result._tag === "Left") return;
     expect(result.right.after.root).toBe(payload.header.utxosRoot);
-    expect(result.right.after.root).toBe(post);
   });
 });

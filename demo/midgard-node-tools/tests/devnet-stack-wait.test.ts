@@ -298,15 +298,11 @@ describe("waitForServices inside a start grace", () => {
 
 describe("serviceReport", () => {
   it("reads a node held only by its operator awaiting activation as ready, keeping the reason", async () => {
-    const reasons = (body: object) => {
+    const report = async (body: object) => {
       const server = createServer((request, response) => {
         response.statusCode = request.url === "/readyz" ? 503 : 200;
         response.end(JSON.stringify(body));
       }).listen(0, "127.0.0.1");
-      return server;
-    };
-    const report = async (body: object) => {
-      const server = reasons(body);
       await new Promise((resolve) => server.once("listening", resolve));
       const { port } = server.address() as { port: number };
       try {

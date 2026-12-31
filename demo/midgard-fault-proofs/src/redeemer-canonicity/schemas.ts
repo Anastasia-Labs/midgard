@@ -21,9 +21,6 @@ export const RedeemerCanonicityBoundSchema = Data.Object({
   redeemer_index: Data.Integer(),
 });
 
-export const RedeemerCanonicityStep02StateSchema =
-  RedeemerCanonicityBoundSchema;
-
 export const RedeemerCanonicityTerminalSchema = Data.Object({
   bound: RedeemerCanonicityBoundSchema,
   canonical: Data.Boolean(),
@@ -53,7 +50,7 @@ export const RedeemerCanonicityStep01ArgsSchema = Data.Object({
 export const RedeemerCanonicityStep01RedeemerSchema =
   faultProofStepRedeemerSchema(RedeemerCanonicityStep01ArgsSchema);
 export const RedeemerCanonicityStep02DatumSchema = faultProofStepDatumSchema(
-  RedeemerCanonicityStep02StateSchema,
+  RedeemerCanonicityBoundSchema,
 );
 export const RedeemerCanonicityStep02ArgsSchema = Data.Object({
   input_index: Data.Integer(),

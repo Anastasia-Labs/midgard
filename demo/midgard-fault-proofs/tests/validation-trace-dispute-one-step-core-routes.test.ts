@@ -261,7 +261,6 @@ describe("the CEK core's routes", () => {
       ),
     );
     expect(cekCoreSemanticGroup(29n, 1)).toBe(18);
-    expect(cekCoreFailureSlot(87n, null, 1)).toBe(7);
     expect(cekCoreGroup(1n, 41, undefined, 1)).toBe(15);
     expect(cekCoreGroup(3n, 37, undefined, 2)).toBe(16);
   });

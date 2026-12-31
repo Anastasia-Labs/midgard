@@ -170,10 +170,7 @@ export const submitRawInputSetUniquenessFinalize = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const withReferences = base.readFrom(referenceInputs);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepCarriage.attach(withReferences)),
-  );
+  const tx = base.readFrom(referenceInputs);
   const unsigned = await tx.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();

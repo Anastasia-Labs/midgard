@@ -1,9 +1,6 @@
 import { deriveMidgardNativeTxFaultEvidenceMaterial } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
-import {
-  type FraudProofCatalogueCategoryName,
-  RejectionReasonSchema,
-} from "@al-ft/midgard-sdk/core";
+import { RejectionReasonSchema } from "@al-ft/midgard-sdk/core";
 import {
   encodeProofThreadForcedSourceKey,
   PROOF_THREAD_SOURCE_KIND_ACCEPTED,
@@ -20,7 +17,6 @@ import {
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { firstCanonicalViolationDetection } from "../workflow/classification.classify-canonical-block-violations.js";
-import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import { createCanonicalFamilyArtifactPort } from "../workflow/manifest-bound-family-recovery.js";
 import {
   type ManifestBoundOutputReferenceScriptDecodingConfig,
@@ -28,7 +24,6 @@ import {
 } from "./authenticated-workflow.create-output-reference-script-decoding-bound-config.js";
 import { outputReferenceScriptDecodingCanonicalFindings } from "./output-reference-script-decoding.canonical-findings.js";
 import { type OutputReferenceScriptDecodingEvidence } from "./output-reference-script-decoding.js";
-import { type OutputReferenceScriptDecodingStage } from "./workflow.js";
 
 /**
  * Derives the family evidence to prove from L1-bound public retained DA: the
@@ -152,37 +147,6 @@ export const deriveOutputReferenceScriptDecodingAuthenticatedSource = async ({
     }),
     forcedDirection: 1n,
   });
-};
-
-export const outputReferenceScriptDecodingStageFromL1 = (
-  stage: Awaited<
-    ReturnType<
-      FraudProofFamilyL1ObservationPort<FraudProofCatalogueCategoryName>["observe"]
-    >
-  >["stage"],
-): OutputReferenceScriptDecodingStage => {
-  switch (stage.kind) {
-    case "not_started":
-      return "none";
-    case "step":
-      if (stage.step === 1) return "step01";
-      if (stage.step === 2) return "step02";
-      if (stage.step === 3) return "outputScan";
-      if (stage.step === 4) return "referenceBind";
-      if (stage.step === 5) return "scan";
-      if (stage.step === 6) return "step06";
-      throw new Error(
-        "outputReferenceScriptDecoding L1 stage exceeds six-step topology",
-      );
-    case "pending":
-      throw new Error(
-        `outputReferenceScriptDecoding L1 stage requires no action: ${stage.reason}`,
-      );
-    case "proof_token":
-      return "proven";
-    case "removed":
-      return "removed";
-  }
 };
 
 /** Material re-derived from admitted canonical evidence before durable encoding. */

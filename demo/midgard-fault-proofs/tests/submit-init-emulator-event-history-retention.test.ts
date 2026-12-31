@@ -165,7 +165,6 @@ const setup = async (
     issuer,
     rewardAddress,
     stored,
-    reference,
     applied,
     submit,
     reclaim,

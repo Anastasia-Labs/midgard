@@ -59,6 +59,24 @@ export const locally = <A>(what: string, run: () => A): A => {
   }
 };
 
+/** `self`, with any defect of the event replay named a held local fault. */
+export const holdEventReplayDefect = <A, E, R>(
+  self: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  self.pipe(
+    Effect.catchAllDefect((cause) =>
+      Effect.die(
+        isReplayLocalFault(cause)
+          ? cause
+          : new ReplayLocalFault({
+              message: `event replay failed locally: ${String(cause)}`,
+              cause,
+              held: true,
+            }),
+      ),
+    ),
+  );
+
 /**
  * Gives the event loop a turn: resumes from a macrotask (`setImmediate`),
  * so pending timers and I/O run first. `Effect.yieldNow` resumes from a

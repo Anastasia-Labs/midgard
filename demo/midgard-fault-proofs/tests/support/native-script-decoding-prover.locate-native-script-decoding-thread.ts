@@ -47,8 +47,6 @@ export type NativeScriptDecodingProverPolicy = {
   readonly maxThreadBudgetLovelace: bigint | null;
   /** The §6 per-transaction fee assumption behind the budget arithmetic. */
   readonly assumedFeePerTxLovelace: bigint;
-  /** Autonomous threads in flight at once (enforced by the watcher adapter). */
-  readonly singleFlight: number;
   /**
    * Refuse Init when the remaining maturity window is under this factor
    * times the predicted serial duration. `0` disables the guard.
@@ -63,7 +61,6 @@ export const NATIVE_SCRIPT_DECODING_PROVER_POLICY_DEFAULTS: NativeScriptDecoding
     minSettlementDepth: 2_160n,
     maxThreadBudgetLovelace: 650_000_000n,
     assumedFeePerTxLovelace: 1_450_000n,
-    singleFlight: 1,
     maturityGuardFactor: 2,
     assumedMillisPerTx: 20_000,
   });

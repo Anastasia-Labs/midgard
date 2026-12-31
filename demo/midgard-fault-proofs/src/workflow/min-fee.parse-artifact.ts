@@ -17,7 +17,9 @@ import {
   exactArtifactRecord,
   HEX_28,
   HEX_32,
+  parseWitnessSet,
 } from "./native-index-artifact.js";
+import { naturalNumber } from "./plain-record.js";
 
 export const MIN_FEE_ARTIFACT =
   "midgard-production-min-fee-artifact-v1" as const;
@@ -57,59 +59,11 @@ export type AdmittedMinFeeArtifact = Readonly<{
 
 export const FIELD_COUNT = 9;
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-const naturalNumber = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} is not a non-negative safe integer`);
-  }
-  return value as number;
-};
-
 export const witnessSetCore = (witnessSet: NativeTxWitnessSetCompact) => ({
   addrTxWitsHash: Buffer.from(witnessSet.addr_tx_wits_hash, "hex"),
   scriptTxWitsHash: Buffer.from(witnessSet.script_tx_wits_hash, "hex"),
   redeemerTxWitsHash: Buffer.from(witnessSet.redeemer_tx_wits_hash, "hex"),
 });
-
-const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
-  const parsed = exactArtifactRecord(
-    value,
-    ["addr_tx_wits_hash", "script_tx_wits_hash", "redeemer_tx_wits_hash"],
-    "min-fee witness set",
-  );
-  return {
-    addr_tx_wits_hash: canonicalHex(
-      parsed.addr_tx_wits_hash,
-      HEX_32,
-      "address-witness hash",
-    ),
-    script_tx_wits_hash: canonicalHex(
-      parsed.script_tx_wits_hash,
-      HEX_32,
-      "script-witness hash",
-    ),
-    redeemer_tx_wits_hash: canonicalHex(
-      parsed.redeemer_tx_wits_hash,
-      HEX_32,
-      "redeemer-witness hash",
-    ),
-  };
-};
 
 export const parseFieldItems = (value: unknown): MinFeeFieldItemCbors => {
   if (!Array.isArray(value) || value.length !== FIELD_COUNT) {
@@ -193,7 +147,7 @@ export const parseArtifact = (
       EVEN_HEX,
       "min-fee transaction proof",
     ),
-    witnessSet: parseWitnessSet(parsed.witnessSet),
+    witnessSet: parseWitnessSet(parsed.witnessSet, "min-fee witness set"),
     fieldItemCbors: Array.isArray(parsed.fieldItemCbors)
       ? parsed.fieldItemCbors.map((items) =>
           Array.isArray(items) ? Object.freeze([...items] as string[]) : [],

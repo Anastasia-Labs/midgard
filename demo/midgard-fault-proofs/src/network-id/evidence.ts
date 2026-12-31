@@ -88,14 +88,3 @@ export const findNetworkIdFaults = ({
   }
   return faults;
 };
-
-export const requireNetworkIdFault = (args: {
-  readonly evidence: RetainedDaNetworkIdEvidence;
-  readonly expectedNetworkId: bigint;
-}): NetworkIdFaultClaim => {
-  const [fault] = findNetworkIdFaults(args);
-  if (fault === undefined) {
-    throw new Error("the retained transaction has no network-id fault");
-  }
-  return fault;
-};

@@ -64,13 +64,6 @@ export const ownLandedRow = (
 /** Records `row` as the follower-change driver processes a landing. */
 export const land = (row: LandedBlockRow) => insertRow(row);
 
-const hexOf = (value: Buffer | string) =>
-  typeof value === "string" ? value : value.toString("hex");
-
-/** Own block `headerHash` on `parent` landed and the rebase applied it. */
-export const landApplied = (headerHash: Buffer, parent: Buffer | string) =>
-  land(ownLandedRow(hexOf(headerHash), hexOf(parent), { applied: true }));
-
 /**
  * Records the empty own block `headerHash` on `parent` (hex) as a retained
  * fold (its `node_confirmed_merges` row), as its fold at the frontier

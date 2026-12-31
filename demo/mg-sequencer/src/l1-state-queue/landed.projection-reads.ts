@@ -11,6 +11,7 @@ import type {
 } from "@al-ft/midgard-l1-follower";
 
 import {
+  asBuffer,
   hydrateProjectedRowsIn,
   type LandedStateQueueBoundaryRead,
   type LandedStateQueueElement,
@@ -30,9 +31,6 @@ import {
   viewMoved,
 } from "./landed.core.js";
 import { STATE_QUEUE_OUTPUTS_TABLE } from "./schema.js";
-
-const asBuffer = (value: unknown): Buffer =>
-  Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
 
 /** Lightweight metadata-only state-queue pacing view for the 1s commit tick. */
 export type StateQueueCommitPacingRead =

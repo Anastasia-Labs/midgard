@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
-import { emptyRootHexProgram } from "../../mpf/store.empty-root-hex-program.js";
+import { MPF_EMPTY_ROOT_HEX } from "../../mpf/store-primitives.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
 import type { NodeConfig } from "../../services/index.js";
 import type { WorkerOutput } from "../utils/commit-block-header.js";
@@ -40,8 +40,6 @@ import type {
 } from "./submission.tx-backed-input.js";
 import { makeEventCommitments } from "./transition-commitments.js";
 
-export type { SubmitDepositOnlyCommitInput };
-
 type BlockCommitCoreInput = SubmitTxBackedCommitInput & {
   readonly mode: "tx_backed" | "user_event_only";
 };
@@ -71,7 +69,7 @@ const prepareBlock = (block: BlockCommitCoreInput, first: boolean) =>
       processedMempoolTxs,
       afterDaFrameAccepted,
     } = block;
-    const emptyRoot = yield* emptyRootHexProgram;
+    const emptyRoot = MPF_EMPTY_ROOT_HEX;
     const [optDepositsRoot, optForcedTransactionsRoot, optWithdrawalsRoot] =
       yield* Effect.all(
         [

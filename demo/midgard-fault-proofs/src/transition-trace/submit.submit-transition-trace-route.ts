@@ -11,8 +11,7 @@ import {
   requireDeploymentReferenceScript,
   resolveTransitionTraceDeploymentContracts,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   requireComputationThreadToken,
   requireInitialStepDatum,

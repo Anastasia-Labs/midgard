@@ -146,22 +146,20 @@ export const registerUserEventCommands = (program: Command): void => {
         const mainEffect = pipe(
           Effect.gen(function* () {
             const lucidService = yield* Services.Lucid;
-            const result =
-              yield* SubmitL2Transfer.submitL2TransferCommandProgram({
-                config: transferConfig,
-                submission,
-                resolvedWalletSeedPhrase,
-                assertWalletAddress: (walletAddress) =>
-                  assertUserCliWalletIsOperationallyIsolated({
-                    commandName: "submit-l2-transfer",
-                    walletAddress,
-                    operatorMainAddress: lucidService.operatorMainAddress,
-                    operatorMergeAddress: lucidService.operatorMergeAddress,
-                    referenceScriptsAddress:
-                      lucidService.referenceScriptsWalletAddress,
-                  }),
-              });
-            return result;
+            return yield* SubmitL2Transfer.submitL2TransferCommandProgram({
+              config: transferConfig,
+              submission,
+              resolvedWalletSeedPhrase,
+              assertWalletAddress: (walletAddress) =>
+                assertUserCliWalletIsOperationallyIsolated({
+                  commandName: "submit-l2-transfer",
+                  walletAddress,
+                  operatorMainAddress: lucidService.operatorMainAddress,
+                  operatorMergeAddress: lucidService.operatorMergeAddress,
+                  referenceScriptsAddress:
+                    lucidService.referenceScriptsWalletAddress,
+                }),
+            });
           }).pipe(
             tapJson(),
             Effect.tapError((error) =>

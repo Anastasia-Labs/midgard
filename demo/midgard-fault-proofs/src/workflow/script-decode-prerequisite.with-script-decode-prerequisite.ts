@@ -6,6 +6,7 @@ import {
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowPreflight,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
+import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import { workflowProofMaterialsHolder } from "./proof-materials-view.holder.js";
 import { isScriptDecodePrerequisiteAction } from "./script-decode-prerequisite.actions.js";
 import type { ScriptDecodePrerequisitePort } from "./script-decode-prerequisite.port.js";
@@ -16,9 +17,6 @@ import {
   requireReferenceOnlyScriptWitnesses,
   submitCapturedTransaction,
 } from "./transaction-boundary.js";
-
-const cacheKey = (workflowId: string, actionId: string): string =>
-  `${workflowId}\u0000${actionId}`;
 
 /**
  * Records the script decode a family's proof needs before its first proof
@@ -65,27 +63,22 @@ export const withScriptDecodePrerequisite = <
       }
       const holder = workflowProofMaterialsHolder(context);
       const inspection = await prerequisite.inspect({
-        headerHash: context.identity.target.headerHash,
         holder,
         baseAction: observed.action,
         artifact: context.artifact,
       });
       if (inspection.kind === "required")
         return { kind: "action_required", action: inspection.action };
-      return inspection.kind === "pending"
-        ? { kind: "pending", reason: inspection.reason }
-        : observed;
+      return observed;
     },
     preflight: async (context) => {
-      const headerHash = context.identity.target.headerHash;
       if (!isScriptDecodePrerequisiteAction(context.action)) {
         const inspection = await prerequisite.inspect({
-          headerHash,
           holder: workflowProofMaterialsHolder(context),
           baseAction: context.action,
           artifact: context.artifact,
         });
-        if (inspection.kind === "required" || inspection.kind === "pending") {
+        if (inspection.kind === "required") {
           throw new WorkflowActionChangedError(
             `${category} proof step cannot bypass its script decode record`,
           );
@@ -99,7 +92,6 @@ export const withScriptDecodePrerequisite = <
         );
       }
       const inspection = await prerequisite.inspect({
-        headerHash,
         holder: workflowProofMaterialsHolder(context),
         baseAction: observed.action,
         artifact: context.artifact,
@@ -117,7 +109,6 @@ export const withScriptDecodePrerequisite = <
       // is replaced by this fresh one.
       prepared.delete(key);
       const captured = await prerequisite.capture({
-        headerHash,
         holder: workflowProofMaterialsHolder(context),
         action: context.action,
         artifact: context.artifact,

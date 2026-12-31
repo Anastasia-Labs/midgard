@@ -2,15 +2,12 @@ import {
   type AcceptedTransactionEvidence,
   acceptedTransactionEvidence,
   type AcceptedTransactionSource,
-  type AuthenticatedRawTransaction,
 } from "../evidence/accepted-transactions.js";
 import {
   buildTrieView,
   requireProof,
 } from "../prepare-double-spend.resolve-double-spend-pair.js";
 
-export type AuthenticatedObserversForbiddenRawTransaction =
-  AuthenticatedRawTransaction;
 export type ObserversForbiddenRawBlockEvidence = AcceptedTransactionEvidence &
   Readonly<{ schemaVersion: "midgard-observers-forbidden-raw-evidence-v1" }>;
 

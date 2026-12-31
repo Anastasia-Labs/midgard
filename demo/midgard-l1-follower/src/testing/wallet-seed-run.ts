@@ -2,10 +2,10 @@ import {
   createWalletSeeder,
   type WalletLedger,
   type WalletSeeder,
-  withTrackedAddresses,
 } from "../follow/wallet-seed.js";
 import type { FactStore } from "../store/fact-store.js";
 import { insertSeedRowsIn, type SeedOutput } from "../store/seed.js";
+import { withTrackedAddresses } from "../store/tracked-set-record.js";
 import type { BlockSummary, TrackedSet } from "../types.js";
 import { outRefHex, type SimOrigin, type SimUtxo } from "./sim-chain.js";
 import {

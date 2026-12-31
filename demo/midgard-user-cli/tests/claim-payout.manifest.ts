@@ -34,7 +34,6 @@ export const writeClaimManifest = (
     reserveSpendRef,
     reserveWithdrawRef,
   } = ctx;
-  // Write identity-valid deployment manifest
   const dir = tempDirectory("claim-payout");
   const refEntry = (role: string, scriptHash: string, utxo: UTxO) => ({
     status: "confirmed" as const,

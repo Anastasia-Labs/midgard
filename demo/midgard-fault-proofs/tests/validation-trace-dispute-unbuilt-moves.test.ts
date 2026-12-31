@@ -9,7 +9,7 @@
  * thread; once the move builds and is funded, the runner makes it. A move
  * that does not build gives way, in the same run, to the move ranked after
  * it, and the run still raises its alarm. */
-import { outRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -411,10 +411,7 @@ describe("validation-trace dispute runner: our timeout and our close of a thread
     );
     expect(named).toBeDefined();
     const [thread] = await scene.h.proverLucid.utxosByOutRef([
-      {
-        txHash: named!.split("#")[0]!,
-        outputIndex: Number(named!.split("#")[1]),
-      },
+      parseOutRefLabel(named!),
     ]);
     expectAlarm(result, {
       state: VALIDATION_TRACE_MOVE_UNBUILT,

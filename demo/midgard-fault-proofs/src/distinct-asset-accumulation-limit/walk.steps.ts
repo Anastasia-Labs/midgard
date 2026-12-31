@@ -13,6 +13,7 @@ import {
   spentDescriptor,
   tryMintDeclaredCount,
   tryOutputValueStart,
+  WHOLE_OUTPUT,
 } from "./fold.js";
 
 const MAX = SDK.DISTINCT_ASSET_ACCUMULATION_LIMIT_MAX_ENTRIES;
@@ -197,9 +198,6 @@ export const mintStep = (
     index += 1;
   }
 };
-
-/** Larger than any output's work: counts a whole output in one call. */
-const WHOLE_OUTPUT = 1n << 62n;
 
 /** The fold position at the start of every item of each field, up to the
  * first crossing or malformed item; a field the fold never reaches has none. */

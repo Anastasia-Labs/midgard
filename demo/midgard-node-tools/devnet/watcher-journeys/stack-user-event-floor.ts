@@ -156,7 +156,7 @@ export const stackUserEventGate = (
       const commitLandsMs =
         startMs +
         timing.shiftDurationMs -
-        lateShiftMinimumLeadMs(input.commitAllowanceMs) +
+        commitMarginMs +
         1 +
         input.commitAllowanceMs;
       if (

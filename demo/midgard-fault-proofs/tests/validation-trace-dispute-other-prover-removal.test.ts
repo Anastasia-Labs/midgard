@@ -7,21 +7,22 @@
 import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, generateEmulatorAccount, Lucid } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { resolveProverSigner } from "../src/runtime.resolve-prover-signer.js";
 import { VALIDATION_TRACE_CASE_OPEN } from "../src/validation-trace-dispute/adapter.js";
 import { validationTraceDefenseDeadlineMs } from "../src/validation-trace-dispute/waiting.js";
-import type { FraudProofWorkflowRunResult } from "../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import { recordCrossBlockRawEmulator } from "./support/cross-block-raw-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
-import type { ConfirmedValidationTraceStage } from "./support/validation-trace-confirmed-stages.js";
 import {
   type Scene,
   setUpScene,
 } from "./support/validation-trace-dispute-open-scene.js";
+import {
+  fundedSecondProver,
+  runTheirRemoval,
+  stageOf,
+} from "./support/validation-trace-dispute-other-prover.js";
 import { recordedRemoval } from "./support/validation-trace-dispute-removal-l1.js";
 import {
   makeRunner,
@@ -29,13 +30,6 @@ import {
   runUntil,
 } from "./support/validation-trace-dispute-runner.js";
 import { RELEASE_FINALITY_POLICY } from "./workflow.make-adapter.js";
-
-/** The first stage `stage` that `runner`'s process sent and the emulator
- * confirmed. */
-const stageOf = async (
-  runner: Runner,
-  stage: ConfirmedValidationTraceStage["action"]["stage"],
-) => (await runner.confirmed()).find(({ action }) => action.stage === stage);
 
 /** The shared remove stage's transactions `runner`'s process sent. */
 const removals = (runner: Runner) =>
@@ -65,22 +59,9 @@ describe("validation-trace dispute runner: another prover convicts the block and
     const { h } = scene;
     const { headerHash } = scene.failing.evidence;
     // Another prover, funded from ours, with its own wallet and key.
-    const signer = resolveProverSigner({
-      network,
-      walletSeedPhrase: generateEmulatorAccount({ lovelace: 0n }).seedPhrase,
-    });
+    const { lucid, signer } = await fundedSecondProver(h);
     theirKey = signer.paymentKeyHash;
     expect(theirKey).not.toBe(h.proverSigner.paymentKeyHash);
-    const funding = await h.proverLucid
-      .newTx()
-      .pay.ToAddress(signer.address, { lovelace: 15_000_000_000n })
-      .pay.ToAddress(signer.address, { lovelace: 5_000_000_000n })
-      .complete({ localUPLCEval: true });
-    await h.proverLucid.awaitTx(
-      await (await funding.sign.withWallet().complete()).submit(),
-    );
-    const lucid = await Lucid(h.emulator, "Custom");
-    signer.selectWallet(lucid);
     const ourRemoval = await recordedRemoval(scene, recorder);
     const theirRemoval = await recordedRemoval(scene, recorder, theirKey);
     ours = makeRunner(scene, {
@@ -116,23 +97,7 @@ describe("validation-trace dispute runner: another prover convicts the block and
       .mockImplementation(() => h.emulator.now());
     try {
       // They convict their case and remove the block against their record.
-      let theirResult: FraudProofWorkflowRunResult | undefined;
-      const history: string[] = [];
-      for (
-        let attempt = 0;
-        attempt < 16 && theirResult === undefined;
-        attempt += 1
-      ) {
-        const outcome = await theirs.runOnce(scene.failing);
-        history.push(
-          "reason" in outcome
-            ? `${outcome.kind}: ${outcome.reason}`
-            : outcome.kind,
-        );
-        if (outcome.kind === "terminal_included") theirResult = outcome;
-      }
-      if (theirResult === undefined || !("terminal" in theirResult))
-        throw new Error(`their removal did not land: ${history.join("\n")}`);
+      const theirResult = await runTheirRemoval(theirs, scene);
       const theirRecord = (await stageOf(theirs, "close"))!.outputs[0]!.outRef;
       expect(theirResult.terminal.correction.referencedProofTokenOutRef).toBe(
         theirRecord,

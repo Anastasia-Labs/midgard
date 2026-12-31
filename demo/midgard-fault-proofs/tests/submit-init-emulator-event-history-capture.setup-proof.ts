@@ -220,15 +220,12 @@ export const setupProof = async (
   ]);
   return {
     kind,
-    id,
     headerEnd,
     common,
-    committedHash,
     scripts,
     refs,
     thread: thread!,
     fee: fee!,
-    unit,
   };
 };
 

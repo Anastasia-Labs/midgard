@@ -10,7 +10,7 @@ import { linearFamilyObservation } from "../src/workflow/linear-family-state.js"
 
 const hash = (byte: string): string => byte.repeat(32);
 const headerHash = "ab".repeat(28);
-const outRef = (byte: string, index = 0): string => `${hash(byte)}#${index}`;
+const outRef = (byte: string): string => `${hash(byte)}#0`;
 const provenance: EvidenceProvenance = {
   trustClass: "authenticated_cardano_l1",
   sourceId: "local-kupmios/kupo+ogmios",
@@ -19,23 +19,21 @@ const provenance: EvidenceProvenance = {
 
 const terminal = (
   category: (typeof LINEAR_FAMILY_CATEGORIES)[number],
-  removalTxHash = hash("55"),
-  proofOutRef = outRef("44"),
 ): FraudProofWorkflowTerminal => ({
   schemaVersion: "midgard-fraud-proof-workflow-terminal-v1",
   category,
   headerHash,
   proofToken: {
     unit: "11".repeat(28) + "22".repeat(28),
-    outRef: proofOutRef,
+    outRef: outRef("44"),
     createdByTxHash: hash("44"),
     retainedAtFinalState: true,
   },
   correction: {
-    removalTxHash,
+    removalTxHash: hash("55"),
     removedStateQueueOutRef: outRef("33"),
     fraudulentHeaderAbsent: true,
-    referencedProofTokenOutRef: proofOutRef,
+    referencedProofTokenOutRef: outRef("44"),
   },
   economics: {
     operatorCredential: "66".repeat(28),

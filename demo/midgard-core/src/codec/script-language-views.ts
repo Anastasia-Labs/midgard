@@ -97,10 +97,6 @@ export const MIDGARD_SUPPORTED_SCRIPT_LANGUAGES = Object.freeze([
   }),
 ] as const satisfies readonly SupportedScriptLanguageTag[]);
 
-const scriptLanguageNameToTag = (
-  language: ScriptLanguageName,
-): ScriptLanguageTag => ScriptLanguageTags[language];
-
 export const scriptLanguageTagToName = (
   tag: ScriptLanguageTag,
 ): ScriptLanguageName => {
@@ -114,7 +110,7 @@ export const scriptLanguageTagToName = (
 const normalizeScriptLanguageTag = (
   tag: ScriptLanguageTag | ScriptLanguageName,
 ): ScriptLanguageTag =>
-  typeof tag === "string" ? scriptLanguageNameToTag(tag) : tag;
+  typeof tag === "string" ? ScriptLanguageTags[tag] : tag;
 
 export const buildScriptLanguageViews = (
   languages: readonly (ScriptLanguageTag | ScriptLanguageName)[],

@@ -1,17 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { describe, expect, it } from "vitest";
 
-import {
-  LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
-  LIBP2P_DA_MIN_RETENTION_DAYS,
-  LIBP2P_DA_TRANSPORT_LIMITS,
-} from "../src/config.committee-config.js";
+import { LIBP2P_DA_MIN_RETENTION_DAYS } from "../src/config.committee-config.js";
 import { loadCommitteeConfig } from "../src/config.load-committee-config.js";
 import { parseMidgardNodeDeploymentInfo } from "../src/l1/deployment.parse-midgard-node-deployment-info.js";
-import { writeDaContractDeploymentFixture } from "./config.contract-deployment-fixture.js";
 import { tempDir } from "./helpers.js";
 import {
   DEPLOYMENT_HUB_ORACLE_POLICY_ID,
@@ -133,9 +129,15 @@ describe("loadCommitteeConfig", () => {
         `/dns4/bootstrap.example/tcp/4001/p2p/${LIBP2P_PEER_ID_B}`,
       ],
       gossip: {
-        maxGossipMessageBytes: LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
+        maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
       },
-      limits: LIBP2P_DA_TRANSPORT_LIMITS,
+      limits: {
+        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+        maxInlineResponseBytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
+        maxChunkBytes: DA_TRANSPORT_LIMITS.maxChunkBytes,
+        maxStreamsPerPeer: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
+        requestTimeoutMs: DA_TRANSPORT_LIMITS.requestTimeoutMs,
+      },
       retentionDays: LIBP2P_DA_MIN_RETENTION_DAYS,
       peers: [
         {
@@ -306,7 +308,7 @@ describe("loadCommitteeConfig", () => {
               string,
               unknown
             >
-          ).max_payload_bytes = LIBP2P_DA_TRANSPORT_LIMITS.maxPayloadBytes + 1;
+          ).max_payload_bytes = DA_TRANSPORT_LIMITS.maxPayloadBytes + 1;
         },
         error: /max_payload_bytes/,
       },
@@ -340,9 +342,9 @@ describe("loadCommitteeConfig", () => {
     const dir = await tempDir();
     const member = "01".repeat(32);
     const manifestPath = join(dir, "manifest.json");
-    const deploymentInfoPath = await writeDaContractDeploymentFixture(dir);
+    const deploymentInfoPath = join(dir, "deployment.json");
+    await writeMinimalDeploymentInfo(deploymentInfoPath);
     const manifest = libp2pManifest(member, ["committee", "retrieval"]);
-    delete manifest.contracts;
     const expectedDeployment = parseMidgardNodeDeploymentInfo(
       JSON.parse(await readFile(deploymentInfoPath, "utf8")) as Record<
         string,
@@ -350,9 +352,6 @@ describe("loadCommitteeConfig", () => {
       >,
       "Preprod",
     );
-    if (expectedDeployment === undefined) {
-      throw new Error("real Midgard deployment fixture did not parse");
-    }
     await writeFile(manifestPath, JSON.stringify(manifest));
     const config = await loadCommitteeConfig({
       ...libp2pConfigEnv(manifestPath, deploymentInfoPath),

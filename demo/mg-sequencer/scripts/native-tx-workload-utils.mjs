@@ -164,18 +164,6 @@ export const buildNativeSignedOneToOneWithFee = ({
   };
 };
 
-export const buildNativeSignedOneToOne = ({
-  spendOutRefCbor,
-  outputCbor,
-  signer,
-}) =>
-  buildNativeSignedOneToOneWithFee({
-    spendOutRefCbor,
-    outputCbor,
-    signer,
-    fee: 0n,
-  });
-
 export const buildNativeSignedSplitWithFee = ({
   spendOutRefCbor,
   inputOutputCbor,

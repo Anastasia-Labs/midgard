@@ -14,7 +14,7 @@ import {
   advanceMidgardNativeScriptStructureToken,
   finalizeMidgardNativeScriptStructure,
   isExactMidgardNativeScriptStructureTerminal,
-  readToken,
+  readMidgardNativeScriptStructureToken,
 } from "./native-script-scan.read-token.js";
 
 /**
@@ -57,7 +57,7 @@ export const traceMidgardNativeScriptStructure = (
       // A token that does not read refuses the scan: it opens no frame.
       const token =
         result?.kind === MidgardNativeScriptStructureResultKinds.Advanced
-          ? readToken({
+          ? readMidgardNativeScriptStructureToken({
               control,
               window: bytes,
               windowOffset: control.cursor - startOffset,

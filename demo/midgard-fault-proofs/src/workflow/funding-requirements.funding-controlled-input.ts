@@ -56,8 +56,8 @@ export const fundingControlledInput = (
     field,
     outputCborHex: resolvedOutputCborHex,
   });
-  const exactValue = outputValue(resolvedOutputCborHex).assets;
   const exactOutput = outputValue(resolvedOutputCborHex);
+  const exactValue = exactOutput.assets;
   if (
     typeof record.contractAddress !== "string" ||
     record.contractAddress !== exactOutput.address ||

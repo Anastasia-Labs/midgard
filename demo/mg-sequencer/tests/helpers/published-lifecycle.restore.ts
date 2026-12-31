@@ -37,7 +37,7 @@ import {
 import { publishWorkflowDeploymentOnChain } from "./published-workflow-deployment.publish-workflow-deployment-on-chain.js";
 import {
   createPublishedWorkflowDeploymentAccounts,
-  type PublishedWorkflowChain,
+  emulatorPublishedChain,
 } from "./published-workflow-deployment.submit-published-initialization.js";
 import { DEFAULT_PUBLICATION_SCHEDULE } from "./reference-publication-chain.publication-journal.js";
 import { makeJournalDirectory } from "./run-journal-directory.js";
@@ -103,14 +103,7 @@ const deployPublishedPrefix = async (
     network: "Preprod",
     operatorLucid,
     publisherLucid: publisher,
-    chain: {
-      now: () => emulator.now(),
-      delaySlots: (slots) => emulator.awaitSlot(slots),
-      awaitLedgerTime: (time) => {
-        const slots = Math.ceil((time - emulator.now()) / 1000);
-        if (slots > 0) emulator.awaitSlot(slots);
-      },
-    },
+    chain: emulatorPublishedChain(emulator),
     protocolParameters: {
       ...TEST_CARDANO_PROTOCOL_PARAMETERS,
       minFeeA: String(p.minFeeA),
@@ -165,7 +158,6 @@ const deployPublishedPrefix = async (
   const funded = await fund.sign.withWallet().complete();
   expect(await lucid.awaitTx(await funded.submit())).toBe(true);
   vi.setSystemTime(emulator.now());
-  const emulatorCreationTimeMs = emulator.now();
   await runWithoutFollower(
     registerOperatorProgram(
       lucid,
@@ -201,7 +193,6 @@ const deployPublishedPrefix = async (
     depositorAccount: structuredClone(depositorAccount),
     creation,
     depositorCreation,
-    emulatorCreationTimeMs,
     emulator: emulatorState(emulator),
     // Validators carry applied scripts only and every lifecycle of the file
     // shares them, so they are frozen: a mutation throws instead of leaking
@@ -312,21 +303,11 @@ export const restorePublishedPrefix = async (
     await copyFile(prefix.publicationJournalPath, publicationJournalPath);
   }
   const restored = structuredClone(prefix.deployment);
-  // Typed as the published deployment's chain, whose waits may be
-  // asynchronous on other chains; callers await them.
-  const chain: PublishedWorkflowChain = {
-    now: () => emulator.now(),
-    delaySlots: (slots) => emulator.awaitSlot(slots),
-    awaitLedgerTime: (time) => {
-      const slots = Math.ceil((time - emulator.now()) / 1000);
-      if (slots > 0) emulator.awaitSlot(slots);
-    },
-  };
   const deployment = {
     ...restored,
     publicationJournalPath,
     contracts,
-    chain,
+    chain: emulatorPublishedChain(emulator),
     operatorLucid: lucid,
     publisherLucid,
     emulator,

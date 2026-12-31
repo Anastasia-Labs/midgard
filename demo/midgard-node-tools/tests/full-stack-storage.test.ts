@@ -162,17 +162,9 @@ it("reports a failed storage query rather than a missing store", async () => {
 const INIT_TX = "ab".repeat(32);
 
 describe("fresh storage", () => {
-  const journal = (value: Awaited<ReturnType<typeof fixture>>) =>
-    writeDurableJson(join(value.directory, "run/stack-journal.json"), {
-      schemaVersion: "midgard-full-stack-v1",
-      runId: value.marker.runId,
-      intentDigest: "b".repeat(64),
-      steps: {},
-    });
   async function fresh() {
     const value = await fixture();
     await rm(join(value.directory, "deploymentInfo"), { recursive: true });
-    await journal(value);
     return value;
   }
   it("checks the database and the node db directory before a fresh deployment", async () => {

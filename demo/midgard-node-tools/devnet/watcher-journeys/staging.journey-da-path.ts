@@ -207,10 +207,6 @@ export const journeyDaPath = async (
           : undefined,
         onCheckpoint: (checkpoint) =>
           writeJourneyArtifact(initialPath, checkpoint),
-        // The watcher observes the queue at its action depth, so the
-        // abandoned header removal only has to be that deep before the
-        // watcher starts.
-        finalityDepth: JOURNEY_ACTION_DEPTH,
       });
       await retain(initial.predecessor, initial.commits[0]!);
       await retain(initial.current, initial.commits[1]!);

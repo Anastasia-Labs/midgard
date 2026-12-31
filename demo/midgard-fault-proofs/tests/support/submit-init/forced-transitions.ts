@@ -45,10 +45,7 @@ import {
 } from "../emulator/header-fixtures.js";
 import { makeNativeTx } from "../emulator/native-tx.js";
 import { recordFixtureLedger } from "../fixture-ledger.js";
-import {
-  outputReferenceCbor,
-  transitionTraceRawEntry,
-} from "./transaction-material.js";
+import { outputReferenceCbor } from "./transaction-material.js";
 
 type ForcedTransitionTraceFixtureInput = {
   readonly operatorVkey: string;
@@ -122,12 +119,12 @@ const buildForcedTransitionTraceFixture = async ({
 }: ForcedTransitionTraceFixtureInput) => {
   const txOrderId = transitionTraceOutRef("f1");
   const eventKey = { ForcedTransactionEventKey: { tx_order_id: txOrderId } };
-  const finalUtxo = transitionTraceRawEntry(
+  const finalUtxo: [string, string] = [
     outputReferenceCbor({ transactionId: h32("01"), outputIndex: 0n }).toString(
       "hex",
     ),
     "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
-  );
+  ];
   const finalDescriptor = buildCanonicalMidgardLedgerEntryOutputMaterial({
     outRef: Buffer.from(finalUtxo[0], "hex"),
     outputCbor: Buffer.from(finalUtxo[1], "hex"),

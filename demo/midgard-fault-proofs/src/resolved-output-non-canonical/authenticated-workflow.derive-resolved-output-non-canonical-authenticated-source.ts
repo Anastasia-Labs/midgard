@@ -27,7 +27,6 @@ import {
 } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import {
-  type LoadManifestBoundResolvedOutputNonCanonicalConfig,
   type ManifestBoundResolvedOutputNonCanonicalConfig,
   type ResolvedOutputNonCanonicalAuthenticatedSource,
   type ResolvedOutputNonCanonicalStage,
@@ -38,7 +37,6 @@ import {
   resolvedOutputSubjectEventKey,
   type ResolvedOutputWorkflowEvidence,
 } from "./resolved-output-non-canonical.js";
-import { type ResolvedOutputStage } from "./workflow.js";
 
 /** Openings of the subject's event and the transition step that applies it,
  * which bind the thread's input to the ledger before that event. */
@@ -165,15 +163,11 @@ export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
       reconstruction: block.reconstruction,
       eventKey,
     }),
-    forcedDirection: 1n,
     preState,
   });
 };
 
-/** Complete replay member: scans every accepted field-2 output and exact forced reason. */
 export type ResolvedOutputNonCanonicalRuntimeLoader = Readonly<{
-  config: LoadManifestBoundResolvedOutputNonCanonicalConfig;
-  observe: (identity: string) => Promise<ResolvedOutputStage>;
   resolveStage: (input: {
     readonly action:
       | "submitInit"
@@ -183,9 +177,7 @@ export type ResolvedOutputNonCanonicalRuntimeLoader = Readonly<{
       | "submitStep03"
       | "submitReconstruction"
       | "submitStep04Datum"
-      | "submitStep05"
-      | "removeDescendants"
-      | "cancel";
+      | "submitStep05";
     readonly evidence: ResolvedOutputWorkflowEvidence;
   }) => Promise<ResolvedOutputNonCanonicalStage>;
 }>;
@@ -213,14 +205,6 @@ export const createResolvedOutputNonCanonicalRawL1StageResolver =
       }
       return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
     }
-    if (action === "removeDescendants") {
-      if (stage.kind !== "proof_token") {
-        throw new Error(
-          "resolvedOutputNonCanonical removal requires raw-L1 proof token",
-        );
-      }
-      return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
-    }
     const expectedStep = {
       submitStep01: 1,
       submitStep01PreState: 2,
@@ -229,7 +213,6 @@ export const createResolvedOutputNonCanonicalRawL1StageResolver =
       submitReconstruction: 5,
       submitStep04Datum: 6,
       submitStep05: 7,
-      cancel: 7,
     }[action];
     if (stage.kind !== "step" || stage.step !== expectedStep) {
       throw new Error(
@@ -258,10 +241,6 @@ export const createResolvedOutputNonCanonicalRawL1StageResolver =
         forcedMembership: required(
           source.forcedMembership,
           "authenticated forced membership",
-        ),
-        forcedDirection: required(
-          source.forcedDirection,
-          "authenticated forced direction",
         ),
       };
     }

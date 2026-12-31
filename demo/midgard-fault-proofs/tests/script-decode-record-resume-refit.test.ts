@@ -92,7 +92,6 @@ const openRuns = (
 describe("script-decode record resume and refit", () => {
   it("resumes the open run after a stop part-way, without a second Bind", async () => {
     const { deployment, lucid } = await setup();
-    // The chunks a run stages, kept by the out-refs it published.
     await expect(
       recordScriptDecode({
         lucid,

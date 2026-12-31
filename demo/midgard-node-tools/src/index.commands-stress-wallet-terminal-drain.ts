@@ -52,11 +52,15 @@ export const registerStressWalletTerminalDrainCommand = (
       "mg-node endpoint used for /tx-status and /utxos (default: MIDGARD_READ_URL, then --endpoint)",
     )
     .option("--start-index <index>", "First wallet index", "1")
-    .option("--out-dir <path>", "Stress wallet directory", ".stress-wallets")
+    .option(
+      "--out-dir <path>",
+      "Stress wallet directory",
+      StressWalletsCommand.DEFAULT_STRESS_WALLET_DIR,
+    )
     .option(
       "--env-prefix <prefix>",
       "Stress wallet environment prefix",
-      "STRESS_WALLET_SEED_PHRASE",
+      StressWalletsCommand.DEFAULT_STRESS_WALLET_ENV_PREFIX,
     )
     .option("--network <network>", "Wallet network; defaults to NETWORK env")
     .option(
@@ -280,21 +284,11 @@ export const registerStressWalletTerminalDrainCommand = (
                     return { txHash: submitted.txId, status: submitted.status };
                   },
                   fetchUtxos: (_nodeEndpoint, address) =>
-                    fetchNodeUtxosByAddress(
-                      options.readEndpoint ??
-                        process.env.MIDGARD_READ_URL ??
-                        options.endpoint,
-                      address,
-                      { timeoutMs: requestTimeoutMs },
-                    ),
+                    fetchNodeUtxosByAddress(readEndpoint, address, {
+                      timeoutMs: requestTimeoutMs,
+                    }),
                   fetchTxStatus: (_nodeEndpoint, txHash) =>
-                    fetchNodeTxStatus(
-                      options.readEndpoint ??
-                        process.env.MIDGARD_READ_URL ??
-                        options.endpoint,
-                      txHash,
-                      requestTimeoutMs,
-                    ),
+                    fetchNodeTxStatus(readEndpoint, txHash, requestTimeoutMs),
                 },
               );
             }).pipe(

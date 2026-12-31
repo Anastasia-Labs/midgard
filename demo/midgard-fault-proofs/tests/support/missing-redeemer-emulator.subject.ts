@@ -37,6 +37,7 @@ import {
   type MissingRedeemerPurposeScript,
   type MissingRedeemerPurposeShape,
   redeemerItem,
+  scriptAddress,
 } from "./missing-redeemer-emulator.purposes.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 import {
@@ -59,10 +60,8 @@ export const nativeScript = (slot: bigint): MidgardVersionedScript => ({
   nativeScript: { type: "after", slot },
 });
 
-export type MissingRedeemerObserver = MissingRedeemerPurposeScript;
-
 export type MissingRedeemerSubjectShape = MissingRedeemerPurposeShape & {
-  readonly observers: readonly MissingRedeemerObserver[];
+  readonly observers: readonly MissingRedeemerPurposeScript[];
   /** Committed predecessor outputs; spent and referenced by the subject. */
   readonly spend?: readonly LedgerEntry[];
   readonly reference?: readonly LedgerEntry[];
@@ -171,6 +170,27 @@ export const buildMissingRedeemerSubject = (
   return { nativeTx, observerIndex };
 };
 
+/** Preimage bytes of the subject's observer, script-witness and redeemer
+ * fields. */
+export const fieldBytes = (shape: MissingRedeemerSubjectShape) => {
+  const { nativeTx } = buildMissingRedeemerSubject(shape);
+  return {
+    observers: nativeTx.body.requiredObserversPreimageCbor.length,
+    witnesses: nativeTx.witnessSet.scriptTxWitsPreimageCbor.length,
+    redeemers: nativeTx.witnessSet.redeemerTxWitsPreimageCbor.length,
+  };
+};
+
+/** The largest value in [low, ∞) for which `fits` holds (`fits(low)` must). */
+export const largest = (
+  low: number,
+  fits: (value: number) => boolean,
+): number => {
+  let value = low;
+  while (fits(value + 1)) value += 1;
+  return value;
+};
+
 /** Predecessor outputs at enterprise key addresses; `scripts[i]` (when
  * present) is carried as output `i`'s reference script. */
 export const missingRedeemerLedgerEntries = (
@@ -189,6 +209,21 @@ export const missingRedeemerLedgerEntries = (
       ...(script === null ? {} : { script_ref: script }),
     }),
   }));
+
+/** A spend of an output locked by a Plutus script sourced from a
+ * reference input. */
+export const scriptSpend = (
+  redeemer: boolean,
+): MissingRedeemerSubjectShape => ({
+  observers: [],
+  spend: missingRedeemerLedgerEntries(
+    0x41,
+    [null],
+    scriptAddress(plutusScript(9)),
+  ),
+  reference: missingRedeemerLedgerEntries(0x31, [plutusScript(9)]),
+  ...(redeemer ? { spendRedeemers: [0n] } : {}),
+});
 
 const HONEST_SIGNER = CML.PrivateKey.from_normal_bytes(Buffer.alloc(32, 0x07));
 

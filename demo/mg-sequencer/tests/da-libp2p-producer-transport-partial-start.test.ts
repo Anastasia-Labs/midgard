@@ -26,14 +26,10 @@ const probePort = (port: number): Promise<string> =>
 
 const bindListenManifest = async (port: number) => {
   const identity = await loadDaLibp2pIdentity(PRODUCER_PRIVATE_KEY_SOURCE);
-  const manifest = parseDaProducerPublicationManifest(
+  return parseDaProducerPublicationManifest(
     runtimeManifestFixture(identity.peerId, port),
     { DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_PRIVATE_KEY_SOURCE },
   );
-  if (manifest === null) {
-    throw new Error("expected libp2p publication manifest");
-  }
-  return manifest;
 };
 
 const noopHandler: DaProducerStreamHandler = async () => {};

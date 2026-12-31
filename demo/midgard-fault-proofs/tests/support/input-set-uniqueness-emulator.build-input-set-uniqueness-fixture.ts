@@ -21,7 +21,7 @@ import {
   Proof,
 } from "@al-ft/midgard-sdk/core";
 import { encodeMidgardTxInputCanonical } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, type Script, type UTxO } from "@lucid-evolution/lucid";
+import { Data, type UTxO } from "@lucid-evolution/lucid";
 
 import type { InputSetUniquenessContracts } from "../../src/input-set-uniqueness/contracts.js";
 import {
@@ -283,10 +283,9 @@ export const publishInputSetUniquenessReferenceScripts = async ({
 }): Promise<readonly [UTxO, UTxO, UTxO, UTxO]> => {
   const published: UTxO[] = [];
   for (const [index, step] of contracts.steps.entries()) {
-    const script: Script = step.spendingScript;
     const { utxo } = await publishPlainReferenceScriptUtxo({
       lucid,
-      script,
+      script: step.spendingScript,
       label: `input-set-uniqueness step-0${(index + 1).toString()}`,
     });
     published.push(utxo);

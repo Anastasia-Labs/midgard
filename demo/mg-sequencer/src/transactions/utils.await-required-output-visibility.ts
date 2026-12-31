@@ -79,9 +79,6 @@ export const awaitExactTransactionConfirmation = async (
   return lucid.awaitTxConfirmation(txHash, options);
 };
 
-/**
- * Formats an outref into a stable map key.
- */
 export const outRefToKey = (txHash: string, outputIndex: number): string =>
   `${txHash}#${outputIndex.toString()}`;
 
@@ -239,10 +236,6 @@ export class NoInlineSubmitDefer extends Data.TaggedError(
   readonly invalidHereafterSlot?: number;
 }> {}
 
-/**
- * Submits a signed transaction with recovery logic for provider races and
- * early-validity-window failures.
- */
 export const BeforeSignedTransactionSubmission = Context.GenericTag<{
   /**
    * The workflow's pre-broadcast gate (`PreBroadcastGate`): its checks and

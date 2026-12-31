@@ -59,7 +59,6 @@ export const stagePublishedDepositTrace = async (
     onStage = () => {},
     resume,
     onCheckpoint = async () => {},
-    finalityDepth: _finalityDepth,
     liveTail,
   }: PublishedDepositTraceOptions,
 ) => {

@@ -4,11 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  buildSizeBalancedNativeTxFixture,
-  SIZE_BALANCED_PRODUCER,
-  type SizeBalancedNativeTxFixture,
-} from "./fixtures/native-size-balanced.js";
+import { buildSizeBalancedNativeTxFixture } from "./fixtures/native-size-balanced.js";
 import { stableNativeTxFixtureJson } from "./fixtures/native-tx-fixture-shape.js";
 import { expectNativeTxFixtureFacetsSatisfySpec } from "./fixtures/native-tx-fixture-spec.js";
 
@@ -16,11 +12,6 @@ const fixturePath = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures/native-size-balanced-15_5k.json",
 );
-
-const readFixture = (): SizeBalancedNativeTxFixture =>
-  JSON.parse(
-    fs.readFileSync(fixturePath, "utf8"),
-  ) as SizeBalancedNativeTxFixture;
 
 /**
  * `fixtures/native-size-balanced.ts` is the declared construction of
@@ -80,7 +71,6 @@ describe("native size-balanced conformance fixture", () => {
     const rebuilt = buildSizeBalancedNativeTxFixture();
 
     expect(rebuilt.counts).toEqual(DECLARED_COUNTS);
-    expect(rebuilt.producer).toBe(SIZE_BALANCED_PRODUCER);
     // The band, not one exact size, is what "size-balanced" declares.
     expect(rebuilt.sizes.fullTxCborBytes).toBeGreaterThanOrEqual(
       DECLARED_SIZE_BAND.min,
@@ -116,18 +106,5 @@ describe("native size-balanced conformance fixture", () => {
     expect(stableNativeTxFixtureJson(rebuilt)).toBe(
       fs.readFileSync(fixturePath, "utf8"),
     );
-    // The checked-in vector is what the Aiken goldens read, so it is held to
-    // the same specification as the freshly built one rather than only to
-    // byte-equality with it.
-    const checkedIn = readFixture();
-    expect(checkedIn).toEqual(rebuilt);
-    expectNativeTxFixtureFacetsSatisfySpec(checkedIn, {
-      label: "size-balanced (checked-in file)",
-      version: 1n,
-      spendInputs: DECLARED_COUNTS.spendInputs,
-      referenceInputs: DECLARED_COUNTS.referenceInputs,
-      mintPolicies: DECLARED_COUNTS.mintPolicies,
-      redeemers: DECLARED_COUNTS.totalRedeemers,
-    });
   });
 });

@@ -19,7 +19,6 @@ export {
 } from "./hook.js";
 export {
   type ConfirmedMmrLeafRow,
-  enteredSlot,
   formatLandedStateQueue,
   landedElements,
   type LandedStateQueue,
@@ -33,7 +32,6 @@ export {
   type LandedStateQueueRead,
   type LandedStateQueueRefusal,
   landedTail,
-  queueElementOf,
   readConfirmedMmrLeafByHeaderIn,
   readConfirmedMmrLeavesIn,
   readConfirmedMmrPeaksIn,
@@ -51,7 +49,6 @@ export {
   type StateQueueHistoryRead,
   type StateQueueInspectSummaryRead,
   type StateQueuePageRead,
-  walkLandedStateQueue,
 } from "./landed.js";
 export { stateQueueProjection } from "./projection.js";
 export {

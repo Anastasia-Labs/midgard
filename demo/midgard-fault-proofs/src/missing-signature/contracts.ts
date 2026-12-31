@@ -6,7 +6,6 @@ import type { LinearFaultStepContract } from "../linear-fault-family.js";
 /** Human-readable family label used in every local failure message. */
 export const MISSING_SIGNATURE_CATEGORY_LABEL = "missing-signature";
 
-/** One deployed step of the `missing-signature` chain. */
 /** Already-resolved contracts for both proof directions. */
 export type MissingSignatureContracts = {
   readonly forcedStep: LinearFaultStepContract;

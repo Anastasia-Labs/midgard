@@ -1,28 +1,12 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import {
-  CML,
-  coreToUtxo,
-  Data,
-  toUnit,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type CML, Data, toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import { queueEndOutput } from "./state-queue-root-anchor.js";
-
-export const transactionOutputs = (transaction: CML.Transaction) => {
-  const txHash = CML.hash_transaction(transaction.body());
-  const outputs = transaction.body().outputs();
-  return Array.from({ length: outputs.len() }, (_, index) =>
-    coreToUtxo(
-      CML.TransactionUnspentOutput.new(
-        CML.TransactionInput.new(txHash, BigInt(index)),
-        outputs.get(index),
-      ),
-    ),
-  );
-};
+import {
+  queueEndOutput,
+  transactionOutputs,
+} from "./state-queue-root-anchor.js";
 
 /**
  * Read correction's authenticated tail at its immutable transaction output:

@@ -28,7 +28,6 @@ export type FuzzKeypair = Readonly<{
 }>;
 
 export type FuzzWorld = Readonly<{
-  readonly rng: ExtendedRng;
   readonly keys: readonly FuzzKeypair[];
   readonly primaryKey: FuzzKeypair;
   readonly secondaryKey: FuzzKeypair;
@@ -330,7 +329,6 @@ export const createFuzzWorld = (
   options?: {
     readonly minFeeA?: bigint;
     readonly minFeeB?: bigint;
-    readonly expectedNetworkId?: bigint;
   },
 ): FuzzWorld => {
   const keys = Array.from({ length: 4 }, () =>
@@ -415,7 +413,6 @@ export const createFuzzWorld = (
     protectedEntry,
   ].sort((left, right) => Buffer.compare(left.outRef, right.outRef));
   return Object.freeze({
-    rng,
     keys: Object.freeze(keys),
     primaryKey,
     secondaryKey,
@@ -429,7 +426,7 @@ export const createFuzzWorld = (
     plutusV3Hash,
     plutusV3Entry,
     protectedEntry,
-    expectedNetworkId: options?.expectedNetworkId ?? 0n,
+    expectedNetworkId: 0n,
     minFeeA: options?.minFeeA ?? 0n,
     minFeeB: options?.minFeeB ?? 0n,
   });

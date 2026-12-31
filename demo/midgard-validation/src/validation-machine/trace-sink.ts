@@ -168,10 +168,6 @@ export class HashingValidationTraceSink implements ValidationTraceSink {
     return this.count;
   }
 
-  public get terminal(): boolean {
-    return this.terminated;
-  }
-
   public push(
     witness: ValidationMachineWorkWitness,
     budget: ValidationTraceBudget,

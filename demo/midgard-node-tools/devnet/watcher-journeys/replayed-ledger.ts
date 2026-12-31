@@ -107,7 +107,6 @@ export const openJourneyReplayedLedger = async (input: {
     store: follower.store,
     rawReads: follower.rawReads,
     proofRetention: follower.proofRetention,
-    identity,
     scripts,
   });
   const minimumCheckpointDepth = release.automaticRecoveryMaxDepth + 2;

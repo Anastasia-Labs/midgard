@@ -177,7 +177,7 @@ export const submitRawInputSetUniquenessBind = async ({
     );
   }) satisfies BuildTxWithRedeemer;
 
-  const base = lucid
+  const tx = lucid
     .newTx()
     .collectFrom([feeInput])
     .collectFrom([threadUtxo], redeemer)
@@ -206,7 +206,6 @@ export const submitRawInputSetUniquenessBind = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const tx = phasMembershipCarriage.attach(stepCarriage.attach(base));
   const unsigned = await tx.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();

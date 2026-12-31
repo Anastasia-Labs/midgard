@@ -20,7 +20,6 @@ import { createWatcherFaultDecisionBridge } from "../fault-proofs/fault-decision
 import type { WatcherFaultDecisionBridge } from "../fault-proofs/fault-decision-bridge.selected-target.js";
 import { validateWatcherFaultDecisionJournalConfiguration } from "../fault-proofs/fault-decision-journal.create-journal.js";
 import type { WatcherFaultProofApplication } from "../fault-proofs/fault-proof-application.production-dependencies.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../fault-proofs/fault-proof-application.production-dependencies.js";
 import { createWatcherFaultProofExecution } from "../fault-proofs/fault-proof-execution.js";
 import {
   createWatcherFaultProofSupervisor,
@@ -199,7 +198,6 @@ export const startWatcherRuntime = async (
       validateWatcherFaultDecisionJournalConfiguration({
         directory: input.config.decisionJournalDirectory,
         hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-        launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
       }),
     );
     const { networkMagic } = await startup("l1_node_identity", () =>

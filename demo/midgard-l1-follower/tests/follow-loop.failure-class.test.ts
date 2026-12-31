@@ -25,30 +25,21 @@ import {
   type FactStore,
   FOLLOWER_APPLY_STUCK,
   FOLLOWER_TRANSIENT_EXHAUSTED,
-  type FollowStatus,
-  openSqliteFactStore,
 } from "../src/index.js";
+import { buildForkSteps, forkCorpus } from "../src/testing/index.js";
 import {
-  buildForkSteps,
-  forkCorpus,
-  simStoreOptions,
-} from "../src/testing/index.js";
-import { appliedAll, follow, script } from "./support/follow-loop.js";
+  appliedAll,
+  follow,
+  openStore,
+  reasons,
+  script,
+} from "./support/follow-loop.js";
 import { FIXTURE_PROJECTION, SIM_K } from "./support/fork-sim.js";
 
 const corpus = forkCorpus(SIM_K);
 const short: readonly ChainSyncEvent[] = buildForkSteps(corpus[0]!.scenario, [
   FIXTURE_PROJECTION,
 ]).steps.map((step) => step.event);
-
-const openStore = (): FactStore =>
-  openSqliteFactStore({
-    ...simStoreOptions([FIXTURE_PROJECTION], SIM_K, "sqlite"),
-    path: ":memory:",
-  });
-
-const reasons = (status: FollowStatus): string[] =>
-  status.readiness.map((r) => r.reason);
 
 const coded = (message: string, code: string): Error =>
   Object.assign(new Error(message), { code });

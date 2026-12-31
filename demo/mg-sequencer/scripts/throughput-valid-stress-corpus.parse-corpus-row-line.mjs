@@ -35,16 +35,6 @@ const sha256File = async (filePath) =>
     input.on("end", () => resolve(hash.digest("hex")));
   });
 
-const requiredManifestArtifactSha256 = (manifest, artifact) => {
-  const sha256 = manifest?.files?.[artifact]?.sha256;
-  if (typeof sha256 !== "string" || !SHA256_PATTERN.test(sha256)) {
-    throw new Error(
-      `corpus manifest files.${artifact}.sha256 must be 32-byte hex`,
-    );
-  }
-  return sha256.toLowerCase();
-};
-
 export const verifyCorpusArtifactIdentity = async ({
   corpusPath,
   indexPath,
@@ -72,14 +62,8 @@ export const verifyCorpusArtifactIdentity = async ({
     sha256File(indexPath),
     sha256File(manifestPath),
   ]);
-  const expectedCorpusSha256 = requiredManifestArtifactSha256(
-    exactManifest,
-    "corpus",
-  );
-  const expectedIndexSha256 = requiredManifestArtifactSha256(
-    exactManifest,
-    "index",
-  );
+  const expectedCorpusSha256 = exactManifest.files.corpus.sha256;
+  const expectedIndexSha256 = exactManifest.files.index.sha256;
   if (corpusSha256 !== expectedCorpusSha256) {
     throw new Error(
       `corpus sha256 ${corpusSha256} does not match manifest ${expectedCorpusSha256}`,
@@ -250,8 +234,7 @@ export const parseCorpusRowLine = (line, label) => {
   if (
     row.parentTxHash !== null &&
     (typeof row.parentTxHash !== "string" ||
-      !TX_HASH_PATTERN.test(row.parentTxHash) ||
-      row.parentTxHash !== row.parentTxHash.toLowerCase())
+      !TX_HASH_PATTERN.test(row.parentTxHash))
   ) {
     throw new Error(`${label}.parentTxHash must be null or 32-byte hex`);
   }
@@ -264,7 +247,7 @@ export const parseCorpusRowLine = (line, label) => {
     selectedInputOutref: row.selectedInputOutref,
     outputOutrefs: row.outputOutrefs,
     planShape: row.planShape,
-    parentTxHash: row.parentTxHash === null ? null : row.parentTxHash,
+    parentTxHash: row.parentTxHash,
     corpusSliceId: row.corpusSliceId,
   };
 };

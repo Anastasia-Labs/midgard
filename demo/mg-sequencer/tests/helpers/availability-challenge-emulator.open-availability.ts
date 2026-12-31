@@ -20,10 +20,6 @@ import {
   referenceAt,
 } from "./availability-challenge-emulator.measure-availability-transaction.js";
 
-// ---------------------------------------------------------------------------
-// Fixture
-// ---------------------------------------------------------------------------
-
 export type AvailabilityFixture = Awaited<
   ReturnType<typeof createAvailabilityFixture>
 >;

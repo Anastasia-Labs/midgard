@@ -144,14 +144,13 @@ export const exactObject = (
   value: unknown,
   label: string,
   requiredKeys: readonly string[],
-  optionalKeys: readonly string[] = [],
 ): Record<string, unknown> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`${label} must be an object.`);
   }
   const record = value as Record<string, unknown>;
   const missing = requiredKeys.filter((key) => !Object.hasOwn(record, key));
-  const allowedKeys = new Set([...requiredKeys, ...optionalKeys]);
+  const allowedKeys = new Set(requiredKeys);
   const extra = Object.keys(record).filter((key) => !allowedKeys.has(key));
   if (missing.length > 0 || extra.length > 0) {
     throw new Error(
@@ -198,19 +197,9 @@ export const manifestInteger = (
   return value;
 };
 
-export const manifestNumber = (
-  value: unknown,
-  label: string,
-  allowZero = false,
-): number => {
-  if (
-    typeof value !== "number" ||
-    !Number.isFinite(value) ||
-    (allowZero ? value < 0 : value <= 0)
-  ) {
-    throw new Error(
-      `${label} must be a finite ${allowZero ? "non-negative" : "positive"} number.`,
-    );
+export const manifestNumber = (value: unknown, label: string): number => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`${label} must be a finite positive number.`);
   }
   return value;
 };

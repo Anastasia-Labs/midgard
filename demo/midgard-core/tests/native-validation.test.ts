@@ -22,9 +22,9 @@ import {
 } from "../src/codec/native-validation.js";
 
 const VALIDITY_VECTORS = [
-  ["TxIsValid", 0n, "d87980"],
-  ["TxIsInvalid", 1n, "d87a80"],
-] as const satisfies readonly [MidgardTxValidity, bigint, string][];
+  ["TxIsValid", 0n],
+  ["TxIsInvalid", 1n],
+] as const satisfies readonly [MidgardTxValidity, bigint][];
 
 const makeCanonical = (
   validity: MidgardTxValidity,
@@ -58,16 +58,13 @@ const replaceFinalValidityCode = (
 ): Buffer => Buffer.concat([Buffer.from(encoded).subarray(0, -1), replacement]);
 
 describe("Midgard native V1 validity language", () => {
-  it("is the exact total code and Plutus-constructor bijection", () => {
+  it("is the exact total code bijection", () => {
     expect(Object.keys(MidgardTxValidityCodes)).toHaveLength(2);
     expect(new Set(Object.values(MidgardTxValidityCodes))).toEqual(
       new Set([0n, 1n]),
     );
-    expect(new Set(VALIDITY_VECTORS.map(([, , cbor]) => cbor))).toEqual(
-      new Set(["d87980", "d87a80"]),
-    );
 
-    for (const [meaning, code, plutusDataCbor] of VALIDITY_VECTORS) {
+    for (const [meaning, code] of VALIDITY_VECTORS) {
       const full = materializeMidgardNativeTxFromCanonical(
         makeCanonical(meaning),
       );
@@ -87,7 +84,6 @@ describe("Midgard native V1 validity language", () => {
       expect(decodeMidgardNativeTxCanonical(canonicalCbor).validity).toBe(
         meaning,
       );
-      expect(plutusDataCbor).toBe(`d8${(0x79 + Number(code)).toString(16)}80`);
     }
   });
 

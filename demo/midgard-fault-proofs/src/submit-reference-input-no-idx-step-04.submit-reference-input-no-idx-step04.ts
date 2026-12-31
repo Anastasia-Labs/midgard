@@ -252,7 +252,7 @@ export const buildReferenceInputNoIdxStep04 = async ({
   // Without published witnesses this step reads nothing, and `readFrom([])`
   // is an error rather than a no-op, so the branch is on whether the
   // carriages produced reference inputs at all.
-  const tx = (
+  const completedTx = (
     referenceInputs.length === 0
       ? collected
       : collected.readFrom([...referenceInputs])
@@ -282,9 +282,6 @@ export const buildReferenceInputNoIdxStep04 = async ({
       { kind: "inline", value: fraudProofDatum },
       fraudProofAssets,
     );
-  const completedTx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepScriptCarriage.attach(tx)),
-  );
 
   const signed = await completeStep(completedTx, funding);
   if (

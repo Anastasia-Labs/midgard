@@ -53,8 +53,6 @@ import {
 const LATE_REPLY_MS = 30 * 60 * 1_000;
 
 let dispute: TwoThreadCase;
-/** The runs past the defense deadline with the second thread open. */
-let waited: FraudProofWorkflowRunResult[] = [];
 /** The stages confirmed when the case closed. */
 let convicted: readonly ConfirmedValidationTraceStage[];
 
@@ -131,7 +129,7 @@ describe("validation-trace dispute runner: conviction after both defenders lose 
     expect(defenderDeadline).toBeGreaterThan(deadline + 10 * 60 * 1_000);
     awaitLastSlotAtOrBefore(scene, deadline + 1_000);
     const before = dispute.prepared.length;
-    waited = [];
+    const waited: FraudProofWorkflowRunResult[] = [];
     for (let run = 0; run < 3; run += 1)
       waited.push(await runner.runOnce(scene.failing));
     for (const result of waited)

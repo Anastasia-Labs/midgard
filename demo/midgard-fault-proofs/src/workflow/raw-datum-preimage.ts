@@ -13,7 +13,7 @@ export type RawDatumPreimageRequirement = Readonly<{
   publicationDigests: readonly string[];
 }>;
 
-const publicationsFor = (preimage: Buffer, chunkBytes = 15_000) => {
+const publicationsFor = (preimage: Buffer, chunkBytes: number) => {
   if (preimage.length === 0 || preimage.length > 65_536)
     throw new Error("raw datum preimage must contain 1..65536 bytes");
   const publications = [];

@@ -76,7 +76,7 @@ export const depositDataToEntry = (
         [UserEventsUtils.Columns.INFO]: deposit.infoCbor,
         [UserEventsUtils.Columns.INCLUSION_TIME]: deposit.inclusionTime,
         [DepositsDB.Columns.LEDGER_TX_ID]: computeHash32(deposit.idCbor),
-        [DepositsDB.Columns.LEDGER_OUTPUT]: Buffer.from(output),
+        [DepositsDB.Columns.LEDGER_OUTPUT]: output,
         [DepositsDB.Columns.LEDGER_ADDRESS]: l2Address,
         [DepositsDB.Columns.PROJECTED_HEADER_HASH]: null,
         [DepositsDB.Columns.STATUS]: DepositsDB.Status.Awaiting,

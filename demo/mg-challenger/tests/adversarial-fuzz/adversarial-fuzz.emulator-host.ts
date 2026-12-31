@@ -30,7 +30,6 @@ import { testStorageRoot } from "../support/test-storage-root.js";
 import {
   formatFuzzFailure,
   installVanRossemTelemetryGuard,
-  makeExtendedRng,
 } from "./adversarial-fuzz.config.js";
 import { driveValidationTraceDispute } from "./adversarial-fuzz.emulator-host.dispute.js";
 import {
@@ -224,8 +223,6 @@ export const createAdversarialFuzzHost = async (
           restoreBaseState();
           process.env.MIDGARD_WATCHER_PROVER_KEY = env.proverAccount.seedPhrase;
           const ctx: AdversarialBuildContext = {
-            rng: makeExtendedRng(scenario.seed),
-            seed: scenario.seed,
             operatorVkey: env.actor.operatorVkey,
             genesisHeaderHash: env.genesisHeaderHash,
             genesisUtxosRoot: env.genesisUtxosRoot,

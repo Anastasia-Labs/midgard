@@ -86,7 +86,7 @@ export const fundHostWalletsAndTxOrderRef = async (
   deployment: PublishedEmulatorDeployment,
   proverAddress: string,
   operatorAddress: string,
-  forcedPublisherAddress?: string,
+  forcedPublisherAddress: string,
 ): Promise<UTxO> => {
   const { publisherLucid } = deployment;
   let tx = publisherLucid
@@ -103,10 +103,8 @@ export const fundHostWalletsAndTxOrderRef = async (
   for (let i = 0; i < 16; i += 1) {
     tx = tx.pay.ToAddress(operatorAddress, { lovelace: 20_000_000n });
   }
-  if (forcedPublisherAddress !== undefined) {
-    for (let i = 0; i < 6; i += 1) {
-      tx = tx.pay.ToAddress(forcedPublisherAddress, { lovelace: 200_000_000n });
-    }
+  for (let i = 0; i < 6; i += 1) {
+    tx = tx.pay.ToAddress(forcedPublisherAddress, { lovelace: 200_000_000n });
   }
   await signSubmitAndAwait(
     publisherLucid,

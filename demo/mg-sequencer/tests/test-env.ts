@@ -113,9 +113,6 @@ export const TEST_ENV_DEFAULTS: Readonly<Record<string, string>> = {
  * error it has always produced rather than a silent redirect.
  */
 export const applyMidgardNodeTestEnv = (): void => {
-  const explicitPostgresDb =
-    process.env.POSTGRES_DB !== undefined && process.env.POSTGRES_DB !== "";
-
   for (const [key, value] of Object.entries(TEST_ENV_DEFAULTS)) {
     if (process.env[key] === undefined || process.env[key] === "") {
       process.env[key] = value;
@@ -128,9 +125,7 @@ export const applyMidgardNodeTestEnv = (): void => {
     process.env.CI !== "true"
   ) {
     throw new Error(
-      explicitPostgresDb
-        ? "Refusing to run Midgard tests against POSTGRES_DB=midgard. Use an isolated test database, or set MIDGARD_ALLOW_TEST_DATABASE_MIDGARD=1 only for an intentionally disposable local environment."
-        : "Refusing to default Midgard tests to POSTGRES_DB=midgard. Use an isolated test database.",
+      "Refusing to run Midgard tests against POSTGRES_DB=midgard. Use an isolated test database, or set MIDGARD_ALLOW_TEST_DATABASE_MIDGARD=1 only for an intentionally disposable local environment.",
     );
   }
 

@@ -2,7 +2,6 @@ export { makeAlwaysSucceedsContracts } from "./validators.make-always-succeeds-c
 export {
   alwaysAuthenticated,
   alwaysScript,
-  alwaysTitle,
   makeAuthenticatedValidator,
   makeIsolatedAlwaysSucceedsAuthenticatedValidator,
   makeMintingValidator,

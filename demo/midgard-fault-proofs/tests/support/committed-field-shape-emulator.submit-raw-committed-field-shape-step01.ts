@@ -285,9 +285,7 @@ export const submitRawCommittedFieldShapeStep01 = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await phasCarriage
-    .attach(base)
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   if (outputIndex === undefined) {
     throw new Error("raw step-01 layout did not resolve");
   }

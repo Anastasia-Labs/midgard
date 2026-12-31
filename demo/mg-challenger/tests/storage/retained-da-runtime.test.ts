@@ -141,7 +141,6 @@ describe("retained-DA fallback attempt history", () => {
       sourceId: "l1-availability",
       grade: "security",
     },
-    metadata: { publication: "canonical" },
     attempts: [],
   };
 
@@ -202,7 +201,6 @@ describe("retained-DA fallback attempt history", () => {
     if (!result.ok) throw new Error("Expected successful fallback");
     expect(result.provenance).toBe(success.provenance);
     expect(result.payloadEnvelopeCbor).toBe(success.payloadEnvelopeCbor);
-    expect(result.metadata).toBe(success.metadata);
     expect(success.attempts).toEqual([]);
   });
 

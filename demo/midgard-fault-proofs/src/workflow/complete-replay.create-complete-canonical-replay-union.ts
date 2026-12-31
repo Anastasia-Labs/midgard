@@ -14,7 +14,7 @@ import type { Ledger } from "../ledger-store/index.js";
 import { detectMintAuthorizationReplay } from "../mint-authorization/replay.js";
 import { detectMintItemNonCanonicalCompleteReplay } from "../mint-item-non-canonical/replay.js";
 import { detectObserverOrderInvalidCompleteReplay } from "../observer-order-invalid/replay.js";
-import { detectRedeemerCanonicityCompleteReplay } from "../redeemer-canonicity/authenticated-workflow.js";
+import { detectRedeemerCanonicityFromCanonicalBlock } from "../redeemer-canonicity/authenticated-workflow.js";
 import { type TransitionTraceL1Events } from "../transition-trace/l1-events.js";
 import { transitionTraceCanonicalDetections } from "../transition-trace/replay-authority.canonical-detections.js";
 import { replayTransitionTraceFromRetainedHistory } from "../transition-trace/replay-authority.js";
@@ -68,7 +68,7 @@ export const OBSERVER_ORDER_INVALID_COMPLETE_CANONICAL_REPLAY =
 export const REDEEMER_CANONICITY_COMPLETE_CANONICAL_REPLAY = completeReplayer(
   ["redeemerCanonicity"],
   async (evidence) =>
-    detectRedeemerCanonicityCompleteReplay(evidence).map((detection) => ({
+    detectRedeemerCanonicityFromCanonicalBlock(evidence).map((detection) => ({
       ...subjectOf(detection),
       detectionId: detection.detectionId,
       headerHash: detection.headerHash,

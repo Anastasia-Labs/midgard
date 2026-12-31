@@ -73,11 +73,7 @@ export const retainedTransactionFixture = async (input: {
       l1SlotConfig,
       eventKeyCbor: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
       canonicalTransactionCbor,
-      ...(input.source === undefined
-        ? { sourceKind: "normal" as const }
-        : {
-            sourceKind: "forced" as const,
-          }),
+      sourceKind: input.source === undefined ? "normal" : "forced",
       ledgerWitnessEntries: input.ledgerEntries,
       priorUtxosRoot: prior.utxosRoot,
       blockTimeMs: Number(input.endTime),

@@ -29,10 +29,12 @@ import { decideValidationTraceDefense } from "../src/validation-trace-defense/de
 import {
   readDefenseFactsIn,
   validationTraceDefenseChain,
+} from "../src/validation-trace-defense/discovery.js";
+import {
+  VALIDATION_TRACE_AWARD_ROLE,
   type ValidationTraceExpirableThread,
   validationTraceResolutionHolders,
-} from "../src/validation-trace-defense/discovery.js";
-import { VALIDATION_TRACE_AWARD_ROLE } from "../src/validation-trace-defense/holders.js";
+} from "../src/validation-trace-defense/holders.js";
 import type {
   DefenseCase,
   DefenseSurvey,

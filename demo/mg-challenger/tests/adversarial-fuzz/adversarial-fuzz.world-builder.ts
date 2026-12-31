@@ -70,7 +70,6 @@ export type BlockAssemblyEvent =
       readonly forcedCbor: Buffer;
       readonly verdict: SDK.OperatorVerdict;
       readonly feeOverride?: bigint;
-      readonly forceNoLedgerChange?: boolean;
     }>
   | Readonly<{
       readonly kind: "l2";
@@ -209,10 +208,7 @@ export const assembleAdversarialBlocks = async (
           value: Data.to(leaf, SDK.ForcedInclusionTxV1),
           tx: event.forcedCbor.toString("hex"),
         });
-        if (
-          event.verdict === "ForcedTxValid" &&
-          event.forceNoLedgerChange !== true
-        ) {
+        if (event.verdict === "ForcedTxValid") {
           stepFee = event.feeOverride ?? material.canonical.body.fee;
           await applyTxLedgerChanges(
             ledger,

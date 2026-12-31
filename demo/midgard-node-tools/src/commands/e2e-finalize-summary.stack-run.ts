@@ -41,8 +41,8 @@ export type StackRunExpectation = {
 
 /**
  * The stack database's L1 facts for one withdrawal event (stack-database.ts
- * `collectStackDatabase`): its settlement job and attempts and the payout
- * token's outputs; undefined when the database holds none.
+ * `collectStackDatabase`): the outputs that held its order token; undefined
+ * when the event was not observed.
  */
 type WithdrawalOnL1 = (
   eventId: string,

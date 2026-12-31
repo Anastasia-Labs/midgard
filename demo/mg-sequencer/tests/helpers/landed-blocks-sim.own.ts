@@ -51,6 +51,14 @@ export type SimOwnJournal = Readonly<{
 export const simCommitTxHash = (header: Buffer) =>
   sha256(Buffer.concat([Buffer.from("landed-sim:commit-tx:"), header]));
 
+/** The follower pruned the signed commit's intent, so S6 derives it dead. */
+export const pruneCommitIntent = (headerHash: string) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    (sql) =>
+      sql`DELETE FROM l1_intents WHERE tx_hash = ${simCommitTxHash(Buffer.from(headerHash, "hex"))}`,
+  );
+
 /**
  * The commit anchor a journal built now stores at d = 0: the follower's top
  * block in the node database (`commit-anchor.ts`). A simulation whose

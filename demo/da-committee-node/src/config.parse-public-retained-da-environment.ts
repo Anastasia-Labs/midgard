@@ -1,5 +1,8 @@
 import type { Env } from "./config.committee-config.js";
-import { normalizeHex } from "./utils/hex.js";
+import {
+  requireEnv,
+  validateLibp2pPrivateKeySource,
+} from "./config.operational-provider-identity.js";
 
 /** The public reader's settings its environment alone fixes. */
 export type PublicRetainedDaEnvironmentConfig = {
@@ -43,14 +46,12 @@ export const parsePublicRetainedDaEnvironment = (
     env,
     "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE",
   );
-  validateLibp2pPrivateKeySource(privateKeySource);
+  validateLibp2pPrivateKeySource(
+    privateKeySource,
+    "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE",
+  );
   const databaseUrl = requireEnv(env, "DA_PUBLIC_RETAINED_DA_DATABASE_URL");
   const databaseRole = requireEnv(env, "DA_PUBLIC_RETAINED_DA_DATABASE_ROLE");
-  if (databaseRole.trim() !== databaseRole || databaseRole.length === 0) {
-    throw new Error(
-      "DA_PUBLIC_RETAINED_DA_DATABASE_ROLE must be a non-empty exact PostgreSQL role name",
-    );
-  }
   const blobStorePath = requireEnv(
     env,
     "DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH",
@@ -65,39 +66,6 @@ export const parsePublicRetainedDaEnvironment = (
   };
 };
 
-const validateLibp2pPrivateKeySource = (source: string): void => {
-  if (source.startsWith("seed:")) {
-    normalizeHex(source.slice("seed:".length), {
-      fieldName: "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE seed",
-      byteLength: 32,
-    });
-    return;
-  }
-  if (source.startsWith("hex:")) {
-    const encoded = source.slice("hex:".length);
-    if (encoded.length === 0) {
-      throw new Error(
-        "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE must include a hex key",
-      );
-    }
-    normalizeHex(encoded, {
-      fieldName: "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE protobuf key",
-    });
-    return;
-  }
-  if (source.startsWith("file:")) {
-    if (source.slice("file:".length).length === 0) {
-      throw new Error(
-        "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE file path is required",
-      );
-    }
-    return;
-  }
-  throw new Error(
-    "DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE must use seed:, hex:, or file:",
-  );
-};
-
 const booleanEnv = (
   value: string | undefined,
   defaultValue: boolean,
@@ -107,12 +75,4 @@ const booleanEnv = (
   if (["1", "true", "yes", "on"].includes(normalized)) return true;
   if (["0", "false", "no", "off"].includes(normalized)) return false;
   throw new Error("boolean environment values must be true or false");
-};
-
-const requireEnv = (env: Env, name: string): string => {
-  const value = env[name]?.trim();
-  if (value === undefined || value.length === 0) {
-    throw new Error(`${name} is required`);
-  }
-  return value;
 };

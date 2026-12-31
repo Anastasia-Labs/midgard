@@ -24,6 +24,7 @@ import {
   makeJourney,
   removeFakeContexts,
   scriptedCli,
+  utxosResponse,
 } from "./devnet-stack-journey.fixtures.js";
 
 afterEach(removeFakeContexts);
@@ -75,16 +76,6 @@ const seedJournalActivity = (
     selectedInputs: ["e3#0"],
   });
 };
-
-const utxosResponse = (lovelace: bigint) => ({
-  utxos: [
-    {
-      txHash: "aa".repeat(32),
-      outputIndex: 0,
-      assets: { lovelace: lovelace.toString() },
-    },
-  ],
-});
 
 const inspectBody = (
   accounts: readonly {

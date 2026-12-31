@@ -76,17 +76,9 @@ export const applyBlueprintParams = (
   assertParameterShapes(validator, params);
   const cacheKey = appliedScriptCacheKey(validator.compiledCode, params);
   const cached = appliedScriptCache.get(cacheKey);
-  if (cached !== undefined) {
-    recordBlueprintApplication(
-      blueprint,
-      title,
-      params.map((param) => Data.to(param)),
-      cached,
-    );
-    return cached;
-  }
-  const applied = applyParamsToScriptExactly(validator.compiledCode, params);
-  appliedScriptCache.set(cacheKey, applied);
+  const applied =
+    cached ?? applyParamsToScriptExactly(validator.compiledCode, params);
+  if (cached === undefined) appliedScriptCache.set(cacheKey, applied);
   recordBlueprintApplication(
     blueprint,
     title,

@@ -2,7 +2,6 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { describe, expect, it } from "vitest";
 
-import type { MidgardCekDirectValueWitness } from "../src/cek-builtin.argument-kinds.js";
 import {
   builtinValueToDirectWitness,
   semanticizeMidgardCekDirectConstant,
@@ -12,8 +11,6 @@ import type { MidgardCekBuiltinBudget } from "../src/cek-cost.js";
 import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import type { MidgardCekStagedOperand } from "../src/cek-executor.staged-failure.js";
 import type { MidgardCekCoreStepWitness } from "../src/cek-machine.js";
-import { errorSuccessor } from "../src/cek-machine.midgard-cek-builtin-argument-count.js";
-import { MidgardCekErrorCodes } from "../src/cek-machine.midgard-cek-core-step-witness.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import type { Builtin, UPLCTerm } from "../src/uplc-term.js";
@@ -21,12 +18,9 @@ import {
   builtBytes,
   bytesConstant,
   evaluatorCharge,
+  failureVerifies,
 } from "./helpers/cek-staged-failure-charge.js";
-import {
-  builtinState,
-  bytesOperand,
-  presented,
-} from "./helpers/cek-staged-failure-steps.js";
+import { bytesOperand, presented } from "./helpers/cek-staged-failure-steps.js";
 import { built, call, run, staged } from "./helpers/cek-staged-route-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
@@ -266,20 +260,6 @@ describe("a signature builtin that fails beside a staged operand", () => {
     },
   );
 });
-
-const failureVerifies = (
-  tag: bigint,
-  arguments_: readonly MidgardCekDirectValueWitness[],
-  witness: MidgardCekCoreStepWitness,
-  charge: MidgardCekBuiltinBudget,
-): boolean => {
-  const pre = builtinState(tag, arguments_);
-  return verifyMidgardCekCoreStep(
-    pre,
-    errorSuccessor(pre, MidgardCekErrorCodes.BuiltinFailure, charge),
-    witness,
-  );
-};
 
 /** The step's arguments, the direct failure arm's witness, which carries
  * every operand inline, and the staged failure hop's, which reads every

@@ -38,10 +38,11 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { captureEmulatorSubmission } from "./emulator/measurement.js";
-import { FlatBits, program } from "./script-decode-walk-shapes.js";
-
-/** The most Walks a record may take (`script-decode-walk-gate.ts`). */
-export const WALK_CEILING = 1_500;
+import {
+  FlatBits,
+  program,
+  WALK_CEILING,
+} from "./script-decode-walk-shapes.js";
 
 /** One emulator block, which each Bind, Walk and Finish takes. */
 const EMULATOR_BLOCK_MS = 20_000;
@@ -377,5 +378,5 @@ export const createTransactionJournal = (
       )}`,
     );
   };
-  return { stage, rows, report };
+  return { stage, report };
 };

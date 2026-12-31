@@ -1,5 +1,5 @@
 export type { AddressData, CredentialD, MidgardValidators } from "../common.js";
-export { Bech32DeserializationError, LucidError, Value } from "../common.js";
+export { Bech32DeserializationError, LucidError } from "../common.js";
 export {
   HUB_ORACLE_ASSET_NAME,
   HubOracleDatum,

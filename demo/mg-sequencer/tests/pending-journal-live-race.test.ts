@@ -27,8 +27,7 @@ import { withTestMutationLease } from "./helpers/mutation-lease.js";
 import { header, journalFixture } from "./helpers/own-journal-fixture.js";
 import {
   deterministicFixtureBytes,
-  provideDatabaseLayers,
-  resetApplicationTables,
+  runOnResetDatabase as run,
 } from "./utils.js";
 
 const Journals = PendingBlockFinalizationsDB;
@@ -118,18 +117,6 @@ const race = (mode: Mode) =>
       journals: journals?.n,
     };
   }).pipe(withTestMutationLease(journalOf("a").metadata.stateQueueLeaseToken));
-
-const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.runPromise(
-    provideDatabaseLayers(
-      Effect.gen(function* () {
-        yield* resetApplicationTables;
-        return yield* effect.pipe(
-          Effect.ensuring(Effect.orDie(resetApplicationTables)),
-        );
-      }),
-    ) as Effect.Effect<A, unknown, never>,
-  );
 
 describe("one live journal under two concurrent prepares of one lease", () => {
   it.each<Mode>(["fixture", "permit"])(

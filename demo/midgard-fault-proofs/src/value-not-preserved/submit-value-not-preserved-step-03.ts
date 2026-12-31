@@ -60,7 +60,7 @@ import {
 } from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { finishStep } from "../step-completion.js";
-import { computationThreadOutputPredicate } from "../tx-layout.js";
+import { computationThreadOutputPredicate, uniqueUtxos } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import {
@@ -110,22 +110,6 @@ const mintClaimedQuantity = (
     }
   }
   return total;
-};
-
-/** Injective out-ref key for de-duplicating a reference-input set. */
-const outRefKey = (utxo: UTxO): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
-const dedupUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  const unique: UTxO[] = [];
-  for (const utxo of utxos) {
-    const key = outRefKey(utxo);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(utxo);
-  }
-  return unique;
 };
 
 export type ValueNotPreservedStep03Build = {
@@ -304,7 +288,7 @@ export const buildValueNotPreservedStep03 = async ({
     referenceUtxo: stepReference,
     label: `${STEP_LABEL} spending validator`,
   });
-  const referenceInputs = dedupUtxos([
+  const referenceInputs = uniqueUtxos([
     ...carriageUtxos,
     ...(unsafeSpendFieldRawUtxoForTest === undefined
       ? []
@@ -333,7 +317,6 @@ export const buildValueNotPreservedStep03 = async ({
   let resolvedLayout:
     | { readonly inputIndex: bigint; readonly outputIndex: bigint }
     | undefined;
-  const injectedRawUtxo = unsafeSpendFieldRawUtxoForTest;
   const redeemer = ((ctx) => {
     requireOwnSpendPurpose(ctx, threadUtxo, STEP_LABEL);
     const layout = {
@@ -355,7 +338,15 @@ export const buildValueNotPreservedStep03 = async ({
             certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
             label: `${STEP_LABEL} outputs`,
           })
-        : null;
+        : ({
+            RawUtxo: {
+              ref_input_index: requireReferenceInputIndex(
+                ctx,
+                unsafeSpendFieldRawUtxoForTest,
+                `${STEP_LABEL} injected raw carriage`,
+              ),
+            },
+          } as const);
     const mintCarriage =
       mintPlan === null
         ? null
@@ -365,23 +356,6 @@ export const buildValueNotPreservedStep03 = async ({
             certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
             label: `${STEP_LABEL} mint`,
           });
-    if (outputsCarriage === null && injectedRawUtxo === undefined) {
-      throw valueNotPreservedSubmitError(
-        "step-03 resolved neither an honest outputs carriage nor an injected one.",
-      );
-    }
-    const outputsCarriageForLayout =
-      outputsCarriage ??
-      ({
-        RawUtxo: {
-          ref_input_index: requireReferenceInputIndex(
-            ctx,
-            // Non-null by the guard above.
-            injectedRawUtxo as UTxO,
-            `${STEP_LABEL} injected raw carriage`,
-          ),
-        },
-      } as const);
     return Data.to(
       {
         Continue: [
@@ -389,7 +363,7 @@ export const buildValueNotPreservedStep03 = async ({
             input_index: layout.inputIndex,
             output_index: layout.outputIndex,
             native_tx_compact_cbor: nativeTxCompactCbor,
-            outputs_carriage: outputsCarriageForLayout,
+            outputs_carriage: outputsCarriage,
             mint_carriage: mintCarriage,
           },
         ],
@@ -410,14 +384,13 @@ export const buildValueNotPreservedStep03 = async ({
     referenceInputs.length === 0
       ? withInputs
       : withInputs.readFrom([...referenceInputs]);
-  const withPayment = withReferences.pay
+  const tx = withReferences.pay
     .ToContract(
       contracts.steps[3].spendingScriptAddress,
       { kind: "inline", value: step04Datum },
       threadAssets,
     )
     .addSignerKey(signer.paymentKeyHash);
-  const tx = stepCarriage.attach(withPayment);
 
   const unsigned = await tx.complete({ localUPLCEval: true, ...walletInputs });
   if (resolvedLayout === undefined) {

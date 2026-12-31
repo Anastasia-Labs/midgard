@@ -17,7 +17,6 @@ import {
   createLedgerStore,
   createMemoryLedgerStorage,
   type Ledger,
-  LedgerNotRetained,
   type LedgerStorage,
   type LedgerStorageCounts,
   type LedgerStore,
@@ -28,6 +27,7 @@ import {
   memoryVerifiedHead,
 } from "../src/replayed-ledger.js";
 import {
+  readable,
   REPLAYED_LEDGER_CHAIN_PARENT,
   replayedLedgerChain,
   type ReplayedLedgerChainBlock,
@@ -88,15 +88,6 @@ const countsHolding = async (
   await store.retain(new Set(blocks.map(({ header }) => header.utxosRoot)));
   return await storage.counts();
 };
-
-const readable = (store: LedgerStore, root: string) =>
-  store.at(root).then(
-    () => true,
-    (error: unknown) => {
-      if (error instanceof LedgerNotRetained) return false;
-      throw error;
-    },
-  );
 
 /** A promise and the call that resolves it. */
 const gate = () => {

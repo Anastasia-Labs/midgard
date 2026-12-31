@@ -44,11 +44,6 @@ export type RetentionCheckRecord = {
   readonly headerStatus: RetentionHeaderStatus | "unobserved";
   /** Where the header sits in the caller's authenticated L1 view. */
   readonly queueReference: RetentionQueueReference;
-  /**
-   * Deployment fingerprint the record was written under. When the caller
-   * supplies `expectedDeploymentFingerprint`, a mismatch is reported.
-   */
-  readonly deploymentFingerprint?: string | null;
 };
 
 export type RetentionCheckInput = {
@@ -64,16 +59,13 @@ export type RetentionCheckInput = {
    * profile's.
    */
   readonly retentionDays?: number;
-  readonly expectedDeploymentFingerprint?: string;
 };
 
 export type RetentionCheckFinding = {
   readonly headerHash: string;
-  readonly reasonCode:
-    | RetentionPruneReasonCode
-    | "deployment_fingerprint_mismatch";
+  readonly reasonCode: RetentionPruneReasonCode;
   readonly remainingMs: number;
-  readonly headroomMs: number | null;
+  readonly headroomMs: number;
 };
 
 export type RetentionCheckResult = {
@@ -94,9 +86,7 @@ export type RetentionCheckResult = {
  *
  * A record alerts when a threshold is supplied, it is still challengeable, AND
  * its remaining time to the challengeability deadline is at or below
- * `alertThresholdMs`; or when its
- * deployment fingerprint does not match the expected one. The mismatch is a
- * diagnostic only; it never changes the retention decision.
+ * `alertThresholdMs`.
  */
 export const evaluateRetentionCheck = (
   input: RetentionCheckInput,
@@ -126,21 +116,6 @@ export const evaluateRetentionCheck = (
       queueReference: record.queueReference,
       retentionDays,
     });
-
-    if (
-      input.expectedDeploymentFingerprint !== undefined &&
-      record.deploymentFingerprint !== input.expectedDeploymentFingerprint
-    ) {
-      alerts.push({
-        headerHash: record.headerHash,
-        reasonCode: "deployment_fingerprint_mismatch",
-        remainingMs: decision.remainingMs,
-        headroomMs: null,
-      });
-      reasons.push(
-        `retention_deployment_fingerprint_mismatch:${record.headerHash}`,
-      );
-    }
 
     if (decision.reasonCode !== "still_challengeable") {
       continue;

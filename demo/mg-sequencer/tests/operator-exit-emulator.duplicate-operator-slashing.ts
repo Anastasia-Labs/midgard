@@ -9,7 +9,6 @@ import {
   requireActiveOperator,
 } from "./operator-exit-emulator.advance-shift-to-predecessor.js";
 import {
-  BOND_LOVELACE,
   FRAUD_PROVER_REWARD_LOVELACE,
   initOperatorExitFixture,
   PAST_SHIFT_END_SLOTS,
@@ -64,9 +63,6 @@ const expectExactBountySplit = async ({
   readonly bountyBefore: bigint;
 }): Promise<void> => {
   expect(fee).toEqual(SLASHING_PENALTY_LOVELACE);
-  expect(BOND_LOVELACE).toEqual(
-    SLASHING_PENALTY_LOVELACE + FRAUD_PROVER_REWARD_LOVELACE,
-  );
   expect(
     (await bountyLovelace(slasher, claimantKeyHash)) - bountyBefore,
   ).toEqual(FRAUD_PROVER_REWARD_LOVELACE);
@@ -480,10 +476,6 @@ describe("duplicate operator slashing", () => {
     ).toEqual(nextOperator);
   }, 300_000);
 });
-
-// ---------------------------------------------------------------------------
-// Pure status queries (no chain)
-// ---------------------------------------------------------------------------
 
 export const OPERATOR_A = "aa".repeat(28);
 

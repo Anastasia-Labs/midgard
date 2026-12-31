@@ -9,7 +9,6 @@ import {
   prepareTransactionOutputEvidence,
   transactionOutputScanControlData,
 } from "../transaction-output-non-canonical/transaction-output-non-canonical.js";
-export { transactionOutputScanControlData };
 export const minAdaOutputScanEvidence = (
   transactionId: string,
   outputIndex: bigint,

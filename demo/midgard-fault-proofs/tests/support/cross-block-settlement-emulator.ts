@@ -22,14 +22,6 @@ const queueFetchConfig = (h: QueueSettlementSubject) => ({
   stateQueuePolicyId: h.contracts.stateQueue.policyId,
 });
 
-/** Pre-commit DA blocks already carry their `da_commitment` at commit time
- * and permit merging without any post-commit DA attachment transaction. */
-export const publishOldestQueueHeaderDa = async (
-  _h: QueueSettlementSubject,
-): Promise<void> => {
-  // No-op under pre-commit DA: committed nodes already satisfy merge DA checks.
-};
-
 /** Build (not submit) the merge of the oldest queued header once it is
  * mature. `presentedNode` replaces only the off-chain view the builder
  * inspects; the spent UTxO, and so what the validators see, stays the real
@@ -129,7 +121,6 @@ export const buildOldestQueueHeaderMerge = async (
 export const settleOldestCrossBlockHeader = async (
   h: QueueSettlementSubject,
 ) => {
-  await publishOldestQueueHeaderDa(h);
   const merged = await buildOldestQueueHeaderMerge(h);
   await h.funderLucid.awaitTx(
     await (await merged.tx.sign.withWallet().complete()).submit(),

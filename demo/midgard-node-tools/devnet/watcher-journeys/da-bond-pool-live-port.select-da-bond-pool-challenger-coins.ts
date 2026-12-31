@@ -54,22 +54,17 @@ export const MAX_SETTLEMENTS = 32;
 export const MAX_REMOVAL_STEPS = 4;
 
 /**
- * Header commits and attestations a validity-interval refusal (or, for a
- * commit, an unminted expiry) may rebuild.
+ * Header commits a validity-interval refusal or an unminted expiry may rebuild.
  */
 export const COMMIT_VALIDITY_ATTEMPTS = 3;
 
 /**
- * How recent the ledger tip must be before a header commit, an attestation or
- * an availability action is built. Each opens its interval sixty seconds
- * before the wall clock, and the ledger checks it against its tip, so a tip
- * this fresh leaves room to build and submit.
+ * How recent the ledger tip must be before a header commit or an availability
+ * action is built. Each opens its interval sixty seconds before the wall
+ * clock, and the ledger checks it against its tip, so a tip this fresh leaves
+ * room to build and submit.
  */
 export const COMMIT_FRESH_TIP_MS = 30_000;
-
-// ---------------------------------------------------------------------------
-// Pure pieces (unit tested in da-bond-pool-live-port.test.ts)
-// ---------------------------------------------------------------------------
 
 /** Kupo's `/patterns` answer covers every address. */
 export const kupoMatchesEverything = (patterns: unknown): boolean =>
@@ -123,12 +118,8 @@ export type DaBondPoolChallengerFundingPlan = Readonly<{
 export const planDaBondPoolChallengerFunding = (input: {
   readonly parameters: SDK.DaAvailabilityParameters;
   readonly collateralPercentage: number;
-  readonly openCoins?: number;
   readonly operatingLovelace?: bigint;
 }): DaBondPoolChallengerFundingPlan => {
-  const openCoins = input.openCoins ?? 2;
-  if (!Number.isSafeInteger(openCoins) || openCoins < 1)
-    throw new Error("The challenger needs at least one Open coin");
   const timeoutCollateralLovelace = availabilityTimeoutCollateralLovelace({
     parameters: input.parameters,
     collateralPercentage: input.collateralPercentage,
@@ -147,7 +138,7 @@ export const planDaBondPoolChallengerFunding = (input: {
       input.parameters.challenge_record_lovelace +
       input.parameters.max_open_fee_lovelace +
       DA_BOND_POOL_OPEN_QUEUE_TOP_UP_HEADROOM_LOVELACE,
-    openCoins,
+    openCoins: 2,
     timeoutCollateralLovelace,
     collateralLovelace:
       timeoutCollateralLovelace + DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE,

@@ -1,9 +1,7 @@
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
-  computeMidgardNativeTxId,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
-  encodeMidgardNativeTxCanonical,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -20,6 +18,7 @@ import {
   deriveL2TransactionSourceCbor,
   type NodeTransactionPayload,
 } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
+import { payloadFromTx } from "./prepare-input-no-idx.make-native-tx.js";
 
 const payload = (
   validity: "TxIsValid" | "TxIsInvalid",
@@ -48,10 +47,7 @@ const payload = (
       redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
     },
   });
-  return {
-    nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
-    txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
-  };
+  return payloadFromTx(tx);
 };
 
 // Insert the leaves individually to independently check the bulk-built

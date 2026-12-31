@@ -14,7 +14,6 @@
 export {
   detectReferenceInputNoIdxViolationsFromTransactions,
   type PreparedReferenceInputNoIdxOutput,
-  type PreparedReferenceInputNoIdxTxInclusionJson,
   type ReferenceInputNoIdxDetectedViolation,
   type ReferenceInputNoIdxPreimageEntry,
 } from "./prepare-reference-input-no-idx.decode-tx.js";

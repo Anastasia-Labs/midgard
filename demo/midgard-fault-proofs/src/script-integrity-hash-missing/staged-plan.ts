@@ -21,6 +21,8 @@ export const SCRIPT_INTEGRITY_HASH_MISSING_ITEM_BUDGET = 24;
 /** `state.direct_field_item_limit`: the per-field item cap of step 03 `Direct`. */
 export const SCRIPT_INTEGRITY_HASH_MISSING_DIRECT_FIELD_ITEM_LIMIT = 64;
 
+const SCRIPT_INTEGRITY_HASH_MISSING_DIRECT_FIELD_BYTES = 15_148;
+
 /**
  * Whether step 03 may take its direct route. The validator caps both opened
  * fields at `direct_field_item_limit` items, so byte size alone does not
@@ -31,12 +33,10 @@ export const scriptIntegrityHashMissingUsesDirectRoute = ({
   scriptItemCount,
   redeemerItemCount,
   fieldBytes,
-  directBudget = 15_148,
 }: {
   readonly scriptItemCount: number;
   readonly redeemerItemCount: number;
   readonly fieldBytes: number;
-  readonly directBudget?: number;
 }): boolean => {
   if (scriptItemCount < 0 || redeemerItemCount < 0 || fieldBytes < 0)
     throw new Error(
@@ -46,7 +46,7 @@ export const scriptIntegrityHashMissingUsesDirectRoute = ({
     scriptItemCount <= SCRIPT_INTEGRITY_HASH_MISSING_DIRECT_FIELD_ITEM_LIMIT &&
     redeemerItemCount <=
       SCRIPT_INTEGRITY_HASH_MISSING_DIRECT_FIELD_ITEM_LIMIT &&
-    fieldBytes <= directBudget
+    fieldBytes <= SCRIPT_INTEGRITY_HASH_MISSING_DIRECT_FIELD_BYTES
   );
 };
 

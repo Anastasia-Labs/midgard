@@ -1,10 +1,6 @@
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import {
-  getAddressDetails,
-  paymentCredentialOf,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { getAddressDetails, paymentCredentialOf } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError } from "../src/availability/awaiting-scan-error.js";
@@ -12,11 +8,13 @@ import { availabilityResponderOperations } from "../src/availability/factory.ava
 import { AvailabilityResponder } from "../src/availability/responder.js";
 import { ownWallets } from "../src/l1/follower/committee-follower-config.js";
 import {
+  expectNothingReleased,
+  outRef,
+} from "./helpers/availability-foreign-spend.js";
+import {
   emulatorCommitteeConfig,
-  type EmulatorFollower,
   emulatorFollower,
   emulatorWallet,
-  transactionId,
 } from "./helpers/emulator-follower.js";
 import { testL1Clock } from "./helpers/l1-clock.js";
 
@@ -40,8 +38,6 @@ const closers: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const close of closers.splice(0).reverse()) await close();
 });
-
-const outRef = (utxo: UTxO) => `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const fixture = async (action: "settle" | "prepare" = "settle") => {
   const wallet = await emulatorWallet();
@@ -81,7 +77,6 @@ const fixture = async (action: "settle" | "prepare" = "settle") => {
     inputs: normal,
     lovelace: 7_000_000n,
   });
-  const rival = transactionId(rivalCbor);
 
   // The split lands on the follower's chain: its outputs are the wallet's.
   await follower.forward([{ cbor: split.cbor }]);
@@ -120,7 +115,7 @@ const fixture = async (action: "settle" | "prepare" = "settle") => {
     follower,
     finality,
     ours,
-    rival: { txHash: rival, cbor: rivalCbor },
+    rival: { cbor: rivalCbor },
     normal,
     journal,
     discover,
@@ -138,16 +133,6 @@ const landRival = (f: Fixture, valid = true) =>
     [{ cbor: f.rival.cbor, valid }],
     Math.max(f.follower.tip().slot + 1, f.ours.validUntilSlot),
   );
-
-const expectNothingReleased = (f: Fixture) => {
-  expect(f.discover).not.toHaveBeenCalled();
-  expect(f.state()).toBe("pending");
-  expect(f.journal.reservedOutRefs(f.ours.actor)).toEqual(
-    expect.arrayContaining(f.normal.map(outRef)),
-  );
-};
-
-const tip = (follower: EmulatorFollower) => follower.tip();
 
 describe("the availability responder reconciles on the follower's facts, with no chain index configured", () => {
   it("confirms its own step once the follower holds it finality-deep, then discovers again", async () => {
@@ -189,7 +174,7 @@ describe("the availability responder reconciles on the follower's facts, with no
     // A Prepare runs no script, so the stand-in's bytes pass the
     // rebroadcast's execution-reserve check.
     const f = await fixture("prepare");
-    const before = tip(f.follower);
+    const before = f.follower.tip();
     await f.follower.forward(
       [{ cbor: f.ours.signedCbor }],
       f.ours.validUntilSlot - 20,
@@ -213,7 +198,7 @@ describe("the availability responder reconciles on the follower's facts, with no
     // workflow, but cd is not finality: a deeper rollback reverts it, with
     // the same signed bytes and the inputs still reserved.
     const f = await fixture("prepare");
-    const before = tip(f.follower);
+    const before = f.follower.tip();
     await f.follower.forward(
       [{ cbor: f.ours.signedCbor }],
       f.ours.validUntilSlot - 20,
@@ -265,7 +250,7 @@ describe("the availability responder reconciles on the follower's facts, with no
 
   it("keeps its step pending when the final rival spend is rolled back and lands again short of finality", async () => {
     const f = await fixture();
-    const before = tip(f.follower);
+    const before = f.follower.tip();
     await landRival(f);
     await f.follower.empty(f.finality);
     await f.follower.rollBackTo(before);
@@ -330,7 +315,7 @@ describe("the availability responder reconciles on the follower's facts, with no
 
   it("returns its own step to the mempool when its block was rolled back while the committee was away for more than k + 2 blocks", async () => {
     const f = await fixture("prepare");
-    const before = tip(f.follower);
+    const before = f.follower.tip();
     await f.follower.forward(
       [{ cbor: f.ours.signedCbor }],
       f.ours.validUntilSlot - 40,

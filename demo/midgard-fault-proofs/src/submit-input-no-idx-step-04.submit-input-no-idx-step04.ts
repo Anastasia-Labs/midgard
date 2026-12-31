@@ -228,12 +228,11 @@ export const buildInputNoIdxStep04 = async ({
   let spendLayout: InputNoIdxStep04SpendLayout | undefined;
   let computationThreadMintRedeemerIndex: bigint | undefined;
 
-  const txWithInputs = funding.tx;
   const txWithReferences =
     referenceInputs.length === 0
-      ? txWithInputs
-      : txWithInputs.readFrom([...referenceInputs]);
-  const tx = txWithReferences
+      ? funding.tx
+      : funding.tx.readFrom(referenceInputs);
+  const completedTx = txWithReferences
     .collectFrom(
       [threadUtxo],
       makeInputNoIdxStep04SpendRedeemer({
@@ -280,9 +279,6 @@ export const buildInputNoIdxStep04 = async ({
       { kind: "inline", value: fraudProofDatum },
       fraudProofAssets,
     );
-  const completedTx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepScriptCarriage.attach(tx)),
-  );
 
   const signed = await completeStep(completedTx, funding);
   if (

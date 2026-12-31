@@ -129,20 +129,6 @@ export type CursorFamilyRequirements = Readonly<{
 }>;
 
 /**
- * The config fields a cursor family reads from the infrastructure its record
- * requires: the replay context. The shared loop refuses a required part that
- * is absent before `bindConfig` runs.
- */
-export const requiredInfrastructureFields = (
-  family: CursorFamilyRequirements,
-): ((
-  infrastructure: FamilyCommonInfrastructure,
-) => Readonly<Record<string, unknown>>) => {
-  return (infrastructure) =>
-    Object.freeze(optionalReplayContext(family.requires, infrastructure));
-};
-
-/**
  * A definition's roster resolved into the parts a config lays out: the chain
  * steps in step order, the witness roles, the certificate when the definition
  * binds it, the field grammar certificate when a step reads through it, and

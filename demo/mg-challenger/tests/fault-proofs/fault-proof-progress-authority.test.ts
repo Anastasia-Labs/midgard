@@ -3,7 +3,7 @@ import {
   assertWorkflowActuationPermitIdentity,
   createWorkflowActuationPermitController,
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import { createWatcherFaultProofProgressAuthority } from "../../src/fault-proofs/fault-proof-progress-authority.js";
@@ -17,10 +17,7 @@ import { progressObservation } from "../support/fault-proof-progress-observation
 import { storelessProofRetention } from "../support/proof-retention.js";
 import { recordObjectives } from "../support/watcher-journal-fixture.js";
 
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await cleanupClassifiedFaultFixtures();
-});
+afterEach(cleanupClassifiedFaultFixtures);
 const setup = async () => {
   const fixture = await setupClassifiedFaultFixture();
   const authority = createWatcherFaultProofProgressAuthority({

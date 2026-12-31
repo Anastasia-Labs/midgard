@@ -150,12 +150,14 @@ export const publishDirectWalkRoles = async (
   return out;
 };
 
-/** A fitted page: its role, its first transition's label and its size. */
-export type PageSize = {
-  readonly role: DirectPurposeRole;
-  readonly label: string;
-  readonly size: number;
-};
+/** Looks up a published role's reference output, refusing an absent one. */
+export const roleReferenceLookup =
+  (references: ReadonlyMap<DirectPurposeRole, RoleReference>) =>
+  (role: DirectPurposeRole): UTxO => {
+    const found = references.get(role);
+    if (found === undefined) throw new Error(`${role} reference absent`);
+    return found.utxo;
+  };
 
 export type StepMeasurement = {
   readonly label: string;
@@ -171,39 +173,24 @@ export type DirectWalkPlan = {
 
 /** Continues the thread role by role from step-01 to the terminal's input,
  * as the workflow does: each page that opens MPF proofs is sized to the
- * transaction budget, and the size of every fitted page is kept. The walk
- * ends where the planned custody does: at its last transition's successor
- * role, holding that transition's datum. */
+ * transaction budget. The walk ends where the planned custody does: at its
+ * last transition's successor role, holding that transition's datum. */
 const continueToTerminalInput = async (
   custody: DirectPurposeCustody,
   paging: DirectPurposePaging,
   planned: readonly DirectPurposeTransition[],
   start: UTxO,
-  pages: PageSize[],
 ): Promise<UTxO> => {
   const last = planned.at(-1)!;
-  // The size of the last page each fit built: the page it submits.
-  let fitted: number | undefined;
-  const sized: DirectPurposePaging = {
-    ...paging,
-    page: (...args) => {
-      const page = paging.page(...args);
-      fitted = page.size;
-      return page;
-    },
-  };
   let thread = start;
   let role = planned[0]!.role;
   while (role !== last.next || thread.datum !== last.datum) {
-    fitted = undefined;
     const transition = await fitDirectPurposeTransition({
       custody,
-      paging: sized,
+      paging,
       role,
       thread,
     });
-    if (fitted !== undefined)
-      pages.push({ role, label: transition.label, size: fitted });
     thread = (await submitDirectPurposeTransition(custody, thread, transition))
       .thread;
     role = transition.next;
@@ -249,25 +236,19 @@ export const driveDirectWalkThread = async <
   const { proverLucid, direct, proverSigner } = harness;
   const { family } = walk;
   const steps: StepMeasurement[] = [];
-  const pages: PageSize[] = [];
   const prepared = await prepare({
     material: scenario.material,
     contracts: direct,
     prover: proverSigner.paymentKeyHash,
   });
-  const { carriage, measurements: carriageMeasurements } =
-    await publishDirectWalkCarriage({
-      harness,
-      label: family.label,
-      fields: walk.fields ?? DIRECT_PURPOSE_FIELDS,
-      scenario,
-      plan: prepared.plan,
-    });
-  const reference = (role: DirectPurposeRole) => {
-    const found = references.get(role);
-    if (found === undefined) throw new Error(`${role} reference absent`);
-    return found.utxo;
-  };
+  const carriage = await publishDirectWalkCarriage({
+    harness,
+    label: family.label,
+    fields: walk.fields ?? DIRECT_PURPOSE_FIELDS,
+    scenario,
+    plan: prepared.plan,
+  });
+  const reference = roleReferenceLookup(references);
   const init = await captureEmulatorSubmission(harness.emulator, () =>
     buildAndSubmit(buildDirectPurposeInit, {
       family,
@@ -366,7 +347,6 @@ export const driveDirectWalkThread = async <
           ),
           prepared.transitions,
           start,
-          pages,
         )
       : await submitDirectPurposeTransitions(
           custody,
@@ -401,8 +381,6 @@ export const driveDirectWalkThread = async <
     thread,
     unit,
     steps,
-    pages,
-    carriageMeasurements,
     terminal,
   };
 };

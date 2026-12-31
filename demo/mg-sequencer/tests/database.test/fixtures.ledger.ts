@@ -1,9 +1,11 @@
+import { CML } from "@lucid-evolution/lucid";
+
 import { LedgerUtils, TxUtils } from "../../src/database/index.js";
+import {
+  makeMidgardTxOutput,
+  makeOutRefCbor,
+} from "../midgard-output-helpers.js";
 import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
-
-export const blockHeader1 = databaseFixtureBytes("blocks.header-1", 32);
-
-export const blockHeader2 = databaseFixtureBytes("blocks.header-2", 32);
 
 export const txId1 = databaseTxHash("shared.tx-1");
 
@@ -12,8 +14,6 @@ export const txId2 = databaseTxHash("shared.tx-2");
 export const tx1 = databaseFixtureBytes("shared.tx-1-cbor", 64);
 
 export const tx2 = databaseFixtureBytes("shared.tx-2-cbor", 64);
-
-export const tx3 = databaseFixtureBytes("shared.tx-3-cbor", 64);
 
 const outref1 = databaseFixtureBytes("shared.outref-1", 36);
 
@@ -72,3 +72,15 @@ export const removeTimestampFromLedgerEntry = (
     [LedgerUtils.Columns.ADDRESS]: e[LedgerUtils.Columns.ADDRESS],
   };
 };
+
+export const ledgerEntryAt = (byte: number): LedgerUtils.Entry => ({
+  [LedgerUtils.Columns.TX_ID]: Buffer.alloc(32, byte),
+  [LedgerUtils.Columns.OUTREF]: makeOutRefCbor(byte, 0),
+  [LedgerUtils.Columns.OUTPUT]: Buffer.from(
+    makeMidgardTxOutput(
+      CML.Address.from_bech32(address1),
+      CML.Value.from_coin(1_000_000n + BigInt(byte)),
+    ).to_cbor_bytes(),
+  ),
+  [LedgerUtils.Columns.ADDRESS]: address1,
+});

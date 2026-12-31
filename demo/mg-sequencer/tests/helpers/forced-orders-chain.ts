@@ -41,7 +41,7 @@ import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { ForcedOrderConfig } from "../../src/forced-orders/index.js";
+import type { ForcedOrderConfig } from "../../src/forced-orders/config.js";
 import type { ChainDriver } from "./l1-events-store.js";
 
 export const FORCED_CONFIG: ForcedOrderConfig = {

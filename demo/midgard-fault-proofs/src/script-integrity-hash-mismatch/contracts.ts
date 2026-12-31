@@ -26,6 +26,3 @@ export const SCRIPT_INTEGRITY_HASH_MISMATCH_FAMILY: DirectPurposeCustodyFamily =
     roles: scriptIntegrityHashMismatchContractRoles,
     step01Redeemer: SDK.ScriptIntegrityHashMismatchStep01Redeemer,
   };
-
-export type ScriptIntegrityHashMismatchRole =
-  SDK.ScriptIntegrityHashMismatchRole;

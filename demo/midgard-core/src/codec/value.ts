@@ -13,6 +13,7 @@ import {
   readCborUnsigned,
 } from "./cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 
 type PolicyIdHex = string;
 type AssetNameHex = string;
@@ -35,14 +36,6 @@ export const compareMidgardAssetKeyBytes = (
   left: Uint8Array,
   right: Uint8Array,
 ): number => compareBytes(left, right);
-
-const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
-};
 
 const parseValueHex = (value: string, fieldName: string): Buffer => {
   try {

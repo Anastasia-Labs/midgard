@@ -24,7 +24,9 @@ export {
 } from "./output-reference-script-decoding-emulator.commit-accepted-block.js";
 export {
   commitForcedBlock,
+  forcedEvidence,
   type ForcedLeaf,
+  forcedSourceOf,
   foreignForcedMembership,
   publishFamilyReferences,
 } from "./output-reference-script-decoding-emulator.commit-forced-block.js";

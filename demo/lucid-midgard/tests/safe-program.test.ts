@@ -4,28 +4,13 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  type Address,
   BuilderInvariantError,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
   LucidMidgard,
   type MidgardProvider,
   type MidgardUtxo,
-  type OutRef,
-  outRefToCbor,
 } from "../src/index.js";
 import { address, makeOutRef } from "./finalization.fake-provider.js";
-
-const makeUtxo = (
-  ref: OutRef,
-  owner: Address,
-  assets: Readonly<Record<string, bigint>>,
-): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(owner, assets),
-  });
+import { makeUtxo } from "./provider-switching-overrides.make-provider.js";
 
 const makeProvider = (
   utxos: readonly MidgardUtxo[] = [],

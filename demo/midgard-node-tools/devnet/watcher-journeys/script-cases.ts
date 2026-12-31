@@ -29,9 +29,9 @@ const failingScriptBytes = encodeCbor(Buffer.from("0101002601", "hex"));
 export const buildJourneyScriptTransaction = (
   input: JourneyOwnerTransactionInput & {
     spent: OwnedOutput;
-    variant?: "plutusMint" | "failingPlutusMint";
-    /** Paid from the spent output; zero unless the caller prices it. */
-    fee?: bigint;
+    variant: "plutusMint" | "failingPlutusMint";
+    /** Paid from the spent output. */
+    fee: bigint;
   },
 ) => {
   const mintRedeemer = encodeMidgardRedeemerWitnessItem({
@@ -51,7 +51,7 @@ export const buildJourneyScriptTransaction = (
           ? failingScriptBytes
           : unitScriptBytes,
     },
-    fee: input.fee ?? 0n,
+    fee: input.fee,
     outputReferenceScript: decodeMidgardVersionedScript(
       Buffer.from("820043820180", "hex"),
     ),

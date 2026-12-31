@@ -288,27 +288,24 @@ export const plannedSnapshotProgram = (
 
 /**
  * Resolves a full `OperatorDirectorySnapshot` without performing an unbounded
- * `state_queue` L1 scan. Prefers an explicit `stateQueueTail`, then the live
- * `Globals.OPERATOR_SET` tail, then an O(1) indexed follower DB boundary read
- * when `SqlClient` is available, and finally falls back to targeted
- * `utxosAtWithUnit` traversal from the confirmed root.
+ * `state_queue` L1 scan. Prefers the live `Globals.OPERATOR_SET` tail, then
+ * an O(1) indexed follower DB boundary read when `SqlClient` is available, and
+ * finally falls back to targeted `utxosAtWithUnit` traversal from the confirmed
+ * root.
  */
 export const resolveOperatorDirectorySnapshotProgram = (
   lucid: LucidEvolution,
   contracts: SDKOperators.OperatorDirectoryValidators,
-  explicitTail?: SDKOperators.StateQueueTail,
 ): Effect.Effect<
   SDKOperators.OperatorDirectorySnapshot,
   SDKOperators.OperatorDirectorySnapshotError
 > =>
   Effect.gen(function* () {
-    let tail: SDKOperators.StateQueueTail | null = explicitTail ?? null;
-    if (tail === null) {
-      const globals = yield* Effect.serviceOption(Globals);
-      if (Option.isSome(globals)) {
-        const published = yield* Ref.get(globals.value.OPERATOR_SET);
-        tail = published?.stateQueueTail ?? null;
-      }
+    let tail: SDKOperators.StateQueueTail | null = null;
+    const globals = yield* Effect.serviceOption(Globals);
+    if (Option.isSome(globals)) {
+      const published = yield* Ref.get(globals.value.OPERATOR_SET);
+      tail = published?.stateQueueTail ?? null;
     }
     if (tail === null) {
       const sqlOpt = yield* Effect.serviceOption(SqlClient.SqlClient);

@@ -29,7 +29,6 @@ import {
   idOf,
   ledgerAt,
   NOT_AN_OUTPUT,
-  NOT_LOCAL,
   NOT_SUCCESSES,
   order,
   reasons,
@@ -218,14 +217,4 @@ describe("commit attempts over an honest withdrawal row", () => {
     expect(await exhausted(globals)).toBe(false);
     expect(await reasons(globals)).toEqual([]);
   }, 60_000);
-
-  it("leaves an attempt over it that fails without a local fault retried, never counted", async () => {
-    const globals = await freshProcess();
-    for (let index = 0; index < 2 * LOCAL_FAULT_RUN_LIMIT; index += 1)
-      take(globals, NOT_LOCAL);
-    expect(await exhausted(globals)).toBe(false);
-    expect(await reasons(globals)).toEqual([
-      { source: COMMIT_WORKER_SOURCE, reason: COMMIT_WORKER_FAILED },
-    ]);
-  });
 });

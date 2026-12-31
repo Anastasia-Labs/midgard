@@ -101,7 +101,7 @@ export const openNodeServices = async (life: Lifecycle) => {
           );
           if (view === null) throw new Error("The follower has no view");
           const read = yield* Effect.promise(() =>
-            readLandedStateQueueFrom(store, plan.stateQueue, view),
+            readLandedStateQueueFrom(store, view),
           );
           if (read.kind !== "ok" || !read.queue.healthy)
             throw new Error(`The landed queue is unreadable: ${read.kind}`);

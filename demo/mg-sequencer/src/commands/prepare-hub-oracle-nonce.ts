@@ -73,8 +73,6 @@ export type SignedHubOracleNonceAttempt = SubmittedHubOracleNonceAttempt & {
 };
 
 export type PrepareHubOracleNonceOptions = {
-  readonly confirmationReconcileTimeoutMs?: number;
-  readonly pollIntervalMs?: number;
   /**
    * Where a fresh nonce reads the deployment's L1 origin; without it the
    * command refuses before the wallet is used.
@@ -127,11 +125,6 @@ const makeHubOracleOneShotNonceMarkerHex = (): string =>
     )}:${randomUUID()}`,
     "utf8",
   ).toString("hex");
-
-const boundedMs = (value: number | undefined, fallback: number): number =>
-  value === undefined || !Number.isFinite(value) || value < 0
-    ? fallback
-    : Math.trunc(value);
 
 const isConfirmationTimeout = (error: TxConfirmError): boolean =>
   /timed out waiting for (?:(?:nonce )?tx confirmation|transaction)/i.test(
@@ -213,10 +206,6 @@ export const reconcileHubOracleOneShotNonceAttemptProgram = (
     const lucidService = yield* Lucid;
     yield* lucidService.switchToOperatorsMainWallet;
     const lucid = lucidService.api;
-    const pollIntervalMs = boundedMs(
-      options.pollIntervalMs,
-      DEFAULT_NONCE_RECOVERY_POLL_INTERVAL_MS,
-    );
     const { signedTxCbor } = attempt;
     if (signedTxCbor === undefined)
       return yield* Effect.fail(
@@ -232,11 +221,8 @@ export const reconcileHubOracleOneShotNonceAttemptProgram = (
     yield* awaitTxHashConfirmation({
       lucid,
       txHash: attempt.txHash,
-      timeoutMs: boundedMs(
-        options.confirmationReconcileTimeoutMs,
-        DEFAULT_CONFIRMATION_RECONCILE_TIMEOUT_MS,
-      ),
-      pollIntervalMs,
+      timeoutMs: DEFAULT_CONFIRMATION_RECONCILE_TIMEOUT_MS,
+      pollIntervalMs: DEFAULT_NONCE_RECOVERY_POLL_INTERVAL_MS,
     });
     if (options.onTxHashConfirmed !== undefined) {
       yield* options
@@ -399,10 +385,6 @@ export const prepareHubOracleOneShotNonceProgram = (
           ),
         );
     }
-    const pollIntervalMs = boundedMs(
-      options.pollIntervalMs,
-      DEFAULT_NONCE_RECOVERY_POLL_INTERVAL_MS,
-    );
     const confirmationStatus = yield* awaitSubmittedTransactionConfirmation(
       lucid,
       submission,
@@ -415,11 +397,8 @@ export const prepareHubOracleOneShotNonceProgram = (
         return awaitTxHashConfirmation({
           lucid,
           txHash: attempt.txHash,
-          timeoutMs: boundedMs(
-            options.confirmationReconcileTimeoutMs,
-            DEFAULT_CONFIRMATION_RECONCILE_TIMEOUT_MS,
-          ),
-          pollIntervalMs,
+          timeoutMs: DEFAULT_CONFIRMATION_RECONCILE_TIMEOUT_MS,
+          pollIntervalMs: DEFAULT_NONCE_RECOVERY_POLL_INTERVAL_MS,
         }).pipe(
           Effect.map(
             (): HubOracleNonceConfirmationStatus => "reconciled_after_timeout",

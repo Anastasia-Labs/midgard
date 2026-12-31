@@ -106,11 +106,7 @@ const setup = () => {
 it("keeps the normal production build/sign/submit sequence and confirmed receipt without a signal", async () => {
   const test = setup();
   await expect(
-    provisionReserveFloat(
-      test.layout,
-      test.run,
-      new Journal(test.layout.journal),
-    ),
+    provisionReserveFloat(test.layout, test.run),
   ).resolves.toMatchObject({
     action: "topped-up",
     lovelace: FLOAT_TARGET_LOVELACE,
@@ -133,7 +129,6 @@ it.each(["reserve-float-payer", "reserve-float-build"])(
       provisionReserveFloat(
         test.layout,
         test.run,
-        new Journal(test.layout.journal),
         undefined,
         test.abort.signal,
       ),
@@ -147,13 +142,7 @@ it("persists signing completed during cancellation and resumes those exact bytes
   const test = setup();
   transport.abortAt = "reserve-float-sign";
   await expect(
-    provisionReserveFloat(
-      test.layout,
-      test.run,
-      new Journal(test.layout.journal),
-      undefined,
-      test.abort.signal,
-    ),
+    provisionReserveFloat(test.layout, test.run, undefined, test.abort.signal),
   ).rejects.toThrow(/cancelled/);
   expect(transport.labels).toEqual([
     "reserve-float-payer",
@@ -171,35 +160,30 @@ it("persists signing completed during cancellation and resumes those exact bytes
   transport.abortAt = "";
   let landed = false;
   const submissions: string[] = [];
-  await provisionReserveFloat(
-    test.layout,
-    test.run,
-    new Journal(test.layout.journal),
-    {
-      reserveAddress: intent!.reserveAddress,
-      outputState: async () => "unspent",
-      landed: async () => landed,
-      submit: async (bytes) => {
-        submissions.push(bytes);
-        landed = true;
-      },
-      buildPayment: async () => {
-        throw new Error("must resume exact intent");
-      },
-      unspentAt: async () => [
-        {
-          outRef: intent!.txId + "#0",
-          lovelace: FLOAT_TARGET_LOVELACE,
-          assetUnits: 0,
-          datumHash: null,
-          scriptHash: null,
-        },
-      ],
-      sleep: async () => {},
-      now: Date.now,
-      log: () => {},
+  await provisionReserveFloat(test.layout, test.run, {
+    reserveAddress: intent!.reserveAddress,
+    outputState: async () => "unspent",
+    landed: async () => landed,
+    submit: async (bytes) => {
+      submissions.push(bytes);
+      landed = true;
     },
-  );
+    buildPayment: async () => {
+      throw new Error("must resume exact intent");
+    },
+    unspentAt: async () => [
+      {
+        outRef: intent!.txId + "#0",
+        lovelace: FLOAT_TARGET_LOVELACE,
+        assetUnits: 0,
+        datumHash: null,
+        scriptHash: null,
+      },
+    ],
+    sleep: async () => {},
+    now: Date.now,
+    log: () => {},
+  });
   expect(submissions).toEqual([intent!.signedTx]);
   expect(test.records()).toMatchObject([
     { status: "confirmed", signedTx: intent!.signedTx },
@@ -219,7 +203,6 @@ it("joins an in-flight submit on abort and preserves its unknown pending outcome
   const task = provisionReserveFloat(
     test.layout,
     test.run,
-    new Journal(test.layout.journal),
     undefined,
     test.abort.signal,
   ).finally(() => {

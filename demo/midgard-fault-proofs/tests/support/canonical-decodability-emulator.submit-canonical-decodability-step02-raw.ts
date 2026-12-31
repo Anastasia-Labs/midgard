@@ -171,9 +171,7 @@ export const submitCanonicalDecodabilityStep02Raw = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await fraudProofCarriage
-    .attach(computationThreadCarriage.attach(base))
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await lucid.awaitTx(txHash, DEFAULT_CONFIRMATION_POLL_MS);

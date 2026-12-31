@@ -1,5 +1,3 @@
-import "./fault-proof.double-spend-fault-proof-contract-builder.js";
-
 import { readFileSync } from "node:fs";
 
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
@@ -1050,21 +1048,7 @@ describe("fault-proof contract builder", () => {
         threadPolicyId,
       ]),
     );
-    const expectedResolvers = [
-      expectedPrepareResolvers[0]!,
-      expectedPrepareResolvers[1]!,
-      expectedPrepareResolvers[2]!,
-      expectedPrepareResolvers[3]!,
-      expectedPrepareResolvers[4]!,
-      expectedPrepareResolvers[5]!,
-      expectedPrepareResolvers[6]!,
-      expectedPrepareResolvers[7]!,
-      expectedPrepareResolvers[8]!,
-      expectedPrepareResolvers[9]!,
-      expectedPrepareResolvers[10]!,
-      expectedPrepareResolvers[11]!,
-      expectedPrepareResolvers[12]!,
-    ];
+    const expectedResolvers = expectedPrepareResolvers;
     expect(expectedResolvers).toHaveLength(VALIDATION_TRACE_RESOLVER_COUNT);
     const resolverHashesData = Data.from(
       Data.to(

@@ -3,6 +3,9 @@ import {
   Emulator,
   PROTOCOL_PARAMETERS_DEFAULT,
 } from "@lucid-evolution/lucid";
+import { expect } from "vitest";
+
+import { EMULATOR_PROTOCOL_PARAMETERS } from "./protocol-parameters.js";
 
 export type CompleteSignedTransactionMeasurement = {
   readonly completeSignedBytes: number;
@@ -82,4 +85,22 @@ export const captureEmulatorSubmission = async <T>(
   } finally {
     emulator.submitTx = submit;
   }
+};
+
+/** Fail any later submission that exceeds the emulator's transaction limits. */
+export const enforceTransactionLimits = (emulator: Emulator): void => {
+  const submit = emulator.submitTx.bind(emulator);
+  emulator.submitTx = async (cbor) => {
+    const measurement = measureCompleteSignedTransaction(cbor);
+    expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
+      EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
+    );
+    expect(measurement.executionMemory).toBeLessThanOrEqual(
+      EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
+    );
+    expect(measurement.executionSteps).toBeLessThanOrEqual(
+      EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
+    );
+    return submit(cbor);
+  };
 };

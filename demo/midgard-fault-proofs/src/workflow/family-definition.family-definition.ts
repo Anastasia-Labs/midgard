@@ -57,11 +57,6 @@ export type ManifestBoundFamilyWorkflow<
   replayContext?: CompleteCanonicalReplayContext;
 }>;
 
-export type ManifestBoundLinearFamilyWorkflow<
-  Category extends LinearFamilyCategory,
-  Certificate extends boolean = boolean,
-> = ManifestBoundFamilyWorkflow<Category, Certificate>;
-
 export type FamilyDefinition<
   Category extends FamilyCategory,
   Witness extends FaultProofWitnessRole = FaultProofWitnessRole,

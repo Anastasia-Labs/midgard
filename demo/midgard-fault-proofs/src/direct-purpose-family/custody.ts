@@ -77,9 +77,11 @@ export const DIRECT_PURPOSE_FIELDS: readonly number[] = [0, 1, 2, 3, 5, 6, 8];
 export const directPurposeFieldPlans = (
   material: DirectScriptMaterial,
   prover: string,
+  fields: readonly number[] = DIRECT_PURPOSE_FIELDS,
+  label = "direct purpose",
 ): ((field: number) => DirectPurposeFieldPlan) => {
   const plans = new Map(
-    DIRECT_PURPOSE_FIELDS.map((field) => [
+    fields.map((field) => [
       field,
       createDirectFieldPlan(material, field, prover),
     ]),
@@ -87,7 +89,7 @@ export const directPurposeFieldPlans = (
   return (field) => {
     const plan = plans.get(field);
     if (plan === undefined)
-      throw new Error(`direct purpose: field ${field.toString()} unplanned`);
+      throw new Error(`${label}: field ${field.toString()} unplanned`);
     return plan;
   };
 };

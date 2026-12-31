@@ -1,5 +1,3 @@
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/deployment-manifest-identity";
 export {
   parseProtocolInfo,
   parseSubmitTxResult,
@@ -13,10 +11,8 @@ export {
 } from "./payload.parse-redeemer-budgets.js";
 export {
   cloneSupportedScriptLanguages,
-  decodeEncodedUtxo,
   isObject,
   normalizeTxIdHex,
-  parseSubmitTxCanonicalCbor,
   parseUtxoResponse,
   parseUtxosResponse,
   txOutRefCborHex,

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Data as LucidData } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Logger } from "effect";
 
 import schemaSql from "../src/database/schema.sql";
 import { NodeConfig } from "../src/services/config.make-config.js";
@@ -97,6 +97,40 @@ export const resetApplicationTables = Effect.gen(function* () {
     }),
   );
 });
+
+export const runOnResetDatabase = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.runPromise(
+    provideDatabaseLayers(
+      Effect.gen(function* () {
+        yield* resetApplicationTables;
+        // Never leave a seeded active lease behind for a later file on
+        // this shard to find busy.
+        return yield* effect.pipe(
+          Effect.ensuring(Effect.orDie(resetApplicationTables)),
+        );
+      }),
+    ) as Effect.Effect<A, unknown, never>,
+  );
+
+export const collectLogs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const logs: string[] = [];
+    const value = yield* effect.pipe(
+      Effect.provide(
+        Logger.replace(
+          Logger.defaultLogger,
+          Logger.make(({ message }) => {
+            logs.push(
+              (Array.isArray(message) ? message : [message])
+                .map(String)
+                .join(" "),
+            );
+          }),
+        ),
+      ),
+    );
+    return { value, logs };
+  });
 
 export const deterministicFixtureBytes = (
   label: string,

@@ -97,11 +97,9 @@ export const l1ReadFailureKind = (error: unknown): string => {
   return "l1_read_failed";
 };
 
-export type { L1ViewPoint } from "../l1-access.js";
 export {
   L1LedgerBehindError,
   ledgerSubmitSlotSnapshot,
-  ledgerTipPointOf,
 } from "./l1-ledger-tip.js";
 
 /** The follower adapter (roles only): the store and transport around it. */

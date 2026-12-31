@@ -49,6 +49,7 @@ import { deleteRows, Frontier, setState } from "../src/landed-blocks/store.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import {
   insertOwnJournal,
+  pruneCommitIntent,
   simCommitTxHash,
 } from "./helpers/landed-blocks-sim.own.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
@@ -98,14 +99,6 @@ const journal = (
       at: new Date(Date.parse("2026-10-01T00:00:00.000Z") + at * 60_000),
     });
   });
-
-/** The stand-in for S6 deriving `headerHash`'s signed commit dead. */
-const commitDies = (headerHash: string) =>
-  Effect.flatMap(
-    SqlClient.SqlClient,
-    (sql) =>
-      sql`DELETE FROM l1_intents WHERE tx_hash = ${simCommitTxHash(bytes(headerHash))}`,
-  );
 
 /** The commit worker's lease `headerHash`'s journal was prepared under. */
 const leaseOf = (headerHash: string) => `landed-sim:${headerHash}`;
@@ -204,7 +197,7 @@ describe("own block journals under whichever-lands-wins", () => {
       Effect.gen(function* () {
         yield* journal(OLD, G, 0);
         yield* journal(REPLACEMENT, G, 1);
-        yield* commitDies(OLD);
+        yield* pruneCommitIntent(OLD);
         yield* holdLease(REPLACEMENT);
         const replacementRow = yield* journalRowOf(bytes(REPLACEMENT));
         yield* land(ownLandedRow(OLD, G));
@@ -233,7 +226,7 @@ describe("own block journals under whichever-lands-wins", () => {
       Effect.gen(function* () {
         yield* journal(OLD, G, 0);
         yield* journal(REPLACEMENT, G, 1);
-        yield* commitDies(OLD);
+        yield* pruneCommitIntent(OLD);
         expect(yield* disposeDead).toEqual({
           dispose: [],
           dead: [OLD],
@@ -330,7 +323,7 @@ describe("own block journals under whichever-lands-wins", () => {
         const anchor = followerBlock(10);
         yield* writeBlock(anchor);
         yield* journal(OLD, G, 0, anchor);
-        const txId = simDigest(`own-journals:tx:${OLD}`);
+        const txId = transactionOf(OLD);
         const sql = yield* SqlClient.SqlClient;
         yield* land(ownLandedRow(OLD, G, { applied: true }));
         yield* withFollowerWrite(
@@ -369,7 +362,7 @@ describe("own block journals under whichever-lands-wins", () => {
     inNode(
       Effect.gen(function* () {
         yield* journal(C, G);
-        yield* commitDies(C);
+        yield* pruneCommitIntent(C);
         const dead = Journals.deadHeadersOf(yield* Journals.deadJournals);
         expect(dead).toEqual([bytes(C)]);
         expect(Option.isNone(yield* Journals.retrieveLiveOver(dead))).toBe(

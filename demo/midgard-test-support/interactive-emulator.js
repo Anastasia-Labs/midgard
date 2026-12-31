@@ -73,7 +73,6 @@ export const emulatorProfileBlueprint = (profileName, directory) => {
     return code;
   };
 
-  /** Select the profile only inside this Vitest project's module graph. */
   const plugin = () => ({
     name,
     transform(code, id) {

@@ -1,3 +1,4 @@
+import { decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
 import { type UTxO } from "@lucid-evolution/lucid";
 
 import { buildCommittedFieldShapeInit } from "../../src/committed-field-shape/submit-committed-field-shape-init.js";
@@ -401,9 +402,9 @@ export const makeOutputReferenceStages = ({
     other: AcceptedSubject,
     outputFieldPreimageHex: string,
   ) => {
-    const items = (
-      await import("@al-ft/midgard-core")
-    ).decodeMidgardFieldPreimage(Buffer.from(outputFieldPreimageHex, "hex"));
+    const items = decodeMidgardFieldPreimage(
+      Buffer.from(outputFieldPreimageHex, "hex"),
+    );
     const planned = planFaultProofFieldOpening({
       anchorSourceKind: 0n,
       fieldIndex: 2,

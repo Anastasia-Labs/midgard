@@ -95,9 +95,6 @@ export type PhasMembershipRegistrationOptions = {
     built: SDK.BuiltPhasMembershipRewardRegistrationTx,
     expected: { readonly rewardAddress: string; readonly scriptHash: string },
   ) => CapturedPhasMembershipRegistrationTransaction;
-  readonly onSubmittedRegistrationTx?: (
-    capture: CapturedPhasMembershipRegistrationTransaction,
-  ) => void;
 };
 
 export const inspectPhasMembershipRegistrationTransaction = (
@@ -391,7 +388,6 @@ export const ensurePhasMembershipRewardAccountRegisteredProgram = (
         }),
       );
     }
-    options.onSubmittedRegistrationTx?.(capturedTransaction);
     return decodePhasMembershipRewardRegistrationResult({
       status: "registration_submitted",
       rewardAddress: built.rewardAddress,

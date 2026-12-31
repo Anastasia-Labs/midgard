@@ -120,8 +120,7 @@ export const setupBlock = async ({
     catalogue: harness.catalogue,
     header: requestedHeader,
   });
-  const header = setup.header;
-  return { entries, counted, header, setup };
+  return { entries, counted, setup };
 };
 
 export const publishStepReferences = async ({

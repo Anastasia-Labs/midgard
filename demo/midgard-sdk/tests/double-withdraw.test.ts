@@ -104,7 +104,6 @@ describe("double-withdraw v1 codec twin", () => {
     );
     const canonical = committedWithdrawalValueBytes(PAYABLE_INFO);
     expect(canonical).toMatch(/^d8799f/u);
-    expect(canonical).not.toBe("");
   });
 
   it("round-trips InlineEvidence and StructuredEvidence carriages for steps 01 and 02", () => {

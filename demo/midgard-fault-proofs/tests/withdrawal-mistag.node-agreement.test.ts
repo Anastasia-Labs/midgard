@@ -347,7 +347,7 @@ const aikenVectors = () =>
   );
 
 describe("withdrawal value: node classification agrees with step-03", () => {
-  it("covers every case and nothing else in the Aiken vectors", async () => {
+  it("covers every case and nothing else in the Aiken vectors", () => {
     expect([...aikenVectors().keys()].sort()).toEqual(
       CASES.map(({ name }) => name).sort(),
     );

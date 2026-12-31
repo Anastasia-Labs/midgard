@@ -8,7 +8,6 @@ import {
 import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { INPUT_NO_IDX_SUBJECT } from "../input-no-idx-subject.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import { buildNoIdxStep01 } from "../submit-input-no-idx-step-01.js";
 import { buildInputNoIdxStep02 } from "../submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
@@ -27,16 +26,12 @@ import {
   stringField,
   WITNESS_ROLES,
 } from "./input-no-idx.admit-input-no-idx-artifact.js";
-import { record } from "./input-no-idx.parse-inclusion.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
+import { stringKeyedRecord } from "./plain-record.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "./proof-materials-view.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 
 const captureRemoval = async (
   config: BoundConfig,
@@ -44,9 +39,9 @@ const captureRemoval = async (
 ) => {
   const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
   const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
+  return await captureFamilyRemoval({
+    name: "input-no-idx",
+    build: {
       lucid: config.lucid,
       blueprint: config.blueprint,
       deploymentInfo: config.deploymentInfo,
@@ -54,26 +49,13 @@ const captureRemoval = async (
       signer: config.signer,
       fraudCategory: "nonExistentInputNoIndex",
       fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
       stateQueueMutationLeaseCoordinator:
         config.stateQueueMutationLeaseCoordinator,
       fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "input-no-idx removal changed its authenticated inputs",
-        );
-      }
     },
-  );
+    nextRemovalOutRef,
+    fraudProofOutRef,
+  });
 };
 
 const createTransactionPort = (
@@ -278,7 +260,10 @@ export const INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
   fieldCarriage: [
     {
       requirementForAction: (context, { action, artifact }) => {
-        const input = record(action.input, "input-no-idx field prerequisite");
+        const input = stringKeyedRecord(
+          action.input,
+          "input-no-idx field prerequisite",
+        );
         const admitted = admitInputNoIdxArtifact(
           artifact,
           context.signer.paymentKeyHash,
@@ -307,7 +292,10 @@ export const INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
     },
   ],
   proofChunk: (context, { action, artifact }) => {
-    const input = record(action.input, "input-no-idx proof prerequisite");
+    const input = stringKeyedRecord(
+      action.input,
+      "input-no-idx proof prerequisite",
+    );
     const admitted = admitInputNoIdxArtifact(
       artifact,
       context.signer.paymentKeyHash,

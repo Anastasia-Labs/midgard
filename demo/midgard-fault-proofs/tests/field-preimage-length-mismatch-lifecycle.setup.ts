@@ -36,10 +36,7 @@ import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deploymen
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
 import { buildFieldPreimageLengthForcedFixture } from "./support/field-preimage-length-mismatch-forced-fixture.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
-import {
-  createRecordingLeaseCoordinator,
-  setupFraudulentBlock,
-} from "./support/submit-init/removal.js";
+import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { countedTransactionsRoot } from "./support/submit-init/transaction-material.js";
 
 export const setup = async ({
@@ -113,12 +110,9 @@ export const setup = async ({
             ...baseMaterial.canonicalTx,
             body: {
               ...baseMaterial.canonicalTx.body,
-              spendInputsPreimageCbor:
-                acceptedPreimageBytes === 32_768
-                  ? encodeMidgardFieldPreimage([
-                      encodeCbor(Buffer.alloc(32_761, 0xa5)),
-                    ])
-                  : Buffer.alloc(acceptedPreimageBytes, 0xa5),
+              spendInputsPreimageCbor: encodeMidgardFieldPreimage([
+                encodeCbor(Buffer.alloc(32_761, 0xa5)),
+              ]),
             },
           };
           const fullTx = materializeMidgardNativeTxFromCanonical(canonical);
@@ -217,14 +211,9 @@ export const setup = async ({
         })
       : undefined;
   const scenario = {
-    canonicalTx: material.canonicalTx,
-    fullTx: material.fullTx,
     nativeTxId,
     fieldIndex: material.fieldIndex,
     committedPreimage: material.committedPreimage,
-    referenceInputsPreimage: Buffer.from(
-      materialFullTx.body.referenceInputsPreimageCbor,
-    ),
     honestLengths,
     lengths,
     witnessSetCompactCbor: proofSource(lengths).witnessSetCompactCbor,
@@ -309,7 +298,6 @@ type Fixture = Awaited<ReturnType<typeof setup>>;
 
 export const removeFraudulentBlock = async (
   fixture: Pick<Fixture, "harness" | "fraudulent">,
-  { leased = false }: { readonly leased?: boolean } = {},
 ) => {
   const removalReferences = await publishRemovalReferenceScripts({
     lucid: fixture.harness.proverLucid,
@@ -333,13 +321,6 @@ export const removeFraudulentBlock = async (
       fraudulentHeaderHash: fixture.fraudulent.headerHash,
       awaitConfirmation: true,
       requireReferenceScripts: true,
-      ...(leased
-        ? {
-            stateQueueMutationLeaseCoordinator: createRecordingLeaseCoordinator(
-              [],
-            ),
-          }
-        : {}),
       validFrom: BigInt(Math.max(0, fixture.harness.emulator.now() - 120_000)),
       validTo: BigInt(fixture.harness.emulator.now() + 300_000),
     }),

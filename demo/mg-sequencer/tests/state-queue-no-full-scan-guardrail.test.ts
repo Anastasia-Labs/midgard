@@ -32,10 +32,6 @@ const LEGACY_STATE_QUEUE_SCAN_FILES = new Set([
   "midgard-sdk/src/state-queue.update-latest-blocks-datum-and-get-the-new-header-program.ts",
 ]);
 
-const LEGACY_DIRECTORY_SNAPSHOT_FILES = new Set([
-  "midgard-sdk/src/operator-lifecycle/directory.ts",
-]);
-
 const SCANNED_PACKAGES = [
   "midgard-sdk",
   "mg-sequencer",
@@ -83,11 +79,6 @@ describe("StateQueue unbounded L1 scan guardrails", () => {
         label: "fetchLatestCommittedBlock",
         regex: /\bfetchLatestCommittedBlock(?:Program)?\b/u,
         allowedFiles: LEGACY_STATE_QUEUE_SCAN_FILES,
-      },
-      {
-        label: "fetchOperatorDirectorySnapshotProgram",
-        regex: /\bfetchOperatorDirectorySnapshotProgram\b/u,
-        allowedFiles: LEGACY_DIRECTORY_SNAPSHOT_FILES,
       },
       {
         label: "utxosAt(stateQueueAddress)",

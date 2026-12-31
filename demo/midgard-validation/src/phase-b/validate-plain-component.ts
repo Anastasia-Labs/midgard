@@ -1,13 +1,10 @@
-import { type MidgardValidationPhaseName } from "@al-ft/midgard-core";
 import {
   decodeMidgardAddressBytes,
   EMPTY_NULL_ROOT,
 } from "@al-ft/midgard-core/codec";
 
 import { validateCarriedPlutusOutputScripts } from "../carried-plutus-script-decoding.js";
-import { reject } from "../phase-a.validate-input-sets.js";
-import { type RejectSubject } from "../reject-subject.js";
-import { PhaseBConfig, RejectCodes, RejectedTx } from "../types.js";
+import { PhaseBConfig, RejectCodes } from "../types.js";
 import {
   type CandidateDecision,
   type CandidateNode,
@@ -17,7 +14,10 @@ import {
   resolveCandidateInputs,
   type SpentOutRefs,
 } from "./input-resolution.js";
-import { validityIntervalFault } from "./validate-candidate.js";
+import {
+  candidateRejection,
+  validityIntervalFault,
+} from "./validate-candidate.js";
 import { checkValueAndMint } from "./value-and-mint.js";
 
 const validatePlainCandidateAgainstState = (
@@ -29,16 +29,7 @@ const validatePlainCandidateAgainstState = (
   const candidate = node.candidate;
   if (candidate.derived.requiresLocalScriptDiscovery) return undefined;
   const { ledgerTx } = candidate;
-  const fail = (
-    code: RejectedTx["code"],
-    detail: string | null = null,
-    consensusPhase: MidgardValidationPhaseName = "resolveInputs",
-    subject?: RejectSubject,
-  ) => ({
-    index: node.index,
-    accepted: false as const,
-    rejection: reject(ledgerTx.txId, code, detail, consensusPhase, subject),
-  });
+  const fail = candidateRejection(node);
 
   const validityFault = validityIntervalFault(
     ledgerTx,

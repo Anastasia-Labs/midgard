@@ -254,7 +254,6 @@ describe("fabricated-deposit v1 byte twins", () => {
     expect(Effect.runSync(depositInfoCommitment(DIVERTED_DEPOSIT_INFO))).toBe(
       HASH_DIVERTED_DEPOSIT_INFO,
     );
-    expect(HASH_AUTHENTIC_DEPOSIT_INFO).not.toBe(HASH_DIVERTED_DEPOSIT_INFO);
   });
 
   it("derives the deposit event NFT nonce exactly as Aiken's out_ref_to_nonce does", () => {

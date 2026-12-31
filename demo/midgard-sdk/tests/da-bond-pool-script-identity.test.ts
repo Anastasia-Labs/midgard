@@ -135,9 +135,6 @@ describe("DA bond pool script identity", () => {
         "da_params_policy_id",
         "parameters",
       ]);
-      for (const parameterTitle of parameterTitles) {
-        expect(parameterTitle).not.toMatch(/availab|attest|challenge/u);
-      }
     }
   });
 

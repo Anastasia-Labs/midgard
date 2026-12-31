@@ -33,16 +33,10 @@ import { describe, expect, it } from "vitest";
 import { createWatcherReplayLostRoots } from "../../src/fault-proofs/replay-lost-roots.js";
 import { createWatcherReplayRefusals } from "../../src/fault-proofs/replay-refusals.js";
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
-import { observation } from "./fault-decision-bridge.observation.js";
-
-const availabilityAuthority = () => ({
-  deploymentIdentity: "c7".repeat(28),
-  responseGeometry: SDKDa.availabilityResponseGeometry({
-    chunkByteLength: 4096,
-    trancheByteLength: 64 * 1024,
-    maxTrancheCount: 1024,
-  }),
-});
+import {
+  observation,
+  testAvailabilityAuthority as availabilityAuthority,
+} from "./fault-decision-bridge.observation.js";
 
 /** A source serving `blocks`; any other payload it answers it does not hold. */
 const sourceOf = (

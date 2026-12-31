@@ -391,7 +391,7 @@ const TIERS = new Set(["fast", "slow", "all"]);
  * default). Anything else refuses the run rather than silently running
  * everything.
  */
-export const selectedTestTier = () => {
+const selectedTestTier = () => {
   const tier = process.env.MIDGARD_TEST_TIER?.trim() || "all";
   if (!TIERS.has(tier))
     throw new Error(

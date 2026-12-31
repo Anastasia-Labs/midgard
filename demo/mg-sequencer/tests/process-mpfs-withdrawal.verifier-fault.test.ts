@@ -2,15 +2,8 @@ import {
   findLedgerSignatureVerifierUnavailable,
   ledgerEd25519SignatureReady,
 } from "@al-ft/midgard-core";
-import {
-  encodeMidgardSpendInputItem,
-  encodeMidgardTxOutput,
-  midgardAddressFromText,
-} from "@al-ft/midgard-core/codec";
-import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import { CML, Data, walletFromSeed } from "@lucid-evolution/lucid";
-import { Effect, Logger } from "effect";
+import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import * as LedgerUtils from "../src/database/utils/ledger.js";
@@ -28,7 +21,8 @@ import { activeLivenessReasons } from "../src/services/liveness-halt.js";
 import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.run-commit-block-header-worker-program.js";
 import { insertWithdrawals } from "./helpers/event-rows.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import { at, hex, order, run, U } from "./process-mpfs-withdrawal.fixture.js";
+import { resetApplicationTables } from "./utils.js";
 
 /**
  * This node's own block, built while its Ed25519 verifier faults on a due
@@ -100,79 +94,7 @@ afterEach(() => {
   injected.fault = undefined;
 });
 
-const wallet = walletFromSeed(
-  "test test test test test test test test test test test junk",
-  { network: "Preprod" },
-);
-const privateKey = CML.PrivateKey.from_bech32(wallet.paymentKey);
-const T0 = Date.parse("2026-01-01T00:00:00.000Z");
-const at = (seconds: number) => new Date(T0 + seconds * 1_000);
-const hex = (buffer: Buffer) => buffer.toString("hex");
-const LOVELACE = 7_000_000n;
-const U: LedgerUtils.Entry = {
-  [LedgerUtils.Columns.TX_ID]: Buffer.alloc(32, 0xaa),
-  [LedgerUtils.Columns.OUTREF]: encodeMidgardSpendInputItem({
-    txId: Buffer.alloc(32, 0xaa),
-    outputIndex: 0,
-  }),
-  [LedgerUtils.Columns.OUTPUT]: encodeMidgardTxOutput({
-    address: midgardAddressFromText(wallet.address),
-    value: { lovelace: LOVELACE, assets: new Map() },
-  }),
-  [LedgerUtils.Columns.ADDRESS]: wallet.address,
-};
 const BASE = [U];
-
-const order = async (): Promise<WithdrawalsDB.Entry> => {
-  const value: SDK.Value = new Map([["", new Map([["", LOVELACE]])]]);
-  const body: SDK.WithdrawalBody = {
-    l2_outref: { transactionId: "aa".repeat(32), outputIndex: 0n },
-    l2_owner: privateKey.to_public().hash().to_hex(),
-    l2_value: value,
-    l1_address: await Effect.runPromise(
-      SDK.addressDataFromBech32(wallet.address),
-    ),
-    l1_datum: "NoDatum",
-  };
-  const info: SDK.WithdrawalInfo = {
-    body,
-    signature: SDK.signWithdrawalBody(privateKey, body),
-    validity: "WithdrawalIsValid",
-  };
-  const id = { transactionId: "01".repeat(32), outputIndex: 0n };
-  return {
-    [WithdrawalsDB.Columns.ID]: Buffer.from(
-      Data.to(id, SDK.OutputReference),
-      "hex",
-    ),
-    raw_event_info: Buffer.from(Data.to(info, SDK.WithdrawalInfo), "hex"),
-    settlement_event_info: null,
-    inclusion_time: at(1),
-    withdrawal_l1_tx_hash: Buffer.alloc(32, 0x01),
-    withdrawal_l1_output_index: 0,
-    asset_name: Buffer.alloc(32, 0x01),
-    l2_outref: Buffer.from(Data.to(body.l2_outref, SDK.OutputReference), "hex"),
-    l2_owner: Buffer.from(body.l2_owner, "hex"),
-    l2_value: Buffer.from(Data.to(value, SDK.Value), "hex"),
-    l1_address: Buffer.from(Data.to(body.l1_address, SDK.AddressData), "hex"),
-    l1_datum: Buffer.from(Data.to(body.l1_datum, SDK.CardanoDatum), "hex"),
-    refund_address: Buffer.alloc(0),
-    refund_datum: Buffer.alloc(0),
-    validity: null,
-    validity_detail: {},
-    classification_revision: 0,
-    reopened_from_header_hash: null,
-    projected_header_hash: null,
-    status: WithdrawalsDB.Status.Awaiting,
-  };
-};
-
-const run = <A, E>(effect: Effect.Effect<A, E, unknown>) =>
-  Effect.runPromise(
-    provideDatabaseLayers(effect).pipe(
-      Effect.provide(Logger.remove(Logger.defaultLogger)),
-    ) as Effect.Effect<A, E, never>,
-  );
 
 const rowsOf = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -203,7 +125,7 @@ describe("this node's block under a verifier fault on a due withdrawal", () => {
     const baseRoot = await Effect.runPromise(
       computeLedgerMpfRootFromLedgerEntries(BASE),
     );
-    const withdrawal = await order();
+    const withdrawal = await order(0x01);
     await run(
       Effect.zipRight(resetApplicationTables, insertWithdrawals([withdrawal])),
     );

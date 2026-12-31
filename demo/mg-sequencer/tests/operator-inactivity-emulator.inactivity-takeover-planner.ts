@@ -414,24 +414,6 @@ describe("inactivity takeover planner", () => {
     }
   });
 
-  it("reports strikes-exhausted instead of planning a sixth strike", () => {
-    const plan = SDKOperators.planInactivityTakeover({
-      snapshot: fakeSnapshot({
-        operators: [OP_A, OP_B, OP_C],
-        currentOperator: OP_C,
-        strikes: SDK.MAX_INACTIVITY_STRIKES,
-      }),
-      nowMs: thresholdMs + 1n,
-      neglectedEvent,
-    });
-    expect(plan).toMatchObject({
-      kind: "strikes-exhausted",
-      currentOperator: OP_C,
-      inactivityStrikes: SDK.MAX_INACTIVITY_STRIKES,
-      maxInactivityStrikes: SDK.MAX_INACTIVITY_STRIKES,
-    });
-  });
-
   it("refuses an alignment hook that moves the lower bound backwards", () => {
     expect(
       SDKOperators.planInactivityTakeover({

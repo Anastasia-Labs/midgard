@@ -192,11 +192,7 @@ const normalizeKeyHash = (keyHash: string): string => {
 };
 
 const normalizeSeedPhrase = (seedPhrase: string): string => {
-  const normalized = seedPhrase
-    .trim()
-    .split(/\s+/)
-    .filter((word) => word.length > 0)
-    .join(" ");
+  const normalized = seedPhrase.trim().split(/\s+/).join(" ");
   if (normalized.length === 0) {
     throw new BuilderInvariantError("Seed phrase must not be empty");
   }

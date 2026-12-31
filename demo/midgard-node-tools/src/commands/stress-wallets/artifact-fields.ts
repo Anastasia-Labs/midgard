@@ -25,13 +25,13 @@ export const assertExactKeys = (
   }
 };
 
-export const artifactExactString = (value: unknown, label: string): string => {
+export const requiredString = (value: unknown, fieldName: string): string => {
   if (
     typeof value !== "string" ||
     value.length === 0 ||
     value !== value.trim()
   ) {
-    throw new Error(`${label} must be an exact non-empty string.`);
+    throw new Error(`${fieldName} must be an exact non-empty string.`);
   }
   return value;
 };
@@ -54,7 +54,7 @@ export const artifactInteger = (
 };
 
 export const artifactDecimal = (value: unknown, label: string): string => {
-  const decimal = artifactExactString(value, label);
+  const decimal = requiredString(value, label);
   if (!/^(0|[1-9]\d*)$/.test(decimal)) {
     throw new Error(`${label} must be a canonical non-negative decimal.`);
   }
@@ -62,7 +62,7 @@ export const artifactDecimal = (value: unknown, label: string): string => {
 };
 
 export const artifactIsoTimestamp = (value: unknown, label: string): string => {
-  const timestamp = artifactExactString(value, label);
+  const timestamp = requiredString(value, label);
   const parsed = Date.parse(timestamp);
   if (Number.isNaN(parsed) || new Date(parsed).toISOString() !== timestamp) {
     throw new Error(`${label} must be a canonical ISO-8601 timestamp.`);
@@ -71,22 +71,11 @@ export const artifactIsoTimestamp = (value: unknown, label: string): string => {
 };
 
 export const artifactHash32 = (value: unknown, label: string): string => {
-  const digest = artifactExactString(value, label);
+  const digest = requiredString(value, label);
   if (!/^[0-9a-f]{64}$/.test(digest)) {
     throw new Error(`${label} must be an exact lowercase 32-byte digest.`);
   }
   return digest;
-};
-
-export const requiredString = (value: unknown, fieldName: string): string => {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value !== value.trim()
-  ) {
-    throw new Error(`${fieldName} must be an exact non-empty string.`);
-  }
-  return value;
 };
 
 export const requiredPositiveInteger = (

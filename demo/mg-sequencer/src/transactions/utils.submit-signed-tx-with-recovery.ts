@@ -101,13 +101,9 @@ export const submitSignedTxWithRecovery = (
       );
       if (
         preSubmitValidity.status === "expired" ||
-        preSubmitValidity.status === "window_too_narrow"
+        preSubmitValidity.status === "window_too_narrow" ||
+        preSubmitValidity.status === "slot_source_unavailable"
       ) {
-        return yield* Effect.fail(
-          submitTimingFailureError(txHash, preSubmitValidity),
-        );
-      }
-      if (preSubmitValidity.status === "slot_source_unavailable") {
         return yield* Effect.fail(
           submitTimingFailureError(txHash, preSubmitValidity),
         );

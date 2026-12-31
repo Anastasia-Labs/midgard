@@ -34,6 +34,7 @@ import {
   tryIncrementalHealthIn,
   writeHealthIn,
 } from "./derive.health.js";
+import { asBigIntOrNull } from "./landed.core.js";
 import { readConfirmedMmrPeaksIn } from "./landed.js";
 import {
   CONFIRMED_MMR_LEAVES_TABLE,
@@ -87,9 +88,6 @@ const asBufferOrNull = (value: unknown): Buffer | null =>
     : Buffer.isBuffer(value)
       ? value
       : Buffer.from(value as Uint8Array);
-
-const asBigIntOrNull = (value: unknown): bigint | null =>
-  value == null ? null : BigInt(value as string | number | bigint);
 
 const decodeQueueRow = (
   outRef: OutRef,
@@ -332,11 +330,7 @@ const appendConfirmedMmrPeakIn = async (
   );
 };
 
-/**
- * Replaces the state-queue projection tables directly from seeded outputs.
- * Used by test helpers that bypass `FactStore` to seed stub state-queue facts.
- */
-export const replaceSeededStateQueueOutputsIn = async (
+const seedQueueRowsIn = async (
   tx: SqlTx,
   dialect: Dialect,
   config: StateQueueProjectionConfig,
@@ -344,10 +338,6 @@ export const replaceSeededStateQueueOutputsIn = async (
   outputs: readonly SeedOutput[],
 ): Promise<void> => {
   const address = Buffer.from(config.address, "hex");
-  await tx.query(`DELETE FROM ${STATE_QUEUE_OUTPUTS_TABLE}`);
-  await tx.query(`DELETE FROM ${STATE_QUEUE_HEALTH_TABLE}`);
-  await tx.query(`DELETE FROM ${CONFIRMED_MMR_LEAVES_TABLE}`);
-  await tx.query(`DELETE FROM ${CONFIRMED_MMR_PEAKS_TABLE}`);
   const rows: DecodedQueueRow[] = [];
   for (const { outRef, output } of outputs) {
     const decoded = decodeQueueRow(
@@ -364,6 +354,24 @@ export const replaceSeededStateQueueOutputsIn = async (
   await insertQueueRowsIn(tx, rows);
   const health = await computeHealthFromTableIn(tx);
   await writeHealthIn(tx, dialect, slot, health);
+};
+
+/**
+ * Replaces the state-queue projection tables directly from seeded outputs.
+ * Used by test helpers that bypass `FactStore` to seed stub state-queue facts.
+ */
+export const replaceSeededStateQueueOutputsIn = async (
+  tx: SqlTx,
+  dialect: Dialect,
+  config: StateQueueProjectionConfig,
+  slot: number,
+  outputs: readonly SeedOutput[],
+): Promise<void> => {
+  await tx.query(`DELETE FROM ${STATE_QUEUE_OUTPUTS_TABLE}`);
+  await tx.query(`DELETE FROM ${STATE_QUEUE_HEALTH_TABLE}`);
+  await tx.query(`DELETE FROM ${CONFIRMED_MMR_LEAVES_TABLE}`);
+  await tx.query(`DELETE FROM ${CONFIRMED_MMR_PEAKS_TABLE}`);
+  await seedQueueRowsIn(tx, dialect, config, slot, outputs);
 };
 
 export const stateQueueDerivation = (
@@ -478,22 +486,13 @@ export const stateQueueDerivation = (
       await writeHealthIn(context.tx, context.dialect, slot, finalHealth);
     },
     seed: async (context) => {
-      const rows: DecodedQueueRow[] = [];
-      for (const { outRef, output } of context.outputs) {
-        const decoded = decodeQueueRow(
-          outRef,
-          output,
-          address,
-          config.policyId,
-          context.slot,
-          null,
-        );
-        if (decoded !== null) rows.push(decoded);
-      }
-      if (rows.length === 0) return;
-      await insertQueueRowsIn(context.tx, rows);
-      const health = await computeHealthFromTableIn(context.tx);
-      await writeHealthIn(context.tx, context.dialect, context.slot, health);
+      await seedQueueRowsIn(
+        context.tx,
+        context.dialect,
+        config,
+        context.slot,
+        context.outputs,
+      );
     },
   };
 };

@@ -1,9 +1,9 @@
 /** Times and hashes, as people read them. */
 
-export const shorten = (text: string, lead = 8, tail = 6): string =>
-  text.length <= lead + tail + 1
+export const shorten = (text: string, lead = 8): string =>
+  text.length <= lead + 6 + 1
     ? text
-    : `${text.slice(0, lead)}…${text.slice(-tail)}`;
+    : `${text.slice(0, lead)}…${text.slice(-6)}`;
 
 const UNITS = [
   ["day", 86_400_000],

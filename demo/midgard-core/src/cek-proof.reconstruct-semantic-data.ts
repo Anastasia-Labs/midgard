@@ -34,8 +34,7 @@ const MAX_LEAF_BYTES = BigInt(MIDGARD_CEK_MAX_SOURCE_CONSTANT_PAYLOAD_BYTES);
  * Whether `bytes` starts with an integer head (major 0 or 1) or a bignum tag
  * (2 or 3, in any head width). Lucid decodes anything else to a non-integer
  * or fails, so refusing it first keeps the accept set while keeping nested
- * CBOR away from Lucid's decoder. (Where Lucid itself would fail,
- * the error now names the leaf instead of carrying Lucid's message.)
+ * CBOR away from Lucid's decoder.
  */
 const startsWithIntegerHead = (bytes: Uint8Array): boolean => {
   const initial = bytes[0];
@@ -84,11 +83,11 @@ type ChainFrame = {
  * past the direct payload bound is not materialised: it is rebuilt as its
  * committed node.
  *
- * The walk uses an explicit stack. It visits nodes and links in the order of
- * the recursive walk it replaced (each link checked, then its head, or its key
- * then value, rebuilt in full), so it fails with the same first error. Rebuilt
- * values are shared by root. A map keeps every entry in chain order, so keys
- * that share a root (duplicate keys) stay separate entries.
+ * The walk uses an explicit stack. It visits nodes and links depth-first (each
+ * link checked, then its head, or its key then value, rebuilt in full), which
+ * fixes the first error reported. Rebuilt values are shared by root. A map
+ * keeps every entry in chain order, so keys that share a root (duplicate keys)
+ * stay separate entries.
  */
 export const makeSemanticDataReconstructor = (
   source: SemanticDataReconstructionSource,

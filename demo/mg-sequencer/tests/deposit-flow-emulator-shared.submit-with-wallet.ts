@@ -64,9 +64,7 @@ const withProviderVisibleWalletUtxos = async <A>(
   use: () => Promise<A>,
 ): Promise<A> => {
   try {
-    if (typeof lucid.overrideUTxOs === "function") {
-      lucid.overrideUTxOs(await providerVisibleWalletUtxos(lucid));
-    }
+    lucid.overrideUTxOs(await providerVisibleWalletUtxos(lucid));
     return await use();
   } finally {
     lucid.clearUTxOOverride();

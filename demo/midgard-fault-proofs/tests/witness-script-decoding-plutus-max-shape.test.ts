@@ -30,9 +30,9 @@ import {
   maximumDelayChainWitnessScript,
   plutusItem,
   producerVerdict,
-  WALK_CEILING,
   witnessSubject,
 } from "./support/script-decode-plutus-max-shape.js";
+import { WALK_CEILING } from "./support/script-decode-walk-shapes.js";
 import { scriptWitnessField } from "./support/witness-script-decoding-raw.over-bound-field-carriage-plan.js";
 import { makeHarness } from "./witness-script-decoding-lifecycle.make-harness.js";
 import {

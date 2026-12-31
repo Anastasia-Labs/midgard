@@ -3,11 +3,7 @@ import { committedWithdrawalKeyBytes } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
-import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
-import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { prepareWithdrawnInputFromCanonicalEvidence } from "../prepare-withdrawn-input.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { WithdrawnInputContracts } from "../withdrawn-input/contracts.js";
@@ -22,12 +18,6 @@ import {
 import { normalizeWorkflowJson } from "./identity.js";
 import { exactArtifactRecord } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
-import type { ProofMaterialsAccess } from "./proof-materials-view.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 import {
   admitWithdrawnInputArtifact,
   selectedIdentity,
@@ -138,77 +128,4 @@ export const actionInput = (action: FraudProofWorkflowAction) => {
     throw new Error("withdrawn-input action identity changed");
   }
   return input;
-};
-
-export const stringField = (
-  input: Readonly<Record<string, unknown>>,
-  field: string,
-): string => {
-  const value = input[field];
-  if (typeof value !== "string") {
-    throw new Error(`withdrawn-input action omitted ${field}`);
-  }
-  return value;
-};
-
-export const captureRemoval = async (
-  config: BoundConfig,
-  input: Readonly<Record<string, unknown>>,
-) => {
-  const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
-  const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
-      lucid: config.lucid,
-      blueprint: config.blueprint,
-      deploymentInfo: config.deploymentInfo,
-      network: config.network,
-      signer: config.signer,
-      fraudCategory: "withdrawnInput",
-      fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
-      stateQueueMutationLeaseCoordinator:
-        config.stateQueueMutationLeaseCoordinator,
-      fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error("withdrawn-input removal changed authenticated inputs");
-      }
-    },
-  );
-};
-
-export const resolveField = async (
-  config: BoundConfig,
-  plan: FaultProofFieldOpeningPlan,
-  materials: ProofMaterialsAccess,
-) => {
-  const publications = await resolveFaultProofFieldCarriagePublications({
-    materials,
-    lucid: config.lucid,
-    publisherAddress: config.signer.proofMaterialsAddress,
-    planned: plan,
-  });
-  if (publications === undefined) {
-    throw new Error("withdrawn-input field publications disappeared");
-  }
-  const certificate = await resolveFaultProofFieldPreimageCertificate({
-    lucid: config.lucid,
-    network: config.network,
-    planned: plan,
-    certificatePolicyId: config.certificate.policyId,
-  });
-  if (plan.plan.tier === "Certified" && certificate === undefined) {
-    throw new Error("withdrawn-input field certificate disappeared");
-  }
-  return Object.freeze({ publications, certificate });
 };

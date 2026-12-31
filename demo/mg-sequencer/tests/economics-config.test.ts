@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,15 +5,8 @@ import {
   PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS,
   resolveWaitBetweenBlockCommitmentMs,
 } from "../src/services/config.commit.js";
-import { NodeConfig } from "../src/services/config.make-config.js";
 import { resolveMinFeeCoefficients } from "../src/services/config.validation.js";
-
-const loadConfig = () =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* NodeConfig;
-    }).pipe(Effect.provide(NodeConfig.layer)),
-  );
+import { loadNodeConfig } from "./helpers/test-node-config.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -28,7 +20,7 @@ describe("release-bound economics configuration", () => {
     vi.stubEnv("OPERATOR_SLASHING_PENALTY_LOVELACE", "500000000");
     vi.stubEnv("WAIT_BETWEEN_RETENTION_SWEEPS", undefined);
     vi.stubEnv("L1_VIEW_FATAL_MS", undefined);
-    await expect(loadConfig()).resolves.toMatchObject({
+    await expect(loadNodeConfig()).resolves.toMatchObject({
       NETWORK: "Preprod",
       DEPLOYMENT_ECONOMICS_PROFILE: "bounded-acceptance-v1",
       OPERATOR_REQUIRED_BOND_LOVELACE: 900_000_000n,
@@ -42,7 +34,7 @@ describe("release-bound economics configuration", () => {
     vi.stubEnv("NETWORK", "Preprod");
     vi.stubEnv("MIDGARD_DEPLOYMENT_PROFILE", "preprod-public");
 
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /must match the compiled profile/u,
     );
   });
@@ -52,7 +44,7 @@ describe("release-bound economics configuration", () => {
     vi.stubEnv("OPERATOR_REQUIRED_BOND_LOVELACE", "100000000000");
     vi.stubEnv("OPERATOR_SLASHING_PENALTY_LOVELACE", "500000000");
 
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /OPERATOR_REQUIRED_BOND_LOVELACE must equal bounded-acceptance-v1 profile economics 900000000/u,
     );
   });
@@ -60,7 +52,7 @@ describe("release-bound economics configuration", () => {
   it("rejects an unknown profile instead of falling back to the Cardano network", async () => {
     vi.stubEnv("MIDGARD_DEPLOYMENT_PROFILE", "preprod");
 
-    await expect(loadConfig()).rejects.toThrow(
+    await expect(loadNodeConfig()).rejects.toThrow(
       /MIDGARD_DEPLOYMENT_PROFILE must match/u,
     );
   });
@@ -172,11 +164,11 @@ describe("profile-aware WAIT_BETWEEN_BLOCK_COMMITMENT defaults", () => {
     expect(NON_PRODUCTION_DEFAULT_WAIT_BETWEEN_BLOCK_COMMITMENT_MS).toBe(1_000);
   });
 
-  it("loads WAIT_BETWEEN_BLOCK_COMMITMENT = 1_000 on preprod-testing via loadConfig() when unset", async () => {
+  it("loads WAIT_BETWEEN_BLOCK_COMMITMENT = 1_000 on preprod-testing via loadNodeConfig() when unset", async () => {
     vi.stubEnv("NETWORK", "Preprod");
     vi.stubEnv("MIDGARD_DEPLOYMENT_PROFILE", "preprod-testing");
     vi.stubEnv("WAIT_BETWEEN_BLOCK_COMMITMENT", undefined);
-    await expect(loadConfig()).resolves.toMatchObject({
+    await expect(loadNodeConfig()).resolves.toMatchObject({
       WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
     });
   });

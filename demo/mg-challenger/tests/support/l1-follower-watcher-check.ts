@@ -35,7 +35,6 @@ export type Coverage = {
   pinnedHistoryReads: number;
   /** Pinned reads of txs at or below the pruned window. */
   pinnedBelowWindow: number;
-  attestationReads: number;
   mergedHeaderReads: number;
   mergedHeadersPruned: number;
 };
@@ -48,7 +47,6 @@ export const coverage = (): Coverage => ({
   transitionsMatched: 0,
   pinnedHistoryReads: 0,
   pinnedBelowWindow: 0,
-  attestationReads: 0,
   mergedHeaderReads: 0,
   mergedHeadersPruned: 0,
 });
@@ -87,8 +85,8 @@ const sameTxs = (
 /**
  * The watcher's own checks at every step, against the independent chain
  * model: the queue view, the tip block's checkpoints, and every
- * read a live decision needs past k: the unit history of each queued header,
- * each history tx's body and checkpoint, and each DAAT-creating tx.
+ * read a live decision needs past k: the unit history of each queued header
+ * and each history tx's body and checkpoint.
  */
 export const watcherCheck = (seen: Coverage) => {
   const follower = createChainFollower();

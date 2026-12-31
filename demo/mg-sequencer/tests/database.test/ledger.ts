@@ -190,11 +190,9 @@ export const registerLedgerTests = () => {
             expect(rows).toHaveLength(2);
             expect(rows.every((row) => row.tx !== null)).toBe(true);
 
-            // retrieve tx cbor by hash
             const gotOne = yield* MempoolDB.retrieveTxCborByHash(pTxId1);
             expect(toHex(gotOne)).toEqual(toHex(pTx1));
 
-            // retrieve tx cbor by hashes
             const gotMany = yield* MempoolDB.retrieveTxCborsByHashes([
               pTxId1,
               pTxId2,
@@ -203,7 +201,6 @@ export const registerLedgerTests = () => {
               new Set([toHex(pTx1), toHex(pTx2)]),
             );
 
-            // retrieve all
             const gotAll = yield* retrieveAllMempool;
             expect(
               new Set(gotAll.map((e) => removeTimestampFromTxEntry(e))),
@@ -220,11 +217,9 @@ export const registerLedgerTests = () => {
               ]),
             );
 
-            // retrieve count
             const gotCount: bigint = yield* MempoolDB.retrieveTxCount;
             expect(gotCount).toEqual(2n);
 
-            // clearTxs
             yield* MempoolDB.clearTxs([pTxId1]);
             const afterClear = yield* retrieveAllMempool;
             expect(
@@ -238,7 +233,6 @@ export const registerLedgerTests = () => {
               ]),
             );
 
-            // clearAll
             yield* MempoolDB.clear;
             const afterClearAll = yield* retrieveAllMempool;
             expect(afterClearAll.length).toEqual(0);
@@ -290,12 +284,11 @@ export const registerLedgerTests = () => {
             } while (after !== undefined);
 
             // Rows of one timestamp read in the order they were accepted.
-            const expected = rows;
             expect(retrieved.map((row) => row.tx_id.toString("hex"))).toEqual(
-              expected.map((row) => row.tx_id.toString("hex")),
+              rows.map((row) => row.tx_id.toString("hex")),
             );
             expect(retrieved.map((row) => row.tx.toString("hex"))).toEqual(
-              expected.map((row) => row.tx.toString("hex")),
+              rows.map((row) => row.tx.toString("hex")),
             );
             expect(
               new Set(retrieved.map((row) => row.tx_id.toString("hex"))).size,
@@ -316,7 +309,7 @@ export const registerLedgerTests = () => {
             expect(
               snapshotRows.map((row) => row.tx_id.toString("hex")),
             ).toEqual(
-              expected
+              rows
                 .filter(
                   (row) =>
                     row.time_stamp_tz.getTime() <= snapshotBound.getTime(),
@@ -371,12 +364,10 @@ export const registerLedgerTests = () => {
               [txEntry1, txEntry2],
             )}`;
 
-            // retrieve tx cbor by hash
             const gotOne =
               yield* ProcessedMempoolDB.retrieveTxCborByHash(txId1);
             expect(toHex(gotOne)).toEqual(toHex(tx1));
 
-            // retrieve tx cbors by hashes
             const gotMany = yield* ProcessedMempoolDB.retrieveTxCborsByHashes([
               txId1,
               txId2,
@@ -385,7 +376,6 @@ export const registerLedgerTests = () => {
               new Set([toHex(tx1), toHex(tx2)]),
             );
 
-            // retrieve all
             const gotAll = yield* ProcessedMempoolDB.retrieve;
             expect(
               new Set(gotAll.map((e) => removeTimestampFromTxEntry(e))),
@@ -402,7 +392,6 @@ export const registerLedgerTests = () => {
               ]),
             );
 
-            // clear all
             yield* ProcessedMempoolDB.clear;
             const afterClearAll = yield* ProcessedMempoolDB.retrieve;
             expect(afterClearAll.length).toEqual(0);
@@ -428,16 +417,13 @@ export const registerLedgerTests = () => {
     it.effect("insert, retrieve all, clearUTxOs, clearAll", () =>
       isolatedDb(
         Effect.gen(function* () {
-          // insert
           yield* MempoolLedgerDB.insert([ledgerEntry1, ledgerEntry2]);
 
-          // retrieve all
           const all = yield* MempoolLedgerDB.retrieve;
           expect(
             new Set(all.map((e) => removeTimestampFromLedgerEntry(e))),
           ).toStrictEqual(new Set([ledgerEntry1, ledgerEntry2]));
 
-          // clear UTxOs
           yield* MempoolLedgerDB.clearUTxOs([
             ledgerEntry1[LedgerUtils.Columns.OUTREF],
           ]);
@@ -446,7 +432,6 @@ export const registerLedgerTests = () => {
             new Set(afterClear.map((e) => removeTimestampFromLedgerEntry(e))),
           ).toStrictEqual(new Set([ledgerEntry2]));
 
-          // clear all
           yield* MempoolLedgerDB.clear;
           const afterClearAll = yield* MempoolLedgerDB.retrieve;
           expect(afterClearAll.length).toEqual(0);
@@ -459,16 +444,13 @@ export const registerLedgerTests = () => {
     it.effect("insert multiple, retrieve", () =>
       isolatedDb(
         Effect.gen(function* () {
-          // insert
           yield* ConfirmedLedgerDB.insertMultiple([ledgerEntry1, ledgerEntry2]);
 
-          // retrieve all
           const all = yield* ConfirmedLedgerDB.retrieve;
           expect(
             new Set(all.map((e) => removeTimestampFromLedgerEntry(e))),
           ).toStrictEqual(new Set([ledgerEntry1, ledgerEntry2]));
 
-          // clear UTxOs
           yield* ConfirmedLedgerDB.clearUTxOs([
             ledgerEntry1[LedgerUtils.Columns.OUTREF],
           ]);
@@ -477,7 +459,6 @@ export const registerLedgerTests = () => {
             new Set(afterClear.map((e) => removeTimestampFromLedgerEntry(e))),
           ).toStrictEqual(new Set([ledgerEntry2]));
 
-          // clear all
           yield* ConfirmedLedgerDB.clear;
           const afterClearAll = yield* ConfirmedLedgerDB.retrieve;
           expect(afterClearAll.length).toEqual(0);

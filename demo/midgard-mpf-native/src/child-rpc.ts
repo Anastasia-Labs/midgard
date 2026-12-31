@@ -412,18 +412,6 @@ export class NativeChildRpc {
     this.failureHandler?.(error);
   }
 
-  public unref(): void {
-    this.child.unref();
-    for (const stream of [
-      this.child.stdin,
-      this.child.stdout,
-      this.child.stderr,
-    ]) {
-      const candidate = stream as unknown as { unref?: () => void };
-      candidate.unref?.();
-    }
-  }
-
   public async close(): Promise<void> {
     if (this.closed) return;
     await this.request(
@@ -437,7 +425,6 @@ export class NativeChildRpc {
     this.child.stdin.end();
     // ShutdownAck precedes the final flush and release of the database lock.
     if (this.child.exitCode === null && this.child.signalCode === null) {
-      this.child.ref();
       await once(this.child, "exit");
     }
   }

@@ -1,7 +1,4 @@
-import { expect } from "vitest";
-
 import { OBSERVER_ORDER_INVALID_ITEM_BUDGET } from "../src/observer-order-invalid/family.js";
-import { type CompleteSignedTransactionMeasurement } from "./support/emulator/measurement.js";
 import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
 
 export const network = "Custom" as const;
@@ -65,17 +62,7 @@ export const CANCELLABLE_STEPS = [
 
 export const coverage = createLifecycleCoverageRecorder();
 
-export const record = (
-  name: string,
-  measurement: CompleteSignedTransactionMeasurement,
-): void => {
-  // Chunk publications and reference-script publications run no script; every
-  // transaction that does must have been evaluated locally.
-  if (measurement.redeemerCount > 0) {
-    expect(measurement.executionMemory, name).toBeGreaterThan(0n);
-    expect(measurement.executionSteps, name).toBeGreaterThan(0n);
-  }
-};
+export { record } from "./support/lifecycle-coverage.js";
 
 export const scanLabel = (prefix: string, ordinal: number) =>
   `${prefix}-step03-scan${(ordinal + 1).toString().padStart(2, "0")}`;

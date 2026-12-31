@@ -8,12 +8,12 @@ import {
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
-import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { BlockReplayMaterial } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { buildCountedRoot } from "@al-ft/midgard-fault-proofs/transition-trace/phas";
 import {
   ALICE_ADDR_BYTES,
   type BuiltTestBlock,
+  ledgerRootHexOf,
 } from "@al-ft/midgard-replica/tests/test-block-builder";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -22,12 +22,11 @@ import {
   FUNDED_OUTPUT_LOVELACE,
   makeOutput,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import { ledgerRootOver } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-export const OPERATOR_VKEY = "11".repeat(28);
-export const ZERO_ROOT = "00".repeat(32);
+const OPERATOR_VKEY = "11".repeat(28);
+const ZERO_ROOT = "00".repeat(32);
 
 const sdkProofToFoldSteps = (proof: SDK.Proof): MidgardMpfProofStep[] =>
   proof.map((step) => {
@@ -157,18 +156,7 @@ export const buildEventBlock = async (input: {
   BuiltTestBlock & { readonly withdrawalEventIds: readonly string[] }
 > => {
   const ledger = new Map<string, Buffer>(input.preLedger);
-  const rootOf = async (entries: ReadonlyMap<string, Buffer>) =>
-    entries.size === 0
-      ? EMPTY_LEDGER_ROOT
-      : (
-          await ledgerRootOver(
-            [...entries].map(([key, output]) => ({
-              outRef: Buffer.from(key, "hex"),
-              output,
-            })),
-          )
-        ).toString("hex");
-  const preRoot = await rootOf(ledger);
+  const preRoot = await ledgerRootHexOf(ledger);
   let currentRoot = preRoot;
   const userEvents = new Map<
     string,
@@ -216,7 +204,7 @@ export const buildEventBlock = async (input: {
         userEvents.set(idCbor, []);
       }
     }
-    const postRoot = await rootOf(ledger);
+    const postRoot = await ledgerRootHexOf(ledger);
     body.transition_trace.push([
       encodeTransitionIntegerCbor(BigInt(index)).toString("hex"),
       encodeTransitionStepCbor({

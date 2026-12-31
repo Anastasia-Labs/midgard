@@ -14,7 +14,6 @@
  * Request shapes (`bigint` values are encoded as `{"__bigint":"<decimal>"}`):
  *
  *   { "operation": "plutusDataParse",  "cmlMainPath": "...", "depth": 4043 }
- *   { "operation": "transactionParse", "cmlMainPath": "...", "signedTxHex": "..." }
  *   { "operation": "emulatorAdmission",
  *     "signedTxHex": "...", "expectedDatumHex": "...",
  *     "account": { "privateKey": "...", "address": "...",
@@ -23,11 +22,8 @@
  */
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 const reviveBigints = (value) => {
   if (Array.isArray(value)) return value.map(reviveBigints);
@@ -77,29 +73,6 @@ const main = async () => {
     };
   }
 
-  if (request.operation === "transactionParse") {
-    const CML = require(request.cmlMainPath);
-    const started = process.hrtime.bigint();
-    const transaction = CML.Transaction.from_cbor_hex(request.signedTxHex);
-    const datumHex = transaction
-      .body()
-      .outputs()
-      .get(0)
-      .datum()
-      .as_datum()
-      .to_cbor_hex();
-    return {
-      ok: true,
-      operation: request.operation,
-      roundTripIsInput: transaction.to_cbor_hex() === request.signedTxHex,
-      datumHex,
-      txIdHex: Buffer.from(
-        CML.hash_transaction(transaction.body()).to_raw_bytes(),
-      ).toString("hex"),
-      elapsedMs: Number(process.hrtime.bigint() - started) / 1e6,
-    };
-  }
-
   if (request.operation === "emulatorAdmission") {
     // Resolved from this file's directory so it picks up exactly the
     // `@lucid-evolution/lucid` (and therefore exactly the CML wasm) that the
@@ -129,7 +102,6 @@ const main = async () => {
           ? admitted[0].datum.length / 2
           : null,
       elapsedMs: Number(process.hrtime.bigint() - started) / 1e6,
-      runnerDirectory: HERE,
     };
   }
 

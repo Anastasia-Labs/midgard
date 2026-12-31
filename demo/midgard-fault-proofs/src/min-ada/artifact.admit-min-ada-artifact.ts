@@ -6,13 +6,13 @@ import {
 import {
   admitNativeInclusionArtifact,
   canonicalHex,
+  canonicalHexList,
   canonicalNaturalString,
   EVEN_HEX,
   exactArtifactRecord,
 } from "../workflow/native-index-artifact.js";
 import {
   type AdmittedMinAdaArtifact,
-  canonicalHexList,
   common,
   MIN_ADA_ARTIFACT,
   minAdaTxDetectionId,

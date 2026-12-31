@@ -1,7 +1,6 @@
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
-  deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardNativeTxCompact,
   ledgerEd25519SignatureReady,
   midgardFieldCarriageBounds,
@@ -22,6 +21,7 @@ import {
   makeNativeTx,
 } from "./emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
+import { nativeWitnessSet } from "./final-catalogue-emulator.build-min-ada-tx-emulator-fixture.js";
 import { setupFraudulentBlock } from "./submit-init/removal.js";
 
 /**
@@ -179,17 +179,6 @@ export const buildInvalidSignatureBlockFixture = async (
   };
 };
 
-const witnessSetCompactOf = (
-  nativeTx: MidgardNativeTxFull,
-): SDK.NativeTxWitnessSetCompact => {
-  const compact = deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet);
-  return {
-    addr_tx_wits_hash: compact.addrTxWitsHash.toString("hex"),
-    script_tx_wits_hash: compact.scriptTxWitsHash.toString("hex"),
-    redeemer_tx_wits_hash: compact.redeemerTxWitsHash.toString("hex"),
-  };
-};
-
 /**
  * One committed transaction whose field-7 preimage is `decoyWitnessCount`
  * genuinely-signing witnesses plus one accused witness, in that order.
@@ -248,7 +237,7 @@ export const buildInvalidSignatureSubject = async ({
     nativeTxId: fixture.nativeTxId,
     nativeTxCompactCbor: fixture.nativeTxCompactCbor,
     addrTxWits,
-    witnessSetCompact: witnessSetCompactOf(nativeTx),
+    witnessSetCompact: nativeWitnessSet(nativeTx),
     badAddrTxWitIndex: BigInt(accusedIndex),
     transactionsRoot: fixture.transactionsRoot,
     l2TransactionCount: fixture.l2TransactionCount,

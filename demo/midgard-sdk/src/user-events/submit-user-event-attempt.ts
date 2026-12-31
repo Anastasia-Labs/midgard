@@ -22,7 +22,6 @@ import { type UserSubmissionAttempt } from "./submit-user-event-types.js";
 import {
   type SubmitWithdrawalConfig,
   type WithdrawalBodyInput,
-  type WithdrawalBuildMetadata,
   type WithdrawalRefundDatumInput,
 } from "./withdrawal.js";
 
@@ -49,9 +48,9 @@ const depositIntentHash = (intent: UserDepositIntent): string =>
         ? []
         : [aikenSerialisedPlutusDataCborPreservingMapOrder(intent.l2Datum)],
       intent.lovelace,
-      Object.entries(intent.additionalAssets)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([unit, amount]) => [unit, amount]),
+      Object.entries(intent.additionalAssets).sort(([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      ),
       intent.structuralLovelace === undefined
         ? []
         : [intent.structuralLovelace],
@@ -95,10 +94,6 @@ export const userSubmissionIntentHash: {
   kind === "Deposit"
     ? depositIntentHash(intent as UserDepositIntent)
     : withdrawalIntentHash(intent as UserWithdrawalIntent);
-
-export const withdrawalEventIdFromBuildMetadata = (
-  metadata: WithdrawalBuildMetadata,
-): string => metadata.withdrawalEventIdCbor;
 
 const HASH_PATTERN = /^[0-9a-f]{64}$/u;
 

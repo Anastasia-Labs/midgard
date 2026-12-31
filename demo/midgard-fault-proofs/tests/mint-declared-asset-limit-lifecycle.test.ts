@@ -119,7 +119,6 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
       },
     });
     const registered = await registeredContracts(harness);
-    // The carriage this run publishes, read back by its steps.
     const { applied, contracts, catalogue, category } = registered;
     const rows: (readonly [string, Measurement])[] = [];
     const measured = measureSubmissions(harness.emulator, rows);
@@ -916,7 +915,6 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
       },
     });
     const registered = await registeredContracts(harness);
-    // The carriage this run publishes, read back by its steps.
     const { contracts, catalogue, category } = registered;
     const rows: (readonly [string, Measurement])[] = [];
     const measured = measureSubmissions(harness.emulator, rows);

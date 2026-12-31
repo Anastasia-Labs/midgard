@@ -33,6 +33,9 @@ import {
 import {
   buildResolvedOutputNonCanonicalStep01PreStateFinishStep,
   buildResolvedOutputNonCanonicalStep01PreStateStageEvent,
+  fail,
+  FAMILY,
+  type PreStateEitherState,
   RESOLVED_OUTPUT_PRE_STATE_MAX_INLINE_PROOF_BYTES,
   shouldUseStagedResolvedOutputPreState,
 } from "./submit-step-01-pre-state.staged.js";
@@ -44,37 +47,13 @@ export {
   shouldUseStagedResolvedOutputPreState,
 };
 
-const FAMILY = "resolved-output-non-canonical";
-
-const fail = (message: string): never => {
-  throw new Error(`${FAMILY}: ${message}`);
-};
-
-type PreStateEitherState =
-  | {
-      readonly PendingInput: {
-        readonly subject: unknown;
-        readonly source_kind: bigint;
-        readonly input_index: bigint;
-      };
-    }
-  | {
-      readonly StagedEvent: {
-        readonly subject: unknown;
-        readonly source_kind: bigint;
-        readonly input_index: bigint;
-        readonly step_index: bigint;
-      };
-    };
-
 /**
  * Binds the thread's pending input to the ledger before its own event.
  *
  * Uses Arm 0 (`BindInline`) for small inline proofs; automatically dispatches
  * Arms 1–2 (`StageEvent` -> `StagedEventV1` -> `FinishStep`, supporting
  * `mpf_chunked_verify`) when the thread is already staged, proof chunks are
- * supplied, `forceStaged` is set, or combined inline proof bytes exceed the
- * single-tx budget.
+ * supplied, or combined inline proof bytes exceed the single-tx budget.
  */
 export const buildResolvedOutputNonCanonicalStep01PreState = async ({
   lucid,
@@ -88,7 +67,6 @@ export const buildResolvedOutputNonCanonicalStep01PreState = async ({
   preState,
   publishedEventProofChunks,
   publishedStepProofChunks,
-  forceStaged = false,
   referenceScriptUtxo,
   witnessReferenceScripts,
 }: {
@@ -103,7 +81,6 @@ export const buildResolvedOutputNonCanonicalStep01PreState = async ({
   readonly preState: ResolvedOutputPreStateMaterial;
   readonly publishedEventProofChunks?: readonly PublishedProofChunk[];
   readonly publishedStepProofChunks?: readonly PublishedProofChunk[];
-  readonly forceStaged?: boolean;
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }) => {
@@ -143,7 +120,6 @@ export const buildResolvedOutputNonCanonicalStep01PreState = async ({
     });
   }
   const wantsStaged =
-    forceStaged ||
     (publishedEventProofChunks !== undefined &&
       publishedEventProofChunks.length > 0) ||
     (publishedStepProofChunks !== undefined &&

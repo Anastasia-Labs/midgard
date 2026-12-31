@@ -1,4 +1,3 @@
-import { computeHash28 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -31,6 +30,7 @@ import {
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { driveDirectReceiveLifecycle } from "./support/direct-receive-lifecycle.js";
 import { maximumDirectReceiveOutputs } from "./support/direct-receive-max-fixture.js";
+import { directThreadUnit } from "./support/direct-source-fixture.js";
 import { driveDirectSourceLifecycle } from "./support/direct-source-lifecycle.js";
 import { prepareDirectSourceResourceFixture } from "./support/direct-source-resource-fixture.js";
 import { measureDirectSourceResourcePath } from "./support/direct-source-resource-measurement.js";
@@ -110,12 +110,7 @@ it.each(["A-N", "A-F", "R-F"] as const)(
     );
     const account = generateEmulatorAccount({ lovelace: 40_000_000_000n });
     const prover = getAddressDetails(account.address).paymentCredential!.hash;
-    const unit =
-      policy +
-      "0000002b" +
-      computeHash28(SDK.encodeHeaderCbor(material.sourceBound.header)).toString(
-        "hex",
-      );
+    const unit = directThreadUnit(policy, material);
     // A seeded, already carried source tests this prefix's real spending/yield
     // composition; full source inclusion/Init/family terminal is a separate gate.
     const startDatum = Data.to(

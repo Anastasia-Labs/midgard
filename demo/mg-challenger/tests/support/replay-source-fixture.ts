@@ -51,8 +51,6 @@ export const replaySource = (
       forcedOrderAddressHex: "70" + "04".repeat(28),
     },
     userEvents: {
-      hubOraclePolicyId: D.hubOracleMint,
-      blueprintHash: "00".repeat(32),
       event: async () => {
         throw new Error("checkpoint read does not read events");
       },
