@@ -222,12 +222,6 @@ pub(crate) fn build_scratch_root_from_payload(payload: &[u8]) -> Result<Hash, St
             "Architecture G scratch entry count {count} exceeds cap {ABSOLUTE_MAX_OPS}"
         ));
     }
-    if count == 0 {
-        if cursor != payload.len() {
-            return Err("Architecture G BuildScratchRoot has trailing bytes".to_owned());
-        }
-        return Ok(EMPTY_ROOT);
-    }
     let mut entries = Vec::with_capacity(count);
     for _ in 0..count {
         let key_len = read_le_u32(payload, &mut cursor, "key length")? as usize;

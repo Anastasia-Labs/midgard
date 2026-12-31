@@ -138,11 +138,7 @@ pub(crate) fn encode_stored_node(node: &Node, epoch: u64) -> Result<Vec<u8>, Str
 
 /// Decodes a canonical packed binary storage record and authenticates its
 /// content hash against `hash`.
-pub(crate) fn decode_stored_node(
-    hash: Hash,
-    bytes: &[u8],
-    verify_hash: bool,
-) -> Result<(u64, Node), String> {
+pub(crate) fn decode_stored_node(hash: Hash, bytes: &[u8]) -> Result<(u64, Node), String> {
     let mut reader = Reader::new(bytes);
     let epoch = reader.u64()?;
     let kind = reader.u8()?;
@@ -156,14 +152,12 @@ pub(crate) fn decode_stored_node(
             if reader.remaining() != 0 {
                 return Err("KV stored MPF leaf has trailing bytes".to_owned());
             }
-            if verify_hash {
-                let key_path = path_nibbles(&key);
-                if !key_path.ends_with(&prefix) {
-                    return Err("KV stored MPF leaf prefix does not match key path".to_owned());
-                }
-                if leaf_hash(&prefix, &value)? != hash {
-                    return Err("KV stored MPF leaf content hash mismatch".to_owned());
-                }
+            let key_path = path_nibbles(&key);
+            if !key_path.ends_with(&prefix) {
+                return Err("KV stored MPF leaf prefix does not match key path".to_owned());
+            }
+            if leaf_hash(&prefix, &value)? != hash {
+                return Err("KV stored MPF leaf content hash mismatch".to_owned());
             }
             Node::Leaf {
                 hash,
@@ -188,7 +182,7 @@ pub(crate) fn decode_stored_node(
                 return Err("KV stored MPF branch has trailing bytes".to_owned());
             }
             let merkle = branch_merkle(&children);
-            if verify_hash && branch_hash(&prefix, &merkle) != hash {
+            if branch_hash(&prefix, &merkle) != hash {
                 return Err("KV stored MPF branch content hash mismatch".to_owned());
             }
             Node::Branch {

@@ -481,6 +481,9 @@ where
                 ));
             }
         };
+        if decoded.script_ref.is_some() {
+            ref_script_outputs.push(Arc::clone(&decoded));
+        }
         if entry.is_spend {
             match decoded.address.payment.kind {
                 CredentialKind::Script => {
@@ -504,14 +507,8 @@ where
                     }
                 }
             }
-            if decoded.script_ref.is_some() {
-                ref_script_outputs.push(Arc::clone(&decoded));
-            }
             resolved_spent.push((entry.outref, decoded));
         } else {
-            if decoded.script_ref.is_some() {
-                ref_script_outputs.push(Arc::clone(&decoded));
-            }
             resolved_refs.push((entry.outref, decoded));
         }
     }
@@ -1438,7 +1435,6 @@ pub fn validate_batch_stateful<'a>(
         }
         let components: Vec<Vec<usize>> = comp_by_root.into_values().collect();
 
-        // Execute all conflict components IN PARALLEL across Rayon!
         let eval_component =
             |comp: &Vec<usize>| -> Vec<(usize, Result<Vec<ScriptExUnits>, Rejection>)> {
                 let mut comp_spent: AHashSet<[u8; 38]> = AHashSet::new();
@@ -1559,7 +1555,6 @@ pub fn validate_batch_stateful<'a>(
     // Any remaining pending nodes had a rejected ancestor.
     for i in 0..n {
         if status[i] == Status::Pending {
-            status[i] = Status::Rejected;
             rejected.push(RejectedBatchTx {
                 input_index: candidates[i].0,
                 rejection: Rejection::new(

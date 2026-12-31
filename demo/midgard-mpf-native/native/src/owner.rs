@@ -66,10 +66,6 @@ fn read_adoption(reader: &mut impl Read, mut request: RpcFrame) -> Result<RpcFra
     }
 }
 
-pub fn run_owner_rpc() -> Result<(), String> {
-    run_owner_rpc_with_db(None)
-}
-
 pub fn run_owner_rpc_with_db(db_path: Option<PathBuf>) -> Result<(), String> {
     let mut epoch = [0u8; 16];
     File::open("/dev/urandom")

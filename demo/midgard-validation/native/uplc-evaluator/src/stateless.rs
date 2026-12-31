@@ -23,8 +23,8 @@ use crate::tx_v1::{
     classify_forced_output_item, decode_midgard_tx_output, decode_mint_field, decode_observer_item,
     decode_outref_38, decode_raw_envelope, decode_redeemer_item, decode_vkey_witness_item,
     extract_tx_outrefs, locate_first_witness_script_fault, DecodedLedgerTx, DecodedOutput,
-    ForcedOutputFault, RawEnvelope, ScriptWitness, SourceKind, WitnessScriptFault,
-    WitnessScriptFaultClass, MAX_TX_EXECUTION_CPU, MAX_TX_EXECUTION_MEM,
+    ForcedOutputFault, ScriptWitness, SourceKind, WitnessScriptFault, WitnessScriptFaultClass,
+    MAX_TX_EXECUTION_CPU, MAX_TX_EXECUTION_MEM,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -197,7 +197,6 @@ fn script_item_rejection(tx_id: [u8; 32], fault: WitnessScriptFault) -> Rejectio
 }
 
 fn decode_non_script_fields<'a>(
-    envelope: &RawEnvelope<'_>,
     field_items: &[Vec<&'a [u8]>; 9],
     precomputed_vkey_hashes: &[[u8; 28]],
     output_limit: Option<usize>,
@@ -292,12 +291,11 @@ fn decode_non_script_fields<'a>(
     // 8: redeemers (canonical Data required for both sources in decodeRedeemers)
     let mut redeemers = Vec::with_capacity(field_items[8].len());
     for item in &field_items[8] {
-        let red = decode_redeemer_item(item, true)
+        let red = decode_redeemer_item(item)
             .map_err(|e| (RejectCode::InvalidFieldType, e.message, None))?;
         redeemers.push(red);
     }
 
-    let _ = envelope;
     Ok((
         spend_inputs,
         reference_inputs,
@@ -311,6 +309,38 @@ fn decode_non_script_fields<'a>(
         witness_key_set,
         redeemers,
     ))
+}
+
+/// Appends the witness of each field-6 item. Every item's envelope header must already
+/// be known to parse; a malformed native script is recorded, not rejected.
+fn push_envelope_witnesses<'a>(
+    items: &[&'a [u8]],
+    script_witnesses: &mut Vec<ScriptWitness<'a>>,
+    has_plutus_witness: &mut bool,
+) {
+    for (index, item) in items.iter().enumerate() {
+        let (lang, payload) = parse_versioned_script_envelope(item).unwrap();
+        let hash = blake2b_224_prefixed(lang.hash_prefix(), payload);
+        if lang != ScriptLanguage::NativeCardano {
+            *has_plutus_witness = true;
+        }
+        let (native_script, malformed_native) = if lang == ScriptLanguage::NativeCardano {
+            match crate::native_script::decode_native_script(payload) {
+                Ok(ns) => (Some(ns), false),
+                Err(_) => (None, true),
+            }
+        } else {
+            (None, false)
+        };
+        script_witnesses.push(ScriptWitness {
+            index,
+            language: lang,
+            script_bytes: payload,
+            hash,
+            native_script,
+            malformed_native,
+        });
+    }
 }
 
 /// Validates a single transaction through Phase A (`ValidationMachineV1` phases 1–7).
@@ -400,16 +430,11 @@ pub fn validate_phase_a_single(
         witness_key_hashes,
         witness_key_set,
         redeemers,
-    ) = match decode_non_script_fields(
-        &envelope,
-        &parsed_fields,
-        &field_check.vkey_hashes,
-        output_limit,
-    ) {
+    ) = match decode_non_script_fields(&parsed_fields, &field_check.vkey_hashes, output_limit) {
         Ok(tuple) => tuple,
         Err((code, detail, subject)) => {
-            // Mirror validatePhaseASingleFromBytes: if a forced tx has a script fault
-            // while a non-script field failed? No, non-script decode errors reject at canonicalDecode.
+            // A non-script decode error rejects at canonicalDecode, even if a forced
+            // tx also has a script fault.
             return Err(Rejection::new(
                 report_tx_id,
                 code,
@@ -471,80 +496,33 @@ pub fn validate_phase_a_single(
             )
         {
             is_raw_projection = true;
-            for (index, item) in parsed_fields[6].iter().enumerate() {
-                let (lang, payload) = parse_versioned_script_envelope(item).unwrap();
-                let hash = blake2b_224_prefixed(lang.hash_prefix(), payload);
-                if lang != ScriptLanguage::NativeCardano {
-                    has_plutus_witness = true;
-                }
-                let (native_script, malformed_native) = if lang == ScriptLanguage::NativeCardano {
-                    match crate::native_script::decode_native_script(payload) {
-                        Ok(ns) => (Some(ns), false),
-                        Err(_) => (None, true),
-                    }
-                } else {
-                    (None, false)
-                };
-                script_witnesses.push(ScriptWitness {
-                    index,
-                    language: lang,
-                    script_bytes: payload,
-                    hash,
-                    native_script,
-                    malformed_native,
-                });
-            }
-        } else if forced {
-            if let Some(fault) = first_fault {
-                let prefix_headers_ok = parsed_fields[6][..fault.item_index]
-                    .iter()
-                    .all(|item| parse_versioned_script_envelope(item).is_some());
-                if prefix_headers_ok {
-                    is_raw_projection = true;
-                    held_script_fault = Some(fault);
-                    for (index, item) in parsed_fields[6][..fault.item_index].iter().enumerate() {
-                        let (lang, payload) = parse_versioned_script_envelope(item).unwrap();
-                        let hash = blake2b_224_prefixed(lang.hash_prefix(), payload);
-                        if lang != ScriptLanguage::NativeCardano {
-                            has_plutus_witness = true;
-                        }
-                        let (native_script, malformed_native) =
-                            if lang == ScriptLanguage::NativeCardano {
-                                match crate::native_script::decode_native_script(payload) {
-                                    Ok(ns) => (Some(ns), false),
-                                    Err(_) => (None, true),
-                                }
-                            } else {
-                                (None, false)
-                            };
-                        script_witnesses.push(ScriptWitness {
-                            index,
-                            language: lang,
-                            script_bytes: payload,
-                            hash,
-                            native_script,
-                            malformed_native,
-                        });
-                    }
-                } else {
-                    return Err(Rejection::new(
-                        report_tx_id,
-                        RejectCode::InvalidFieldType,
-                        Some(format!(
-                            "script witness {} is not a canonical versioned script",
-                            fault.item_index
-                        )),
-                        ConsensusPhase::CanonicalDecode,
-                        script_item_rejection(report_tx_id, fault).subject,
-                    ));
-                }
+            push_envelope_witnesses(
+                &parsed_fields[6],
+                &mut script_witnesses,
+                &mut has_plutus_witness,
+            );
+        } else if let (true, Some(fault)) = (forced, first_fault) {
+            let prefix_headers_ok = parsed_fields[6][..fault.item_index]
+                .iter()
+                .all(|item| parse_versioned_script_envelope(item).is_some());
+            if prefix_headers_ok {
+                is_raw_projection = true;
+                held_script_fault = Some(fault);
+                push_envelope_witnesses(
+                    &parsed_fields[6][..fault.item_index],
+                    &mut script_witnesses,
+                    &mut has_plutus_witness,
+                );
             } else {
                 return Err(Rejection::new(
                     report_tx_id,
                     RejectCode::InvalidFieldType,
-                    Some("script_tx_wits is not a canonical versioned script list".to_string()),
+                    Some(format!(
+                        "script witness {} is not a canonical versioned script",
+                        fault.item_index
+                    )),
                     ConsensusPhase::CanonicalDecode,
-                    None,
+                    script_item_rejection(report_tx_id, fault).subject,
                 ));
             }
         } else {
@@ -563,15 +541,12 @@ pub fn validate_phase_a_single(
         || envelope.script_integrity_hash != EMPTY_NULL_ROOT;
 
     let ledger_tx = DecodedLedgerTx {
-        source_kind: input.source_kind,
         tx_id: envelope.tx_id,
-        validity: envelope.validity,
         fee: envelope.fee,
         network_id: envelope.network_id(),
         validity_interval_start: envelope.validity_interval_start,
         validity_interval_end: envelope.validity_interval_end,
         script_integrity_hash: envelope.script_integrity_hash,
-        auxiliary_data_hash: envelope.auxiliary_data_hash,
         spend_inputs,
         reference_inputs,
         outputs,

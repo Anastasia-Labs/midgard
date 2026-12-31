@@ -81,7 +81,7 @@ func (t wireTip) MarshalCBOR() ([]byte, error) {
 }
 
 // Inbound headers. Every field a type admits is listed; any other key is
-// refused by the decoder. Required fields are checked by validate().
+// refused by the decoder.
 
 type helloHeader struct {
 	Type              string  `cbor:"type"`

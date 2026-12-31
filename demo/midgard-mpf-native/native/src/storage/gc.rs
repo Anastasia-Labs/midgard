@@ -162,11 +162,7 @@ impl KvStore {
                     crate::hex(&target_root)
                 ));
             }
-            if entry.flags & ROOT_FLAG_CANONICAL != 0 {
-                (entry.latest_epoch, false)
-            } else {
-                (entry.latest_epoch, true)
-            }
+            (entry.latest_epoch, entry.flags & ROOT_FLAG_CANONICAL == 0)
         };
 
         if is_side {

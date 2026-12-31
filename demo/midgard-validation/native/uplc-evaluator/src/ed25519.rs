@@ -233,18 +233,6 @@ mod tests {
         let t4 = CompressedEdwardsY(t4_bytes).decompress().unwrap();
         let pt_a = CompressedEdwardsY(pk).decompress().unwrap();
         let mixed_a = (pt_a + t4).compress().to_bytes();
-        let r_pt = CompressedEdwardsY(sig[..32].try_into().unwrap())
-            .decompress()
-            .unwrap();
-        let mut mh = Sha512::new();
-        mh.update(&sig[..32]);
-        mh.update(mixed_a);
-        mh.update(msg);
-        let h_mixed = Scalar::from_bytes_mod_order_wide(&mh.finalize().into());
-        // Construct a bogus signature that satisfies [S]B + [L - h](A + T) == R
-        // (would fool naive `&(-h), &point_a` whenever h mod 4 != (L - h) mod 4,
-        // wait: for any h, [L]T != 0 because L = 5 mod 8 -> L = 1 mod 4!).
-        let _ = (r_pt, h_mixed);
         assert!(!verify_ledger_ed25519(&mixed_a, msg, &sig));
     }
 }

@@ -37,7 +37,6 @@ const (
 type nodeConn struct {
 	conn      *ouroboros.Connection
 	socket    net.Conn
-	errors    chan error
 	dead      chan struct{}
 	deathOnce sync.Once
 	cause     error
@@ -195,7 +194,7 @@ func dialNode(ctx context.Context, socketPath string, networkMagic uint32, prima
 		_ = socket.Close()
 		return nil, &dialError{code: handshakeFailureCode(err), cause: fmt.Errorf("node handshake: %w", err)}
 	}
-	node := &nodeConn{conn: conn, socket: socket, errors: errorChan, dead: make(chan struct{})}
+	node := &nodeConn{conn: conn, socket: socket, dead: make(chan struct{})}
 	// The stock N2C state map lets RequestNext be written while the node
 	// holds agency in CanAwait, so the credited requests stay pipelined on
 	// the wire; each one's transition is applied when agency returns.

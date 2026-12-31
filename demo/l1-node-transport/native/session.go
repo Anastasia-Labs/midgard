@@ -28,7 +28,6 @@ const (
 
 type session struct {
 	ctx          context.Context
-	cancel       context.CancelFunc
 	socketPath   string
 	networkMagic uint32
 	diagnostics  io.Writer
@@ -505,7 +504,7 @@ func runSession(in io.Reader, out io.Writer, diagnostics io.Writer, stop <-chan 
 		return exitNodeAvailable
 	}
 	s := &session{
-		ctx: ctx, cancel: cancel, socketPath: hello.SocketPath, networkMagic: uint32(*hello.NetworkMagic),
+		ctx: ctx, socketPath: hello.SocketPath, networkMagic: uint32(*hello.NetworkMagic),
 		diagnostics: diagnostics, out: writer, primary: primary,
 		streams: map[uint64]*csStream{}, done: make(chan struct{}),
 	}
@@ -544,12 +543,7 @@ func runSession(in io.Reader, out io.Writer, diagnostics io.Writer, stop <-chan 
 				return
 			}
 			if err := s.dispatch(f); err != nil {
-				var refusal *requestError
-				if errors.As(err, &refusal) {
-					s.fatal("client_protocol_violation", refusal)
-				} else {
-					s.fatal("client_protocol_violation", err)
-				}
+				s.fatal("client_protocol_violation", err)
 				return
 			}
 			select {

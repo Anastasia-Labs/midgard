@@ -432,8 +432,7 @@ pub fn decode_midgard_tx_output(bytes: &[u8]) -> Result<DecodedOutput<'_>, Force
                     cursor = end;
                     script_ref_span = Some((start, end));
                 } else {
-                    // Key 3 is the last possible key in the map; if it fails CBOR skip,
-                    // determine whether key 3 itself is malformed reference script vs invalid output.
+                    // Key 3 is the last possible key, so nothing later can change this class.
                     return Err(ForcedOutputFaultClass::InvalidOutput);
                 }
             }
@@ -534,8 +533,6 @@ pub fn decode_outref_38(item: &[u8]) -> Result<([u8; 38], [u8; 32], u16), CborEr
 
 /// Raw canonical V1 transaction envelope slices (zero-copy over input `tx_cbor`).
 pub struct RawEnvelope<'a> {
-    #[allow(dead_code)]
-    pub source_kind: SourceKind,
     pub validity: Option<u64>, // Some(0 = TxIsValid | 1 = TxIsInvalid) for Normal; None for Forced
     pub fields: [&'a [u8]; 9], // §2.5 order: 0 spend, 1 ref, 2 outputs, 3 observers, 4 signers, 5 mint, 6 scripts, 7 addrs, 8 redeemers
     pub fee: u64,
@@ -763,7 +760,6 @@ pub fn decode_raw_envelope(
     }
 
     Ok(RawEnvelope {
-        source_kind,
         validity,
         fields,
         fee,
@@ -960,18 +956,12 @@ pub struct ScriptWitness<'a> {
 
 #[derive(Debug, Clone)]
 pub struct DecodedLedgerTx<'a> {
-    #[allow(dead_code)]
-    pub source_kind: SourceKind,
     pub tx_id: [u8; 32],
-    #[allow(dead_code)]
-    pub validity: Option<u64>,
     pub fee: u64,
     pub network_id: Option<u64>,
     pub validity_interval_start: Option<u64>,
     pub validity_interval_end: Option<u64>,
     pub script_integrity_hash: [u8; 32],
-    #[allow(dead_code)]
-    pub auxiliary_data_hash: [u8; 32],
     pub spend_inputs: Vec<[u8; 38]>,
     pub reference_inputs: Vec<[u8; 38]>,
     pub outputs: Vec<Arc<DecodedOutput<'a>>>,
@@ -1077,10 +1067,7 @@ pub fn decode_mint_field<'a>(
     Ok((assets, policies))
 }
 
-pub fn decode_redeemer_item(
-    item: &[u8],
-    require_canonical_data: bool,
-) -> Result<LedgerRedeemer<'_>, CborError> {
+pub fn decode_redeemer_item(item: &[u8]) -> Result<LedgerRedeemer<'_>, CborError> {
     if item.first().copied() != Some(0x84) {
         return Err(CborError::new("§5.3 redeemer item must start with 0x84"));
     }
@@ -1102,9 +1089,7 @@ pub fn decode_redeemer_item(
     if next != item.len() {
         return Err(CborError::new("§5.3 redeemer item has trailing bytes"));
     }
-    if require_canonical_data {
-        validate_canonical_plutus_data(data_slice)?;
-    }
+    validate_canonical_plutus_data(data_slice)?;
     Ok(LedgerRedeemer {
         tag: purpose_tag as u8,
         index,

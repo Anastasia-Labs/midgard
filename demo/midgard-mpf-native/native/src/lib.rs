@@ -13,7 +13,7 @@ pub mod storage;
 pub mod witness;
 mod working_tree;
 
-pub use owner::{run_owner_rpc, run_owner_rpc_with_db};
+pub use owner::run_owner_rpc_with_db;
 pub use storage::inspect_db_root;
 
 pub type Hash = [u8; 32];

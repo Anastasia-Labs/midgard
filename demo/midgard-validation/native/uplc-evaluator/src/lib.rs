@@ -945,35 +945,21 @@ fn parse_stateful_params(
 fn parse_block_replay_params(
     params: BlockReplayParamsNapi,
 ) -> NapiResult<(stateful::StatefulParams, block_replay::BlockReplayOptions)> {
-    let min_fee_a = bigint_to_u64(params.min_fee_a, "minFeeA").map_err(napi::Error::from_reason)?;
-    let min_fee_b = bigint_to_u64(params.min_fee_b, "minFeeB").map_err(napi::Error::from_reason)?;
-    let now_cardano_slot_no = bigint_to_u64(params.now_cardano_slot_no, "nowCardanoSlotNo")
-        .map_err(napi::Error::from_reason)?;
-    let zero_time =
-        bigint_to_u64(params.zero_time, "zeroTime").map_err(napi::Error::from_reason)?;
-    let zero_slot =
-        bigint_to_u64(params.zero_slot, "zeroSlot").map_err(napi::Error::from_reason)?;
-    let slot_length =
-        bigint_to_u64(params.slot_length, "slotLength").map_err(napi::Error::from_reason)?;
-    let coins_per_utxo_byte = match params.coins_per_utxo_byte {
-        Some(v) => bigint_to_u64(v, "coinsPerUtxoByte").map_err(napi::Error::from_reason)?,
-        None => tx_v1::DEFAULT_COINS_PER_UTXO_BYTE,
-    };
+    let (stateful_params, _) = parse_stateful_params(StatefulBatchParamsNapi {
+        expected_network_id: params.expected_network_id,
+        min_fee_a: params.min_fee_a,
+        min_fee_b: params.min_fee_b,
+        now_cardano_slot_no: params.now_cardano_slot_no,
+        zero_time: params.zero_time,
+        zero_slot: params.zero_slot,
+        slot_length: params.slot_length,
+        coins_per_utxo_byte: params.coins_per_utxo_byte,
+        enforce_script_budget: params.enforce_script_budget,
+        skip_consensus_check: params.skip_consensus_check,
+        include_deltas: None,
+    })?;
     Ok((
-        stateful::StatefulParams {
-            expected_network_id: u64::from(params.expected_network_id),
-            min_fee_a,
-            min_fee_b,
-            now_cardano_slot_no,
-            l1_slot_config: script_context::L1SlotConfig {
-                zero_time,
-                zero_slot,
-                slot_length,
-            },
-            coins_per_utxo_byte,
-            enforce_script_budget: params.enforce_script_budget.unwrap_or(true),
-            skip_consensus_check: params.skip_consensus_check.unwrap_or(false),
-        },
+        stateful_params,
         block_replay::BlockReplayOptions {
             include_net_deltas: params.include_net_deltas.unwrap_or(true),
             include_step_deltas: params.include_step_deltas.unwrap_or(false),

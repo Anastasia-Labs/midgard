@@ -1043,17 +1043,7 @@ impl WorkingTree {
                     })
                     .collect::<Result<Vec<_>, String>>()?;
                 for (slot_id, hash, merkle) in computed {
-                    match &mut self.slots[slot_id as usize].node {
-                        WorkingNode::Leaf(leaf) => leaf.hash = Some(hash),
-                        WorkingNode::Branch(branch) => {
-                            if let Some(m) = merkle {
-                                branch.merkle = m;
-                            }
-                            branch.merkle_valid = true;
-                            branch.dirty_mask = 0;
-                            branch.hash = Some(hash);
-                        }
-                    }
+                    self.set_hash(slot_id, hash, merkle);
                 }
             }
         }
@@ -1096,6 +1086,12 @@ impl WorkingTree {
     fn flush_one_slot_seq(&mut self, slot_id: u32) -> Result<(), String> {
         self.refresh_branch_child_hashes(slot_id);
         let (hash, merkle) = compute_node_hash(&self.slots[slot_id as usize].node)?;
+        self.set_hash(slot_id, hash, merkle);
+        Ok(())
+    }
+
+    #[inline]
+    fn set_hash(&mut self, slot_id: u32, hash: Hash, merkle: Option<[Hash; 15]>) {
         match &mut self.slots[slot_id as usize].node {
             WorkingNode::Leaf(leaf) => leaf.hash = Some(hash),
             WorkingNode::Branch(branch) => {
@@ -1107,7 +1103,6 @@ impl WorkingTree {
                 branch.hash = Some(hash);
             }
         }
-        Ok(())
     }
 
     fn root_subtree_size(&self, cache: &NodeCache, kv: &KvStore) -> Result<u64, String> {
@@ -1655,9 +1650,7 @@ impl WorkingTree {
             }
         }
 
-        if self.slots.capacity() < self.slots.len() + total_ops * 2 {
-            self.slots.reserve(total_ops * 2);
-        }
+        self.slots.reserve(total_ops * 2);
         let proof_duration_ns =
             u64::try_from(proof_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
 
@@ -1731,9 +1724,7 @@ impl WorkingTree {
             path_offset = end;
         }
 
-        if !fetched_cold.is_empty() {
-            cache.insert_many(fetched_cold);
-        }
+        cache.insert_many(fetched_cold);
 
         if let Err(error) = result {
             if let Some(undo_log) = undo {

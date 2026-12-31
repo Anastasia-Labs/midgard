@@ -39,10 +39,7 @@ fn main() {
         })
     });
 
-    let result = match db_path {
-        Some(path) => midgard_mpf_event_flat_wasm::run_owner_rpc_with_db(Some(path)),
-        None => midgard_mpf_event_flat_wasm::run_owner_rpc(),
-    };
+    let result = midgard_mpf_event_flat_wasm::run_owner_rpc_with_db(db_path);
     if let Err(error) = result {
         eprintln!("{error}");
         std::process::exit(1);
