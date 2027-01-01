@@ -42,7 +42,7 @@ hubOracleAssetName :: C.AssetName
 hubOracleAssetName = C.UnsafeAssetName $ BS8.pack "MIDGARD_HUB_ORACLE"
 
 lostDefenseReceiptPolicyId :: C.PolicyId
-lostDefenseReceiptPolicyId = C.PolicyId . C.hashScript . C.PlutusScript C.plutusScriptVersion . C.PlutusScriptSerialised $ serialiseUPLC alwaysFailsUPLC
+lostDefenseReceiptPolicyId = C.PolicyId . C.hashScript . C.PlutusScript C.PlutusScriptV3 . C.PlutusScriptSerialised $ serialiseUPLC alwaysFailsUPLC
 
 -- | Mimicking aiken testnet. An hour.
 shiftDuration :: NominalDiffTime
