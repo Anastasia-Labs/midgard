@@ -297,6 +297,7 @@ describe(
       "created reference",
       "accepted forced order followed by a spend of its output",
       "rejected forced order followed by a spend of its second input",
+      "withdrawal with map keys of different lengths",
     ] as const)(
       "publishes %s and confirms it without rereading the payload",
       async (scenario) => {

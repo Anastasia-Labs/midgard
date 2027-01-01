@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
 import {
@@ -120,16 +121,16 @@ export const utxo = (value: unknown, label: string): FraudProofRawL1Utxo => {
   let actualDatum: string | null;
   let actualScript: string | null;
   try {
-    if (output.to_canonical_cbor_hex() !== outputCbor) {
-      throw new Error(`${label}.outputCbor is not canonical`);
+    if (output.to_cbor_hex() !== outputCbor) {
+      throw new Error(`${label}.outputCbor does not round-trip exactly`);
     }
     const option = output.datum();
     const datum = option?.as_datum();
-    actualDatum = datum?.to_canonical_cbor_hex() ?? null;
+    actualDatum = datum?.to_cbor_hex() ?? null;
     datum?.free();
     option?.free();
     const script = output.script_ref();
-    actualScript = script?.to_canonical_cbor_hex() ?? null;
+    actualScript = script?.to_cbor_hex() ?? null;
     script?.free();
   } finally {
     output.free();
@@ -317,19 +318,11 @@ const admitDecoded = ({
   readonly witnesses: CML.TransactionWitnessSet;
   readonly minimumConfirmationDepth: number;
 }): FraudProofRawL1Transaction => {
-  const hash = CML.hash_transaction(body);
-  const hashHex = hash.to_hex();
-  hash.free();
-  // Cardano hashes the original body encoding. Normalizing legal CBOR
-  // (including indefinite datum containers) would change the signed tx id.
-  if (
-    body.to_cbor_hex() !== bodyCbor ||
-    witnesses.to_cbor_hex() !== witnessSetCbor ||
-    hashHex !== txHash
-  ) {
-    throw new Error(
-      `${label} transaction bytes do not round-trip exactly or are hash-mismatched`,
-    );
+  // Cardano hashes the original body encoding. CML re-encodes some bytes the
+  // ledger accepts (a zero-padded big integer), so its own hash of the
+  // decoded body can differ from the signed tx id.
+  if (computeHash32(Buffer.from(bodyCbor, "hex")).toString("hex") !== txHash) {
+    throw new Error(`${label} transaction bytes are hash-mismatched`);
   }
   const redeemers = witnesses.redeemers();
   const actualRedeemers = redeemers?.to_canonical_cbor_hex() ?? null;

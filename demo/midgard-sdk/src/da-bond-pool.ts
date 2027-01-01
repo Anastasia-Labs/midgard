@@ -129,9 +129,8 @@ export const encodeDaBondPoolDatum = (datum: DaBondPoolDatum): string => {
  * A pool datum read off the chain, checked by value as the pool validator
  * checks it: any Plutus Data encoding of a canonical datum. The validator
  * compares datums as Data values, so a permissionless `TopUp` may store the
- * same datum in another encoding, and a source that re-encodes outputs (the
- * watcher's local Kupmios reader) hands back definite-length CBOR where
- * lucid wrote indefinite-length. A reader that required lucid's bytes would
+ * same datum in another encoding, such as definite-length CBOR where lucid
+ * writes indefinite-length. A reader that required lucid's bytes would
  * refuse a pool the validator accepts.
  */
 export const decodeDaBondPoolDatum = (cborHex: string): DaBondPoolDatum => {

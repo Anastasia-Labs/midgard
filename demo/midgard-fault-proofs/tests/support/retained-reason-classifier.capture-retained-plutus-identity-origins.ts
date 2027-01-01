@@ -3,6 +3,7 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardForcedTxProofSource,
 } from "@al-ft/midgard-core";
+import { bodyRawOutputs } from "@al-ft/midgard-l1-follower/mempool";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
@@ -172,6 +173,7 @@ export const captureRetainedPlutusIdentityOrigins = async (
   const body = CML.TransactionBody.new(inputs, outputs, 170_000n);
   body.set_mint(mint);
   const txHash = CML.hash_transaction(body).to_hex();
+  const created = bodyRawOutputs(txHash, body.to_cbor_hex());
   const spent = CML.TransactionOutput.new(
     CML.Address.from_bech32(address(dummy)),
     CML.Value.from_coin(
@@ -225,18 +227,7 @@ export const captureRetainedPlutusIdentityOrigins = async (
         scopes: request.scopes.map((scope) => ({
           ...scope,
           utxos: entries.flatMap((entry, index) =>
-            entry.address === scope.address
-              ? [
-                  {
-                    outRef: txHash + "#" + index.toString(),
-                    outputCbor: outputs.get(index).to_canonical_cbor_hex(),
-                    datumCbor: CML.PlutusData.from_cbor_hex(
-                      entry.datumCbor,
-                    ).to_canonical_cbor_hex(),
-                    referenceScriptCbor: null,
-                  },
-                ]
-              : [],
+            entry.address === scope.address ? [created[index]!] : [],
           ),
         })),
         historyUnits: request.historyUnits,

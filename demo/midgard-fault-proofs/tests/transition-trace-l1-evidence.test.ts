@@ -872,9 +872,9 @@ const appendHistoryOutput = (
   const txHash = CML.hash_transaction(body).to_hex();
   const raw = {
     outRef: `${txHash}#0`,
-    outputCbor: output.to_canonical_cbor_hex(),
+    outputCbor: output.to_cbor_hex(),
     datumCbor: coreToTxOutput(
-      CML.TransactionOutput.from_cbor_hex(output.to_canonical_cbor_hex()),
+      CML.TransactionOutput.from_cbor_hex(output.to_cbor_hex()),
     ).datum!,
     referenceScriptCbor: null,
   };

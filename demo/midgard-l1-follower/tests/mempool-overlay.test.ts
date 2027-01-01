@@ -61,7 +61,7 @@ describe("decodePendingTransactions", () => {
     expect(two?.validTo).toBeUndefined();
   });
 
-  it("gives each created output the Lucid shape and canonical CBOR CML gives the same output", () => {
+  it("gives each created output the Lucid shape and exact CBOR CML gives the same output", () => {
     const policy = "ab".repeat(28);
     const datum = Buffer.from("d8799f4101ff", "hex");
     const script = Buffer.from("4e4d01000033222220051200120011", "hex");
@@ -90,9 +90,7 @@ describe("decodePendingTransactions", () => {
         outputIndex: 0,
         ...coreToTxOutput(output),
       });
-      expect(pending?.creates[0]?.raw.outputCbor).toBe(
-        output.to_canonical_cbor_hex(),
-      );
+      expect(pending?.creates[0]?.raw.outputCbor).toBe(output.to_cbor_hex());
     } finally {
       output.free();
       outputs.free();

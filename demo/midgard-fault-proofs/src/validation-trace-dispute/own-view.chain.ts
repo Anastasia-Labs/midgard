@@ -53,8 +53,7 @@ import type {
 } from "./own-view.js";
 import type { ValidationTraceDisputeDeployment } from "./transactions.js";
 
-/** The inline datum of `raw`, in the canonical encoding the capture holds
- * outputs in (raw-l1-snapshot.admit-fraud-proof-raw-l1-snapshot.ts). */
+/** The inline datum of `raw`. */
 const datumOf = (raw: FraudProofRawL1Utxo): string | undefined => {
   const { datum } = rawToUtxo(raw);
   return typeof datum === "string" ? datum : undefined;

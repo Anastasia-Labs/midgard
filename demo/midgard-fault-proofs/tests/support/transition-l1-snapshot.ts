@@ -125,10 +125,7 @@ export const replaceBody = (
       utxos: scope.utxos.map((entry) => {
         const [oldHash, index] = entry.outRef.split("#");
         if (oldHash !== transaction.txHash) return entry;
-        const outputCbor = body
-          .outputs()
-          .get(Number(index))
-          .to_canonical_cbor_hex();
+        const outputCbor = body.outputs().get(Number(index)).to_cbor_hex();
         return {
           ...entry,
           outRef: `${txHash}#${index}`,
@@ -229,7 +226,7 @@ export const withLaterEvent = (
   );
   body.set_mint(mint);
   const txHash = CML.hash_transaction(body).to_hex();
-  const outputCbor = output.to_canonical_cbor_hex();
+  const outputCbor = output.to_cbor_hex();
   const raw = {
     outRef: `${txHash}#0`,
     outputCbor,
@@ -311,7 +308,7 @@ export const respendOutput = (
     170_000n + BigInt(parseInt(fill.slice(0, 2), 16)),
   );
   const txHash = CML.hash_transaction(body).to_hex();
-  const outputCbor = output.to_canonical_cbor_hex();
+  const outputCbor = output.to_cbor_hex();
   const moved =
     datumCbor === undefined
       ? { ...spent, outRef: `${txHash}#0` }

@@ -1,4 +1,7 @@
-import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
+import {
+  type PendingTransaction,
+  rawOutput,
+} from "@al-ft/midgard-l1-follower/mempool";
 import {
   layerMethod,
   type MethodLayer,
@@ -34,15 +37,6 @@ export const syntheticEmulatorPoint = (blockHeight: number, slot: number) => {
   };
   return { ...value, pointId: computeFraudProofRawL1PointId(value) };
 };
-const raw = (
-  outRef: string,
-  output: CML.TransactionOutput,
-): FraudProofRawL1Utxo => ({
-  outRef,
-  outputCbor: output.to_canonical_cbor_hex(),
-  datumCbor: output.datum()?.as_datum()?.to_canonical_cbor_hex() ?? null,
-  referenceScriptCbor: output.script_ref()?.to_canonical_cbor_hex() ?? null,
-});
 /**
  * Layers a pass-through observer over `Emulator.prototype.submitTx`. It sees
  * each transaction the real emulator accepted, after any layer installed
@@ -121,7 +115,7 @@ export const recordCrossBlockRawEmulator = (
             throw new Error(
               `recorded input ${hash}#${index} missing from emulator ledger`,
             );
-          result.push(raw(`${hash}#${index}`, utxoToCore(found.utxo).output()));
+          result.push(rawOf(found.utxo));
         }
         return result;
       };
@@ -205,11 +199,26 @@ export const recordCrossBlockRawEmulator = (
     const outputs = Array.from({ length: body.len() }, (_, index) => {
       const output = body.get(index);
       carry(output);
-      return raw(`${row.txHash}#${index}`, output);
+      return rawOutput(`${row.txHash}#${index}`, output);
     });
     const entry = { units, outputs };
     decoded.set(row.txHash, entry);
     return entry;
+  };
+  /** `utxo` in the bytes of the recorded transaction that created it, if any. */
+  const rawOf = (utxo: UTxO): FraudProofRawL1Utxo => {
+    const created = rowsByHash.get(utxo.txHash);
+    if (created === undefined)
+      return rawOutput(
+        `${utxo.txHash}#${utxo.outputIndex}`,
+        utxoToCore(utxo).output(),
+      );
+    const recordedOutput = decodedOf(created).outputs[utxo.outputIndex];
+    if (recordedOutput === undefined)
+      throw new Error(
+        `recorded transaction ${utxo.txHash} has no output ${utxo.outputIndex}`,
+      );
+    return { ...recordedOutput };
   };
   type ConfirmedMeta = Readonly<{
     order: number;
@@ -408,20 +417,6 @@ export const recordCrossBlockRawEmulator = (
           utxosByAddress.set(entry.utxo.address, [entry.utxo]);
         else list.push(entry.utxo);
       }
-      const output = (utxo: UTxO) => {
-        const created = rowsByHash.get(utxo.txHash);
-        if (created === undefined)
-          return raw(
-            `${utxo.txHash}#${utxo.outputIndex}`,
-            utxoToCore(utxo).output(),
-          );
-        const recordedOutput = decodedOf(created).outputs[utxo.outputIndex];
-        if (recordedOutput === undefined)
-          throw new Error(
-            `recorded transaction ${utxo.txHash} has no output ${utxo.outputIndex}`,
-          );
-        return { ...recordedOutput };
-      };
       const snapshot = {
         schemaVersion: FRAUD_PROOF_RAW_L1_SNAPSHOT_SCHEMA_VERSION,
         hubOraclePolicyId: request.hubOraclePolicyId,
@@ -463,7 +458,7 @@ export const recordCrossBlockRawEmulator = (
                     `${utxo.txHash}#${utxo.outputIndex.toString()}`,
                   ),
                 )
-            ).map(output),
+            ).map(rawOf),
           };
         }),
         historyUnits: request.historyUnits,

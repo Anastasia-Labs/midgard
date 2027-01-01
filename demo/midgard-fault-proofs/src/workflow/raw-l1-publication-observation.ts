@@ -1,3 +1,4 @@
+import { canonicalPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
 import { nextViewOf } from "./next-state.js";
@@ -79,10 +80,9 @@ export const createFraudProofAuthenticatedPublicationObserver = ({
       const output = CML.TransactionOutput.from_cbor_hex(candidate.outputCbor);
       const decoded = coreToTxOutput(output);
       if (
-        candidate.datumCbor !==
-          CML.PlutusData.from_cbor_hex(
-            input.expectedDatumCbor,
-          ).to_canonical_cbor_hex() ||
+        candidate.datumCbor === null ||
+        canonicalPlutusDataCbor(candidate.datumCbor) !==
+          canonicalPlutusDataCbor(input.expectedDatumCbor) ||
         output.datum_hash() !== undefined ||
         candidate.referenceScriptCbor !== null ||
         (input.expectedUnit === undefined

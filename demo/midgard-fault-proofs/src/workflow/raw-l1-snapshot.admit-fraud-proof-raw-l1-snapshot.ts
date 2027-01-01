@@ -434,7 +434,7 @@ export const admitFraudProofRawL1Snapshot = ({
           : createdOutputs.get(outputIndex);
       if (
         createdOutput === undefined ||
-        createdOutput.to_canonical_cbor_hex() !== candidate.outputCbor
+        createdOutput.to_cbor_hex() !== candidate.outputCbor
       ) {
         throw new Error(
           `raw L1 snapshot scopes[${scopeIndex.toString()}].utxos[${utxoIndex.toString()}] lacks its exact admitted creation transaction`,

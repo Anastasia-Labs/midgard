@@ -4,6 +4,7 @@ import {
   type OutRef,
   type SqlTx,
 } from "@al-ft/midgard-l1-follower";
+import { rawOutput } from "@al-ft/midgard-l1-follower/mempool";
 import { CML } from "@lucid-evolution/lucid";
 
 /**
@@ -28,19 +29,14 @@ export const parseOutRefLabel = (label: string): OutRef => {
   return { txHash: Buffer.from(txHash, "hex"), index: Number(index) };
 };
 
-/** The output `cbor` as a `FraudProofRawL1Utxo`, in canonical CBOR. */
+/** The output `cbor` as a `FraudProofRawL1Utxo`, in its exact bytes. */
 export const rawUtxo = (
   outRef: OutRef,
   cbor: Uint8Array,
 ): FraudProofRawL1Utxo => {
   const output = CML.TransactionOutput.from_cbor_bytes(cbor);
   try {
-    return {
-      outRef: outRefLabel(outRef),
-      outputCbor: output.to_canonical_cbor_hex(),
-      datumCbor: output.datum()?.as_datum()?.to_canonical_cbor_hex() ?? null,
-      referenceScriptCbor: output.script_ref()?.to_canonical_cbor_hex() ?? null,
-    };
+    return rawOutput(outRefLabel(outRef), output);
   } finally {
     output.free();
   }

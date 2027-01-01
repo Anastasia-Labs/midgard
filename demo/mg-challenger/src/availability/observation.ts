@@ -2,6 +2,7 @@ import type {
   AvailabilityOperationIntent,
   AvailabilityOperationRecord,
 } from "@al-ft/midgard-core/availability-operation-journal";
+import { canonicalPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import {
   assertWatcherStateQueueObservation,
@@ -160,7 +161,9 @@ export const createWatcherAvailabilityObservation = (input: {
           admittedHeader !== undefined &&
           (snapshot.queue === undefined ||
             outRef(snapshot.queue.utxo) !== admittedHeader.queueOutRef ||
-            snapshot.queue.utxo.datum !== admittedHeader.linkedListDatumCborHex)
+            snapshot.queue.utxo.datum == null ||
+            canonicalPlutusDataCbor(snapshot.queue.utxo.datum) !==
+              admittedHeader.linkedListDatumCborHex)
         ) {
           throw new Error(
             "Availability queue snapshot differs from its authenticated header",

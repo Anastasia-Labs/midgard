@@ -1,5 +1,8 @@
-import type { PendingTransaction } from "@al-ft/midgard-l1-follower/mempool";
-import { CML, type Data } from "@lucid-evolution/lucid";
+import {
+  bodyRawOutputs,
+  type PendingTransaction,
+} from "@al-ft/midgard-l1-follower/mempool";
+import { type Data } from "@lucid-evolution/lucid";
 
 import {
   type ComputationThreadStep,
@@ -74,19 +77,11 @@ export const deriveFraudProofRawL1OwnThreadsAtPositions = ({
     history.flatMap((transaction) => outRefsOf(transaction).spends),
   );
   const standing = history.flatMap((transaction) => {
-    const outputs = CML.TransactionBody.from_cbor_hex(
-      transaction.bodyCbor,
-    ).outputs();
     const created = [];
-    for (let index = 0; index < outputs.len(); index += 1) {
-      const output = outputs.get(index);
-      const raw: FraudProofRawL1Utxo = {
-        outRef: `${transaction.txHash}#${index.toString()}`,
-        outputCbor: output.to_canonical_cbor_hex(),
-        datumCbor: output.datum()?.as_datum()?.to_canonical_cbor_hex() ?? null,
-        referenceScriptCbor:
-          output.script_ref()?.to_canonical_cbor_hex() ?? null,
-      };
+    for (const raw of bodyRawOutputs(
+      transaction.txHash,
+      transaction.bodyCbor,
+    )) {
       const step = spent.has(raw.outRef) ? undefined : stepOf(raw);
       if (step !== undefined)
         created.push({
