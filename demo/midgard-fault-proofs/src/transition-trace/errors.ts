@@ -1,0 +1,39 @@
+export type TransitionTraceChallengerErrorCode =
+  | "authenticatedCommittedFieldDefect"
+  | "malformedPayload"
+  | "nonCanonicalPayload"
+  | "invalidPayloadEntries"
+  | "headerMismatch"
+  | "rootMismatch"
+  | "countMismatch"
+  | "missingWitnessData"
+  | "proofConstructionFailed"
+  | "fetchFailed"
+  | "submissionRejected";
+
+export class TransitionTraceChallengerError extends Error {
+  readonly code: TransitionTraceChallengerErrorCode;
+  readonly cause?: unknown;
+
+  constructor(
+    code: TransitionTraceChallengerErrorCode,
+    message: string,
+    options?: { readonly cause?: unknown },
+  ) {
+    super(message);
+    this.name = "TransitionTraceChallengerError";
+    this.code = code;
+    this.cause = options?.cause;
+  }
+}
+
+export const transitionTraceError = (
+  code: TransitionTraceChallengerErrorCode,
+  message: string,
+  cause?: unknown,
+): TransitionTraceChallengerError =>
+  new TransitionTraceChallengerError(
+    code,
+    message,
+    cause === undefined ? undefined : { cause },
+  );

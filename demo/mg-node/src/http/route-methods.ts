@@ -1,0 +1,23 @@
+/** Every public route and the methods it answers. */
+export const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
+  "/healthz": ["GET"],
+  "/readyz": ["GET"],
+  "/sync-status": ["GET"],
+  "/protocol-info": ["GET"],
+  "/utxos": ["GET", "POST"],
+  "/utxo": ["GET"],
+  "/blocks": ["GET"],
+  "/block": ["GET"],
+  "/tx": ["GET"],
+  "/tx-status": ["GET", "POST"],
+  "/deposit-status": ["GET"],
+  "/withdrawal-status": ["GET"],
+  "/deposits": ["GET"],
+  "/withdrawals": ["GET"],
+  "/forced-transactions": ["GET"],
+  "/bridged-policies": ["GET"],
+  "/txs": ["GET"],
+  "/tx/evaluate": ["POST"],
+  "/submit": ["POST"],
+  "/submit/batch": ["POST"],
+};

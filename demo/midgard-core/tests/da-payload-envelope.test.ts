@@ -1,0 +1,234 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { encodeCbor } from "../src/codec/cbor.js";
+import { compressDaPayloadZstd } from "../src/da-compression.js";
+import {
+  DA_PAYLOAD_ENVELOPE_VERSION,
+  DaPayloadContentEncoding,
+  DaPayloadEnvelopeError,
+  decodeDaPayloadEnvelope,
+  encodeDaPayloadEnvelope,
+  unwrapDaPayload,
+  wrapDaPayload,
+} from "../src/da-payload-envelope.js";
+
+const MAX = 1024 * 1024;
+const inner = Buffer.from("midgard-da-envelope-payload".repeat(512));
+
+const expectReason = async (
+  operation: Promise<unknown> | (() => unknown),
+  reasonCode: DaPayloadEnvelopeError["reasonCode"],
+) => {
+  try {
+    if (typeof operation === "function") {
+      operation();
+    } else {
+      await operation;
+    }
+    throw new Error("expected operation to reject");
+  } catch (error) {
+    expect(error).toBeInstanceOf(DaPayloadEnvelopeError);
+    expect((error as DaPayloadEnvelopeError).reasonCode).toBe(reasonCode);
+  }
+};
+
+describe("DaPayloadEnvelopeV1", () => {
+  it("pins the exact five-field identity envelope vector", async () => {
+    const storedBytes = await wrapDaPayload(Buffer.from([0]), {
+      mode: "identity",
+    });
+
+    expect(storedBytes.toString("hex")).toBe(
+      "8501000158206e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d4100",
+    );
+    expect(decodeDaPayloadEnvelope(storedBytes)).toEqual({
+      version: 1,
+      contentEncoding: 0,
+      innerBytes: 1,
+      innerSha256: Buffer.from(
+        "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
+        "hex",
+      ),
+      body: Buffer.from([0]),
+    });
+  });
+
+  it.each(["identity", "zstd"] as const)(
+    "round-trips canonical %s envelopes and preserves stored-byte identity",
+    async (mode) => {
+      const storedBytes = await wrapDaPayload(inner, { mode, zstdLevel: 3 });
+      const decoded = decodeDaPayloadEnvelope(storedBytes);
+      expect(encodeDaPayloadEnvelope(decoded)).toEqual(storedBytes);
+      const unwrapped = await unwrapDaPayload(storedBytes, {
+        maxPayloadBytes: MAX,
+      });
+      expect(unwrapped.schemaVersion).toBe(1);
+      expect(unwrapped.innerBytes).toEqual(inner);
+      expect(unwrapped.storedBytes).toEqual(storedBytes);
+      expect(unwrapped.contentEncoding).toBe(
+        mode === "identity"
+          ? DaPayloadContentEncoding.identity
+          : DaPayloadContentEncoding.zstd,
+      );
+    },
+  );
+
+  it("rejects raw payload bytes without the mandatory V1 envelope", async () => {
+    await expectReason(
+      unwrapDaPayload(Buffer.from("raw-payload"), {
+        maxPayloadBytes: MAX,
+      }),
+      "malformed_envelope",
+    );
+  });
+
+  it("rejects adjacent envelope versions and unknown encodings before decompression", async () => {
+    const decompress = vi.fn(async () => Buffer.alloc(1));
+    for (const version of [0n, 2n]) {
+      await expectReason(
+        unwrapDaPayload(
+          encodeCbor([
+            version,
+            0n,
+            BigInt(inner.length),
+            Buffer.alloc(32),
+            Buffer.from("body"),
+          ]),
+          {
+            maxPayloadBytes: MAX,
+            decompress,
+          },
+        ),
+        "wrong_envelope_version",
+      );
+    }
+    await expectReason(
+      unwrapDaPayload(
+        encodeCbor([
+          1n,
+          -1n,
+          BigInt(inner.length),
+          Buffer.alloc(32),
+          Buffer.from("body"),
+        ]),
+        {
+          maxPayloadBytes: MAX,
+          decompress,
+        },
+      ),
+      "malformed_envelope",
+    );
+    await expectReason(
+      unwrapDaPayload(
+        encodeCbor([
+          1n,
+          2n,
+          BigInt(inner.length),
+          Buffer.alloc(32),
+          Buffer.from("body"),
+        ]),
+        {
+          maxPayloadBytes: MAX,
+          decompress,
+        },
+      ),
+      "unknown_content_encoding",
+    );
+    expect(decompress).not.toHaveBeenCalled();
+  });
+
+  it("normalizes malformed envelope fields to a structured envelope error", async () => {
+    const stored = encodeCbor([1n, 0n, 1n, "not-bytes", Buffer.from("x")]);
+    await expectReason(
+      unwrapDaPayload(stored, {
+        maxPayloadBytes: MAX,
+      }),
+      "malformed_envelope",
+    );
+  });
+
+  it("rejects non-minimal envelope framing without a whole-envelope re-encode", () => {
+    const canonical = encodeDaPayloadEnvelope({
+      version: DA_PAYLOAD_ENVELOPE_VERSION,
+      contentEncoding: DaPayloadContentEncoding.identity,
+      innerBytes: inner.length,
+      innerSha256: Buffer.alloc(32),
+      body: inner,
+    });
+    const nonMinimalArray = Buffer.concat([
+      Buffer.from([0x98, 0x05]),
+      canonical.subarray(1),
+    ]);
+
+    expect(() => decodeDaPayloadEnvelope(nonMinimalArray)).toThrow(
+      "failed to decode DA payload envelope",
+    );
+  });
+
+  it("rejects an oversized declared inner payload before decompression", async () => {
+    const decompress = vi.fn(async () => Buffer.alloc(1));
+    const stored = encodeCbor([
+      BigInt(DA_PAYLOAD_ENVELOPE_VERSION),
+      BigInt(DaPayloadContentEncoding.zstd),
+      BigInt(MAX + 1),
+      Buffer.alloc(32),
+      Buffer.from("body"),
+    ]);
+    await expectReason(
+      unwrapDaPayload(stored, {
+        maxPayloadBytes: MAX,
+        decompress,
+      }),
+      "declared_inner_too_large",
+    );
+    expect(decompress).not.toHaveBeenCalled();
+  });
+
+  it("enforces maxOutputLength against an over-expanding zstd frame", async () => {
+    const expanded = Buffer.alloc(512 * 1024, 0x61);
+    const compressed = await compressDaPayloadZstd(expanded, 3);
+    const stored = encodeDaPayloadEnvelope({
+      version: DA_PAYLOAD_ENVELOPE_VERSION,
+      contentEncoding: DaPayloadContentEncoding.zstd,
+      innerBytes: 64,
+      innerSha256: Buffer.alloc(32),
+      body: compressed,
+    });
+    await expectReason(
+      unwrapDaPayload(stored, {
+        maxPayloadBytes: MAX,
+      }),
+      "decompression_failed",
+    );
+  });
+
+  it("rejects inner length and hash mismatches", async () => {
+    const lengthMismatch = encodeDaPayloadEnvelope({
+      version: DA_PAYLOAD_ENVELOPE_VERSION,
+      contentEncoding: DaPayloadContentEncoding.identity,
+      innerBytes: inner.length + 1,
+      innerSha256: Buffer.alloc(32),
+      body: inner,
+    });
+    await expectReason(
+      unwrapDaPayload(lengthMismatch, {
+        maxPayloadBytes: MAX,
+      }),
+      "inner_length_mismatch",
+    );
+
+    const hashMismatch = encodeDaPayloadEnvelope({
+      version: DA_PAYLOAD_ENVELOPE_VERSION,
+      contentEncoding: DaPayloadContentEncoding.identity,
+      innerBytes: inner.length,
+      innerSha256: Buffer.alloc(32),
+      body: inner,
+    });
+    await expectReason(
+      unwrapDaPayload(hashMismatch, {
+        maxPayloadBytes: MAX,
+      }),
+      "inner_hash_mismatch",
+    );
+  });
+});

@@ -1,0 +1,120 @@
+import {
+  type DaPayloadFramePressureStage,
+  daPayloadFramePressureStage,
+} from "@al-ft/midgard-core/da-payload-sizing";
+import { Effect } from "effect";
+
+import type { NothingToCommitOutput } from "./commit-block-header.js";
+import type { CommitDaFrameMeasurement } from "./commit-block-planner.commit-scheduler-evidence-key.js";
+
+/** Measured diagnostics for a built candidate; all bytes use the header upper bound. */
+export type CommitDaFramePressure = {
+  readonly candidateInnerBytesUpperBound: number;
+  /** Known only when the block holds no ordinary transaction. */
+  readonly requiredWorkInnerBytesUpperBound: number | null;
+  readonly effectiveInnerLimit: number;
+  readonly candidateStagePercent: DaPayloadFramePressureStage;
+  readonly requiredWorkStagePercent: DaPayloadFramePressureStage | null;
+  readonly acceptedTxCount: number;
+};
+
+export type CommitDaFramePressureSnapshot = CommitDaFramePressure & {
+  readonly observedAtMs: number;
+};
+
+/**
+ * Posted by the commit worker once it has measured its block against the DA
+ * frame, ahead of its output. When a block's required events alone overflow
+ * the frame, the block is refused on every tick, so the parent raises a
+ * liveness reason. Exact pre-submit admission clears that reason immediately; the
+ * estimate can exceed the frame while the final header fits. A tick with no
+ * transaction or user event pending posts `COMMIT_DA_FRAME_IDLE_NOTICE`
+ * (`nothingToCommitWithNoWork`), since no block is refused. Every other tick
+ * that returns before that measurement posts nothing and leaves the reason as
+ * it is.
+ */
+export type CommitDaFrameNotice = {
+  readonly type: "CommitDaFrameNotice";
+  /** `fits`: the frame admits this tick's measured block, or there is no
+   * work to build one.
+   * `events_overflow`: the block's required events alone overflow the frame. */
+  readonly status: "fits" | "events_overflow" | "incomplete";
+  /** Goes only to the reason's raise warning log; /readyz carries the
+   * reason, its source and age, not this. */
+  readonly detail: string;
+  /** Omission preserves measured diagnostics on an exact admission acknowledgement.
+   * Null explicitly clears diagnostics when there is no candidate to measure. */
+  readonly pressure?: CommitDaFramePressure | null;
+};
+
+export const COMMIT_DA_FRAME_FITS_NOTICE: CommitDaFrameNotice = {
+  type: "CommitDaFrameNotice",
+  status: "fits",
+  detail: "",
+};
+
+/** An idle tick clears diagnostics as well as its DA liveness reason. */
+export const COMMIT_DA_FRAME_IDLE_NOTICE: CommitDaFrameNotice = {
+  ...COMMIT_DA_FRAME_FITS_NOTICE,
+  pressure: null,
+};
+
+/** The notice for a DA frame measurement's `outcome`, carrying its pressure
+ * when the block was measured. */
+export const commitDaFrameNoticeForOutcome = ({
+  outcome,
+  maxInnerBytes,
+  measurement,
+}: {
+  readonly outcome: "fits" | "incomplete";
+  readonly maxInnerBytes: number;
+  readonly measurement?: CommitDaFrameMeasurement;
+}): CommitDaFrameNotice => {
+  const pressure: CommitDaFramePressure | undefined =
+    measurement === undefined
+      ? undefined
+      : {
+          candidateInnerBytesUpperBound: measurement.innerBytesUpperBound,
+          requiredWorkInnerBytesUpperBound:
+            measurement.acceptedTxCount === 0
+              ? measurement.innerBytesUpperBound
+              : null,
+          effectiveInnerLimit: maxInnerBytes,
+          candidateStagePercent: daPayloadFramePressureStage(
+            measurement.innerBytesUpperBound,
+            maxInnerBytes,
+          ),
+          requiredWorkStagePercent:
+            measurement.acceptedTxCount === 0
+              ? daPayloadFramePressureStage(
+                  measurement.innerBytesUpperBound,
+                  maxInnerBytes,
+                )
+              : null,
+          acceptedTxCount: measurement.acceptedTxCount,
+        };
+  return {
+    type: "CommitDaFrameNotice",
+    pressure,
+    status: outcome,
+    detail:
+      outcome === "fits"
+        ? ""
+        : `effective_inner_limit=${maxInnerBytes.toString()}`,
+  };
+};
+
+/**
+ * The output of a tick with no transaction or user event pending. No block is
+ * refused then, so it posts `COMMIT_DA_FRAME_IDLE_NOTICE` first, clearing a
+ * standing DA frame reason and the frame diagnostics. Only these ticks do: the deposit-only path's
+ * "nothing to commit" also ends a tick that had transactions pending when none
+ * reached the block, and must leave its reason standing.
+ */
+export const nothingToCommitWithNoWork = (
+  notify: ((notice: CommitDaFrameNotice) => Effect.Effect<void>) | undefined,
+): Effect.Effect<NothingToCommitOutput> =>
+  Effect.as(
+    notify === undefined ? Effect.void : notify(COMMIT_DA_FRAME_IDLE_NOTICE),
+    { type: "NothingToCommitOutput" } as const,
+  );

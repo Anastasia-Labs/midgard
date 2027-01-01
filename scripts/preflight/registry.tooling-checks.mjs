@@ -1,0 +1,366 @@
+import {
+  DEMO,
+  goldenChannels,
+  workflowRunsCheck,
+  workspaceDependencyClosure,
+} from "./derive.mjs";
+import { formatCommand, node, step } from "./registry.demo-checks.mjs";
+
+// --- golden channels -----------------------------------------------------
+
+// The files a channel writes: the generated JSON fixture or a generated
+// document. Used only for advisories.
+const isGeneratedArtifact = (path) =>
+  /\.generated\.json$|\.canonical\.json$/u.test(path) ||
+  /^docs\/(?!spec\/)/u.test(path) ||
+  /tests\/fixtures\/[^/]+\.json$/u.test(path);
+
+// The deployment-profile and interactive-emulator cache tests, outside
+// demo/scripts/lib, and the files outside demo/scripts/** they read.
+export const DEMO_SCRIPT_TESTS = [
+  "demo/scripts/deployment-profiles.test.mjs",
+  "demo/scripts/deployment-profiles.retention.test.mjs",
+  "demo/scripts/interactive-emulator.test.mjs",
+];
+const DEMO_SCRIPT_TEST_INPUTS = [
+  "config/deployments/**",
+  "demo/midgard-test-support/interactive-emulator.js",
+  "demo/midgard-core/src/generated-deployment-profiles.ts",
+  "onchain/plutarch/src/Midgard/Env/Profiles.hs",
+];
+
+export const goldenChecks = (root, packages, ciText) =>
+  goldenChannels(root, packages).map((channel) => {
+    const { package: pkg } = channel;
+    const dependencies = workspaceDependencyClosure(packages, [pkg.name]);
+    const sourceGlobs = packages
+      .filter((candidate) => dependencies.has(candidate.name))
+      .map((candidate) => `${candidate.directory}/src/**`);
+    const readsCoreDist =
+      pkg.name !== "@al-ft/midgard-core" &&
+      dependencies.has("@al-ft/midgard-core") &&
+      !channel.buildsCore;
+    const [kind, ...rest] = channel.script
+      .slice(0, -":check".length)
+      .split(":");
+    const id = `${kind === "docs" ? "docs" : "golden"}:${rest.join(":")}`;
+    const gated =
+      ciText.includes(channel.script) || workflowRunsCheck(ciText, id);
+    const command = step([
+      "pnpm",
+      "--dir",
+      pkg.directory,
+      "run",
+      channel.script,
+    ]);
+    return {
+      id,
+      title:
+        kind === "docs"
+          ? `Generated document ${rest.join(":")} matches its producer`
+          : `Golden channel ${rest.join(":")} (${pkg.name})`,
+      triggers: [channel.generator, ...channel.references, ...sourceGlobs],
+      capabilities: ["node-modules", ...(readsCoreDist ? ["core-dist"] : [])],
+      warnOnly: !gated,
+      warnReason: gated
+        ? undefined
+        : "no workflow runs this channel, so a red check does not block",
+      artifacts: channel.references.filter(isGeneratedArtifact),
+      display: formatCommand(command),
+      fix:
+        channel.sync === undefined
+          ? undefined
+          : formatCommand(
+              step(["pnpm", "--dir", pkg.directory, "run", channel.sync]),
+            ),
+      plan: () => [command],
+    };
+  });
+
+// --- independent documentation and devnet validation ----------------------
+
+const docsSiteTriggers = [
+  "docs-site/**",
+  "**/*.md",
+  "**/*.mdx",
+  "demo/lucid-midgard/**",
+  "demo/midgard-core/**",
+  ".github/workflows/docs-site-ci.yml",
+];
+
+export const independentChecks = () => [
+  ...["sdk", "node", "emulator"].map((lane) => ({
+    id: `tx-preparation:${lane}`,
+    title: `Transaction preparation ${lane} acceptance lane`,
+    triggers: [
+      "demo/lucid-midgard/src/**",
+      "demo/midgard-sdk/src/**",
+      "demo/mg-sequencer/src/fibers/**",
+      "demo/mg-sequencer/src/workers/**",
+      "demo/midgard-node-tools/src/**",
+    ],
+    capabilities: [
+      "node-modules",
+      "blueprint",
+      ...(lane === "sdk" ? [] : ["postgres", "db-prefix"]),
+    ],
+    ...(lane === "sdk"
+      ? {
+          requiresFiles: [
+            "demo/lucid-midgard/package.json",
+            "demo/midgard-sdk/package.json",
+          ],
+        }
+      : {}),
+    display: `pnpm --dir demo run test:tx-prep:${lane}`,
+    plan: () => [step(["pnpm", "--dir", DEMO, "run", `test:tx-prep:${lane}`])],
+  })),
+  {
+    id: "docs-site-links",
+    title: "Repository-local Markdown and MDX links resolve",
+    triggers: [...docsSiteTriggers, ".gitignore"],
+    requiresFiles: ["docs-site/scripts/check-docs-links.mjs"],
+    display: "node docs-site/scripts/check-docs-links.mjs",
+    plan: () => [step(node("docs-site/scripts/check-docs-links.mjs"))],
+  },
+  ...[
+    [
+      "docs-site-build",
+      "Build the documentation site and its SDK examples",
+      "build",
+    ],
+    [
+      "docs-site-typecheck",
+      "Generate and typecheck the documentation site's types",
+      "types:check",
+    ],
+  ].map(([id, title, script]) => ({
+    id,
+    title,
+    triggers: docsSiteTriggers,
+    capabilities: ["node-modules", "docs-site-node-modules"],
+    display: `(cd docs-site && corepack pnpm run ${script})`,
+    // These scripts build their SDK dependencies in prebuild/pretypes:check.
+    invalidates: ["core-dist"],
+    plan: () => [
+      step(["corepack", "pnpm", "run", script], { cwd: "docs-site" }),
+    ],
+  })),
+  {
+    id: "spec-build",
+    title:
+      "Build the technical specification PDF with the repository's Nix environment",
+    triggers: [
+      "technical-spec/**",
+      "Makefile",
+      ".github/workflows/latex-ci.yml",
+    ],
+    capabilities: ["nix"],
+    display: "make spec",
+    plan: () => [step(["make", "spec"])],
+  },
+  {
+    id: "devnet-assets",
+    title:
+      "Isolated-chain devnet generator and shell asset tests (no running devnet)",
+    triggers: ["demo/midgard-node-tools/devnet/isolated-chain/**"],
+    capabilities: ["node-modules"],
+    requiresFiles: [
+      "demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs",
+      "demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
+    ],
+    display:
+      "node --test demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
+    plan: () => [
+      step(
+        node(
+          "--test",
+          "demo/midgard-node-tools/devnet/isolated-chain/tests/assets.test.mjs",
+          "demo/midgard-node-tools/devnet/isolated-chain/tests/lifecycle-scripts.test.mjs",
+        ),
+      ),
+    ],
+  },
+];
+
+// --- repository tooling, CI and agent docs -------------------------------
+
+// The agent-facing files the agent-documentation checks read.
+const AGENT_FILES = [
+  "docs/**",
+  "**/AGENTS.md",
+  "**/CLAUDE.md",
+  "CONTEXT.md",
+  ".agents/**",
+];
+
+// The self-tests of everything under scripts/ and of the scripts skills ship.
+const TOOLING_TESTS = [
+  "scripts/**/*.test.mjs",
+  ".agents/skills/*/scripts/*.test.mjs",
+];
+
+export const toolingChecks = (root) => [
+  {
+    id: "contributor-build-guards",
+    title: "Workspace builds use the resource and provenance guard",
+    triggers: [
+      "scripts/contrib/**",
+      "scripts/contrib.mjs",
+      "demo/*/package.json",
+    ],
+    display: "node scripts/contrib/enroll-builds.mjs",
+    fix: "node scripts/contrib/enroll-builds.mjs --write",
+    plan: () => [step(node("scripts/contrib/enroll-builds.mjs"))],
+  },
+  {
+    id: "merge-conflicts",
+    title:
+      "Predicted merge conflicts with the base (git merge-tree, no checkout)",
+    always: true,
+    internal: "merge-tree",
+    capabilities: ["git-merge-tree"],
+    warnOnly: true,
+    warnReason: "a predicted conflict is news, not a defect in the change",
+    display:
+      "git merge-tree --write-tree --name-only --no-messages HEAD <base>",
+    plan: () => [],
+  },
+  {
+    // Any deletion or rename can leave a registry naming nothing.
+    id: "registry-paths",
+    title: "Registries name only files that exist",
+    always: true,
+    display: "node scripts/ci/check-registry-paths.mjs",
+    plan: () => [step(node("scripts/ci/check-registry-paths.mjs"))],
+  },
+  {
+    id: "toolchain-pins",
+    title: "Docker, compose and CI version pins match demo/toolchain.json",
+    // A superset of the files toolchain.mjs enrolls, kept out of the runner's
+    // import closure.
+    triggers: [
+      "demo/toolchain.json",
+      "demo/.nvmrc",
+      "demo/*/Dockerfile",
+      "demo/**/docker-compose*.yaml",
+      "demo/mg-sequencer/.env.example",
+      "demo/l1-node-transport/native/go.mod",
+      "demo/midgard-node-tools/src/full-stack/prerequisites.ts",
+      "demo/midgard-node-tools/devnet/isolated-chain/**",
+      ".github/workflows/**",
+      "scripts/release/toolchain.mjs",
+    ],
+    display: "node scripts/release/toolchain.mjs",
+    plan: () => [step(node("scripts/release/toolchain.mjs"))],
+  },
+  {
+    id: "nix-hashes",
+    title:
+      "The Nix dependency hashes were taken from the current lockfiles and toolchain",
+    // Every input scripts/release/nix-hashes.mjs records, kept out of the
+    // runner's import closure; that script's test holds the two lists
+    // together.
+    triggers: [
+      "demo/flake.nix",
+      "demo/flake.lock",
+      "demo/nix/**",
+      "demo/pnpm-lock.yaml",
+      "demo/pnpm-workspace.yaml",
+      "demo/patches/**",
+      "demo/toolchain.json",
+      "demo/package.json",
+      "demo/l1-node-transport/native/go.mod",
+      "demo/l1-node-transport/native/go.sum",
+      "demo/l1-node-transport/native/**/*.go",
+      "scripts/release/nix-hashes.mjs",
+    ],
+    display: "node scripts/release/nix-hashes.mjs",
+    fix: "node scripts/release/nix-hashes.mjs --write",
+    plan: () => [step(node("scripts/release/nix-hashes.mjs"))],
+  },
+  {
+    id: "repo-tooling-tests",
+    title:
+      "Self-tests of the repository's tooling and of the scripts skills ship",
+    triggers: ["scripts/**", ".githooks/**", ".agents/skills/*/scripts/**"],
+    display: `node --test ${TOOLING_TESTS.map((glob) => `"${glob}"`).join(" ")}`,
+    plan: () => [step(["node", "--test", ...TOOLING_TESTS])],
+  },
+  {
+    id: "agent-skills",
+    title: "Skills load, their links resolve and .claude/skills reaches them",
+    // A skill goes stale when something it names moves, wherever that is.
+    always: true,
+    display: "node scripts/ci/check-agent-skills.mjs",
+    plan: () => [step(node("scripts/ci/check-agent-skills.mjs"))],
+  },
+  {
+    id: "demo-script-tests",
+    title:
+      "Workspace helper, ESLint plugin, deployment-profile and interactive-emulator cache self-tests",
+    triggers: [
+      "demo/scripts/**",
+      "demo/eslint.config.mjs",
+      ".github/workflows/repo-tools-ci.yml",
+      ...DEMO_SCRIPT_TEST_INPUTS,
+    ],
+    triggerNote: `\`demo/scripts/**\`, \`demo/eslint.config.mjs\`, \`.github/workflows/repo-tools-ci.yml\`, ${DEMO_SCRIPT_TEST_INPUTS.map((path) => `\`${path}\``).join(", ")}`,
+    capabilities: ["node-modules"],
+    display: `node --test "demo/scripts/lib/*.test.mjs" ${DEMO_SCRIPT_TESTS.join(" ")}`,
+    plan: () => [
+      step([
+        "node",
+        "--test",
+        "demo/scripts/lib/*.test.mjs",
+        ...DEMO_SCRIPT_TESTS,
+      ]),
+    ],
+  },
+  {
+    id: "workflow-lint",
+    title: "Workflow lint",
+    triggers: [".github/workflows/**", ".github/actions/**", "scripts/ci/**"],
+    requiresFiles: ["scripts/ci/lint-workflows.mjs"],
+    display: "node scripts/ci/lint-workflows.mjs",
+    plan: () => [step(node("scripts/ci/lint-workflows.mjs"))],
+  },
+  {
+    id: "workflow-triggers",
+    title: "Workflow trigger table and the by-id runner's path filters",
+    // The runner-filter test walks the by-id runner's imports, so a change
+    // to any module it could reach selects it.
+    triggers: [
+      ".github/workflows/**",
+      "scripts/ci/**",
+      "scripts/preflight.mjs",
+      "scripts/preflight/**",
+      "scripts/contrib/**",
+      "scripts/lib/**",
+      "demo/scripts/lib/blueprint-stamp.mjs",
+      "demo/scripts/assert-midgard-core-dist-current.mjs",
+      "demo/midgard-core/scripts/write-dist-source-digest.mjs",
+    ],
+    requiresFiles: [
+      "scripts/ci/workflow-triggers.test.mjs",
+      "scripts/ci/preflight-runner-filters.test.mjs",
+    ],
+    display:
+      "node --test scripts/ci/workflow-triggers.test.mjs scripts/ci/preflight-runner-filters.test.mjs",
+    plan: () => [
+      step([
+        "node",
+        "--test",
+        "scripts/ci/workflow-triggers.test.mjs",
+        "scripts/ci/preflight-runner-filters.test.mjs",
+      ]),
+    ],
+  },
+  {
+    id: "agent-doc-links",
+    title: "Agent documentation links resolve",
+    triggers: [...AGENT_FILES, "scripts/agents/**"],
+    display: "node scripts/agents/check-doc-links.mjs",
+    plan: () => [step(node("scripts/agents/check-doc-links.mjs"))],
+  },
+];

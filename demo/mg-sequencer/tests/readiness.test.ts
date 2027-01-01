@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+
+import { evaluateReadiness } from "../src/commands/readiness.js";
+import { readinessPendingPoolLimit } from "../src/services/config.admission-backlog.js";
+
+const now = 1_000_000;
+type ReadinessInput = Parameters<typeof evaluateReadiness>[0];
+
+const readyHeartbeats: ReadinessInput["workerHeartbeats"] = {
+  blockCommitment: now - 1_000,
+  merge: now - 2_000,
+  txQueueProcessor: now - 1_000,
+};
+
+const readinessInput = (
+  overrides: Partial<Omit<ReadinessInput, "workerHeartbeats">> & {
+    workerHeartbeats?: Partial<ReadinessInput["workerHeartbeats"]>;
+  } = {},
+): ReadinessInput => ({
+  unresolvedBlockSubmissionAgeMs: 0,
+  maxUnresolvedBlockSubmissionAgeMs: 10_000,
+  nowMillis: now,
+  maxHeartbeatAgeMs: 10_000,
+  maxQueueDepth: 100,
+  queueDepth: 10,
+  dbHealthy: true,
+  ...overrides,
+  workerHeartbeats: {
+    ...readyHeartbeats,
+    ...overrides.workerHeartbeats,
+  },
+});
+
+describe("evaluateReadiness", () => {
+  it("leaves unauthenticated membership ready, and removal to its liveness reason", () => {
+    expect(
+      evaluateReadiness(readinessInput({ operatorMembership: "unknown" })),
+    ).toEqual({ ready: true, reasons: [] });
+    expect(
+      evaluateReadiness(readinessInput({ operatorMembership: "removed" })),
+    ).toEqual({ ready: true, reasons: [] });
+  });
+  it("returns ready when heartbeats are fresh and queue depth is under threshold", () => {
+    const readiness = evaluateReadiness(readinessInput());
+
+    expect(readiness.ready).toBe(true);
+    expect(readiness.reasons).toHaveLength(0);
+  });
+
+  it("fails readiness when any worker heartbeat is stale", () => {
+    const readiness = evaluateReadiness(
+      readinessInput({
+        workerHeartbeats: {
+          blockCommitment: now - 20_000,
+        },
+      }),
+    );
+
+    expect(readiness.ready).toBe(false);
+    expect(readiness.reasons.some((r) => r.includes("blockCommitment"))).toBe(
+      true,
+    );
+  });
+
+  it("fails readiness when queue backlog exceeds threshold", () => {
+    const readiness = evaluateReadiness(readinessInput({ queueDepth: 101 }));
+
+    expect(readiness.ready).toBe(false);
+    expect(readiness.reasons.some((r) => r.includes("queue_depth"))).toBe(true);
+  });
+
+  it("turns not-ready only above 95 % of the pending pool bound", () => {
+    const maxQueueDepth = readinessPendingPoolLimit(10_000);
+    expect(maxQueueDepth).toBe(9_500);
+    expect(
+      evaluateReadiness(readinessInput({ maxQueueDepth, queueDepth: 9_500 })),
+    ).toEqual({ ready: true, reasons: [] });
+    expect(
+      evaluateReadiness(readinessInput({ maxQueueDepth, queueDepth: 9_501 })),
+    ).toEqual({ ready: false, reasons: ["queue_depth_exceeded:9501:9500"] });
+  });
+
+  it("fails readiness when database health probe fails", () => {
+    const readiness = evaluateReadiness(readinessInput({ dbHealthy: false }));
+
+    expect(readiness.ready).toBe(false);
+    expect(readiness.reasons).toContain("db_unhealthy");
+  });
+
+  it("names a state-queue lease holder only once its hold outlasts the bound", () => {
+    const lease = (heldMs: number) =>
+      evaluateReadiness(
+        readinessInput({
+          stateQueueMutationLease: {
+            holder: "state_queue_merge",
+            heldMs,
+            maxHoldMs: 600_000,
+          },
+        }),
+      );
+
+    expect(lease(600_000)).toEqual({ ready: true, reasons: [] });
+    expect(lease(600_001)).toEqual({
+      ready: false,
+      reasons: ["state_queue_lease_held_long:state_queue_merge:600001"],
+    });
+  });
+
+  it("keeps readiness healthy for a fully live validation pool", () => {
+    const readiness = evaluateReadiness(
+      readinessInput({
+        validationPool: {
+          configuredWorkers: 6,
+          liveWorkers: 6,
+          restartingWorkers: 0,
+          oldestInFlightAgeMs: 29_999,
+          jobTimeoutMs: 30_000,
+        },
+      }),
+    );
+    expect(readiness.ready).toBe(true);
+  });
+
+  it("fails readiness for timed-out validation work", () => {
+    const readiness = evaluateReadiness(
+      readinessInput({
+        validationPool: {
+          configuredWorkers: 6,
+          liveWorkers: 6,
+          restartingWorkers: 0,
+          oldestInFlightAgeMs: 30_001,
+          jobTimeoutMs: 30_000,
+        },
+      }),
+    );
+    expect(readiness.reasons).toContain(
+      "validation_worker_job_timeout:30001:30000",
+    );
+  });
+
+  it("fails readiness while validation workers are restarting", () => {
+    const readiness = evaluateReadiness(
+      readinessInput({
+        validationPool: {
+          configuredWorkers: 6,
+          liveWorkers: 4,
+          restartingWorkers: 2,
+          oldestInFlightAgeMs: 0,
+          jobTimeoutMs: 30_000,
+        },
+      }),
+    );
+    expect(readiness.reasons).toContain(
+      "validation_worker_pool_degraded:4:6:2",
+    );
+  });
+
+  it("treats the explicit inline rollback as a healthy disabled pool", () => {
+    const readiness = evaluateReadiness(
+      readinessInput({
+        validationPool: {
+          configuredWorkers: 0,
+          liveWorkers: 0,
+          restartingWorkers: 0,
+          oldestInFlightAgeMs: 0,
+          jobTimeoutMs: 30_000,
+        },
+      }),
+    );
+    expect(readiness.ready).toBe(true);
+  });
+});

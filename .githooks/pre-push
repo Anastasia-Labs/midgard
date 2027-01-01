@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+#
+# Checks that the commits being pushed break nothing they touch:
+#
+#   node scripts/pre-push.mjs --list    what it would run now
+#
+# It stops a push only for a defect it found; what it cannot check it names
+# and leaves to CI. To push without it, once: MIDGARD_SKIP_HOOKS=1 git push ...
+
+set -uo pipefail
+
+if [[ "${MIDGARD_SKIP_HOOKS:-0}" == "1" || "${MIDGARD_SKIP_PREFLIGHT:-0}" == "1" ]]; then
+  exit 0
+fi
+
+repo_root="$(git rev-parse --show-toplevel)" || exit 0
+cd "$repo_root" || exit 0
+
+# Git sends one line per pushed ref: <local ref> <local sha> <remote ref>
+# <remote sha>. The checks read the checked-out tree, so a push of anything
+# but HEAD (another branch, a tag, a deletion) is left to CI.
+head="$(git rev-parse HEAD 2>/dev/null)"
+remote=""
+while read -r local_ref local_sha _remote_ref remote_sha; do
+  if [[ "$local_sha" == "$head" ]]; then
+    remote="$remote_sha"
+  elif [[ "$local_sha" =~ [^0] ]]; then
+    echo "[midgard hooks] pre-push: $local_ref is not checked out here; left to CI" >&2
+  fi
+done
+[[ -n "$remote" ]] || exit 0
+
+# Checks run on CI's Node whatever version the calling shell has selected.
+pinned="${NVM_DIR:-$HOME/.nvm}/versions/node/v$(tr -d 'v[:space:]' <demo/.nvmrc)/bin"
+[[ -x "$pinned/node" ]] && PATH="$pinned:$PATH"
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "[midgard hooks] pre-push: not checked, node is not on PATH" >&2
+  exit 0
+fi
+
+# Nested tooling creates other repositories. Git's exported hook environment
+# must not make their Git commands address the repository being pushed.
+while IFS= read -r git_env_var; do
+  unset "$git_env_var"
+done < <(git rev-parse --local-env-vars)
+
+node scripts/pre-push.mjs --remote "$remote"
+status=$?
+if [[ "$status" -eq 10 ]]; then
+  echo "To push anyway, once: MIDGARD_SKIP_HOOKS=1 git push ..." >&2
+  exit 1
+fi
+if [[ "$status" -ne 0 ]]; then
+  echo "[midgard hooks] pre-push: the checks themselves failed (exit $status); pushing anyway" >&2
+fi
+exit 0

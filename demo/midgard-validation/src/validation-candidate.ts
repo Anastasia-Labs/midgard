@@ -1,0 +1,188 @@
+import {
+  decodeMidgardAddressBytes,
+  encodeMidgardAddressText,
+  encodeMidgardSpendInputItem,
+  encodeMidgardTxOutput,
+} from "@al-ft/midgard-core/codec";
+
+import { LedgerColumns, type LedgerEntry, type ProcessedTx } from "./ledger.js";
+import { ledgerOutputToTxOutput } from "./ledger-tx/codec.copy-native-tx-compact.js";
+import type { MidgardForcedTxOutputFault } from "./ledger-tx/codec.locate-forced-tx-item-fault.js";
+import type {
+  MidgardLedgerOutput,
+  MidgardLedgerTx,
+  MidgardOutRef,
+} from "./ledger-tx/types.js";
+import type { PhaseAValidatedTx } from "./types.js";
+import { mintToValueDelta, sumMidgardValues } from "./value-accounting.js";
+
+const ADDRESS_CACHE_MAX_ENTRIES = 4_096;
+type AddressProjection = {
+  readonly text: string;
+  readonly protected: boolean;
+};
+const addressProjectionCache = new Map<string, AddressProjection>();
+
+const projectAddress = (address: Buffer): AddressProjection => {
+  const cacheKey = address.toString("hex");
+  const cached = addressProjectionCache.get(cacheKey);
+  if (cached !== undefined) {
+    addressProjectionCache.delete(cacheKey);
+    addressProjectionCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  // Foreign-network bytes still have to reach the staged output scan so it can
+  // classify E_NETWORK_ID_MISMATCH at the consensus-defined instruction.
+  // They cannot be rendered under addr/addr_test, so retain a deterministic
+  // non-persisted diagnostic spelling; Phase B rejects them before mutation.
+  const decoded = decodeMidgardAddressBytes(address);
+  const projection = {
+    text:
+      decoded.networkId === 0 || decoded.networkId === 1
+        ? encodeMidgardAddressText(address)
+        : `foreign-network:${cacheKey}`,
+    protected: decoded.protected,
+  } satisfies AddressProjection;
+  if (addressProjectionCache.size >= ADDRESS_CACHE_MAX_ENTRIES) {
+    addressProjectionCache.delete(addressProjectionCache.keys().next().value!);
+  }
+  addressProjectionCache.set(cacheKey, projection);
+  return projection;
+};
+
+/**
+ * The out-ref's canonical Midgard bytes, and therefore the ledger MPF trie key
+ * and the ledger DB `outref` column: the §5.3 field-0/1 item encoding
+ * `82 ‖ 58 20 tx_id(32) ‖ 19 index_be16`, a fixed 38 bytes.
+ *
+ * On-chain `ledger_outref_key` derives the same trie key through
+ * `encode_midgard_tx_input`, so this must stay the §5.3 encoder rather than
+ * CML's minimal-index `TransactionInput` CBOR — that spells indices 0–23 in one
+ * byte and would produce a 36-byte key the on-chain side never computes. See
+ * `docs/spec/midgard-tx.md` §5.3.
+ */
+export const midgardOutRefToCbor = (outRef: MidgardOutRef): Buffer =>
+  encodeMidgardSpendInputItem({
+    txId: outRef.txId,
+    outputIndex: Number(outRef.index),
+  });
+
+export const midgardOutRefToCborHex = (outRef: MidgardOutRef): string =>
+  midgardOutRefToCbor(outRef).toString("hex");
+
+export const ledgerOutputToCbor = (output: MidgardLedgerOutput): Buffer =>
+  encodeMidgardTxOutput(ledgerOutputToTxOutput(output));
+
+const EMPTY_HASH_HEXES: readonly string[] = [];
+
+export const hashHexes = (hashes: readonly Buffer[]): readonly string[] =>
+  hashes.length === 0
+    ? EMPTY_HASH_HEXES
+    : hashes.map((hash) => hash.toString("hex"));
+
+const mintPolicyHashHexes = (tx: MidgardLedgerTx): readonly string[] => {
+  const seen = new Set<string>();
+  const policyIds: string[] = [];
+  for (const asset of tx.mint.assets) {
+    const policyId = asset.policyId.toString("hex");
+    if (!seen.has(policyId)) {
+      seen.add(policyId);
+      policyIds.push(policyId);
+    }
+  }
+  return policyIds;
+};
+
+type BuildPhaseAValidatedTxArgs = {
+  readonly sourceKind: "normal" | "forced";
+  readonly ledgerTx: MidgardLedgerTx;
+  readonly outputCbors?: readonly Buffer[];
+  readonly expectedNetworkId: bigint;
+  readonly txCbor: Buffer;
+  readonly arrivalSeq: bigint;
+  readonly createdAt: Date;
+  readonly redeemerWitnessHash: Buffer;
+  readonly heldOutputFault?: MidgardForcedTxOutputFault;
+};
+
+export const buildPhaseAValidatedTx = ({
+  sourceKind,
+  ledgerTx,
+  outputCbors,
+  expectedNetworkId,
+  txCbor,
+  arrivalSeq,
+  createdAt,
+  redeemerWitnessHash,
+  heldOutputFault,
+}: BuildPhaseAValidatedTxArgs): PhaseAValidatedTx => {
+  const outputAddresses = ledgerTx.outputs.map((output) =>
+    projectAddress(output.address),
+  );
+  const produced: LedgerEntry[] = ledgerTx.outputs.map((output, index) => {
+    const outputCbor =
+      outputCbors !== undefined && outputCbors[index] !== undefined
+        ? outputCbors[index]!
+        : ledgerOutputToCbor(output);
+    return {
+      [LedgerColumns.TX_ID]: ledgerTx.txId,
+      [LedgerColumns.OUTREF]: midgardOutRefToCbor({
+        txId: ledgerTx.txId,
+        index: BigInt(index),
+      }),
+      [LedgerColumns.OUTPUT]: outputCbor,
+      [LedgerColumns.ADDRESS]: outputAddresses[index]!.text,
+    };
+  });
+
+  return {
+    ledgerTx,
+    submission: {
+      sourceKind,
+      txCbor,
+      arrivalSeq,
+      createdAt,
+    },
+    graph: {
+      spentOutRefHexes: ledgerTx.spendInputs.map(midgardOutRefToCborHex),
+      referenceOutRefHexes: ledgerTx.referenceInputs.map(
+        midgardOutRefToCborHex,
+      ),
+      produced,
+    },
+    derived: {
+      expectedNetworkId,
+      outputSum: sumMidgardValues(
+        ledgerTx.outputs.map((output) => output.value),
+      ),
+      mintDelta: mintToValueDelta(ledgerTx.mint),
+      witnessKeyHashHexes: hashHexes(ledgerTx.witnessKeyHashes),
+      nativeScriptHashHexes: hashHexes(ledgerTx.nativeScriptHashes),
+      plutusScriptHashHexes: hashHexes(ledgerTx.plutusScriptHashes),
+      requiredObserverHashHexes: hashHexes(ledgerTx.requiredObserverHashes),
+      mintPolicyHashHexes: mintPolicyHashHexes(ledgerTx),
+      redeemerWitnessHash,
+      requiresLocalScriptDiscovery:
+        ledgerTx.scriptWitnesses.length > 0 ||
+        ledgerTx.redeemers.length > 0 ||
+        ledgerTx.requiredObserverHashes.length > 0 ||
+        ledgerTx.mint.assets.length > 0 ||
+        outputAddresses.some((address) => address.protected) ||
+        // Only the full route reaches the output scan that refuses it.
+        heldOutputFault !== undefined,
+    },
+    ...(heldOutputFault === undefined ? {} : { heldOutputFault }),
+  };
+};
+
+export const processedTxFromValidatedTx = (
+  candidate: PhaseAValidatedTx,
+): ProcessedTx => ({
+  txId: candidate.ledgerTx.txId,
+  txCbor: candidate.submission.txCbor,
+  spent: candidate.graph.spentOutRefHexes.map((outRefHex) =>
+    Buffer.from(outRefHex, "hex"),
+  ),
+  produced: [...candidate.graph.produced],
+});

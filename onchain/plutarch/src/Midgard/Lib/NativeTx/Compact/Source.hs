@@ -1,0 +1,281 @@
+{- | Compact transaction views, field preimage lengths, proof sources,
+ledger size and minimum fees for "Midgard.Lib.NativeTx.Compact".
+
+A source kind is either fixed when the script is built ('ValidationSourceKind',
+the functions ending in @Of@) or an integer read at run time, 0 for a normal
+source and 1 for a forced one, any other failing
+(@validation_source_kind_v1@ applied first, as in 'pverifyTxCompactCborV1').
+-}
+module Midgard.Lib.NativeTx.Compact.Source (
+  NativeTxFieldPreimageLengthsV1 (..),
+
+  -- * Decoders
+  pdecodeNativeTxFieldPreimageLengthsV1,
+  pdecodeTxCompactViewV1Of,
+  pdecodeTxCompactViewV1,
+
+  -- * Proof sources
+  pverifyNativeTxProofSourceV1,
+  pverifyForcedTxProofSourceV1,
+  pverifyTxProofSourceV1,
+  ptxProofCommitmentV1,
+
+  -- * Size and fee
+  pdefiniteBytesEncodedSize,
+  pledgerTxSizeV1,
+  pledgerTxSizeFromCompactV1,
+  pminFeeLovelaceV1,
+) where
+
+import Data.ByteString (ByteString)
+import Midgard.Lib.Data (pcaseInt, pguard, (#&&))
+import Midgard.Lib.NativeTx.Codec (pbyteAt, pbytesHead)
+import Midgard.Lib.NativeTx.Compact (
+  NativeTxBodyCompact (..),
+  NativeTxWitnessSetCompact (..),
+  TxCompactView (..),
+  ValidationSourceKind (..),
+  forcedHead,
+  normalCode,
+  normalHead,
+  pbigEndian,
+  pcanonicalUintEndFrom,
+  pdecodeEnvelope,
+  pdecodeNativeTxWitnessSetCompact,
+  pverifyTxCompactCborV1,
+  pverifyTxCompactCborV1Of,
+ )
+import Plutarch.Builtin.Crypto (pblake2b_256)
+import Plutarch.Prelude hiding ((#&&), (#||))
+{- | @NativeTxFieldPreimageLengthsV1@. The bytes hold the script witnesses
+before the address witnesses; the record, as Aiken's, the other way round.
+-}
+data NativeTxFieldPreimageLengthsV1 s = NativeTxFieldPreimageLengthsV1
+  { spendInputs :: Term s PInteger
+  , referenceInputs :: Term s PInteger
+  , outputs :: Term s PInteger
+  , requiredObservers :: Term s PInteger
+  , requiredSigners :: Term s PInteger
+  , mint :: Term s PInteger
+  , addressWitnesses :: Term s PInteger
+  , scriptWitnesses :: Term s PInteger
+  , redeemers :: Term s PInteger
+  }
+
+-- Constants ---------------------------------------------------------------------
+
+-- | @native_tx_proof_source_v1_domain@, @cbor.serialise(1)@ and the array head of the source.
+nativeProofPrefix :: ByteString
+nativeProofPrefix = "MidgardNativeTxProofSourceV1\x01\x83"
+
+-- | The forced domain, @01@ and the array head of the source.
+forcedProofPrefix :: ByteString
+forcedProofPrefix = "MidgardForcedTxProofSourceV1\x01\x83"
+
+-- Decoders ----------------------------------------------------------------------
+
+{- | @decode_native_tx_field_preimage_lengths_v1@: @89@, nine canonical
+unsigned integers (@decode_canonical_uint_at@), the end. Decodes all nine in
+one pass; the exact-end check makes 'pcanonicalUintAt' sound on truncated
+4- and 8-byte arguments.
+-}
+pdecodeNativeTxFieldPreimageLengthsV1 :: Term s PByteString -> (NativeTxFieldPreimageLengthsV1 s -> Term s r) -> Term s r
+pdecodeNativeTxFieldPreimageLengthsV1 lengthsTerm k =
+  plet lengthsTerm $ \bytes ->
+    pguard (pbyteAt bytes 0 #== 0x89) $ go bytes (9 :: Int) [] 1
+  where
+    go bytes 0 vals offset =
+      pguard (plengthBS # bytes #== offset) $
+        case reverse vals of
+          [spendInputs, referenceInputs, outputs, requiredObservers, requiredSigners, mint, scriptWitnesses, addressWitnesses, redeemers] ->
+            k NativeTxFieldPreimageLengthsV1 {..}
+          _ -> error "nine lengths"
+    go bytes n vals offset =
+      pmatch (pcanonicalUintAt # bytes # offset) $ \(PPair next val) ->
+        go bytes (n - 1) (val : vals) next
+
+{- | @(nextOffset, value)@ of a canonical unsigned integer at @offset@.
+Sound only when the caller enforces @finalOffset == length bytes@: for 4- and
+8-byte widths @sliceByteString@ clamps if truncated, and exact exhaustion then
+refuses it.
+-}
+pcanonicalUintAt :: Term s (PByteString :--> PInteger :--> PPair PInteger PInteger)
+pcanonicalUintAt = phoistAcyclic $ plam $ \bytes offset ->
+  plet (pbyteAt bytes offset) $ \tag ->
+    pif (tag #< 24) (pcon (PPair (offset + 1) tag)) $
+      pcaseInt
+        (tag - 24)
+        [ plet (pbyteAt bytes (offset + 1)) $ \v -> pguard (23 #< v) (pcon (PPair (offset + 2) v))
+        , plet (pbigEndian bytes (offset + 1) 2) $ \v -> pguard (255 #< v) (pcon (PPair (offset + 3) v))
+        , plet (pbigEndian bytes (offset + 1) 4) $ \v -> pguard (65_535 #< v) (pcon (PPair (offset + 5) v))
+        , plet (pbigEndian bytes (offset + 1) 8) $ \v -> pguard (4_294_967_295 #< v) (pcon (PPair (offset + 9) v))
+        ]
+
+{- | @decode_native_tx_field_preimage_lengths_v1@ checked for canonicality
+only (no values decoded), matching Aiken's @.spend_inputs >= 0@ force in
+@verify_*_proof_source_v1@.
+-}
+pcheckFieldPreimageLengths :: Term s (PByteString :--> PBool)
+pcheckFieldPreimageLengths = phoistAcyclic $ plam $ \bytes ->
+  pbyteAt bytes 0 #== 0x89 #&& go (9 :: Int) bytes 1
+  where
+    go 0 bytes offset = plengthBS # bytes #== offset
+    go n bytes offset = plet (pcanonicalUintEndFrom # bytes # offset) $ \next -> go (n - 1) bytes next
+
+-- | @decode_tx_compact_view_v1@ for a source kind fixed when the script is built.
+pdecodeTxCompactViewV1Of :: ValidationSourceKind -> Term s PByteString -> (TxCompactView s -> Term s r) -> Term s r
+pdecodeTxCompactViewV1Of = \case
+  Normal -> \compactTerm k -> pdecodeEnvelope normalHead (+ 35) compactTerm $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (normalCode compact bodyEnd))
+  Forced -> \compactTerm k -> pdecodeEnvelope (\_ _ -> pconstant forcedHead) (+ 34) compactTerm $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (pcon PNothing))
+
+-- | @decode_tx_compact_view_v1(validation_source_kind_v1(kind), cbor)@.
+pdecodeTxCompactViewV1 :: Term s PInteger -> Term s PByteString -> (TxCompactView s -> Term s r) -> Term s r
+pdecodeTxCompactViewV1 kindTerm compactTerm k =
+  plet kindTerm $ \kind ->
+    pdecodeEnvelope
+      (\compact bodyEnd -> pcaseInt kind [normalHead compact bodyEnd, pconstant forcedHead])
+      (\bodyEnd -> bodyEnd + 35 - kind)
+      compactTerm
+      $ \compact body bodyEnd -> k (viewOf compact body bodyEnd (pcaseInt kind [normalCode compact bodyEnd, pcon PNothing]))
+
+viewOf :: Term s PByteString -> NativeTxBodyCompact s -> Term s PInteger -> Term s (PMaybe PInteger) -> TxCompactView s
+viewOf compact body bodyEnd validityCode = TxCompactView {body, witnessSetHash = witnessSetHashAt compact bodyEnd, validityCode}
+
+witnessSetHashAt :: Term s PByteString -> Term s PInteger -> Term s PByteString
+witnessSetHashAt compact bodyEnd = psliceBS # (bodyEnd + 2) # 32 # compact
+
+-- Proof sources -----------------------------------------------------------------
+
+-- | @verify_native_tx_proof_source_v1@ ('pverifyTxProofSourceV1Of').
+pverifyNativeTxProofSourceV1 ::
+  Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString -> (TxCompactView s -> NativeTxWitnessSetCompact s -> Term s r) -> Term s r
+pverifyNativeTxProofSourceV1 = pverifyTxProofSourceV1Of Normal
+
+-- | @verify_forced_tx_proof_source_v1@ ('pverifyTxProofSourceV1Of').
+pverifyForcedTxProofSourceV1 ::
+  Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString -> (TxCompactView s -> NativeTxWitnessSetCompact s -> Term s r) -> Term s r
+pverifyForcedTxProofSourceV1 = pverifyTxProofSourceV1Of Forced
+
+{- | @verify_tx_proof_source_v1@ for a source kind fixed when the script is
+built. Arguments: the tx-id, the compact bytes, the witness set's and the
+lengths' bytes. The compact source verifies against the tx-id
+('pverifyTxCompactCborV1Of'), the witness set hashes to the source's
+@witness_set_hash@ and decodes ('pdecodeNativeTxWitnessSetCompact'), and the
+lengths decode ('pdecodeNativeTxFieldPreimageLengthsV1'), whose values Aiken
+forces for their checks only. The continuation takes Aiken's pair: the view
+(its tx-id is the argument and its version 1) and the witness set.
+-}
+pverifyTxProofSourceV1Of ::
+  ValidationSourceKind ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PByteString ->
+  (TxCompactView s -> NativeTxWitnessSetCompact s -> Term s r) ->
+  Term s r
+pverifyTxProofSourceV1Of kind txId compact witnessSet lengths k =
+  pverifyTxCompactCborV1Of kind txId compact $ \view -> proofParts view witnessSet lengths (k view)
+
+-- | @verify_tx_proof_source_v1(validation_source_kind_v1(kind), ...)@ ('pverifyTxCompactCborV1').
+pverifyTxProofSourceV1 ::
+  Term s PInteger ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PByteString ->
+  Term s PByteString ->
+  (TxCompactView s -> NativeTxWitnessSetCompact s -> Term s r) ->
+  Term s r
+pverifyTxProofSourceV1 kind txId compact witnessSet lengths k =
+  pverifyTxCompactCborV1 kind txId compact $ \view -> proofParts view witnessSet lengths (k view)
+
+proofParts :: TxCompactView s -> Term s PByteString -> Term s PByteString -> (NativeTxWitnessSetCompact s -> Term s r) -> Term s r
+proofParts view witnessSetTerm lengths k =
+  plet witnessSetTerm $ \witnessSet ->
+    pguard (pblake2b_256 # witnessSet #== view.witnessSetHash) $
+      pdecodeNativeTxWitnessSetCompact witnessSet $ \decoded ->
+        pguard (pcheckFieldPreimageLengths # lengths) (k decoded)
+
+-- | The three byte strings of a proof source after the given bytes.
+sourceAfter :: Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
+sourceAfter prefix compact witnessSet lengths =
+  (prefix <> pdefiniteBytes # compact) <> (pdefiniteBytes # witnessSet <> pdefiniteBytes # lengths)
+
+-- | @encode_definite_bytes@: the byte-string head before the bytes.
+pdefiniteBytes :: Term s (PByteString :--> PByteString)
+pdefiniteBytes = phoistAcyclic $ plam $ \bytes -> pbytesHead # (plengthBS # bytes) <> bytes
+
+-- | @tx_proof_commitment_v1(validation_source_kind_v1(kind), ...)@.
+ptxProofCommitmentV1 :: Term s PInteger -> Term s PByteString -> Term s PByteString -> Term s PByteString -> Term s PByteString
+ptxProofCommitmentV1 kind compact witnessSet lengths =
+  pblake2b_256 # sourceAfter (pcaseInt kind [pconstant nativeProofPrefix, pconstant forcedProofPrefix]) compact witnessSet lengths
+
+-- Size and fee ------------------------------------------------------------------
+
+{- | @ledger_tx_size_v1(body, lengths)@: the size of the canonical full
+transaction, 73 constant bytes (the array and version, the body's array head
+and its two 34-byte hashes, the witness set's array head, the validity) and,
+for each of the nine lengths, the length and its byte-string head, and for the
+fee, the two bounds and the network id the length of @cbor.serialise@. A
+negative length fails; the body's integers are not checked.
+-}
+pledgerTxSizeV1 :: NativeTxBodyCompact s -> NativeTxFieldPreimageLengthsV1 s -> Term s PInteger
+pledgerTxSizeV1 b l =
+  73
+    + pdefiniteBytesEncodedSize # l.spendInputs
+    + pdefiniteBytesEncodedSize # l.referenceInputs
+    + pdefiniteBytesEncodedSize # l.outputs
+    + pintegerCborLength # b.fee
+    + pintegerCborLength # b.validityIntervalStart
+    + pintegerCborLength # b.validityIntervalEnd
+    + pdefiniteBytesEncodedSize # l.requiredObservers
+    + pdefiniteBytesEncodedSize # l.requiredSigners
+    + pdefiniteBytesEncodedSize # l.mint
+    + pintegerCborLength # b.networkId
+    + pdefiniteBytesEncodedSize # l.addressWitnesses
+    + pdefiniteBytesEncodedSize # l.scriptWitnesses
+    + pdefiniteBytesEncodedSize # l.redeemers
+
+{- | 'pledgerTxSizeV1' for a body already verified from @compact@ under
+@srcKind@ (0 normal, 1 forced): the four canonical body integers (@fee@,
+both validity bounds, and @networkId@) occupy exactly
+@length compact - 310 + srcKind@ bytes, so @73@ plus their CBOR lengths is
+@length compact - 237 + srcKind@, avoiding decoding validity bounds and
+calling 'pintegerCborLength'.
+-}
+pledgerTxSizeFromCompactV1 :: Term s PInteger -> Term s PByteString -> NativeTxFieldPreimageLengthsV1 s -> Term s PInteger
+pledgerTxSizeFromCompactV1 srcKind compact l =
+  plengthBS # compact
+    - 237
+    + srcKind
+    + pdefiniteBytesEncodedSize # l.spendInputs
+    + pdefiniteBytesEncodedSize # l.referenceInputs
+    + pdefiniteBytesEncodedSize # l.outputs
+    + pdefiniteBytesEncodedSize # l.requiredObservers
+    + pdefiniteBytesEncodedSize # l.requiredSigners
+    + pdefiniteBytesEncodedSize # l.mint
+    + pdefiniteBytesEncodedSize # l.addressWitnesses
+    + pdefiniteBytesEncodedSize # l.scriptWitnesses
+    + pdefiniteBytesEncodedSize # l.redeemers
+
+-- | @definite_bytes_encoded_size(payload_size)@: the size and its head; a negative size fails.
+pdefiniteBytesEncodedSize :: Term s (PInteger :--> PInteger)
+pdefiniteBytesEncodedSize = phoistAcyclic $ plam $ \size ->
+  pguard (0 #<= size) (size + pif (size #< 24) 1 (pif (size #<= 255) 2 (pif (size #<= 65_535) 3 5)))
+
+{- | @bytearray.length(cbor.serialise(n))@: one to nine bytes below @2^64@ in
+magnitude, the builtin's length past it.
+
+Twin of the private @pintegerCborLength@ of \"Midgard.Lib.CekData\".
+-}
+pintegerCborLength :: Term s (PInteger :--> PInteger)
+pintegerCborLength = phoistAcyclic $ plam $ \n ->
+  plet (pif (n #< 0) (-1 - n) n) $ \m ->
+    pif (m #< 24) 1 $
+      pif (m #< 256) 2 $
+        pif (m #< 65_536) 3 $
+          pif (m #< pconstant (2 ^ (32 :: Integer))) 5 $
+            pif (m #< pconstant (2 ^ (64 :: Integer))) 9 (plengthBS # (pserialiseData # pforgetData (pdata n)))
+
+-- | @min_fee_lovelace_v1(min_fee_a, min_fee_b, canonical_tx_size)@: @min_fee_a * canonical_tx_size + min_fee_b@.
+pminFeeLovelaceV1 :: Term s PInteger -> Term s PInteger -> Term s PInteger -> Term s PInteger
+pminFeeLovelaceV1 a b size = a * size + b

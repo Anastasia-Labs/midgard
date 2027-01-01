@@ -1,71 +1,83 @@
-import { AuthenticatedValidator, POSIXTimeSchema } from "@/common.js";
-import { Data, LucidEvolution, TxBuilder } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
-import { incompleteInitLinkedListTxProgram } from "./linked-list.js";
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import { Data, fromText } from "@lucid-evolution/lucid";
+
+import { OutputReferenceSchema } from "./common.js";
+
+export const REGISTERED_OPERATORS_ROOT_ASSET_NAME = fromText(
+  "MIDGARD_REGISTERED_OPERATORS",
+);
 
 export const RegisteredOperatorDatumSchema = Data.Object({
-  registrationTime: POSIXTimeSchema,
+  operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
 });
 export type RegisteredOperatorDatum = Data.Static<
   typeof RegisteredOperatorDatumSchema
 >;
-export const RegisteredOperatorDatum =
-  RegisteredOperatorDatumSchema as unknown as RegisteredOperatorDatum;
+export const RegisteredOperatorDatum = asDataType<RegisteredOperatorDatum>(
+  RegisteredOperatorDatumSchema,
+);
+export const castRegisteredOperatorDatumToData = (
+  datum: RegisteredOperatorDatum,
+): unknown => Data.castTo(datum, RegisteredOperatorDatum);
 
-export const RegisteredOperatorWitnessStatusSchema = Data.Enum([
-  Data.Literal("Registered"),
-  Data.Literal("Active"),
-  Data.Literal("Retired"),
+export const DuplicateOperatorStatusSchema = Data.Enum([
+  Data.Literal("DuplicateIsRegistered"),
+  Data.Object({
+    DuplicateIsActive: Data.Object({
+      hub_oracle_ref_input_index: Data.Integer(),
+    }),
+  }),
+  Data.Literal("DuplicateIsRetired"),
 ]);
-export type RegisteredOperatorWitnessStatus = Data.Static<
-  typeof RegisteredOperatorWitnessStatusSchema
+export type DuplicateOperatorStatus = Data.Static<
+  typeof DuplicateOperatorStatusSchema
 >;
-export const RegisteredOperatorWitnessStatus =
-  RegisteredOperatorWitnessStatusSchema as unknown as RegisteredOperatorWitnessStatus;
+export const DuplicateOperatorStatus = asDataType<DuplicateOperatorStatus>(
+  DuplicateOperatorStatusSchema,
+);
 
 export const RegisteredOperatorMintRedeemerSchema = Data.Enum([
-  Data.Literal("Init"),
+  Data.Object({
+    Init: Data.Object({
+      output_index: Data.Integer(),
+    }),
+  }),
   Data.Literal("Deinit"),
   Data.Object({
-    Register: Data.Object({
-      keyToPrepend: Data.Bytes(),
-      hubOracleRefInputIndex: Data.Integer(),
-      activeOperatorRefInputIndex: Data.Integer(),
-      activeOperatorAssetName: Data.Bytes(),
-      retiredOperatorRefInputIndex: Data.Integer(),
-      retiredOperatorAssetName: Data.Bytes(),
-      prependedNodeOutputIndex: Data.Integer(),
-      anchorNodeOutputIndex: Data.Integer(),
+    RegisterOperator: Data.Object({
+      registering_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      root_output_index: Data.Integer(),
+      registered_node_output_index: Data.Integer(),
+      hub_oracle_ref_input_index: Data.Integer(),
+      active_operators_element_ref_input_index: Data.Integer(),
+      retired_operators_element_ref_input_index: Data.Integer(),
     }),
   }),
   Data.Object({
-    Activate: Data.Object({
-      nodeToActivateKey: Data.Bytes(),
-      hubOracleRefInputIndex: Data.Integer(),
-      retiredOperatorRefInputIndex: Data.Integer(),
-      retiredOperatorAsset_name: Data.Bytes(),
-      removedNodeInputIndex: Data.Integer(),
-      anchorNodeInputIndex: Data.Integer(),
-      activeOperatorsInsertedNodeOutputIndex: Data.Integer(),
-      activeOperatorsAnchorNodeOutputIndex: Data.Integer(),
+    ActivateOperator: Data.Object({
+      activating_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      anchor_element_input_outref: OutputReferenceSchema,
+      anchor_element_output_index: Data.Integer(),
+      hub_oracle_ref_input_index: Data.Integer(),
+      retired_operators_element_ref_input_index: Data.Integer(),
+      active_operators_redeemer_index: Data.Integer(),
     }),
   }),
   Data.Object({
-    Deregister: Data.Object({
-      nodeToDeregisterKey: Data.Bytes(),
-      removedNodeInputIndex: Data.Integer(),
-      anchorNodeInputIndex: Data.Integer(),
+    DeregisterOperator: Data.Object({
+      deregistering_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      anchor_element_input_outref: OutputReferenceSchema,
+      anchor_element_output_index: Data.Integer(),
     }),
   }),
   Data.Object({
-    RemoveDuplicateSlashBond: Data.Object({
-      duplicateNodeKey: Data.Bytes(),
-      hubOracleRefInputIndex: Data.Integer(),
-      duplicateNodeRefInputIndex: Data.Integer(),
-      duplicateNodeRefInputAssetName: Data.Bytes(),
-      removedNodeInputIndex: Data.Integer(),
-      anchorNodeInputIndex: Data.Integer(),
-      witnessStatus: RegisteredOperatorWitnessStatusSchema,
+    SlashDuplicateOperator: Data.Object({
+      duplicate_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      anchor_element_input_outref: OutputReferenceSchema,
+      anchor_element_output_index: Data.Integer(),
+      duplicate_node_ref_input_index: Data.Integer(),
+      duplicate_operator_status: DuplicateOperatorStatusSchema,
+      bounty_claimant: Data.Bytes({ minLength: 28, maxLength: 28 }),
     }),
   }),
 ]);
@@ -73,110 +85,6 @@ export type RegisteredOperatorMintRedeemer = Data.Static<
   typeof RegisteredOperatorMintRedeemerSchema
 >;
 export const RegisteredOperatorMintRedeemer =
-  RegisteredOperatorMintRedeemerSchema as unknown as RegisteredOperatorMintRedeemer;
-
-export type RegisteredOperatorInitParams = {
-  validator: AuthenticatedValidator;
-};
-
-export type RegisteredOperatorDeinitParams = {};
-export type RegisteredOperatorRegisterParams = {};
-export type RegisteredOperatorDeregisterParams = {};
-export type RegisteredOperatorActivateParams = {};
-export type RegisteredOperatorRemoveDuplicateSlashBondParams = {};
-
-/**
- * Init
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteRegisteredOperatorInitTxProgram = (
-  lucid: LucidEvolution,
-  params: RegisteredOperatorInitParams,
-): Effect.Effect<TxBuilder, never> =>
-  Effect.gen(function* () {
-    const rootData = "00";
-
-    return yield* incompleteInitLinkedListTxProgram(lucid, {
-      validator: params.validator,
-      data: rootData,
-      redeemer: Data.to("Init", RegisteredOperatorMintRedeemer),
-    });
-  });
-
-/**
- * Deinit
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteRegisteredOperatorDeinitTxProgram = (
-  lucid: LucidEvolution,
-  params: RegisteredOperatorDeinitParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * Register
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteRegisteredOperatorRegisterTxProgram = (
-  lucid: LucidEvolution,
-  params: RegisteredOperatorRegisterParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * Deregister
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteRegisteredOperatorDeregisterTxProgram = (
-  lucid: LucidEvolution,
-  params: RegisteredOperatorDeregisterParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * Activate
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteRegisteredOperatorActivateTxProgram = (
-  lucid: LucidEvolution,
-  params: RegisteredOperatorActivateParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * RemoveDuplicate
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteRegisteredOperatorRemoveDuplicateSlashBondTxProgram = (
-  lucid: LucidEvolution,
-  params: RegisteredOperatorRemoveDuplicateSlashBondParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
+  asDataType<RegisteredOperatorMintRedeemer>(
+    RegisteredOperatorMintRedeemerSchema,
+  );

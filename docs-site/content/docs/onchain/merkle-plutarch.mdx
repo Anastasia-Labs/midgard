@@ -1,0 +1,24 @@
+---
+title: "Merkle Proofs (Plutarch)"
+description: "Merkle Patricia Forestry construction and on-chain membership/exclusion verification in midgard-plutarch for the fraud-proof system."
+---
+
+Midgard's Merkle Patricia Forestry (MPF) membership and exclusion validators
+live in [`onchain/plutarch/`](https://github.com/Anastasia-Labs/midgard/tree/main/onchain/plutarch)
+(`midgard-plutarch`).
+
+## What it provides
+
+- **`src/Midgard/Validators/Mpf/{Phas,Pexcludes,ChunkedVerify}.hs`**: the
+  `phas.membership.withdraw`, `pexcludes.exclusion.withdraw`, and
+  `mpf_chunked_verify.verify.withdraw` staking validators.
+- **`src/Midgard/Lib/Mpf.hs`**: shared MPF inclusion, exclusion, and chunked
+  proof verification helpers used across protocol and fault-proof validators.
+
+These proofs let a fraud proof demonstrate that a particular element is (or is not)
+part of a committed block's state, without re-publishing the whole state on-chain.
+
+## Related
+
+- [Fraud-Proof Machines](/docs/onchain/fraud-proof-machines)
+- [Phase-Two Validation](/docs/spec/phase-two-validation)

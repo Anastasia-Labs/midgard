@@ -1,0 +1,95 @@
+---
+title: "Overview"
+description: "Operating a Midgard deployment: the node runtime and the flows from initialization to recovery."
+---
+
+The operator runs the sequencer, which serves the HTTP API and validates L2
+transactions. It tracks ledger views in PostgreSQL and persists the ledger trie
+in Fjall. Background workers commit block headers to L1, confirm those
+commitments, and merge mature blocks into confirmed state.
+
+This section documents the operator runtime in the repository:
+
+<Cards>
+  <Card
+    title="Running a Node"
+    href="/docs/operators/node/overview"
+    description="The demo/mg-sequencer runtime: HTTP API, database, MPF state, background fibers, and the full CLI."
+  />
+  <Card
+    title="Benchmarks & stress"
+    href="/docs/operators/node/benchmarks"
+    description="Load generation and acceptance gates, driven from the separate demo/midgard-node-tools package."
+  />
+</Cards>
+
+## What operating a deployment involves
+
+`demo/mg-sequencer` is the demo off-chain runtime that ties the protocol
+together. A running node is responsible for:
+
+- serving the HTTP API used by wallets, tests, and local tooling,
+- checking submissions, queuing them in memory and persisting validation results,
+- maintaining PostgreSQL-backed views of mempool, latest-ledger, immutable
+  history, and auxiliary indexes,
+- persisting the Merkle Patricia Forestry (MPF) ledger in Fjall and computing
+  transaction roots,
+- following L1 to record deposit, withdrawal and forced-order events,
+- running background fibers that commit blocks, merge matured blocks into
+  confirmed state, settle withdrawals and payouts, watch operator shifts, and
+  sweep old retention data.
+
+Operating a deployment is therefore more than "start the server": it includes a
+one-time deployment flow (preparing a hub-oracle nonce, publishing reference
+scripts, initializing protocol state), ongoing operator lifecycle actions
+(registering and activating an operator), and recovery procedures for
+interrupted flows.
+
+## Three rules that constrain operations
+
+These rules are load-bearing for anyone running a node against real or
+persistent Cardano state. Each has its own reference in the
+[compatibility rules](/docs/operators/node/compatibility-rules) page.
+
+<Cards>
+  <Card
+    title="Wipe all of a node's stores or none"
+    href="/docs/operators/node/compatibility-rules"
+    description="A sequencer or mg-node may wipe its whole store and rejoin from a peer's ledger. A partial wipe leaves stores that disagree, and with no peer to rejoin from only a fresh on-chain deployment recovers."
+  />
+  <Card
+    title="Always local UPLC evaluation"
+    href="/docs/operators/node/compatibility-rules"
+    description="Finalize Cardano L1 transactions with .complete({ localUPLCEval: true }); L2 builders have separate completion semantics."
+  />
+  <Card
+    title="No backward compatibility"
+    href="/docs/operators/node/compatibility-rules"
+    description="Undeployed Midgard versions have no compatibility contract; use matching code, schema, manifest, and contracts."
+  />
+</Cards>
+
+## Where to go next
+
+<Cards>
+  <Card
+    title="Runtime overview"
+    href="/docs/operators/node/overview"
+    description="How the HTTP server, PostgreSQL views, native MPF state, and fibers fit together."
+  />
+  <Card
+    title="CLI reference"
+    href="/docs/operators/node/cli-reference"
+    description="Every real commander subcommand, grouped by theme."
+  />
+  <Card
+    title="Initialization & deployment"
+    href="/docs/operators/node/initialization-deployment"
+    description="The one-time flow that stands up a fresh protocol deployment."
+  />
+  <Card
+    title="Benchmarks & stress"
+    href="/docs/operators/node/benchmarks"
+    description="Throughput, nominal, and parallel-fanout load testing."
+  />
+</Cards>

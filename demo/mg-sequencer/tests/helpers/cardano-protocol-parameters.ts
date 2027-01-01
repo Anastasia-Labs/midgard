@@ -1,0 +1,90 @@
+import type { DeploymentManifestCardanoProtocolParameters } from "@al-ft/midgard-core/deployment-manifest-identity";
+
+export const TEST_CARDANO_PROTOCOL_PARAMETERS = Object.freeze({
+  minFeeA: "44",
+  minFeeB: "155381",
+  priceMemory: Object.freeze({ numerator: "577", denominator: "10000" }),
+  priceSteps: Object.freeze({ numerator: "721", denominator: "10000000" }),
+  coinsPerUtxoByte: "4310",
+  collateralPercentage: "150",
+  maxCollateralInputs: "3",
+  maxTxSize: "16384",
+  maxValueSize: "5000",
+  maxTxExUnits: Object.freeze({
+    memory: "16500000",
+    steps: "10000000000",
+  }),
+  referenceScriptFee: Object.freeze({
+    base: Object.freeze({ numerator: "15", denominator: "1" }),
+    range: "25600",
+    multiplier: Object.freeze({ numerator: "6", denominator: "5" }),
+    maximumSizeBytes: "204800",
+  }),
+}) satisfies DeploymentManifestCardanoProtocolParameters;
+
+/** A `queryLedgerState/protocolParameters` result as Ogmios v7 returns it. */
+export const OGMIOS_V7_PROTOCOL_PARAMETERS = {
+  minFeeCoefficient: 44,
+  minFeeReferenceScripts: {
+    base: 15,
+    range: 25_600,
+    multiplier: 1.2,
+  },
+  stakePoolVotingThresholds: {
+    noConfidence: "51/100",
+    constitutionalCommittee: {
+      default: "51/100",
+      stateOfNoConfidence: "51/100",
+    },
+    hardForkInitiation: "51/100",
+    protocolParametersUpdate: { security: "51/100" },
+  },
+  delegateRepresentativeVotingThresholds: {
+    noConfidence: "2/3",
+    constitutionalCommittee: {
+      default: "2/3",
+      stateOfNoConfidence: "2/3",
+    },
+    constitution: "2/3",
+    hardForkInitiation: "2/3",
+    protocolParametersUpdate: {
+      network: "2/3",
+      economic: "2/3",
+      technical: "2/3",
+      governance: "2/3",
+    },
+    treasuryWithdrawals: "2/3",
+  },
+  constitutionalCommitteeMinSize: 0,
+  constitutionalCommitteeMaxTermLength: 146,
+  governanceActionLifetime: 6,
+  governanceActionDeposit: { ada: { lovelace: 100_000_000_000 } },
+  delegateRepresentativeDeposit: { ada: { lovelace: 500_000_000 } },
+  delegateRepresentativeMaxIdleTime: 20,
+  minFeeConstant: { ada: { lovelace: 155_381 } },
+  maxBlockBodySize: { bytes: 90_112 },
+  maxBlockHeaderSize: { bytes: 1_100 },
+  maxTransactionSize: { bytes: 16_384 },
+  stakeCredentialDeposit: { ada: { lovelace: 2_000_000 } },
+  stakePoolDeposit: { ada: { lovelace: 500_000_000 } },
+  stakePoolRetirementEpochBound: 18,
+  desiredNumberOfStakePools: 500,
+  stakePoolPledgeInfluence: "3/10",
+  monetaryExpansion: "3/1000",
+  treasuryExpansion: "1/5",
+  minStakePoolCost: { ada: { lovelace: 340_000_000 } },
+  minUtxoDepositConstant: { ada: { lovelace: 0 } },
+  minUtxoDepositCoefficient: 4_310,
+  plutusCostModels: {
+    "plutus:v1": [1],
+    "plutus:v2": [2],
+    "plutus:v3": [3],
+  },
+  scriptExecutionPrices: { memory: "577/10000", cpu: "721/10000000" },
+  maxExecutionUnitsPerTransaction: { memory: 14_000_000, cpu: 10_000_000_000 },
+  maxExecutionUnitsPerBlock: { memory: 62_000_000, cpu: 20_000_000_000 },
+  maxValueSize: { bytes: 5_000 },
+  collateralPercentage: 150,
+  maxCollateralInputs: 3,
+  version: { major: 10, minor: 0 },
+} as const;

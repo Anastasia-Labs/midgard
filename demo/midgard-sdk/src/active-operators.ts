@@ -1,24 +1,78 @@
-import { AuthenticatedValidator, POSIXTimeSchema } from "@/common.js";
-import { LucidEvolution, TxBuilder } from "@lucid-evolution/lucid";
-import { Data } from "@lucid-evolution/lucid";
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import { Data, fromText, LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { incompleteInitLinkedListTxProgram } from "./linked-list.js";
 
-export const ActiveOperatorDatumSchema = Data.Object({
-  commitmentTime: Data.Nullable(POSIXTimeSchema),
+import { LucidError, OutputReferenceSchema } from "./common.js";
+import { authenticateUTxOs, AuthenticUTxO } from "./internals.js";
+import {
+  ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
+  LinkedListDatum,
+  linkedListDatumToNodeView,
+} from "./linked-list.js";
+
+export const ACTIVE_OPERATORS_ROOT_ASSET_NAME = fromText(
+  "MIDGARD_ACTIVE_OPERATORS",
+);
+
+export const SlashingReasonSchema = Data.Enum([
+  Data.Object({
+    SlashOperatorForBadState: Data.Object({
+      state_queue_redeemer_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    SlashOperatorForLostDefense: Data.Object({
+      receipt_index: Data.Integer(),
+    }),
+  }),
+]);
+export type SlashingReason = Data.Static<typeof SlashingReasonSchema>;
+export const SlashingReason = asDataType<SlashingReason>(SlashingReasonSchema);
+
+export const SlashingArgumentsSchema = Data.Object({
+  slashed_operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+  hub_oracle_ref_input_index: Data.Integer(),
+  slashed_operator_anchor_element_input_outref: OutputReferenceSchema,
+  slashed_operator_anchor_element_output_index: Data.Integer(),
+  slashing_reason: SlashingReasonSchema,
 });
-export type ActiveOperatorDatum = Data.Static<typeof ActiveOperatorDatumSchema>;
-export const ActiveOperatorDatum =
-  ActiveOperatorDatumSchema as unknown as ActiveOperatorDatum;
+export type SlashingArguments = Data.Static<typeof SlashingArgumentsSchema>;
+export const SlashingArguments = asDataType<SlashingArguments>(
+  SlashingArgumentsSchema,
+);
+
+export const OperatorRemovalSchedulerSyncSchema = Data.Enum([
+  Data.Object({
+    ShowOperatorIsInactive: Data.Object({
+      scheduler_ref_input_index: Data.Integer(),
+    }),
+  }),
+  Data.Object({
+    ShowSchedulerIsAdvancing: Data.Object({
+      scheduler_input_index: Data.Integer(),
+      scheduler_redeemer_index: Data.Integer(),
+      removing_operators_anchor_element_key: Data.Nullable(Data.Bytes()),
+      removing_operator_is_the_last_member: Data.Boolean(),
+    }),
+  }),
+]);
+export type OperatorRemovalSchedulerSync = Data.Static<
+  typeof OperatorRemovalSchedulerSyncSchema
+>;
+export const OperatorRemovalSchedulerSync =
+  asDataType<OperatorRemovalSchedulerSync>(OperatorRemovalSchedulerSyncSchema);
 
 export const ActiveOperatorSpendRedeemerSchema = Data.Enum([
   Data.Literal("ListStateTransition"),
   Data.Object({
-    UpdateCommitmentTime: Data.Object({
-      activeNodeInputIndex: Data.Integer(),
-      prevActiveNodeRefInputIndex: Data.Integer(),
-      hubOracleRefInputIndex: Data.Integer(),
-      stateQueueRedeemerIndex: Data.Integer(),
+    StrikeForInactivity: Data.Object({
+      active_node_input_index: Data.Integer(),
+      active_node_output_index: Data.Integer(),
+      operator: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      active_node_link: Data.Nullable(Data.Bytes()),
+      scheduler_input_index: Data.Integer(),
+      scheduler_redeemer_index: Data.Integer(),
+      hub_oracle_ref_input_index: Data.Integer(),
     }),
   }),
 ]);
@@ -26,37 +80,39 @@ export type ActiveOperatorSpendRedeemer = Data.Static<
   typeof ActiveOperatorSpendRedeemerSchema
 >;
 export const ActiveOperatorSpendRedeemer =
-  ActiveOperatorSpendRedeemerSchema as unknown as ActiveOperatorSpendRedeemer;
+  asDataType<ActiveOperatorSpendRedeemer>(ActiveOperatorSpendRedeemerSchema);
 
 export const ActiveOperatorMintRedeemerSchema = Data.Enum([
-  Data.Literal("Init"),
+  Data.Object({
+    Init: Data.Object({
+      output_index: Data.Integer(),
+    }),
+  }),
   Data.Literal("Deinit"),
   Data.Object({
     ActivateOperator: Data.Object({
-      newActiveOperatorKey: Data.Bytes(),
-      hubOracleRefInputIndex: Data.Integer(),
-      activeOperatorAppendedNodeOutputIndex: Data.Integer(),
-      activeOperatorAnchorNodeOutputIndex: Data.Integer(),
-      registeredOperatorsRedeemerIndex: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    RemoveOperatorSlashBond: Data.Object({
-      slashedActiveOperatorKey: Data.Bytes(),
-      hubOracleRefInputIndex: Data.Integer(),
-      activeOperatorSlashedNodeInputIndex: Data.Integer(),
-      activeOperatorAnchorNodeInputIndex: Data.Integer(),
-      stateQueueRedeemerIndex: Data.Integer(),
+      new_active_operator_key: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      active_operator_anchor_element_output_index: Data.Integer(),
+      active_operator_inserted_node_output_index: Data.Integer(),
+      registered_operators_redeemer_index: Data.Integer(),
+      active_operators_set_was_empty: Data.Boolean(),
     }),
   }),
   Data.Object({
     RetireOperator: Data.Object({
-      activeOperatorKey: Data.Bytes(),
-      hubOracleRefInputIndex: Data.Integer(),
-      activeOperatorRemovedNodeInputIndex: Data.Integer(),
-      activeOperatorAnchorNodeInputIndex: Data.Integer(),
-      retiredOperatorInsertedNodeOutputIndex: Data.Integer(),
-      retiredOperatorsRedeemerIndex: Data.Integer(),
+      active_operator_key: Data.Bytes({ minLength: 28, maxLength: 28 }),
+      hub_oracle_ref_input_index: Data.Integer(),
+      active_operator_anchor_element_input_outref: OutputReferenceSchema,
+      active_operator_anchor_element_output_index: Data.Integer(),
+      retired_operators_redeemer_index: Data.Integer(),
+      penalize_for_inactivity: Data.Boolean(),
+      operator_removal_scheduler_sync: OperatorRemovalSchedulerSyncSchema,
+    }),
+  }),
+  Data.Object({
+    SlashOperator: Data.Object({
+      slashing_arguments: SlashingArgumentsSchema,
+      operator_removal_scheduler_sync: OperatorRemovalSchedulerSyncSchema,
     }),
   }),
 ]);
@@ -64,124 +120,77 @@ export type ActiveOperatorMintRedeemer = Data.Static<
   typeof ActiveOperatorMintRedeemerSchema
 >;
 export const ActiveOperatorMintRedeemer =
-  ActiveOperatorMintRedeemerSchema as unknown as ActiveOperatorMintRedeemer;
+  asDataType<ActiveOperatorMintRedeemer>(ActiveOperatorMintRedeemerSchema);
 
-export type ActiveOperatorInitParams = {
-  validator: AuthenticatedValidator;
+export const ActiveOperatorDatumSchema = Data.Object({
+  inactivity_strikes: Data.Integer(),
+});
+export type ActiveOperatorDatum = Data.Static<typeof ActiveOperatorDatumSchema>;
+export const ActiveOperatorDatum = asDataType<ActiveOperatorDatum>(
+  ActiveOperatorDatumSchema,
+);
+export const castActiveOperatorDatumToData = (
+  datum: ActiveOperatorDatum,
+): unknown => Data.castTo(datum, ActiveOperatorDatum);
+
+export type ActiveOperatorUTxO = AuthenticUTxO<ActiveOperatorDatum>;
+
+export type FetchActiveOperatorParams = {
+  activeOperatorAddress: string;
+  operator: string;
+  activeOperatorPolicyId: string;
 };
-export type ActiveOperatorDeinitParams = {};
-export type ActiveOperatorActivateParams = {};
-export type ActiveOperatorRetireParams = {};
-export type ActiveOperatorListStateTransitionParams = {};
-export type ActiveOperatorRemoveSlashBondParams = {};
-export type ActiveOperatorUpdateCommitmentTimeParams = {};
 
-/**
- * Init
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorInitTxProgram = (
+export const fetchActiveOperatorUTxOs = (
+  params: FetchActiveOperatorParams,
   lucid: LucidEvolution,
-  params: ActiveOperatorInitParams,
-): Effect.Effect<TxBuilder, never> =>
+): Effect.Effect<ActiveOperatorUTxO[], LucidError> =>
   Effect.gen(function* () {
-    const rootData = "00";
-
-    return yield* incompleteInitLinkedListTxProgram(lucid, {
-      validator: params.validator,
-      data: rootData,
-      redeemer: Data.to("Init", ActiveOperatorMintRedeemer),
+    const allUtxos = yield* Effect.tryPromise({
+      try: () => lucid.utxosAt(params.activeOperatorAddress),
+      catch: (err) =>
+        new LucidError({
+          message: "Failed to fetch Active Operators UTxOs",
+          cause: err,
+        }),
     });
+    if (allUtxos.length === 0) {
+      yield* new LucidError({
+        message: "Failed to build the Active Operators transaction",
+        cause: "No UTxOs found in Active Operators Contract address",
+      });
+    }
+    const linkedListUTxOs = yield* authenticateUTxOs<LinkedListDatum>(
+      allUtxos,
+      params.activeOperatorPolicyId,
+      LinkedListDatum,
+    );
+    return yield* Effect.allSuccesses(
+      linkedListUTxOs.map(({ assetName, utxo, datum }) =>
+        Effect.try(() => ({
+          assetName,
+          utxo,
+          datum: Data.castFrom(
+            linkedListDatumToNodeView(datum, assetName).data as never,
+            ActiveOperatorDatum as never,
+          ) as ActiveOperatorDatum,
+        })),
+      ),
+    );
   });
 
-/**
- * The program that performs the deinit of an operator.
- *
- * @param lucid - The LucidEvolution instance to use for the deinit.
- * @param params - The parameters required for deinit.
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorDeinitTxProgram = (
-  lucid: LucidEvolution,
-  params: ActiveOperatorDeinitParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-/**
- * The program that performs the activation of an operator.
- *
- * @param lucid - The LucidEvolution instance to use for the activation.
- * @param params - The parameters required for activation.
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorActivateTxProgram = (
-  lucid: LucidEvolution,
-  params: ActiveOperatorActivateParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * Retire
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorRetireTxProgram = (
-  lucid: LucidEvolution,
-  params: ActiveOperatorRetireParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * ListStateTransition
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorListStateTransitionTxProgram = (
-  lucid: LucidEvolution,
-  params: ActiveOperatorListStateTransitionParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * Remove slash bond
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorRemoveSlashBondTxProgram = (
-  lucid: LucidEvolution,
-  params: ActiveOperatorRemoveSlashBondParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
-};
-
-/**
- * UpdateCommitmentTime
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
-export const incompleteActiveOperatorUpdateCommitmentTimeTxProgram = (
-  lucid: LucidEvolution,
-  params: ActiveOperatorUpdateCommitmentTimeParams,
-): TxBuilder => {
-  const tx = lucid.newTx();
-  return tx;
+export const requireActiveOperatorUTxO = (
+  utxos: readonly ActiveOperatorUTxO[],
+  operatorKeyHash: string,
+): Effect.Effect<ActiveOperatorUTxO, LucidError> => {
+  const assetName = ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX + operatorKeyHash;
+  const match = utxos.find((utxo) => utxo.assetName === assetName);
+  return match === undefined
+    ? Effect.fail(
+        new LucidError({
+          message: `No Active Operator UTxO with key "${operatorKeyHash}" found`,
+          cause: `Expected active operator asset name ${assetName}`,
+        }),
+      )
+    : Effect.succeed(match);
 };

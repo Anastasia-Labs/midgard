@@ -1,0 +1,188 @@
+/**
+ * `zero-input` evidence builder.
+ *
+ * This module emits *evidence* — canonical item lists, compact structures and
+ * inclusion proofs — and constructs no datum or redeemer. The submitters that
+ * consume it also take the disputed transaction's compact CBOR, which this
+ * module emits as part of its inclusion argument.
+ */
+
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import {
+  commitCountedRootProgram,
+  type NativeTxCompact as NativeTxCompactData,
+  ROOT_DOMAINS,
+} from "@al-ft/midgard-sdk/core";
+import {
+  EMPTY_SPEND_INPUTS_HASH,
+  nativeTxBodyHasZeroInputViolation,
+} from "@al-ft/midgard-sdk/fraud-proof";
+import { Effect } from "effect";
+
+import { parseHex, stringifyJson } from "./json-file.js";
+import type {
+  NodeTransactionPayload,
+  PreparedTxInclusionJson,
+} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import {
+  buildTrieView,
+  decodeTransactionMaterial,
+  requireProof,
+  transactionSourceTrieItem,
+} from "./prepare-double-spend.resolve-double-spend-pair.js";
+
+export type PreparedZeroInputTx = {
+  readonly nodeTxId: string;
+  readonly nativeTx: NativeTxCompactData;
+  readonly nativeTxCompactCbor: string;
+  readonly txInclusion: PreparedTxInclusionJson;
+  readonly spendInputsHash: string;
+};
+
+export type PreparedZeroInputOutput = {
+  readonly headerHash: string;
+  readonly txCount: number;
+  /** Raw MPF root opened by the transaction membership proof. */
+  readonly transactionsPhasRoot: string;
+  /** Counted, domain-separated transactions root committed by the block header. */
+  readonly committedTransactionsRoot: string;
+  readonly expectedTransactionsRoot: {
+    readonly value: string;
+    readonly matches: boolean;
+  };
+  readonly tx: PreparedZeroInputTx;
+  readonly files?: {
+    readonly txInclusionPath: string;
+    readonly planPath: string;
+  };
+};
+
+const writePreparedFiles = async ({
+  output,
+  outputDir,
+}: {
+  readonly output: PreparedZeroInputOutput;
+  readonly outputDir: string;
+}): Promise<PreparedZeroInputOutput["files"]> => {
+  await mkdir(outputDir, { recursive: true });
+  const paths = {
+    txInclusionPath: join(outputDir, "tx-inclusion.json"),
+    planPath: join(outputDir, "plan.json"),
+  };
+  await Promise.all([
+    writeFile(paths.txInclusionPath, stringifyJson(output.tx.txInclusion)),
+    writeFile(
+      paths.planPath,
+      stringifyJson({
+        headerHash: output.headerHash,
+        txNodeTxId: output.tx.nodeTxId,
+        spendInputsHash: output.tx.spendInputsHash,
+        transactionsPhasRoot: output.transactionsPhasRoot,
+        committedTransactionsRoot: output.committedTransactionsRoot,
+        expectedTransactionsRoot: output.expectedTransactionsRoot,
+      }),
+    ),
+  ]);
+  return paths;
+};
+
+export const prepareZeroInputFromTransactions = async ({
+  headerHash,
+  transactions,
+  expectedTransactionsRoot,
+  txId,
+  outputDir,
+}: {
+  readonly headerHash: string;
+  readonly transactions: readonly NodeTransactionPayload[];
+  readonly expectedTransactionsRoot: string;
+  readonly txId?: string;
+  readonly outputDir?: string;
+}): Promise<PreparedZeroInputOutput> => {
+  const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
+  const normalizedExpectedRoot = parseHex(
+    expectedTransactionsRoot,
+    "expectedTransactionsRoot",
+    32,
+  );
+  const normalizedTxId =
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
+  const decoded = await Promise.all(
+    transactions.map(decodeTransactionMaterial),
+  );
+  const candidates = decoded.filter((tx) =>
+    nativeTxBodyHasZeroInputViolation({ txBody: tx.nativeTxCompact.body }),
+  );
+
+  const selected =
+    normalizedTxId === undefined
+      ? candidates[0]
+      : candidates.find((tx) => tx.nodeTxId === normalizedTxId);
+  if (selected === undefined) {
+    if (normalizedTxId !== undefined) {
+      const exists = decoded.some((tx) => tx.nodeTxId === normalizedTxId);
+      throw new Error(
+        exists
+          ? `Requested txId ${normalizedTxId} spends at least one input, so it does not violate the zero-input ledger rule.`
+          : `Requested txId ${normalizedTxId} was not found in the block.`,
+      );
+    }
+    throw new Error("No zero-input transaction found in the selected block.");
+  }
+
+  const nativeTrie = await buildTrieView(
+    decoded.map(transactionSourceTrieItem),
+  );
+  const proofCbor = await requireProof(
+    nativeTrie,
+    transactionSourceTrieItem(selected).key,
+    "zero-input tx",
+  );
+  const committedTransactionsRoot = await Effect.runPromise(
+    commitCountedRootProgram({
+      domain: ROOT_DOMAINS.transactionsV1,
+      phasRoot: nativeTrie.root,
+      count: BigInt(decoded.length),
+    }),
+  );
+  const expectedCheck = {
+    value: normalizedExpectedRoot,
+    matches: normalizedExpectedRoot === committedTransactionsRoot,
+  };
+  if (!expectedCheck.matches) {
+    throw new Error(
+      `Reconstructed raw transactions root ${nativeTrie.root} commits to counted root ${committedTransactionsRoot}, which does not match expectedTransactionsRoot ${expectedCheck.value}. The prepared proof would not verify against this block.`,
+    );
+  }
+  const baseOutput: PreparedZeroInputOutput = {
+    headerHash: normalizedHeaderHash,
+    txCount: decoded.length,
+    transactionsPhasRoot: nativeTrie.root,
+    committedTransactionsRoot,
+    expectedTransactionsRoot: expectedCheck,
+    tx: {
+      nodeTxId: selected.nodeTxId,
+      nativeTx: selected.nativeTxCompact,
+      nativeTxCompactCbor: selected.nativeCompactCbor,
+      txInclusion: {
+        nativeTxId: selected.nodeTxId,
+        nativeTx: selected.nativeTxCompact,
+        nativeTxCompactCbor: selected.nativeCompactCbor,
+        l2TransactionSourceCbor: selected.l2TransactionSourceCbor,
+        transactionsPhasRoot: nativeTrie.root,
+        txMembershipProofCbor: proofCbor,
+      },
+      spendInputsHash: EMPTY_SPEND_INPUTS_HASH,
+    },
+  };
+  if (outputDir === undefined) {
+    return baseOutput;
+  }
+  const files = await writePreparedFiles({
+    output: baseOutput,
+    outputDir,
+  });
+  return { ...baseOutput, files };
+};

@@ -1,0 +1,221 @@
+{
+  "schema": "midgard-header-v1-abi-v1",
+  "version": 1,
+  "name": "Header",
+  "constructor": {
+    "tag": 0,
+    "arity": 17
+  },
+  "kind": "Plutus V3 constructor ABI",
+  "wireRepresentation": "constructor tag 0 with 17 ordered fields in the canonical HeaderV1 Data encoding",
+  "versionPolicy": "HeaderV1 is identified by its schema.",
+  "exactFields": [
+    "prev_utxos_root",
+    "utxos_root",
+    "withdrawals_root",
+    "forced_transactions_root",
+    "transactions_root",
+    "deposits_root",
+    "transition_trace_root",
+    "event_to_step_root",
+    "withdrawal_count",
+    "forced_transaction_count",
+    "l2_transaction_count",
+    "deposit_count",
+    "start_time",
+    "end_time",
+    "total_fees",
+    "prev_header_hash",
+    "operator_vkey"
+  ],
+  "constructorTags": [
+    0
+  ],
+  "constructorArity": 17,
+  "arrayArityNotApplicable": "HeaderV1 contains 17 ordered constructor fields.",
+  "blueprintDefinition": "midgard/ledger_state/HeaderV1",
+  "groups": [
+    {
+      "name": "roots",
+      "start": 0,
+      "count": 8
+    },
+    {
+      "name": "counts",
+      "start": 8,
+      "count": 4
+    },
+    {
+      "name": "metadata",
+      "start": 12,
+      "count": 5
+    }
+  ],
+  "fields": [
+    {
+      "index": 0,
+      "name": "prev_utxos_root",
+      "sdkName": "prevUtxosRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/MidgardLedgerRoot"
+    },
+    {
+      "index": 1,
+      "name": "utxos_root",
+      "sdkName": "utxosRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/MidgardLedgerRoot"
+    },
+    {
+      "index": 2,
+      "name": "withdrawals_root",
+      "sdkName": "withdrawalsRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/WithdrawalsRoot"
+    },
+    {
+      "index": 3,
+      "name": "forced_transactions_root",
+      "sdkName": "forcedTransactionsRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/ForcedTransactionsRoot"
+    },
+    {
+      "index": 4,
+      "name": "transactions_root",
+      "sdkName": "transactionsRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/MidgardTxsRoot"
+    },
+    {
+      "index": 5,
+      "name": "deposits_root",
+      "sdkName": "depositsRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/DepositsRoot"
+    },
+    {
+      "index": 6,
+      "name": "transition_trace_root",
+      "sdkName": "transitionTraceRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/TransitionTraceRoot"
+    },
+    {
+      "index": 7,
+      "name": "event_to_step_root",
+      "sdkName": "eventToStepRoot",
+      "group": "roots",
+      "type": "bytes32",
+      "aikenRef": "midgard/ledger_state/EventToStepRoot"
+    },
+    {
+      "index": 8,
+      "name": "withdrawal_count",
+      "sdkName": "withdrawalCount",
+      "group": "counts",
+      "type": "integer",
+      "aikenRef": "Int"
+    },
+    {
+      "index": 9,
+      "name": "forced_transaction_count",
+      "sdkName": "forcedTransactionCount",
+      "group": "counts",
+      "type": "integer",
+      "aikenRef": "Int"
+    },
+    {
+      "index": 10,
+      "name": "l2_transaction_count",
+      "sdkName": "l2TransactionCount",
+      "group": "counts",
+      "type": "integer",
+      "aikenRef": "Int"
+    },
+    {
+      "index": 11,
+      "name": "deposit_count",
+      "sdkName": "depositCount",
+      "group": "counts",
+      "type": "integer",
+      "aikenRef": "Int"
+    },
+    {
+      "index": 12,
+      "name": "start_time",
+      "sdkName": "startTime",
+      "group": "metadata",
+      "type": "integer",
+      "aikenRef": "midgard/common/types/PosixTime"
+    },
+    {
+      "index": 13,
+      "name": "end_time",
+      "sdkName": "endTime",
+      "group": "metadata",
+      "type": "integer",
+      "aikenRef": "midgard/common/types/PosixTime"
+    },
+    {
+      "index": 14,
+      "name": "total_fees",
+      "sdkName": "totalFees",
+      "group": "metadata",
+      "type": "integer",
+      "aikenRef": "Int"
+    },
+    {
+      "index": 15,
+      "name": "prev_header_hash",
+      "sdkName": "prevHeaderHash",
+      "group": "metadata",
+      "type": "bytes28",
+      "aikenRef": "midgard/ledger_state/HeaderHash"
+    },
+    {
+      "index": 16,
+      "name": "operator_vkey",
+      "sdkName": "operatorVkey",
+      "group": "metadata",
+      "type": "bytes28",
+      "aikenRef": "aiken/crypto/VerificationKeyHash"
+    }
+  ],
+  "boundary": "State-queue HeaderV1 datum, header hash, DA payload header, and counted root checks",
+  "binding": "Canonical Plutus Data encoding and BLAKE2b-224 header hash; the registry verifier compares the exact ABI to the SDK runtime schema and generated Plutarch blueprint",
+  "persistence": "Stored in the L1 state-queue datum and referenced by DA/fault-proof artifacts; no other projection is accepted",
+  "encoders": [
+    {
+      "path": "demo/midgard-sdk/src/ledger-state.ts",
+      "symbols": [
+        "HeaderSchema",
+        "encodeHeaderCbor",
+        "hashBlockHeader"
+      ]
+    },
+    {
+      "path": "onchain/plutarch/src/Midgard/Validators/StateQueueYields/Commit.hs",
+      "symbols": [
+        "pheader",
+        "pheaderIsValid"
+      ]
+    }
+  ],
+  "parsers": [
+    {
+      "path": "demo/midgard-sdk/src/ledger-state.ts",
+      "symbols": [
+        "HeaderSchema",
+        "decodeHeaderCbor"
+      ]
+    }
+  ]
+}

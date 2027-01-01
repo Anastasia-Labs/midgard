@@ -1,0 +1,18 @@
+/**
+ * Serializes promotions, `retain` calls, and canonical root restores on the
+ * native owner so a `retain` never drops a root concurrently being promoted
+ * or restored.
+ */
+import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
+
+/** What `LedgerStore.retain` resolves to. */
+export type LedgerRetention = Awaited<ReturnType<LedgerStore["retain"]>>;
+
+export const createOwnerLedgerLock = () => {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const result = tail.then(task);
+    tail = result.catch(() => undefined);
+    return result;
+  };
+};

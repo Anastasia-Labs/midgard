@@ -1,0 +1,1 @@
+export const HTTP_RESPONSE_MAX_BYTES = 1_048_576;

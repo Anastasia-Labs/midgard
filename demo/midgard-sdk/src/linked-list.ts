@@ -1,59 +1,169 @@
+import { asDataType } from "@al-ft/midgard-core/lucid-data";
+import { Assets, Data, fromText, UTxO } from "@lucid-evolution/lucid";
+import { Data as EffectData, Effect } from "effect";
+
 import {
-  AuthenticatedValidator,
   DataCoercionError,
   GenericErrorFields,
-  LucidError,
   MissingDatumError,
-} from "@/common.js";
-import { Data as EffectData, Effect } from "effect";
-import {
-  Assets,
-  Data,
-  LucidEvolution,
-  makeReturn,
-  toUnit,
-  TxBuilder,
-  TxSignBuilder,
-  UTxO,
-} from "@lucid-evolution/lucid";
-import { NODE_ASSET_NAME } from "@/constants.js";
+} from "./common.js";
+
+export const NODE_ASSET_NAME = fromText("Node");
+export const STATE_QUEUE_NODE_ASSET_NAME_PREFIX = fromText("MBLC");
+export const REGISTERED_OPERATOR_NODE_ASSET_NAME_PREFIX = fromText("MREG");
+export const ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX = fromText("MACT");
+export const RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX = fromText("MRET");
+export const FEE_ACCOUNT_NODE_ASSET_NAME_PREFIX = fromText("MFEE");
+
+const CANONICAL_NODE_ASSET_NAME_PREFIXES = [
+  STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
+  REGISTERED_OPERATOR_NODE_ASSET_NAME_PREFIX,
+  ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
+  RETIRED_OPERATOR_NODE_ASSET_NAME_PREFIX,
+  FEE_ACCOUNT_NODE_ASSET_NAME_PREFIX,
+  NODE_ASSET_NAME,
+] as const;
 
 export const NodeKeySchema = Data.Enum([
   Data.Object({ Key: Data.Object({ key: Data.Bytes() }) }),
   Data.Literal("Empty"),
 ]);
 export type NodeKey = Data.Static<typeof NodeKeySchema>;
-export const NodeKey = NodeKeySchema as unknown as NodeKey;
+export const NodeKey = asDataType<NodeKey>(NodeKeySchema);
 
-export const NodeDatumSchema = Data.Object({
+export const LinkedListElementDataSchema = Data.Enum([
+  Data.Object({
+    Root: Data.Object({
+      data: Data.Any(),
+    }),
+  }),
+  Data.Object({
+    Node: Data.Object({
+      data: Data.Any(),
+    }),
+  }),
+]);
+
+export const LinkedListDatumSchema = Data.Object({
+  data: LinkedListElementDataSchema,
+  link: Data.Nullable(Data.Bytes()),
+});
+export type LinkedListDatum = Data.Static<typeof LinkedListDatumSchema>;
+export const LinkedListDatum = asDataType<LinkedListDatum>(
+  LinkedListDatumSchema,
+);
+
+export const LinkedListNodeViewSchema = Data.Object({
   key: NodeKeySchema,
   next: NodeKeySchema,
   data: Data.Any(),
 });
-export type NodeDatum = Data.Static<typeof NodeDatumSchema>;
-export const NodeDatum = NodeDatumSchema as unknown as NodeDatum;
+export type LinkedListNodeView = Data.Static<typeof LinkedListNodeViewSchema>;
+export const LinkedListNodeView = asDataType<LinkedListNodeView>(
+  LinkedListNodeViewSchema,
+);
 
-export const getNodeDatumFromUTxO = (
+const extractSingletonAssetName = (assets: Assets): string => {
+  const nonAdaUnits = Object.keys(assets).filter((unit) => unit !== "lovelace");
+  if (nonAdaUnits.length !== 1) {
+    throw new Error(
+      `Expected exactly one non-ADA linked-list authentication asset, found ${nonAdaUnits.length}`,
+    );
+  }
+  return nonAdaUnits[0].slice(56);
+};
+
+const assetNameToNodeKey = (assetName: string): NodeKey => {
+  const prefix = CANONICAL_NODE_ASSET_NAME_PREFIXES.find((candidate) =>
+    assetName.startsWith(candidate),
+  );
+  return {
+    Key: {
+      key: prefix === undefined ? assetName : assetName.slice(prefix.length),
+    },
+  };
+};
+
+const linkToNodeKey = (link: string | null): NodeKey =>
+  link === null ? "Empty" : { Key: { key: link } };
+
+const nodeKeyToLink = (key: NodeKey): string | null =>
+  key === "Empty" ? null : key.Key.key;
+
+export const linkedListDatumToNodeView = (
+  linkedListDatum: LinkedListDatum,
+  assetName: string,
+): LinkedListNodeView => {
+  if ("Root" in linkedListDatum.data) {
+    return {
+      key: "Empty",
+      next: linkToNodeKey(linkedListDatum.link),
+      data: linkedListDatum.data.Root.data,
+    };
+  }
+  return {
+    key: assetNameToNodeKey(assetName),
+    next: linkToNodeKey(linkedListDatum.link),
+    data: linkedListDatum.data.Node.data,
+  };
+};
+
+export const nodeViewToLinkedListDatum = (
+  nodeView: LinkedListNodeView,
+): LinkedListDatum => {
+  if (nodeView.key === "Empty") {
+    return {
+      data: {
+        Root: {
+          data: nodeView.data,
+        },
+      },
+      link: nodeKeyToLink(nodeView.next),
+    };
+  }
+  return {
+    data: {
+      Node: {
+        data: nodeView.data,
+      },
+    },
+    link: nodeKeyToLink(nodeView.next),
+  };
+};
+
+export const encodeLinkedListNodeView = (
+  nodeView: LinkedListNodeView,
+): string =>
+  Data.to<LinkedListDatum>(
+    nodeViewToLinkedListDatum(nodeView),
+    LinkedListDatum,
+  );
+
+export const getLinkedListNodeViewFromUTxO = (
   nodeUTxO: UTxO,
-): Effect.Effect<NodeDatum, DataCoercionError | MissingDatumError> => {
-  const datumCBOR = nodeUTxO.datum;
-  if (datumCBOR) {
-    try {
-      const nodeDatum = Data.from(datumCBOR, NodeDatum);
-      return Effect.succeed(nodeDatum);
-    } catch (e) {
-      return Effect.fail(
-        new DataCoercionError({
-          message: "Could not coerce provided UTxO's datum to a `NodeDatum`",
-          cause: e,
-        }),
-      );
-    }
-  } else {
+): Effect.Effect<LinkedListNodeView, DataCoercionError | MissingDatumError> => {
+  if (!nodeUTxO.datum) {
     return Effect.fail(
       new MissingDatumError({
         message: "Provided UTxO was expected to carry an inline datum",
         cause: `No datum found in ${nodeUTxO.txHash}.${nodeUTxO.outputIndex}`,
+      }),
+    );
+  }
+
+  try {
+    return Effect.succeed(
+      linkedListDatumToNodeView(
+        Data.from(nodeUTxO.datum, LinkedListDatum),
+        extractSingletonAssetName(nodeUTxO.assets),
+      ),
+    );
+  } catch (e) {
+    return Effect.fail(
+      new DataCoercionError({
+        message:
+          "Could not derive linked-list node view from provided UTxO datum",
+        cause: e,
       }),
     );
   }
@@ -62,76 +172,3 @@ export const getNodeDatumFromUTxO = (
 export class LinkedListError extends EffectData.TaggedError(
   "LinkedListError",
 )<GenericErrorFields> {}
-
-export type LinkedListInitParams = {
-  validator: AuthenticatedValidator;
-  data?: Data;
-  redeemer: string;
-};
-
-export const incompleteInitLinkedListTxProgram = (
-  lucid: LucidEvolution,
-  params: LinkedListInitParams,
-): Effect.Effect<TxBuilder> =>
-  Effect.gen(function* () {
-    const assets: Assets = {
-      [toUnit(params.validator.policyId, NODE_ASSET_NAME)]: 1n,
-    };
-
-    const rootData = params.data ?? Data.to([]);
-
-    const nodeDatum: NodeDatum = {
-      key: "Empty",
-      next: "Empty",
-      data: rootData,
-    };
-
-    const encodedDatum = Data.to<NodeDatum>(nodeDatum, NodeDatum);
-    const tx = lucid
-      .newTx()
-      .mintAssets(assets, params.redeemer)
-      .pay.ToAddressWithData(
-        params.validator.spendingScriptAddress,
-        { kind: "inline", value: encodedDatum },
-        assets,
-      )
-      .attach.Script(params.validator.mintingScript);
-
-    return tx;
-  });
-
-export const unsignedLinkedListTxProgram = (
-  lucid: LucidEvolution,
-  initParams: LinkedListInitParams,
-): Effect.Effect<TxSignBuilder, LucidError> =>
-  Effect.gen(function* () {
-    const commitTx = yield* incompleteInitLinkedListTxProgram(
-      lucid,
-      initParams,
-    );
-    const completedTx: TxSignBuilder = yield* Effect.tryPromise({
-      try: () => commitTx.complete({ localUPLCEval: true }),
-      catch: (e) =>
-        new LucidError({
-          message: `Failed to build the linked list initialization transaction: ${e}`,
-          cause: e,
-        }),
-    });
-    return completedTx;
-  });
-
-/**
- * Builds completed tx for initializing all Midgard contracts.
- * This includes: Hub Oracle, State Queue, Settlement Queue,
- * Registered/Active/Retired Operators, Scheduler, Escape Hatch,
- * and Fraud Proof Catalogue.
- *
- * @param lucid - The `LucidEvolution` API object.
- * @param initParams - Parameters for initializing all Midgard contracts.
- * @returns A promise that resolves to a `TxSignBuilder` instance.
- */
-export const unsignedLinkedListTx = (
-  lucid: LucidEvolution,
-  initParams: LinkedListInitParams,
-): Promise<TxSignBuilder> =>
-  makeReturn(unsignedLinkedListTxProgram(lucid, initParams)).unsafeRun();

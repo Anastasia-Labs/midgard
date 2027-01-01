@@ -1,0 +1,59 @@
+name: Repo Tools CI
+
+# The repository's own tooling: the self-tests under scripts/, demo/scripts/lib/
+# and the skills, and the checks that a link, a pin or a named file still holds.
+# A move anywhere can break one of them, so this has no path filter.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  repo-tools:
+    name: Repository tool tests and workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The workspace root carries `yaml`, for the workflow linter, and
+      # midgard-core the TypeScript compiler, for the pure-move check.
+      - uses: ./.github/actions/demo-setup
+        with:
+          install-filter: midgard-demo
+      - run: pnpm --dir demo install --frozen-lockfile --filter @al-ft/midgard-core
+      # `node --test` given a glob that matches nothing runs zero tests and
+      # exits 0, so a moved directory would turn this job into a silent pass.
+      - name: Every test glob matches a file
+        shell: bash
+        run: |
+          set -euo pipefail
+          for glob in "scripts/**/*.test.mjs" ".agents/skills/*/scripts/*.test.mjs" "demo/scripts/lib/*.test.mjs"; do
+            printf '%-40s ' "$glob"
+            git ls-files ":(glob)$glob" | grep -c .
+          done
+      # Every check is named by its preflight id (scripts/preflight/registry.mjs),
+      # so this runs what the local command runs. The summary at the end of the
+      # step lists each failure with its fix.
+      - name: Check the repository's tooling, skills and pins
+        env:
+          VERIFY_PURE_MOVE_REQUIRE_TYPESCRIPT: "1"
+        run: >-
+          node scripts/preflight.mjs
+          --run repo-tooling-tests
+          --run demo-script-tests
+          --run agent-skills
+          --run agent-doc-links
+          --run workflow-lint
+          --run registry-paths
+          --run toolchain-pins
+          --run nix-hashes
+          --run contributor-build-guards

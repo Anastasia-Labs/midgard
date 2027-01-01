@@ -1,0 +1,138 @@
+---
+title: "Fault-Proof Tooling Overview"
+description: "The midgard-fault-proofs CLI, tooling for preparing, submitting, and finalizing fraud proofs that challenge invalid Midgard blocks under the optimistic-security model."
+---
+
+Midgard is an **optimistic rollup**: block producers post compact block headers to
+Cardano L1, and those blocks are assumed valid unless someone proves otherwise.
+The mechanism that makes "otherwise" enforceable is the **fraud proof**, an on-chain
+procedure that demonstrates a committed block violated Midgard's ledger rules, letting
+the block be removed and its operator's bond slashed. A block can be challenged while it
+is queued, before it merges into confirmed state.
+
+The `@al-ft/midgard-fault-proofs` package exposes low-level proof commands and
+its workflow layer through `midgard-fault-proofs`. The independent watcher runs
+the workflow layer for its installed categories.
+
+The protocol concept is a **fraud proof**. The package, its binary, and its commands say
+**fault proof**. Both names refer to the same thing: the tooling and watcher design
+adopted `fault proof`, while the deployed contracts and the protocol specification say
+`fraud proof`.
+
+<Callout type="info" title="Where this fits">
+  This tooling is the challenge side of the optimistic model. The watchers that
+  detect fraud are documented under [Watchers &amp; Data
+  Availability](/docs/watchers/concept); the on-chain validators these commands
+  drive are the fraud-proof machines described in [On-chain: Fraud-Proof
+  Machines](/docs/onchain/fraud-proof-machines). For the protocol-level design,
+  see [Protocol Spec](/docs/fault-proofs/protocol-spec).
+</Callout>
+
+## How the CLI dispatches commands
+
+`src/bin.ts` is the entrypoint. It reads `process.argv`, takes the first token as
+the **command**, and parses the rest as `--flag value` pairs into a single
+`ParsedArgs` record (an unknown flag throws `Unknown argument: <arg>`). `main()`
+then validates the command against a fixed allow-list and calls the matching
+module function, writing the result to stdout as JSON. Passing `--help` or `-h`
+prints the usage block and exits.
+
+The command inventory lives in the `usage` template (`src/bin.parsed-args.ts`)
+and the dispatch branches (`src/bin.main.ts`). Help is not a list of
+executable authenticated workflows: the watcher drives every category's steps
+through its workflow, and the CLI has no per-step commands.
+
+The main operational groups are:
+
+| Group                   | Surface                                              | Boundary                                                              |
+| ----------------------- | ---------------------------------------------------- | --------------------------------------------------------------------- |
+| Workflow                | `workflow-readiness`                                 | Runs and resumes belong to the watcher supervisor.                    |
+| Retained-DA preparation | `prepare-transition-trace`                           | Reconstructs a pinned header and records which evidence is buildable. |
+| Deployment inspection   | `inspect-contracts`                                  | Reads the blueprint and deployment; does not submit.                  |
+| Transition-trace proof  | `submit-transition-trace-proof`                      | Submits a prepared transition fault proof against a thread.           |
+| Correction              | `remove-fraudulent-block`, `remove-unattested-block` | Distinct proof-backed and attestation-timeout state transitions.      |
+
+The older REST/file/sample preparation routes are rejected by the executable.
+See [Preparing evidence](/docs/fault-proofs/preparing-proofs) and
+[Submitting workflows](/docs/fault-proofs/submitting-steps) before using a
+historical command example.
+
+## Category and workflow authority
+
+`--fraud-category` is parsed from the SDK's
+`FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER`, rather than a separate CLI allowlist.
+A parsed category, an installed watcher runner, and deployment acceptance are
+separate checks. Use the maintained
+[catalogue status](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/catalogue-status.md)
+for that distinction and the
+[challenger runbook](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/challenger-runbook.md)
+for workflow operation.
+
+`workflow-readiness` reports which categories have an executable runner.
+The CLI cannot run or resume a workflow: a run needs an admitted decision, its
+actuation permit and the objective wallet from the watcher's supervisor.
+Category-specific state machines and their token lifecycles are described by
+the [Protocol Spec](/docs/fault-proofs/protocol-spec) and the current catalogue.
+
+## Providers, wallets, and networks
+
+The submit and remove commands use the L1 wiring in `src/runtime.ts`
+(whereas workflow commands load their versioned infrastructure configuration):
+
+- **Provider**: `--provider Blockfrost` (default) or `--provider Kupmios`.
+  Blockfrost needs `--blockfrost-api-url` / `--blockfrost-key` (or the
+  `L1_BLOCKFROST_API_URL` / `L1_BLOCKFROST_KEY` env vars); Kupmios needs
+  `--kupo-url` / `--ogmios-url`.
+- **Network**: `--network Mainnet|Preview|Preprod` (parsed by `parseNetwork`).
+- **Prover wallet**: one of `--wallet-seed-phrase`, `--wallet-seed-phrase-env`,
+  `--wallet-private-key`, or `--wallet-private-key-env`. With none supplied,
+  `resolveProverSigner` falls back to the `USER_WALLET` seed-phrase env var.
+- **Contracts**: the submission, removal and inspection commands require
+  `--blueprint <path>` and `--deployment-info <path>`. Workflow and retained-DA
+  preparation commands have different inputs; use their current schemas.
+
+<Callout type="warn" title="Manual tooling">
+  These commands submit real L1 transactions and sign with a real wallet. Run
+  `inspect-contracts` first to confirm your blueprint and deployment agree
+  before submitting.
+</Callout>
+
+## Help inventory
+
+The commands in the help template are listed below. This inventory includes
+category-dependent entry points; the boundary column describes routing, not
+deployment acceptance.
+
+| Command                         | Routing boundary                                                        |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `workflow-readiness`            | Readiness report; concrete runner admission still required.             |
+| `inspect-contracts`             | Read-only deployment inspection.                                        |
+| `prepare-transition-trace`      | Pinned-header retained-DA preparation.                                  |
+| `submit-transition-trace-proof` | Category-specific evidence or correction route; consult current schema. |
+| `remove-fraudulent-block`       | Category-specific evidence or correction route; consult current schema. |
+| `remove-unattested-block`       | Category-specific evidence or correction route; consult current schema. |
+
+## Next steps
+
+<Cards>
+  <Card
+    title="Preparing proofs"
+    href="/docs/fault-proofs/preparing-proofs"
+    description="Turn a block's transactions into fraud-proof artifacts with the prepare-* commands."
+  />
+  <Card
+    title="Submitting steps"
+    href="/docs/fault-proofs/submitting-steps"
+    description="How the watcher walks a computation thread through the per-category steps to a minted fraud-proof token."
+  />
+  <Card
+    title="Removing blocks"
+    href="/docs/fault-proofs/removing-blocks"
+    description="Remove a fraudulent block after a successful proof, and inspect deployed contracts."
+  />
+  <Card
+    title="Protocol spec"
+    href="/docs/fault-proofs/protocol-spec"
+    description="The catalogue, fraud-proof tokens, and the computation-thread state machine."
+  />
+</Cards>

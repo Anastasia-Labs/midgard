@@ -1,0 +1,108 @@
+---
+title: "On-Chain Overview"
+description: "How Midgard's on-chain Plutarch code is laid out, how to build the plutus.json blueprint, and a map of the top-level validators."
+---
+
+Midgard is Cardano's first optimistic rollup protocol. Its on-chain layer is the
+set of Cardano validators that anchor the rollup to the L1: they gate the block
+state queue, the operator directory, user-visible deposit/withdrawal events, data
+availability, and the fraud-proof machinery that resolves challenges against
+invalid blocks.
+
+The on-chain code lives under `onchain/plutarch` and is written in Plutarch
+(Plutus V3).
+
+<Cards>
+  <Card
+    title="onchain/plutarch"
+    href="/docs/onchain/conventions"
+    description="Plutarch validators, minting policies, fault-proof machines, and shared protocol libraries. This is the source of the plutus.json blueprint."
+  />
+  <Card
+    title="Merkle proofs (Plutarch)"
+    href="/docs/onchain/merkle-plutarch"
+    description="Merkle Patricia Forestry membership and exclusion verification in Plutarch."
+  />
+</Cards>
+
+## Layout
+
+The Plutarch project (`onchain/plutarch`) exports every protocol validator,
+yield script, and fault-proof step handler through `midgard-export`, organized
+under `src/Midgard/Validators/`, `src/Midgard/FaultProof/`, and
+`src/Midgard/Lib/`. See [Conventions](/docs/onchain/conventions) for protocol
+invariants and [Merkle proofs (Plutarch)](/docs/onchain/merkle-plutarch) for
+the MPF layer.
+
+## Building the blueprint
+
+From the repository root, build a deployment profile's CIP-57 blueprint and
+deployment record with:
+
+```sh
+pnpm --dir demo deployment:build preprod-testing
+```
+
+This compiles `midgard-export` (Plutarch 1.14 / Plutus V3) and writes
+`onchain/plutarch/plutus.json` along with
+`onchain/plutarch/plutus.json.deployment.json`, embedding the selected profile's
+parameters from `config/deployments/<profile>.yaml`.
+
+Merkle Patricia Forestry commitments follow the Midgard disjoint leaf/branch
+preimage layout: an odd-cursor leaf commits the marker byte `0x10` before its
+cursor nibble (an even-cursor leaf keeps `0xff`), while every branch preimage
+starts with a prefix nibble below `0x10` or is exactly 32 bytes.
+
+<Callout type="info" title="Blueprint entrypoint naming">
+  In `plutus.json`, each validator entrypoint is titled `<module>.<validator>.<purpose>`, for example `state_queue.spend.spend`, `hub_oracle.mint.mint`, or
+  `phas.membership.withdraw`. The trailing `.else` entries are the fallback
+  handlers that reject every other script purpose.
+</Callout>
+
+## Top-level validators
+
+This orientation table is not an exhaustive blueprint inventory. The following validators live under `onchain/plutarch/src/Midgard/`. Purposes are
+summarized at a high level from each file; follow the linked pages for the
+datum/redeemer intent.
+
+| Validator (module)                        | Purpose                                                                                     | Details                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `hub_oracle`                              | Mints the singleton hub NFT that anchors protocol-wide parameters (policy IDs, addresses).  | [Consensus](/docs/onchain/consensus-validators)            |
+| `state_queue`                             | Linked-list queue of committed block headers and singleton `ConfirmedState` bagged MMR root. | [Consensus](/docs/onchain/consensus-validators)            |
+| `scheduler`                               | Tracks the active operator's shift and enforces operator rotation.                          | [Consensus](/docs/onchain/consensus-validators)            |
+| `reserve`                                 | Withdraw-zero protocol reserve validator funding direct 1-tx withdrawals, compaction, and operator L2 fee sweeps. | [Consensus](/docs/onchain/consensus-validators)            |
+| `fee_accounts`                            | Ascending linked list of per-operator accrued L2 fee balances credited on merge and swept via `reserve.ClaimL2Fees`. | [Consensus](/docs/onchain/consensus-validators)            |
+| `operator_directory/registered_operators` | Linked list of registered (bonded) operators.                                               | [Operator directory](/docs/onchain/operator-directory)     |
+| `operator_directory/active_operators`     | Linked list of currently active operators.                                                  | [Operator directory](/docs/onchain/operator-directory)     |
+| `operator_directory/retired_operators`    | Linked list of retired operators awaiting bond recovery.                                    | [Operator directory](/docs/onchain/operator-directory)     |
+| `user_events/history`                     | Per-kind event-history list for L1 deposits and withdrawals: admission, ordering, retiring. | [User events](/docs/onchain/user-events)                   |
+| `user_events/tx_order_v1`                 | Forced-inclusion transaction orders.                                                        | [User events](/docs/onchain/user-events)                   |
+| `user_events/witness`                     | Per-event parameterized staking script used as an inclusion witness.                        | [User events](/docs/onchain/user-events)                   |
+| `da_attestation`                          | DA committee attestation control plane (threshold signatures).                              | [DA validators](/docs/onchain/da-validators)               |
+| `availability_challenge`                  | Opens, settles and closes availability challenges, and slashes the pool on timeout.         | [DA validators](/docs/onchain/da-validators)               |
+| `da_bond_pool`                            | The committee's pooled DA bond: top-up, two-step withdrawal, and the timeout slash.         | [DA validators](/docs/onchain/da-validators)               |
+| `da_params_governor`                      | Governance of the DA committee parameters.                                                  | [DA validators](/docs/onchain/da-validators)               |
+| `fraud_proof`                             | Mints the permanent fraud-proof token when a computation thread succeeds.                   | [Fraud-proof machines](/docs/onchain/fraud-proof-machines) |
+| `fraud_proof_catalogue`                   | Publishes the Merkle root of admissible fraud categories.                                   | [Fraud-proof machines](/docs/onchain/fraud-proof-machines) |
+| `computation_thread`                      | Step-machine token that drives a fraud proof from its first step to success.                | [Fraud-proof machines](/docs/onchain/fraud-proof-machines) |
+| `fraud_proofs/<category>/step-0N`         | Per-category multi-step fraud-proof validators.                                             | [Fraud-proof machines](/docs/onchain/fraud-proof-machines) |
+| `phas`                                    | PHAS membership staking validator (Merkle membership check).                                | [PHAS membership](/docs/onchain/phas-membership)           |
+
+<Callout type="info" title="DA validators and the blueprint">
+  `da_attestation` and `da_params_governor` live under
+  `onchain/plutarch/src/Midgard/Validators/` and are exported into
+  `onchain/plutarch/plutus.json`. Rebuild the blueprint with
+  `pnpm --dir demo deployment:build <profile>` after any validator or parameter
+  change before deployment.
+</Callout>
+
+## Reading order
+
+Start with the [Conventions](/docs/onchain/conventions) and
+[ScriptContext invariants](/docs/onchain/script-context-invariants) so the
+per-validator pages read cleanly, then work through the domain groups. The
+[protocol specification](/docs/spec/building) is the normative design target for
+the consensus rules. Code, generated blueprints, and acceptance tests show current
+conformance, and
+[Fault proofs](/docs/fault-proofs/overview) explains the dispute game at the protocol
+level.

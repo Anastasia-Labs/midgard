@@ -1,0 +1,100 @@
+---
+title: "DA Committee Node"
+description: "Committee retention, availability attestations, and the dedicated public retained-DA reader."
+---
+
+`demo/da-committee-node` stores and verifies canonical block payloads, signs
+availability commitments, and exchanges payloads and attestations over libp2p.
+The independent [watcher](/docs/watchers/concept) retrieves this evidence and
+checks L2 execution against authenticated L1 commitments.
+
+Public Preprod and rehearsal retain DA for at least 15 days. A deployment
+can require a longer period. A threshold signature alone does not prove that bytes remain
+publicly retrievable. Deployment and end-to-end acceptance remain subject to
+[Project Status](/docs/getting-started/status).
+
+## Contract boundary
+
+The producer collects signatures before submitting a block. Each witness
+is the signer's index byte followed by a 64-byte Ed25519 signature over
+`daAvailabilityAttestationMessage(commitment)`. The signed commitment
+binds the deployment identity, header hash, payload length, response
+geometry and tranche descriptors.
+
+The committee verifier on L1 checks distinct, strictly ascending signer
+indexes, signatures, the governed threshold and the commitment pinned by
+the block. The DA bond pool must be bonded with enough backing above its
+floor. Withholding can lead to a successful challenge and a slash of the
+pool. See the [DA validators](/docs/onchain/da-validators).
+
+## Run a member
+
+Build `da-committee-node` in the demo workspace and run
+`node demo/da-committee-node/dist/index.js`. The checked-in
+`demo/da-committee-node/config.preprod-public.example.yaml` lists the
+paths and credentials for one member. Set `MIDGARD_CONFIG_FILE` to the
+absolute path of a private copy. The signer index, verification key,
+libp2p key and deployment must identify the same committee seat.
+
+Each member needs a PostgreSQL database, its own L1 follower connected
+to a local Cardano node, and an existing durable directory at
+`DA_BLOB_STORE_PATH`. Pin the native trie builder with
+`MPF_NATIVE_OWNER_BINARY_SHA256`. Keep the database and blob directory
+together for recovery. Configure `DA_AVAILABILITY_JOURNAL_PATH` and a
+dedicated funded `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE` to respond to
+availability challenges.
+
+The member's `/readyz` endpoint reports deployment and peer identity,
+follower state and the last successful bond pool read's start time.
+Short backing or a withdrawing pool makes the member unready.
+`/healthz` reports outstanding landed headers, last seen attestations
+and rejected blocks. A tick stuck past the L1 view deadline fails health.
+
+## Publish, retain, and retrieve
+
+The producer offers blobs and publishes a manifest with the canonical
+header and ordered references. Each member retrieves missing blobs,
+checks transaction encodings, block limits and counted roots, then stores
+the bytes and signature before announcing an attestation. A member missing
+a landed block retrieves it from peers and checks it against the commitment
+from L1. A recovered block does not acquire a new signature.
+
+The follower uses a final L1 boundary to identify headers that can no
+longer land. Landed blocks stay through the longer of the configured
+retention period and the challengeability horizon. A live queue output
+or unfinalized exit keeps the block available past that period.
+
+## Dedicated public reader
+
+Run `node demo/da-committee-node/dist/public-retained-da.js` separately.
+The reader requires the same runtime and finalized deployment manifests,
+a manifest-bound public peer ID and its own configuration.
+
+- Set `DA_PUBLIC_RETAINED_DA_ENABLED=true` and
+  `DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE` to a dedicated libp2p identity.
+- Use `DA_PUBLIC_RETAINED_DA_DATABASE_URL` and
+  `DA_PUBLIC_RETAINED_DA_DATABASE_ROLE` with a PostgreSQL role granted SELECT
+  only on `committee_blocks` and `committee_block_blobs` after the member
+  has created them. The reader checks access at startup.
+- Mount the member's blob directory read-only and configure
+  `DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH`. Keep the committee signer,
+  responder wallet and writer credentials out of the reader environment.
+
+## Protocol routes
+
+The namespace is `/midgard/{deployment_fingerprint}/da/{name}/1`.
+Committee peers exchange `blob-offers`, `block-manifests` and
+`attestations` over gossip. They advertise available blobs with
+`blob-have`. The public reader serves only `manifest-by-header` and
+`blob-by-id`, with separate limits per peer and across all clients.
+See the [DA transport rules](/docs/watchers/da-transport).
+
+`/midgard/{deployment_fingerprint}/da/ledger-snapshot/1` uses the same
+transport but is served by nodes only: it returns the ledger with a given UTxO
+root, in pages, so a watcher can start from the confirmed state. A committee
+node holds no ledger and does not serve it.
+
+A watcher must authenticate the L1 header and its availability state, retrieve
+matching retained bytes, and reconstruct the committed roots. Missing or
+inconsistent DA remains non-actionable evidence and can prevent a supported
+proof before maturity; it must never be treated as a successfully verified block.

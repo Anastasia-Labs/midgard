@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+
+// Fails when a hand-kept registry names a file that no longer exists.
+//
+// A deletion or rename that misses a registry leaves it pointing at nothing,
+// and the failure comes late or never: a preflight trigger that silently never
+// matches again, a duration table that keeps sharding by a file CI does not
+// run. Repo Tools CI runs this on every pull request.
+//
+// Each registry lists entries of two kinds: a path (a file, or a directory
+// holding at least one file) or a glob in preflight's dialect (derive.mjs),
+// which must match at least one file. Files are those git tracks or would
+// add (untracked, not ignored) that exist in the working tree.
+//
+// Registries not listed here, and why:
+// - docs/exec-plans/**: dated records of a past run at a named commit, not
+//   lists anything acts on now.
+//
+// Usage: node scripts/ci/check-registry-paths.mjs
+// Exit 0 when every entry names something, 1 when one does not.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { buildRegistry, VERIFICATION_ONLY } from "../preflight/registry.mjs";
+import { globToRegExp } from "../preflight/derive.mjs";
+
+const json = (root, path) =>
+  JSON.parse(readFileSync(resolve(root, path), "utf8"));
+
+const isGlob = (pattern) => /[*?{]/u.test(pattern);
+const entry = (pattern, label = pattern) =>
+  isGlob(pattern)
+    ? { glob: pattern, label }
+    : { path: pattern.replace(/\/$/u, ""), label };
+
+// The files every glob and directory is judged against: what git tracks or
+// would add, as the working tree has it. A hook's GIT_* would point git at
+// another index.
+export const repositoryFiles = (root) => {
+  const run = spawnSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      env: Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+      ),
+    },
+  );
+  if (run.status !== 0)
+    throw new Error(`git ls-files failed: ${(run.stderr ?? "").trim()}`);
+  return [...new Set(run.stdout.split("\0").filter(Boolean))].filter((path) =>
+    existsSync(resolve(root, path)),
+  );
+};
+
+const DURATION_TABLE =
+  /^demo\/[^/]+\/tests\/support\/ci-file-durations\.json$/u;
+
+/**
+ * The registries, each with the file that holds it and its entries. An
+ * entry's label is what the registry says, for the report.
+ */
+export const REGISTRIES = [
+  {
+    name: "preflight triggers",
+    source: "scripts/preflight/registry.mjs",
+    entries: (root) => {
+      const { checks, fullRun } = buildRegistry(root);
+      return [
+        ...checks.flatMap((check) =>
+          (check.triggers ?? []).map((trigger) =>
+            entry(trigger, `${check.id}: ${trigger}`),
+          ),
+        ),
+        ...fullRun.map((path) => entry(path, `full run: ${path}`)),
+        ...VERIFICATION_ONLY.map((path) =>
+          entry(path, `VERIFICATION_ONLY: ${path}`),
+        ),
+      ];
+    },
+  },
+  {
+    name: "CI file durations",
+    sources: DURATION_TABLE,
+    entries: (root, source) => {
+      const directory = source.replace(/\/tests\/support\/[^/]+$/u, "");
+      return Object.keys(json(root, source).files).map((file) =>
+        entry(`${directory}/${file}`, file),
+      );
+    },
+  },
+];
+
+/**
+ * Every registry entry that names nothing, as
+ * `{ registry, source, label, reason }`. `files` is the repository's file
+ * list (see repositoryFiles).
+ */
+export const deadEntries = (
+  root,
+  { registries = REGISTRIES, files = repositoryFiles(root) } = {},
+) => {
+  const present = new Set(files);
+  const directories = new Set(
+    files.flatMap((file) =>
+      file
+        .split("/")
+        .slice(0, -1)
+        .map((_, index, parts) => parts.slice(0, index + 1).join("/")),
+    ),
+  );
+  const dead = [];
+  const counts = {};
+  for (const registry of registries) {
+    const sources = registry.sources
+      ? files.filter((file) => registry.sources.test(file))
+      : [registry.source];
+    counts[registry.name] = 0;
+    if (sources.length === 0 || !sources.every((s) => present.has(s))) {
+      dead.push({
+        registry: registry.name,
+        source: registry.source ?? String(registry.sources),
+        label: "(the registry itself)",
+        reason: "the file that holds it is gone; update this check",
+      });
+      continue;
+    }
+    for (const source of sources) {
+      for (const item of registry.entries(root, source)) {
+        counts[registry.name] += 1;
+        const pattern = item.glob && globToRegExp(item.glob);
+        const found = pattern
+          ? files.some((file) => pattern.test(file))
+          : present.has(item.path) || directories.has(item.path);
+        if (!found)
+          dead.push({
+            registry: registry.name,
+            source,
+            label: item.label,
+            reason: item.glob ? "matches no file" : "does not exist",
+          });
+      }
+    }
+  }
+  return { dead, counts };
+};
+
+const isMain =
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  const { dead, counts } = deadEntries(root);
+  for (const item of dead)
+    console.error(
+      `${item.source}: ${item.label}: ${item.reason}; remove the entry or point it at the file's new path`,
+    );
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  console.log(
+    dead.length === 0
+      ? `check-registry-paths: ${String(total)} entries in ${String(Object.keys(counts).length)} registries all name existing files`
+      : `check-registry-paths: ${String(dead.length)} of ${String(total)} entries name nothing`,
+  );
+  process.exitCode = dead.length === 0 ? 0 : 1;
+}

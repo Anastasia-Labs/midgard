@@ -1,0 +1,458 @@
+#!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { artifactChannels, runArtifact } from "./contrib/artifacts.mjs";
+import {
+  campaignPlan,
+  campaignView,
+  runCampaign,
+} from "./contrib/campaign.mjs";
+import { buildPackage, buildWorkspace } from "./contrib/build.mjs";
+import { checkBoundaries } from "./contrib/discovery.mjs";
+import { atomicJson } from "./contrib/files.mjs";
+import { buildNative } from "./contrib/native.mjs";
+import { devnetPlan, generateDevnet } from "./contrib/operations.mjs";
+import { mutateEach, restoreMutant } from "./contrib/mutate.mjs";
+import { logTail } from "./contrib/process.mjs";
+import { verifyReceipt } from "./contrib/receipts.mjs";
+import { checkPnpm } from "./doctor.check-pnpm.mjs";
+import { pinnedPnpmVersion } from "./contrib/pnpm.mjs";
+import { listResources, reclaimResource } from "./contrib/resources.mjs";
+import { preparationPlan, prepare, runTests } from "./contrib/tests.mjs";
+import { summaryLines } from "./contrib/vitest-command.mjs";
+import {
+  createWorktree,
+  removeWorktree,
+  setupWorktree,
+} from "./contrib/worktree.mjs";
+
+export const HELP = `Midgard deterministic contributor tools (run from any cwd)
+  node scripts/contrib.mjs worktree create --branch NAME [--base REF] [--package NAME]
+  node scripts/contrib.mjs worktree setup [--package NAME]
+  node scripts/contrib.mjs worktree remove [WORKTREE] [--force]
+  node scripts/contrib.mjs prepare --package NAME [--plan | --execute] [--source-only]
+  node scripts/contrib.mjs build (--package NAME | --all [--exclude NAME...]) [--force]
+  node scripts/contrib.mjs native --package NAME
+  node scripts/contrib.mjs test --package NAME [--file PATH... | --changed REF | --tier fast|slow]
+      [--name REGEX] [--seed N] [--source-only] [--maxWorkers N] [--exclude GLOB]... [--disableConsoleIntercept]
+      [--config FILE (with --file)] [--timeout-seconds N]
+  node scripts/contrib.mjs mutate --target PATH (--from TEXT --to TEXT)... [--package NAME]
+      [--file TEST...] [--name REGEX] [--expect REGEX] [--seed N]
+  node scripts/contrib.mjs mutate restore
+  node scripts/contrib.mjs artifacts list | check --channel ID | sync --channel ID
+  node scripts/contrib.mjs resources list | reclaim --resource ID
+  node scripts/contrib.mjs receipts verify | render --input FILE
+  node scripts/contrib.mjs boundary --package NAME
+  node scripts/contrib.mjs devnet plan|generate --run-id ID
+  node scripts/contrib.mjs devnet campaign run --input CAMPAIGN_JSON [--plan]
+Global: --root CHECKOUT, --output JSON_FILE. Exit 0 passed/planned, 1 failed,
+2 invalid usage, 3 incomplete/skipped, 4 partial (a named test file not run).
+Plans never execute prerequisites. --changed REF runs the test files Vitest
+relates to what git reports changed since REF (HEAD: uncommitted work only).
+Receipts/logs live in the owner-only temporary run registry. Preserve their
+directories when using them as handoff evidence. See docs/agents/contrib.md.`;
+
+// Detailed digests belong in receipts, not thousands of terminal/context
+// lines. --output preserves the complete machine-readable result.
+export const compact = (value) => {
+  if (Array.isArray(value)) return value.map(compact);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) =>
+      ["changes", "reads"].includes(key) && Array.isArray(item)
+        ? [`${key.slice(0, -1)}Count`, item.length]
+        : key === "files" &&
+            item &&
+            !Array.isArray(item) &&
+            typeof item === "object"
+          ? ["fileCount", Object.keys(item).length]
+          : [key, compact(item)],
+    ),
+  );
+};
+
+// A test receipt is long (digests of every input); the terminal gets what
+// a reader acts on, and --output keeps the whole receipt.
+const testView = (result) =>
+  result?.schema === "midgard-contrib-receipt/v1" && result.kind === "test"
+    ? {
+        status: result.status,
+        package: result.package,
+        counts: result.counts,
+        files: result.selectedFiles?.length,
+        seed: result.seed,
+        flags: result.flags,
+        reason: result.reason,
+        reportError: result.reportError,
+        failures: result.failures?.slice(0, 10),
+        skipped: result.skipped,
+        blueprintAction: result.blueprintAction,
+        changed: result.changed && {
+          since: result.changed.since,
+          files: result.changed.files.length,
+        },
+        databaseCleanup: result.databaseCleanup,
+        logs: result.steps.map((step) => step.logPath),
+        receipt: result.path,
+        exitCode: result.exitCode,
+      }
+    : result;
+
+const valueOptions = new Set([
+  "root",
+  "package",
+  "file",
+  "changed",
+  "name",
+  "seed",
+  "channel",
+  "resource",
+  "base",
+  "output",
+  "input",
+  "run-id",
+  "branch",
+  "maxWorkers",
+  "exclude",
+  "config",
+  "target",
+  "from",
+  "to",
+  "expect",
+  "timeout-seconds",
+  "tier",
+]);
+// Mutation text is taken verbatim: it may be empty or start with "--". Each
+// further pair is another mutant.
+const verbatimOptions = new Set(["from", "to"]);
+const mutateOptions = ["target", "from", "to", "expect"];
+const flagOptions = new Set([
+  "plan",
+  "execute",
+  "source-only",
+  "force",
+  "all",
+  "help",
+  "disableConsoleIntercept",
+]);
+// Vitest's own flags, passed through `contrib test` under Vitest's spelling.
+const vitestOptions = ["maxWorkers", "disableConsoleIntercept", "config"];
+// Options that may repeat or list several values, and where each collects.
+const listOptions = { file: "files", exclude: "excludes" };
+export const parse = (argv) => {
+  const options = { files: [], excludes: [], words: [] };
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index];
+    if (!argument.startsWith("--")) {
+      options.words.push(argument);
+      continue;
+    }
+    const key = argument.slice(2);
+    if (!valueOptions.has(key) && !flagOptions.has(key))
+      throw new Error(`unknown option ${argument}`);
+    if (flagOptions.has(key)) {
+      options[key] = true;
+      continue;
+    }
+    const value = argv[++index];
+    if (
+      verbatimOptions.has(key)
+        ? value === undefined
+        : !value || value.startsWith("--")
+    )
+      throw new Error(`${argument} requires a value`);
+    if (verbatimOptions.has(key)) {
+      (options[key] ??= []).push(value);
+      continue;
+    }
+    const list = listOptions[key];
+    if (list) {
+      // A list option also takes the words after its value, up to the next
+      // option: `--file a.test.ts b.test.ts` names both files.
+      options[list].push(value);
+      while (index + 1 < argv.length && !argv[index + 1].startsWith("--"))
+        options[list].push(argv[++index]);
+    } else if (options[key] !== undefined)
+      throw new Error(`duplicate ${argument}`);
+    else options[key] = value;
+  }
+  if (options.plan && options.execute)
+    throw new Error("--plan and --execute are exclusive");
+  return options;
+};
+
+/** The command line was wrong, so nothing ran. */
+class UsageError extends Error {}
+
+export const main = async (argv) => {
+  let options;
+  try {
+    options = parse(argv);
+  } catch (error) {
+    console.error(`${error.message}\n${HELP}`);
+    return 2;
+  }
+  if (options.help || options.words.length === 0) {
+    console.log(HELP);
+    return 0;
+  }
+  const [command, action, ...extra] = options.words;
+  if (command === "worktree" && action === "remove" && !options.root)
+    options.root = extra.shift();
+  let root;
+  try {
+    root = realpathSync(
+      options.root ?? fileURLToPath(new URL("..", import.meta.url)),
+    );
+  } catch {
+    // --root names the checkout to act on, never a path to create.
+    console.error(`--root ${options.root} is not an existing checkout`);
+    return 2;
+  }
+  // `devnet campaign run` is the one three-word command.
+  const campaign = command === "devnet" && action === "campaign";
+  if (campaign && extra.length === 1 && extra[0] === "run") extra.length = 0;
+  else if (campaign) {
+    console.error("usage: devnet campaign run --input CAMPAIGN_JSON [--plan]");
+    return 2;
+  }
+  if (extra.length) {
+    console.error("unexpected positional arguments");
+    return 2;
+  }
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  process.on("SIGINT", abort);
+  process.on("SIGTERM", abort);
+  const required = (key) => {
+    if (!options[key]) throw new UsageError(`--${key} is required`);
+    return options[key];
+  };
+  const execution = {
+    signal: controller.signal,
+    sourceOnly: options["source-only"] ?? false,
+    seed: Number(options.seed ?? 1),
+  };
+  let result;
+  try {
+    if (options.plan && command !== "prepare" && !campaign)
+      throw new UsageError(
+        `--plan is not supported for ${command}; no command was executed`,
+      );
+    if (options.all && (command !== "build" || options.package))
+      throw new UsageError("--all is only valid for build without --package");
+    if (options.execute && command !== "prepare")
+      throw new UsageError(`--execute is not supported for ${command}`);
+    if (options["source-only"] && !["prepare", "test"].includes(command))
+      throw new UsageError(`--source-only is not supported for ${command}`);
+    const vitestOption = vitestOptions.find(
+      (key) => options[key] !== undefined,
+    );
+    if (vitestOption && command !== "test")
+      throw new UsageError(`--${vitestOption} is supported only for test`);
+    if (
+      options.excludes.length &&
+      command !== "test" &&
+      !(command === "build" && options.all)
+    )
+      throw new UsageError(
+        "--exclude is supported only for test or build --all",
+      );
+    if (options.changed !== undefined && command !== "test")
+      throw new UsageError("--changed is supported only for test");
+    if (options["timeout-seconds"] !== undefined && command !== "test")
+      throw new UsageError("--timeout-seconds is supported only for test");
+    if (
+      options["timeout-seconds"] !== undefined &&
+      !/^[1-9][0-9]*$/u.test(options["timeout-seconds"])
+    )
+      throw new UsageError("--timeout-seconds must be a positive whole number");
+    const mutateOption = mutateOptions.find(
+      (key) => options[key] !== undefined,
+    );
+    if (mutateOption && (command !== "mutate" || action))
+      throw new UsageError(`--${mutateOption} is supported only for mutate`);
+    if (
+      options.force &&
+      command !== "build" &&
+      !(command === "worktree" && action === "remove")
+    )
+      throw new UsageError(`--force is not supported for ${command}`);
+    if (
+      (campaign && !options.plan) ||
+      ([
+        "build",
+        "native",
+        "prepare",
+        "test",
+        "boundary",
+        "artifacts",
+        "worktree",
+        "mutate",
+      ].includes(command) &&
+        action !== "remove" &&
+        !options.plan &&
+        !(command === "prepare" && !options.execute) &&
+        action !== "list")
+    ) {
+      const pnpm = checkPnpm({ root, run: pinnedPnpmVersion });
+      if (pnpm.status !== "ok") throw new Error(`${pnpm.detail}; ${pnpm.fix}`);
+    }
+    if (command === "build" && !action) {
+      const buildOptions = {
+        ...execution,
+        force: options.force ?? false,
+        ...(options.excludes.length ? { exclude: options.excludes } : {}),
+      };
+      result = options.all
+        ? await buildWorkspace(root, buildOptions)
+        : await buildPackage(root, required("package"), buildOptions);
+      for (const receipt of result.packages ?? [result]) {
+        if (receipt.status === "fresh")
+          console.error(
+            `contrib build ${receipt.package}: fresh: skipped (dist matches its digest stamp; --force rebuilds)`,
+          );
+        else if (receipt.unstamped)
+          console.error(
+            `contrib build ${receipt.package}: built, but its ${receipt.reason}`,
+          );
+        else if (receipt.exitCode)
+          console.error(
+            `contrib build ${receipt.package}: ${receipt.status}${receipt.reason ? `: ${receipt.reason}` : ""}\n${logTail(receipt.steps.at(-1)?.logPath ?? "")}`,
+          );
+      }
+    } else if (command === "native" && !action)
+      result = await buildNative(root, required("package"), execution);
+    else if (command === "worktree" && action === "create")
+      result = await createWorktree(root, {
+        ...execution,
+        branch: required("branch"),
+        base: options.base,
+        packageName: options.package,
+      });
+    else if (command === "worktree" && action === "setup")
+      result = await setupWorktree(root, {
+        ...execution,
+        packageName: options.package,
+      });
+    else if (command === "worktree" && action === "remove")
+      result = await removeWorktree(root, { force: options.force ?? false });
+    else if (command === "prepare" && !action)
+      result = options.execute
+        ? await prepare(root, required("package"), execution)
+        : preparationPlan(root, required("package"), execution);
+    else if (command === "test" && !action)
+      result = await runTests(root, required("package"), {
+        ...execution,
+        tier: options.tier,
+        ...(options["timeout-seconds"] === undefined
+          ? {}
+          : { timeoutMs: Number(options["timeout-seconds"]) * 1000 }),
+        files: options.files,
+        changed: options.changed,
+        testName: options.name,
+        flags: {
+          config: options.config,
+          maxWorkers: options.maxWorkers,
+          exclude: options.excludes,
+          disableConsoleIntercept: options.disableConsoleIntercept,
+        },
+      });
+    else if (command === "mutate" && !action)
+      result = await mutateEach(root, {
+        target: required("target"),
+        from: options.from,
+        to: options.to,
+        packageName: options.package,
+        files: options.files,
+        testName: options.name,
+        expect: options.expect,
+        seed: execution.seed,
+        signal: execution.signal,
+      });
+    else if (command === "mutate" && action === "restore")
+      result = await restoreMutant(root);
+    else if (command === "artifacts" && action === "list")
+      result = artifactChannels(root).channels.map(
+        ({ id, summary, check, sync }) => ({ id, summary, check, sync }),
+      );
+    else if (command === "artifacts" && ["check", "sync"].includes(action))
+      result = await runArtifact(root, required("channel"), {
+        ...execution,
+        sync: action === "sync",
+      });
+    else if (command === "resources" && action === "list")
+      result = listResources();
+    else if (command === "resources" && action === "reclaim") {
+      reclaimResource(required("resource"));
+      result = { reclaimed: options.resource };
+    } else if (
+      command === "receipts" &&
+      ["verify", "render"].includes(action)
+    ) {
+      result = verifyReceipt(root, required("input"));
+      if (action === "render")
+        result = result.steps.map((step) => ({
+          argv: step.argv,
+          cwd: step.cwd,
+          exitCode: step.exitCode,
+          date: step.endedAt,
+          counts: result.counts,
+          proofKind: result.proofKind,
+        }));
+    } else if (command === "boundary" && !action)
+      result = await checkBoundaries(root, required("package"), execution);
+    else if (command === "devnet" && ["plan", "generate"].includes(action))
+      result =
+        action === "plan"
+          ? devnetPlan(root, required("run-id"))
+          : await generateDevnet(root, required("run-id"), execution);
+    else if (campaign)
+      result = options.plan
+        ? campaignPlan(root, required("input"))
+        : await runCampaign(root, required("input"), execution);
+    else
+      throw new UsageError(
+        `unknown command ${options.words.join(" ")}; use --help`,
+      );
+    if (options.output) atomicJson(resolve(options.output), result);
+    if (result?.schema === "midgard-contrib-changed/v1")
+      console.error(
+        `contrib test ${result.package}: no test file relates to the changes since ${result.changed.since}; nothing to run`,
+      );
+    else if (command === "mutate")
+      for (const { mutation, status, reason } of result.mutants ?? [result])
+        console.error(
+          `contrib mutate ${mutation ? `${mutation.file}:${mutation.line}` : (options.target ?? "")}: ${status}${reason ? `: ${reason}` : ""}`,
+        );
+    else if (
+      result?.schema === "midgard-contrib-receipt/v1" &&
+      result.kind === "test"
+    )
+      console.error(
+        summaryLines(result, {
+          limit: result.status === "passed" ? 0 : 10,
+        }).join("\n"),
+      );
+    console.log(
+      typeof result === "string"
+        ? result
+        : JSON.stringify(compact(campaignView(testView(result))), null, 2),
+    );
+    return result?.exitCode ?? 0;
+  } catch (error) {
+    console.error(`contrib: ${error.message}`);
+    return error instanceof UsageError ? 2 : 1;
+  } finally {
+    process.off("SIGINT", abort);
+    process.off("SIGTERM", abort);
+  }
+};
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
+  process.exitCode = await main(process.argv.slice(2));

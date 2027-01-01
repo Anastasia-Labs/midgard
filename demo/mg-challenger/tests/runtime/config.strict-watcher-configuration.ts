@@ -1,0 +1,455 @@
+import { describe, expect, it } from "vitest";
+
+import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
+import {
+  parseWatcherConfigJson,
+  parseWatcherStrictJsonValue,
+} from "../../src/runtime/config.strict-json-reader.js";
+import {
+  WATCHER_CONFIG_BOUNDS,
+  WATCHER_CONFIG_SCHEMA_VERSION,
+} from "../../src/runtime/config.watcher-config.js";
+import {
+  PEER_A,
+  rejected,
+  validConfig,
+} from "./config.explicit-local-devnet-configuration.js";
+
+describe("strict watcher configuration", () => {
+  it("parses and freezes a complete acceptance configuration", () => {
+    const parsed = parseWatcherConfig(validConfig());
+
+    expect(parsed).toMatchObject({
+      schemaVersion: WATCHER_CONFIG_SCHEMA_VERSION,
+      mode: "acceptance",
+      targetNetwork: "Preprod",
+      l1: {
+        requestTimeoutMs: 10_000,
+        maxConcurrency: 8,
+        finality: { depth: 15 },
+      },
+      storage: {
+        driver: "sqlite",
+        path: "/var/lib/midgard-watcher/watcher.sqlite",
+      },
+    });
+    expect(parseWatcherConfig(parsed)).toBe(parsed);
+    expect(parsed.l1.source).toEqual(validConfig().l1.source);
+    expect(Object.isFrozen(parsed)).toBe(true);
+    expect(Object.isFrozen(parsed.l1.source)).toBe(true);
+    expect(Object.isFrozen(parsed.l1.source.chainSync)).toBe(true);
+    expect(Object.isFrozen(parsed.l1.finality)).toBe(true);
+    expect(Object.isFrozen(parsed.proverWallet.keySource)).toBe(true);
+  });
+
+  it("parses the exact JSON language and an indirect file key source", () => {
+    const input = validConfig();
+    input.proverWallet.keySource = {
+      kind: "file",
+      path: "/run/secrets/midgard-watcher-prover.skey",
+    } as unknown as typeof input.proverWallet.keySource;
+
+    const parsed = parseWatcherConfigJson(JSON.stringify(input));
+
+    expect(parsed.proverWallet.keySource).toEqual({
+      kind: "file",
+      path: "/run/secrets/midgard-watcher-prover.skey",
+    });
+  });
+
+  it("accepts every adjacent numeric boundary", () => {
+    const minimum = validConfig();
+    minimum.l1.requestTimeoutMs = WATCHER_CONFIG_BOUNDS.requestTimeoutMs.min;
+    minimum.da.requestTimeoutMs = WATCHER_CONFIG_BOUNDS.requestTimeoutMs.min;
+    minimum.l1.maxConcurrency = WATCHER_CONFIG_BOUNDS.concurrency.min;
+    minimum.da.maxConcurrency = WATCHER_CONFIG_BOUNDS.concurrency.min;
+    minimum.l1.finality.depth = WATCHER_CONFIG_BOUNDS.finalityDepth.min;
+    minimum.deadlines = {
+      daFetchMs: WATCHER_CONFIG_BOUNDS.deadlineMs.min,
+      daPublishMs: WATCHER_CONFIG_BOUNDS.deadlineMs.min,
+      proofConstructMs: WATCHER_CONFIG_BOUNDS.deadlineMs.min,
+      proofSubmitMs: WATCHER_CONFIG_BOUNDS.deadlineMs.min,
+    };
+    expect(parseWatcherConfig(minimum).deadlines.proofSubmitMs).toBe(
+      WATCHER_CONFIG_BOUNDS.deadlineMs.min,
+    );
+
+    const maximum = validConfig();
+    maximum.l1.requestTimeoutMs = WATCHER_CONFIG_BOUNDS.requestTimeoutMs.max;
+    maximum.da.requestTimeoutMs = WATCHER_CONFIG_BOUNDS.requestTimeoutMs.max;
+    maximum.l1.maxConcurrency = WATCHER_CONFIG_BOUNDS.concurrency.max;
+    maximum.da.maxConcurrency = WATCHER_CONFIG_BOUNDS.concurrency.max;
+    maximum.l1.finality.depth = WATCHER_CONFIG_BOUNDS.finalityDepth.max;
+    maximum.deadlines = {
+      daFetchMs: WATCHER_CONFIG_BOUNDS.deadlineMs.max,
+      daPublishMs: WATCHER_CONFIG_BOUNDS.deadlineMs.max,
+      proofConstructMs: WATCHER_CONFIG_BOUNDS.deadlineMs.max,
+      proofSubmitMs: WATCHER_CONFIG_BOUNDS.deadlineMs.max,
+    };
+    expect(parseWatcherConfig(maximum).l1.maxConcurrency).toBe(
+      WATCHER_CONFIG_BOUNDS.concurrency.max,
+    );
+    expect(parseWatcherConfig(maximum).l1.finality.depth).toBe(
+      WATCHER_CONFIG_BOUNDS.finalityDepth.max,
+    );
+  });
+
+  it.each([
+    [
+      "l1 timeout zero",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.l1.requestTimeoutMs = 0;
+      },
+    ],
+    [
+      "l1 timeout over max",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.l1.requestTimeoutMs =
+          WATCHER_CONFIG_BOUNDS.requestTimeoutMs.max + 1;
+      },
+    ],
+    [
+      "DA concurrency zero",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.da.maxConcurrency = 0;
+      },
+    ],
+    [
+      "L1 concurrency over max",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.l1.maxConcurrency = WATCHER_CONFIG_BOUNDS.concurrency.max + 1;
+      },
+    ],
+    [
+      "finality zero",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.l1.finality.depth = 0;
+      },
+    ],
+    [
+      "finality over max",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.l1.finality.depth = WATCHER_CONFIG_BOUNDS.finalityDepth.max + 1;
+      },
+    ],
+    [
+      "deadline over max",
+      "out_of_bounds",
+      (input: ReturnType<typeof validConfig>) => {
+        input.deadlines.proofConstructMs =
+          WATCHER_CONFIG_BOUNDS.deadlineMs.max + 1;
+      },
+    ],
+    [
+      "fractional bound",
+      "invalid_value",
+      (input: ReturnType<typeof validConfig>) => {
+        input.da.requestTimeoutMs = 1_000.5;
+      },
+    ],
+    [
+      "non-finite bound",
+      "invalid_value",
+      (input: ReturnType<typeof validConfig>) => {
+        input.deadlines.proofSubmitMs = Number.POSITIVE_INFINITY;
+      },
+    ],
+  ] as const)(
+    "rejects nonpositive, unbounded, or malformed numbers: %s",
+    (_, code, mutate) => {
+      const input = validConfig();
+      mutate(input);
+      rejected(() => parseWatcherConfig(input), code);
+    },
+  );
+
+  it("requires deadlines to cover their corresponding request timeout", () => {
+    const da = validConfig();
+    da.da.requestTimeoutMs = 10_001;
+    da.deadlines.daFetchMs = 10_000;
+    rejected(
+      () => parseWatcherConfig(da),
+      "out_of_bounds",
+      "$.deadlines.daFetchMs",
+    );
+
+    const proof = validConfig();
+    proof.l1.requestTimeoutMs = 10_001;
+    proof.deadlines.proofSubmitMs = 10_000;
+    rejected(
+      () => parseWatcherConfig(proof),
+      "out_of_bounds",
+      "$.deadlines.proofSubmitMs",
+    );
+  });
+
+  it("requires exact target network, mode and schema literals", () => {
+    const mutations: ReadonlyArray<
+      readonly [string, (input: ReturnType<typeof validConfig>) => void]
+    > = [
+      [
+        "schema",
+        (input) => {
+          input.schemaVersion =
+            "midgard-watcher-config-v2" as typeof input.schemaVersion;
+        },
+      ],
+      [
+        "mode",
+        (input) => {
+          input.mode = "production";
+        },
+      ],
+      [
+        "network",
+        (input) => {
+          input.targetNetwork = "preprod";
+        },
+      ],
+    ];
+
+    for (const [, mutate] of mutations) {
+      const input = validConfig();
+      mutate(input);
+      rejected(() => parseWatcherConfig(input), "invalid_value");
+    }
+  });
+
+  it("rejects an unknown source mode, an unknown source field and a missing chainSync", () => {
+    const unknownMode = validConfig();
+    (unknownMode.l1.source as Record<string, unknown>).sourceMode =
+      "unknown_mode";
+    rejected(
+      () => parseWatcherConfig(unknownMode),
+      "invalid_value",
+      "$.l1.source.sourceMode",
+    );
+
+    const unknownField = validConfig();
+    Object.assign(unknownField.l1.source, { unknownField: true });
+    rejected(
+      () => parseWatcherConfig(unknownField),
+      "unknown_field",
+      "$.l1.source",
+    );
+
+    const missingChainSync = validConfig();
+    delete (missingChainSync.l1.source as Record<string, unknown>).chainSync;
+    rejected(
+      () => parseWatcherConfig(missingChainSync),
+      "missing_required_field",
+      "$.l1.source.chainSync",
+    );
+  });
+
+  it("rejects every hostile local-node authority mutation", () => {
+    const inputs = [validConfig(), validConfig()];
+    inputs[0]!.l1.source.authorityNodeId = "Watcher Node";
+    inputs[1]!.l1.source.chainSync.socketPath = "/tmp/node.socket";
+    rejected(
+      () => parseWatcherConfig(inputs[0]),
+      "invalid_value",
+      "$.l1.source.authorityNodeId",
+    );
+    rejected(
+      () => parseWatcherConfig(inputs[1]),
+      "unsafe_path",
+      "$.l1.source.chainSync.socketPath",
+    );
+  });
+
+  it("requires bounded, distinct public DA peer multiaddresses", () => {
+    const empty = validConfig();
+    empty.da.peers = [];
+    rejected(() => parseWatcherConfig(empty), "out_of_bounds", "$.da.peers");
+    const alias = validConfig();
+    alias.da.peers.push({ identity: "da-peer-b", multiaddr: PEER_A });
+    rejected(
+      () => parseWatcherConfig(alias),
+      "provider_alias",
+      "$.da.peers[1]",
+    );
+
+    for (const multiaddr of [
+      "/ip4/203.0.113.4/tcp/443/p2p/12D3KooWAbcdefghijkmnopqrstuvwxyz12345",
+      "/dns4/localhost/tcp/443/p2p/12D3KooWAbcdefghijkmnopqrstuvwxyz12345",
+      "/dns4/da-a.local/tcp/443/p2p/12D3KooWAbcdefghijkmnopqrstuvwxyz12345",
+      "/dns4/10.0.0.1/tcp/443/p2p/12D3KooWAbcdefghijkmnopqrstuvwxyz12345",
+      "/dns4/da-a.example/tcp/0/p2p/12D3KooWAbcdefghijkmnopqrstuvwxyz12345",
+    ]) {
+      const input = validConfig();
+      input.da.peers[0]!.multiaddr = multiaddr;
+      rejected(
+        () => parseWatcherConfig(input),
+        "invalid_endpoint",
+        "$.da.peers[0].multiaddr",
+      );
+    }
+  });
+
+  it("rejects ephemeral, relative, aliased, and virtual database paths", () => {
+    for (const path of [
+      "watcher.sqlite",
+      "/tmp/watcher.sqlite",
+      "/run/watcher.sqlite",
+      "/proc/watcher.sqlite",
+      "/var/lib/../tmp/watcher.sqlite",
+      "/",
+    ]) {
+      const input = validConfig();
+      input.storage.path = path;
+      rejected(
+        () => parseWatcherConfig(input),
+        "unsafe_path",
+        "$.storage.path",
+      );
+    }
+  });
+
+  it("rejects inline wallet material and unsafe key sources", () => {
+    const inline = validConfig();
+    inline.proverWallet.keySource = "word ".repeat(24) as never;
+    rejected(
+      () => parseWatcherConfig(inline),
+      "inline_secret_forbidden",
+      "$.proverWallet.keySource",
+    );
+
+    const field = validConfig();
+    Object.assign(field.proverWallet.keySource, {
+      seedPhrase: "never expose this phrase",
+    });
+    rejected(
+      () => parseWatcherConfig(field),
+      "inline_secret_forbidden",
+      "$.proverWallet.keySource",
+    );
+
+    const unsafeFile = validConfig();
+    unsafeFile.proverWallet.keySource = {
+      kind: "file",
+      path: "/tmp/prover.skey",
+    } as unknown as typeof unsafeFile.proverWallet.keySource;
+    rejected(
+      () => parseWatcherConfig(unsafeFile),
+      "unsafe_path",
+      "$.proverWallet.keySource.path",
+    );
+
+    const unsafeVariable = validConfig();
+    unsafeVariable.proverWallet.keySource.variable = "inline-key-value";
+    rejected(
+      () => parseWatcherConfig(unsafeVariable),
+      "invalid_value",
+      "$.proverWallet.keySource.variable",
+    );
+  });
+
+  it("rejects unknown fields at every trust boundary", () => {
+    const cases: ReadonlyArray<
+      readonly [string, (input: ReturnType<typeof validConfig>) => void]
+    > = [
+      ["root", (input) => Object.assign(input, { compatibility: true })],
+      ["L1", (input) => Object.assign(input.l1, { fallback: true })],
+      [
+        "finality",
+        (input) => Object.assign(input.l1.finality, { actionDepth: 1 }),
+      ],
+      [
+        "chain sync",
+        (input) =>
+          Object.assign(input.l1.source.chainSync, { fallbackSocket: "a" }),
+      ],
+      ["DA", (input) => Object.assign(input.da, { fallback: true })],
+      [
+        "peer",
+        (input) => Object.assign(input.da.peers[0]!, { endpoint: "private" }),
+      ],
+      ["storage", (input) => Object.assign(input.storage, { autoReset: true })],
+      [
+        "deadlines",
+        (input) => Object.assign(input.deadlines, { unlimited: true }),
+      ],
+    ];
+
+    for (const [, mutate] of cases) {
+      const input = validConfig();
+      mutate(input);
+      rejected(() => parseWatcherConfig(input), "unknown_field");
+    }
+  });
+
+  it("requires every root field", () => {
+    for (const key of Object.keys(validConfig())) {
+      const input = validConfig() as Record<string, unknown>;
+      delete input[key];
+      rejected(
+        () => parseWatcherConfig(input),
+        "missing_required_field",
+        `$.${key}`,
+      );
+    }
+  });
+
+  it.each([
+    "",
+    "{",
+    "[] trailing",
+    '{"schemaVersion":}',
+    '{"unterminated":"value}',
+    '{"number":01}',
+    '{"array":[1,]}',
+  ])("rejects malformed JSON without returning parser details: %s", (text) => {
+    const error = rejected(
+      () => parseWatcherConfigJson(text),
+      text.length < WATCHER_CONFIG_BOUNDS.configJsonBytes.min
+        ? "out_of_bounds"
+        : "malformed_json",
+    );
+    if (text.length > 0) {
+      expect(error.message).not.toContain(text);
+    }
+  });
+
+  it("preserves prototype-shaped JSON keys as data without changing object prototypes", () => {
+    const text =
+      '{"__proto__":{"polluted":true},"nested":{"constructor":null}}';
+    const parsed = parseWatcherStrictJsonValue(text);
+    expect(parsed).toEqual(JSON.parse(text));
+    expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+    expect(Object.hasOwn(parsed as object, "__proto__")).toBe(true);
+    expect("polluted" in (parsed as object)).toBe(false);
+    rejected(
+      () => parseWatcherStrictJsonValue('{"__proto__":1,"__proto__":2}'),
+      "duplicate_field",
+      "$",
+    );
+  });
+
+  it("rejects duplicate JSON fields before materializing the object", () => {
+    const text = JSON.stringify(validConfig()).replace(
+      '"mode":"acceptance"',
+      '"mode":"acceptance","mode":"development"',
+    );
+
+    rejected(() => parseWatcherConfigJson(text), "duplicate_field", "$");
+  });
+
+  it("keeps secrets and rejected values out of the error", () => {
+    const secret = "correct horse battery staple";
+    const input = validConfig();
+    Object.assign(input.proverWallet.keySource, { seed: secret });
+    const error = rejected(
+      () => parseWatcherConfig(input),
+      "inline_secret_forbidden",
+    );
+
+    expect(error.message).not.toContain(secret);
+  });
+});

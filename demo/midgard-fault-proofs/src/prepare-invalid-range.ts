@@ -1,0 +1,207 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { type NativeTxCompact as NativeTxCompactData } from "@al-ft/midgard-sdk/core";
+import {
+  invalidRangeViolationReason,
+  type NormalizedTimeRange,
+  normalizeNativeTxValidityRange,
+} from "@al-ft/midgard-sdk/fraud-proof";
+
+import { parseHex, parseSignedInteger, stringifyJson } from "./json-file.js";
+import type {
+  NodeTransactionPayload,
+  PreparedTxInclusionJson,
+} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import { requireTransactionsRootMatch } from "./prepare-double-spend.prepare-double-spend-from-transactions.js";
+import {
+  buildTrieView,
+  decodeTransactionMaterial,
+  requireProof,
+  transactionSourceTrieItem,
+} from "./prepare-double-spend.resolve-double-spend-pair.js";
+
+export type InvalidRangeViolationReason = NonNullable<
+  ReturnType<typeof invalidRangeViolationReason>
+>;
+
+export type PreparedInvalidRangeTx = {
+  readonly nodeTxId: string;
+  readonly nativeTx: NativeTxCompactData;
+  readonly nativeTxCompactCbor: string;
+  readonly txInclusion: PreparedTxInclusionJson;
+  readonly normalizedValidityRange: NormalizedTimeRange;
+  readonly violationReason: InvalidRangeViolationReason;
+};
+
+export type PreparedInvalidRangeOutput = {
+  readonly headerHash: string;
+  readonly txCount: number;
+  readonly blockSlot: bigint;
+  readonly commitmentEncodings: {
+    readonly nativeNode: {
+      readonly transactionsRoot: string;
+    };
+    readonly expectedTransactionsRoot?: {
+      readonly value: string;
+    };
+  };
+  readonly tx: PreparedInvalidRangeTx;
+  readonly files?: {
+    readonly txInclusionPath: string;
+    readonly planPath: string;
+  };
+};
+
+const writePreparedFiles = async ({
+  output,
+  outputDir,
+}: {
+  readonly output: PreparedInvalidRangeOutput;
+  readonly outputDir: string;
+}): Promise<PreparedInvalidRangeOutput["files"]> => {
+  await mkdir(outputDir, { recursive: true });
+  const paths = {
+    txInclusionPath: join(outputDir, "tx-inclusion.json"),
+    planPath: join(outputDir, "plan.json"),
+  };
+  await Promise.all([
+    writeFile(paths.txInclusionPath, stringifyJson(output.tx.txInclusion)),
+    writeFile(
+      paths.planPath,
+      stringifyJson({
+        headerHash: output.headerHash,
+        blockSlot: output.blockSlot,
+        txNodeTxId: output.tx.nodeTxId,
+        normalizedValidityRange: output.tx.normalizedValidityRange,
+        violationReason: output.tx.violationReason,
+        commitmentEncodings: output.commitmentEncodings,
+      }),
+    ),
+  ]);
+  return paths;
+};
+
+export const prepareInvalidRangeFromTransactions = async ({
+  headerHash,
+  transactions,
+  blockSlot,
+  expectedTransactionsRoot,
+  txId,
+  outputDir,
+}: {
+  readonly headerHash: string;
+  readonly transactions: readonly NodeTransactionPayload[];
+  readonly blockSlot: string | number | bigint;
+  readonly expectedTransactionsRoot?: string;
+  readonly txId?: string;
+  readonly outputDir?: string;
+}): Promise<PreparedInvalidRangeOutput> => {
+  const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
+  const normalizedBlockSlot = parseSignedInteger(blockSlot, "blockSlot");
+  const normalizedExpectedRoot =
+    expectedTransactionsRoot === undefined
+      ? undefined
+      : parseHex(expectedTransactionsRoot, "expectedTransactionsRoot", 32);
+  const normalizedTxId =
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
+  const decoded = await Promise.all(
+    transactions.map(decodeTransactionMaterial),
+  );
+  const candidates = decoded
+    .map((tx) => {
+      const normalizedValidityRange = normalizeNativeTxValidityRange(
+        tx.nativeTxCompact.body,
+      );
+      const violationReason = invalidRangeViolationReason({
+        blockSlot: normalizedBlockSlot,
+        normalizedRange: normalizedValidityRange,
+      });
+      return {
+        tx,
+        normalizedValidityRange,
+        violationReason,
+      };
+    })
+    .filter(
+      (
+        entry,
+      ): entry is {
+        readonly tx: (typeof decoded)[number];
+        readonly normalizedValidityRange: NormalizedTimeRange;
+        readonly violationReason: InvalidRangeViolationReason;
+      } => entry.violationReason !== null,
+    );
+
+  const selected =
+    normalizedTxId === undefined
+      ? candidates[0]
+      : candidates.find((entry) => entry.tx.nodeTxId === normalizedTxId);
+  if (selected === undefined) {
+    if (normalizedTxId !== undefined) {
+      const exists = decoded.some((tx) => tx.nodeTxId === normalizedTxId);
+      throw new Error(
+        exists
+          ? `Requested txId ${normalizedTxId} is valid at blockSlot ${normalizedBlockSlot.toString()}.`
+          : `Requested txId ${normalizedTxId} was not found in the block.`,
+      );
+    }
+    throw new Error(
+      `No transaction with a validity interval excluding blockSlot ${normalizedBlockSlot.toString()} was found in the selected block.`,
+    );
+  }
+
+  const nativeTrie = await buildTrieView(
+    decoded.map(transactionSourceTrieItem),
+  );
+  const proofCbor = await requireProof(
+    nativeTrie,
+    transactionSourceTrieItem(selected.tx).key,
+    "invalid-range tx",
+  );
+  await requireTransactionsRootMatch({
+    sourceRoot: nativeTrie.root,
+    expectedTransactionsRoot: normalizedExpectedRoot,
+    count: BigInt(decoded.length),
+  });
+  const baseOutput: PreparedInvalidRangeOutput = {
+    headerHash: normalizedHeaderHash,
+    txCount: decoded.length,
+    blockSlot: normalizedBlockSlot,
+    commitmentEncodings: {
+      nativeNode: {
+        transactionsRoot: nativeTrie.root,
+      },
+      ...(normalizedExpectedRoot === undefined
+        ? {}
+        : {
+            expectedTransactionsRoot: {
+              value: normalizedExpectedRoot,
+            },
+          }),
+    },
+    tx: {
+      nodeTxId: selected.tx.nodeTxId,
+      nativeTx: selected.tx.nativeTxCompact,
+      nativeTxCompactCbor: selected.tx.nativeCompactCbor,
+      txInclusion: {
+        nativeTxId: selected.tx.nodeTxId,
+        nativeTx: selected.tx.nativeTxCompact,
+        nativeTxCompactCbor: selected.tx.nativeCompactCbor,
+        l2TransactionSourceCbor: selected.tx.l2TransactionSourceCbor,
+        transactionsPhasRoot: nativeTrie.root,
+        txMembershipProofCbor: proofCbor,
+      },
+      normalizedValidityRange: selected.normalizedValidityRange,
+      violationReason: selected.violationReason,
+    },
+  };
+  if (outputDir === undefined) {
+    return baseOutput;
+  }
+  const files = await writePreparedFiles({
+    output: baseOutput,
+    outputDir,
+  });
+  return { ...baseOutput, files };
+};

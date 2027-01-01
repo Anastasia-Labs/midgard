@@ -1,0 +1,65 @@
+import {
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
+  encodeMidgardForcedTxCanonical,
+  materializeMidgardForcedTxFromCanonical,
+} from "@al-ft/midgard-core/codec";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import { Effect } from "effect";
+
+import { ForcedTransactionsDB } from "../../src/database/index.js";
+import { deterministicFixtureOutputReferenceId } from "../utils.js";
+
+// A canonical empty-input forced transaction, stored as an Awaiting row.
+export const forcedProjectionEntry = (
+  seconds: number,
+  inclusionTime: Date,
+): Effect.Effect<ForcedTransactionsDB.Entry> =>
+  Effect.gen(function* () {
+    const nativeTxCbor = encodeMidgardForcedTxCanonical(
+      materializeMidgardForcedTxFromCanonical({
+        version: 1n,
+        body: {
+          spendInputsPreimageCbor: EMPTY_CBOR_LIST,
+          referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
+          outputsPreimageCbor: EMPTY_CBOR_LIST,
+          fee: 0n,
+          validityIntervalStart: -1n,
+          validityIntervalEnd: -1n,
+          requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
+          requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
+          mintPreimageCbor: EMPTY_CBOR_LIST,
+          scriptIntegrityHash: EMPTY_NULL_ROOT,
+          auxiliaryDataHash: EMPTY_NULL_ROOT,
+          networkId: 255n,
+        },
+        witnessSet: {
+          addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+          scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+          redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+        },
+      }),
+    );
+    const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
+      nativeTxCbor,
+      verdict: "ForcedTxValid",
+    }).pipe(Effect.orDie);
+    return {
+      tx_order_id: deterministicFixtureOutputReferenceId(
+        `step-down.f${seconds}`,
+      ),
+      tx_order_l1_tx_hash: Buffer.alloc(32, seconds),
+      tx_order_l1_output_index: 0,
+      asset_name: Buffer.alloc(32, seconds),
+      raw_datum: Buffer.from("01", "hex"),
+      tx_id: encoded.txId,
+      tx_compact: encoded.txCompact,
+      forced_inclusion_value: encoded.value,
+      consensus_profile_id: MIDGARD_CONSENSUS_PROFILE.profileId,
+      native_tx_cbor: nativeTxCbor,
+      transaction_commitment: encoded.transactionCommitment,
+      inclusion_time: inclusionTime,
+      projected_header_hash: null,
+      status: ForcedTransactionsDB.Status.Awaiting,
+    };
+  });

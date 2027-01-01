@@ -1,0 +1,67 @@
+---
+title: "Local Development"
+description: "Getting the code, the toolchain, and where to find the commands to build, test, and lint the Midgard repository."
+---
+
+This page lists the toolchain and the commands used to work on Midgard.
+
+## Getting the code
+
+All instructions in this documentation assume a local checkout of the Midgard
+monorepo:
+
+```sh
+git clone https://github.com/Anastasia-Labs/midgard.git
+cd midgard
+```
+
+Have these installed before you start:
+
+- **Git** and a **POSIX shell**.
+- **Nix** (or a local GHC 9.6 / Cabal toolchain). `nix develop ./onchain/plutarch`
+  provides the pinned toolchain used to build `onchain/plutarch/plutus.json` via
+  `midgard-export` (`nix develop ./demo` provides Node, pnpm, Rust, Go, and
+  Postgres).
+- **Node.js 24** (pinned in `demo/.nvmrc`) and **pnpm** (`pnpm@11.18.0`, pinned in
+  `demo/package.json`), for the TypeScript workspace under `demo/`.
+- **Docker with the Compose v2 plugin**, for the
+  [L1 backend](/docs/getting-started/l1-backend) and the node images.
+
+## Commands
+
+Every repeated task (setup, build, contracts, tests, lint, format, typecheck,
+devnet, the specification) has one command, listed in the
+[task table of the repository README](https://github.com/Anastasia-Labs/midgard/blob/main/README.md#tasks).
+Start a fresh checkout with:
+
+```sh
+node scripts/contrib.mjs worktree setup
+```
+
+The root `Makefile` wraps the everyday ones; `make help` lists them all:
+
+```sh
+make doctor          # check toolchain, hooks, and local test prerequisites
+make build           # build everything: Plutarch contracts, Rust/Go native binaries, and TS packages
+make build-ts        # build TypeScript workspace packages only
+make test            # run every workspace package's tests
+make test-plutarch   # run on-chain Plutarch tests via cabal
+make lint            # ESLint
+make fmt-check       # Prettier formatting check
+make check           # run the full local preflight suite
+```
+
+## Git hooks
+
+From the repository root, install the project's hooks once per clone:
+
+```sh
+bash .githooks/install
+```
+
+See [`CONTRIBUTING.md`](https://github.com/Anastasia-Labs/midgard/blob/main/CONTRIBUTING.md)
+for the full contribution workflow and review expectations.
+
+L1 transaction validity bounds are protocol-dependent. Use the SDK builders and
+the transaction-finalization rules referenced by the node runbooks; arbitrary
+wall-clock offsets are not a substitute for the deployed rule.

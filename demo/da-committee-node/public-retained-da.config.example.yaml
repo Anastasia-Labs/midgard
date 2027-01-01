@@ -1,0 +1,10 @@
+# Dedicated public reader: copy into its own directory as config.yaml or use
+# MIDGARD_CONFIG_FILE. This service needs a network identity, not a wallet.
+{}
+# DA_PUBLIC_RETAINED_DA_PRIVATE_KEY_SOURCE: "seed:32-byte-hex-transport-seed"
+# DA_PUBLIC_RETAINED_DA_BLOB_STORE_PATH: "/var/lib/midgard-da/blobs"
+# The blob path is the committee member's blob directory, which the reader
+# only reads, and the reader's database role may only read committee_blocks,
+# and committee_block_blobs.
+# Supply matching deployment, peer and read-only database settings too.
+# Remove {} when uncommenting settings. Do not paste real keys into this example.

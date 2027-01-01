@@ -1,0 +1,154 @@
+import {
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
+  encodeMidgardVersionedScript,
+  materializeMidgardNativeTxFromCanonical,
+  MIDGARD_NATIVE_NETWORK_ID_NONE,
+  MIDGARD_NATIVE_TX_VERSION,
+  MIDGARD_POSIX_TIME_NONE,
+} from "@al-ft/midgard-core";
+import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import { Effect } from "effect";
+import { expect } from "vitest";
+
+import type { ScriptIntegrityHashMissingContracts } from "../src/script-integrity-hash-missing/contracts.js";
+import {
+  type ScriptIntegrityField8Checkpoint,
+  scriptIntegrityField8Checkpoint,
+} from "../src/script-integrity-hash-missing/staged-plan.js";
+import { decodeFieldGrammarCheckpoint } from "../src/staged-field-walk/grammar-checkpoint.js";
+import { network } from "./support/emulator/blueprints.js";
+import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
+import { expectRegisteredChainParity } from "./support/emulator/registered-chain.js";
+import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
+
+export const decodeField8 = (
+  bytes: Uint8Array,
+): ScriptIntegrityField8Checkpoint => {
+  const canonicalField6Bytes = Buffer.from(bytes);
+  canonicalField6Bytes[36] = 6;
+  return scriptIntegrityField8Checkpoint(
+    decodeFieldGrammarCheckpoint(canonicalField6Bytes),
+  );
+};
+
+export const REASON = "ScriptIntegrityHashMissing";
+
+export const ABSENT_HASH = EMPTY_NULL_ROOT.toString("hex");
+
+/** Every seam a step authenticates before it reads or commits anything. */
+export const AUTHENTICATION_SEAMS = [
+  "tx_membership",
+  "forced_leaf",
+  "compact_tx",
+  "witness_set_anchor",
+  "field_preimage",
+  "field_certificate",
+  "checkpoint",
+] as const;
+
+/** The seven physical scripts, in chain order; every one carries a cancel arm. */
+export const PHYSICAL_STEPS = [
+  "step-01",
+  "step-02",
+  "step-03",
+  "script-grammar",
+  "script-scan",
+  "redeemer-grammar",
+  "step-04",
+] as const;
+
+export const coverage = createLifecycleCoverageRecorder();
+
+type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
+
+/**
+ * The registered chain is the deployed identity: the harness folds its first
+ * step into the catalogue root. A fresh application of the same blueprint and
+ * shared policies must reproduce it step for step before a suite drives it.
+ */
+export const registeredFamily = async (harness: Harness) => {
+  const registered =
+    harness.contracts.fraudProofContracts.scriptIntegrityHashMissing;
+  const category = harness.catalogue.categories.scriptIntegrityHashMissing!;
+  const applied = await Effect.runPromise(
+    SDKFraudProof.buildScriptIntegrityHashMissingFaultProofContracts({
+      blueprint: SDK.parseFaultProofBlueprint(harness.realBlueprint),
+      network,
+      hubOraclePolicyId: harness.contracts.hubOracle.policyId,
+      fraudProofCataloguePolicyId:
+        harness.contracts.fraudProofCatalogue.policyId,
+    }),
+  );
+  expectRegisteredChainParity({
+    registered,
+    applied: applied.scriptIntegrityHashMissing.steps,
+    category,
+  });
+  expect(applied.computationThread.policyId).toBe(
+    harness.contracts.computationThread.policyId,
+  );
+  expect(applied.fraudProof.policyId).toBe(
+    harness.contracts.fraudProof.policyId,
+  );
+  const family: ScriptIntegrityHashMissingContracts = {
+    steps: registered.steps,
+    computationThread: harness.contracts.computationThread,
+    fraudProof: harness.contracts.fraudProof,
+    fieldPreimageCertificatePolicyId:
+      harness.contracts.fieldPreimageCertificate.policyId,
+    fieldPreimageCertificateMintingScript:
+      harness.contracts.fieldPreimageCertificate.mintingScript,
+    hubOraclePolicyId: harness.contracts.hubOracle.policyId,
+    stateQueuePolicyId: harness.contracts.stateQueue.policyId,
+  };
+  return { family, category };
+};
+
+export const nativeTxOf = ({
+  scriptItems,
+  redeemerItems,
+  scriptIntegrityHash,
+  fee,
+}: {
+  readonly scriptItems: readonly Buffer[];
+  readonly redeemerItems: readonly Buffer[];
+  readonly scriptIntegrityHash: Buffer;
+  readonly fee: bigint;
+}) =>
+  materializeMidgardNativeTxFromCanonical({
+    version: MIDGARD_NATIVE_TX_VERSION,
+    validity: "TxIsValid",
+    body: {
+      spendInputsPreimageCbor: EMPTY_CBOR_LIST,
+      referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
+      outputsPreimageCbor: EMPTY_CBOR_LIST,
+      requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
+      requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
+      mintPreimageCbor: EMPTY_CBOR_LIST,
+      scriptIntegrityHash,
+      auxiliaryDataHash: Buffer.alloc(32),
+      fee,
+      validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
+      validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
+      networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
+    },
+    witnessSet: {
+      addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
+      scriptTxWitsPreimageCbor: encodeCbor([...scriptItems]),
+      redeemerTxWitsPreimageCbor: encodeCbor([...redeemerItems]),
+    },
+  });
+
+export const plutusScript = (byte: number) =>
+  encodeMidgardVersionedScript({
+    language: "PlutusV3",
+    scriptBytes: Buffer.from([byte]),
+  });
+
+export const FORCED_ORDER_KEY = {
+  transactionId: "ab".repeat(32),
+  outputIndex: 0n,
+};

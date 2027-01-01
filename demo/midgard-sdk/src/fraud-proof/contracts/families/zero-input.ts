@@ -1,0 +1,91 @@
+import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { Effect } from "effect";
+
+import {
+  AuthenticatedValidator,
+  MintingValidator,
+  SpendingValidator,
+} from "../../../common.js";
+import type { CertifiedFaultProofChainInputs } from "../shared.js";
+import {
+  buildFaultProofSpendingStep,
+  buildSharedFaultProofContracts,
+} from "../shared.js";
+import {
+  type BuildFaultProofContractsParams,
+  type FraudProofChain,
+} from "../types.js";
+
+export const ZERO_INPUT_FAULT_PROOF_TITLES = {
+  step01: deployedTitle("fraudProofZeroInput"),
+  step02: deployedTitle("fraudProofZeroInputStep02"),
+} as const;
+
+export type ZeroInputFaultProofContracts = {
+  readonly computationThread: MintingValidator;
+  readonly fraudProof: AuthenticatedValidator;
+  readonly zeroInput: FraudProofChain & {
+    readonly steps: readonly [SpendingValidator, SpendingValidator];
+  };
+};
+
+export type BuildZeroInputFaultProofContractsParams =
+  BuildFaultProofContractsParams;
+
+export const buildZeroInputChain = ({
+  blueprint,
+  network,
+  hubOraclePolicyId,
+  computationThread,
+  fraudProof,
+  fraudProofTokenAddressData,
+  fieldPreimageCertificatePolicyId,
+}: CertifiedFaultProofChainInputs): Effect.Effect<
+  ZeroInputFaultProofContracts["zeroInput"],
+  Error
+> =>
+  Effect.gen(function* () {
+    const zeroInputStep02 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      ZERO_INPUT_FAULT_PROOF_TITLES.step02,
+      [
+        fraudProof.policyId,
+        fraudProofTokenAddressData,
+        computationThread.policyId,
+        fieldPreimageCertificatePolicyId,
+      ],
+      "Failed to build zero-input step 02",
+    );
+
+    const zeroInputStep01 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      ZERO_INPUT_FAULT_PROOF_TITLES.step01,
+      [
+        zeroInputStep02.spendingScriptHash,
+        computationThread.policyId,
+        hubOraclePolicyId,
+      ],
+      "Failed to build zero-input step 01",
+    );
+
+    return {
+      firstStep: zeroInputStep01,
+      steps: [zeroInputStep01, zeroInputStep02],
+    };
+  });
+
+export const buildZeroInputFaultProofContracts = (
+  params: BuildZeroInputFaultProofContractsParams,
+): Effect.Effect<ZeroInputFaultProofContracts, Error> =>
+  Effect.gen(function* () {
+    const shared = yield* buildSharedFaultProofContracts(params);
+    const zeroInput = yield* buildZeroInputChain({
+      ...params,
+      ...shared,
+    });
+    return {
+      computationThread: shared.computationThread,
+      fraudProof: shared.fraudProof,
+      zeroInput,
+    };
+  });

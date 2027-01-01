@@ -1,32 +1,122 @@
 {
-  description = "Nix developer environment for the Midgard demo apps";
+  # One of the two ways to get everything Midgard needs; the other is the
+  # Dockerfiles and compose files. Both take their versions from
+  # toolchain.json and pnpm from package.json's packageManager. This flake
+  # builds natively and makes no images.
+  description = "Midgard's toolchain, runtime services and native builds, with Nix";
   nixConfig = {
     bash-prompt = "\\[\\e[0;92m\\][\\[\\e[0;92m\\]nix develop:\\[\\e[0;92m\\]\\w\\[\\e[0;92m\\]]\\[\\e[0;92m\\]$ \\[\\e[0m\\]";
   };
   inputs = {
+    # Pinned by flake.lock but unused by the outputs below.
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # nixpkgs 26.05 with Node 24.22.3; every package not pinned elsewhere
+    # comes from here.
+    nodeToolchain.url = "github:NixOS/nixpkgs/30b364446a7aa3aeffd1995c318a599063e6d541";
+    # Pin nixpkgs 26.05 for Go 1.26.10; nixpkgs 26.11 dropped Intel Mac support.
+    goToolchain.url = "github:NixOS/nixpkgs/d2459b10f99a84d4807eb2be29a0bb2ff2330323";
     flake-utils.url = "github:numtide/flake-utils";
+    rust-overlay.url = "github:oxalica/rust-overlay";
   };
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, nodeToolchain, goToolchain, flake-utils, rust-overlay }:
     flake-utils.lib.eachDefaultSystem (system:
       let
-        pkgs = import nixpkgs {
+        versions = builtins.fromJSON (builtins.readFile ./toolchain.json);
+        # The hashes of the two dependency fetches, each kept with a record
+        # of what it was taken from. scripts/release/nix-hashes.mjs checks the
+        # records and takes a stale hash again.
+        fixedOutputHashes = builtins.fromJSON (builtins.readFile ./nix/fixed-output-hashes.json);
+        # Rust comes from rust-overlay so the exact toolchain.json release is pinned.
+        pkgs = import nodeToolchain {
           inherit system;
-          overlays = [
-            (final: prev: {
-              nodejs = prev.nodejs-18_x;
-            })
-          ];
+          overlays = [ (import rust-overlay) ];
+        };
+        inherit (pkgs) lib;
+        goToolchainPkgs = import goToolchain { inherit system; };
+
+        pinned = name: package: version:
+          assert lib.assertMsg (package.version == version)
+            "${name} is ${package.version}; toolchain.json pins ${version}";
+          package;
+        nodejs = pinned "node" pkgs.nodejs_24 versions.node;
+        go = pinned "go" goToolchainPkgs.go_1_26 versions.go;
+        rust = pkgs.rust-bin.stable.${versions.rust}.minimal;
+        # Postgres keeps its on-disk format across a major version, so each
+        # route takes its own platform's latest patch release.
+        postgresql = assert lib.assertMsg
+          (lib.versions.major pkgs.postgresql_15.version == versions.postgres)
+          "postgresql is ${pkgs.postgresql_15.version}; toolchain.json pins ${versions.postgres}";
+          pkgs.postgresql_15;
+
+        # The exact pnpm package.json's packageManager names (corepack's
+        # `pnpm@<version>+sha512.<hex>` is the npm tarball's digest).
+        packageManager = lib.match "pnpm@([^+]+)\\+sha512\\.([0-9a-f]+)"
+          (builtins.fromJSON (builtins.readFile ./package.json)).packageManager;
+        pnpm = (pkgs.pnpm_11.override { nodejs-slim = nodejs; }).overrideAttrs (previous: {
+          version = builtins.elemAt packageManager 0;
+          src = pkgs.fetchurl {
+            url = "https://registry.npmjs.org/pnpm/-/pnpm-${builtins.elemAt packageManager 0}.tgz";
+            sha512 = builtins.elemAt packageManager 1;
+          };
+        });
+        # The node transport sidecar, built as the Dockerfiles build it.
+        l1NodeTransport = (pkgs.buildGoModule.override { inherit go; }) {
+          pname = "midgard-l1-node-transport";
+          version = "0";
+          src = ./l1-node-transport/native;
+          vendorHash = fixedOutputHashes.go-modules.hash;
+          subPackages = [ "." ];
+          env.CGO_ENABLED = "0";
+          ldflags = [ "-s" "-w" ];
+        };
+
+        # The Architecture G MPF owner the node runs as a child process.
+        architectureGOwner = (pkgs.makeRustPlatform { cargo = rust; rustc = rust; }).buildRustPackage {
+          pname = "architecture-g-owner";
+          version = "0";
+          src = ./midgard-mpf-native/native;
+          cargoLock.lockFile = ./midgard-mpf-native/native/Cargo.lock;
+          cargoBuildFlags = [ "--bin" "architecture-g-owner" ];
+          doCheck = false;
+        };
+
+        runtimeServices = import ./nix/runtime-services.nix { inherit pkgs system versions; };
+
+        workspace = import ./nix/workspace.nix {
+          inherit pkgs nodejs pnpm l1NodeTransport architectureGOwner;
+          pnpmDepsHash = fixedOutputHashes.pnpm-deps.hash;
+          # Flakes copy only tracked files, so dist/ and node_modules/ stay out.
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.difference ./. (lib.fileset.unions [
+              ./flake.nix
+              ./flake.lock
+              ./nix
+            ]);
+          };
         };
       in
       {
+        packages = runtimeServices // workspace // {
+          inherit postgresql;
+          midgard-l1-node-transport = l1NodeTransport;
+          architecture-g-owner = architectureGOwner;
+        };
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [
+          packages = [
             nodejs
-            nodePackages.pnpm
-          ];
+            # The pinned pnpm itself: scripts/pnpm.mjs only selects that
+            # version, and cannot run from a lone store path.
+            pnpm
+            rust
+            go
+            postgresql
+          ] ++ builtins.attrValues runtimeServices;
           shellHook = ''
-            echo "node `${pkgs.nodejs}/bin/node --version`"
+            echo "node `${nodejs}/bin/node --version`"
+            echo "pnpm `${pnpm}/bin/pnpm --version`"
+            ${rust}/bin/cargo --version
+            ${go}/bin/go version
           '';
         };
       }
