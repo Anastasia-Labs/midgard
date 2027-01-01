@@ -148,6 +148,8 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
         endTime: staged.current.header.endTime,
         prevHeaderHash: staged.predecessor.headerHash,
         prevUtxosRoot: staged.predecessor.header.utxosRoot,
+        // Under a zero schedule the minFee fault's free transaction is valid.
+        ...(await stackNodeFeeSchedule()),
         priorLedger: journeyLedgerPairs(
           (
             await readCheckpointJourneyLedgerBlock(
