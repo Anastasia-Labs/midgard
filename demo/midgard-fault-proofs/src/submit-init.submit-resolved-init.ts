@@ -27,12 +27,11 @@ import {
   requireSingletonUtxo,
   resolveFraudulentHeaderHash,
 } from "./runtime.js";
-import { completeStep, fundStep } from "./step-completion.js";
-import { finishStep } from "./step-completion.js";
+import { completeStep, finishStep, fundStep } from "./step-completion.js";
+import { PHAS_MEMBERSHIP_WITHDRAW_TITLE } from "./step-support.js";
 import type { ResolvedInitBuild } from "./submit-init.resolve-non-existent-input-no-index-init.js";
 import {
   encodePhasMembershipRedeemer,
-  PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   STANDARD_INIT_REFERENCE_SCRIPT_ROLES,
   type SubmitResolvedInitParams,
 } from "./submit-init.resolve-non-existent-input-no-index-init.js";
@@ -63,15 +62,9 @@ export const buildResolvedInit = async ({
   fraudulentBlockOutRef,
   fraudulentHeaderHash,
   witnessReferenceScripts,
-  referenceScriptRoles = STANDARD_INIT_REFERENCE_SCRIPT_ROLES,
 }: SubmitResolvedInitParams & {
   /** Family label used in error messages. */
   readonly label: string;
-  /** Journal roles of the two witness reference scripts. */
-  readonly referenceScriptRoles?: {
-    readonly computationThreadMint: string;
-    readonly phasMembershipWithdraw: string;
-  };
 }): Promise<ResolvedInitBuild> => {
   const firstStep = contracts.steps[0];
   const fraudulentBlockOutRefParsed = parseOutRef(
@@ -209,24 +202,19 @@ export const buildResolvedInit = async ({
       { kind: "inline", value: firstStepDatum },
       { [computationThreadUnit]: 1n },
     );
-  const signed = await completeStep(
-    phasMembershipCarriage.attach(
-      computationThreadMintCarriage.attach(chainedTx),
-    ),
-    funding,
-  );
+  const signed = await completeStep(chainedTx, funding);
   if (firstStepOutputIndex === undefined) {
     throw new Error(`${label}: init output index was not resolved.`);
   }
   const transaction = finishStep(signed, {
     referenceScripts: [
       workflowReferenceScript({
-        role: referenceScriptRoles.computationThreadMint,
+        role: STANDARD_INIT_REFERENCE_SCRIPT_ROLES.computationThreadMint,
         utxo: witnessReferenceScripts?.computationThreadMint,
         expectedScript: contracts.computationThread.mintingScript,
       }),
       workflowReferenceScript({
-        role: referenceScriptRoles.phasMembershipWithdraw,
+        role: STANDARD_INIT_REFERENCE_SCRIPT_ROLES.phasMembershipWithdraw,
         utxo: witnessReferenceScripts?.phasMembershipWithdraw,
         expectedScript: phasMembershipScript,
       }),

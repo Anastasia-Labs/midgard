@@ -1,6 +1,5 @@
 {- | Semantic builtin verification for Data, pair, list, and semantic failure
-arms of @onchain/aiken/lib/midgard/cek-builtin-v1.ak@ (final slice 5 of 5,
-K145 — completes 100% of @cek-builtin-v1.ak@):
+arms of @onchain/aiken/lib/midgard/cek-builtin-v1.ak@:
 
 * semantic chooseData and pair verifiers: @verify_semantic_choose_data_v1@
   (:709), @verify_semantic_pair_v1@ (:2370);
@@ -18,10 +17,6 @@ K145 — completes 100% of @cek-builtin-v1.ak@):
   @constr_data_index_fails_v1@ (:3395),
   @verify_single_source_semantic_failure_v1@ (:3421),
   @verify_semantic_failure_material@ (:5022).
-
-Reuses K141–K144 ("Midgard.Lib.Cek.Builtin", "Midgard.Lib.Cek.Builtin.Scalar",
-"Midgard.Lib.Cek.Builtin.Semantic.Core", "Midgard.Lib.CekData") without
-duplicating any earlier helper.
 
 Every function takes values a fraud-proof script read from a redeemer or datum,
 so each keeps every check of its Aiken function on values of the Aiken types.

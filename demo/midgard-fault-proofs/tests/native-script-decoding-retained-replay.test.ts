@@ -1,5 +1,4 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -22,9 +21,9 @@ import { NATIVE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflo
 import {
   block,
   NATIVE,
+  nativeFault,
   OTHER,
   SPENT,
-  type Step,
 } from "./helpers/event-ledger-committed-steps.js";
 import { referenceLedgerBefore } from "./helpers/event-ledger-reference.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
@@ -180,18 +179,6 @@ it.each(["key", "raw-script", "root"] as const)(
     ).rejects.toThrow();
   },
 );
-
-/** An accepted transaction spending `spent` whose reference input is
- * `NATIVE`, a native script that does not decode: a wrongful acceptance. */
-const nativeFault = (spent: Buffer): Step => ({
-  input: {
-    spendInputs: [spent],
-    referenceInputs: [NATIVE.outRef],
-    outputs: [makeOutput(1_000_000n)],
-    fee: 7n,
-  },
-  applied: true,
-});
 
 /** The coordinate of reference input 0 of the transaction at `position`. */
 const referenceCoordinate = (position: bigint) => ({

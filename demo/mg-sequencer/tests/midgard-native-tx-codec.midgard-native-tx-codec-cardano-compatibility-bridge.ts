@@ -261,13 +261,10 @@ describe("midgard native tx codec - cardano compatibility bridge", () => {
     const body = CML.TransactionBody.from_cbor_bytes(
       parsed.body().to_cbor_bytes(),
     );
-    const witnessSet = CML.TransactionWitnessSet.from_cbor_bytes(
-      parsed.witness_set().to_cbor_bytes(),
-    );
     body.set_collateral_return(parsed.body().outputs().get(0));
     const mutated = CML.Transaction.new(
       body,
-      witnessSet,
+      parsed.witness_set(),
       parsed.is_valid(),
       parsed.auxiliary_data(),
     );

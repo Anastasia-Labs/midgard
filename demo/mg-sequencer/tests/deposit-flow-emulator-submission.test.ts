@@ -57,11 +57,12 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       expect(depositTxHash).toHaveLength(64);
 
       const fetchedDepositUtxos = await Effect.runPromise(
-        SDK.fetchDepositUTxOsProgram(fixture.depositorLucid, {
-          ...SDK.eventHistoryDeploymentFromContracts(
+        SDK.fetchDepositUTxOsProgram(
+          fixture.depositorLucid,
+          SDK.eventHistoryDeploymentFromContracts(
             SDK.requireEventHistoryContracts(fixture.contracts).deposit,
           ),
-        }),
+        ),
       );
       expect(fetchedDepositUtxos).toHaveLength(1);
 
@@ -232,13 +233,11 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       expect(latestHeader.depositsRoot).toEqual(expectedDepositsRoot);
       expect(schedulerAfterCommit).not.toEqual(SDK.INITIAL_SCHEDULER_DATUM);
       expect(
-        schedulerAfterCommit === SDK.INITIAL_SCHEDULER_DATUM
-          ? undefined
-          : typeof schedulerAfterCommit === "object" &&
-              schedulerAfterCommit !== null &&
-              "ActiveOperator" in schedulerAfterCommit
-            ? schedulerAfterCommit.ActiveOperator.operator
-            : undefined,
+        typeof schedulerAfterCommit === "object" &&
+          schedulerAfterCommit !== null &&
+          "ActiveOperator" in schedulerAfterCommit
+          ? schedulerAfterCommit.ActiveOperator.operator
+          : undefined,
       ).toEqual(fixture.operatorKeyHash);
     } finally {
       try {

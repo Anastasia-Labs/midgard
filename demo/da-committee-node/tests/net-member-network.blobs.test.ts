@@ -4,6 +4,7 @@ import {
   DA_SUSPECT_AFTER_MS,
 } from "@al-ft/midgard-core/da-blob";
 import { serveDaManifestByHeader } from "@al-ft/midgard-da/blob-net";
+import { streamClosed } from "@al-ft/midgard-test-support/libp2p-nodes";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -11,7 +12,6 @@ import {
   notify,
   until,
   untilCaughtUp,
-  untilClosed,
 } from "./helpers/member-network-waits.js";
 import {
   hex,
@@ -132,7 +132,7 @@ describe("blob requests between members", () => {
     await until(() => l.requests.length === 1);
     // The member has handled the wrong bytes before the liar says the blob
     // again.
-    await untilClosed(l.requests[0]);
+    await streamClosed(l.requests[0]);
     await untilCaughtUp(l.node, m0.peer.peerId);
     // Said again in one message with the decoy, which the liar does hold:
     // once the decoy arrives, the member has heard the blob again too.
@@ -165,7 +165,7 @@ describe("blob requests between members", () => {
     await p.announce(m1, [blob.id]);
     await until(() => m0.blobs.has(hex(blob.id)));
     // The copy from the other member came first: the slow request ends.
-    await untilClosed(w.requests[0]);
+    await streamClosed(w.requests[0]);
     expect(m0.arrivals).toEqual([
       { blob: hex(blob.id), at: DA_SUSPECT_AFTER_MS + 60_000 },
     ]);

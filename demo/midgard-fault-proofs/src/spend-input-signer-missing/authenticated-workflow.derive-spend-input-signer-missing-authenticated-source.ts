@@ -7,7 +7,6 @@ import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/
 import {
   encodeL2TransactionSource,
   type EventKey,
-  type FraudProofCatalogueCategoryName,
 } from "@al-ft/midgard-sdk/core";
 import {
   bindExactVerdictSubjectReason,
@@ -30,7 +29,6 @@ import {
 } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import { verdictDetectionSubject } from "../workflow/detection-subject.js";
-import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import { createCanonicalFamilyArtifactPort } from "../workflow/manifest-bound-family-recovery.js";
 import {
   type ManifestBoundSpendInputSignerMissingConfig,
@@ -42,7 +40,6 @@ import {
   spendInputSignerReplayEvent,
 } from "./spend-input-signer-missing.js";
 import { type SpendInputSignerPreStateSource } from "./submit-step-01-pre-state.js";
-import { type SpendInputSignerStage } from "./workflow.js";
 
 /** The subject event's event-to-step entry and the transition step that
  * applies it, opened under the challenged header. */
@@ -170,36 +167,6 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
     }),
     preState: await subjectEventPreState(block, eventKey),
   });
-};
-
-export const spendInputSignerStageFromL1 = (
-  stage: Awaited<
-    ReturnType<
-      FraudProofFamilyL1ObservationPort<FraudProofCatalogueCategoryName>["observe"]
-    >
-  >["stage"],
-): SpendInputSignerStage => {
-  switch (stage.kind) {
-    case "not_started":
-      return "none";
-    case "step":
-      if (stage.step === 1) return "step01";
-      if (stage.step === 2) return "step01PreState";
-      if (stage.step === 3) return "step02";
-      if (stage.step === 4) return "scanning";
-      if (stage.step === 5) return "terminal";
-      throw new Error(
-        "spendInputSignerMissing L1 stage exceeds five-step topology",
-      );
-    case "pending":
-      throw new Error(
-        `spendInputSignerMissing L1 stage requires no action: ${stage.reason}`,
-      );
-    case "proof_token":
-      return "proven";
-    case "removed":
-      return "removed";
-  }
 };
 
 /** Material re-derived from admitted canonical evidence before durable encoding. */

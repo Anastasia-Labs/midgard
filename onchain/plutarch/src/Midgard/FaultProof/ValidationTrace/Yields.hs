@@ -1,9 +1,9 @@
-{- | Validation-trace yield dispatchers and authenticators (K079-vt-core): ports
+{- | Validation-trace yield dispatchers and authenticators: ports
 
-* @onchain/aiken/lib/midgard/validation-semantic-yield-v1.ak@ (100%);
-* @onchain/aiken/lib/midgard/validation-script-sources-yield-v1.ak@ (100%);
-* @onchain/aiken/lib/midgard/fraud-proofs/validation-trace/phase-a-native-item-yield-v1.ak@ (100%);
-* @onchain/aiken/lib/midgard/validation-asset-fold.ak@ (100%).
+* @onchain/aiken/lib/midgard/validation-semantic-yield-v1.ak@;
+* @onchain/aiken/lib/midgard/validation-script-sources-yield-v1.ak@;
+* @onchain/aiken/lib/midgard/fraud-proofs/validation-trace/phase-a-native-item-yield-v1.ak@;
+* @onchain/aiken/lib/midgard/validation-asset-fold.ak@.
 
 Ledger invariants relied on:
 

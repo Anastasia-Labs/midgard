@@ -13,6 +13,7 @@ import {
   encodeMidgardNativeScript,
   type MidgardNativeScript,
 } from "./native-script.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 import {
   decodeMidgardFieldPreimage,
   encodeMidgardFieldPreimage,
@@ -40,14 +41,6 @@ export type MidgardVersionedScript =
     }
   | { readonly language: "PlutusV3"; readonly scriptBytes: Buffer }
   | { readonly language: "MidgardV1"; readonly scriptBytes: Buffer };
-
-const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
-};
 
 export const encodeMidgardVersionedScript = (
   script: MidgardVersionedScript,

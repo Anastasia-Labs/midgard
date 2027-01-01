@@ -1,3 +1,7 @@
+import { expect } from "vitest";
+
+import { type CompleteSignedTransactionMeasurement } from "./emulator/measurement.js";
+
 const COMPLETE_LIFECYCLE_BASE_SCENARIOS = Object.freeze([
   "wrongful_acceptance_success",
   "wrongful_forced_rejection_success",
@@ -152,4 +156,16 @@ export const createLifecycleCoverageRecorder = () => {
       };
     },
   };
+};
+
+export const record = (
+  name: string,
+  measurement: CompleteSignedTransactionMeasurement,
+): void => {
+  // Chunk publications and reference-script publications run no script; every
+  // transaction that does must have been evaluated locally.
+  if (measurement.redeemerCount > 0) {
+    expect(measurement.executionMemory, name).toBeGreaterThan(0n);
+    expect(measurement.executionSteps, name).toBeGreaterThan(0n);
+  }
 };

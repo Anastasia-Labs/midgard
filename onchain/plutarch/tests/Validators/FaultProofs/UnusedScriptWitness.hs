@@ -6,26 +6,18 @@ Aiken build.
 -}
 module Validators.FaultProofs.UnusedScriptWitness (tests) where
 
-import Data.Bits (shiftR, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import Kernels.NativeTxSupport (
-  arrayHeader,
   blake,
   bs,
-  certIn,
-  certifiedC,
   encItem,
-  fieldOf,
   fpH,
-  grammarCheckpoint,
   grammarDigest,
   inlineC,
   rawC,
   rawIn,
-  split,
-  walkCheckpoint,
   walkDigest,
  )
 import Midgard.FaultProof.UnusedScriptWitness (unusedScriptWitnessReasonTag)
@@ -33,15 +25,23 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
+import Validators.FaultProofs.DirectScriptDerivationModel (
+  boundIndexD,
+  boundV1D,
+  cursorD,
+  fixtureChunkedRefs,
+  grammarCpAt,
+  sourceIndexD,
+  walkCpAt,
+ )
+import Validators.FaultProofs.RawMpfFixture (comb, commonPrefix, nib, nibs, sparse16, suf)
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
   cancelCases,
   continueCases,
-  inline,
   none,
   purposeCases,
-  refAt,
   roles,
   some,
   stepDatum,
@@ -108,40 +108,6 @@ hashChunked = versionedScriptHash 3 chunkedWitBody
 
 -- Independent MPF helpers (raw ByteArray keys, matching source_index/terminal) -
 
-nullH :: ByteString
-nullH = BS.replicate 32 0
-
-comb :: ByteString -> ByteString -> ByteString
-comb a b = blake (a <> b)
-
-nib :: ByteString -> Int -> Int
-nib s i =
-  let b = BS.index s (i `div` 2)
-   in fromIntegral (if even i then shiftR b 4 else b .&. 0x0f)
-
-nibs :: ByteString -> Int -> Int -> ByteString
-nibs s a b = BS.pack [fromIntegral (nib s i) | i <- [a .. b - 1]]
-
-suf :: ByteString -> Int -> ByteString
-suf s c
-  | even c = BS.cons 0xff (BS.drop (c `div` 2) s)
-  | otherwise = BS.cons 0x10 (BS.cons (fromIntegral (nib s c)) (BS.drop ((c + 1) `div` 2) s))
-
-merkle16 :: [ByteString] -> ByteString
-merkle16 [r] = r
-merkle16 xs = merkle16 (pairs xs)
-  where
-    pairs (a : b : rest) = comb a b : pairs rest
-    pairs _ = []
-
-sparse16 :: Int -> ByteString -> Int -> ByteString -> ByteString
-sparse16 a ah b bh = merkle16 [if i == a then ah else if i == b then bh else nullH | i <- [0 .. 15]]
-
-commonPrefix :: ByteString -> ByteString -> Int
-commonPrefix a b = go 0
-  where
-    go i | nib a i == nib b i = go (i + 1) | otherwise = i
-
 -- | Single-leaf MPF for raw ByteArray key and Data value (serialised via @cbor.serialise@).
 oneLeafMpfRaw :: ByteString -> Data -> (ByteString, Data)
 oneLeafMpfRaw k v = (comb (suf (blake k) 0) (blake (serialise v)), List [])
@@ -160,57 +126,7 @@ twoLeafMpfRaw (k1, v1) (k2, v2) = (root, proof1, proof2)
     proof1 = List [Constr 2 [I (toInteger sk), B p2, B vh2]]
     proof2 = List [Constr 2 [I (toInteger sk), B p1, B vh1]]
 
--- Checkpoints & chunked refs --------------------------------------------------
-
-fieldOffsets :: [ByteString] -> [Integer]
-fieldOffsets items =
-  let hdrLen = toInteger (BS.length (arrayHeader (length items)))
-   in scanl (\acc item -> acc + toInteger (BS.length (encItem item))) hdrLen items
-
-grammarCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
-grammarCpAt tid fi items idx =
-  let raw = fieldOf items
-      offs = fieldOffsets items
-   in grammarCheckpoint tid fi (blake raw) (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
-
-walkCpAt :: ByteString -> Integer -> [ByteString] -> Int -> ByteString
-walkCpAt tid fi items idx =
-  let raw = fieldOf items
-      offs = fieldOffsets items
-   in walkCheckpoint tid fi (toInteger (BS.length raw)) (toInteger (length items)) (toInteger idx) (offs !! idx)
-
-fixtureChunkedRefs :: TxFixture -> Integer -> ([TxInInfo], Data)
-fixtureChunkedRefs tf fi =
-  let preimage = tf.tfFields !! fromInteger fi
-      parts = split preimage
-      chunkOut c = TxOut (Address (PubKeyCredential (PubKeyHash (toBuiltin (bytes 28 0x66)))) Nothing) (adaValue 2_000_000) (inline (B c)) Nothing
-      chunks = [TxInInfo (refAt 0x45 n) (chunkOut c) | (n, c) <- zip [0 ..] parts]
-      datum =
-        Constr
-          0
-          [ B (bytes 28 0x66)
-          , B tf.tfTxId
-          , I fi
-          , B (blake preimage)
-          , I (toInteger (BS.length preimage))
-          , List (B . blake <$> parts)
-          ]
-   in (certIn 1 datum : chunks, certifiedC 0 [1 .. toInteger (length chunks)])
-
 -- Wire constructors -----------------------------------------------------------
-
-boundV1D :: Data -> ByteString -> Bool -> ByteString -> Data
-boundV1D subj compact netMismatch preRoot =
-  Constr 0 [subj, B compact, Constr 0 [boolD netMismatch], B preRoot]
-
-sourceIndexD :: ByteString -> Integer -> Data
-sourceIndexD r n = Constr 0 [B r, I n]
-
-boundIndexD :: Data -> Data -> Data
-boundIndexD b idx = Constr 0 [b, idx]
-
-cursorD :: Data -> Integer -> Integer -> ByteString -> Data
-cursorD b fieldIdx phaseTag cpHash = Constr 0 [b, I fieldIdx, Constr phaseTag [], B cpHash]
 
 factsD :: Integer -> Data -> Bool -> Data
 factsD bitmap probeOpt reached = Constr 0 [I bitmap, probeOpt, boolD reached]

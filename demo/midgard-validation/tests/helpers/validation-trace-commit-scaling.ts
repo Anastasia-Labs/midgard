@@ -1,23 +1,12 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { encodeMidgardCekCardanoFlatProgram } from "../../src/cek-program.cardano-flat.js";
 import {
   commitValidationTraceV1,
   type ValidationMachineReplayInput,
 } from "../../src/index.js";
-import { UPLCConst } from "../../src/uplc-constant.js";
-import { UPLCProgram } from "../../src/uplc-term.js";
-import { buildCekProgramFromRawFlat } from "../validation-fixtures.flat-program.js";
-import {
-  MIDGARD_CEK_ADVERSARIAL_HALF_CAP_SIZES,
-  MIDGARD_CEK_ADVERSARIAL_SHAPES,
-} from "./cek-adversarial-shapes.js";
-import { app, lam, seq, v } from "./cek-uplc-terms.js";
-import {
-  MIDGARD_TX_EX_UNITS_CAP,
-  plutusV3SpendInput,
-} from "./plutus-spend-input.js";
+import { shapeSpendInput } from "./adversarial-shape-spend-input.js";
+import { MIDGARD_CEK_ADVERSARIAL_HALF_CAP_SIZES } from "./cek-adversarial-shapes.js";
 import { measureWork } from "./work-count.js";
 
 /**
@@ -28,24 +17,6 @@ import { measureWork } from "./work-count.js";
  * reads per step than the `n` commit.
  */
 const MAX_WORK_PER_STEP_GROWTH = 1.05;
-
-/** The shape's script, returning unit so the spend is accepted. */
-const shapeSpendInput = (
-  label: string,
-  n: number,
-): Promise<ValidationMachineReplayInput> => {
-  const shape = MIDGARD_CEK_ADVERSARIAL_SHAPES.find(
-    (entry) => entry.label === label,
-  );
-  if (shape === undefined) throw new Error(`unknown shape ${label}`);
-  const script = lam(seq(app(shape.term(n), v(0)), UPLCConst.unit));
-  return plutusV3SpendInput(
-    buildCekProgramFromRawFlat(
-      encodeMidgardCekCardanoFlatProgram(new UPLCProgram([1, 1, 0], script)),
-    ),
-    MIDGARD_TX_EX_UNITS_CAP,
-  );
-};
 
 type Measured = {
   readonly hashedBytes: number;

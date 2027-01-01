@@ -11,7 +11,6 @@ import {
   type ReferenceScriptDeploymentPlan,
   type ReferenceScriptPublicationBatchPlan,
   type ReferenceScriptTarget,
-  resolveReferenceScriptPublicationFundingTarget,
   sumWalletLovelace,
   WALLET_OWN_ADDRESS_REFRESH_MAX_RETRIES,
   WALLET_OWN_ADDRESS_REFRESH_RETRY_DELAY,
@@ -43,9 +42,9 @@ export const buildReferenceScriptDeploymentPlan = ({
   const requiredPlainBalance =
     missingTargets.length === 0
       ? 0n
-      : resolveReferenceScriptPublicationFundingTarget(missingTargets.length) >
+      : SDK.referenceScriptPublicationFundingTarget(missingTargets.length) >
           REFERENCE_SCRIPT_WALLET_WORKING_CAPITAL_LOVELACE
-        ? resolveReferenceScriptPublicationFundingTarget(missingTargets.length)
+        ? SDK.referenceScriptPublicationFundingTarget(missingTargets.length)
         : REFERENCE_SCRIPT_WALLET_WORKING_CAPITAL_LOVELACE;
   const batches: ReferenceScriptPublicationBatchPlan[] = [];
   for (
@@ -61,7 +60,7 @@ export const buildReferenceScriptDeploymentPlan = ({
       batchIndex: batches.length,
       targetNames: batchTargets.map(({ name }) => name),
       targetCount: batchTargets.length,
-      requiredPlainBalance: resolveReferenceScriptPublicationFundingTarget(
+      requiredPlainBalance: SDK.referenceScriptPublicationFundingTarget(
         batchTargets.length,
       ),
     });

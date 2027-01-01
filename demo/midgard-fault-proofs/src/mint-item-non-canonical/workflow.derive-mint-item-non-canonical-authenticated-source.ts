@@ -133,7 +133,6 @@ export const deriveMintItemNonCanonicalAuthenticatedSource = async ({
       reconstruction: block.reconstruction,
       eventKey,
     }),
-    forcedDirection: evidence.subject.direction,
   });
 };
 
@@ -277,10 +276,6 @@ export const createMintItemNonCanonicalRawL1StageResolver =
         forcedMembership: required(
           source.forcedMembership,
           "authenticated forced membership",
-        ),
-        forcedDirection: required(
-          source.forcedDirection,
-          "authenticated forced direction",
         ),
       };
     }

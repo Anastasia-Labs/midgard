@@ -16,7 +16,7 @@ import {
 } from "./fault-decision-bridge.observation.js";
 import {
   operations,
-  records,
+  outcomes,
 } from "./fault-decision-bridge.released-fixture.js";
 
 /** The fraudulent block, a later block whose replay throws, and its successor. */
@@ -29,12 +29,6 @@ const queue = () => {
   const [fraud, broken, after] = current.finalizedHeaders;
   return { current, fraud: fraud!, broken: broken!, after: after! };
 };
-
-const outcomes = (observability: ReturnType<typeof operations>) =>
-  records(observability).map(({ headerHash, outcome }) => ({
-    headerHash,
-    outcome,
-  }));
 
 describe("fault decision bridge with a failing header", () => {
   it("dispatches a fault decided before the failing header and postpones the rest", async () => {

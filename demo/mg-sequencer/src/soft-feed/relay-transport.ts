@@ -44,8 +44,6 @@ export type SoftFeedRelayPublisherTransportStats = Readonly<{
 
 export type SoftFeedRelayPublisherTransport = Readonly<{
   topic: string;
-  peerId: string;
-  relayPeers: readonly string[];
   connectedRelayPeerIds(): readonly string[];
   topicSubscriberPeerIds(): readonly string[];
   publish(
@@ -180,8 +178,6 @@ export const startSoftFeedRelayPublisherTransport = async (
 
   return Object.freeze({
     topic,
-    peerId: node.peerId.toString(),
-    relayPeers: relayTargets.map((t) => t.raw),
     connectedRelayPeerIds(): readonly string[] {
       const ids = new Set<string>();
       for (const conn of node.getConnections()) {

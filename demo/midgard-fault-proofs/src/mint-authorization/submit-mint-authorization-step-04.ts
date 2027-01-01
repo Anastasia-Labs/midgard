@@ -269,12 +269,11 @@ const buildPreparedStep04 = async ({
     referenceInputs.length === 0
       ? withInputs
       : withInputs.readFrom(referenceInputs);
-  const paid = withReferences.pay.ToContract(
+  const tx = withReferences.pay.ToContract(
     contracts.steps[nextStepIndex].spendingScriptAddress,
     { kind: "inline", value: nextStepDatum },
     threadAssets,
   );
-  const tx = stepCarriage.attach(paid);
 
   const signed = await completeStep(tx, funding);
   if (resolvedLayout === undefined) {

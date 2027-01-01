@@ -5,7 +5,7 @@
 * @onchain/aiken/lib/midgard/fraud-proofs/chunked-inclusion-v1.ak@
   ('absentValueHash', 'pdelegatedChunkMembership', 'pdelegatedChunkNonMembership')
 * @onchain/aiken/lib/midgard/fraud-proofs/counted-membership-carriage-v1.ak@
-  ('pverifyCarriedCountedMembershipV1', 'pverifyCarriedCountedMembershipV1Of')
+  ('pverifyCarriedCountedMembershipV1Of')
 * @onchain/aiken/lib/midgard/fraud-proofs/source-carriage-v1.ak@
   ('pcarriageCompactCborV1', 'pverifiedSourceCompactCbor')
 * The unlanded helpers of @onchain/aiken/lib/midgard/fraud-proofs/common.ak@:
@@ -28,7 +28,6 @@ module Midgard.FaultProof.Inclusion (
   pverifyNonMembershipCarried,
 
   -- * @counted_membership_carriage_v1@
-  pverifyCarriedCountedMembershipV1,
   pverifyCarriedCountedMembershipV1Of,
 
   -- * @source_carriage_v1@
@@ -59,7 +58,7 @@ import Midgard.Lib.NativeTx.Codec (pbytesAre)
 import Midgard.Lib.NativeTx.Compact (TxCompactView)
 import Midgard.Lib.NativeTx.Compact.Source (pverifyNativeTxProofSourceV1)
 import Midgard.Lib.NativeTx.SerialisedData (pdataBytes)
-import Midgard.Lib.TransitionTrace (pcommitCountedRootHash, pcommitCountedRootHashOf)
+import Midgard.Lib.TransitionTrace (pcommitCountedRootHashOf)
 import Plutarch.Builtin.Crypto (pblake2b_256)
 import Plutarch.Prelude hiding ((#&&), (#||))
 
@@ -236,34 +235,6 @@ pverifyNonMembershipCarried env carriage root key redeemers =
       ]
 
 -- counted_membership_carriage_v1 ----------------------------------------------
-
-{- | @counted_membership_carriage_v1.verify_carried_counted_membership_v1@ for
-a runtime @RootDomain@ tag (0..6). @witness@ is
-@CarriedCountedMembershipV1 { phas_root, key, value, carriage }@. Short-circuits
-before inspecting @redeemers@ when @expectedCount <= 0@, @phas_root@ is the
-empty sentinel, or the counted-root digest does not match.
--}
-pverifyCarriedCountedMembershipV1 ::
-  Env ->
-  Term s PData ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s (PBuiltinList (PBuiltinPair PData PData)) ->
-  Term s PBool
-pverifyCarriedCountedMembershipV1 env witness expectedDomain expectedRoot expectedCount keyBytes valueBytes redeemers =
-  pats [0, 3] (pconstrFields witness) $ \case
-    [phasRootData, carriage] ->
-      0 #< expectedCount
-        #&& plet (pasByteStr # phasRootData)
-          ( \phasRoot ->
-              pinvert (phasRoot #== pconstant emptyMerkleTreeRoot)
-                #&& expectedRoot #== pcommitCountedRootHash # expectedDomain # phasRoot # expectedCount
-                #&& pverifyMembershipCarried env carriage phasRoot keyBytes valueBytes redeemers
-          )
-    _ -> perror
 
 {- | @counted_membership_carriage_v1.verify_carried_counted_membership_v1@ for
 a compile-time @RootDomain@ tag (0..6).

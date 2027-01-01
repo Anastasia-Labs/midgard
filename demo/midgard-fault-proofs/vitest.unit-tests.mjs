@@ -117,7 +117,6 @@ export const unitTests = [
   "./tests/observer-order-invalid.test.ts",
   "./tests/observers-forbidden-on-untagged-network.test.ts",
   "./tests/output-reference-control-lookup.test.ts",
-  "./tests/output-reference-script-decoding-authenticated-workflow.test.ts",
   "./tests/plain-wallet-inputs.test.ts",
   "./tests/predecessor-ledger-replay-cost.test.ts",
   "./tests/predecessor-replay.test.ts",

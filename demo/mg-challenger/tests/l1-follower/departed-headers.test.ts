@@ -254,10 +254,8 @@ const projection = (
     ...watcherProjection(D),
     traffic: stateQueueTraffic({
       commitChance: 0.7,
-      attestChance: 0.6,
       mergeChance: 0.35,
       mergeCount: 2,
-      attestNodes: true,
     }),
     protects,
     check: departedCheck(seen),

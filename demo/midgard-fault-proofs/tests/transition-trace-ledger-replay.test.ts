@@ -158,15 +158,7 @@ describe("transition trace retained descriptor mutations", () => {
   });
 
   it("produces ordered canonical MPF witnesses against each evolving root", async () => {
-    const entries = [0, 1].map((index) => ({
-      key: key(index),
-      value: Buffer.from(
-        buildCanonicalMidgardLedgerEntryOutputMaterial({
-          outRef: key(index),
-          outputCbor: output,
-        }).descriptorCbor,
-      ),
-    }));
+    const entries = [0, 1].map((index) => descriptorEntry(index));
     const initial = await keyValuePhasRootWithCount(entries);
     const ledger = await createTransitionTraceLedgerReplay({
       ledger: await ledgerOf(entries, initial.root),

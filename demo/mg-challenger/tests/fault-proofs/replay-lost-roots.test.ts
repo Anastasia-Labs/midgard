@@ -18,11 +18,11 @@ import { describe, expect, it } from "vitest";
 
 import { createWatcherReplayLostRoots } from "../../src/fault-proofs/replay-lost-roots.js";
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
+import { chainDaBinding } from "./fault-decision-bridge.da-fetchers-fixture.js";
 import {
-  chainDaBinding,
+  observation,
   testAvailabilityAuthority,
-} from "./fault-decision-bridge.da-fetchers-fixture.js";
-import { observation } from "./fault-decision-bridge.observation.js";
+} from "./fault-decision-bridge.observation.js";
 import { operations } from "./fault-decision-bridge.released-fixture.js";
 
 describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {

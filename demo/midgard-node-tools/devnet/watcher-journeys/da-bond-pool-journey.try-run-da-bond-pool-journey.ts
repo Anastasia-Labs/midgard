@@ -7,6 +7,7 @@ import {
   type DaBondPoolJourneyBlockStatus,
   type DaBondPoolJourneyCliTx,
   type DaBondPoolJourneyCommitIntent,
+  type DaBondPoolJourneyCommittedBlock,
   type DaBondPoolJourneyOptions,
   type DaBondPoolJourneyParams,
   type DaBondPoolJourneyPort,
@@ -15,7 +16,6 @@ import {
   type DaBondPoolJourneyStep,
 } from "./da-bond-pool-journey.da-bond-pool-journey-port.js";
 import {
-  type CommittedBlock,
   type DaBondPoolJourneyRecord,
   type DaBondPoolJourneyStepOutcome,
   describePool,
@@ -128,7 +128,7 @@ export const tryRunDaBondPoolJourney = async (
 
   const blockStatus = async (
     ctx: StageContext,
-    block: CommittedBlock,
+    block: DaBondPoolJourneyCommittedBlock,
     label: string,
   ): Promise<DaBondPoolJourneyBlockStatus> => {
     const value = await port.blockStatus(block.headerHash);
@@ -149,7 +149,7 @@ export const tryRunDaBondPoolJourney = async (
   const commitApplied = async (
     ctx: StageContext,
     intent: DaBondPoolJourneyCommitIntent,
-  ): Promise<CommittedBlock> => {
+  ): Promise<DaBondPoolJourneyCommittedBlock> => {
     const result = await port.commitBlock(intent);
     if (result.kind === "committed") {
       ctx.tx(`commit ${intent.label}`, result.txId);
@@ -490,8 +490,8 @@ export const tryRunDaBondPoolJourney = async (
   };
 
   // Carried between steps.
-  let b1!: CommittedBlock;
-  let b2!: CommittedBlock;
+  let b1!: DaBondPoolJourneyCommittedBlock;
+  let b2!: DaBondPoolJourneyCommittedBlock;
   if (resume !== undefined) b2 = resume.b2;
 
   const steps: Record<

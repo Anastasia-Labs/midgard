@@ -176,21 +176,18 @@ export const inspectEmbeddedDeploymentScriptIdentity = (
   name: string,
 ): {
   readonly deploymentScriptHash: string | null;
-  readonly expectedScriptHash: string;
   readonly deploymentMatchesScriptBytes: boolean | null;
 } => {
   const entry = deploymentInfo[name];
   if (entry === undefined) {
     return {
       deploymentScriptHash: null,
-      expectedScriptHash: "",
       deploymentMatchesScriptBytes: null,
     };
   }
   if (entry.contract === undefined) {
     return {
       deploymentScriptHash: entry.scriptHash,
-      expectedScriptHash: entry.scriptHash,
       deploymentMatchesScriptBytes: false,
     };
   }
@@ -200,7 +197,6 @@ export const inspectEmbeddedDeploymentScriptIdentity = (
   });
   return {
     deploymentScriptHash: entry.scriptHash,
-    expectedScriptHash: derivedScriptHash,
     deploymentMatchesScriptBytes: derivedScriptHash === entry.scriptHash,
   };
 };

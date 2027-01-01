@@ -6,7 +6,6 @@ import {
   prepareExecutionSourceScriptDecodingProof,
 } from "../../src/execution-source-script-decoding/index.js";
 
-/** The family's plan with the kit's field plans, for the kit driver. */
 export const prepareExecutionSourceScriptDecodingPlan = async ({
   material,
   prover,

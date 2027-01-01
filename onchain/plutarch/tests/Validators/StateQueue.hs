@@ -69,9 +69,6 @@ lockAddress = scriptAddress lockHash
 hubAddress = scriptAddress hubHash
 wallet = Address (PubKeyCredential (PubKeyHash (hash28 0x77))) Nothing
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 walletOut :: TxOut
 walletOut = TxOut wallet (adaValue 3_000_000) NoOutputDatum Nothing
 

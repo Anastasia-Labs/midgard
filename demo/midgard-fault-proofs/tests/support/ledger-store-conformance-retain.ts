@@ -26,6 +26,7 @@ import {
   event,
   expectLedgerMatches,
   type OpenLedgerStorage,
+  storeRunner,
   testLedgerEntry,
   testOutRef,
   UNDECODABLE_ENTRY,
@@ -137,16 +138,7 @@ export const describeLedgerStoreRetainConformance = (
     expect(await storage.counts()).toEqual(await countsOfOnly(open, kept));
   };
 
-  const withStore = async (
-    run: (store: LedgerStore, storage: LedgerStorage) => Promise<void>,
-  ) => {
-    const opened = await open();
-    try {
-      await run(createLedgerStore(opened.storage), opened.storage);
-    } finally {
-      await opened.close();
-    }
-  };
+  const withStore = storeRunner(open);
 
   describe(`ledger store retain: ${adapter}`, () => {
     it.each(["the parent", "the child"] as const)(

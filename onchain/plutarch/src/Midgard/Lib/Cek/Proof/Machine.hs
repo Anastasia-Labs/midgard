@@ -1,6 +1,6 @@
 {- | The remaining live commitments of @onchain/aiken/lib/midgard/cek-proof-v1.ak@
-for the CEK machine (K146, completing 100% of @cek-proof-v1.ak@ together with
-"Midgard.Lib.Cek.Proof" and 'Midgard.Lib.Cek.Builtin.Scalar.pproofBoundedBlobRoot'):
+for the CEK machine (the others are in "Midgard.Lib.Cek.Proof" and
+'Midgard.Lib.Cek.Builtin.Scalar.pproofBoundedBlobRoot'):
 
 * constants: @max_blob_chunk_bytes@, @max_bounded_blob_bytes@, @max_builtin_tag@,
   @empty_environment_root_v1@, @empty_continuation_root_v1@, plus the precomputed

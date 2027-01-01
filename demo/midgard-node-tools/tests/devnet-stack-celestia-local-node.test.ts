@@ -8,7 +8,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +18,7 @@ import {
   stopLocalCelestia,
 } from "../src/devnet-stack/celestia.js";
 import { alive } from "../src/devnet-stack/lock.js";
+import { reserveFreePort } from "./support/reserve-free-port.js";
 
 const tempDirs: string[] = [];
 const homesToStop: string[] = [];
@@ -29,21 +29,6 @@ const makeTempDir = (prefix = "midgard-celestia-local-"): string => {
   tempDirs.push(dir);
   return dir;
 };
-
-const reserveFreePort = (): Promise<number> =>
-  new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      if (addr === null || typeof addr === "string") {
-        server.close(() => reject(new Error("Unexpected server address")));
-        return;
-      }
-      const { port } = addr;
-      server.close((err) => (err ? reject(err) : resolvePort(port)));
-    });
-  });
 
 type FakeBinConfig = {
   block1Hash?: string;

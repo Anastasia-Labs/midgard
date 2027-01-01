@@ -158,8 +158,5 @@ export const deploymentMemberValidatorTitles = (
   member: DeploymentMember,
 ): readonly string[] => {
   if (member.validatorTitle === null) return [];
-  const alternates = member.alternateValidatorTitles ?? [];
-  return alternates.length === 0
-    ? [member.validatorTitle]
-    : [member.validatorTitle, ...alternates];
+  return [member.validatorTitle, ...(member.alternateValidatorTitles ?? [])];
 };

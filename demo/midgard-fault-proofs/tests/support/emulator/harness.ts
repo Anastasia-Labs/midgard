@@ -269,9 +269,7 @@ export const submitFabricatedFamilyInit = async ({
       { [computationThreadUnit]: 1n },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await phasMembershipCarriage
-    .attach(computationThreadMintCarriage.attach(chainedTx))
-    .complete({ localUPLCEval: true });
+  const unsigned = await chainedTx.complete({ localUPLCEval: true });
   if (firstStepOutputIndex === undefined) {
     throw new Error(
       `BuildTxWithRedeemer did not resolve ${familyLabel} init output index.`,

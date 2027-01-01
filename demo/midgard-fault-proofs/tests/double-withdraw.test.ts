@@ -67,8 +67,6 @@ describe("production double-withdraw workflow evidence", () => {
     });
     expect(admitted.prepared.firstLeaf.withdrawalId).toEqual(FIRST_ID);
     expect(admitted.prepared.secondLeaf.withdrawalId).toEqual(SECOND_ID);
-    expect(admitted.firstInclusion.withdrawalMembershipProof).toBeDefined();
-    expect(admitted.secondInclusion.withdrawalMembershipProof).toBeDefined();
   });
 
   it("rejects a substituted committed withdrawals root", async () => {

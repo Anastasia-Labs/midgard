@@ -2,11 +2,9 @@ import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardFieldPreimage,
   encodeMidgardForcedTxCompact,
   encodeMidgardNativeTxCompact,
-  encodeMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
@@ -101,13 +99,6 @@ export const compactCborHex = (
   (sourceKind === 1n
     ? encodeMidgardForcedTxCompact(nativeTx.compact)
     : encodeMidgardNativeTxCompact(nativeTx.compact)
-  ).toString("hex");
-
-export const witnessSetCompactCborHex = (
-  nativeTx: MidgardNativeTxFull,
-): string =>
-  encodeMidgardNativeTxWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
   ).toString("hex");
 
 // Accepted block: one transactions root over every committed transaction
@@ -234,7 +225,6 @@ export const resolveObserverOpening = async ({
   evidence,
   nativeTxCompactCbor,
   stepReference,
-  extraReferenceInputs,
   mutateOpening,
   label,
 }: {
@@ -244,7 +234,6 @@ export const resolveObserverOpening = async ({
   readonly evidence: ObserverOrderInvalidEvidence;
   readonly nativeTxCompactCbor: string;
   readonly stepReference: UTxO;
-  readonly extraReferenceInputs: readonly UTxO[];
   readonly mutateOpening: OpeningMutation;
   readonly label: string;
 }) => {
@@ -282,7 +271,6 @@ export const resolveObserverOpening = async ({
     ...carriageUtxos,
     stepReference,
     ...(certificateUtxo === undefined ? [] : [certificateUtxo]),
-    ...extraReferenceInputs,
   ];
   const opening = mutateOpening(
     faultProofFieldOpening({

@@ -23,7 +23,7 @@ export const encodeWorkflowArtifact = (value: unknown): WorkflowJsonObject => {
     }
     if (typeof node === "bigint") return ["bigint", node.toString()];
     if (Buffer.isBuffer(node)) return ["bytes", node.toString("hex")];
-    if (typeof node !== "object" || node === null)
+    if (typeof node !== "object")
       throw new Error("workflow artifact contains an unsupported value");
     if (active.has(node)) throw new Error("workflow artifact contains a cycle");
     active.add(node);

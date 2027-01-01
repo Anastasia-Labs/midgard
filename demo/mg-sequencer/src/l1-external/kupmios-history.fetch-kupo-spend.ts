@@ -41,7 +41,7 @@ export const fetchKupoCreationPoint = async ({
     timeoutMs,
   });
   return exactPoint(
-    (match as { created_at?: unknown }).created_at,
+    match.created_at,
     `kupo.match(${outRef.txHash}#${outRef.outputIndex.toString()}).created_at`,
   );
 };
@@ -110,7 +110,7 @@ export const fetchKupoSpend = async ({
     timeoutMs,
   });
   if (match.spent_at === null) return null;
-  if (typeof match.spent_at !== "object" || match.spent_at === undefined) {
+  if (typeof match.spent_at !== "object") {
     throw new Error(
       `Kupo match for ${outRef.txHash}#${outRef.outputIndex.toString()} omitted its required spent_at field`,
     );

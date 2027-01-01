@@ -45,14 +45,6 @@ const DIVIDENDS: readonly (readonly [string, bigint])[] = [
   ["a 4,000-byte integer", -wide(4_000, 3n)],
 ];
 
-const rows = (divisions: readonly (readonly [string, Builtin])[]) =>
-  divisions.flatMap(([name, builtin]) =>
-    DIVIDENDS.map(
-      ([label, dividend]) =>
-        [`${name} of ${label}`, builtin, dividend] as const,
-    ),
-  );
-
 const ALL_DIVISIONS: readonly (readonly [string, Builtin, bigint])[] = [
   ["divideInteger", builtin("divideInteger"), 3n],
   ["quotientInteger", builtin("quotientInteger"), 4n],
@@ -171,12 +163,12 @@ describe("division by zero", () => {
   );
 
   it.each(
-    rows([
-      ["divideInteger", builtin("divideInteger")],
-      ["quotientInteger", builtin("quotientInteger")],
-      ["remainderInteger", builtin("remainderInteger")],
-      ["modInteger", builtin("modInteger")],
-    ]),
+    ALL_DIVISIONS.flatMap(([name, function_]) =>
+      DIVIDENDS.map(
+        ([label, dividend]) =>
+          [`${name} of ${label}`, function_, dividend] as const,
+      ),
+    ),
   )(
     "charges %s by zero what the PV11 evaluator charges",
     (_, builtin, dividend) => {

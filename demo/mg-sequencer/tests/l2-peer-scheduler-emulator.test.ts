@@ -36,7 +36,6 @@ import {
 } from "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import {
   alignCommitSchedulerBeforeMutationWorkerIfIdle,
-  registerPreLeaseCommitSchedulerDueWorkIfProven,
   shouldSkipForRegisteredCommitDueWork,
 } from "../src/fibers/block-commitment.should-skip-for-registered-commit-due-work.js";
 import { IntentJournalWithoutFollower } from "../src/services/intent-journal.js";
@@ -46,6 +45,7 @@ import { syncEmulatorChain } from "./helpers/emulator-l1-follower.js";
 import { createPeerDatabase } from "./helpers/l2-peer-database.js";
 import {
   buildTransfer,
+  eventually,
   l2Output,
   operatorFromSeed,
   type PeerNode,
@@ -166,26 +166,13 @@ const tickUpToWorker = (scenario: Scenario, node: PeerNode, keyHash: string) =>
         yield* shouldSkipForRegisteredCommitDueWork;
       const seen = { idle, backlog, waitsOnRegisteredDueWork };
       if (waitsOnRegisteredDueWork) return seen;
-      const waitsOnPlannedDueWork =
-        yield* registerPreLeaseCommitSchedulerDueWorkIfProven;
-      if (waitsOnPlannedDueWork) return { ...seen, waitsOnPlannedDueWork };
       return {
         ...seen,
-        waitsOnPlannedDueWork,
         waitsAfterAlignment:
           yield* alignCommitSchedulerBeforeMutationWorkerIfIdle,
       };
     }).pipe(Effect.provide(IntentJournalWithoutFollower)),
   );
-
-const eventually = async (check: () => Promise<boolean>, what: string) => {
-  const deadline = performance.now() + 10_000;
-  while (!(await check())) {
-    if (performance.now() >= deadline)
-      throw new Error(`Timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-};
 
 const funding = l2Output(user, 0x44, 50_000_000n);
 
@@ -269,7 +256,6 @@ describe("L2 transaction sharing at a scheduler turn", () => {
       idle: false,
       backlog: { mempoolTxCount: 1, pendingUserEventCount: 0 },
       waitsOnRegisteredDueWork: false,
-      waitsOnPlannedDueWork: false,
       waitsAfterAlignment: false,
     });
     const turn = await fetchInactivityDirectorySnapshot(fixture);
@@ -315,7 +301,6 @@ describe("L2 transaction sharing at a scheduler turn", () => {
       idle: false,
       backlog: { mempoolTxCount: 1, pendingUserEventCount: 0 },
       waitsOnRegisteredDueWork: false,
-      waitsOnPlannedDueWork: false,
       waitsAfterAlignment: true,
     };
 
@@ -334,7 +319,6 @@ describe("L2 transaction sharing at a scheduler turn", () => {
     expect(await tickUpToWorker(scenario, tailNode, tail.keyHash)).toEqual({
       ...waits,
       waitsOnRegisteredDueWork: true,
-      waitsOnPlannedDueWork: undefined,
       waitsAfterAlignment: undefined,
     });
     expect((await currentShift(scenario)).operator).toBe(tail.keyHash);
@@ -383,7 +367,6 @@ describe("L2 transaction sharing at a scheduler turn", () => {
       idle: false,
       backlog: { mempoolTxCount: 1, pendingUserEventCount: 0 },
       waitsOnRegisteredDueWork: false,
-      waitsOnPlannedDueWork: false,
       waitsAfterAlignment: true,
     });
     expect((await currentShift(scenario)).operator).toBe(head.keyHash);
@@ -418,7 +401,6 @@ describe("L2 transaction sharing at a scheduler turn", () => {
       idle: false,
       backlog: { mempoolTxCount: 1, pendingUserEventCount: 0 },
       waitsOnRegisteredDueWork: false,
-      waitsOnPlannedDueWork: false,
       waitsAfterAlignment: false,
     });
     expect((await currentShift(scenario)).operator).toBe(tail.keyHash);
@@ -478,7 +460,6 @@ describe("L2 transaction sharing at a scheduler turn", () => {
       idle: false,
       backlog: { mempoolTxCount: 1, pendingUserEventCount: 0 },
       waitsOnRegisteredDueWork: false,
-      waitsOnPlannedDueWork: false,
       waitsAfterAlignment: false,
     });
     expect(

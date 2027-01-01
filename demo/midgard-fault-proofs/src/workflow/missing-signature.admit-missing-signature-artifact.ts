@@ -44,12 +44,12 @@ import {
   MISSING_SIGNATURE_ARTIFACT,
   type MissingSignatureArtifact,
   parseArtifact,
-  record,
   signerHashes,
   witnessSetCompact,
 } from "./missing-signature.parse-artifact.js";
 import { HEX_28, HEX_32 } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
+import { plainRecord } from "./plain-record.js";
 
 /**
  * Re-authenticates every durable byte, rebuilds the counted transaction root
@@ -257,7 +257,7 @@ export const productionBuilders: MissingSignatureBuilderSet = Object.freeze({
 export const requiredAction = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "missing-signature workflow action");
+  const input = plainRecord(action.input, "missing-signature workflow action");
   if (
     input.schemaVersion !== "midgard-production-missing-signature-action-v1" ||
     input.category !== "missingSignature" ||

@@ -42,6 +42,7 @@ import {
   encodeMidgardCekPlutusData,
   MIDGARD_CEK_MAX_DIRECT_CONSTANT_PAYLOAD_BYTES,
   midgardCekConstantMemorySize,
+  type MidgardCekConstantType,
   type MidgardCekConstantWitness,
   midgardCekConstantWitnessFromUplc,
   midgardCekConstantWitnessToUplc,
@@ -50,7 +51,7 @@ import { commitMidgardCekDataTree } from "./cek-data-tree.js";
 import { midgardCekBuiltinArgumentCount } from "./cek-machine.midgard-cek-builtin-argument-count.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
 import { ConstTyTag, UPLCConst } from "./uplc-constant.js";
-import { DataB } from "./uplc-data.js";
+import { type Data, DataB } from "./uplc-data.js";
 
 /**
  * The constant value of a direct constant witness, as the builtins take it.
@@ -122,19 +123,20 @@ export const midgardCekSemanticConstantTree = (
 ): ReturnType<typeof commitMidgardCekDataTree> | undefined =>
   semanticConstantTrees.get(witness);
 
-const semanticConstantFromCanonical = (
-  canonical: ReturnType<typeof encodeMidgardCekCanonicalConstant>,
+const semanticConstant = (
+  typeCbor: Uint8Array,
+  type: MidgardCekConstantType,
+  payload: Data,
 ): MidgardCekDirectValueWitness => {
-  const payload = plutusDataFromCborIterative(canonical.payloadCbor);
   const tree = commitMidgardCekDataTree(payload);
   const witness = Object.freeze({
-    typeCbor: canonical.typeCbor,
+    typeCbor,
     payload: Object.freeze({
       root: tree.root,
       cborLength: tree.cborLength,
       memory: tree.memory,
     }),
-    memory: midgardCekConstantMemorySize(canonical.type, payload),
+    memory: midgardCekConstantMemorySize(type, payload),
   });
   semanticConstantTrees.set(witness, tree);
   return Object.freeze({
@@ -143,26 +145,25 @@ const semanticConstantFromCanonical = (
   });
 };
 
+const semanticConstantFromCanonical = (
+  canonical: ReturnType<typeof encodeMidgardCekCanonicalConstant>,
+): MidgardCekDirectValueWitness =>
+  semanticConstant(
+    canonical.typeCbor,
+    canonical.type,
+    plutusDataFromCborIterative(canonical.payloadCbor),
+  );
+
 export const semanticizeMidgardCekDirectConstant = (
   value: MidgardCekDirectValueWitness,
 ): MidgardCekDirectValueWitness => {
   if (value.kind !== "constant") return value;
   const decoded = decodeMidgardCekConstantWitness(value.witness);
-  const tree = commitMidgardCekDataTree(decoded.payload);
-  const witness = Object.freeze({
-    typeCbor: value.witness.typeCbor,
-    payload: Object.freeze({
-      root: tree.root,
-      cborLength: tree.cborLength,
-      memory: tree.memory,
-    }),
-    memory: midgardCekConstantMemorySize(decoded.type, decoded.payload),
-  });
-  semanticConstantTrees.set(witness, tree);
-  return Object.freeze({
-    kind: "semanticConstant" as const,
-    witness,
-  });
+  return semanticConstant(
+    value.witness.typeCbor,
+    decoded.type,
+    decoded.payload,
+  );
 };
 
 export const builtinValueToDirectWitness = (

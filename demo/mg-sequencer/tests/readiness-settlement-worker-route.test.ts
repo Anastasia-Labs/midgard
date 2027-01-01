@@ -13,21 +13,8 @@ import {
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import type { SettlementHealth } from "../src/services/settlement.js";
 import { ValidationPool } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import { readinessNodeConfig } from "./readiness-route.fixture.js";
 import { provideDatabaseLayers } from "./utils.js";
-
-// Only the settings /readyz reads. Fresh exact provider evidence keeps the
-// handler off Lucid and the contracts, so those are never dereferenced.
-const nodeConfig = makeTestNodeConfig({
-  READINESS_L1_PROVIDER_EVIDENCE_MAX_AGE_MS: 60_000,
-  L1_PROVIDER_PREFLIGHT_TIMEOUT_MS: 1_000,
-  READINESS_MAX_HEARTBEAT_AGE_MS: 60_000,
-  READINESS_PENDING_POOL_MAX_TXS: 1_000,
-  READINESS_PENDING_POOL_MAX_AGE_MS: 60_000,
-  UNCONFIRMED_BLOCK_MAX_AGE_MS: 60_000,
-  VALIDATION_WORKER_JOB_TIMEOUT_MS: 60_000,
-  STATE_QUEUE_MUTATION_LEASE_MAX_HOLD_MS: 600_000,
-});
 
 type ReadyzSettlement = {
   readonly settlementReasons: readonly string[];
@@ -40,6 +27,8 @@ const readyz = (health: SettlementHealth) =>
     provideDatabaseLayers(
       Effect.gen(function* () {
         const globals = yield* Globals;
+        // Fresh exact provider evidence keeps the handler off Lucid and the
+        // contracts, so those are never dereferenced.
         yield* Ref.update(globals.L1_PROVIDER_HEALTH, (current) =>
           nextL1ProviderHealthEvidence({
             current,
@@ -74,7 +63,7 @@ const readyz = (health: SettlementHealth) =>
           settlement: body.settlement,
         };
       }).pipe(
-        Effect.provideService(NodeConfig, nodeConfig),
+        Effect.provideService(NodeConfig, readinessNodeConfig),
         Effect.provideService(ValidationPool, {
           poolSize: 1,
           stats: Effect.succeed({

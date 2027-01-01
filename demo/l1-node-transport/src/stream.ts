@@ -180,10 +180,6 @@ export class ChainSyncStream implements AsyncIterable<ChainSyncEvent> {
     return this.#lastSeq;
   }
 
-  get ackedSeq(): bigint {
-    return this.#acked;
-  }
-
   /** The node tip the last event reported. */
   get tip(): ChainTip | undefined {
     return this.#tip;
@@ -228,12 +224,12 @@ export class ChainSyncStream implements AsyncIterable<ChainSyncEvent> {
     void this.#open(sidecar, resuming);
   }
 
-  /** Called by the transport when the sidecar ends. */
   /** Ends the stream with `error`: its transport failed and does not restart. */
   failWith(error: Error): void {
     this.#fail(error);
   }
 
+  /** Called by the transport when the sidecar ends. */
   detach(exit: SidecarExit): void {
     if (this.#sidecar === undefined) return;
     this.#sidecar = undefined;
@@ -399,14 +395,6 @@ export class ChainSyncStream implements AsyncIterable<ChainSyncEvent> {
   #setWindow(window: number): void {
     this.#window = window;
     this.#sidecar?.send({ type: "cs_window", stream: this.#streamId, window });
-  }
-
-  /** Grants a fixed credit (only for a stream opened with a fixed credit). */
-  setCredit(window: number): void {
-    if (typeof this.options.credit !== "number")
-      throw new TypeError("this stream's credit follows its policy");
-    this.#checkWindow(window);
-    this.#setWindow(window);
   }
 
   /** Acknowledges every event up to seq as durably consumed. */

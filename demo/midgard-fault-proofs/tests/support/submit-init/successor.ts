@@ -80,10 +80,8 @@ export const submitSuccessorBlockTx = async ({
    * use the returned `header`, which is the one committed and hashed.
    */
   readonly header: Header;
-  readonly hubOracle?: UTxO;
   readonly scheduler: UTxO;
   readonly activeOperatorNode: UTxO;
-  readonly activeOperatorNodeUnit?: string;
   /** Short live window for successors committed after lifecycle transactions. */
   readonly validFrom?: bigint;
 }): Promise<{

@@ -299,13 +299,10 @@ export const buildDaHashPreimageStep02 = async ({
     );
   // `readFrom([])` is an error rather than a no-op, so the branch is on
   // whether any witness published a reference script at all.
-  const chained =
+  const tx =
     referenceInputs.length === 0
       ? withInputs
       : withInputs.readFrom(referenceInputs);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepScriptCarriage.attach(chained)),
-  );
 
   const signed = await completeStep(tx, funding);
   if (

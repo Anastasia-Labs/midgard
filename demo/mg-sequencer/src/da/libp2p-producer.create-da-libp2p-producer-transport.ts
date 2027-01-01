@@ -14,11 +14,7 @@ import {
 import {
   assertAnnouncePeerIdsMatch,
   createNodeLibp2pTransport,
-  type NodeLibp2pTransport,
-  type NodeLibp2pTransportConfig,
   resolveNodeP2pIdentityFromEnv,
-  resolveNodeP2pKeySourceFromEnv,
-  writeSharedFrameChunks,
 } from "./libp2p-node-transport.js";
 import {
   createDaLibp2pRetainedPayloadRequestHandlers,
@@ -35,15 +31,6 @@ import {
   MANIFEST_PATH_ENV,
 } from "./libp2p-producer.parse-committee-peers.js";
 import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
-
-export {
-  createNodeLibp2pTransport,
-  type NodeLibp2pTransport,
-  type NodeLibp2pTransportConfig,
-  resolveNodeP2pIdentityFromEnv,
-  resolveNodeP2pKeySourceFromEnv,
-  writeSharedFrameChunks,
-};
 
 export const startDaLibp2pRetainedPayloadServerFromEnv = async ({
   env = process.env,

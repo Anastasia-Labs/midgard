@@ -61,14 +61,8 @@ export const runs = SDKFraudProof.planMidgardCekStaging(
 export const digestOf = (datumCbor: string) =>
   createHash("sha256").update(Buffer.from(datumCbor, "hex")).digest("hex");
 
-/** The scene, opened by `open` (a test file's set-up), and what reads it;
- * a signed transaction of the watcher's is final `releaseDepth()` blocks
- * under the tip when given, read at each observation, else at the tip. */
-export const fundedStagingScene = ({
-  releaseDepth,
-}: {
-  readonly releaseDepth?: () => number;
-} = {}) => {
+/** The scene, opened by `open` (a test file's set-up), and what reads it. */
+export const fundedStagingScene = () => {
   const at = {} as {
     scene: Scene;
     dispute: FundedDispute;
@@ -106,10 +100,7 @@ export const fundedStagingScene = ({
     );
     at.scene = scene;
     await drainProver(scene.h as never, FUNDED);
-    at.dispute = await openFundedDispute(scene, {
-      oneStep: oneStep!,
-      ...(releaseDepth === undefined ? {} : { releaseDepth }),
-    });
+    at.dispute = await openFundedDispute(scene, { oneStep: oneStep! });
     const opened = await turnUntil(at.dispute, VALIDATION_TRACE_CASE_OPEN);
     if (opened.result.kind !== "pending")
       throw new Error(`the case did not open: ${opened.history.join("\n")}`);

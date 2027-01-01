@@ -80,9 +80,9 @@ vi.mock("../src/fibers/merge.merge-action.js", async (importOriginal) => ({
 }));
 
 const nodeConfig = makeTestNodeConfig({
-  WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
+  WAIT_BETWEEN_BLOCK_COMMITMENT: 50,
   WAIT_BETWEEN_RETENTION_SWEEPS: 1_000,
-  WAIT_BETWEEN_MERGE_TXS: 1_000,
+  WAIT_BETWEEN_MERGE_TXS: 50,
   TX_QUEUE_POLL_INTERVAL_MS: 1_000,
 });
 
@@ -111,14 +111,7 @@ describe.each(["blockCommitment", "merge"] as const)(
   "initial %s halt",
   (name) => {
     const startRoster = (): RosterFiber =>
-      nodeFibers({
-        nodeConfig: {
-          ...nodeConfig,
-          WAIT_BETWEEN_BLOCK_COMMITMENT: 50,
-          WAIT_BETWEEN_MERGE_TXS: 50,
-        },
-        withMonitoring: false,
-      })[name];
+      nodeFibers({ nodeConfig, withMonitoring: false })[name];
     const reset = () => {
       held.sources.length = 0;
       held.factories = held.ticks = held.cleanups = 0;

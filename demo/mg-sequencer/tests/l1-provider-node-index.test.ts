@@ -22,6 +22,7 @@ import {
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
 import type * as SDK from "@al-ft/midgard-sdk/core";
+import { within } from "@al-ft/midgard-test-support/within";
 import {
   CML,
   generateSeedPhrase,
@@ -318,25 +319,6 @@ describe("the node's L1 reader and an abort", () => {
     }
   });
 });
-
-/** `promise`'s outcome, or a failure naming `what` after `ms`. */
-const within = <T>(what: string, ms: number, promise: Promise<T>) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`${what} did not settle within ${String(ms)} ms`)),
-      ms,
-    );
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
 
 /** A signed transaction with no validity bounds: its wait is unbounded. */
 const unboundedTxCbor = (): string => {

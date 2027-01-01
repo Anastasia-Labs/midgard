@@ -27,6 +27,7 @@ import {
 
 import type { VerifiableJourneyBlock } from "./fixture-verification.js";
 import {
+  isOrdinaryFunding,
   journeyDepositEventRequest,
   type JourneyEventPublicationRequest,
   journeyLedgerOwnerKey,
@@ -85,13 +86,6 @@ export type LocalHistoryEventStage = {
   }>;
   close(): void;
 };
-
-/** Only ordinary funding is spent by an event publication. */
-const isOrdinaryFunding = (utxo: UTxO) =>
-  utxo.datum == null &&
-  utxo.datumHash == null &&
-  utxo.scriptRef == null &&
-  Object.keys(utxo.assets).every((unit) => unit === "lovelace");
 
 /**
  * An isolated emulator deployment of the frozen blueprint that publishes the
@@ -220,9 +214,6 @@ export const openLocalHistoryEventStage =
           endTime: confirmed.data.endTime,
         };
       };
-      const awaitTime = async (time: number) => {
-        await chain.awaitLedgerTime(time);
-      };
       let blockActor:
         | Awaited<ReturnType<typeof createPublishedWatcherBlockActor>>
         | undefined;
@@ -243,7 +234,7 @@ export const openLocalHistoryEventStage =
         const actor = await actorForCommit();
         // The commit's short validity range fixes the header end time,
         // so the chain clock must first reach the block's closing minute.
-        await awaitTime(Number(block.header.endTime) - 59_999);
+        await chain.awaitLedgerTime(Number(block.header.endTime) - 59_999);
         const queue = await Effect.runPromise(
           SDKStateQueue.fetchSortedStateQueueUTxOsProgram(lucid, {
             stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
@@ -282,7 +273,7 @@ export const openLocalHistoryEventStage =
         const validFrom = lucid.slotToUnixTime(
           lucid.unixTimeToSlot(maturity) + 1,
         );
-        await awaitTime(validFrom + 1_000);
+        await chain.awaitLedgerTime(validFrom + 1_000);
         const fetchConfig = {
           stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
           stateQueuePolicyId: contracts.stateQueue.policyId,

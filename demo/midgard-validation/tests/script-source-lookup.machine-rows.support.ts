@@ -28,8 +28,7 @@ import {
 } from "./validation-fixtures.js";
 import { ledgerRootOver, mutationStepsOver } from "./validation-ledger-trie.js";
 
-// A fixed key: the shared fixtures' key is fresh on every run, and these rows
-// are exported as checked-in vectors.
+// A fixed key: the shared fixtures' key is fresh on every run.
 export const KEY = CML.PrivateKey.from_normal_bytes(Buffer.alloc(32, 0x5a));
 
 /** The block an event's trace is built in. */

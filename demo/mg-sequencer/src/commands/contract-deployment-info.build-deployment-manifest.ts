@@ -129,9 +129,7 @@ export const readFinalizedDeploymentIdentity = (
   outputPath: string,
 ): FinalizedDeploymentIdentity => {
   const resolvedOutputPath = normalizeOutputPath(outputPath);
-  const manifest = parseDeploymentManifest(
-    JSON.parse(readFileSync(resolvedOutputPath, "utf8")),
-  );
+  const manifest = readDeploymentManifestFile(resolvedOutputPath);
   return {
     path: resolvedOutputPath,
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),

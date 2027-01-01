@@ -32,6 +32,13 @@ import { withRealEventHistoryForTest } from "./helpers/event-history.js";
 const T: L1Origin = { slot: 4_200, blockHash: "ab".repeat(32) };
 const LATER: L1Origin = { slot: 4_300, blockHash: "cd".repeat(32) };
 const NOW = new Date("2026-10-18T00:00:00.000Z");
+const found: FindOriginResult = {
+  kind: "found",
+  origin: { slot: 4_250, blockHash: "12".repeat(32) },
+  nonceBlock: { slot: 4_260, blockHash: "34".repeat(32), height: 9 },
+  txIndex: 0,
+  depth: 12,
+};
 
 const deploymentInfo = Effect.gen(function* () {
   const contracts = withRealEventHistoryForTest(yield* AlwaysSucceedsContract, {
@@ -40,10 +47,7 @@ const deploymentInfo = Effect.gen(function* () {
   });
   return yield* buildFinalizedContractDeploymentInfo(
     contracts,
-    testReferenceScriptAuthPolicy(
-      contracts.referenceScriptAuth.policyId,
-      contracts.referenceScriptAuth.mintingScriptCBOR,
-    ),
+    testReferenceScriptAuthPolicy(),
   );
 }).pipe(Effect.provide(AlwaysSucceedsContract.Default));
 
@@ -95,13 +99,6 @@ describe("the L1 origin a finalized manifest records", () => {
 
 describe("the proof of a first finalized manifest's L1 origin", () => {
   const NONCE_TX = "EF".repeat(32);
-  const found: FindOriginResult = {
-    kind: "found",
-    origin: { slot: 4_250, blockHash: "12".repeat(32) },
-    nonceBlock: { slot: 4_260, blockHash: "34".repeat(32), height: 9 },
-    txIndex: 0,
-    depth: 12,
-  };
 
   /** A prover answering `result`, and the calls it served. */
   const prover = (result: FindOriginResult) => {
@@ -204,13 +201,6 @@ describe("the proof of a first finalized manifest's L1 origin", () => {
 describe("the run state a first finalized manifest's L1 origin is read from", () => {
   const NONCE_TX = "ef".repeat(32);
   const OTHER_NONCE_TX = "0e".repeat(32);
-  const found: FindOriginResult = {
-    kind: "found",
-    origin: { slot: 4_250, blockHash: "12".repeat(32) },
-    nonceBlock: { slot: 4_260, blockHash: "34".repeat(32), height: 9 },
-    txIndex: 0,
-    depth: 12,
-  };
 
   /** A run-state path outside the default location, as `--run-state` names. */
   const runStatePath = async () => {

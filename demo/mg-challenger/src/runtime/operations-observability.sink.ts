@@ -38,8 +38,6 @@ export type WatcherOperationsSinkInput = Readonly<{
   monotonicNowMs?: () => number;
   l1FreshnessMaximumAgeMs?: number;
   maximumRetainedDiagnostics?: number;
-  /** How long a failed DA fetch holds readiness unless it is repeated. */
-  daFetchAlertMaximumAgeMs?: number;
 }>;
 
 /** A wall timestamp's age, carried forward on the monotonic clock. */
@@ -189,8 +187,7 @@ export const createWatcherOperationsSink = (
   };
   const alerts = createWatcherAlertBook({
     append: (record) => append<WatcherAlertDiagnostic>(record),
-    daFetchMaximumAgeMs:
-      input.daFetchAlertMaximumAgeMs ?? WATCHER_DA_FETCH_ALERT_MAXIMUM_AGE_MS,
+    daFetchMaximumAgeMs: WATCHER_DA_FETCH_ALERT_MAXIMUM_AGE_MS,
   });
   const setAlert = alerts.set;
 

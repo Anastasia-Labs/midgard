@@ -40,8 +40,6 @@ export const finalAtReleaseDepth = (
  * where it is, and the thread whose PrepareSelected move it was staged for
  * when that is known. */
 export type ValidationTraceStagingOutput = Readonly<{
-  /** The digest of the run it stages (its datum). */
-  run: string;
   txHash: string;
   outRef: string;
   datumCbor: string;

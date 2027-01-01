@@ -1,6 +1,5 @@
 import type { WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.validate-job.js";
 import { NO_WATCHER_REPLAY_REFUSALS } from "../fault-proofs/replay-refusals.js";
-import { watcherDecisionHoldReason } from "../fault-proofs/watcher-decision-hold.js";
 import type { WatcherRetainedDaTransportStatus } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import { countWatcherReadinessReasons } from "./operations-observability.count-readiness-reasons.js";
 import { handleWatcherOperationsHttpRequest } from "./operations-observability.handle-http-request.js";
@@ -96,7 +95,7 @@ export const createWatcherOperationsView = (
     if (supervisor.objectiveCleanupFailures.length > 0)
       reasons.push("fault_proof_objective_cleanup_failed");
     const holds = supervisor.journalDecisionMissing;
-    reasons.push(...new Set(holds.map(watcherDecisionHoldReason)));
+    reasons.push(...new Set(holds.map(({ readiness }) => readiness)));
     if (sourceReason !== null) reasons.push(sourceReason);
     const l1Readiness = Object.freeze(
       (input.l1Readiness?.() ?? []).map(({ reason, detail }) =>

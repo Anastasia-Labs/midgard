@@ -98,7 +98,7 @@ const RAISED_ONCE_CODES: ReadonlySet<WatcherAlertCode> = new Set([
   "fault_detector_failed",
 ]);
 
-/** A failed DA fetch stops holding readiness once this old, by default. */
+/** A failed DA fetch stops holding readiness once this old. */
 export const WATCHER_DA_FETCH_ALERT_MAXIMUM_AGE_MS = 180_000;
 
 /** Distinct subjects kept of each per-header code; the oldest go first. */

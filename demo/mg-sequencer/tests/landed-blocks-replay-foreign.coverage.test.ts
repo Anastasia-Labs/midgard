@@ -17,7 +17,7 @@
  */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { simTxHash } from "@al-ft/midgard-l1-follower/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "./helpers/forced-orders-node-store.js";
 import type { ForeignBlock } from "./helpers/foreign-block.js";
@@ -66,7 +66,6 @@ beforeEach(async () => {
   await db(resetApplicationTables);
 });
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(opened.splice(0).map((store) => store.close()));
 });
 

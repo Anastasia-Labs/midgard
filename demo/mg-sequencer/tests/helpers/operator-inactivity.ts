@@ -8,12 +8,6 @@
  * Both the inactivity-strike tests and the forced-retire tests build on this
  * module: `strikeOperatorToMaxStrikes` is the setup a forced retirement needs.
  */
-import "./real-midgard-contracts.js";
-import "./operator-inactivity.build-deployment-snapshot.js";
-import "./operator-inactivity.prepare-inactivity-strike.js";
-import "./operator-inactivity.strike-operator-to-max-strikes.js";
-
-import { alignedUnixTimeAtOrAfter } from "../../src/transactions/operators/takeover.js";
 export {
   advanceEmulatorPastUnixTime,
   alignedUnixTimeAtOrBefore,
@@ -35,6 +29,7 @@ export {
   fetchSchedulerDatum,
   type PreparedStrike,
   prepareInactivityStrike,
+  shiftHolder,
   type StrikeAttemptOptions,
   type StrikeSubmission,
   submitInactivityStrike,
@@ -47,9 +42,3 @@ export {
   submitNeglectedWithdrawal,
   submitUnauthenticatedHistoryNodeCopy,
 } from "./operator-inactivity.strike-operator-to-max-strikes.js";
-
-// ---------------------------------------------------------------------------
-// Slot-aligned time helpers
-// ---------------------------------------------------------------------------
-
-export { alignedUnixTimeAtOrAfter };

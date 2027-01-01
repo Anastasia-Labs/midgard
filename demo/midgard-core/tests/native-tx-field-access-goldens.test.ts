@@ -5,18 +5,13 @@ import {
   buildMidgardWholeFieldView,
   decodeMidgardFieldArrayHeader,
   decodeMidgardFieldPreimage,
-  deriveMidgardFieldPreimageCertificate,
   encodeMidgardDefiniteBytes,
   encodeMidgardFieldArrayHeader,
-  encodeMidgardFieldPreimage,
   MIDGARD_CHUNK_BYTES_K,
-  MIDGARD_EMPTY_FIELD_COMMITMENT,
   midgardExpectedChunkCount,
   midgardFieldCommitment,
   midgardFieldCommitmentFromItems,
   midgardFieldItemAt,
-  midgardFieldItemExtent,
-  midgardFieldStride,
   splitMidgardFieldPreimageIntoChunks,
 } from "../src/codec/native-tx-field-access.js";
 import {
@@ -43,9 +38,6 @@ const bytes = (value: string): Buffer => Buffer.from(value, "hex");
 
 describe("native-tx field-access V1 cross-language goldens", () => {
   it("reproduces the §4 empty-field commitment", () => {
-    expect(golden.emptyFieldCommitmentHex).toBe(
-      hex(MIDGARD_EMPTY_FIELD_COMMITMENT),
-    );
     expect(golden.emptyFieldCommitmentHex).toBe(
       hex(midgardFieldCommitment(bytes("80"))),
     );
@@ -78,18 +70,16 @@ describe("native-tx field-access V1 cross-language goldens", () => {
     }
   });
 
-  it("reproduces every §5.1 preimage, its commitment and its item extents", () => {
+  it("reproduces every §5.1 preimage and its commitment", () => {
     for (const vector of golden.preimages) {
       const items = vector.itemsHex.map(bytes);
       expect(items).toHaveLength(vector.itemCount);
-      expect(hex(encodeMidgardFieldPreimage(items))).toBe(vector.preimageHex);
       expect(hex(midgardFieldCommitmentFromItems(items))).toBe(
         vector.commitmentHex,
       );
       expect(hex(midgardFieldCommitment(bytes(vector.preimageHex)))).toBe(
         vector.commitmentHex,
       );
-      expect(midgardFieldStride(vector.fieldIndex)).toBe(vector.stride);
       expect(
         decodeMidgardFieldPreimage(bytes(vector.preimageHex)).map(hex),
       ).toEqual([...vector.itemsHex]);
@@ -99,11 +89,8 @@ describe("native-tx field-access V1 cross-language goldens", () => {
         preimage: bytes(vector.preimageHex),
         expectedCommitment: bytes(vector.commitmentHex),
       });
-      for (const [index, extent] of vector.itemExtents.entries()) {
-        expect(midgardFieldItemExtent(view, index)).toEqual(extent);
-        expect(hex(midgardFieldItemAt(view, index))).toBe(
-          vector.itemsHex[index],
-        );
+      for (const [index, itemHex] of vector.itemsHex.entries()) {
+        expect(hex(midgardFieldItemAt(view, index))).toBe(itemHex);
       }
     }
   });
@@ -148,20 +135,6 @@ describe("native-tx field-access V1 cross-language goldens", () => {
       ...certificate.chunkLengths,
     ]);
     expect(chunks.map((chunk) => hex(midgardFieldCommitment(chunk)))).toEqual([
-      ...certificate.chunkDigestsHex,
-    ]);
-
-    // …and the same digests out of the publisher-facing derivation, so the
-    // pinned manifest is what a real tier-3 publisher would mint.
-    const derived = deriveMidgardFieldPreimageCertificate({
-      owner: bytes(certificate.ownerHex),
-      txId: bytes(certificate.txIdHex),
-      fieldIndex: certificate.fieldIndex,
-      preimage,
-    });
-    expect(derived.totalLength).toBe(certificate.totalLength);
-    expect(hex(derived.owner)).toBe(certificate.ownerHex);
-    expect(derived.chunkDigests.map(hex)).toEqual([
       ...certificate.chunkDigestsHex,
     ]);
   });

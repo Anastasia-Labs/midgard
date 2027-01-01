@@ -104,7 +104,6 @@ export type FieldItemWidthIllegalStage = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
   publishedCarriageUtxos?: readonly UTxO[];
@@ -119,7 +118,6 @@ export type FieldItemWidthIllegalAuthenticatedSource = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
 }>;
 
 export type FieldItemWidthIllegalRuntimeLoader = Readonly<{
@@ -192,10 +190,6 @@ export const createFieldItemWidthIllegalRawL1StageResolver =
         forcedMembership: required(
           source.forcedMembership,
           "authenticated forced membership",
-        ),
-        forcedDirection: required(
-          source.forcedDirection,
-          "authenticated forced direction",
         ),
       };
     }

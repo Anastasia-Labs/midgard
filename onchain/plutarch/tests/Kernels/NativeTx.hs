@@ -331,8 +331,8 @@ readRangeCases =
 
 -- Walks -------------------------------------------------------------------------
 
-walkOpenedD :: Source -> F -> Integer -> Bool -> Integer -> ByteString -> Data
-walkOpenedD _ f fi provisional readAt cp = Constr 0 [summaryD f fi provisional readAt, B cp]
+walkOpenedD :: F -> Integer -> Bool -> Integer -> ByteString -> Data
+walkOpenedD f fi provisional readAt cp = Constr 0 [summaryD f fi provisional readAt, B cp]
 
 grammarAt :: Source -> Integer -> F -> Integer -> ByteString
 grammarAt s fi f n = grammarCheckpoint (txIdOf s) fi (commitmentOf s fi) (total f) (toInteger (length f.items)) n (offsets f !! fromInteger n)
@@ -342,12 +342,12 @@ walkAt s fi f n = walkCheckpoint (txIdOf s) fi (total f) (toInteger (length f.it
 
 openingCases :: (Integer -> Bool) -> [RefCase]
 openingCases serves =
-  [ doorCase (name <> " field " <> show fi) how s fi f (-1) (if serves fi then Returns (walkOpenedD s f fi True (-1) (grammarAt s fi f 0)) else Fails)
+  [ doorCase (name <> " field " <> show fi) how s fi f (-1) (if serves fi then Returns (walkOpenedD f fi True (-1) (grammarAt s fi f 0)) else Fails)
   | (fi, f) <- [(0, f0), (2, f2), (5, f5), (6, f6), (7, f7), (8, f8)]
   , (name, how) <- [("inline", Inline), ("raw", Raw)]
   , let s = everyField
   ]
-    <> [ doorCase "certified field 2" Certified tier3 2 big2 3 (if serves 2 then Returns (walkOpenedD tier3 big2 2 True 3 (grammarAt tier3 2 big2 0)) else Fails)
+    <> [ doorCase "certified field 2" Certified tier3 2 big2 3 (if serves 2 then Returns (walkOpenedD big2 2 True 3 (grammarAt tier3 2 big2 0)) else Fails)
        , doorCase "certified field 3" Certified tier3 3 big3 (-1) Fails
        , doorCase "field 9" Inline everyField 9 f8 (-1) Fails
        ]
@@ -361,12 +361,12 @@ resumeCase label s f committed cp readAt = RefCase label (resumeArgs s committed
 
 grammarResumeCases :: [RefCase]
 grammarResumeCases =
-  [ resumeCase ("field 2 at item " <> show n) everyField f2 (grammarDigest cp) cp (-1) (Returns (walkOpenedD everyField f2 2 True (-1) cp))
+  [ resumeCase ("field 2 at item " <> show n) everyField f2 (grammarDigest cp) cp (-1) (Returns (walkOpenedD f2 2 True (-1) cp))
   | n <- [0 .. 3]
   , let cp = grammarAt everyField 2 f2 n
   ]
-    <> [ resumeCase "field 6 at item 2" everyField f6 (grammarDigest cp6) cp6 1 (Returns (walkOpenedD everyField f6 6 True 1 cp6))
-       , RefCase "certified field 2 at item 16" (resumeArgs tier3 (grammarDigest cpBig) cpBig certified2 0) refs2 (Returns (walkOpenedD tier3 big2 2 True 0 cpBig))
+    <> [ resumeCase "field 6 at item 2" everyField f6 (grammarDigest cp6) cp6 1 (Returns (walkOpenedD f6 6 True 1 cp6))
+       , RefCase "certified field 2 at item 16" (resumeArgs tier3 (grammarDigest cpBig) cpBig certified2 0) refs2 (Returns (walkOpenedD big2 2 True 0 cpBig))
        , bad "another digest" (grammarDigest (grammarAt everyField 2 f2 2)) cp1
        , bad "a checkpoint of another transaction" `on` grammarCheckpoint zero32 2 (commitmentOf everyField 2) (total f2) 3 1 (offsets f2 !! 1)
        , bad "a checkpoint of another commitment" `on` grammarCheckpoint (txIdOf everyField) 2 zero32 (total f2) 3 1 (offsets f2 !! 1)
@@ -385,7 +385,7 @@ grammarResumeCases =
        , bad "a checkpoint with a scalar over 65,535" `on` (BS.take 76 cp1 <> "\x01\x00\x03" <> BS.drop 79 cp1)
        , bad "a checkpoint with array head 86" `on` ("\x86" <> BS.drop 1 cp1)
        , -- A position inside an item that happens to read as a head.
-         resumeCase "a checkpoint at a head inside an item" everyField' f2' (grammarDigest inner) inner (-1) (Returns (walkOpenedD everyField' f2' 2 True (-1) inner))
+         resumeCase "a checkpoint at a head inside an item" everyField' f2' (grammarDigest inner) inner (-1) (Returns (walkOpenedD f2' 2 True (-1) inner))
        ]
     <> [ bad ("a checkpoint with byte " <> show n <> " changed") `on` alterAt n cp1
        | n <- [1, 2, 35, 38, 75, 79, 83]
@@ -443,9 +443,9 @@ certifyCases =
 
 certifiedWalkCases :: [RefCase]
 certifiedWalkCases =
-  [ resumeCase "a complete position" everyField f2 (grammarDigest done) done 1 (Returns (walkOpenedD everyField f2 2 True 1 (walkAt everyField 2 f2 0)))
+  [ resumeCase "a complete position" everyField f2 (grammarDigest done) done 1 (Returns (walkOpenedD f2 2 True 1 (walkAt everyField 2 f2 0)))
   , resumeCase "an incomplete position" everyField f2 (grammarDigest mid) mid (-1) Fails
-  , RefCase "a complete certified position" (resumeArgs tier3 (grammarDigest bigDone) bigDone certified2 19) refs2 (Returns (walkOpenedD tier3 big2 2 True 19 (walkAt tier3 2 big2 0)))
+  , RefCase "a complete certified position" (resumeArgs tier3 (grammarDigest bigDone) bigDone certified2 19) refs2 (Returns (walkOpenedD big2 2 True 19 (walkAt tier3 2 big2 0)))
   ]
   where
     done = grammarAt everyField 2 f2 3
@@ -455,12 +455,12 @@ certifiedWalkCases =
 
 walkOpenCases :: [RefCase]
 walkOpenCases =
-  [ doorCase (name <> " field " <> show fi) how everyField fi f 0 (Returns (walkOpenedD everyField f fi False 0 (walkAt everyField fi f 0)))
+  [ doorCase (name <> " field " <> show fi) how everyField fi f 0 (Returns (walkOpenedD f fi False 0 (walkAt everyField fi f 0)))
   | (fi, f) <- [(0, f0), (2, f2), (3, f3), (6, f6), (7, f7), (8, f8)]
   , (name, how) <- [("inline", Inline), ("raw", Raw)]
   ]
-    <> [ doorCase "an empty field" Inline everyField 5 f5 (-1) (Returns (walkOpenedD everyField f5 5 False (-1) (walkAt everyField 5 f5 0)))
-       , doorCase "certified field 3" Certified tier3 3 big3 7 (Returns (walkOpenedD tier3 big3 3 False 7 (walkAt tier3 3 big3 0)))
+    <> [ doorCase "an empty field" Inline everyField 5 f5 (-1) (Returns (walkOpenedD f5 5 False (-1) (walkAt everyField 5 f5 0)))
+       , doorCase "certified field 3" Certified tier3 3 big3 7 (Returns (walkOpenedD big3 3 False 7 (walkAt tier3 3 big3 0)))
        , doorCase "certified field 2" Certified tier3 2 big2 (-1) Fails
        , doorCase "field 9" Inline everyField 9 f8 (-1) Fails
        ]
@@ -487,15 +487,15 @@ hashCases =
 
 walkResumeCases :: [RefCase]
 walkResumeCases =
-  [ resumeCase ("field 0 at item " <> show n) everyField f0 (walkDigest cp) cp (-1) (Returns (walkOpenedD everyField f0 0 False (-1) cp))
+  [ resumeCase ("field 0 at item " <> show n) everyField f0 (walkDigest cp) cp (-1) (Returns (walkOpenedD f0 0 False (-1) cp))
   | n <- [0 .. 3]
   , let cp = walkAt everyField 0 f0 n
   ]
-    <> [ resumeCase ("field 2 at item " <> show n) everyField f2 (walkDigest cp) cp 0 (Returns (walkOpenedD everyField f2 2 True 0 cp))
+    <> [ resumeCase ("field 2 at item " <> show n) everyField f2 (walkDigest cp) cp 0 (Returns (walkOpenedD f2 2 True 0 cp))
        | n <- [0 .. 3]
        , let cp = walkAt everyField 2 f2 n
        ]
-    <> [ RefCase "certified field 2 at item 16" (resumeArgs tier3 (walkDigest cpBig) cpBig certified2 (-1)) refs2 (Returns (walkOpenedD tier3 big2 2 True (-1) cpBig))
+    <> [ RefCase "certified field 2 at item 16" (resumeArgs tier3 (walkDigest cpBig) cpBig certified2 (-1)) refs2 (Returns (walkOpenedD big2 2 True (-1) cpBig))
        , bad "another digest" f0 (walkDigest (walkAt everyField 0 f0 2)) (walkAt everyField 0 f0 1)
        , bad "another transaction" f0 `on` walkCheckpoint zero32 0 (total f0) 3 1 (offsets f0 !! 1)
        , bad "another total" f0 `on` walkCheckpoint (txIdOf everyField) 0 (total f0 + 40) 3 1 (offsets f0 !! 1)
@@ -522,8 +522,8 @@ walkResumeCases =
 
 bodyResumeCases :: [RefCase]
 bodyResumeCases =
-  [ dropWitness (resumeCase "field 2 at item 1" everyField f2 (walkDigest cp2) cp2 (-1) (Returns (walkOpenedD everyField f2 2 True (-1) cp2)))
-  , dropWitness (resumeCase "field 0 at item 2" everyField f0 (walkDigest cp0) cp0 1 (Returns (walkOpenedD everyField f0 0 False 1 cp0)))
+  [ dropWitness (resumeCase "field 2 at item 1" everyField f2 (walkDigest cp2) cp2 (-1) (Returns (walkOpenedD f2 2 True (-1) cp2)))
+  , dropWitness (resumeCase "field 0 at item 2" everyField f0 (walkDigest cp0) cp0 1 (Returns (walkOpenedD f0 0 False 1 cp0)))
   , dropWitness (resumeCase "field 6 at item 1" everyField f6 (walkDigest cp6) cp6 (-1) Fails)
   ]
   where

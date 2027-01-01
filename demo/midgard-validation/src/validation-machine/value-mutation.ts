@@ -13,8 +13,6 @@ import {
   type ValidationMachineValueMutationStep,
 } from "./ledger-mutation.js";
 
-export { midgardValueAssets } from "../value-accounting.js";
-
 type ValidationValueAccumulator = {
   lovelaceDelta: bigint;
   assetRoot: Buffer;

@@ -50,9 +50,6 @@ import {
   validationTraceResolutionHolders,
 } from "./holders.js";
 
-export type { ValidationTraceExpirableThread, ValidationTraceResolutionHolder };
-export { validationTraceResolutionHolders };
-
 /** The dispute contracts a defense reads, by hash. */
 export type ValidationTraceDefenseChain = Readonly<{
   /** The case validator's policy: case and thread tokens. */

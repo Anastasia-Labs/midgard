@@ -67,8 +67,6 @@ import { recordedSelectionOf } from "./selected-scripts.js";
 export {
   hashOneStepEvidence,
   hashSerialisedData,
-  type ValidationTraceCarriedStep,
-  type ValidationTraceOneStepArgument,
 } from "./one-step-argument.js";
 export type {
   ValidationTraceCanonicalDecodePlan,

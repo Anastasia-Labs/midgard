@@ -268,8 +268,7 @@ export const expectRemovedFraudProofState = async (
  * Publish the fraudulent block the family suites then prove against: sample
  * the emulator clock one slot before the aligned boundary, commit the
  * fixture's raw transactions root under the counted-root domain, and submit
- * the setup transaction. Every caller passed the same code; only the fixture
- * type differed, so the parameter is structural.
+ * the setup transaction.
  */
 export const setupFraudulentBlock = async ({
   funderLucid,
@@ -336,8 +335,7 @@ export const setupFraudulentBlock = async ({
     catalogue,
     header: requestedFraudulentHeader,
   });
-  const fraudulentHeader = setup.header;
-  return { ...setup, header: fraudulentHeader };
+  return setup;
 };
 
 export type SubjectBlockHarness = Pick<
@@ -394,10 +392,8 @@ export const commitSubjectBlockAfterAnchor = async <
     contracts: harness.contracts,
     anchorBlockUnit: anchor.stateQueueBlockUnit,
     header: built.block.header,
-    hubOracle: anchor.hubOracle,
     scheduler: anchor.scheduler,
     activeOperatorNode: anchor.activeOperatorNode,
-    activeOperatorNodeUnit: anchor.activeOperatorNodeUnit,
   });
   return {
     ...built,

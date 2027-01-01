@@ -1,11 +1,10 @@
-{- | Validation-claim derivation and authentication (K080-vt-case): ports
+{- | Validation-claim derivation and authentication: ports
 
 * @onchain/aiken/lib/midgard/validation-claim-v1.ak@ (100% — claim event key,
   validation context CBOR, initial machine state derivation, claim structure
   and source authentication, R-DESC trace requirement);
-* @onchain/aiken/lib/midgard/validation-machine/witness.ak@ (base K080 slice,
-  lines 63-90 — 'pencodeTransactionFieldScanWitness'; the remaining 3,773 lines
-  of machine-step witness encoders and decoders belong to @K089-vm-witness@).
+* @onchain/aiken/lib/midgard/validation-machine/witness.ak@
+  ('pencodeTransactionFieldScanWitness').
 
 Precondition notes for callers: functions taking a @HeaderV1@, @EventKey@,
 @ValidationSourceMembershipV1@, @ValidationClaimWitnessV1@, or
@@ -20,7 +19,7 @@ module Midgard.FaultProof.ValidationTrace.Claim (
   validationContextVersionV1,
   validationContextProfileIdV1,
 
-  -- * Field-scan witness (@validation_machine/witness@ K080 slice)
+  -- * Field-scan witness (@validation_machine/witness@)
   pencodeTransactionFieldScanWitness,
 
   -- * Validation claim (@validation_claim_v1@)
@@ -31,7 +30,6 @@ module Midgard.FaultProof.ValidationTrace.Claim (
   pauthenticatedSourceWitnessSet,
   pcommittedClaimSourceWitnessSet,
   pcommittedClaimSourceIsAuthenticated,
-  psourceRequiresTrace,
   psourceRequiresTraceOf,
   pcommittedClaimIsValid,
 ) where
@@ -112,7 +110,7 @@ firstFieldScanIntsCbor = "\x00\x00\x00\x20\x00"
 pdefiniteBytes :: Term s (PByteString :--> PByteString)
 pdefiniteBytes = phoistAcyclic $ plam $ \bytes -> pbytesHead # (plengthBS # bytes) <> bytes
 
--- Field-scan witness (@validation_machine/witness@ K080 slice, lines 63-90) ---
+-- Field-scan witness (@validation_machine/witness@) ---------------------------
 
 {- | @validation_machine/witness.encode_transaction_field_scan_witness@.
 Encodes @field_index@ (bounded in @0..8@) directly as one byte via
@@ -457,15 +455,6 @@ psourceRequiresTraceOf source ws =
     (pconstrTag source)
     [ pconstant False
     , pinvert (ws.redeemerTxWitsHash #== pconstant emptyFieldCommitment)
-    ]
-
--- | @validation_claim_v1.source_requires_trace@ on @Data@-encoded arguments.
-psourceRequiresTrace :: Term s PData -> Term s PData -> Term s PBool
-psourceRequiresTrace source witnessSetData =
-  pcaseInt
-    (pconstrTag source)
-    [ pconstant False
-    , pinvert (pasByteStr # pat 2 (pconstrFields witnessSetData) #== pconstant emptyFieldCommitment)
     ]
 
 {- | @validation_claim_v1.committed_claim_is_valid@.

@@ -176,8 +176,6 @@ export const retryDelayMs = 25;
 
 export const metricsPollMs = 1_000;
 
-const observeAfterSubmitSec = 15;
-
 export const targetAcceptedTps = Number.parseFloat(
   envValue("STRESS_TARGET_ACCEPTED_TPS", "600"),
 );
@@ -634,7 +632,6 @@ export const settingsForReport = ({ usingCorpus, minFeeA, minFeeB }) => ({
   measuredRetry503,
   retryDelayMs,
   metricsPollMs,
-  observeAfterSubmitSec,
   targetAcceptedTps,
   requireFreshChains,
   measuredSec,

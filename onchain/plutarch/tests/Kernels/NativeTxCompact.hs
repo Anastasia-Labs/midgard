@@ -3,17 +3,18 @@
 @tests/fixtures/aiken-kernel-probes/validators/native_tx_compact.ak@.
 
 Expected values come from the independent Haskell model below (which uses
-@Builtins.serialiseData@ and @Builtins.blake2b_256@ directly and shares no
-code with the port). The model is checked against literal CBOR vectors first.
+@Builtins.serialiseData@ and @Builtins.blake2b_256@ and shares no code with
+the port). The model is checked against literal CBOR vectors first.
 -}
 module Kernels.NativeTxCompact (tests) where
 
 import Control.Monad (guard)
-import Data.Bits (shiftL, shiftR, (.|.))
+import Data.Bits (shiftL, (.|.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
 import Kernels.Cbor.Batch (probes)
+import Kernels.NativeTxSupport (be, blake, bs)
 import Midgard.Lib.Data (pat, pconstr, pconstrFields, pconstrOf, pfieldsN)
 import Midgard.Lib.NativeTx.Compact (
   NativeTxBodyCompact (..),
@@ -41,20 +42,11 @@ import UntypedPlutusCore qualified as UPLC
 
 type Bytes = ByteString
 
-blake :: Bytes -> Bytes
-blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
 cborInt :: Integer -> Bytes
 cborInt = Builtins.fromBuiltin . Builtins.serialiseData . Builtins.mkI
 
-be :: Int -> Integer -> Bytes
-be w n = BS.pack [fromInteger ((n `shiftR` (8 * i)) `mod` 256) | i <- [w - 1, w - 2 .. 0]]
-
 fromBe :: Bytes -> Integer
 fromBe = BS.foldl' (\acc b -> (acc `shiftL` 8) .|. toInteger b) 0
-
-bs :: Int -> Word8 -> Bytes
-bs = BS.replicate
 
 defBytes :: Bytes -> Bytes
 defBytes b
@@ -594,7 +586,6 @@ pproofSourceTo txId v w = pconstrOf 0 [pverifiedTo txId v, pwitnessTo w]
 pkindTag :: Term s PData -> Term s PInteger
 pkindTag d = pconstr d (\tag _ -> tag)
 
--- Helper to turn a Maybe Data into Want
 wantM :: Maybe Data -> Want
 wantM = maybe Fails Returns
 

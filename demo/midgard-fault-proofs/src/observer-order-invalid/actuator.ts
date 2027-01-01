@@ -2,7 +2,6 @@ import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
 import { Proof } from "@al-ft/midgard-sdk/core";
 import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import { type FaultProofTurn } from "../fault-proof-turn.js";
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
@@ -17,7 +16,7 @@ import {
 import type { FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
 import type { FieldCarriageRequirement } from "../workflow/field-carriage-prerequisite.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import { workflowStepTransaction } from "../workflow/step-transaction.js";
+import { capturedStepTransaction } from "../workflow/step-transaction.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   admitObserverOrderInvalidArtifact,
@@ -132,14 +131,6 @@ const inclusionFromArtifact = (
   });
 };
 
-const capture = async (
-  built: FaultProofTurn<{ readonly transaction: LocallyEvaluatedTransaction }>,
-  label: string,
-): Promise<ObserverOrderInvalidCapturedAction> =>
-  Object.freeze({
-    transaction: (await workflowStepTransaction(built, label)).transaction,
-  });
-
 /**
  * Concrete family actuator. Every proof builder returns its signed transaction
  * unsubmitted; the durable workflow owns the only submit authority.
@@ -163,7 +154,7 @@ export const createObserverOrderInvalidActuator = (
         throw new Error("observerOrderInvalid artifact changed bound header");
       const categoryId = config.binding.resolvedContracts.category.categoryId;
       if (action.stage === "init")
-        return await capture(
+        return await capturedStepTransaction(
           await buildInit({
             lucid: config.lucid,
             blueprint: config.binding.blueprint,
@@ -193,7 +184,7 @@ export const createObserverOrderInvalidActuator = (
           finding: admitted.evidence,
           referenceScriptUtxo: config.references.steps[0],
         } as const;
-        return await capture(
+        return await capturedStepTransaction(
           admitted.artifact.sourceKind === "accepted"
             ? await buildObserverOrderInvalidStep01Accepted({
                 ...common,
@@ -218,7 +209,7 @@ export const createObserverOrderInvalidActuator = (
         );
       }
       if (action.stage === "step_02")
-        return await capture(
+        return await capturedStepTransaction(
           await buildObserverOrderInvalidStep02({
             materials,
             lucid: config.lucid,
@@ -235,7 +226,7 @@ export const createObserverOrderInvalidActuator = (
           "observer-order-invalid step_02",
         );
       if (action.stage === "step_03")
-        return await capture(
+        return await capturedStepTransaction(
           await buildObserverOrderInvalidStep03({
             materials,
             lucid: config.lucid,
@@ -252,7 +243,7 @@ export const createObserverOrderInvalidActuator = (
           "observer-order-invalid step_03",
         );
       if (action.stage === "step_04")
-        return await capture(
+        return await capturedStepTransaction(
           await buildObserverOrderInvalidStep04({
             lucid: config.lucid,
             contracts: config.contracts,

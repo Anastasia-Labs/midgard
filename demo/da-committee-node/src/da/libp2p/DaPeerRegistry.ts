@@ -12,7 +12,6 @@ export type DaPeerRegistryEntry = {
   readonly daVkey?: string;
   readonly roles: readonly Libp2pDaRole[];
   readonly multiaddrs: readonly string[];
-  readonly bootstrap: boolean;
 };
 
 export class DaPeerRegistry {
@@ -58,12 +57,10 @@ export class DaPeerRegistry {
               peerId,
               roles: [],
               multiaddrs: [addr],
-              bootstrap: true,
             }
           : {
               ...existing,
               multiaddrs: Object.freeze([...existing.multiaddrs, addr]),
-              bootstrap: true,
             },
       );
     }
@@ -74,7 +71,7 @@ export class DaPeerRegistry {
       entriesByPeerId.set(
         peerId,
         existing === undefined
-          ? { peerId, roles: ["producer"], multiaddrs: [], bootstrap: false }
+          ? { peerId, roles: ["producer"], multiaddrs: [] }
           : {
               ...existing,
               roles: [...new Set([...existing.roles, "producer" as const])],
@@ -164,7 +161,6 @@ const peerConfigToEntry = (peer: Libp2pDaPeerConfig): DaPeerRegistryEntry => ({
   daVkey: peer.daVkey,
   roles: peer.roles,
   multiaddrs: peer.multiaddrs,
-  bootstrap: false,
 });
 
 const lastDefined = <T>(values: readonly (T | undefined)[]): T | undefined => {

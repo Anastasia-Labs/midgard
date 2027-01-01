@@ -1,5 +1,3 @@
-import "./reference-scripts.node-runtime-reference-script-registry.js";
-
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";

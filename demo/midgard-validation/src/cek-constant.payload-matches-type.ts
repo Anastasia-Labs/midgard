@@ -160,6 +160,7 @@ const payloadMatchesType = (
         payload.fields.length === 0
       );
     case "list":
+    case "array":
       return (
         payload instanceof DataList &&
         payload.list.every((item) => payloadMatchesType(type.element, item))
@@ -180,11 +181,6 @@ const payloadMatchesType = (
       return payload instanceof DataB && payload.bytes.length === 96;
     case "blsMillerLoopResult":
       return false;
-    case "array":
-      return (
-        payload instanceof DataList &&
-        payload.list.every((item) => payloadMatchesType(type.element, item))
-      );
     case "value":
       return isMidgardCekCanonicalValueData(payload);
   }

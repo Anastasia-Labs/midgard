@@ -3,7 +3,6 @@ import {
   hashMidgardCekBlobChunk,
   hashMidgardCekEnvironmentNode,
   hashMidgardCekTermNode,
-  hashMidgardCekValueNode,
   MIDGARD_CEK_EMPTY_CONTINUATION_ROOT,
   MIDGARD_CEK_EMPTY_DATA_LIST_ROOT,
   MIDGARD_CEK_EMPTY_DATA_PAIR_ROOT,
@@ -172,9 +171,6 @@ export const linkedSequenceTailIsWellFormed = (
   length > 0n &&
   length <= UINT32_MAX &&
   (length === 1n) === sameBytes(tail, MIDGARD_CEK_EMPTY_SEQUENCE_ROOT);
-
-export const valueHash = (value: MidgardCekValueNode): Bytes =>
-  hashMidgardCekValueNode(value);
 
 /** Root of the canonical unit type CBOR `9f03ff`. */
 const MIDGARD_CEK_UNIT_TYPE_ROOT = hashMidgardCekBlobChunk(

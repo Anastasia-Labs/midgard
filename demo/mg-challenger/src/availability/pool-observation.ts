@@ -32,10 +32,9 @@ export type WatcherDaBondPoolObservation = Readonly<{
  * the pool address whose payment credential is the pool policy, with no
  * reference script and an inline pool datum that decodes, by value, to a
  * canonical pool datum (a datum hash leaves `datum` unset). The bytes are
- * not compared: the validator checks the datum as a Data value, and the
- * local source re-encodes outputs canonically. Outputs without the NFT
- * are ignored (anyone can pay the address). No NFT holder means the pool is
- * missing; any other shape fails closed.
+ * not compared: the validator checks the datum as a Data value. Outputs
+ * without the NFT are ignored (anyone can pay the address). No NFT holder
+ * means the pool is missing; any other shape fails closed.
  */
 export const authenticWatcherDaBondPool = (input: {
   readonly utxos: readonly UTxO[];

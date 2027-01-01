@@ -52,6 +52,7 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 
+import { outRefLabel } from "../forced-orders/derive.js";
 import {
   invalid,
   originAfterFrontier,
@@ -255,10 +256,6 @@ export const absentWhere =
           `${kind} ${id} is not known at the view: ${coverage.detail}`,
         );
 
-/** `txHash#index`. */
-const outRefText = ({ txHash, index }: OutRef): string =>
-  `${txHash.toString("hex")}#${index.toString()}`;
-
 /** How the follower keys its refusal of the `kind` event `id`; null for an id that is no event id's CBOR. */
 const refusalKey = (kind: string, id: string): string | null => {
   try {
@@ -286,7 +283,7 @@ export const userAbsentWhere =
     const absent = key === null ? undefined : unseenRetention?.get(key);
     if (absent !== undefined)
       return originAfterFrontier(
-        `${kind} ${id} was refused by the follower: the retention output its payload is read from is not in its facts, created before its origin; referenced outputs absent from the facts: ${absent.map(outRefText).join(", ")}`,
+        `${kind} ${id} was refused by the follower: the retention output its payload is read from is not in its facts, created before its origin; referenced outputs absent from the facts: ${absent.map(outRefLabel).join(", ")}`,
       );
     if (unseenRetention === null)
       return unknownEvent(

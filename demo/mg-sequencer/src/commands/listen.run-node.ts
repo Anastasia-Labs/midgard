@@ -84,9 +84,8 @@ import { prepareNodeOnStartup } from "./listen-startup.prepare-node.js";
 /**
  * Boots the long-running Midgard node runtime.
  *
- * The effect wires database initialization, protocol startup checks, optional
- * genesis bootstrapping, the HTTP server, and the background fibers that keep
- * the node progressing.
+ * The effect wires database initialization, protocol startup checks, the HTTP
+ * server, and the background fibers that keep the node progressing.
  */
 export const runNode = (
   startup: StartupHttp,

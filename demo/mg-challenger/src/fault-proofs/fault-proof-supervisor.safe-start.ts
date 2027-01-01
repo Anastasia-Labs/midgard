@@ -94,7 +94,6 @@ export const createWatcherOpenProofDeadlines = () => {
   const keyOf = ({ category, headerHash }: WatcherProofObjective) =>
     `${category}/${headerHash}`;
   return Object.freeze({
-    /** Records the job. */
     track: (job: WatcherFaultProofJob): void => {
       open.set(keyOf(job), job);
     },

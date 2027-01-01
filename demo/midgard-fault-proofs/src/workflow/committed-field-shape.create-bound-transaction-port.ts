@@ -17,10 +17,12 @@ import {
   type CommittedFieldShapeArtifact,
   createCommittedFieldShapeArtifact,
   fieldIndexFromClassification,
-  record,
 } from "./committed-field-shape.parse-artifact.js";
 import { type CursorFamilyTransactionPort } from "./cursor-family-adapter.admit-reference-scripts.js";
-import { CURSOR_FAMILY_ACTION } from "./cursor-family-state.js";
+import {
+  cursorFamilyActionInput,
+  cursorStringField,
+} from "./cursor-family-runtime.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import {
   CORE_WITNESS_ROLES,
@@ -35,7 +37,6 @@ import {
   type FieldCarriagePrerequisitePort,
   type PreimageCarriageRequirement,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
-import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
 import {
@@ -132,31 +133,6 @@ export const productionBuilders: CommittedFieldShapeBuilderSet = Object.freeze({
   remove: buildRemoveFraudulentBlock,
 });
 
-const requiredAction = (
-  action: FraudProofWorkflowAction,
-): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "committed-field-shape workflow action");
-  if (
-    input.schemaVersion !== CURSOR_FAMILY_ACTION ||
-    input.category !== "committedFieldShape" ||
-    typeof input.stage !== "string"
-  ) {
-    throw new Error("committed-field-shape workflow action changed identity");
-  }
-  return input;
-};
-
-const stringField = (
-  input: Readonly<Record<string, unknown>>,
-  name: string,
-): string => {
-  const value = input[name];
-  if (typeof value !== "string") {
-    throw new Error(`committed-field-shape workflow action omitted ${name}`);
-  }
-  return value;
-};
-
 export const createBoundTransactionPort = ({
   config,
   builders,
@@ -173,7 +149,10 @@ export const createBoundTransactionPort = ({
         "committed-field-shape artifact targets a different manifest-bound header",
       );
     }
-    const input = requiredAction(action);
+    const input = cursorFamilyActionInput({
+      category: "committedFieldShape",
+      action,
+    });
     if (input.stage === "init") {
       const transaction = (
         await workflowStepTransaction(
@@ -185,7 +164,10 @@ export const createBoundTransactionPort = ({
             category: config.category,
             catalogue: config.catalogue,
             signer: config.signer,
-            fraudulentBlockOutRef: stringField(input, "stateQueueBlockOutRef"),
+            fraudulentBlockOutRef: cursorStringField(
+              input,
+              "stateQueueBlockOutRef",
+            ),
             fraudulentHeaderHash: config.headerHash,
             witnessReferenceScripts: config.referenceScripts.witnesses,
           }),
@@ -215,8 +197,11 @@ export const createBoundTransactionPort = ({
             categoryId: config.category.categoryId,
             network: config.network,
             signer: config.signer,
-            threadOutRef: stringField(input, "threadOutRef"),
-            stateQueueBlockOutRef: stringField(input, "stateQueueBlockOutRef"),
+            threadOutRef: cursorStringField(input, "threadOutRef"),
+            stateQueueBlockOutRef: cursorStringField(
+              input,
+              "stateQueueBlockOutRef",
+            ),
             txInclusion: admitted.txInclusion,
             prepared: admitted.prepared,
             publishedFieldCarriageUtxos: field.publications,
@@ -239,7 +224,7 @@ export const createBoundTransactionPort = ({
             contracts: config.contracts,
             categoryId: config.category.categoryId,
             signer: config.signer,
-            threadOutRef: stringField(input, "threadOutRef"),
+            threadOutRef: cursorStringField(input, "threadOutRef"),
             referenceScriptUtxo: config.referenceScripts.steps[1],
             witnessReferenceScripts: config.referenceScripts.witnesses,
           }),
@@ -249,8 +234,8 @@ export const createBoundTransactionPort = ({
       return Object.freeze({ transaction });
     }
     if (input.stage === "remove") {
-      const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
-      const fraudProofOutRef = stringField(input, "fraudProofOutRef");
+      const nextRemovalOutRef = cursorStringField(input, "nextRemovalOutRef");
+      const fraudProofOutRef = cursorStringField(input, "fraudProofOutRef");
       return await admitRemovalTransaction(
         await builders.remove({
           fraudProofOutRef,

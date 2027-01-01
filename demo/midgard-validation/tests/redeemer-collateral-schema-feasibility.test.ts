@@ -16,6 +16,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import { alwaysSucceedsCompiledCode } from "./helpers/always-succeeds-blueprint.js";
 import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
   CARDANO_BOUNDARY_MAX_TX_SIZE,
@@ -25,17 +26,10 @@ import {
   PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
 } from "./helpers/ordered-collection-boundary.js";
 import {
-  alwaysSucceedsCompiledCode,
   optionalCborHex,
   optionalCollectionItemCborHexes,
   sharedBodyFields,
 } from "./redeemer-collateral-schema-feasibility.mint-entries.js";
-
-if (alwaysSucceedsCompiledCode === undefined) {
-  throw new Error(
-    "Missing always-succeeds blueprint entry midgard.deposit_spend.else",
-  );
-}
 
 const spendingScript: SpendingValidator = {
   type: "PlutusV3",

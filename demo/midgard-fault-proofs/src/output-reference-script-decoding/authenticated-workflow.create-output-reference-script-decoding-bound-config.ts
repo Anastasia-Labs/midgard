@@ -15,7 +15,6 @@ import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scr
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
 import type { OutputReferenceScriptDecodingContracts } from "./contracts.js";
 import { type OutputReferenceScriptDecodingEvidence } from "./output-reference-script-decoding.js";
-import { type OutputReferenceScriptDecodingStage } from "./workflow.js";
 
 export const OUTPUT_REFERENCE_SCRIPT_DECODING_WORKFLOW =
   "midgard-output-reference-script-decoding-production-workflow-v1" as const;
@@ -134,13 +133,8 @@ export type OutputReferenceScriptDecodingAuthenticatedStage = Readonly<{
   forcedDirection?: bigint;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
-  publishedCarriageUtxos?: readonly UTxO[];
-  certificateUtxo?: UTxO;
-  validFrom?: bigint;
-  validTo?: bigint;
 }>;
 
-/** Derives the only admissible family evidence from L1-bound public retained DA. */
 export type OutputReferenceScriptDecodingAuthenticatedSource = Readonly<{
   nativeTxCompactCbor: string;
   witnessSetCompactCbor: string;
@@ -150,10 +144,8 @@ export type OutputReferenceScriptDecodingAuthenticatedSource = Readonly<{
   forcedDirection?: bigint;
 }>;
 
-/** Complete replay member: scans every accepted field-2 output and exact forced reason. */
 export type OutputReferenceScriptDecodingRuntimeLoader = Readonly<{
   config: LoadManifestBoundOutputReferenceScriptDecodingConfig;
-  observe: (identity: string) => Promise<OutputReferenceScriptDecodingStage>;
   resolveStage: (input: {
     readonly action:
       | "submitInit"
@@ -162,11 +154,8 @@ export type OutputReferenceScriptDecodingRuntimeLoader = Readonly<{
       | "submitOutputScan"
       | "submitReferenceBind"
       | "submitStructuralScan"
-      | "submitStep06"
-      | "removeDescendants"
-      | "cancel";
+      | "submitStep06";
     readonly evidence: OutputReferenceScriptDecodingEvidence;
-    readonly currentStage?: OutputReferenceScriptDecodingStage;
   }) => Promise<OutputReferenceScriptDecodingAuthenticatedStage>;
 }>;
 

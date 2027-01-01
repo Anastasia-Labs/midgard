@@ -11,7 +11,7 @@ import {
   plutusConstrFieldCbor,
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
-import { CML, coreToTxOutput, Data, type UTxO } from "@lucid-evolution/lucid";
+import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { validationTraceMoveWindow } from "../../src/validation-trace-dispute/move-builders.js";
@@ -43,6 +43,7 @@ import { confirmedValidationTraceStages } from "./validation-trace-confirmed-sta
 import { expectWithinWalletMoveShape } from "./validation-trace-dispute-move-fees.js";
 import {
   defendTwoThreads,
+  successorThreadReads,
   threadClosed,
   type TwoThreadCase,
 } from "./validation-trace-dispute-one-step-case.js";
@@ -51,7 +52,6 @@ import {
   isPendingFor,
   playThreads,
   type PreparedMove,
-  threadPlace,
   withLedgerParameters,
 } from "./validation-trace-dispute-one-step-play.js";
 import { makeRunner, type Runner } from "./validation-trace-dispute-runner.js";
@@ -127,33 +127,9 @@ export const resolutionDrive = <
   /** Each move's transaction, by its fit label. */
   const reported = new Map<string, string>();
 
-  const bodyOf = (hash: string) =>
-    CML.Transaction.from_cbor_hex(
-      dispute.scene.l1.signedCbors.get(hash)!,
-    ).body();
-
-  /** The index of the output of `cbor` that carries the successor's thread. */
-  const threadOutput = (cbor: string) => {
-    const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
-    for (let index = 0; index < outputs.len(); index += 1)
-      if (coreToTxOutput(outputs.get(index)).assets[dispute.b.unit] === 1n)
-        return index;
-    return undefined;
-  };
-
-  const paidTo = (move: PreparedMove) =>
-    coreToTxOutput(bodyOf(move.hash).outputs().get(threadOutput(move.cbor)!))
-      .address;
-
-  const placeOfB = async () => {
-    const found = await threadPlace(
-      dispute.scene,
-      dispute.deployment,
-      dispute.b.unit,
-    );
-    if (found === undefined) throw new Error("the thread is not live");
-    return found;
-  };
+  const { bodyOf, threadOutput, paidTo, placeOfB } = successorThreadReads(
+    () => dispute,
+  );
 
   /**
    * The hop of the successor's thread at `at` with its successor datum,

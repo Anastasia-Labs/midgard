@@ -7,8 +7,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildOrdinaryNativeTxFixture,
   ORDINARY_PARAMETERS,
-  ORDINARY_PRODUCER,
-  type OrdinaryNativeTxFixture,
 } from "./fixtures/native-ordinary.js";
 import { stableNativeTxFixtureJson } from "./fixtures/native-tx-fixture-shape.js";
 
@@ -17,19 +15,14 @@ const fixturePath = path.join(
   "fixtures/native-ordinary-golden.json",
 );
 
-const readFixture = (): OrdinaryNativeTxFixture =>
-  JSON.parse(fs.readFileSync(fixturePath, "utf8")) as OrdinaryNativeTxFixture;
-
 /**
  * The writer for the ordinary golden, on the same contract as its two siblings:
  * `MIDGARD_SYNC_FIXTURES=1` writes the construction's bytes, check mode — the
  * default — asserts the checked-in file is what the construction produces today.
  *
- * `golden_core_native_full_tx_cbor` in `native-tx.test.ak` was the last
- * hand-maintained seed on the generator's ordinary path. It is now
- * rebound from this fixture by
- * `scripts/generate-native-compact-aiken-goldens.mjs`, so the Aiken module has no
- * literal a contributor is expected to retype.
+ * `golden_core_native_full_tx_cbor` in `native-tx.test.ak` is rebound from this
+ * fixture by `scripts/generate-native-compact-aiken-goldens.mjs`, so do not
+ * retype it by hand.
  */
 const syncing = process.env.MIDGARD_SYNC_FIXTURES === "1";
 
@@ -37,7 +30,6 @@ describe("ordinary native golden fixture", () => {
   it("rebuilds the checked-in fixture from its declared construction", () => {
     const rebuilt = buildOrdinaryNativeTxFixture();
 
-    expect(rebuilt.producer).toBe(ORDINARY_PRODUCER);
     expect(rebuilt.sizes.fee).toBe(ORDINARY_PARAMETERS.fee.toString(10));
     expect(rebuilt.sizes.fullTxCborBytes).toBe(
       rebuilt.fullTxCborHex.length / 2,
@@ -73,6 +65,5 @@ describe("ordinary native golden fixture", () => {
     expect(stableNativeTxFixtureJson(rebuilt)).toBe(
       fs.readFileSync(fixturePath, "utf8"),
     );
-    expect(readFixture()).toEqual(rebuilt);
   });
 });

@@ -147,14 +147,12 @@ export const buildFraudProofSharedWithdrawalValidators = (
   chunkedVerify: WithdrawalValidator;
   pexcludes: WithdrawalValidator;
 }> => {
-  const chunkedVerify = MPF_CHUNKED_VERIFY_WITHDRAW_TITLE;
-  const pexcludes = PEXCLUDES_EXCLUSION_WITHDRAW_TITLE;
   return {
     chunkedVerify: makeWithdrawalValidator(
-      getUnappliedScript(blueprint, chunkedVerify),
+      getUnappliedScript(blueprint, MPF_CHUNKED_VERIFY_WITHDRAW_TITLE),
     ),
     pexcludes: makeWithdrawalValidator(
-      getUnappliedScript(blueprint, pexcludes),
+      getUnappliedScript(blueprint, PEXCLUDES_EXCLUSION_WITHDRAW_TITLE),
     ),
   };
 };

@@ -5,7 +5,6 @@
  * acceptance), over a predecessor holding outputs neither touches.
  */
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { describe, expect, it } from "vitest";
 
 import type { LedgerEntry } from "../src/ledger-at.js";
@@ -20,6 +19,7 @@ import type { WorkflowJsonObject } from "../src/workflow/identity.js";
 import {
   block,
   NATIVE,
+  nativeFault,
   OTHER,
   SPENT,
   type Step,
@@ -32,16 +32,6 @@ import {
   tamperedWitnesses,
   withPredecessorWitness,
 } from "./support/predecessor-witness-artifact.js";
-
-const nativeFault = (spent: Buffer): Step => ({
-  input: {
-    spendInputs: [spent],
-    referenceInputs: [NATIVE.outRef],
-    outputs: [makeOutput(1_000_000n)],
-    fee: 7n,
-  },
-  applied: true,
-});
 
 const AFTER_A_SPEND: readonly Step[] = [
   { input: { spendInputs: [SPENT.outRef], fee: 7n }, applied: true },

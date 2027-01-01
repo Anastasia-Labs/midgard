@@ -160,19 +160,18 @@ export const submitSetupTx = async ({
   // Appointment must precede the header start. Admission may wait within the
   // header window, so perform that setup hook only after appointment.
   await beforeHeaderCommit?.(hubOracleUtxo);
-  const { fraudulentBlockUtxo, continuedActiveOperatorNode } =
-    await submitHeaderCommitTx({
-      lucid,
-      contracts,
-      header,
-      headerHash,
-      units,
-      correctionLockUtxo,
-      stateQueueRootUtxo,
-      appointedSchedulerUtxo,
-      activeOperatorNode,
-      blockTime,
-    });
+  const { fraudulentBlockUtxo } = await submitHeaderCommitTx({
+    lucid,
+    contracts,
+    header,
+    headerHash,
+    units,
+    correctionLockUtxo,
+    stateQueueRootUtxo,
+    appointedSchedulerUtxo,
+    activeOperatorNode,
+    blockTime,
+  });
 
   return {
     header,
@@ -186,7 +185,7 @@ export const submitSetupTx = async ({
     activeOperatorsRootUnit: units.activeOperatorsRoot,
     retiredOperatorsRoot,
     retiredOperatorsRootUnit: units.retiredOperatorsRoot,
-    activeOperatorNode: continuedActiveOperatorNode,
+    activeOperatorNode,
     activeOperatorNodeUnit: units.activeOperatorNode,
     registeredOperatorsRoot,
     ...(minAdaYieldReferenceScripts === undefined

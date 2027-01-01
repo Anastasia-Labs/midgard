@@ -12,6 +12,7 @@ import {
 import {
   DECISION_WITHIN_MS,
   drillDirectories,
+  refusal,
   verifiedPredecessorDrill,
 } from "./stack-verified-predecessor.test-support.js";
 
@@ -20,13 +21,6 @@ afterAll(() =>
     drillDirectories.map((path) => rm(path, { recursive: true, force: true })),
   ),
 );
-
-const refusal = (reason: string, headerHash: string) =>
-  expect.objectContaining({
-    name: "StackVerifiedPredecessorRefusal",
-    reason,
-    headerHash,
-  });
 
 type Drill = Awaited<ReturnType<typeof verifiedPredecessorDrill>>;
 

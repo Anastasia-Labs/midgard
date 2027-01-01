@@ -1,15 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Kernel probe tests for K159 across the final 4 CEK staged Aiken modules:
+{- | Kernel probe tests for the CEK staged arm, product and loop modules:
 
-* @cek_staged_arm_v1@ (8 probes covering 100% of @cek-staged-arm-v1.ak@:
+* @cek_staged_arm_v1@ (@cek-staged-arm-v1.ak@:
   @boolean_result_v1@, @small_integer_result_v1@, @bind_integer_v1@,
   @verify_staged_bytes_v1@, @verify_staged_conversion_v1@,
   @verify_staged_integer_v1@, @verify_staged_failure_v1@,
   @staged_failure_budget_v1@);
-* @cek_staged_product_v1@ (1 probe covering 100% of @cek-staged-product-v1.ak@:
+* @cek_staged_product_v1@ (@cek-staged-product-v1.ak@:
   @advance_product_v1@);
-* @cek_staged_loops_v1@ (3 probes covering 100% of @cek-serialise-loop-v1.ak@
+* @cek_staged_loops_v1@ (@cek-serialise-loop-v1.ak@
   and @cek-write-bits-loop-v1.ak@: @advance_serialise_v1@,
   @advance_write_bits_v1@, @advance_write_bits_failure_v1@);
 * direct integration & D2 sibling-thread uniqueness tests wiring

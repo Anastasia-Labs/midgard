@@ -22,7 +22,6 @@ import {
   MempoolInclusionsDB,
   WithdrawalsDB,
 } from "../src/database/index.js";
-import type { LandedStateQueueElement } from "../src/l1-state-queue/index.js";
 import {
   pruneMerges,
   retrieveMergeLinks,
@@ -47,6 +46,7 @@ import {
   type Block,
   confirmedAt,
   confirmedKeys,
+  createdAt,
   fixture,
   GENESIS,
   harness,
@@ -72,12 +72,6 @@ const nativeTx = () => {
     tx,
   };
 };
-
-/** A queue output as the history retains it, created at `slot`. */
-const createdAt = (
-  element: LandedStateQueueElement,
-  slot: number,
-): LandedStateQueueElement => ({ ...element, created: { slot, txIndex: 0 } });
 
 /**
  * Where `a`'s merge stands in the confirmed ledger's frontier and keys and in
@@ -207,10 +201,6 @@ describe("an own block's merge folds forward only", () => {
         // The rebase applied `a` (its own suites cover the rebase).
         yield* markApplied([s.a.hash]);
         steps.push(["applied", yield* progress]);
-
-        // Guards against a reintroduced fiber-side fold: on current code the
-        // merge fiber writes no local ledger, so this step is a no-op.
-        steps.push(["merge confirmed", yield* progress]);
 
         // A driver run at the pre-merge view, whose queue root is still
         // genesis (a retried hold, or a run already in flight).

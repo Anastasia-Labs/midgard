@@ -1,13 +1,3 @@
-import {
-  EMPTY_CBOR_LIST,
-  EMPTY_NULL_ROOT,
-  encodeMidgardForcedTxCanonical,
-  materializeMidgardForcedTxFromCanonical,
-  MIDGARD_NATIVE_NETWORK_ID_NONE,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
-  type MidgardForcedTxCanonical,
-} from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { it } from "@effect/vitest";
@@ -21,6 +11,7 @@ import { resolveForcedTransactionsRoot } from "../src/workers/commit-block-heade
 import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 import { keyValuePhasProof } from "../src/workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
 import { verifyKeyValuePhasMembershipProof } from "../src/workers/utils/mpf/phas.traverse-phas-proof.js";
+import { encodedTransaction } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { deterministicFixtureTxHash } from "./utils.js";
 
 const h32 = (label: string): string =>
@@ -37,29 +28,6 @@ const outputReference = (
 const outputReferenceCbor = (value: SDK.OutputReference): Buffer =>
   Buffer.from(Data.to(value, SDK.OutputReference), "hex");
 
-const canonicalTransaction = (): MidgardForcedTxCanonical => ({
-  version: MIDGARD_NATIVE_TX_VERSION,
-  body: {
-    spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-    referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-    outputsPreimageCbor: EMPTY_CBOR_LIST,
-    fee: 0n,
-    validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-    validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-    requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-    requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-    mintPreimageCbor: EMPTY_CBOR_LIST,
-    scriptIntegrityHash: EMPTY_NULL_ROOT,
-    auxiliaryDataHash: EMPTY_NULL_ROOT,
-    networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-  },
-  witnessSet: {
-    addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-  },
-});
-
 const forcedEntry = ({
   label,
   txOrderId,
@@ -72,9 +40,7 @@ const forcedEntry = ({
   readonly inclusionTime: Date;
 }): Effect.Effect<ForcedTransactionsDB.Entry, DatabaseError> =>
   Effect.gen(function* () {
-    const nativeTxCbor = encodeMidgardForcedTxCanonical(
-      materializeMidgardForcedTxFromCanonical(canonicalTransaction()),
-    );
+    const nativeTxCbor = encodedTransaction();
     const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor,
       verdict,
@@ -174,7 +140,7 @@ describe("forced transaction source roots", () => {
           "hex",
         ),
         SDK.ForcedInclusionTxV1,
-      ) as SDK.ForcedInclusionTxV1;
+      );
 
       expect(entry.key).toEqual(outputReferenceCbor(txOrderId));
       expect(decodedValue.verdict).toEqual({
@@ -225,7 +191,7 @@ describe("forced transaction source roots", () => {
   );
 
   it.effect(
-    "domain-separates forced tx-order settlement proofs from transactions_root",
+    "domain-separates the forced tx-order root from transactions_root",
     () =>
       Effect.gen(function* () {
         const txOrderId = outputReference("settlement-forced-order", 0n);
@@ -245,27 +211,8 @@ describe("forced transaction source roots", () => {
             SDK.ROOT_DOMAINS.transactionsV1,
             [entry],
           );
-        const proof = yield* keyValuePhasProof(
-          [entry.key],
-          [entry.value],
-          entry.key,
-        );
-        const txOrderSettlementProof: SDK.RawRootMembershipProof = {
-          domain: SDK.ROOT_DOMAINS.forcedTransactionsV1,
-          root: forcedRoot.root,
-          phas_root: forcedRoot.phasRoot,
-          count: forcedRoot.count,
-          key: entry.key.toString("hex"),
-          value: entry.value.toString("hex"),
-          proof,
-        };
-
         expect(forcedRoot.phasRoot).toBe(transactionsRoot.phasRoot);
-        expect(txOrderSettlementProof.root).toBe(forcedRoot.root);
-        expect(txOrderSettlementProof.root).not.toBe(transactionsRoot.root);
-        expect(txOrderSettlementProof.domain).toBe(
-          SDK.ROOT_DOMAINS.forcedTransactionsV1,
-        );
+        expect(forcedRoot.root).not.toBe(transactionsRoot.root);
       }),
   );
 });

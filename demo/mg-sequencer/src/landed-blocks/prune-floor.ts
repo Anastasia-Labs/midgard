@@ -21,6 +21,7 @@ import type {
 import { Effect } from "effect";
 
 import type { StateQueueProjectionConfig } from "../l1-state-queue/config.js";
+import { asBuffer } from "../l1-state-queue/landed.core.js";
 import { stateQueueProjection } from "../l1-state-queue/projection.js";
 import { STATE_QUEUE_OUTPUTS_TABLE } from "../l1-state-queue/schema.js";
 import type { Database } from "../services/database.js";
@@ -46,9 +47,6 @@ export const landedFrontierNeeds = Effect.gen(function* () {
     ),
   } satisfies FrontierNeeds;
 });
-
-const asBuffer = (value: unknown): Buffer =>
-  Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
 
 export const landedFrontierPruneFloor = (options: {
   readonly config: StateQueueProjectionConfig;

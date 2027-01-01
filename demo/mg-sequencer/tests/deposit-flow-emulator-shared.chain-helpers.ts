@@ -2,12 +2,7 @@ import { splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import {
-  Data,
-  type LucidEvolution,
-  toUnit,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { Data, type LucidEvolution, toUnit } from "@lucid-evolution/lucid";
 import { checkBlob } from "da-committee-node/da/blob-check";
 import { checkBlock } from "da-committee-node/da/block-check";
 import { jsTrieRoot } from "da-committee-node/testing/js-trie-root";
@@ -126,9 +121,6 @@ export const retainSubmittedHeaderPayload = async ({
   );
 };
 
-/**
- * Builds the state-queue fetch configuration for the emulator tests.
- */
 export const stateQueueFetchConfig = (contracts: SDK.MidgardValidators) => ({
   stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
   stateQueuePolicyId: contracts.stateQueue.policyId,
@@ -181,20 +173,6 @@ export const fetchSchedulerDatum = async ({
   expect(schedulerUtxos).toHaveLength(1);
   expect(schedulerUtxos[0]?.datum).toBeDefined();
   return Data.from(schedulerUtxos[0]!.datum!, SDK.SchedulerDatum);
-};
-
-export const findUtxoWithUnit = (
-  utxos: readonly UTxO[],
-  unit: string,
-  quantity = 1n,
-): UTxO => {
-  const utxo = utxos.find((candidate) => candidate.assets[unit] === quantity);
-  if (utxo === undefined) {
-    throw new Error(
-      `Missing UTxO with ${unit} quantity ${quantity.toString()}`,
-    );
-  }
-  return utxo;
 };
 
 export const expectedAuthenticatedEventRoot = (

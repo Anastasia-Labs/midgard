@@ -493,14 +493,14 @@ describe("DA bond pool read", () => {
     );
   });
 
-  it("reads a Withdrawing pool the local source re-encodes canonically", async () => {
+  it("reads a Withdrawing pool in another CBOR encoding", async () => {
     const { intake } = fixture();
     const pool = daBondPoolUtxo(5_000_000_000n, {
       Withdrawing: { unlock_at: 1_900_000_000_000n },
     });
     const output = utxoToCore(pool).output();
-    // A raw read may serve `to_canonical_cbor_hex` of an output, which turns
-    // lucid's indefinite-length datum list definite-length.
+    // A pool output may hold its datum list definite-length, where lucid
+    // writes it indefinite-length.
     const outputCbor = output.to_canonical_cbor_hex();
     expect(outputCbor).not.toBe(output.to_cbor_hex());
     io.address.mockResolvedValue([

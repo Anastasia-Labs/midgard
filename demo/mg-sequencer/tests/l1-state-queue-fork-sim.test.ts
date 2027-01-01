@@ -1,6 +1,6 @@
 /**
  * The node's landed state queue under the fork
- * simulator, on SQLite and Postgres with prune on: after every chain-sync
+ * simulator, on Postgres with prune on: after every chain-sync
  * event the node's read at the tip equals an independent model replayed from the
  * canonical blocks (its health, reason, walk and policy-output count), and
  * the runner checks the facts it reads against a fresh replay. Each suite

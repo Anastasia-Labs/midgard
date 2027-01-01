@@ -93,7 +93,7 @@ CREATE INDEX ${WATCHER_QUEUE_CHECKPOINTS_TABLE}_failure ON ${WATCHER_QUEUE_CHECK
 `;
 };
 
-/** The redeemer spelling of the old L1 adapter (`witnessRedeemer`). */
+/** The redeemer purpose spelling checkpoints record. */
 const PURPOSES: Readonly<Record<RedeemerSummary["purpose"], string>> = {
   spend: "spend",
   mint: "mint",

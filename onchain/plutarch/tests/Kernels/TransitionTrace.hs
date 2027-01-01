@@ -13,7 +13,9 @@ module Kernels.TransitionTrace (tests) where
 import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.ByteString.Base16 qualified as Base16
 import Data.Text (Text)
+import Kernels.NativeTxSupport (blake, boolD, pbool, pbytes, pbytesD, pint)
 import Midgard.Lib.Data (pat)
 import Midgard.Lib.Mpf (emptyMerkleTreeRoot)
 import Midgard.Lib.TransitionTrace
@@ -29,27 +31,17 @@ import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Independent primitives ------------------------------------------------------
 
-blake256 :: ByteString -> ByteString
-blake256 = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
 serialised :: Data -> ByteString
 serialised = Builtins.fromBuiltin . Builtins.serialiseData . dataToBuiltinData
 
-hex :: String -> ByteString
-hex = BS.pack . go
-  where
-    go (a : b : rest) = fromIntegral (digit a * 16 + digit b) : go rest
-    go _ = []
-    digit c = length (takeWhile (/= c) "0123456789abcdef")
-
-boolD :: Bool -> Data
-boolD b = Constr (if b then 1 else 0) []
+hex :: ByteString -> ByteString
+hex = either error id . Base16.decode
 
 domainD :: Integer -> Data
 domainD d = Constr d []
 
 comb :: ByteString -> ByteString -> ByteString
-comb a b = blake256 (a <> b)
+comb a b = blake (a <> b)
 
 nullH :: ByteString
 nullH = BS.replicate 32 0
@@ -148,7 +140,7 @@ proofD = List . fmap stepD
 modelCommit :: Integer -> ByteString -> Integer -> ByteString
 modelCommit dom phasRoot count
   | count == 0 && phasRoot == emptyRoot = emptyRoot
-  | otherwise = blake256 ("MidgardRootCountV1" <> serialised (domainD dom) <> phasRoot <> serialised (I count))
+  | otherwise = blake ("MidgardRootCountV1" <> serialised (domainD dom) <> phasRoot <> serialised (I count))
 
 -- | Independent model of @counted_root_is_consistent@.
 modelConsistent :: Integer -> ByteString -> ByteString -> Integer -> Bool
@@ -194,15 +186,37 @@ modelVerifyRaw root count keyBytes valBytes steps
   | count <= 0 = Just False
   | otherwise = do
       target <- if root == emptyRoot then Just nullH else if BS.length root == 32 then Just root else Nothing
-      reconstructed <- modelIncluding (blake256 keyBytes) (blake256 valBytes) 0 steps
+      reconstructed <- modelIncluding (blake keyBytes) (blake valBytes) 0 steps
       pure (reconstructed == target)
+
+-- | Root that an exclusion proof reconstructs for @path@ from nibble @cursor@.
+exclusionRoot :: ByteString -> Int -> [MStep] -> ByteString
+exclusionRoot path c = \case
+  [] -> nullH
+  MBranch sk nb : rest ->
+    let nc = c + 1 + fromInteger sk
+     in comb (nibs path c (nc - 1)) (merkle16FromNeighbors (nib path (nc - 1)) (exclusionRoot path nc rest) nb)
+  [MFork sk n p r] ->
+    let nc = c + 1 + fromInteger sk
+     in comb (nibs path c (nc - 1) <> BS.cons (fromIntegral n) p) r
+  MFork sk n p r : rest ->
+    let nc = c + 1 + fromInteger sk
+        sp = expectSparse (sparse16Slots (nib path (nc - 1)) (exclusionRoot path nc rest) (fromInteger n) (comb p r))
+     in comb (nibs path c (nc - 1)) sp
+  [MLeaf _ k v] -> comb (suf k c) v
+  MLeaf sk k v : rest ->
+    let nc = c + 1 + fromInteger sk
+        sp = expectSparse (sparse16Slots (nib path (nc - 1)) (exclusionRoot path nc rest) (nib k (nc - 1)) (comb (suf k nc) v))
+     in comb (nibs path c (nc - 1)) sp
+  where
+    expectSparse = maybe (error "exclusionRoot: invalid sparse16") id
 
 -- | Independent total model of @mpf_proof_v1.does_not_have@.
 modelDoesNotHave :: ByteString -> ByteString -> [MStep] -> Bool
 modelDoesNotHave root keyBytes steps =
-  let path = blake256 keyBytes
+  let path = blake keyBytes
       target = if root == emptyRoot then nullH else root
-   in BS.length target == 32 && wellFormed path 0 steps && go path 0 steps == target
+   in BS.length target == 32 && wellFormed path 0 steps && exclusionRoot path 0 steps == target
   where
     prefixIsNibbles bs = BS.all (< 16) bs
     commonOk c sk = sk >= 0 && c + 1 + fromInteger sk <= 64
@@ -230,25 +244,6 @@ modelDoesNotHave root keyBytes steps =
               && nib path (nc - 1) /= nib k (nc - 1)
               && wellFormed path nc rest
 
-    go path c = \case
-      [] -> nullH
-      MBranch sk nb : rest ->
-        let nc = c + 1 + fromInteger sk
-         in comb (nibs path c (nc - 1)) (merkle16FromNeighbors (nib path (nc - 1)) (go path nc rest) nb)
-      [MFork sk n p r] ->
-        let nc = c + 1 + fromInteger sk
-         in comb (nibs path c (nc - 1) <> BS.cons (fromIntegral n) p) r
-      MFork sk n p r : rest ->
-        let nc = c + 1 + fromInteger sk
-            sp = expectSparse (sparse16Slots (nib path (nc - 1)) (go path nc rest) (fromInteger n) (comb p r))
-         in comb (nibs path c (nc - 1)) sp
-      [MLeaf _ k v] -> comb (suf k c) v
-      MLeaf sk k v : rest ->
-        let nc = c + 1 + fromInteger sk
-            sp = expectSparse (sparse16Slots (nib path (nc - 1)) (go path nc rest) (nib k (nc - 1)) (comb (suf k nc) v))
-         in comb (nibs path c (nc - 1)) sp
-    expectSparse = maybe (error "modelDoesNotHave: unreachable invalid sparse16") id
-
 -- Genuine proof fixtures ------------------------------------------------------
 
 -- | Vectors from @onchain/aiken/lib/midgard/transition-trace.test.ak@.
@@ -270,32 +265,13 @@ divergeAt a b = head [i | i <- [0 .. 63], nib a i /= nib b i]
 
 -- | Construct a valid root directly from a key, value, and well-formed proof.
 rootOf :: ByteString -> ByteString -> [MStep] -> ByteString
-rootOf k v steps = case modelIncluding (blake256 k) (blake256 v) 0 steps of
+rootOf k v steps = case modelIncluding (blake k) (blake v) 0 steps of
   Just r | BS.length r == 32 -> r
   _ -> error "rootOf: invalid fixture steps"
 
 -- | Construct a valid non-membership root for a key and well-formed exclusion proof.
 exclRootOf :: ByteString -> [MStep] -> ByteString
-exclRootOf k steps =
-  let path = blake256 k
-      go c = \case
-        [] -> nullH
-        MBranch sk nb : rest ->
-          let nc = c + 1 + fromInteger sk
-           in comb (nibs path c (nc - 1)) (merkle16FromNeighbors (nib path (nc - 1)) (go nc rest) nb)
-        [MFork sk n p r] ->
-          let nc = c + 1 + fromInteger sk
-           in comb (nibs path c (nc - 1) <> BS.cons (fromIntegral n) p) r
-        MFork sk n p r : rest ->
-          let nc = c + 1 + fromInteger sk
-              sp = maybe (error "exclRootOf: invalid Fork") id (sparse16Slots (nib path (nc - 1)) (go nc rest) (fromInteger n) (comb p r))
-           in comb (nibs path c (nc - 1)) sp
-        [MLeaf _ lk lv] -> comb (suf lk c) lv
-        MLeaf sk lk lv : rest ->
-          let nc = c + 1 + fromInteger sk
-              sp = maybe (error "exclRootOf: invalid Leaf") id (sparse16Slots (nib path (nc - 1)) (go nc rest) (nib lk (nc - 1)) (comb (suf lk nc) lv))
-           in comb (nibs path c (nc - 1)) sp
-   in go 0 steps
+exclRootOf k = exclusionRoot (blake k) 0
 
 -- | Build a 32-byte key path that agrees with @path@ on nibbles @[0, matchLen)@ and differs at @matchLen@.
 divergingPath :: ByteString -> Int -> ByteString
@@ -312,8 +288,8 @@ branchNeighbors slot =
       sB = (slot + 7) `mod` 16
       slots =
         [ if i == sA
-            then blake256 "sibA"
-            else if i == sB then blake256 "sibB" else nullH
+            then blake "sibA"
+            else if i == sB then blake "sibB" else nullH
         | i <- [0 .. 15]
         ]
    in neighborsForSlot slot slots
@@ -336,11 +312,11 @@ transitionStepD schemaVer idx =
 -- | Build a genuine 2-key MPF trie holding two @(key, value)@ pairs and return @(root, proofA, proofB)@.
 twoKeyTrie :: ByteString -> ByteString -> ByteString -> ByteString -> (ByteString, [MStep], [MStep])
 twoKeyTrie k1 v1 k2 v2 =
-  let p1 = blake256 k1
-      p2 = blake256 k2
+  let p1 = blake k1
+      p2 = blake k2
       sk = toInteger (divergeAt p1 p2)
-      pr1 = [MLeaf sk p2 (blake256 v2)]
-      pr2 = [MLeaf sk p1 (blake256 v1)]
+      pr1 = [MLeaf sk p2 (blake v2)]
+      pr2 = [MLeaf sk p1 (blake v1)]
       r1 = rootOf k1 v1 pr1
       r2 = rootOf k2 v2 pr2
    in if r1 == r2 then (r1, pr1, pr2) else error "twoKeyTrie: roots disagree"
@@ -420,11 +396,11 @@ rawMembershipCases =
   , mk "cost: 3-step Branch -> Fork -> Leaf" deepRoot 8 kA vA deepSteps
   , mk "3-step wrong value" deepRoot 8 kA "bad" deepSteps
   , mk "short Branch neighbors returns False (mpf.has)" branchRoot 4 kA vA [MBranch 1 (BS.replicate 127 0)]
-  , mk "out-of-range Fork nibble 16 returns False (mpf.has)" forkRoot 3 kA vA [MFork 2 16 "\x01" (blake256 "r")]
+  , mk "out-of-range Fork nibble 16 returns False (mpf.has)" forkRoot 3 kA vA [MFork 2 16 "\x01" (blake "r")]
   , mk "non-32B root with count 1 fails" (BS.replicate 31 0x01) 1 "\x01" "\xaa" []
   , mk "empty 0B root with count 1 fails" "" 1 "\x01" "\xaa" []
-  , mk "Fork with equal nibble fails" forkRoot 3 kA vA [MFork 2 (toInteger (nib pA 2)) "\x01" (blake256 "r")]
-  , mk "Leaf with equal nibble fails" leaf0Root 2 kA vA [MLeaf 0 pA (blake256 "v")]
+  , mk "Fork with equal nibble fails" forkRoot 3 kA vA [MFork 2 (toInteger (nib pA 2)) "\x01" (blake "r")]
+  , mk "Leaf with equal nibble fails" leaf0Root 2 kA vA [MLeaf 0 pA (blake "v")]
   , mk "Branch cursor >= 64 fails" branchRoot 4 kA vA [MBranch 64 (branchNeighbors 0)]
   , mk "Branch skip -1 at cursor 0 fails" branchRoot 4 kA vA [MBranch (-1) (branchNeighbors 0)]
   ]
@@ -432,19 +408,19 @@ rawMembershipCases =
     mk label r c k v pr = ProbeCase label [B r, I c, B k, B v, proofD pr] (maybe Fails (Returns . boolD) (modelVerifyRaw r c k v pr))
     kA = "key-alpha"
     vA = "val-alpha"
-    pA = blake256 kA
-    leaf0Steps = [MLeaf 0 (divergingPath pA 0) (blake256 "other0")]
+    pA = blake kA
+    leaf0Steps = [MLeaf 0 (divergingPath pA 0) (blake "other0")]
     leaf0Root = rootOf kA vA leaf0Steps
-    leaf3Steps = [MLeaf 3 (divergingPath pA 3) (blake256 "other3")]
+    leaf3Steps = [MLeaf 3 (divergingPath pA 3) (blake "other3")]
     leaf3Root = rootOf kA vA leaf3Steps
-    forkSteps = [MFork 2 (toInteger ((nib pA 2 + 1) `mod` 16)) "\x02\x0f" (blake256 "sub")]
+    forkSteps = [MFork 2 (toInteger ((nib pA 2 + 1) `mod` 16)) "\x02\x0f" (blake "sub")]
     forkRoot = rootOf kA vA forkSteps
     branchSteps = [MBranch 1 (branchNeighbors (nib pA 1))]
     branchRoot = rootOf kA vA branchSteps
     deepSteps =
       [ MBranch 0 (branchNeighbors (nib pA 0))
-      , MFork 2 (toInteger ((nib pA 3 + 3) `mod` 16)) "\x00\x09" (blake256 "deep-fork")
-      , MLeaf 1 (divergingPath pA 5) (blake256 "deep-leaf")
+      , MFork 2 (toInteger ((nib pA 3 + 3) `mod` 16)) "\x00\x09" (blake "deep-fork")
+      , MLeaf 1 (divergingPath pA 5) (blake "deep-leaf")
       ]
     deepRoot = rootOf kA vA deepSteps
 
@@ -460,15 +436,15 @@ membershipWithBytesCases =
   , ProbeCase "wrong key_bytes" [mkWit 3 typedCounted singleTypedRoot 1 (I 0) (B "\xaa") [], domainD 3, B typedCounted, I 1, B (serialised (I 1)), B (serialised (B "\xaa"))] (Returns (boolD False))
   , ProbeCase "wrong value_bytes" [mkWit 3 typedCounted singleTypedRoot 1 (I 0) (B "\xaa") [], domainD 3, B typedCounted, I 1, B (serialised (I 0)), B (serialised (B "\xbb"))] (Returns (boolD False))
   , ProbeCase "non-32B phas_root matching counted root fails" [mkWit 3 badLenCounted "short" 1 (I 0) (B "\xaa") [], domainD 3, B badLenCounted, I 1, B "\x01", B "\xaa"] Fails
-  , ProbeCase "equal Fork nibble fails" [mkWit 5 deepCounted deepPhas 4 (I 7) (B "v") [MFork 0 (toInteger (nib pB 0)) "" (blake256 "x")], domainD 5, B deepCounted, I 4, B kB, B vB] Fails
+  , ProbeCase "equal Fork nibble fails" [mkWit 5 deepCounted deepPhas 4 (I 7) (B "v") [MFork 0 (toInteger (nib pB 0)) "" (blake "x")], domainD 5, B deepCounted, I 4, B kB, B vB] Fails
   ]
   where
     typedCounted = modelCommit 3 singleTypedRoot 1
     badLenCounted = modelCommit 3 "short" 1
     kB = "event-key-bytes"
     vB = "event-val-bytes"
-    pB = blake256 kB
-    deepSteps = [MBranch 0 (branchNeighbors (nib pB 0)), MLeaf 2 (divergingPath pB 3) (blake256 "sib")]
+    pB = blake kB
+    deepSteps = [MBranch 0 (branchNeighbors (nib pB 0)), MLeaf 2 (divergingPath pB 3) (blake "sib")]
     deepPhas = rootOf kB vB deepSteps
     deepCounted = modelCommit 5 deepPhas 4
     mkWit d r p c k v pr = Constr 0 [domainD d, B r, B p, I c, k, v, proofD pr]
@@ -494,52 +470,52 @@ nonMembershipCases =
   , malformed "two steps past 64 nibbles returns False" [MBranch 63 (branchNeighbors (nib pN 63)), MBranch 0 (branchNeighbors 0)]
   , malformed "Branch neighbors 127B returns False" [MBranch 0 (BS.replicate 127 0)]
   , malformed "Branch neighbors 129B returns False" [MBranch 0 (BS.replicate 129 0)]
-  , malformed "Fork nibble -1 returns False" [MFork 0 (-1) "" (blake256 "r")]
-  , malformed "Fork nibble 16 returns False" [MFork 0 16 "" (blake256 "r")]
-  , malformed "Fork equal nibble returns False" [MFork 0 (toInteger (nib pN 0)) "" (blake256 "r")]
+  , malformed "Fork nibble -1 returns False" [MFork 0 (-1) "" (blake "r")]
+  , malformed "Fork nibble 16 returns False" [MFork 0 16 "" (blake "r")]
+  , malformed "Fork equal nibble returns False" [MFork 0 (toInteger (nib pN 0)) "" (blake "r")]
   , malformed "Fork root 31B returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "" (BS.replicate 31 1)]
-  , malformed "Fork non-nibble prefix byte 0x10 returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "\x10" (blake256 "r")]
-  , collidingMalformed "Fork non-nibble prefix byte 0x10 (colliding root) returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "\x10" (blake256 "r")]
-  , malformed "Fork prefix too long (>= 64) returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) (BS.replicate 63 0x01) (blake256 "r")]
-  , collidingMalformed "Fork at cursor 63 with empty prefix (colliding root) returns False" [MFork 63 (toInteger ((nib pN 63 + 1) `mod` 16)) "" (blake256 "r")]
-  , malformed "Leaf key 31B returns False" [MLeaf 0 (BS.replicate 31 1) (blake256 "v")]
+  , malformed "Fork non-nibble prefix byte 0x10 returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "\x10" (blake "r")]
+  , collidingMalformed "Fork non-nibble prefix byte 0x10 (colliding root) returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "\x10" (blake "r")]
+  , malformed "Fork prefix too long (>= 64) returns False" [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) (BS.replicate 63 0x01) (blake "r")]
+  , collidingMalformed "Fork at cursor 63 with empty prefix (colliding root) returns False" [MFork 63 (toInteger ((nib pN 63 + 1) `mod` 16)) "" (blake "r")]
+  , malformed "Leaf key 31B returns False" [MLeaf 0 (BS.replicate 31 1) (blake "v")]
   , malformed "Leaf value 31B returns False" [MLeaf 0 (divergingPath pN 0) (BS.replicate 31 1)]
-  , malformed "Leaf equal nibble returns False" [MLeaf 0 pN (blake256 "v")]
-  , collidingMalformed "terminal Leaf disagrees on skipped nibble 0 (even start)" [MLeaf 3 (divergingPath pN 0) (blake256 "v")]
-  , collidingMalformed "terminal Leaf disagrees on skipped nibble 2 (middle byte)" [MLeaf 3 (divergingPath pN 2) (blake256 "v")]
-  , collidingMalformed "terminal Leaf disagrees on skipped odd start nibble" [MBranch 0 (branchNeighbors (nib pN 0)), MLeaf 2 (divergingPath pN 1) (blake256 "v")]
-  , collidingMalformed "terminal Leaf disagrees on skipped odd end nibble" [MBranch 0 (branchNeighbors (nib pN 0)), MLeaf 3 (divergingPath pN 3) (blake256 "v")]
+  , malformed "Leaf equal nibble returns False" [MLeaf 0 pN (blake "v")]
+  , collidingMalformed "terminal Leaf disagrees on skipped nibble 0 (even start)" [MLeaf 3 (divergingPath pN 0) (blake "v")]
+  , collidingMalformed "terminal Leaf disagrees on skipped nibble 2 (middle byte)" [MLeaf 3 (divergingPath pN 2) (blake "v")]
+  , collidingMalformed "terminal Leaf disagrees on skipped odd start nibble" [MBranch 0 (branchNeighbors (nib pN 0)), MLeaf 2 (divergingPath pN 1) (blake "v")]
+  , collidingMalformed "terminal Leaf disagrees on skipped odd end nibble" [MBranch 0 (branchNeighbors (nib pN 0)), MLeaf 3 (divergingPath pN 3) (blake "v")]
   , ProbeCase "non-32B empty phas_root returns False" [mkWit 2 emptyLenCounted "" 1 (B kN) [], domainD 2, B emptyLenCounted, I 1, B kN] (Returns (boolD False))
   , ProbeCase "non-32B 3B phas_root returns False" [mkWit 2 shortLenCounted "abc" 1 (B kN) [], domainD 2, B shortLenCounted, I 1, B kN] (Returns (boolD False))
   ]
   where
     kN = "absent-key-v1"
-    pN = blake256 kN
+    pN = blake kN
     singleCounted = modelCommit 3 singleRawRoot 1
-    leaf3Steps = [MLeaf 3 (divergingPath pN 3) (blake256 "lv3")]
+    leaf3Steps = [MLeaf 3 (divergingPath pN 3) (blake "lv3")]
     leaf3Phas = exclRootOf kN leaf3Steps
     leaf3Counted = modelCommit 2 leaf3Phas 1
-    brLeafSteps = [MBranch 0 (branchNeighbors (nib pN 0)), MLeaf 2 (divergingPath pN 3) (blake256 "blv")]
+    brLeafSteps = [MBranch 0 (branchNeighbors (nib pN 0)), MLeaf 2 (divergingPath pN 3) (blake "blv")]
     brLeafPhas = exclRootOf kN brLeafSteps
     brLeafCounted = modelCommit 2 brLeafPhas 3
-    forkSteps = [MFork 2 (toInteger ((nib pN 2 + 1) `mod` 16)) "\x05\x0a" (blake256 "fk")]
+    forkSteps = [MFork 2 (toInteger ((nib pN 2 + 1) `mod` 16)) "\x05\x0a" (blake "fk")]
     forkPhas = exclRootOf kN forkSteps
     forkCounted = modelCommit 2 forkPhas 2
-    fork0Steps = [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "" (blake256 "fk0")]
+    fork0Steps = [MFork 0 (toInteger ((nib pN 0 + 1) `mod` 16)) "" (blake "fk0")]
     fork0Phas = exclRootOf kN fork0Steps
     fork0Counted = modelCommit 2 fork0Phas 2
     brEmptySteps = [MBranch 1 (branchNeighbors (nib pN 1))]
     brEmptyPhas = exclRootOf kN brEmptySteps
     brEmptyCounted = modelCommit 2 brEmptyPhas 3
     fkLeafSteps =
-      [ MFork 0 (toInteger ((nib pN 0 + 2) `mod` 16)) "\x03" (blake256 "fk1")
-      , MLeaf 1 (divergingPath pN 2) (blake256 "lf1")
+      [ MFork 0 (toInteger ((nib pN 0 + 2) `mod` 16)) "\x03" (blake "fk1")
+      , MLeaf 1 (divergingPath pN 2) (blake "lf1")
       ]
     fkLeafPhas = exclRootOf kN fkLeafSteps
     fkLeafCounted = modelCommit 2 fkLeafPhas 4
     lfLeafSteps =
-      [ MLeaf 0 (divergingPath pN 0) (blake256 "lf0")
-      , MLeaf 2 (divergingPath pN 3) (blake256 "lf2")
+      [ MLeaf 0 (divergingPath pN 0) (blake "lf0")
+      , MLeaf 2 (divergingPath pN 3) (blake "lf2")
       ]
     lfLeafPhas = exclRootOf kN lfLeafSteps
     lfLeafCounted = modelCommit 2 lfLeafPhas 4
@@ -568,7 +544,7 @@ indexedTraceCases =
   , ProbeCase "negative key -1 rejected" [mkTrace 4 rNeg pNeg 5 (-1) (transitionStepD 1 (-1)) [], B rNeg, I 5] (Returns (boolD False))
   , ProbeCase "key == count rejected" [mkTrace 4 rAtCount pAtCount 5 5 (transitionStepD 1 5) [], B rAtCount, I 5] (Returns (boolD False))
   , ProbeCase "wrong expected_count" [mkTrace 4 r2 p2 5 2 step2 [], B r2, I 6] (Returns (boolD False))
-  , ProbeCase "equal Fork nibble fails before schema check" [mkTrace 4 rVer0 pVer0 5 2 (transitionStepD 0 2) [MFork 0 (toInteger (nib (blake256 (serialised (I 2))) 0)) "" (blake256 "x")], B rVer0, I 5] Fails
+  , ProbeCase "equal Fork nibble fails before schema check" [mkTrace 4 rVer0 pVer0 5 2 (transitionStepD 0 2) [MFork 0 (toInteger (nib (blake (serialised (I 2))) 0)) "" (blake "x")], B rVer0, I 5] Fails
   ]
   where
     step0 = transitionStepD 1 0
@@ -611,18 +587,6 @@ adjacentTraceCases =
 
 -- Port adapters ---------------------------------------------------------------
 
-bytesOut :: Term s PByteString -> Term s PData
-bytesOut = pforgetData . pdata
-
-boolOut :: Term s PBool -> Term s PData
-boolOut b = pif b (pconstant (Constr 1 [])) (pconstant (Constr 0 []))
-
-int :: Integer -> Term s (PBuiltinList PData) -> Term s PInteger
-int n xs = pasInt # pat n xs
-
-str :: Integer -> Term s (PBuiltinList PData) -> Term s PByteString
-str n xs = pasByteStr # pat n xs
-
 -- | Verify compile-time-domain @*Of@ variants agree with the independent model across all 7 domains.
 staticDomainTests :: TestTree
 staticDomainTests =
@@ -630,11 +594,11 @@ staticDomainTests =
     mapM_ checkDomain [0 .. 6]
   where
     checkDomain d = do
-      let commitS = compiled (plam $ \r c -> bytesOut (pcommitCountedRootOf d # (pasByteStr # r) # (pasInt # c)))
-          consS = compiled (plam $ \r p c -> boolOut (pcountedRootIsConsistentOf d # (pasByteStr # r) # (pasByteStr # p) # (pasInt # c)))
-          cntS = compiled (plam $ \pr er ec -> boolOut (pverifyRootCountProofOf d # pr # (pasByteStr # er) # (pasInt # ec)))
-          memS = compiled (plam $ \w er ec k v -> boolOut (pverifyRootMembershipWithBytesOf d # w # (pasByteStr # er) # (pasInt # ec) # (pasByteStr # k) # (pasByteStr # v)))
-          nonS = compiled (plam $ \w er ec k -> boolOut (pverifyRootNonMembershipWithKeyBytesOf d # w # (pasByteStr # er) # (pasInt # ec) # (pasByteStr # k)))
+      let commitS = compiled (plam $ \r c -> pbytesD (pcommitCountedRootOf d # (pasByteStr # r) # (pasInt # c)))
+          consS = compiled (plam $ \r p c -> pbool (pcountedRootIsConsistentOf d # (pasByteStr # r) # (pasByteStr # p) # (pasInt # c)))
+          cntS = compiled (plam $ \pr er ec -> pbool (pverifyRootCountProofOf d # pr # (pasByteStr # er) # (pasInt # ec)))
+          memS = compiled (plam $ \w er ec k v -> pbool (pverifyRootMembershipWithBytesOf d # w # (pasByteStr # er) # (pasInt # ec) # (pasByteStr # k) # (pasByteStr # v)))
+          nonS = compiled (plam $ \w er ec k -> pbool (pverifyRootNonMembershipWithKeyBytesOf d # w # (pasByteStr # er) # (pasInt # ec) # (pasByteStr # k)))
           evalD s args = fst (evaluated s args)
           expectD v = Just (PLC.Some (PLC.ValueOf PLC.DefaultUniData v))
           cr = modelCommit d singleRawRoot 1
@@ -658,35 +622,35 @@ tests =
     [ staticDomainTests
     , run
         "transition_trace.commit_counted_root"
-        (plam $ \a -> bytesOut (pcommitCountedRoot # pdomainTag (pat 0 a) # str 1 a # int 2 a))
+        (plam $ \a -> pbytesD (pcommitCountedRoot # pdomainTag (pat 0 a) # pbytes 1 a # pint 2 a))
         commitCases
     , run
         "transition_trace.counted_root_is_consistent"
-        (plam $ \a -> boolOut (pcountedRootIsConsistent # pdomainTag (pat 0 a) # str 1 a # str 2 a # int 3 a))
+        (plam $ \a -> pbool (pcountedRootIsConsistent # pdomainTag (pat 0 a) # pbytes 1 a # pbytes 2 a # pint 3 a))
         consistentCases
     , run
         "transition_trace.verify_root_count_proof"
-        (plam $ \a -> boolOut (pverifyRootCountProof # pat 0 a # pdomainTag (pat 1 a) # str 2 a # int 3 a))
+        (plam $ \a -> pbool (pverifyRootCountProof # pat 0 a # pdomainTag (pat 1 a) # pbytes 2 a # pint 3 a))
         countProofCases
     , run
         "transition_trace.verify_root_membership_raw"
-        (plam $ \a -> boolOut (pverifyRootMembershipRaw # str 0 a # int 1 a # str 2 a # str 3 a # (pasList # pat 4 a)))
+        (plam $ \a -> pbool (pverifyRootMembershipRaw # pbytes 0 a # pint 1 a # pbytes 2 a # pbytes 3 a # (pasList # pat 4 a)))
         rawMembershipCases
     , run
         "transition_trace.verify_root_membership_with_bytes"
-        (plam $ \a -> boolOut (pverifyRootMembershipWithBytes # pat 0 a # pdomainTag (pat 1 a) # str 2 a # int 3 a # str 4 a # str 5 a))
+        (plam $ \a -> pbool (pverifyRootMembershipWithBytes # pat 0 a # pdomainTag (pat 1 a) # pbytes 2 a # pint 3 a # pbytes 4 a # pbytes 5 a))
         membershipWithBytesCases
     , run
         "transition_trace.verify_root_non_membership_with_key_bytes"
-        (plam $ \a -> boolOut (pverifyRootNonMembershipWithKeyBytes # pat 0 a # pdomainTag (pat 1 a) # str 2 a # int 3 a # str 4 a))
+        (plam $ \a -> pbool (pverifyRootNonMembershipWithKeyBytes # pat 0 a # pdomainTag (pat 1 a) # pbytes 2 a # pint 3 a # pbytes 4 a))
         nonMembershipCases
     , run
         "transition_trace.verify_indexed_trace_proof"
-        (plam $ \a -> boolOut (pverifyIndexedTraceProof # pat 0 a # str 1 a # int 2 a))
+        (plam $ \a -> pbool (pverifyIndexedTraceProof # pat 0 a # pbytes 1 a # pint 2 a))
         indexedTraceCases
     , run
         "transition_trace.verify_adjacent_trace_proof"
-        (plam $ \a -> boolOut (pverifyAdjacentTraceProof # pat 0 a # str 1 a # int 2 a))
+        (plam $ \a -> pbool (pverifyAdjacentTraceProof # pat 0 a # pbytes 1 a # pint 2 a))
         adjacentTraceCases
     ]
   where

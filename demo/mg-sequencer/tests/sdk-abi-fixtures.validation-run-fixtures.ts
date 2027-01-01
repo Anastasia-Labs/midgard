@@ -7,7 +7,7 @@ export const sourceKeyOpeningFixtures = (
   withdrawalSourceMembership: SDK.WithdrawalSourceMembershipProof,
   depositSourceMembership: SDK.DepositSourceLeafMembershipProof,
 ) => {
-  const sourceMemberships = {
+  return {
     withdrawal: {
       WithdrawalKeyOpening: {
         withdrawal_id: withdrawalSourceMembership.key,
@@ -25,5 +25,4 @@ export const sourceKeyOpeningFixtures = (
       },
     },
   } satisfies Record<string, SDKFraudProof.SourceKeyOpening>;
-  return sourceMemberships;
 };

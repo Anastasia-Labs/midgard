@@ -49,8 +49,6 @@ export type EventLookupQuery = Readonly<{
   eventId?: Buffer;
   cardanoTxHash?: Buffer;
 }>;
-export type DepositLookupQuery = EventLookupQuery;
-export type WithdrawalLookupQuery = EventLookupQuery;
 
 export type DepositLookupResult =
   | Readonly<{ kind: "found"; deposit: FollowerDepositRecord }>
@@ -80,11 +78,9 @@ export type L1EventsReader = Readonly<{
    */
   pendingWithdrawals(): Promise<OutputExclusion>;
   /** Resolves one L1 deposit by `eventId` and/or `cardanoTxHash`. */
-  lookupDeposit(query: DepositLookupQuery): Promise<DepositLookupResult>;
+  lookupDeposit(query: EventLookupQuery): Promise<DepositLookupResult>;
   /** Resolves one L1 withdrawal by `eventId` and/or `cardanoTxHash`. */
-  lookupWithdrawal(
-    query: WithdrawalLookupQuery,
-  ): Promise<WithdrawalLookupResult>;
+  lookupWithdrawal(query: EventLookupQuery): Promise<WithdrawalLookupResult>;
   /** The events due after `afterMs`, latest first. */
   pendingEvents(
     kind: EventKind,
@@ -359,7 +355,7 @@ export const createFollowerL1EventsReader = (
     },
 
     lookupDeposit: async (
-      query: DepositLookupQuery,
+      query: EventLookupQuery,
     ): Promise<DepositLookupResult> => {
       const found = await lookupEventRow(
         store,
@@ -373,7 +369,7 @@ export const createFollowerL1EventsReader = (
     },
 
     lookupWithdrawal: async (
-      query: WithdrawalLookupQuery,
+      query: EventLookupQuery,
     ): Promise<WithdrawalLookupResult> => {
       const found = await lookupEventRow(
         store,

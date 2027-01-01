@@ -50,6 +50,7 @@ import {
   unavailableProtocolInfoStatuses,
 } from "./provider/transport.js";
 import {
+  type AcknowledgedSubmittedTx,
   getTxStatusesWithRecovery,
   recoverAcknowledgedTxStatus,
 } from "./provider/tx-status-batch.js";
@@ -92,12 +93,6 @@ const midgardNodeProviderConstructorToken = Symbol(
  * the node lost; the oldest is forgotten first. */
 const ACKNOWLEDGED_TX_CAPACITY = 1_024;
 
-/** A tx the node acknowledged (200 or 202) and has not settled yet. */
-type AcknowledgedTx = {
-  readonly txHex: string;
-  resubmitted: boolean;
-};
-
 /** A `/tx-status` answer after which the node keeps the tx for good. */
 const settledTxStatusKinds: ReadonlySet<TxStatus["kind"]> = new Set([
   "accepted",
@@ -129,7 +124,7 @@ export class MidgardNodeProvider implements MidgardProvider {
   private protocolInfoInFlight?: Promise<MidgardProtocolInfo>;
   /** Acknowledged txs by id, oldest first (design D9: a 202 means accepted,
    * not stored, so the node can lose one). */
-  private readonly acknowledged = new Map<string, AcknowledgedTx>();
+  private readonly acknowledged = new Map<string, AcknowledgedSubmittedTx>();
 
   private constructor(
     options: MidgardNodeProviderOptions,

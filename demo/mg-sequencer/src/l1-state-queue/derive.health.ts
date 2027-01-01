@@ -6,6 +6,7 @@ import {
   walkLinkedQueue,
 } from "@al-ft/midgard-l1-follower";
 
+import { asBuffer, outRefText } from "./landed.core.js";
 import {
   STATE_QUEUE_HEALTH_TABLE,
   STATE_QUEUE_OUTPUTS_TABLE,
@@ -26,12 +27,6 @@ export type QueueHealthState = Readonly<{
   nodeCount: number;
   policyOutputCount: number;
 }>;
-
-const asBuffer = (value: unknown): Buffer =>
-  Buffer.isBuffer(value) ? value : Buffer.from(value as Uint8Array);
-
-const outRefText = (txHash: Buffer, index: number): string =>
-  `${txHash.toString("hex")}#${index.toString()}`;
 
 export const readCurrentHealthIn = async (
   tx: SqlTx,

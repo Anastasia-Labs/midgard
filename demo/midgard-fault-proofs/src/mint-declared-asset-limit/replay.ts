@@ -9,8 +9,6 @@ import { Data } from "@lucid-evolution/lucid";
 
 import {
   type AcceptedTransactionEvidence,
-  acceptedTransactionEvidence,
-  type AcceptedTransactionSource,
   type AuthenticatedRawTransaction,
 } from "../evidence/accepted-transactions.js";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
@@ -59,8 +57,6 @@ export type MintDeclaredAssetLimitReplayDetection = DetectionSubject &
     forcedIndex?: number;
   }>;
 
-export type AuthenticatedMintDeclaredAssetLimitRawTransaction =
-  AuthenticatedRawTransaction;
 export type MintDeclaredAssetLimitRawBlockEvidence =
   AcceptedTransactionEvidence &
     Readonly<{ schemaVersion: typeof MINT_DECLARED_ASSET_LIMIT_RAW_EVIDENCE }>;
@@ -73,15 +69,8 @@ export const mintDeclaredAssetLimitFromAcceptedTransactions = (
     ...accepted,
   });
 
-export const mintDeclaredAssetLimitRawBlockEvidenceFromVerifiedPayload = async (
-  input: AcceptedTransactionSource,
-): Promise<MintDeclaredAssetLimitRawBlockEvidence> =>
-  mintDeclaredAssetLimitFromAcceptedTransactions(
-    await acceptedTransactionEvidence(input),
-  );
-
 const acceptedEvidence = (
-  transaction: AuthenticatedMintDeclaredAssetLimitRawTransaction,
+  transaction: AuthenticatedRawTransaction,
   policyIndex: number,
 ): MintDeclaredAssetLimitEvidence | null => {
   if (transaction.material.canonical.validity !== "TxIsValid") return null;
@@ -361,5 +350,3 @@ export const prepareMintDeclaredAssetLimitForcedArtifact = async (
     forcedSourceCbor,
   });
 };
-
-export { buildForcedTransactionLeafMembershipProof };

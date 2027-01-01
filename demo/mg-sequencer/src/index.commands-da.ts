@@ -259,9 +259,7 @@ export const registerDaCommands = (program: Command): void => {
       "Public retained-DA DNS/IP (defaults to --committee-public-host)",
     )
     .option("--out <path>", "Write manifest JSON to this path")
-    .action(async (options) => {
-      const opts =
-        typeof options.opts === "function" ? options.opts() : options;
+    .action(async (opts) => {
       try {
         const committeeMembers = parseDaLibp2pCommitteeMembers(
           opts.committeeMember,
@@ -362,9 +360,7 @@ export const registerDaCommands = (program: Command): void => {
       "Environment inheritance mode: process or none",
       "process",
     )
-    .action(async (options) => {
-      const opts =
-        typeof options.opts === "function" ? options.opts() : options;
+    .action(async (opts) => {
       try {
         const { env } = await buildE2EProcessEnv({
           cwd: process.cwd(),

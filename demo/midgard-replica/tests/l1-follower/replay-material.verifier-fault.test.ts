@@ -15,10 +15,7 @@ import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
-import {
-  createLedgerStore,
-  createMemoryLedgerStorage,
-} from "@al-ft/midgard-fault-proofs/ledger-store";
+import { memoryLedger } from "@al-ft/midgard-fault-proofs/test-support/fixture-ledger";
 import { oracleLedgerRoot } from "@al-ft/midgard-fault-proofs/test-support/ledger-root-oracle";
 import { watcherReplayMaterial } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherUserEvent } from "@al-ft/midgard-replica/user-event";
@@ -63,15 +60,6 @@ const address = CML.EnterpriseAddress.new(
 const value: SDK.Value = new Map([["", new Map([["", 7_000_000n]])]]);
 const eventId = { transactionId: "cd".repeat(32), outputIndex: 0n };
 const header = { startTime: 0n, endTime: 10n } as SDK.Header;
-
-/** A ledger holding exactly `entries`. */
-const ledgerOf = async (
-  entries: readonly { readonly outRef: Buffer; readonly output: Buffer }[],
-) =>
-  createLedgerStore(createMemoryLedgerStorage()).admit(
-    entries,
-    await oracleLedgerRoot(entries),
-  );
 
 /** A withdrawal event, the ledger it spends from, and its committed verdict. */
 const withdrawal = async (signed: "honest" | "wrong") => {
@@ -118,6 +106,7 @@ const withdrawal = async (signed: "honest" | "wrong") => {
     event: async () =>
       ({ inclusionTime: "5", eventCborHex }) as unknown as WatcherUserEvent,
   });
+  const entries = [{ outRef: ledgerOutRef, output: ledgerOutput }];
   return {
     verdict,
     replay: async () =>
@@ -128,9 +117,7 @@ const withdrawal = async (signed: "honest" | "wrong") => {
             Data.to(eventId, SDK.OutputReference),
             verdict.settlementEventInfo.toString("hex"),
           ],
-          ledger: await ledgerOf([
-            { outRef: ledgerOutRef, output: ledgerOutput },
-          ]),
+          ledger: await memoryLedger(entries, await oracleLedgerRoot(entries)),
         }),
       ),
     ledgerKey: ledgerOutRef.toString("hex"),

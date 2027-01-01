@@ -69,7 +69,6 @@ export const runMergeAttempt = (): Effect.Effect<
     const candidate = yield* fetchCanonicalMergeCandidateReadiness(
       lucid.mergeApi,
       fetchConfig,
-      contracts,
     );
     if (candidate.status !== "candidate") {
       yield* Ref.set(globals.BLOCKS_IN_QUEUE, 0);

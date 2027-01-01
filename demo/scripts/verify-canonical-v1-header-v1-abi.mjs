@@ -57,7 +57,6 @@ const FIELD_COUNT = 17;
  */
 export const assertHeaderV1AbiContract = (value) => {
   const contract = requireRecord(value, "contract");
-  requireString(contract.schema, "contract.schema");
   if (contract.schema !== "midgard-header-v1-abi-v1") {
     throw contractError("contract.schema must be midgard-header-v1-abi-v1");
   }
@@ -237,7 +236,6 @@ export const extractHeaderV1Blueprint = (blueprint) => {
         `blueprint Header field ${index.toString()}`,
       );
       return {
-        index,
         name: requireString(
           entry.title,
           `blueprint Header field ${index.toString()}.title`,
@@ -281,7 +279,6 @@ export const extractHeaderV1SdkSchema = (schema) => {
       constructorTag: 0,
       constructorArity: entries.length,
       fields: entries.map(([name, field], index) => ({
-        index,
         name: requireString(name, `SDK Header field ${index.toString()}.name`),
         type: schemaKind(field),
       })),
@@ -302,7 +299,6 @@ export const extractHeaderV1SdkSchema = (schema) => {
         `SDK Header field ${index.toString()}`,
       );
       return {
-        index,
         name: requireString(
           entry.title,
           `SDK Header field ${index.toString()}.title`,
@@ -345,7 +341,6 @@ export const verifyHeaderV1Abi = ({
     "blueprint constructor arity",
   );
   for (const [index, field] of actualBlueprint.fields.entries()) {
-    compare(field.index, index, `blueprint field ${index.toString()} index`);
     compare(
       field.name,
       normalized.names[index],
@@ -375,7 +370,6 @@ export const verifyHeaderV1Abi = ({
     "SDK constructor arity",
   );
   for (const [index, field] of actualSdk.fields.entries()) {
-    compare(field.index, index, `SDK field ${index.toString()} index`);
     compare(
       field.name,
       normalized.sdkNames[index],

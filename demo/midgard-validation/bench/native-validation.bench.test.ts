@@ -92,7 +92,7 @@ const makeFastSigner = () => {
     sig.copy(item, 37);
     return item;
   };
-  return { rawPub, keyHash, address, signWitnessItem };
+  return { address, signWitnessItem };
 };
 
 const buildPlutusV3ContextHashingScript = () => {
@@ -379,7 +379,6 @@ describe("native Rust V1 validation & block replay throughput benchmarks", () =>
     expect(mixedReplay.totalMem).toBeGreaterThan(0n);
     report("replay-plutus20-100k", tMixed0 - packMixedStart, mixedReplayMs);
 
-    // Assert target bounds
     expect(statelessTps).toBeGreaterThanOrEqual(30_000);
     expect(transferReplayMs).toBeLessThan(1_500);
     expect(mixedReplayMs).toBeLessThan(8_000);

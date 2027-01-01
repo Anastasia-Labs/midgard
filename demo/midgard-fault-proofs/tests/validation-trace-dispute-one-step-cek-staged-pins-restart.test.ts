@@ -10,7 +10,7 @@
  * runs their plans stage; once a thread stands mid-chain, by the out-refs
  * its move read. That no sweep opens before that first observation is the
  * view's own (proof-materials-view.test.ts). */
-import type { UTxO } from "@lucid-evolution/lucid";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -34,9 +34,6 @@ const drive = stagedDrive({ releaseDepth: RELEASE_DEPTH });
 
 /** The holders past the PrepareSelected move and short of the settle. */
 const MID_CHAIN: readonly string[] = ["core", ...STAGED_BYTES_ARMS];
-
-const labelOf = ({ txHash, outputIndex }: UTxO) =>
-  `${txHash}#${outputIndex.toString()}`;
 
 /** The staging outputs the ledger shows staged that are live. */
 const liveStaged = async () => {
@@ -64,7 +61,7 @@ const expectHeldFromTheFirstObservation = async (held: readonly string[]) => {
     }),
   };
   const sweepable = async () =>
-    (await signer.proofMaterials.sweepable(PAGE)).map(labelOf);
+    (await signer.proofMaterials.sweepable(PAGE)).map(outRefLabel);
   expect(await sweepable()).toEqual(expect.arrayContaining([...held]));
   const asked = await probeRestart(
     (wrap) =>

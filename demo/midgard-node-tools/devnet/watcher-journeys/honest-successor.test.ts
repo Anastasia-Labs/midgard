@@ -174,11 +174,9 @@ describe("stack successor", () => {
     await port.commit(drill.correction);
     expect(
       JSON.parse(await readFile(join(drill.directory, "refusal.json"), "utf8")),
-    ).toMatchObject({ faultTail: { ourShifts: [] } });
-    expect(
-      JSON.parse(await readFile(join(drill.directory, "refusal.json"), "utf8"))
-        .faultTail.commitBasePendingAt,
-    ).toEqual(expect.any(String));
+    ).toMatchObject({
+      faultTail: { ourShifts: [], commitBasePendingAt: expect.any(String) },
+    });
   });
 
   it("passes a fault the watcher removed before our first shift as not reached, with its evidence", async () => {

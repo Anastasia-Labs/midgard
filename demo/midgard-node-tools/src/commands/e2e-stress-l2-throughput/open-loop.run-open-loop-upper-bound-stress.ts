@@ -119,10 +119,9 @@ export const runOpenLoopUpperBoundStress = async (
     corpusPath: config.corpusPath,
     records: submitRecords,
   });
-  const corpusRows = submitRecords.flatMap((record) => {
-    const row = corpusRowsByTxHash.get(record.txHash);
-    return row === undefined ? [] : [row];
-  });
+  const corpusRows = submitRecords.map(
+    (record) => corpusRowsByTxHash.get(record.txHash)!,
+  );
   const scheduledTotal =
     (measuredStage?.scheduledStarts ?? submitRecords.length) +
     (measuredStage?.missedStarts ?? 0);
@@ -259,10 +258,9 @@ export const runOpenLoopUpperBoundStress = async (
   const rejectedTxHashes = new Set(
     (metricsDbSources?.l2Rejections ?? []).map((row) => row.txHash),
   );
-  const corpusByTxHash = new Map(corpus.rows.map((row) => [row.txHash, row]));
-  const transactions: E2EL2StressTransaction[] = submitResult.records
-    .map((record, index): E2EL2StressTransaction => {
-      const corpusRow = corpusByTxHash.get(record.txHash)!;
+  const transactions: E2EL2StressTransaction[] = submitResult.records.map(
+    (record, index): E2EL2StressTransaction => {
+      const corpusRow = corpusRowsByTxHash.get(record.txHash)!;
       const successfulSubmit =
         record.statusCode !== null &&
         record.statusCode >= 200 &&
@@ -301,8 +299,8 @@ export const runOpenLoopUpperBoundStress = async (
         workerIndex: 0,
         walletSeedSource: corpusRow.senderWalletId,
       };
-    })
-    .sort((left, right) => left.index - right.index);
+    },
+  );
   const finishedAtDate = now();
   const finishedAt = finishedAtDate.toISOString();
   const submittedCount = transactions.filter(
@@ -324,7 +322,6 @@ export const runOpenLoopUpperBoundStress = async (
     observedCommittedCount: 0,
     startedAt,
     submissionFinishedAt,
-    finishedAt,
     transactions,
     ...(metricsDbSources === undefined ? {} : { dbSources: metricsDbSources }),
     ...(runtime.fullFinalityDrainProof === undefined

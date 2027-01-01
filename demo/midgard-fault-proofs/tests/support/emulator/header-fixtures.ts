@@ -16,6 +16,7 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
+import { buildCountedRoot } from "../../../src/transition-trace/phas.js";
 import { encodeData } from "../../../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
 
 export const SETUP_OUTPUT_INDEX = {
@@ -199,3 +200,15 @@ export const transitionTraceDaEntry = <
   encodeData(key, keySchema).toString("hex"),
   encodeData(value, valueSchema).toString("hex"),
 ];
+
+export const countedRootOfHexEntries = async (
+  domain: Parameters<typeof buildCountedRoot>[0],
+  entries: readonly (readonly [string, string])[],
+) =>
+  await buildCountedRoot(
+    domain,
+    entries.map(([key, value]) => ({
+      key: Buffer.from(key, "hex"),
+      value: Buffer.from(value, "hex"),
+    })),
+  );

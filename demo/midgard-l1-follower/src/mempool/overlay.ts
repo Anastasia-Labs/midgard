@@ -24,7 +24,7 @@ import { decodeTransaction } from "../decode/tx.js";
 import { toLucidUtxo } from "../provider/utxo.js";
 import type { OutRef } from "../types.js";
 
-/** One output in canonical CBOR, as an admitted snapshot holds it. */
+/** One output in the exact bytes its transaction body holds. */
 export type RawOutput = Readonly<{
   /** `${txHash}#${index}`. */
   outRef: string;
@@ -68,6 +68,32 @@ export type PendingOverlay = Readonly<{
 const label = (outRef: OutRef): string =>
   `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
 
+/**
+ * `output` as a raw output, without re-encoding it. Canonical CBOR puts
+ * shorter map keys first, which changes the pair order that on-chain payload
+ * hashes commit to.
+ */
+export const rawOutput = (
+  outRef: string,
+  output: CML.TransactionOutput,
+): RawOutput => {
+  const datum = output.datum();
+  const inline = datum?.as_datum();
+  const scriptRef = output.script_ref();
+  try {
+    return Object.freeze({
+      outRef,
+      outputCbor: output.to_cbor_hex(),
+      datumCbor: inline?.to_cbor_hex() ?? null,
+      referenceScriptCbor: scriptRef?.to_cbor_hex() ?? null,
+    });
+  } finally {
+    scriptRef?.free();
+    inline?.free();
+    datum?.free();
+  }
+};
+
 /** The outputs of the transaction `txHash`, as raw outputs; frees each. */
 const rawOutputsOf = (
   txHash: string,
@@ -76,20 +102,9 @@ const rawOutputsOf = (
   Object.freeze(
     Array.from({ length: outputs.len() }, (_, index) => {
       const output = outputs.get(index);
-      const datum = output.datum();
-      const inline = datum?.as_datum();
-      const scriptRef = output.script_ref();
       try {
-        return Object.freeze({
-          outRef: `${txHash}#${index.toString()}`,
-          outputCbor: output.to_canonical_cbor_hex(),
-          datumCbor: inline?.to_canonical_cbor_hex() ?? null,
-          referenceScriptCbor: scriptRef?.to_canonical_cbor_hex() ?? null,
-        });
+        return rawOutput(`${txHash}#${index.toString()}`, output);
       } finally {
-        scriptRef?.free();
-        inline?.free();
-        datum?.free();
         output.free();
       }
     }),

@@ -80,8 +80,6 @@ it("revokes the old fork height before rollback I/O and restores it only from an
   };
   await forward(35);
   expect(recorder.observedBlockNo()).toBe(35n);
-  // An inclusion at block 6 looked depth 30 on the discarded branch.
-  expect(recorder.observedBlockNo()! - 6n + 1n).toBe(30n);
   const rollingBack = onEvent({
     schemaVersion: "midgard-watcher-native-chain-sync-v1",
     kind: "roll_backward",
@@ -102,7 +100,6 @@ it("revokes the old fork height before rollback I/O and restores it only from an
   expect(recorder.observedBlockNo()).toBeUndefined();
   await forward(34);
   expect(recorder.observedBlockNo()).toBe(34n);
-  expect(recorder.observedBlockNo()! - 6n + 1n).toBe(29n);
   await recorder.close();
 });
 

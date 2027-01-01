@@ -47,9 +47,6 @@ export const insertEntry = (
     sqlErrorToDatabaseError(tableName, "Failed to insert the given UTxO"),
   );
 
-/**
- * Bulk-inserts user events, returning early when the batch is empty.
- */
 export const insertEntries = (
   tableName: string,
   entries: Entry[],
@@ -88,10 +85,9 @@ export const retrieveTimeBoundEntries = (
       `${tableName} db: attempt to retrieveTimeBoundEntries`,
     );
     const sql = yield* SqlClient.SqlClient;
-    const result = yield* sql<Entry>`SELECT * FROM ${sql(
+    return yield* sql<Entry>`SELECT * FROM ${sql(
       tableName,
     )} WHERE ${startTime} < ${sql(Columns.INCLUSION_TIME)} AND ${sql(Columns.INCLUSION_TIME)} <= ${endTime}`;
-    return result;
   }).pipe(
     Effect.withLogSpan(`retrieveTimeBoundEntries ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -100,9 +96,6 @@ export const retrieveTimeBoundEntries = (
     sqlErrorToDatabaseError(tableName, "Failed to retrieve all UTxOs"),
   );
 
-/**
- * Returns the entire user-event table without applying any time filtering.
- */
 export const retrieveAllEntries = (
   tableName: string,
 ): Effect.Effect<readonly Entry[], DatabaseError, Database> =>
@@ -118,9 +111,6 @@ export const retrieveAllEntries = (
     sqlErrorToDatabaseError(tableName, "Failed to retrieve all UTxOs"),
   );
 
-/**
- * Deletes the user events identified by the given event ids.
- */
 export const delEntries = (
   tableName: string,
   ids: Buffer[],

@@ -2,10 +2,8 @@ import { encodeMidgardTxOutput } from "@al-ft/lucid-midgard";
 import {
   decodeMidgardTxOutput as decodeCoreMidgardTxOutput,
   encodeMidgardSpendInputItem,
-  encodeMidgardTxOutput as encodeCoreMidgardTxOutput,
   hashMidgardVersionedScript,
   type MidgardTxOutput,
-  protectMidgardAddress,
 } from "@al-ft/midgard-core/codec";
 import { CML } from "@lucid-evolution/lucid";
 
@@ -83,14 +81,6 @@ export const makeMidgardTxOutput = (
     ...decodeCoreMidgardTxOutput(cbor),
     to_cbor_bytes: () => Buffer.from(cbor),
   };
-};
-
-export const protectOutputAddressBytes = (outputCbor: Uint8Array): Buffer => {
-  const output = decodeCoreMidgardTxOutput(outputCbor);
-  return encodeCoreMidgardTxOutput({
-    ...output,
-    address: protectMidgardAddress(output.address),
-  });
 };
 
 export const hashPlutusV3Script = (scriptBytes: Uint8Array): string =>

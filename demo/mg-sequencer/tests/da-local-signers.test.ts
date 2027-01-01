@@ -21,7 +21,7 @@ describe("splitPackedHex", () => {
   it("splits a packed set into fixed-width lowercase chunks", () => {
     expect(
       splitPackedHex(
-        ("AB".repeat(32) + "cd".repeat(32)).toString(),
+        "AB".repeat(32) + "cd".repeat(32),
         VERIFICATION_KEY_HEX_LENGTH,
         "DA committee",
       ),

@@ -1,5 +1,6 @@
 import { CML, type UTxO } from "@lucid-evolution/lucid";
 
+import { convergeFee } from "./fee-convergence.js";
 import {
   CARDANO_BOUNDARY_OBSERVER_TTL,
   type SignedCardanoCollectionCandidate,
@@ -105,21 +106,11 @@ export const buildSignedCardanoObserverNativeScriptsCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_no_script_fee(signed.transaction, linearFee);
-    if (nextFee === fee) {
-      return {
-        requestedItemCount: requestedObserverCount,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Cardano observer/native-script candidate ${requestedObserverCount.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) => CML.min_no_script_fee(transaction, linearFee),
+    requestedItemCount: requestedObserverCount,
+    label: "Cardano observer/native-script",
+  });
 };

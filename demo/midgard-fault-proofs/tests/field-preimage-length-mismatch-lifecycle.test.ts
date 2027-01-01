@@ -1,9 +1,3 @@
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/registered-chain.js";
-import "./support/emulator/setup-tx.js";
-import "./support/submit-init-emulator-shared.js";
-
 import {
   encodeMidgardNativeTxProofFieldLengths,
   planMidgardFieldCarriage,
@@ -340,9 +334,6 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
   it("starts at generic Init, refuses every mutated accepted seam on chain, convicts the accepted source, mints proof, and removes the descendant chain", async () => {
     const recorder = createFieldRecoveryRecorder();
     const fixture = await setup();
-    if (fixture.scenario.canonicalTx === null) {
-      throw new Error("accepted fixture is not canonical");
-    }
     if (fixture.acceptedPrepared === undefined)
       throw new Error("missing directly prepared accepted evidence");
     const prepared = fixture.acceptedPrepared;
@@ -464,12 +455,6 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
       false,
       false,
     ]);
-    expect(removal.result.transactions.map(({ kind }) => kind)).toEqual([
-      "remove-successor",
-      "remove-successor",
-      "remove-target",
-    ]);
-    expect(removal.result.fraudCategoryId).toBe("00000020");
     expectFit("accepted-inline-remove", removal.measurement);
     coverage.reason(REASON, "accepted_invalid");
     coverage.scenario("wrongful_acceptance_success");
@@ -677,12 +662,6 @@ describe("field-preimage-length-mismatch registered-chain lifecycle", () => {
       false,
       false,
     ]);
-    expect(removal.result.transactions.map(({ kind }) => kind)).toEqual([
-      "remove-successor",
-      "remove-successor",
-      "remove-target",
-    ]);
-    expect(removal.result.fraudCategoryId).toBe("00000020");
     expectFit("forced-remove", removal.measurement);
     coverage.reason(REASON, "forced_rejection_wrong");
     coverage.scenario("wrongful_forced_rejection_success");

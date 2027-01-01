@@ -26,19 +26,13 @@ import {
   createWatcherOperationsSink,
   createWatcherOperationsView,
 } from "../../src/runtime/operations-observability.js";
-import { observation } from "../fault-proofs/fault-decision-bridge.observation.js";
+import {
+  observation,
+  testAvailabilityAuthority as availabilityAuthority,
+} from "../fault-proofs/fault-decision-bridge.observation.js";
 import { supervisor } from "./operations-observability.supervisor.js";
 
 const MANIFEST = "11".repeat(28);
-
-const availabilityAuthority = () => ({
-  deploymentIdentity: "c7".repeat(28),
-  responseGeometry: SDKDa.availabilityResponseGeometry({
-    chunkByteLength: 4096,
-    trancheByteLength: 64 * 1024,
-    maxTrancheCount: 1024,
-  }),
-});
 
 const sample = (
   text: string,

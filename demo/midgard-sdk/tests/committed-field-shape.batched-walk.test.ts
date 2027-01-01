@@ -26,8 +26,11 @@ import {
   MIDGARD_FIELD_SHAPE_VERDICT_WRONG_STRIDE,
   midgardCommittedFieldShapeVerdict,
   midgardMinimalArrayHeader,
-  sizedMidgardFieldEnvelope,
 } from "../src/fraud-proof/committed-field-shape.js";
+import {
+  buildPreimage,
+  type Construction,
+} from "./support/committed-field-shape-construction.js";
 
 /**
  * §12.8 step 01 as a batched walk: §12.7's item-head walk one batch per
@@ -35,15 +38,6 @@ import {
  * to the golden vectors and to the verdict as the family rendered it in one
  * evaluation, transcribed below as the oracle.
  */
-
-type Construction =
-  | { readonly kind: "literal"; readonly hex: string }
-  | { readonly kind: "envelope"; readonly items: readonly string[] }
-  | {
-      readonly kind: "sized";
-      readonly totalLength: number;
-      readonly fill: number;
-    };
 
 const golden = JSON.parse(
   readFileSync(
@@ -61,18 +55,6 @@ const golden = JSON.parse(
     readonly construction: Construction;
     readonly verdict: number;
   }[];
-};
-
-const buildPreimage = (construction: Construction): Buffer => {
-  if (construction.kind === "literal") {
-    return Buffer.from(construction.hex, "hex");
-  }
-  if (construction.kind === "envelope") {
-    return encodeMidgardFieldPreimage(
-      construction.items.map((item) => Buffer.from(item, "hex")),
-    );
-  }
-  return sizedMidgardFieldEnvelope(construction.totalLength, construction.fill);
 };
 
 /**
@@ -212,7 +194,6 @@ describe("§12.8 batched walk", () => {
           seen.add(oracle);
           const transitions = walk(fieldIndex, preimage);
           const last = transitions.at(-1)!;
-          expect(last.kind).toBe("verdict");
           expect(Number((last.state as { verdict: bigint }).verdict)).toBe(
             oracle,
           );

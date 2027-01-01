@@ -35,6 +35,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { countedMachineTransactionChunkSteps } from "../src/validation-machine/index.js";
+import { alwaysSucceedsCompiledCode } from "./helpers/always-succeeds-blueprint.js";
 import { runMaxDepthCmlOperation } from "./helpers/cml-max-depth-runner.js";
 import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
@@ -62,7 +63,6 @@ import {
   type RawSignedCardanoUnaryRedeemerCandidate,
 } from "./helpers/unary-depth-candidate.js";
 import {
-  alwaysSucceedsCompiledCode,
   MAXIMUM_UNARY_DEPTH_ACCEPTED_COUNT,
   MAXIMUM_UNARY_DEPTH_ACCEPTED_SIGNED_BYTES,
   MAXIMUM_UNARY_DEPTH_ADJACENT_COUNT,
@@ -76,35 +76,84 @@ import {
   runtimeUnaryDepthWitness,
 } from "./plutus-data-unary-depth-boundary.maximum-unary-redeemer-depth-terminal-vector.js";
 
-if (alwaysSucceedsCompiledCode === undefined) {
-  throw new Error(
-    "Missing always-succeeds blueprint entry midgard.deposit_spend.else",
-  );
-}
-
 const unaryRedeemerSpendingScript: SpendingValidator = {
   type: "PlutusV3",
   script: applyDoubleCborEncoding(alwaysSucceedsCompiledCode),
 };
 
+const makeFundedEmulator = () => {
+  const privateKey = deterministicCardanoBoundaryPrivateKey(0);
+  const funder = {
+    seedPhrase: "",
+    privateKey: privateKey.to_bech32(),
+    address: CML.EnterpriseAddress.new(
+      0,
+      CML.Credential.new_pub_key(privateKey.to_public().hash()),
+    )
+      .to_address()
+      .to_bech32(),
+    assets: { lovelace: 40_000_000_000n },
+  };
+  const emulator = new Emulator(
+    [funder],
+    PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
+  );
+  return { privateKey, funder, emulator };
+};
+
+const expectRetainedRoundTrip = (
+  retained: Awaited<
+    ReturnType<typeof exerciseMidgardRetainedDaCanonicalBoundary>
+  >,
+  canonicalBytes: Buffer,
+  revealStepCount: number,
+): void => {
+  expect(retained.normal.sourceKind).toBe("normal");
+  expect(retained.forced.sourceKind).toBe("forced");
+  expect(retained.normal.retainedPreimageBytes).toBe(canonicalBytes.length);
+  expect(retained.forced.retainedPreimageBytes).toBe(canonicalBytes.length - 1);
+  expect(retained.normal.reconstructedCanonicalBytes).toBe(
+    canonicalBytes.length,
+  );
+  expect(retained.forced.reconstructedCanonicalBytes).toBe(
+    canonicalBytes.length - 1,
+  );
+  expect(retained.normal.revealStepCount).toBe(revealStepCount);
+  expect(retained.forced.revealStepCount).toBe(revealStepCount);
+  // Canonical maximum signed-byte and digest identity, not only byte counts:
+  // Both source kinds rebuild their exact bytes. The body ID stays the
+  // same, while the encoding and source commitment are distinct.
+  const canonicalDigestHex = computeHash32(canonicalBytes).toString("hex");
+  const forcedDigestHex = computeHash32(
+    encodeMidgardForcedTxCanonical(
+      materializeMidgardForcedTxFromCanonical(
+        decodeMidgardNativeTxFullFromCanonicalCbor(canonicalBytes),
+      ),
+    ),
+  ).toString("hex");
+  expect({
+    normalRetained: retained.normal.retainedPreimageDigestHex,
+    normalReconstructed: retained.normal.reconstructedCanonicalDigestHex,
+    forcedRetained: retained.forced.retainedPreimageDigestHex,
+    forcedReconstructed: retained.forced.reconstructedCanonicalDigestHex,
+  }).toEqual({
+    normalRetained: canonicalDigestHex,
+    normalReconstructed: canonicalDigestHex,
+    forcedRetained: forcedDigestHex,
+    forcedReconstructed: forcedDigestHex,
+  });
+  expect(retained.normal.transactionIdHex).toBe(
+    retained.forced.transactionIdHex,
+  );
+  expect(retained.normal.transactionCommitmentHex).not.toBe(
+    retained.forced.transactionCommitmentHex,
+  );
+  expect(retained.normal.transactionIdHex).toBe(retained.transactionIdHex);
+};
+
 describe("canonical V1 Plutus Data unary-depth boundary", () => {
   it("derives the signed capacity boundary and exhaustively traverses its unary datum", async () => {
-    const privateKey = deterministicCardanoBoundaryPrivateKey(0);
-    const funder = {
-      seedPhrase: "",
-      privateKey: privateKey.to_bech32(),
-      address: CML.EnterpriseAddress.new(
-        0,
-        CML.Credential.new_pub_key(privateKey.to_public().hash()),
-      )
-        .to_address()
-        .to_bech32(),
-      assets: { lovelace: 40_000_000_000n },
-    };
-    const emulator = new Emulator(
-      [funder],
-      PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
-    );
+    const { privateKey, funder, emulator } = makeFundedEmulator();
     const buildCandidate = async (requestedDepth: number) =>
       buildRawSignedCardanoUnaryCandidate({
         privateKey,
@@ -257,22 +306,7 @@ describe("canonical V1 Plutus Data unary-depth boundary", () => {
   }, 300_000);
 
   it("retains a 1,024-deep production-runtime witness through normal and forced paths", async () => {
-    const privateKey = deterministicCardanoBoundaryPrivateKey(0);
-    const funder = {
-      seedPhrase: "",
-      privateKey: privateKey.to_bech32(),
-      address: CML.EnterpriseAddress.new(
-        0,
-        CML.Credential.new_pub_key(privateKey.to_public().hash()),
-      )
-        .to_address()
-        .to_bech32(),
-      assets: { lovelace: 40_000_000_000n },
-    };
-    const emulator = new Emulator(
-      [funder],
-      PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
-    );
+    const { funder, emulator } = makeFundedEmulator();
     const datumCborHex = cardanoUnaryConstructorDataCbor(
       runtimeUnaryDepthWitness,
     );
@@ -434,45 +468,7 @@ describe("canonical V1 Plutus Data unary-depth boundary", () => {
     const retained = await exerciseMidgardRetainedDaCanonicalBoundary({
       canonicalTransactionCbor: canonical,
     });
-    expect(retained.normal.sourceKind).toBe("normal");
-    expect(retained.forced.sourceKind).toBe("forced");
-    expect(retained.normal.retainedPreimageBytes).toBe(canonical.length);
-    expect(retained.forced.retainedPreimageBytes).toBe(canonical.length - 1);
-    expect(retained.normal.reconstructedCanonicalBytes).toBe(canonical.length);
-    expect(retained.forced.reconstructedCanonicalBytes).toBe(
-      canonical.length - 1,
-    );
-    expect(retained.normal.revealStepCount).toBe(completeFoldStepCount);
-    expect(retained.forced.revealStepCount).toBe(completeFoldStepCount);
-    // Canonical maximum signed-byte and digest identity, not only byte counts:
-    // Both source kinds rebuild their exact bytes. The body ID stays the
-    // same, while the encoding and source commitment are distinct.
-    const canonicalDigestHex = computeHash32(canonical).toString("hex");
-    const forcedDigestHex = computeHash32(
-      encodeMidgardForcedTxCanonical(
-        materializeMidgardForcedTxFromCanonical(
-          decodeMidgardNativeTxFullFromCanonicalCbor(canonical),
-        ),
-      ),
-    ).toString("hex");
-    expect({
-      normalRetained: retained.normal.retainedPreimageDigestHex,
-      normalReconstructed: retained.normal.reconstructedCanonicalDigestHex,
-      forcedRetained: retained.forced.retainedPreimageDigestHex,
-      forcedReconstructed: retained.forced.reconstructedCanonicalDigestHex,
-    }).toEqual({
-      normalRetained: canonicalDigestHex,
-      normalReconstructed: canonicalDigestHex,
-      forcedRetained: forcedDigestHex,
-      forcedReconstructed: forcedDigestHex,
-    });
-    expect(retained.normal.transactionIdHex).toBe(
-      retained.forced.transactionIdHex,
-    );
-    expect(retained.normal.transactionCommitmentHex).not.toBe(
-      retained.forced.transactionCommitmentHex,
-    );
-    expect(retained.normal.transactionIdHex).toBe(retained.transactionIdHex);
+    expectRetainedRoundTrip(retained, canonical, completeFoldStepCount);
   }, 300_000);
 
   /**
@@ -956,42 +952,7 @@ describe("canonical V1 Plutus Data unary-depth boundary", () => {
       canonicalTransactionCbor: projected,
       sourceScriptHash: projection.sourceScriptHash,
     });
-    expect(retained.normal.sourceKind).toBe("normal");
-    expect(retained.forced.sourceKind).toBe("forced");
-    expect(retained.normal.retainedPreimageBytes).toBe(projected.length);
-    expect(retained.forced.retainedPreimageBytes).toBe(projected.length - 1);
-    expect(retained.normal.reconstructedCanonicalBytes).toBe(projected.length);
-    expect(retained.forced.reconstructedCanonicalBytes).toBe(
-      projected.length - 1,
-    );
-    expect(retained.normal.revealStepCount).toBe(completeChunks.length);
-    expect(retained.forced.revealStepCount).toBe(completeChunks.length);
-    const canonicalDigestHex = computeHash32(projected).toString("hex");
-    const forcedDigestHex = computeHash32(
-      encodeMidgardForcedTxCanonical(
-        materializeMidgardForcedTxFromCanonical(
-          decodeMidgardNativeTxFullFromCanonicalCbor(projected),
-        ),
-      ),
-    ).toString("hex");
-    expect({
-      normalRetained: retained.normal.retainedPreimageDigestHex,
-      normalReconstructed: retained.normal.reconstructedCanonicalDigestHex,
-      forcedRetained: retained.forced.retainedPreimageDigestHex,
-      forcedReconstructed: retained.forced.reconstructedCanonicalDigestHex,
-    }).toEqual({
-      normalRetained: canonicalDigestHex,
-      normalReconstructed: canonicalDigestHex,
-      forcedRetained: forcedDigestHex,
-      forcedReconstructed: forcedDigestHex,
-    });
-    expect(retained.normal.transactionIdHex).toBe(
-      retained.forced.transactionIdHex,
-    );
-    expect(retained.normal.transactionCommitmentHex).not.toBe(
-      retained.forced.transactionCommitmentHex,
-    );
-    expect(retained.normal.transactionIdHex).toBe(retained.transactionIdHex);
+    expectRetainedRoundTrip(retained, projected, completeChunks.length);
 
     const terminalVector = {
       maxTxSize: CARDANO_BOUNDARY_MAX_TX_SIZE,

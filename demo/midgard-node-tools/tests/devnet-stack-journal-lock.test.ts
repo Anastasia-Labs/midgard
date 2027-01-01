@@ -10,7 +10,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -247,7 +246,6 @@ describe("the devnet run journal across processes", () => {
       secondRow: result.get("history-pin"),
       stderr: first.stderr() + second.stderr(),
     };
-    console.log("stale-takeover-process-trace", JSON.stringify(trace));
     expect(exits).toEqual([0, 0]);
     expect(trace.stderr).toBe("");
     expect(secondReadBeforeFirstResumes).toBe(false);
@@ -330,7 +328,6 @@ describe("the devnet run journal across processes", () => {
         "clock-step",
       );
       await waitForFile(join(clockGate, "read"));
-      const started = performance.now();
       const bounded = await within(waiter.exited, 700);
       if (!bounded) waiter.child.kill("SIGKILL");
       await waiter.exited;
@@ -338,16 +335,6 @@ describe("the devnet run journal across processes", () => {
       const result = existsSync(join(clockGate, "result"))
         ? JSON.parse(readFileSync(join(clockGate, "result"), "utf8"))
         : null;
-      console.log(
-        "journal-clock-process-trace",
-        JSON.stringify({
-          kind,
-          bounded,
-          unchanged,
-          result,
-          elapsedAfterStart: performance.now() - started,
-        }),
-      );
       writeFileSync(join(heldGate, "go"), "");
       expect(await holder.exited).toBe(0);
       const retry = new Journal(path);

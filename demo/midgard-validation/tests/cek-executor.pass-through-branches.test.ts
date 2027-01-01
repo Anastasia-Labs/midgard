@@ -23,6 +23,7 @@ import {
   UPLCProgram,
   type UPLCTerm,
 } from "../src/uplc-term.js";
+import { app } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
@@ -34,12 +35,6 @@ type BuiltinWitness = Extract<
 // A branch too wide to be revealed twice within the direct payload bound.
 const wide = UPLCConst.byteString(new Uint8Array(5_000).fill(7));
 const narrow = (byte: number) => UPLCConst.byteString(new Uint8Array([byte]));
-
-const apply = (head: UPLCTerm, ...arguments_: UPLCTerm[]): UPLCTerm =>
-  arguments_.reduce<UPLCTerm>(
-    (term, argument) => new Application(term, argument),
-    head,
-  );
 
 const builtinStep = (term: UPLCTerm, tag: bigint) => {
   const program = buildCekProgramFromRawFlat(
@@ -112,7 +107,7 @@ const cases = [
   {
     name: "ifThenElse",
     tag: 26n,
-    term: apply(
+    term: app(
       new Force(builtin("ifThenElse")),
       UPLCConst.bool(true),
       wide,
@@ -123,19 +118,19 @@ const cases = [
   {
     name: "chooseUnit",
     tag: 27n,
-    term: apply(new Force(builtin("chooseUnit")), UPLCConst.unit, wide),
+    term: app(new Force(builtin("chooseUnit")), UPLCConst.unit, wide),
     selected: 1,
   },
   {
     name: "trace",
     tag: 28n,
-    term: apply(new Force(builtin("trace")), UPLCConst.str("m"), wide),
+    term: app(new Force(builtin("trace")), UPLCConst.str("m"), wide),
     selected: 1,
   },
   {
     name: "chooseList",
     tag: 31n,
-    term: apply(
+    term: app(
       new Force(new Force(builtin("chooseList"))),
       UPLCConst.listOf(constT.int)([]),
       wide,
@@ -146,7 +141,7 @@ const cases = [
   {
     name: "chooseData",
     tag: 36n,
-    term: apply(
+    term: app(
       new Force(builtin("chooseData")),
       UPLCConst.data(new DataI(1n)),
       narrow(1),

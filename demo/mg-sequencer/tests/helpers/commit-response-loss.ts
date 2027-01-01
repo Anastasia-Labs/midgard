@@ -294,8 +294,6 @@ export const landAndMergeLostCommit = async (
 
   await attestQueuedStateQueueHeader({
     fixture,
-    lucidService,
-    globals,
     headerHash: accepted.headerHash,
   });
   await advanceEmulatorPastUnixTime(

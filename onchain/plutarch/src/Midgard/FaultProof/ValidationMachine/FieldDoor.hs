@@ -1,13 +1,10 @@
 {- | Validation-machine field door and field-slot helpers (K085-vm-decode): ports
 
-* @onchain/aiken/lib/midgard/validation-machine-field-door-v1.ak@ (100% — all
-  15 @pub fn@s, 309/309 live lines, ready for all downstream validation-machine
-  phases without rework in @K086-vm-shared@);
+* @onchain/aiken/lib/midgard/validation-machine-field-door-v1.ak@;
 * @onchain/aiken/lib/midgard/validation-machine/shared.ak@ (K085 field-slot
   slice, lines 164-258 — 'pcanonicalArgumentHeaderSize',
   'ptransactionFieldPreimageLength', 'ptransactionFieldCommitment', and
-  'ptransactionFieldItemEncodedLength'; the remaining live lines of @shared.ak@
-  belong to @K086-vm-shared@).
+  'ptransactionFieldItemEncodedLength').
 
 Every opened 'MachineFieldItem' holds a 'FieldView' whose parts are already
 bound once where the materialising door built it. Accessors ('pmachineFieldItemCount',

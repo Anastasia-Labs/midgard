@@ -52,6 +52,16 @@ import {
   outOfWindowWithdrawalFault,
 } from "./structural-na-event-window-variants.omitted-withdrawal-fault.js";
 
+const proofFields = (
+  fault: SDKFraudProof.TransitionFault,
+): readonly unknown[] => {
+  const proof = encodedFault(fault).witnessFields[0];
+  if (!(proof instanceof Constr)) {
+    throw new Error("source_non_membership must encode as a constructor.");
+  }
+  return proof.fields;
+};
+
 describe("omitted / out-of-window event-window variants", () => {
   it("encodes the omitted-due deposit variant exactly as the Aiken constructor", () => {
     expectArmMatchesBlueprint({
@@ -184,15 +194,6 @@ describe("omitted / out-of-window event-window variants", () => {
     // differs, the root and count are identical, yet the difference must land
     // on the blueprint's `domain` leaf of the non-membership proof so the
     // on-chain domain equality check cannot be bypassed.
-    const proofFields = (
-      fault: SDKFraudProof.TransitionFault,
-    ): readonly unknown[] => {
-      const proof = encodedFault(fault).witnessFields[0];
-      if (!(proof instanceof Constr)) {
-        throw new Error("source_non_membership must encode as a constructor.");
-      }
-      return proof.fields;
-    };
     const declared = blueprintAbi
       .ref(nonMembershipProofDef("WithdrawalId"))
       .constructorTitled("RootNonMembershipProof");
@@ -211,15 +212,6 @@ describe("omitted / out-of-window event-window variants", () => {
 
   it("keeps the event id a load-bearing discriminator off-chain", () => {
     // Twin of the Aiken selector wrong_event_id_rejects.
-    const proofFields = (
-      fault: SDKFraudProof.TransitionFault,
-    ): readonly unknown[] => {
-      const proof = encodedFault(fault).witnessFields[0];
-      if (!(proof instanceof Constr)) {
-        throw new Error("source_non_membership must encode as a constructor.");
-      }
-      return proof.fields;
-    };
     const declared = blueprintAbi
       .ref(nonMembershipProofDef("WithdrawalId"))
       .constructorTitled("RootNonMembershipProof");

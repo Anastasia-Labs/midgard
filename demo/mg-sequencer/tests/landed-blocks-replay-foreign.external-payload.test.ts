@@ -39,7 +39,6 @@ import {
   depositsAt,
   emptyBlock,
   followChain,
-  idKey,
   inNode,
   inputFor,
   K,
@@ -49,6 +48,7 @@ import {
   retainedRow,
 } from "./landed-blocks-replay-foreign.fixture.js";
 import {
+  namingBlock,
   originSlot,
   reach,
   replayAt,
@@ -104,15 +104,6 @@ const admitExternal = async (
   await chain.forward([admissionTx(order, chain.chain.nonce(), retainedRef)]);
   return { nonce, admittedAt: chain.tip.point.slot };
 };
-
-/** A block over the window starting at `start` naming the `kind` event of `nonce`. */
-const namingBlock = async (kind: EventKind, nonce: OutRef, start: bigint) =>
-  windowed(
-    await naming(await emptyBlock(), {
-      [kind === "deposit" ? "deposits" : "withdrawals"]: [[idKey(nonce), "00"]],
-    }),
-    start,
-  );
 
 /** The follower's refusals of the `kind` order of `nonce`, as (reason, kind). */
 const refusalsOf = (store: FactStore, nonce: OutRef) =>

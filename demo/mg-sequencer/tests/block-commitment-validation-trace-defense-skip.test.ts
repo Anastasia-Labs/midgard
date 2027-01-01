@@ -56,8 +56,6 @@ vi.mock(
     return {
       ...(await importOriginal<Record<string, unknown>>()),
       shouldSkipForRegisteredCommitDueWork: EffectModule.succeed(false),
-      registerPreLeaseCommitSchedulerDueWorkIfProven:
-        EffectModule.succeed(false),
       alignCommitSchedulerBeforeMutationWorkerIfIdle:
         EffectModule.succeed(false),
     };

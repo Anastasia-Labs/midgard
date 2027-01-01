@@ -1,15 +1,9 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { buildResolvedOutputNonCanonicalChain } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  RESOLVED_OUTPUT_NON_CANONICAL_CATEGORY,
-  RESOLVED_OUTPUT_NON_CANONICAL_ID,
-} from "./resolved-output-non-canonical.js";
+import { appliedStepContract } from "../applied-step-contract.js";
 
 export const RESOLVED_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES = [
   "fraud_proofs/resolved_output_non_canonical/step_01.main.spend",
@@ -52,29 +46,6 @@ export type ResolvedOutputNonCanonicalContracts = Readonly<{
   fieldPreimageCertificateMintingScript: Script;
 }>;
 
-export type ResolvedOutputNonCanonicalManifest = Readonly<{
-  schemaVersion: "resolved-output-non-canonical-production-manifest-v1";
-  category: typeof RESOLVED_OUTPUT_NON_CANONICAL_CATEGORY;
-  categoryId: typeof RESOLVED_OUTPUT_NON_CANONICAL_ID;
-  network: Network;
-  steps: readonly [
-    ResolvedOutputNonCanonicalAppliedStep,
-    ResolvedOutputNonCanonicalAppliedStep,
-    ResolvedOutputNonCanonicalAppliedStep,
-    ResolvedOutputNonCanonicalAppliedStep,
-    ResolvedOutputNonCanonicalAppliedStep,
-    ResolvedOutputNonCanonicalAppliedStep,
-    ResolvedOutputNonCanonicalAppliedStep,
-  ];
-  firstStepHash: string;
-  computationThreadPolicyId: string;
-  fraudProofPolicyId: string;
-  fraudProofAddress: string;
-  hubOraclePolicyId: string;
-  fieldPreimageCertificatePolicyId: string;
-  stateQueuePolicyId: string;
-}>;
-
 export type ResolvedOutputNonCanonicalBlueprint = Readonly<{
   validators: readonly Readonly<{
     title: string;
@@ -100,7 +71,7 @@ export const applyResolvedOutputNonCanonicalScripts = ({
   readonly fraudProofTokenAddressData: Data;
   readonly fieldPreimageCertificatePolicyId: string;
   readonly hubOracleScriptHash: string;
-}): ResolvedOutputNonCanonicalManifest["steps"] => {
+}): ResolvedOutputNonCanonicalContracts["steps"] => {
   const { steps } = Effect.runSync(
     buildResolvedOutputNonCanonicalChain({
       blueprint: parseFaultProofBlueprint(blueprint),
@@ -112,19 +83,13 @@ export const applyResolvedOutputNonCanonicalScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
   return [
-    adapt(steps[0]),
-    adapt(steps[1]),
-    adapt(steps[2]),
-    adapt(steps[3]),
-    adapt(steps[4]),
-    adapt(steps[5]),
-    adapt(steps[6]),
+    appliedStepContract(steps[0]),
+    appliedStepContract(steps[1]),
+    appliedStepContract(steps[2]),
+    appliedStepContract(steps[3]),
+    appliedStepContract(steps[4]),
+    appliedStepContract(steps[5]),
+    appliedStepContract(steps[6]),
   ];
 };

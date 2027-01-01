@@ -155,9 +155,6 @@ export const blockCommitmentAction: Effect.Effect<
   );
 });
 
-/**
- * Fiber wrapper that repeats block-commitment work on the provided schedule.
- */
 export const blockCommitmentFiber = (
   schedule: Schedule.Schedule<number>,
 ): Effect.Effect<

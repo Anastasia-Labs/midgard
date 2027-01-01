@@ -127,7 +127,7 @@ export type Adapter = Readonly<{
   open: (
     k: number,
     extra?: Partial<FactStoreOptions>,
-  ) => Promise<{ store: FactStore; reopen: () => FactStore; url?: string }>;
+  ) => Promise<{ store: FactStore; reopen: () => FactStore }>;
 }>;
 
 export const storeAdapters = (
@@ -153,7 +153,7 @@ export const storeAdapters = (
           ...extra,
           connection: { connectionString: url },
         });
-      return { store: reopen(), reopen, url };
+      return { store: reopen(), reopen };
     },
   },
 ];

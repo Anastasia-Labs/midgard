@@ -1,7 +1,10 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
-import { isAttachedStackConfig } from "./attached-config.js";
+import {
+  isAttachedStackConfig,
+  loadAttachedStackConfig,
+} from "./attached-config.js";
 import { loadStackConfig } from "./config.js";
 import {
   assertHoldsControllerLock,
@@ -27,9 +30,7 @@ export async function runStackController(options: {
   const attached = isAttachedStackConfig(
     JSON.parse(await readFile(options.config, "utf8")),
   )
-    ? await (
-        await import("./attached-config.js")
-      ).loadAttachedStackConfig(options.config)
+    ? await loadAttachedStackConfig(options.config)
     : undefined;
   const { config, env, intentDigest } =
     attached ?? (await loadStackConfig(options.config));

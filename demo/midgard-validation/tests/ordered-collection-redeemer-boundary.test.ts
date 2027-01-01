@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import {
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
   decodeMidgardNativeTxFullFromCanonicalCbor,
@@ -16,6 +14,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import { alwaysSucceedsCompiledCode } from "./helpers/always-succeeds-blueprint.js";
 import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
   buildSignedCardanoSpendRedeemersCandidate,
@@ -34,41 +33,16 @@ import {
   exerciseMidgardRetainedDaCanonicalBoundary,
 } from "./helpers/retained-da-boundary.js";
 
-type BlueprintValidator = {
-  readonly title: string;
-  readonly compiledCode: string;
-};
-
-const alwaysSucceedsBlueprint = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as {
-  readonly validators: readonly BlueprintValidator[];
-};
-
-const alwaysSucceedsCompiledCode = alwaysSucceedsBlueprint.validators.find(
-  (validator) => validator.title === "midgard.deposit_spend.else",
-)?.compiledCode;
-if (alwaysSucceedsCompiledCode === undefined) {
-  throw new Error(
-    "Missing always-succeeds blueprint entry midgard.deposit_spend.else",
-  );
-}
-
 const spendingScript: SpendingValidator = {
   type: "PlutusV3",
   script: applyDoubleCborEncoding(alwaysSucceedsCompiledCode),
 };
 
-// The exact genuine signed-Cardano field-8 boundary. The terminal fold vector
-// below is the Aiken-replayed half; these four numbers pin the redeemer
-// cardinality and byte count the search must land on, so a silently shrunk
-// redeemer collection can no longer satisfy the relative bounds alone.
+// The exact genuine signed-Cardano field-8 boundary. These four numbers pin the
+// redeemer cardinality and byte count the search must land on, so a silently
+// shrunk redeemer collection can no longer satisfy the relative bounds alone.
+// onchain/plutarch/tests/Validators/FaultProofs/DaHashPreimage.hs uses the same
+// transaction.
 const MAXIMUM_REDEEMER_ACCEPTED_COUNT = 296;
 const MAXIMUM_REDEEMER_ACCEPTED_SIGNED_BYTES = 16_377;
 const MAXIMUM_REDEEMER_ADJACENT_COUNT = 297;
@@ -463,12 +437,6 @@ describe("canonical V1 spend-redeemer Cardano boundary", () => {
       collectionProof: redeemerField.terminalFoldVector.collectionProof,
       chunkProof: redeemerField.terminalFoldVector.chunkProof,
     }).toEqual(maximumRedeemerTerminalFoldVector);
-    // This suite is the producer for the whole constant block of
-    // `onchain/aiken/lib/midgard/fraud-proofs/native-tx.max-redeemers.test.ak`
-    // (and for the two `validators/fraud-proofs/da-hash-preimage` steps' compact
-    // forms). Publishing the vector after the assertions above is what lets
-    // `generate-ordered-collection-boundary-aiken-goldens.mjs` rebind those
-    // constants instead of a human retyping them.
     const parallelNative = decodeMidgardNativeTxFullFromCanonicalCbor(
       cardanoTxBytesToMidgardNativeTxCanonicalCbor(
         Buffer.from(parallel.cborHex, "hex"),

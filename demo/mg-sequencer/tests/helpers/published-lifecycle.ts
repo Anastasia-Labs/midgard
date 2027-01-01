@@ -69,7 +69,6 @@ export const openPublishedLifecycle = async (
   };
   const fixture: EmulatorFixture = {
     emulator,
-    emulatorCreationTimeMs: prefix.emulatorCreationTimeMs,
     contracts,
     operatorAccount: accounts.operator,
     depositorAccount,

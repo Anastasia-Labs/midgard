@@ -7,8 +7,8 @@
 and @native_script_decoding@ (P073).
 
 Exposes the constant-size thread-state helpers, bounded-item chunk-window
-authentication, versioned-script machine bind, budgeted multi-step scan fold
-over "Midgard.Lib.NativeScript.Scan", and direction-B accusation extractor.
+authentication, versioned-script machine bind, and budgeted multi-step scan fold
+over "Midgard.Lib.NativeScript.Scan".
 -}
 module Midgard.FaultProof.NativeScriptDecoding.Engine (
   -- * Constants

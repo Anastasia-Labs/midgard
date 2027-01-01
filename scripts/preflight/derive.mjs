@@ -203,7 +203,7 @@ export const workspacePackages = (root) => {
       `${DEMO}/pnpm-workspace.yaml must list package directories literally`,
     );
   }
-  const packages = directories.map((directory) => {
+  return directories.map((directory) => {
     const manifestPath = `${DEMO}/${directory}/package.json`;
     const json = JSON.parse(readText(root, manifestPath));
     const inWorkspace = (dependencies) =>
@@ -223,7 +223,6 @@ export const workspacePackages = (root) => {
       }),
     };
   });
-  return packages;
 };
 
 const closure = (start, next) => {

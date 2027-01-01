@@ -29,7 +29,7 @@ export type GoldenAbiFixtureFile = {
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 
-export const repoRoot = path.resolve(testDir, "../../..");
+const repoRoot = path.resolve(testDir, "../../..");
 
 const transitionTraceAbiGoldenPath = path.join(
   testDir,

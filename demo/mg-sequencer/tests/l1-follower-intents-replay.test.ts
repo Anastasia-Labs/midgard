@@ -160,7 +160,7 @@ const stageOn = (store: FactStore, sink: ReturnType<typeof transport>) =>
 
 /**
  * A queue's root with spares (block 1), then its first node (block 2);
- * an attestation of that node's header (wanted once block 2 is a fact)
+ * a dispute defense step over a spare (wanted while its input is live)
  * and a merge of a header the queue never holds (never wanted), both
  * recorded at the tip and never decided before the reset.
  */

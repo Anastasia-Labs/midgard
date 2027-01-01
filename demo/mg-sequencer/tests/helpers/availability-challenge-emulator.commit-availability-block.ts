@@ -35,9 +35,6 @@ export type AvailabilityCommittedBlock = AvailabilityFixture & {
   readonly headerEndTime: bigint;
 };
 
-const hashHeader = (header: SDK.Header): Promise<string> =>
-  Effect.runPromise(SDK.hashBlockHeader(header));
-
 /**
  * Commits one block with the real `CommitBlockHeader` (the SDK builder the
  * node uses) after the queue's tail, signed by the responder as the
@@ -126,7 +123,9 @@ export const commitAvailabilityBlock = async (
     )
     .sort((a, b) => (a.assets.lovelace > b.assets.lovelace ? -1 : 1));
   if (!funding) throw new Error("The responder holds no funding coin");
-  const newHeaderHashExpected = await hashHeader(header);
+  const newHeaderHashExpected = await Effect.runPromise(
+    SDK.hashBlockHeader(header),
+  );
   const payload = Uint8Array.from(
     { length: payloadBytes },
     (_, i) => (i * 17 + 3) % 256,

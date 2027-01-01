@@ -155,6 +155,5 @@ export const settlementFiber = Effect.gen(function* () {
   yield* superviseSettlementWorker(
     globals.SETTLEMENT_HEALTH,
     spawnSettlementWorker,
-    DEFAULT_SETTLEMENT_SUPERVISION,
   );
 });

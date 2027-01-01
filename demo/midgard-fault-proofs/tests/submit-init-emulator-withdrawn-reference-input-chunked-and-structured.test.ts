@@ -15,11 +15,9 @@ import {
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { ResolvedProverSigner } from "../src/runtime.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import {
   buildWithdrawnReferenceInputInit,
@@ -42,9 +40,11 @@ import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { l2TransactionSourceCbor as l2TransactionSourceCborV1 } from "./support/emulator/native-tx.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { decodingSubjectTransaction } from "./support/native-script-decoding-emulator.build-decoding-ledger-fixture.js";
+import { oversizedWithdrawalInfo } from "./support/structured-withdrawal-evidence.js";
 import {
   buildAndSubmit,
   publishProofChunks,
+  publishStructuredDatums,
   submitTurns,
 } from "./support/submit-steps.js";
 import {
@@ -53,76 +53,6 @@ import {
   setupWithdrawnReferenceInputScenario,
   WITHDRAWN_REFERENCE_INPUT_ACCUSED_OUTREF,
 } from "./support/withdrawn-reference-input-emulator.setup-withdrawn-reference-input-unchecked-scenario.js";
-
-const oversizedWithdrawalInfo = (
-  outRef: SDK.MidgardTxInput,
-): SDK.WithdrawalInfo => {
-  const tokenAssets = new Map<string, Map<string, bigint>>(
-    Array.from({ length: 100 }, (_, i) => [
-      `${i.toString(16).padStart(4, "0")}${"aa".repeat(26)}`,
-      new Map([[i.toString(16).padStart(64, "0"), BigInt(i + 1)]]),
-    ]),
-  );
-  const payoutDatumBytes = 12_000;
-  return {
-    body: {
-      l2_outref: {
-        transactionId: outRef.tx_id,
-        outputIndex: outRef.output_index,
-      },
-      l2_owner: "55".repeat(28),
-      l2_value: new Map([["", new Map([["", 100_000_000n]])], ...tokenAssets]),
-      l1_address: {
-        paymentCredential: { PublicKeyCredential: ["66".repeat(28)] },
-        stakeCredential: null,
-      },
-      l1_datum: {
-        InlineDatum: {
-          data: Array.from(
-            { length: Math.ceil(payoutDatumBytes / 64) },
-            (_, i) => "ab".repeat(Math.min(64, payoutDatumBytes - i * 64)),
-          ),
-        },
-      },
-    },
-    signature: ["77".repeat(32), "88".repeat(64)],
-    validity: "WithdrawalIsValid",
-  };
-};
-
-const publishStructuredDatums = async ({
-  lucid,
-  signer,
-  datums,
-}: {
-  readonly lucid: LucidEvolution;
-  readonly signer: ResolvedProverSigner;
-  readonly datums: readonly string[];
-}): Promise<UTxO[]> => {
-  const published: UTxO[] = [];
-  for (const datum of datums) {
-    signer.selectWallet(lucid);
-    const unsigned = await lucid
-      .newTx()
-      .pay.ToAddressWithData(
-        signer.proofMaterialsAddress,
-        { kind: "inline", value: datum },
-        { lovelace: 100_000_000n },
-      )
-      .complete({ localUPLCEval: true });
-    const signed = await unsigned.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await lucid.awaitTx(txHash);
-    const utxo = (await lucid.utxosAt(signer.proofMaterialsAddress)).find(
-      (candidate) => candidate.txHash === txHash && candidate.datum === datum,
-    );
-    if (utxo === undefined) {
-      throw new Error("published structured evidence datum disappeared");
-    }
-    published.push(utxo);
-  }
-  return published;
-};
 
 describe("withdrawn-reference-input PublishedChunkInclusion and StructuredEvidence", () => {
   it("convicts via step-01 PublishedChunkInclusion and step-03 StructuredEvidence on an oversized >16 KB withdrawal", async () => {
@@ -170,7 +100,13 @@ describe("withdrawn-reference-input PublishedChunkInclusion and StructuredEviden
     );
     const withdrawal: SDK.WithdrawalEvent = {
       id: { transactionId: "42".repeat(32), outputIndex: 0n },
-      info: oversizedWithdrawalInfo(WITHDRAWN_REFERENCE_INPUT_ACCUSED_OUTREF),
+      info: oversizedWithdrawalInfo(
+        {
+          transactionId: WITHDRAWN_REFERENCE_INPUT_ACCUSED_OUTREF.tx_id,
+          outputIndex: WITHDRAWN_REFERENCE_INPUT_ACCUSED_OUTREF.output_index,
+        },
+        "aa",
+      ),
     };
     const countedWithdrawals = await buildCountedRoot(
       SDK.ROOT_DOMAINS.withdrawals,

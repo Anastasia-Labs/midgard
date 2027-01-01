@@ -181,10 +181,8 @@ export const mintItemSharedRunnerIdentity = async () => {
       prevUtxosRoot: setup.header.utxosRoot,
       utxosRoot: setup.header.utxosRoot,
     },
-    hubOracle: setup.hubOracle,
     scheduler: setup.scheduler,
     activeOperatorNode: setup.activeOperatorNode,
-    activeOperatorNodeUnit: setup.activeOperatorNodeUnit,
   });
   const certificateReference = await registered.publishReferences();
   const removalReferences = await publishRemovalReferenceScripts({

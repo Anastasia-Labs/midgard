@@ -1,5 +1,3 @@
-import "./submit-l2-transfer.submit-l2-transfer-tx-building.js";
-
 import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import {
   computeMidgardNativeTxId,

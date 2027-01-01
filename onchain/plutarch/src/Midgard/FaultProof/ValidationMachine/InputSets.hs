@@ -3,7 +3,6 @@
 
 * 'pverifyInputSetsEmptySemanticsV1'
 * 'pverifyInputSetsItemSemanticsV1'
-* 'pverifyInputSets'
 
 Optimization notes:
 * Fields 0 (spend inputs) and 1 (reference inputs) are fixed-stride §5.3 fields

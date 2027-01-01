@@ -182,11 +182,6 @@ cursorD bound fi phaseTag cpHash = Constr 0 [bound, I fi, Constr phaseTag [], B 
 walkStateD :: Data -> Bool -> Integer -> Data -> Integer -> Data
 walkStateD cur comp cnt resOpt mIdx = Constr 0 [cur, boolD comp, I cnt, resOpt, I mIdx]
 
-contEdit :: ByteString -> (Integer -> Integer -> Data) -> ((Integer, Integer) -> (Integer, Integer)) -> Tx -> Data
-contEdit targetH mk edit tx =
-  let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress targetH) tx)
-   in mk i o
-
 -- 1. family_entry.main --------------------------------------------------------
 
 familyEntryParams :: CurrencySymbol -> [Data]

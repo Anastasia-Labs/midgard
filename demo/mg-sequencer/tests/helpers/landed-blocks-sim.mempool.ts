@@ -77,11 +77,6 @@ export type SimSettlement = Readonly<{
   newly: readonly (readonly [string, SimRejection])[];
 }>;
 
-/**
- * Rebuilds the model's working ledger on `base`; moves the pending
- * transactions that cannot apply to the rejections and drops the ones a
- * block whose fold is final includes.
- */
 /** `txs` in the node's replay order (see the module comment). */
 const replayOrder = (txs: readonly SimPendingTx[]): SimPendingTx[] => {
   // A stable sort: a time tie keeps the accept order `txs` is in.
@@ -106,6 +101,11 @@ const replayOrder = (txs: readonly SimPendingTx[]): SimPendingTx[] => {
   return order;
 };
 
+/**
+ * Rebuilds the model's working ledger on `base`; moves the pending
+ * transactions that cannot apply to the rejections and drops the ones a
+ * block whose fold is final includes.
+ */
 export const settleMempool = (
   mempool: SimMempool,
   base: ReadonlyMap<string, Buffer>,

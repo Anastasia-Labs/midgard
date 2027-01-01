@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
-  computeHash32,
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
   encodeCbor,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
@@ -20,20 +20,13 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { NodeTransactionPayload } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
-import {
-  buildTrieView,
-  decodeTransactionMaterial,
-  transactionSourceTrieItem,
-} from "../src/prepare-double-spend.resolve-double-spend-pair.js";
 import { prepareZeroInputFromTransactions } from "../src/prepare-zero-input.js";
 import {
   inputCbor,
   payloadFromTx,
+  transactionRoots,
+  withTempDir,
 } from "./prepare-input-no-idx.make-native-tx.js";
-
-const EMPTY_CBOR_LIST = encodeCbor([]);
-const EMPTY_CBOR_NULL = encodeCbor(null);
-const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
 
 const makeNativeTx = ({
   spendInputCbors,
@@ -74,38 +67,6 @@ const spendingTx = (fee: bigint): NodeTransactionPayload =>
 const zeroInputTx = (fee: bigint): NodeTransactionPayload =>
   payloadFromTx(makeNativeTx({ spendInputCbors: [], fee }));
 
-const transactionRoots = async (
-  transactions: readonly NodeTransactionPayload[],
-): Promise<{
-  readonly transactionsPhasRoot: string;
-  readonly committedTransactionsRoot: string;
-}> => {
-  const decoded = await Promise.all(
-    transactions.map(decodeTransactionMaterial),
-  );
-  const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
-  const committedTransactionsRoot = await Effect.runPromise(
-    commitCountedRootProgram({
-      domain: ROOT_DOMAINS.transactionsV1,
-      phasRoot: trie.root,
-      count: BigInt(decoded.length),
-    }),
-  );
-  return {
-    transactionsPhasRoot: trie.root,
-    committedTransactionsRoot,
-  };
-};
-
-const withTempDir = async <A>(run: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = await mkdtemp(join(tmpdir(), "midgard-zero-input-"));
-  try {
-    return await run(dir);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-};
-
 describe("prepare-zero-input", () => {
   it("selects the transaction that spends no inputs", async () => {
     const validTx = spendingTx(1n);
@@ -138,6 +99,7 @@ describe("prepare-zero-input", () => {
       }),
     );
     expect(output.committedTransactionsRoot).toBe(expectedCommittedRoot);
+    expect(output.transactionsPhasRoot).toBe(roots.transactionsPhasRoot);
     expect(output.transactionsPhasRoot).not.toBe(
       output.committedTransactionsRoot,
     );
@@ -145,26 +107,6 @@ describe("prepare-zero-input", () => {
       value: roots.committedTransactionsRoot,
       matches: true,
     });
-  });
-
-  it("accepts the counted transactions root committed by the block header", async () => {
-    const transactions = [spendingTx(1n), zeroInputTx(2n)];
-    const roots = await transactionRoots(transactions);
-
-    const verified = await prepareZeroInputFromTransactions({
-      headerHash: h28(0xaa),
-      transactions,
-      expectedTransactionsRoot: roots.committedTransactionsRoot,
-    });
-
-    expect(verified.expectedTransactionsRoot).toEqual({
-      value: roots.committedTransactionsRoot,
-      matches: true,
-    });
-    expect(verified.transactionsPhasRoot).toBe(roots.transactionsPhasRoot);
-    expect(verified.transactionsPhasRoot).not.toBe(
-      verified.committedTransactionsRoot,
-    );
   });
 
   it("rejects the raw PHAS root where the counted header root is required", async () => {

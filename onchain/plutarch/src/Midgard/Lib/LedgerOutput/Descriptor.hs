@@ -27,8 +27,6 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import PlutusTx.Builtins qualified as Builtins
 
 -- fraud_proofs/native_tx/components ------------------------------------------------
---
--- Both encoders move to "Midgard.Lib.NativeTx.Components" in the library fold.
 
 {- | @encode_midgard_address@ of the @Data@ of a @MidgardAddress@, read by
 position: the header byte (the address type from the two credentials, the

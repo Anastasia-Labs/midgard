@@ -45,8 +45,6 @@ import {
   withLaterEvent as laterEvent,
 } from "./support/transition-l1-snapshot.js";
 
-const transport = vi.hoisted(() => ({ raw: undefined as unknown }));
-
 let seed: FraudProofRawL1Snapshot;
 let retained: Awaited<ReturnType<typeof buildRetainedPlutusIdentityFixture>>;
 beforeAll(async () => {
@@ -190,11 +188,10 @@ describe("transition trace immutable L1 evidence", () => {
       const { binding, authority } = captureInput(
         requireTransitionTraceL1Events(transitionTraceEvents).snapshot,
       );
-      transport.raw = authority;
       const transitionTraceEventAuthority = createTransitionTraceEventAuthority(
         {
           binding,
-          l1: fraudProofL1SourceForTest({ authority: () => transport.raw }),
+          l1: fraudProofL1SourceForTest({ authority: () => authority }),
         },
       );
       return (
@@ -875,9 +872,9 @@ const appendHistoryOutput = (
   const txHash = CML.hash_transaction(body).to_hex();
   const raw = {
     outRef: `${txHash}#0`,
-    outputCbor: output.to_canonical_cbor_hex(),
+    outputCbor: output.to_cbor_hex(),
     datumCbor: coreToTxOutput(
-      CML.TransactionOutput.from_cbor_hex(output.to_canonical_cbor_hex()),
+      CML.TransactionOutput.from_cbor_hex(output.to_cbor_hex()),
     ).datum!,
     referenceScriptCbor: null,
   };

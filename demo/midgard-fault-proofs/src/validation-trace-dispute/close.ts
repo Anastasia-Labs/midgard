@@ -93,10 +93,7 @@ export const buildValidationTraceClose = async ({
   Readonly<{
     tx: TxBuilder;
     caseDatum: SDKDa.Case;
-    proof: Readonly<{ address: string; unit: string }>;
     candidates: Parameters<typeof captured>[1];
-    caseInput: UTxO;
-    bond: UTxO;
   }>
 > => {
   const { chain, references } = deployment;
@@ -230,12 +227,6 @@ export const buildValidationTraceClose = async ({
   return {
     tx,
     caseDatum,
-    caseInput: caseUtxo,
-    bond,
-    proof: {
-      address: deployment.fraudProof.spendingScriptAddress,
-      unit: proofUnit,
-    },
     candidates: [
       { role: "validation-case", utxo: references.case },
       { role: "validation-dispute-bond", utxo: references.bond },
@@ -279,8 +270,5 @@ export const captureValidationTraceClose = async (
     ...(await plainWalletInputs(lucid)),
   });
   const signed = await unsigned.sign.withWallet().complete();
-  const transaction = captured(signed, candidates);
-  return {
-    transaction,
-  };
+  return { transaction: captured(signed, candidates) };
 };

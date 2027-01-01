@@ -15,6 +15,7 @@ import {
   HEX_28,
   HEX_32,
 } from "./native-index-artifact.js";
+import { exactKeys, naturalNumber, plainRecord } from "./plain-record.js";
 
 export const MISSING_SIGNATURE_ARTIFACT =
   "midgard-production-missing-signature-artifact-v1" as const;
@@ -45,45 +46,8 @@ export type AdmittedMissingSignatureArtifact = Readonly<{
   accusedRequiredSignerIndex: bigint;
 }>;
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${label} must be a plain object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-const exactKeys = (
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[],
-  label: string,
-): void => {
-  const actual = Object.keys(value).sort();
-  const canonical = [...expected].sort();
-  if (
-    actual.length !== canonical.length ||
-    actual.some((key, index) => key !== canonical[index])
-  ) {
-    throw new Error(`${label} has unknown or missing fields`);
-  }
-};
-
-const natural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} is not a non-negative safe integer`);
-  }
-  return value as number;
-};
-
 export const parseArtifact = (value: unknown): MissingSignatureArtifact => {
-  const artifact = record(value, "missing-signature artifact");
+  const artifact = plainRecord(value, "missing-signature artifact");
   exactKeys(
     artifact,
     [
@@ -108,7 +72,7 @@ export const parseArtifact = (value: unknown): MissingSignatureArtifact => {
   }
   const transactions = Object.freeze(
     artifact.transactions.map((value, index) => {
-      const transaction = record(
+      const transaction = plainRecord(
         value,
         `missing-signature transaction ${index.toString()}`,
       );
@@ -148,11 +112,11 @@ export const parseArtifact = (value: unknown): MissingSignatureArtifact => {
       HEX_32,
       "missing-signature transactions root",
     ),
-    selectedTransactionIndex: natural(
+    selectedTransactionIndex: naturalNumber(
       artifact.selectedTransactionIndex,
       "missing-signature selected transaction index",
     ),
-    accusedRequiredSignerIndex: natural(
+    accusedRequiredSignerIndex: naturalNumber(
       artifact.accusedRequiredSignerIndex,
       "missing-signature accused signer index",
     ),

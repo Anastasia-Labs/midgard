@@ -157,11 +157,7 @@ describe("validation-trace dispute case of ours verified by another party", () =
           bondOutRef: outRefLabel(bond),
         });
         // The case's close spent that bond.
-        expect(
-          await h.emulator.getUtxosByOutRef([
-            parseOutRefLabel(outRefLabel(bond)),
-          ]),
-        ).toStrictEqual([]);
+        expect(await h.emulator.getUtxosByOutRef([bond])).toStrictEqual([]);
         for (const stage of ["reveal", "timeout", "close-thread"] as const) {
           const landed = moveSends(dispute, stage).filter(({ txHash }) =>
             scene.l1.signedCbors.has(txHash),

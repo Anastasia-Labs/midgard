@@ -28,7 +28,6 @@ import { db } from "./helpers/forced-orders-node-store.js";
 import type { ForeignBlock } from "./helpers/foreign-block.js";
 import { ELSEWHERE, EVENTS_CONFIG } from "./helpers/l1-events-chain.js";
 import type { ChainDriver } from "./helpers/l1-events-store.js";
-import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import { AVAILABILITY } from "./landed-blocks-replay-foreign.availability.js";
 import {
   clock,
@@ -92,7 +91,6 @@ const portsOver = (store: FactStore) =>
     {
       projection: EVENTS_CONFIG,
       forcedOrders: FORCED_CONFIG,
-      stateQueue: SIM_QUEUE_CONFIG,
       origin: { hubOracleOneShot: ONE_SHOT },
     },
     // Not reached: no landed row asks for a rebase here.

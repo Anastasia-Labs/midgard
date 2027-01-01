@@ -1,4 +1,3 @@
-import { computeHash28 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -17,6 +16,7 @@ import {
   directCarriagePublisherFunding,
   publishDirectReceiveFieldCarriage,
 } from "./direct-receive-field-carriage.js";
+import { directThreadUnit } from "./direct-source-fixture.js";
 import type { DirectSourceResourceFixture } from "./direct-source-resource-fixture.js";
 import {
   network,
@@ -54,12 +54,7 @@ export const setupDirectSourceResourceThread = async (
       nextStepScriptHash: "ee".repeat(28),
     }),
   );
-  const unit =
-    policy +
-    "0000002b" +
-    computeHash28(SDK.encodeHeaderCbor(material.sourceBound.header)).toString(
-      "hex",
-    );
+  const unit = directThreadUnit(policy, material);
   const initialDatum = Data.to(
     { fraud_prover: prover, data: material.bound },
     SDKFraudProof.DirectScriptBoundDatum,

@@ -8,7 +8,6 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { encodeForcedInclusionValueV1 } from "../src/database/forcedTransactions.encode-forced-inclusion-value-v1.js";
-import { ForcedTransactionsDB } from "../src/database/index.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
 
 type GoldenEntry = {
@@ -68,9 +67,6 @@ const fixture = JSON.parse(
     "utf8",
   ),
 ) as Golden;
-
-const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
-  Effect.runPromise(effect);
 
 const assertSourceFields = (
   decoded: SDK.L2TransactionSource | SDK.ForcedInclusionTxV1,
@@ -134,7 +130,7 @@ describe("transaction and forced root V1 golden contract", () => {
           ? "ForcedTxValid"
           : SDK.rejectionReasonArmOf(decoded.verdict.ForcedTxInvalid.reason),
       ).toBe(entry.verdict);
-      const encoded = await run(
+      const encoded = await Effect.runPromise(
         encodeForcedInclusionValueV1({
           nativeTxCbor: Buffer.from(entry.canonicalTransactionCborHex, "hex"),
           verdict: decoded.verdict,
@@ -145,16 +141,12 @@ describe("transaction and forced root V1 golden contract", () => {
         transactionId: entry.orderId.transactionId,
         outputIndex: BigInt(entry.orderId.outputIndex),
       } satisfies SDK.OutputReference;
-      expect(
-        Buffer.from(Data.to(orderId, SDK.OutputReference), "hex").toString(
-          "hex",
-        ),
-      ).toBe(entry.keyHex);
+      expect(Data.to(orderId, SDK.OutputReference)).toBe(entry.keyHex);
     }
   });
 
   it("binds both exact key domains, sorted order, values, counts, and counted roots", async () => {
-    const normalRoot = await run(
+    const normalRoot = await Effect.runPromise(
       buildAuthenticatedRootFromEncodedEntries(
         SDK.ROOT_DOMAINS.transactionsV1,
         fixture.transactions.map((entry) => ({
@@ -172,7 +164,7 @@ describe("transaction and forced root V1 golden contract", () => {
       fixture.roots.transactions.orderedEntries.map((entry) => entry.keyHex),
     );
 
-    const forcedRoot = await run(
+    const forcedRoot = await Effect.runPromise(
       buildAuthenticatedRootFromEncodedEntries(
         SDK.ROOT_DOMAINS.forcedTransactionsV1,
         fixture.forcedOrders.map((entry) => ({
@@ -211,6 +203,5 @@ describe("transaction and forced root V1 golden contract", () => {
     expect(() =>
       Data.from(forced.valueCborHex, SDK.L2TransactionSource),
     ).toThrow();
-    expect(ForcedTransactionsDB.Columns.TX_ORDER_ID).toBe("tx_order_id");
   });
 });

@@ -1,6 +1,5 @@
 import {
   buildMidgardBoundedItem,
-  buildMidgardBoundedItemChunkProof,
   classifyMidgardWitnessScriptItem,
   decodeMidgardFieldPreimage,
   midgardBoundedItemChunkCount,
@@ -19,6 +18,7 @@ import {
   PROOF_THREAD_DIRECTION_WRONGFUL_REJECTION,
   type VerdictSubject,
   verdictSubjectIsCanonical,
+  WITNESS_SCRIPT_DECODING_CATEGORY,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Effect } from "effect";
 
@@ -32,8 +32,6 @@ import {
   plutusUndecodableAccusedClass,
 } from "../script-decode/item-record.js";
 
-export const WITNESS_SCRIPT_DECODING_CATEGORY =
-  "witnessScriptDecoding" as const;
 export const WITNESS_SCRIPT_DECODING_FIELD_INDEX = 6 as const;
 
 export const WitnessScriptDecodingResultClasses = Object.freeze({
@@ -275,12 +273,7 @@ export const prepareWitnessScriptDecodingEvidence = ({
             // the frozen scan control cannot open an empty region.
             WitnessScriptDecodingResultClasses.NativeMalformed
           : WitnessScriptDecodingResultClasses.Pending;
-  // Materialize all proofs here from retained bytes; submission selects only
-  // the cursor and optional adjacent proof needed by each resume transaction.
   const chunkProofCount = midgardBoundedItemChunkCount(item.length);
-  for (let index = 0; index < chunkProofCount; index += 1) {
-    buildMidgardBoundedItemChunkProof(bounded, index);
-  }
   return Object.freeze({
     finding,
     fieldPreimageHex: Buffer.from(fieldPreimage).toString("hex"),
@@ -333,18 +326,6 @@ export const witnessScriptDecodingCheckpoint = ({
   return Effect.runSync(hashHexWithBlake2b(bytes.toString("hex"), 32));
 };
 
-export const WITNESS_SCRIPT_DECODING_STAGES = [
-  "none",
-  "step01",
-  "step02",
-  "scan",
-  "step04",
-  "proven",
-  "removed",
-  "cancelled",
-] as const;
-export type WitnessScriptDecodingStage =
-  (typeof WITNESS_SCRIPT_DECODING_STAGES)[number];
 export type WitnessScriptDecodingAction =
   | "submitInit"
   | "submitStep01"
@@ -353,10 +334,3 @@ export type WitnessScriptDecodingAction =
   | "submitStep04"
   | "removeDescendants"
   | "done";
-
-export type WitnessScriptDecodingObservation = Readonly<{
-  stage: WitnessScriptDecodingStage;
-  transactionId: string;
-  outputReference: string | null;
-  checkpointHash: string | null;
-}>;

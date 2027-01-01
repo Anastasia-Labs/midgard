@@ -5,7 +5,6 @@ import {
 import { PROOF_THREAD_SOURCE_KIND_ACCEPTED } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
-import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { requireScriptDecodeRecordForItem } from "../script-decode/record.js";
@@ -22,7 +21,6 @@ import { buildWitnessScriptDecodingStep04 } from "./submit-step-04.js";
 import {
   type WitnessScriptDecodingAction,
   type WitnessScriptDecodingEvidence,
-  type WitnessScriptDecodingObservation,
 } from "./witness-script-decoding.js";
 import {
   required,
@@ -32,21 +30,16 @@ import { type ManifestBoundWitnessScriptDecodingConfig } from "./workflow.witnes
 
 export const createManifestBoundWitnessScriptDecodingSubmission = ({
   config,
-  observe,
   resolveStage,
   stateQueueMutationLeaseCoordinator,
   materials,
 }: {
   readonly config: ManifestBoundWitnessScriptDecodingConfig;
-  readonly observe: (
-    identity: string,
-  ) => Promise<WitnessScriptDecodingObservation>;
   readonly resolveStage: WitnessScriptDecodingRuntimeLoader["resolveStage"];
   readonly stateQueueMutationLeaseCoordinator?: StateQueueMutationLeaseCoordinator;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => ({
-  observe,
   submit: async (
     action: Exclude<WitnessScriptDecodingAction, "done">,
     evidence: WitnessScriptDecodingEvidence,
@@ -163,8 +156,6 @@ export const createManifestBoundWitnessScriptDecodingSubmission = ({
           Buffer.from(evidence.fieldPreimageHex, "hex"),
         ),
         publishCarriage: evidence.carriage !== "Inline",
-        publishedCarriageUtxos: stage.publishedCarriageUtxos,
-        certificateUtxo: stage.certificateUtxo,
         certificateReferenceScriptUtxo:
           config.referenceScripts.fieldPreimageCertificateMint,
         fieldGrammar: config.fieldGrammar,
@@ -232,8 +223,6 @@ export const createManifestBoundWitnessScriptDecodingSubmission = ({
             "witnessScriptDecoding production removal requires a state-queue mutation lease coordinator",
           );
         })(),
-      validFrom: stage.validFrom,
-      validTo: stage.validTo,
     });
     return {
       transaction: result.transaction,
@@ -243,43 +232,6 @@ export const createManifestBoundWitnessScriptDecodingSubmission = ({
         result.kind === "remove-target"
           ? ("removed" as const)
           : ("proven" as const),
-      transactionId: result.transaction.txHash,
-      outputReference: null,
-      checkpointHash: null,
-    };
-  },
-  cancel: async (
-    current: "step01" | "step02" | "scan" | "step04",
-    evidence: WitnessScriptDecodingEvidence,
-  ) => {
-    const stage = await resolveStage({ action: "cancel", evidence });
-    const index =
-      current === "step01"
-        ? 0
-        : current === "step02"
-          ? 1
-          : current === "scan"
-            ? 2
-            : 3;
-    const result = await buildLinearFaultCancel({
-      lucid: config.lucid,
-      family: WITNESS_SCRIPT_DECODING_CATEGORY_LABEL,
-      steps: config.contracts.steps,
-      computationThread: config.contracts.computationThread,
-      categoryId: config.binding.resolvedContracts.category.categoryId,
-      signer: config.signer,
-      threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),
-      referenceScriptUtxo: [
-        config.referenceScripts.step01,
-        config.referenceScripts.step02,
-        config.referenceScripts.step03,
-        config.referenceScripts.step04,
-      ][index]!,
-      witnessReferenceScripts: config.referenceScripts.witnesses,
-    });
-    return {
-      transaction: result.transaction,
-      stage: "cancelled" as const,
       transactionId: result.transaction.txHash,
       outputReference: null,
       checkpointHash: null,

@@ -73,9 +73,8 @@ describe("checkSubmittedTransaction", () => {
   const check = (bytes: Uint8Array) =>
     checkSubmittedTransaction(bytes, maxBytes, RULES, NOW_MS);
 
-  // One vector per refusal path in front of admission. Each expected
-  // result is the one the check returned before it decoded once; the
-  // single-decode check must keep every status, body and log line.
+  // One vector per refusal path in front of admission, pinning its status,
+  // body and log lines.
   it.each([
     {
       name: "an empty body",
@@ -204,7 +203,7 @@ describe("checkSubmittedTransaction", () => {
         log: [],
       },
     },
-  ])("refuses $name exactly as before", ({ bytes, expected }) => {
+  ])("refuses $name", ({ bytes, expected }) => {
     expect(check(bytes())).toEqual(expected);
   });
 

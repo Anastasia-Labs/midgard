@@ -259,13 +259,8 @@ export const setupUserCliHarness = async () => {
 
   return {
     scene,
-    manifest,
     hubOraclePolicyId,
-    manifestPath,
-    seedFile,
-    directory,
     slotConfig,
-    deps,
     run,
   };
 };

@@ -6,7 +6,6 @@
  * interval. The slot numbers replay the devnet refusal: ledger tip 32861,
  * derived submit slot 32940, `validTo` slot 33161.
  */
-import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import {
   Emulator,
@@ -22,6 +21,7 @@ import {
   commitValidityEndTimeCapMs,
   resolveCommitValidityInterval,
 } from "../src/workers/utils/commit-end-time.js";
+import { nodeTipSnapshot } from "./helpers/emulator-submit-slot-snapshot.js";
 
 const makeLucid = async (): Promise<LucidEvolution> => {
   const operator = generateEmulatorAccount({ lovelace: 50_000_000n });
@@ -31,18 +31,6 @@ const makeLucid = async (): Promise<LucidEvolution> => {
 const INCIDENT_TIP_SLOT = 32_861;
 const INCIDENT_SUBMIT_SLOT = 32_940;
 const INCIDENT_VALID_TO_SLOT = 33_161;
-
-const snapshot = (
-  lucid: LucidEvolution,
-  currentSlot: number,
-  ledgerTipSlot?: number,
-): SubmitSlotSnapshot => ({
-  source: "l1_node_tip",
-  currentSlot,
-  ...(ledgerTipSlot === undefined ? {} : { ledgerTipSlot }),
-  observedAtMs: lucid.slotToUnixTime(currentSlot),
-  slotLengthMs: 1_000,
-});
 
 const slotOf = (lucid: LucidEvolution, unixTimeMs: number) =>
   Number(lucid.unixTimeToSlot(unixTimeMs));
@@ -66,7 +54,7 @@ describe("commit validity lower bound against a stale ledger tip", () => {
     const validToMs = lucid.slotToUnixTime(INCIDENT_VALID_TO_SLOT);
     const interval = resolveCommitValidityInterval({
       lucid,
-      submitSlotSnapshot: snapshot(
+      submitSlotSnapshot: nodeTipSnapshot(
         lucid,
         INCIDENT_SUBMIT_SLOT,
         INCIDENT_TIP_SLOT,
@@ -86,7 +74,7 @@ describe("commit validity lower bound against a stale ledger tip", () => {
     // the tip, which is the interval the node refused.
     const submitAnchored = resolveCommitValidityInterval({
       lucid,
-      submitSlotSnapshot: snapshot(lucid, INCIDENT_SUBMIT_SLOT),
+      submitSlotSnapshot: nodeTipSnapshot(lucid, INCIDENT_SUBMIT_SLOT),
       validToMs,
     });
     expect(slotOf(lucid, submitAnchored.validFromMs)).toBe(32_880);
@@ -100,7 +88,7 @@ describe("commit validity lower bound against a stale ledger tip", () => {
       const currentSlot = tipSlot + gapSlots;
       const interval = resolveCommitValidityInterval({
         lucid,
-        submitSlotSnapshot: snapshot(lucid, currentSlot, tipSlot),
+        submitSlotSnapshot: nodeTipSnapshot(lucid, currentSlot, tipSlot),
         validToMs: lucid.slotToUnixTime(currentSlot + 240),
       });
       expect(interval.validFromMs).toBe(
@@ -116,8 +104,8 @@ describe("commit validity lower bound against a stale ledger tip", () => {
     const validToMs = lucid.slotToUnixTime(slot + 300);
     const expected = lucid.slotToUnixTime(slot) - COMMIT_VALIDITY_BACKDATE_MS;
     for (const submitSlotSnapshot of [
-      snapshot(lucid, slot, slot),
-      snapshot(lucid, slot),
+      nodeTipSnapshot(lucid, slot, slot),
+      nodeTipSnapshot(lucid, slot),
     ]) {
       expect(
         resolveCommitValidityInterval({ lucid, submitSlotSnapshot, validToMs })
@@ -133,7 +121,7 @@ describe("commit validity lower bound against a stale ledger tip", () => {
     const validToMs = lucid.slotToUnixTime(currentSlot + 300);
     const interval = resolveCommitValidityInterval({
       lucid,
-      submitSlotSnapshot: snapshot(lucid, currentSlot, tipSlot),
+      submitSlotSnapshot: nodeTipSnapshot(lucid, currentSlot, tipSlot),
       validToMs,
     });
     expect(interval.validFromMs).toBe(
@@ -155,7 +143,7 @@ describe("commit validity lower bound against a stale ledger tip", () => {
         const validToMs = lucid.slotToUnixTime(currentSlot) + leadMs;
         const interval = resolveCommitValidityInterval({
           lucid,
-          submitSlotSnapshot: snapshot(lucid, currentSlot, tipSlot),
+          submitSlotSnapshot: nodeTipSnapshot(lucid, currentSlot, tipSlot),
           validToMs,
         });
         expect(interval.validFromMs).toBe(
@@ -178,7 +166,7 @@ describe("commit validity lower bound against a stale ledger tip", () => {
       );
       const interval = resolveCommitValidityInterval({
         lucid,
-        submitSlotSnapshot: snapshot(lucid, currentSlot, tipSlot),
+        submitSlotSnapshot: nodeTipSnapshot(lucid, currentSlot, tipSlot),
         // The latest header end the cap admits is capMs - 1: validTo is capMs.
         validToMs: capMs,
       });

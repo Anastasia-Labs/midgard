@@ -1,11 +1,9 @@
 {- | Resumable loop steps for @serialiseData@ and @writeBits@ from
 @onchain/aiken/lib/midgard/cek-serialise-loop-v1.ak@ and
-@onchain/aiken/lib/midgard/cek-write-bits-loop-v1.ak@ (K159 — completing 100%
-of every @cek-*@ kernel module in Midgard):
+@onchain/aiken/lib/midgard/cek-write-bits-loop-v1.ak@:
 
-* @cek-serialise-loop-v1.ak@ (100%): 'initialSerialiseState',
-  'padvanceSerialise';
-* @cek-write-bits-loop-v1.ak@ (100%): 'padvanceWriteBits',
+* @cek-serialise-loop-v1.ak@: 'padvanceSerialise';
+* @cek-write-bits-loop-v1.ak@: 'padvanceWriteBits',
   'padvanceWriteBitsFailure'.
 
 All three loop advancers take @PMaybe (PPair PInteger PData)@ and return

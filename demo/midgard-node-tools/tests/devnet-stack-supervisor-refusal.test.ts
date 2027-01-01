@@ -24,6 +24,7 @@ import {
   superviseServices,
   type SupervisorPaths,
 } from "../src/devnet-stack/supervisor.js";
+import { pause, until } from "./support/until.js";
 
 const policy = {
   ...DEFAULT_POLICY,
@@ -32,15 +33,6 @@ const policy = {
   prestartRetryMs: 20,
   probeIntervalMs: 20,
   stopGraceMs: 100,
-};
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const until = async (condition: () => boolean) => {
-  const deadline = Date.now() + 5_000;
-  while (!condition()) {
-    if (Date.now() >= deadline)
-      throw new Error("supervisor condition timed out");
-    await pause(10);
-  }
 };
 const pathsAt = (runDir: string): SupervisorPaths => ({
   runDir,

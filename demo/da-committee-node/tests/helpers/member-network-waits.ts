@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-core/da-blob";
 import { requestDaBlob } from "@al-ft/midgard-da/blob-net";
 import type { GossipSub } from "@libp2p/gossipsub";
-import type { Stream } from "@libp2p/interface";
 import { peerIdFromString } from "@libp2p/peer-id";
 import type { Libp2p } from "libp2p";
 
@@ -126,20 +125,6 @@ export const untilConnections = (
     node.addEventListener("connection:close", listener);
     listener();
   });
-
-/** Resolves once `stream` is no longer open. */
-export const untilClosed = (stream: Stream): Promise<void> =>
-  stream.status === "open"
-    ? new Promise((resolve) => {
-        stream.addEventListener(
-          "close",
-          () => {
-            resolve();
-          },
-          { once: true },
-        );
-      })
-    : Promise.resolve();
 
 /**
  * Resolves once `member` answers a request `node` sends after everything it

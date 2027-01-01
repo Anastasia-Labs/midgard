@@ -21,6 +21,7 @@ import { Frontier } from "../src/landed-blocks/store.js";
 import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import {
   insertOwnJournal,
+  pruneCommitIntent,
   simCommitTxHash,
 } from "./helpers/landed-blocks-sim.own.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
@@ -28,7 +29,7 @@ import {
   deleteLiveQueueNode,
   insertLiveQueueNode,
 } from "./helpers/queue-terminal-rows.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import { runOnResetDatabase as run } from "./utils.js";
 
 const Journals = PendingBlockFinalizationsDB;
 const ZERO_ROOT = "00".repeat(32);
@@ -36,18 +37,6 @@ const header = (label: string) =>
   simDigest(`intent-gone:${label}`).subarray(0, 28).toString("hex");
 const G = header("genesis");
 const bytes = (headerHash: string) => Buffer.from(headerHash, "hex");
-
-const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.runPromise(
-    provideDatabaseLayers(
-      Effect.gen(function* () {
-        yield* resetApplicationTables;
-        return yield* effect.pipe(
-          Effect.ensuring(Effect.orDie(resetApplicationTables)),
-        );
-      }),
-    ) as Effect.Effect<A, unknown, never>,
-  );
 
 /** A signed journal of own block `label` on `base` (G by default), with
  * one transaction member. */
@@ -69,14 +58,6 @@ const journal = (label: string, at: number, base = G) =>
     });
     return headerHash;
   });
-
-/** The follower prunes `headerHash`'s commit intent. */
-const pruneIntent = (headerHash: string) =>
-  Effect.flatMap(
-    SqlClient.SqlClient,
-    (sql) =>
-      sql`DELETE FROM l1_intents WHERE tx_hash = ${simCommitTxHash(bytes(headerHash))}`,
-  );
 
 /** The lease `headerHash`'s journal was prepared under, as `status`. */
 const lease = (headerHash: string, status: "active" | "released") =>
@@ -128,7 +109,7 @@ describe("a signed own journal whose intent row is gone", () => {
       Effect.gen(function* () {
         const landed = yield* journal("landed-unprocessed", 0);
         yield* insertLiveQueueNode(bytes(landed));
-        yield* pruneIntent(landed);
+        yield* pruneCommitIntent(landed);
         const whileQueued = yield* deadCauses;
         yield* deleteLiveQueueNode(bytes(landed));
         return { landed, whileQueued, afterSpent: yield* deadCauses };
@@ -150,7 +131,7 @@ describe("a signed own journal whose intent row is gone", () => {
         const queued = yield* journal("queued", 3);
         const live = yield* journal("live", 4);
         for (const headerHash of [spent, pending, queued])
-          yield* pruneIntent(headerHash);
+          yield* pruneCommitIntent(headerHash);
         yield* lease(pending, "active");
         const all = [spent, retained, pending, queued, live];
         const dead = yield* deadCauses;

@@ -1,5 +1,3 @@
-import "./fabricated-deposit.fabricated-deposit-proof-plan.js";
-
 import { createHash } from "node:crypto";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -26,10 +24,8 @@ import { normalizeWorkflowJson } from "../src/workflow/identity.js";
 import {
   AUTHENTIC_DEPOSIT_ID,
   buildDepositsBlockFixture,
-  DA_PROVENANCE,
   type DepositsBlockFixture,
   FI_LEAF,
-  historyEnvironment,
   historyWitness,
   hubOracleUtxoFixture,
   KEY_AUTHENTIC_DEPOSIT_ID,
@@ -44,6 +40,10 @@ import {
   historyOpening,
 } from "./fabricated-deposit.fabricated-deposit-evidence-admission.js";
 import { h28, h32 } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  DA_PROVENANCE,
+  historyEnvironment,
+} from "./helpers/fabricated-event-fixture.js";
 
 describe("fabricated-deposit production evidence authority", () => {
   const artifactDigestForTest = (

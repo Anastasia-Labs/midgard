@@ -23,6 +23,7 @@ export {
 export {
   type AdmittedEvent,
   eventDerivation,
+  lucidUtxo,
   openOrder,
   type RetirementReason,
 } from "./derive.js";

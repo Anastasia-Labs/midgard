@@ -103,13 +103,9 @@ export const createLiveDaBondPoolJourneyPort = async (
   const { deployment, accounts, provider, customNetwork, runDirectory } =
     context;
   const { manifest, contracts, chain } = deployment;
-  const log =
-    options.log ??
-    ((line: string) => console.info(`DA bond pool journey: ${line}`));
+  const log = (line: string) => console.info(`DA bond pool journey: ${line}`);
   // The availability journal needs an absolute, normalized path.
-  const artifactDirectory = resolve(
-    options.artifactDirectory ?? daBondPoolJourneyDirectory(runDirectory),
-  );
+  const artifactDirectory = resolve(daBondPoolJourneyDirectory(runDirectory));
   mkdirSync(artifactDirectory, { recursive: true });
   // A resumed run keeps the earlier run's state (journals, committee
   // database and cursor) and writes its evidence apart, so it never
@@ -124,10 +120,13 @@ export const createLiveDaBondPoolJourneyPort = async (
   mkdirSync(evidenceDirectory, { recursive: true });
 
   // Preconditions that need no chain read.
-  const listProcesses = options.listProcesses ?? readLinuxProcesses;
   // The journey daemons must be exactly the adapter's own committee node.
   const checkDaemons = (admitted: ReadonlySet<number>): void => {
-    const daemons = findJourneyDaemons(listProcesses(), runDirectory, admitted);
+    const daemons = findJourneyDaemons(
+      readLinuxProcesses(),
+      runDirectory,
+      admitted,
+    );
     if (daemons.length > 0)
       throw new Error(
         `Refusing to run the DA bond pool journey while a watcher or DA committee daemon other than its own committee node runs against ${runDirectory}: ${daemons.join("; ")}. Stop the session watcher first: it would contest the journey's challenges, and a committee node holding the payload would answer the withheld block.`,
@@ -294,7 +293,6 @@ export const createLiveDaBondPoolJourneyPort = async (
       runDirectory,
       evidenceDirectory,
       parameters,
-      operatingLovelace: options.operatingLovelace,
       availabilitySeed,
       newLucid,
       awaitActionDepth,
@@ -525,7 +523,6 @@ export const createLiveDaBondPoolJourneyPort = async (
     ...(resume === undefined ? {} : { resume }),
     hubOraclePolicyId: manifest.contracts.hubOracleMint.scriptHash,
     networkMagic: customNetwork.networkMagic,
-    challengerAddress,
     committeeRunning: () => committeeNode.running(),
     dispose: async () => {
       try {

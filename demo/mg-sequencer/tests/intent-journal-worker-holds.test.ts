@@ -10,14 +10,15 @@
  */
 import { Worker } from "node:worker_threads";
 
-import { type FollowStatus } from "@al-ft/midgard-l1-follower";
-import { decodeTransaction } from "@al-ft/midgard-l1-follower";
+import {
+  decodeTransaction,
+  type FollowStatus,
+} from "@al-ft/midgard-l1-follower";
 import { encodeSimTx } from "@al-ft/midgard-l1-follower/testing";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { takeCommitWorkerOutput } from "../src/fibers/block-commitment.promote-or-recover-native-mpf.js";
 import type { Globals } from "../src/services/globals.js";
 import {
   INTENT_CONTENT_REF_MISSING,
@@ -28,6 +29,7 @@ import {
   type L1FollowerHandle,
   l1FollowerReadiness,
 } from "../src/services/l1-follower.readiness.js";
+import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import { db } from "./helpers/forced-orders-node-store.js";
 import type {
   IntentJournalWorkerProbeInput,

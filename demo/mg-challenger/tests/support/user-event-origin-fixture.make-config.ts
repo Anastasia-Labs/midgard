@@ -14,7 +14,7 @@ import {
   buildHubOracleMintingValidator,
   buildTxOrderValidators,
 } from "@al-ft/midgard-sdk/users";
-import { type Script, validatorToScriptHash } from "@lucid-evolution/lucid";
+import { validatorToScriptHash } from "@lucid-evolution/lucid";
 import { deriveWatcherInitializationFrame } from "mg-sequencer/tests/helpers/derived-watcher-initialization-frame";
 
 import { WATCHER_CONFIG_SCHEMA_VERSION } from "../../src/runtime/config.watcher-config.js";
@@ -123,15 +123,8 @@ export const buildWatcherOriginFixtureHistoryDeployments = (
     },
   });
 
-/**
- * The synthetic origin deployment. `scripts` replaces named applied
- * contracts (for example the state queue of an emulator ledger the
- * deployment follows); every other contract is the synthetic one.
- */
-export const makeOriginDeployment = async (
-  ruleBundleCommitment?: string,
-  scripts: Readonly<Record<string, Script>> = {},
-) => {
+/** The synthetic origin deployment. */
+export const makeOriginDeployment = async (ruleBundleCommitment?: string) => {
   const { canonicalOneShotOutRef } = await originInitialization();
   const contractSet = makeWatcherAuthorityContracts();
   const hub = buildHubOracleMintingValidator({
@@ -166,7 +159,6 @@ export const makeOriginDeployment = async (
     txOrderMint: txOrder.mintingScript,
     txOrderSpend: txOrder.spendingScript,
     fieldPreimageCertificateMint: fieldPreimageCertificate.mintingScript,
-    ...scripts,
   };
   for (const [name, script] of Object.entries(applied)) {
     contractSet.contracts[name] = {

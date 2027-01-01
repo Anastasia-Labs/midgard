@@ -163,7 +163,6 @@ const buildScenario = async () => {
   const submission = createManifestBoundTransactionOutputNonCanonicalSubmission(
     {
       config,
-      observe: () => Promise.resolve("step01"),
       resolveStage: () => Promise.resolve(stage as never),
     },
   );
@@ -265,8 +264,6 @@ describe("transactionOutputNonCanonical step 02 through the field grammar certif
 
     advanceStage({
       threadOutRef: authenticated.result.outputReference!,
-      nativeTxCompactCbor: "",
-      witnessSetCompactCbor: "",
     });
     const scanned = await submitBound(harness.proverLucid, "submitStep03", () =>
       submission.submit("submitStep03", evidence),

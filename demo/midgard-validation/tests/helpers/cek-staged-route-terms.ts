@@ -1,6 +1,7 @@
 import { encodeCbor } from "@al-ft/midgard-core";
 
 import type { MidgardCekExecutionStep } from "../../src/cek-executor.build-midgard-cek-execution-graph.js";
+import { verifyMidgardCekCoreStep } from "../../src/cek-machine.js";
 import { encodeMidgardCekCardanoFlatProgram } from "../../src/cek-program.cardano-flat.js";
 import { stageMidgardCekStagedBuiltinMaterial } from "../../src/cek-staged-builtin.material.js";
 import { evaluateMidgardCekScript } from "../../src/phase-b/cek-evaluation.js";
@@ -20,6 +21,12 @@ import { builtin } from "./uplc-builtins.js";
 // Program constants stay within the direct carriage bound, so larger values
 // are built at run time.
 const PIECE = 8_000;
+
+/** `length` bytes, the pattern moved by `salt`. */
+export const pattern = (length: number, salt = 0): Buffer =>
+  Buffer.from(
+    Uint8Array.from({ length }, (_, index) => (index * 7 + salt) & 0xff),
+  );
 
 export const bytes = (length: number, salt = 0): UPLCTerm =>
   UPLCConst.byteString(
@@ -85,6 +92,17 @@ export const run = (body: UPLCTerm, mode: "proof" | "verdict") =>
     mode,
   );
 
+/** The run's staged steps, of builtin `tag` alone when given. */
+export const stagedSteps = (
+  outcome: ReturnType<typeof run>,
+  tag?: bigint,
+): MidgardCekExecutionStep[] =>
+  (outcome.execution?.steps ?? []).filter(
+    ({ witness }) =>
+      witness.kind === "executeBuiltinStaged" &&
+      (tag === undefined || witness.tag === tag),
+  );
+
 /** The step's witness with its operands staged on outputs of `seed`. */
 export const staged = (step: MidgardCekExecutionStep, seed: number) => {
   const witness = step.witness;
@@ -110,3 +128,15 @@ export const staged = (step: MidgardCekExecutionStep, seed: number) => {
     ),
   };
 };
+
+/** Every step of the proof-mode run, a staged step over its staged operands. */
+export const everyStepVerifies = (proof: ReturnType<typeof run>): boolean =>
+  (proof.execution?.steps ?? []).every((step) =>
+    verifyMidgardCekCoreStep(
+      step.pre,
+      step.post,
+      step.witness.kind === "executeBuiltinStaged"
+        ? staged(step, 9)
+        : step.witness,
+    ),
+  );

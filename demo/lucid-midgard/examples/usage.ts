@@ -144,7 +144,7 @@ const makeExampleContext = async () => {
     signBodyHash: (bodyHash) => makeVKeyWitness(bodyHash, privateKey),
   });
   midgard.selectWallet.fromExternalSigner(wallet);
-  return { midgard, provider, wallet, input, address, privateKey };
+  return { midgard, provider, input, address, privateKey };
 };
 
 export const simpleBalancedTransfer = async (): Promise<string> => {

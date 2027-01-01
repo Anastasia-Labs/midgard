@@ -9,6 +9,7 @@ import { E2E_L2_STRESS_ROUTE_LABELS } from "../src/commands/e2e-stress-l2-throug
 import { runE2EL2StressThroughput } from "../src/commands/e2e-stress-l2-throughput/run.js";
 import { parseE2EL2StressSummary } from "../src/commands/e2e-stress-l2-throughput/summary-artifact.parse-e2-el2-stress-summary.js";
 import {
+  fakeSubmitResponse,
   fakeUtxo,
   makeClock,
   makeTempDir,
@@ -236,17 +237,12 @@ describe("e2e-stress-l2-throughput drill route", () => {
       pollIntervalMs: "1",
     });
     const result = await runE2EL2StressThroughput(config, {
-      submitTransfer: async (request) => ({
-        txId: txHashForIndex(request.index + 1),
-        status: "queued",
-        senderAddress: request.walletAddress,
-        destinationAddress: request.destinationAddress,
-        selectedInputs: [`${"22".repeat(32)}#0`],
-        requestedAssets: { lovelace: 1_000_000n },
-        changeAssets: { lovelace: 9_000_000n },
-        walletSeedSource: request.walletSeedSource,
-        nodeEndpoint: request.config.nodeEndpoint,
-      }),
+      submitTransfer: async (request) =>
+        fakeSubmitResponse(
+          request,
+          txHashForIndex(request.index + 1),
+          `${"22".repeat(32)}#0`,
+        ),
       fetch: (async () =>
         responseJson({ status: "committed" })) as unknown as typeof fetch,
       fetchUtxos: async () => [fakeUtxo],

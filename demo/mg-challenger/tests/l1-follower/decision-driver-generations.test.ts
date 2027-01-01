@@ -53,7 +53,7 @@ const opened: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const close of opened.splice(0).reverse()) await close();
 });
-afterAll(async () => {
+afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 

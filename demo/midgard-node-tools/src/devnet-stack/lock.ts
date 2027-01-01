@@ -23,6 +23,19 @@ export const alive = (pid: number) => {
   }
 };
 
+/** Signals the child's whole process group (it is spawned as a leader). */
+export const signalGroup = (pid: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    try {
+      process.kill(pid, signal);
+    } catch {
+      // Already gone.
+    }
+  }
+};
+
 /** The kernel's start time of `pid` (field 22 of /proc/<pid>/stat), if readable. */
 export const processStartTime = (pid: number): string | undefined => {
   try {

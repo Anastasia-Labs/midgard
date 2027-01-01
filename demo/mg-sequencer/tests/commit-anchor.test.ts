@@ -7,7 +7,6 @@
 import type { View } from "@al-ft/midgard-l1-follower";
 import { EVENT_WAIT_DURATION_MS } from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import { CML } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -23,7 +22,7 @@ import {
   type FollowerWritePermit,
 } from "../src/services/follower-write-gate.js";
 import { assertCommitUserEventSourceCompleteness } from "../src/workers/commit-block-header/submission.commit-event-sources.js";
-import { makeCardanoSignedMapOutputTxBytes } from "./helpers/cardano-native-fixtures.js";
+import { signedTx } from "./helpers/cardano-native-fixtures.js";
 import {
   FOLLOWER_GENERATION,
   followerBlockHash,
@@ -81,19 +80,6 @@ const rewindAndFork = (height: number, to: number) =>
     yield* sql`DELETE FROM l1_blocks WHERE height > ${height}`;
     yield* follow(height + 1, to, FORK);
   });
-
-/** One signed transaction (its key is random per call): its bytes and body hash. */
-const signedTx = () => {
-  const cbor = Buffer.from(makeCardanoSignedMapOutputTxBytes());
-  const tx = CML.Transaction.from_cbor_bytes(cbor);
-  const body = tx.body();
-  const hash = CML.hash_transaction(body);
-  const txHash = Buffer.from(hash.to_hex(), "hex");
-  hash.free();
-  body.free();
-  tx.free();
-  return { cbor, txHash };
-};
 
 /** A commit journaled under `permit` with the anchor d below its view. */
 const journalUnder = (

@@ -2,13 +2,8 @@
  * The inputs behind the Plutus Data CBOR decoding golden vectors, and the
  * outcomes the Cardano ledger's decoder gives the hand-written ones.
  *
- * Driven from two sides. The generator
- * (`scripts/generate-plutus-data-cbor-decoding-v1-goldens.mjs`) runs the rows
- * through the built `dist/` decoders to emit the JSON fixture and the Aiken
- * module `onchain/aiken/lib/midgard/cbor-deserialise-v1-golden.test.ak`, which
- * checks both entries of `midgard/cbor_deserialise` against them. The vitest
- * suite (`tests/plutus-data-cbor-decoding-v1.golden.test.ts`) builds the same
- * rows through `src/` and checks them against the checked-in fixture.
+ * The vitest suite `tests/plutus-data-cbor-decoding-v1.golden.test.ts` builds
+ * the rows through `src/`.
  *
  * `PLUTUS_DATA_CARDANO_EDGE_VECTORS` pins, for each input, what `decodeData` in
  * plutus-core 1.66 (`PlutusCore/Data.hs`, run over the whole input) returns,
@@ -105,7 +100,6 @@ export const PLUTUS_DATA_CARDANO_EDGE_VECTORS = [
   ["d87980", "C 0[]"],
   ["d8799fff", "C 0[]"],
   ["d87f80", "C 6[]"],
-  ["d9050080", "C 7[]"],
   ["d9050080", "C 7[]"],
   ["d9057880", "C 127[]"],
   ["d9057980", REFUSED],
@@ -261,11 +255,7 @@ export const plutusDataCborDecodingValues = () => [
     { fst: new DataI(0n), snd: new DataI(0n) },
     { fst: new DataI(0n), snd: new DataI(1n) },
   ]),
-  new DataConstr(1n, [
-    filled(200, 0x5a),
-    new DataList([new DataI(-(1n << 80n)), filled(64, 1)]),
-    new DataMap([{ fst: filled(65, 2), snd: new DataConstr(300n, []) }]),
-  ]),
+  plutusDataCborDecodingCarried(),
 ];
 
 /** Payload lengths for the envelope writer `encodeCborBytes`. */

@@ -29,11 +29,9 @@ import {
   transactionOutputCanonical,
   type TransactionOutputEvidence,
   transactionOutputEvidenceCloses,
-  type TransactionOutputStage,
 } from "./transaction-output-non-canonical.js";
 import { type TransactionOutputNonCanonicalAuthenticatedSource } from "./workflow.derive-transaction-output-non-canonical-authenticated-source.js";
 import {
-  type LoadManifestBoundTransactionOutputNonCanonicalConfig,
   type ManifestBoundTransactionOutputNonCanonicalConfig,
   TRANSACTION_OUTPUT_NON_CANONICAL_VIOLATION_ID,
   type TransactionOutputNonCanonicalStage,
@@ -149,8 +147,6 @@ export const detectTransactionOutputNonCanonicalCompleteReplay = (
 };
 
 export type TransactionOutputNonCanonicalRuntimeLoader = Readonly<{
-  config: LoadManifestBoundTransactionOutputNonCanonicalConfig;
-  observe: (identity: string) => Promise<TransactionOutputStage>;
   resolveStage: (input: {
     readonly action:
       | "submitInit"
@@ -228,10 +224,6 @@ export const createTransactionOutputNonCanonicalRawL1StageResolver =
         forcedMembership: required(
           source.forcedMembership,
           "authenticated forced membership",
-        ),
-        forcedDirection: required(
-          source.forcedDirection,
-          "authenticated forced direction",
         ),
       };
     }

@@ -18,8 +18,11 @@ import {
   allPurposesWalkTransitions,
   isAllPurposesPagedRole,
 } from "../direct-purpose-family/all-purposes-walk.js";
-import { allPurposesFieldPlans } from "../direct-purpose-family/all-purposes-walk.support.js";
-import type { DirectPurposeTransition } from "../direct-purpose-family/custody.js";
+import { ALL_PURPOSES_FIELDS } from "../direct-purpose-family/all-purposes-walk.support.js";
+import {
+  directPurposeFieldPlans,
+  type DirectPurposeTransition,
+} from "../direct-purpose-family/custody.js";
 import type {
   DirectPurposeContracts,
   DirectPurposeFamily,
@@ -135,7 +138,7 @@ const walkedLanguageBitmap = (
 
 export type ScriptIntegrityHashMismatchProofPlan = {
   readonly evidence: DirectPurposeSourceEvidence;
-  readonly plan: ReturnType<typeof allPurposesFieldPlans>;
+  readonly plan: ReturnType<typeof directPurposeFieldPlans>;
   /** Every custody transition from `bindEvent` to the terminal's input. */
   readonly transitions: readonly DirectPurposeTransition[];
   /** The completed walk the terminal reads. */
@@ -161,10 +164,11 @@ export const prepareScriptIntegrityHashMismatchProof = async ({
 }): Promise<ScriptIntegrityHashMismatchProofPlan> => {
   const roles = scriptIntegrityHashMismatchContractRoles(contracts);
   const evidence = await buildDirectSourceIndexEvidence(material);
-  const plan = allPurposesFieldPlans(
-    SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL,
+  const plan = directPurposeFieldPlans(
     material,
     prover,
+    ALL_PURPOSES_FIELDS,
+    SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL,
   );
   const source = [
     ...(await directPurposeBindTransitions(material, prover)),

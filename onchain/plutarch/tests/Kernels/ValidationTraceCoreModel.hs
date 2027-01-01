@@ -34,7 +34,6 @@ module Kernels.ValidationTraceCoreModel (
   modelHashValidationContext,
   modelTraceLeafHash,
   modelTraceBranchHash,
-  modelTraceDepth,
   modelHashOneStepEvidence,
   modelNextTurn,
 
@@ -314,13 +313,6 @@ modelTraceLeafHash h = modelBlake2b256 ("MidgardValidationTraceLeafV1" <> h)
 
 modelTraceBranchHash :: ByteString -> ByteString -> ByteString
 modelTraceBranchHash l r = modelBlake2b256 ("MidgardValidationTraceBranchV1" <> l <> r)
-
-modelTraceDepth :: Integer -> Integer
-modelTraceDepth stepCount = go (stepCount + 1) 1 0
-  where
-    go n cap d
-      | cap >= n = d
-      | otherwise = go n (cap * 2) (d + 1)
 
 modelHashOneStepEvidence :: Data -> Data -> ByteString
 modelHashOneStepEvidence transition auxiliary =

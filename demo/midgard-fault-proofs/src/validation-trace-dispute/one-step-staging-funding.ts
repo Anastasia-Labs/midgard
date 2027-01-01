@@ -188,19 +188,14 @@ export const validationTraceStagingSigner = ({
 
     /** The signed spend back of the staging output `output`, which no
      * thread in `pins` pins. */
-    reclaim: async (
-      _context: FraudProofWorkflowAdapterContext,
-      output: UTxO,
-      pins: MidgardCekStagingPins,
-    ) => {
+    reclaim: async (output: UTxO, pins: MidgardCekStagingPins) => {
       const unsigned = await run(
         buildUnsignedMidgardCekStagingReclaimProgram(lucid, {
           outputs: [output],
           pins,
         }),
       );
-      const signed = await unsigned.sign.withWallet().complete();
-      return signed;
+      return await unsigned.sign.withWallet().complete();
     },
   };
 };

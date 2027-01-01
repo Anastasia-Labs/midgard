@@ -1,4 +1,3 @@
-import "./fault-proof.publication-tx-overhead-bytes.js";
 import "./fault-proof.fault-proof-abi.js";
 import "./fault-proof.double-spend-fault-proof-contract-builder.js";
 import "./fault-proof.fault-proof-contract-builder.js";

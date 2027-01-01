@@ -20,7 +20,6 @@ import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { VALIDATION_TRACE_STAGING_OUTSTANDING } from "../src/validation-trace-dispute/one-step-staging-sweep.js";
-import { threadPlace } from "./support/validation-trace-dispute-one-step-play.js";
 import {
   type OurRun,
   stagedOtherRecord,
@@ -45,16 +44,6 @@ let unseen: string;
 /** Ends the provider's blind spot. */
 let hidden: (() => void) | undefined;
 
-/** Where both threads stand. */
-const places = async () => {
-  const { scene, deployment, a, b } = drive.dispute();
-  return await Promise.all(
-    [a.unit, b.unit].map(
-      async (unit) => (await threadPlace(scene, deployment, unit))?.holder,
-    ),
-  );
-};
-
 describe("validation-trace dispute runner: a staged step's staging, once another prover removes the block against its own record", () => {
   beforeAll(async () => {
     await other.setUp();
@@ -69,8 +58,11 @@ describe("validation-trace dispute runner: a staged step's staging, once another
   });
 
   it("asks first, as a fresh process, for what the process that was not stopped asks for, once both threads are past the PrepareSelected move", async () => {
-    await drive.play(async () => !(await places()).includes("prepare"), 40);
-    expect(await places()).toContain("core");
+    await drive.play(
+      async () => !(await drive.places()).includes("prepare"),
+      40,
+    );
+    expect(await drive.places()).toContain("core");
     expect((await drive.stagedOnL1()).length).toBeGreaterThan(1);
     const { scene } = drive.dispute();
     await expectSameNextAfterRestart({

@@ -17,12 +17,10 @@ import {
 export const RECEIVE_PURPOSE_LANGUAGE_VIOLATION_ID =
   "receive-purpose-plutus-v3-forbidden";
 
-export type ReceivePurposeLanguageCoordinate = DirectPurposeSourceCoordinate;
-
 /** `<source kind>:<source index>:` then the forbidden execution's receive
  * ordinal, or `claim` for a recorded claim's verdict. */
 export const receivePurposeLanguageDetectionId = (
-  coordinate: ReceivePurposeLanguageCoordinate,
+  coordinate: DirectPurposeSourceCoordinate,
   observed: SDKFraudProof.DirectPurposeCoordinate | null,
 ): string =>
   `${RECEIVE_PURPOSE_LANGUAGE_VIOLATION_ID}:${coordinate.sourceKind.toString()}:${coordinate.sourceIndex.toString()}:${observed === null ? "claim" : observed.index.toString()}`;

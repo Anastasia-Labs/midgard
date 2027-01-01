@@ -40,7 +40,6 @@ import { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 import {
   firstOutputAddress,
   hopFrom,
-  place,
   secondCaseWithSuccessor,
 } from "./validation-trace-dispute-compute-constant-step.js";
 import {
@@ -57,6 +56,7 @@ import {
   awaitLastSlotAtOrBefore,
   defendTwoThreads,
   liveCase,
+  place,
   threadClosed,
   type TwoThreadCase,
 } from "./validation-trace-dispute-one-step-case.js";

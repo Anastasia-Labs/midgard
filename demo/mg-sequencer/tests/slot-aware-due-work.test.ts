@@ -160,7 +160,6 @@ describe("slot-aware due-work registry", () => {
         callerLabel: "merge",
         reason: "merge_submit_validity_not_reached",
         plan,
-        nowMs: 1_000,
       }),
     ).toStrictEqual({
       kind: "merge_submit_validity",

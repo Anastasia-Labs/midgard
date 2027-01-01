@@ -58,10 +58,7 @@ describe("a deployment whose initialization publishes every reference script", (
       txHash: ONE_SHOT_TX_HASH,
       outputIndex: 0,
     });
-    const authPolicy = testReferenceScriptAuthPolicy(
-      contracts.referenceScriptAuth.policyId,
-      contracts.referenceScriptAuth.mintingScriptCBOR,
-    );
+    const authPolicy = testReferenceScriptAuthPolicy();
     // Initialization publishes exactly these scripts, each with its own
     // confirmed reference output.
     const published = publishedDeployableScripts(contracts);

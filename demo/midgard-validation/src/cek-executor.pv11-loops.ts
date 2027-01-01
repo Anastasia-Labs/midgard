@@ -1,5 +1,5 @@
 /**
- * Dispatch helpers for Wave-5 PV11 multi-hop loops, Mode-A `semanticMemoryLoop`
+ * Dispatch helpers for PV11 multi-hop loops, Mode-A `semanticMemoryLoop`
  * (slot 18), and Group-16 `stagedBlsFinalLoop` (tag 70), plus step-level
  * verification of PV11 loop witnesses.
  */
@@ -70,7 +70,7 @@ export type Pv11LoopDispatchOutcome =
       readonly budget: MidgardCekBuiltinBudget;
     };
 
-/** Routes Wave-5 PV11 multi-hop builtins (`88, 91..97, 99, 100`) to their loop
+/** Routes PV11 multi-hop builtins (`88, 91..97, 99, 100`) to their loop
  * planners whenever arguments are compacted, exceed direct bounds, or hit
  * Trigger B (heavy equal-length MSM). Returns `null` to fall through to direct. */
 export const executeMidgardCekPv11LoopStep = (
@@ -164,7 +164,7 @@ export const executeMidgardCekPv11LoopStep = (
   };
 };
 
-/** Combined Wave-5 PV11 loop + Wave-6b compact BLS/expMod dispatch. */
+/** Combined PV11 loop + compact BLS/expMod dispatch. */
 export const dispatchPv11OrCompactBuiltin = (
   store: MidgardCekSemanticStore,
   tag: bigint,
@@ -456,7 +456,7 @@ export const executeBlsFinalStep = (
   };
 };
 
-/** Verifies a Wave-5 PV11 multi-hop loop step (success or failure). */
+/** Verifies a PV11 multi-hop loop step (success or failure). */
 export const verifyPv11LoopStep = (
   pre: MidgardCekMachineState,
   post: MidgardCekMachineState,

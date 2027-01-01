@@ -20,7 +20,6 @@ import {
   AUTHENTIC_DEPOSIT_ID,
   AUTHENTIC_INCLUSION_TIME,
   buildDepositsBlockFixture,
-  DA_PROVENANCE,
   DATUM_AUTHENTIC_DEPOSIT_EVENT,
   DEPOSIT_POLICY_ID,
   FABRICATED_DEPOSIT_ID,
@@ -37,10 +36,13 @@ import {
   MM_HEADER_HASH,
   MM_LEAF,
   NONCE_AUTHENTIC_DEPOSIT_ID,
-  syntheticUtxo,
   VALUE_DIVERTED_DEPOSIT_INFO,
 } from "./fabricated-deposit.build-deposits-block-fixture.js";
 import { h28 } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  DA_PROVENANCE,
+  syntheticUtxo,
+} from "./helpers/fabricated-event-fixture.js";
 
 export const presentEventWitness = ({
   observedEventAssetName = NONCE_AUTHENTIC_DEPOSIT_ID,

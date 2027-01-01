@@ -55,7 +55,9 @@ const versionedScriptHashBytes = (script: MidgardVersionedScript): Buffer => {
 const compareHex = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
-const compareRedeemerPointers = (
+// Cardano orders its redeemer map by (tag, index), and Midgard's redeemer
+// tags follow the same order: spend, mint, reward, then receiving.
+export const compareRedeemerPointers = (
   left: ScriptContextView["redeemers"][number],
   right: ScriptContextView["redeemers"][number],
 ): number =>

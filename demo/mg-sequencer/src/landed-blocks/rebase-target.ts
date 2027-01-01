@@ -52,7 +52,6 @@ export type TargetStep = Readonly<{
 
 export type RebaseTarget = Readonly<{
   rows: readonly LandedBlockHead[];
-  /** The removed rows. */
   removed: readonly LandedBlockRow[];
   /** For a forward extension, the working ledger already reflects this prefix.
    * Its events still need settlement, and pending reads need its membership. */

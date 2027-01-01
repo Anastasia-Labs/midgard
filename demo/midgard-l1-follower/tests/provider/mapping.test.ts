@@ -61,7 +61,7 @@ const CASES = {
   },
   "multi-asset, datum hash, base address": {
     address: baseAddress,
-    assets: { lovelace: 3_000_000n, [`${POLICY}`]: 1n, [`${POLICY}0a0b`]: 7n },
+    assets: { lovelace: 3_000_000n, [POLICY]: 1n, [`${POLICY}0a0b`]: 7n },
     datumHash: "dd".repeat(32),
   },
   "inline datum and a Plutus V3 reference script": {

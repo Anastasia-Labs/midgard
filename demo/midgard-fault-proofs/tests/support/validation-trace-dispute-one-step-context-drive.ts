@@ -17,7 +17,7 @@
  * validation-trace-dispute-one-step-context-finalize-drive.ts). */
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
-import { CML, coreToTxOutput, Data, type UTxO } from "@lucid-evolution/lucid";
+import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { validationTraceMoveWindow } from "../../src/validation-trace-dispute/move-builders.js";
@@ -49,13 +49,13 @@ import {
 import { expectWithinWalletMoveShape } from "./validation-trace-dispute-move-fees.js";
 import {
   defendTwoThreads,
+  successorThreadReads,
   threadClosed,
   type TwoThreadCase,
 } from "./validation-trace-dispute-one-step-case.js";
 import {
   playThreads,
   type PreparedMove,
-  threadPlace,
   withLedgerParameters,
 } from "./validation-trace-dispute-one-step-play.js";
 
@@ -135,36 +135,9 @@ export const contextStepDrive = ({
   /** Each move's transaction, by its fit label. */
   const reported = new Map<string, string>();
 
-  /** The body of a transaction the emulator accepted. */
-  const bodyOf = (hash: string) =>
-    CML.Transaction.from_cbor_hex(
-      dispute.scene.l1.signedCbors.get(hash)!,
-    ).body();
-
-  /** The index of the output of `cbor` that carries the successor's thread. */
-  const threadOutput = (cbor: string) => {
-    const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
-    for (let index = 0; index < outputs.len(); index += 1)
-      if (coreToTxOutput(outputs.get(index)).assets[dispute.b.unit] === 1n)
-        return index;
-    return undefined;
-  };
-
-  /** The address the successor's thread is paid to by `move`. */
-  const paidTo = (move: PreparedMove) =>
-    coreToTxOutput(bodyOf(move.hash).outputs().get(threadOutput(move.cbor)!))
-      .address;
-
-  /** The successor's thread where it stands. */
-  const placeOfB = async () => {
-    const found = await threadPlace(
-      dispute.scene,
-      dispute.deployment,
-      dispute.b.unit,
-    );
-    if (found === undefined) throw new Error("the thread is not live");
-    return found;
-  };
+  const { bodyOf, threadOutput, paidTo, placeOfB } = successorThreadReads(
+    () => dispute,
+  );
 
   /** Our plan of the context step, by the successor hash the stage keeps. */
   const contextPlan = async (

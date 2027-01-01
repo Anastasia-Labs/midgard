@@ -149,6 +149,53 @@ afterEach(async () => {
   );
 });
 
+type BenchmarkClient = {
+  request: (
+    url: string,
+    options: Record<string, unknown>,
+  ) => Promise<{ status: number }>;
+  close: () => Promise<void>;
+};
+
+const loadBenchmarkHttpClient = async () => {
+  const { BenchmarkHttpClient } = (await import(
+    new URL(
+      "../../mg-sequencer/scripts/lib/benchmark-http-client.mjs",
+      import.meta.url,
+    ).href
+  )) as {
+    BenchmarkHttpClient: new (
+      options: Record<string, unknown>,
+    ) => BenchmarkClient;
+  };
+  return BenchmarkHttpClient;
+};
+
+// Open loop: one submission every 1/rate seconds for two seconds,
+// whatever the answers.
+const submitOpenLoop = async (
+  client: Pick<BenchmarkClient, "request">,
+  endpoint: string,
+  targetRateTps: number,
+): Promise<void> => {
+  const sent: Promise<{ status: number }>[] = [];
+  const intervalMs = 1_000 / targetRateTps;
+  const startedAt = performance.now();
+  for (let index = 0; index < 2 * targetRateTps; index += 1) {
+    const due = startedAt + index * intervalMs;
+    const wait = due - performance.now();
+    if (wait > 0) await sleep(wait);
+    sent.push(
+      client.request(`${endpoint}/submit`, {
+        method: "POST",
+        body: new Uint8Array(32),
+        headers: { "content-type": "application/octet-stream" },
+      }),
+    );
+  }
+  await Promise.all(sent);
+};
+
 describe("throughput drill clients against the node's admission", () => {
   // A slow node makes the in-flight cap bind (the node answers a fifth
   // request 503); a fast one makes the rate bind (an unpaced client empties
@@ -226,20 +273,7 @@ describe("throughput drill clients against the node's admission", () => {
       maxInFlight,
       rateLimits: policy,
     });
-    const { BenchmarkHttpClient } = (await import(
-      new URL(
-        "../../mg-sequencer/scripts/lib/benchmark-http-client.mjs",
-        import.meta.url,
-      ).href
-    )) as {
-      BenchmarkHttpClient: new (options: Record<string, unknown>) => {
-        request: (
-          url: string,
-          options: Record<string, unknown>,
-        ) => Promise<{ status: number }>;
-        close: () => Promise<void>;
-      };
-    };
+    const BenchmarkHttpClient = await loadBenchmarkHttpClient();
     const endpoint = "http://localhost";
     // As the engine builds it for the node route (engine.ts).
     const client = new BenchmarkHttpClient({
@@ -252,24 +286,7 @@ describe("throughput drill clients against the node's admission", () => {
       clientActiveMax: CLIENT_ACTIVE_MAX,
     });
     try {
-      // Open loop: one submission every 1/rate seconds for two seconds,
-      // whatever the answers.
-      const sent: Promise<{ status: number }>[] = [];
-      const intervalMs = 1_000 / targetRateTps;
-      const startedAt = performance.now();
-      for (let index = 0; index < 2 * targetRateTps; index += 1) {
-        const due = startedAt + index * intervalMs;
-        const wait = due - performance.now();
-        if (wait > 0) await sleep(wait);
-        sent.push(
-          client.request(`${endpoint}/submit`, {
-            method: "POST",
-            body: new Uint8Array(32),
-            headers: { "content-type": "application/octet-stream" },
-          }),
-        );
-      }
-      await Promise.all(sent);
+      await submitOpenLoop(client, endpoint, targetRateTps);
       expect(Object.fromEntries(observed.statuses)).toEqual({
         200: 2 * targetRateTps,
       });
@@ -309,20 +326,7 @@ describe("throughput drill clients against the node's admission", () => {
       maxInFlight,
       rateLimits: policy,
     });
-    const { BenchmarkHttpClient } = (await import(
-      new URL(
-        "../../mg-sequencer/scripts/lib/benchmark-http-client.mjs",
-        import.meta.url,
-      ).href
-    )) as {
-      BenchmarkHttpClient: new (options: Record<string, unknown>) => {
-        request: (
-          url: string,
-          options: Record<string, unknown>,
-        ) => Promise<{ status: number }>;
-        close: () => Promise<void>;
-      };
-    };
+    const BenchmarkHttpClient = await loadBenchmarkHttpClient();
     const endpoint = `http://127.0.0.1:${port.toString()}`;
     const client = new BenchmarkHttpClient({
       connections: maxInFlight,
@@ -333,22 +337,7 @@ describe("throughput drill clients against the node's admission", () => {
       clientActiveMax: CLIENT_ACTIVE_MAX,
     });
     try {
-      const sent: Promise<{ status: number }>[] = [];
-      const intervalMs = 1_000 / targetRateTps;
-      const startedAt = performance.now();
-      for (let index = 0; index < 2 * targetRateTps; index += 1) {
-        const due = startedAt + index * intervalMs;
-        const wait = due - performance.now();
-        if (wait > 0) await sleep(wait);
-        sent.push(
-          client.request(`${endpoint}/submit`, {
-            method: "POST",
-            body: new Uint8Array(32),
-            headers: { "content-type": "application/octet-stream" },
-          }),
-        );
-      }
-      await Promise.all(sent);
+      await submitOpenLoop(client, endpoint, targetRateTps);
       expect(sawForwardedHeader).toBe(false);
       expect(Object.fromEntries(observed.statuses)).toEqual({
         200: 2 * targetRateTps,

@@ -47,10 +47,8 @@
  *     leaves no cheaper option.
  *
  * **The two acceptance sets are not identical at tier 3, and diverge in both
- * directions.** An earlier revision of this header claimed they were; they are
- * not, and the claim was doing no work that stating the real relationship does not
- * do better. Aiken has *two* tier-3 entry points and this module corresponds to
- * neither exactly:
+ * directions.** Aiken has *two* tier-3 entry points and this module corresponds
+ * to neither exactly:
  *
  *   * Against Aiken's lazy `authenticated_field_view`, this module is **stricter**:
  *     that door authenticates a `Certified` field by requiring the §8.6 token and

@@ -106,14 +106,9 @@ export type ResolvedOutputNonCanonicalStage = Readonly<{
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   preState?: ResolvedOutputPreStateMaterial;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
-  publishedCarriageUtxos?: readonly UTxO[];
-  certificateUtxo?: UTxO;
-  validFrom?: bigint;
-  validTo?: bigint;
 }>;
 
 /** The challenged header and the openings of the subject's own event and its
@@ -125,13 +120,11 @@ export type ResolvedOutputPreStateMaterial = Readonly<{
   stepMembership: IndexedTraceProof;
 }>;
 
-/** Derives the only admissible family evidence from L1-bound public retained DA. */
 export type ResolvedOutputNonCanonicalAuthenticatedSource = Readonly<{
   nativeTxCompactCbor: string;
   witnessSetCompactCbor: string;
   acceptedInclusion?: SubmitStep01TxInclusion;
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
-  forcedDirection?: bigint;
   preState?: ResolvedOutputPreStateMaterial;
 }>;

@@ -10,6 +10,7 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Constr, Data } from "@lucid-evolution/lucid";
 
 import { H32Schema } from "../common.js";
+import { indexedConstructorObject } from "./indexed-constructor-object.js";
 import {
   faultProofStepRedeemerSchema,
   MembershipCarriageSchema,
@@ -261,17 +262,6 @@ export const adjudicateCountedRootLeaf = ({
 };
 
 // ## Arm 3 (`Constr 3`) on-chain redeemer schemas (positional agreement with `DaHashPreimage.hs`)
-
-const indexedConstructorObject = <T extends ReturnType<typeof Data.Object>>(
-  index: number,
-  schema: T,
-): T =>
-  ({
-    ...schema,
-    anyOf: [
-      { ...(schema.anyOf as readonly Record<string, unknown>[])[0], index },
-    ],
-  }) as unknown as T;
 
 const countedRootCommonFields = {
   input_index: Data.Integer(),

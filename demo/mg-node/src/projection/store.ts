@@ -44,30 +44,11 @@ import {
   PROJECTION_SCHEMA_VERSION,
   RETAINED_DA_BLOBS_DDL,
 } from "./schema.js";
-import {
-  type BlockEventEntryRow,
-  type LandedBlockRow,
-  type ProjectedDepositRow,
-  type ProjectedTxInclusion,
-  type ProjectedTxStatusRow,
-  type ProjectedWithdrawalRow,
-  type ProjectionTip,
-  toBuffer,
-} from "./types.js";
+import { type ProjectionTip, toBuffer } from "./types.js";
 import {
   prepareWriteStmts,
   type ProjectionWriteStmts,
 } from "./write-helpers.js";
-
-export type {
-  BlockEventEntryRow,
-  LandedBlockRow,
-  ProjectedDepositRow,
-  ProjectedTxInclusion,
-  ProjectedTxStatusRow,
-  ProjectedWithdrawalRow,
-  ProjectionTip,
-};
 
 export const DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS = 512;
 export const DEFAULT_BLOCK_MATURITY_MS = 600_000;

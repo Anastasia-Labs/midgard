@@ -442,9 +442,8 @@ export const buildDaHashPreimageStep01CountedRootLeaf = async ({
         [threadToken.unit]: 1n,
       },
     );
-  const completedTx = stepScriptCarriage.attach(
-    membership !== null ? membership.attachWithdrawal(baseTx) : baseTx,
-  );
+  const completedTx =
+    membership !== null ? membership.attachWithdrawal(baseTx) : baseTx;
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {
     throw new Error(

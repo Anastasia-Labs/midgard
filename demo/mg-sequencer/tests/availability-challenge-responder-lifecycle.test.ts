@@ -218,12 +218,7 @@ describe("committee availability responder through the durable production path",
       const queue = await f.lucid.utxosByOutRef([
         { txHash: submitted[3]!, outputIndex: 0 },
       ]);
-      const updated = await SDK.fetchDaAvailabilityChallengeSnapshot(
-        f.lucid,
-        deployment,
-        f.target.headerHash,
-      );
-      expect(updated.queue?.utxo.txHash).toBe(queue[0]?.txHash);
+      expect(closed.queue?.utxo.txHash).toBe(queue[0]?.txHash);
       // One challenger output: the terminal's remaining lovelace less the
       // exact Close fee, plus the challenge record lovelace.
       const closeFee = CML.Transaction.from_cbor_hex(submittedCbor[3]!)

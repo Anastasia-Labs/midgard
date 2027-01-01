@@ -93,11 +93,6 @@ export const collectTitles = (node: unknown): readonly string[] =>
     : Object.values(node as Record<string, unknown>).flatMap(collectTitles);
 
 /**
- * The CEK material-traversal validators are referenced by literal title inside
- * `buildValidationTraceDisputeFaultProofContracts`; there is no exported
- * constant to derive them from.
- */
-/**
  * Publication budget for a single applied fault-proof validator, expressed as
  * the deployment constraint it stands for rather than as a round number.
  *

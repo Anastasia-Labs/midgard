@@ -44,8 +44,6 @@ describe("state-queue ABI", () => {
       "d87e9f004202010000d8799fd8799f9f58202121212121212121212121212121212121212121212121212121212121212121ff58200000000000000000000000000000000000000000000000000000000000000000ffff80ff",
     );
     expect(roundTrip(proofMerge, StateQueueRedeemer)).toEqual(proofMerge);
-    expect(initCbor.startsWith("d8799f")).toBe(true);
-    expect(mergeCbor.startsWith("d87e9f")).toBe(true);
     expect(() =>
       Data.to({ InitV2: { output_index: 2n } } as never, StateQueueRedeemer),
     ).toThrow();

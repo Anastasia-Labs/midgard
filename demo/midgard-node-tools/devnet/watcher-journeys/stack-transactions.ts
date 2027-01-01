@@ -42,16 +42,11 @@ const BLOCK_HASH = /^[0-9a-f]{64}$/u;
 
 type KupoCreation = { slot_no?: unknown; header_hash?: unknown };
 
-/**
- * The block Kupo indexed `txHash`'s outputs in. The stack's Kupo matches
- * every output and keeps spent ones, so any transaction with an output is
- * found however long ago it was spent.
- */
-const kupoCreationPoint = async (
+const fetchKupoMatches = async (
   kupoUrl: string,
   txHash: string,
   fetchImpl: typeof fetch,
-): Promise<L1ChainPoint> => {
+) => {
   const path = `/matches/*@${txHash}?resolve_hashes`;
   const response = await fetchImpl(
     `${normalizeKupoHttpUrl(kupoUrl).replace(/\/+$/u, "")}${path}`,
@@ -62,6 +57,20 @@ const kupoCreationPoint = async (
       response.status,
       `Kupo ${path} failed with ${response.status.toString()}${await httpFailureDetail(response)}`,
     );
+  return { path, response };
+};
+
+/**
+ * The block Kupo indexed `txHash`'s outputs in. The stack's Kupo matches
+ * every output and keeps spent ones, so any transaction with an output is
+ * found however long ago it was spent.
+ */
+const kupoCreationPoint = async (
+  kupoUrl: string,
+  txHash: string,
+  fetchImpl: typeof fetch,
+): Promise<L1ChainPoint> => {
+  const { response } = await fetchKupoMatches(kupoUrl, txHash, fetchImpl);
   const matches = (await response.json()) as unknown;
   if (!Array.isArray(matches) || matches.length === 0)
     throw new Error(`Kupo indexes no output of transaction ${txHash}`);
@@ -191,16 +200,7 @@ export const readKupoTransactionInclusion = async (
 ): Promise<Readonly<{ included: boolean; indexedThroughSlot: number }>> => {
   if (!TX_HASH.test(txHash))
     throw new Error(`Malformed transaction hash ${txHash}`);
-  const path = `/matches/*@${txHash}?resolve_hashes`;
-  const response = await fetchImpl(
-    `${normalizeKupoHttpUrl(kupoUrl).replace(/\/+$/u, "")}${path}`,
-    { signal: AbortSignal.timeout(30_000) },
-  );
-  if (!response.ok)
-    throw httpAnswerFailure(
-      response.status,
-      `Kupo ${path} failed with ${response.status.toString()}${await httpFailureDetail(response)}`,
-    );
+  const { path, response } = await fetchKupoMatches(kupoUrl, txHash, fetchImpl);
   const matches = (await response.json()) as unknown;
   const indexedThroughSlot = Number(
     response.headers.get("X-Most-Recent-Checkpoint"),

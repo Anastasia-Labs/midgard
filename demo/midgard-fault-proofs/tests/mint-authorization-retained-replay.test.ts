@@ -1,5 +1,4 @@
 import { encodeMidgardVersionedScript } from "@al-ft/midgard-core";
-import { encodeMidgardMintPolicyItem } from "@al-ft/midgard-core/codec";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   encodeHeaderCbor,
@@ -26,7 +25,12 @@ import {
 import { keyValuePhasProof } from "../src/transition-trace/phas.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { buildFixtureTransaction } from "./helpers/canonical-block-evidence-fixture.js";
-import { block, OTHER, SPENT } from "./helpers/event-ledger-committed-steps.js";
+import {
+  block,
+  OTHER,
+  SPENT,
+  unauthorizedMint,
+} from "./helpers/event-ledger-committed-steps.js";
 import { referenceLedgerBefore } from "./helpers/event-ledger-reference.js";
 import { outRef } from "./helpers/event-ledger-seeded-blocks.js";
 import {
@@ -161,21 +165,6 @@ describe("mint authorization policies sourced from spent outputs", () => {
       }
     },
   );
-});
-
-/** A transaction that spends `spent` and mints one unit of a policy no
- * resolved output carries: an absent policy, proved at direction 0. */
-const unauthorizedMint = (spent: Buffer, referenceInputs: Buffer[] = []) => ({
-  spendInputs: [spent],
-  referenceInputs,
-  outputs: [makeOutput(2_999_993n)],
-  mintPolicyItems: [
-    encodeMidgardMintPolicyItem({
-      policyId: Buffer.alloc(28, 0x11),
-      assets: [{ assetName: Buffer.alloc(0), quantity: 1n }],
-    }),
-  ],
-  fee: 7n,
 });
 
 describe("mint authorization resolved inputs", () => {

@@ -50,8 +50,7 @@ import {
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireComputationThreadToken,
@@ -355,7 +354,7 @@ export const buildStep02 = async ({
   const base = funding.tx
     .collectFrom([threadUtxo], redeemer)
     .readFrom(referenceInputs);
-  const tx = (
+  const completedTx = (
     carriedByChunks
       ? base.withdraw(chunkedVerifyRewardAddress, 0n, ((ctx) =>
           chunkedMembershipClaimRedeemer({
@@ -386,7 +385,6 @@ export const buildStep02 = async ({
     },
     threadAssets,
   );
-  const completedTx = inclusionCarriage.attach(stepScriptCarriage.attach(tx));
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

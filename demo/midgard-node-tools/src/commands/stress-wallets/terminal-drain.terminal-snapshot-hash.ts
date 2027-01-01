@@ -59,18 +59,3 @@ export const terminalSnapshotHash = (utxos: readonly NodeUtxo[]): string =>
       "utf8",
     ),
   );
-
-export const terminalDecimal = (value: unknown, label: string): string => {
-  if (typeof value !== "string" || value.length === 0 || value !== value.trim())
-    throw new Error(label + " must be an exact non-empty string.");
-  const parsed = value;
-  if (!/^(0|[1-9]\d*)$/.test(parsed))
-    throw new Error(label + " must be a canonical non-negative decimal.");
-  return parsed;
-};
-
-export const terminalExactString = (value: unknown, label: string): string => {
-  if (typeof value !== "string" || value.length === 0 || value !== value.trim())
-    throw new Error(label + " must be an exact non-empty string.");
-  return value;
-};

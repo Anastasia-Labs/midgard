@@ -165,49 +165,36 @@ describe("the journal row commits with the pre-broadcast gate", () => {
 
   it("a passing gate's write commits with the row, the send lands and S6 follows it", async () => {
     const env = await open();
-    const connectionString = env.connectionString;
-    const runtime = ManagedRuntime.make(
-      PgClient.layer({ url: Redacted.make(connectionString) }),
+    const { runtime, sql } = await gateSql(env);
+    await runtime.runPromise(
+      sql`CREATE TABLE gate_marks (tx_hash text PRIMARY KEY)`,
     );
-    try {
-      await runtime.runPromise(
-        Effect.flatMap(
-          SqlClient.SqlClient,
-          (sql) => sql`CREATE TABLE gate_marks (tx_hash text PRIMARY KEY)`,
+    const { exit, direct } = await submitUnderGate(env, ({ txHash, journal }) =>
+      sql.withTransaction(
+        journal.pipe(
+          Effect.zipRight(sql`INSERT INTO gate_marks VALUES (${txHash})`),
+          Effect.asVoid,
         ),
-      );
-      const sql = await runtime.runPromise(SqlClient.SqlClient);
-      const { exit, direct } = await submitUnderGate(
-        env,
-        ({ txHash, journal }) =>
-          sql.withTransaction(
-            journal.pipe(
-              Effect.zipRight(sql`INSERT INTO gate_marks VALUES (${txHash})`),
-              Effect.asVoid,
-            ),
-          ),
-      );
-      expect(exit._tag).toBe("Success");
-      expect(direct).toHaveLength(1);
-      const marks = await runtime.runPromise(
-        sql<{ tx_hash: string }>`SELECT tx_hash FROM gate_marks`,
-      );
-      expect(await journaledRows(env)).toBe(1);
-      env.emulator.awaitBlock(1);
-      await env.follow();
-      expect(await env.stage.run()).toEqual([]);
-      const entry = env.stage.lastReport()!.intents[0]!;
-      expect(marks.map((row) => row.tx_hash)).toEqual([
-        entry.intent.txHash.toString("hex"),
-      ]);
-      expect(entry).toMatchObject({
-        action: "follow",
-        status: { kind: "landed" },
-      });
-      expect(env.sent).toEqual([]);
-    } finally {
-      await runtime.dispose();
-    }
+      ),
+    );
+    expect(exit._tag).toBe("Success");
+    expect(direct).toHaveLength(1);
+    const marks = await runtime.runPromise(
+      sql<{ tx_hash: string }>`SELECT tx_hash FROM gate_marks`,
+    );
+    expect(await journaledRows(env)).toBe(1);
+    env.emulator.awaitBlock(1);
+    await env.follow();
+    expect(await env.stage.run()).toEqual([]);
+    const entry = env.stage.lastReport()!.intents[0]!;
+    expect(marks.map((row) => row.tx_hash)).toEqual([
+      entry.intent.txHash.toString("hex"),
+    ]);
+    expect(entry).toMatchObject({
+      action: "follow",
+      status: { kind: "landed" },
+    });
+    expect(env.sent).toEqual([]);
   });
 
   it("a gate that passes without journaling in its own transaction is refused, and nothing is sent", async () => {

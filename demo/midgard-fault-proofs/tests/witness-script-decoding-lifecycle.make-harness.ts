@@ -749,13 +749,10 @@ export const makeHarness = async ({
   return {
     harness,
     contracts,
-    category,
     categoryId,
     lucid,
     signer,
     ref,
-    requireCertificateReference,
-    measured,
     acceptedBlock,
     forcedBlock,
     init,

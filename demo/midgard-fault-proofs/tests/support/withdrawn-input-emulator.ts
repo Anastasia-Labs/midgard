@@ -53,25 +53,14 @@ export type WithdrawnInputFixtureMode =
   | "invalidWithdrawal";
 
 type WithdrawnInputBlockFixture = {
-  readonly mode: WithdrawnInputFixtureMode;
-  readonly transactionsRoot: string;
   readonly committedTransactionsRoot: string;
-  readonly withdrawalsPhasRoot: string;
   readonly committedWithdrawalsRoot: string;
   readonly l2TransactionCount: bigint;
   readonly withdrawalCount: bigint;
   readonly txInclusion: SubmitStep01TxInclusion;
   readonly spendInputs: readonly MidgardTxInput[];
   readonly badInputIndex: number;
-  readonly withdrawnInput: MidgardTxInput;
-  readonly committedWithdrawal: WithdrawalInfo;
-  readonly claimedWithdrawal: WithdrawalInfo;
   readonly withdrawalMembership: WithdrawalSourceMembershipProof;
-  readonly withdrawalId: OutputReference;
-  readonly nodeTransaction: {
-    readonly nodeTxId: string;
-    readonly txCbor: string;
-  };
 };
 
 const inputCbor = (input: MidgardTxInput): Buffer =>
@@ -232,22 +221,14 @@ const buildWithdrawnInputBlockFixture = async (
     }
   }
   return {
-    mode,
-    transactionsRoot,
     committedTransactionsRoot,
-    withdrawalsPhasRoot,
     committedWithdrawalsRoot,
     l2TransactionCount: 1n,
     withdrawalCount: 1n,
     txInclusion,
     spendInputs,
     badInputIndex,
-    withdrawnInput,
-    committedWithdrawal,
-    claimedWithdrawal,
     withdrawalMembership,
-    withdrawalId,
-    nodeTransaction,
   };
 };
 

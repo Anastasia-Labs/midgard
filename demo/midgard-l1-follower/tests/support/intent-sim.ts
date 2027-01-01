@@ -420,7 +420,6 @@ export const intentSimulation = (): {
           .filter(([, e]) => e.kind === "live")
           .map(([key]) => key),
       );
-      const step_ = forwards;
       const reconciler = reconcilerFor(store);
       const report = await reconciler.reconcile();
       if (failures.length > 0) return failures.join("; ");
@@ -436,8 +435,8 @@ export const intentSimulation = (): {
         if (want.kind !== "live" && entry.action === "resubmit")
           return `${want.kind} intent ${key} resubmitted`;
         if (want.kind === "live" && want.inputsAvailable === true) {
-          const inMempool = coin(entry.intent.txHash, step_, 1, 30);
-          const wanted = coin(entry.intent.txHash, step_, 2, 97);
+          const inMempool = coin(entry.intent.txHash, forwards, 1, 30);
+          const wanted = coin(entry.intent.txHash, forwards, 2, 97);
           const shouldSend = !inMempool && wanted;
           const didSend = sent.some((s) => s.hash === key && s.tip === tip);
           if (shouldSend !== didSend)

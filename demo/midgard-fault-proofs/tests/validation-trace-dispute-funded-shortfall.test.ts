@@ -49,6 +49,7 @@ import {
   FUNDED,
   TIMEOUT,
 } from "./support/validation-trace-dispute-funded-verify-source.js";
+import { outRefsOf } from "./support/validation-trace-dispute-observe-copies.js";
 import {
   BOND_LOVELACE,
   type Scene,
@@ -59,15 +60,6 @@ type Submitted = Readonly<{
   inputs: readonly string[];
   collateral: readonly string[];
 }>;
-
-const outRefs = (list: CML.TransactionInputList | undefined) => {
-  const refs: string[] = [];
-  for (let index = 0; list !== undefined && index < list.len(); index += 1) {
-    const input = list.get(index);
-    refs.push(`${input.transaction_id().to_hex()}#${input.index().toString()}`);
-  }
-  return refs;
-};
 
 /** Every transaction the application submits to `emulator` from now on:
  * its inputs and its collateral inputs. What `asOtherParty` submits is not
@@ -82,8 +74,8 @@ const recordSubmitted = (emulator: Emulator) => {
       const body = CML.Transaction.from_cbor_hex(cbor).body();
       if (others === 0)
         submitted.push({
-          inputs: outRefs(body.inputs()),
-          collateral: outRefs(body.collateral_inputs()),
+          inputs: outRefsOf(body.inputs()),
+          collateral: outRefsOf(body.collateral_inputs()),
         });
       return await submit(cbor);
     });

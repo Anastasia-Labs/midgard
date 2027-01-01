@@ -40,7 +40,7 @@ type AttachedWatcherStatus = Readonly<{
  * live; refuses a watcher still starting, another deployment's watcher and a
  * stopping or blocked one.
  */
-export const assertAttachedWatcherStatus = (
+const assertAttachedWatcherStatus = (
   status: unknown,
   hubOraclePolicyId: string,
 ): AttachedWatcherStatus => {
@@ -69,10 +69,7 @@ export const assertAttachedWatcherStatus = (
 const assertStackProverFunded = async (context: StackJourneyContext) => {
   const address = context.layout.proverAddress;
   const minimum = BigInt(context.stackConfig.wallets.prover!.minimumLovelace);
-  const balance = (await context.provider.getUtxos(address)).reduce(
-    (total, utxo) => total + (utxo.assets.lovelace ?? 0n),
-    0n,
-  );
+  const balance = await lovelaceAt(context, address);
   if (balance < minimum)
     throw new Error(
       `The stack watcher's prover ${address} holds ${balance.toString()} lovelace, ${(minimum - balance).toString()} lovelace short of the stack configuration's wallets.prover.minimumLovelace (${minimum.toString()}); fund it before the drill`,

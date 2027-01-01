@@ -14,7 +14,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   type CommittedFieldClaim,
-  FieldPreimageLengthStep02Datum,
   FieldPreimageLengthStep02RedeemerSchema,
   FieldPreimageLengthStep03DatumSchema,
   forcedVerdictSubject,
@@ -26,14 +25,14 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
 import { buildFieldPreimageLengthOversizedForced } from "./submit-lucid.prove-oversized-forced.js";
-import type { FieldPreimageLengthForcedDispatchBuild } from "./submit-lucid.submit-field-preimage-length-cancel.js";
 import {
   type FieldPreimageLengthClaimResolver,
+  type FieldPreimageLengthForcedDispatchBuild,
+  isOversizedBlake2bInFlight,
   LABEL,
   requireReference,
   requireThread,
@@ -174,7 +173,6 @@ export const buildFieldPreimageLengthForcedAuthentication = async ({
   claimResolver,
   prepared,
   carriageReferenceInputs = [],
-  blake2bBatchBytes,
 }: {
   readonly config: ManifestBoundFieldPreimageLengthConfig;
   readonly threadOutRef: string;
@@ -184,13 +182,11 @@ export const buildFieldPreimageLengthForcedAuthentication = async ({
   readonly claimResolver?: FieldPreimageLengthClaimResolver;
   readonly prepared: PreparedFieldPreimageLengthWorkflow;
   readonly carriageReferenceInputs?: readonly UTxO[];
-  readonly blake2bBatchBytes?: number;
 }): Promise<FieldPreimageLengthForcedDispatchBuild> => {
   const { subject, rejectionReason } = forcedSubject(membership);
   if (
     prepared.transactionId !== membership.value.tx_id ||
-    (prepared.direction === "wrongfulAcceptance" ? 0n : 1n) !==
-      (rejectionReason === null ? 0n : 1n)
+    (prepared.direction === "wrongfulAcceptance") !== (rejectionReason === null)
   ) {
     throw new Error(`${LABEL}: forced leaf differs from admitted evidence`);
   }
@@ -199,24 +195,8 @@ export const buildFieldPreimageLengthForcedAuthentication = async ({
     threadOutRef,
     stepIndex: 2,
   });
-  const isOversizedBlake2bInFlight = (() => {
-    if (threadUtxo.datum == null) return false;
-    try {
-      const decoded = Data.from(
-        threadUtxo.datum,
-        FieldPreimageLengthStep02Datum,
-      );
-      return (
-        decoded.data !== null &&
-        typeof decoded.data === "object" &&
-        "OversizedBlake2bState" in decoded.data
-      );
-    } catch {
-      return false;
-    }
-  })();
   if (
-    isOversizedBlake2bInFlight ||
+    isOversizedBlake2bInFlight(threadUtxo.datum) ||
     (prepared.actualLength > MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES &&
       claimResolver === undefined &&
       claim === undefined)
@@ -227,7 +207,6 @@ export const buildFieldPreimageLengthForcedAuthentication = async ({
       header,
       membership,
       prepared,
-      blake2bBatchBytes,
     });
   }
   if (claimResolver === undefined && claim === undefined)

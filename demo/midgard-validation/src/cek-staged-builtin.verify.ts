@@ -77,11 +77,17 @@ export const refuse = (reason: string): never => {
 const same = (left: Bytes, right: Bytes): boolean =>
   Buffer.from(left).equals(Buffer.from(right));
 
+const samePayload = (
+  left: Compacted["payload"],
+  right: Compacted["payload"],
+): boolean =>
+  same(left.root, right.root) &&
+  left.cborLength === right.cborLength &&
+  left.memory === right.memory;
+
 export const sameCompacted = (left: Compacted, right: Compacted): boolean =>
   same(left.typeCbor, right.typeCbor) &&
-  same(left.payload.root, right.payload.root) &&
-  left.payload.cborLength === right.payload.cborLength &&
-  left.payload.memory === right.payload.memory &&
+  samePayload(left.payload, right.payload) &&
   left.memory === right.memory;
 
 export const compact = (value: MidgardCekDirectValueWitness): Compacted => {
@@ -98,7 +104,10 @@ const bytesMemory = (string: boolean, length: bigint): bigint =>
   string ? length / 4n : midgardCekBytesMemoryWords(length);
 
 /** The Data summary of a byte-string leaf from its flat root and length. */
-const bytesSummary = (length: bigint, root: Bytes): Compacted["payload"] => {
+export const bytesSummary = (
+  length: bigint,
+  root: Bytes,
+): Compacted["payload"] => {
   if (length < 0n || root.length !== 32) return refuse("malformed leaf");
   const node = {
     kind: "bytes" as const,
@@ -113,14 +122,6 @@ const bytesSummary = (length: bigint, root: Bytes): Compacted["payload"] => {
     memory: node.memory,
   };
 };
-
-const samePayload = (
-  left: Compacted["payload"],
-  right: Compacted["payload"],
-): boolean =>
-  same(left.root, right.root) &&
-  left.cborLength === right.cborLength &&
-  left.memory === right.memory;
 
 export type ArmInputs = {
   readonly tag: number;

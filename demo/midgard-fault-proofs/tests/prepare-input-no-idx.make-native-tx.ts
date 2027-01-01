@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  computeHash32,
   computeMidgardNativeTxId,
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
   encodeCbor,
   encodeMidgardNativeTxCanonical,
   encodeMidgardSpendInputItem,
@@ -25,30 +26,13 @@ import {
   transactionSourceTrieItem,
 } from "../src/prepare-double-spend.resolve-double-spend-pair.js";
 import { InputNoIdxRejection } from "../src/prepare-input-no-idx.read-value.js";
-
-const EMPTY_CBOR_LIST = encodeCbor([]);
-
-export const EMPTY_NULL_ROOT = computeHash32(encodeCbor(null));
+import { nativeOutputCbor } from "./support/emulator/native-tx.js";
 
 export const inputCbor = (txHash: string, outputIndex: bigint): Buffer =>
   encodeMidgardSpendInputItem({
     txId: Buffer.from(txHash, "hex"),
     outputIndex: Number(outputIndex),
   });
-
-/**
- * One canonical native output: an enterprise (no stake credential) pubkey
- * address on network 0 holding only lovelace, exactly as
- * `encode_midgard_tx_output` frames it.
- */
-const nativeOutputCbor = (paymentByte: number, lovelace: bigint): Buffer =>
-  Buffer.concat([
-    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
-    Buffer.alloc(28, paymentByte),
-    Buffer.from([0x01, 0x82]),
-    encodeCbor(lovelace),
-    Buffer.from([0xa0]),
-  ]);
 
 const makeNativeTx = ({
   spendInputCbors,
@@ -124,21 +108,33 @@ export const spenderTx = (
     }),
   );
 
-export const committedTransactionsRoot = async (
+export const transactionRoots = async (
   transactions: readonly NodeTransactionPayload[],
-): Promise<string> => {
+): Promise<{
+  readonly transactionsPhasRoot: string;
+  readonly committedTransactionsRoot: string;
+}> => {
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );
   const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
-  return await Effect.runPromise(
+  const committedTransactionsRoot = await Effect.runPromise(
     SDK.commitCountedRootProgram({
       domain: SDK.ROOT_DOMAINS.transactionsV1,
       phasRoot: trie.root,
       count: BigInt(decoded.length),
     }),
   );
+  return {
+    transactionsPhasRoot: trie.root,
+    committedTransactionsRoot,
+  };
 };
+
+export const committedTransactionsRoot = async (
+  transactions: readonly NodeTransactionPayload[],
+): Promise<string> =>
+  (await transactionRoots(transactions)).committedTransactionsRoot;
 
 /** Producer with one output; spender challenging index 7 (out of range). */
 export const violatingBlock = async (

@@ -105,6 +105,24 @@ export const advanceEmulatorPastRegistrationDelay = (
   emulator.awaitSlot(180);
 };
 
+/** A second operator wallet, funded by `lucid`, with its own instance. */
+export const fundSecondOperator = async (
+  lucid: Awaited<ReturnType<typeof Lucid>>,
+  emulator: Emulator,
+) => {
+  const second = generateEmulatorAccount({ lovelace: 0n });
+  const funding = await lucid
+    .newTx()
+    .pay.ToAddress(second.address, { lovelace: 4_000_000_000n })
+    .complete({ localUPLCEval: true });
+  await lucid.awaitTx(
+    await (await funding.sign.withWallet().complete()).submit(),
+  );
+  const secondLucid = await Lucid(emulator, "Custom");
+  secondLucid.selectWallet.fromSeed(second.seedPhrase);
+  return { secondLucid, secondAddress: second.address };
+};
+
 /**
  * Activates the fixture operator, then registers a second operator behind it.
  * With the active set occupied, the second registration has no immediate
@@ -132,17 +150,11 @@ export const registerSecondOperatorBehindActiveFirst = async (
     ),
   );
 
-  const second = generateEmulatorAccount({ lovelace: 0n });
-  const funding = await lucid
-    .newTx()
-    .pay.ToAddress(second.address, { lovelace: 4_000_000_000n })
-    .complete({ localUPLCEval: true });
-  await lucid.awaitTx(
-    await (await funding.sign.withWallet().complete()).submit(),
+  const { secondLucid, secondAddress } = await fundSecondOperator(
+    lucid,
+    emulator,
   );
-  const secondLucid = await Lucid(emulator, "Custom");
-  secondLucid.selectWallet.fromSeed(second.seedPhrase);
-  const secondKeyHash = paymentCredentialOf(second.address).hash;
+  const secondKeyHash = paymentCredentialOf(secondAddress).hash;
   await runWithoutFollower(
     registerOperatorProgram(
       secondLucid,

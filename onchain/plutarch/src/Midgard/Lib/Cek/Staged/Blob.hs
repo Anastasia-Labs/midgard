@@ -1,8 +1,5 @@
 {- | Complete flat chunk-tree rooting and staged-operand binding of
-@onchain/aiken/lib/midgard/cek-staged-blob-v1.ak@ (K158 — completes 100% of
-@cek-staged-blob-v1.ak@ together with "Midgard.Lib.CekStagedBlob", leaving
-only @cek-staged-arm-v1@, @cek-staged-product-v1@, @cek-serialise-loop-v1@,
-and @cek-write-bits-loop-v1@ for K159):
+@onchain/aiken/lib/midgard/cek-staged-blob-v1.ak@:
 
 * re-exports 'chunkBytes', 'pchunkRoot', 'pconcatBalanced' from
   "Midgard.Lib.CekStagedBlob";

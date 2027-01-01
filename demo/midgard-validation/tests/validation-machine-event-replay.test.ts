@@ -11,7 +11,6 @@ import { Cause, Effect, Exit } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import * as cekExecutor from "../src/cek-executor.execute-midgard-cek-structural-program.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import {
   applyUTxOStatePatch,
   DirectValidationTraceUnavailable,
@@ -21,9 +20,6 @@ import {
   runPhaseBValidationWithPatch,
   type ValidationMachineLedgerEntry,
 } from "../src/index.js";
-import { UPLCConst } from "../src/uplc-constant.js";
-import { Application, Lambda, UPLCProgram, UPLCVar } from "../src/uplc-term.js";
-import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 import {
   FUNDED_OUTPUT_LOVELACE,
   hashScriptWitness,
@@ -39,6 +35,7 @@ import {
   plutusV3ScriptWitness,
 } from "./validation-fixtures.js";
 import { ledgerRootOver } from "./validation-ledger-trie.js";
+import { buildAcceptingUnitProgram } from "./validation-machine.validate-boundary-abi-and-collect-auxiliary-kinds.js";
 import { replayValidationMachineEvent } from "./validation-machine-event-replay.trace.js";
 
 const context = {
@@ -154,19 +151,7 @@ describe("independent validation event replay", () => {
         "executeMidgardCekStructuralProgram",
       );
       evaluator.mockClear();
-      // Same accepting unit program as the existing validation-machine suite.
-      const program = buildCekProgramFromRawFlat(
-        Buffer.from(
-          encodeMidgardCekCardanoFlatProgram(
-            new UPLCProgram(
-              [1, 1, 0],
-              new Lambda(
-                new Application(new Lambda(UPLCConst.unit), new UPLCVar(0)),
-              ),
-            ),
-          ),
-        ),
-      );
+      const program = buildAcceptingUnitProgram();
       const spentInputs = Array.from({ length: executionCount }, (_, index) =>
         outRefFromByte(0x1d + index),
       );
@@ -198,9 +183,7 @@ describe("independent validation event replay", () => {
         ),
       });
       const result = await Effect.runPromise(
-        replayValidationMachineEvent({
-          ...(await replayInput(transaction, entries)),
-        }),
+        replayValidationMachineEvent(await replayInput(transaction, entries)),
       );
       expect(result.trace.verdict).toBe("accepted");
       expect(result.trace.rejectionCode).toBeNull();
@@ -337,18 +320,7 @@ describe("independent validation event replay", () => {
 
   it("a forced unit-program spend agrees across intake, classification and mandatory trace", async () => {
     const dataHex = "d8799f01ff";
-    const program = buildCekProgramFromRawFlat(
-      Buffer.from(
-        encodeMidgardCekCardanoFlatProgram(
-          new UPLCProgram(
-            [1, 1, 0],
-            new Lambda(
-              new Application(new Lambda(UPLCConst.unit), new UPLCVar(0)),
-            ),
-          ),
-        ),
-      ),
-    );
+    const program = buildAcceptingUnitProgram();
     const script = plutusV3ScriptWitness(program.scriptBytes);
     const spent = outRefFromByte(0x1d);
     const entries = [

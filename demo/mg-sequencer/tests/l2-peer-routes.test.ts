@@ -4,8 +4,8 @@
  * admitted and validated in order (with optional zstd compression); the
  * inventory suppresses duplicates and signs only for pending database rows;
  * every forged, misdirected, unauthorized, or oversized frame is refused before
- * any row is written; HTTP `/peer/txs` and `/peer/inventory` are gone (404);
- * and user `/submit` permits stay isolated from libp2p peer admission.
+ * any row is written; and user `/submit` permits stay isolated from libp2p
+ * peer admission.
  */
 
 import { createHash } from "node:crypto";

@@ -1,9 +1,9 @@
 {- | Values for the field-access and walk probes, and the adapters that read
 the probes' Aiken-typed arguments into the port's records.
 
-The §5.1 encoders ('encItem', 'arrayHeader', 'fieldOf'), the tier-3 split and
-the certificate's reference inputs are copied from
-@tests/Validators/FieldGrammarCertificate.hs@. A source is a
+@tests/Validators/FieldGrammarCertificate.hs@ imports the §5.1 encoders
+('encItem', 'arrayHeader', 'fieldOf') and the tier-3 split from here; the
+certificate's reference inputs are copied from it. A source is a
 @VerifiedTxSourceView@ given as data directly: the door trusts it, so no
 compact transaction is built.
 -}
@@ -74,7 +74,7 @@ import Plutarch.Prelude hiding ((#&&), (#||))
 import Plutarch.Unsafe (punsafeCoerce)
 import PlutusLedgerApi.V3
 import PlutusTx.Builtins qualified as Builtins
-import Testing.Tx (adaValue, value)
+import Testing.Tx (adaValue, inline, value)
 
 -- Bytes -------------------------------------------------------------------------
 
@@ -187,9 +187,6 @@ publisherKey = bs 28 0x66
 
 tid :: Word8 -> TxId
 tid = TxId . toBuiltin . bs 32
-
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
 
 -- | A raw carriage UTxO at a key address: reference input @n@ of transaction @44..@.
 rawIn :: Integer -> Data -> TxInInfo

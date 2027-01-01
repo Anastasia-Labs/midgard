@@ -13,6 +13,7 @@ import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { writeFakeSidecar } from "@al-ft/l1-node-transport/testing/fake-sidecar";
+import { createDaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
 import * as watcher from "mg-challenger";
 import { afterAll } from "vitest";
 
@@ -24,6 +25,14 @@ import {
 } from "./helpers/native-chain-sync.config.js";
 
 export const POINT = { blockHash: "bb".repeat(32), blockNo: "11", slot: "102" };
+
+export const refs = [{ txHash: "ee".repeat(32), outputIndex: 2 }];
+export const scope = (signal?: AbortSignal, timeoutMs = 2000) =>
+  createDaAvailabilityReadScope({
+    deadlineEpochMs: Date.now() + timeoutMs,
+    attemptTimeoutMs: timeoutMs,
+    signal,
+  });
 
 const handlerModule = fileURLToPath(
   new URL("./acceptance-native.handler.mjs", import.meta.url),
@@ -111,7 +120,6 @@ export const ogmiosFixture = async (
     slot: Number(POINT.slot),
     height: Number(POINT.blockNo),
   };
-  let beforeReply: (() => void) | undefined;
   const server = createServer();
   server.on("upgrade", (request, socket) => {
     sockets.add(socket);
@@ -232,7 +240,6 @@ export const ogmiosFixture = async (
                 };
         } else {
           if (options.stallQuery) continue;
-          beforeReply?.();
           // Preserve an integer that JSON.parse would round. The adapter must
           // hand the exact frame through to the independently owned decoder.
           socket.write(
@@ -271,9 +278,6 @@ export const ogmiosFixture = async (
         : new Promise((resolve) => closeWaiters.push({ count, resolve })),
     closed: () => closed,
     active: () => sockets.size,
-    beforeReply: (callback: () => void) => {
-      beforeReply = callback;
-    },
     advance: () => {
       selected = { id: "cc".repeat(32), slot: 103, height: 12 };
     },

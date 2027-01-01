@@ -425,7 +425,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
     );
 
     // ## 3. Every thread datum an emulator lifecycle places on chain.
-    const step01Datum = Data.to(
+    Data.to(
       { fraud_prover: FRAUD_PROVER, data: null },
       SDK.FabricatedWithdrawalStep01Datum,
     );
@@ -438,7 +438,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         plan.withdrawalInclusion,
       ),
     });
-    const step02Datum = Data.to(
+    Data.to(
       { fraud_prover: FRAUD_PROVER, data: step01Handoff.step02State },
       SDK.FabricatedWithdrawalStep02Datum,
     );
@@ -446,7 +446,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       step01Handoff.step02State,
       plan.classification.verdict,
     );
-    const step03Datum = Data.to(
+    Data.to(
       { fraud_prover: FRAUD_PROVER, data: step03State },
       SDK.FabricatedWithdrawalStep03Datum,
     );
@@ -454,7 +454,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       state: step03State,
       openingCbor: plan.classification.openingCbor!,
     });
-    const step04Datum = Data.to(
+    Data.to(
       { fraud_prover: FRAUD_PROVER, data: step03Handoff.step04State },
       SDK.FabricatedWithdrawalStep04Datum,
     );
@@ -472,9 +472,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         event_inclusion_time: AUTHENTIC_INCLUSION_TIME,
       },
     });
-    for (const datum of [step01Datum, step02Datum, step03Datum, step04Datum]) {
-      expect(datum).toMatch(/^[0-9a-f]+$/u);
-    }
   }, 60_000);
 
   it.each(
@@ -1130,9 +1127,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         datum: claimedDatum,
         unit: initResult.computationThreadUnit,
       });
-      let layout:
-        | { inputIndex: bigint; outputIndex: bigint; redeemerCbor: string }
-        | undefined;
+      let redeemerBuilt = false;
       const redeemer = ((ctx) => {
         SDK.requireOwnSpendPurpose(ctx, third, "honest stage03 refusal");
         const inputIndex = SDK.requireInputIndex(
@@ -1164,7 +1159,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
           [0, 2],
           admitted.openingCbor,
         );
-        layout = { inputIndex, outputIndex, redeemerCbor };
+        redeemerBuilt = true;
         return redeemerCbor;
       }) satisfies BuildTxWithRedeemer;
       proverSigner.selectWallet(proverLucid);
@@ -1198,7 +1193,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
             .complete({ localUPLCEval: true });
         })(),
       ).rejects.toThrow(/failed script execution.*Spend/su);
-      expect(layout).toBeDefined();
+      expect(redeemerBuilt).toBe(true);
       expect(
         await proverLucid.utxosByOutRef([
           { txHash: third.txHash, outputIndex: third.outputIndex },

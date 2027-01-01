@@ -12,7 +12,6 @@ import { dirname, relative } from "node:path";
 /** Bytes as lowercase hex — the only spelling any fixture in this package uses. */
 export const hex = (value) => Buffer.from(value).toString("hex");
 
-/** The inverse: a hex string as bytes. */
 export const bytes = (hexValue) => Buffer.from(hexValue, "hex");
 
 /**

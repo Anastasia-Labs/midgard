@@ -50,7 +50,7 @@ const OUR_DATUM = Buffer.from("d87980", "hex");
 const extended = async () => {
   const fx = await fixture();
   await fx.forward([]);
-  return { fx };
+  return fx;
 };
 
 describe("snapshot authority: out-ref scopes", () => {
@@ -66,7 +66,7 @@ describe("snapshot authority: out-ref scopes", () => {
     });
 
   it("holds only the named outputs still unspent at the address, never the rest of it", async () => {
-    const { fx } = await extended();
+    const fx = await extended();
     const { a, b, v } = fx.hashes;
     const whole = await capture(
       fx,
@@ -105,7 +105,7 @@ describe("snapshot authority: out-ref scopes", () => {
   });
 
   it("leaves out a live out-ref that sits at another tracked address", async () => {
-    const { fx } = await extended();
+    const fx = await extended();
     const g = `${fx.hashes.g}#0`;
     // G#0 is live at C, which the follower tracks by credential.
     const atC = await capture(
@@ -119,7 +119,7 @@ describe("snapshot authority: out-ref scopes", () => {
   });
 
   it("refuses an out-ref scope of an address the follower does not track", async () => {
-    const { fx } = await extended();
+    const fx = await extended();
     const untracked = capture(
       fx,
       fx.reads(),

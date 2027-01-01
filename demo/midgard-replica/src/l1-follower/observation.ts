@@ -42,12 +42,10 @@ import { readWatcherQueueView } from "./view.js";
  * chain to persist, restore or rewind, so a rollback of any depth below k
  * changes the next read and nothing else.
  *
- * Depth 1 is the tip (the old inclusion view); depth
- * `RELEASE_FINALITY_DEPTH` is the release-final view. A header keeps
- * the minting tx as its observed point, and its depth is one of the two
- * values the old cursor recorded (1 until the minting block is release-final,
- * then the release depth), so the decision digest of a header changes at
- * most once.
+ * Depth 1 is the tip; depth `RELEASE_FINALITY_DEPTH` is the release-final
+ * view. A header keeps the minting tx as its observed point, and its depth
+ * is one of two values (1 until the minting block is release-final, then the
+ * release depth), so the decision digest of a header changes at most once.
  */
 
 export type WatcherObservationRead =

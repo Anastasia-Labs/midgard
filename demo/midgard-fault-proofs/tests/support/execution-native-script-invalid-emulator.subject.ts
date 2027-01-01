@@ -10,7 +10,6 @@ import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
   encodeMidgardVersionedScript,
-  hashMidgardVersionedScript,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_NATIVE_TX_VERSION,
@@ -39,6 +38,7 @@ import { nodeForcedVerdict } from "./emulator/node-forced-verdict.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import {
+  byHash,
   missingRedeemerPurposeFields,
   type MissingRedeemerPurposeScript,
   type MissingRedeemerPurposeShape,
@@ -93,14 +93,6 @@ export type NativeSubjectShape = MissingRedeemerPurposeShape & {
   readonly rawAddressItems?: readonly Buffer[];
 };
 
-const byHash = (entries: readonly MissingRedeemerPurposeScript[]) =>
-  entries
-    .map((entry) => ({
-      ...entry,
-      hash: Buffer.from(hashMidgardVersionedScript(entry.script), "hex"),
-    }))
-    .sort((left, right) => Buffer.compare(left.hash, right.hash));
-
 /** The subject; its script integrity hash is the one the producer expects
  * for the Plutus V3 executions it carries (none when it carries no
  * redeemer). */
@@ -135,16 +127,10 @@ export const buildNativeSubject = (
     ),
     requiredSignersPreimageCbor: encodeCbor([]),
     mintPreimageCbor: purposes.mintPreimageCbor,
-    scriptIntegrityHash:
-      redeemers.length === 0
-        ? computeScriptIntegrityHashForLanguages(
-            computeHash32(redeemerTxWitsPreimageCbor),
-            [],
-          )
-        : computeScriptIntegrityHashForLanguages(
-            computeHash32(redeemerTxWitsPreimageCbor),
-            ["PlutusV3"],
-          ),
+    scriptIntegrityHash: computeScriptIntegrityHashForLanguages(
+      computeHash32(redeemerTxWitsPreimageCbor),
+      redeemers.length === 0 ? [] : ["PlutusV3"],
+    ),
     auxiliaryDataHash: EMPTY_NULL_ROOT,
     // Observers are admitted only on a tagged network.
     networkId: observers.length === 0 ? MIDGARD_NATIVE_NETWORK_ID_NONE : 0n,
@@ -353,7 +339,7 @@ export const buildNativeBlock = async ({
   const material = await prepareDirectScriptMaterial({
     current: block.reconstruction,
     eventKey,
-    ...(predecessor === undefined ? {} : { predecessor: predecessor }),
+    ...(predecessor === undefined ? {} : { predecessor }),
   });
   return {
     nativeTx,

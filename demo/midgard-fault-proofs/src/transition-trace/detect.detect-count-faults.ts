@@ -2,7 +2,6 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import { headerEventCount } from "@al-ft/midgard-sdk/core";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 
-import { TransitionTraceChallengerError } from "./errors.js";
 import { type TransitionL2ReplayMaterial } from "./proof-material.js";
 import {
   eventKeyFingerprint,
@@ -107,47 +106,6 @@ export const detection = ({
   proof: buildTransitionFaultProof({ reconstruction, fault }),
   ...(l2Replay === undefined ? {} : { l2Replay }),
 });
-
-const unsupportedDetection = ({
-  kind,
-  invariant,
-  diagnostic,
-  reason,
-}: {
-  readonly kind: TransitionTraceFaultKind;
-  readonly invariant: string;
-  readonly diagnostic: string;
-  readonly reason: string;
-}): TransitionTraceDetection => ({
-  buildable: false,
-  kind,
-  invariant,
-  diagnostic,
-  reason,
-});
-
-export const maybeUnsupported = async (
-  build: () => Promise<TransitionTraceDetection>,
-  fallback: Omit<
-    Extract<TransitionTraceDetection, { buildable: false }>,
-    "buildable"
-  >,
-): Promise<TransitionTraceDetection> => {
-  try {
-    return await build();
-  } catch (error) {
-    if (
-      error instanceof TransitionTraceChallengerError &&
-      error.code === "unsupportedWitness"
-    ) {
-      return unsupportedDetection({
-        ...fallback,
-        reason: error.message,
-      });
-    }
-    throw error;
-  }
-};
 
 export type OrderedTrace = readonly {
   readonly step: SDK.TransitionStep;

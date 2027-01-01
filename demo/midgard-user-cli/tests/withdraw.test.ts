@@ -154,23 +154,10 @@ describe("midgard-user withdraw", () => {
         txStatus: async (txHash) =>
           txHash === uncommitted.slice(0, 64) ? "accepted" : "committed",
       };
-      const result = await harness.run(
-        [
-          "withdraw",
-          "--submission-id",
-          "all",
-          "--all",
-          "--l1-address",
-          harness.scene.user.address,
-          "--node-endpoint",
-          "http://127.0.0.1:9/unused",
-          "--json",
-        ],
-        {
-          recordDir: tempDirectory("withdraw-all"),
-          overrides: { connectNode: async () => node },
-        },
-      );
+      const result = await harness.run(selectionArgs("all", "--all"), {
+        recordDir: tempDirectory("withdraw-all"),
+        overrides: { connectNode: async () => node },
+      });
       expect(result.stderr).not.toContain("midgard-user:");
       expect(result.code).toBe(0);
       const { withdrawals } = JSON.parse(result.stdout) as {

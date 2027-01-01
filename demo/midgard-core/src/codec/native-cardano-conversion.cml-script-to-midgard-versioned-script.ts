@@ -11,12 +11,6 @@ import { encodeMidgardTxOutput, type MidgardTxOutput } from "./output.js";
 import { type MidgardValue } from "./value.js";
 import { type MidgardVersionedScript } from "./versioned-script.js";
 
-export type CardanoToMidgardNativeConstants = {
-  readonly nativeTxVersion: bigint;
-  readonly posixTimeNone: bigint;
-  readonly networkIdNone: bigint;
-};
-
 export const parseCardanoTx = (txBytes: Uint8Array): CML.Transaction => {
   try {
     return CML.Transaction.from_cbor_bytes(txBytes);
@@ -34,15 +28,7 @@ type CmlCollectionLike = {
   get(index: number): unknown;
 };
 
-export type CmlMintLike = {
-  policy_count(): number;
-  keys(): CmlCollectionLike;
-  get_assets(
-    scriptHash: CML.ScriptHash,
-  ): CML.MapAssetNameToNonZeroInt64 | undefined;
-};
-
-export const asCmlCallable = (
+const asCmlCallable = (
   value: unknown,
   methodName: "to_cbor_bytes" | "to_raw_bytes",
 ): (() => Uint8Array) | undefined => {
@@ -83,17 +69,6 @@ export const asCollectionLike = (
     return value as CmlCollectionLike;
   }
   return undefined;
-};
-
-export const asMintLike = (value: unknown): CmlMintLike | undefined => {
-  if (typeof value !== "object" || value === null) {
-    return undefined;
-  }
-  const maybePolicyCount = (value as Record<string, unknown>).policy_count;
-  if (typeof maybePolicyCount !== "function") {
-    return undefined;
-  }
-  return value as CmlMintLike;
 };
 
 /**

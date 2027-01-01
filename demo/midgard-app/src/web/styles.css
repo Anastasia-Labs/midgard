@@ -911,9 +911,6 @@ code {
 
   .welcome {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .welcome {
     gap: 36px;
     padding-top: 0;
   }
@@ -982,14 +979,6 @@ code {
 
   .panel {
     padding: 20px 16px;
-  }
-
-  .panel > .strata {
-    margin-inline: -16px;
-  }
-
-  .panel > .strata:last-child {
-    margin-bottom: -20px;
   }
 
   .strata a {

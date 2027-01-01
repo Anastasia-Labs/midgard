@@ -25,6 +25,7 @@ import { loadUserDeployment } from "./manifest.js";
 import { type UserNode } from "./node.js";
 import {
   cardanoDatumCbor,
+  errorText,
   parseAddress,
   parseAddressData,
   parseL2OutRef,
@@ -129,9 +130,6 @@ const mapWithdrawableAssetsToL1 = (
   }
   return { ok: true, l1Assets };
 };
-
-const errorText = (cause: unknown) =>
-  cause instanceof Error ? cause.message : String(cause);
 
 /** The output's owning key hash; a script-owned output cannot be withdrawn
  * by a key signature. */
@@ -359,11 +357,6 @@ const submitWithdraw = async (
     SDKUsers.submitWithdrawalProgram,
   );
 };
-
-export const runWithdraw = (
-  options: WithdrawOptions,
-  deps: UserCliDeps,
-): Promise<SDKUsers.UserSubmissionOutcome> => submitWithdraw(options, deps);
 
 export type WithdrawBatchOutcome = Readonly<{
   submissionId: string;

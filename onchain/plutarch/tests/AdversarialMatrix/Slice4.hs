@@ -121,6 +121,7 @@ import Testing.Tx (
   Tx (..),
   adaValue,
   emptyTx,
+  inline,
   mintingContext,
   rewardingContext,
   spendingContext,
@@ -135,7 +136,6 @@ import Validators.FaultProofs.ScriptDecodingModel (
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
-  inline,
   none,
   ownRef,
   prover,

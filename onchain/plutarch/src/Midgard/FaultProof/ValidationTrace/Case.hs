@@ -1,8 +1,7 @@
-{- | Validation-case transitions, configuration lookups, and challenger bond
-(K080-vt-case): ports
+{- | Validation-case transitions, configuration lookups, and challenger
+bond: ports
 
-* @onchain/aiken/lib/midgard/validation-case-v1.ak@ (remaining 226 live lines
-  beside @thread_version@ landed in @K079-vt-core@);
+* @onchain/aiken/lib/midgard/validation-case-v1.ak@;
 * @onchain/aiken/lib/midgard/validation-case-config-v1.ak@ (100% — config and
   hub-oracle reference-input lookups);
 * @onchain/aiken/lib/midgard/dispute-bond-v1.ak@ (100% — challenger bond spend

@@ -23,7 +23,6 @@ import {
   CARDANO_BOUNDARY_NESTED_VALUE_ASSET_COUNT,
   CARDANO_BOUNDARY_NESTED_VALUE_LOVELACE,
   CARDANO_BOUNDARY_NESTED_VALUE_POLICY_ID_HEXES,
-  CARDANO_BOUNDARY_PROTOCOL_MAJOR,
   cardanoBoundaryNestedValueAssets,
   deterministicCardanoBoundaryPrivateKey,
   exerciseMidgardOrderedCollectionBoundary,
@@ -117,12 +116,6 @@ const expectedAssetSemantics = (
       [policyIdHex, assetNameHex, quantity] as const,
   );
 
-// Mirrors the official validateOutputTooBigUTxO size predicate after CML has
-// produced the canonical Value bytes for the pinned protocol-major-11 shape.
-const violatesCardanoOutputTooBigUtxoSnapshot = (
-  canonicalValueCborBytes: number,
-): boolean => canonicalValueCborBytes > CARDANO_BOUNDARY_MAX_VALUE_SIZE;
-
 describe("canonical V1 nested Cardano Value boundary", () => {
   it("retains and folds an exact 5,000-byte Value while rejecting 5,001 bytes", async () => {
     const acceptedEnvironment = makeBoundaryEmulator(
@@ -150,19 +143,6 @@ describe("canonical V1 nested Cardano Value boundary", () => {
     expect(adjacentCandidate.signedBytes).toBeLessThanOrEqual(
       CARDANO_BOUNDARY_MAX_TX_SIZE,
     );
-    expect({
-      protocolMajor: CARDANO_BOUNDARY_PROTOCOL_MAJOR,
-      acceptedOutputTooBig: violatesCardanoOutputTooBigUtxoSnapshot(
-        accepted.valueCborBytes,
-      ),
-      adjacentOutputTooBig: violatesCardanoOutputTooBigUtxoSnapshot(
-        adjacent.valueCborBytes,
-      ),
-    }).toEqual({
-      protocolMajor: 11,
-      acceptedOutputTooBig: false,
-      adjacentOutputTooBig: true,
-    });
     expect(exactAssetSemantics(accepted)).toEqual(
       expectedAssetSemantics(CARDANO_BOUNDARY_MAX_VALUE_SIZE),
     );

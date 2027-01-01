@@ -5,7 +5,6 @@ import {
 } from "@al-ft/midgard-core";
 import {
   computeMidgardNativeTxId,
-  encodeCbor,
   encodeMidgardNativeTxCompact,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
@@ -27,6 +26,7 @@ import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import {
   l2TransactionSourceCbor as l2TransactionSourceCborV1,
   makeNativeTx,
+  nativeOutputCbor,
 } from "./support/emulator/native-tx.js";
 
 /** The out-of-range output index the fraudulent spender claims. */
@@ -97,16 +97,6 @@ export const inputCbor = (txHash: string, outputIndex: bigint): Buffer =>
     txId: Buffer.from(txHash, "hex"),
     outputIndex: Number(outputIndex),
   });
-
-/** One canonical native output: enterprise pubkey address, lovelace only. */
-const nativeOutputCbor = (paymentByte: number, lovelace: bigint): Buffer =>
-  Buffer.concat([
-    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
-    Buffer.alloc(28, paymentByte),
-    Buffer.from([0x01, 0x82]),
-    encodeCbor(lovelace),
-    Buffer.from([0xa0]),
-  ]);
 
 export type InputNoIdxBlockFixture = {
   readonly transactionsRoot: string;

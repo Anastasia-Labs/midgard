@@ -1,5 +1,3 @@
-import "./prepare-input-no-idx.input-no-idx-canonical-evidence.js";
-
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -241,7 +239,6 @@ describe("input-no-idx evidence gates", () => {
         {
           header: fixture.header,
           reconstruction: evidence.reconstruction,
-          transactions: evidence.transactions,
         },
       ),
     };

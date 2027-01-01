@@ -215,7 +215,7 @@ describe(
 
     it("moves the verified head up block by block and resumes above it", async () => {
       const chain = await replayedLedgerChain(3);
-      const [b0, b1, b2] = chain.blocks as [
+      const [, b1, b2] = chain.blocks as [
         ReplayedLedgerChainBlock,
         ReplayedLedgerChainBlock,
         ReplayedLedgerChainBlock,
@@ -237,7 +237,6 @@ describe(
       expect(await s.keeper().ensure(head(b2), source)).toBe(true);
       expect(asked).toEqual([b2.headerHash]);
       expect(await s.verifiedHead.read()).toBe(b2.headerHash);
-      expect(hashes([b0])).not.toContain(await s.verifiedHead.read());
     });
 
     it("passes and reports a block below the head whose payload no source retains, and verifies the head above it", async () => {

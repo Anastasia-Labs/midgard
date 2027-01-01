@@ -83,7 +83,7 @@ export const retireOperator = async (
   ).operatorLifecycleReferenceScripts;
   const refs = fixture.removalReferenceScriptPublications.published;
   const snapshot = await Effect.runPromise(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(lucid, contracts),
+    SDKOperators.fetchOperatorDirectoryTargetedProgram(lucid, contracts),
   );
   const validFrom = BigInt(emulator.now()) - 1_000n;
   const validTo = BigInt(emulator.now()) + 60_000n;
@@ -145,9 +145,6 @@ export const commitSuccessorsBy = async (
   count: number,
 ): Promise<SuccessorBlockFixture[]> => {
   const { contracts, emulator, funderLucid } = fixture;
-  const snapshot = await Effect.runPromise(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(funderLucid, contracts),
-  );
   const liveScheduler = liveSchedulerOf(fixture);
   let predecessor = fixture.fraudulentHeader;
   let anchorBlockUnit = fixture.setup.stateQueueBlockUnit;
@@ -178,10 +175,8 @@ export const commitSuccessorsBy = async (
       contracts,
       anchorBlockUnit,
       header,
-      hubOracle: snapshot.hubOracle.utxo,
       scheduler: await liveScheduler(),
       activeOperatorNode,
-      activeOperatorNodeUnit: operator.activeNodeUnit,
       validFrom: BigInt(emulator.now()) - 1_000n,
     });
     successors.push(successor);

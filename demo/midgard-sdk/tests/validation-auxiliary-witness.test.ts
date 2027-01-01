@@ -71,10 +71,9 @@ describe("ValidationAuxiliaryWitnessSchema", () => {
   });
 
   it("holds every constructor to its exact declared arity", () => {
-    // What the deleted source-text field lists were protecting: no witness
-    // constructor may quietly grow or lose a field. Stated over all 37 tags,
-    // this needs no hand edit when a field is legitimately renamed, and still
-    // fails when one is added or dropped.
+    // No witness constructor may quietly grow or lose a field. Stated over all
+    // 37 tags, this needs no hand edit when a field is legitimately renamed,
+    // and still fails when one is added or dropped.
     const raw = canonicalRawWitnesses();
     const accepts = (value: Constr<unknown>): boolean => {
       try {
@@ -106,8 +105,7 @@ describe("ValidationAuxiliaryWitnessSchema", () => {
   });
 
   it("keeps every witness field typed rather than opaque", () => {
-    // The other half of what the deleted source-text assertions protected: a
-    // field widened to an untyped `Data.Any()` keeps both the arity and the
+    // A field widened to an untyped `Data.Any()` keeps both the arity and the
     // corpus bytes intact, so neither the round trip nor the arity property
     // above can see it. A typed field must refuse at least one of two probes
     // of obviously different shape; an opaque one refuses neither.

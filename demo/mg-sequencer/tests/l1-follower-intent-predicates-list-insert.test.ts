@@ -17,8 +17,8 @@ import {
   decodeTransaction,
   type FactStore,
   intentJournalProjection,
+  mergeTrackedSets,
   type OutRef,
-  type TrackedSet,
 } from "@al-ft/midgard-l1-follower";
 import {
   eventProjection,
@@ -43,6 +43,7 @@ import {
   db,
   openNodeFollowerStore,
 } from "./helpers/forced-orders-node-store.js";
+import { outRefText } from "./helpers/intent-predicates-scenario.js";
 import { EVENTS_CONFIG } from "./helpers/l1-events-chain.js";
 import { ChainDriver } from "./helpers/l1-events-store.js";
 import {
@@ -62,17 +63,6 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((store) => store.close()));
 });
 
-const union = (...sets: readonly TrackedSet[]): TrackedSet => ({
-  addresses: new Set(sets.flatMap((set) => [...set.addresses])),
-  paymentCredentials: new Set(
-    sets.flatMap((set) => [...set.paymentCredentials]),
-  ),
-  policies: new Set(sets.flatMap((set) => [...set.policies])),
-});
-
-const outRefText = (outRef: OutRef): string =>
-  `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
-
 /**
  * A follower store with the state-queue and event projections and the
  * intent journal, `SPARES` tracked plain outputs, the production journal
@@ -91,7 +81,7 @@ const open = async () => {
   opened.push(store);
   const driver = new ChainDriver(
     store,
-    union(
+    mergeTrackedSets(
       stateQueueTrackedSet(SIM_QUEUE_CONFIG),
       eventTrackedSet(EVENTS_CONFIG),
     ),
@@ -133,7 +123,7 @@ const open = async () => {
     }),
     log: () => undefined,
   });
-  return { store, driver, spare, spend, sent, stage };
+  return { driver, spare, spend, sent, stage };
 };
 
 /** Runs `body` with the production journal and a second one over the node database. */
@@ -196,7 +186,7 @@ const PATHS = [
   {
     path: "the protocol initialization",
     key: (nonce: OutRef) => `list_insert:protocol_init:${outRefText(nonce)}`,
-    reach: (s: Scenario, _nonce: OutRef, other: OutRef): SimTx => ({
+    reach: (s: Scenario, other: OutRef): SimTx => ({
       inputs: [other],
       outputs: [queueOutput(ROOT_ASSET, rootDatum(GENESIS_HASH, null))],
       nonce: s.driver.chain.nonce(),
@@ -233,7 +223,7 @@ describe.each(PATHS)("the list insert of $path", ({ key, reach }) => {
     expect(s.sent).toEqual([cbor]);
 
     // Another tx reaches the target without spending the intent's inputs.
-    await s.driver.forward([reach(s, nonce, s.spare(1))]);
+    await s.driver.forward([reach(s, s.spare(1))]);
     s.sent.length = 0;
     expect(await s.stage.run()).toEqual([]);
     expect(s.stage.lastReport()!.entry(txHash)).toMatchObject({

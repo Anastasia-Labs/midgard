@@ -17,9 +17,7 @@ import {
 import { normalizeWorkflowJson } from "../src/workflow/identity.js";
 import {
   buildWithdrawalsBlockFixture,
-  DA_PROVENANCE,
   FI_LEAF,
-  historyEnvironment,
   hubOracleUtxoFixture,
   KEY_AUTHENTIC_WITHDRAWAL_ID,
   MM_LEAF,
@@ -35,6 +33,10 @@ import {
   withdrawalEventUtxoFixture,
 } from "./fabricated-withdrawal.fabricated-withdrawal-evidence-admission.js";
 import { h28, h32 } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  DA_PROVENANCE,
+  historyEnvironment,
+} from "./helpers/fabricated-event-fixture.js";
 
 describe("fabricated-withdrawal production evidence authority", () => {
   const canonicalEvidence = async (

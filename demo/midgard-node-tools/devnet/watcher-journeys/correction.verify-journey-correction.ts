@@ -16,7 +16,6 @@ import type {
 } from "./correction.chain-correction.js";
 import { verifyJourneyComputationThreadAbsent } from "./correction.verify-journey-computation-thread-absent.js";
 import {
-  transactionOutputs,
   verifyJourneyCorrectedScheduler,
   verifyJourneyCorrectedTail,
 } from "./correction.verify-journey-corrected-scheduler.js";
@@ -26,7 +25,10 @@ import {
   type JourneyWatcherStartStatus,
 } from "./correction.watcher-start-deadline.js";
 import type { loadJourneyContext } from "./live-context.js";
-import { onQueueOrMerged } from "./state-queue-root-anchor.js";
+import {
+  onQueueOrMerged,
+  transactionOutputs,
+} from "./state-queue-root-anchor.js";
 
 /** How long a pausing hold may last with nothing of ours landing before the
  * correction wait fails. */

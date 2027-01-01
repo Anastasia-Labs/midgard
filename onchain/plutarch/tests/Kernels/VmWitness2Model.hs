@@ -20,7 +20,6 @@ module Kernels.VmWitness2Model (
   DiscoverySpec (..),
   emptyDiscoverySpec,
   discoveryD,
-  encodeBitmapM,
   encodeDiscoveryM,
   resetDiscoveryM,
   InlineHashSpec (..),
@@ -32,10 +31,7 @@ module Kernels.VmWitness2Model (
   mkBaseSsSpec,
   ssControlD,
   encodeSs28M,
-  encodeSsPendingM,
   encodeSsOutputProofM,
-  encodeSsRedeemerItemM,
-  encodeSsDiscoveryM,
   exactSsControlM,
   ssDataItemsM,
 
@@ -43,7 +39,6 @@ module Kernels.VmWitness2Model (
   sampleTxFx,
   samplePreStateD,
   sampleInlineHash,
-  sampleBlake224Cbor,
 ) where
 
 import Data.Bits (shiftR, (.&.))

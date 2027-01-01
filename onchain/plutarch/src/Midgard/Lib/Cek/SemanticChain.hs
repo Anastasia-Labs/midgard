@@ -1,5 +1,5 @@
 {- | CEK semantic-chain, core/selection witness decoders, and selection yield
-dispatcher (K158 — part 1 of 2 of the remaining CEK staged & chain kernels):
+dispatcher:
 
 * @onchain/aiken/lib/midgard/cek-semantic-chain.ak@ (100% — 352 lines):
   'pwitnessIsBound', 'pcontinueCore', 'pcoreGroup', 'pdecodeBuiltinSuccess',

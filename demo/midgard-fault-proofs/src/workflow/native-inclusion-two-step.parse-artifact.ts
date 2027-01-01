@@ -37,22 +37,6 @@ export type NativeInclusionTwoStepArtifact = WorkflowJsonObject &
 
 const OPTIONAL_HEX = /^(?:[0-9a-f]{2})*$/u;
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length
-  ) {
-    throw new Error(`${label} must be a plain string-keyed object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
 export const parseArtifact = (
   value: unknown,
 ): NativeInclusionTwoStepArtifact => {

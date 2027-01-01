@@ -5,6 +5,7 @@ import {
   type DaBlock,
   daBlockEnvelope,
   daBlockTransactionLeaf,
+  sortedByKey,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -16,7 +17,6 @@ import {
   canonicalPreimageByCommitment,
   h28,
   type PayloadFixtureInput,
-  sorted,
   traceEntry,
   utxoRootWithDescriptors,
 } from "./ledger-delta-dense-trace-totality.native-material.js";
@@ -145,15 +145,15 @@ export const buildPayloadFixture = async ({
     transactions: [...transactions].sort(({ id: left }, { id: right }) =>
       left < right ? -1 : left > right ? 1 : 0,
     ),
-    withdrawals: sorted(withdrawals),
-    deposits: sorted(deposits),
-    forcedTransactions: sorted(forcedTransactions).map(([key, value]) => ({
+    withdrawals: sortedByKey(withdrawals),
+    deposits: sortedByKey(deposits),
+    forcedTransactions: sortedByKey(forcedTransactions).map(([key, value]) => ({
       key,
       value,
       tx: forcedTx.get(key)!,
     })),
-    transitionTrace: sorted(transitionTraceEntries),
-    eventToStep: sorted(eventToStep),
+    transitionTrace: sortedByKey(transitionTraceEntries),
+    eventToStep: sortedByKey(eventToStep),
   };
   const payloadEnvelopeCbor = await daBlockEnvelope(block);
   return {

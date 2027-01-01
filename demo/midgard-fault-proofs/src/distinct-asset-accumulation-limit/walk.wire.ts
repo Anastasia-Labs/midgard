@@ -35,7 +35,6 @@ export const distinctAssetWire = ({
   });
   return {
     count,
-    walkState,
     /** A walk over `field` with `position.index` items behind the cursor. */
     walk: (field: number, position: FoldPosition) =>
       stepDatum(prover, walkState(field, position), SDK.DistinctAssetWalkDatum),

@@ -10,6 +10,7 @@ import type { MidgardNodeTransport } from "./transport.js";
 
 const TX_STATUS_BATCH_LIMIT = 100;
 
+/** A tx the node acknowledged (200 or 202) and has not settled yet. */
 export type AcknowledgedSubmittedTx = {
   readonly txHex: string;
   resubmitted: boolean;

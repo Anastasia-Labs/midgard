@@ -8,6 +8,7 @@ import { MAX_COMMIT_BLOCKS } from "@al-ft/midgard-core/da-blob";
 import type { SoftFeedBatch } from "@al-ft/midgard-core/soft-feed";
 
 import type { LiveUtxoRow } from "../projection/schema.js";
+import { toBuffer } from "../projection/types.js";
 
 export type SoftFeedRejectReason =
   | "invalid_signature_or_deployment"
@@ -44,7 +45,6 @@ export type MgNodeSoftOverlayOptions = Readonly<{
   maxSoftOutputs?: number;
   maxSoftBytes?: number;
   nowMs?: () => number;
-  onMetrics?: (stats: SoftOverlayStats) => void;
 }>;
 
 export type SoftFeedApplyResult =
@@ -146,15 +146,7 @@ const encodeAddressCached = (
   cache: Map<string, string>,
   addressBytes: Uint8Array,
 ): string => {
-  const key = (
-    Buffer.isBuffer(addressBytes)
-      ? addressBytes
-      : Buffer.from(
-          addressBytes.buffer,
-          addressBytes.byteOffset,
-          addressBytes.byteLength,
-        )
-  ).toString("hex");
+  const key = toBuffer(addressBytes).toString("hex");
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
   const text = encodeMidgardAddressText(addressBytes);

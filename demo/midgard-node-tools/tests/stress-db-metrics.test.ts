@@ -1,8 +1,8 @@
+import { percentileOfSorted as percentile } from "mg-sequencer/percentile";
 import { describe, expect, it } from "vitest";
 
 import {
   buildSteadyStateStageResult,
-  percentile,
   trimByEventFraction,
 } from "../src/commands/stress-db-metrics.js";
 import { collectEnvironmentFingerprint } from "../src/commands/stress-environment-fingerprint.js";

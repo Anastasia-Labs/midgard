@@ -9,9 +9,11 @@ import {
   type ForkWalletSeed,
   runForkScenario,
   type ScenarioTraffic,
+  type SeedStats,
   simUniverse,
   type SimUtxo,
 } from "../../src/testing/index.js";
+import { zeroSeedStats } from "../../src/testing/wallet-seed-run.js";
 import { FIXTURE_PROJECTION, SIM_K } from "./fork-sim.js";
 
 /** An own wallet: an enterprise key address, tracked by address only. */
@@ -108,32 +110,11 @@ export const seedOnce: ForkWalletSeed["seeder"] = ({
 
 export const WALLET_SEED_CORPUS = forkCorpus(SIM_K);
 
-export type WalletSeedTotals = Record<
-  | "seedRows"
-  | "rewindsBelowSeed"
-  | "seedUnspends"
-  | "seedRowsRewound"
-  | "postOriginSeeds"
-  | "storedTxSeeds"
-  | "orphanedSeeds",
-  number
->;
-
-export const zeroWalletSeedTotals = (): WalletSeedTotals => ({
-  seedRows: 0,
-  rewindsBelowSeed: 0,
-  seedUnspends: 0,
-  seedRowsRewound: 0,
-  postOriginSeeds: 0,
-  storedTxSeeds: 0,
-  orphanedSeeds: 0,
-});
-
 export const addWalletSeedTotals = (
-  totals: WalletSeedTotals,
-  stats: WalletSeedTotals,
+  totals: SeedStats,
+  stats: SeedStats,
 ): void => {
-  for (const key of Object.keys(totals) as (keyof WalletSeedTotals)[])
+  for (const key of Object.keys(totals) as (keyof SeedStats)[])
     totals[key] += stats[key];
 };
 
@@ -144,7 +125,7 @@ export const registerWalletSeedForkSimSuite = (adapter: {
 }): void => {
   describe(`LSQ wallet seed under the fork simulator (${adapter.name})`, () => {
     it("rewinds the seed rows above each target, keeps the rest, and re-seeds", async () => {
-      const totals = zeroWalletSeedTotals();
+      const totals = zeroSeedStats();
       for (const { name, scenario } of WALLET_SEED_CORPUS) {
         const outcome = await runForkScenario(scenario, {
           open: adapter.open,
@@ -170,7 +151,7 @@ export const registerWalletSeedForkSimSuite = (adapter: {
     });
 
     it(`holds for ${adapter.runs} random scenarios (fast-check)`, async () => {
-      const totals = zeroWalletSeedTotals();
+      const totals = zeroSeedStats();
       await fc.assert(
         fc.asyncProperty(forkScenarioArbitrary(SIM_K), async (scenario) => {
           const outcome = await runForkScenario(scenario, {

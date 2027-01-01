@@ -22,7 +22,6 @@
 import {
   requireInputIndex,
   requireMintRedeemerIndex,
-  requireOwnMintPurpose,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
@@ -30,9 +29,7 @@ import {
   FabricatedWithdrawalStep04Datum,
   FabricatedWithdrawalStep04SpendRedeemer,
   type FabricatedWithdrawalStep04State,
-  FraudProofComputationThreadRedeemer,
   FraudProofTokenDatum,
-  FraudProofTokenMintRedeemer,
   isFabricatedWithdrawalFault,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -52,7 +49,11 @@ import {
   type ResolvedProverSigner,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
-import { requireComputationThreadToken } from "./step-support.js";
+import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
+  requireComputationThreadToken,
+} from "./step-support.js";
 import {
   FABRICATED_WITHDRAWAL_CATEGORY_LABEL,
   type FabricatedWithdrawalContracts,
@@ -253,38 +254,21 @@ export const buildFabricatedWithdrawalStep04 = async ({
     );
   }) satisfies BuildTxWithRedeemer;
 
-  const threadBurnRedeemer = ((ctx) => {
-    requireOwnMintPurpose(
-      ctx,
-      contracts.computationThread.policyId,
-      "fabricated-withdrawal step 04 computation-thread burn",
-    );
-    return Data.to(
-      { Success: { burning_token_asset_name: threadToken.assetName } },
-      FraudProofComputationThreadRedeemer,
-    );
-  }) satisfies BuildTxWithRedeemer;
+  const threadBurnRedeemer = makeComputationThreadSuccessRedeemer({
+    label: "fabricated-withdrawal step 04",
+    computationThreadPolicyId: contracts.computationThread.policyId,
+    computationThreadAssetName: threadToken.assetName,
+  });
 
-  const fraudProofMintRedeemer = ((ctx) => {
-    requireOwnMintPurpose(
-      ctx,
-      contracts.fraudProof.policyId,
-      "fabricated-withdrawal step 04 fraud-proof mint",
-    );
-    computationThreadMintRedeemerIndex = requireMintRedeemerIndex(
-      ctx,
-      contracts.computationThread.policyId,
-      "fabricated-withdrawal step 04 computation-thread burn",
-    );
-    return Data.to(
-      {
-        computation_thread_token_asset_name: threadToken.assetName,
-        computation_thread_mint_redeemer_index:
-          computationThreadMintRedeemerIndex,
-      },
-      FraudProofTokenMintRedeemer,
-    );
-  }) satisfies BuildTxWithRedeemer;
+  const fraudProofMintRedeemer = makeFraudProofMintRedeemer({
+    label: "fabricated-withdrawal step 04",
+    fraudProofPolicyId: contracts.fraudProof.policyId,
+    computationThreadPolicyId: contracts.computationThread.policyId,
+    computationThreadAssetName: threadToken.assetName,
+    onComputationThreadMintRedeemerIndex: (index) => {
+      computationThreadMintRedeemerIndex = index;
+    },
+  });
 
   const computationThreadMintCarriage = witnessMintingPolicyCarriage({
     script: contracts.computationThread.mintingScript,
@@ -318,9 +302,7 @@ export const buildFabricatedWithdrawalStep04 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const tx = completedFraud.apply(
-    fraudProofMintCarriage.attach(computationThreadMintCarriage.attach(base)),
-  );
+  const tx = completedFraud.apply(base);
 
   const signed = await completeStep(tx, funding);
   if (

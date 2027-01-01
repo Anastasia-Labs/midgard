@@ -85,7 +85,7 @@ const committeeViewOf = (
  * signable, keeping each decision forever (class B, never rewound). After
  * every event it checks, against the oracle:
  *
- * - the landed queue (order, health) and every awaiting header's depth;
+ * - the landed queue (order, health);
  * - signing: a signable header is signed even when a sibling was signed on
  *   another fork, and no signed header is ever reported unsignable for the
  *   sibling reason (there is none);

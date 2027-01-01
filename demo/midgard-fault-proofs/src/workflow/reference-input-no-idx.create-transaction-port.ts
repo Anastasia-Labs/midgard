@@ -1,14 +1,8 @@
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.js";
-import {
-  resolveFaultProofFieldPreimageCertificate,
-  witnessSetCompactCborOfL2Source,
-} from "../field-opening.certify-fault-proof-field-carriage.js";
-import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
-import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
+import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
 import { REFERENCE_INPUT_NO_IDX_SUBJECT } from "../input-no-idx-subject.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
@@ -18,26 +12,19 @@ import { buildReferenceInputNoIdxStep02 } from "../submit-reference-input-no-idx
 import { buildReferenceInputNoIdxStep04 } from "../submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import type { FieldPreimageCertificateBinding } from "./family-definition.js";
+import { fieldFamilyPort } from "./field-family-port.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { exactArtifactRecord } from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
-import {
-  type ProofMaterialsAccess,
-  proofMaterialsAccess,
-} from "./proof-materials-view.js";
+import { proofMaterialsAccess } from "./proof-materials-view.js";
 import {
   admitReferenceInputNoIdxArtifact,
   type AssemblyContext,
   prepareReferenceInputNoIdxArtifact,
   type ReferenceInputNoIdxWorkflowReferenceScripts,
 } from "./reference-input-no-idx.admit-reference-input-no-idx-artifact.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 
 type BoundConfig = Readonly<{
   lucid: LucidEvolution;
@@ -72,80 +59,10 @@ export const actionInput = (
   return input;
 };
 
-const stringField = (
-  input: Readonly<Record<string, unknown>>,
-  field: string,
-): string => {
-  const value = input[field];
-  if (typeof value !== "string") {
-    throw new Error(`reference-input-no-idx action omitted ${field}`);
-  }
-  return value;
-};
-
-const resolveField = async (
-  config: BoundConfig,
-  planned: FaultProofFieldOpeningPlan,
-  materials: ProofMaterialsAccess,
-) => {
-  const publications = await resolveFaultProofFieldCarriagePublications({
-    materials,
-    lucid: config.lucid,
-    publisherAddress: config.signer.proofMaterialsAddress,
-    planned,
-  });
-  if (publications === undefined) {
-    throw new Error("reference-input-no-idx publications disappeared");
-  }
-  const certificate = await resolveFaultProofFieldPreimageCertificate({
-    lucid: config.lucid,
-    network: config.network,
-    planned,
-    certificatePolicyId: config.certificate.policyId,
-  });
-  if (planned.plan.tier === "Certified" && certificate === undefined) {
-    throw new Error("reference-input-no-idx certificate disappeared");
-  }
-  return Object.freeze({ publications, certificate });
-};
-
-const captureRemoval = async (
-  config: BoundConfig,
-  input: Readonly<Record<string, unknown>>,
-) => {
-  const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
-  const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
-      lucid: config.lucid,
-      blueprint: config.blueprint,
-      deploymentInfo: config.deploymentInfo,
-      network: config.network,
-      signer: config.signer,
-      fraudCategory: "referenceInputNoIdx",
-      fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
-      stateQueueMutationLeaseCoordinator:
-        config.stateQueueMutationLeaseCoordinator,
-      fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "reference-input-no-idx removal changed authenticated inputs",
-        );
-      }
-    },
-  );
-};
+const { stringField, resolveField, captureRemoval } = fieldFamilyPort({
+  category: "referenceInputNoIdx",
+  name: "reference-input-no-idx",
+});
 
 export const createTransactionPort = (
   config: BoundConfig,

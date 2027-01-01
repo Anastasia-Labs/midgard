@@ -1,7 +1,6 @@
 {- | Semantic constant accessors, shared semantic-material helpers, value
 compaction, and protocol version 11 @case@-on-constant selection of
-@onchain/aiken/lib/midgard/cek-builtin-v1.ak@ (part of slice 4 of 5, K144,
-paired with "Midgard.Lib.Cek.Builtin.Failure"):
+@onchain/aiken/lib/midgard/cek-builtin-v1.ak@:
 
 * semantic constant accessors: @semantic_constant_parts_v1@ (:534),
   @semantic_constant_type_v1@ (:562), @semantic_constant_payload_v1@ (:568),
@@ -21,8 +20,7 @@ paired with "Midgard.Lib.Cek.Builtin.Failure"):
 
 @summary_from_node_v1@, @top_node_matches_v1@, @canonical_integer_leaf_v1@,
 @case_constant_root_v1@, @case_constant_tag_v1@, @case_constant_values_v1@ and
-@constant_semantic_projection@ are already in "Midgard.Lib.Cek.Builtin.Scalar"
-(K142) and are reused without duplication.
+@constant_semantic_projection@ are in "Midgard.Lib.Cek.Builtin.Scalar".
 
 Every function takes values a fraud-proof script read from a redeemer or datum,
 so each keeps every check of its Aiken function on values of the Aiken types.
@@ -37,32 +35,6 @@ once, slice list element type CBOR directly from @9f 05 <elem> ff@ without
 re-encoding, and avoid decoding @type_cbor@ twice on semantic lists and pairs.
 'pconstantMemoryFromPayloadNode' and 'plistItemSummaryMemoryIsBound' match
 @ConstantTypeV1@ constructors directly without @equalsData@.
-
-Where this slice (K144, together with "Midgard.Lib.Cek.Builtin.Failure") ends
-and K145 (final slice 5 of 5 of @cek-builtin-v1.ak@) starts:
-
-* Direct builtin execution, BLS expressions, budgets, failure predicates,
-  semantic-constant core helpers, and @case@-on-constant selection: COMPLETE.
-* Exact remaining 19 functions in @cek-builtin-v1.ak@ for K145 (~929 lines):
-  @verify_semantic_choose_data_v1@ (:709),
-  @verify_semantic_unconstr_data_v1@ (:1435),
-  @verify_semantic_unlist_data_v1@ (:1543),
-  @verify_semantic_data_leaf_v1@ (:1567),
-  @verify_semantic_mklist_data_v1@ (:1614),
-  @verify_semantic_mkconstr_data_v1@ (:1637),
-  @verify_semantic_data_v1@ (:1691),
-  @verify_semantic_pair_v1@ (:2370),
-  @verify_semantic_list_v1@ (:2476),
-  @verify_semantic_builtin_v1@ (:3349),
-  @verify_semantic_builtin_failure_v1@ (:3373),
-  @constr_data_index_fails_v1@ (:3395),
-  @verify_single_source_semantic_failure_v1@ (:3421),
-  @verify_semantic_data_construct@ (:4749),
-  @verify_semantic_data_scalar@ (:4766),
-  @verify_semantic_data_misc@ (:4819),
-  @verify_semantic_list_construct@ (:4893),
-  @verify_semantic_list_select@ (:4952),
-  @verify_semantic_failure_material@ (:5022).
 -}
 module Midgard.Lib.Cek.Builtin.Semantic.Core (
   -- * Semantic constant accessors and compaction

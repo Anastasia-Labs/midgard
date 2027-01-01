@@ -15,7 +15,8 @@ import {
   createTransactionPort,
   fieldCarriageForField,
 } from "./min-fee.create-transaction-port.js";
-import { FIELD_COUNT, record } from "./min-fee.parse-artifact.js";
+import { FIELD_COUNT } from "./min-fee.parse-artifact.js";
+import { stringKeyedRecord } from "./plain-record.js";
 
 export const MIN_FEE_FAMILY_DEFINITION = defineLinearFamily({
   category: "minFee",
@@ -48,7 +49,10 @@ export const MIN_FEE_FAMILY_DEFINITION = defineLinearFamily({
     fieldCarriageForField(index),
   ),
   proofChunk: (context, { action, artifact }) => {
-    const input = record(action.input, "min-fee proof prerequisite action");
+    const input = stringKeyedRecord(
+      action.input,
+      "min-fee proof prerequisite action",
+    );
     return input.stage === "step_01" &&
       artifact.schemaVersion !== MIN_FEE_FORCED_ARTIFACT
       ? admitMinFeeArtifact(artifact, context.signer.paymentKeyHash).artifact

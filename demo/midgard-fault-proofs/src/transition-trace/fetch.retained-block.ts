@@ -8,7 +8,6 @@ import {
 import { transitionTraceError } from "./errors.js";
 import {
   type FetchRetainedDaPayloadOptions,
-  normalizeHeaderHash,
   type RetainedDaFetchAttempt,
   type RetainedDaPayloadFetchResult,
   type RetainedDaPayloadVerifier,
@@ -19,6 +18,7 @@ import {
   RetainedDaPayloadUnavailableError,
 } from "./fetch.retained-da-payload-unavailable.js";
 import { retainedDaBlockViewVerifier } from "./fetch.verify-retained-da-payload.js";
+import { normalizeHeaderHash } from "./reconstruct.transition-trace-reconstruction.js";
 
 /**
  * Returns the first served copy of `headerHash` that decodes into a block
@@ -37,7 +37,7 @@ export const fetchRetainedDaPayloadByHeaderHash = async (
   }: FetchRetainedDaPayloadOptions,
   retain?: Parameters<typeof retainedDaBlockViewVerifier>[1],
 ): Promise<RetainedDaPayloadFetchResult> => {
-  const normalizedHeaderHash = normalizeHeaderHash(headerHash);
+  const normalizedHeaderHash = normalizeHeaderHash(headerHash, "header_hash");
   const attempts: RetainedDaFetchAttempt[] = [];
   // The decoder caches by buffer identity. Take ownership before verification
   // so replay sees the exact bytes that passed, even if a source reuses its buffer.
@@ -82,7 +82,6 @@ export const fetchRetainedDaPayloadByHeaderHash = async (
             sourceId: result.sourceId,
             sourcePeerId: result.sourcePeerId,
             payloadEnvelopeCbor: verified.get(result.payloadEnvelopeCbor)!,
-            metadata: result.metadata,
             attempts,
           };
         attempts.push({

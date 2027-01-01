@@ -12,15 +12,12 @@ import type { ContractDeploymentInfo } from "./inspect-contracts.inspect-contrac
 import { parseContractDeploymentInfo } from "./inspect-contracts.parse-contract-deployment-info.js";
 import {
   encodePhasMembershipProofRedeemer,
-  faultProofCategoryLabel,
   type ResolvedProverSigner,
   resolveInputNoIdxDeploymentContracts,
   type SupportedFaultProofCategoryName,
 } from "./runtime.js";
 import { type FaultProofWitnessReferenceScripts } from "./witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "./workflow/transaction-boundary.js";
-
-export const PHAS_MEMBERSHIP_WITHDRAW_TITLE = "phas.membership.withdraw";
 
 export type SubmitInitFraudCategory = SupportedFaultProofCategoryName;
 
@@ -52,12 +49,6 @@ export const requireFraudProofCatalogue = (
     );
   }
   return catalogue;
-};
-
-export const fraudCategoryLabel = (
-  category: SubmitInitFraudCategory,
-): string => {
-  return faultProofCategoryLabel(category);
 };
 
 export const encodePhasMembershipRedeemer = ({

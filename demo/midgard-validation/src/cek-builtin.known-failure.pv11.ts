@@ -3,6 +3,7 @@
  * direct failure arm proves: the TypeScript twin of `pv11_builtin_failure_v1`
  * (cek-builtin-v1.ak), reading its arguments in the Aiken order.
  */
+import { sameBytes } from "./bytes.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.argument-kinds.js";
 import {
   bytes,
@@ -74,9 +75,6 @@ const greatestCommonDivisor = (left: bigint, right: bigint): bigint => {
   return a;
 };
 
-const sameKey = (left: Uint8Array, right: Uint8Array): boolean =>
-  Buffer.compare(Buffer.from(left), Buffer.from(right)) === 0;
-
 /** `builtin.lookup_value` over a Value's entries. */
 const lookup = (
   entries: readonly ValueEntry[],
@@ -84,7 +82,8 @@ const lookup = (
   token: Uint8Array,
 ): bigint =>
   entries.find(
-    (entry) => sameKey(entry.currency, currency) && sameKey(entry.token, token),
+    (entry) =>
+      sameBytes(entry.currency, currency) && sameBytes(entry.token, token),
   )?.quantity ?? 0n;
 
 const expModFails = (

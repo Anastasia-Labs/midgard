@@ -1,4 +1,3 @@
-import { decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
 import {
   requireInputIndex,
   requireOwnSpendPurpose,
@@ -12,12 +11,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
-import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
-import {
-  faultProofFieldOpening,
-  resolveFaultProofFieldCarriagePublications,
-} from "../field-opening.publish-fault-proof-field-carriage.js";
+import { faultProofFieldOpening } from "../field-opening.publish-fault-proof-field-carriage.js";
 import {
   requireLinearFaultReferenceScript,
   requireLinearFaultStepState,
@@ -52,6 +46,10 @@ import {
   type MintDeclaredAssetLimitStagedPlan,
   type MintDeclaredFoldSnapshot,
 } from "./staged-plan.js";
+import {
+  planMintDeclaredFieldOpening,
+  resolveMintDeclaredFieldCarriage,
+} from "./submit-step-02.js";
 
 /**
  * Builds one step-03 transaction from explicit wire inputs. The plan-driven
@@ -116,35 +114,20 @@ export const buildMintDeclaredAssetLimitStep03Raw = async ({
     });
   if (!mintDeclaredFoldDataMatches(state, priorData))
     throw new Error("mintDeclaredAssetLimit: fold datum/checkpoint changed");
-  const items = decodeMidgardFieldPreimage(
-    Buffer.from(evidence.fieldPreimageHex, "hex"),
-  );
-  const planned = planFaultProofFieldOpening({
-    anchorSourceKind: evidence.subject.source_kind === 1n ? 1n : 0n,
-    fieldIndex: 5,
-    anchorTxId: evidence.subject.transaction_id,
+  const planned = planMintDeclaredFieldOpening({
+    evidence,
     nativeTxCompactCbor,
-    itemCbors: items,
-    owner: signer.paymentKeyHash,
-    publish: true,
+    signer,
     label: "mintDeclaredAssetLimit fold field 5",
   });
-  const carriageUtxos = await resolveFaultProofFieldCarriagePublications({
-    materials,
-    lucid,
-    publisherAddress: signer.proofMaterialsAddress,
-    planned,
-  });
-  if (carriageUtxos === undefined)
-    throw new Error("mintDeclaredAssetLimit: field carriage disappeared");
-  const certificateUtxo = await resolveFaultProofFieldPreimageCertificate({
-    lucid,
-    network: lucid.config().network!,
-    planned,
-    certificatePolicyId: contracts.fieldPreimageCertificatePolicyId,
-  });
-  if (planned.plan.tier === "Certified" && certificateUtxo === undefined)
-    throw new Error("mintDeclaredAssetLimit: field certificate disappeared");
+  const { carriageUtxos, certificateUtxo } =
+    await resolveMintDeclaredFieldCarriage({
+      materials,
+      lucid,
+      contracts,
+      signer,
+      planned,
+    });
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[2].spendingScriptHash,

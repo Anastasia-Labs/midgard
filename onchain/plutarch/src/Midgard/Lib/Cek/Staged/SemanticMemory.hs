@@ -44,14 +44,11 @@ Also exports the shared Merkle-stack hashing and O(1)/recursive fold engine
 -}
 module Midgard.Lib.Cek.Staged.SemanticMemory (
   -- * Merkle stack domain & hashing
-  memStackDomain,
   emptyMemStackRoot,
-  maxMemStepsPerHop,
   phashMemStackNode,
 
   -- * Type CBOR & O(1) memory helpers (reused by Pv11Seq)
   plistElemTypeCbor,
-  ppairSplitTypeCbor,
   ptrySummaryMemFromLink,
   pdirectNodeMem,
 

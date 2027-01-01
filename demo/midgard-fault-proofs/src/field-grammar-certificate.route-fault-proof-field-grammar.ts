@@ -119,8 +119,7 @@ export const certifiedFieldGrammarRoute = (
  * own transaction, funded from the prover wallet.
  *
  * A caller that deploys no field grammar certificate (`fieldGrammar`
- * absent) keeps the walked route at every count, as every step read its
- * field before the certified route existed.
+ * absent) keeps the walked route at every count.
  */
 export const routeFaultProofFieldGrammar = async ({
   lucid,

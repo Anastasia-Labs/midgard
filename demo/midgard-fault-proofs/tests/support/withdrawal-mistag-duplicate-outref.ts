@@ -283,10 +283,9 @@ export const setupDuplicateOutRefMistagScenario = async ({
     catalogue: harness.catalogue,
     header: requestedHeader,
   });
-  const header = setup.header;
   const prepared = await prepareWithdrawalMistag({
     challengedHeaderHash: setup.headerHash,
     ...material.args,
   });
-  return { material, header, setup, prepared };
+  return { material, setup, prepared };
 };

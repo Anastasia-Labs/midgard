@@ -1,6 +1,10 @@
-import { midgardBlake2b256 } from "./codec/blake2b.js";
+import {
+  type Bytes,
+  exactHash,
+  hash32,
+} from "./cek-proof.encode-midgard-cek-term-node.js";
 import { decodeSingleCbor, encodeCbor } from "./codec/cbor.js";
-import { ensureHash32, type Hash32 } from "./codec/hash.js";
+import { type Hash32 } from "./codec/hash.js";
 
 const DATA_NODE_DOMAIN = Buffer.from("MidgardCekDataNodeV1", "ascii");
 
@@ -17,18 +21,6 @@ export const DATA_PAIR_NODE_DOMAIN = Buffer.from(
 const UINT32_MAX = 0xffff_ffffn;
 
 export const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
-
-export type Bytes = Uint8Array;
-
-export const hash32 = (domain: Uint8Array, preimage: Uint8Array): Hash32 =>
-  midgardBlake2b256([domain, preimage]);
-
-/** `value` as a fresh 32-byte copy; `ensureHash32` already copies any
- * `Uint8Array`, but only views an `ArrayBuffer`. */
-export const exactHash = (value: Bytes, fieldName: string): Buffer =>
-  value instanceof Uint8Array
-    ? ensureHash32(value, fieldName)
-    : Buffer.from(ensureHash32(value, fieldName));
 
 export const asArray = (
   value: unknown,

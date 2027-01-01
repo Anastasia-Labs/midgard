@@ -11,20 +11,12 @@ import { createTestWorkflowProcess } from "./support/workflow-process.js";
 import {
   canonicalEvidence,
   makeAdapter,
-  RELEASE_FINALITY_POLICY,
   run,
 } from "./workflow.make-adapter.js";
-
-const OTHER_RECORD = `${"c4".repeat(32)}#0`;
-
-/** Past rollback recovery: the depth a completed terminal needs. */
-const FINAL_DEPTH = RELEASE_FINALITY_POLICY.automaticRecoveryMaxDepth + 2;
-
-const resolution = {
-  removalTxHash: "c5".repeat(32),
-  referencedProofTokenOutRef: OTHER_RECORD,
-  confirmationDepth: FINAL_DEPTH,
-};
+import {
+  FINAL_DEPTH,
+  resolution,
+} from "./workflow-own-thread-reclaim.fixtures.js";
 
 /** `makeAdapter`'s family, whose header is gone through another record's
  * removal while `removed()` says so. */

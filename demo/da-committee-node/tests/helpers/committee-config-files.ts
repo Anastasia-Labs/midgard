@@ -4,16 +4,13 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
   type DeploymentManifest,
   deploymentManifestHubOraclePolicyId,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 
-import {
-  LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
-  LIBP2P_DA_MIN_RETENTION_DAYS,
-  LIBP2P_DA_TRANSPORT_LIMITS,
-} from "../../src/config.committee-config.js";
+import { LIBP2P_DA_MIN_RETENTION_DAYS } from "../../src/config.committee-config.js";
 import { readDaDeploymentFixture } from "./deployment-fixture.js";
 
 export const LIBP2P_PEER_ID_A =
@@ -64,15 +61,14 @@ export const libp2pManifest = (
       strict_sign: true,
       emit_self: false,
       allowed_topics_only: true,
-      max_gossip_message_bytes: LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
+      max_gossip_message_bytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
     },
     limits: {
-      max_payload_bytes: LIBP2P_DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      max_inline_response_bytes:
-        LIBP2P_DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
-      max_chunk_bytes: LIBP2P_DA_TRANSPORT_LIMITS.maxChunkBytes,
-      max_streams_per_peer: LIBP2P_DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
-      request_timeout_ms: LIBP2P_DA_TRANSPORT_LIMITS.requestTimeoutMs,
+      max_payload_bytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+      max_inline_response_bytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
+      max_chunk_bytes: DA_TRANSPORT_LIMITS.maxChunkBytes,
+      max_streams_per_peer: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
+      request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
     },
   },
   public_retained_da: {
@@ -88,7 +84,7 @@ export const libp2pManifest = (
       max_streams_per_peer: 4,
       max_inflight_requests: 32,
       max_inflight_requests_per_peer: 2,
-      request_timeout_ms: LIBP2P_DA_TRANSPORT_LIMITS.requestTimeoutMs,
+      request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
     },
   },
   da_committee: {

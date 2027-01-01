@@ -5,6 +5,7 @@ import { verifyReferenceScriptPublicationAuthority } from "@al-ft/midgard-core/d
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import {
   CML,
+  type Emulator,
   generateEmulatorAccount,
   type LucidEvolution,
   type UTxO,
@@ -50,6 +51,19 @@ export type PublishedWorkflowChain = Readonly<{
   /** Canonical tip height; absent where finality has no block depth. */
   blockHeight?: () => Promise<number>;
 }>;
+
+/** Typed as the published deployment's chain, whose waits may be
+ * asynchronous on other chains; callers await them. */
+export const emulatorPublishedChain = (
+  emulator: Emulator,
+): PublishedWorkflowChain => ({
+  now: () => emulator.now(),
+  delaySlots: (slots) => emulator.awaitSlot(slots),
+  awaitLedgerTime: (targetUnixTimeMs) => {
+    const slots = Math.ceil((targetUnixTimeMs - emulator.now()) / 1000);
+    if (slots > 0) emulator.awaitSlot(slots);
+  },
+});
 
 export type PublishedWorkflowDeploymentResume = Readonly<{
   nonce: UTxO;

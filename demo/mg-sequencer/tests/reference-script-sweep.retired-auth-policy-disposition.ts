@@ -1,5 +1,3 @@
-import "./reference-script-sweep.retired-reference-script-sweep-batching.js";
-
 import {
   CML,
   type Script,

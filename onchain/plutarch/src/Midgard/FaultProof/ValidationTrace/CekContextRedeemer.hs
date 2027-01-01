@@ -1,7 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Validation-trace CEK context redeemer-selection validators (P121: 5
-validators / 10 handlers, all @Env@-free):
+{- | Validation-trace CEK context redeemer-selection validators:
 
 * @fraud_proofs/validation_trace/cek_context_redeemer_begin.main@
   ('vtCekContextRedeemerBegin')
@@ -18,7 +17,7 @@ Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/one-step-context-redeemer-select.ts@
 reads @ContextControl@, @NativeFacts@, and auxiliary evidence only and never
 decodes spend redeemers. All 5 validators route through
-'pcontinueValidationTrace' (@ProverOnly@) and enforce D2 same-name
+'pcontinueValidationTraceUnpacked' (@ProverOnly@) and enforce D2 same-name
 sibling-thread uniqueness; unread trailing fields on @ContextAction@ are D1
 @ShapeOnly@.
 

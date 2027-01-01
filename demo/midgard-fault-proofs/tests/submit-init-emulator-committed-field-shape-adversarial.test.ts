@@ -40,12 +40,12 @@ import {
 } from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step01.js";
 import {
   committedFieldShapeInlineClaim,
-  expectCommittedFieldShapeOnchainRefusal,
   submitRawCommittedFieldShapeCancel,
   submitRawCommittedFieldShapeStep02,
 } from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step02.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -234,35 +234,31 @@ describe("committed-field-shape adversarial prover and recovery", () => {
       field_index: 0n,
       verdict: BigInt(MIDGARD_FIELD_SHAPE_VERDICT_WRONG_STRIDE),
     };
-    const fabricatedMessage = await expectCommittedFieldShapeOnchainRefusal(
-      () =>
-        submitRawCommittedFieldShapeStep01({
-          harness,
-          threadOutRef: init.nextThreadOutRef,
-          scenario,
-          claim: honestPrepared.claim,
-          successor: { step: 2, state: fabricated },
-          referenceScriptUtxo: refs[0],
-        }),
+    await expectOnchainRefusal(() =>
+      submitRawCommittedFieldShapeStep01({
+        harness,
+        threadOutRef: init.nextThreadOutRef,
+        scenario,
+        claim: honestPrepared.claim,
+        successor: { step: 2, state: fabricated },
+        referenceScriptUtxo: refs[0],
+      }),
     );
-    expect(fabricatedMessage.length).toBeGreaterThan(0);
 
     const wrongPreimage = Buffer.from("8144deadbeef", "hex");
-    const uncommittedMessage = await expectCommittedFieldShapeOnchainRefusal(
-      () =>
-        submitRawCommittedFieldShapeStep01({
-          harness,
-          threadOutRef: init.nextThreadOutRef,
-          scenario,
-          claim: committedFieldShapeInlineClaim({
-            fieldIndex: 0,
-            preimage: wrongPreimage,
-          }),
-          successor: { step: 2, state: fabricated },
-          referenceScriptUtxo: refs[0],
+    await expectOnchainRefusal(() =>
+      submitRawCommittedFieldShapeStep01({
+        harness,
+        threadOutRef: init.nextThreadOutRef,
+        scenario,
+        claim: committedFieldShapeInlineClaim({
+          fieldIndex: 0,
+          preimage: wrongPreimage,
         }),
+        successor: { step: 2, state: fabricated },
+        referenceScriptUtxo: refs[0],
+      }),
     );
-    expect(uncommittedMessage.length).toBeGreaterThan(0);
     await expect(
       harness.proverLucid.utxosAtWithUnit(
         harness.committedFieldShape.steps[0].spendingScriptAddress,
@@ -318,14 +314,13 @@ describe("committed-field-shape adversarial prover and recovery", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     ).rejects.toThrow(/is not a committed-field-shape violation/u);
-    const refusal = await expectCommittedFieldShapeOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawCommittedFieldShapeStep02({
         harness,
         threadOutRef: step01.nextThreadOutRef,
         referenceScriptUtxo: refs[1],
       }),
     );
-    expect(refusal.length).toBeGreaterThan(0);
     await expect(
       harness.proverLucid.utxosAtWithUnit(
         harness.committedFieldShape.steps[1].spendingScriptAddress,
@@ -433,7 +428,7 @@ describe("committed-field-shape adversarial prover and recovery", () => {
       stepIndex: 0,
       threadOutRef: outsiderTarget.nextThreadOutRef,
     });
-    const outsiderRefusal = await expectCommittedFieldShapeOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawCommittedFieldShapeCancel({
         lucid: harness.outsiderLucid,
         contracts: harness.committedFieldShape,
@@ -446,7 +441,6 @@ describe("committed-field-shape adversarial prover and recovery", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    expect(outsiderRefusal.length).toBeGreaterThan(0);
     await buildAndSubmit(buildLinearFaultCancel, {
       lucid: harness.proverLucid,
       family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,

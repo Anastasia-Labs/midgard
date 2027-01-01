@@ -9,51 +9,22 @@ module Validators.FaultProofs.DoubleSpend (tests) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.List (elemIndex, findIndex)
 import Data.Word (Word8)
-import Kernels.NativeTxSupport (be, blake, fieldOf)
+import Kernels.NativeTxSupport (blake, fieldOf)
 import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
-import PlutusTx.AssocMap qualified as AssocMap
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, lateIn, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet, walletIn, walletOut, withThread)
+import Validators.FaultProofs.SubjectFixture (cs, emptyRoot, h32, hash28, inputAt, inputItem, outputAtAddr, redeemerAt, refAtIdx, scriptAddress, serialise, spend, symbolBytes, tn)
 
 -- Helpers ---------------------------------------------------------------------
-
-hash28 :: Word8 -> ByteString
-hash28 = bytes 28
-
-serialise :: Data -> ByteString
-serialise = fromBuiltin . Builtins.serialiseData . dataToBuiltinData
-
-h32 :: ByteString -> ByteString
-h32 b = "\x58\x20" <> b
-
-cs :: ByteString -> CurrencySymbol
-cs = CurrencySymbol . toBuiltin
-
-tn :: ByteString -> TokenName
-tn = TokenName . toBuiltin
-
-symbolBytes :: CurrencySymbol -> ByteString
-symbolBytes (CurrencySymbol c) = fromBuiltin c
-
-scriptAddress :: ByteString -> Address
-scriptAddress h = Address (ScriptCredential (ScriptHash (toBuiltin h))) Nothing
-
-emptyRoot :: ByteString
-emptyRoot = blake ""
 
 countedTxRoot :: ByteString -> Integer -> ByteString
 countedTxRoot r n
   | n == 0 && r == emptyRoot = emptyRoot
   | otherwise = blake ("MidgardRootCountV1" <> serialise (Constr 2 []) <> r <> serialise (I n))
-
-inputItem :: ByteString -> Integer -> ByteString
-inputItem tid index = "\x82\x58\x20" <> tid <> "\x19" <> be 2 index
 
 witness :: ByteString
 witness = "\x83" <> foldMap (h32 . bytes 32) [0x41, 0x42, 0x43]
@@ -130,30 +101,6 @@ hubRef, blockRef, rawRef :: TxOutRef
 hubRef = refAt 0x02 0
 blockRef = refAt 0x03 0
 rawRef = refAt 0x46 0
-
-position :: Eq a => a -> [a] -> Integer
-position x xs = maybe (error "not in the list") toInteger (elemIndex x xs)
-
-inputAt :: Tx -> Integer
-inputAt tx = position ownRef (txInInfoOutRef <$> txInfoInputs (txInfo tx))
-
-outputAtAddr :: Address -> Tx -> Integer
-outputAtAddr at tx = maybe 0 toInteger (findIndex (\o -> txOutAddress o == at) tx.outputs)
-
-refAtIdx :: Tx -> TxOutRef -> Integer
-refAtIdx tx r = position r (txInInfoOutRef <$> txInfoReferenceInputs (txInfo tx))
-
-redeemerAt :: Tx -> ScriptPurpose -> Integer
-redeemerAt tx p = position p (fst <$> AssocMap.toList (txInfoRedeemers (txInfo tx {redeemers = (Spending ownRef, I 0) : tx.redeemers})))
-
-spend :: [Data] -> String -> Expect -> Tx -> Data -> Case
-spend parameters label expect tx redeemer =
-  Case
-    { name = label
-    , params = parameters
-    , scriptContext = spendingContext tx {redeemers = (Spending ownRef, redeemer) : tx.redeemers} ownRef
-    , expect
-    }
 
 txPhasRoot :: ByteString
 txPhasRoot = bytes 32 0x7a

@@ -1,10 +1,18 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
+  castConfirmedStateToData,
+  encodeLinkedListNodeView,
+  makeGenesisConfirmedState,
+} from "@al-ft/midgard-sdk/core";
+import { STATE_QUEUE_ROOT_ASSET_NAME } from "@al-ft/midgard-sdk/state-queue";
+import {
   CML,
   credentialToAddress,
   scriptHashToCredential,
+  toUnit,
 } from "@lucid-evolution/lucid";
 
+import type { FraudProofRawL1FamilyDefinition } from "../../src/workflow/raw-l1-family-derivation.state-queue-topology.js";
 import type { FraudProofRawL1Utxo } from "../../src/workflow/raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
@@ -110,3 +118,28 @@ export const input = (outRef: string): CML.TransactionInput => {
     BigInt(index!),
   );
 };
+
+/** The state queue's genesis root, linking to the definition's header. */
+export const genesisRootUtxo = (
+  definition: Pick<
+    FraudProofRawL1FamilyDefinition,
+    "stateQueue" | "headerHash"
+  >,
+  outRef: string,
+): FraudProofRawL1Utxo =>
+  raw(
+    outRef,
+    output({
+      address: definition.stateQueue.address,
+      assets: {
+        lovelace: 3_000_000n,
+        [toUnit(definition.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]:
+          1n,
+      },
+      datum: encodeLinkedListNodeView({
+        key: "Empty",
+        next: { Key: { key: definition.headerHash } },
+        data: castConfirmedStateToData(makeGenesisConfirmedState(0n)) as never,
+      }),
+    }),
+  );

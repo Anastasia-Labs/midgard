@@ -74,12 +74,11 @@ export const buildMidgardCekSourceBlobTrace = ({
   readonly source: Uint8Array;
 }) => {
   const bytes = Buffer.from(source);
-  const initial = initialMidgardCekSourceBlobControl({
+  let control = initialMidgardCekSourceBlobControl({
     sourceStart,
     sourceLength: bytes.length,
   });
   const steps: Step<MidgardCekSourceBlobControl>[] = [];
-  let control = initial;
   while (control.stage !== MidgardCekSourceBlobStages.Terminal) {
     const sourceBytes = sourceSlice(
       bytes,
@@ -93,7 +92,7 @@ export const buildMidgardCekSourceBlobTrace = ({
     steps.push({ control, sourceBytes, next });
     control = next;
   }
-  return { initial, steps, terminal: control };
+  return { steps, terminal: control };
 };
 
 export const buildMidgardCekDataIntegerTrace = ({
@@ -105,12 +104,11 @@ export const buildMidgardCekDataIntegerTrace = ({
 }) => {
   const bytes = Buffer.from(source);
   const sourceEnd = sourceStart + bytes.length;
-  const initial = initialMidgardCekDataIntegerControl({
+  let control = initialMidgardCekDataIntegerControl({
     sourceStart,
     sourceLength: bytes.length,
   });
   const steps: Step<MidgardCekDataIntegerControl>[] = [];
-  let control = initial;
   while (control.stage !== MidgardCekDataIntegerStages.Terminal) {
     const sourceBytes = sourceSlice(
       bytes,
@@ -130,5 +128,5 @@ export const buildMidgardCekDataIntegerTrace = ({
   }
   if (control.sourceLength !== bytes.length)
     throw new Error("V1 CEK Data integer trace failed closed: trailing bytes");
-  return { initial, steps, terminal: control };
+  return { steps, terminal: control };
 };

@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -22,6 +20,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -100,25 +99,13 @@ export type MissingScriptSourceRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const missingScriptSourceRoles = (
   chain: FraudProofChain,
-): MissingScriptSourceRoles => {
-  checkFamilyRoleOrder(
+): MissingScriptSourceRoles =>
+  familyRoles(
     "missing-script-source",
     MISSING_SCRIPT_SOURCE_ROLE_MEMBERS,
-    deploymentFamilyStepNames("missingScriptSource"),
+    "missingScriptSource",
+    chain,
   );
-  if (chain.steps.length !== MISSING_SCRIPT_SOURCE_ROLE_ORDER.length)
-    throw new Error(
-      `missing-script-source chain has ${chain.steps.length} steps; expected ${MISSING_SCRIPT_SOURCE_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      MISSING_SCRIPT_SOURCE_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<MissingScriptSourceRole, SpendingValidator>,
-  );
-};
 
 export type MissingScriptSourceFaultProofContracts = {
   readonly computationThread: MintingValidator;

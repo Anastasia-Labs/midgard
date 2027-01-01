@@ -163,19 +163,18 @@ describe("the orphan repair deletes orphaned withdrawals nothing holds", () => {
   });
 
   it("keeps an orphaned withdrawal assigned to a header or finalized, counting it as held", async () => {
-    const header = HEADER;
     const globals = await arrange([
       {
         label: "headed",
         canonical: false,
-        header,
+        header: HEADER,
         status: "projected",
         classified: true,
       },
       {
         label: "finalized",
         canonical: false,
-        header,
+        header: HEADER,
         status: "finalized",
         classified: true,
       },

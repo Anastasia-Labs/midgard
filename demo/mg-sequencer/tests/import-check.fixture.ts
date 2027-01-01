@@ -31,7 +31,7 @@ import {
   outRefFromTxId,
   plutusV3ScriptWitness,
 } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import { ledgerRootOver } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
+import { ledgerMapRoot } from "@al-ft/midgard-validation/tests/validation-ledger-trie";
 import {
   Application,
   ErrorUPLC,
@@ -169,16 +169,6 @@ const ROOT_KEYS = [
   "eventToStepRoot",
 ] as const;
 
-const ledgerRoot = async (ledger: ReadonlyMap<string, Buffer>) =>
-  (
-    await ledgerRootOver(
-      [...ledger].map(([key, output]) => ({
-        outRef: Buffer.from(key, "hex"),
-        output,
-      })),
-    )
-  ).toString("hex");
-
 /**
  * A block applying `spends` in order on `parent`, every transaction
  * committed Accepted. Returns the block (`ForeignBlock`), its ledger after it, each
@@ -192,7 +182,7 @@ export const committedBlock = async (
   const ledger = new Map(
     parent.map((entry) => [entry.outRef.toString("hex"), entry.output]),
   );
-  const prior = await ledgerRoot(ledger);
+  const prior = await ledgerMapRoot(ledger);
   const built = spends.map(buildSpend);
   const steps: [string, string][] = [];
   const mapping: [string, string][] = [];
@@ -236,7 +226,7 @@ export const committedBlock = async (
     for (const key of replay.statePatch.deletedOutRefs) ledger.delete(key);
     for (const [key, value] of replay.statePatch.upsertedOutRefs)
       ledger.set(key, value);
-    const post = await ledgerRoot(ledger);
+    const post = await ledgerMapRoot(ledger);
     const event: SDK.EventKey = {
       L2TransactionEventKey: { tx_id: tx.txId.toString("hex") },
     };
@@ -265,9 +255,7 @@ export const committedBlock = async (
     ]);
     pre = post;
   }
-  const counts = {
-    ...countsFromLengths({ transactions: built.length }),
-  };
+  const counts = countsFromLengths({ transactions: built.length });
   const header = {
     ...headerFor(
       Object.fromEntries(
@@ -312,6 +300,13 @@ export const committedBlock = async (
   };
 };
 
+export const oneSpend = async (byte: number) => {
+  const parent = [fundedBy(byte, "accept")];
+  return committedBlock(parent, [
+    { input: parent[0]!.outRef, body: "accept", next: "accept" },
+  ]);
+};
+
 /**
  * A block of one forced transaction spending `spend.input` with its script
  * (and its redeemer), committed with the verdict a full replay gives it on
@@ -333,7 +328,7 @@ export const forcedBlock = async (
   const ledger = new Map(
     parent.map((entry) => [entry.outRef.toString("hex"), entry.output]),
   );
-  const prior = await ledgerRoot(ledger);
+  const prior = await ledgerMapRoot(ledger);
   const replay = await Effect.runPromise(
     replayValidationVerdictEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
@@ -367,9 +362,7 @@ export const forcedBlock = async (
     ForcedTransactionEventKey: { tx_order_id: orderId },
   };
   const eventCbor = Data.to(eventKey, SDK.EventKey);
-  const counts = {
-    ...countsFromLengths({ forcedTransactions: 1 }),
-  };
+  const counts = countsFromLengths({ forcedTransactions: 1 });
   const header = {
     ...headerFor(
       Object.fromEntries(

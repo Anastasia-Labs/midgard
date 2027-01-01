@@ -2,7 +2,6 @@ import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-prof
 import {
   Constr,
   Data,
-  fromText,
   type LucidEvolution,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -54,7 +53,6 @@ describe("DA bond pool codecs", () => {
     expect(DA_BOND_POOL_ASSET_NAME).toBe(
       Buffer.from("MIDGARD_DA_BOND_POOL", "ascii").toString("hex"),
     );
-    expect(DA_BOND_POOL_ASSET_NAME).toBe(fromText("MIDGARD_DA_BOND_POOL"));
     expect(daBondPoolUnit(POLICY_ID)).toBe(
       `${POLICY_ID}${DA_BOND_POOL_ASSET_NAME}`,
     );
@@ -134,9 +132,6 @@ describe("DA bond pool codecs", () => {
       "not valid Plutus Data",
     );
     expect(() => decodeDaBondPoolDatum("D87980")).toThrow("lowercase CBOR hex");
-    expect(() => decodeDaBondPoolDatum(Data.to(new Constr(2, [])))).toThrow(
-      "not valid Plutus Data",
-    );
     expect(() => decodeDaBondPoolDatum("d87a8120")).toThrow(
       "non-negative unlock_at",
     );

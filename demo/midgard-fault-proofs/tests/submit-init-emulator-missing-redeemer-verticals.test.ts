@@ -34,7 +34,6 @@ import {
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
 
-/** Drives a convicting thread to its terminal and checks the token. */
 describe("missing-redeemer genuine-Init verticals", () => {
   it("A-N: convicts an accepted transaction whose required observer has no redeemer and removes its block", async () => {
     const harness = await makeDirectWalkHarness(MISSING_REDEEMER_DIRECT_WALK);

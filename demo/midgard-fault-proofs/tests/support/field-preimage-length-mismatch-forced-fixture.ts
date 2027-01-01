@@ -36,22 +36,19 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
-  buildCountedRoot,
   commitCountedRoot,
   keyValuePhasProof,
   keyValuePhasRootWithCount,
 } from "../../src/transition-trace/phas.js";
 import {
+  countedRootOfHexEntries,
   h32,
   makeHeader,
   transitionTraceDaEntry,
   transitionTraceOutRef,
 } from "./emulator/header-fixtures.js";
 import { makeNativeTx } from "./emulator/native-tx.js";
-import {
-  outputReferenceCbor,
-  transitionTraceRawEntry,
-} from "./submit-init/transaction-material.js";
+import { outputReferenceCbor } from "./submit-init/transaction-material.js";
 import { syntheticDeepMembershipProof } from "./synthetic-deep-proof.js";
 
 export const FIELD_PREIMAGE_LENGTH_FORCED_FIELD_INDEX = 0;
@@ -91,12 +88,12 @@ export const buildFieldPreimageLengthForcedFixture = async ({
 }): Promise<FieldPreimageLengthForcedFixture> => {
   const txOrderId = transitionTraceOutRef("f1");
   const eventKey = { ForcedTransactionEventKey: { tx_order_id: txOrderId } };
-  const finalUtxo = transitionTraceRawEntry(
+  const finalUtxo: [string, string] = [
     outputReferenceCbor({ transactionId: h32("01"), outputIndex: 0n }).toString(
       "hex",
     ),
     "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
-  );
+  ];
   const finalDescriptor = buildCanonicalMidgardLedgerEntryOutputMaterial({
     outRef: Buffer.from(finalUtxo[0], "hex"),
     outputCbor: Buffer.from(finalUtxo[1], "hex"),
@@ -171,21 +168,10 @@ export const buildFieldPreimageLengthForcedFixture = async ({
       valueSchema: EventToStepValueSchema,
     }),
   ];
-  const counted = async (
-    domain: Parameters<typeof buildCountedRoot>[0],
-    entries: readonly (readonly [string, string])[],
-  ) =>
-    await buildCountedRoot(
-      domain,
-      entries.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    );
   const [countedForcedRoot, transitionRoot, eventRoot] = await Promise.all([
-    counted(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
-    counted(ROOT_DOMAINS.transitionTrace, transitionEntries),
-    counted(ROOT_DOMAINS.eventToStep, eventEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.transitionTrace, transitionEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.eventToStep, eventEntries),
   ]);
   const [keyHex, valueHex] = forcedEntries[0]!;
   const deep =

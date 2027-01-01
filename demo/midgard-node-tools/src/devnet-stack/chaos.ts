@@ -11,7 +11,6 @@ import {
   type Trigger,
   type TriggerEndpoint,
   TRIGGERS,
-  WATCHER_SERVICE,
 } from "./chaos.drill-catalogue.js";
 import {
   assertComposeAction,
@@ -26,6 +25,7 @@ import {
 } from "./chaos-restore.js";
 import {
   awaitStable,
+  message,
   parseJsonLine,
   readSupervisorEvents,
   serviceReadiness,
@@ -45,15 +45,8 @@ export {
   type Json,
   selectDrills,
   type Trigger,
-  type TriggerEndpoint,
   TRIGGERS,
-  WATCHER_SERVICE,
 };
-
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
-
-export type { L1Service } from "./chaos-restore.js";
 
 /**
  * Everything a drill does to the outside world. `waitReady` waits for L1 too;

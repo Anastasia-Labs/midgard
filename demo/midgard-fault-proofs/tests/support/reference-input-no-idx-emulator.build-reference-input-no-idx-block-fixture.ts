@@ -27,7 +27,10 @@ import {
 } from "../../src/step-support.js";
 import { trieRootHex } from "./emulator/catalogue.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
-import { l2TransactionSourceCbor as l2TransactionSourceCborV1 } from "./emulator/native-tx.js";
+import {
+  l2TransactionSourceCbor as l2TransactionSourceCborV1,
+  nativeOutputCbor,
+} from "./emulator/native-tx.js";
 
 // §8.4 tier selection arithmetic — the counts below are DERIVED from the
 // published bound, never asserted into being by a force flag.
@@ -71,19 +74,6 @@ export const REFERENCE_INPUT_NO_IDX_TIER2_PRODUCING_OUTPUT_COUNT =
   firstCountAboveTier1(PRODUCING_OUTPUT_ITEM_STRIDE_BYTES);
 
 // The committed two-transaction block
-
-/** One canonical native output: enterprise pubkey address, lovelace only. */
-export const nativeOutputCbor = (
-  paymentByte: number,
-  lovelace: bigint,
-): Buffer =>
-  Buffer.concat([
-    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
-    Buffer.alloc(28, paymentByte),
-    Buffer.from([0x01, 0x82]),
-    encodeCbor(lovelace),
-    Buffer.from([0xa0]),
-  ]);
 
 const outRefItem = (outRef: MidgardTxInput): Buffer =>
   Buffer.from(encodeMidgardTxInputCanonical(outRef));
@@ -307,8 +297,6 @@ export const buildReferenceInputNoIdxBlockFixture = async ({
     ).toString("hex"),
   };
 };
-
-// Harness and reference-script publication
 
 export const makeReferenceInputNoIdxEmulatorHarness = async () =>
   await makeFaultProofEmulatorHarness({

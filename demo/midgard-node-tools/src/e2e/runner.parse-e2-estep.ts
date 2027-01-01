@@ -170,7 +170,7 @@ export const redactArg = (arg: string): string =>
   SECRET_ARG_PATTERN.test(arg) ? "<redacted>" : arg;
 
 export const redactedCommand = (
-  spec: StepSpec,
+  spec: Pick<StepSpec, "command" | "args" | "cwd">,
   provenance: E2EEnvProvenance,
 ): RedactedCommand => ({
   command: spec.command,
@@ -226,8 +226,6 @@ export const EXPLICIT_TX_LOG_PATTERNS: readonly {
   },
 ];
 
-const GENERIC_STRUCTURED_TX_FIELDS = new Set(["txHash", "txId"]);
-
 export const STRUCTURED_SUBMITTED_TX_FIELD_NAMES = [
   "registerTxHash",
   "activateTxHash",
@@ -275,9 +273,6 @@ export const txObservationRoleFromStructuredField = (
   }
   if (STRUCTURED_SUBMITTED_TX_FIELDS.has(field)) {
     return "submitted";
-  }
-  if (GENERIC_STRUCTURED_TX_FIELDS.has(field)) {
-    return undefined;
   }
   return undefined;
 };

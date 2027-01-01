@@ -212,11 +212,7 @@ export type SchedulerSlotSnapshot = {
 export const captureSchedulerSlotSnapshot = (
   lucid: LucidEvolution,
   observedAtMs: number = Date.now(),
-  submitSlot?: SubmitSlotSnapshot,
 ): SchedulerSlotSnapshot => {
-  if (submitSlot !== undefined) {
-    return schedulerSlotSnapshotFromSubmitSlot(lucid, submitSlot);
-  }
   const currentSlot = lucid.currentSlot();
   return {
     currentSlot,

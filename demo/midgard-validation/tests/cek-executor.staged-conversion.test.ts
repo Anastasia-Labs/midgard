@@ -9,8 +9,6 @@ import { midgardCekDirectBuiltinBudget } from "../src/cek-builtin.selected-contr
 import type { MidgardCekBuiltinBudget } from "../src/cek-cost.js";
 import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import type { MidgardCekCoreStepWitness } from "../src/cek-machine.js";
-import { errorSuccessor } from "../src/cek-machine.midgard-cek-builtin-argument-count.js";
-import { MidgardCekErrorCodes } from "../src/cek-machine.midgard-cek-core-step-witness.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
 import {
   midgardCekPlaceholderStaging,
@@ -24,8 +22,8 @@ import type { UPLCTerm } from "../src/uplc-term.js";
 import {
   builtBytes,
   evaluatorCharge,
+  failureVerifies,
 } from "./helpers/cek-staged-failure-charge.js";
-import { builtinState } from "./helpers/cek-staged-failure-steps.js";
 import { built, call, run, staged } from "./helpers/cek-staged-route-terms.js";
 import {
   app,
@@ -217,19 +215,6 @@ const failureWitnesses = (bigEndian: boolean, input: Buffer) => {
   };
 };
 
-const failureVerifies = (
-  arguments_: readonly MidgardCekDirectValueWitness[],
-  witness: MidgardCekCoreStepWitness,
-  charge: MidgardCekBuiltinBudget,
-): boolean => {
-  const pre = builtinState(CONVERT, arguments_);
-  return verifyMidgardCekCoreStep(
-    pre,
-    errorSuccessor(pre, MidgardCekErrorCodes.BuiltinFailure, charge),
-    witness,
-  );
-};
-
 describe("a byteStringToInteger step has one provable result", () => {
   it.each(ORDERS)(
     "%s: no failure arm proves an input of 65,536 bytes",
@@ -241,8 +226,10 @@ describe("a byteStringToInteger step has one provable result", () => {
         direct,
       } = failureWitnesses(bigEndian, builtBytes(65_536, 3));
       for (const budget of [charge, UNCHARGED]) {
-        expect(failureVerifies(arguments_, hop, budget)).toBe(false);
-        expect(failureVerifies(arguments_, direct, budget)).toBe(false);
+        expect(failureVerifies(CONVERT, arguments_, hop, budget)).toBe(false);
+        expect(failureVerifies(CONVERT, arguments_, direct, budget)).toBe(
+          false,
+        );
       }
     },
   );
@@ -256,10 +243,12 @@ describe("a byteStringToInteger step has one provable result", () => {
         staged: hop,
         direct,
       } = failureWitnesses(bigEndian, builtBytes(65_537, 3));
-      expect(failureVerifies(arguments_, hop, UNCHARGED)).toBe(true);
-      expect(failureVerifies(arguments_, hop, charge)).toBe(false);
-      expect(failureVerifies(arguments_, direct, UNCHARGED)).toBe(false);
-      expect(failureVerifies(arguments_, direct, charge)).toBe(false);
+      expect(failureVerifies(CONVERT, arguments_, hop, UNCHARGED)).toBe(true);
+      expect(failureVerifies(CONVERT, arguments_, hop, charge)).toBe(false);
+      expect(failureVerifies(CONVERT, arguments_, direct, UNCHARGED)).toBe(
+        false,
+      );
+      expect(failureVerifies(CONVERT, arguments_, direct, charge)).toBe(false);
     },
   );
 

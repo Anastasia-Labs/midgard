@@ -125,7 +125,7 @@ describe("long-lived validation worker pool", () => {
     const pool = new FixedValidationWorkerPool(1, 4, 1, workerEntry);
     try {
       await expect(pool.start()).rejects.toBeInstanceOf(ValidationWorkerError);
-      expect(pool.isClosed()).toBe(true);
+      expect(pool.closed).toBe(true);
       expect(pool.stats()).toStrictEqual({
         busyWorkers: 0,
         queueDepth: 0,

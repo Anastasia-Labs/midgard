@@ -2,19 +2,13 @@ module Validators.FaultProofs.DirectScriptDerivation.ClaimTerminal (tests) where
 
 import Data.ByteString qualified as BS
 import Data.Text (Text)
-import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
+import PlutusLedgerApi.V3 (Data (B, Constr, I))
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.StepCases
 
 title :: Text
 title = "fraud_proofs/direct_script_derivation/claim_terminal.main"
-
--- | Blueprint order: the fraud policy, the fraud address, the thread policy.
-blueprintOrder :: Roles -> [Data]
-blueprintOrder r = [symbol r.proofPolicy, toData (r.proofAddress :: Address), symbol r.threadPolicy]
-  where
-    symbol (CurrencySymbol b) = B (fromBuiltin b)
 
 -- The final state ---------------------------------------------------------------
 

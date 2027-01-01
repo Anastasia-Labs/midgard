@@ -62,7 +62,6 @@ const watcherStore = (
       ...queue,
       traffic: stateQueueTraffic({
         commitChance: 0.6,
-        attestChance: 0.4,
         mergeChance: 0.15,
       }),
       protects: isProtocolOutput,

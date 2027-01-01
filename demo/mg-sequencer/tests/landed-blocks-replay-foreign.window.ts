@@ -5,6 +5,7 @@
  * bench's slot configuration maps slot `s` to `s * 1000` ms.
  */
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
+import type { EventKind } from "@al-ft/midgard-l1-follower/events";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 
@@ -107,6 +108,19 @@ export const admitDeposit = async (
   );
   return { order, outRef: { txHash: hash!, index: 0 }, entry: known!.entry };
 };
+
+/** A block over the window starting at `start` naming the `kind` event of `nonce`. */
+export const namingBlock = async (
+  kind: EventKind,
+  nonce: OutRef,
+  start: bigint,
+) =>
+  windowed(
+    await naming(await emptyBlock(), {
+      [kind === "deposit" ? "deposits" : "withdrawals"]: [[idKey(nonce), "00"]],
+    }),
+    start,
+  );
 
 /** A block over the window starting at `start` naming a deposit no one admitted. */
 export const strangerDepositBlock = async (start: bigint) =>

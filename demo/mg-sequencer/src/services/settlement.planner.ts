@@ -226,7 +226,7 @@ const selectLargestFundableSubset = (
  *    pending withdrawal needs it) or targeted clean deposit absorption.
  * 2. Priority 2 (only when 0 ready withdrawals exist): batch-absorb homogeneous
  *    confirmed deposits (pure-ADA together, matching native tokens together) up
- *    to `maxDepositsPerBatch` per tx (`<= 2,400 B` combined Value) without
+ *    to `SETTLEMENT_MAX_DEPOSITS_PER_BATCH` per tx (`<= 2,400 B` combined Value) without
  *    mixing unrelated tokens.
  */
 export const planNextSettlementAction = ({
@@ -234,15 +234,11 @@ export const planNextSettlementAction = ({
   liveReadyDeposits,
   reserveUtxos,
   coinsPerUtxoByte,
-  maxWithdrawalsPerBatch = SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
-  maxDepositsPerBatch = SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
 }: Readonly<{
   readyWithdrawals: readonly ReadyWithdrawalCandidate[];
   liveReadyDeposits: readonly SDKUsers.DepositUTxO[];
   reserveUtxos: readonly UTxO[];
   coinsPerUtxoByte: bigint;
-  maxWithdrawalsPerBatch?: number;
-  maxDepositsPerBatch?: number;
 }>): PlannedSettlementAction => {
   if (readyWithdrawals.length > 0) {
     const spendableReserve = reserveUtxos.filter(
@@ -259,7 +255,10 @@ export const planNextSettlementAction = ({
       }
       return compareCodeUnits(a.withdrawal.assetName, b.withdrawal.assetName);
     });
-    const batch = orderedWithdrawals.slice(0, maxWithdrawalsPerBatch);
+    const batch = orderedWithdrawals.slice(
+      0,
+      SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
+    );
     const totalDeficit = SDKUsers.normalizeAssets(
       sumAssets(batch.map((item) => item.deficit)),
     );
@@ -344,7 +343,7 @@ export const planNextSettlementAction = ({
           kind: "absorb_deposits",
           deposits: packDepositBatch(
             contributingDeposits,
-            maxDepositsPerBatch,
+            SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
             missing,
           ),
           reason: "targeted_for_withdrawal",
@@ -360,7 +359,7 @@ export const planNextSettlementAction = ({
       orderedWithdrawals,
       spendableReserve,
       coinsPerUtxoByte,
-      maxWithdrawalsPerBatch,
+      SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
     );
     if (fundableSubset !== undefined) {
       return {
@@ -380,7 +379,7 @@ export const planNextSettlementAction = ({
       kind: "absorb_deposits",
       deposits: selectHomogeneousDepositBatch(
         liveReadyDeposits,
-        maxDepositsPerBatch,
+        SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
       ),
       reason: "batch_absorb",
     };

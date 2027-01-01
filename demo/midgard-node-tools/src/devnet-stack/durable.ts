@@ -30,8 +30,7 @@ export const writeOnceFile = (
   content: string | Uint8Array,
   mode = 0o600,
 ): void => {
-  const bytes =
-    typeof content === "string" ? Buffer.from(content) : Buffer.from(content);
+  const bytes = typeof content === "string" ? Buffer.from(content) : content;
   if (existsSync(path)) {
     if (!readFileSync(path).equals(bytes))
       throw new Error(

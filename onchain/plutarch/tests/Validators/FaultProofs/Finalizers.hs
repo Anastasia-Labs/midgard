@@ -12,17 +12,11 @@ import Midgard.Scripts (compiled)
 import Midgard.Validators.FaultProofs.Finalizers
 import Plutarch.Prelude
 import Plutarch.Script (serialiseScript)
-import PlutusLedgerApi.V3 (Address, CurrencySymbol (CurrencySymbol), Data (B, Constr, I), fromBuiltin, toData)
+import PlutusLedgerApi.V3 (Data (B, Constr, I))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
 import Testing.Differential (Case, Expect (..), differentialPort)
 import Validators.FaultProofs.StepCases
-
--- | Blueprint order: the proof policy, the proof address, the thread policy.
-blueprintOrder :: Roles -> [Data]
-blueprintOrder r = [symbol r.proofPolicy, toData (r.proofAddress :: Address), symbol r.threadPolicy]
-  where
-    symbol (CurrencySymbol b) = B (fromBuiltin b)
 
 -- | A thread token's name: a fraud category id, then a 28-byte header hash.
 named :: [Word8] -> BS.ByteString

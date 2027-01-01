@@ -1,22 +1,17 @@
 import {
   MIDGARD_BOUNDED_ITEM_CHUNK_BYTES,
   MIDGARD_CONSENSUS_LIMITS,
-  type MidgardBoundedItemChunkProof,
 } from "@al-ft/midgard-core";
-import {
-  type BoundedItemChunkProof,
-  parseFaultProofBlueprint,
-  Proof,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint, Proof } from "@al-ft/midgard-sdk/core";
 import {
   buildNativeScriptDecodingFaultProofContracts,
+  NATIVE_SCRIPT_DECODING_FAULT_PROOF_TITLES,
   NativeScriptDecodingStep01SpendRedeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { NATIVE_SCRIPT_DECODING_BLUEPRINT_TITLES } from "../src/native-script-decoding/contracts.js";
 import {
   network,
   readBlueprint,
@@ -73,24 +68,6 @@ type FixtureInclusion = {
   readonly txMembershipProofCbor: string;
 };
 
-export const chunkProofToData = (
-  proof: MidgardBoundedItemChunkProof,
-): BoundedItemChunkProof => ({
-  version: BigInt(proof.version),
-  field_index: BigInt(proof.fieldIndex),
-  item_index: BigInt(proof.itemIndex),
-  total_length: BigInt(proof.totalLength),
-  chunk_index: BigInt(proof.chunkIndex),
-  chunk: Buffer.from(proof.chunk).toString("hex"),
-  frontier: proof.frontier.peaks.map((peak) => ({
-    height: BigInt(peak.height),
-    hash: Buffer.from(peak.hash).toString("hex"),
-  })),
-  siblings: proof.siblings.map((sibling) =>
-    Buffer.from(sibling).toString("hex"),
-  ),
-});
-
 describe("native-script-decoding compiled sizes and deployability", () => {
   const blueprint = readBlueprint(realBlueprintPath);
 
@@ -114,7 +91,7 @@ describe("native-script-decoding compiled sizes and deployability", () => {
 
     const appliedSizes = Object.fromEntries(
       steps.map((step, index) => [
-        Object.keys(NATIVE_SCRIPT_DECODING_BLUEPRINT_TITLES)[index]!,
+        Object.keys(NATIVE_SCRIPT_DECODING_FAULT_PROOF_TITLES)[index]!,
         step.spendingScriptCBOR.length / 2,
       ]),
     );

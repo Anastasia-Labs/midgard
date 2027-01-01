@@ -9,11 +9,17 @@ import {
 import { insertRow, retrieveRows } from "../src/landed-blocks/store.js";
 import { readFollowerWriteGate } from "../src/services/follower-write-gate.js";
 import { validationLedgerCacheFullReloadCounter } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
-import { makeHistoryWithdrawalEntry } from "./database.test/fixtures.events.js";
 import { testDriverRecompute, testWrite } from "./helpers/driver-recompute.js";
 import { insertWithdrawals } from "./helpers/event-rows.js";
 import { prepareUnderTestLease } from "./helpers/mutation-lease.js";
-import { ownJournal } from "./landed-blocks-own-journal.fixture.js";
+import {
+  ADMISSION_KEY,
+  ADMISSION_ORIGIN,
+  ownJournal,
+  SETTLEMENT,
+  WITHDRAWAL,
+  WITHDRAWAL_ID,
+} from "./landed-blocks-own-journal.fixture.js";
 import {
   freshNative,
   landedRow,
@@ -29,14 +35,6 @@ let journal: PendingBlockFinalizationsDB.PrepareInput;
 let TX: Awaited<ReturnType<typeof ownJournal>>["tx"];
 let HEADER: Buffer;
 let OWN: string;
-const WITHDRAWAL = makeHistoryWithdrawalEntry();
-const WITHDRAWAL_ID = WITHDRAWAL[WithdrawalsDB.Columns.ID];
-const SETTLEMENT = Buffer.from("d87980", "hex");
-const ADMISSION_KEY = Buffer.alloc(32, 0x5a);
-const ADMISSION_ORIGIN = Buffer.concat([
-  Buffer.alloc(32, 0x5b),
-  Buffer.alloc(2),
-]);
 const WITHDRAWAL_MEMBERSHIP = {
   id: WITHDRAWAL_ID.toString("hex"),
   validity: WithdrawalsDB.Validity.WithdrawalIsValid,

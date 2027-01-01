@@ -2,12 +2,10 @@ import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
   decodeMidgardFieldPreimage,
-  deriveMidgardNativeTxWitnessSetCompact,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
   encodeCbor,
   encodeMidgardNativeTxCompact,
-  encodeMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -194,13 +192,6 @@ export const compactCborHex = (
   (sourceKind === 1n
     ? encodeMidgardForcedTxCompact
     : encodeMidgardNativeTxCompact)(nativeTx.compact).toString("hex");
-
-export const witnessSetCompactCborHex = (
-  nativeTx: MidgardNativeTxFull,
-): string =>
-  encodeMidgardNativeTxWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
-  ).toString("hex");
 
 // Accepted block: one transactions root over every committed transaction
 

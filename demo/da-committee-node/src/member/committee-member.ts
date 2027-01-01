@@ -8,6 +8,7 @@ import { requestScratchRoot } from "@al-ft/midgard-mpf-native";
 import { blake2b } from "@noble/hashes/blake2.js";
 
 import { BlockCheckRefusal, checkBlock } from "../da/block-check.js";
+import type { DaParamsVerdict } from "../l1/da-params-verdict.js";
 import {
   type MemberNetwork,
   startMemberNetwork,
@@ -20,7 +21,6 @@ import {
   asError,
   type Commitment,
   type CommitteeMemberOptions,
-  type DaParamsVerdict,
   hex,
   type MemberNetworkSettings,
   type MemberRejections,

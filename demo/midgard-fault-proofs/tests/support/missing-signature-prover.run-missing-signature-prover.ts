@@ -175,7 +175,6 @@ export const runMissingSignatureProver = async (
   let currentOutRef =
     position.step === "none" ? null : outRefLabel(position.threadUtxo);
   const txHashes: string[] = [];
-  // The carriage this run publishes, reused across its batches.
   let step04Transactions = 0;
   const maximumStep04Transactions =
     Math.floor(
@@ -245,7 +244,6 @@ export const runMissingSignatureProver = async (
             requiredSignerHashes: subject.requiredSignerHashes,
             nativeTxCompactCbor: subject.nativeTxCompactCbor,
             badRequiredSignerHashIndex: finding.accusedRequiredSignerIndex,
-            publishCarriage: deps.publishCarriage,
             certificateUtxo: deps.fieldCertificates?.step02,
             referenceScriptUtxo: deps.referenceScriptUtxos.step02,
           });
@@ -276,7 +274,6 @@ export const runMissingSignatureProver = async (
             addrTxWits: subject.addrTxWits,
             nativeTxCompactCbor: subject.nativeTxCompactCbor,
             witnessSetCompact: subject.witnessSetCompact,
-            publishCarriage: deps.publishCarriage,
             certificateUtxo: deps.fieldCertificates?.step04,
             referenceScriptUtxo: deps.referenceScriptUtxos.step04,
             witnessReferenceScripts: deps.witnessReferenceScripts,

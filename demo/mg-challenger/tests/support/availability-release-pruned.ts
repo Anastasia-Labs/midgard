@@ -18,7 +18,7 @@ import {
   signed,
   tipObservation,
 } from "./availability-pruned-journal.js";
-import { D, okValue, X } from "./l1-follower-raw-reads-fixture.js";
+import { D, X } from "./l1-follower-raw-reads-fixture.js";
 import {
   commitTx,
   initTx,
@@ -179,17 +179,3 @@ export const workflowRows = (journal: AvailabilityOperationJournal) => ({
     .unsettledReleases(ACTOR)
     .map(({ headerHash, release }) => ({ headerHash, txHash: release.txHash })),
 });
-
-/** The store's answer for the output `outRef`, as `row` reads it. */
-export const outputRow = async (fx: Chain, outRef: string): Promise<string> => {
-  const read = okValue(
-    await fx.reads().utxosByOutRefAtPoint([outRef], fx.tipPoint()),
-  );
-  return read.outputs.length > 0
-    ? "unspent"
-    : read.spends.length > 0
-      ? "spent"
-      : read.beyondRetention.length > 0
-        ? "beyond_retention"
-        : "unknown";
-};

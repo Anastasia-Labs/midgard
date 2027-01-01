@@ -2,19 +2,11 @@ import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   assertMidgardPlutusDataWellFormed,
 } from "../plutus-data-cbor.js";
-import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 
 export type MidgardDatum = {
   readonly kind: "inline";
   readonly cbor: Buffer;
-};
-
-const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
 };
 
 /**

@@ -82,7 +82,7 @@ describe("journey timing", () => {
 
   it("scales with slot duration, block probability, and finality independently", () => {
     // A transaction's confirmation allowance: all of it but build and RPC.
-    const confirmationMs = (cadence: typeof preprod & object) =>
+    const confirmationMs = (cadence: typeof preprod) =>
       genericJourneyTiming(cadence).transactionAllowanceMs - 150_000;
     const baseline = confirmationMs(preprod);
     expect(confirmationMs({ ...preprod, slotLengthSeconds: 2 })).toBe(
@@ -248,14 +248,11 @@ describe("fixed native backlog replay allowance", () => {
     );
   });
 
-  it.each([1])(
-    "refuses unstable replay utilization at active coefficient %s",
-    (activeSlotsCoeff) => {
-      expect(() =>
-        healthyJourneyReplayTiming({ ...workload, activeSlotsCoeff }),
-      ).toThrow("cannot catch up");
-    },
-  );
+  it("refuses unstable replay utilization at active coefficient 1", () => {
+    expect(() =>
+      healthyJourneyReplayTiming({ ...workload, activeSlotsCoeff: 1 }),
+    ).toThrow("cannot catch up");
+  });
 
   it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
     "refuses invalid slot duration %s",

@@ -13,13 +13,9 @@ import { screenMidgardForcedTxAdmission } from "@al-ft/midgard-core";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
-import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../src/ledger-at.js";
-import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { MISSING_SCRIPT_SOURCE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import {
-  buildMissingRedeemerBlock,
   buildMissingRedeemerSubject,
   honestForcedObserverShape,
   machineForcedVerdict,
@@ -28,14 +24,8 @@ import {
   plutusScript,
   redeemerMissingVerdict,
 } from "./support/missing-redeemer-emulator.subject.js";
+import { replayDetectionIds } from "./support/missing-redeemer-replay.js";
 import { scriptSourceMissingVerdict } from "./support/missing-script-source-emulator.js";
-import { singleLedgerAt } from "./support/predecessor-ledger.js";
-
-const daProvenance = {
-  trustClass: "public_or_permissionless_da",
-  sourceId: "test/missing-script-source-replay",
-  grade: "security",
-} as const;
 
 const signed = honestForcedObserverShape(5);
 
@@ -64,43 +54,18 @@ const rejected = (reason: SDK.RejectionReason): SDK.OperatorVerdict => ({
 });
 
 /** Installed replay of the block committing `shape` under `verdict`. */
-const replayUnder = async (
+const replayUnder = (
   verdict: SDK.OperatorVerdict,
   shape: MissingRedeemerSubjectShape = SOURCELESS,
-  /** The predecessor ledger; every spent and referenced entry by default. */
-  ledger: readonly LedgerEntry[] = [
-    ...(shape.spend ?? []),
-    ...(shape.reference ?? []),
-  ],
-) => {
-  const built = await buildMissingRedeemerBlock({
+  ledger?: readonly LedgerEntry[],
+) =>
+  replayDetectionIds({
+    replay: MISSING_SCRIPT_SOURCE_COMPLETE_CANONICAL_REPLAY,
     shape,
     source: { kind: "forced", verdict },
     ledger,
+    sourceId: "test/missing-script-source-replay",
   });
-  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({
-      header: built.block.header,
-      headerHash: built.headerHash,
-    }),
-    payloadEnvelopeCbor: built.block.reconstruction.payloadEnvelopeCbor,
-    daProvenance,
-  });
-  const decision = await MISSING_SCRIPT_SOURCE_COMPLETE_CANONICAL_REPLAY.replay(
-    evidence,
-    {
-      predecessor: await admitCompleteCanonicalReplayPredecessor({
-        ledgerAt: singleLedgerAt(
-          evidence.header.prevHeaderHash,
-          ledger,
-          evidence.header.prevUtxosRoot,
-        ),
-        currentEvidence: evidence,
-      }),
-    },
-  );
-  return decision.detections.map((detection) => detection.detectionId);
-};
 
 describe("missingScriptSource honest forced rejection", () => {
   it("is admitted by the forced screen and is the verdict the node writes", async () => {

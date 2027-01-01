@@ -270,7 +270,8 @@ export const retentionSweepAction = (
     }
 
     const cutoff = computeHousekeepingCutoff(sweptAt, retentionDays);
-    const prunedTxRejections = yield* TxRejectionsDB.pruneOlderThan(cutoff);
+    const prunedTxRejections =
+      yield* TxRejectionsDB.prunePartitionsOlderThan(cutoff);
     const prunedLeases = yield* StateQueueMutationLeasesDB.pruneSettledLeases({
       olderThanMs: retentionDays * RETENTION_MS_PER_DAY,
     });

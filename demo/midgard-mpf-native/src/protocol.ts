@@ -13,7 +13,6 @@ export const NATIVE_MPF_REPLAY_SCHEMA = 1 as const;
 export const NATIVE_MPF_OWNER_DEFAULT_CAPS = {
   maxFrameBytes: 256 * 1024 * 1024,
   maxChunkBytes: 16 * 1024 * 1024,
-  maxGeneratedNodes: 4_000_000,
   maxGeneratedBytes: 1024 * 1024 * 1024,
   maxEvents: 250_000,
   maxOps: 1_000_000,

@@ -118,16 +118,13 @@ describe("workflow: a permit revoked mid-run", () => {
     "hands the revocation back from %s",
     async (stage) => {
       const { sent, run } = await scene(stage);
-      const attempt = () =>
-        Promise.resolve()
-          .then(run)
-          .then(
-            (result) => result,
-            (error: unknown) => error,
-          );
       // A revocation during a submit is handed back when the run next
       // asserts its permit, before it observes again.
-      expect(isWorkflowActuationRevokedError(await attempt())).toBe(true);
+      expect(
+        isWorkflowActuationRevokedError(
+          await run().catch((error: unknown) => error),
+        ),
+      ).toBe(true);
       // Only the submit stage sent anything, before its permit was revoked.
       expect(sent).toHaveLength(stage === "submit" ? 1 : 0);
     },

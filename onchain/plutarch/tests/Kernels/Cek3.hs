@@ -129,10 +129,6 @@ summaryD r cl m = Constr 0 [B r, I cl, I m]
 h :: Int -> ByteString
 h n = BS.replicate 32 (fromIntegral n)
 
--- Independent Data summary model (matches cek-data-v1.ak on all direct Data)
-branchHash :: ByteString -> ByteString -> Integer -> ByteString
-branchHash l r len = blake ("MidgardCekBlobBranchV1\x83" <> item l <> item r <> uint len)
-
 blobRoot :: ByteString -> ByteString
 blobRoot bs
   | len <= 4095 = chunkHash bs

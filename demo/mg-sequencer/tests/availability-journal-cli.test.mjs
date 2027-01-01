@@ -158,7 +158,7 @@ const fullPipeFixture = () => {
   return f;
 };
 
-const pipeChild = (f, pause, deadlineMs, extraEnv = {}) => {
+const pipeChild = (f, deadlineMs, extraEnv = {}) => {
   const child = spawn(
     process.execPath,
     [cli, "availability-journal", "holds", "--journal", f.path],
@@ -184,7 +184,7 @@ const pipeChild = (f, pause, deadlineMs, extraEnv = {}) => {
     stdout += data.toString();
     if (!firstOutput) {
       firstOutput = true;
-      if (pause) child.stdout.pause();
+      child.stdout.pause();
       releaseFirst();
     }
   });
@@ -225,7 +225,7 @@ const pipeChild = (f, pause, deadlineMs, extraEnv = {}) => {
 for (const signal of ["SIGINT", "SIGTERM"]) {
   test(`compiled holds terminates blocked stdout on the first ${signal}`, async () => {
     const f = fullPipeFixture();
-    const run = pipeChild(f, true, 15_000);
+    const run = pipeChild(f, 15_000);
     try {
       await Promise.race([
         run.first,
@@ -267,7 +267,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 test("compiled holds owns EPIPE and closes without raw stack or footer retries", async () => {
   const f = fullPipeFixture();
-  const run = pipeChild(f, true, 15_000);
+  const run = pipeChild(f, 15_000);
   try {
     await Promise.race([
       run.first,
@@ -293,7 +293,7 @@ test("compiled holds owns EPIPE and closes without raw stack or footer retries",
 
 test("compiled holds output deadline terminates a permanently paused pipe", async () => {
   const f = fullPipeFixture();
-  const run = pipeChild(f, true, 15_000, {
+  const run = pipeChild(f, 15_000, {
     MIDGARD_AVAILABILITY_JOURNAL_HOLDS_LIFETIME_MS: "500",
   });
   try {

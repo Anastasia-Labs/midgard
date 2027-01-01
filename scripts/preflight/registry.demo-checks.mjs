@@ -203,7 +203,9 @@ export const demoChecks = (root, packages) => {
       "any file of a workspace package; runs for it and every package that depends on it",
     capabilities: ["node-modules", ...(options.capabilities ?? [])],
     invalidates: options.invalidates,
-    display: `${formatCommand(step(pnpmRun(["<touched package and its dependents>"], script)))}`,
+    display: formatCommand(
+      step(pnpmRun(["<touched package and its dependents>"], script)),
+    ),
     plan: ({ matched, full }) => {
       const names = full
         ? new Set(packages.map((pkg) => pkg.name))

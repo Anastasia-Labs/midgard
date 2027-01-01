@@ -244,7 +244,6 @@ const celestiaReaderCache = new Map<string, DaReader>();
  */
 export const resolveCelestiaDaReader = (
   identity: ContractDeploymentIdentityValue,
-  env?: NodeJS.ProcessEnv,
 ): DaReader | undefined => {
   const manifest = identity.manifest;
   if (manifest?.da.scheme !== "celestia-v1") return undefined;
@@ -252,18 +251,15 @@ export const resolveCelestiaDaReader = (
   const da = manifest.da;
   const deploymentIdentity = identity.hubOraclePolicyId ?? "00".repeat(28);
   const verifierScriptHash = manifest.contracts.daVerifierWithdraw.scriptHash;
-  const effectiveEnv = env ?? process.env;
   const build = () =>
     createCelestiaDaBackendFromEnv({
       deploymentIdentity,
       verifierScriptHash,
       namespace: Buffer.from(da.namespaceHex, "hex"),
       maxEnvelopeBytes: da.maxBlobBytes,
-      env: effectiveEnv,
+      env: process.env,
       role: "read",
     });
-  // Bypass cache when an explicit custom env object is passed (e.g. tests).
-  if (env !== undefined) return build();
   const slotKey = `${deploymentIdentity}:${verifierScriptHash}:${da.namespaceHex}:${da.maxBlobBytes.toString()}`;
   const cached = celestiaReaderCache.get(slotKey);
   if (cached !== undefined) return cached;

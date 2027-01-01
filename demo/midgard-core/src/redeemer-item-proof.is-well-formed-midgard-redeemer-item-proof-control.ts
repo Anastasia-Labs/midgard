@@ -173,7 +173,6 @@ const openedDescriptorIsWellFormed = (
     control.pointerIndex >= 0 &&
     control.dataOffset > 0 &&
     control.dataLength > 0 &&
-    control.dataOffset + control.dataLength < control.totalLength &&
     tailLength > 0 &&
     tailLength <= MIDGARD_REDEEMER_ITEM_MAX_TAIL_SPAN &&
     (control.expectedPurposeTag === -1 ||

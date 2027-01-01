@@ -6,7 +6,6 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import { openAvailabilityOperationJournal } from "../src/availability-operation-journal.js";
-import { openAvailabilityJournalInventory } from "../src/availability-operation-journal-inventory.js";
 
 const fixture = () => {
   const directory = mkdtempSync(join(tmpdir(), "availability-actor-snapshot-"));
@@ -269,61 +268,6 @@ describe("coherent read-only actor interference metadata", () => {
       });
     } finally {
       db.close();
-      f.journal.close();
-      rmSync(f.directory, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("pending-only offline journal inventory", () => {
-  it("enumerates retained pending work and an unsigned lease even when old unfinalized status is empty", () => {
-    const f = fixture();
-    try {
-      const lease = f.journal.acquire("actor", "builder", 0, 100);
-      f.journal.acquire("unsigned", "old-builder", 0, 10);
-      f.journal.persist(
-        lease,
-        {
-          id: "pending",
-          actor: "actor",
-          hubOraclePolicyId: "deployment",
-          headerHash: "header",
-          action: "publish",
-          signedCbor: "private-bytes",
-          txHash: "pending-tx",
-          spentOutRefs: ["input#0"],
-          collateralOutRefs: [],
-          expectedOutRefs: [],
-          validUntilSlot: 100,
-          completesWorkflow: false,
-        },
-        1,
-      );
-      expect(f.journal.unfinalized("deployment", "actor")).toEqual([]);
-      expect(f.journal.reservedOutRefs("actor")).toEqual(["input#0"]);
-      const reader = openAvailabilityJournalInventory(f.path);
-      const found: unknown[] = [];
-      try {
-        for (;;) {
-          const page = reader.nextPage();
-          if (page.event === "availability_journal_inventory_complete") {
-            expect(page.complete).toBe(true);
-            break;
-          }
-          if (page.family === "intents" || page.family === "leases")
-            found.push(...page.rows);
-        }
-      } finally {
-        reader.close();
-      }
-      expect(found).toContainEqual(
-        expect.objectContaining({ id: "pending", state: "pending" }),
-      );
-      expect(found).toContainEqual(
-        expect.objectContaining({ actor: "unsigned", owner: "old-builder" }),
-      );
-      expect(f.journal.get("pending")?.intent.signedCbor).toBe("private-bytes");
-    } finally {
       f.journal.close();
       rmSync(f.directory, { recursive: true, force: true });
     }

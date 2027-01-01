@@ -1,5 +1,3 @@
-import "./fabricated-withdrawal.fabricated-withdrawal-production-evidence-authority.js";
-
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +13,6 @@ import {
 import {
   AUTHENTIC_INCLUSION_TIME,
   buildWithdrawalsBlockFixture,
-  DA_PROVENANCE,
   FI_LEAF,
   FI_WITHDRAWALS_PHAS_ROOT,
   FI_WITHDRAWALS_ROOT,
@@ -41,6 +38,7 @@ import {
   presentEventWitness,
 } from "./fabricated-withdrawal.fabricated-withdrawal-evidence-admission.js";
 import { h28 } from "./helpers/canonical-block-evidence-fixture.js";
+import { DA_PROVENANCE } from "./helpers/fabricated-event-fixture.js";
 
 describe("fabricated-withdrawal proof plan", () => {
   it("builds a nonexistent-identity plan from an authenticated absence witness", async () => {

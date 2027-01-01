@@ -64,9 +64,7 @@ describe.each(storeAdapters(databases, scratch))(
           at: cursor,
           generation: 0,
         });
-        expect(
-          result.kind === "seeded" ? result.inserted.map(String) : [],
-        ).toHaveLength(2);
+        expect(result.kind === "seeded" ? result.inserted : []).toHaveLength(2);
         expect(result.kind === "seeded" ? result.skipped : []).toEqual([
           stored.outRef,
         ]);

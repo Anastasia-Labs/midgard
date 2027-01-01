@@ -1,4 +1,4 @@
-import { Effect, Option, type Schedule } from "effect";
+import { Effect, type Schedule } from "effect";
 
 import { Globals } from "../services/globals.globals.js";
 import { withL1ControlPlaneIfAvailable } from "../services/globals.with-l1-control-plane-held.js";
@@ -62,7 +62,7 @@ export const l2FeeClaimFiber = (
             );
           }
         }),
-      ).pipe(Effect.map(Option.getOrUndefined));
+      );
     }).pipe(
       Effect.withSpan("l2-fee-claim-fiber"),
       Effect.catchAllCause((cause) =>

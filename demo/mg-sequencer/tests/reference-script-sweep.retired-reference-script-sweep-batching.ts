@@ -1,5 +1,3 @@
-import "./reference-script-sweep.retired-reference-script-sweep-scope.js";
-
 import { type Assets, assetsToValue, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 

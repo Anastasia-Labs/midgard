@@ -22,7 +22,6 @@ import {
   CML,
   Lucid,
   type LucidEvolution,
-  type UTxO,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -38,10 +37,10 @@ import {
   handleSignSubmitNoConfirmation,
 } from "../src/transactions/utils.await-submitted-transaction-confirmation.js";
 import {
-  readSelectedWalletView,
   requireWalletViewInputs,
   signOverWalletView,
 } from "../src/transactions/utils.wallet-view.js";
+import { inputsOf, refOf, viewOf } from "./helpers/builder-wallet-view.js";
 import { RECORD_ONLY } from "./helpers/intent-journal.js";
 import {
   type IntentEmulator,
@@ -69,22 +68,6 @@ const open = async () => {
 /** A live-input-wanted intent under `plan`, opened before the wallet-view read. */
 const intent = (label: string, plan: IntentPlan) =>
   journaledIntent("dispute_defense", `dispute_defense:${label}`, plan);
-
-const refOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
-const viewOf = (env: IntentEmulator, lucid: LucidEvolution) =>
-  Effect.runPromise(
-    readSelectedWalletView(lucid).pipe(Effect.provide(env.journalLayer)),
-  );
-
-const inputsOf = (cbor: string): string[] => {
-  const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  });
-};
 
 /** A payment to the payee whose wallet inputs are the view's, as node builders take them. */
 const buildFromView = async (

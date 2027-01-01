@@ -413,7 +413,6 @@ export const fetchNodeUtxosByAddress = async (
     if (page > 0) await paceUtxoPage();
     const parsed = await readUtxoPage(
       `${nodeEndpoint}/utxos?address=${encodeURIComponent(address)}&limit=100${cursor === null ? "" : `&cursor=${cursor}`}`,
-      {},
       deadline,
       options?.timeoutMs ?? 10_000,
     );

@@ -217,12 +217,9 @@ export const initialMidgardLedgerOutputValueControl = (
   return control;
 };
 
-const integerMemory = (value: bigint): bigint =>
-  midgardCekIntegerMemoryWords(value);
-
 export const summarizeInteger = (value: bigint): MidgardCekDataSummary => {
   const cbor = encodeCbor(value);
-  const memory = 4n + integerMemory(value);
+  const memory = 4n + midgardCekIntegerMemoryWords(value);
   return {
     root: hashMidgardCekDataNode({
       kind: "integer",

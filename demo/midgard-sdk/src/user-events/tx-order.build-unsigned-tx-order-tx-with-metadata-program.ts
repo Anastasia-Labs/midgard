@@ -267,7 +267,6 @@ export const buildUnsignedTxOrderTxWithMetadataProgram = (
       tx,
       metadata: {
         txOrderAddress: contracts.txOrder.spendingScriptAddress,
-        materialCarriage: order.plan,
         txOrderId,
         authNonceCbor,
         txOrderAuthUnit: txOrderUnit,

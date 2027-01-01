@@ -383,7 +383,6 @@ export const landedBlocksSimProjection = (
         ledgerMap(env.universe.ledger(info.h, info.b)),
         includedBy(record, block),
       );
-      if (typeof after === "string") return after;
       const committed = await compareState(
         model,
         block.headerHash,

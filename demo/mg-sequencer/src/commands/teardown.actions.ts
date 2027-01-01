@@ -170,14 +170,14 @@ export const consolidateWalletToTreasury = async (
       }
     }
   }
-  let tx = lucid.newTx().collectFrom([...spendable]);
+  let tx = lucid.newTx().collectFrom(spendable);
   if (Object.keys(nativeTotals).length > 0) {
     tx = tx.pay.ToAddress(treasuryAddress, nativeTotals);
   }
   const completed = await tx.complete({
     changeAddress: treasuryAddress,
     coinSelection: false,
-    presetWalletInputs: [...spendable],
+    presetWalletInputs: spendable,
     localUPLCEval: true,
   });
   const signed = await completed.sign.withWallet().complete();

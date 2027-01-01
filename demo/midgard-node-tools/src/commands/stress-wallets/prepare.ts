@@ -37,8 +37,8 @@ import {
 import {
   fundingUtxos,
   newFundingUtxos,
-  outRefKey,
   queryWalletUtxos,
+  verifiedFundingSnapshots,
 } from "./utxos.js";
 
 const prepareStressWalletsUnlocked = async (
@@ -129,39 +129,32 @@ const prepareStressWalletsUnlocked = async (
 
   const startedVerification = monotonicNow();
   let afterUtxos = new Map<string, readonly NodeUtxo[]>();
+  const verifiedUtxos = (entry: (typeof pendingEntries)[number]) => {
+    const before = beforeUtxos.get(entry.record.envName) ?? [];
+    const after = afterUtxos.get(entry.record.envName) ?? [];
+    return entry.status === "already_funded"
+      ? fundingUtxos(after, options.lovelacePerWallet)
+      : newFundingUtxos({
+          before,
+          after,
+          lovelacePerWallet: options.lovelacePerWallet,
+        });
+  };
   while (true) {
     afterUtxos = await queryWalletUtxos({
       records,
       nodeEndpoint,
       fetchUtxos,
     });
-    const allVerified = pendingEntries.every((entry) => {
-      const before = beforeUtxos.get(entry.record.envName) ?? [];
-      const after = afterUtxos.get(entry.record.envName) ?? [];
-      return entry.status === "already_funded"
-        ? fundingUtxos(after, options.lovelacePerWallet).length > 0
-        : newFundingUtxos({
-            before,
-            after,
-            lovelacePerWallet: options.lovelacePerWallet,
-          }).length > 0;
-    });
+    const allVerified = pendingEntries.every(
+      (entry) => verifiedUtxos(entry).length > 0,
+    );
     if (allVerified) {
       break;
     }
     if (monotonicNow() - startedVerification >= verifyTimeoutMs) {
       const missing = pendingEntries
-        .filter((entry) => {
-          const before = beforeUtxos.get(entry.record.envName) ?? [];
-          const after = afterUtxos.get(entry.record.envName) ?? [];
-          return entry.status === "already_funded"
-            ? fundingUtxos(after, options.lovelacePerWallet).length === 0
-            : newFundingUtxos({
-                before,
-                after,
-                lovelacePerWallet: options.lovelacePerWallet,
-              }).length === 0;
-        })
+        .filter((entry) => verifiedUtxos(entry).length === 0)
         .map((entry) => `${entry.record.envName}:${entry.record.l2Address}`);
       throw new Error(
         `Timed out verifying stress wallet funding for ${missing.join(", ")}.`,
@@ -175,14 +168,7 @@ const prepareStressWalletsUnlocked = async (
     pendingEntries.map(async (entry): Promise<StressWalletPrepareEntry> => {
       const before = beforeUtxos.get(entry.record.envName) ?? [];
       const after = afterUtxos.get(entry.record.envName) ?? [];
-      const verifiedFunding =
-        entry.status === "already_funded"
-          ? fundingUtxos(after, options.lovelacePerWallet)
-          : newFundingUtxos({
-              before,
-              after,
-              lovelacePerWallet: options.lovelacePerWallet,
-            });
+      const verifiedFunding = verifiedUtxos(entry);
       const latestFunding: StressWalletFundingSnapshot = {
         preparedAt,
         status: entry.status,
@@ -191,11 +177,10 @@ const prepareStressWalletsUnlocked = async (
         beforeUtxoCount: before.length,
         afterUtxoCount: after.length,
         verifiedFundingUtxoCount: verifiedFunding.length,
-        fundingUtxos: verifiedFunding.map((utxo) => ({
-          outref: outRefKey(utxo),
-          outputCbor: utxo.outputCbor.toString("hex"),
-          lovelace: (utxo.assets.lovelace ?? 0n).toString(10),
-        })),
+        fundingUtxos: verifiedFundingSnapshots(
+          verifiedFunding,
+          options.lovelacePerWallet,
+        ),
         ...(entry.deposit === undefined
           ? {}
           : { depositTxHash: entry.deposit.txHash }),

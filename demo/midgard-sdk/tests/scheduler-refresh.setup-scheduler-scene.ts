@@ -155,7 +155,6 @@ type SchedulerScene = {
   readonly activeRoot: UTxO;
   readonly registeredWitness: UTxO;
   readonly schedulerScriptRef: UTxO;
-  readonly operatorKeyHash: string;
   readonly baseConfig: Omit<BuildSchedulerRefreshTxConfig, "selection">;
 };
 
@@ -241,7 +240,6 @@ export const setupSchedulerScene = async (): Promise<SchedulerScene> => {
     activeRoot: byTag("active-root"),
     registeredWitness: byTag("registered-witness"),
     schedulerScriptRef,
-    operatorKeyHash: paymentCredential.hash,
     baseConfig: {
       lucid,
       scheduler,

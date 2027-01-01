@@ -44,10 +44,7 @@ import {
   type SpendInputSignerMissingDeploymentBinding,
 } from "./authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
 import { createSpendInputSignerMissingRawL1StageResolver } from "./authenticated-workflow.create-spend-input-signer-missing-raw-l1-stage-resolver.js";
-import {
-  type SpendInputSignerMissingAssemblyRuntime,
-  spendInputSignerStageFromL1,
-} from "./authenticated-workflow.derive-spend-input-signer-missing-authenticated-source.js";
+import { type SpendInputSignerMissingAssemblyRuntime } from "./authenticated-workflow.derive-spend-input-signer-missing-authenticated-source.js";
 import { planSpendInputSignerInputOpening } from "./field-plans.js";
 import {
   SpendInputSignerStep01PreStateDatumSchema,
@@ -242,14 +239,6 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
                 holder,
               }),
               config,
-              observe: async () =>
-                spendInputSignerStageFromL1(
-                  (
-                    await l1.observe({
-                      headerHash: binding.definition.headerHash,
-                    })
-                  ).stage,
-                ),
               resolveStage: async (request) => ({
                 ...(await baseResolveStage(request)),
                 publishedProofChunks,

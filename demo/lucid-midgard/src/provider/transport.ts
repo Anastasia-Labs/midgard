@@ -7,7 +7,6 @@ import type { MidgardFetch } from "./types.js";
 export type ProviderJsonResponse = {
   readonly response: Response;
   readonly payload: unknown;
-  readonly bodyText: string;
 };
 
 export const unavailableProtocolInfoStatuses: ReadonlySet<number> = new Set([
@@ -60,18 +59,14 @@ export class MidgardNodeTransport {
     }
 
     if (bodyText.trim().length === 0) {
-      return { response, payload: undefined, bodyText };
+      return { response, payload: undefined };
     }
 
     try {
-      return { response, payload: JSON.parse(bodyText) as unknown, bodyText };
+      return { response, payload: JSON.parse(bodyText) as unknown };
     } catch (cause) {
       if (!response.ok) {
-        return {
-          response,
-          payload: { rawBody: bodyText },
-          bodyText,
-        };
+        return { response, payload: { rawBody: bodyText } };
       }
       throw new ProviderPayloadError(
         endpoint,

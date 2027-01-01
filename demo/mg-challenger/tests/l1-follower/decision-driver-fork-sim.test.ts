@@ -25,7 +25,7 @@ import {
   SIM_HUB_ORACLE_ONE_SHOT,
   SIM_WATCHER_DEPLOYMENT,
 } from "../support/l1-follower-state-queue-traffic.js";
-import { AUTHORITY } from "../support/l1-follower-store-reset.js";
+import { AUTHORITY, until } from "../support/l1-follower-store-reset.js";
 
 // The watcher's decisions follow the
 // follower through rollbacks. A rollback of at most k, even past the
@@ -37,8 +37,7 @@ import { AUTHORITY } from "../support/l1-follower-store-reset.js";
 
 const D = SIM_WATCHER_DEPLOYMENT;
 /** automaticRecoveryMaxDepth: the store's k. */
-const RECOVERY_DEPTH = 4;
-const K = RECOVERY_DEPTH;
+const K = 4;
 const RELEASE_DEPTH = 2;
 const SOURCE_ID = "decision-driver-fork-sim";
 
@@ -73,14 +72,6 @@ const forward = (
     events.push(
       chain.forward(state === null ? [] : [commitTx(state, D)]).event,
     );
-  }
-};
-
-const until = async (what: string, holds: () => boolean, ms = 20_000) => {
-  const deadline = Date.now() + ms;
-  while (!holds()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
   }
 };
 
@@ -154,7 +145,7 @@ const watcherOver = (events: readonly ChainSyncEvent[]) => {
   const follower = openWatcherFollowerRuntime({
     deployment: D,
     storePath: ":memory:",
-    automaticRecoveryMaxDepth: RECOVERY_DEPTH,
+    automaticRecoveryMaxDepth: K,
     origin: {
       origin: SIM_ORIGIN.point,
       hubOracleOneShot: SIM_HUB_ORACLE_ONE_SHOT,

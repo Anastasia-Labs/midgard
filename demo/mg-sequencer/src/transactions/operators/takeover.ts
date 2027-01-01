@@ -149,9 +149,6 @@ export const planTakeoverProgram = (
   lucid: LucidEvolution,
   contracts: SDKOperators.OperatorDirectoryValidators &
     Pick<SDK.MidgardValidators, "eventHistory" | "txOrder">,
-  options: Omit<Parameters<typeof planTakeoverFrom>[3], "neglectedEvent"> & {
-    readonly stateQueueTail?: SDKOperators.StateQueueTail;
-  } = {},
 ): Effect.Effect<
   TakeoverPlanning,
   | SDKOperators.OperatorDirectorySnapshotError
@@ -165,7 +162,6 @@ export const planTakeoverProgram = (
     const snapshot = yield* resolveOperatorDirectorySnapshotProgram(
       lucid,
       contracts,
-      options.stateQueueTail,
     );
     const neglectedEvent = yield* SDKOperators.fetchNeglectedUserEventProgram(
       lucid,
@@ -173,7 +169,6 @@ export const planTakeoverProgram = (
       snapshot.stateQueueTail.endTime,
     );
     return yield* planTakeoverFrom(lucid, snapshot, intentPlan, {
-      ...options,
       neglectedEvent,
     });
   });

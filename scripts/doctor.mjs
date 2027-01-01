@@ -8,7 +8,7 @@
 // Exit 0 when nothing failed (warnings do not count), 1 when something failed,
 // 3 when nothing failed but something could not be checked.
 
-import { dirname, isAbsolute, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { EXIT } from "./doctor.check-hooks.mjs";
@@ -35,7 +35,7 @@ export const main = async (
   let report;
   try {
     report = await runDoctor({
-      root: isAbsolute(root) ? root : resolve(root),
+      root: resolve(root),
       env,
       ...(checks === undefined ? {} : { checks }),
     });
@@ -59,7 +59,6 @@ export {
   checkHooks,
   checkNode,
   EXIT,
-  GIT_HOOK_NAMES,
 } from "./doctor.check-hooks.mjs";
 export {
   checkPnpm,

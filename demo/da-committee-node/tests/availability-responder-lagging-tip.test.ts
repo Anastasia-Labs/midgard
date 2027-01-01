@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { availabilityResponderTransactionOperation } from "../src/availability/factory.discover-availability-responder-challenges.js";
@@ -16,6 +15,11 @@ import {
   withResponseDeadline,
 } from "./helpers/availability-challenge.js";
 import { l1ClockAt } from "./helpers/l1-clock.js";
+import {
+  responderContext,
+  responderDeployment as deployment,
+  responderLucid,
+} from "./helpers/plain-responder.js";
 
 /**
  * A plain responder whose observed tip trails its L1 clock by more than
@@ -65,31 +69,7 @@ const slotStart = (slot: number) => ZERO_TIME + slot * 1_000;
 const TIP_SLOT = 10_000;
 const TIP_MS = slotStart(TIP_SLOT);
 
-const lucid = {
-  config: () => ({
-    slotConfig: { zeroTime: ZERO_TIME, zeroSlot: 0, slotLength: 1_000 },
-    protocolParameters: { collateralPercentage: 150 },
-  }),
-  unixTimeToSlot: (ms: number) => Math.floor((ms - ZERO_TIME) / 1_000),
-  slotToUnixTime: (slot: number) => slotStart(slot),
-  wallet: () => ({ address: async () => "addr_test1responder" }),
-  utxosAt: async (): Promise<UTxO[]> => [
-    {
-      txHash: "77".repeat(32),
-      outputIndex: 0,
-      address: "addr_test1responder",
-      assets: { lovelace: 50_000_000n },
-    },
-  ],
-} as unknown as LucidEvolution;
-
-const deployment = {
-  parameters: {
-    max_publication_fee_lovelace: 500_000n,
-    max_settlement_fee_lovelace: 500_000n,
-    max_close_fee_lovelace: 1_000_000n,
-  },
-} as unknown as SDK.DaAvailabilityDeployment;
+const lucid = responderLucid(ZERO_TIME);
 
 /** The follower tip at `TIP_SLOT`, observed `lagMs` ago on the monotonic clock. */
 const clockAt = (lagMs: number) =>
@@ -168,23 +148,7 @@ describe("a tip trailing the L1 clock anchors the publication window on it", () 
     const dir = mkdtempSync(join(tmpdir(), "availability-lagging-tip-"));
     dirs.push(dir);
     const journal = openAvailabilityOperationJournal(join(dir, "ops.sqlite"));
-    const context: SDK.DaAvailabilityOperationContext = {
-      actor: "44".repeat(28),
-      hubOraclePolicyId: "55".repeat(28),
-      stateQueuePolicyId: "66".repeat(28),
-      journal,
-      minimumConfirmationDepth: 10,
-      transactionLimits: {
-        maxTxSize: 16_384,
-        maxTxExMem: 14_000_000n,
-        maxTxExSteps: 10_000_000_000n,
-        coinsPerUtxoByte: 4310n,
-        feeCeilings: {},
-      },
-      assertActuationCurrent: vi.fn(async () => {}),
-      observe: vi.fn(async () => ({ status: "unknown" as const, reason: "-" })),
-      submit: vi.fn(async () => "00".repeat(32)),
-    };
+    const context = responderContext(journal);
     try {
       await expect(
         runPlainAvailabilityResponderOperation(
@@ -214,17 +178,3 @@ describe("a tip trailing the L1 clock anchors the publication window on it", () 
     }
   });
 });
-
-/**
- * Promise mode anchors on a lagging tip only while the anchored TTL still
- * clears the adopted calibration's rule at the build stage's end, the wall
- * stepped as far as the drift bound allows; short of that the step stays
- * pending until the next block, as before, and never fails. The step builds
- * the response as the promise runtime does and checks its TTL on the adopted
- * network clock, whose upper bound (the wall plus the adopted skew) is the
- * L1 clock's now, `lagMs` past the tip. With the adopted minimum of 50
- * slots and the 3 s propagation, 2 s stage and 2 s drift allowances the
- * room is 58 slots, so the anchored TTL (238 slots past the tip) is taken
- * up to a lag of 180 s. Up to 178 s the lookahead's interval is admissible
- * at the tip and is not anchored.
- */

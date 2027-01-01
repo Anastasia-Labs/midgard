@@ -71,7 +71,7 @@ export const computationThreadUnit = (world: CaseWorld, opened: OpenCase) =>
 export const fraudProofUnit = (world: CaseWorld, opened: OpenCase) =>
   world.fraudProofPolicy.hash + opened.computationThreadName;
 
-const caseRedeemer = (redeemer: CaseRedeemer) =>
+export const caseRedeemer = (redeemer: CaseRedeemer) =>
   Data.to(redeemer, CaseRedeemer);
 
 /**

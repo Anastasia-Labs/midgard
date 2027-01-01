@@ -17,11 +17,12 @@ import {
   pointStatusIn,
   type StoredOutput,
 } from "@al-ft/midgard-l1-follower";
+import { lucidUtxo } from "@al-ft/midgard-l1-follower/events";
 import type * as SDK from "@al-ft/midgard-sdk/users";
 import type { UTxO } from "@lucid-evolution/lucid";
 
 import type { ForcedOrderConfig } from "./config.js";
-import { lucidUtxo, outRefLabel, readForcedOrder } from "./derive.js";
+import { outRefLabel, readForcedOrder } from "./derive.js";
 import { FORCED_ORDER_UNREADABLE, FORCED_ORDERS_TABLE } from "./schema.js";
 
 export type ForcedOrderStatus = "resolved" | "carriage_pending" | "malformed";

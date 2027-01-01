@@ -4,7 +4,6 @@ import { decodeMidgardAddressBytes } from "./address.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { decodeMidgardNativeByteListPreimage } from "./native.verify-midgard-native-tx-proof-source.js";
 import { MIDGARD_POSIX_TIME_NONE } from "./native-constants.js";
-import { midgardRedeemersToCardano } from "./native-redeemer.js";
 import { decodeMidgardFieldPreimage } from "./native-tx-field-access.js";
 import {
   decodeMidgardFieldItems,
@@ -229,12 +228,6 @@ export const decodeMidgardNativeMint = (
     mintedValue: valueFromMultiasset(mint.as_positive_multiasset()),
     burnedValue: valueFromMultiasset(mint.as_negative_multiasset()),
   };
-};
-
-export const decodeNativeRedeemersToCardano = (
-  preimageCbor: Uint8Array,
-): CML.Redeemers | undefined => {
-  return midgardRedeemersToCardano(preimageCbor);
 };
 
 export type MidgardToCardanoTxEncodingOptions = {

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { h32 } from "@al-ft/midgard-test-support/hex";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
@@ -14,6 +12,11 @@ import {
   NativeTxAnchor,
   nativeTxAnchorForField,
 } from "../src/fraud-proof/field-opening.js";
+import {
+  blueprintConstructorOrder,
+  blueprintVariants,
+  readRepositoryFile,
+} from "./support/blueprint-schema.js";
 
 /**
  * The off-chain half of the field-opening wire shapes. What it proves is that
@@ -27,38 +30,8 @@ import {
  * by its *position*.
  */
 
-const repositoryRoot = new URL("../../../", import.meta.url);
 const PLUTARCH_MODULE =
   "onchain/plutarch/src/Midgard/FaultProof/FieldOpening.hs";
-const BLUEPRINT_SCHEMA_PATH = "onchain/plutarch/blueprint-schema.json";
-
-const readRepositoryFile = (relativePath: string): string =>
-  readFileSync(new URL(relativePath, repositoryRoot), "utf8");
-
-type BlueprintVariant = Readonly<{
-  title: string;
-  index: number;
-  fields?: readonly { readonly title?: string }[];
-}>;
-
-const blueprintDefinitions = (
-  JSON.parse(readRepositoryFile(BLUEPRINT_SCHEMA_PATH)) as {
-    readonly definitions: Readonly<
-      Record<string, Readonly<{ anyOf?: readonly BlueprintVariant[] }>>
-    >;
-  }
-).definitions;
-
-const blueprintVariants = (definition: string): readonly BlueprintVariant[] => {
-  const variants = blueprintDefinitions[definition]?.anyOf;
-  if (variants === undefined || variants.length === 0) {
-    throw new Error(`Missing blueprint definition ${definition}`);
-  }
-  return [...variants].sort((a, b) => a.index - b.index);
-};
-
-const blueprintConstructorOrder = (definition: string): readonly string[] =>
-  blueprintVariants(definition).map((variant) => variant.title);
 
 const blueprintVariantFieldOrder = (
   definition: string,
@@ -80,10 +53,6 @@ const blueprintVariantFieldOrder = (
 
 const FIELD_OPENING_DEF =
   "midgard/fraud_proofs/field_opening_v1/FieldOpeningV1";
-
-/** Plutus constructor tag for index `i` (i < 7): 121 + i, CBOR tag `d879 + i`. */
-const constructorTagPrefix = (index: number): string =>
-  `d8${(0x79 + index).toString(16)}`;
 
 const TX_ID = h32(0x11);
 const WITNESS_SET_HASH = h32(0x22);
@@ -124,8 +93,6 @@ describe("NativeTxAnchorV1 wire contract", () => {
 
     expect(body).toBe(`d8799f5820${TX_ID}00ff`);
     expect(witness).toBe(`d87a9f5820${TX_ID}5820${WITNESS_SET_HASH}00ff`);
-    expect(body.startsWith(constructorTagPrefix(0))).toBe(true);
-    expect(witness.startsWith(constructorTagPrefix(1))).toBe(true);
 
     expect(Data.from(body, NativeTxAnchor)).toEqual({
       BodyAnchor: { tx_id: TX_ID, source_kind: 0n },
@@ -168,7 +135,6 @@ describe("FieldOpeningV1 wire contract", () => {
       FieldOpening,
     );
     expect(opening).toBe(`d8799f43${COMPACT_CBOR}d8799f4180ffff`);
-    expect(opening.startsWith(constructorTagPrefix(0))).toBe(true);
     expect(Data.from(opening, FieldOpening)).toEqual({
       BodyFieldOpening: {
         native_tx_compact_cbor: COMPACT_CBOR,
@@ -191,7 +157,6 @@ describe("FieldOpeningV1 wire contract", () => {
     expect(opening).toBe(
       `d87a9f43${COMPACT_CBOR}d8799f5820${WITNESS_SET.addr_tx_wits_hash}5820${WITNESS_SET.script_tx_wits_hash}5820${WITNESS_SET.redeemer_tx_wits_hash}ffd87a9f02ffff`,
     );
-    expect(opening.startsWith(constructorTagPrefix(1))).toBe(true);
     expect(Data.from(opening, FieldOpening)).toEqual({
       WitnessFieldOpening: {
         native_tx_compact_cbor: COMPACT_CBOR,
@@ -376,7 +341,6 @@ describe("tier 3 is admissible at every field", () => {
     }
   });
 
-  /** The body direction, pinned from the other side exactly as before. */
   it("still admits a certified carriage on every body field", () => {
     for (const fieldIndex of [0, 1, 2, 3, 4, 5]) {
       expect(

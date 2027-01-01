@@ -20,10 +20,6 @@ import {
   parseValidationTraceDisputeArtifact,
 } from "../src/validation-trace-dispute/artifact.js";
 import { captureValidationTraceThreadMove } from "../src/validation-trace-dispute/move-dispatch.js";
-import {
-  type ValidationTraceOneStepHolder,
-  validationTraceOneStepHolder,
-} from "../src/validation-trace-dispute/one-step-holders.js";
 import { VALIDATION_TRACE_STAGING_SHALLOW } from "../src/validation-trace-dispute/one-step-staging.js";
 import { VALIDATION_TRACE_ONE_STEP_REQUIRED } from "../src/validation-trace-dispute/threads.js";
 import { FraudProofL1UnavailableError } from "../src/workflow/l1-source.js";
@@ -44,20 +40,6 @@ const DEPTH = DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth;
 const NO_PREPARE_SELECTED = 2_000;
 
 const drive = stagedDrive();
-
-/** The moves the runner landed whose thread output pays to `holder`. */
-const movesTo = (holder: ValidationTraceOneStepHolder) => {
-  const { scene, deployment, prepared } = drive.dispute();
-  const address = validationTraceOneStepHolder(deployment, holder).address;
-  return prepared.filter(({ stage, hash, cbor }) => {
-    if (stage !== "resolve" || !scene.l1.signedCbors.has(hash)) return false;
-    const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
-    return Array.from(
-      { length: outputs.len() },
-      (_, index) => coreToTxOutput(outputs.get(index)).address,
-    ).includes(address);
-  });
-};
 
 /** The staging outputs live now, one for each of the step's runs, in
  * ledger order (the order a transaction reads them in). */
@@ -341,7 +323,7 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
     const live = await liveStagings();
     expect(live).toHaveLength(runs.length);
     expect(live).not.toContain(spent);
-    const selected = movesTo("core");
+    const selected = drive.movesTo("core");
     expect(selected.length).toBeGreaterThan(0);
     const stagedAt = await Promise.all(
       live.map(async (outRef) => await drive.blockOf(outRef.split("#")[0]!)),
@@ -391,7 +373,7 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
     const { scene } = drive.dispute();
     const reclaims = await Promise.all(live.map(drive.spenderOf));
     const settled = await Promise.all(
-      movesTo("award").map(async ({ hash }) => await drive.blockOf(hash)),
+      drive.movesTo("award").map(async ({ hash }) => await drive.blockOf(hash)),
     );
     for (const txHash of reclaims) {
       expect(txHash).toBeDefined();

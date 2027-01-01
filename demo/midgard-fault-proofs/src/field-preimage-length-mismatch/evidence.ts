@@ -4,16 +4,13 @@ import { MIDGARD_FIELD_COUNT } from "@al-ft/midgard-core";
 import { decodeMidgardNativeTxProofFieldLengths } from "@al-ft/midgard-core/codec";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import {
-  type CanonicalBlockEvidence,
+import type {
+  CanonicalBlockEvidence,
   canonicalBlockEvidenceFromVerifiedPayload,
 } from "../evidence/canonical-block-evidence.js";
 import { claimedIndex } from "../evidence/claimed-coordinate.js";
-import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "../transition-trace/fetch.retained-block.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
 import { forcedTransactionSubject } from "../workflow/detection-subject.js";
@@ -310,50 +307,3 @@ export const fieldPreimageLengthEvidenceFromCanonicalBlock = async (
  */
 export const fieldPreimageLengthEvidenceFromVerifiedPayload =
   exactFieldPreimageLengthRawFinding;
-
-/**
- * Package-owned production classifier. It first admits the full canonical
- * block. Only the exact source/preimage authentication failure may fall back
- * to the raw forced-transaction branch. Every other reconstruction failure is
- * preserved as a rejection.
- */
-export const detectAuthenticatedFieldPreimageLengthEvidence = async ({
-  observation,
-  sources,
-}: {
-  readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
-  readonly sources: readonly RetainedDaPayloadSource[];
-}): Promise<FieldPreimageLengthWorkflowEvidence> => {
-  const admitted =
-    await SDKFraudProof.admitAuthenticatedStateQueueHeaderObservation({
-      observation,
-    });
-  const fetched = await fetchRetainedDaPayloadByHeaderHash({
-    headerHash: admitted.headerHash,
-    sources,
-  });
-  const provenance = SDKFraudProof.assertSecurityGradeEvidence(
-    SDKFraudProof.admitEvidenceProvenance({ provenance: fetched.provenance }),
-  );
-  try {
-    return await fieldPreimageLengthEvidenceFromCanonicalBlock(
-      await canonicalBlockEvidenceFromVerifiedPayload({
-        observation: admitted,
-        payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-        daProvenance: provenance,
-      }),
-    );
-  } catch (cause) {
-    if (
-      !(cause instanceof Error) ||
-      cause.name !== "TransitionTraceChallengerError" ||
-      !cause.message.startsWith("Failed to authenticate forced_transactions[")
-    ) {
-      throw cause;
-    }
-    return await exactFieldPreimageLengthRawFinding({
-      observation: admitted,
-      payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-    });
-  }
-};

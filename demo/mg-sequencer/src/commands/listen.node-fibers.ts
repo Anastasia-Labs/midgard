@@ -35,9 +35,6 @@ import {
   restartedAcrossHalts,
 } from "../services/liveness-halt.js";
 
-/**
- * Builds a fixed Effect schedule from a millisecond interval.
- */
 const mkSchedule = (millisBetweenRuns: number) =>
   Schedule.spaced(Duration.millis(millisBetweenRuns));
 

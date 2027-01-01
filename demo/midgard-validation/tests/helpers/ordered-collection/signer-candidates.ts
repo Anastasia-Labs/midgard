@@ -1,5 +1,6 @@
 import { CML } from "@lucid-evolution/lucid";
 
+import { convergeFee } from "./fee-convergence.js";
 import { type SignedCardanoCollectionCandidate } from "./parameters.js";
 import { deterministicCardanoBoundaryPrivateKey } from "./signing-material.js";
 
@@ -83,21 +84,11 @@ export const buildSignedCardanoSignersCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_no_script_fee(signed.transaction, linearFee);
-    if (nextFee === fee) {
-      return {
-        requestedItemCount: requestedSignerCount,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Cardano signer candidate ${requestedSignerCount.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) => CML.min_no_script_fee(transaction, linearFee),
+    requestedItemCount: requestedSignerCount,
+    label: "Cardano signer",
+  });
 };

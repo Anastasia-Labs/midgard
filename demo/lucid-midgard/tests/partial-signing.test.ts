@@ -1,5 +1,3 @@
-import "./partial-signing.make-provider.js";
-
 import {
   computeMidgardNativeTxId,
   encodeCbor,

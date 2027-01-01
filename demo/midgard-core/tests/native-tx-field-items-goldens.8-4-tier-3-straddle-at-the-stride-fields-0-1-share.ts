@@ -1,5 +1,3 @@
-import "./native-tx-field-items-goldens.5-3-fixed-width-item-assertions.js";
-
 import { describe, expect, it } from "vitest";
 
 import {

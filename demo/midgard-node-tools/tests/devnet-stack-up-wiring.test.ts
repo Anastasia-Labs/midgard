@@ -23,7 +23,7 @@ import {
   makeLayout,
   MAX_CARDANO_SOCKET_PATH_BYTES,
 } from "../src/devnet-stack/layout.js";
-import { processStartTime } from "../src/devnet-stack/lock.js";
+import { heldByOther } from "./support/hold-lock-in-child.js";
 
 const dirs: string[] = [];
 const scratch = () => {
@@ -35,12 +35,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0))
     rmSync(dir, { recursive: true, force: true });
 });
-
-/** A lock file naming a live process other than this one. */
-const heldByOther = (path: string) => {
-  writeFileSync(path, `${process.ppid} ${processStartTime(process.ppid)}`);
-  return process.ppid;
-};
 
 /**
  * Parses `args` through the real `up` declaration. The tree is stale and a

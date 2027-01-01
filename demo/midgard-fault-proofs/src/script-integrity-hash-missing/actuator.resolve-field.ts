@@ -1,5 +1,3 @@
-import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
-import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core/codec/forced";
 import type { NativeTxWitnessSetCompact } from "@al-ft/midgard-sdk/core";
 import type { FieldOpening } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -9,7 +7,6 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { type FaultProofTurn } from "../fault-proof-turn.js";
 import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
 import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
 import {
@@ -21,8 +18,6 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import { workflowStepTransaction } from "../workflow/step-transaction.js";
-import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import { type AdmittedScriptIntegrityHashMissingArtifact } from "./artifact.js";
 import type { ScriptIntegrityHashMissingContracts } from "./contracts.js";
 import { scriptIntegrityHashMissingUsesDirectNonEmptyHash } from "./family.js";
@@ -47,17 +42,6 @@ export type BoundScriptIntegrityHashMissingActuatorConfig = Readonly<{
   references: ScriptIntegrityHashMissingWorkflowReferenceScripts;
   lease: StateQueueMutationLeaseCoordinator;
 }>;
-
-export const txWitnessSetHash = (
-  compactCbor: string,
-  source: "normal" | "forced",
-): string =>
-  Buffer.from(
-    (source === "forced"
-      ? decodeMidgardForcedTxCompact
-      : decodeMidgardNativeTxCompact)(Buffer.from(compactCbor, "hex"))
-      .transactionWitnessSetHash,
-  ).toString("hex");
 
 export const resolveField = async (
   config: BoundScriptIntegrityHashMissingActuatorConfig,
@@ -129,14 +113,6 @@ export const phaseHash = (
     throw new Error(`scriptIntegrityHashMissing expected ${phase} cursor`);
   return selected.checkpoint_hash;
 };
-
-export const captured = async (
-  built: FaultProofTurn<{ readonly transaction: LocallyEvaluatedTransaction }>,
-  label: string,
-) =>
-  Object.freeze({
-    transaction: (await workflowStepTransaction(built, label)).transaction,
-  });
 
 export const directNonEmptyHash = (
   admitted: Pick<AdmittedScriptIntegrityHashMissingArtifact, "evidence">,

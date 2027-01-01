@@ -401,7 +401,7 @@ export const fakePort = (
         return { kind: "refused", reason: "pool-under-backed: backing short" };
       const txId = land(`commit ${intent.label}`);
       const headerHash = `header-${intent.label}`;
-      blocks.set(headerHash, { status: "Attested", endTime: clock });
+      blocks.set(headerHash, { status: "Attested" });
       if (faults.applyMovesPool === "outref") movePool(txId);
       if (faults.applyMovesPool === "value")
         pool = { ...pool, lovelace: pool.lovelace - 1n };

@@ -53,11 +53,6 @@ export const required = <T>(read: RawRead<T>): T => {
   throw refusalError(read.reason, read.detail);
 };
 
-export const chainMoved = (
-  detail: string,
-): FraudProofL1CheckpointChangedError =>
-  new FraudProofL1CheckpointChangedError(detail);
-
 /** The follower's view: the tip every depth is counted from. */
 export const currentView = async (store: FactStore): Promise<View> => {
   const view = await store.currentView();

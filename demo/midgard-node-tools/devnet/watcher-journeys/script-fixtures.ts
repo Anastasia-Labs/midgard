@@ -24,7 +24,8 @@ export const JOURNEY_SCRIPT_FIXTURES = [
   ),
   // The operator commits a transaction whose Plutus policy fails; nobody
   // defends the case, so the watcher convicts once its defense window ends.
-  createTransactionJourneyFixture("validationTraceDispute", (input) =>
-    buildJourneyValidationTraceFault(input),
+  createTransactionJourneyFixture(
+    "validationTraceDispute",
+    buildJourneyValidationTraceFault,
   ),
 ];

@@ -46,10 +46,12 @@ import Testing.Differential (Expect (..), differentialPort)
 import Testing.Tx (Tx (..), emptyTx)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
+  allPayload,
   cborBytesM,
   cborUintM,
   frameDataM,
   hashFrameM,
+  sigPayload,
  )
 import Validators.FaultProofs.StepCases (
   Roles (..),
@@ -222,17 +224,11 @@ spendRankV1D cur subj rank comp = Constr 0 [cur, B subj, I rank, boolD comp]
 wrapNativeItem :: ByteString -> ByteString
 wrapNativeItem pay = "\x82\x00" <> cborBytesM pay
 
-sigPayload :: ByteString -> ByteString
-sigPayload kh = "\x82\x00\x58\x1c" <> kh
-
 afterPayload :: Integer -> ByteString
 afterPayload s = "\x82\x04" <> cborUintM s
 
 beforePayload :: Integer -> ByteString
 beforePayload s = "\x82\x05" <> cborUintM s
-
-allPayload :: [ByteString] -> ByteString
-allPayload xs = "\x82\x01" <> arrayHeader (length xs) <> mconcat xs
 
 anyPayload :: [ByteString] -> ByteString
 anyPayload xs = "\x82\x02" <> arrayHeader (length xs) <> mconcat xs

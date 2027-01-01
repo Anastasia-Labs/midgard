@@ -449,13 +449,10 @@ export const makeForcedOrderSettlementScenario = async (
   return {
     h,
     original,
-    leaf,
     datum,
-    order,
     orders,
     minted,
     refusals,
-    confirmedStateUtxo,
     bytes,
     settle,
     settleOrder,

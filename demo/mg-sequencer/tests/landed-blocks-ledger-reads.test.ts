@@ -14,7 +14,6 @@ import {
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
-  EMPTY_LEDGER_ROOT,
   type LedgerStorage,
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
@@ -37,6 +36,7 @@ import {
   confirmedState,
   foreignPorts,
   landedQueue,
+  retainLedgerOf,
   seed,
   spendingBlock,
 } from "./landed-blocks-foreign-ledger.fixture.js";
@@ -94,24 +94,6 @@ const countedLedgers = (
   return { store, nodesRead: () => read };
 };
 
-/** Has `store` keep the ledger of `entries`; that ledger. */
-const keep = async (
-  store: LedgerStore,
-  entries: readonly Ledger.MinimalEntry[],
-) => {
-  const ledger = await (
-    await store.at(EMPTY_LEDGER_ROOT)
-  ).apply(
-    entries.map(({ outref, output }) => ({
-      type: "insert" as const,
-      outRef: outref,
-      output,
-    })),
-  );
-  await store.persist(ledger);
-  return ledger;
-};
-
 /** The root of `ledger` with `spent` removed and `produced` added. */
 const rootAfter = async (
   store: LedgerStore,
@@ -135,18 +117,18 @@ const rootAfter = async (
 /** Nodes read to process one own block on a parent ledger of `size` UTxOs. */
 const ownBlockReads = async (size: number) => {
   const { store, nodesRead } = countedLedgers();
-  const parent = await keep(store, [G0, ...filler(size - 1)]);
-  const after = await rootAfter(store, parent.root, [G0.outref], [A1]);
+  const parentRoot = await retainLedgerOf(store, [G0, ...filler(size - 1)]);
+  const after = await rootAfter(store, parentRoot, [G0.outref], [A1]);
   const own = block(
     1,
-    { hash: SDK.GENESIS_HEADER_HASH, root: parent.root, endTime: 0n },
+    { hash: SDK.GENESIS_HEADER_HASH, root: parentRoot, endTime: 0n },
     after,
   );
   const state = harness();
   state.ledgers = Promise.resolve(store);
   state.journals.set(own.hash, {
     baseTailHeaderHash: SDK.GENESIS_HEADER_HASH,
-    baseUtxosRoot: parent.root,
+    baseUtxosRoot: parentRoot,
     expectedUtxosRoot: after,
     spent: [G0.outref],
     produced: [A1],
@@ -160,13 +142,13 @@ const ownBlockReads = async (size: number) => {
       yield* withFollowerWrite(
         Frontier.upsert({
           headerHash: SDK.GENESIS_HEADER_HASH,
-          utxosRoot: parent.root,
+          utxosRoot: parentRoot,
         }),
       );
       const before = nodesRead();
       const held = yield* processLandedQueue(
         ports(state),
-        queueOf(confirmedAt("genesis", parent.root), [own]),
+        queueOf(confirmedAt("genesis", parentRoot), [own]),
       );
       const read = nodesRead() - before;
       expect(held?.reason).toBe(LANDED_BLOCK_REBASE_PENDING);
@@ -254,31 +236,31 @@ describe("ledger store reads per landed block", () => {
         const { store, nodesRead } = countedLedgers((outRefs) =>
           Runtime.runPromise(runtime)(readLedgerOutputs(outRefs)),
         );
-        const parent = yield* Effect.promise(() =>
-          keep(store, [small.spent, ...filler(size - 1)]),
+        const parentRoot = yield* Effect.promise(() =>
+          retainLedgerOf(store, [small.spent, ...filler(size - 1)]),
         );
         const post = yield* Effect.promise(async () =>
           rootAfter(
             store,
-            parent.root,
+            parentRoot,
             [small.spent.outref],
             await producedOf(small),
           ),
         );
         const transfer = yield* Effect.promise(() =>
-          transferOn(rootHash, parent.root, post),
+          transferOn(rootHash, parentRoot, post),
         );
         yield* Effect.promise(async () => retain(await retainedRow(transfer)));
         const queue = yield* Effect.promise(async () =>
           landedQueue(
             follower,
-            confirmedState(rootHash, parent.root, transfer.header.startTime),
+            confirmedState(rootHash, parentRoot, transfer.header.startTime),
             [{ ...transfer, status: await attested(transfer) }],
           ),
         );
         yield* seed([small.spent], {
           headerHash: rootHash,
-          utxosRoot: parent.root,
+          utxosRoot: parentRoot,
         });
         const before = nodesRead();
         const held = yield* processLandedQueue(

@@ -34,6 +34,3 @@ export const DISTINCT_ASSET_ACCUMULATION_LIMIT_FAMILY: DirectPurposeFamily<SDK.D
         ),
     },
   };
-
-export type DistinctAssetAccumulationLimitRole =
-  SDK.DistinctAssetAccumulationLimitRole;

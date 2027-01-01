@@ -1,6 +1,5 @@
 {- | Staged product & division column loop of
-@onchain/aiken/lib/midgard/cek-staged-product-v1.ak@ (K159 — part of the final
-4 CEK staged modules completing 100% of all @cek-*@ kernels):
+@onchain/aiken/lib/midgard/cek-staged-product-v1.ak@:
 
 * 'padvanceProduct': @cek_staged_product_v1.advance_product_v1@ for
   @multiplyInteger@ (2), @divideInteger@ (3), @quotientInteger@ (4),

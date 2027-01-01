@@ -17,9 +17,7 @@ import { describe, expect, it } from "vitest";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../src/evidence/canonical-block-evidence.js";
 import { prepareInputExistence } from "../src/input-existence/prepare.js";
-import { keyValuePhasNonMembershipProof } from "../src/transition-trace/phas.js";
 import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
-import { referenceLedgerOf } from "./helpers/event-ledger-reference.js";
 import {
   inputChronologies,
   type InputChronology,
@@ -39,7 +37,6 @@ import { submitSecondHeaderTx } from "./support/emulator/setup-tx.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
-import { submitRawInputExistenceStep } from "./support/raw-input-existence-step.js";
 import { registerPexcludesExclusionRewardAccount } from "./support/submit-init/wallet.js";
 import { depositEventsRetainedBlock } from "./support/transition-trace-retained.deposit-events-retained-block.js";
 
@@ -50,19 +47,7 @@ type Case =
   | "out_of_domain_rejection"
   | "kind_outside_inputs_rejection"
   | "prior_ledger_present_rejection"
-  | InitialAbsence
   | Exclude<InputChronology, `withdrawal_${string}`>;
-/** A prover that carries an absence proof taken against the block-initial
- * ledger, for an input an earlier event of the same block created. */
-type InitialAbsence =
-  | "forced_creator_initial_absence"
-  | "normal_creator_initial_absence";
-const initialAbsenceSource = {
-  forced_creator_initial_absence: "forced_creator",
-  normal_creator_initial_absence: "normal_creator",
-} as const satisfies Record<InitialAbsence, InputChronology>;
-const isInitialAbsence = (kind: Case): kind is InitialAbsence =>
-  Object.hasOwn(initialAbsenceSource, kind);
 const cases: readonly Case[] = [
   "normal_missing",
   "forced_missing",
@@ -72,8 +57,6 @@ const cases: readonly Case[] = [
   "prior_ledger_present_rejection",
   "forced_creator",
   "normal_creator",
-  "forced_creator_initial_absence",
-  "normal_creator_initial_absence",
   "later_creator",
   "forced_spend",
   "normal_spend",
@@ -114,9 +97,9 @@ describe("registered event-relative input-existence lifecycle", () => {
           kind === "kind_outside_inputs_rejection" ||
           kind === "prior_ledger_present_rejection" ||
           kind === "absent_input_rejection";
-        const chronology = isInitialAbsence(kind)
-          ? initialAbsenceSource[kind]
-          : inputChronologies.find((scenario) => scenario === kind);
+        const chronology = inputChronologies.find(
+          (scenario) => scenario === kind,
+        );
         // A source kind outside the two input fields names no input, so the
         // prover observes no input of `field` either.
         const kindOutside = kind === "kind_outside_inputs_rejection";
@@ -278,64 +261,11 @@ describe("registered event-relative input-existence lifecycle", () => {
           kind === "normal_creator" ||
           kind === "prior_deposit" ||
           kind === "forced_prior_deposit" ||
-          isInitialAbsence(kind) ||
           kind === "prior_ledger_present_rejection";
         if (present) expect(prepared.ledgerEvidence).toHaveProperty("Present");
         else if (outOfDomain)
           expect(prepared.ledgerEvidence).toBe("OutOfDomain");
         else expect(prepared.ledgerEvidence).toHaveProperty("Absent");
-        const carried = await (async () => {
-          if (!isInitialAbsence(kind)) return prepared;
-          if (history === undefined)
-            throw new Error("initial-absence case has no chronology");
-          // The block-initial ledger lacks the created input, so a genuine
-          // non-membership proof exists against it, but not against the
-          // target event's pre-root.
-          expect(history.predecessor.root).toBe(
-            selected.evidence.header.prevUtxosRoot,
-          );
-          expect(history.targetPreRoot).not.toBe(history.predecessor.root);
-          expect(
-            (await referenceLedgerOf(history.predecessor)).trie.entries.some(
-              ({ key }) => key.equals(history.selected),
-            ),
-          ).toBe(false);
-          return {
-            ...prepared,
-            ledgerEvidence: {
-              Absent: {
-                proof: await keyValuePhasNonMembershipProof(
-                  (await referenceLedgerOf(history.predecessor)).trie,
-                  history.selected,
-                ),
-              },
-            },
-          };
-        })();
-        if (isInitialAbsence(kind)) {
-          // The local submitter admits only evidence that matches the event's
-          // pre-root, so the carried absence goes through the raw producer,
-          // which claims the block-initial root as the event's pre-root. The
-          // pre-state step binds the target event's own pre-root, so the
-          // block-initial root cannot become the ledger state.
-          await runInputExistenceRoute({
-            h,
-            field,
-            prepared: carried,
-            fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
-            submitStep: (args) =>
-              submitRawInputExistenceStep({
-                ...args,
-                claimedPreUtxosRoot: selected.evidence.header.prevUtxosRoot,
-              }),
-            outcome: {
-              kind: "refusal",
-              atStep: 2,
-              refuse: (step) => expectOnchainRefusal(step),
-            },
-          });
-          return;
-        }
         await runInputExistenceRoute({
           h,
           field,

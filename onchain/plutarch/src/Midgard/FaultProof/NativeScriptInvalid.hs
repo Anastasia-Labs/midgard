@@ -20,10 +20,6 @@ module Midgard.FaultProof.NativeScriptInvalid (
   -- * Constants
   witnessNativeScriptFalseTag,
   directSignerLimit,
-  directScriptBytesLimit,
-  stagedSignerStartBatchLimit,
-  stagedSignerResumeBatchLimit,
-  stagedSignerFinalizeBatchLimit,
 
   -- * Validators
   nativeScriptInvalidStep01,

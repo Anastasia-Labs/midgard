@@ -1,7 +1,3 @@
-import "./event-abi.withdrawal-datum.js";
-import "./event-abi.vectors.js";
-import "./event-abi.expected-cbor-by-label.js";
-
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";

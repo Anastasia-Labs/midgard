@@ -1,10 +1,7 @@
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { InputExistenceKind } from "../input-existence/kind.js";
-import {
-  inputExistenceWrongfulRejection,
-  type PreparedInputExistenceWrongfulRejection,
-} from "../input-existence/wrongful-rejection.js";
+import { inputExistenceWrongfulRejection } from "../input-existence/wrongful-rejection.js";
 
 export const NO_REFERENCE_INPUT_WRONGFUL_REJECTION_VIOLATION_ID =
   "no-reference-input-wrongful-rejection" as const;
@@ -18,8 +15,6 @@ export const NO_REFERENCE_INPUT_KIND = {
   sourceKind: 1n,
   fieldIndex: 1,
 } as const satisfies InputExistenceKind;
-export type PreparedNoReferenceInputWrongfulRejection =
-  PreparedInputExistenceWrongfulRejection;
 export const {
   forcedSourceMaterial: noReferenceInputForcedSourceMaterial,
   prepare: prepareNoReferenceInputWrongfulRejection,

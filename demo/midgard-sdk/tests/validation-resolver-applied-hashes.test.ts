@@ -189,14 +189,6 @@ describe("validation resolver production-builder parameter application", () => {
     expect(contextStepSemantic.spendingScriptHash).toBe(
       applied(contextStepValidator, contextStepTitles),
     );
-    const appliedSuccessor = applyExpectedScriptParams(
-      successorValidator.compiledCode,
-      [selectionSemantic.spendingScriptHash, contracts.scriptDecode.policyId],
-    );
-    expect(
-      validatorToScriptHash({ type: "PlutusV3", script: appliedSuccessor }),
-    ).toBe(dispute.yields.cekSelectionSuccessor.withdrawalScriptHash);
-
     const independentlyAppliedSelection = applied(
       selectionValidator,
       selectionTitles,

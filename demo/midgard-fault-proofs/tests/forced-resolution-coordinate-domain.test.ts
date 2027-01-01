@@ -107,12 +107,6 @@ const resolutionCoordinate = (
       reason.InputSpentOutputNonCanonical.source_kind,
       reason.InputSpentOutputNonCanonical.input_index,
     ];
-  if ("ResolvedReferenceScriptMalformed" in reason)
-    return [1n, reason.ResolvedReferenceScriptMalformed.input_index];
-  if ("ResolvedReferenceScriptNodeLimit" in reason)
-    return [1n, reason.ResolvedReferenceScriptNodeLimit.input_index];
-  if ("ResolvedReferenceScriptDepthLimit" in reason)
-    return [1n, reason.ResolvedReferenceScriptDepthLimit.input_index];
   if ("SpendInputSignerMissing" in reason)
     return [0n, reason.SpendInputSignerMissing.input_index];
   return undefined;

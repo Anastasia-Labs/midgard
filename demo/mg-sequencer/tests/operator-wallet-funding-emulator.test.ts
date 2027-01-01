@@ -46,6 +46,7 @@ import {
   holdCoin,
   inputsOf,
   largestCoin,
+  lastAccepted,
   refOf,
   viewOf,
 } from "./helpers/builder-wallet-view.js";
@@ -324,9 +325,6 @@ describe("operator lifecycle over the view with a live own intent", () => {
     env: IntentEmulator,
     effect: Effect.Effect<A, E, IntentJournal>,
   ) => Effect.runPromise(Effect.provide(effect, env.journalLayer));
-
-  const lastAccepted = (env: IntentEmulator): string =>
-    [...env.accepted.values()].at(-1)!.toString("hex");
 
   const expectUntouched = (env: IntentEmulator, held: string) => {
     const cbor = lastAccepted(env);

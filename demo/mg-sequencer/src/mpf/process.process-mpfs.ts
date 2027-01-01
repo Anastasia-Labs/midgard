@@ -188,7 +188,7 @@ export const processMpfs = (
             deletedOutRefHexes: withdrawnOutRefHexes,
             includeMutationTrace: false,
             blockTime: effectiveBlockTime!,
-            validation: config!.forcedValidation!,
+            validation: config.forcedValidation!,
           });
     includedForcedTransactionEntries = classifiedForcedTransactions.map(
       ({ entry }) => entry,
@@ -307,7 +307,7 @@ export const processMpfs = (
     let commitStageRejectionsSettled = false;
     let offered = 0;
     if (processedMempoolTxs.length > 0) {
-      const validation = config!.forcedValidation!;
+      const validation = config.forcedValidation!;
       const blockSlot = validation.slotForUnixTime(
         effectiveBlockTime!.getTime(),
       );

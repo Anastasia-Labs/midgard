@@ -1,10 +1,4 @@
-import {
-  castConfirmedStateToData,
-  encodeLinkedListNodeView,
-  makeGenesisConfirmedState,
-} from "@al-ft/midgard-sdk/core";
 import { FraudProofTokenDatum } from "@al-ft/midgard-sdk/fraud-proof";
-import { STATE_QUEUE_ROOT_ASSET_NAME } from "@al-ft/midgard-sdk/state-queue";
 import { Data, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -23,6 +17,7 @@ import type {
 } from "../src/workflow/raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import { fixture } from "./support/raw-l1-terminal-fixture.fixture.js";
 import {
+  genesisRootUtxo,
   hash32,
   output,
   policy,
@@ -146,22 +141,7 @@ const liveWithThreads = async (
   const value = await fixture();
   const { definition } = value;
   const target = value.snapshot.transactions[0]!.resolvedInputs[0]!;
-  const root = raw(
-    `${hash32("64")}#0`,
-    output({
-      address: definition.stateQueue.address,
-      assets: {
-        lovelace: 3_000_000n,
-        [toUnit(definition.stateQueue.policyId, STATE_QUEUE_ROOT_ASSET_NAME)]:
-          1n,
-      },
-      datum: encodeLinkedListNodeView({
-        key: "Empty",
-        next: { Key: { key: definition.headerHash } },
-        data: castConfirmedStateToData(makeGenesisConfirmedState(0n)) as never,
-      }),
-    }),
-  );
+  const root = genesisRootUtxo(definition, `${hash32("64")}#0`);
   const steps = definition.computationThread.steps;
   const thread = (step: number, outRef: string) =>
     raw(

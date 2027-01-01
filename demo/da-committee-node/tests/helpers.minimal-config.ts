@@ -1,3 +1,4 @@
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
   daBondManifestAmounts,
   SELECTED_DEPLOYMENT_PROFILE,
@@ -5,9 +6,7 @@ import {
 
 import {
   type CommitteeConfig,
-  LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
   LIBP2P_DA_MIN_RETENTION_DAYS,
-  LIBP2P_DA_TRANSPORT_LIMITS,
 } from "../src/config.committee-config.js";
 import type {
   MidgardAuthenticatedDeployment,
@@ -45,29 +44,28 @@ const minimalAuthenticatedDeployment = ({
   spendingScriptAddress,
 });
 
-export const minimalStateQueueYields =
-  (): MidgardNodeDeployment["stateQueueYields"] =>
-    Object.fromEntries(
-      (
-        [
-          ["commit", "stateQueueCommitWithdraw", "c1"],
-          ["unavailableTimeout", "stateQueueUnavailableTimeoutWithdraw", "c3"],
-          ["fraudRemoval", "stateQueueFraudRemovalWithdraw", "c4"],
-          ["merge", "stateQueueMergeWithdraw", "c5"],
-        ] as const
-      ).map(([role, key, byte]) => [
-        role,
-        {
-          key,
-          purpose: "withdraw",
-          script: { type: "Native", script: "00" },
-          scriptHash: byte.repeat(28),
-          refScriptOutRef: { txHash: byte.repeat(32), outputIndex: 0 },
-        },
-      ]),
-    ) as MidgardNodeDeployment["stateQueueYields"];
+const minimalStateQueueYields = (): MidgardNodeDeployment["stateQueueYields"] =>
+  Object.fromEntries(
+    (
+      [
+        ["commit", "stateQueueCommitWithdraw", "c1"],
+        ["unavailableTimeout", "stateQueueUnavailableTimeoutWithdraw", "c3"],
+        ["fraudRemoval", "stateQueueFraudRemovalWithdraw", "c4"],
+        ["merge", "stateQueueMergeWithdraw", "c5"],
+      ] as const
+    ).map(([role, key, byte]) => [
+      role,
+      {
+        key,
+        purpose: "withdraw",
+        script: { type: "Native", script: "00" },
+        scriptHash: byte.repeat(28),
+        refScriptOutRef: { txHash: byte.repeat(32), outputIndex: 0 },
+      },
+    ]),
+  ) as MidgardNodeDeployment["stateQueueYields"];
 
-export const minimalAvailabilityChallengeYields =
+const minimalAvailabilityChallengeYields =
   (): MidgardNodeDeployment["availabilityChallengeYields"] =>
     Object.fromEntries(
       (
@@ -182,9 +180,15 @@ export const minimalConfig = ({
     announceMultiaddrs: [`/ip4/127.0.0.1/tcp/0/p2p/${MINIMAL_LIBP2P_PEER_ID}`],
     bootstrapMultiaddrs: [`/ip4/127.0.0.1/tcp/0/p2p/${MINIMAL_LIBP2P_PEER_ID}`],
     gossip: {
-      maxGossipMessageBytes: LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
+      maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
     },
-    limits: LIBP2P_DA_TRANSPORT_LIMITS,
+    limits: {
+      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+      maxInlineResponseBytes: DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
+      maxChunkBytes: DA_TRANSPORT_LIMITS.maxChunkBytes,
+      maxStreamsPerPeer: DA_TRANSPORT_LIMITS.maxStreamsPerPeer,
+      requestTimeoutMs: DA_TRANSPORT_LIMITS.requestTimeoutMs,
+    },
     retentionDays: LIBP2P_DA_MIN_RETENTION_DAYS,
     producerPeerIds: [],
     peers: [

@@ -1,3 +1,4 @@
+import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -238,14 +239,14 @@ describe("raw L1 snapshot V1 admission", () => {
     expect(() =>
       admitFraudProofRawL1Transaction(normalized, "substituted", 1),
     ).toThrow(/hash-mismatched/u);
-    for (const key of ["bodyCbor", "witnessSetCbor"] as const) {
-      expect(() =>
-        admitFraudProofRawL1Transaction(
-          { ...row, [key]: row[key] + "00" },
-          "trailing",
-          1,
-        ),
-      ).toThrow();
+    expect(() =>
+      admitFraudProofRawL1Transaction(
+        { ...row, bodyCbor: `${row.bodyCbor}00` },
+        "trailing",
+        1,
+      ),
+    ).toThrow(/hash-mismatched/u);
+    for (const key of ["bodyCbor", "witnessSetCbor"] as const)
       expect(() =>
         admitFraudProofRawL1Transaction(
           { ...row, [key]: "ff" },
@@ -253,8 +254,41 @@ describe("raw L1 snapshot V1 admission", () => {
           1,
         ),
       ).toThrow();
-    }
   });
+
+  it.each(["c240", "c2420001"])(
+    "admits a signed body holding the big integer %s, which CML re-encodes",
+    (integer) => {
+      const row = mutable(fixture().snapshot.transactions[0]!);
+      const original = CML.TransactionBody.from_cbor_hex(row.bodyCbor);
+      const outputs = original.outputs();
+      outputs.add(
+        CML.TransactionOutput.new(
+          outputs.get(0).address(),
+          CML.Value.from_coin(2_000_000n),
+          CML.DatumOption.new_datum(CML.PlutusData.from_cbor_hex("4455aa55aa")),
+        ),
+      );
+      const body = CML.TransactionBody.new(
+        original.inputs(),
+        outputs,
+        original.fee(),
+      );
+      body.set_reference_inputs(original.reference_inputs()!);
+      const length = (integer.length / 2 + 0x40).toString(16);
+      row.bodyCbor = body
+        .to_cbor_hex()
+        .replace("d818454455aa55aa", `d818${length}${integer}`);
+      expect(row.bodyCbor).toContain(integer);
+      row.txHash = computeHash32(Buffer.from(row.bodyCbor, "hex")).toString(
+        "hex",
+      );
+      expect(
+        CML.TransactionBody.from_cbor_hex(row.bodyCbor).to_cbor_hex(),
+      ).not.toBe(row.bodyCbor);
+      expect(admitFraudProofRawL1Transaction(row, "recorded", 1)).toEqual(row);
+    },
+  );
 
   it("rejects an output from an address outside its requested scope", () => {
     const value = fixture();

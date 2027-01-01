@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -19,7 +20,6 @@ import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   depositPayloadOf,
-  outRefOf,
   withdrawalPayloadOf,
 } from "./state-reconciliation.check-ledger-cache.js";
 import {
@@ -60,7 +60,7 @@ const decodeQueueHeader = (node: SDKStateQueue.StateQueueUTxO) =>
     );
     if (Either.isLeft(decoded)) {
       return {
-        outRef: outRefOf(node.utxo),
+        outRef: outRefLabel(node.utxo),
         headerHash,
         recomputedHeaderHash: null,
         prevHeaderHash: null,
@@ -73,7 +73,7 @@ const decodeQueueHeader = (node: SDKStateQueue.StateQueueUTxO) =>
     }
     const { header, blockTimeMs, recomputed, daStatus } = decoded.right;
     return {
-      outRef: outRefOf(node.utxo),
+      outRef: outRefLabel(node.utxo),
       headerHash,
       recomputedHeaderHash: recomputed,
       prevHeaderHash: header.prevHeaderHash,
@@ -118,14 +118,15 @@ export const collectL1StateView: Effect.Effect<
     concurrency: 1,
   });
   const eventHistory = SDKUsers.requireEventHistoryContracts(contracts);
-  const depositUtxos = yield* SDKUsers.fetchDepositUTxOsProgram(lucid, {
-    ...SDKUsers.eventHistoryDeploymentFromContracts(eventHistory.deposit),
-  });
+  const depositUtxos = yield* SDKUsers.fetchDepositUTxOsProgram(
+    lucid,
+    SDKUsers.eventHistoryDeploymentFromContracts(eventHistory.deposit),
+  );
   const deposits = yield* Effect.forEach(depositUtxos, (utxo) =>
     Effect.either(depositDataToEntry(utxo, nodeConfig.NETWORK)).pipe(
       Effect.map(
         (result): L1EventOrder<DepositPayload> => ({
-          outRef: outRefOf(utxo.utxo),
+          outRef: outRefLabel(utxo.utxo),
           payload: Either.isRight(result)
             ? depositPayloadOf(result.right)
             : null,
@@ -136,9 +137,10 @@ export const collectL1StateView: Effect.Effect<
       ),
     ),
   );
-  const withdrawalUtxos = yield* SDKUsers.fetchWithdrawalUTxOsProgram(lucid, {
-    ...SDKUsers.eventHistoryDeploymentFromContracts(eventHistory.withdrawal),
-  });
+  const withdrawalUtxos = yield* SDKUsers.fetchWithdrawalUTxOsProgram(
+    lucid,
+    SDKUsers.eventHistoryDeploymentFromContracts(eventHistory.withdrawal),
+  );
   const withdrawals = yield* Effect.forEach(withdrawalUtxos, (utxo) =>
     Effect.either(
       withdrawalDataToEntry({
@@ -149,7 +151,7 @@ export const collectL1StateView: Effect.Effect<
     ).pipe(
       Effect.map(
         (result): L1EventOrder<WithdrawalPayload> => ({
-          outRef: outRefOf(utxo.utxo),
+          outRef: outRefLabel(utxo.utxo),
           payload: Either.isRight(result)
             ? withdrawalPayloadOf(result.right)
             : null,
@@ -169,7 +171,7 @@ export const collectL1StateView: Effect.Effect<
     }));
   return {
     confirmed: {
-      outRef: outRefOf(rootNode.utxo),
+      outRef: outRefLabel(rootNode.utxo),
       headerHash: confirmed.data.headerHash,
       utxoRoot: confirmed.data.utxoRoot,
       endTimeMs: Number(confirmed.data.endTime),

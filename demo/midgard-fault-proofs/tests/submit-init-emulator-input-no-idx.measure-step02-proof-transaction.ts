@@ -45,17 +45,10 @@ export const measureStep02ProofTransaction = ({
   const signedTxBytes = transactionCbor.length / 2;
   const outputValueBytes = output.amount().to_cbor_bytes().length;
   return {
-    signedTxBytes,
     txByteMargin: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize - signedTxBytes,
-    fee: body.fee(),
-    executionMemory,
-    executionCpu,
     releaseMemoryMargin: STEP02_RELEASE_MEMORY_LIMIT - executionMemory,
     releaseCpuMargin: STEP02_RELEASE_CPU_LIMIT - executionCpu,
-    inputCount: body.inputs().len(),
     referenceInputCount: body.reference_inputs()?.len() ?? 0,
-    outputCount: body.outputs().len(),
-    collateralInputCount: body.collateral_inputs()?.len() ?? 0,
     vkeyWitnessCount: transaction.witness_set().vkeywitnesses()?.len() ?? 0,
     redeemerCount: redeemers?.len() ?? 0,
     outputLovelace: output.amount().coin(),
@@ -63,7 +56,6 @@ export const measureStep02ProofTransaction = ({
       output,
       BigInt(PROTOCOL_PARAMETERS_DEFAULT.coinsPerUtxoByte),
     ),
-    outputValueBytes,
     valueByteMargin: PROTOCOL_PARAMETERS_DEFAULT.maxValSize - outputValueBytes,
   };
 };

@@ -1,5 +1,3 @@
-import "./process-config.watcher-config-value.js";
-
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";

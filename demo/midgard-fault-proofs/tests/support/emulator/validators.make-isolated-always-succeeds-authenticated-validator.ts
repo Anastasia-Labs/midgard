@@ -86,7 +86,7 @@ export const makeIsolatedAlwaysSucceedsAuthenticatedValidator =
     return makeAuthenticatedValidator(script, script);
   };
 
-export const alwaysTitle = (
+const alwaysTitle = (
   category: "midgard" | "fraud_proofs",
   baseName: string,
   purpose: "spend" | "mint" | "withdraw",

@@ -36,11 +36,6 @@ module Midgard.FaultProof.RedeemerCanonicity (
   redeemerMalformedReasonTag,
   plutusExecutionFailedReasonTag,
 
-  -- * Rule helpers
-  pbindRedeemerV1,
-  pclaimedCoordinateAbsentV1,
-  pdataSpanV1,
-
   -- * Validators
   redeemerCanonicityStep01,
   redeemerCanonicityStep02,

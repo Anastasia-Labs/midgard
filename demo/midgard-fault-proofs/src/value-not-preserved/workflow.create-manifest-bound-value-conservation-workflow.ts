@@ -3,7 +3,6 @@ import { Data, type UTxO, validatorToScriptHash } from "@lucid-evolution/lucid";
 
 import { planFaultProofFieldOpening } from "../field-opening.plan-fault-proof-field-opening.js";
 import { buildInit } from "../submit-init.submit-init.js";
-import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { captureCursorRemoval } from "../workflow/cursor-family-runtime.js";
 import {
@@ -148,20 +147,14 @@ export const createManifestBoundValueConservationWorkflow = async (
     );
   for (const [name, utxo] of Object.entries(config.referenceScripts.removal))
     bind(name, utxo);
-  const witnessNames = {
-    computationThreadMint: "computationThreadMint",
-    fraudProofMint: "fraudProofMint",
-    phasMembershipWithdraw: "phasMembershipWithdraw",
-    chunkedVerifyWithdraw: "chunkedVerifyWithdraw",
-    pexcludesWithdraw: "pexcludesWithdraw",
-  };
-  for (const [name, manifestName] of Object.entries(witnessNames))
-    bind(
-      manifestName,
-      config.referenceScripts.witnesses[
-        name as keyof FaultProofWitnessReferenceScripts
-      ],
-    );
+  for (const name of [
+    "computationThreadMint",
+    "fraudProofMint",
+    "phasMembershipWithdraw",
+    "chunkedVerifyWithdraw",
+    "pexcludesWithdraw",
+  ] as const)
+    bind(name, config.referenceScripts.witnesses[name]);
   const certificate = {
     policyId: contracts.fieldPreimageCertificatePolicyId,
     mintingScript: certificateReference.scriptRef!,

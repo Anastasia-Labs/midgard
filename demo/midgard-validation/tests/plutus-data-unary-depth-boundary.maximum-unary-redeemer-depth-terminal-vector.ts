@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 export const runtimeUnaryDepthWitness = 1_024;
 
 // The exact genuine signed-Cardano unary-depth boundary. The terminal vector
@@ -91,24 +89,3 @@ export const maximumUnaryRedeemerDepthTerminalVector = {
     },
   },
 } as const;
-
-type AlwaysSucceedsBlueprint = {
-  readonly validators: readonly {
-    readonly title: string;
-    readonly compiledCode: string;
-  }[];
-};
-
-export const alwaysSucceedsCompiledCode = (
-  JSON.parse(
-    readFileSync(
-      new URL(
-        "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  ) as AlwaysSucceedsBlueprint
-).validators.find(
-  (validator) => validator.title === "midgard.deposit_spend.else",
-)?.compiledCode;

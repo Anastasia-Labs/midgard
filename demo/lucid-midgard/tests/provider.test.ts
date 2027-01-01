@@ -1,5 +1,3 @@
-import "./provider.protocol-info.js";
-
 import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import { MIDGARD_SUPPORTED_SCRIPT_LANGUAGES } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
@@ -29,13 +27,9 @@ import {
 
 describe("MidgardNodeProvider", () => {
   it("accepts only the exact V1 profile and full language surface", async () => {
-    const v1ProtocolInfoJson = {
-      ...protocolInfoJson,
-      apiVersion: 1,
-    };
     const provider = await MidgardNodeProvider.create({
       endpoint: "http://127.0.0.1:3000/",
-      fetch: async () => jsonResponse(v1ProtocolInfoJson),
+      fetch: async () => jsonResponse(protocolInfoJson),
     });
 
     await expect(provider.getProtocolInfo()).resolves.toMatchObject({
@@ -49,7 +43,7 @@ describe("MidgardNodeProvider", () => {
         endpoint: "http://127.0.0.1:3000/",
         fetch: async () =>
           jsonResponse({
-            ...v1ProtocolInfoJson,
+            ...protocolInfoJson,
             consensusProfile: {
               ...MIDGARD_CONSENSUS_PROFILE,
               protocolVersion: 2,

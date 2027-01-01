@@ -5,10 +5,7 @@
  * program (refused with class 3, result 103); `450101004981` is the flat
  * program 1.1.0 `(con unit ())`, which decodes.
  */
-import {
-  acceptedVerdictSubject,
-  forcedVerdictSubject,
-} from "@al-ft/midgard-sdk/fraud-proof";
+import { acceptedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -28,7 +25,9 @@ import {
 } from "./support/output-reference-script-decoding-emulator.commit-accepted-block.js";
 import {
   commitForcedBlock,
+  forcedEvidence,
   type ForcedLeaf,
+  forcedSourceOf,
   publishFamilyReferences,
 } from "./support/output-reference-script-decoding-emulator.commit-forced-block.js";
 import { makeOutputReferenceStages } from "./support/output-reference-script-decoding-emulator.make-output-reference-stages.js";
@@ -44,22 +43,6 @@ const undecodableReason = (cls: bigint) =>
   ({
     PlutusScriptUndecodable: { item_kind: 1n, item_index: 0n, class: cls },
   }) as never;
-const forcedEvidence = (leaf: ForcedLeaf, admitHonestVerdict = false) =>
-  prepareOutputReferenceScriptDecodingEvidence({
-    subject: forcedVerdictSubject({
-      transactionId: leaf.transaction.tx_id,
-      sourceKey: leaf.membership.key,
-      rejectionReason: leaf.reason,
-    }),
-    outputIndex: 0n,
-    canonicalTransactionCbor: leaf.canonicalCbor,
-    admitHonestVerdict,
-  });
-const forcedSourceOf = (leaf: ForcedLeaf) => ({
-  compactCborHex: leaf.transaction.submitted_source.compact_cbor,
-  witnessSetCompactCborHex:
-    leaf.transaction.submitted_source.witness_set_compact_cbor,
-});
 const resultClassOf = async (
   context: OutputReferenceContext,
   threadOutRef: string,

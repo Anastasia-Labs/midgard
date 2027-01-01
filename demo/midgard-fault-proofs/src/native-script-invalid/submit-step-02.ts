@@ -211,6 +211,36 @@ export const buildNativeScriptInvalidStep02 = async ({
     validity_interval_start: state.validity_interval_start,
     validity_interval_end: state.validity_interval_end,
   };
+  const grammarPrior = () =>
+    state.grammar_checkpoint_hash === ""
+      ? initialFieldGrammarCheckpoint({
+          txId: state.bad_tx_id,
+          items: scriptWitnessItems,
+        })
+      : resolveFieldGrammarCheckpoint({
+          txId: state.bad_tx_id,
+          items: scriptWitnessItems,
+          committedHash: state.grammar_checkpoint_hash,
+        });
+  const semanticPrior = () => {
+    const grammar = resolveFieldGrammarCheckpoint({
+      txId: state.bad_tx_id,
+      items: scriptWitnessItems,
+      committedHash: state.grammar_checkpoint_hash,
+    });
+    const prior =
+      state.script_checkpoint_hash === ""
+        ? initialFieldSemanticCheckpoint({
+            grammar,
+            items: scriptWitnessItems,
+          })
+        : resolveFieldSemanticCheckpoint({
+            txId: state.bad_tx_id,
+            items: scriptWitnessItems,
+            committedHash: state.script_checkpoint_hash,
+          });
+    return { grammar, prior };
+  };
   const actionFor = (
     ctx: RedeemerContext,
     input_index: bigint,
@@ -249,17 +279,7 @@ export const buildNativeScriptInvalidStep02 = async ({
         },
       };
     if (!state.grammar_complete) {
-      const prior =
-        state.grammar_checkpoint_hash === ""
-          ? initialFieldGrammarCheckpoint({
-              txId: state.bad_tx_id,
-              items: scriptWitnessItems,
-            })
-          : resolveFieldGrammarCheckpoint({
-              txId: state.bad_tx_id,
-              items: scriptWitnessItems,
-              committedHash: state.grammar_checkpoint_hash,
-            });
+      const prior = grammarPrior();
       return {
         CertifyScriptField: {
           ...indices,
@@ -272,22 +292,7 @@ export const buildNativeScriptInvalidStep02 = async ({
         },
       };
     }
-    const grammar = resolveFieldGrammarCheckpoint({
-      txId: state.bad_tx_id,
-      items: scriptWitnessItems,
-      committedHash: state.grammar_checkpoint_hash,
-    });
-    const prior =
-      state.script_checkpoint_hash === ""
-        ? initialFieldSemanticCheckpoint({
-            grammar,
-            items: scriptWitnessItems,
-          })
-        : resolveFieldSemanticCheckpoint({
-            txId: state.bad_tx_id,
-            items: scriptWitnessItems,
-            committedHash: state.script_checkpoint_hash,
-          });
+    const { grammar, prior } = semanticPrior();
     return {
       SelectCertifiedScript: {
         ...indices,
@@ -305,17 +310,7 @@ export const buildNativeScriptInvalidStep02 = async ({
   };
   if (requiresScan) {
     if (!state.grammar_complete) {
-      const prior =
-        state.grammar_checkpoint_hash === ""
-          ? initialFieldGrammarCheckpoint({
-              txId: state.bad_tx_id,
-              items: scriptWitnessItems,
-            })
-          : resolveFieldGrammarCheckpoint({
-              txId: state.bad_tx_id,
-              items: scriptWitnessItems,
-              committedHash: state.grammar_checkpoint_hash,
-            });
+      const prior = grammarPrior();
       const next = advanceFieldGrammarCheckpoint({
         checkpoint: prior,
         items: scriptWitnessItems,
@@ -328,22 +323,7 @@ export const buildNativeScriptInvalidStep02 = async ({
         grammar_complete: fieldGrammarCheckpointIsComplete(next),
       };
     } else {
-      const grammar = resolveFieldGrammarCheckpoint({
-        txId: state.bad_tx_id,
-        items: scriptWitnessItems,
-        committedHash: state.grammar_checkpoint_hash,
-      });
-      const prior =
-        state.script_checkpoint_hash === ""
-          ? initialFieldSemanticCheckpoint({
-              grammar,
-              items: scriptWitnessItems,
-            })
-          : resolveFieldSemanticCheckpoint({
-              txId: state.bad_tx_id,
-              items: scriptWitnessItems,
-              committedHash: state.script_checkpoint_hash,
-            });
+      const { prior } = semanticPrior();
       if (Number(scriptIndex) - prior.nextItemIndex >= 32) {
         const next = advanceFieldSemanticCheckpoint({
           checkpoint: prior,

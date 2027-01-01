@@ -197,8 +197,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           overCapTx,
           0,
         ),
-      nativeTxCompactCbor: "",
-      witnessSetCompactCbor: "",
     });
     expect(overCapScan.scans).toBeGreaterThan(1);
     const overCapTerminal = await readOutputScanState(
@@ -222,8 +220,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           atCapTx,
           0,
         ),
-      nativeTxCompactCbor: "",
-      witnessSetCompactCbor: "",
     });
     expect(atCapScan.scans).toBe(atCapEvidence.scanControls.length - 1);
     const atCapTerminal = await readOutputScanState(

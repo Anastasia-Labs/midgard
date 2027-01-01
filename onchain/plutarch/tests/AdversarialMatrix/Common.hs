@@ -30,7 +30,6 @@ module AdversarialMatrix.Common (
   nibbleAt,
   merkle16,
   chunkCred,
-  chunkPurpose,
   fieldOffsets,
   grammarCpAt,
   walkCpAt,
@@ -58,9 +57,9 @@ import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 import Testing.Differential (evaluated, preprodScripts, units)
-import Testing.Tx (Tx (..), adaValue, value)
+import Testing.Tx (Tx (..), adaValue, inline, value)
 import Text.Printf (printf)
-import Validators.FaultProofs.StepCases (inline, refAt)
+import Validators.FaultProofs.StepCases (refAt)
 
 -- | Cardano L1 Conway per-transaction execution and size limits.
 l1MaxCpu, l1MaxMem, l1MaxTxBytes :: Integer
@@ -235,9 +234,6 @@ forced64Membership seed keyD leafD =
 
 chunkCred :: Credential
 chunkCred = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
-
-chunkPurpose :: ScriptPurpose
-chunkPurpose = Rewarding chunkCred
 
 -- | Build 4 @MpfProofChunk@ reference inputs at @refAt tag 0..3@ held at @holder@.
 mpfChunkRefInsAt :: Address -> Word8 -> [ByteString] -> ([TxOutRef], [TxInInfo])

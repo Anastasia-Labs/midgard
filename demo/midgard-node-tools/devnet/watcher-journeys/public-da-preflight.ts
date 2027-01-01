@@ -77,12 +77,11 @@ export const fetchJourneyPublicDaPayload = async (input: {
   try {
     if (runtime.sources.length === 0)
       throw new Error("Public DA has no configured peer");
-    const verifyPayload = retainedDaBlockViewVerifier;
     const answer = await fetchUntilServed(async () => {
       const failures: unknown[] = [];
       for (const source of runtime.sources) {
         const result = await source.fetchPayloadByHeaderHash(input.headerHash, {
-          verifyPayload,
+          verifyPayload: retainedDaBlockViewVerifier,
         });
         if (result.ok)
           return {

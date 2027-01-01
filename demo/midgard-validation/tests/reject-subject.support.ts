@@ -13,6 +13,7 @@ import type {
   RejectCode,
   RejectedTx,
 } from "../src/types.js";
+import { preState } from "./phase-b.harness.js";
 import { makeNativeTx, makeQueued } from "./validation-fixtures.js";
 
 /**
@@ -50,18 +51,12 @@ export const phaseBRejection = async (
   config: Partial<PhaseBConfig> = {},
 ): Promise<RejectedTx> => {
   const result = await Effect.runPromise(
-    runPhaseBValidationWithPatch(
-      [candidate],
-      new Map(
-        state.map(([outRef, output]) => [outRef.toString("hex"), output]),
-      ),
-      {
-        nowCardanoSlotNo: 100n,
-        bucketConcurrency: 1,
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        ...config,
-      },
-    ),
+    runPhaseBValidationWithPatch([candidate], preState(state), {
+      nowCardanoSlotNo: 100n,
+      bucketConcurrency: 1,
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+      ...config,
+    }),
   );
   expect(result.accepted).toHaveLength(0);
   expect(result.rejected).toHaveLength(1);
@@ -82,3 +77,18 @@ export const scriptAddressBytes = (scriptHash: string): Buffer => {
     hash.free();
   }
 };
+
+/** The enterprise address bytes of a freshly generated, unrelated key. */
+export const FOREIGN_ADDRESS_BYTES: Buffer = (() => {
+  const key = CML.PrivateKey.generate_ed25519();
+  const address = CML.EnterpriseAddress.new(
+    0,
+    CML.Credential.new_pub_key(key.to_public().hash()),
+  ).to_address();
+  try {
+    return Buffer.from(address.to_raw_bytes());
+  } finally {
+    address.free();
+    key.free();
+  }
+})();

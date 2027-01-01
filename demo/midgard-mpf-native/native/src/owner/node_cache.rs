@@ -198,11 +198,6 @@ impl NodeCache {
         self.young.contains_key(hash) || self.old.contains_key(hash)
     }
 
-    #[cfg(test)]
-    pub(super) fn contains(&self, hash: &Hash) -> bool {
-        self.contains_hash(hash)
-    }
-
     /// Lock-free read-only lookup for parallel Rayon workers.
     #[inline]
     pub(crate) fn peek(&self, hash: &Hash) -> Option<&CachedNode> {

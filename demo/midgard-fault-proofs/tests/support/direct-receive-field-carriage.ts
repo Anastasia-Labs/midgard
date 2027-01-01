@@ -1,7 +1,5 @@
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import {
-  CML,
-  coreToTxOutput,
   type Emulator,
   type EmulatorAccount,
   type LucidEvolution,
@@ -113,33 +111,6 @@ const publishAsProverSigner = async ({
         executionMemory: m.executionMemory.toString(),
         executionSteps: m.executionSteps.toString(),
       })),
-    ),
-  );
-  console.log(
-    "actual chunk publication encoded body",
-    JSON.stringify(
-      publication.transactionCbors.map((cbor) => {
-        const tx = CML.Transaction.from_cbor_hex(cbor);
-        const body = tx.body();
-        return {
-          walletAddressType,
-          publisherAddressBytes: CML.Address.from_bech32(
-            signer.proofMaterialsAddress,
-          ).to_raw_bytes().length,
-          bodyBytes: body.to_cbor_bytes().length,
-          witnessSetBytes: tx.witness_set().to_cbor_bytes().length,
-          outputs: Array.from({ length: body.outputs().len() }, (_, index) => {
-            const output = body.outputs().get(index);
-            const decoded = coreToTxOutput(output);
-            return {
-              encodedBytes: output.to_cbor_bytes().length,
-              addressBytes: CML.Address.from_bech32(
-                decoded.address,
-              ).to_raw_bytes().length,
-            };
-          }),
-        };
-      }),
     ),
   );
   const references = [...publication.result];

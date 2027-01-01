@@ -3,8 +3,9 @@ of @tests/fixtures/aiken-kernel-probes@, and the forms of
 "Midgard.Lib.ScriptDecode.Summary" and "Midgard.Lib.ScriptDecode.Sink" that
 compute the same values, against the same probes.
 
-Expected values come from the model below, which shares nothing with the port
-or the Aiken code but the record layouts, the domains and the hash: CBOR
+Expected values come from "Kernels.Cek1.Model" and the model below, which
+share nothing with the port or the Aiken code but the record layouts, the
+domains and the hash: CBOR
 lengths are those of the @serialiseData@ builtin (or of the Plutus encoding's
 definition, checked against the builtin), memory sizes the cost model's
 formula, and a blob splits at the largest power of two of chunks below its
@@ -16,10 +17,9 @@ module Kernels.CekData (tests) where
 import Data.Bits (shiftR)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.ByteString.Base16 qualified as Base16
-import Data.ByteString.Char8 qualified as Char8
 import Data.List (unfoldr)
 import Data.Word (Word64)
+import Kernels.Cek1.Model (bitLength, blake, boolD, bytesMemory, cborHead, chunkHash, dataMemory, hex, integerMemory, item, serialiseD, uint)
 import Midgard.Lib.CekData
 import Midgard.Lib.Data (pat, pconstrFields, punpair)
 import Midgard.Lib.ScriptDecode.Exec (pB, pI)
@@ -28,43 +28,14 @@ import Midgard.Lib.ScriptDecode.Summary (pbytesSummary, phashBlobChunk, pinteger
 import Plutarch.Builtin.ByteString (pintegerToByteString, pmostSignificantFirst)
 import Plutarch.Prelude
 import PlutusLedgerApi.V3 (Data (B, Constr, I, List, Map))
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 import Testing.Probe (ProbeCase (..), Want (..), probe)
 
 -- Bytes -------------------------------------------------------------------------
 
-hex :: String -> ByteString
-hex = either error id . Base16.decode . Char8.pack
-
-blake :: ByteString -> ByteString
-blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
--- | The @serialiseData@ builtin.
-serialise :: Data -> ByteString
-serialise = Builtins.fromBuiltin . Builtins.serialiseData . Builtins.dataToBuiltinData
-
 len :: ByteString -> Integer
 len = toInteger . BS.length
-
--- | A CBOR head of a major type with its argument in the shortest form.
-cborHead :: Integer -> Integer -> ByteString
-cborHead major n
-  | n < 24 = BS.singleton (fromInteger (32 * major + n))
-  | n < 256 = BS.singleton (fromInteger (32 * major + 24)) <> be 1
-  | n < 65536 = BS.singleton (fromInteger (32 * major + 25)) <> be 2
-  | n < 2 ^ (32 :: Int) = BS.singleton (fromInteger (32 * major + 26)) <> be 4
-  | otherwise = BS.singleton (fromInteger (32 * major + 27)) <> be 8
-  where
-    be :: Int -> ByteString
-    be w = BS.pack [fromInteger (n `div` (256 ^ k) `mod` 256) | k <- reverse [0 .. w - 1]]
-
-uint :: Integer -> ByteString
-uint = cborHead 0
-
-item :: ByteString -> ByteString
-item b = cborHead 2 (len b) <> b
 
 -- Lengths and memory ------------------------------------------------------------
 
@@ -80,26 +51,7 @@ bytesCborLength n
     r = n `mod` 64
     rest = if r == 0 then 0 else len (cborHead 2 r) + r
 
-bitLength :: Integer -> Integer
-bitLength = toInteger . length . takeWhile (> 0) . iterate (`shiftR` 1)
-
--- | The cost model's memory of an integer, a byte string and a @Data@ value.
-integerMemory, bytesMemory :: Integer -> Integer
-integerMemory n = if n == 0 then 1 else (bitLength (abs n) - 1) `div` 64 + 1
-bytesMemory n = (n - 1) `quot` 8 + 1
-
-dataMemory :: Data -> Integer
-dataMemory = \case
-  Constr _ fs -> 4 + sum (dataMemory <$> fs)
-  Map ps -> 4 + sum [dataMemory k + dataMemory v | (k, v) <- ps]
-  List xs -> 4 + sum (dataMemory <$> xs)
-  I n -> 4 + integerMemory n
-  B b -> 4 + bytesMemory (len b)
-
 -- Blobs -------------------------------------------------------------------------
-
-chunkHash :: ByteString -> ByteString
-chunkHash c = blake ("MidgardCekBlobChunkV1" <> item c)
 
 blobRoot :: ByteString -> ByteString
 blobRoot b
@@ -237,15 +189,15 @@ node :: Data -> Node
 node d = case d of
   Constr c fs
     | c <= 127 -> Small c n r cl m
-    | otherwise -> let enc = serialise (I c) in Large (blobRoot enc) (len enc) (4 + integerMemory c) n r cl m
+    | otherwise -> let enc = serialiseD (I c) in Large (blobRoot enc) (len enc) (4 + integerMemory c) n r cl m
     where
       Seqn r n _ _ = snd (commit fs)
   Map ps -> let Seqn r n _ _ = snd (commitPairs ps) in MapN n r cl m
   List xs -> let Seqn r n _ _ = snd (commit xs) in ListN n r cl m
-  I _ -> IntN (blobRoot (serialise d)) cl m
+  I _ -> IntN (blobRoot (serialiseD d)) cl m
   B b -> BytesN (blobRoot b) (len b) cl m
   where
-    cl = len (serialise d)
+    cl = len (serialiseD d)
     m = dataMemory d
 
 summary :: Data -> Summ
@@ -266,9 +218,6 @@ some x = Constr 0 [x]
 
 none :: Data
 none = Constr 1 []
-
-boolD :: Bool -> Data
-boolD b = Constr (if b then 1 else 0) []
 
 -- Values ------------------------------------------------------------------------
 
@@ -414,13 +363,13 @@ modelChecks =
         chunkHash "\x01\x02\x03" @?= hex "0bb4f6f24cd0080e59e98d57a13c6453e07991452b80f14ff1d9791c02db1fc9"
     , testCase "byte string CBOR lengths are the builtin's" $
         [bytesCborLength (toInteger n) | n <- [0 :: Int .. 300] <> [4095, 4096, 10000]]
-          @?= [len (serialise (B (BS.replicate n 0))) | n <- [0 .. 300] <> [4095, 4096, 10000]]
+          @?= [len (serialiseD (B (BS.replicate n 0))) | n <- [0 .. 300] <> [4095, 4096, 10000]]
     , testCase "integer CBOR heads are the builtin's below 2^64" $
-        [uint n | n <- integers, 0 <= n, n <= u64] @?= [serialise (I n) | n <- integers, 0 <= n, n <= u64]
+        [uint n | n <- integers, 0 <= n, n <= u64] @?= [serialiseD (I n) | n <- integers, 0 <= n, n <= u64]
     , testCase "a constructor's CBOR holds its index's own CBOR below 2^512 and not from there" $ do
-        let own c = 3 + len (serialise (I c)) + 1
-        [len (serialise (Constr c [])) | c <- [128, u64, u64 + 1, overIndex - 1]] @?= (own <$> [128, u64, u64 + 1, overIndex - 1])
-        (len (serialise over), own overIndex) @?= (72, 75)
+        let own c = 3 + len (serialiseD (I c)) + 1
+        [len (serialiseD (Constr c [])) | c <- [128, u64, u64 + 1, overIndex - 1]] @?= (own <$> [128, u64, u64 + 1, overIndex - 1])
+        (len (serialiseD over), own overIndex) @?= (72, 75)
         (nodeCbor overBuiltin, nodeCbor overComputed) @?= (72, 75)
     ]
 
@@ -812,7 +761,7 @@ largeCases =
   | c <- [128, 255, 256, 65535, 65536, u32, u32 + 1, u64, u64 + 1, 2 ^ (200 :: Int), overIndex - 1, overIndex]
   , let fs = [I 1]
   ]
-    <> [ProbeCase "a large constructor's own summary" [I 300, B (blobRoot (serialise (I 300))), seqD (snd (commit [I 1, B "\xaa"]))] (Returns (summD (summary (Constr 300 [I 1, B "\xaa"]))))]
+    <> [ProbeCase "a large constructor's own summary" [I 300, B (blobRoot (serialiseD (I 300))), seqD (snd (commit [I 1, B "\xaa"]))] (Returns (summD (summary (Constr 300 [I 1, B "\xaa"]))))]
     <> failing
       [ ("constructor 127", [I 127, B hA, seqD noSeq])
       , ("a 31-byte constructor root", [I 128, B short, seqD noSeq])
@@ -824,7 +773,7 @@ largeCases =
   where
     largeOf c r fs =
       let Seqn root n p m = snd (commit fs)
-          enc = serialise (I c)
+          enc = serialiseD (I c)
        in summOf (Large r (len enc) (4 + integerMemory c) n root (3 + len enc + listCbor n p) (4 + m))
 
 fromCborCases :: [ProbeCase]
@@ -885,7 +834,7 @@ mapSummaryCases =
 
 integerSummaryCases :: [ProbeCase]
 integerSummaryCases =
-  returns intLabel (\n -> [I n, B hA]) (\n -> summD (summOf (IntN hA (len (serialise (I n))) (4 + integerMemory n)))) integers
+  returns intLabel (\n -> [I n, B hA]) (\n -> summD (summOf (IntN hA (len (serialiseD (I n))) (4 + integerMemory n)))) integers
     <> failing [("a 31-byte root", [I 1, B short]), ("a 33-byte root", [I 1, B long])]
 
 -- | The lengths in range, which the unchecked form takes too.
@@ -943,7 +892,7 @@ twins =
     , run
         "integer_data_summary"
         (plam $ \a -> pintegerSummary # num 0 a)
-        [ProbeCase (intLabel n) [I n, B (chunkHash (serialise (I n)))] (Returns (summD (summary (I n)))) | n <- integers, BS.length (serialise (I n)) <= 4095]
+        [ProbeCase (intLabel n) [I n, B (chunkHash (serialiseD (I n)))] (Returns (summD (summary (I n)))) | n <- integers, BS.length (serialiseD (I n)) <= 4095]
     , run
         "semantic_data_summary"
         (plam $ \a -> pshortBytesSummary # (pasByteStr # arg 0 a))

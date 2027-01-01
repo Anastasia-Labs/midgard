@@ -14,10 +14,8 @@
 import {
   encodeCbor,
   encodeMidgardFieldPreimage,
-  encodeMidgardForcedTxCanonical,
   encodeMidgardTxOutput,
   encodeMidgardVersionedScriptListPreimage,
-  materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 
@@ -27,13 +25,11 @@ import {
 } from "../../midgard-fault-proofs/tests/support/long-asset-name-value.js";
 import {
   canonicalTransaction,
+  forced,
   makeOutput,
   TEST_ADDRESS,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
-
-export const forced = (tx: ReturnType<typeof canonicalTransaction>): Buffer =>
-  encodeMidgardForcedTxCanonical(materializeMidgardForcedTxFromCanonical(tx));
 
 /** The mint admits only a transaction that spends something. */
 const spending = (): ReturnType<typeof canonicalTransaction> => {

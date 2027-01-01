@@ -122,5 +122,5 @@ export const validationTraceCaseReads = ({
     }
     return undefined;
   };
-  return { recordAt, ourCases, ourCase, isContested };
+  return { recordAt, ourCases, ourCase };
 };

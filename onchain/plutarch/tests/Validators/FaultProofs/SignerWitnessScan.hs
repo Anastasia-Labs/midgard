@@ -13,7 +13,7 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCases, none, purposeCases, roles, some, stepDatum)
+import Validators.FaultProofs.StepCases (Closing (..), Roles (..), blueprintOrder, bytes, cancelCases, continueCases, finalizeCases, none, purposeCases, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
 
 cat4 :: [Word8]
@@ -99,9 +99,6 @@ scanCases =
         <> cancelCases scanParams name (some inOpenFound)
         <> continueSkeleton
 
-blueprintOrder3 :: Roles -> [Data]
-blueprintOrder3 r = [B (symbolBytes r.proofPolicy), toData (r.proofAddress :: Address), B (symbolBytes r.threadPolicy)]
-
 terminalClosing :: Closing
 terminalClosing =
   let tid = bytes 32 0xd3
@@ -109,7 +106,7 @@ terminalClosing =
       forSub = forcedSubject tid "\x81" (Just protReason)
       badSub = Constr 0 [I 1, I 1, I 1, B tid, B "", some protReason]
    in Closing
-        { parameters = blueprintOrder3
+        { parameters = blueprintOrder
         , threadName = BS.pack cat4 <> hash28 0x5a
         , established =
             [ ("accepted: required=True, present=False", verdictState accSub True False)

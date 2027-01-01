@@ -165,12 +165,8 @@ describe("compiled manifest-bound production runtime V1", () => {
         throw new Error("not invoked");
       },
     );
-    const install = (
-      input: Parameters<typeof installWorkflowApplicationRegistry>[0],
-    ) => installWorkflowApplicationRegistry(input);
-
     expect(() =>
-      install({
+      installWorkflowApplicationRegistry({
         hubOraclePolicyId: DEPLOYMENT,
         requiredInstalledCategories: ["doubleSpend", "daHashPreimage"],
         installations: [
@@ -183,7 +179,7 @@ describe("compiled manifest-bound production runtime V1", () => {
       }),
     ).toThrow("installation cardinality mismatch");
     expect(() =>
-      install({
+      installWorkflowApplicationRegistry({
         hubOraclePolicyId: DEPLOYMENT,
         requiredInstalledCategories: ["doubleSpend", "daHashPreimage"],
         installations: [
@@ -201,7 +197,7 @@ describe("compiled manifest-bound production runtime V1", () => {
       }),
     ).toThrow("duplicates doubleSpend");
     expect(() =>
-      install({
+      installWorkflowApplicationRegistry({
         hubOraclePolicyId: DEPLOYMENT,
         requiredInstalledCategories: ["daHashPreimage"],
         installations: [
@@ -214,7 +210,7 @@ describe("compiled manifest-bound production runtime V1", () => {
       }),
     ).toThrow("unrecognized deployment identity");
     expect(() =>
-      install({
+      installWorkflowApplicationRegistry({
         hubOraclePolicyId: DEPLOYMENT,
         requiredInstalledCategories: ["daHashPreimage"],
         installations: [
@@ -227,7 +223,7 @@ describe("compiled manifest-bound production runtime V1", () => {
       }),
     ).toThrow("module-admitted category-bound runner");
     expect(() =>
-      install({
+      installWorkflowApplicationRegistry({
         hubOraclePolicyId: DEPLOYMENT,
         requiredInstalledCategories: ["daHashPreimage"],
         installations: [

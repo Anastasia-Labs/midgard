@@ -12,9 +12,6 @@
  * which is what forgery and substitution tests depend on.
  */
 
-import "../canonical-fraud-proof-catalogue.js";
-import "./deployment-authority-fixture.build-watcher-authority-contracts.js";
-import "./deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 export {
   addWatcherHistoryFixtureMetadata,
   type AuthorityContractFixture,

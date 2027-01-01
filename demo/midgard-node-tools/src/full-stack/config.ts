@@ -381,8 +381,8 @@ const PUBLIC_STACK_PROFILES = Object.values(DEPLOYMENT_PROFILES)
 /** The deployment profiles the stack deploys, each compiled by its own build. */
 const STACK_PROFILES = ["preprod-testing", ...PUBLIC_STACK_PROFILES];
 
-export async function loadStackConfig(path: string) {
-  const config = parseStackConfig(JSON.parse(await readFile(path, "utf8")));
+/** The node environment Compose reads, with the wrapper's derived ports. */
+export async function composeEnvironment(config: StackConfig) {
   const env = parse(await readFile(config.envFile));
   const derived = await promisify(execFile)(
     "bash",
@@ -397,7 +397,12 @@ export async function loadStackConfig(path: string) {
       env: { ...env, PATH: process.env.PATH, HOME: process.env.HOME },
     },
   );
-  Object.assign(env, parse(derived.stdout));
+  return { ...env, ...parse(derived.stdout) };
+}
+
+export async function loadStackConfig(path: string) {
+  const config = parseStackConfig(JSON.parse(await readFile(path, "utf8")));
+  const env = await composeEnvironment(config);
   if (
     Number(new URL(config.endpoint).port || 80) !==
     Number(env.MIDGARD_NODE_API_HOST_PORT ?? env.PORT ?? 3000)

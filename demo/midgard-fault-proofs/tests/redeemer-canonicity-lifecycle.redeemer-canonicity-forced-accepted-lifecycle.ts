@@ -7,16 +7,11 @@ import { getAddressDetails } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import type { CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
-import {
-  requireLinearFaultStepState,
-  requireLinearFaultThreadUtxo,
-} from "../src/linear-fault-family.js";
 import { detectRedeemerCanonicityFromCanonicalBlock } from "../src/redeemer-canonicity/authenticated-workflow.js";
 import {
   prepareRedeemerCanonicityEvidence,
   redeemerCanonicityEvidenceCloses,
 } from "../src/redeemer-canonicity/family.js";
-import { RedeemerCanonicityStep03DatumSchema } from "../src/redeemer-canonicity/schemas.js";
 import { buildRedeemerCanonicityStep01Forced } from "../src/redeemer-canonicity/submit-step-01.js";
 import { buildRedeemerCanonicityStep02 } from "../src/redeemer-canonicity/submit-step-02.js";
 import { buildRedeemerCanonicityStep03 } from "../src/redeemer-canonicity/submit-step-03.js";
@@ -24,14 +19,13 @@ import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.subm
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
   familyContracts,
-  finalizeWithoutGuards,
   initThread,
   publishFamilyReferences,
   readRedeemerData,
 } from "./redeemer-canonicity-lifecycle.init-thread.js";
+import { refuseFinalize } from "./redeemer-canonicity-streamed-data.open-thread.js";
 import { network } from "./support/emulator/blueprints.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
-import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -259,50 +253,16 @@ export const refuseFinalizeAgainstHonestCanonicalRedeemer = async () => {
     run,
     evidence,
   );
-  const { threadUtxo } = await requireLinearFaultThreadUtxo({
-    lucid: harness.proverLucid,
-    contracts,
-    categoryId: category.categoryId,
-    family: "redeemer-canonicity",
-    stepIndex: 3,
-    threadOutRef,
-  });
-  // The data step recorded the chain's own verdict on the item: canonical.
-  expect(
-    requireLinearFaultStepState<{ canonical: boolean }>({
-      threadUtxo,
-      signer: harness.proverSigner,
-      schema: RedeemerCanonicityStep03DatumSchema as never,
-      family: "redeemer-canonicity",
-      stepIndex: 3,
-    }).canonical,
-  ).toBe(true);
-  await expect(
-    buildAndSubmit(buildRedeemerCanonicityStep03, {
-      lucid: harness.proverLucid,
-      contracts,
-      categoryId: category.categoryId,
-      signer: harness.proverSigner,
-      threadOutRef,
-      evidence,
-      referenceScriptUtxo: references[3],
-      witnessReferenceScripts: harness.witnessReferenceScripts,
-    }),
-  ).rejects.toThrow();
   // Finalize differs from the positive case only in the item the chain
   // judged canonical, so the refusal is step-03's terminal contradiction.
-  await expectOnchainRefusal(
-    () =>
-      finalizeWithoutGuards({
-        harness,
-        contracts,
-        categoryId: category.categoryId,
-        threadOutRef,
-        referenceScriptUtxo: references[3],
-      }),
+  await refuseFinalize(
     {
-      refusedBy: "fraud_proofs/redeemer_canonicity/step_03",
-      check: /^Validator returned false$/u,
+      harness,
+      contracts,
+      categoryId: category.categoryId,
+      references,
+      evidence,
     },
+    threadOutRef,
   );
 };

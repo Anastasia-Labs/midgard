@@ -22,7 +22,6 @@ import type {
   DeterministicValidationMachineTrace,
   ValidationMachineReplayInput,
 } from "./types.js";
-export { ValidationTraceStopped } from "./trace-builder-stop.js";
 export { DirectValidationTraceUnavailable } from "./trace-replay.js";
 
 const ZERO_32 = Buffer.alloc(32);

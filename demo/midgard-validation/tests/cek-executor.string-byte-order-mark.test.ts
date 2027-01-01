@@ -5,41 +5,24 @@ import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
 import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import { constT, UPLCConst } from "../src/uplc-constant.js";
 import {
-  Application,
-  Delay,
   ErrorUPLC,
   Force,
   UPLCProgram,
   type UPLCTerm,
 } from "../src/uplc-term.js";
+import { app, ifThenElse } from "./helpers/cek-uplc-terms.js";
 import { builtin, type BuiltinName } from "./helpers/uplc-builtins.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 
-const apply = (
-  function_: UPLCTerm,
-  ...arguments_: readonly UPLCTerm[]
-): UPLCTerm =>
-  arguments_.reduce<UPLCTerm>(
-    (term, argument) => new Application(term, argument),
-    function_,
-  );
-
 const call = (name: BuiltinName, ...arguments_: readonly UPLCTerm[]) =>
-  apply(builtin(name), ...arguments_);
+  app(builtin(name), ...arguments_);
 
 /**
  * Runs a script that returns Unit when `condition` is True and fails
  * otherwise; every step it takes must pass the consensus verifier.
  */
 const holds = (condition: UPLCTerm): boolean => {
-  const term = new Force(
-    apply(
-      new Force(builtin("ifThenElse")),
-      condition,
-      new Delay(UPLCConst.unit),
-      new Delay(new ErrorUPLC()),
-    ),
-  );
+  const term = ifThenElse(condition, UPLCConst.unit, new ErrorUPLC());
   const program = buildCekProgramFromRawFlat(
     encodeMidgardCekCardanoFlatProgram(new UPLCProgram([1, 1, 0], term)),
   );
@@ -87,7 +70,7 @@ describe("V1 strings with a leading byte-order mark", () => {
 
   it("a marked string read out of a list keeps the mark", () => {
     const list = UPLCConst.listOf(constT.str)([MARKED_TEXT.value as string]);
-    const head = apply(new Force(builtin("headList")), list);
+    const head = app(new Force(builtin("headList")), list);
     expect(holds(call("equalsString", head, MARKED_TEXT))).toBe(true);
     expect(holds(call("equalsString", head, UPLCConst.str("A")))).toBe(false);
   });

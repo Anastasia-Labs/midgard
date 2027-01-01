@@ -56,9 +56,6 @@ type Redeemer = Data.Static<
 const Redeemer = asDataType<Redeemer>(
   NativeScriptInvalidStep05SpendRedeemerSchema,
 );
-const Step05EstimateCodec = asDataType<Redeemer>(
-  NativeScriptInvalidStep05SpendRedeemerSchema,
-);
 
 /** Conservative pre-build redeemer cap leaving room for datum/tx overhead. */
 export const MAX_STEP05_REDEEMER_BYTES = 12_500;
@@ -103,7 +100,7 @@ export const estimateStep05RedeemerBytes = (
             },
       ],
     },
-    Step05EstimateCodec,
+    Redeemer,
   ).length / 2;
 
 /** Shrinks `nodeBudget` by halving until the step-05 redeemer fits `maxRedeemerBytes`. */

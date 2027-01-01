@@ -65,11 +65,7 @@ export const resolveOperationSignal = (opts?: {
   readonly timeoutMs?: number;
 }): AbortSignal | undefined => {
   if (opts?.timeoutMs !== undefined) {
-    if (
-      !Number.isFinite(opts.timeoutMs) ||
-      !Number.isSafeInteger(opts.timeoutMs) ||
-      opts.timeoutMs <= 0
-    ) {
+    if (!Number.isSafeInteger(opts.timeoutMs) || opts.timeoutMs <= 0) {
       throw new DaError(
         "config",
         `DA timeoutMs must be a positive safe integer, got ${String(opts.timeoutMs)}`,

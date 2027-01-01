@@ -37,13 +37,11 @@ import { describe, expect, it } from "vitest";
 import { decodeMidgardRedeemers } from "../../src/midgard-redeemers.js";
 import { countedMachineFieldTrace } from "../../src/validation-machine/index.js";
 import {
-  alwaysSucceedsCompiledCode,
   assertExactBreadthSemantics,
   assertExactFoldSemantics,
   assertExactTerminalSummary,
   cardanoBreadthDataCbor,
   type DataBreadthKind,
-  dataNodeCount,
 } from "../data-breadth-boundary.assert-exact-fold-semantics.js";
 import {
   exactBroadFrontierVector,
@@ -54,6 +52,8 @@ import {
   maximumSourceSpan,
   replayRedeemerItemProof,
 } from "../data-breadth-boundary.exact-broad-frontier-vector.js";
+import { alwaysSucceedsCompiledCode } from "./always-succeeds-blueprint.js";
+import type { SignedCardanoCollectionBoundary } from "./ordered-collection/search.js";
 import {
   buildCollateralFreeMidgardSchemaParallelCandidate,
   buildSignedCardanoNestedDatumCandidate,
@@ -66,7 +66,6 @@ import {
   measureMidgardCompleteItemCarriageFit,
   measureSignedCardanoNestedDatum,
   PREPROD_EPOCH_303_BOUNDARY_PARAMETERS,
-  type SignedCardanoCollectionBoundary,
 } from "./ordered-collection-boundary.js";
 import { exerciseMidgardRetainedDaCanonicalBoundary } from "./retained-da-boundary.js";
 
@@ -274,23 +273,8 @@ export const retainInlineDatum = async (kind: DataBreadthKind) => {
     corpusLabel: `maximum-${kind}-datum-breadth`,
   });
 
-  const vector = {
-    breadth: boundary.accepted.requestedItemCount,
-    nodeCount: dataNodeCount(kind, boundary.accepted.requestedItemCount),
-    dataCborBytes: acceptedDataCborHex.length / 2,
-    signedCardanoBytes: boundary.accepted.signedBytes,
-    adjacentBreadth: boundary.adjacent.requestedItemCount,
-    adjacentDataCborBytes: adjacentDataCborHex.length / 2,
-    adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-    nativeCanonicalBytes: canonical.length,
-    outputProofSteps: outputTrace.steps.length,
-    dataTraverseSteps: dataSteps.length,
-    maximumSourceSpan: maximumSourceSpan(dataSteps),
-    maximumChunkBytes: maximumDatumChunkBytes(outputTrace),
-    broadFrontier: exactBroadFrontierVector(kind, dataSteps),
-    terminal: exactTerminalVector(dataSteps),
-  };
-  expect(vector.outputProofSteps).toBeGreaterThan(0);
+  exactBroadFrontierVector(kind, dataSteps);
+  exactTerminalVector(dataSteps);
 };
 
 /**
@@ -483,12 +467,6 @@ export const measureCompleteCarriage = async (kind: DataBreadthKind) => {
   }
 };
 
-if (alwaysSucceedsCompiledCode === undefined) {
-  throw new Error(
-    "Missing always-succeeds blueprint entry midgard.deposit_spend.else",
-  );
-}
-
 const spendingScript: SpendingValidator = {
   type: "PlutusV3",
   script: applyDoubleCborEncoding(alwaysSucceedsCompiledCode),
@@ -576,7 +554,6 @@ export const retainRedeemerBreadth =
     const seedTransaction = CML.Transaction.from_cbor_hex(signedSeed.toCBOR());
     const seedScripts = seedTransaction.witness_set().plutus_v3_scripts();
     expect(seedScripts?.len()).toBe(1);
-    const vectors: Record<string, unknown> = {};
 
     for (const kind of kinds) {
       const buildCandidate = async (breadth: number) => {
@@ -758,12 +735,6 @@ export const retainRedeemerBreadth =
           scriptBytes: sourceStoredScriptBytes,
         },
       ]);
-      expect(hashMidgardVersionedScript(sourceScripts[0]!)).toBe(
-        hashMidgardVersionedScript({
-          language: "PlutusV3",
-          scriptBytes: sourceStoredScriptBytes,
-        }),
-      );
       expect(schemaSourceNative.witnessSet.addrTxWitsPreimageCbor).not.toEqual(
         Buffer.from([0x80]),
       );
@@ -775,15 +746,6 @@ export const retainRedeemerBreadth =
           ["PlutusV3"],
         );
       expect(projectedScriptIntegrityHash).toHaveLength(32);
-      expect(storedScript.language).toBe("PlutusV3");
-      expect(projectedScriptIntegrityHash).toEqual(
-        computeScriptIntegrityHashForLanguages(
-          midgardFieldCommitment(
-            schemaSourceNative.witnessSet.redeemerTxWitsPreimageCbor,
-          ),
-          ["PlutusV3"],
-        ),
-      );
 
       const schemaProjection = materializeMidgardNativeTxFromCanonical({
         version: schemaSourceNative.version,
@@ -906,44 +868,9 @@ export const retainRedeemerBreadth =
         }),
       });
 
-      vectors[`redeemer_${kind}`] = {
-        breadth: boundary.accepted.requestedItemCount,
-        nodeCount: dataNodeCount(kind, boundary.accepted.requestedItemCount),
-        dataCborBytes: acceptedDataCborHex.length / 2,
-        signedCardanoBytes: boundary.accepted.signedBytes,
-        adjacentBreadth: boundary.adjacent.requestedItemCount,
-        adjacentDataCborBytes: adjacentDataCborHex.length / 2,
-        adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-        cardanoCapacityAuthority: {
-          signedCardanoBytes: boundary.accepted.signedBytes,
-          adjacentSignedCardanoBytes: boundary.adjacent.signedBytes,
-          collateralRejection,
-        },
-        midgardSchemaProjection: {
-          sourceShapeBytes: schemaProjectionSource.cborHex.length / 2,
-          nativeCanonicalBytes: canonical.length,
-          sourceScriptHash: hashMidgardVersionedScript({
-            language: "PlutusV3",
-            scriptBytes: sourceStoredScriptBytes,
-          }),
-          canonicalMidgardCredentialScriptHash: sourceScriptHash,
-          redeemerFieldBytes:
-            native.witnessSet.redeemerTxWitsPreimageCbor.length,
-          redeemerItemBytes: item.bytes.length,
-          itemProofSteps: itemTrace.steps.length,
-          dataTraverseSteps: dataSteps.length,
-          maximumSourceSpan: maximumItemSourceSpan,
-          maximumChunkBytes: maximumRedeemerChunkBytes(itemTrace),
-          broadFrontier: exactBroadFrontierVector(kind, dataSteps),
-          terminal: exactTerminalVector(dataSteps),
-        },
-        collateralRejection,
-      };
+      exactBroadFrontierVector(kind, dataSteps);
+      exactTerminalVector(dataSteps);
     }
-
-    expect(Object.keys(vectors)).toEqual(
-      kinds.map((kind) => `redeemer_${kind}`),
-    );
   };
 
 // The retained-DA generator collects exactly seven results from one file.

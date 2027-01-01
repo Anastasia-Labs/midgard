@@ -449,11 +449,8 @@ export const buildInputSetUniquenessStep02 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const withReferences =
+  const tx =
     referenceInputs.length === 0 ? base : base.readFrom([...referenceInputs]);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepCarriage.attach(withReferences)),
-  );
 
   const signed = await completeStep(tx, funding);
   if (

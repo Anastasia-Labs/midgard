@@ -227,7 +227,6 @@ export const buildActiveSlashingInputs = ({
     buildSlashing: (schedulerStartTime) => {
       const activeLayoutContext: OperatorSlashingLayoutContext = {
         operatorDirectoryAnchor: plan.removalPlan.anchor.utxo,
-        operatorDirectoryNode: plan.removalPlan.node.utxo,
         scheduler: plan.schedulerUtxo,
         schedulerPlan: plan.schedulerPlan,
         hubOracle: hubOracleUtxo,

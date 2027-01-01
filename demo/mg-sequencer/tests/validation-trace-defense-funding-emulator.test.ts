@@ -27,14 +27,17 @@ import {
   VALIDATION_TRACE_POCKET_COLLATERAL_LOVELACE,
   VALIDATION_TRACE_THREAD_FLOOR_LOVELACE,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/defender";
-import * as SDK from "@al-ft/midgard-sdk/da";
-import { CML, Data, generateEmulatorAccount } from "@lucid-evolution/lucid";
+import { CML, generateEmulatorAccount } from "@lucid-evolution/lucid";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { shouldSkipForDueValidationTraceDefense } from "../src/fibers/block-commitment.validation-trace-defense-pause.js";
 import { VALIDATION_TRACE_DEFEND_MARGIN_LOVELACE } from "../src/validation-trace-defense/funding.js";
 import { awaitEmulatorTipPastDeadline } from "./helpers/emulator-observed-tip.js";
 import { testDatabases } from "./helpers/l1-events-store.js";
+import {
+  ourThreadUnit,
+  threadOf,
+} from "./helpers/validation-trace-defense-play.js";
 import {
   at,
   type DefenseScene,
@@ -82,21 +85,6 @@ const topUpBase = async (s: DefenseScene, amount: bigint) => {
       .complete(),
   );
   await s.env.follow();
-};
-
-const threadOf = (s: DefenseScene, unit: string) => {
-  const utxo = s.liveByUnit(unit);
-  if (utxo === undefined) return undefined;
-  const { data } = Data.from(utxo.datum!, SDK.CaseThreadDatum);
-  return { utxo, thread: data! };
-};
-
-/** Our thread on the case `caseUnit` our Defend landed on. */
-const ourThreadUnit = async (s: DefenseScene, caseUnit: string) => {
-  const [defended] = await s.scene.h.funderLucid.utxosByOutRef([
-    { txHash: s.liveByUnit(caseUnit)!.txHash, outputIndex: 1 },
-  ]);
-  return Object.keys(defended!.assets).find((unit) => unit !== "lovelace")!;
 };
 
 const collateralOf = (txCbor: Buffer): string[] => {
@@ -191,13 +179,7 @@ describe("the validation-trace defender's funding", () => {
     // The Defend left the pocket one collateral output, and our thread.
     const [kept, ...noMore] = at(s, s.pocketAddress);
     expect(noMore).toStrictEqual([]);
-    const defendHash = s.liveByUnit(claim.caseUnit)!.txHash;
-    const [defended] = await s.scene.h.funderLucid.utxosByOutRef([
-      { txHash: defendHash, outputIndex: 1 },
-    ]);
-    const threadUnit = Object.keys(defended!.assets).find(
-      (unit) => unit !== "lovelace",
-    )!;
+    const threadUnit = await ourThreadUnit(s, claim.caseUnit);
 
     let reveals = 0;
     for (let move = 0; move < 40; move += 1) {

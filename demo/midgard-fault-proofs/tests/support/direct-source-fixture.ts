@@ -1,14 +1,19 @@
 import {
+  computeHash28,
   encodeMidgardFieldPreimage,
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
   encodeMidgardVersionedScript,
 } from "@al-ft/midgard-core";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
+import { encodeHeaderCbor } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
+import {
+  type DirectScriptMaterial,
+  prepareDirectScriptMaterial,
+} from "../../src/direct-script-derivation/material.js";
 import { buildDirectSourceIndexEvidence } from "../../src/direct-script-derivation/source-index.js";
 import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.reconstruct-da-payload.js";
 import {
@@ -17,6 +22,15 @@ import {
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
+
+/** The computation-thread unit of the block `material` is bound to. */
+export const directThreadUnit = (
+  policy: string,
+  material: Pick<DirectScriptMaterial, "sourceBound">,
+): string =>
+  policy +
+  "0000002b" +
+  computeHash28(encodeHeaderCbor(material.sourceBound.header)).toString("hex");
 
 /** Genuine sixteen-entry predecessor trie, eight actual items in each input
  * field, authenticated no-script None cases, duplicate reference/witness

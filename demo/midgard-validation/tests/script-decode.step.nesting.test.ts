@@ -9,6 +9,7 @@
  * nest. At the same size, a list nested many levels deep then takes no more
  * ticks per bit than one nested two levels deep.
  */
+import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { describe, expect, it } from "vitest";
 
 import { SCRIPT_DECODE_LANGUAGE_PLUTUS_V3 } from "../src/script-decode.step.js";
@@ -23,17 +24,8 @@ const SIZE = 2_048;
 const tag = (value: number): string => "1" + value.toString(2).padStart(4, "0");
 
 /** The Flat program wrapped in one definite CBOR byte string. */
-const script = (termBits: string): Buffer => {
-  const flat = Buffer.from(flatOfTermBits(termBits), "hex");
-  const n = flat.length;
-  const head =
-    n < 24
-      ? Buffer.from([0x40 + n])
-      : n < 256
-        ? Buffer.from([0x58, n])
-        : Buffer.from([0x59, n >> 8, n & 255]);
-  return Buffer.concat([head, flat]);
-};
+const script = (termBits: string): Buffer =>
+  encodeCbor(Buffer.from(flatOfTermBits(termBits), "hex"));
 
 /**
  * A constant list of `count` values, each `levels` lists deep around

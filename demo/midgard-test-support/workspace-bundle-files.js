@@ -36,7 +36,6 @@ export const workspacePackages = () => {
       name: pkg.name,
       directory: join(demoDirectory, entry.name),
       exports: pkg.exports ?? {},
-      dependencies: Object.keys(pkg.dependencies ?? {}),
     });
   }
   return packages;

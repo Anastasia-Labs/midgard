@@ -37,11 +37,10 @@ export const registerAcceptWriteTests = () => {
         Effect.gen(function* () {
           const rowCount = 2_048;
           const sql = yield* SqlClient.SqlClient;
-          const validTxCanonicalCbor = makeNativeSubmitTx().txCanonicalCbor;
+          const txCanonicalCbor = makeNativeSubmitTx().txCanonicalCbor;
           const txs = Array.from({ length: rowCount }, (_, index) => {
             const label = `accept.bulk-array-${index.toString()}`;
             const txId = databaseTxHash(label);
-            const txCanonicalCbor = validTxCanonicalCbor;
             const source = {
               [LedgerUtils.Columns.TX_ID]: databaseTxHash(`${label}.source`),
               [LedgerUtils.Columns.OUTREF]: databaseOutputReferenceId(
@@ -151,10 +150,9 @@ export const registerAcceptWriteTests = () => {
             value[2] = 0x80;
             return value;
           };
-          const validTxCanonicalCbor = makeNativeSubmitTx().txCanonicalCbor;
+          const txCanonicalCbor = makeNativeSubmitTx().txCanonicalCbor;
           const txs = [0, 1].map((index) => {
             const txId = binary(32, 17 + index);
-            const txCanonicalCbor = validTxCanonicalCbor;
             const source = {
               [LedgerUtils.Columns.TX_ID]: binary(32, 101 + index),
               [LedgerUtils.Columns.OUTREF]: binary(36, 131 + index),

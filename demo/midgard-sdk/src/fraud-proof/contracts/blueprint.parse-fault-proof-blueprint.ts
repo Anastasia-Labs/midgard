@@ -254,11 +254,10 @@ export const assertParameterShapes = (
 
 /**
  * Parameter application is pure — the applied script is a function of nothing
- * but the compiled code and the CBOR of the parameters — and it dominated
- * contract construction with the JavaScript applier (3–65 ms per validator,
- * ~14 s across a full fault-proof contract build; the wasm applier above cuts
- * that to roughly a tenth). Memoizing on the exact inputs therefore cannot
- * change any deployed byte: a cache hit is a proof the inputs were identical.
+ * but the compiled code and the CBOR of the parameters — and costly over a
+ * full fault-proof contract build. Memoizing on the exact inputs therefore
+ * cannot change any deployed byte: a cache hit is a proof the inputs were
+ * identical.
  * The arity guard above runs before the lookup on every call, cached or
  * not, so under-/over-application still fails closed.
  */

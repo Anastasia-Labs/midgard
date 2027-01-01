@@ -103,14 +103,13 @@ describe("canonical ledger output descriptor V1", () => {
       trailingByte: `825820${txIdHex}19000700`,
     };
 
-    for (const [label, hex] of Object.entries(rejected)) {
+    for (const hex of Object.values(rejected)) {
       expect(() =>
         buildCanonicalMidgardLedgerEntryOutputMaterial({
           outRef: Buffer.from(hex, "hex"),
           outputCbor: fixture.cbor,
         }),
       ).toThrow();
-      expect(label).toBeTruthy();
     }
   });
 

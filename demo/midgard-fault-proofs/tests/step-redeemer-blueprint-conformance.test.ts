@@ -234,10 +234,6 @@ describe("registered step redeemer twins against the blueprint", () => {
     expect([...UNPAIRED_TITLES].sort()).toEqual(titlesWithoutTwins());
   });
 
-  it("lists each unpaired title once", () => {
-    expect(new Set(UNPAIRED_TITLES).size).toBe(UNPAIRED_TITLES.length);
-  });
-
   it("allows only reports a convention pair still reaches", () => {
     expect(unreachedAllowances(STEP_REDEEMER_ALLOWANCES, PAIRS)).toEqual([]);
   });

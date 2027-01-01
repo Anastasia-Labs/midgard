@@ -1,6 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type DaBlock,
   daBlockEnvelope,
@@ -21,9 +21,14 @@ import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
   h28,
-  h32,
   outRefCbor,
 } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  historyEnvironment,
+  hubScriptAddress,
+  l1Observation,
+  syntheticUtxo,
+} from "./helpers/fabricated-event-fixture.js";
 
 // ## Aiken-measured fixture twins
 //
@@ -98,12 +103,6 @@ export const FI_STEP_04_STATE_CBOR =
 export const MM_STEP_04_STATE_CBOR =
   "d8799f581cbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb581cb50943cc7ac3d1b46b37e1b33223419dcb3d4dbd03564f4966918ec60a14d8799f58207a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a03ffd87a9f58200ee4d3827f036188d9d47734f69d3d0db79598a14864eb91595ccbe7f00f8335582089ccb485f7c52cf77b0bdec91ab262a90bc7b519e9b6fae5a2a03529833c68630fffff";
 
-export const DA_PROVENANCE: SDKFraudProof.EvidenceProvenance = {
-  trustClass: "public_or_permissionless_da",
-  sourceId: "retained-da-peer",
-  grade: "security",
-};
-
 export const DEPOSIT_POLICY_ID = h28(0x18);
 
 // ## Challenged-block fixtures
@@ -127,9 +126,7 @@ export type DepositsBlockFixture = {
   readonly depositsPhasRoot: string;
   readonly depositCount: bigint;
   readonly entries: readonly SDKDa.DaPayloadEntry[];
-  readonly block: DaBlock;
   readonly payloadEnvelopeCbor: Buffer;
-  readonly view: SDKDa.DaBlockView;
   readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
 };
 
@@ -183,40 +180,13 @@ export const buildDepositsBlockFixture = async ({
     depositsPhasRoot: counted.phasRoot,
     depositCount,
     entries,
-    block,
     payloadEnvelopeCbor,
-    view: await SDKDa.decodeDaBlockView(payloadEnvelopeCbor),
     observation: authenticatedHeaderObservation({
       ...base,
       header,
       headerHash,
     }),
   };
-};
-
-export const l1Observation = (
-  overrides: Partial<SDKFraudProof.AuthenticatedL1Observation> = {},
-): SDKFraudProof.AuthenticatedL1Observation => ({
-  schemaVersion: SDKFraudProof.CANONICAL_EVIDENCE_SOURCE_SCHEMA_VERSION,
-  sourceMode: "local_node",
-  provenance: {
-    trustClass: "authenticated_cardano_l1",
-    sourceId: "watcher-local-node",
-    grade: "security",
-  },
-  chainPoint: { slot: 4242n, blockHash: h32(9) },
-  confirmationDepth: 12,
-  ...overrides,
-});
-
-export const historyEnvironment = {
-  inlineLimitBytes: 512n,
-  maxPayloadBytes: 5000n,
-  maxPayloadNodes: 512n,
-  retentionAddress: credentialToAddress("Preview", {
-    type: "Script",
-    hash: h28(0xee),
-  }),
 };
 
 export const historyWitness = (anchor: UTxO): FabricatedDepositL1Witness => ({
@@ -264,11 +234,6 @@ export const absentIdentityWitness = (
 // **authentic hub oracle datum**, so the policy is never a caller's claim; these
 // literals exist to exercise exactly that read.
 
-const hubScriptAddress = (byte: number): SDK.AddressData => ({
-  paymentCredential: { ScriptCredential: [h28(byte)] as [string] },
-  stakeCredential: null,
-});
-
 const hubOracleDatumWithDepositPolicy = (
   depositScriptHash: string,
 ): SDK.HubOracleDatum => ({
@@ -296,24 +261,6 @@ const hubOracleDatumWithDepositPolicy = (
   reserve_observer: h28(0x1e),
   fee_accounts: h28(0x1f),
   fee_accounts_addr: hubScriptAddress(0x1f),
-});
-
-export const syntheticUtxo = ({
-  txIdByte,
-  outputIndex,
-  datum,
-  assets,
-}: {
-  readonly txIdByte: number;
-  readonly outputIndex: number;
-  readonly datum: string;
-  readonly assets: Record<string, bigint>;
-}): UTxO => ({
-  txHash: h32(txIdByte),
-  outputIndex,
-  address: "addr_test1_synthetic",
-  assets: { lovelace: 5_000_000n, ...assets },
-  datum,
 });
 
 export const hubOracleUtxoFixture = (

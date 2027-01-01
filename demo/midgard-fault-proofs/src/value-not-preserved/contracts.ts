@@ -5,7 +5,6 @@ import type { LinearFaultStepContract } from "../linear-fault-family.js";
 /** Human-readable family label used in every local failure message. */
 export const VALUE_NOT_PRESERVED_CATEGORY_LABEL = "value-not-preserved";
 
-/** One deployed step of the `value-not-preserved` chain. */
 /**
  * The already-resolved contracts a `value-not-preserved` submission needs.
  *

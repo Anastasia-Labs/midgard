@@ -203,66 +203,13 @@ export const decodeStoredNodeBody = (bytes: Uint8Array): StoredNode => {
   return stored;
 };
 
-const assertStoredNode = (value: unknown, hashHex: string): StoredNode => {
-  if (typeof value !== "object" || value === null || !("__kind" in value)) {
-    throw new Error(`MPF record ${hashHex} is not a node`);
-  }
-  const candidate = value as Record<string, unknown>;
-  if (
-    typeof candidate.prefix !== "string" ||
-    !/^[0-9a-f]*$/.test(candidate.prefix)
-  ) {
-    throw new Error(`MPF record ${hashHex} has a non-canonical prefix`);
-  }
-  if (candidate.__kind === "Leaf") {
-    if (
-      typeof candidate.key !== "string" ||
-      !/^(?:[0-9a-f]{2})*$/.test(candidate.key) ||
-      typeof candidate.value !== "string" ||
-      !/^(?:[0-9a-f]{2})*$/.test(candidate.value)
-    ) {
-      throw new Error(`MPF leaf ${hashHex} has invalid key/value hex`);
-    }
-    return {
-      __kind: "Leaf",
-      prefix: candidate.prefix,
-      key: candidate.key,
-      value: candidate.value,
-    };
-  }
-  if (
-    candidate.__kind !== "Branch" ||
-    !Array.isArray(candidate.children) ||
-    candidate.children.length !== 16 ||
-    candidate.children.some(
-      (child) => child !== null && !/^[0-9a-f]{64}$/.test(String(child)),
-    ) ||
-    !Number.isSafeInteger(candidate.size) ||
-    Number(candidate.size) < 0
-  ) {
-    throw new Error(`MPF branch ${hashHex} is invalid`);
-  }
-  return {
-    __kind: "Branch",
-    prefix: candidate.prefix,
-    children: candidate.children.map((child) =>
-      child === null ? null : String(child),
-    ),
-    size: Number(candidate.size),
-  };
-};
-
-/** Encodes a typed `StoredNode` with its 32-byte hash without redundant regex re-validation. */
+/** Encodes a typed `StoredNode` with its 32-byte hash in the
+ * `architecture-g-owner` wire record format. The node's shape is trusted, not
+ * validated. */
 export const encodeTrustedStoredNodeRecord = (
   hashHex: NodeHash,
   node: StoredNode,
 ): Buffer => encodeNodeInto(node, hashHex);
-
-/** Validates an untrusted value and encodes it in the `architecture-g-owner` wire record format. */
-export const encodeStoredNodeRecord = (
-  hashHex: NodeHash,
-  value: unknown,
-): Buffer => encodeNodeInto(assertStoredNode(value, hashHex), hashHex);
 
 const walkPromotionRecords = (
   bytes: Uint8Array,

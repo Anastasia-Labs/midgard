@@ -58,8 +58,6 @@ export type ValidationTraceDefenseState = Readonly<{
   shortfallLovelace?: bigint;
 }>;
 
-export { VALIDATION_TRACE_DEFENSE_LATE_MARGIN_MS };
-
 /** The last instant a Defend's lower bound may be: `started_at + C`. */
 export const validationTraceDefendByMs = (caseDatum: {
   readonly started_at: bigint;

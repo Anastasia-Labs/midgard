@@ -381,8 +381,7 @@ export const createSupervisor = (input: {
       if (marker !== null) {
         outcome = {
           kind: "completed",
-          terminalTxHash:
-            "terminalTxHash" in marker ? marker.terminalTxHash : null,
+          terminalTxHash: marker.terminalTxHash,
         };
       } else if (timing === "observe") {
         outcome = await observeAtMaturity(job, actuationPermit);
@@ -867,7 +866,7 @@ export const createSupervisor = (input: {
       }
     },
   };
-  const exposed = input.exposeUnsafeRunnerForTest
+  return input.exposeUnsafeRunnerForTest
     ? Object.freeze({
         ...supervisor,
         recoverExisting,
@@ -879,5 +878,4 @@ export const createSupervisor = (input: {
         },
       })
     : Object.freeze(supervisor);
-  return exposed;
 };

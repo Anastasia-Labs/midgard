@@ -11,6 +11,7 @@ import {
   HEX_28,
   HEX_32,
 } from "./native-index-artifact.js";
+import { exactKeys, naturalNumber, plainRecord } from "./plain-record.js";
 
 export const DOUBLE_WITHDRAW_ARTIFACT =
   "midgard-production-double-withdraw-artifact-v1" as const;
@@ -30,45 +31,8 @@ export type DoubleWithdrawArtifact = WorkflowJsonObject & {
   readonly entries: readonly DoubleWithdrawArtifactEntry[];
 };
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${label} must be a plain object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-const exactKeys = (
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[],
-  label: string,
-): void => {
-  const actual = Object.keys(value).sort();
-  const canonical = [...expected].sort();
-  if (
-    actual.length !== canonical.length ||
-    actual.some((key, index) => key !== canonical[index])
-  ) {
-    throw new Error(`${label} has unknown or missing fields`);
-  }
-};
-
-const natural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} is not a non-negative safe integer`);
-  }
-  return value as number;
-};
-
 const parseArtifact = (value: unknown): DoubleWithdrawArtifact => {
-  const artifact = record(value, "double-withdraw artifact");
+  const artifact = plainRecord(value, "double-withdraw artifact");
   exactKeys(
     artifact,
     [
@@ -90,7 +54,10 @@ const parseArtifact = (value: unknown): DoubleWithdrawArtifact => {
   }
   const entries = Object.freeze(
     artifact.entries.map((value, index) => {
-      const entry = record(value, `double-withdraw entry ${index.toString()}`);
+      const entry = plainRecord(
+        value,
+        `double-withdraw entry ${index.toString()}`,
+      );
       exactKeys(
         entry,
         ["keyCbor", "valueCbor"],
@@ -110,7 +77,7 @@ const parseArtifact = (value: unknown): DoubleWithdrawArtifact => {
       });
     }),
   );
-  const withdrawalCount = natural(
+  const withdrawalCount = naturalNumber(
     artifact.withdrawalCount,
     "double-withdraw withdrawal count",
   );
@@ -132,11 +99,11 @@ const parseArtifact = (value: unknown): DoubleWithdrawArtifact => {
       "double-withdraw withdrawals root",
     ),
     withdrawalCount,
-    firstLeafIndex: natural(
+    firstLeafIndex: naturalNumber(
       artifact.firstLeafIndex,
       "double-withdraw first leaf index",
     ),
-    secondLeafIndex: natural(
+    secondLeafIndex: naturalNumber(
       artifact.secondLeafIndex,
       "double-withdraw second leaf index",
     ),

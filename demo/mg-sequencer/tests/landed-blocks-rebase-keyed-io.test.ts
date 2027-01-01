@@ -41,6 +41,7 @@ import {
   ledgerStoreOf,
   ports,
   queueOf,
+  replayedOutcome,
   rootOf,
 } from "./landed-blocks-own.fixture.js";
 import {
@@ -191,29 +192,11 @@ it("processes a block and rebases onto it at the keys the rebase names, with no 
                 },
               ]),
             );
-            return {
-              kind: "replayed",
+            return replayedOutcome(
               after,
-              spent: [delta.spent.outref],
-              produced: [delta.produced],
-              depositIds: [],
-              withdrawals: [],
-              forcedIds: [],
-              named: { events: [], forced: [] },
-              txIds: [],
-              scriptChecks: {
-                context: {
-                  blockTimeMs: 0,
-                  blockSlot: 0n,
-                  expectedNetworkId: 0n,
-                  minFeeA: 0n,
-                  minFeeB: 0n,
-                  l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1_000 },
-                },
-                checks: [],
-                outputs: new Map(),
-              },
-            } as const;
+              [delta.spent.outref],
+              [delta.produced],
+            );
           }),
         rebase: recompute.rebaseIfDue,
       };

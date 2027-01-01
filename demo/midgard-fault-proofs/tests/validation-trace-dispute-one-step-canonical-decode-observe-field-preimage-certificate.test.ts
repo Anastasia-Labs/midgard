@@ -9,17 +9,11 @@
  * (validation-trace-dispute-one-step-canonical-decode-observe-copy-tier-2.test.ts
  * covers the redeemer field one publication carries, and the address-witness
  * field at the same bound). */
-import {
-  MIDGARD_CHUNK_BYTES_K,
-  MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES,
-} from "@al-ft/midgard-core/codec/native-tx-field-access";
+import { MIDGARD_MAX_TRANSACTION_AGGREGATE_FIELD_BYTES } from "@al-ft/midgard-core/codec/native-tx-field-access";
 import { Constr, Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import {
-  landed,
-  ownReadsOf,
-} from "./support/validation-trace-dispute-observe-copies.js";
+import { expectObservedFromPublications } from "./support/validation-trace-dispute-observe-copies.js";
 import { canonicalDecodeDrive } from "./support/validation-trace-dispute-one-step-canonical-decode-drive.js";
 import { redeemerDataForFieldPreimage } from "./support/validation-trace-dispute-redeemer-field.js";
 
@@ -70,19 +64,12 @@ describe("validation-trace dispute runner: the canonical-decode step after state
 
   it("observes the item from our publications of the field under its certificate", () => {
     const { scene } = drive.dispute();
-    const reads = ownReadsOf(scene, drive.cborOf(OBSERVE));
-    const chunks = reads.map(({ datumCbor }) =>
-      Buffer.from(Data.from<string>(datumCbor), "hex"),
-    );
-    expect(chunks).toHaveLength(Math.ceil(bytes / MIDGARD_CHUNK_BYTES_K));
-    expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(
+    expectObservedFromPublications({
+      scene,
+      observeCbor: drive.cborOf(OBSERVE),
+      observeBytes: drive.bytesOf(OBSERVE),
       bytes,
-    );
-    expect(drive.bytesOf(OBSERVE)).toBeLessThan(MIDGARD_CHUNK_BYTES_K);
-    const publishes = landed(scene).filter(({ hash }) =>
-      reads.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
-    );
-    expect(publishes.length).toBeGreaterThan(0);
+    });
   });
 
   it(

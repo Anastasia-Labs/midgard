@@ -86,7 +86,6 @@ export {
   PEER_TEST_TXS_PROTOCOL,
   peerRawRequest,
   post,
-  type PostReply,
   signedPeerRequest,
   submitTx,
   type TestOperator,
@@ -313,11 +312,9 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
     peerMultiaddr,
     p2pPort,
     p2pPrivateKey,
-    txsProtocolId,
     inventoryProtocolId,
     config,
     globals,
-    operator: options.operator,
     run,
     drain,
     admissions,
@@ -395,6 +392,19 @@ export type PeerNode = Awaited<ReturnType<typeof startPeerNode>>;
 export const startShardNode = async (options: PeerNodeOptions) => {
   await Effect.runPromise(provideDatabaseLayers(resetApplicationTables));
   return startPeerNode(options);
+};
+
+/** Polls `check` for up to 10 s. */
+export const eventually = async (
+  check: () => Promise<boolean>,
+  what: string,
+) => {
+  const deadline = performance.now() + 10_000;
+  while (!(await check())) {
+    if (performance.now() >= deadline)
+      throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 };
 
 export const buildChain = async (

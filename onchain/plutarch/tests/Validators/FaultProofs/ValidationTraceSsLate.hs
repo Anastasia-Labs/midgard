@@ -5,8 +5,7 @@
 yield validators (38 handlers @.spend@+@.else@ and @.withdraw@+@.else@)
 directly against @onchain/aiken/plutus.json@, plus direct runtime checks of
 monolithic library exports in
-"Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78" and
-"Midgard.FaultProof.ValidationMachine.ScriptSourcesLate912".
+"Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78".
 -}
 module Validators.FaultProofs.ValidationTraceSsLate (tests) where
 
@@ -21,9 +20,6 @@ import Kernels.VmSsRedeemerModel (
   chunkProofsForItem,
   descStepClaimD,
   hashItemControlModel,
-  itemCtrlD,
-  itemDescriptorD,
-  itemWitnessD,
   mkInitItemSpec,
   mkRedeemerItemCbor,
   merkleProofSiblings,
@@ -53,13 +49,6 @@ import Midgard.FaultProof.ValidationMachine.ScriptSourcesLate78 (
   pscriptSourcesStageEight,
   pscriptSourcesStageSeven,
   pverifyScriptSourcesStageSevenObserverSemanticsV1,
- )
-import Midgard.FaultProof.ValidationMachine.ScriptSourcesLate912 (
-  predeemerDescriptorMatchesCurrentPurpose,
-  pscriptSourcesStageEleven,
-  pscriptSourcesStageNine,
-  pscriptSourcesStageTen,
-  pscriptSourcesStageTwelve,
  )
 import Midgard.FaultProof.ValidationTrace.Yields (observerBoundRole, observerItemRole)
 import Midgard.Scripts (compiled)
@@ -100,7 +89,7 @@ import Validators.FaultProofs.ValidationTracePhaseACoreModel (
   siblingIn,
   spendCase,
  )
-import Validators.FaultProofs.ValidationTraceSsEarlyModel (sem2Params)
+import Validators.FaultProofs.ValidationTraceSsEarlyModel (mkEarlySpendTx, sem2Params)
 import Validators.FaultProofs.ValidationTraceSsLateModel (
   LateTx (..),
   descStepAuxD,
@@ -108,7 +97,6 @@ import Validators.FaultProofs.ValidationTraceSsLateModel (
   executionLeafHashM,
   mkDiscoverySpec,
   mkLateRejectTransition,
-  mkLateSpendTx,
   mkLateTransition,
   mkLateTx,
   mkLateYieldSpendTx,
@@ -369,22 +357,22 @@ stage7Tests =
    in [ spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_seven_finish_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts receive candidate emit -> cursor 0" Accept (mkLateSpendTx trFinCand noAuxD (mkNoAuxRed trFinCand) [] [])
-          , spendCase sem2Params "accepts empty candidate -> stage 8 discovery" Accept (mkLateSpendTx trFinSt8 noAuxD (mkNoAuxRed trFinSt8) [] [])
-          , spendCase sem2Params "accepts completed non-empty observer scan -> stage 8" Accept (mkLateSpendTx trFinWithObs noAuxD (mkNoAuxRed trFinWithObs) [] [])
-          , spendCase sem2Params "rejects incomplete observer scan" Reject (mkLateSpendTx trFinIncompObs noAuxD (mkNoAuxRed trFinIncompObs) [] [])
-          , spendCase sem2Params "rejects output_cursor < receive source_count" Reject (mkLateSpendTx trFinBadCur noAuxD (mkNoAuxRed trFinBadCur) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx trFinSt8 noAuxD (mkNoAuxRed trFinSt8) [siblingIn] [])
+          [ spendCase sem2Params "accepts receive candidate emit -> cursor 0" Accept (mkEarlySpendTx trFinCand noAuxD (mkNoAuxRed trFinCand) [] [])
+          , spendCase sem2Params "accepts empty candidate -> stage 8 discovery" Accept (mkEarlySpendTx trFinSt8 noAuxD (mkNoAuxRed trFinSt8) [] [])
+          , spendCase sem2Params "accepts completed non-empty observer scan -> stage 8" Accept (mkEarlySpendTx trFinWithObs noAuxD (mkNoAuxRed trFinWithObs) [] [])
+          , spendCase sem2Params "rejects incomplete observer scan" Reject (mkEarlySpendTx trFinIncompObs noAuxD (mkNoAuxRed trFinIncompObs) [] [])
+          , spendCase sem2Params "rejects output_cursor < receive source_count" Reject (mkEarlySpendTx trFinBadCur noAuxD (mkNoAuxRed trFinBadCur) [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx trFinSt8 noAuxD (mkNoAuxRed trFinSt8) [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_seven_receive_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts first candidate shB" Accept (mkLateSpendTx trRcv0 auxRcv0 redRcv0 [] [])
-          , spendCase sem2Params "accepts smaller candidate shA < shB" Accept (mkLateSpendTx trRcv1 auxRcv1 redRcv1 [] [])
-          , spendCase sem2Params "accepts larger item shB keeping shA" Accept (mkLateSpendTx trRcvKeep auxRcv0 redRcvKeep [] [])
-          , spendCase sem2Params "rejects wrong purpose_kind (2 != 3)" Reject (mkLateSpendTx trRcv0 auxRcvBadPk redRcvBadPk [] [])
-          , spendCase sem2Params "rejects bad Merkle siblings" Reject (mkLateSpendTx trRcv0 auxRcvBadSib redRcvBadSib [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx trRcv0 auxRcv0 redRcv0 [siblingIn] [])
+          [ spendCase sem2Params "accepts first candidate shB" Accept (mkEarlySpendTx trRcv0 auxRcv0 redRcv0 [] [])
+          , spendCase sem2Params "accepts smaller candidate shA < shB" Accept (mkEarlySpendTx trRcv1 auxRcv1 redRcv1 [] [])
+          , spendCase sem2Params "accepts larger item shB keeping shA" Accept (mkEarlySpendTx trRcvKeep auxRcv0 redRcvKeep [] [])
+          , spendCase sem2Params "rejects wrong purpose_kind (2 != 3)" Reject (mkEarlySpendTx trRcv0 auxRcvBadPk redRcvBadPk [] [])
+          , spendCase sem2Params "rejects bad Merkle siblings" Reject (mkEarlySpendTx trRcv0 auxRcvBadSib redRcvBadSib [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx trRcv0 auxRcv0 redRcv0 [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_seven_observer_semantic_v1.main"
@@ -685,53 +673,53 @@ stage8To12Tests =
    in [ spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_eight_finish_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts purpose_cursor == purpose_count -> stage 11" Accept (mkLateSpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [] [])
-          , spendCase sem2Params "rejects purpose_cursor < purpose_count" Reject (mkLateSpendTx tr8FinEarly noAuxD (mkNoAuxRed tr8FinEarly) [] [])
-          , spendCase sem2Params "rejects wrong stage (stage 9)" Reject (mkLateSpendTx tr8FinWrongSt noAuxD (mkNoAuxRed tr8FinWrongSt) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [siblingIn] [])
+          [ spendCase sem2Params "accepts purpose_cursor == purpose_count -> stage 11" Accept (mkEarlySpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [] [])
+          , spendCase sem2Params "rejects purpose_cursor < purpose_count" Reject (mkEarlySpendTx tr8FinEarly noAuxD (mkNoAuxRed tr8FinEarly) [] [])
+          , spendCase sem2Params "rejects wrong stage (stage 9)" Reject (mkEarlySpendTx tr8FinWrongSt noAuxD (mkNoAuxRed tr8FinWrongSt) [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr8Fin noAuxD (mkNoAuxRed tr8Fin) [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_eight_purpose_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts spend purpose (kind 0) -> stage 9" Accept (mkLateSpendTx tr8Purp0 aux8Purp0 red8Purp0 [] [])
-          , spendCase sem2Params "accepts receive purpose (kind 3) -> stage 9" Accept (mkLateSpendTx tr8Purp1 aux8Purp1 red8Purp1 [] [])
-          , spendCase sem2Params "rejects bad Merkle siblings" Reject (mkLateSpendTx tr8Purp0 aux8BadSib red8BadSib [] [])
-          , spendCase sem2Params "rejects empty subject" Reject (mkLateSpendTx tr8Purp0 aux8EmptySub red8EmptySub [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr8Purp0 aux8Purp0 red8Purp0 [siblingIn] [])
+          [ spendCase sem2Params "accepts spend purpose (kind 0) -> stage 9" Accept (mkEarlySpendTx tr8Purp0 aux8Purp0 red8Purp0 [] [])
+          , spendCase sem2Params "accepts receive purpose (kind 3) -> stage 9" Accept (mkEarlySpendTx tr8Purp1 aux8Purp1 red8Purp1 [] [])
+          , spendCase sem2Params "rejects bad Merkle siblings" Reject (mkEarlySpendTx tr8Purp0 aux8BadSib red8BadSib [] [])
+          , spendCase sem2Params "rejects empty subject" Reject (mkEarlySpendTx tr8Purp0 aux8EmptySub red8EmptySub [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr8Purp0 aux8Purp0 red8Purp0 [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_nine_native_match_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts inline native match -> stage 8 + bitmap bit" Accept (mkLateSpendTx tr9Nat aux9Nat red9Nat [] [])
-          , spendCase sem2Params "accepts reference native match -> stage 8" Accept (mkLateSpendTx tr9RefNat aux9RefNat red9RefNat [] [])
-          , spendCase sem2Params "rejects wrong physical source_index" Reject (mkLateSpendTx tr9NatWrongIdx aux9Nat red9NatWrongIdx [] [])
-          , spendCase sem2Params "rejects mismatched script_hash" Reject (mkLateSpendTx tr9Nat aux9NatBadHash red9NatBadHash [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9Nat aux9Nat red9Nat [siblingIn] [])
+          [ spendCase sem2Params "accepts inline native match -> stage 8 + bitmap bit" Accept (mkEarlySpendTx tr9Nat aux9Nat red9Nat [] [])
+          , spendCase sem2Params "accepts reference native match -> stage 8" Accept (mkEarlySpendTx tr9RefNat aux9RefNat red9RefNat [] [])
+          , spendCase sem2Params "rejects wrong physical source_index" Reject (mkEarlySpendTx tr9NatWrongIdx aux9Nat red9NatWrongIdx [] [])
+          , spendCase sem2Params "rejects mismatched script_hash" Reject (mkEarlySpendTx tr9Nat aux9NatBadHash red9NatBadHash [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr9Nat aux9Nat red9Nat [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_nine_effectful_match_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts MidgardV1 reference match -> stage 10" Accept (mkLateSpendTx tr9EffRef aux9EffRef red9EffRef [] [])
-          , spendCase sem2Params "accepts PlutusV3 inline match -> stage 10 + bitmap bit" Accept (mkLateSpendTx tr9EffInl aux9EffInl red9EffInl [] [])
-          , spendCase sem2Params "rejects Native language tag (0)" Reject (mkLateSpendTx tr9EffRef aux9EffNatLang red9EffNatLang [] [])
-          , spendCase sem2Params "rejects mismatched script_hash" Reject (mkLateSpendTx tr9EffRef aux9EffBadSh red9EffBadSh [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9EffInl aux9EffInl red9EffInl [siblingIn] [])
+          [ spendCase sem2Params "accepts MidgardV1 reference match -> stage 10" Accept (mkEarlySpendTx tr9EffRef aux9EffRef red9EffRef [] [])
+          , spendCase sem2Params "accepts PlutusV3 inline match -> stage 10 + bitmap bit" Accept (mkEarlySpendTx tr9EffInl aux9EffInl red9EffInl [] [])
+          , spendCase sem2Params "rejects Native language tag (0)" Reject (mkEarlySpendTx tr9EffRef aux9EffNatLang red9EffNatLang [] [])
+          , spendCase sem2Params "rejects mismatched script_hash" Reject (mkEarlySpendTx tr9EffRef aux9EffBadSh red9EffBadSh [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr9EffInl aux9EffInl red9EffInl [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_nine_mismatch_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts source hash mismatch -> cursor + 1" Accept (mkLateSpendTx tr9Mis aux9Mis red9Mis [] [])
-          , spendCase sem2Params "rejects when script_hash matches current" Reject (mkLateSpendTx tr9MisEq aux9Nat red9MisEq [] [])
-          , spendCase sem2Params "rejects bad source Merkle siblings" Reject (mkLateSpendTx tr9Mis aux9MisBadSib red9MisBadSib [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9Mis aux9Mis red9Mis [siblingIn] [])
+          [ spendCase sem2Params "accepts source hash mismatch -> cursor + 1" Accept (mkEarlySpendTx tr9Mis aux9Mis red9Mis [] [])
+          , spendCase sem2Params "rejects when script_hash matches current" Reject (mkEarlySpendTx tr9MisEq aux9Nat red9MisEq [] [])
+          , spendCase sem2Params "rejects bad source Merkle siblings" Reject (mkEarlySpendTx tr9Mis aux9MisBadSib red9MisBadSib [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr9Mis aux9Mis red9Mis [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_nine_missing_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts source_cursor == source_count -> ScriptSourceMissing(0,0)" Accept (mkLateSpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [] [])
-          , spendCase sem2Params "rejects source_cursor < source_count" Reject (mkLateSpendTx tr9MissEarly noAuxD (mkNoAuxRed tr9MissEarly) [] [])
-          , spendCase sem2Params "rejects wrong rejection reason coordinate" Reject (mkLateSpendTx tr9MissBadCoord noAuxD (mkNoAuxRed tr9MissBadCoord) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [siblingIn] [])
+          [ spendCase sem2Params "accepts source_cursor == source_count -> ScriptSourceMissing(0,0)" Accept (mkEarlySpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [] [])
+          , spendCase sem2Params "rejects source_cursor < source_count" Reject (mkEarlySpendTx tr9MissEarly noAuxD (mkNoAuxRed tr9MissEarly) [] [])
+          , spendCase sem2Params "rejects wrong rejection reason coordinate" Reject (mkEarlySpendTx tr9MissBadCoord noAuxD (mkNoAuxRed tr9MissBadCoord) [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr9Miss noAuxD (mkNoAuxRed tr9Miss) [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_ten_match_semantic_v1.main"
@@ -745,57 +733,57 @@ stage8To12Tests =
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_ten_mismatch_semantic_v1.main"
           sem3Params
-          [ spendCase sem3Params "accepts VerifyRedeemerScanBegin -> sets initial control hash" Accept (mkLateSpendTx tr10Begin aux10Begin red10Begin [] [])
+          [ spendCase sem3Params "accepts VerifyRedeemerScanBegin -> sets initial control hash" Accept (mkEarlySpendTx tr10Begin aux10Begin red10Begin [] [])
           , spendCase sem3Params "accepts intermediate header->tail step -> updates hash" Accept (mkLateYieldSpendTx tr10Mid auxSpendHdr red10Mid [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "accepts terminal non-matching redeemer -> cursor + 1" Accept (mkLateYieldSpendTx tr10TermMis auxMintTail red10TermMis [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "rejects terminal matching redeemer on mismatch validator" Reject (mkLateYieldSpendTx tr10MatchAsMis auxSpendTail red10MatchAsMis [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "rejects step arm missing yield withdrawal" Reject (mkLateYieldSpendTx tr10Mid auxSpendHdr red10Mid [] redStepYieldRef [])
-          , spendCase sem3Params "rejects begin arm when hash already set" Reject (mkLateSpendTx tr10BeginNonEmpty aux10Begin red10BeginNonEmpty [] [])
-          , spendCase sem3Params "rejects Cancel redeemer" Reject (mkLateSpendTx tr10Begin aux10Begin redCancel [] [])
-          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr10Begin aux10Begin red10Begin [siblingIn] [])
+          , spendCase sem3Params "rejects begin arm when hash already set" Reject (mkEarlySpendTx tr10BeginNonEmpty aux10Begin red10BeginNonEmpty [] [])
+          , spendCase sem3Params "rejects Cancel redeemer" Reject (mkEarlySpendTx tr10Begin aux10Begin redCancel [] [])
+          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr10Begin aux10Begin red10Begin [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_ten_missing_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts redeemer_cursor == redeemer_count -> RedeemerMissing(0,0)" Accept (mkLateSpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [] [])
-          , spendCase sem2Params "rejects redeemer_cursor < redeemer_count" Reject (mkLateSpendTx tr10MissEarly noAuxD (mkNoAuxRed tr10MissEarly) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [siblingIn] [])
+          [ spendCase sem2Params "accepts redeemer_cursor == redeemer_count -> RedeemerMissing(0,0)" Accept (mkEarlySpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [] [])
+          , spendCase sem2Params "rejects redeemer_cursor < redeemer_count" Reject (mkEarlySpendTx tr10MissEarly noAuxD (mkNoAuxRed tr10MissEarly) [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr10Miss noAuxD (mkNoAuxRed tr10Miss) [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_eleven_finish_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts source_cursor == source_count -> stage 12" Accept (mkLateSpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [] [])
-          , spendCase sem2Params "rejects source_cursor < source_count" Reject (mkLateSpendTx tr11FinEarly noAuxD (mkNoAuxRed tr11FinEarly) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [siblingIn] [])
+          [ spendCase sem2Params "accepts source_cursor == source_count -> stage 12" Accept (mkEarlySpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [] [])
+          , spendCase sem2Params "rejects source_cursor < source_count" Reject (mkEarlySpendTx tr11FinEarly noAuxD (mkNoAuxRed tr11FinEarly) [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr11Fin noAuxD (mkNoAuxRed tr11Fin) [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_eleven_source_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts used inline source -> cursor + 1" Accept (mkLateSpendTx tr11Src0 aux11Src0 red11Src0 [] [])
-          , spendCase sem2Params "accepts unused inline source -> UnusedScriptWitness(1)" Accept (mkLateSpendTx tr11Src1Unused aux11Src1 red11Src1Unused [] [])
-          , spendCase sem2Params "accepts reference source (origin 1) -> cursor + 1" Accept (mkLateSpendTx tr11Src2 aux11Src2 red11Src2 [] [])
-          , spendCase sem2Params "rejects wrong source_index (!= cursor)" Reject (mkLateSpendTx tr11Src0 aux11Src2 red11BadIdx [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr11Src0 aux11Src0 red11Src0 [siblingIn] [])
+          [ spendCase sem2Params "accepts used inline source -> cursor + 1" Accept (mkEarlySpendTx tr11Src0 aux11Src0 red11Src0 [] [])
+          , spendCase sem2Params "accepts unused inline source -> UnusedScriptWitness(1)" Accept (mkEarlySpendTx tr11Src1Unused aux11Src1 red11Src1Unused [] [])
+          , spendCase sem2Params "accepts reference source (origin 1) -> cursor + 1" Accept (mkEarlySpendTx tr11Src2 aux11Src2 red11Src2 [] [])
+          , spendCase sem2Params "rejects wrong source_index (!= cursor)" Reject (mkEarlySpendTx tr11Src0 aux11Src2 red11BadIdx [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr11Src0 aux11Src0 red11Src0 [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_twelve_finish_semantic_v1.main"
           sem2Params
-          [ spendCase sem2Params "accepts redeemer_cursor == redeemer_count -> NativeScripts" Accept (mkLateSpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [] [])
-          , spendCase sem2Params "rejects redeemer_cursor < redeemer_count" Reject (mkLateSpendTx tr12FinEarly noAuxD (mkNoAuxRed tr12FinEarly) [] [])
-          , spendCase sem2Params "rejects wrong successor phase" Reject (mkLateSpendTx tr12FinWrongPhase noAuxD (mkNoAuxRed tr12FinWrongPhase) [] [])
-          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [siblingIn] [])
+          [ spendCase sem2Params "accepts redeemer_cursor == redeemer_count -> NativeScripts" Accept (mkEarlySpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [] [])
+          , spendCase sem2Params "rejects redeemer_cursor < redeemer_count" Reject (mkEarlySpendTx tr12FinEarly noAuxD (mkNoAuxRed tr12FinEarly) [] [])
+          , spendCase sem2Params "rejects wrong successor phase" Reject (mkEarlySpendTx tr12FinWrongPhase noAuxD (mkNoAuxRed tr12FinWrongPhase) [] [])
+          , spendCase sem2Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr12Fin noAuxD (mkNoAuxRed tr12Fin) [siblingIn] [])
           ]
       , spendValidatorGroup
           "fraud_proofs/validation_trace/script_sources_stage_twelve_redeemer_semantic_v1.main"
           sem3Params
-          [ spendCase sem3Params "accepts VerifyRedeemerScanBegin -> sets initial control hash" Accept (mkLateSpendTx tr12Begin aux10Begin red12Begin [] [])
+          [ spendCase sem3Params "accepts VerifyRedeemerScanBegin -> sets initial control hash" Accept (mkEarlySpendTx tr12Begin aux10Begin red12Begin [] [])
           , spendCase sem3Params "accepts intermediate header->tail step -> updates hash" Accept (mkLateYieldSpendTx tr12Mid auxSpendHdr red12Mid [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "accepts terminal used redeemer -> cursor + 1" Accept (mkLateYieldSpendTx tr12Used auxSpendTail red12Used [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "accepts terminal unused redeemer -> UnusedRedeemer(1)" Accept (mkLateYieldSpendTx tr12Unused auxMintTail red12Unused [] redStepYieldRef [redStepYieldH])
           , spendCase sem3Params "rejects step arm missing yield withdrawal" Reject (mkLateYieldSpendTx tr12Mid auxSpendHdr red12Mid [] redStepYieldRef [])
-          , spendCase sem3Params "rejects begin arm bad Merkle siblings" Reject (mkLateSpendTx tr12Begin aux12BadSib red12BadSib [] [])
-          , spendCase sem3Params "rejects Cancel redeemer" Reject (mkLateSpendTx tr12Begin aux10Begin redCancel [] [])
-          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkLateSpendTx tr12Begin aux10Begin red12Begin [siblingIn] [])
+          , spendCase sem3Params "rejects begin arm bad Merkle siblings" Reject (mkEarlySpendTx tr12Begin aux12BadSib red12BadSib [] [])
+          , spendCase sem3Params "rejects Cancel redeemer" Reject (mkEarlySpendTx tr12Begin aux10Begin redCancel [] [])
+          , spendCase sem3Params "D2: same-name sibling thread refused" Reject (mkEarlySpendTx tr12Begin aux10Begin red12Begin [siblingIn] [])
           ]
       , yieldValidatorGroup
           "fraud_proofs/validation_trace/script_sources_redeemer_item_step_yield_v1.main"
@@ -835,7 +823,7 @@ libraryExportTests =
       sComm0 = h32 0x81
       sLeaf0 = sourceDescriptorLeafHashM 0 (cborInt 0) 0 shA 32 sComm0
       sPeaks = buildPeaks [sLeaf0]
-      (rs0, rs1, rs2, rCp0) = mkDescStepSpecs 0 1 0 0 redItemSpend0
+      (rs0, _, _, _) = mkDescStepSpecs 0 1 0 0 redItemSpend0
       rLeaf0 = redeemerItemLeafHashModel 0 rs0.riTotLen rs0.riComm
       rPeaks = buildPeaks [rLeaf0]
       mkSs st disc =
@@ -852,25 +840,6 @@ libraryExportTests =
       d8Fin = emptyDiscoverySpec {dsPurpCur = 1, dsExecCnt = 1, dsExecPeaks = buildPeaks [executionLeafHashM 0 pLeaf0 sLeaf0 ""], dsInlBmp = 1}
       st8Pre = mkSs 8 d8Fin
       tr8 = mkLateTransition lt 20 (exactSsControlM st8Pre) (exactSsControlM (mkSs 11 (resetDiscoveryM d8Fin)))
-
-      d9Pre = emptyDiscoverySpec {dsCurKind = 0, dsCurIdx = 0, dsCurSh = shA, dsCurSub = refKey0}
-      st9Pre = mkSs 9 d9Pre
-      tr9 = mkLateTransition lt 21 (exactSsControlM st9Pre) (exactSsControlM (mkSs 8 d8Fin))
-      aux9 = sourceAuxD 0 0 (cborInt 0) 0 shA 32 sComm0 []
-
-      d10Pre = d9Pre {dsSrcCur = 1, dsMatchSrc = 0, dsMatchLang = 3, dsMatchLeaf = sLeaf0, dsRedHash = hashItemControlModel rs1}
-      st10Pre = mkSs 10 d10Pre
-      exec10 = executionLeafHashM 3 pLeaf0 sLeaf0 rLeaf0
-      d10Post = resetDiscoveryM d10Pre {dsPurpCur = 1, dsRedBmp = 1, dsExecCnt = 1, dsExecPeaks = buildPeaks [exec10]}
-      tr10 = mkLateTransition lt 22 (exactSsControlM st10Pre) (exactSsControlM (mkSs 8 d10Post))
-      aux10 = Constr 18 [Constr 1 [], itemCtrlD rs1, itemWitnessD (Constr 1 []) (Just rCp0) Nothing]
-
-      d11Pre = d8Fin {dsSrcCur = 1}
-      st11Pre = mkSs 11 d11Pre
-      tr11 = mkLateTransition lt 23 (exactSsControlM st11Pre) (exactSsControlM (mkSs 12 d11Pre {dsRedCur = 0}))
-
-      st12Pre = mkSs 12 (d11Pre {dsRedCur = 1})
-      tr12 = mkNativeHandoffTransition lt 24 (exactSsControlM st12Pre) (encodeNativeFromSs st12Pre)
 
       s7MonoScript =
         compiled $
@@ -890,28 +859,14 @@ libraryExportTests =
       bool4Script fn =
         compiled $
           plam $ \pre wit aux ctrl -> pif (fn # pre # wit # aux # ctrl) (pcon PUnit) perror
-      matchDescScript =
-        compiled $
-          plam $ \descD discD -> pif (predeemerDescriptorMatchesCurrentPurpose # descD # discD) (pcon PUnit) perror
    in testGroup
-        "Monolithic library exports (ScriptSourcesLate78 & ScriptSourcesLate912)"
+        "Monolithic library exports (ScriptSourcesLate78)"
         [ testCase "pscriptSourcesStageSeven accepts observer 0" $
             assertBool "stage 7 mono" (evalBoolTerm s7MonoScript [stateD (fst3 trObs0), trd trObs0, auxObs0, ssControlD obs0Pre])
         , testCase "pverifyScriptSourcesStageSevenObserverSemanticsV1 accepts observer 0" $
             assertBool "stage 7 obs sem" (evalBoolTerm s7ObsSemScript [stateD (fst3 trObs0), trd trObs0, I 3, I 0, carObs])
         , testCase "pscriptSourcesStageEight accepts finish -> stage 11" $
             assertBool "stage 8 mono" (evalBoolTerm (bool4Script pscriptSourcesStageEight) [stateD (fst3 tr8), trd tr8, noAuxD, ssControlD st8Pre])
-        , testCase "pscriptSourcesStageNine accepts native match -> stage 8" $
-            assertBool "stage 9 mono" (evalBoolTerm (bool4Script pscriptSourcesStageNine) [stateD (fst3 tr9), trd tr9, aux9, ssControlD st9Pre])
-        , testCase "pscriptSourcesStageTen accepts redeemer tail match -> stage 8" $
-            assertBool "stage 10 mono" (evalBoolTerm (bool4Script pscriptSourcesStageTen) [stateD (fst3 tr10), trd tr10, aux10, ssControlD st10Pre])
-        , testCase "pscriptSourcesStageEleven accepts finish -> stage 12" $
-            assertBool "stage 11 mono" (evalBoolTerm (bool4Script pscriptSourcesStageEleven) [stateD (fst3 tr11), trd tr11, noAuxD, ssControlD st11Pre])
-        , testCase "pscriptSourcesStageTwelve accepts finish -> NativeScripts" $
-            assertBool "stage 12 mono" (evalBoolTerm (bool4Script pscriptSourcesStageTwelve) [stateD (fst3 tr12), trd tr12, noAuxD, ssControlD st12Pre])
-        , testCase "predeemerDescriptorMatchesCurrentPurpose matches spend 0 and rejects mint 0" $ do
-            assertBool "matches spend 0" (evalBoolTerm matchDescScript [itemDescriptorD rs2, Constr 0 [I 0, I 0, I 0, I 0, I 0, B shA, B refKey0, I (-1), I (-1), B "", I 0, I 0, B "", I 0, List []]])
-            assertBool "rejects mint 0" (not (evalBoolTerm matchDescScript [itemDescriptorD rs2, Constr 0 [I 0, I 0, I 0, I 1, I 0, B shA, B refKey0, I (-1), I (-1), B "", I 0, I 0, B "", I 0, List []]]))
         ]
 
 -- Top-level suite --------------------------------------------------------------

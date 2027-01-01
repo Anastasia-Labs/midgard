@@ -18,8 +18,6 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import Kernels.VmWitness1Model qualified as VmW
-import Midgard.FaultProof.ValidationTrace.Core (phaseCek)
 import PlutusCore qualified as PLC
 import PlutusCore.Evaluation.Machine.ExBudget (ExBudget (ExBudget))
 import PlutusLedgerApi.V3 (
@@ -38,7 +36,6 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
 import Testing.Differential (evaluated, preprodScripts, units)
 import Testing.Tx (Tx (..), emptyTx, mintingContext, rewardingContext, spendingContext)
-import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTraceCekCore1Model
 import Validators.FaultProofs.ValidationTraceCekRestModel qualified as RestM
 import Validators.FaultProofs.ValidationTraceNativeScriptsModel qualified as NsM
@@ -125,12 +122,6 @@ listG1TypeBS = "\x9f\x05\x09\xff"
 listG2TypeBS = "\x9f\x05\x0a\xff"
 blsG1TypeBS = "\x9f\x09\xff"
 blsG2TypeBS = "\x9f\x0a\xff"
-
-g1GenBS, g2GenBS, g1InfBS, g2InfBS :: ByteString
-g1GenBS = hexBS "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb"
-g2GenBS = hexBS "93e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc51051c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8"
-g1InfBS = BS.cons 0xc0 (BS.replicate 47 0)
-g2InfBS = BS.cons 0xc0 (BS.replicate 95 0)
 
 g1ScaleGen :: Integer -> ByteString
 g1ScaleGen k =
@@ -732,56 +723,6 @@ e2eBudgetParams = [List (map B e2eSemHashes19), B threadPolicyBS]
 e2eFailRootsParams = [List (map B e2eFailHashes8), B threadPolicyBS]
 e2eSettleParams = [B e2eAwardHashBS, List (map I e2eArmHopCounts16), B threadPolicyBS]
 
-mkE2eCekFrame ::
-  RestM.MachineStateSpec ->
-  RestM.MachineStateSpec ->
-  Data ->
-  Bool ->
-  (Data, Data, Data, Data)
-mkE2eCekFrame mPre mPost armWit isHaltError =
-  let nt = NsM.mkNtTx 0 SF.baseBody
-      shPlutusV3 = BS.replicate 28 0x32
-      dummyLeaf = h32 0x71
-      baseNc =
-        (NsM.mkBaseNativeCtrl nt [BS.replicate 28 0x11])
-          { VmW.ncPurposeCount = 2
-          , VmW.ncPurposePeaks = VmW.buildPeaks [dummyLeaf, dummyLeaf]
-          , VmW.ncExecutionCount = 2
-          , VmW.ncExecutionPeaks = VmW.buildPeaks [dummyLeaf, dummyLeaf]
-          , VmW.ncExecutionCursor = 2
-          , VmW.ncLanguageBitmap = 3
-          }
-      coreSpec =
-        VmW.CekWitnessSpec
-          { VmW.ckNatCtrl = baseNc
-          , VmW.ckCtxCtrl = ""
-          , VmW.ckExecCur = 0
-          , VmW.ckCompCpu = 1_000
-          , VmW.ckCompMem = 500
-          , VmW.ckActiveHash = RestM.hashMachineStateModel mPre
-          , VmW.ckProgHash = shPlutusV3
-          , VmW.ckCpuLim = 10_000_000_000
-          , VmW.ckMemLim = 14_000_000
-          , VmW.ckPurpKind = 0
-          , VmW.ckPurpIdx = 1
-          }
-      coreW = VmW.encodeCekWitnessModel coreSpec
-      preS = RestM.mkCekState nt phaseCek 30 coreW (1_000 + mPre.msCpu) (500 + mPre.msMem)
-      postS =
-        if isHaltError
-          then RestM.mkCekRejectPost preS (Constr 41 [I 0, I 1]) (1_000 + mPost.msCpu) (500 + mPost.msMem)
-          else
-            let nextW = VmW.encodeCekWitnessModel (coreSpec {VmW.ckActiveHash = RestM.hashMachineStateModel mPost})
-             in RestM.mkCekState nt phaseCek 31 nextW (1_000 + mPost.msCpu) (500 + mPost.msMem)
-      preMD = RestM.machineStateD mPre
-      postMD = RestM.machineStateD mPost
-      stepD = Constr 0 [preMD, postMD, armWit]
-      aux = Constr 12 [stepD]
-      trans = VmW.transitionD coreW (RestM.cekStateD postS)
-      resS = NsM.resolutionStateD (RestM.cekStateD preS) NsM.opHighOther (RestM.hashCekState postS)
-      prepS = NsM.preparedStateD resS (NsM.hashOneStepEvidence trans aux)
-   in (prepS, preMD, postMD, trans)
-
 -- Suite C: Item 2 Trigger B end-to-end (120x G1 & 65x G2 full pipeline) --------
 
 triggerBTests :: [TestTree]
@@ -830,7 +771,7 @@ triggerBTests =
                 }
             wit = builtinSuccessWitD tag [scV, ptV] resV noMaterialD
             witH = blake (serialiseD wit)
-            (prepS, preMD, postMD, trans) = mkE2eCekFrame mPre mPost wit False
+            (prepS, preMD, postMD, trans) = RestM.mkE2eCekFrame mPre mPost wit False
             mkB prog facts =
               RestM.coreBoundD
                 RestM.CoreBoundSpec
@@ -940,7 +881,7 @@ failureReachabilityTests =
       fPostM = RestM.MachineStateSpec 5 0 errorTermRootM emptyEnvRootM emptyContRootM 7 (1_000 + fCpu) (50 + fMem)
       fWit = builtinFailureWitD 92 [fScV, fPtV] noMaterialD
       fWitH = blake (serialiseD fWit)
-      (fPrep, fPreD, fPostD, fTrans) = mkE2eCekFrame fPreM fPostM fWit True
+      (fPrep, fPreD, fPostD, fTrans) = RestM.mkE2eCekFrame fPreM fPostM fWit True
       mkFB prog = RestM.coreBoundD (RestM.CoreBoundSpec fPrep fPreD fPostD fWitH 36 7 prog (Constr 0 []))
       fHop = msmFailHopD (msmFailStartD fScFull) [firstItem fLinks] (msmBadTargetD (fLinks !! 1) (intNodeD blsBadScalar) (Constr 0 [B (serialiseD (I blsBadScalar))]))
 
@@ -955,7 +896,7 @@ failureReachabilityTests =
       ePostM = RestM.MachineStateSpec 5 0 errorTermRootM emptyEnvRootM emptyContRootM 7 (1_000 + eCpu) (50 + eMem)
       eWit = builtinFailureWitD 87 [bV, eV, mV] gcdMat
       eWitH = blake (serialiseD eWit)
-      (ePrep, ePreD, ePostD, eTrans) = mkE2eCekFrame ePreM ePostM eWit True
+      (ePrep, ePreD, ePostD, eTrans) = RestM.mkE2eCekFrame ePreM ePostM eWit True
       mkEB prog = RestM.coreBoundD (RestM.CoreBoundSpec ePrep ePreD ePostD eWitH 36 7 prog (Constr 0 []))
    in [ portSpendWith
           "fraud_proofs/validation_trace/cek_core_step_semantic_v1.main"

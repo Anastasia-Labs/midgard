@@ -18,7 +18,6 @@ import {
   absentIdentityWitness,
   AUTHENTIC_INCLUSION_TIME,
   buildDepositsBlockFixture,
-  DA_PROVENANCE,
   DEPOSIT_POLICY_ID,
   FABRICATED_DEPOSIT_ID,
   FI_DEPOSITS_PHAS_ROOT,
@@ -30,7 +29,6 @@ import {
   HEADER_START_TIME,
   KEY_AUTHENTIC_DEPOSIT_ID,
   KEY_FABRICATED_DEPOSIT_ID,
-  l1Observation,
   MM_DEPOSITS_PHAS_ROOT,
   MM_DEPOSITS_ROOT,
   MM_LEAF,
@@ -43,6 +41,10 @@ import {
   presentEventWitness,
 } from "./fabricated-deposit.fabricated-deposit-evidence-admission.js";
 import { h28, h32 } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  DA_PROVENANCE,
+  l1Observation,
+} from "./helpers/fabricated-event-fixture.js";
 
 describe("fabricated-deposit proof plan", () => {
   it("builds a nonexistent-identity plan from an authenticated absence witness", async () => {

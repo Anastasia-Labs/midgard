@@ -509,10 +509,7 @@ export const inspectContracts = ({
         categoryFirstStepHash: zeroInputCategoryFirstStepHash,
         deploymentZeroInputScriptHash,
         deploymentZeroInputMatchesFirstStep,
-        steps: [
-          stepOutput("step01", contracts.zeroInput.steps[0]),
-          stepOutput("step02", contracts.zeroInput.steps[1]),
-        ],
+        steps: zeroInputSteps,
       },
       daHashPreimage: {
         categoryFirstStepHash: daHashPreimageCategoryFirstStepHash,

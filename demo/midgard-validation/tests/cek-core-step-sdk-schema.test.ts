@@ -201,7 +201,6 @@ describe("SDK CoreStepEvidenceSchema against the curated core-step programs", ()
 
   it("names every witness field as the machine does, for all 42 constructors", () => {
     const checked = new Set<bigint>();
-    let checkedSteps = 0;
     for (const program of programs) {
       program.steps.forEach(({ step, evidenceCbor }, index) => {
         expectSameNamedFields(
@@ -210,10 +209,8 @@ describe("SDK CoreStepEvidenceSchema against the curated core-step programs", ()
           `${program.label}[${index}]`,
         );
         checked.add(witnessConstructor(evidenceCbor));
-        checkedSteps += 1;
       });
     }
-    expect(checkedSteps).toBe(steps.length);
     expect(checked.size).toBe(42);
   });
 });

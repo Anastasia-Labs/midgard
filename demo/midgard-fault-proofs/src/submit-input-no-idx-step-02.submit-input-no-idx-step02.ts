@@ -214,13 +214,12 @@ export const buildInputNoIdxStep02 = async ({
   const txWithReferences =
     referenceInputs.length === 0
       ? txWithInputs
-      : txWithInputs.readFrom([...referenceInputs]);
-  const tx = txWithReferences.pay.ToContract(
+      : txWithInputs.readFrom(referenceInputs);
+  const completedTx = txWithReferences.pay.ToContract(
     chain.steps[2].spendingScriptAddress,
     { kind: "inline", value: step03Datum },
     threadAssets,
   );
-  const completedTx = stepScriptCarriage.attach(tx);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

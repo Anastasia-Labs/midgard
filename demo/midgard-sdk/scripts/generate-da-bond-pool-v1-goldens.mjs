@@ -26,6 +26,7 @@ import {
 import {
   blake2b224,
   blake2b256,
+  ceilDiv,
   CHALLENGE_ASSET_NAME_PREFIX_V1,
   concatBytes,
   daBondPoolDatumData,
@@ -61,9 +62,6 @@ const seeded = (label, length) =>
   (length === 28 ? blake2b224 : blake2b256)(
     utf8(`midgard-da-bond-pool-v1-golden/${label}`),
   );
-
-const ceilDiv = (numerator, denominator) =>
-  (numerator + denominator - 1n) / denominator;
 
 const withCbor = (shapes, key, toData) =>
   shapes.map((shape) => ({

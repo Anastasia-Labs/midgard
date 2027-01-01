@@ -13,8 +13,6 @@ import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
-  EMPTY_LEDGER_ROOT,
-  type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
@@ -35,6 +33,11 @@ import {
   runtimeManifestFixture,
 } from "./da-payload-libp2p-producer.manifest-fixture.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
+import {
+  keepLedger,
+  type LedgerEntry,
+  pairs,
+} from "./helpers/ledger-install.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
@@ -86,32 +89,17 @@ describe("LEDGER_SNAPSHOT_PEERS", () => {
   });
 });
 
-type Entry = { readonly outRef: Buffer; readonly output: Buffer };
-
-const entriesOf = (count: number): Entry[] =>
+const entriesOf = (count: number): LedgerEntry[] =>
   Array.from({ length: count }, (_, n) => ({
     outRef: makeOutRefCbor(simDigest(`libp2p-take-in:${n.toString()}`), n % 3),
     output: makeOutput(BigInt(2_000_000 + n)),
   }));
 
-const keep = async (store: LedgerStore, entries: readonly Entry[]) => {
-  const ledger = await (
-    await store.at(EMPTY_LEDGER_ROOT)
-  ).apply(entries.map((entry) => ({ type: "insert" as const, ...entry })));
-  await store.persist(ledger);
-  return ledger.root;
-};
-
-const pairs = (rows: readonly Entry[]) =>
-  rows
-    .map((row) => [row.outRef.toString("hex"), row.output.toString("hex")])
-    .sort(([left], [right]) => (left! < right! ? -1 : 1));
-
 describe("a node takes in a peer's ledger over libp2p", () => {
   it("dials the configured peers in order from its DA host and installs the first one's ledger that serves it", async () => {
     const entries = entriesOf(300);
     const store = createLedgerStore(createMemoryLedgerStorage());
-    const root = await keep(store, entries);
+    const root = await keepLedger(store, entries);
     const directory = await mkdtemp(join(tmpdir(), "ledger-take-in-libp2p-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
 

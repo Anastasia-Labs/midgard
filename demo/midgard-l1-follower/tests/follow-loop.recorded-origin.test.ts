@@ -6,21 +6,17 @@
 import type { ChainSyncEvent } from "@al-ft/l1-node-transport";
 import { describe, expect, it } from "vitest";
 
-import {
-  type FactStore,
-  type FollowStatus,
-  openSqliteFactStore,
-  type OriginConfig,
-} from "../src/index.js";
+import { type FactStore, type OriginConfig } from "../src/index.js";
 import {
   buildForkSteps,
   forkCorpus,
   SIM_ORIGIN,
-  simStoreOptions,
 } from "../src/testing/index.js";
 import {
   appliedAll,
   follow,
+  openStore,
+  reasons,
   script,
   simOrigin,
 } from "./support/follow-loop.js";
@@ -31,15 +27,6 @@ const corpus = forkCorpus(SIM_K);
 const short: readonly ChainSyncEvent[] = buildForkSteps(corpus[0]!.scenario, [
   FIXTURE_PROJECTION,
 ]).steps.map((step) => step.event);
-
-const openStore = (): FactStore =>
-  openSqliteFactStore({
-    ...simStoreOptions([FIXTURE_PROJECTION], SIM_K, "sqlite"),
-    path: ":memory:",
-  });
-
-const reasons = (status: FollowStatus): string[] =>
-  status.readiness.map((r) => r.reason);
 
 /** Follows the whole scenario on a fresh store, from the simulated origin. */
 const followAll = async (

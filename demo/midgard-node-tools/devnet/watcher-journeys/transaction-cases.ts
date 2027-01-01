@@ -221,8 +221,6 @@ const buildJourneyTransaction = async (
   return checkedJourneyConstruction(block, block.postLedgerEntries);
 };
 
-export { buildJourneyScriptTransaction } from "./script-cases.js";
-
 export const buildJourneyTransactionFault = async (
   input: JourneyTransactionInput & { category: JourneyTransactionCategory },
 ) => {

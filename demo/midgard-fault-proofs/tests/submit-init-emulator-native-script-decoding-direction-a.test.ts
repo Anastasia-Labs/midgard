@@ -37,14 +37,11 @@ import { publishRemovalReferenceScripts } from "./support/emulator/reference-scr
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { decodingMalformedMultiChunkItem } from "./support/native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 import {
+  decodingProverDeps,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
 } from "./support/native-script-decoding-emulator.setup-decoding-scenario.js";
-import {
-  NATIVE_SCRIPT_DECODING_PROVER_POLICY_DEFAULTS,
-  type NativeScriptDecodingProverDeps,
-} from "./support/native-script-decoding-prover.locate-native-script-decoding-thread.js";
 import { proveNativeScriptDecodingFault } from "./support/native-script-decoding-prover.prove-native-script-decoding-fault.js";
 import { publishProofChunks } from "./support/submit-steps.js";
 import {
@@ -57,14 +54,6 @@ import {
   submitNativeScriptDecodingStep03OpenSubject,
   submitNativeScriptDecodingStep04,
 } from "./support/submit-steps.native-script-decoding.js";
-
-/** The emulator has no L1 depth or maturity to observe; both gates are off. */
-const EMULATOR_PROVER_POLICY = {
-  ...NATIVE_SCRIPT_DECODING_PROVER_POLICY_DEFAULTS,
-  minSettlementDepth: 0n,
-  maturityGuardFactor: 0,
-  maxThreadBudgetLovelace: null,
-};
 
 describe("native-script-decoding direction-A emulator lifecycle", () => {
   it("proves a wrongful acceptance through the proving core, mints the permanent fraud-proof token, and removes the fraudulent commitment", async () => {
@@ -84,7 +73,7 @@ describe("native-script-decoding direction-A emulator lifecycle", () => {
       referenceScriptItemBytes: item,
       source: { kind: "normal" },
     });
-    const { block, ledger, setup } = scenario;
+    const { block, setup } = scenario;
 
     // The plan the fixture pins: two chunks, one Scan segment, and a windowed
     // verdict — the direction-A machine route in its smallest honest shape.
@@ -130,42 +119,10 @@ describe("native-script-decoding direction-A emulator lifecycle", () => {
       estimatedThreadTxCount: 6,
     };
     const journal: string[] = [];
-    const deps: NativeScriptDecodingProverDeps = {
-      lucid: proverLucid,
-      blueprint: realBlueprint,
-      network,
-      contracts: decoding,
-      category,
-      catalogue: {
-        policyId: harness.contracts.fraudProofCatalogue.policyId,
-        spendingScriptAddress:
-          harness.contracts.fraudProofCatalogue.spendingScriptAddress,
-        root: catalogue.root,
-      },
-      signer: proverSigner,
-      evidence: {
-        txInclusion: async () => {
-          if (block.txInclusion === null) {
-            throw new Error("normal-source fixture carries no tx inclusion");
-          }
-          return block.txInclusion;
-        },
-        reconstruction: async () => block.reconstruction,
-        subjectTx: async () => ({
-          nativeTxCompactCbor: block.nativeTxCompactCbor,
-          subjectFieldInputs: scenario.subjectFieldInputs,
-        }),
-        descriptor: async () => ({
-          descriptorCbor: ledger.descriptorCbor,
-          referenceScriptItemBytes: item,
-        }),
-        ledgerTrie: async () => ledger.trie,
-      },
-      observations: {},
-      journal: (event) => {
-        journal.push(`${event.phase}:${event.message}`);
-      },
-      policy: EMULATOR_PROVER_POLICY,
+    const deps = decodingProverDeps({
+      harness,
+      scenario,
+      referenceScriptItemBytes: item,
       referenceScriptUtxos: {
         step01: step01Ref,
         step02: step02Ref,
@@ -174,8 +131,10 @@ describe("native-script-decoding direction-A emulator lifecycle", () => {
         step03AdvanceOrClose: step03AdvanceOrCloseRef,
         step04: step04Ref,
       },
-      witnessReferenceScripts: harness.witnessReferenceScripts,
-    };
+      journal: (event) => {
+        journal.push(`${event.phase}:${event.message}`);
+      },
+    });
 
     const outcome = await Effect.runPromise(
       proveNativeScriptDecodingFault(finding, deps),

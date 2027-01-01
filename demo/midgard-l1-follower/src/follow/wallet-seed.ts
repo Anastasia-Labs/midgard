@@ -194,8 +194,6 @@ export const seedWallets = async (
   }
 };
 
-export { withTrackedAddresses };
-
 /** A running seed: since when, and the point its ledger read is at (null while it waits for the writer lane). */
 export type WalletSeedInFlight = Readonly<{
   at: Point | null;

@@ -140,28 +140,20 @@ describe("withdrawal-mistag cancel and resume", () => {
       threadOutRef: step01.nextThreadOutRef,
       referenceScriptUtxo: refs[1],
     });
-    // JSON round-trips are process boundaries: no mutable cursor or in-memory
-    // machine survives, only the authenticated live out-ref.
-    const afterStep02 = JSON.parse(
-      JSON.stringify({ threadOutRef: step02.nextThreadOutRef }),
-    ) as { readonly threadOutRef: string };
     const step03 = await buildAndSubmit(buildWithdrawalMistagStep03, {
       lucid: harness.proverLucid,
       contracts: harness.withdrawalMistag,
       signer: harness.proverSigner,
       prepared: scenario.prepared,
-      threadOutRef: afterStep02.threadOutRef,
+      threadOutRef: step02.nextThreadOutRef,
       referenceScriptUtxo: refs[2],
     });
-    const afterStep03 = JSON.parse(
-      JSON.stringify({ threadOutRef: step03.nextThreadOutRef }),
-    ) as { readonly threadOutRef: string };
     const step04 = await buildAndSubmit(buildWithdrawalMistagStep04, {
       lucid: harness.proverLucid,
       contracts: harness.withdrawalMistag,
       signer: harness.proverSigner,
       prepared: scenario.prepared,
-      threadOutRef: afterStep03.threadOutRef,
+      threadOutRef: step03.nextThreadOutRef,
       referenceScriptUtxo: refs[3],
     });
     const fraud = await buildAndSubmit(buildWithdrawalMistagStep05, {

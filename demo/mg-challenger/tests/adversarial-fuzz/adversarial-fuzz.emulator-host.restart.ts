@@ -342,13 +342,13 @@ export const driveWatcherFaultProof = async ({
   readonly deployment: PublishedEmulatorDeployment;
   readonly application: WatcherFaultProofApplication;
   readonly decision: HeaderFaultDecision;
-  readonly observations?: BuiltStateQueueObservations;
+  readonly observations: BuiltStateQueueObservations;
   readonly hubOraclePolicyId: string;
   readonly headerHash: string;
   readonly watcherConfigPath: string;
   readonly restartAfterTx?: number;
-  readonly setSubmitHook?: (hook: SubmitHook | undefined) => void;
-  readonly createFreshApplication?: () => Promise<WatcherFaultProofApplication>;
+  readonly setSubmitHook: (hook: SubmitHook | undefined) => void;
+  readonly createFreshApplication: () => Promise<WatcherFaultProofApplication>;
   readonly onApplicationReplaced?: (app: WatcherFaultProofApplication) => void;
 }>): Promise<DrivenProofOutcome> => {
   if (restartAfterTx === undefined || restartAfterTx <= 0) {
@@ -377,15 +377,6 @@ export const driveWatcherFaultProof = async ({
     return { terminal, activeApplication: application, restarted: false };
   }
 
-  if (
-    observations === undefined ||
-    setSubmitHook === undefined ||
-    createFreshApplication === undefined
-  ) {
-    throw new Error(
-      "driveWatcherFaultProof with restartAfterTx requires observations, setSubmitHook, and createFreshApplication",
-    );
-  }
   const session = createRestartSession({
     deployment,
     application,

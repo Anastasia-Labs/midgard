@@ -4,8 +4,10 @@ import {
   deriveMidgardNativeTxFaultEvidenceMaterial,
   midgardFieldCommitment,
 } from "@al-ft/midgard-core";
-import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core/codec/forced";
-import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
+import {
+  decodeMidgardForcedTxCompact,
+  deriveMidgardForcedTxFaultEvidenceMaterial,
+} from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
@@ -13,7 +15,6 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
-import { requireLinearFaultThreadUtxo } from "../linear-fault-family.js";
 import { PLUTUS_SCRIPT_ITEM_KIND_REFERENCE_SCRIPT } from "../script-decode/item-record.js";
 import { transactionsForDiagnosis } from "../transaction-diagnosis.js";
 import type { CanonicalViolationDetection } from "../workflow/classification.js";
@@ -27,7 +28,6 @@ import {
   type WitnessScriptDecodingAction,
   type WitnessScriptDecodingEvidence,
   witnessScriptDecodingEvidenceCloses,
-  type WitnessScriptDecodingObservation,
 } from "./witness-script-decoding.js";
 import { type WitnessScriptDecodingAuthenticatedSource } from "./workflow.derive-witness-script-decoding-authenticated-source.js";
 import {
@@ -165,9 +165,8 @@ export const detectWitnessScriptDecodingCompleteReplay = (
 
 export type WitnessScriptDecodingRuntimeLoader = Readonly<{
   config: LoadManifestBoundWitnessScriptDecodingConfig;
-  observe: (identity: string) => Promise<WitnessScriptDecodingObservation>;
   resolveStage: (input: {
-    readonly action: Exclude<WitnessScriptDecodingAction, "done"> | "cancel";
+    readonly action: Exclude<WitnessScriptDecodingAction, "done">;
     readonly evidence: WitnessScriptDecodingEvidence;
   }) => Promise<WitnessScriptDecodingAuthenticatedStage>;
 }>;
@@ -236,24 +235,10 @@ export const createWitnessScriptDecodingRawL1StageResolver =
           source.forcedMembership,
           "authenticated forced membership",
         ),
-        forcedDirection: required(
-          source.forcedDirection,
-          "authenticated forced direction",
-        ),
       };
     }
-    const thread = await requireLinearFaultThreadUtxo({
-      lucid: config.lucid,
-      contracts: config.contracts,
-      categoryId: config.binding.resolvedContracts.category.categoryId,
-      family: "witness-script-decoding",
-      stepIndex: 0,
-      threadOutRef: stage.threadOutRef,
-    });
     return {
       ...common,
-      threadUtxo: thread.threadUtxo,
-      threadToken: thread.threadToken,
       stateQueueBlockOutRef: stage.stateQueueBlockOutRef,
       acceptedInclusion: required(
         source.acceptedInclusion,

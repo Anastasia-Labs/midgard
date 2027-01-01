@@ -13,8 +13,6 @@ transitions for the @direct_script_derivation@ family (P050 + P051):
   @advance_field_v1@, @finish_v1@)
 * @onchain/aiken/lib/midgard/fraud-proofs/direct-script-derivation/purpose-workers.ak@
   (@lookup_v1@ with strict @Option<SourceV1>@ shape check per @PORT-STATE.md@)
-
-Reusable by @P050-dsd-source@, @P051-dsd-source@, and downstream DSD families.
 -}
 module Midgard.FaultProof.DirectScriptDerivation.Source (
   -- * Strict @SourceV1@ shape validation (for @source_lookup@)

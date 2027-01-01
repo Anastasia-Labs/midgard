@@ -3,7 +3,7 @@ whose script holds a constant list, walked a tick a Walk, transcribed: the
 language, the script, the fuel, and for each of the first Walks (at most 40)
 the frames it reveals and the hash of the run datum it writes.
 -}
-module Validators.ScriptDecode.ListGolden (Golden (..), goldenRows) where
+module Validators.ScriptDecode.ListGolden (Golden (..), goldenRows, hex) where
 
 import Data.ByteString (ByteString)
 import Data.ByteString.Base16 qualified as Base16

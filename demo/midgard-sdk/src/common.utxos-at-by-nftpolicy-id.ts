@@ -66,9 +66,6 @@ const validateProviderUtxos = (value: unknown): UTxO[] => {
   return value as UTxO[];
 };
 
-/**
- * Silently drops the UTxOs without proper authentication NFTs.
- */
 const addressOrCredentialLabel = (
   addressOrCred: Address | Credential,
 ): string =>
@@ -76,6 +73,9 @@ const addressOrCredentialLabel = (
     ? addressOrCred
     : `${addressOrCred.type}:${addressOrCred.hash}`;
 
+/**
+ * Silently drops the UTxOs without proper authentication NFTs.
+ */
 export const utxosAtByNFTPolicyId = (
   lucid: LucidEvolution,
   addressOrCred: Address | Credential,

@@ -18,6 +18,7 @@ import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.subm
 import { transitionDepositOpening } from "../src/transition-trace/history-opening.js";
 import { transitionTraceByteChunks } from "../src/transition-trace/proof-carriage.js";
 import { network } from "./support/emulator/blueprints.js";
+import { churnHistoryPointer } from "./support/emulator/churn-history-pointer.js";
 import {
   alignUnixTimeToEmulatorSlotBoundary,
   expectSingleUtxoWithUnit,
@@ -29,9 +30,7 @@ import {
   prepareFamilyHistory,
 } from "./support/emulator/family-history.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { insertHistoryFillerAfter } from "./support/emulator/history-pair.js";
-import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
+import { enforceTransactionLimits } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
@@ -68,21 +67,7 @@ describe("applied transition history", () => {
           alwaysFraudProofCatalogue: true,
         },
       });
-      const submit = h.emulator.submitTx.bind(h.emulator);
-      h.emulator.submitTx = async (cbor) => {
-        const measurement = measureCompleteSignedTransaction(cbor);
-        expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-          EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-        );
-        expect(measurement.executionMemory).toBeLessThanOrEqual(
-          EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-        );
-        expect(measurement.executionSteps).toBeLessThanOrEqual(
-          EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-        );
-        const txHash = await submit(cbor);
-        return txHash;
-      };
+      enforceTransactionLimits(h.emulator);
       const assetPolicy = scriptFromNative({
         type: "sig",
         keyHash: h.proverSigner.paymentKeyHash,
@@ -216,7 +201,6 @@ describe("applied transition history", () => {
         signer: h.proverSigner,
         witnessReferenceScripts: h.witnessReferenceScripts,
       };
-      // Our chunk publications, claimed as we make them.
       const init = await submitInit({
         ...common,
         fraudCategory: "transitionTrace",
@@ -272,39 +256,13 @@ describe("applied transition history", () => {
       ).toEqual(admitted.captured.commitment);
       // After capture, permissionless successor insertion spends the exact Order.
       // Its immutable facts and funds survive; the old pointer is no longer usable.
-      const protectedUntil = admitted.witness.anchor.node.protected_until;
-      const targetTime = Number(protectedUntil) + 61_000;
-      if (h.emulator.now() < targetTime)
-        h.emulator.awaitSlot(Math.ceil((targetTime - h.emulator.now()) / 1000));
-      const fillerKey = "ff".repeat(32);
-      const churn = await insertHistoryFillerAfter(
-        {
-          applied: history.applied,
-          scripts: history.scripts,
-          lucid: h.proverLucid,
-          hub,
-          owner: h.proverSigner.paymentKeyHash,
-          funding: async () =>
-            (await h.proverLucid.wallet().getUtxos()).filter(
-              (utxo) => utxo.datum == null && utxo.scriptRef == null,
-            ),
-          bounds: () => {
-            const lower = h.emulator.now() - 60_000;
-            const validTo = h.emulator.now() + 10_000;
-            return {
-              lower,
-              validTo,
-              protectedUntil:
-                BigInt(validTo - 1) + history.recipes[0]!.protectionDurationMs,
-            };
-          },
-        },
-        "Deposit",
-        admitted.witness,
-        fillerKey,
-        [],
-      );
-      await history.submit(churn);
+      await churnHistoryPointer({
+        h,
+        history,
+        hub,
+        kind: "Deposit",
+        witness: admitted.witness,
+      });
       expect(
         await h.proverLucid.utxosByOutRef([admitted.witness.anchor.utxo]),
       ).toHaveLength(0);

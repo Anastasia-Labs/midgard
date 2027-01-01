@@ -8,20 +8,10 @@
  */
 import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { LOCAL_FAULT_RUN_LIMIT } from "@al-ft/midgard-fault-proofs/local-fault-bound";
-import { HttpServerResponse } from "@effect/platform";
 import { SqlClient } from "@effect/sql";
-import {
-  Deferred,
-  Effect,
-  Exit,
-  Fiber,
-  Logger,
-  TestClock,
-  TestContext,
-} from "effect";
+import { Deferred, Effect, Fiber, TestClock, TestContext } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { withStartupHttpServer } from "../src/commands/listen.startup-http.js";
 import { COMMIT_WORKER_SOURCE } from "../src/fibers/block-commitment.worker-readiness.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Globals } from "../src/services/globals.globals.js";
@@ -30,7 +20,6 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import { findTransientBudgetExhausted } from "../src/services/transient-exhaustion.js";
 import type { CommitLucidFactory } from "../src/workers/commit-block-header.pending-user-event-counts-up-to.js";
 import {
   captureCommitWorkerFailure,
@@ -41,6 +30,7 @@ import type {
   WorkerInput,
   WorkerOutput,
 } from "../src/workers/utils/commit-block-header.js";
+import { servingExit } from "./commit-worker.withdrawal-attempt.fixture.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
 /** The verifier initialisation each run sees, when the test sets one. */
@@ -102,35 +92,6 @@ const runOnTestClock = (beforeMs: number) =>
       return { early, output: yield* Fiber.join(fiber) };
     }).pipe(Effect.provide(TestContext.TestContext)),
   );
-
-/** The serving node's exit once `globals` signalled exhaustion, as
- * `runListen` races it, and the lines it logged. */
-const servingExit = async (globals: Globals) => {
-  const messages: unknown[] = [];
-  const exit = await Effect.runPromiseExit(
-    withStartupHttpServer(0, (startup) =>
-      Effect.gen(function* () {
-        yield* startup.publish(
-          Effect.succeed(HttpServerResponse.unsafeJson({ ready: true })),
-        );
-        return yield* Effect.raceFirst(
-          Effect.never,
-          Deferred.await(globals.TRANSIENT_EXHAUSTION),
-        );
-      }),
-    ).pipe(
-      Effect.provide(
-        Logger.replace(
-          Logger.defaultLogger,
-          Logger.make(({ message }) => {
-            messages.push(message);
-          }),
-        ),
-      ),
-    ),
-  );
-  return { exit, messages: messages.flat() };
-};
 
 const FAULT = {
   type: "FailureOutput",
@@ -195,10 +156,11 @@ describe("a commit worker run's wait for its Ed25519 verifier", () => {
         takeCommitWorkerOutput(globals, output);
         expect(await exhausted()).toBe(index === LOCAL_FAULT_RUN_LIMIT);
       }
-      const { exit, messages } = await servingExit(globals);
-      expect(
-        Exit.isFailure(exit) && findTransientBudgetExhausted(exit.cause),
-      ).toMatchObject({ source: COMMIT_WORKER_SOURCE, reason: EXIT_REASON });
+      const { spent, messages } = await servingExit(globals);
+      expect(spent).toMatchObject({
+        source: COMMIT_WORKER_SOURCE,
+        reason: EXIT_REASON,
+      });
       expect(messages).toEqual([
         `node_transient_budget_exhausted stage=serving source=${COMMIT_WORKER_SOURCE} reason=${EXIT_REASON}; a transient failure outlived its bound; the node exits non-zero`,
       ]);

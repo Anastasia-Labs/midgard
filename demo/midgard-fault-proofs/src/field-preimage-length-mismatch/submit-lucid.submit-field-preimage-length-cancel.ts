@@ -1,5 +1,8 @@
-import { type CommittedFieldClaim } from "@al-ft/midgard-sdk/fraud-proof";
-import { type UTxO, validatorToScriptHash } from "@lucid-evolution/lucid";
+import {
+  type CommittedFieldClaim,
+  FieldPreimageLengthStep02Datum,
+} from "@al-ft/midgard-sdk/fraud-proof";
+import { Data, type UTxO, validatorToScriptHash } from "@lucid-evolution/lucid";
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
@@ -127,6 +130,22 @@ export const requireThread = async ({
     categoryLabel: LABEL,
   });
   return { threadUtxo, threadToken, step };
+};
+
+export const isOversizedBlake2bInFlight = (
+  datum: string | null | undefined,
+): boolean => {
+  if (datum == null) return false;
+  try {
+    const decoded = Data.from(datum, FieldPreimageLengthStep02Datum);
+    return (
+      decoded.data !== null &&
+      typeof decoded.data === "object" &&
+      "OversizedBlake2bState" in decoded.data
+    );
+  } catch {
+    return false;
+  }
 };
 
 export type FieldPreimageLengthForcedDispatchBuild = Readonly<{

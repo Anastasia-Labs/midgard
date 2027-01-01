@@ -14,16 +14,11 @@ import { Effect } from "effect";
 import { expect, it } from "vitest";
 
 import { DepositsDB } from "../src/database/index.js";
-import { pruneFoldedBeyondChallengeability } from "../src/database/pendingBlockFinalizations.housekeeping.js";
 import { rebasePlan } from "../src/landed-blocks/rebase-target.js";
 import type { Globals } from "../src/services/globals.globals.js";
 import { projectDepositsToMempoolLedger } from "./helpers/deposit-projection.js";
-import { testWrite } from "./helpers/driver-recompute.js";
 import { insertDeposits } from "./helpers/event-rows.js";
-import {
-  insertOwnJournal,
-  simCommitTxHash,
-} from "./helpers/landed-blocks-sim.own.js";
+import { insertOwnJournal } from "./helpers/landed-blocks-sim.own.js";
 import {
   SIM_LEDGER_ADDRESS,
   simDigest,
@@ -47,6 +42,10 @@ import {
   seed,
   sqlRun,
 } from "./landed-blocks-rebase.fixture.js";
+import {
+  killJournal,
+  pruneJournals,
+} from "./landed-blocks-rebase-equivalence.fixture.js";
 
 const OWN = "0d".repeat(28);
 const NEXT = "b2".repeat(28);
@@ -126,29 +125,6 @@ const commitOwn = (globals: Globals) =>
     }),
   );
 
-/** The follower prunes the own block's commit intent: the block is dead. */
-const killOwn = (globals: Globals) =>
-  sqlRun(
-    globals,
-    (sql) =>
-      sql`DELETE FROM l1_intents WHERE tx_hash = ${simCommitTxHash(Buffer.from(OWN, "hex"))}`,
-  );
-
-const prune = (globals: Globals) =>
-  run(
-    globals,
-    testWrite(
-      pruneFoldedBeyondChallengeability({
-        challengeableCutoff: new Date(Date.now() - 24 * 60 * 60_000),
-        view: {
-          confirmedHeadHash: Buffer.from("0e".repeat(28), "hex"),
-          liveQueueHeaderHashes: [],
-        },
-        hubOraclePolicyId: "07".repeat(28),
-      }),
-    ),
-  );
-
 /** The deposit's working-ledger row and status, and the own journal count. */
 const shown = (globals: Globals) =>
   run(
@@ -200,11 +176,11 @@ it("keeps a dead deposit-only own block's deposit in the working ledger after it
   expect(await shown(globals)).toEqual({ ...projectedOutside, journals: 1 });
 
   // It dies before the native MPF took its root: no rebase is due.
-  await killOwn(globals);
+  await killJournal(globals, OWN);
   expect((await run(globals, rebasePlan(nativeOwner(native)))).kind).toBe(
     "none",
   );
-  expect(await prune(globals)).toBe(1);
+  expect(await pruneJournals(globals)).toBe(1);
   expect(await shown(globals)).toEqual({ ...projectedOutside, journals: 0 });
 
   // The next processed block, on BLOCK, is rebased onto.

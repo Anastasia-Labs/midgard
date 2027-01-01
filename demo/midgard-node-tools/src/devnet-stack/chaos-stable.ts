@@ -15,7 +15,7 @@ import { DEFAULT_POLICY } from "./supervisor.js";
 
 type Json = Record<string, unknown>;
 
-const message = (error: unknown) =>
+export const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /**

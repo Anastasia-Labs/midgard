@@ -8,31 +8,22 @@ import { describe, expect, it } from "vitest";
 
 import type { PreparedInputExistence } from "../src/input-existence/prepare.js";
 import {
-  keyValuePhasNonMembershipProof,
   keyValuePhasProof,
   keyValuePhasRootWithCount,
 } from "../src/transition-trace/phas.js";
 import { buildIndexedTraceProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import { referenceLedgerOf } from "./helpers/event-ledger-reference.js";
 import type { InputChronology } from "./helpers/input-existence-chronology-fixture.js";
-import {
-  expectOnchainRefusal,
-  type RefusalPin,
-} from "./support/emulator/expect-onchain-refusal.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { memoryLedger } from "./support/fixture-ledger.js";
-import { startChronologyJourney } from "./support/input-existence-chronology-journey.js";
+import {
+  refusedAt,
+  startChronologyJourney,
+  withAbsence,
+} from "./support/input-existence-chronology-journey.js";
 
 const TIMEOUT = 600_000;
 const FIELDS = [0, 1] as const;
-/** The physical step validator that holds the refusing check. */
-const refusedAt = (field: 0 | 1, step: 3 | 4, check: RegExp): RefusalPin =>
-  field === 0
-    ? step === 3
-      ? { refusedBy: "fraud_proofs/no_input/step_03", check }
-      : { refusedBy: "fraud_proofs/no_input/step_04", check }
-    : step === 3
-      ? { refusedBy: "fraud_proofs/no_reference_input/step_03", check }
-      : { refusedBy: "fraud_proofs/no_reference_input/step_04", check };
 /** Checks, as their verbose traces name them. */
 const CHECK = {
   // The transition-step door of the pre-state step.
@@ -45,16 +36,6 @@ const CHECK = {
   // The terminal step's verdict.
   verdict: /^Validator returned false$/u,
 };
-const withAbsence = async (
-  prepared: PreparedInputExistence,
-  ledger: Parameters<typeof keyValuePhasNonMembershipProof>[0],
-  key: Buffer,
-): Promise<PreparedInputExistence> => ({
-  ...prepared,
-  ledgerEvidence: {
-    Absent: { proof: await keyValuePhasNonMembershipProof(ledger, key) },
-  },
-});
 
 describe("input-existence claims about the target event's ledger", () => {
   it.each(FIELDS)(

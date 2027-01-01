@@ -14,8 +14,8 @@ blueprint validators, 14 handlers `.spend` + `.else`) under
 * @script_sources_stage_one_redeemer_semantic_v1.main@ ('vtSsStageOneRedeemerSemanticV1')
 
 All 7 validators are @Env@-free and route through
-"Midgard.FaultProof.ValidationTrace.Resolution"'s 'pcontinueWinning' /
-'semanticWinningValidator', enforcing @Anyone@ mover, @ThreadFee
+"Midgard.FaultProof.ValidationTrace.Resolution"'s 'pcontinueWinningState' /
+'semanticWinningActionValidator', enforcing @Anyone@ mover, @ThreadFee
 maxDisputeMoveFeeLovelace@, and D2 same-name sibling-thread uniqueness via
 'pthreadInput'.
 

@@ -33,10 +33,6 @@ export type EntryWithTimeStamp = EntryNoTimeStamp & {
 
 export type Entry = EntryNoTimeStamp | EntryWithTimeStamp;
 
-/**
- * Deletes multiple transactions by id and logs how many rows were actually
- * removed.
- */
 export const delMultiple = (
   tableName: string,
   tx_ids: Buffer[],

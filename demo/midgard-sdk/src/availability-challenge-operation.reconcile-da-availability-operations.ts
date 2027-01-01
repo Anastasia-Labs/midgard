@@ -213,52 +213,7 @@ export const transactionConsumesOutRef = ({
     !transaction.is_valid()
   )
     return false;
-  const inputs = body.inputs();
-  return Array.from({ length: inputs.len() }, (_, index) =>
-    inputs.get(index),
-  ).some(
-    (entry) =>
-      `${entry.transaction_id().to_hex()}#${entry.index().toString()}` ===
-      outRef,
-  );
-};
-
-/**
- * Positive evidence that `outRef` was consumed as collateral by the
- * canonical transaction `transactionId`, read from its raw bytes: they hash
- * to that id, the transaction failed phase 2 (it spent its collateral, not
- * its inputs), and its collateral inputs list the outRef.
- */
-export const transactionConsumesCollateral = ({
-  transactionCbor,
-  transactionId,
-  outRef,
-}: {
-  readonly transactionCbor: string;
-  readonly transactionId: string;
-  readonly outRef: string;
-}): boolean => {
-  let transaction: CML.Transaction;
-  try {
-    transaction = CML.Transaction.from_cbor_hex(transactionCbor);
-  } catch {
-    return false;
-  }
-  const body = transaction.body();
-  const collateral = body.collateral_inputs();
-  if (
-    CML.hash_transaction(body).to_hex() !== transactionId ||
-    transaction.is_valid() ||
-    collateral === undefined
-  )
-    return false;
-  return Array.from({ length: collateral.len() }, (_, index) =>
-    collateral.get(index),
-  ).some(
-    (entry) =>
-      `${entry.transaction_id().to_hex()}#${entry.index().toString()}` ===
-      outRef,
-  );
+  return transactionInputRefs(body).includes(outRef);
 };
 
 /** A chain point as the foreign-spend readers name it. */
@@ -320,8 +275,7 @@ export type DaAvailabilityVerifiedForeignSpend = DaAvailabilityForeignSpend &
 
 /**
  * The canonical spend of `outRef`, verified from the consuming transaction's
- * own bytes through {@link transactionConsumesOutRef} (or, for `consumes:
- * "collateral"`, {@link transactionConsumesCollateral}). Kupo's `spent_at`
+ * own bytes through {@link transactionConsumesOutRef}. Kupo's `spent_at`
  * alone is never trusted, so a spend that fails verification reads as none.
  * The whole read sits inside one canonical boundary; a moved boundary, a
  * spend above it, or a spend Ogmios serves without its raw bytes throws.
@@ -331,8 +285,6 @@ export const resolveDaAvailabilityForeignSpend = async (
     Readonly<{
       outRef: string;
       scope?: DaAvailabilityReadScope;
-      /** What the spend must consume `outRef` as: an input (the default) or collateral. */
-      consumes?: "inputs" | "collateral";
     }>,
 ): Promise<DaAvailabilityVerifiedForeignSpend | undefined> => {
   const [txHash, outputIndex] = input.outRef.split("#");
@@ -379,11 +331,7 @@ export const resolveDaAvailabilityForeignSpend = async (
       "Ogmios must run with --include-transaction-cbor to verify a rival spend",
     );
   if (
-    !(
-      input.consumes === "collateral"
-        ? transactionConsumesCollateral
-        : transactionConsumesOutRef
-    )({
+    !transactionConsumesOutRef({
       transactionCbor: transaction.cbor,
       transactionId: spend.transactionId,
       outRef: input.outRef,

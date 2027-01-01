@@ -83,10 +83,7 @@
     },
     "midgard-fault-proofs/src/observer-order-invalid/replay.prepare-observer-order-invalid-forced-artifact.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": [
-        "? left.detectionId.localeCompare(right.detectionId)",
-        "? left.detectionId.localeCompare(right.detectionId)"
-      ]
+      "sites": ["? left.detectionId.localeCompare(right.detectionId)"]
     },
     "midgard-fault-proofs/src/observers-forbidden-on-untagged-network/replay.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
@@ -186,8 +183,7 @@
     "midgard-node-tools/devnet/watcher-journeys/history-events.build-journey-withdrawn-transaction.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": [
-        "SDKFraudProof.committedWithdrawalKeyBytes(left.id).localeCompare(",
-        "entries.sort(([left], [right]) => left.localeCompare(right));"
+        "SDKFraudProof.committedWithdrawalKeyBytes(left.id).localeCompare("
       ]
     },
     "midgard-node-tools/devnet/watcher-journeys/history-events.retain-journey-withdrawals.ts": {

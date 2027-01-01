@@ -5,13 +5,7 @@ import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
 import { directOutputAddress, directReceiveCredentials } from "./purposes.js";
-
-const rootHex = (hash: Uint8Array | null | undefined): string =>
-  hash === null ||
-  hash === undefined ||
-  Buffer.from(hash).equals(Buffer.alloc(32))
-    ? SDK.EMPTY_MERKLE_TREE_ROOT
-    : Buffer.from(hash).toString("hex");
+import { rootHex } from "./source-index.js";
 
 /** One prefix pass records exact earliest occurrences; one sorted pass builds
  * the same map. Every real output gets evidence, including plain outputs. */

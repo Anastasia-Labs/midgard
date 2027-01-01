@@ -199,13 +199,11 @@ const BatchDatabaseLive = Layer.provideMerge(
   BatchSqlClientLive,
 );
 
-const DatabaseLive = BatchDatabaseLive;
-
 /** Public database service bundle used throughout the node. */
 export const Database = {
-  layer: DatabaseLive.pipe(Layer.provide(NodeConfig.layer)),
+  layer: BatchDatabaseLive.pipe(Layer.provide(NodeConfig.layer)),
   /** Exposes the same decoded NodeConfig used to construct both SQL pools. */
-  layerWithNodeConfig: Layer.provideMerge(DatabaseLive, NodeConfig.layer),
+  layerWithNodeConfig: Layer.provideMerge(BatchDatabaseLive, NodeConfig.layer),
   workerLayer: WorkerSqlClientLive.pipe(Layer.provide(NodeConfig.layer)),
 };
 

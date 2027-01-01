@@ -20,7 +20,7 @@ import Midgard.FaultProof.NativeTx (NativeTxMove (..))
 import Midgard.FaultProof.Step (Move (..))
 import Midgard.FaultProof.StructuredDataCarriage (presolve)
 import Midgard.Lib.Context (txRedeemers, txReferenceInputs)
-import Midgard.Lib.Data (pat, pconstrOf, pevaluated, (#&&))
+import Midgard.Lib.Data (pat, pcaseInt, pconstrOf, pevaluated, (#&&))
 import Midgard.Lib.Mpf (emptyMerkleTreeRoot)
 import Midgard.Lib.NativeTx.Compact (TxCompactView (..))
 import Midgard.Lib.TransitionTrace (pdomainTag)
@@ -660,7 +660,7 @@ tests =
         (txCases nonMembershipCarriedCases)
     , probeWith
         "inclusion_carriage_v1.verify_carried_counted_membership_v1.mint"
-        (ofTransaction $ \info a -> boolOut (pverifyCarriedCountedMembershipV1 preprodTesting (pat 0 a) (pdomainTag (pat 1 a)) (str 2 a) (int 3 a) (str 4 a) (str 5 a) (pasMap # pat txRedeemers info)))
+        (ofTransaction $ \info a -> boolOut (pcaseInt (pdomainTag (pat 1 a)) [pverifyCarriedCountedMembershipV1Of preprodTesting domain (pat 0 a) (str 2 a) (int 3 a) (str 4 a) (str 5 a) (pasMap # pat txRedeemers info) | domain <- [0 .. 6]]))
         (txCases carriedCountedCases)
     , probe
         "inclusion_carriage_v1.carriage_compact_cbor_v1.mint"

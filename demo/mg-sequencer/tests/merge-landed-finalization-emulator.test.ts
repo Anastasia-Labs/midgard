@@ -219,8 +219,6 @@ const openMergeLifecycle = async () => {
     expect(tail.headerHash).not.toBeNull();
     await attestQueuedStateQueueHeader({
       fixture,
-      lucidService,
-      globals: h.globals,
       headerHash: tail.headerHash!,
     });
     if (!mature) return tail.headerHash!;
@@ -264,26 +262,18 @@ const openMergeLifecycle = async () => {
     }
     throw new Error("Merge did not submit after three rounds");
   };
-  // The Lucid service with its L1 client's confirmation wait replaced, and
-  // its status read too when `transactionStatus` is given.
+  // The Lucid service with its L1 client's confirmation wait replaced.
   const withConfirmationWait = (
     awaitTx: (
       txHash: string,
       land: LucidEvolution["awaitTx"],
     ) => Promise<boolean>,
-    transactionStatus?: (
-      txHash: string,
-      read: LucidEvolution["transactionStatus"],
-    ) => ReturnType<LucidEvolution["transactionStatus"]>,
   ) => {
     const api = new Proxy(lucidService.api, {
       get(target, property) {
         if (property === "awaitTx")
           return (txHash: string) =>
             awaitTx(txHash, target.awaitTx.bind(target));
-        if (property === "transactionStatus" && transactionStatus !== undefined)
-          return (txHash: string) =>
-            transactionStatus(txHash, target.transactionStatus.bind(target));
         const value = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       },
@@ -355,7 +345,6 @@ const openMergeLifecycle = async () => {
     expectedRoot,
     commitDepositBlock,
     mergeUntilSubmitted,
-    withConfirmationWait,
     abandonMergeConfirmation,
     restart: async (afterStop?: () => Promise<void>) => {
       h = await initial.restartRuntime({ afterStop });

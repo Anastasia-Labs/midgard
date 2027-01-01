@@ -17,8 +17,6 @@ module Kernels.DataWalk.Model (
   blake,
   serialise,
   len,
-  cborHead,
-  uint,
   block,
 
   -- * Summaries
@@ -35,7 +33,6 @@ module Kernels.DataWalk.Model (
   branchHash,
   blobRoot,
   commit,
-  commitPairs,
 
   -- * Walk states
   Frame (..),
@@ -62,8 +59,6 @@ module Kernels.DataWalk.Model (
   -- * Values
   u32,
   u64,
-  integers,
-  byteLengths,
   shapes,
   labelled,
   sweep,

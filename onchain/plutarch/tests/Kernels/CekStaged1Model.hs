@@ -26,7 +26,6 @@ module Kernels.CekStaged1Model (
   flatRootOfPiecesModel,
   patternBytes,
   patternChunks,
-  patternPieces,
   runsOf,
   refOf,
   runDatum,
@@ -57,12 +56,9 @@ module Kernels.CekStaged1Model (
   carryColsModel,
   mulLimbsModel,
   intCborFromMagModel,
-  compareCanonicalModel,
   countingInt,
   repeatedInt,
   bytePower,
-  largestInt,
-  smallestInt,
   magnitudeInt,
   withByteAt,
 
@@ -218,9 +214,7 @@ flatRootModel bs
        in foldTreeModel (map chunkRootModel chunks) (toInteger chunkBytesM) (toInteger (BS.length bs))
 
 flatRootOfPiecesModel :: [ByteString] -> ByteString
-flatRootOfPiecesModel ps =
-  let full = BS.concat ps
-   in flatRootModel full
+flatRootOfPiecesModel = flatRootModel . BS.concat
 
 patternBytes :: Int -> Int -> ByteString
 patternBytes len shift =
@@ -230,11 +224,6 @@ patternChunks :: Int -> Int -> [ByteString]
 patternChunks len shift
   | len <= chunkBytesM = [patternBytes len shift]
   | otherwise = patternBytes chunkBytesM shift : patternChunks (len - chunkBytesM) ((shift + chunkBytesM) `mod` 256)
-
-patternPieces :: Int -> Int -> [ByteString]
-patternPieces len shift
-  | len <= 65536 = [patternBytes len shift]
-  | otherwise = patternBytes 65536 shift : patternPieces (len - 65536) shift
 
 runsOf :: [ByteString] -> [[ByteString]]
 runsOf [] = []
@@ -256,7 +245,7 @@ stagingOutput dat =
     }
 
 stagingInput :: Integer -> [ByteString] -> TxInInfo
-stagingInput seed chunks = TxInInfo (refOf seed) (stagingOutput (OutputDatum (Datum (Builtins.mkI 0 `seq` Builtins.dataToBuiltinData (runDatum chunks)))))
+stagingInput seed chunks = TxInInfo (refOf seed) (stagingOutput (OutputDatum (Datum (Builtins.dataToBuiltinData (runDatum chunks)))))
 
 otherInput :: Integer -> TxInInfo
 otherInput seed = TxInInfo (refOf seed) (stagingOutput NoOutputDatum)
@@ -403,11 +392,6 @@ mulLimbsModel l r = limbsOfInt (intOfLimbs l * intOfLimbs r)
 intCborFromMagModel :: (Bool, [Integer]) -> ByteString
 intCborFromMagModel sl = encodeCanonicalIntModel (canonicalOfInt (intOfSigned sl))
 
-compareCanonicalModel :: (Bool, ByteString) -> (Bool, ByteString) -> Ordering
-compareCanonicalModel (ln, la) (rn, ra) =
-  let toInt neg arg = if neg then -(beToInt arg) - 1 else beToInt arg
-   in compare (toInt ln la) (toInt rn ra)
-
 countingInt :: Int -> Integer
 countingInt sz = beToInt (BS.pack [fromIntegral ((i `mod` 255) + 1) | i <- [sz, sz - 1 .. 1]])
 
@@ -416,12 +400,6 @@ repeatedInt sz b = beToInt (BS.replicate sz b)
 
 bytePower :: Int -> Integer
 bytePower bytes = 1 `shiftL` (8 * bytes)
-
-largestInt :: Integer
-largestInt = (1 `shiftL` 262143) - 1
-
-smallestInt :: Integer
-smallestInt = -(1 `shiftL` 262143)
 
 magnitudeInt :: Int -> Integer
 magnitudeInt sz = beToInt (BS.cons 1 (BS.pack [fromIntegral (i `mod` 256) | i <- [0 .. sz - 2]]))

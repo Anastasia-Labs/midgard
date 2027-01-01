@@ -143,11 +143,10 @@ export const setupValueNotPreservedScenario = async ({
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + commit.headerHash,
     ),
     anchorHeaderHash: anchorSetup.headerHash,
-    anchorBlockOutRef: anchorSetup.fraudulentBlockOutRef,
     anchorBlockUnit: anchorSetup.stateQueueBlockUnit,
     witnessReferenceScripts,
   };
-  return { header: commit.header, anchorHeader: anchorSetup.header, setup };
+  return { header: commit.header, setup };
 };
 
 /**

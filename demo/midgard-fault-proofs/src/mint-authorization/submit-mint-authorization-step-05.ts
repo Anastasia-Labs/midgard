@@ -38,8 +38,7 @@ import {
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -256,11 +255,8 @@ export const buildMintAuthorizationStep05 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const withReferences =
+  const tx =
     referenceInputs.length === 0 ? base : base.readFrom(referenceInputs);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepCarriage.attach(withReferences)),
-  );
 
   const signed = await completeStep(tx, funding);
   if (

@@ -3,10 +3,7 @@ import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 import { type CursorFamilyTransactionPort } from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { cursorFamilyObservation } from "../src/workflow/cursor-family-state.js";
 import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
-import type {
-  FraudProofWorkflowIdentity,
-  FraudProofWorkflowTerminal,
-} from "../src/workflow/identity.js";
+import type { FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-derivation.js";
 import { type LocallyEvaluatedTransaction } from "../src/workflow/transaction-boundary.js";
 import { THIRTEEN_STEP_CURSOR_SPEC } from "./support/thirteen-step-cursor-spec.js";
@@ -36,20 +33,16 @@ export const identity: FraudProofWorkflowIdentity = {
 };
 
 export const signed = ({
-  submittedHash = txHash,
   includedReferenceOutRef = referenceOutRef,
   inlineScript = false,
-  submit,
 }: {
-  readonly submittedHash?: string;
   readonly includedReferenceOutRef?: string;
   readonly inlineScript?: boolean;
-  readonly submit?: () => Promise<string>;
 } = {}): LocallyEvaluatedTransaction["signed"] => {
   const [referenceTxHash, referenceIndex] = includedReferenceOutRef.split("#");
   return {
     toHash: () => txHash,
-    submit: submit ?? (async () => submittedHash),
+    submit: async () => txHash,
     toTransaction: () => ({
       witness_set: () => ({
         native_scripts: () => undefined,
@@ -85,17 +78,15 @@ export const transaction = (
   ...overrides,
 });
 
-export const l1 = (
-  stageRef: { value: FraudProofRawL1FamilyStage },
-  confirmed = async (_txHash: string) => false,
-): FraudProofFamilyL1ObservationPort<"executionNativeScriptInvalid"> => ({
+export const l1 = (stageRef: {
+  value: FraudProofRawL1FamilyStage;
+}): FraudProofFamilyL1ObservationPort<"executionNativeScriptInvalid"> => ({
   category: "executionNativeScriptInvalid",
   publications: {} as never,
   observeHeader: async () => {
     throw new Error("unused in focused cursor adapter test");
   },
-  transactionConfirmed: async ({ txHash: requested }) =>
-    await confirmed(requested),
+  transactionConfirmed: async () => false,
   observe: async () => ({ provenance, stage: stageRef.value }),
 });
 
@@ -125,45 +116,3 @@ export const required = (stage: FraudProofRawL1FamilyStage) => {
   }
   return observation.action;
 };
-
-export const terminal = ({
-  removalTxHash = txHash,
-  removedOutRef = outRef("33"),
-  proofOutRef = outRef("22"),
-}: {
-  readonly removalTxHash?: string;
-  readonly removedOutRef?: string;
-  readonly proofOutRef?: string;
-} = {}): FraudProofWorkflowTerminal => ({
-  schemaVersion: "midgard-fraud-proof-workflow-terminal-v1",
-  category: "executionNativeScriptInvalid",
-  headerHash,
-  proofToken: {
-    unit: "11".repeat(28) + "22".repeat(28),
-    outRef: proofOutRef,
-    createdByTxHash: hash("22"),
-    retainedAtFinalState: true,
-  },
-  correction: {
-    removalTxHash,
-    removedStateQueueOutRef: removedOutRef,
-    fraudulentHeaderAbsent: true,
-    referencedProofTokenOutRef: proofOutRef,
-  },
-  economics: {
-    operatorCredential: "66".repeat(28),
-    proverCredential: "77".repeat(28),
-    operatorBondInputOutRef: outRef("88"),
-    operatorBondInputLovelace: "900000000",
-    slashedLovelace: "500000000",
-    proverRewardOutputOutRef: outRef("99"),
-    proverRewardLovelace: "100000000",
-    removalFeeLovelace: "500000000",
-    duplicateRewardAbsent: true,
-  },
-  observedAt: {
-    slot: "1000",
-    blockHash: hash("aa"),
-    confirmationDepth: 30,
-  },
-});

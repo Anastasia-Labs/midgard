@@ -353,7 +353,6 @@ export const consolidateStressWalletsUnlocked = async (
         stateEntries.set(record.walletId, entry);
         await persistState();
       }
-      const hadPreparedTransaction = entry.txHash !== undefined;
       if (entry.txHash === undefined) {
         const prepared = await runtime.prepareTransfer({
           source: record,
@@ -482,11 +481,6 @@ export const consolidateStressWalletsUnlocked = async (
         acceptedStatus,
       });
       await persistState();
-      if (!hadPreparedTransaction && entry.signedTxCbor === undefined) {
-        throw new Error(
-          `New consolidation entry for ${record.walletId} lost its signed transaction checkpoint.`,
-        );
-      }
     });
     batchIndex += 1;
   }

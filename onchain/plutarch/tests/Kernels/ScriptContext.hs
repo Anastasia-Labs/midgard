@@ -146,9 +146,7 @@ semanticSummaryM = \case
         fl = if n == 0 then 1 else 2 + p
         mem = 4 + m
      in if c <= 127
-          then
-            let cl = (if c <= 6 then 2 else 3) + fl
-             in Summary (blake ("MidgardCekDataNodeV1\x86\x00" <> uintC c <> uintC n <> bytesC r <> uintC cl <> uintC mem)) cl mem
+          then smallConstrM c (semanticSummaryM <$> fs)
           else
             let cc = serialise (I c)
                 clen = toInteger (BS.length cc)

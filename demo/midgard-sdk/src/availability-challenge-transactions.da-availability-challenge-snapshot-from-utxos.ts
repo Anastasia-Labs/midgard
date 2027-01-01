@@ -234,14 +234,16 @@ const snapshot = async (
     record = byUnit(utxos.availabilityUtxos, policy + name);
     // A locked removal legitimately outlives the burned record.
     if (!record) {
-      const lock = correctionLockDatum;
       if (
         detachedChallengeAssetName === undefined &&
-        (typeof lock !== "object" ||
-          lock.Locked.target_header_hash !== headerHash ||
-          typeof lock.Locked.correction_identity !== "object" ||
-          !("AvailabilityChallenge" in lock.Locked.correction_identity) ||
-          lock.Locked.correction_identity.AvailabilityChallenge
+        (typeof correctionLockDatum !== "object" ||
+          correctionLockDatum.Locked.target_header_hash !== headerHash ||
+          typeof correctionLockDatum.Locked.correction_identity !== "object" ||
+          !(
+            "AvailabilityChallenge" in
+            correctionLockDatum.Locked.correction_identity
+          ) ||
+          correctionLockDatum.Locked.correction_identity.AvailabilityChallenge
             .challenge_asset_name !== name)
       )
         fail("Authenticated challenge record is missing");

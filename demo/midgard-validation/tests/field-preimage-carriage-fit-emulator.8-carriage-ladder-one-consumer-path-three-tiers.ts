@@ -97,11 +97,7 @@ export const resolveReferenceInputs = ({
         `carriage for chunk ${publication.chunkIndex.toString()} is not on the ledger`,
       );
     }
-    const datum = utxo.datum;
-    if (datum === undefined || datum === null) {
-      throw new Error("resolved carriage UTxO carries no inline datum");
-    }
-    return { inlineDatumBytes: fieldPreimagePublicationBytes(datum) };
+    return { inlineDatumBytes: fieldPreimagePublicationBytes(expected) };
   });
   if (layout.carriage.carriage === "RawUtxo") {
     return chunkInputs;

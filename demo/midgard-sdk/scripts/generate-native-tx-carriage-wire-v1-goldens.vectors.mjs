@@ -17,7 +17,7 @@ import {
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(scriptDirectory, "..");
-export const repositoryRoot = resolve(packageRoot, "../..");
+const repositoryRoot = resolve(packageRoot, "../..");
 
 export const generatedJsonPath = join(
   packageRoot,

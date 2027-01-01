@@ -69,9 +69,6 @@ const scheduler = (
     work: (ms: number) => {
       clock += ms;
     },
-    appoint: (next: OperatorShiftAppointment) => {
-      current = next;
-    },
     wait: () => awaitOperatorShift(OPERATOR_2, COVER_MS, ports),
     waitFor: (work: ReturnType<typeof sharedShiftWork>) =>
       awaitSharedShiftWork(OPERATOR_2, work, ports),

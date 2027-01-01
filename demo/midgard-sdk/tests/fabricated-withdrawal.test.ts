@@ -10,10 +10,6 @@
  * derivation against another: if either side's encoding moves, the literal stops
  * matching.
  *
- * The family is reached by direct module import rather than through
- * `src/fraud-proof/catalogue.ts`, because the `fabricatedWithdrawal` catalogue
- * category is not registered yet.
- *
  * A withdrawal leaf is the first fraud-proof leaf in this family series whose
  * value embeds a `Value` map, so these twins also pin the definite-versus-
  * indefinite map difference between Lucid's typed encoder and Plutus'
@@ -21,5 +17,4 @@
  * ones, and the normalised bytes are asserted to match exactly.
  */
 
-import "./fabricated-withdrawal.authentic-withdrawal-info.js";
 import "./fabricated-withdrawal.fabricated-withdrawal-v1-byte-twins.js";

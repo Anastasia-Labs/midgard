@@ -154,60 +154,6 @@ export const classifyLikelyBottleneckWithEvidence = ({
   };
 };
 
-export const classifyLikelyBottleneck = ({
-  submitted,
-  submitErrors,
-  acceptedDelta,
-  rejectedDelta,
-  commitTxDelta,
-  mergeBlockDelta,
-  targetAcceptedTps,
-  avgAcceptedTps,
-  clientSelfCheck,
-  endCounters,
-  waitForCommit,
-  waitForMerge,
-}) => {
-  if (
-    clientSelfCheck !== null &&
-    clientSelfCheck.required === true &&
-    clientSelfCheck.targetRate > 0 &&
-    clientSelfCheck.achievedRate <
-      (clientSelfCheck.minRequiredRate ?? clientSelfCheck.targetRate)
-  ) {
-    return "benchmark-client limited";
-  }
-  if (submitted <= 0) {
-    return "funding/workload exhausted";
-  }
-  if (submitErrors > 0) {
-    return "HTTP ingress limited";
-  }
-  if (acceptedDelta + rejectedDelta < submitted) {
-    const queueDepth = Number(endCounters.validationQueueDepth ?? 0);
-    return queueDepth > 0 ? "queue scheduling limited" : "Phase A/B limited";
-  }
-  if (rejectedDelta > 0) {
-    return "validation/workload limited";
-  }
-  if (waitForCommit && commitTxDelta < acceptedDelta) {
-    return Number(endCounters.unconfirmedSubmittedBlockPending ?? 0) > 0
-      ? "L1 confirmation limited"
-      : "commit limited";
-  }
-  if (waitForMerge && mergeBlockDelta <= 0 && commitTxDelta > 0) {
-    return "merge limited";
-  }
-  if (
-    Number.isFinite(targetAcceptedTps) &&
-    targetAcceptedTps > 0 &&
-    avgAcceptedTps < targetAcceptedTps
-  ) {
-    return "node throughput limited";
-  }
-  return "no bottleneck detected";
-};
-
 export const createPhaseRecorder = (clock = () => Date.now()) => {
   const phases = [];
   let current = null;

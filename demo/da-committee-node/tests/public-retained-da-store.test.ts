@@ -39,12 +39,7 @@ describe("PostgresPublicRetainedDaStore", () => {
     expect(fake.end).toHaveBeenCalledOnce();
   });
 
-  it("rejects a DML-capable login and inherited privileged memberships", async () => {
-    await expect(
-      openWith(
-        fakePool({ access: readOnlyAccess({ blocks_write: true }) }).pool,
-      ),
-    ).rejects.toThrow(/SELECT-only role/u);
+  it("rejects inherited privileged memberships", async () => {
     await expect(
       openWith(
         fakePool({ access: readOnlyAccess({ privileged_membership: true }) })

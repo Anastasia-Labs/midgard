@@ -19,23 +19,20 @@ export const preSubmitValidityCheck = (
   options: SubmitRecoveryOptions,
 ): Effect.Effect<SubmitTimingPlan, never> =>
   Effect.gen(function* () {
+    const ready = {
+      status: "ready",
+      callerLabel: options.label ?? "submit",
+      waitMs: 0,
+    } as const;
     if (typeof signed.toCBOR !== "function") {
-      return {
-        status: "ready",
-        callerLabel: options.label ?? "submit",
-        waitMs: 0,
-      };
+      return ready;
     }
     const interval = inspectSignedTxValidityInterval(signed.toCBOR());
     if (
       interval.invalidBeforeSlot === undefined &&
       interval.invalidHereafterSlot === undefined
     ) {
-      return {
-        status: "ready",
-        callerLabel: options.label ?? "submit",
-        waitMs: 0,
-      };
+      return ready;
     }
     const slotSnapshotResult = yield* Effect.either(
       resolvePreSubmitSlotSnapshot(lucid, options.slotSnapshot),
@@ -44,11 +41,7 @@ export const preSubmitValidityCheck = (
       slotSnapshotResult._tag === "Left" &&
       options.requireSlotForBoundedTx !== true
     ) {
-      return {
-        status: "ready",
-        callerLabel: options.label ?? "submit",
-        waitMs: 0,
-      };
+      return ready;
     }
     return planSubmitTiming({
       ...interval,

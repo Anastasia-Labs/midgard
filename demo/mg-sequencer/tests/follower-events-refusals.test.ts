@@ -5,22 +5,16 @@
  * event member is refused unless its admission identity is still its event
  * row's and the follower's key set still holds it.
  */
-import {
-  encodeOutRef,
-  type FactStore,
-  type OutRef,
-} from "@al-ft/midgard-l1-follower";
+import { type FactStore, type OutRef } from "@al-ft/midgard-l1-follower";
 import {
   eventProjection,
   eventsAt,
   eventTrackedSet,
-  type ProjectedEvent,
 } from "@al-ft/midgard-l1-follower/events";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import type { FollowerIngestionOutcome } from "../src/database/follower-events.js";
 import { assertCanonicalEventMembers } from "../src/database/pendingBlockFinalizations.js";
 import { EVENT_UNDECODABLE } from "../src/l1-events/driver.js";
 import {
@@ -29,6 +23,8 @@ import {
 } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
 import {
+  applied,
+  identityOf,
   reconcileOverDead,
   rewindFollowerKey,
   writeFollowerView,
@@ -86,11 +82,6 @@ const ingest = (
     }),
   ).pipe(Effect.provideService(FollowerWriteFixture, true));
 
-const applied = (outcome: FollowerIngestionOutcome) => {
-  if (outcome.kind !== "applied") throw new Error(`outcome ${outcome.kind}`);
-  return outcome.ingestion;
-};
-
 const eventRows = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const deposits = yield* sql<{
@@ -102,13 +93,6 @@ const eventRows = Effect.gen(function* () {
     source_event_id: Buffer;
   }>`SELECT source_event_id FROM mempool_ledger WHERE source_event_id IS NOT NULL`;
   return { deposits, mempool };
-});
-
-/** The identity the follower's key set records (its own outref encoding). */
-const identityOf = (event: ProjectedEvent) => ({
-  event_id: Buffer.from(event.idCbor, "hex"),
-  l1_event_key: Buffer.from(event.key, "hex"),
-  l1_origin_outref: encodeOutRef(event.admission.outRef),
 });
 
 // On-chain admission accepts only addresses the L2 projection maps; the node

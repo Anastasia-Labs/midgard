@@ -2,12 +2,10 @@ import {
   decodeMidgardAddressWitnessFieldPreimage,
   decodeMidgardFieldPreimage,
   decodeMidgardNativeByteListPreimage,
-  decodeMidgardVersionedScript,
   ledgerEd25519SignatureReady,
   MIDGARD_POSIX_TIME_NONE,
   verifyMidgardNativeScript,
 } from "@al-ft/midgard-core";
-import { MidgardTxCodecError } from "@al-ft/midgard-core/codec";
 import {
   committedWithdrawalKeyBytes,
   decodeAddressWitnessPreimage,
@@ -31,6 +29,7 @@ import {
   scanInputSetUniqueness,
 } from "../input-set-uniqueness/scan.js";
 import { minAdaOutputFacts } from "../min-ada/scan.js";
+import { decodedWitnessScript } from "../native-script-invalid/forced.js";
 import { decodeTransactionMaterial } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import { detectInputNoIdxViolationsFromTransactions } from "../prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
 import { decodeForDiagnosis } from "../transaction-diagnosis.js";
@@ -61,16 +60,6 @@ export const detectInvalidSignatures = async (
           ],
     ),
   );
-};
-
-/** The witness item's script, or undefined when the item does not decode. */
-const decodedWitnessScript = (item: Uint8Array) => {
-  try {
-    return decodeMidgardVersionedScript(item);
-  } catch (cause) {
-    if (cause instanceof MidgardTxCodecError) return undefined;
-    throw cause;
-  }
 };
 
 /** Complete evaluation of every well-formed native witness in accepted txs. */

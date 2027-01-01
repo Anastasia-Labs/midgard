@@ -1,8 +1,8 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-{- | Validation-machine script-sources witness codecs and control binding
-(K090-vm-witness, Part 2b of @onchain/aiken/lib/midgard/validation-machine/witness.ak@):
+{- | Validation-machine script-sources witness codecs and control binding:
+ports part of @onchain/aiken/lib/midgard/validation-machine/witness.ak@:
 
 * Purpose scan controls (@witness.ak:488-558@):
   'pemptyObserverPurposeScanControlData', 'pencodeObserverPurposeScanControlData',
@@ -39,9 +39,6 @@ interoperability with @pencodeNativeScriptsWitnessV1@ and downstream stage
 validators.
 
 Optimization notes:
-* All 6 script-sources witness encoders share one body builder ('pencodeScriptSourcesBody')
-  that takes the 2-byte array header (@0x98 0x1c@ or @0x98 0x1d@) directly —
-  eliminating Aiken's 28-item encode + slice + re-concatenation copy.
 * All 9 @*_from_witness@ decoders split the 28-element prefix in a single pass
   (drop 27, require the 28th) instead of Aiken's 3-pass @list.length@ + @split_last_data@ copy,
   and stage-specialized decoders omit linking @LOP.pdecodeControl@ and (for

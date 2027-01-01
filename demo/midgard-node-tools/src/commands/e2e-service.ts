@@ -7,8 +7,8 @@ import {
   buildE2EProcessEnv,
   type E2EEnvInheritance,
   type E2EEnvProvenance,
+  redactEnvKeys,
 } from "mg-sequencer/e2e/env";
-import { redactEnvKeys } from "mg-sequencer/e2e/env";
 import { sleep } from "mg-sequencer/sleep";
 
 import { type RedactedCommand } from "../e2e/runner.parse-child-process-cleanup.js";

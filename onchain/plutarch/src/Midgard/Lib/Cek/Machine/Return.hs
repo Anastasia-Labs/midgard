@@ -1,6 +1,6 @@
 {- | Return, case-selection, and case-application step verifiers of
-@onchain/aiken/lib/midgard/cek-machine-v1.ak@ (part of K147, final slice 2 of 2,
-lines 1024–1919, paired with "Midgard.Lib.Cek.Machine"):
+@onchain/aiken/lib/midgard/cek-machine-v1.ak@ (lines 1024–1919, paired with
+"Midgard.Lib.Cek.Machine"):
 
 * return-arm helpers: @verify_return_empty@ (:1024),
   @verify_return_apply_argument@ (:1053), @verify_return_apply_lambda@ (:1079),

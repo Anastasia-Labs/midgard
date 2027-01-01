@@ -118,8 +118,7 @@ const decisionDigestCursorFamilyApplicationRecord = <
       return bound as Config;
     },
     constructWorkflow: family.constructWorkflow,
-    execute: async ({ workflow, sources, run }) =>
-      await family.execute({ workflow, sources, run }),
+    execute: family.execute,
     bindsDecisionDigest: true,
   });
 };

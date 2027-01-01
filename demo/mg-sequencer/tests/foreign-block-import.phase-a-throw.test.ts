@@ -109,16 +109,9 @@ import {
   signalTransientExhausted,
   TransientBudgetExhaustedError,
 } from "../src/services/transient-exhaustion.js";
-import { committedBlock, fundedBy } from "./import-check.fixture.js";
+import { oneSpend } from "./import-check.fixture.js";
 
-type Block = Awaited<ReturnType<typeof committedBlock>>;
-
-const oneSpend = async (byte: number): Promise<Block> => {
-  const parent = [fundedBy(byte, "accept")];
-  return committedBlock(parent, [
-    { input: parent[0]!.outRef, body: "accept", next: "accept" },
-  ]);
-};
+type Block = Awaited<ReturnType<typeof oneSpend>>;
 
 /** The import's failure with the armed phase throwing; never a success. */
 const failedImport = async (block: Block) => {

@@ -106,9 +106,7 @@ export const submitRawWithdrawnReferenceInputCancel = async ({
     .readFrom([reference, ...computationThreadCarriage.referenceInputs])
     .mintAssets({ [threadToken.unit]: -1n }, threadBurn)
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await computationThreadCarriage
-    .attach(base)
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await lucid.awaitTx(txHash);

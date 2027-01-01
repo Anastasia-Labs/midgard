@@ -5,7 +5,6 @@
 -}
 module Validators.FaultProofs.SpendInputSignerMissing (tests) where
 
-import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
@@ -53,24 +52,6 @@ stagedPreState subject idx wsHash stepIdx = Constr 1 [subject, I idx, B wsHash, 
 boundState :: Data -> Integer -> ByteString -> ByteString -> Data
 boundState subject idx priorRoot wsHash = Constr 0 [subject, I idx, B priorRoot, B wsHash]
 
-nibAt :: ByteString -> Int -> Int
-nibAt bs i =
-  let b = fromIntegral (BS.index bs (i `div` 2))
-   in if even i then b `div` 16 else b `mod` 16
-
-merkle16Branch :: Int -> ByteString -> ByteString -> ByteString
-merkle16Branch nibble node neighbors =
-  let s8 = BS.take 32 neighbors
-      s4 = BS.take 32 (BS.drop 32 neighbors)
-      s2 = BS.take 32 (BS.drop 64 neighbors)
-      s1 = BS.take 32 (BS.drop 96 neighbors)
-      comb a b = blake (a <> b)
-      side b n s = if b then comb s n else comb n s
-      pair = side (testBit nibble 0) node s1
-      four = side (testBit nibble 1) pair s2
-      eight = side (testBit nibble 2) four s4
-   in side (testBit nibble 3) eight s8
-
 depth64BranchRoot :: Data -> Data -> ByteString
 depth64BranchRoot k v =
   let path = blake (serialise k)
@@ -104,10 +85,6 @@ preStateParams thread = [B nextHash, B (symbolBytes thread)]
 
 step2Params :: CurrencySymbol -> [Data]
 step2Params thread = [B scanHash, B terminalHash, B (symbolBytes thread), B fpPolicy]
-
-phasPurposeLocal, chunkPurposeLocal :: ScriptPurpose
-phasPurposeLocal = Rewarding (ScriptCredential (ScriptHash (toBuiltin preprodTesting.phasValidatorHash)))
-chunkPurposeLocal = Rewarding (ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash)))
 
 chunkCredLocal :: Credential
 chunkCredLocal = ScriptCredential (ScriptHash (toBuiltin preprodTesting.mpfChunkedVerifyValidatorHash))
@@ -235,7 +212,7 @@ step01PreStateCases =
           , outputs = [nextOut target nm (stepDatum (some outS))]
           , signatories = [prover]
           , withdrawals = [(chunkCredLocal, 0)]
-          , redeemers = [(chunkPurposeLocal, claim)]
+          , redeemers = [(chunkPurpose, claim)]
           }
       txStage64 = mkChunkTx name64 ownScript inSt staged64 (chunkClaim evPhas64 evKeyAcc evVal64)
       txFinish64 = mkChunkTx name64 nextHash staged64 outSt (chunkClaim stepPhas64 (I d64StepIdx) stepVal64)
@@ -325,7 +302,7 @@ step02Cases =
               Just _ -> [(ScriptCredential (ScriptHash (toBuiltin preprodTesting.phasValidatorHash)), 0)]
           , redeemers = case mPhas of
               Nothing -> []
-              Just (r, d) -> [(phasPurposeLocal, List [B r, B inKey, B d, List []])]
+              Just (r, d) -> [(phasPurpose, List [B r, B inKey, B d, List []])]
           }
       run label expect inSt target outSt mPhas op desc =
         let tx = mkTx inSt target outSt mPhas

@@ -1,17 +1,9 @@
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
-import {
-  ForcedInclusionTxV1Schema,
-  OutputReference,
-  Proof,
-  ROOT_DOMAINS,
-} from "@al-ft/midgard-sdk/core";
-import { Data, getAddressDetails } from "@lucid-evolution/lucid";
+import { getAddressDetails } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { planFaultProofFieldOpening } from "../src/field-opening.plan-fault-proof-field-opening.js";
 import { type BoundDuplicateInput } from "../src/input-set-uniqueness/index.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { network } from "./support/emulator/blueprints.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import {
@@ -23,6 +15,7 @@ import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-sc
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
+import { singleForcedLeafMembership } from "./support/forced-leaf-membership.js";
 import {
   buildInputSetUniquenessFixture,
   makeInputSetUniquenessEmulatorHarness,
@@ -111,28 +104,10 @@ export const exerciseForcedLifecycle = async ({
       },
     },
   } as const;
-  const keyBytes = Buffer.from(Data.to(sourceKey, OutputReference), "hex");
-  const valueBytes = Buffer.from(
-    Data.to(forcedTransaction as never, ForcedInclusionTxV1Schema as never),
-    "hex",
+  const { root: forcedRoot, membership } = await singleForcedLeafMembership(
+    sourceKey,
+    forcedTransaction,
   );
-  const forcedRoot = await buildCountedRoot(ROOT_DOMAINS.forcedTransactionsV1, [
-    { key: keyBytes, value: valueBytes },
-  ]);
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  await trie.insert(keyBytes, valueBytes);
-  const membershipProof = await trie.prove(keyBytes);
-  const membership = {
-    domain: forcedRoot.domain,
-    root: forcedRoot.root,
-    phas_root: forcedRoot.phasRoot,
-    count: forcedRoot.count,
-    key: sourceKey,
-    value: forcedTransaction,
-    proof: Data.from(membershipProof.toCBOR().toString("hex"), Proof),
-  };
   const setup = await submitSetupTx({
     lucid: harness.funderLucid,
     contracts: harness.contracts,
@@ -160,10 +135,6 @@ export const exerciseForcedLifecycle = async ({
   const referencePlan = plan(1, fixture.referenceInputItemCbors);
   expect(spendPlan.plan.tier).toBe("Inline");
   expect(referencePlan.plan.tier).toBe("Certified");
-  const spendPublication = {
-    result: [] as Awaited<ReturnType<typeof publishFieldCarriage>>,
-    measurements: [] as CompleteSignedTransactionMeasurement[],
-  };
   const referencePublication = await captureEmulatorSubmission(
     harness.emulator,
     () =>
@@ -175,7 +146,6 @@ export const exerciseForcedLifecycle = async ({
         label: "input-set-uniqueness frontier reference",
       }),
   );
-  expect(spendPublication.result).toHaveLength(0);
   expect(referencePublication.result).toHaveLength(
     referencePlan.plan.publications.length,
   );
@@ -191,7 +161,7 @@ export const exerciseForcedLifecycle = async ({
   const certificateReference = certificateReferencePublication.result.utxo;
   const certify = async (
     planned: typeof spendPlan,
-    chunks: typeof spendPublication.result,
+    chunks: typeof referencePublication.result,
   ) =>
     await captureEmulatorSubmission(harness.emulator, () =>
       certifyFieldCarriage({
@@ -264,7 +234,6 @@ export const exerciseForcedLifecycle = async ({
         nativeTxCompactCbor: fixture.forcedSource.compact_cbor,
         spendInputItemCbors: fixture.spendInputItemCbors,
         referenceInputItemCbors: fixture.referenceInputItemCbors,
-        publishedSpendCarriageUtxos: spendPublication.result,
         publishedReferenceCarriageUtxos: referencePublication.result,
         referenceCertificateUtxo: referenceCertificate.result.certificateUtxo,
         referenceScriptUtxo: references[2],
@@ -284,7 +253,6 @@ export const exerciseForcedLifecycle = async ({
         nativeTxCompactCbor: fixture.forcedSource.compact_cbor,
         spendInputItemCbors: fixture.spendInputItemCbors,
         referenceInputItemCbors: fixture.referenceInputItemCbors,
-        publishedSpendCarriageUtxos: spendPublication.result,
         publishedReferenceCarriageUtxos: referencePublication.result,
         referenceCertificateUtxo: referenceCertificate.result.certificateUtxo,
         referenceScriptUtxo: references[3],
@@ -431,7 +399,6 @@ export const exerciseForcedLifecycle = async ({
     });
   }
   const supportMeasurements = [
-    ...spendPublication.measurements,
     ...referencePublication.measurements,
     referenceCertificate.measurement,
     certificateReferencePublication.measurement,

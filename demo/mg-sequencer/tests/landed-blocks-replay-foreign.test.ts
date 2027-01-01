@@ -11,7 +11,7 @@ import { daBlobId, splitDaBlockBytes } from "@al-ft/midgard-core/da-blob";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
-import { Clock, Effect, Option, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FOREIGN_DA_RETRY_MAX_MS } from "../src/da/foreign-retained-da.js";
@@ -20,6 +20,7 @@ import { BlockManifestsDB } from "../src/database/index.js";
 import { FORCED_ORDERS_TABLE } from "../src/forced-orders/schema.js";
 import { nodeLandedBlockPorts } from "../src/landed-blocks/node-ports.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
+import { clockOver } from "./helpers/clock-over.js";
 import {
   FORCED_CONFIG,
   inlineOrderMaterial,
@@ -41,7 +42,6 @@ import {
 } from "./helpers/l1-events-chain.js";
 import type { ChainDriver } from "./helpers/l1-events-store.js";
 import { installEmptyLedger } from "./helpers/ledger-install.js";
-import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import { AVAILABILITY } from "./landed-blocks-replay-foreign.availability.js";
 import {
   clock,
@@ -341,14 +341,7 @@ describe("foreign replay: the view's horizon and the DA payload", () => {
     const { store } = await follow();
     const block = await emptyBlock();
     const time = { ms: 1_000_000 };
-    const clockAt: Clock.Clock = {
-      [Clock.ClockTypeId]: Clock.ClockTypeId,
-      unsafeCurrentTimeMillis: () => time.ms,
-      currentTimeMillis: Effect.sync(() => time.ms),
-      unsafeCurrentTimeNanos: () => BigInt(time.ms) * 1_000_000n,
-      currentTimeNanos: Effect.sync(() => BigInt(time.ms) * 1_000_000n),
-      sleep: () => Effect.void,
-    };
+    const clockAt = clockOver(time);
     // One replayer across runs, as the follower keeps one.
     const replayer = replayerFor(store);
     const run = async (payload: ForeignBlock) =>
@@ -455,7 +448,6 @@ describe("the node's landed ports at a follower view", () => {
       {
         projection: EVENTS_CONFIG,
         forcedOrders: FORCED_CONFIG,
-        stateQueue: SIM_QUEUE_CONFIG,
       },
       // Not reached: no landed row asks for a rebase here.
       () => Effect.succeed(undefined),

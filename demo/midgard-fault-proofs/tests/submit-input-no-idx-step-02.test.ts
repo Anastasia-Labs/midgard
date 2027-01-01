@@ -16,7 +16,6 @@ import {
   encodeMidgardTxInputCanonical,
   MIDGARD_FIELD_INDEX,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { fieldPreimagePublicationDatumCbor } from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
 import { planFaultProofFieldOpening } from "../src/field-opening.plan-fault-proof-field-opening.js";
@@ -101,9 +100,6 @@ describe("input-no-idx step-02 §8 carriage", () => {
     expect(published.plan.publications).toHaveLength(1);
     const publication = published.plan.publications[0]!;
     expect(publication.bytes).toStrictEqual(published.preimage);
-    expect(fieldPreimagePublicationDatumCbor(publication.bytes)).toBe(
-      fieldPreimagePublicationDatumCbor(inline.preimage),
-    );
 
     // Tier 2 names a reference input, so it cannot be built without one.
     expect(() =>

@@ -43,11 +43,10 @@ type NetworkIdWorkflowArtifact = {
  * verdict subject, the transaction's own network id, the output network ids
  * and the item list are all re-derived on admission, never carried as a
  * prover assertion.
- */
-/**
- * The §5.2 forced workflow artifact. It is the accepted artifact's sibling,
- * not its successor: the shared `schemaVersion` plus the additive `direction`
- * discriminator keeps every accepted artifact admissible.
+ *
+ * It is the accepted artifact's sibling, not its successor: the shared
+ * `schemaVersion` plus the additive `direction` discriminator keeps every
+ * accepted artifact admissible.
  */
 export type NetworkIdForcedWorkflowArtifact = {
   readonly schemaVersion: typeof ARTIFACT_VERSION;

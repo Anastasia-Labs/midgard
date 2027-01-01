@@ -5,6 +5,7 @@
  * validator and is refused there, never by a builder.
  */
 
+export { witnessSetCompactCborHex } from "./emulator/native-tx.js";
 export { mutateCompactSource } from "./observer-order-invalid-raw.mutate-compact-source.js";
 export {
   buildAcceptedObserverInclusions,
@@ -12,7 +13,6 @@ export {
   compactCborHex,
   type ForcedObserverLeaf,
   transactionIdOf,
-  witnessSetCompactCborHex,
 } from "./observer-order-invalid-raw.resolve-observer-opening.js";
 export {
   mutateCertifiedCarriage,

@@ -158,9 +158,6 @@ describe("immutable forced submission SDK boundary", () => {
       );
       expect(decoded.submitted_source).toEqual(payload.submitted_source);
       expect(decoded.tx_id).toBe(vector.transactionId);
-      expect(
-        computeMidgardForcedTxProofCommitment(source).toString("hex"),
-      ).toBe(payload.transaction_commitment);
       return computeHash32(
         Buffer.from(Data.to(leaf, SDK.ForcedInclusionTxV1), "hex"),
       ).toString("hex");

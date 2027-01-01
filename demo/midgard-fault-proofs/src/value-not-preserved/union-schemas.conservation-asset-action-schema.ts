@@ -2,8 +2,6 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
   BoundedBlobFrontierPeakSchema,
   EventKeySchema,
-  faultProofStepDatumSchema,
-  faultProofStepRedeemerSchema,
   MidgardTxInputSchema,
   ProofSchema,
 } from "@al-ft/midgard-sdk/core";
@@ -13,7 +11,6 @@ import { TransactionOutputScanControlSchema } from "../transaction-output-non-ca
 import {
   ClaimedAssetSchema,
   ClaimedImbalanceDirectionSchema,
-  ValueNotPreservedStep01ArgsSchema,
 } from "./schemas.js";
 
 export const ConservationClaimSchema = Data.Enum([
@@ -274,96 +271,6 @@ export type ConservationDeltaWitness = Data.Static<
 export const ConservationDeltaWitness = asDataType<ConservationDeltaWitness>(
   ConservationDeltaWitnessSchema,
 );
-
-export const ConservationClaimDatumSchema = faultProofStepDatumSchema(
-  ConservationClaimSchema,
-);
-
-export type ConservationClaimDatum = Data.Static<
-  typeof ConservationClaimDatumSchema
->;
-
-export const ConservationClaimDatum = asDataType<ConservationClaimDatum>(
-  ConservationClaimDatumSchema,
-);
-
-export const ConservationBalanceDatumSchema = faultProofStepDatumSchema(
-  ConservationBalanceSchema,
-);
-
-export type ConservationBalanceDatum = Data.Static<
-  typeof ConservationBalanceDatumSchema
->;
-
-export const ConservationBalanceDatum = asDataType<ConservationBalanceDatum>(
-  ConservationBalanceDatumSchema,
-);
-
-export const ConservationFoldDatumSchema = faultProofStepDatumSchema(
-  ConservationFoldSchema,
-);
-
-export type ConservationFoldDatum = Data.Static<
-  typeof ConservationFoldDatumSchema
->;
-
-export const ConservationFoldDatum = asDataType<ConservationFoldDatum>(
-  ConservationFoldDatumSchema,
-);
-
-export const ConservationSourceDatumSchema = faultProofStepDatumSchema(
-  ConservationSourceSchema,
-);
-
-export type ConservationSourceDatum = Data.Static<
-  typeof ConservationSourceDatumSchema
->;
-
-export const ConservationSourceDatum = asDataType<ConservationSourceDatum>(
-  ConservationSourceDatumSchema,
-);
-
-export const ConservationEventDatumSchema = faultProofStepDatumSchema(
-  ConservationEventSchema,
-);
-
-export type ConservationEventDatum = Data.Static<
-  typeof ConservationEventDatumSchema
->;
-
-export const ConservationEventDatum = asDataType<ConservationEventDatum>(
-  ConservationEventDatumSchema,
-);
-
-export const ConservationLaunchArgsSchema = Data.Enum([
-  Data.Object({ Args: ValueNotPreservedStep01ArgsSchema }),
-  Data.Object({
-    LaunchUnion: Data.Object({
-      input_index: Data.Integer(),
-      output_index: Data.Integer(),
-      claim: ConservationClaimSchema,
-    }),
-  }),
-]);
-
-export type ConservationLaunchArgs = Data.Static<
-  typeof ConservationLaunchArgsSchema
->;
-
-export const ConservationLaunchArgs = asDataType<ConservationLaunchArgs>(
-  ConservationLaunchArgsSchema,
-);
-
-export const ConservationLaunchRedeemerSchema = faultProofStepRedeemerSchema(
-  ConservationLaunchArgsSchema,
-);
-
-export type ConservationLaunchRedeemer = Data.Static<
-  typeof ConservationLaunchRedeemerSchema
->;
-
-export const ConservationLaunchRedeemer =
-  asDataType<ConservationLaunchRedeemer>(ConservationLaunchRedeemerSchema);
 
 export const ConservationAssetActionSchema = Data.Enum([
   Data.Object({

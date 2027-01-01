@@ -6,12 +6,12 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 
+import { buildNativeScriptDecodingInit } from "../src/native-script-decoding/submit-native-script-decoding-init.js";
 import { ScriptIntegrityStepDatums } from "../src/script-integrity-hash-missing/schemas.js";
 import {
   buildScriptIntegrityHashMissingStep01Accepted,
   buildScriptIntegrityHashMissingStep01Forced,
 } from "../src/script-integrity-hash-missing/submit-direct.js";
-import { buildScriptIntegrityHashMissingInit } from "../src/script-integrity-hash-missing/submit-init.js";
 import {
   buildScriptIntegrityHashMissingStep02,
   buildScriptIntegrityHashMissingStep03,
@@ -119,7 +119,7 @@ export const makeScenario = async ({
     );
   const init = async () =>
     (
-      await buildAndSubmit(buildScriptIntegrityHashMissingInit, {
+      await buildAndSubmit(buildNativeScriptDecodingInit, {
         lucid: harness.proverLucid,
         blueprint: harness.realBlueprint,
         network,

@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { type DeploymentManifestAvailabilityChallenge } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type L1Origin } from "@al-ft/midgard-core/l1-origin";
 
@@ -166,15 +165,5 @@ export type PublicRetainedDaRuntimeConfig = {
 };
 
 export type Env = Record<string, string | undefined>;
-
-export const LIBP2P_DA_TRANSPORT_LIMITS = {
-  maxPayloadBytes: MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
-  maxInlineResponseBytes: 1_048_576,
-  maxChunkBytes: 1_048_576,
-  maxStreamsPerPeer: 16,
-  requestTimeoutMs: 15_000,
-} as const satisfies Libp2pDaTransportLimits;
-
-export const LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES = 65_536;
 
 export const LIBP2P_DA_MIN_RETENTION_DAYS = 15;

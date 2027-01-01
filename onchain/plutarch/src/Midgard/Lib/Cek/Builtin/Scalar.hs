@@ -1,4 +1,4 @@
-{- | The second slice of the CEK builtin kernel (scalar relations, runtime
+{- | CEK builtin kernel pieces (scalar relations, runtime
 typing, BLS uncompress failure, semantic node helpers, and the remainder of
 @cek-constant-v1.ak@ and @cek-proof-v1.ak@'s bounded blob root), from:
 

@@ -205,15 +205,13 @@ export default tseslint.config(
   {
     files: ["**/tests/**/*.ts", "**/*.test.ts", "**/*.test-support.{ts,mjs}"],
     rules: {
-      // Test fixtures deliberately inspect malformed/untyped external data and
-      // Vitest assertions routinely reference methods without invoking them.
+      // Test fixtures deliberately inspect malformed/untyped external data.
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-base-to-string": "off",
       "@typescript-eslint/no-unsafe-enum-comparison": "off",
       "@typescript-eslint/no-unsafe-function-type": "off",
       "@typescript-eslint/only-throw-error": "off",
       "@typescript-eslint/prefer-promise-reject-errors": "off",
-      "@typescript-eslint/unbound-method": "off",
     },
   },
   {

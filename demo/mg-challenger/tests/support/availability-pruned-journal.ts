@@ -240,10 +240,10 @@ export const spendElsewhere = (fx: Chain, input: Input) =>
 const label = (input: Input): string =>
   `${input.txHash.toString("hex")}#${input.index.toString()}`;
 
-/** The store's answer for `input` at the tip: unspent, spent or pruned. */
-export const row = async (fx: Chain, input: Input): Promise<string> => {
+/** The store's answer for the output `outRef` at the tip: unspent, spent or pruned. */
+export const outputRow = async (fx: Chain, outRef: string): Promise<string> => {
   const read = okValue(
-    await fx.reads().utxosByOutRefAtPoint([label(input)], fx.tipPoint()),
+    await fx.reads().utxosByOutRefAtPoint([outRef], fx.tipPoint()),
   );
   return read.outputs.length > 0
     ? "unspent"
@@ -253,6 +253,9 @@ export const row = async (fx: Chain, input: Input): Promise<string> => {
         ? "beyond_retention"
         : "unknown";
 };
+
+export const row = (fx: Chain, input: Input): Promise<string> =>
+  outputRow(fx, label(input));
 
 /** Spends the transaction's only output, so pruning may delete it. */
 export const spendOutput = (fx: Chain, txHash: string) =>

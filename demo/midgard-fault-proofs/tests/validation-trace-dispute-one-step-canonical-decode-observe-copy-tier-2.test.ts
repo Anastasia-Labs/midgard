@@ -14,13 +14,12 @@ import {
   MIDGARD_CHUNK_BYTES_K,
   MIDGARD_MAX_TIER1_REDEEMER_PREIMAGE_BYTES,
 } from "@al-ft/midgard-core/codec/native-tx-field-access";
-import { Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   copiesOf,
+  expectObservedFromPublications,
   expectReclaimedByKey,
-  landed,
   ownReadsOf,
   readersOf,
   spenderOf,
@@ -109,19 +108,12 @@ describe.each([
 
     it(`reads the field by reference: the observe move reads our publication${bytes > MIDGARD_CHUNK_BYTES_K ? "s" : ""} of its ${bytes.toString()} bytes`, () => {
       const { scene } = drive.dispute();
-      const reads = ownReadsOf(scene, drive.cborOf(OBSERVE));
-      const chunks = reads.map(({ datumCbor }) =>
-        Buffer.from(Data.from<string>(datumCbor), "hex"),
-      );
-      expect(chunks).toHaveLength(Math.ceil(bytes / MIDGARD_CHUNK_BYTES_K));
-      expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(
+      expectObservedFromPublications({
+        scene,
+        observeCbor: drive.cborOf(OBSERVE),
+        observeBytes: drive.bytesOf(OBSERVE),
         bytes,
-      );
-      expect(drive.bytesOf(OBSERVE)).toBeLessThan(MIDGARD_CHUNK_BYTES_K);
-      const publishes = landed(scene).filter(({ hash }) =>
-        reads.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
-      );
-      expect(publishes.length).toBeGreaterThan(0);
+      });
     });
 
     it("spends each publication back to our key address by key once the observe move is final", async () => {

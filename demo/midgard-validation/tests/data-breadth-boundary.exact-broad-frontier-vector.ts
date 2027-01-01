@@ -5,8 +5,6 @@ import {
   advanceMidgardRedeemerItemProof,
   buildMidgardLedgerOutputProofTrace,
   buildMidgardRedeemerItemProofTrace,
-  encodeMidgardCekDataFrame,
-  encodeMidgardCekDataTraverseControl,
   finalizeMidgardCekDataTraverse,
   isExactMidgardLedgerOutputProofTerminal,
   nextMidgardCekDataTraverseSpan,
@@ -16,8 +14,6 @@ import { expect } from "vitest";
 import {
   type DataBreadthKind,
   type DataTraverseStep,
-  jsonFrame,
-  jsonSummary,
 } from "./data-breadth-boundary.assert-exact-fold-semantics.js";
 
 export const exactBroadFrontierVector = (
@@ -109,40 +105,6 @@ export const exactBroadFrontierVector = (
       }),
     ).toBeNull();
   }
-  return {
-    preControlCborHex: encodeMidgardCekDataTraverseControl(
-      step.control,
-    ).toString("hex"),
-    sourceBytesHex: null,
-    membershipDepth,
-    action:
-      action.kind === "foldList"
-        ? {
-            kind: action.kind,
-            frame: jsonFrame(action.frame),
-            childIndex: action.childIndex,
-            child: jsonSummary(action.child),
-            siblingHexes: action.siblings.map((sibling) =>
-              Buffer.from(sibling).toString("hex"),
-            ),
-          }
-        : {
-            kind: action.kind,
-            frame: jsonFrame(action.frame),
-            pairIndex: action.pairIndex,
-            key: jsonSummary(action.key),
-            value: jsonSummary(action.value),
-            keySiblingHexes: action.keySiblings.map((sibling) =>
-              Buffer.from(sibling).toString("hex"),
-            ),
-            valueSiblingHexes: action.valueSiblings.map((sibling) =>
-              Buffer.from(sibling).toString("hex"),
-            ),
-          },
-    postControlCborHex: encodeMidgardCekDataTraverseControl(step.next).toString(
-      "hex",
-    ),
-  };
 };
 
 export const exactTerminalVector = (steps: readonly DataTraverseStep[]) => {
@@ -174,22 +136,6 @@ export const exactTerminalVector = (steps: readonly DataTraverseStep[]) => {
       },
     }),
   ).toBeNull();
-  return {
-    preControlCborHex: encodeMidgardCekDataTraverseControl(
-      terminalStep.control,
-    ).toString("hex"),
-    frameCborHex: encodeMidgardCekDataFrame(terminalStep.action.frame).toString(
-      "hex",
-    ),
-    postControlCborHex: encodeMidgardCekDataTraverseControl(
-      terminalStep.next,
-    ).toString("hex"),
-    summary: {
-      rootHex: Buffer.from(summary.root).toString("hex"),
-      cborLength: summary.cborLength.toString(),
-      memory: summary.memory.toString(),
-    },
-  };
 };
 
 export const maximumSourceSpan = (steps: readonly DataTraverseStep[]): number =>

@@ -1,5 +1,5 @@
-{- | Validation-machine post-resolve witness codecs (K089-vm-witness, Part 1b of
-@validation-machine/witness.ak@):
+{- | Validation-machine post-resolve witness codecs
+(@validation-machine/witness.ak@):
 
 * Native scripts handoff (@witness.ak:2465-2523@): 'pencodeNativeScriptsWitnessV1';
 * Value & mint (@witness.ak:3628-3750@): 'ValueAccumulator',

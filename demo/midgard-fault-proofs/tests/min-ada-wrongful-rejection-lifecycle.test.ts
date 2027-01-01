@@ -23,6 +23,43 @@ import {
   submitTurns,
 } from "./support/submit-steps.js";
 
+const removeConvictedBlock = async (
+  f: Awaited<ReturnType<typeof setup>>,
+  fraudProofUnit: string,
+) => {
+  const removal = await publishRemovalReferenceScripts({
+    lucid: f.h.proverLucid,
+    contracts: f.h.contracts,
+  });
+  const now = BigInt(f.h.emulator.now());
+  await submitRemoveFraudulentBlock({
+    lucid: f.h.proverLucid,
+    blueprint: f.h.realBlueprint,
+    deploymentInfo: buildRemovalDeploymentInfo(f.h.contracts, f.h.catalogue, {
+      removalReferenceScripts: removal.published,
+    }),
+    network,
+    signer: f.h.proverSigner,
+    fraudCategory: "minAda",
+    fraudulentHeaderHash: f.seeded.headerHash,
+    requireReferenceScripts: true,
+    validFrom: now > 120000n ? now - 120000n : 0n,
+    validTo: now + 300000n,
+  });
+  expect(
+    await f.h.proverLucid.utxosAtWithUnit(
+      f.h.contracts.stateQueue.spendingScriptAddress,
+      f.seeded.stateQueueBlockUnit,
+    ),
+  ).toHaveLength(0);
+  expect(
+    await f.h.proverLucid.utxosAtWithUnit(
+      f.h.family.fraudProof.spendingScriptAddress,
+      fraudProofUnit,
+    ),
+  ).toHaveLength(1);
+};
+
 describe("minimum-Ada forced rejection", () => {
   it.each([
     {},
@@ -168,39 +205,7 @@ describe("minimum-Ada forced rejection", () => {
         witnessReferenceScripts: f.h.witnessReferenceScripts,
       });
       expect(proof.txHash).toHaveLength(64);
-      const removal = await publishRemovalReferenceScripts({
-        lucid: f.h.proverLucid,
-        contracts: f.h.contracts,
-      });
-      const now = BigInt(f.h.emulator.now());
-      await submitRemoveFraudulentBlock({
-        lucid: f.h.proverLucid,
-        blueprint: f.h.realBlueprint,
-        deploymentInfo: buildRemovalDeploymentInfo(
-          f.h.contracts,
-          f.h.catalogue,
-          { removalReferenceScripts: removal.published },
-        ),
-        network,
-        signer: f.h.proverSigner,
-        fraudCategory: "minAda",
-        fraudulentHeaderHash: f.seeded.headerHash,
-        requireReferenceScripts: true,
-        validFrom: now > 120000n ? now - 120000n : 0n,
-        validTo: now + 300000n,
-      });
-      expect(
-        await f.h.proverLucid.utxosAtWithUnit(
-          f.h.contracts.stateQueue.spendingScriptAddress,
-          f.seeded.stateQueueBlockUnit,
-        ),
-      ).toHaveLength(0);
-      expect(
-        await f.h.proverLucid.utxosAtWithUnit(
-          f.h.family.fraudProof.spendingScriptAddress,
-          proof.fraudProofUnit,
-        ),
-      ).toHaveLength(1);
+      await removeConvictedBlock(f, proof.fraudProofUnit);
     },
     900000,
   );
@@ -277,39 +282,7 @@ describe("minimum-Ada forced rejection", () => {
         referenceScriptUtxo: f.refs[3]!,
         witnessReferenceScripts: f.h.witnessReferenceScripts,
       });
-      const removal = await publishRemovalReferenceScripts({
-        lucid: f.h.proverLucid,
-        contracts: f.h.contracts,
-      });
-      const now = BigInt(f.h.emulator.now());
-      await submitRemoveFraudulentBlock({
-        lucid: f.h.proverLucid,
-        blueprint: f.h.realBlueprint,
-        deploymentInfo: buildRemovalDeploymentInfo(
-          f.h.contracts,
-          f.h.catalogue,
-          { removalReferenceScripts: removal.published },
-        ),
-        network,
-        signer: f.h.proverSigner,
-        fraudCategory: "minAda",
-        fraudulentHeaderHash: f.seeded.headerHash,
-        requireReferenceScripts: true,
-        validFrom: now > 120000n ? now - 120000n : 0n,
-        validTo: now + 300000n,
-      });
-      expect(
-        await f.h.proverLucid.utxosAtWithUnit(
-          f.h.contracts.stateQueue.spendingScriptAddress,
-          f.seeded.stateQueueBlockUnit,
-        ),
-      ).toHaveLength(0);
-      expect(
-        await f.h.proverLucid.utxosAtWithUnit(
-          f.h.family.fraudProof.spendingScriptAddress,
-          proof.fraudProofUnit,
-        ),
-      ).toHaveLength(1);
+      await removeConvictedBlock(f, proof.fraudProofUnit);
     },
     300_000,
   );

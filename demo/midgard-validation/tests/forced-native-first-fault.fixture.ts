@@ -106,9 +106,7 @@ export async function nativeFaultFixture(
       arrivalSeq: 0n,
       createdAt: new Date(0),
     },
-    {
-      ...nativeFaultContext,
-    },
+    nativeFaultContext,
   );
   const result = await Effect.runPromise(
     replayValidationMachineEvent({

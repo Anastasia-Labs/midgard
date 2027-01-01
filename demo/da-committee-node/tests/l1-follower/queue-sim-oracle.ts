@@ -17,8 +17,6 @@ export type ExpectedQueue = Readonly<{
   outRefs: readonly string[];
   /** Commit height of every header ever seen on the current chain. */
   commitHeight: ReadonlyMap<string, number>;
-  /** Creation height of every live queue output. */
-  createdHeight: ReadonlyMap<string, number>;
   /** Every queue output on the current chain, live or spent. */
   rows: readonly QueueRowLife[];
 }>;
@@ -58,10 +56,6 @@ export class QueueOracle {
       this.blocks.pop();
   }
 
-  tipHeight(origin: number): number {
-    return this.blocks.at(-1)?.height ?? origin;
-  }
-
   slotAtHeight(height: number): number | null {
     return (
       this.blocks.find((block) => block.height === height)?.point.slot ?? null
@@ -69,10 +63,7 @@ export class QueueOracle {
   }
 
   expected(): ExpectedQueue {
-    const live = new Map<
-      string,
-      { outRef: OutRef; output: SimOutput; height: number }
-    >();
+    const live = new Map<string, { outRef: OutRef; output: SimOutput }>();
     const commitHeight = new Map<string, number>();
     const rows = new Map<string, { life: QueueRowLife }>();
     for (const block of this.blocks)
@@ -96,11 +87,7 @@ export class QueueOracle {
             ...(output.datum === null ? {} : { datum: output.datum }),
           };
           const outRef = { txHash: tx.hash, index };
-          live.set(outRefKey(outRef), {
-            outRef,
-            output: simOutput,
-            height: block.height,
-          });
+          live.set(outRefKey(outRef), { outRef, output: simOutput });
           const element = decodeElement(outRef, simOutput);
           rows.set(outRefKey(outRef), {
             life: {
@@ -116,10 +103,9 @@ export class QueueOracle {
           }
         });
       }
-    const elements = [...live.values()].map((entry) => ({
-      ...decodeElement(entry.outRef, entry.output),
-      height: entry.height,
-    }));
+    const elements = [...live.values()].map((entry) =>
+      decodeElement(entry.outRef, entry.output),
+    );
     const roots = elements.filter((element) => element.header === null);
     const nodes = elements.filter((element) => element.header !== null);
     const byKey = new Map(nodes.map((node) => [node.headerHash, node]));
@@ -144,9 +130,6 @@ export class QueueOracle {
       healthy,
       outRefs,
       commitHeight,
-      createdHeight: new Map(
-        elements.map((element) => [label(element.outRef), element.height]),
-      ),
       rows: [...rows.values()].map((row) => row.life),
     };
   }

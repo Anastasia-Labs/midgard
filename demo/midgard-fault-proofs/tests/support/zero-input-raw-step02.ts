@@ -147,9 +147,7 @@ export const submitRawZeroInputStep02 = async ({
       { lovelace: threadUtxo.assets.lovelace ?? 0n, [fraudProofUnit]: 1n },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await proofMint
-    .attach(threadBurn.attach(base))
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await lucid.awaitTx(txHash);

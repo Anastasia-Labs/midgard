@@ -9,7 +9,6 @@
  */
 
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
-import { toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -22,19 +21,15 @@ import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.subm
 import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { EXECUTION_SOURCE_SCRIPT_DECODING_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { EXECUTION_SOURCE_SCRIPT_DECODING_CURSOR_SPEC } from "../src/workflow/cursor-family-spec.js";
-import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
-import {
-  computeFraudProofWorkflowId,
-  type FraudProofWorkflowIdentity,
-} from "../src/workflow/identity.js";
+import type { FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import {
   type DirectWalkHarness,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
+import { driveInstalledCursorToRemoval } from "./support/direct-walk-installed-cursor.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
@@ -206,95 +201,15 @@ describe("executionSourceScriptDecoding installed cursor actuator", () => {
         category: "executionSourceScriptDecoding",
         target: { headerHash: setup.headerHash },
       };
-      const workflowId = computeFraudProofWorkflowId(identity);
-      const threadUnit = toUnit(
-        h.direct.computationThread.policyId,
-        h.category.categoryId + setup.headerHash,
-      );
-      const proofUnit = toUnit(
-        h.direct.fraudProof.policyId,
-        h.category.categoryId + setup.headerHash,
-      );
-      const outRef = (utxo: UTxO) =>
-        `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-      const confirmed = new Set<string>();
-      const l1: FraudProofFamilyL1ObservationPort<"executionSourceScriptDecoding"> =
-        {
-          category: "executionSourceScriptDecoding",
-          publications: {} as never,
-          observeHeader: async () => evidence.observation,
-          transactionConfirmed: async ({ txHash }) => confirmed.has(txHash),
-          observe: async () => {
-            const provenance = {
-              trustClass: "authenticated_cardano_l1",
-              sourceId: "lucid-emulator",
-              grade: "security",
-            } as const;
-            for (const [index, step] of h.direct.steps.entries()) {
-              const outputs = await h.proverLucid.utxosAtWithUnit(
-                step.spendingScriptAddress,
-                threadUnit,
-              );
-              if (outputs.length === 1)
-                return {
-                  provenance,
-                  stage: {
-                    kind: "step",
-                    step: index + 1,
-                    threadOutRef: outRef(outputs[0]!),
-                    stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
-                  },
-                } as never;
-            }
-            const proofs = await h.proverLucid.utxosAtWithUnit(
-              h.direct.fraudProof.spendingScriptAddress,
-              proofUnit,
-            );
-            if (proofs.length === 1)
-              return {
-                provenance,
-                stage: {
-                  kind: "proof_token",
-                  fraudProofOutRef: outRef(proofs[0]!),
-                  stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
-                  nextRemovalOutRef: setup.fraudulentBlockOutRef,
-                },
-              };
-            return {
-              provenance,
-              stage: {
-                kind: "not_started",
-                stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
-              },
-            };
-          },
-        };
-      const adapter = () =>
-        createCursorFamilyWorkflowAdapter({
-          spec: EXECUTION_SOURCE_SCRIPT_DECODING_CURSOR_SPEC,
-          l1,
-          transactions: port,
-        });
-      const stages: string[] = [];
-      for (let n = 0; n < 120; n++) {
-        const restored = JSON.parse(JSON.stringify(artifact));
-        const context = {
-          identity,
-          workflowId,
-          artifact: restored,
-        };
-        const current = adapter();
-        const observation = await current.observe(context);
-        if (observation.kind !== "action_required")
-          throw new Error("missing action");
-        const action = observation.action;
-        stages.push(String(action.input.stage));
-        if (action.input.stage === "remove") break;
-        const preflight = await current.preflight({ ...context, action });
-        await current.submit({ ...context, action, preflight });
-        h.emulator.awaitBlock();
-        confirmed.add(preflight.txHash);
-      }
+      const { stages, proofUnit } = await driveInstalledCursorToRemoval({
+        harness: h,
+        setup,
+        evidence,
+        port,
+        artifact,
+        identity,
+        spec: EXECUTION_SOURCE_SCRIPT_DECODING_CURSOR_SPEC,
+      });
       expect(stages[0]).toBe("init");
       expect(stages.at(-2)).toBe("step_03");
       expect(stages.at(-1)).toBe("remove");

@@ -25,7 +25,10 @@ import {
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { makeRetentionL1Queue } from "./helpers/retention-l1-view.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import {
+  loadNodeConfig,
+  makeTestNodeConfig,
+} from "./helpers/test-node-config.js";
 import { provideDatabaseLayers } from "./utils.js";
 
 const SWEEP_MS = 1_000;
@@ -385,13 +388,6 @@ describe("retention L1 view exemption sets", () => {
 });
 
 describe("L1_VIEW_FATAL_MS configuration", () => {
-  const loadNodeConfig = () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* NodeConfig;
-      }).pipe(Effect.provide(NodeConfig.layer)),
-    );
-
   afterEach(() => {
     vi.unstubAllEnvs();
   });

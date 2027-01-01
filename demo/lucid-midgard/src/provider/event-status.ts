@@ -29,7 +29,7 @@ const isFixedLowerHex = (value: unknown, bytes: number): value is string =>
   value.length === bytes * 2 &&
   /^[0-9a-f]+$/u.test(value);
 
-const isHeadLevel = (value: unknown): value is MidgardHeadLevel =>
+export const isHeadLevel = (value: unknown): value is MidgardHeadLevel =>
   value === "soft" ||
   value === "landed" ||
   value === "safe" ||
@@ -99,7 +99,7 @@ const normalizeEventIdHex = (eventIdHex: string, endpoint: string): string => {
 const parseWithdrawalStatusResponse = (
   payload: unknown,
   expectedEventId: string,
-  endpoint: string = WITHDRAWAL_STATUS_ENDPOINT,
+  endpoint: string,
 ): MidgardWithdrawalStatus => {
   const invalid = (detail: string) =>
     new ProviderPayloadError(endpoint, `Invalid ${endpoint} payload`, detail);
@@ -178,7 +178,7 @@ const parseWithdrawalStatusResponse = (
 const parseDepositStatusResponse = (
   payload: unknown,
   expectedEventId: string,
-  endpoint: string = DEPOSIT_STATUS_ENDPOINT,
+  endpoint: string,
 ): MidgardDepositStatus => {
   const invalid = (detail: string) =>
     new ProviderPayloadError(endpoint, `Invalid ${endpoint} payload`, detail);

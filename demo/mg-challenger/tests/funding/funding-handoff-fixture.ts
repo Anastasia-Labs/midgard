@@ -10,8 +10,8 @@ export const fundingTerminal = (
 ): FraudProofWorkflowTerminal => {
   return {
     schemaVersion: FRAUD_PROOF_WORKFLOW_TERMINAL_SCHEMA_VERSION,
-    category: "doubleSpend" as const,
-    headerHash: headerHash,
+    category: "doubleSpend",
+    headerHash,
     proofToken: {
       unit: "11".repeat(28),
       outRef: `${proofTxHash}#0`,
@@ -19,7 +19,7 @@ export const fundingTerminal = (
       retainedAtFinalState: true as const,
     },
     correction: {
-      removalTxHash: removalTxHash,
+      removalTxHash,
       removedStateQueueOutRef: `${"cc".repeat(32)}#0`,
       fraudulentHeaderAbsent: true as const,
       referencedProofTokenOutRef: `${proofTxHash}#0`,

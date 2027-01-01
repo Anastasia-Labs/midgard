@@ -1,5 +1,3 @@
-import "./da-bond-pool-live-port.da-bond-pool-live-port-parameters-and-funding.test-support.js";
-
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 

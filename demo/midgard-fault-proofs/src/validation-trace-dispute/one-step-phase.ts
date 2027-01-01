@@ -49,7 +49,6 @@ export {
 export {
   phaseYieldListReads,
   phaseYieldReads,
-  type ValidationTracePhaseItemYield,
   type ValidationTracePhaseYield,
   type ValidationTracePhaseYieldListReads,
   type ValidationTracePhaseYieldReads,

@@ -3,12 +3,10 @@ import {
   MIDGARD_CEK_BLS_G2_MEMORY,
   MIDGARD_CEK_BLS_ML_RESULT_MEMORY,
   midgardCekBytesMemoryWords,
+  midgardCekIntegerMemoryWords,
   midgardCekStringMemoryWords,
 } from "./cek-memory-size.js";
-import {
-  commitSemanticData,
-  semanticIntegerMemory,
-} from "./cek-proof.commit-semantic-data.js";
+import { commitSemanticData } from "./cek-proof.commit-semantic-data.js";
 import {
   isSemanticCommittedLeaf,
   isSemanticConstr,
@@ -160,7 +158,7 @@ export const semanticConstantMemory = (
     if (typeof value !== "bigint") {
       throw new Error("CEK integer payload is not an integer");
     }
-    return semanticIntegerMemory(value);
+    return midgardCekIntegerMemoryWords(value);
   }
   if (type.kind === "bytes" || type.kind === "string") {
     const leaf = committedBytesLeaf(value);

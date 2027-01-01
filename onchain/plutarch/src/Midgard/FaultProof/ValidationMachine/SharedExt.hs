@@ -1,21 +1,6 @@
-{- | Remaining validation-machine shared helpers (K086-vm-shared): completes
-100% of @onchain/aiken/lib/midgard/validation-machine/shared.ak@ alongside:
-
-* @structural_transition_is_valid@ (lines 28-146, landed in
-  "Midgard.FaultProof.ValidationTrace.Core");
-* @encode_terminal_rejection_witness@, @terminal_acceptance_witness@,
-  @decode_validation_context@, @rejected_successor_is_exact@,
-  @accepted_successor_is_exact@ (landed in
-  "Midgard.FaultProof.ValidationMachine.Shared");
-* @canonical_argument_header_size@, @transaction_field_preimage_length@,
-  @transaction_field_commitment@, @transaction_field_item_encoded_length@
-  (landed in "Midgard.FaultProof.ValidationMachine.FieldDoor").
-
-Everything left in @shared.ak@ lands here: min-Ada helpers, validity interval
-checks, signer frontier membership / non-membership / authorization, script
-discovery bitmaps and execution frontier append, redeemer pointer mapping,
-mint asset leaf hashing, CEK machine-state hashing, and CEK observer / mint
-Data summary helpers.
+{- | Validation-machine shared helpers from
+@validation-machine/shared.ak@: min-Ada, validity intervals, signer frontiers,
+script discovery, redeemer mapping, mint asset leaves and CEK Data summaries.
 
 Optimization notes:
 * 'pscriptDiscoveryBit' computes @2^index@ via O(log index) binary

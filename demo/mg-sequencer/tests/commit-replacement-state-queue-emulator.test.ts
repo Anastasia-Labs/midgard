@@ -96,12 +96,12 @@ const replacementLands = async () => {
   );
   // The follower's tip passes the validity window with the next block.
   j.h.fixture.emulator.awaitBlock(1);
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   expect(await j.node.intentStatus(old.txHash)).toMatchObject({
     kind: "expired",
   });
   await j.node.disposeDead();
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   expect(await j.deadOf(old)).toBe(true);
   expect(await nativeRoot(j.h)).toBe(old.baseRoot);
 
@@ -127,7 +127,7 @@ const oldCommitLands = async () => {
     kind: "abandoned",
   });
   await j.node.disposeDead();
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   expect(await j.deadOf(old)).toBe(true);
   expect(await nativeRoot(j.h)).toBe(old.baseRoot);
 
@@ -142,9 +142,9 @@ const oldCommitLands = async () => {
   expect(await j.journalOf(old.header)).toEqual({ ...old, dead: true });
 
   // The replacement, in a later window, also carries an L2 transfer.
-  const [funding] = await depositorL2Utxos(j.live);
-  const transfer = await buildDepositorTransfer(j.live, [funding!], 2_000_000n);
-  expect(await admitTransfer(j.live, transfer)).toBe("accepted");
+  const [funding] = await depositorL2Utxos(j.h);
+  const transfer = await buildDepositorTransfer(j.h, [funding!], 2_000_000n);
+  expect(await admitTransfer(j.h, transfer)).toBe("accepted");
   const replacement = await j.commitUnlanded();
   expect(replacement.header).not.toBe(old.header);
   expect(replacement.base).toBe(old.base);
@@ -161,7 +161,7 @@ const oldCommitLands = async () => {
     old.txHash,
   );
   expect(await j.h.fixture.operatorLucid.awaitTx(old.txHash)).toBe(true);
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   await j.node.recordLanding(old.signed);
   expect(await j.node.intentStatus(old.txHash)).toMatchObject({
     kind: "landed",
@@ -169,7 +169,7 @@ const oldCommitLands = async () => {
   // Landed-block processing records the old block's landing, and the
   // rebase that takes it in applies it: the dead journal derives applied.
   await j.node.processLanded();
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   expect(await j.statusOf(old)).toBe(S.Applied);
   expect(await j.deadOf(replacement)).toBe(true);
   expect(await nativeRoot(j.h)).toBe(old.root);
@@ -196,10 +196,10 @@ const depositLeavesChain = async () => {
 
   // The old commit also holds an L2 transfer funded by an output that
   // survives the rollback.
-  const [funding] = await depositorL2Utxos(j.live);
+  const [funding] = await depositorL2Utxos(j.h);
   await j.deposit(15_000_000n);
-  const transfer = await buildDepositorTransfer(j.live, [funding!], 2_000_000n);
-  expect(await admitTransfer(j.live, transfer)).toBe("accepted");
+  const transfer = await buildDepositorTransfer(j.h, [funding!], 2_000_000n);
+  expect(await admitTransfer(j.h, transfer)).toBe("accepted");
   // The admission's time: the mempool row's time stamp is at most this.
   const admittedAtMs = Date.now();
   const old = await j.commitUnlanded();
@@ -213,7 +213,7 @@ const depositLeavesChain = async () => {
     kind: "live",
   });
   await j.node.disposeDead();
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   expect(await j.deadOf(old)).toBe(true);
   expect(await nativeRoot(j.h)).toBe(old.baseRoot);
   // S6's next pass: the commit predicate refuses a disposed-of journal, so
@@ -238,7 +238,7 @@ const depositLeavesChain = async () => {
   // it before the next commit selects the mempool up to its start time.
   await advanceEmulatorPastUnixTime(j.h.fixture, admittedAtMs);
   vi.setSystemTime(j.h.fixture.emulator.now());
-  await synchronizeBounded(j.live);
+  await synchronizeBounded(j.h);
   // The replacement carries the transfer and omits the deposit that left
   // the chain.
   const replacement = await j.commitLanded();

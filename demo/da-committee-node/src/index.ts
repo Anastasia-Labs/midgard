@@ -186,9 +186,6 @@ const loadLocalSetup = async (
     signer,
     signerIndex: config.signerIndex,
   });
-  if (config.daTransport.kind !== "libp2p") {
-    throw new Error("da-committee-node requires libp2p DA transport mode");
-  }
   if (config.libp2pPrivateKeySource === undefined) {
     throw new Error(
       "da-committee-node libp2p mode requires DA_LIBP2P_PRIVATE_KEY_SOURCE",

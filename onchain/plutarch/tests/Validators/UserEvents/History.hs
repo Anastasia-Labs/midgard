@@ -107,9 +107,6 @@ paramsFor k = [bb hubHash, kindData k, toData retentionAddress, bb retireHash, t
 setParam :: Int -> Data -> [Data] -> [Data]
 setParam i d ps = take i ps <> [d] <> drop (i + 1) ps
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 cborLen :: Data -> Integer
 cborLen d = Builtins.lengthOfByteString (Builtins.serialiseData (dataToBuiltinData d))
 
@@ -741,7 +738,6 @@ promoteSc s =
   where
     k = s.okind
 
--- | Changes field j of the payload of `Facts`' inline location.
 onDeposit :: (DP -> DP) -> OrderSpec -> OrderSpec
 onDeposit f s = s {opayload = dpData (f dp0)}
 

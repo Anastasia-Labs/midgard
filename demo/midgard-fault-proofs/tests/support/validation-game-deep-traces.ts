@@ -64,7 +64,6 @@ export const sparseTrace = (
     if (run.from > stepCount) throw new Error("a run starts past the end");
   });
   const depth = validationTraceDepthForStepCount(stepCount);
-  const leafCount = 2 ** depth;
   const hashes = runs.map((run) =>
     hashMidgardValidationMachineState(run.state),
   );
@@ -122,7 +121,6 @@ export const sparseTrace = (
     initialStateHash: hashMidgardValidationMachineState(initial),
     terminalStateHash: hashMidgardValidationMachineState(terminal),
   };
-  if (leafCount < stepCount + 1) throw new Error("the tree is too shallow");
   return {
     descriptor,
     stateAt,
@@ -205,15 +203,6 @@ const deepTraces = (
   };
 };
 
-/** The sides agree up to the boundary inside CEK and part right after it. */
-export const deepDivergentTraces = (depth: number): DeepGameTraces =>
-  deepTraces(
-    depth,
-    machineState(3, "cek"),
-    machineState(4, "cek"),
-    machineState(2, "cek"),
-  );
-
 /**
  * As `deepDivergentTraces`, with the challenger's trace ending at
  * `challengerEnd` instead.
@@ -228,3 +217,7 @@ export const deepTracesEndingAt = (
     challengerEnd,
     machineState(2, "cek"),
   );
+
+/** The sides agree up to the boundary inside CEK and part right after it. */
+export const deepDivergentTraces = (depth: number): DeepGameTraces =>
+  deepTracesEndingAt(depth, machineState(4, "cek"));

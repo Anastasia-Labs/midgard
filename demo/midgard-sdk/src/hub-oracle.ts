@@ -186,9 +186,6 @@ export const makeHubOracleDatum = (
 /**
  * Creates a hub oracle init transaction builder.
  * Handles datum construction internally from validators.
- * @param {LucidEvolution} lucid - The LucidEvolution instance.
- * @param {HubOracleInitParams} params - All validators that need to be registered in the hub oracle
- * @returns {TxBuilder} Effect that produces a transaction builder.
  */
 export const incompleteHubOracleInitTxProgram = (
   lucid: LucidEvolution,
@@ -334,10 +331,6 @@ export const incompleteHubOracleOneShotNonceTxProgram = (
 
 /**
  * Attempts fetching the hub oracle UTxO.
- *
- * @param lucid - The `LucidEvolution` API object.
- * @param config - Configuration values required to know where to look for which NFT.
- * @returns {UTxO} - The authentic hub oracle UTxO.
  */
 export const fetchHubOracleUTxOProgram = (
   lucid: LucidEvolution,

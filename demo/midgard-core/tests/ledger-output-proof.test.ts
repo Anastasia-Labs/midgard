@@ -309,6 +309,5 @@ describe("bounded ledger output proof V1", () => {
         witness: null,
       }),
     ).toBeNull();
-    expect(MidgardLedgerOutputProofResultKinds.Advanced).toBe("advanced");
   });
 });

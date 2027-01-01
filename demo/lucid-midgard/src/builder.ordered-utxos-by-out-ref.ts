@@ -140,7 +140,7 @@ const assertRequestedOutRefsUnique = (
 ): readonly OutRef[] => {
   const normalized = outRefs.map(normalizeOutRef);
   assertNoDuplicateStrings(
-    normalized.map(({ txHash, outputIndex }) => `${txHash}#${outputIndex}`),
+    normalized.map(outRefLabel),
     "Duplicate requested outref",
   );
   if (normalized.length === 0) {
@@ -168,9 +168,7 @@ export const orderedUtxosByOutRef = async (
           items.filter((item): item is MidgardUtxo => item !== undefined),
         )
       : await provider.getUtxosByOutRefs(requested);
-  const requestedLabels = requested.map(
-    ({ txHash, outputIndex }) => `${txHash}#${outputIndex}`,
-  );
+  const requestedLabels = requested.map(outRefLabel);
   const requestedLabelSet = new Set(requestedLabels);
   const byLabel = new Map<string, MidgardUtxo>();
   for (const utxo of normalizeProviderUtxos(raw, endpoint)) {

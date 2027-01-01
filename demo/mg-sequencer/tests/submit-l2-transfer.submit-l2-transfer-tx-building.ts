@@ -19,7 +19,6 @@ import {
   buildTransferTx,
   buildTransferTxWithMinFee,
 } from "../src/commands/transfer-build-core.build-terminal-drain-tx.js";
-import { toQueuedTx } from "./helpers/local-l2-transfer.js";
 import {
   mkNodeUtxo,
   mkQueued,
@@ -28,27 +27,6 @@ import {
 } from "./submit-l2-transfer.submit-l2-transfer-config-helpers.js";
 
 describe("submit-l2-transfer tx building", () => {
-  it("queues the exact canonical transaction for local validation", () => {
-    const txId = Buffer.from("ab".repeat(32), "hex");
-    const txCbor = Buffer.from("80", "hex");
-    const queued = toQueuedTx({
-      txId,
-      txIdHex: txId.toString("hex"),
-      txCbor,
-      txHex: txCbor.toString("hex"),
-      fee: 0n,
-      senderAddress: "sender",
-      destinationAddress: "destination",
-      selectedInputs: [],
-      requestedAssets: {},
-      changeAssets: {},
-    });
-
-    expect(queued.txId).toBe(txId);
-    expect(queued.txCbor).toBe(txCbor);
-    expect(Object.keys(queued)).not.toContain("programMaterialSidecarCbor");
-  });
-
   it("builds a valid native transfer with change from the selected inputs", async () => {
     const sender = walletFromSeed(TEST_SEED, { network: "Preprod" });
     const destination = walletFromSeed(OTHER_TEST_SEED, { network: "Preprod" });
@@ -168,6 +146,9 @@ describe("submit-l2-transfer tx building", () => {
       minFeeB,
     });
 
+    expect(
+      decodeMidgardNativeTxFullFromCanonicalCbor(built.txCbor).version,
+    ).toBe(1n);
     expect(built.fee).toBe(minFeeA * BigInt(built.txCbor.length) + minFeeB);
     expect(built.changeAssets).toEqual({
       lovelace: 8_000_000n - 3_000_000n - built.fee,
@@ -199,43 +180,6 @@ describe("submit-l2-transfer tx building", () => {
     );
     expect(phaseB.rejected).toHaveLength(0);
     expect(phaseB.accepted).toHaveLength(1);
-  });
-
-  it("builds canonical V1 transfers", async () => {
-    const sender = walletFromSeed(TEST_SEED, { network: "Preprod" });
-    const destination = walletFromSeed(OTHER_TEST_SEED, {
-      network: "Preprod",
-    });
-    const senderUtxo = mkNodeUtxo({
-      txHash: "45".repeat(32),
-      outputIndex: 0,
-      address: sender.address,
-      assets: { lovelace: 8_000_000n },
-    });
-
-    const built = await buildTransferTxWithMinFee({
-      senderAddress: sender.address,
-      destinationAddress: destination.address,
-      signer: CML.PrivateKey.from_bech32(sender.paymentKey),
-      availableUtxos: [senderUtxo],
-      requestedAssets: { lovelace: 3_000_000n },
-      networkId: 0n,
-      minFeeA: 44n,
-      minFeeB: 155_381n,
-    });
-
-    expect(
-      decodeMidgardNativeTxFullFromCanonicalCbor(built.txCbor).version,
-    ).toBe(1n);
-    const phaseA = await Effect.runPromise(
-      runPhaseAValidation([mkQueued(built.txId, built.txCbor)], {
-        expectedNetworkId: 0n,
-        minFeeA: 44n,
-        minFeeB: 155_381n,
-      }),
-    );
-    expect(phaseA.rejected).toHaveLength(0);
-    expect(phaseA.accepted).toHaveLength(1);
   });
 
   it("builds a deterministic exact-zero all-input sweep that passes Phase A/B", async () => {

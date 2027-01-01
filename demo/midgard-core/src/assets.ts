@@ -60,9 +60,6 @@ export const assetsEqual = (left: Assets, right: Assets): boolean => {
 export const assetQuantity = (assets: Assets, unit: AssetUnit): bigint =>
   BigInt(assets[unit] ?? 0n);
 
-/**
- * Returns whether every required asset has been fully covered.
- */
 export const isZeroAssets = (assets: Assets): boolean =>
   Object.keys(normalizeAssets(assets)).length === 0;
 

@@ -28,6 +28,9 @@ export const refuse = (message: string): never => {
   throw new UserCliRefusal(message);
 };
 
+export const errorText = (cause: unknown) =>
+  cause instanceof Error ? cause.message : String(cause);
+
 const attempt = <T>(read: () => T): T => {
   try {
     return read();

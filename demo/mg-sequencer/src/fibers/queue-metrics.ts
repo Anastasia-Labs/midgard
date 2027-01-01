@@ -24,9 +24,6 @@ const unconfirmedSubmittedBlockAgeGauge = Metric.gauge(
   },
 );
 
-/**
- * Samples the queue-related global refs and publishes them as metrics.
- */
 export const emitQueueStateMetrics = Effect.gen(function* () {
   const globals = yield* Globals;
   const blocksInQueue = yield* Ref.get(globals.BLOCKS_IN_QUEUE);

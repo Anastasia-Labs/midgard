@@ -31,6 +31,12 @@ export class ReferencePublicationChain {
       ({ outcome }) => outcome !== "confirmed" && outcome !== "rejected",
     );
   }
+  private pendingBytes() {
+    return this.pending().reduce(
+      (bytes, { transaction }) => bytes + transaction.signedBytes,
+      0,
+    );
+  }
   private measure() {
     const pending = this.pending();
     this.metrics.peakUnconfirmedTransactions = Math.max(
@@ -39,7 +45,7 @@ export class ReferencePublicationChain {
     );
     this.metrics.peakUnconfirmedBytes = Math.max(
       this.metrics.peakUnconfirmedBytes,
-      pending.reduce((n, { transaction }) => n + transaction.signedBytes, 0),
+      this.pendingBytes(),
     );
   }
   async reconcile(includeConfirmed = false) {
@@ -123,10 +129,7 @@ export class ReferencePublicationChain {
     await this.reconcile(true);
     if (
       this.pending().length > this.schedule.maxUnconfirmedTransactions ||
-      this.pending().reduce(
-        (bytes, { transaction }) => bytes + transaction.signedBytes,
-        0,
-      ) > this.schedule.maxUnconfirmedBytes
+      this.pendingBytes() > this.schedule.maxUnconfirmedBytes
     )
       throw new Error(
         "Recorded unresolved chain exceeds the configured bounds; reconcile with its original schedule before resubmission",
@@ -154,8 +157,7 @@ export class ReferencePublicationChain {
     const deadline = Date.now() + this.schedule.confirmationAllowanceMs;
     while (
       this.pending().length >= this.schedule.maxUnconfirmedTransactions ||
-      this.pending().reduce((n, { transaction: tx }) => n + tx.signedBytes, 0) +
-        transaction.signedBytes >
+      this.pendingBytes() + transaction.signedBytes >
         this.schedule.maxUnconfirmedBytes
     ) {
       this.metrics.backpressureCount += 1;
@@ -166,11 +168,7 @@ export class ReferencePublicationChain {
         );
       if (
         this.pending().length >= this.schedule.maxUnconfirmedTransactions ||
-        this.pending().reduce(
-          (n, { transaction: tx }) => n + tx.signedBytes,
-          0,
-        ) +
-          transaction.signedBytes >
+        this.pendingBytes() + transaction.signedBytes >
           this.schedule.maxUnconfirmedBytes
       )
         await this.backend.wait();

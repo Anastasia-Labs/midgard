@@ -10,36 +10,17 @@ import { expect } from "vitest";
 
 import {
   CompleteTx,
-  decodeMidgardUtxo,
-  encodeMidgardTxOutput,
+  LucidMidgard,
   type MidgardProvider,
-  type MidgardUtxo,
-  type OutRef,
-  outRefToCbor,
   PartiallySignedTx,
-  type TxStatus,
 } from "../src/index.js";
 import { makeOutRef } from "./finalization.fake-provider.js";
+import {
+  addressFromKeyHash,
+  makeUtxo,
+} from "./provider-switching-overrides.make-provider.js";
 
-const addressFromKeyHash = (keyHash: CML.Ed25519KeyHash): string =>
-  CML.EnterpriseAddress.new(0, CML.Credential.new_pub_key(keyHash))
-    .to_address()
-    .to_bech32();
-
-const makeUtxo = (
-  ref: OutRef,
-  address: string,
-  assets: Readonly<Record<string, bigint>>,
-): MidgardUtxo =>
-  decodeMidgardUtxo({
-    outRef: ref,
-    outRefCbor: outRefToCbor(ref),
-    outputCbor: encodeMidgardTxOutput(address, assets),
-  });
-
-const makeProvider = (opts?: {
-  readonly status?: (txId: string) => Promise<TxStatus>;
-}): MidgardProvider => ({
+const makeProvider = (): MidgardProvider => ({
   getUtxos: async () => [],
   getUtxoByOutRef: async () => undefined,
   getProtocolInfo: async () => ({
@@ -78,7 +59,7 @@ const makeProvider = (opts?: {
       duplicate: false,
     };
   },
-  getTxStatus: opts?.status ?? (async (txId) => ({ kind: "queued", txId })),
+  getTxStatus: async (txId) => ({ kind: "queued", txId }),
   diagnostics: () => ({
     endpoint: "memory://partial-signing",
     protocolInfoSource: "node",
@@ -96,7 +77,6 @@ export const makeFixture = async (keys?: {
   const firstAddress = addressFromKeyHash(firstKey.to_public().hash());
   const secondAddress = addressFromKeyHash(secondKey.to_public().hash());
   const provider = makeProvider();
-  const { LucidMidgard } = await import("../src/index.js");
   const midgard = await LucidMidgard.new(provider, {
     network: "Preview",
     networkId: 0,

@@ -38,11 +38,7 @@ export type Block = {
   readonly label: string;
   readonly responder: DaBondPoolJourneyCommitIntent["responder"];
   readonly fixture: AvailabilityCommittedBlock;
-  /** Init and threshold signatures landed; a later attempt only applies. */
-  signed: boolean;
   challenge?: Challenge;
   /** The Timeout burned the node. */
   removed: boolean;
 };
-
-export const APPLY_VALIDITY_MS = 60_000n;

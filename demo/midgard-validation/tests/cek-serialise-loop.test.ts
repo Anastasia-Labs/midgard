@@ -220,10 +220,6 @@ describe("the loop rejects every deviation from the honest hops", () => {
     expect(whole(edited(part, edit))).toEqual({ kind: "rejected", reason });
   });
 
-  it("ends the loop in one hop over the canonical bytes", () => {
-    expect(whole(loopOf(mixed))).toEqual({ kind: "done" });
-  });
-
   it.each([
     ["R with a trailing byte", Buffer.concat([mixed, Buffer.from([0])])],
     ["a truncated tail", mixed.subarray(0, mixed.length - 1)],

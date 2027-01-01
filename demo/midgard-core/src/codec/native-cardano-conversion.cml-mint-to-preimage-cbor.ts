@@ -1,13 +1,7 @@
 import { CML } from "@lucid-evolution/lucid";
 
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
-import {
-  asCmlCallable,
-  asCollectionLike,
-  asMintLike,
-  cmlCollectionToPreimageCbor,
-  type CmlMintLike,
-} from "./native-cardano-conversion.cml-script-to-midgard-versioned-script.js";
+import { asCollectionLike } from "./native-cardano-conversion.cml-script-to-midgard-versioned-script.js";
 import { decodeMidgardNativeScript } from "./native-script.js";
 import { encodeMidgardFieldPreimage } from "./native-tx-field-access.js";
 import {
@@ -19,11 +13,11 @@ import {
   type MidgardVersionedScript,
 } from "./versioned-script.js";
 
-const cmlMintToPreimageCbor = (
-  mint: CmlMintLike,
+export const cmlMintToPreimageCbor = (
+  mint: CML.Mint | undefined,
   fieldName: string,
 ): Buffer => {
-  if (mint.policy_count() === 0) {
+  if (mint === undefined || mint.policy_count() === 0) {
     return encodeMidgardFieldPreimage([]);
   }
 
@@ -87,31 +81,6 @@ const cmlMintToPreimageCbor = (
       })),
     ),
   });
-};
-
-export const cmlAnyToPreimageCbor = (
-  value: unknown,
-  fieldName: string,
-): Buffer => {
-  if (value === undefined) {
-    return encodeMidgardFieldPreimage([]);
-  }
-  const mint = asMintLike(value);
-  if (mint !== undefined) {
-    return cmlMintToPreimageCbor(mint, fieldName);
-  }
-  const toCbor = asCmlCallable(value, "to_cbor_bytes");
-  if (toCbor !== undefined) {
-    return Buffer.from(toCbor());
-  }
-  const collection = asCollectionLike(value);
-  if (collection !== undefined) {
-    return cmlCollectionToPreimageCbor(collection, fieldName);
-  }
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.SchemaMismatch,
-    `Cannot serialize CML container in ${fieldName}`,
-  );
 };
 
 const failLossyConversion = (fieldName: string): never => {

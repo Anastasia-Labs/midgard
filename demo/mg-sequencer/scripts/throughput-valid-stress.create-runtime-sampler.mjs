@@ -161,8 +161,6 @@ export const remainingTxCount = (cursors) =>
     0,
   );
 
-export const takeNextTx = async (cursor) => await cursor.takeNextTx();
-
 export const createStageStats = ({ name, mode, targetRateTps = null }) => ({
   name,
   mode,
@@ -227,7 +225,7 @@ export const collectCalibrationRows = async (cursors, count) => {
       break;
     }
     nextCursorIndex = selected.nextIndex;
-    const tx = await takeNextTx(selected.cursor);
+    const tx = await selected.cursor.takeNextTx();
     if (tx !== null) {
       // Calibration needs only the request body. Retaining parsed corpus rows
       // multiplies heap use by every metadata string and output array.

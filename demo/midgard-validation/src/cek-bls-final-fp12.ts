@@ -244,8 +244,6 @@ export const fp12PowXHalf0 = (f: Fp12): Fp12 => {
 export const fp12PowXHalf1 = (base: Fp12, mid: Fp12): Fp12 =>
   fp12Conj(fp12CycSqrN(16, fp12Mul(fp12CycSqrN(16, mid), base)));
 
-export const fp12PowX = (f: Fp12): Fp12 => fp12PowXHalf1(f, fp12PowXHalf0(f));
-
 export type G2Proj = readonly [Fp2, Fp2, Fp2];
 
 export const g2ProjToList = (t: G2Proj): bigint[] => [
@@ -387,15 +385,6 @@ export const planMillerLoopSubStages = (
   doubleN(8);
   return { midStates: [s1, s2, s3, s4, s5, s6], ml: fp12Conj(f) };
 };
-
-export const millerLoopFp12 = (
-  px: bigint,
-  py: bigint,
-  qx0: bigint,
-  qx1: bigint,
-  qy0: bigint,
-  qy1: bigint,
-): Fp12 => planMillerLoopSubStages(px, py, qx0, qx1, qy0, qy1).ml;
 
 export const fp12FinalExpEasy = (f: Fp12): Fp12 => {
   const f1 = fp12Mul(fp12Conj(f), fp12Inv(f));

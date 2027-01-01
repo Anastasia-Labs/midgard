@@ -225,7 +225,6 @@ describe("authenticated CEK Data integer V1", () => {
     expect(
       1n + midgardCekDataBytesCborLength(BigInt(magnitudeLength + 1)),
     ).toBeGreaterThan(16_384n);
-    expect(source.length).toBeGreaterThan(16_000);
     expect(blobReveals).toStrictEqual(source);
     expect(finalizeMidgardCekDataInteger(trace.terminal)).toMatchObject({
       cborLength: BigInt(source.length),

@@ -70,7 +70,13 @@ const fixture = async () => {
     violationId,
     position: BigInt(at),
   });
-  return { evidence, event, finding };
+  const failure = (position: number) =>
+    replayPrerequisiteFailure(
+      evidence.headerHash,
+      event(position),
+      "present_spend_input",
+    ).failures[0]!;
+  return { evidence, event, finding, failure };
 };
 
 /**
@@ -113,13 +119,7 @@ describe("complete replay proof prerequisites", () => {
   });
 
   it("covers a blocked event with any registered finding at or before its step", async () => {
-    const { evidence, event, finding } = await fixture();
-    const failure = (position: number) =>
-      replayPrerequisiteFailure(
-        evidence.headerHash,
-        event(position),
-        "present_spend_input",
-      ).failures[0]!;
+    const { evidence, finding, failure } = await fixture();
     expect(() =>
       assertReplayPrerequisiteCovered(evidence, failure(0), []),
     ).toThrow(CanonicalReplayPrerequisiteError);
@@ -167,7 +167,7 @@ describe("complete replay proof prerequisites", () => {
   });
 
   it("orders a double-spend proof at its later spender", async () => {
-    const { evidence, event } = await fixture();
+    const { evidence, event, failure } = await fixture();
     const decision =
       await DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY.replay(evidence);
     expect(decision.detections).toHaveLength(1);
@@ -177,12 +177,6 @@ describe("complete replay proof prerequisites", () => {
         Data.to(event(position), EventKey),
       ),
     });
-    const failure = (position: number) =>
-      replayPrerequisiteFailure(
-        evidence.headerHash,
-        event(position),
-        "present_spend_input",
-      ).failures[0]!;
     // The proof convicts the second spender's transition, so it covers that
     // event, but not the first spender's, which precedes it.
     expect(() =>

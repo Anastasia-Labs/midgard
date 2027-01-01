@@ -1,8 +1,10 @@
 import {
+  deriveMidgardNativeTxWitnessSetCompact,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
   encodeCbor,
   encodeMidgardNativeTxCanonical,
+  encodeMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -114,3 +116,27 @@ export const l2TransactionSourceCbor = (
   transaction: MidgardNativeTxFull,
 ): string =>
   deriveL2TransactionSourceCbor(encodeMidgardNativeTxCanonical(transaction));
+
+/**
+ * One canonical native output: an enterprise (no stake credential) pubkey
+ * address on network 0 holding only lovelace, exactly as
+ * `encode_midgard_tx_output` frames it.
+ */
+export const nativeOutputCbor = (
+  paymentByte: number,
+  lovelace: bigint,
+): Buffer =>
+  Buffer.concat([
+    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
+    Buffer.alloc(28, paymentByte),
+    Buffer.from([0x01, 0x82]),
+    encodeCbor(lovelace),
+    Buffer.from([0xa0]),
+  ]);
+
+export const witnessSetCompactCborHex = (
+  nativeTx: MidgardNativeTxFull,
+): string =>
+  encodeMidgardNativeTxWitnessSetCompact(
+    deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
+  ).toString("hex");

@@ -205,7 +205,7 @@ const journey = async (options: {
   const funding = journal.get<FundingRecord>("funding");
   if (funding === undefined) throw new Error("the run has no funding record");
   // Before any withdrawal of this journey: a payout can strand without it.
-  await provisionReserveFloat(layout, context.run, journal);
+  await provisionReserveFloat(layout, context.run);
   await runScenario(new Journey(context, oneShot, funding.assets), {
     idleMs: Number(options.idle) * 1000,
     mode,

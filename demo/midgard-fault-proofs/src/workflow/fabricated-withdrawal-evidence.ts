@@ -30,6 +30,8 @@ import {
 } from "../prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
 import type { CanonicalViolationDetection } from "./classification.js";
 import { withdrawalSubject } from "./detection-subject.js";
+import { EVEN_HEX, HEX_28, HEX_32 } from "./native-index-artifact.js";
+import { plainRecordWithKeys } from "./plain-record.js";
 
 export const FABRICATED_WITHDRAWAL_EVIDENCE_AUTHORITY =
   "midgard-production-fabricated-withdrawal-evidence-authority-v1" as const;
@@ -81,28 +83,7 @@ export interface FabricatedWithdrawalEvidenceAuthority {
 
 const admittedAuthorities = new WeakSet<object>();
 const admittedArtifacts = new WeakSet<object>();
-const HEX_28 = /^[0-9a-f]{56}$/u;
-const HEX_32 = /^[0-9a-f]{64}$/u;
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
 const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-const plainRecord = (
-  value: unknown,
-  expectedKeys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype ||
-    Reflect.ownKeys(value).length !== Object.keys(value).length ||
-    Object.keys(value).sort().join(",") !== [...expectedKeys].sort().join(",")
-  ) {
-    throw new Error(`${label} has unknown, missing, or non-string fields`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
 
 const artifactDigest = (
   value: Omit<FabricatedWithdrawalArtifact, "artifactDigest">,
@@ -411,7 +392,7 @@ export const requireFabricatedWithdrawalEvidenceAuthority = (
 };
 
 const parseArtifact = (value: unknown): FabricatedWithdrawalArtifact => {
-  const outer = plainRecord(
+  const outer = plainRecordWithKeys(
     value,
     [
       "schemaVersion",
@@ -425,7 +406,7 @@ const parseArtifact = (value: unknown): FabricatedWithdrawalArtifact => {
     ],
     "fabricated-withdrawal production artifact",
   );
-  const inclusion = plainRecord(
+  const inclusion = plainRecordWithKeys(
     outer.withdrawalInclusion,
     [
       "committedWithdrawalIdCbor",
@@ -435,12 +416,12 @@ const parseArtifact = (value: unknown): FabricatedWithdrawalArtifact => {
     ],
     "fabricated-withdrawal inclusion",
   );
-  const authentic = plainRecord(
+  const authentic = plainRecordWithKeys(
     outer.authenticContent,
     ["openingCbor"],
     "fabricated-withdrawal authentic content",
   );
-  const l1 = plainRecord(
+  const l1 = plainRecordWithKeys(
     outer.l1Evidence,
     ["kind", "historyOutRef", "retainedDataOutRef"],
     "fabricated-withdrawal L1 evidence",

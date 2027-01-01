@@ -42,9 +42,6 @@ export type MgNodePeerServerOptions = Readonly<{
   ledgerStore: LedgerStore;
   /** Optional GossipSub topics (e.g. soft-feed) multiplexed on this single libp2p host. */
   gossipsubTopics?: readonly string[];
-  maxPayloadBytes?: number;
-  maxInlineResponseBytes?: number;
-  requestTimeoutMs?: number;
 }>;
 
 export type MgNodePeerServer = Readonly<{
@@ -54,6 +51,8 @@ export type MgNodePeerServer = Readonly<{
   libp2p: Libp2p;
   close(): Promise<void>;
 }>;
+
+const REQUEST_TIMEOUT_MS = 10_000;
 
 const withTimeout = async <T>(
   promise: Promise<T>,
@@ -86,12 +85,6 @@ export const startMgNodePeerServer = async (
   const deploymentFingerprint = daDeploymentFingerprintFromHex(
     options.deploymentFingerprint,
   );
-  const maxPayloadBytes =
-    options.maxPayloadBytes ?? DA_TRANSPORT_LIMITS.maxPayloadBytes;
-  const maxInlineResponseBytes =
-    options.maxInlineResponseBytes ??
-    DA_TRANSPORT_LIMITS.maxInlineResponseBytes;
-  const requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
 
   const gossipTopics = options.gossipsubTopics ?? [];
   const baseHostConfig = {
@@ -102,7 +95,7 @@ export const startMgNodePeerServer = async (
     streamMuxers: [
       yamux({
         maxMessageSize: Math.max(
-          maxPayloadBytes,
+          DA_TRANSPORT_LIMITS.maxPayloadBytes,
           SOFT_FEED_GOSSIP_MAX_INBOUND_BYTES,
         ),
       }),
@@ -155,7 +148,7 @@ export const startMgNodePeerServer = async (
         ledger.entries(
           request.after === null ? undefined : { after: request.after },
         ),
-        maxInlineResponseBytes,
+        DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
       );
       return encodeDaLedgerSnapshotResponseCbor({ status: "ok", ...page });
     } catch (error) {
@@ -177,11 +170,13 @@ export const startMgNodePeerServer = async (
     async (stream) => {
       try {
         const requestCbor = await withTimeout(
-          readSingleDaStreamFrame(stream, { maxFrameBytes: maxPayloadBytes }),
-          requestTimeoutMs,
+          readSingleDaStreamFrame(stream, {
+            maxFrameBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+          }),
+          REQUEST_TIMEOUT_MS,
         );
         await writeDaStreamFrame(stream, await snapshot(requestCbor), {
-          maxFrameBytes: maxPayloadBytes,
+          maxFrameBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
           close: true,
         });
       } catch (error) {

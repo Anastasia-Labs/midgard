@@ -4,7 +4,7 @@
  * and the runner runs one block at a time. A thread is found by its token
  * wherever it stands: at the game or timeout validator, or at a one-step
  * holder the deployment names. */
-import type { UTxO } from "@lucid-evolution/lucid";
+import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
 
 import {
   parseValidationTraceAction,
@@ -101,6 +101,17 @@ export const threadPlace = async (
     if (utxo !== undefined) return rememberPlace(scene, unit, { holder, utxo });
   }
   return rememberPlace(scene, unit, undefined);
+};
+
+/** The index of the output of `cbor` that carries `unit`. */
+export const threadOutputIndex = (
+  cbor: string,
+  unit: string,
+): number | undefined => {
+  const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
+  for (let index = 0; index < outputs.len(); index += 1)
+    if (coreToTxOutput(outputs.get(index)).assets[unit] === 1n) return index;
+  return undefined;
 };
 
 export const describeRun = (result: FraudProofWorkflowRunResult) =>

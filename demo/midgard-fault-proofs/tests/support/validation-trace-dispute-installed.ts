@@ -333,7 +333,6 @@ export const installValidationTraceApplication = async ({
   return {
     decision,
     record,
-    hubOraclePolicyId,
     bindingFor,
     classify,
     apply,

@@ -18,10 +18,6 @@ Optimisations over the Aiken source:
 * 'pencodeFrontierChecked' writes canonical CBOR directly via 'pcborUint'
   (every count and byte length is below @2^44 < 2^64@, and every peak count
   and height is at most 32).
-
-K115 slice 1 of 3 for @cek-data@; K116 builds @cek-data-bytes-v1@ and
-@cek-data-integer-v1@ on top of this module and "Midgard.Lib.CekData.SourceBlob",
-and K117 builds @cek-data-traverse-v1@.
 -}
 module Midgard.Lib.CekData.BlobFrontier (
   version,

@@ -28,8 +28,7 @@ import {
   parseOutRef,
   type ResolvedProverSigner,
 } from "./runtime.js";
-import { completeStep, fundStep } from "./step-completion.js";
-import { finishStep } from "./step-completion.js";
+import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import { requireComputationThreadToken } from "./step-support.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -141,12 +140,10 @@ export const buildLinearFaultCancel = async ({
   const bounded =
     validTo === undefined ? funding.tx : funding.tx.validTo(validTo);
   const signed = await completeStep(
-    burn.attach(
-      bounded
-        .collectFrom([threadUtxo], spendRedeemer)
-        .readFrom([stepReference, ...burn.referenceInputs])
-        .mintAssets({ [token.unit]: -1n }, burnRedeemer),
-    ),
+    bounded
+      .collectFrom([threadUtxo], spendRedeemer)
+      .readFrom([stepReference, ...burn.referenceInputs])
+      .mintAssets({ [token.unit]: -1n }, burnRedeemer),
     funding,
   );
   if (inputIndex === undefined || mintRedeemerIndex === undefined) {

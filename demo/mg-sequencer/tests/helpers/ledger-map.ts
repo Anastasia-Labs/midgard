@@ -4,7 +4,6 @@
  * ledger by key.
  */
 import * as Ledger from "../../src/database/utils/ledger.js";
-import type { LandedBlockRow } from "../../src/landed-blocks/store.js";
 
 /** A ledger by hex outref. */
 export type LedgerMap = Map<string, Buffer>;
@@ -16,14 +15,3 @@ export const ledgerMap = (entries: readonly Ledger.MinimalEntry[]): LedgerMap =>
       Buffer.from(entry[Ledger.Columns.OUTPUT]),
     ]),
   );
-
-/** `ledger` with `row`'s delta applied, in place. */
-export const applyDelta = (
-  ledger: LedgerMap,
-  row: Pick<LandedBlockRow, "spent" | "produced">,
-): LedgerMap => {
-  for (const outRef of row.spent) ledger.delete(outRef.toString("hex"));
-  for (const entry of row.produced)
-    ledger.set(entry.outref.toString("hex"), Buffer.from(entry.output));
-  return ledger;
-};

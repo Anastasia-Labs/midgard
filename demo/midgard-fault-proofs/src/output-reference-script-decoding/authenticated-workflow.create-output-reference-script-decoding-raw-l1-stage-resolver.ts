@@ -20,7 +20,7 @@ export const createOutputReferenceScriptDecodingRawL1StageResolver =
     readonly l1: FraudProofFamilyL1ObservationPort<FraudProofCatalogueCategoryName>;
     readonly source: OutputReferenceScriptDecodingAuthenticatedSource;
   }): OutputReferenceScriptDecodingRuntimeLoader["resolveStage"] =>
-  async ({ action, evidence, currentStage }) => {
+  async ({ action, evidence }) => {
     const observed = await l1.observe({
       headerHash: config.binding.definition.headerHash,
     });
@@ -33,42 +33,16 @@ export const createOutputReferenceScriptDecodingRawL1StageResolver =
       }
       return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
     }
-    if (action === "removeDescendants") {
-      if (stage.kind !== "proof_token") {
-        throw new Error(
-          "outputReferenceScriptDecoding removal requires raw-L1 proof token",
-        );
-      }
-      return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
-    }
-    const effectiveAction =
-      action === "cancel"
-        ? currentStage === "step01"
-          ? "submitStep01"
-          : currentStage === "step02"
-            ? "submitStep02"
-            : currentStage === "outputScan"
-              ? "submitOutputScan"
-              : currentStage === "referenceBind"
-                ? "submitReferenceBind"
-                : currentStage === "scan"
-                  ? "submitStructuralScan"
-                  : (() => {
-                      throw new Error(
-                        "outputReferenceScriptDecoding cancel stage is not authenticated",
-                      );
-                    })()
-        : action;
     const expectedStep =
-      effectiveAction === "submitStep01"
+      action === "submitStep01"
         ? 1
-        : effectiveAction === "submitStep02"
+        : action === "submitStep02"
           ? 2
-          : effectiveAction === "submitOutputScan"
+          : action === "submitOutputScan"
             ? 3
-            : effectiveAction === "submitReferenceBind"
+            : action === "submitReferenceBind"
               ? 4
-              : effectiveAction === "submitStructuralScan"
+              : action === "submitStructuralScan"
                 ? 5
                 : 6;
     if (stage.kind !== "step" || stage.step !== expectedStep) {
@@ -112,8 +86,6 @@ export const createOutputReferenceScriptDecodingRawL1StageResolver =
     }
     return {
       ...common,
-      threadUtxo: thread.threadUtxo,
-      threadToken: thread.threadToken,
       stateQueueBlockOutRef: stage.stateQueueBlockOutRef,
       acceptedInclusion: required(
         source.acceptedInclusion,

@@ -1,8 +1,4 @@
 import {
-  exactRecord,
-  HEX_32,
-  type Json,
-  stableJson,
   STATE_QUEUE_AUTHENTICATED_REPLAY_CHECKPOINT_SCHEMA_VERSION,
   type StateQueueAuthenticatedReplayCheckpoint,
 } from "./state-queue-authenticated-replay-checkpoint.canonical-redeemer.js";
@@ -12,6 +8,12 @@ import {
   parseStateQueueCorrectionLockWitness,
   parseStateQueueTransitionDelta,
 } from "./state-queue-correction-transition.js";
+import {
+  exactRecord,
+  HEX_32,
+  type Json,
+  stableJson,
+} from "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
 
 export const parseStateQueueAuthenticatedReplayCheckpoint = (
   input: unknown,

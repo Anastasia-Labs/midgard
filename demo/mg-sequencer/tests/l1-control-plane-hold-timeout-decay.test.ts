@@ -58,10 +58,6 @@ describe("L1 control-plane hold-timeout streak decay", () => {
           globals,
           thirdAt + QUIET_MS + 1,
         );
-        const quiet = yield* currentLivenessReasons(
-          globals,
-          thirdAt + QUIET_MS + 1_000,
-        );
         // The streak itself, which sizes the commit hold budget, is kept.
         const streakWhileQuiet = yield* l1ControlPlaneHoldTimeoutStreak(
           globals,
@@ -73,7 +69,6 @@ describe("L1 control-plane hold-timeout streak decay", () => {
           recent,
           quietWindowEnd,
           quietWindowPassed,
-          quiet,
           streakWhileQuiet,
           again,
         };
@@ -86,7 +81,6 @@ describe("L1 control-plane hold-timeout streak decay", () => {
       "l1_control_plane_hold_timeouts:slow_scope:3",
     ]);
     expect(timeoutReasons(outcome.quietWindowPassed)).toEqual([]);
-    expect(timeoutReasons(outcome.quiet)).toEqual([]);
     expect(outcome.streakWhileQuiet).toBe(3);
     expect(timeoutReasons(outcome.again)).toEqual([
       "l1_control_plane_hold_timeouts:slow_scope:4",

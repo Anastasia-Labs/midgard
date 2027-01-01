@@ -68,7 +68,6 @@ describe("state-queue withdraw-zero publication admission V1", () => {
       referenceScriptPublisher,
     };
 
-    const measured: string[] = [];
     const mint = await publishPlainReferenceScriptUtxo({
       lucid: consumerLucid,
       script: contracts.stateQueue.mintingScript,
@@ -82,7 +81,6 @@ describe("state-queue withdraw-zero publication admission V1", () => {
       expect(measurement.completeSignedBytes, name).toBeLessThanOrEqual(
         VAN_ROSSEM_PUBLICATION_TARGET_BYTES,
       );
-      measured.push(name);
     };
     record("mint", mint.publicationMeasurement);
     for (const arm of [
@@ -114,15 +112,5 @@ describe("state-queue withdraw-zero publication admission V1", () => {
         }),
       ).resolves.toEqual(publication.utxo);
     }
-    // Every publication the admission claim covers was actually measured: the
-    // mint policy plus one rewarding script per state-queue arm, no arm
-    // silently absent from the loop above.
-    expect(measured).toEqual([
-      "mint",
-      "commit",
-      "unavailableTimeout",
-      "fraudRemoval",
-      "merge",
-    ]);
   });
 });

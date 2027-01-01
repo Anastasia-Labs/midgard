@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -91,7 +91,6 @@ pub(crate) struct RootEntry {
 }
 
 pub struct KvStore {
-    pub(crate) path: PathBuf,
     pub(crate) db: Database,
     pub(crate) nodes: Keyspace,
     pub(crate) utxos: Keyspace,
@@ -232,7 +231,6 @@ impl KvStore {
         let has_utxos = utxos.iter().next().is_some();
 
         Ok(Self {
-            path,
             db,
             nodes,
             utxos,
@@ -248,10 +246,6 @@ impl KvStore {
         })
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
     pub fn durable_root(&self) -> Option<Hash> {
         self.durable_root
     }
@@ -264,10 +258,6 @@ impl KvStore {
         self.next_epoch
     }
 
-    pub fn min_retained_epoch(&self) -> u64 {
-        self.min_retained_epoch
-    }
-
     pub fn get_node(&self, hash: &Hash) -> Result<Option<Node>, String> {
         let Some(bytes) = self
             .nodes
@@ -276,7 +266,7 @@ impl KvStore {
         else {
             return Ok(None);
         };
-        let (_, node) = decode_stored_node(*hash, bytes.as_ref(), true)?;
+        let (_, node) = decode_stored_node(*hash, bytes.as_ref())?;
         Ok(Some(node))
     }
 
@@ -554,30 +544,16 @@ impl KvStore {
         retired_hashes: &[Hash],
         epoch: u64,
     ) -> Result<(u32, u32), String> {
-        let retired_chunks: Vec<([u8; 12], fjall::UserValue)> =
-            if retired_hashes.len() >= HASH_CHUNK_LEN {
-                retired_hashes
-                    .par_chunks(HASH_CHUNK_LEN)
-                    .enumerate()
-                    .map(|(chunk_idx, chunk)| {
-                        (
-                            encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                            fjall::UserValue::from(encode_hash_chunk(chunk)),
-                        )
-                    })
-                    .collect()
-            } else {
-                retired_hashes
-                    .chunks(HASH_CHUNK_LEN)
-                    .enumerate()
-                    .map(|(chunk_idx, chunk)| {
-                        (
-                            encode_epoch_chunk_key(epoch, chunk_idx as u32),
-                            fjall::UserValue::from(encode_hash_chunk(chunk)),
-                        )
-                    })
-                    .collect()
-            };
+        let retired_chunks: Vec<([u8; 12], fjall::UserValue)> = retired_hashes
+            .par_chunks(HASH_CHUNK_LEN)
+            .enumerate()
+            .map(|(chunk_idx, chunk)| {
+                (
+                    encode_epoch_chunk_key(epoch, chunk_idx as u32),
+                    fjall::UserValue::from(encode_hash_chunk(chunk)),
+                )
+            })
+            .collect();
 
         let written_nodes = u32::try_from(new_nodes.len())
             .map_err(|_| "KV promote_epoch written node count overflow".to_owned())?;

@@ -39,11 +39,11 @@ import {
   RELEASE_DEPTH,
   SOURCE_ID,
 } from "../support/l1-follower-store-reset.js";
+import { chainDaBinding } from "./fault-decision-bridge.da-fetchers-fixture.js";
 import {
-  chainDaBinding,
+  observation,
   testAvailabilityAuthority,
-} from "./fault-decision-bridge.da-fetchers-fixture.js";
-import { observation } from "./fault-decision-bridge.observation.js";
+} from "./fault-decision-bridge.observation.js";
 
 const FAULT = "the script evaluator failed locally";
 

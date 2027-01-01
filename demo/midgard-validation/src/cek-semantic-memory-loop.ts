@@ -44,21 +44,6 @@ import {
   summaryData,
 } from "./cek-semantic-memory-fold.js";
 
-export {
-  directNodeMem,
-  EMPTY_MEM_STACK_ROOT,
-  hashMemStackNode,
-  listElemTypeCbor,
-  MAX_MEM_STEPS_PER_HOP,
-  type MemFoldBatch,
-  type MidgardCekPlannedLoopHop,
-  pairSplitTypeCbor,
-  planMemFoldBatches,
-  plannedLoopHop,
-  summaryData,
-  trySummaryMemFromLink,
-} from "./cek-semantic-memory-fold.js";
-
 const NONE: Data = new Constr(1, []);
 const some = (d: Data): Data => new Constr(0, [d]);
 const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");

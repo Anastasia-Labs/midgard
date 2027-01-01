@@ -57,13 +57,11 @@ type HistoryTransactionInput = {
   honest?: boolean;
 };
 
-const ledgerEntries = (block: HistoryPredecessor) => block.ledgerEntries;
-
 /** Select only outputs spendable by the retained ledger owner. */
 export const ownedHistoryLedgerEntries = (
   block: HistoryPredecessor,
   owner: string,
-) => ownedLedgerEntries(ledgerEntries(block), owner);
+) => ownedLedgerEntries(block.ledgerEntries, owner);
 
 /** Sign every body after mutation so only the selected ledger rule is broken. */
 export const signHistoryTransaction = (
@@ -97,7 +95,7 @@ export const retainHistoryTransactions = async (
     transactions: readonly FixtureTransaction[];
   },
 ) => {
-  let ledger = ledgerEntries(input.predecessor);
+  let ledger = input.predecessor.ledgerEntries;
   let priorRoot = input.predecessor.header.utxosRoot;
   const retained: Awaited<ReturnType<typeof retainedTransactionFixture>>[] = [];
   for (const transaction of input.transactions) {
@@ -332,7 +330,7 @@ export const buildJourneyHistoryTransaction = async (
   if (
     (input.category === "nonExistentInput" ||
       input.category === "noReferenceInput") &&
-    ledgerEntries(input.predecessor).some((entry) =>
+    input.predecessor.ledgerEntries.some((entry) =>
       entry.outRef.equals(ABSENT_INPUT),
     )
   )

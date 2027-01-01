@@ -12,14 +12,6 @@ import {
   listSlotAwareDueWork,
 } from "./slot-aware-due-work.js";
 
-/**
- * Background merge flow for confirmed state-queue blocks.
- *
- * The merge fiber uses the dedicated pre-bound `lucid.mergeApi` handle so
- * merges never contend with block commitment over `lucid.api`, the L1 control
- * plane, or the state-queue mutation lease.
- */
-
 export type MergeActionResult =
   | {
       readonly status: "merged";

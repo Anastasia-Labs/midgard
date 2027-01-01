@@ -1,7 +1,5 @@
-import { toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { resolveTransitionTraceDeploymentContracts } from "../src/runtime.resolve-category-deployment-contracts.js";
 import { detectTransitionTraceFaults } from "../src/transition-trace/detect.detect-single-ledger-transitions.js";
 import { phaseForStepIndex } from "../src/transition-trace/phase-band.js";
 import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
@@ -12,11 +10,11 @@ import {
   removeAndAssertPermanentProof,
 } from "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 import {
+  expectRefusedAtFinal,
   makeHarness,
   setupChallenge,
   submitChallengeProof,
 } from "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
-import { network } from "./support/emulator/blueprints.js";
 import { funderPaymentKeyHash } from "./support/emulator/emulator-context.js";
 import { buildForcedAndL2Block } from "./support/transition-trace-phase-band.forced-and-l2-block.js";
 
@@ -101,45 +99,10 @@ describe("transition-trace phase-band EventToStepMismatch lifecycle", () => {
       "ForcedTransaction",
     );
     const proof = buildTransitionFaultProof({ reconstruction, fault });
-    expect(transitionTraceFinalIndex(proof)).toBe(0);
-
-    const refusal = await submitChallengeProof(landed, proof).then(
-      () => undefined,
-      (error: unknown) => String(error),
-    );
-    // The final transaction's only script spend is the routed thread.
-    expect(refusal).toMatch(/failed script execution Spend\[\d+\]/u);
 
     // The router accepted the proof and moved the thread to final 0; the
     // final-0 EventToStepMismatch check refused it, so no fraud-proof token
     // exists and the block stays in the state queue.
-    const { harness, lifecycle } = landed;
-    const resolved = await resolveTransitionTraceDeploymentContracts({
-      blueprint: harness.realBlueprint,
-      deploymentInfo: lifecycle.deploymentInfo,
-      network,
-      requireFraudProofSpend: true,
-    });
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        resolved.contracts.transitionTrace.finals[0]!.spendingScriptAddress,
-        lifecycle.init.computationThreadUnit,
-      ),
-    ).resolves.toHaveLength(1);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        resolved.contracts.fraudProof.spendingScriptAddress,
-        toUnit(
-          resolved.contracts.fraudProof.policyId,
-          lifecycle.init.computationThreadAssetName,
-        ),
-      ),
-    ).resolves.toHaveLength(0);
-    await expect(
-      harness.funderLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        lifecycle.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(1);
+    await expectRefusedAtFinal(landed, proof, 0);
   }, 180_000);
 });

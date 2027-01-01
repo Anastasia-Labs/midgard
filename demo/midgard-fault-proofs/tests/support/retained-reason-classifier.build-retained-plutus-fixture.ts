@@ -130,11 +130,7 @@ const buildRetainedPlutusFixture = async (
         "hex",
       ),
       canonicalTransactionCbor,
-      ...(sourceKind === "normal"
-        ? { sourceKind: "normal" as const }
-        : {
-            sourceKind: "forced" as const,
-          }),
+      sourceKind,
       ledgerWitnessEntries: [{ outRef: spent, output: inputOutput }],
       priorUtxosRoot: predecessor.header.utxosRoot,
       blockTimeMs: blockEndTimeMs,

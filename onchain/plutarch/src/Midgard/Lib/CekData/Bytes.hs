@@ -20,9 +20,6 @@ Optimisations over the Aiken source:
   after 'pcontrolIsWellFormed' has verified the nested blob control.
 * 'pprevalidatedGrammarStep' links only syntax and measure logic (no
   blob-streaming or Blake2b code).
-
-K116 slice 2 of 3 for @cek-data@; K117 builds @cek-data-traverse-v1@ over
-this module, "Midgard.Lib.CekData.Integer", and "Midgard.Lib.CekData.Frame".
 -}
 module Midgard.Lib.CekData.Bytes (
   version,

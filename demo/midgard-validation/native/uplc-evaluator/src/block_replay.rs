@@ -175,16 +175,6 @@ pub struct BlockReplayOptions {
     pub fail_fast_on_normal_reject: bool,
 }
 
-impl Default for BlockReplayOptions {
-    fn default() -> Self {
-        Self {
-            include_net_deltas: true,
-            include_step_deltas: false,
-            fail_fast_on_normal_reject: true,
-        }
-    }
-}
-
 fn apply_accepted_tx_delta<'a>(
     idx: usize,
     tx: &DecodedLedgerTx<'a>,

@@ -1,4 +1,4 @@
-{- | Validation case-thread moves and closing authenticator (K080-vt-case):
+{- | Validation case-thread moves and closing authenticator:
 ports @onchain/aiken/lib/midgard/validation-case-thread-v1.ak@ (100% —
 'prevealDefenderMidpoint', 'prevealChallengerMidpoint', 'penterResolution',
 'ptimeoutWinner', and 'pclosesIntoCase').

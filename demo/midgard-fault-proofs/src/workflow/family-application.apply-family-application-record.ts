@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import type { UTxO } from "@lucid-evolution/lucid";
 
@@ -8,7 +9,6 @@ import {
   type FamilyApplicationWorkflowIdentity,
   type FamilyCommonInfrastructure,
   type FamilyResolvedReferenceScripts,
-  outRefLabel,
 } from "./family-application.assert-family-definition-roster.js";
 
 export type FamilyApplicationInvocation = Readonly<{

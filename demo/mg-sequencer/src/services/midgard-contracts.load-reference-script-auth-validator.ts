@@ -357,10 +357,6 @@ export const loadReferenceScriptAuthValidator = (): Effect.Effect<
       ),
   });
 
-export const parseRuntimeDeploymentManifest = (
-  raw: unknown,
-): DeploymentManifest => verifyFinalizedDeploymentManifest(raw);
-
 export const readRuntimeDeploymentManifestFile = (
   deploymentInfoPath: string,
   required: boolean,
@@ -383,7 +379,7 @@ export const readRuntimeDeploymentManifestFile = (
   ) as unknown;
   return {
     path: deploymentInfoPath,
-    manifest: parseRuntimeDeploymentManifest(parsed),
+    manifest: verifyFinalizedDeploymentManifest(parsed),
   };
 };
 

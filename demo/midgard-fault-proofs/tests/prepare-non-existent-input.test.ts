@@ -1,5 +1,6 @@
 import {
-  computeHash32,
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
   encodeCbor,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
@@ -10,16 +11,12 @@ import { asLucidSchema } from "@al-ft/midgard-core/lucid-data";
 import { EMPTY_MERKLE_TREE_ROOT, Proof } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
-import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { isReplayLocalFault } from "../src/block-replay.faults.js";
-import {
-  LedgerRootMismatchError,
-  predecessorLedger,
-} from "../src/ledger-at.js";
+import { LedgerRootMismatchError } from "../src/ledger-at.js";
 import {
   createLedgerStore,
   createMemoryLedgerStorage,
@@ -35,11 +32,13 @@ import {
   inputCbor,
   payloadFromTx,
 } from "./prepare-input-no-idx.make-native-tx.js";
-import { singleLedgerAt } from "./support/predecessor-ledger.js";
+import {
+  type LedgerPairs,
+  ledgerPhasTrie,
+  ledgerRoot,
+  storePredecessor,
+} from "./support/predecessor-ledger-pairs.js";
 
-const EMPTY_CBOR_LIST = encodeCbor([]);
-const EMPTY_CBOR_NULL = encodeCbor(null);
-const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
 const LEDGER_OUTPUT_CBOR =
   "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0";
 
@@ -84,46 +83,6 @@ const badTxPayload = payloadFromTx(
 const otherTxPayload = payloadFromTx(
   makeNativeTx({ spendInputs: [inputCbor(h32(0xc1), 0n)], fee: 1n }),
 );
-
-type LedgerPairs = readonly (readonly [string, string])[];
-
-/** The MPF trie a header commits for this ledger: out-ref to descriptor. */
-const ledgerPhasTrie = async (ledger: LedgerPairs): Promise<KeyValuePhasRoot> =>
-  await keyValuePhasRootWithCount(
-    ledger.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: buildCanonicalMidgardLedgerEntryOutputMaterial({
-        outRef: Buffer.from(key, "hex"),
-        outputCbor: Buffer.from(value, "hex"),
-      }).descriptorCbor,
-    })),
-  );
-
-/** The MPF root a header commits for this ledger. */
-const ledgerRoot = async (ledger: LedgerPairs): Promise<string> =>
-  (await ledgerPhasTrie(ledger)).root;
-
-// The challenged block's `prev_header_hash`: the predecessor the ledger is after.
-const PREV_HEADER_HASH = h28(0x90);
-
-/**
- * The predecessor ledger as a replaying party gets it for a header
- * committing `root`: its source answers `ledger` opened at its own root.
- */
-const storePredecessor = async (ledger: LedgerPairs, root: string) =>
-  await predecessorLedger({
-    prevHeaderHash: PREV_HEADER_HASH,
-    prevUtxosRoot: root,
-    ledgerAt: singleLedgerAt(
-      PREV_HEADER_HASH,
-      ledger.map(([key, value]) => ({
-        outRef: Buffer.from(key, "hex"),
-        output: Buffer.from(value, "hex"),
-      })),
-      await ledgerRoot(ledger),
-    ),
-    label: "test predecessor ledger",
-  });
 
 // A ledger UTxO (present in the predecessor ledger) that is NOT the phantom
 // input the bad tx spends.

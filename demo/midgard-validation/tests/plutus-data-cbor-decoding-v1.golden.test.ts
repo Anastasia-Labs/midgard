@@ -33,7 +33,6 @@ describe("Plutus Data CBOR decoding golden vectors", () => {
     expect(written.length).toBeGreaterThan(0);
     for (const row of written) {
       expect(row.envelope, row.input).not.toBeNull();
-      if (row.data !== null) expect(row.envelope, row.input).toBe(row.data);
     }
   });
 

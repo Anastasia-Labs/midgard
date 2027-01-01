@@ -141,15 +141,8 @@ export const runDaAvailabilityOperation = (
         timeoutFeePartLovelace,
       );
       const existing = context.journal.get(intent.id);
-      if (existing?.state === "included" || existing?.state === "confirmed")
-        return reconcile(
-          context,
-          lease,
-          intent,
-          assertCurrent,
-          observationScope(),
-        );
-      context.journal.persist(lease, intent, (context.nowMs ?? Date.now)());
+      if (existing?.state !== "included" && existing?.state !== "confirmed")
+        context.journal.persist(lease, intent, (context.nowMs ?? Date.now)());
       return reconcile(
         context,
         lease,

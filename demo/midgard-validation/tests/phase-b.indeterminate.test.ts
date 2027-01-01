@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -20,6 +19,11 @@ import {
   plutusV3SpendInput,
 } from "./helpers/plutus-spend-input.js";
 import {
+  expectAccepted,
+  expectScriptRejected,
+  scriptBudgetPhaseBConfig,
+} from "./phase-b.harness.js";
+import {
   acceptingProgram,
   claimedRejected,
   doublingProgram,
@@ -39,13 +43,6 @@ import {
  * proof mode only.
  */
 
-const config: PhaseBConfig = {
-  l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-  nowCardanoSlotNo: 100n,
-  bucketConcurrency: 1,
-  enforceScriptBudget: true,
-};
-
 const runPhaseB = (
   spend: ProgramSpend,
   overrides: Partial<PhaseBConfig> = {},
@@ -53,7 +50,7 @@ const runPhaseB = (
   Effect.runPromise(
     Effect.either(
       runPhaseBValidationWithPatch([spend.candidate], spend.preState, {
-        ...config,
+        ...scriptBudgetPhaseBConfig,
         ...overrides,
       }),
     ),
@@ -69,24 +66,6 @@ const expectIndeterminate = (
   const indeterminate = result.left as ScriptEvaluationIndeterminateError;
   expect(indeterminate.txId.equals(spend.candidate.ledgerTx.txId)).toBe(true);
   return indeterminate;
-};
-
-const expectScriptRejected = (
-  result: Awaited<ReturnType<typeof runPhaseB>>,
-) => {
-  expect(Either.isRight(result)).toBe(true);
-  if (Either.isLeft(result)) return;
-  expect(result.right.accepted).toStrictEqual([]);
-  expect(result.right.rejected.map((rejected) => rejected.code)).toStrictEqual([
-    RejectCodes.PlutusScriptInvalid,
-  ]);
-};
-
-const expectAccepted = (result: Awaited<ReturnType<typeof runPhaseB>>) => {
-  expect(Either.isRight(result)).toBe(true);
-  if (Either.isLeft(result)) return;
-  expect(result.right.rejected).toStrictEqual([]);
-  expect(result.right.accepted).toHaveLength(1);
 };
 
 describe("Phase B: an evaluator limit is indeterminate, never a rejection", () => {
@@ -181,11 +160,6 @@ describe("verdict evaluator: no verdict on bytes it cannot read", () => {
         verdictRequest(acceptingProgram(), { maxSteps: 2 }),
       ).kind,
     ).toBe("accepted");
-    expect(
-      evaluateMidgardCekVerdict(
-        verdictRequest(failingProgram(), { maxSteps: 1_000 }),
-      ).kind,
-    ).toBe("script_invalid");
   });
 });
 

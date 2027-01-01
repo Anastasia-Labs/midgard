@@ -1,7 +1,4 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import {
   buildFieldGrammarCertificateValidator,
   buildProtectedOutputSignerMissingChain,
@@ -10,10 +7,7 @@ import {
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY,
-  PROTECTED_OUTPUT_SIGNER_MISSING_ID,
-} from "./protected-output-signer-missing.js";
+import { appliedStepContract } from "../applied-step-contract.js";
 
 export const PROTECTED_OUTPUT_SIGNER_MISSING_BLUEPRINT_TITLES = [
   "fraud_proofs/protected_output_signer_missing/step_01.main.spend",
@@ -28,7 +22,7 @@ export type ProtectedOutputSignerAppliedStep = Readonly<{
   spendingScriptAddress: string;
 }>;
 export type ProtectedOutputSignerMissingContracts = Readonly<{
-  steps: ProtectedOutputSignerManifest["steps"];
+  steps: ProtectedOutputSignerMissingSteps;
   computationThread: {
     readonly policyId: string;
     readonly mintingScript: Script;
@@ -50,25 +44,12 @@ export type ProtectedOutputSignerBlueprint = Readonly<{
     parameters?: readonly unknown[];
   }>[];
 }>;
-export type ProtectedOutputSignerManifest = Readonly<{
-  schemaVersion: "protected-output-signer-missing-production-manifest-v1";
-  category: typeof PROTECTED_OUTPUT_SIGNER_MISSING_CATEGORY;
-  categoryId: typeof PROTECTED_OUTPUT_SIGNER_MISSING_ID;
-  network: Network;
-  steps: readonly [
-    ProtectedOutputSignerAppliedStep,
-    ProtectedOutputSignerAppliedStep,
-    ProtectedOutputSignerAppliedStep,
-    ProtectedOutputSignerAppliedStep,
-  ];
-  firstStepHash: string;
-  computationThreadPolicyId: string;
-  fraudProofPolicyId: string;
-  fraudProofAddress: string;
-  hubOraclePolicyId: string;
-  fieldPreimageCertificatePolicyId: string;
-  stateQueuePolicyId: string;
-}>;
+export type ProtectedOutputSignerMissingSteps = readonly [
+  ProtectedOutputSignerAppliedStep,
+  ProtectedOutputSignerAppliedStep,
+  ProtectedOutputSignerAppliedStep,
+  ProtectedOutputSignerAppliedStep,
+];
 
 export const applyProtectedOutputSignerMissingScripts = ({
   blueprint,
@@ -86,7 +67,7 @@ export const applyProtectedOutputSignerMissingScripts = ({
   readonly fraudProofTokenAddressData: Data;
   readonly fieldPreimageCertificatePolicyId: string;
   readonly hubOracleScriptHash: string;
-}): ProtectedOutputSignerManifest["steps"] => {
+}): ProtectedOutputSignerMissingSteps => {
   const parsedBlueprint = parseFaultProofBlueprint(blueprint);
   const { steps } = Effect.runSync(
     buildProtectedOutputSignerMissingChain({
@@ -104,11 +85,10 @@ export const applyProtectedOutputSignerMissingScripts = ({
       }).policyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
-  return [adapt(steps[0]), adapt(steps[1]), adapt(steps[2]), adapt(steps[3])];
+  return [
+    appliedStepContract(steps[0]),
+    appliedStepContract(steps[1]),
+    appliedStepContract(steps[2]),
+    appliedStepContract(steps[3]),
+  ];
 };

@@ -21,7 +21,6 @@ import { bytesToHex, hexToBytes, normalizeHex } from "./utils/hex.js";
 export type DaSigner = {
   readonly publicKeyHex: string;
   readonly sign: (message: Buffer) => Buffer;
-  readonly privateKey?: KeyObject;
 };
 
 export type DaCommitteeValidation = {
@@ -48,7 +47,6 @@ export const loadDaSigner = async (keySource: string): Promise<DaSigner> => {
     type: "pkcs8",
   });
   return {
-    privateKey,
     publicKeyHex: extractRawEd25519PublicKey(createPublicKey(privateKey)),
     sign: (message) => sign(null, message, privateKey),
   };

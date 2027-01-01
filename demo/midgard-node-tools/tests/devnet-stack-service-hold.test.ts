@@ -14,6 +14,7 @@ import {
   superviseServices,
   type SupervisorPaths,
 } from "../src/devnet-stack/supervisor.js";
+import { pause, until } from "./support/until.js";
 
 const policy = {
   ...DEFAULT_POLICY,
@@ -23,15 +24,6 @@ const policy = {
   probeIntervalMs: 20,
   stopGraceMs: 2_000,
   holdPollMs: 10,
-};
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const until = async (condition: () => boolean) => {
-  const deadline = Date.now() + 10_000;
-  while (!condition()) {
-    if (Date.now() >= deadline)
-      throw new Error("supervisor condition timed out");
-    await pause(10);
-  }
 };
 const pathsAt = (runDir: string): SupervisorPaths => ({
   runDir,
@@ -68,16 +60,16 @@ it("stops a held service, keeps it stopped, and starts it again once released", 
     policy,
   );
   try {
-    await until(() => count(paths, "start", "node") === 1);
+    await until(() => count(paths, "start", "node") === 1, 10_000);
     holdService(paths.pidDir, "node");
-    await until(() => count(paths, "exit", "node") === 1);
+    await until(() => count(paths, "exit", "node") === 1, 10_000);
     expect(count(paths, "held", "node")).toBe(1);
     await pause(200);
     expect(count(paths, "start", "node")).toBe(1);
     // The hold stops no other service.
     expect(count(paths, "exit", "other")).toBe(0);
     releaseService(paths.pidDir, "node");
-    await until(() => count(paths, "start", "node") === 2);
+    await until(() => count(paths, "start", "node") === 2, 10_000);
   } finally {
     abort.abort();
     await running;
@@ -96,13 +88,13 @@ it("holds a service that stopped itself and starts it again once released", asyn
     policy,
   );
   try {
-    await until(() => count(paths, "stopped", "node") === 1);
+    await until(() => count(paths, "stopped", "node") === 1, 10_000);
     expect(serviceHeld(paths.pidDir, "node")).toBe(true);
     await pause(200);
     // Its own stop holds it; only the release starts it.
     expect(count(paths, "start", "node")).toBe(1);
     releaseService(paths.pidDir, "node");
-    await until(() => count(paths, "stopped", "node") === 2);
+    await until(() => count(paths, "stopped", "node") === 2, 10_000);
     expect(count(paths, "start", "node")).toBe(2);
   } finally {
     abort.abort();
@@ -123,13 +115,13 @@ it("does not start a service held before the supervisor started", async () => {
     policy,
   );
   try {
-    await until(() => count(paths, "start", "other") === 1);
+    await until(() => count(paths, "start", "other") === 1, 10_000);
     await pause(200);
     expect(count(paths, "start", "node")).toBe(0);
     // The events say why it is not running.
     expect(count(paths, "held", "node")).toBe(1);
     releaseService(paths.pidDir, "node");
-    await until(() => count(paths, "start", "node") === 1);
+    await until(() => count(paths, "start", "node") === 1, 10_000);
   } finally {
     abort.abort();
     await running;

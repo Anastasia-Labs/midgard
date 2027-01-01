@@ -38,6 +38,18 @@ export const ledgerRootOver = async (
 ): Promise<Buffer> =>
   committedLedgerRoot(exactTrieRoot(await ledgerTrieOver(entries)));
 
+/** `ledgerRootOver`, in hex, of a ledger mapping each hex out-ref to its
+ * output. */
+export const ledgerMapRoot = async (ledger: ReadonlyMap<string, Buffer>) =>
+  (
+    await ledgerRootOver(
+      [...ledger].map(([key, output]) => ({
+        outRef: Buffer.from(key, "hex"),
+        output,
+      })),
+    )
+  ).toString("hex");
+
 /** The mutation steps `operations` make, in order, on the ledger holding
  * exactly `initialEntries`. */
 export const mutationStepsOver = async ({

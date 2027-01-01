@@ -12,6 +12,10 @@ import {
 import { Effect } from "effect";
 
 import { type LedgerEntry } from "../../src/ledger-at.js";
+import {
+  LedgerNotRetained,
+  type LedgerStore,
+} from "../../src/ledger-store/index.js";
 import type { ReplayedLedgerSource } from "../../src/replayed-ledger.js";
 import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
 import {
@@ -30,6 +34,16 @@ export type ReplayedLedgerChainBlock = Readonly<{
   /** The ledger after the block. */
   entries: readonly LedgerEntry[];
 }>;
+
+/** Whether `store` still holds the ledger at `root`. */
+export const readable = (store: LedgerStore, root: string) =>
+  store.at(root).then(
+    () => true,
+    (error: unknown) => {
+      if (error instanceof LedgerNotRetained) return false;
+      throw error;
+    },
+  );
 
 /** The header hash the first block names as its parent. */
 export const REPLAYED_LEDGER_CHAIN_PARENT = "11".repeat(28);

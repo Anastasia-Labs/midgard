@@ -1,6 +1,3 @@
-import "./helpers/availability-challenge.js";
-import "./helpers/availability-challenge-emulator.js";
-
 import { readFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/da";
@@ -9,10 +6,10 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
+import { resources } from "./availability-challenge-pool-slash-lifecycle.submit-built.js";
 import {
   deployment,
   recordOf,
-  resources,
   timeoutResources,
 } from "./availability-challenge-sdk-lifecycle.open.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./helpers/availability-challenge.js";

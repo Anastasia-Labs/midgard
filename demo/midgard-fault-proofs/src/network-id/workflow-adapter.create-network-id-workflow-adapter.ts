@@ -72,7 +72,6 @@ export const createNetworkIdWorkflowAdapter = (
       readonly mutationLease?: StateQueueMutationLease;
     }
   >();
-  const category = CATEGORY;
 
   const { requireForcedStep, requireForcedStepReferenceScript } =
     createNetworkIdForcedStepContract(config);
@@ -99,7 +98,7 @@ export const createNetworkIdWorkflowAdapter = (
   };
 
   return {
-    category,
+    category: CATEGORY,
     prepare: async ({
       evidence,
       classification,

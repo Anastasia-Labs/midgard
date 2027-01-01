@@ -49,7 +49,6 @@ import {
   advanceMidgardLedgerOutputValue,
   initialMidgardLedgerOutputValueControl,
   MidgardLedgerOutputValueStages,
-  type MidgardLedgerOutputValueWitness,
 } from "./ledger-output-value.js";
 import {
   advanceMidgardNativeScriptStructureFrame,
@@ -173,23 +172,12 @@ export const advanceMidgardLedgerOutputProof = ({
               : MidgardLedgerOutputProofStages.ReferenceScriptCommitment,
         });
       }
-      const valueWitness: MidgardLedgerOutputValueWitness | null =
-        witness === null
-          ? null
-          : witness.kind === "value"
-            ? {
-                policyId: witness.policyId,
-                assetName: witness.assetName,
-                quantity: witness.quantity,
-                siblings: witness.siblings,
-              }
-            : null;
       if (witness !== null && witness.kind !== "value") return null;
       const nextValue = advanceMidgardLedgerOutputValue({
         control: value,
         assetFrontier: control.outputScan.assetFrontier,
         lovelace: control.outputScan.lovelace,
-        witness: valueWitness,
+        witness,
       });
       return nextValue === null
         ? null

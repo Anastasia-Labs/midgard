@@ -16,17 +16,9 @@
  * open, opens no second case from it. */
 import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import {
-  CML,
-  coreToTxOutput,
-  Data,
-  generateEmulatorAccount,
-  Lucid,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, coreToTxOutput, Data, type UTxO } from "@lucid-evolution/lucid";
 import { expect, vi } from "vitest";
 
-import { resolveProverSigner } from "../../src/runtime.resolve-prover-signer.js";
 import { VALIDATION_TRACE_CASE_OPEN } from "../../src/validation-trace-dispute/adapter.js";
 import {
   encodeValidationTraceDisputeArtifact,
@@ -40,7 +32,6 @@ import {
 import { validationTraceDefenseDeadlineMs } from "../../src/validation-trace-dispute/waiting.js";
 import type { FraudProofWorkflowRunResult } from "../../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import type { FraudProofFamilyWorkflowAdapter } from "../../src/workflow/orchestrator.js";
-import { network } from "./emulator/blueprints.js";
 import type { ConfirmedValidationTraceStage } from "./validation-trace-confirmed-stages.js";
 import {
   awaitLastSlotAtOrBefore,
@@ -50,6 +41,7 @@ import {
 import { describeRun } from "./validation-trace-dispute-one-step-play.js";
 import { stagedDrive } from "./validation-trace-dispute-one-step-staged-drive.js";
 import { onLedger } from "./validation-trace-dispute-one-step-staging-ledger.js";
+import { fundedSecondProver } from "./validation-trace-dispute-other-prover.js";
 import { recordedRemoval } from "./validation-trace-dispute-removal-l1.js";
 import {
   makeRunner,
@@ -131,23 +123,10 @@ export const stagedOtherRecord = ({
     headerHash: string,
   ): Promise<Runner> => {
     const { h } = scene();
-    const signer = resolveProverSigner({
-      network,
-      walletSeedPhrase: generateEmulatorAccount({ lovelace: 0n }).seedPhrase,
-    });
     // Our runs leave the shared Lucid on the wallet a run restricts to its
     // plain unheld coins; the funding pays from the whole wallet.
     h.proverSigner.selectWallet(h.proverLucid);
-    const funding = await h.proverLucid
-      .newTx()
-      .pay.ToAddress(signer.address, { lovelace: 15_000_000_000n })
-      .pay.ToAddress(signer.address, { lovelace: 5_000_000_000n })
-      .complete({ localUPLCEval: true });
-    await h.proverLucid.awaitTx(
-      await (await funding.sign.withWallet().complete()).submit(),
-    );
-    const lucid = await Lucid(h.emulator, "Custom");
-    signer.selectWallet(lucid);
+    const { lucid, signer } = await fundedSecondProver(h);
     const theirRemoval = await recordedRemoval(
       scene(),
       recorder,

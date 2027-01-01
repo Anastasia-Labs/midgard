@@ -22,5 +22,4 @@
  * burning a submission on-chain.
  */
 
-export {} from "./submit-invalid-signature-step-02.make-invalid-signature-step02-spend-redeemer.js";
 export { buildInvalidSignatureStep02 } from "./submit-invalid-signature-step-02.submit-invalid-signature-step02.js";

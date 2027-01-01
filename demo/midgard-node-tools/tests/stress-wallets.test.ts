@@ -1,6 +1,11 @@
-import "./stress-wallets.prepare-canonical-native-transfer.js";
-
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 import { assetsToValue, CML, walletFromSeed } from "@lucid-evolution/lucid";
@@ -1581,10 +1586,7 @@ describe("stress wallet commands", () => {
       expect(prepared.phase).toBe("prepared");
       expect(prepareCalls).toBe(2);
       expect(submitCalls).toBe(0);
-      expect(
-        (await (await import("node:fs/promises")).stat(prepared.statePath))
-          .mode & 0o777,
-      ).toBe(0o600);
+      expect((await stat(prepared.statePath)).mode & 0o777).toBe(0o600);
       const canonicalPreparedState = await readFile(prepared.statePath, "utf8");
       const canonicalPreparedDocument = JSON.parse(
         canonicalPreparedState,
@@ -1725,10 +1727,7 @@ describe("stress wallet commands", () => {
       expect(result.treasuryDeltaLovelace).toBe("2500");
       expect(result.totalFeesLovelace).toBe("0");
       expect(submitCalls).toBe(3);
-      expect(
-        (await (await import("node:fs/promises")).stat(result.reportPath!))
-          .mode & 0o777,
-      ).toBe(0o600);
+      expect((await stat(result.reportPath!)).mode & 0o777).toBe(0o600);
       const immutableReport = await readFile(result.reportPath!, "utf8");
       await expect(
         terminalDrainStressWallets(common, {
@@ -2066,8 +2065,7 @@ describe("stress wallet commands", () => {
               sourceUtxos = [];
               return { txHash, status: "accepted" };
             },
-            fetchTxStatus: async () =>
-              mode === "zero-utxo" ? "committed" : "committed",
+            fetchTxStatus: async () => "committed",
             fetchUtxos,
             sleep: async () => {},
             monotonicNow: (() => {

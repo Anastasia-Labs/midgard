@@ -1,7 +1,3 @@
-import "../funding/funding-handoff-fixture.js";
-import "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
-import "./fault-proof-application.raw-config.js";
-
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -452,8 +448,6 @@ describe("watcher production fault-proof application V1", () => {
         runtimeConfigPath: FORWARDED_RUNTIME_CONFIG_PATH,
         invocation: execution,
       });
-      const resolvedBefore = vi.mocked(deps.resolveReferenceScript).mock.calls
-        .length;
       // The registry record decides what it needs; the watcher only supplies.
       // A refusing family is applied through its real record. For the family
       // that is admitted, construction is stubbed so the test crosses the
@@ -493,9 +487,6 @@ describe("watcher production fault-proof application V1", () => {
         });
       } finally {
         await loaded.close();
-        vi.mocked(deps.resolveReferenceScript).mock.calls.splice(
-          resolvedBefore,
-        );
       }
     };
     try {

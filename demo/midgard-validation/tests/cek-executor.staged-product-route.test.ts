@@ -4,7 +4,6 @@ import {
 } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
-import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
 import type { MidgardCekStagedOperandSource } from "../src/cek-staged-builtin.material.js";
 import type { Builtin, UPLCTerm } from "../src/uplc-term.js";
@@ -13,6 +12,7 @@ import {
   int,
   run,
   staged,
+  stagedSteps,
   wide,
 } from "./helpers/cek-staged-route-terms.js";
 import { app, lam, v } from "./helpers/cek-uplc-terms.js";
@@ -145,13 +145,6 @@ const correct: readonly (readonly [string, UPLCTerm, bigint])[] = [
     6n,
   ],
 ];
-
-const stagedSteps = (
-  outcome: ReturnType<typeof run>,
-): MidgardCekExecutionStep[] =>
-  (outcome.execution?.steps ?? []).filter(
-    (step) => step.witness.kind === "executeBuiltinStaged",
-  );
 
 const inlineInteger = (value: bigint): MidgardCekStagedOperandSource => ({
   kind: "inline",

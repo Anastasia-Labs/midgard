@@ -19,20 +19,16 @@ import {
   BOB_ADDR_BYTES,
   HUB_ORACLE_POLICY_ID,
 } from "./support/chain-fixture.js";
-import { makeOperatorSigner, makeOutRef } from "./support/soft-feed-fixture.js";
+import {
+  makeOperatorSigner,
+  makeOutRef,
+  makeTxId,
+} from "./support/soft-feed-fixture.js";
 
 const POLICY_BUF = Buffer.from(HUB_ORACLE_POLICY_ID, "hex");
 const PARENT_1_HEX = "11".repeat(28);
 const PARENT_2_HEX = "22".repeat(28);
 const PARENT_3_HEX = "33".repeat(28);
-
-const makeTxId = (index: number): Buffer => {
-  const buf = Buffer.alloc(32);
-  buf.writeUInt32BE(index + 1, 0);
-  buf.fill(0x5a, 4, 28);
-  buf.writeUInt32BE((index * 2654435761) >>> 0, 28);
-  return buf;
-};
 
 describe("mg-node soft-feed partial prefix rebase, memory budget, and conflict clear", () => {
   it("rebases partial landed prefixes while preserving cross-boundary spends, appends follow-on batches, and clears cleanly", async () => {

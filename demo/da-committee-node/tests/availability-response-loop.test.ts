@@ -105,7 +105,7 @@ describe("availability response loop", () => {
     expect(drains).toBe(2);
     await settle();
     expect(drains).toBe(2);
-    // A nudge with nothing in flight drains at once, as before.
+    // A nudge with nothing in flight drains at once.
     await loop.nudge();
     expect(drains).toBe(3);
   });

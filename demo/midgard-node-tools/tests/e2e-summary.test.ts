@@ -1,5 +1,3 @@
-import "./e2e-summary.stress-summary.js";
-
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 

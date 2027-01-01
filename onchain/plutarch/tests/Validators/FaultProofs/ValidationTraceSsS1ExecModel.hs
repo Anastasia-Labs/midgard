@@ -56,7 +56,6 @@ module Validators.FaultProofs.ValidationTraceSsS1ExecModel (
   prependListSeqD,
   prependPairSeqD,
   listDataSummaryD,
-  mapDataSummaryD,
   DataFrameSpec (..),
   emptyListFrame,
   emptyMapFrame,
@@ -419,15 +418,6 @@ listDataSummaryD (Constr 0 [B r, I cnt, I pay, I mem]) =
       h = blake2b256 ("MidgardCekDataNodeV1\x85\x03" <> cborUint cnt <> "\x58\x20" <> r <> cborUint cborLen <> cborUint totMem)
    in Constr 0 [B h, I cborLen, I totMem]
 listDataSummaryD _ = error "listDataSummaryD: bad input"
-
-mapDataSummaryD :: Data -> Data
-mapDataSummaryD (Constr 0 [B r, I cnt, I pay, I mem]) =
-  let hdrLen = if cnt < 24 then 1 else if cnt <= 255 then 2 else 3
-      cborLen = hdrLen + pay
-      totMem = 4 + mem
-      h = blake2b256 ("MidgardCekDataNodeV1\x85\x02" <> cborUint cnt <> "\x58\x20" <> r <> cborUint cborLen <> cborUint totMem)
-   in Constr 0 [B h, I cborLen, I totMem]
-mapDataSummaryD _ = error "mapDataSummaryD: bad input"
 
 childLeafHashModel :: Integer -> Data -> ByteString
 childLeafHashModel idx (Constr 0 [B r, I cl, I m]) =

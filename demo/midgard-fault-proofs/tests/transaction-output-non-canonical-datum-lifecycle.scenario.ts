@@ -144,7 +144,6 @@ export const nodeTransactionSpendingHeldInput = (
   }
 };
 
-/** Every planned datum step for `datum`, run whole off chain. */
 export const makeHarness = async () =>
   await makeFaultProofEmulatorHarness({
     contractOptions: {
@@ -257,8 +256,6 @@ export const scanToDatum = async (
         ...stepCommon(registered),
         threadOutRef: current,
         evidence,
-        nativeTxCompactCbor: "",
-        witnessSetCompactCbor: "",
         referenceScriptUtxo: registered.references[2]!,
       },
     );

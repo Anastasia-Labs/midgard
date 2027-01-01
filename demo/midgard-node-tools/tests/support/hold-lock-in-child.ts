@@ -1,9 +1,17 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { processStartTime } from "../../src/devnet-stack/lock.js";
 
 const worker = fileURLToPath(
   new URL("./devnet-lock-worker.mjs", import.meta.url),
@@ -52,4 +60,10 @@ export const stopLockHolders = async (): Promise<void> => {
       rmSync(markers, { recursive: true, force: true });
     }),
   );
+};
+
+/** A lock file naming a live process other than this one. */
+export const heldByOther = (path: string) => {
+  writeFileSync(path, `${process.ppid} ${processStartTime(process.ppid)}`);
+  return process.ppid;
 };

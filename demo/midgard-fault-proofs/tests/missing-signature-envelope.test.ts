@@ -64,9 +64,9 @@ const RELEASE_MAX_EXECUTION_MEMORY = 13_200_000n;
 const RELEASE_MAX_EXECUTION_STEPS = 8_000_000_000n;
 
 /**
- * The chain is four distinct spending validators (step-01 through step-04);
- * each step is parameterised by the next step's applied hash, so the four
- * applied hashes must differ and every parameter must be load-bearing.
+ * The chain is three distinct spending validators (step-01, step-02 and
+ * step-04); each step is parameterised by the next step's applied hash, so the
+ * three applied hashes must differ and every parameter must be load-bearing.
  */
 const MISSING_SIGNATURE_STEP_COUNT = 3;
 

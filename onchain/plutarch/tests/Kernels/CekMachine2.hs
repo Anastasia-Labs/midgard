@@ -1,8 +1,8 @@
-{- | Second and final slice of the CEK machine kernel (K147 — completes 100% of
-@onchain/aiken/lib/midgard/cek-machine-v1.ak@):
+{- | The CEK machine kernel's return and step functions against the probes of
+@cek_machine_steps_v1.ak@:
 
-* "Midgard.Lib.Cek.Machine.Return" and "Midgard.Lib.Cek.Machine" against all 7
-  remaining @pub fn@ probes in @cek_machine_steps_v1.ak@;
+* "Midgard.Lib.Cek.Machine.Return" and "Midgard.Lib.Cek.Machine" against the
+  @pub fn@ probes in @cek_machine_steps_v1.ak@;
 * cross-language TypeScript CBOR goldens from @cek-machine-v1.test.ak@
   (@empty_unmap_step_cbor@, @empty_map_step_cbor@, @narrow_unmap_step_cbor@,
   @narrow_map_step_cbor@), semantic map conversion, constructor/case streaming,
@@ -290,7 +290,7 @@ narrowUnmapStepHex =
 narrowMapStepHex =
   "d8799fd8799f03005820fcd7490abda56e39d50d02d8250e8da7af469a6eef1d847733bd1278a17e67a058200b986961db44e461e897c3b03109b7f23a5270e9de71c608e518a153d57a24a7582053163c160dcec15695dabe0bccf6afc7f0e12db206392865db2feb0497ac838b001a0002542f190340ffd8799f08005820ead2bc9eba8700b988b17be81d4e26443fcf2a95b5ec5d3f75af3449e95fb74b58200b986961db44e461e897c3b03109b7f23a5270e9de71c608e518a153d57a24a7582053163c160dcec15695dabe0bccf6afc7f0e12db206392865db2feb0497ac838b001a0002542f190340ffd905199f18269fd8799fd8799f469f05060808ff58189fd8799f014a2a2a2a2a2a2a2a2a2a2affd8799f0203ffffffffffd8799fd8799f439f08ff4fa2014a2a2a2a2a2a2a2a2a2a2a0203ffffd8799fd87c9f025820f47d771f1eb7ab91761289df5560ab8bb7ebefe249f5c15c5d27e1aaf919a13d18181821ffd8799fd8799f5820e7cb0281b7ad475f49d3ee60f57e4abca072907fd0a93158d085e8c5bd59f130100f58208d0163902197d2399d06cd3a2ec5b0a22f6b5b3c67cff731eaa39663f9cc48780216181dffffd87a80d87b9f025820ac1cd89458558012f90892d3d43b92fbd3f610974a3108e081934f831f4c425a0f1819ffd87a80d8799fd8799f58206102804ee42d85218a31c7dda323bccc1ad4b31a9f3f3880449bdfca06a307dc01055820e0bba82d0b2ad96a5efad29ab9763fbf0a3276fcb73c8b288c5270dd2fa96af10b0658205770570155d35aedd507d7c4daa9303465bbbf69b8e9a0b604a9c0ee6dcdab61020e15ffffffffff"
 
--- Probes (all 7 remaining pub fns of cek-machine-v1.ak) -------------------------
+-- Probes ------------------------------------------------------------------------
 
 machineStepProbes :: [TestTree]
 machineStepProbes =

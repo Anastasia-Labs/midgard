@@ -1,6 +1,6 @@
 import { SqlClient } from "@effect/sql";
 import { it } from "@effect/vitest";
-import { Duration, Effect, Logger } from "effect";
+import { Duration, Effect } from "effect";
 import { describe, expect } from "vitest";
 
 import { StateQueueMutationLeasesDB as Leases } from "../src/database/index.js";
@@ -12,7 +12,11 @@ import {
   type SqlStatementCall,
   withFailingStatements,
 } from "./sql-fault-injection.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import {
+  collectLogs,
+  provideDatabaseLayers,
+  resetApplicationTables,
+} from "./utils.js";
 
 /** Each test starts from an empty database and leaves one behind. */
 const isolatedLeases = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -62,26 +66,6 @@ const rowsOf = (holder: string) =>
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<Leases.Entry>`SELECT * FROM state_queue_mutation_leases
       WHERE holder = ${holder} ORDER BY acquired_at ASC`;
-  });
-
-const collectLogs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const logs: string[] = [];
-    const value = yield* effect.pipe(
-      Effect.provide(
-        Logger.replace(
-          Logger.defaultLogger,
-          Logger.make(({ message }) => {
-            logs.push(
-              (Array.isArray(message) ? message : [message])
-                .map(String)
-                .join(" "),
-            );
-          }),
-        ),
-      ),
-    );
-    return { value, logs };
   });
 
 describe("state-queue mutation lease settlement", () => {

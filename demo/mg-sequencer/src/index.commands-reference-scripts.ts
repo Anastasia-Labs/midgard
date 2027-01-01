@@ -6,8 +6,8 @@ import { type Command } from "commander";
 import { Effect } from "effect";
 
 import {
+  provideLucidOnlyServices,
   provideOperatorTxServices,
-  provideReferenceScriptDeploymentServices,
   runCliEffect,
   tapJson,
   writeJson,
@@ -55,7 +55,7 @@ export const registerReferenceScriptCommands = (program: Command): void => {
         DeploymentRunStateCommand.resolveDeploymentRunCliOptions(
           commandOptions,
         );
-      const mainEffect = provideReferenceScriptDeploymentServices(
+      const mainEffect = provideLucidOnlyServices(
         Effect.gen(function* () {
           const nodeConfig = yield* Services.NodeConfig;
           const lucidService = yield* Services.Lucid;

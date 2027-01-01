@@ -17,8 +17,6 @@ import {
 } from "./blob-net.blob-have.js";
 import type { DaTimer } from "./blob-net.kept-connection.js";
 
-export type DaFirstHopNet = ReturnType<typeof daFirstHopNet>;
-
 /**
  * The client's first-hop peers on the wire: which are ready, the offers and
  * manifests it publishes, and the blob ids it announces to them.

@@ -38,11 +38,8 @@ module Midgard.Lib.Cek.Staged.BlsFinal (
   PFp2 (..),
   PFp6 (..),
   PFp12 (..),
-  pfp12One,
   pfp12Mul,
   pfp12IsOne,
-  pfp12ToList,
-  pfp12FromList,
   pmillerLoopFp12,
   pfp12FinalExpAll,
 

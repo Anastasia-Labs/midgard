@@ -10,10 +10,11 @@ import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI } from "../src/uplc-data.js";
 import type { UPLCTerm } from "../src/uplc-term.js";
 import {
-  apply,
   data,
   semanticStep,
 } from "./cek-executor.semantic-presentation.shapes.js";
+import { pattern } from "./helpers/cek-staged-route-terms.js";
+import { app } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -26,12 +27,6 @@ import { builtin } from "./helpers/uplc-builtins.js";
  */
 
 const LEAF_BYTES = 12_000;
-
-/** `length` bytes, the pattern moved by `salt`. */
-const pattern = (length: number, salt = 0): Buffer =>
-  Buffer.from(
-    Uint8Array.from({ length }, (_, index) => (index * 7 + salt) & 0xff),
-  );
 
 /** An integer of 10,000 magnitude bytes, its canonical CBOR past the bound. */
 const longInteger = (low: bigint): bigint => 2n ** (8n * 10_000n) + low;
@@ -52,75 +47,72 @@ const CASES: readonly Case[] = [
     name: "unBData of a 12,000-byte leaf",
     tag: 46n,
     term: (salt) =>
-      apply(builtin("unBData"), data(new DataB(pattern(LEAF_BYTES, salt)))),
+      app(builtin("unBData"), data(new DataB(pattern(LEAF_BYTES, salt)))),
     pastTheBound: true,
   },
   {
     name: "unIData of a positive leaf past the bound",
     tag: 45n,
     term: (salt) =>
-      apply(builtin("unIData"), data(new DataI(longInteger(BigInt(salt))))),
+      app(builtin("unIData"), data(new DataI(longInteger(BigInt(salt))))),
     pastTheBound: true,
   },
   {
     name: "unIData of a negative leaf past the bound",
     tag: 45n,
     term: (salt) =>
-      apply(builtin("unIData"), data(new DataI(-longInteger(BigInt(salt))))),
+      app(builtin("unIData"), data(new DataI(-longInteger(BigInt(salt))))),
     pastTheBound: true,
   },
   {
     name: "iData of an integer past the bound",
     tag: 40n,
     term: (salt) =>
-      apply(builtin("iData"), intConstant(longInteger(BigInt(salt)))),
+      app(builtin("iData"), intConstant(longInteger(BigInt(salt)))),
     pastTheBound: true,
   },
   {
     name: "bData of a 12,000-byte string",
     tag: 41n,
     term: (salt) =>
-      apply(builtin("bData"), bytesConstant(pattern(LEAF_BYTES, salt))),
+      app(builtin("bData"), bytesConstant(pattern(LEAF_BYTES, salt))),
     pastTheBound: true,
   },
   {
     name: "unBData of a 64-byte leaf",
     tag: 46n,
-    term: (salt) =>
-      apply(builtin("unBData"), data(new DataB(pattern(64, salt)))),
+    term: (salt) => app(builtin("unBData"), data(new DataB(pattern(64, salt)))),
     pastTheBound: false,
   },
   {
     name: "unIData of a 9-byte integer leaf",
     tag: 45n,
     term: (salt) =>
-      apply(builtin("unIData"), data(new DataI(2n ** 64n + BigInt(salt)))),
+      app(builtin("unIData"), data(new DataI(2n ** 64n + BigInt(salt)))),
     pastTheBound: false,
   },
   {
     name: "iData of a small integer",
     tag: 40n,
-    term: (salt) => apply(builtin("iData"), intConstant(BigInt(5 + salt))),
+    term: (salt) => app(builtin("iData"), intConstant(BigInt(5 + salt))),
     pastTheBound: false,
   },
   {
     name: "bData of a 64-byte string",
     tag: 41n,
-    term: (salt) => apply(builtin("bData"), bytesConstant(pattern(64, salt))),
+    term: (salt) => app(builtin("bData"), bytesConstant(pattern(64, salt))),
     pastTheBound: false,
   },
   {
     name: "bData of an 8,933-byte string, its payload CBOR 9,215 bytes",
     tag: 41n,
-    term: (salt) =>
-      apply(builtin("bData"), bytesConstant(pattern(8_933, salt))),
+    term: (salt) => app(builtin("bData"), bytesConstant(pattern(8_933, salt))),
     pastTheBound: false,
   },
   {
     name: "bData of an 8,934-byte string, its payload CBOR 9,216 bytes",
     tag: 41n,
-    term: (salt) =>
-      apply(builtin("bData"), bytesConstant(pattern(8_934, salt))),
+    term: (salt) => app(builtin("bData"), bytesConstant(pattern(8_934, salt))),
     pastTheBound: true,
   },
 ];
@@ -278,7 +270,7 @@ describe.each([
   ({ length, payloadCborLength, inline }) => {
     it(`carries its argument ${inline ? "inline" : "by its leaf"}`, () => {
       const step = semanticStep(
-        apply(builtin("bData"), bytesConstant(pattern(length))),
+        app(builtin("bData"), bytesConstant(pattern(length))),
       );
       if (step.witness.kind !== "executeBuiltinSemantic")
         throw new Error("expected the Data scalar step");

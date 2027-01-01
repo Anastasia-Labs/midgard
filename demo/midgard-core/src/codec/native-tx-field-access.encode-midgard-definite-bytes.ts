@@ -262,5 +262,5 @@ export const byteAt = (bytes: Uint8Array, offset: number): number => {
       `offset=${offset},length=${bytes.length}`,
     );
   }
-  return bytes[offset];
+  return bytes[offset]!;
 };

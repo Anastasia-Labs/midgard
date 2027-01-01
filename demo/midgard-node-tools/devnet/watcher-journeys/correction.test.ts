@@ -252,7 +252,6 @@ const schedulerFixture = (
     return CML.Transaction.new(body, CML.TransactionWitnessSet.new(), true);
   };
   return {
-    inputs,
     references,
     outputs,
     nextScheduler,

@@ -426,12 +426,6 @@ export const measureDirectSourceResourcePath = async (
           },
         ]),
       });
-      console.log(
-        "singleton differential",
-        JSON.stringify(changed, (_, value: unknown) =>
-          typeof value === "bigint" ? value.toString() : value,
-        ),
-      );
       expect(changed.status, "changed descriptor was accepted").toBe("refused");
       expect(changed.phase).toBe("completion");
       expect(

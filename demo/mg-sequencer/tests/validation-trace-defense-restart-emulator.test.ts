@@ -16,12 +16,8 @@
 import { MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS } from "@al-ft/midgard-core";
 import {
   challengerReveal,
-  falseClaimMaterial,
   landWith,
-  openFalseClaim,
 } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
-import * as SDK from "@al-ft/midgard-sdk/da";
-import { Data } from "@lucid-evolution/lucid";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import { StateQueueMutationLeasesDB } from "../src/database/index.js";
@@ -29,10 +25,14 @@ import { defendKey } from "../src/validation-trace-defense/play.js";
 import { validationTraceDefenseTick } from "../src/validation-trace-defense/tick.js";
 import { testDatabases } from "./helpers/l1-events-store.js";
 import {
+  openWithClaim,
+  ourThreadUnit,
+  threadOf,
+} from "./helpers/validation-trace-defense-play.js";
+import {
   type DefenseScene,
   drainBase,
   inputsOf,
-  openDefenseScene,
   outRefOf,
   referenceInputsOf,
   startedAtOf,
@@ -47,19 +47,6 @@ afterAll(async () => {
   await databases.dropAll();
 });
 
-/** The scene with a false claim on our passing block, followed. */
-const openWithClaim = async () => {
-  const s = await openDefenseScene(databases);
-  opened.push(s);
-  const claim = await openFalseClaim(
-    s.scene,
-    await falseClaimMaterial(s.scene),
-    40,
-  );
-  await s.env.follow();
-  return { s, claim };
-};
-
 /** A tick of the restarted node with the chain held still. */
 const stillTick = (s: DefenseScene) =>
   s.inNode(validationTraceDefenseTick(s.port));
@@ -71,12 +58,6 @@ const restartLater = async (s: DefenseScene) => {
   expect(
     await s.inNode(StateQueueMutationLeasesDB.retrieveActive()),
   ).toBeUndefined();
-};
-
-const threadOf = (s: DefenseScene, unit: string) => {
-  const utxo = s.liveByUnit(unit)!;
-  const { data } = Data.from(utxo.datum!, SDK.CaseThreadDatum);
-  return { utxo, thread: data! };
 };
 
 /** The Defend journaled under the case's key landed in time, alone,
@@ -109,7 +90,7 @@ const defendedOnce = async (
 
 describe("the validation-trace defender across a restart", () => {
   it("leaves a Defend journaled before the chain held it to S6, which sends it after the restart", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     await drainBase(s, 100_000_000n);
     const bytes = await s.tickKilledAt(s.killAtSubmit("before"));
     expect(await s.journaled(defendKey(claim.caseUnit))).toMatchObject([
@@ -132,7 +113,7 @@ describe("the validation-trace defender across a restart", () => {
   });
 
   it("sends nothing again for a Defend the chain held before the restart, and it lands", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     const bytes = await s.tickKilledAt(s.killAtSubmit("after"));
     expect(s.pending()).toBe(true);
     await s.restart();
@@ -153,16 +134,11 @@ describe("the validation-trace defender across a restart", () => {
   });
 
   it("leaves a reveal journaled mid-bisection to S6, and the game goes on from it after the restart", async () => {
-    const { s, claim } = await openWithClaim();
+    const { s, claim } = await openWithClaim(databases, opened);
     expect(await s.tick()).toStrictEqual([
       { kind: "defend", subject: claim.caseUnit, outcome: "landed" },
     ]);
-    const [defended] = await s.scene.h.funderLucid.utxosByOutRef([
-      { txHash: s.liveByUnit(claim.caseUnit)!.txHash, outputIndex: 1 },
-    ]);
-    const threadUnit = Object.keys(defended!.assets).find(
-      (unit) => unit !== "lovelace",
-    )!;
+    const threadUnit = await ourThreadUnit(s, claim.caseUnit);
     // Our first reveal, and the challenger's answer.
     expect(await s.tick()).toStrictEqual([
       { kind: "reveal", subject: threadUnit, outcome: "submitted" },
@@ -172,14 +148,14 @@ describe("the validation-trace defender across a restart", () => {
       s.scene.h.proverLucid,
       await challengerReveal(
         s.scene,
-        threadOf(s, threadUnit).utxo,
+        threadOf(s, threadUnit)!.utxo,
         claim.trace,
       ),
     );
     await s.env.follow();
 
     // Killed once our second reveal is journaled.
-    const before = threadOf(s, threadUnit);
+    const before = threadOf(s, threadUnit)!;
     const key = `reveal:${threadUnit}:${before.thread.round.toString()}`;
     const bytes = await s.tickKilledAt(s.killAtSubmit("before"));
     expect(await s.journaled(key)).toMatchObject([
@@ -200,7 +176,7 @@ describe("the validation-trace defender across a restart", () => {
     const [reveal, ...more] = await s.journaled(key);
     expect(more).toStrictEqual([]);
     expect(reveal!.status).toBe("landed");
-    const after = threadOf(s, threadUnit);
+    const after = threadOf(s, threadUnit)!;
     expect(after.utxo.txHash).toBe(reveal!.txHash);
     expect(after.thread.round).toBe(before.thread.round);
     expect(after.thread.turn).toHaveProperty("AwaitingChallenger");

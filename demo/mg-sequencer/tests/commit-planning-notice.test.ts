@@ -239,7 +239,6 @@ it("real driver epochs cross the compiled planning notifier and dispatcher lossl
           status: "selected",
           selection: { authority: { epoch } },
         });
-        expect(parsed?.status).toBe("selected");
         if (parsed?.status !== "selected")
           throw new Error("compiled notifier emitted no selected plan");
         expect(

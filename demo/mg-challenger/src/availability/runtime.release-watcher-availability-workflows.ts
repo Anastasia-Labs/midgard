@@ -213,7 +213,6 @@ export type WatcherAvailabilityRuntime = Readonly<{
   invalidateForRollback(): void;
   invalidateForShutdown(): void;
   status(): WatcherAvailabilityStatus;
-  /** True while a header still needs attestation or the last attempt was blocked. */
   close(): Promise<void>;
 }>;
 

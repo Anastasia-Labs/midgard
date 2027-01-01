@@ -4,7 +4,7 @@
 {- | Independent Haskell oracle, CBOR/leaf builders, yield/spend transaction
 fixtures, and LOP control helpers for
 @Validators.FaultProofs.ValidationTraceSsMiddle@ (all 14 ScriptSources
-middle/output-proof/main validators / 28 handlers + monolithic library exports).
+middle/output-proof/main validators / 28 handlers + library exports).
 Does not import any module under test.
 -}
 module Validators.FaultProofs.ValidationTraceSsMiddleModel (
@@ -12,10 +12,8 @@ module Validators.FaultProofs.ValidationTraceSsMiddleModel (
   authPolicy,
   yieldH0,
   yieldH1,
-  yieldH2,
   yieldRef0,
   yieldRef1,
-  yieldRef2,
   middleRoleName,
   lopStageRoleName,
   lopDescRoleName,
@@ -172,16 +170,14 @@ import Validators.FaultProofs.ValidationTraceSsEarlyModel (
 
 -- Yield identities, refs & expect helpers -------------------------------------
 
-authPolicy, yieldH0, yieldH1, yieldH2 :: ByteString
+authPolicy, yieldH0, yieldH1 :: ByteString
 authPolicy = h28 0xc3
 yieldH0 = h28 0xe1
 yieldH1 = h28 0xe2
-yieldH2 = h28 0xe3
 
-yieldRef0, yieldRef1, yieldRef2 :: TxOutRef
+yieldRef0, yieldRef1 :: TxOutRef
 yieldRef0 = TxOutRef (TxId (toBuiltin (h32 0x10))) 0
 yieldRef1 = TxOutRef (TxId (toBuiltin (h32 0x11))) 0
-yieldRef2 = TxOutRef (TxId (toBuiltin (h32 0x12))) 0
 
 middleRoleName :: Integer -> ByteString
 middleRoleName = \case
@@ -433,7 +429,7 @@ frontierMembershipSiblings leaves leafIdx =
       findPeakRange offset bit
         | bit < 0 = error "frontierMembershipSiblings: index out of range"
         | testBit n bit =
-            let size = 1 * (2 ^ bit)
+            let size = 2 ^ bit
              in if leafIdx < offset + size
                   then (offset, size)
                   else findPeakRange (offset + size) (bit - 1)

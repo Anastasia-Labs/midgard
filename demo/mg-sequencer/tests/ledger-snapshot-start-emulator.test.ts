@@ -234,8 +234,6 @@ it("a fresh node starts from the empty ledger before any merge and from a peer's
     expect(before.blockCount).toBe(1);
     await attestQueuedStateQueueHeader({
       fixture,
-      lucidService: node.lucidService,
-      globals: node.globals,
       headerHash: before.tailCommitBase.headerHash,
     });
     await advanceEmulatorPastUnixTime(

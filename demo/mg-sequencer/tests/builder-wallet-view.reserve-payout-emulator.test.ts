@@ -31,6 +31,7 @@ import {
   holdCoin,
   holdWholeWallet,
   inputsOf,
+  lastAccepted,
   refOf,
   viewOf,
 } from "./helpers/builder-wallet-view.js";
@@ -102,9 +103,6 @@ const run = <A, E>(
   env: IntentEmulator,
   effect: Effect.Effect<A, E, IntentJournal>,
 ) => Effect.runPromise(Effect.either(Effect.provide(effect, env.journalLayer)));
-
-const lastAccepted = (env: IntentEmulator): string =>
-  [...env.accepted.values()].at(-1)!.toString("hex");
 
 const step = async (
   env: IntentEmulator,

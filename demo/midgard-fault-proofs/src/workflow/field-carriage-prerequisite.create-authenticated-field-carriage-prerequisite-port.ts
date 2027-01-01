@@ -9,7 +9,6 @@ import {
 } from "../field-opening.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import {
-  exact,
   FIELD_CARRIAGE_PREREQUISITE,
   type FieldCarriagePrerequisitePort,
   type PreimageCarriageRequirement,
@@ -30,6 +29,7 @@ import {
 } from "./field-carriage-prerequisite.requirement-identity.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { exactArtifactRecord } from "./plain-record.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
   FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER,
@@ -177,7 +177,7 @@ export const createAuthenticatedFieldCarriagePrerequisitePort = <
       publicationIndex?: number;
     }>
   > => {
-    const input = exact(
+    const input = exactArtifactRecord(
       action.input,
       carriageActionInputKeys(action),
       `${category} field action`,
@@ -286,7 +286,7 @@ export const createAuthenticatedFieldCarriagePrerequisitePort = <
         requirement: required,
       });
     },
-    inspect: async (input) => await inspect(input),
+    inspect,
     capture: async ({ headerHash, holder, action, artifact }) => {
       const parsed = await exactAction({
         headerHash,

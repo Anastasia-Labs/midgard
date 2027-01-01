@@ -101,8 +101,6 @@ const zeroInputContracts = async (harness: FaultProofEmulatorHarness) => {
     stateQueuePolicyId: harness.contracts.stateQueue.policyId,
     fieldPreimageCertificatePolicyId:
       harness.contracts.fieldPreimageCertificate.policyId,
-    fieldPreimageCertificateMintingScript:
-      harness.contracts.fieldPreimageCertificate.mintingScript,
   };
   const catalogue = await buildCatalogueDeploymentInfo(
     harness.contracts.fraudProofs,

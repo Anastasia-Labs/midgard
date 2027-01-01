@@ -49,8 +49,7 @@ import {
   resolveFraudulentHeaderHash,
   resolveInvalidRangeDeploymentContracts,
 } from "./runtime.js";
-import { completeStep, fundStep } from "./step-completion.js";
-import { finishStep } from "./step-completion.js";
+import { completeStep, finishStep, fundStep } from "./step-completion.js";
 import {
   PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireComputationThreadToken,
@@ -58,8 +57,10 @@ import {
   requireNativeTxMatchesCompactCbor,
   type SubmitStep01TxInclusion,
 } from "./step-support.js";
-import type { InvalidRangeStep01Build } from "./submit-invalid-range-step-01.types.js";
-import { type InvalidRangeStep01Layout } from "./submit-invalid-range-step-01.types.js";
+import type {
+  InvalidRangeStep01Build,
+  InvalidRangeStep01Layout,
+} from "./submit-invalid-range-step-01.types.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -319,7 +320,7 @@ export const buildInvalidRangeStep01 = async ({
     .readFrom(referenceInputs);
   // On the published-chunk route the delegated `phas` invocation disappears
   // along with the proof: the step verifies the reassembled proof itself.
-  const tx = (
+  const completedTx = (
     carriedByChunks
       ? base.withdraw(chunkedVerifyRewardAddress, 0n, ((ctx) =>
           chunkedMembershipClaimRedeemer({
@@ -350,7 +351,6 @@ export const buildInvalidRangeStep01 = async ({
     },
     threadAssets,
   );
-  const completedTx = inclusionCarriage.attach(stepScriptCarriage.attach(tx));
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

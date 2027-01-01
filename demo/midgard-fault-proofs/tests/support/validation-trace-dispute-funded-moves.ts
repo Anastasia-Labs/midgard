@@ -46,6 +46,7 @@ import {
   caseAndBond,
   FUNDED,
 } from "./validation-trace-dispute-funded-verify-source.js";
+import { outRefsOf } from "./validation-trace-dispute-observe-copies.js";
 import {
   awaitLastSlotAtOrBefore,
   defenderClosesItsWin,
@@ -117,15 +118,6 @@ export const recordedOutput = (scene: Scene, outRef: string): UTxO => {
   };
 };
 
-/** The inputs a signed transaction spends, as out-refs. */
-const spentOutRefs = (signed: TxSigned): readonly string[] => {
-  const inputs = signed.toTransaction().body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  });
-};
-
 /** Records into `moves` each thread move the adapter signs, with the
  * thread it spends and, for a close into the case, the case, as they were
  * then. */
@@ -146,7 +138,7 @@ export const captureMoves =
       if (!isValidationTraceMove(stage) || stage === "slash_lost_defense")
         return preflight;
       const spent = await scene.h.emulator.getUtxosByOutRef(
-        spentOutRefs(signed).map(parseOutRefLabel),
+        outRefsOf(signed.toTransaction().body().inputs()).map(parseOutRefLabel),
       );
       const thread = spent.find((utxo) => outRefLabel(utxo) === consumes);
       if (thread === undefined)

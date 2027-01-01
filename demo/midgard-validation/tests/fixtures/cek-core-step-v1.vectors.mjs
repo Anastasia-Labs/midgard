@@ -85,22 +85,18 @@ const mapRoundTrip = (source) =>
 
 const g1Compressed = () =>
   UPLCConst.byteString(
-    new DataB(
-      Buffer.from(
-        "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb",
-        "hex",
-      ),
-    ).bytes,
+    Buffer.from(
+      "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb",
+      "hex",
+    ),
   );
 
 const g2Compressed = () =>
   UPLCConst.byteString(
-    new DataB(
-      Buffer.from(
-        "93e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc51051c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8",
-        "hex",
-      ),
-    ).bytes,
+    Buffer.from(
+      "93e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc51051c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8",
+      "hex",
+    ),
   );
 
 const g1Uncompress = () => builtin("bls12_381_G1_uncompress");
@@ -126,10 +122,7 @@ const schnorrVerify17ByteMessage = () =>
     "5130f39a4059b43bc7cac09a19ece52b5d8699d1a71e3c52da9afdb6b50ac370c4a482b77bf960f8681540e25b6771ece1e5a37fd80e5a51897c5566a97ea5a5",
   ].reduce(
     (term, argument) =>
-      new Application(
-        term,
-        UPLCConst.byteString(new DataB(Buffer.from(argument, "hex")).bytes),
-      ),
+      new Application(term, UPLCConst.byteString(Buffer.from(argument, "hex"))),
     builtin("verifySchnorrSecp256k1Signature"),
   );
 

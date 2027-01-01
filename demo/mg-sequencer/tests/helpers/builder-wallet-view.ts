@@ -34,6 +34,10 @@ export const viewOf = (env: IntentEmulator, lucid: LucidEvolution) =>
     readSelectedWalletView(lucid).pipe(Effect.provide(env.journalLayer)),
   );
 
+/** The transaction the emulator accepted last, as hex. */
+export const lastAccepted = (env: IntentEmulator): string =>
+  [...env.accepted.values()].at(-1)!.toString("hex");
+
 /** A transaction's spent inputs, as `txHash#index`. */
 export const inputsOf = (cbor: string): string[] => {
   const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();

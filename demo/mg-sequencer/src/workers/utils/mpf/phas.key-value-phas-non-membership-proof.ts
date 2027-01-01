@@ -18,14 +18,6 @@ export type KeyValuePhasRoot = {
   readonly entries: readonly KeyValuePhasEntry[];
 };
 
-const toPhasTrieItem = (keyCbor: Buffer, valueCbor: Buffer) => ({
-  key: keyCbor,
-  value: valueCbor,
-});
-
-const compareBuffer = (left: Buffer, right: Buffer): number =>
-  Buffer.compare(left, right);
-
 const createPhasScratch = (
   trieName: string,
   entries: readonly KeyValuePhasEntry[],
@@ -55,8 +47,8 @@ const canonicalizeKeyValuePhasEntriesSync = (
   }
 
   const entries = keys
-    .map((key, index) => toPhasTrieItem(key, values[index]!))
-    .sort((left, right) => compareBuffer(left.key, right.key));
+    .map((key, index) => ({ key, value: values[index]! }))
+    .sort((left, right) => Buffer.compare(left.key, right.key));
   for (let i = 1; i < entries.length; i += 1) {
     if (entries[i - 1]!.key.equals(entries[i]!.key)) {
       throw new Error(

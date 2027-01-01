@@ -41,22 +41,16 @@ import { main } from "./ci-status.render-text.mjs";
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2));
 }
-export { collectStatus, verdict } from "./ci-status.collect-status.mjs";
-export { expectation, failedJobs } from "./ci-status.expectation.mjs";
+export { failedJobs } from "./ci-status.expectation.mjs";
 export {
-  DEFAULT_REPO,
   EXIT,
-  ghRunner,
   matchesPatterns,
   parseWorkflow,
-  PATH_FILTER_FILE_LIMIT,
-  QueryError,
 } from "./ci-status.parse-workflow.mjs";
-export { main, renderText } from "./ci-status.render-text.mjs";
+export { main } from "./ci-status.render-text.mjs";
 export {
   DEFAULT_TIMEOUT_MINUTES,
   MAX_QUERY_FAILURES,
   MISSING_GRACE_MS,
   POLL_INTERVAL_MS,
-  waitForStatus,
 } from "./ci-status.wait.mjs";

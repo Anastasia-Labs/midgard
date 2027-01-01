@@ -220,5 +220,5 @@ export const historyFixture = (
     readHistory: async (requested: string) =>
       requested.startsWith(queuePolicy) ? [open.raw] : [...history].reverse(),
   };
-  return { input, bytes, history, open, unit, plan, funding, parameters };
+  return { input, bytes, history, open, plan, parameters };
 };

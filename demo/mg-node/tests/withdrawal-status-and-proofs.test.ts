@@ -32,6 +32,7 @@ import {
   makeOutRef,
   MutableTestChainSource,
 } from "./support/chain-fixture.js";
+import { CONFIRMED_GENESIS } from "./support/soft-feed-fixture.js";
 import {
   buildEventBlock,
   sampleDepositInfoCbor,
@@ -364,13 +365,6 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
     for (const b of [b1, b2, b3, b2Alt]) chain.addBlock(b);
     const dir = mkdtempSync(join(tmpdir(), "mg-node-wd-ret-"));
 
-    const genesis = {
-      headerHash: SDK.GENESIS_HEADER_HASH,
-      utxosRoot: EMPTY_LEDGER_ROOT,
-      endTimeMs: 0n,
-      isFinal: true,
-    };
-
     const ledger = openReplicaLedgerStore({ path: join(dir, "ledger.sqlite") });
     // retainedDaPayloadBlocks=1, blockMaturityMs=10_000 => event window = 20_000ms
     const projection = new MgNodeProjectionStore({
@@ -403,7 +397,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
       chain.setCanonical({
         tipHeight: 100,
         tipSlot: 1_000,
-        confirmed: genesis,
+        confirmed: CONFIRMED_GENESIS,
         queue: [
           queuedFrom(b1, "safe", 900, 90),
           queuedFrom(b2, "landed", 950, 95),
@@ -422,7 +416,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
         {
           tipHeight: 105,
           tipSlot: 1_050,
-          confirmed: genesis,
+          confirmed: CONFIRMED_GENESIS,
           queue: [
             queuedFrom(b1, "safe", 900, 90),
             queuedFrom(b2Alt, "landed", 960, 96),
@@ -438,7 +432,7 @@ describe("mg-node GET /withdrawal-status, GET /deposit-status MPF proofs, and ti
         {
           tipHeight: 110,
           tipSlot: 1_100,
-          confirmed: genesis,
+          confirmed: CONFIRMED_GENESIS,
           queue: [
             queuedFrom(b1, "safe", 900, 90),
             queuedFrom(b2, "safe", 950, 95),

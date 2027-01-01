@@ -41,13 +41,7 @@ export const reconcileWatcherAvailabilityJournal = async (
   context: SDK.DaAvailabilityOperationContext,
   pin: (txHashes: readonly string[]) => Promise<void>,
 ): Promise<readonly SDK.DaAvailabilityOperationResult[]> => {
-  await pin(
-    watcherAvailabilityJournalTransactions(
-      context.journal,
-      context.actor,
-      context.hubOraclePolicyId,
-    ),
-  );
+  await pinWatcherAvailabilityJournal(context, pin)();
   return await SDK.reconcileDaAvailabilityOperations(context);
 };
 

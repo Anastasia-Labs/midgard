@@ -46,7 +46,7 @@ const nextDatum = (
         Bound: {
           bound: {
             subject: exact.subject,
-            observer_index: BigInt(exact.observerIndex),
+            observer_index: exact.observerIndex,
           },
         },
       },
@@ -104,7 +104,7 @@ export const buildObserverOrderInvalidStep01Accepted = async ({
           inclusion: { RedeemerCarriedInclusion: [inclusion] },
         },
       },
-      observer_index: BigInt(finding.observerIndex),
+      observer_index: finding.observerIndex,
     }),
     referenceScriptUtxo,
     witnessReferenceScripts,
@@ -183,7 +183,7 @@ export const buildObserverOrderInvalidStep01Forced = async ({
                 output_index: resolvedOutputIndex,
               },
             },
-            observer_index: BigInt(exact.observerIndex),
+            observer_index: exact.observerIndex,
           },
         ],
       } as never,

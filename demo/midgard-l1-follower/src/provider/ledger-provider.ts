@@ -54,8 +54,6 @@ import {
 import { OwnWallets, type OwnWalletsOptions } from "./own-wallets.js";
 import { holdsPolicy, holdsUnit, splitUnit, utxoSubject } from "./utxo.js";
 
-export { lucidUtxo, outRefKey, toOutRef } from "./ledger-answers.js";
-
 export type LedgerProviderOptions = Readonly<{
   /** The node transport (LSQ, LocalTxSubmission, LocalTxMonitor). */
   transport: L1NodeTransport;

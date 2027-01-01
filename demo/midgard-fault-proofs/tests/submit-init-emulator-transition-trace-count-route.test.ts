@@ -1,13 +1,11 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, toUnit } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { resolveTransitionTraceDeploymentContracts } from "../src/runtime.resolve-category-deployment-contracts.js";
 import { detectTransitionTraceFaults } from "../src/transition-trace/detect.detect-single-ledger-transitions.js";
-import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
 import { buildTransitionFaultProof } from "../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
 import { rootCountProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
@@ -16,13 +14,14 @@ import {
   removeAndAssertPermanentProof,
 } from "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 import {
+  countedEntriesRoot,
+  expectRefusedAtFinal,
   makeHarness,
   reconstruct,
   setupChallenge,
   submitChallengeProof,
   withdrawalInfo,
 } from "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
-import { network } from "./support/emulator/blueprints.js";
 import { funderPaymentKeyHash } from "./support/emulator/emulator-context.js";
 import {
   makeHeader,
@@ -31,18 +30,6 @@ import {
 } from "./support/emulator/header-fixtures.js";
 
 type ShortRoot = "withdrawals" | "transitionTrace" | "eventToStep";
-
-const counted = async (
-  domain: SDK.RootDomain,
-  entries: readonly SDKDa.DaPayloadEntry[],
-) =>
-  await buildCountedRoot(
-    domain,
-    entries.map(([key, value]) => ({
-      key: Buffer.from(key, "hex"),
-      value: Buffer.from(value, "hex"),
-    })),
-  );
 
 /**
  * A withdrawal-only block whose header counts are `count` everywhere. Every
@@ -116,9 +103,9 @@ const buildCountBlock = async ({
     events.map(({ mapping }) => mapping),
   );
   const [withdrawalsRoot, traceRoot, mappingRoot] = await Promise.all([
-    counted(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
-    counted(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
-    counted(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.withdrawals, withdrawals),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.transitionTrace, transitionTrace),
+    countedEntriesRoot(SDK.ROOT_DOMAINS.eventToStep, eventToStep),
   ]);
   const header: SDK.Header = {
     ...makeHeader(operator, startTime),
@@ -162,50 +149,6 @@ const landCountBlock = async ({
     await Effect.runPromise(SDK.hashBlockHeader(block.header)),
   );
   return { ...context, block, lifecycle };
-};
-
-type Landed = Awaited<ReturnType<typeof landCountBlock>>;
-
-/** The final-0 count check refused: no fraud-proof token, block retained. */
-const expectRefusedAtFinalZero = async (
-  landed: Landed,
-  proof: SDKFraudProof.TransitionFaultProof,
-) => {
-  expect(transitionTraceFinalIndex(proof)).toBe(0);
-  const refusal = await submitChallengeProof(landed, proof).then(
-    () => undefined,
-    (error: unknown) => String(error),
-  );
-  // The final transaction's only script spend is the routed thread.
-  expect(refusal).toMatch(/failed script execution Spend\[\d+\]/u);
-  const { harness, lifecycle } = landed;
-  const resolved = await resolveTransitionTraceDeploymentContracts({
-    blueprint: harness.realBlueprint,
-    deploymentInfo: lifecycle.deploymentInfo,
-    network,
-    requireFraudProofSpend: true,
-  });
-  await expect(
-    harness.proverLucid.utxosAtWithUnit(
-      resolved.contracts.transitionTrace.finals[0]!.spendingScriptAddress,
-      lifecycle.init.computationThreadUnit,
-    ),
-  ).resolves.toHaveLength(1);
-  await expect(
-    harness.proverLucid.utxosAtWithUnit(
-      resolved.contracts.fraudProof.spendingScriptAddress,
-      toUnit(
-        resolved.contracts.fraudProof.policyId,
-        lifecycle.init.computationThreadAssetName,
-      ),
-    ),
-  ).resolves.toHaveLength(0);
-  await expect(
-    harness.funderLucid.utxosAtWithUnit(
-      harness.contracts.stateQueue.spendingScriptAddress,
-      lifecycle.setup.stateQueueBlockUnit,
-    ),
-  ).resolves.toHaveLength(1);
 };
 
 describe("transition-trace root-count route lifecycle", () => {
@@ -267,7 +210,7 @@ describe("transition-trace root-count route lifecycle", () => {
           count: proofCount,
         }),
       });
-      await expectRefusedAtFinalZero(landed, proof);
+      await expectRefusedAtFinal(landed, proof, 0);
     },
     300_000,
   );

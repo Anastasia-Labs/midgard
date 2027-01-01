@@ -31,16 +31,14 @@ import {
 } from "../linear-fault-family.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
+import { transactionOutputScanControlData } from "../transaction-output-non-canonical/transaction-output-non-canonical.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   MIN_ADA_CATEGORY_LABEL as FAMILY,
   type MinAdaContracts,
 } from "./contracts.js";
-import {
-  minAdaOutputScanEvidence,
-  transactionOutputScanControlData,
-} from "./scan.js";
+import { minAdaOutputScanEvidence } from "./scan.js";
 
 type State = NonNullable<Data.Static<typeof MinAdaStep03DatumSchema>["data"]>;
 type Step03Datum = Data.Static<typeof MinAdaStep03DatumSchema>;
@@ -172,14 +170,6 @@ export const buildMinAdaStep03 = async ({
         : bytes
             .subarray(start, start + (current.stage <= 4 ? 8190 : 4095))
             .toString("hex");
-    const active = await requireLinearFaultThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      family: FAMILY,
-      stepIndex,
-      threadOutRef,
-    });
     const reference = requireLinearFaultReferenceScript({
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
@@ -201,18 +191,18 @@ export const buildMinAdaStep03 = async ({
       const matches = computationThreadOutputPredicate({
         address: contracts.steps[nextStepIndex].spendingScriptAddress,
         datum: nextDatum,
-        unit: active.threadToken.unit,
+        unit: threadToken.unit,
       });
       let outputIndex: bigint | undefined;
       const redeemer = ((ctx) => {
-        requireOwnSpendPurpose(ctx, active.threadUtxo, label);
+        requireOwnSpendPurpose(ctx, threadUtxo, label);
         outputIndex = requireUniqueOutputIndex(ctx.outputs, matches, label);
         return Data.to(
           {
             Continue: [
               {
                 window,
-                input_index: requireInputIndex(ctx, active.threadUtxo, label),
+                input_index: requireInputIndex(ctx, threadUtxo, label),
                 output_index: outputIndex,
               },
             ],
@@ -223,8 +213,8 @@ export const buildMinAdaStep03 = async ({
       const transaction = await buildLinearFaultContinue({
         lucid,
         signer,
-        threadUtxo: active.threadUtxo,
-        threadUnit: active.threadToken.unit,
+        threadUtxo,
+        threadUnit: threadToken.unit,
         stepReference: reference,
         stepScript: contracts.steps[stepIndex].spendingScript,
         stepRole: label,
@@ -268,18 +258,18 @@ export const buildMinAdaStep03 = async ({
     const matches = computationThreadOutputPredicate({
       address: contracts.steps[stepIndex].spendingScriptAddress,
       datum: nextDatum,
-      unit: active.threadToken.unit,
+      unit: threadToken.unit,
     });
     let outputIndex: bigint | undefined;
     const redeemer = ((ctx) => {
-      requireOwnSpendPurpose(ctx, active.threadUtxo, label);
+      requireOwnSpendPurpose(ctx, threadUtxo, label);
       outputIndex = requireUniqueOutputIndex(ctx.outputs, matches, label);
       return Data.to(
         {
           Continue: [
             {
               window,
-              input_index: requireInputIndex(ctx, active.threadUtxo, label),
+              input_index: requireInputIndex(ctx, threadUtxo, label),
               output_index: outputIndex,
             },
           ],
@@ -290,8 +280,8 @@ export const buildMinAdaStep03 = async ({
     const transaction = await buildLinearFaultContinue({
       lucid,
       signer,
-      threadUtxo: active.threadUtxo,
-      threadUnit: active.threadToken.unit,
+      threadUtxo,
+      threadUnit: threadToken.unit,
       stepReference: reference,
       stepScript: contracts.steps[stepIndex].spendingScript,
       stepRole: label,

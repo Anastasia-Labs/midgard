@@ -26,15 +26,6 @@ import {
   requireUniqueOutputIndex,
 } from "./tx-context-redeemer.js";
 
-export const ACTIVE_OPERATOR_LIST_STATE_TRANSITION_REDEEMER = LucidData.to(
-  "ListStateTransition",
-  SDK.ActiveOperatorSpendRedeemer,
-);
-
-export const encodeLinkedListNodeView = (
-  nodeView: SDK.LinkedListNodeView,
-): string => SDK.encodeLinkedListNodeView(nodeView);
-
 export const encodeRegisteredOperatorDatumValue = (
   operatorKeyHash: string,
 ): unknown =>
@@ -163,10 +154,10 @@ export const buildRegisterOperatorTx = (
       ).operatorAllowList,
     );
   }
-  const prependedNodeDatumCbor = encodeLinkedListNodeView(
+  const prependedNodeDatumCbor = SDK.encodeLinkedListNodeView(
     config.prependedNodeDatum,
   );
-  const updatedRegisteredRootDatumCbor = encodeLinkedListNodeView(
+  const updatedRegisteredRootDatumCbor = SDK.encodeLinkedListNodeView(
     config.updatedRegisteredRootDatum,
   );
   const encodeRegisterRedeemer = (layout: RegisterRedeemerLayout): string =>

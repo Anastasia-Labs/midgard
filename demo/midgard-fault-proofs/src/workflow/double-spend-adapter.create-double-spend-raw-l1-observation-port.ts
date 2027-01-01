@@ -4,7 +4,7 @@ import {
   type EvidenceProvenance,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import type { FraudProofWorkflowTerminal } from "./identity.js";
+import { type FraudProofWorkflowTerminal, sameTerminal } from "./identity.js";
 import type { FraudProofL1Source } from "./l1-source.js";
 import { FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowTerminalVerifier } from "./orchestrator.js";
@@ -53,11 +53,7 @@ export type DoubleSpendWorkflowStage =
       readonly terminal: FraudProofWorkflowTerminal;
     };
 
-/**
- * Integration port for L1 stage observations. This type alone is not an
- * authentication boundary: production registration remains blocked until a
- * concrete raw local-node/provider implementation derives these facts.
- */
+/** Integration port for L1 stage observations. This type alone is not an authentication boundary. */
 export interface DoubleSpendL1ObservationPort {
   readonly publications?: FraudProofAuthenticatedPublicationObserver;
   observeHeader?(input: {
@@ -195,17 +191,6 @@ export const createDoubleSpendL1ObservationPort = ({
     releaseEconomics,
     definition,
   });
-
-const sameTerminal = (
-  left: FraudProofWorkflowTerminal,
-  right: FraudProofWorkflowTerminal,
-): boolean => {
-  const facts = (terminal: FraudProofWorkflowTerminal) => ({
-    ...terminal,
-    observedAt: { ...terminal.observedAt, confirmationDepth: 0 },
-  });
-  return JSON.stringify(facts(left)) === JSON.stringify(facts(right));
-};
 
 /** Second observation through the constrained integration port. */
 export const createDoubleSpendAuthenticatedL1TerminalVerifier = (

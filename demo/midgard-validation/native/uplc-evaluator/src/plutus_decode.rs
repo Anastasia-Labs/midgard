@@ -235,7 +235,6 @@ impl<'a> BitReader<'a> {
             data: self.data,
             pos: start_pos,
             left: 0,
-            base_bits: self.base_bits,
         };
 
         let parse_res = parse_flat_cbor_data(&mut src);
@@ -290,8 +289,6 @@ struct ChunkSource<'a> {
     data: &'a [u8],
     pos: usize,
     left: usize,
-    #[allow(dead_code)]
-    base_bits: usize,
 }
 
 enum DataStop {

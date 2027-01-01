@@ -28,6 +28,7 @@ import { recordTrackedUnits } from "./projection.followed-units.js";
 import { recordProtocolInitFaults } from "./projection.protocol-init.js";
 import { WATCHER_TEMPORAL_TABLES, watcherSchema } from "./projection.schema.js";
 import { prunedKeyHooks } from "./pruned-keys.js";
+import { outRefLabel } from "./reads.js";
 import {
   WATCHER_AVAILABILITY_TX_PINS_TABLE,
   WATCHER_DEPARTED_HEADERS_TABLE,
@@ -51,16 +52,6 @@ import { recordTxInputs, txInputsPruneHook } from "./tx-inputs.js";
  * `malformed` row instead of throwing, so one bad output never stops the
  * writer; the view reports it as unhealthy while it is live.
  */
-
-export {
-  WATCHER_DEPARTED_HEADERS_TABLE,
-  WATCHER_PROTOCOL_INIT_FAULTS_TABLE,
-  WATCHER_QUEUE_CHECKPOINTS_TABLE,
-  WATCHER_QUEUE_OUTPUTS_TABLE,
-  WATCHER_QUEUE_UNIT_HISTORY_TABLE,
-  WATCHER_UNIT_CARRIERS_TABLE,
-  WATCHER_UNIT_HISTORY_TABLE,
-} from "./tables.js";
 
 /** The deployment script hashes the projection reads (lowercase hex). */
 export type WatcherProjectionDeployment = Readonly<{
@@ -180,8 +171,7 @@ const closeSpent = async (
     );
     const row = rows[0];
     if (row === undefined) continue;
-    if (row.kind === "root")
-      roots.add(`${outRef.txHash.toString("hex")}#${outRef.index.toString()}`);
+    if (row.kind === "root") roots.add(outRefLabel(outRef));
     if (row.kind === "node" && row.header_hash !== null)
       inherited.set(
         Buffer.from(row.header_hash as Uint8Array).toString("hex"),
@@ -296,7 +286,7 @@ const derivation = (
               output.assets.has(deployment.hubOracleMint)),
         );
         for (const { outRef } of candidates) {
-          const label = `${outRef.txHash.toString("hex")}#${outRef.index.toString()}`;
+          const label = outRefLabel(outRef);
           const decoded = decodeOutput(
             createdOutputCbor(
               entry.tx.bodyCbor,

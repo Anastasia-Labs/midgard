@@ -7,7 +7,7 @@ import {
 } from "../src/workflow/classification.classify-canonical-block-violations.js";
 import { requireCompleteCanonicalReplayDecision } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { INPUT_SET_UNIQUENESS_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import { admitInputSetUniquenessArtifact } from "../src/workflow/input-set-uniqueness.admit-input-set-uniqueness-forced-artifact.js";
+import { admitAcceptedInputSetUniquenessArtifact } from "../src/workflow/input-set-uniqueness.admit-accepted-input-set-uniqueness-artifact.js";
 import { prepareInputSetUniquenessArtifact } from "../src/workflow/input-set-uniqueness.prepare-input-set-uniqueness-artifact.js";
 import {
   authenticatedHeaderObservation,
@@ -86,7 +86,7 @@ describe("production input-set-uniqueness workflow V1", () => {
       evidence: fixture.evidence,
       classification: fault(fixture.classification),
     });
-    const admitted = admitInputSetUniquenessArtifact(artifact);
+    const admitted = admitAcceptedInputSetUniquenessArtifact(artifact);
     expect(admitted.claim).toEqual({
       kind: "duplicateSpendInputs",
       firstIndex: 0n,
@@ -106,7 +106,7 @@ describe("production input-set-uniqueness workflow V1", () => {
       classification,
     });
     expect(() =>
-      admitInputSetUniquenessArtifact({
+      admitAcceptedInputSetUniquenessArtifact({
         ...artifact,
         claim: {
           kind: "duplicateSpendInputs",

@@ -8,7 +8,7 @@
  *
  * Covered ticks: block commitment (the preflight snapshot, the tail, the
  * base revalidation and tail-unchanged check), merge
- * (candidate readiness and the queue gauge), DA attestation, the retention
+ * (candidate readiness), DA attestation, the retention
  * sweep, and attestation-timeout correction up to its first non-queue step.
  * The L1 slot comes from a registered tip source, as the follower's covered
  * tip supplies it in the node.
@@ -18,13 +18,10 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import {
-  credentialToAddress,
   Lucid as makeLucid,
   type LucidEvolution,
   PROTOCOL_PARAMETERS_DEFAULT,
   type Provider,
-  toUnit,
-  type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,10 +40,7 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import {
-  fetchCanonicalMergeCandidateReadiness,
-  getStateQueueLength,
-} from "../src/transactions/state-queue/merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
+import { fetchCanonicalMergeCandidateReadiness } from "../src/transactions/state-queue/merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 import {
   fetchExpectedStateQueueTailLocal,
   fetchLatestCommittedBlockLocal,
@@ -54,7 +48,11 @@ import {
 } from "../src/workers/commit-block-header/state-queue.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
 import { attachTestL1Access } from "./helpers/l1-tip.js";
-import { seedLandedStateQueue } from "./helpers/landed-state-queue.js";
+import {
+  seedLandedStateQueue,
+  stateQueueUtxo as utxo,
+  stubStateQueue as stateQueue,
+} from "./helpers/landed-state-queue.js";
 import {
   nodeDatum,
   rootDatum,
@@ -63,17 +61,9 @@ import {
 import { provideDatabaseLayers } from "./utils.js";
 
 const GENESIS = "00".repeat(28);
-const POLICY = "71".repeat(28);
-const stateQueue = {
-  spendingScriptAddress: credentialToAddress("Preprod", {
-    type: "Script",
-    hash: "5a".repeat(28),
-  }),
-  policyId: POLICY,
-};
 const fetchConfig: SDKStateQueue.StateQueueFetchConfig = {
   stateQueueAddress: stateQueue.spendingScriptAddress,
-  stateQueuePolicyId: POLICY,
+  stateQueuePolicyId: stateQueue.policyId,
 };
 const contracts = { stateQueue } as unknown as SDK.MidgardValidators;
 const TIP_SLOT = 100_000_000;
@@ -108,18 +98,9 @@ const spyProvider = (): Provider =>
     ]),
   ) as unknown as Provider;
 
-const utxo = (nonce: number, assetName: string, datum: Buffer): UTxO => ({
-  txHash: nonce.toString(16).padStart(64, "0"),
-  outputIndex: 0,
-  address: stateQueue.spendingScriptAddress,
-  assets: { lovelace: 5_000_000n, [toUnit(POLICY, assetName)]: 1n },
-  datum: datum.toString("hex"),
-});
-
 let lucid: LucidEvolution;
 
 beforeEach(async () => {
-  touches.length = 0;
   lucid = await makeLucid(spyProvider(), "Preprod", {
     presetProtocolParameters: PROTOCOL_PARAMETERS_DEFAULT,
   });
@@ -227,10 +208,8 @@ describe("the planner fibers' state-queue reads", () => {
         const readiness = yield* fetchCanonicalMergeCandidateReadiness(
           lucid,
           fetchConfig,
-          contracts,
         );
         expect(readiness.status).toBe("candidate");
-        expect(yield* getStateQueueLength(fetchConfig)).toBe(1);
 
         // Retention sweep.
         const view = yield* fetchRetentionL1View;

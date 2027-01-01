@@ -230,7 +230,7 @@ export const admitScriptIntegrityHashMissingArtifact = (
   });
 };
 
-const txWitnessSetHash = (
+export const txWitnessSetHash = (
   compactCbor: string,
   source: "normal" | "forced",
 ): string =>

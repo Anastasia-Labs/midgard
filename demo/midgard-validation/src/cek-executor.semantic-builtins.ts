@@ -32,12 +32,6 @@ import {
 } from "./cek-executor.semantic-step.js";
 import { type MidgardCekSemanticStore } from "./cek-executor.semantic-store.js";
 
-export {
-  type MidgardCekSemanticBuiltinOutcome,
-  type MidgardCekSemanticStepMaterial,
-  midgardCekSemanticTopMaterial,
-} from "./cek-executor.semantic-step.js";
-
 const BYTES: MidgardCekConstantType = Object.freeze({ kind: "bytes" });
 const BOOLEAN: MidgardCekConstantType = Object.freeze({ kind: "boolean" });
 const LIST_PAIR_DATA_TYPE: MidgardCekConstantType = Object.freeze({
@@ -236,16 +230,15 @@ export const executeMidgardCekSemanticBuiltin = (
       throw new Error("chooseData requires Data");
     }
     const kind = source.node.kind;
-    const branch =
-      kind === "constrSmall" || kind === "constrLarge"
-        ? 1
-        : kind === "map"
-          ? 2
-          : kind === "list"
-            ? 3
-            : kind === "integer"
-              ? 4
-              : 5;
+    const branch = isConstr(kind)
+      ? 1
+      : kind === "map"
+        ? 2
+        : kind === "list"
+          ? 3
+          : kind === "integer"
+            ? 4
+            : 5;
     return selected(
       arguments_[branch]!,
       midgardCekSemanticTopMaterial(store, source.root),

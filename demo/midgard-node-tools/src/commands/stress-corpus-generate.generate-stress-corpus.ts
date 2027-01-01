@@ -294,7 +294,7 @@ export const generateStressCorpus = async (
     },
     resultOutPath: `${corpusPath}.verify.json`,
   });
-  const result: StressCorpusGenerateResult = {
+  return {
     schemaVersion: "midgard-stress-corpus-generation-v1",
     outDir: config.outDir,
     corpusPath,
@@ -313,5 +313,4 @@ export const generateStressCorpus = async (
       verificationArtifact: verified.verificationArtifact!,
     },
   };
-  return result;
 };

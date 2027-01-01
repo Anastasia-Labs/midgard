@@ -159,11 +159,9 @@ export const retrieveMembers = <Member extends MemberRecord = MemberRecord>(
   memberTableName: string,
   headerHash: Buffer,
 ): Effect.Effect<readonly Member[], never, never> =>
-  Effect.gen(function* () {
-    return yield* sql<Member>`SELECT * FROM ${sql(memberTableName)}
+  sql<Member>`SELECT * FROM ${sql(memberTableName)}
       WHERE ${sql(MemberColumns.HEADER_HASH)} = ${headerHash}
-      ORDER BY ${sql(MemberColumns.ORDINAL)} ASC`;
-  }).pipe(Effect.orDie);
+      ORDER BY ${sql(MemberColumns.ORDINAL)} ASC`.pipe(Effect.orDie);
 
 export const validateForcedTransactionJournalMembers = (
   members: readonly MemberRecord[],
@@ -265,12 +263,8 @@ export const decodePendingBlockFinalizationRow = (
       }),
   });
 
-export const validateSignedIntent = (
-  hash: Buffer | null | undefined,
-  cbor: Buffer | null | undefined,
-): void => {
-  if (hash == null && cbor == null) return;
-  if (hash?.length !== 32 || cbor == null || cbor.length === 0)
+export const validateSignedIntent = (hash: Buffer, cbor: Buffer): void => {
+  if (hash.length !== 32 || cbor.length === 0)
     throw new Error("Incomplete durable signed transaction intent");
   const tx = CML.Transaction.from_cbor_bytes(cbor);
   const body = tx.body();

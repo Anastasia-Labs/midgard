@@ -38,7 +38,8 @@ import {
   commitAcceptedBlock,
   commitForcedBlock,
   createMeasurementRecorder,
-  type ForcedLeaf,
+  forcedEvidence,
+  forcedSourceOf,
   foreignForcedMembership,
   makeOutputReferenceHarness,
   makeOutputReferenceStages,
@@ -84,17 +85,6 @@ const { record, recordCarriage } = recorder;
 
 const forcedReason = (arm: (typeof OUTPUT_REFERENCE_REASON_ARMS)[number]) =>
   ({ [arm]: { output_index: 0n } }) as never;
-const forcedEvidence = (leaf: ForcedLeaf, admitHonestVerdict = false) =>
-  prepareOutputReferenceScriptDecodingEvidence({
-    subject: forcedVerdictSubject({
-      transactionId: leaf.transaction.tx_id,
-      sourceKey: leaf.membership.key,
-      rejectionReason: leaf.reason,
-    }),
-    outputIndex: 0n,
-    canonicalTransactionCbor: leaf.canonicalCbor,
-    admitHonestVerdict,
-  });
 const scanStateOf = async (
   context: OutputReferenceContext,
   threadOutRef: string,
@@ -108,11 +98,6 @@ const scanStateOf = async (
       threadOutRef,
     })
   ).state;
-const forcedSourceOf = (leaf: ForcedLeaf) => ({
-  compactCborHex: leaf.transaction.submitted_source.compact_cbor,
-  witnessSetCompactCborHex:
-    leaf.transaction.submitted_source.witness_set_compact_cbor,
-});
 
 describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
   it("contradicts a wrongful acceptance at the 16,384-byte output bound: refuses every accepted seam and the adjacent over-bound output, resumes the descriptor scan, cancels every nonterminal step, mints and removes", async () => {

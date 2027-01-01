@@ -1,14 +1,10 @@
 import {
   prepareSoftFeedTxsPayload,
   signPreEncodedSoftFeedBatch,
-  SOFT_FEED_DEFAULT_MIN_COMPRESS_BYTES,
-  SOFT_FEED_DEFAULT_ZSTD_LEVEL,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   SOFT_FEED_MAX_TXS_PER_BATCH,
-  type SoftFeedCompressionMode,
   SoftFeedContentEncoding,
   type SoftFeedEncodedPayload,
-  type SoftFeedEncodeOptions,
   softFeedGossipTopic,
   type SoftFeedSigner,
   type SoftFeedTxDelta,
@@ -69,13 +65,6 @@ export type SoftFeedPublisherOptions = Readonly<{
   maxBatchBytes?: number;
   /** Bounded in-flight async compress+publish pipeline depth (default 32). */
   maxPendingPublishes?: number;
-  /** Compression mode (`"auto"` compresses with zstd only when smaller; default `"auto"`). */
-  compression?: SoftFeedCompressionMode;
-  /** Zstd compression level in `[1, 19]` (default 3). */
-  zstdLevel?: number;
-  /** Minimum uncompressed CBOR bytes before `"auto"` attempts zstd (default 512). */
-  minCompressBytes?: number;
-  nowMs?: () => number;
   onPublishError?: (error: unknown) => void;
   onDrop?: (reason: SoftFeedPublisherDropReason, txCount: number) => void;
 }>;
@@ -138,13 +127,6 @@ export const createSoftFeedPublisher = (
     1,
     options.maxPendingPublishes ?? DEFAULT_SOFT_FEED_MAX_PENDING_PUBLISHES,
   );
-  const encodeOptions: SoftFeedEncodeOptions = {
-    compression: options.compression ?? "auto",
-    zstdLevel: options.zstdLevel ?? SOFT_FEED_DEFAULT_ZSTD_LEVEL,
-    minCompressBytes:
-      options.minCompressBytes ?? SOFT_FEED_DEFAULT_MIN_COMPRESS_BYTES,
-  };
-  const nowMs = options.nowMs ?? (() => Date.now());
 
   let currentParentHex: string | undefined;
   let currentParentBuf: Buffer | undefined;
@@ -219,8 +201,8 @@ export const createSoftFeedPublisher = (
         const mid = Math.floor(txs.length / 2);
         const left = txs.slice(0, mid);
         const right = txs.slice(mid);
-        const leftPromise = prepareSoftFeedTxsPayload(left, encodeOptions);
-        const rightPromise = prepareSoftFeedTxsPayload(right, encodeOptions);
+        const leftPromise = prepareSoftFeedTxsPayload(left);
+        const rightPromise = prepareSoftFeedTxsPayload(right);
         leftPromise.catch(() => undefined);
         rightPromise.catch(() => undefined);
         await publishChunkOrdered(
@@ -262,7 +244,7 @@ export const createSoftFeedPublisher = (
           hubOraclePolicyId: policyIdBuf,
           parentHeaderHash: parentBuf,
           seq: batchSeq,
-          publishedAtMs: BigInt(Math.max(0, Math.floor(nowMs()))),
+          publishedAtMs: BigInt(Math.max(0, Math.floor(Date.now()))),
         },
         encodedPayload,
         options.signer,
@@ -285,7 +267,7 @@ export const createSoftFeedPublisher = (
       return;
     }
 
-    const lagMs = Math.max(0, Math.floor(nowMs() - enqueuedAtMs));
+    const lagMs = Math.max(0, Math.floor(Date.now() - enqueuedAtMs));
     publishedBatches += 1;
     publishedTxs += txs.length;
     if (encoded.contentEncoding === SoftFeedContentEncoding.zstd) {
@@ -316,7 +298,7 @@ export const createSoftFeedPublisher = (
     const parentHex = currentParentHex;
     const parentBuf = currentParentBuf;
     const txs = queued;
-    const enqueuedAtMs = firstQueuedAtMs ?? nowMs();
+    const enqueuedAtMs = firstQueuedAtMs ?? Date.now();
     queued = [];
     queuedBytes = 0;
     firstQueuedAtMs = undefined;
@@ -328,7 +310,7 @@ export const createSoftFeedPublisher = (
     }
 
     pendingPublishes += 1;
-    const payloadPromise = prepareSoftFeedTxsPayload(txs, encodeOptions);
+    const payloadPromise = prepareSoftFeedTxsPayload(txs);
     payloadPromise.catch(() => undefined);
     flushChain = flushChain
       .then(() =>
@@ -383,7 +365,7 @@ export const createSoftFeedPublisher = (
     ) {
       drainQueued();
     }
-    if (queued.length === 0) firstQueuedAtMs = nowMs();
+    if (queued.length === 0) firstQueuedAtMs = Date.now();
     queued.push(delta);
     queuedBytes += deltaBytes;
     if (queued.length >= maxBatchTxs || queuedBytes >= maxBatchBytes) {

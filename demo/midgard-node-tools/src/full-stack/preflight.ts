@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { validateMnemonic } from "bip39";
@@ -11,6 +11,7 @@ import { parseAdmittedProducerMultiaddrs } from "mg-sequencer/da/admitted-produc
 import {
   celestiaIntentFields,
   checkCelestiaStackEnvironment,
+  inside,
   isCelestiaStack,
 } from "./celestia.js";
 import { configureStackCommittee } from "./committee.js";
@@ -21,10 +22,6 @@ export const watcherKeyFileEnvs = (config: StackConfig) =>
   isCelestiaStack(config)
     ? (["WATCHER_PROVER_KEY_FILE"] as const)
     : (["WATCHER_PROVER_KEY_FILE", "WATCHER_AVAILABILITY_KEY_FILE"] as const);
-const inside = (path: string, directory: string) => {
-  const offset = relative(directory, path);
-  return offset === "" || (!offset.startsWith("..") && offset !== path);
-};
 
 /** Stack-only secrets use their own namespace, so blanking them never blanks a node setting. */
 function assertStackSecretNames(config: StackConfig) {

@@ -22,8 +22,6 @@ import {
   submitUnauthenticatedHistoryNodeCopy,
 } from "./helpers/operator-inactivity.js";
 
-export const EMULATOR_REQUIRED_BOND_LOVELACE = 900_000_000n;
-
 export const requireOperator = (
   fixture: OperatorInactivityFixture,
   index: number,

@@ -1,6 +1,8 @@
 import {
   type Bytes,
   exactHash,
+} from "./cek-proof.encode-midgard-cek-term-node.js";
+import {
   hashMidgardCekDataNode,
   type MidgardCekDataNode,
   uint32,

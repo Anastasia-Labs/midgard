@@ -136,11 +136,9 @@ export const detectDoubleWithdraws = (
       }
     }
   }
-  if (detections.length > 1) {
-    detections.sort(
-      (a, b) => a.firstIndex - b.firstIndex || a.secondIndex - b.secondIndex,
-    );
-  }
+  detections.sort(
+    (a, b) => a.firstIndex - b.firstIndex || a.secondIndex - b.secondIndex,
+  );
   return detections.map(({ detection }) => detection);
 };
 

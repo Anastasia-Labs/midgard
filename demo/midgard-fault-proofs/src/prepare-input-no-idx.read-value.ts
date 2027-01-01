@@ -42,8 +42,6 @@ export const reject = (
 // 341-377, 538-585`); anything they cannot invert is refused rather than
 // guessed.
 
-export type Cursor = { readonly value: number };
-
 export const byteAt = (
   bytes: Buffer,
   offset: number,

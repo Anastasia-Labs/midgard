@@ -84,21 +84,17 @@ describe("shared user-event contract deployment recipes", () => {
     });
     expect(family.fieldPreimageCertificate.mintingScriptCBOR).toBe(certificate);
     expect(family.fieldPreimageCertificate.policyId).toBe(certificatePolicyId);
-    for (const [actual, title] of [
-      [
-        family.fieldPreimageCertificate,
-        titles.txOrder.fieldPreimageCertificateSpend,
-      ],
-    ] as const) {
-      const expected = independentlyApply(title, []);
-      expect(actual.spendingScriptCBOR).toBe(expected);
-      expect(actual.spendingScriptHash).toBe(
-        validatorToScriptHash(mint(expected)),
-      );
-      expect(actual.spendingScriptAddress).toBe(
-        validatorToAddress("Preprod", mint(expected)),
-      );
-    }
+    const expected = independentlyApply(
+      titles.txOrder.fieldPreimageCertificateSpend,
+      [],
+    );
+    expect(family.fieldPreimageCertificate.spendingScriptCBOR).toBe(expected);
+    expect(family.fieldPreimageCertificate.spendingScriptHash).toBe(
+      validatorToScriptHash(mint(expected)),
+    );
+    expect(family.fieldPreimageCertificate.spendingScriptAddress).toBe(
+      validatorToAddress("Preprod", mint(expected)),
+    );
   });
 
   it.each([

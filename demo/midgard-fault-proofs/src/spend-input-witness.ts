@@ -1,7 +1,6 @@
 /**
  * Canonical spend-input witness decoding, plus the min-Ada helpers the
- * publication builders share. Field preimages are published by
- * `publishFaultProofFieldCarriageV1` in `field-opening.ts`.
+ * publication builders share.
  */
 
 import {

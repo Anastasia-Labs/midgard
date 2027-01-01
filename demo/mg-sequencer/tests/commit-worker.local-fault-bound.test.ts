@@ -1,31 +1,26 @@
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import {
-  encodeMidgardSpendInputItem,
-  encodeMidgardTxOutput,
-  midgardAddressFromText,
-} from "@al-ft/midgard-core/codec";
 import { LOCAL_FAULT_RUN_LIMIT } from "@al-ft/midgard-fault-proofs/local-fault-bound";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { HttpServerResponse } from "@effect/platform";
-import { CML, Data, walletFromSeed } from "@lucid-evolution/lucid";
-import { Deferred, Effect, Exit, Logger } from "effect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { withStartupHttpServer } from "../src/commands/listen.startup-http.js";
-import * as LedgerUtils from "../src/database/utils/ledger.js";
-import * as WithdrawalsDB from "../src/database/withdrawals.js";
 import {
   COMMIT_WORKER_FAILED,
   COMMIT_WORKER_SOURCE,
 } from "../src/fibers/block-commitment.worker-readiness.js";
-import { Globals } from "../src/services/globals.globals.js";
-import { activeLivenessReasons } from "../src/services/liveness-halt.js";
-import { findTransientBudgetExhausted } from "../src/services/transient-exhaustion.js";
-import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.run-commit-block-header-worker-program.js";
-import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
-import { classifyWithdrawalsInOrder } from "../src/workers/utils/mpf/withdrawal-classification.js";
-import { SUBMITTED } from "./commit-worker.withdrawal-attempt.fixture.js";
+import {
+  attempt,
+  attempts,
+  exhausted,
+  freshProcess,
+  NOT_LOCAL,
+  order,
+  reasons,
+  servingExit,
+  SUBMITTED,
+  take,
+  U,
+  unreadableRow,
+} from "./commit-worker.withdrawal-attempt.fixture.js";
 
 /**
  * This node's commit attempts while its Ed25519 verifier faults on a due
@@ -66,131 +61,6 @@ afterEach(() => {
   injected.fault = undefined;
 });
 
-const wallet = walletFromSeed(
-  "test test test test test test test test test test test junk",
-  { network: "Preprod" },
-);
-const privateKey = CML.PrivateKey.from_bech32(wallet.paymentKey);
-const LOVELACE = 7_000_000n;
-const U: LedgerUtils.Entry = {
-  [LedgerUtils.Columns.TX_ID]: Buffer.alloc(32, 0xaa),
-  [LedgerUtils.Columns.OUTREF]: encodeMidgardSpendInputItem({
-    txId: Buffer.alloc(32, 0xaa),
-    outputIndex: 0,
-  }),
-  [LedgerUtils.Columns.OUTPUT]: encodeMidgardTxOutput({
-    address: midgardAddressFromText(wallet.address),
-    value: { lovelace: LOVELACE, assets: new Map() },
-  }),
-  [LedgerUtils.Columns.ADDRESS]: wallet.address,
-};
-
-/** A due withdrawal of U, honestly signed; `info` replaces its event info. */
-const order = async (info?: Buffer): Promise<WithdrawalsDB.Entry> => {
-  const value: SDK.Value = new Map([["", new Map([["", LOVELACE]])]]);
-  const body: SDK.WithdrawalBody = {
-    l2_outref: { transactionId: "aa".repeat(32), outputIndex: 0n },
-    l2_owner: privateKey.to_public().hash().to_hex(),
-    l2_value: value,
-    l1_address: await Effect.runPromise(
-      SDK.addressDataFromBech32(wallet.address),
-    ),
-    l1_datum: "NoDatum",
-  };
-  const signed: SDK.WithdrawalInfo = {
-    body,
-    signature: SDK.signWithdrawalBody(privateKey, body),
-    validity: "WithdrawalIsValid",
-  };
-  return {
-    [WithdrawalsDB.Columns.ID]: Buffer.from(
-      Data.to(
-        { transactionId: "01".repeat(32), outputIndex: 0n },
-        SDK.OutputReference,
-      ),
-      "hex",
-    ),
-    raw_event_info:
-      info ?? Buffer.from(Data.to(signed, SDK.WithdrawalInfo), "hex"),
-    settlement_event_info: null,
-    inclusion_time: new Date(0),
-    withdrawal_l1_tx_hash: Buffer.alloc(32, 0x01),
-    withdrawal_l1_output_index: 0,
-    asset_name: Buffer.alloc(32, 0x01),
-    l2_outref: Buffer.from(Data.to(body.l2_outref, SDK.OutputReference), "hex"),
-    l2_owner: Buffer.from(body.l2_owner, "hex"),
-    l2_value: Buffer.from(Data.to(value, SDK.Value), "hex"),
-    l1_address: Buffer.from(Data.to(body.l1_address, SDK.AddressData), "hex"),
-    l1_datum: Buffer.from(Data.to(body.l1_datum, SDK.CardanoDatum), "hex"),
-    refund_address: Buffer.alloc(0),
-    refund_datum: Buffer.alloc(0),
-    validity: null,
-    validity_detail: {},
-    classification_revision: 0,
-    reopened_from_header_hash: null,
-    projected_header_hash: null,
-    status: WithdrawalsDB.Status.Awaiting,
-  };
-};
-
-/** A fresh process's globals. */
-const freshProcess = () =>
-  Effect.runPromise(Effect.provide(Globals, Globals.Default));
-
-/**
- * One commit attempt over `entry`: the worker classifies it as the block
- * build does and reports its outcome, which the parent takes; `passed` is
- * what the worker reports once classification passes. Returns the parent's
- * output and the validities the attempt derived.
- */
-const attempt = async (
-  globals: Globals,
-  entry: WithdrawalsDB.Entry,
-  passed: WorkerOutput = { type: "NothingToCommitOutput" },
-) => {
-  const validities: string[] = [];
-  const output = await Effect.runPromise(
-    captureCommitWorkerFailure(
-      classifyWithdrawalsInOrder({
-        entries: [entry],
-        baseOutputs: new Map([
-          [
-            U[LedgerUtils.Columns.OUTREF].toString("hex"),
-            U[LedgerUtils.Columns.OUTPUT],
-          ],
-        ]),
-      }).pipe(
-        Effect.map((classified): WorkerOutput => {
-          validities.push(...classified.map(({ validity }) => validity));
-          return passed;
-        }),
-      ),
-    ),
-  );
-  return { output: takeCommitWorkerOutput(globals, output), validities };
-};
-
-const attempts = async (
-  globals: Globals,
-  entry: WithdrawalsDB.Entry,
-  count: number,
-) => {
-  const outputs: (WorkerOutput | undefined)[] = [];
-  for (let index = 0; index < count; index += 1)
-    outputs.push((await attempt(globals, entry)).output);
-  return outputs;
-};
-
-/** The parent takes `output` from the worker. */
-const take = (globals: Globals, output: WorkerOutput) =>
-  takeCommitWorkerOutput(globals, output);
-
-/** A failed attempt that is not a local fault (an L1 submission failure). */
-const NOT_LOCAL: WorkerOutput = {
-  type: "FailureOutput",
-  error: "Block commitment worker failure: L1 submission refused",
-};
-
 /** Outputs that wait or do nothing: none proves a commit went through. */
 const WAITS: readonly WorkerOutput[] = [
   {
@@ -225,43 +95,6 @@ const WAITS: readonly WorkerOutput[] = [
   },
 ];
 
-const exhausted = (globals: Globals) =>
-  Effect.runPromise(Deferred.isDone(globals.TRANSIENT_EXHAUSTION));
-
-const reasons = (globals: Globals) =>
-  Effect.runPromise(activeLivenessReasons(globals)).then((active) =>
-    active.map(({ source, reason }) => ({ source, reason })),
-  );
-
-/** The serving node's exit once `globals` signalled exhaustion, as
- * `runListen` races it, and the lines it logged. */
-const servingExit = async (globals: Globals) => {
-  const messages: unknown[] = [];
-  const exit = await Effect.runPromiseExit(
-    withStartupHttpServer(0, (startup) =>
-      Effect.gen(function* () {
-        yield* startup.publish(
-          Effect.succeed(HttpServerResponse.unsafeJson({ ready: true })),
-        );
-        return yield* Effect.raceFirst(
-          Effect.never,
-          Deferred.await(globals.TRANSIENT_EXHAUSTION),
-        );
-      }),
-    ).pipe(
-      Effect.provide(
-        Logger.replace(
-          Logger.defaultLogger,
-          Logger.make(({ message }) => {
-            messages.push(message);
-          }),
-        ),
-      ),
-    ),
-  );
-  return { exit, messages: messages.flat() };
-};
-
 describe("commit attempts under a verifier fault", () => {
   it("retries a fault below the bound, and a successful commit resets the count", async () => {
     const entry = await order();
@@ -277,7 +110,7 @@ describe("commit attempts under a verifier fault", () => {
     ]);
 
     injected.fault = undefined;
-    const cleared = await attempt(globals, entry, SUBMITTED);
+    const cleared = await attempt(globals, entry, U, SUBMITTED);
     expect(cleared.output).toEqual(SUBMITTED);
     expect(cleared.validities).toEqual(["WithdrawalIsValid"]);
     expect(await reasons(globals)).toEqual([]);
@@ -326,7 +159,7 @@ describe("commit attempts under a verifier fault", () => {
     const globals = await freshProcess();
     const entry = await order();
     // Event info that is not Data fails the attempt before any signature.
-    const other = await order(Buffer.from("ff", "hex"));
+    const other = await unreadableRow();
     for (let index = 0; index < LOCAL_FAULT_RUN_LIMIT / 2; index += 1) {
       expect((await attempt(globals, other)).output).toMatchObject({
         type: "FailureOutput",
@@ -353,11 +186,8 @@ describe("commit attempts under a verifier fault", () => {
       await attempt(globals, entry);
       expect(await exhausted(globals), label).toBe(true);
 
-      const { exit, messages } = await servingExit(globals);
-      expect(
-        Exit.isFailure(exit) && findTransientBudgetExhausted(exit.cause),
-        label,
-      ).toMatchObject({
+      const { spent, messages } = await servingExit(globals);
+      expect(spent, label).toMatchObject({
         source: COMMIT_WORKER_SOURCE,
         reason: EXIT_REASON,
       });

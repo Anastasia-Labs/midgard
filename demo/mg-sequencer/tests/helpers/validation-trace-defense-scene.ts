@@ -88,7 +88,6 @@ import { restoreDefaultDefenseScene } from "./validation-trace-defense-scene.sna
 export {
   frontierAtStart,
   ledgersOf,
-  operatorConfig,
   retain,
   sceneLedgerStore,
   seedLanded,
@@ -428,7 +427,6 @@ export const openDefenseScene = async (
       .find((utxo) => (utxo.assets[unit] ?? 0n) > 0n);
   return {
     scene,
-    expiry,
     references,
     env,
     inNode,
@@ -438,7 +436,6 @@ export const openDefenseScene = async (
     },
     pending,
     land,
-    whileChainMoves,
     tick,
     holdControlPlane,
     defendWaitsForPlane,

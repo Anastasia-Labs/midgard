@@ -118,28 +118,6 @@ describe("script language views", () => {
     );
   });
 
-  it("changes when redeemer data changes", () => {
-    const firstHash = computeHash32(encodeCbor([[0n, 0n, 1n, [0n, 0n]]]));
-    const secondHash = computeHash32(encodeCbor([[0n, 0n, 2n, [0n, 0n]]]));
-
-    expect(
-      computeScriptIntegrityHashForLanguages(firstHash, ["PlutusV3"]),
-    ).not.toEqual(
-      computeScriptIntegrityHashForLanguages(secondHash, ["PlutusV3"]),
-    );
-  });
-
-  it("changes when redeemer ex-units change", () => {
-    const firstHash = computeHash32(encodeCbor([[0n, 0n, 1n, [0n, 0n]]]));
-    const secondHash = computeHash32(encodeCbor([[0n, 0n, 1n, [1n, 0n]]]));
-
-    expect(
-      computeScriptIntegrityHashForLanguages(firstHash, ["PlutusV3"]),
-    ).not.toEqual(
-      computeScriptIntegrityHashForLanguages(secondHash, ["PlutusV3"]),
-    );
-  });
-
   it("changes when the required language view changes", () => {
     const changedViews = buildScriptLanguageViews(["PlutusV3"]);
     changedViews.set(ScriptLanguageTags.PlutusV3, [

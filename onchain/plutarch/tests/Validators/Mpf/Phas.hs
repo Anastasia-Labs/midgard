@@ -19,7 +19,6 @@ module Validators.Mpf.Phas (
   combine,
   nullHash,
   emptyRoot,
-  hex,
   nibbleAt,
   nibblesOf,
   suffixOf,
@@ -65,7 +64,6 @@ module Validators.Mpf.Phas (
 
   -- * Contexts
   ownCredential,
-  walletInput,
   withdrawTx,
   withdrawCase,
   otherPurposes,
@@ -640,7 +638,7 @@ referenceChecks =
     , testCase "the shaped tries give the steps asked for, at both parities and with skips" $ do
         let kinds = fmap (\case Branch s _ -> ('B', s); Fork s _ _ _ -> ('F', s); Leaf s _ _ -> ('L', s))
             positions steps = zip3 (fst <$> kinds steps) (scanl (\c (_, s) -> c + 1 + fromInteger s) (0 :: Int) (kinds steps)) (snd <$> kinds steps)
-            seen = nub . sort $ [(kind, even cursor, skip) | (_, _, steps) <- mixed, (kind, cursor, skip) <- positions steps]
+            seen = nub . sort $ [(kind, even cursor, skip) | (_, o) <- mixed, (kind, cursor, skip) <- positions o.osteps]
         assertBool (show seen) $
           all (`elem` seen) [(kind, parity, skip) | kind <- ['B', 'F', 'L'], parity <- [True, False], skip <- [0, 1, 2]]
     , testCase "the sparse cases cover every pair of distinct nibbles" $ do
@@ -715,8 +713,8 @@ mixedShapes =
           )
             : place (cursor + 1 + skip) (i + 1) rest
 
-mixed :: [(String, Opening, [Step])]
-mixed = [(label, o, o.osteps) | (label, shapes) <- mixedShapes, let o = opening label shapes]
+mixed :: [(String, Opening)]
+mixed = [(label, opening label shapes) | (label, shapes) <- mixedShapes]
 
 {- | Sixty-four leaf steps beside a key whose path holds every nibble. The
 neighbour's nibble is an offset from the key's that moves by one each level,
@@ -724,11 +722,9 @@ so the fifteen proofs meet every pair of distinct nibbles.
 -}
 sparsePairs :: [(String, Opening)]
 sparsePairs =
-  [ ("sixty-four leaf steps, neighbour offsets from " <> show start, opening seed [SLeaf 0 (1 + (start + level) `mod` 15) | level <- [0 .. 63]])
+  [ ("sixty-four leaf steps, neighbour offsets from " <> show start, opening everyNibbleSeed [SLeaf 0 (1 + (start + level) `mod` 15) | level <- [0 .. 63]])
   | start <- [0 .. 14 :: Int]
   ]
-  where
-    seed = everyNibbleSeed
 
 -- | A seed whose opening's key has a path holding every nibble.
 everyNibbleSeed :: String
@@ -805,7 +801,7 @@ withdrawCases =
     , [ accepts ("three hundred keys: " <> BS8.unpack k) (Opening k v (trieRoot hundredsTrie) (trieProof hundredsTrie (blake k)))
       | (k, v) <- [hundreds !! 0, hundreds !! 137, hundreds !! 299]
       ]
-    , [accepts label o | (label, o, _) <- mixed]
+    , [accepts label o | (label, o) <- mixed]
     , [accepts label o | (label, o) <- sparsePairs]
     , -- Depths, for the cost of a step.
       [ accepts ("cost: " <> show n <> " branch steps") (opening ("branch depth " <> show n) (replicate n (SBranch 0)))

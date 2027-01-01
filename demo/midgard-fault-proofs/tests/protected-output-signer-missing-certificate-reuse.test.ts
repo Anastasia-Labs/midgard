@@ -61,8 +61,6 @@ describe("protectedOutputSignerMissing step 02 and the scan built turn by turn",
       nativeTxCompactCbor: compactHex(nativeTx),
       witnessSetCompactCbor: witnessSetCompactHex(nativeTx),
       certificateReferenceScriptUtxo: s.certificateRef,
-      // The claims each turn's carriage is read back by, as a CLI run keeps
-      // them in memory.
     };
     const certificates = () =>
       fieldPreimageCertificateCount({

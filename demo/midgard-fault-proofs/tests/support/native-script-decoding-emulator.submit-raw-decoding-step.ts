@@ -104,14 +104,13 @@ export const submitRawDecodingStep = async ({
     .collectFrom([feeInput])
     .collectFrom([threadUtxo], redeemer)
     .readFrom([stepReference]);
-  const paid = withReferences.pay
+  const tx = withReferences.pay
     .ToContract(
       destinationAddress,
       { kind: "inline", value: nextDatumCbor },
       { lovelace: threadUtxo.assets.lovelace ?? 0n, [threadUnit]: 1n },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const tx = paid;
 
   const unsigned = await tx.complete({ localUPLCEval: true, ...walletInputs });
   const signed = await unsigned.sign.withWallet().complete();
@@ -196,14 +195,13 @@ export const submitRawDecodingCancel = async ({
     label: "raw decoding cancel computation-thread mint",
   });
 
-  const base = lucid
+  const tx = lucid
     .newTx()
     .collectFrom([feeInput])
     .collectFrom([threadUtxo], spendRedeemer)
     .mintAssets({ [threadUnit]: -1n }, burnRedeemer)
     .addSignerKey(signer.paymentKeyHash)
     .readFrom([stepReference, ...computationThreadCarriage.referenceInputs]);
-  const tx = computationThreadCarriage.attach(base);
   const unsigned = await tx.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();

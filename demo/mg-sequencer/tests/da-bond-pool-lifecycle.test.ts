@@ -1,7 +1,4 @@
 import "./helpers/follower-emulator-installed.js";
-import "./helpers/availability-challenge.js";
-import "./helpers/availability-challenge-emulator.js";
-import "./da-bond-pool-lifecycle.threshold-attestation.js";
 
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {

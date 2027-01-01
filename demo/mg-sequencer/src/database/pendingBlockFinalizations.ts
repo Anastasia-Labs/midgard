@@ -2,10 +2,7 @@ export {
   assertCanonicalEventMembers,
   recordSignedIntent,
 } from "./pendingBlockFinalizations.assert-canonical-event-members.js";
-export {
-  assertLiveJournalPayloadsComplete,
-  clear,
-} from "./pendingBlockFinalizations.assert-live-journal-payloads-complete.js";
+export { assertLiveJournalPayloadsComplete } from "./pendingBlockFinalizations.assert-live-journal-payloads-complete.js";
 export {
   Columns,
   MemberColumns,

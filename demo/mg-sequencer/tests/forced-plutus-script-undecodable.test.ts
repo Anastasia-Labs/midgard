@@ -3,7 +3,6 @@ import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { encodeTransitionStepCbor } from "@al-ft/midgard-fault-proofs/block-replay";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
@@ -20,7 +19,10 @@ import { describe, expect, it } from "vitest";
 
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
-import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
+import {
+  FORCED_VALIDATION,
+  forcedEntry,
+} from "./forced-transactions.make-signed-effectful-transaction.js";
 import { fixture } from "./foreign-block-import.fixture.js";
 import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf, ledgerOfOutputs } from "./helpers/ledger-of.js";
@@ -125,14 +127,7 @@ describe.each(SHAPES)(
             LEDGER.map((e) => [e.outRef, e.output] as const),
           ),
           blockTime: new Date(1_750_000_000_000),
-          validation: {
-            l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-            expectedNetworkId: 0n,
-            minFeeA: 0n,
-            minFeeB: 0n,
-            bucketConcurrency: 1,
-            slotForUnixTime: () => 100n,
-          },
+          validation: FORCED_VALIDATION,
         }),
       );
       const leaf = Data.from(

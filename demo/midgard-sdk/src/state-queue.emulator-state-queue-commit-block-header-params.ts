@@ -180,7 +180,7 @@ export type EmulatorStateQueueRemoveSlashingParams =
  * RemoveLastFraudulentBlock. Final layout-sensitive indexes are resolved from
  * Lucid's `BuildTxWithRedeemer` context after balancing.
  */
-type EmulatorStateQueueRemoveLastFraudulentBlockHeaderCommonParams = {
+export type EmulatorStateQueueRemoveLastFraudulentBlockHeaderParams = {
   anchorUTxO: StateQueueUTxO;
   fraudulentBlockUTxO: StateQueueUTxO;
   additionalInputs?: readonly UTxO[];
@@ -204,10 +204,7 @@ type EmulatorStateQueueRemoveLastFraudulentBlockHeaderCommonParams = {
   stateQueueMintRedeemer?: BuildTxWithRedeemer;
 };
 
-export type EmulatorStateQueueRemoveLastFraudulentBlockHeaderParams =
-  EmulatorStateQueueRemoveLastFraudulentBlockHeaderCommonParams;
-
-type EmulatorStateQueueRemoveFraudulentBlocksLinkParams = {
+export type EmulatorStateQueueRemoveFraudulentBlocksLinkHeaderParams = {
   fraudulentBlockUTxO: StateQueueUTxO;
   removedBlockUTxO: StateQueueUTxO;
   additionalInputs?: readonly UTxO[];
@@ -230,9 +227,6 @@ type EmulatorStateQueueRemoveFraudulentBlocksLinkParams = {
   slashing: EmulatorStateQueueRemoveSlashingParams;
   stateQueueMintRedeemer?: BuildTxWithRedeemer;
 };
-
-export type EmulatorStateQueueRemoveFraudulentBlocksLinkHeaderParams =
-  EmulatorStateQueueRemoveFraudulentBlocksLinkParams;
 
 export type StateQueueRemoveReferenceScriptUTxOs = {
   readonly correctionLockSpend?: UTxO;

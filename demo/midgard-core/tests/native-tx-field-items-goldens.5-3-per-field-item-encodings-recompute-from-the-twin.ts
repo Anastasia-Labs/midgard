@@ -134,8 +134,6 @@ export const golden = JSON.parse(
 export const hex = (value: Uint8Array): string =>
   Buffer.from(value).toString("hex");
 
-const FIELD_VECTORS = vectors.FIELD_VECTORS;
-
 /**
  * The vector module is authored as plain ESM — the generator loads it with bare
  * `node`, before and without any TypeScript build — and its types live in a
@@ -171,7 +169,6 @@ const DECLARED_VECTOR_EXPORTS: Record<keyof typeof vectors, true> = {
   FIXED_INDEX_BOUNDARIES: true,
   DATUM_CANONICITY_BOUNDARIES: true,
   CARRIAGE_BOUNDARY_LENGTHS: true,
-  FIELD_PREIMAGE_LENGTHS: true,
   FIELD_PREIMAGE_LENGTH_SOURCE: true,
   FIELD_VECTORS: true,
   ASSET_KEY_ORDER_PAIRS: true,
@@ -211,7 +208,7 @@ describe("per-field golden fixture provenance", () => {
 });
 
 describe("§5.3 per-field item encodings recompute from the twin", () => {
-  for (const fieldDefinition of FIELD_VECTORS) {
+  for (const fieldDefinition of vectors.FIELD_VECTORS) {
     const goldenField = golden.fields.find(
       (field) => field.fieldIndex === fieldDefinition.fieldIndex,
     );

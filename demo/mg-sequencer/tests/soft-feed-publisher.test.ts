@@ -1,11 +1,7 @@
-import { generateKeyPairSync, sign } from "node:crypto";
-
-import { computeHash28 } from "@al-ft/midgard-core/codec";
 import {
   decodeSoftFeedBatchCbor,
   type SoftFeedBatch,
   softFeedGossipTopic,
-  type SoftFeedSigner,
   verifySoftFeedBatch,
 } from "@al-ft/midgard-core/soft-feed";
 import { generateKeyPair } from "@libp2p/crypto/keys";
@@ -18,28 +14,13 @@ import { createL2PeerStreamHandlers } from "../src/l2-peer/libp2p-handlers.js";
 import { l2PeerTxsProtocolId } from "../src/l2-peer/protocol.js";
 import { l2TxPeersConfig } from "../src/services/config.l2-tx-peers.js";
 import { createSoftFeedPublisher } from "../src/soft-feed/publisher.js";
+import { makeOperatorSigner } from "./helpers/soft-feed-signer.js";
 
 const POLICY_ID = "5e".repeat(28);
 
-const makeSigner = (): Readonly<{
-  signer: SoftFeedSigner;
-  operatorKeyHash: string;
-}> => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const spki = publicKey.export({ format: "der", type: "spki" });
-  const rawPub = Buffer.from(spki.subarray(spki.length - 32));
-  return {
-    operatorKeyHash: computeHash28(rawPub).toString("hex"),
-    signer: {
-      verificationKeyHex: rawPub.toString("hex"),
-      sign: (msg) => Buffer.from(sign(null, msg, privateKey)).toString("hex"),
-    },
-  };
-};
-
 describe("sequencer soft-feed publisher & libp2p L2 peer hardening", () => {
   it("batches soft deltas with monotonic seq per parentHeaderHash and isolates signer/parent errors", async () => {
-    const { signer, operatorKeyHash } = makeSigner();
+    const { signer, operatorKeyHash } = makeOperatorSigner();
     const published: { topic: string; batch: SoftFeedBatch }[] = [];
     const errors: unknown[] = [];
     const pub = createSoftFeedPublisher({

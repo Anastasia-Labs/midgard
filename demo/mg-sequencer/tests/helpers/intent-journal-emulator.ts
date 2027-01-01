@@ -59,7 +59,7 @@ import { protocolPaymentCredentials } from "../../src/services/intent-journal.tr
 import { nodeFamilyPredicate } from "../../src/services/l1-follower.intent-predicates.js";
 import { createNodeIntentStage } from "../../src/services/l1-follower.intents.js";
 import { selectNodeWallet } from "../../src/transactions/utils.wallet-view.js";
-import { ledgerOutput } from "./intent-journal-replay.chain.js";
+import { addressBytes, ledgerOutput } from "./intent-journal-replay.chain.js";
 import type { testDatabases } from "./l1-events-store.js";
 import { SIM_QUEUE_CONFIG } from "./state-queue-sim.fixtures.js";
 
@@ -74,9 +74,6 @@ const INTENT_REFUSAL_HOLDS_SQL = `CREATE TABLE intent_refusal_holds (
   inputs bytea[] NOT NULL,
   raised_at timestamptz NOT NULL DEFAULT NOW()
 )`;
-
-const addressBytes = (bech32: string): Buffer =>
-  Buffer.from(getAddressDetails(bech32).address.hex, "hex");
 
 const blockHash = (height: number): Buffer =>
   createHash("sha256").update(`intent-emulator-block-${height}`).digest();

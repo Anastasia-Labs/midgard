@@ -106,6 +106,12 @@ module Validators.FaultProofs.ValidationTraceCekCore1Model (
   semanticArgsD,
   semanticRootsOf,
   emptyDataPairHash,
+
+  -- * Compressed BLS12-381 G1/G2 generators and infinities
+  g1GenBS,
+  g2GenBS,
+  g1InfBS,
+  g2InfBS,
 ) where
 
 import Data.ByteString (ByteString)
@@ -779,3 +785,11 @@ semanticArgsD ar ac br args = Constr 0 [B ar, I ac, B br, List args]
 semanticRootsOf :: ByteString -> Integer -> ByteString -> ByteString -> [Data] -> Data -> Data
 semanticRootsOf ar ac rr br args res =
   Constr 0 [Constr 0 [B ar, I ac, B rr, B br], List args, res]
+
+-- BLS12-381 points ------------------------------------------------------------
+
+g1GenBS, g2GenBS, g1InfBS, g2InfBS :: ByteString
+g1GenBS = hexBS "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb"
+g2GenBS = hexBS "93e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc51051c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8"
+g1InfBS = BS.cons 0xc0 (BS.replicate 47 0)
+g2InfBS = BS.cons 0xc0 (BS.replicate 95 0)

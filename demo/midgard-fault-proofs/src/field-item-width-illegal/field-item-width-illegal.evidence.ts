@@ -27,7 +27,6 @@ import type { ReplayPrerequisiteFailure } from "../workflow/replay-prerequisite.
 
 export const FIELD_ITEM_WIDTH_ILLEGAL_CATEGORY =
   "fieldItemWidthIllegal" as const;
-export const FIELD_ITEM_WIDTH_ILLEGAL_MAX_OUTPUT_BYTES = 16_384;
 
 const fail = (message: string): never => {
   throw new Error(`${FIELD_ITEM_WIDTH_ILLEGAL_CATEGORY}: ${message}`);
@@ -39,20 +38,6 @@ export const fieldItemWidthCoordinateIsSupported = (
 ): boolean =>
   itemIndex >= 0n &&
   ((fieldIndex >= 0n && fieldIndex <= 5n) || fieldIndex === 7n);
-
-export const fieldItemWidthIsIllegal = (
-  fieldIndex: number,
-  itemWidth: number,
-): boolean => {
-  if (!Number.isSafeInteger(itemWidth) || itemWidth < 0)
-    return fail("item width must be a non-negative safe integer");
-  if (
-    !Number.isSafeInteger(fieldIndex) ||
-    !fieldItemWidthCoordinateIsSupported(BigInt(fieldIndex), 0n)
-  )
-    return fail(`field ${fieldIndex.toString()} is outside the width family`);
-  return !midgardFieldItemWidthIsLegal(fieldIndex, itemWidth);
-};
 
 export type FieldItemWidthFinding = Readonly<{
   subject: VerdictSubject;

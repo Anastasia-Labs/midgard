@@ -200,7 +200,7 @@ export const requestScratchRoot = async (
       await rpc.request(
         NativeMpfRpcKind.BuildScratchRoot,
         payload,
-        new Set([NativeMpfRpcKind.ScratchRoot]),
+        NativeMpfRpcKind.ScratchRoot,
       )
     ).payload,
   );

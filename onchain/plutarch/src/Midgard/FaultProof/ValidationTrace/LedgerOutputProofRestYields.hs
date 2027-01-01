@@ -12,9 +12,6 @@ yield validators (12 real blueprint validators / 24 handlers @.withdraw@ +
   "Midgard.Lib.LedgerOutput.Proof.Stages" and
   "Midgard.Lib.LedgerOutput.Proof.Descriptor").
 
-Together with "Midgard.FaultProof.ValidationTrace.LedgerOutputProofDatumYields"
-(18 validators), this completes 30/30 ledger-output proof/descriptor yields.
-
 Off-chain decoder audit: @demo/midgard-fault-proofs/src/@ never decodes
 withdraw redeemers for any of these 12 yields (every handler ignores
 @_redeemer: Data@ and reads claims from the unique dispatcher spend input).

@@ -12,7 +12,7 @@ import type { Scene } from "./validation-trace-dispute-open-scene.js";
 
 const directory = async ({ h }: Scene) =>
   await Effect.runPromise(
-    SDK.fetchOperatorDirectorySnapshotProgram(h.funderLucid, h.contracts),
+    SDK.fetchOperatorDirectoryTargetedProgram(h.funderLucid, h.contracts),
   );
 
 /** Which operator lists hold `operatorKeyHash` now. */

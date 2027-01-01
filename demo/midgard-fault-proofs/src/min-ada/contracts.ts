@@ -30,5 +30,4 @@ export type MinAdaContracts = {
   readonly hubOraclePolicyId: string;
   readonly stateQueuePolicyId: string;
   readonly fieldPreimageCertificatePolicyId: string;
-  readonly referenceScriptAuthPolicyId: string;
 };

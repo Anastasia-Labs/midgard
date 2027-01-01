@@ -5,7 +5,6 @@
  * field's item count.
  */
 import {
-  encodeCbor,
   encodeMidgardFieldPreimage,
   encodeMidgardNativeTxWitnessSetCompact,
   MIDGARD_CHUNK_BYTES_K,
@@ -29,6 +28,7 @@ import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
+import { maxShapeOutputCbor } from "./support/max-shape-output.js";
 import {
   certifyFieldCarriage,
   publishFieldCarriage,
@@ -41,16 +41,6 @@ const RESERVED_MEMORY = (VAN_ROSSEM_MAX_MEMORY_UNITS * 4n) / 5n;
 const RESERVED_CPU = (VAN_ROSSEM_MAX_CPU_UNITS * 4n) / 5n;
 const LABEL = "min-fee step-02 field 2";
 
-/** One canonical output: enterprise pubkey address, lovelace only. */
-const outputCbor = (index: number): Buffer =>
-  Buffer.concat([
-    Buffer.from([0xa2, 0x00, 0x58, 0x1d, 0x60]),
-    Buffer.alloc(28, (0x40 + index) % 0x100),
-    Buffer.from([0x01, 0x82]),
-    encodeCbor(5_000_000n + BigInt(index)),
-    Buffer.from([0xa0]),
-  ]);
-
 describe("min-fee step 02 at a large field", () => {
   it("convicts a fee below the minimum with 761 outputs certified in chunks", async () => {
     const harness = await makeHarness();
@@ -59,7 +49,7 @@ describe("min-fee step 02 at a large field", () => {
       fee: 999n,
       headerMinimum: 1_000n,
       outputs: Array.from({ length: OUTPUT_COUNT }, (_, index) =>
-        outputCbor(index),
+        maxShapeOutputCbor(index),
       ),
     });
     const outputItems = scenario.fieldItemCbors[2];

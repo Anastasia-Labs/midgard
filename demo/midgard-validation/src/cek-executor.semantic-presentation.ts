@@ -20,7 +20,7 @@ import { listItemPayloadWords } from "./cek-machine.verify-semantic-list.js";
 const isAlwaysSemanticTag = (tag: bigint): boolean =>
   tag >= 29n && tag <= 50n && tag !== 38n && tag !== 43n;
 
-/** Wave 6a O(1) semantic builtins that stay direct when small & revealed, and
+/** O(1) semantic builtins that stay direct when small & revealed, and
  * route to semantic when compacted or past the direct carriage bound. */
 const isCompactedSemanticTag = (tag: bigint): boolean =>
   tag === 28n || tag === 89n || tag === 90n || tag === 98n;
@@ -174,7 +174,7 @@ export const presentMidgardCekSemanticResult = (
  * The presentation of a semantic step's arguments. A revealed Data argument,
  * and a list or pair argument whose memory the verifier derives from its
  * payload nodes, is presented by its semantic summary, except that a mkCons
- * item is presented only when its type is `listItemArgumentType`; Wave 6a
+ * item is presented only when its type is `listItemArgumentType`; the
  * compacted tags (`28`, `89`, `90`, `98`) compact their first argument; every
  * other argument is presented as given.
  */

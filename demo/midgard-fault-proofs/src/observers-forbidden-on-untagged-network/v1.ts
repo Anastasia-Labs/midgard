@@ -125,7 +125,7 @@ const bindFamily = (context: BoundContext) => {
     fieldPreimageCertificatePolicyId: certificate.policyId,
     fieldPreimageCertificateMintingScript: certificate.mintingScript,
   });
-  const actuator = createObserversForbiddenActuator({
+  return createObserversForbiddenActuator({
     binding,
     lucid: context.lucid,
     signer: context.signer,
@@ -134,7 +134,6 @@ const bindFamily = (context: BoundContext) => {
     stateQueueMutationLeaseCoordinator:
       context.stateQueueMutationLeaseCoordinator,
   });
-  return actuator;
 };
 const bound = new WeakMap<BoundContext, ReturnType<typeof bindFamily>>();
 const boundFor = (context: BoundContext) => {

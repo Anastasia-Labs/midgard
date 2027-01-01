@@ -74,7 +74,7 @@ export type LeaseInspection = {
   readonly pendingFinalizations: readonly PendingFinalizationLeaseInspection[];
 };
 
-const encodeLeaseJson = (lease: Entry | undefined, now: Date = new Date()) =>
+const encodeLeaseJson = (lease: Entry | undefined, now: Date) =>
   lease === undefined
     ? null
     : (() => {

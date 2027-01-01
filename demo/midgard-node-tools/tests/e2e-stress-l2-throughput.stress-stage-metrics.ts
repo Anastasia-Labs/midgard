@@ -1,5 +1,3 @@
-import "./e2e-stress-l2-throughput.e2e-stress-l2-throughput-runner.js";
-
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -47,7 +45,6 @@ describe("stress stage metrics", () => {
       observedCommittedCount: 0,
       startedAt: "2026-01-01T00:00:00.000Z",
       submissionFinishedAt: "2026-01-01T00:00:02.000Z",
-      finishedAt: "2026-01-01T00:00:03.000Z",
       transactions: [
         {
           txHash: firstTxHash,
@@ -163,7 +160,6 @@ describe("stress stage metrics", () => {
       observedCommittedCount: 0,
       startedAt: isoTimestamps[0]!,
       submissionFinishedAt: isoTimestamps[count - 1]!,
-      finishedAt: isoTimestamps[count - 1]!,
       transactions: txHashes.map((txHash, i) => ({
         txHash,
         submission: { status: "submitted", submittedAt: isoTimestamps[i]! },

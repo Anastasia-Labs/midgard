@@ -20,6 +20,7 @@ import {
   type MidgardCekDirectValueWitness,
   semanticizeMidgardCekDirectConstant,
 } from "./cek-builtin.js";
+import { literalSize } from "./cek-builtin.pv11.js";
 import { encodeMidgardCekConstantTypeCbor } from "./cek-constant.js";
 import {
   computeMidgardCekBuiltinBudget,
@@ -31,6 +32,7 @@ import {
   encodeMidgardCekDataTreeInteger,
 } from "./cek-data-tree.js";
 import type { MidgardCekSemanticStore } from "./cek-executor.semantic-store.js";
+import { hex, NONE, some } from "./cek-pv11-value-shared.js";
 import {
   directNodeMem,
   EMPTY_MEM_STACK_ROOT,
@@ -55,15 +57,8 @@ const ZERO_BUDGET: MidgardCekBuiltinBudget = Object.freeze({
   cpu: 0n,
   memory: 0n,
 });
-const NONE: Data = new Constr(1, []);
-const some = (d: Data): Data => new Constr(0, [d]);
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
 const hashSeedNode = (elemTc: Uint8Array, nodeRoot: Uint8Array): Buffer =>
   hashMemStackNode(0, elemTc, nodeRoot, 0n, EMPTY_MEM_STACK_ROOT);
-const literalCostSize = (n: bigint): bigint => {
-  const mag = n < 0n ? -n : n;
-  return mag > MAX_SIGNED_64 ? MAX_SIGNED_64 : mag;
-};
 
 type WalkCursor = {
   root: Uint8Array;
@@ -235,7 +230,7 @@ export const executeMidgardCekPv11SeqLoop = (
   );
 
   if (isDrop && (n <= 0n || n >= itemsCount)) {
-    const cs = literalCostSize(n);
+    const cs = literalSize(n);
     const resultDataRoot =
       n <= 0n
         ? srcInfo.dataRoot
@@ -269,7 +264,7 @@ export const executeMidgardCekPv11SeqLoop = (
     rem: isDrop ? n : n + 1n,
     dropped: 0n,
   };
-  const costSize = isDrop ? literalCostSize(n) : 0n;
+  const costSize = isDrop ? literalSize(n) : 0n;
   const hops: MidgardCekPlannedLoopHop[] = [];
   let cursor = 0;
 

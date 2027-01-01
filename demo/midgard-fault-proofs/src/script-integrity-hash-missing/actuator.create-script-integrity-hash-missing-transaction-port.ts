@@ -8,22 +8,22 @@ import {
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
+import { capturedStepTransaction } from "../workflow/step-transaction.js";
 import {
   type BoundScriptIntegrityHashMissingActuatorConfig,
   buildDirectStep03,
-  captured,
   direct,
   directNonEmptyHash,
   phaseHash,
   requireStaged,
   resolveField,
   threadDatum,
-  txWitnessSetHash,
 } from "./actuator.resolve-field.js";
 import {
   admitScriptIntegrityHashMissingArtifact,
   prepareScriptIntegrityHashMissingArtifact,
   scriptIntegrityHashMissingWitnessSet,
+  txWitnessSetHash,
 } from "./artifact.js";
 import { ScriptIntegrityStepDatums } from "./schemas.js";
 import {
@@ -96,7 +96,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
     };
 
     if (input.stage === "init")
-      return await captured(
+      return await capturedStepTransaction(
         await buildInit({
           lucid: config.lucid,
           blueprint: config.binding.blueprint,
@@ -123,7 +123,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
         threadOutRef: threadOutRef(),
         referenceScriptUtxo: config.references.steps[0],
       } as const;
-      return await captured(
+      return await capturedStepTransaction(
         admitted.source.acceptedInclusion !== undefined
           ? await buildScriptIntegrityHashMissingStep01Accepted({
               ...common,
@@ -153,7 +153,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
         threadOutRef: threadOutRef(),
         referenceScriptUtxo: config.references.steps[1],
       } as const;
-      return await captured(
+      return await capturedStepTransaction(
         admitted.source.acceptedInclusion !== undefined
           ? await buildScriptIntegrityHashMissingStep02Accepted({
               ...common,
@@ -173,7 +173,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
 
     if (input.stage === "step_03") {
       if (directNonEmptyHash(admitted) || direct(admitted))
-        return await captured(
+        return await capturedStepTransaction(
           await buildDirectStep03({
             config,
             admitted,
@@ -186,7 +186,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
       const { staged, scriptPlan } = requireStaged(admitted);
       const field = await resolveField(config, scriptPlan, materials);
       const first = staged.grammar[0]!;
-      return await captured(
+      return await capturedStepTransaction(
         await buildScriptIntegrityHashMissingStep03({
           lucid: config.lucid,
           contracts: config.contracts,
@@ -234,7 +234,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
       const current = staged.grammar[index]!;
       const next = staged.grammar[index + 1];
       const closes = next === undefined;
-      return await captured(
+      return await capturedStepTransaction(
         await buildScriptIntegrityHashMissingScriptGrammar({
           lucid: config.lucid,
           contracts: config.contracts,
@@ -317,7 +317,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
       // and closes the field.
       const closes =
         next === undefined || index + 1 === staged.semantic.length - 1;
-      return await captured(
+      return await capturedStepTransaction(
         await buildScriptIntegrityHashMissingScriptScan({
           lucid: config.lucid,
           contracts: config.contracts,
@@ -362,7 +362,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
       const phase = state.data.phase as Record<string, unknown>;
       if ("ScriptComplete" in phase) {
         const first = staged.redeemerGrammar[0]!;
-        return await captured(
+        return await capturedStepTransaction(
           await buildScriptIntegrityHashMissingRedeemerGrammar({
             lucid: config.lucid,
             contracts: config.contracts,
@@ -404,7 +404,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
       const current = staged.redeemerGrammar[index]!;
       const next = staged.redeemerGrammar[index + 1];
       const closes = next === undefined;
-      return await captured(
+      return await capturedStepTransaction(
         await buildScriptIntegrityHashMissingRedeemerGrammar({
           lucid: config.lucid,
           contracts: config.contracts,
@@ -468,7 +468,7 @@ export const createScriptIntegrityHashMissingTransactionPort = (
     }
 
     if (input.stage === "step_07")
-      return await captured(
+      return await capturedStepTransaction(
         await buildScriptIntegrityHashMissingStep04({
           lucid: config.lucid,
           contracts: config.contracts,

@@ -462,7 +462,6 @@ describe("input-no-idx fault-proof emulator lifecycle", () => {
     );
     const result = capture.result;
 
-    // One transaction.
     expect(capture.transactionCbors).toHaveLength(1);
     expect(result.carriageTier).toBe("Inline");
     expect(result.carriageOutRefs).toHaveLength(0);

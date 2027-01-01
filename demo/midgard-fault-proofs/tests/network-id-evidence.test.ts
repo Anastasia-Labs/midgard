@@ -20,7 +20,6 @@ import {
 } from "../src/evidence/canonical-block-evidence.js";
 import {
   findNetworkIdFaults,
-  requireNetworkIdFault,
   type RetainedDaNetworkIdEvidence,
 } from "../src/network-id/evidence.js";
 import {
@@ -142,7 +141,6 @@ const canonicalEvidence = async (tx: ReturnType<typeof nativeTx>) => {
     inclusionRootAuthentication: await authenticateTransactionsInclusionRoots({
       header: fixture.header,
       reconstruction: evidence.reconstruction,
-      transactions: evidence.transactions,
     }),
   };
 };
@@ -252,12 +250,9 @@ describe("network-id DA-first evidence", () => {
   });
 
   it("rejects honest transactions and malformed canonical CBOR", () => {
-    expect(() =>
-      requireNetworkIdFault({
-        evidence: retained(),
-        expectedNetworkId: 0n,
-      }),
-    ).toThrow("no network-id fault");
+    expect(
+      findNetworkIdFaults({ evidence: retained(), expectedNetworkId: 0n }),
+    ).toEqual([]);
     expect(() =>
       findNetworkIdFaults({
         evidence: retained(undefined, { nativeTxCanonicalCbor: "80" }),
@@ -271,11 +266,11 @@ describe("network-id DA-first evidence", () => {
       index === 11 ? 1n : 0n,
     );
     expect(
-      requireNetworkIdFault({
+      findNetworkIdFaults({
         evidence: retained(nativeTx({ outputNetworkIds: ids })),
         expectedNetworkId: 0n,
       }),
-    ).toEqual({ kind: "output-network", outputIndex: 11n });
+    ).toEqual([{ kind: "output-network", outputIndex: 11n }]);
   });
 
   it("prepares an authenticated native inclusion and exact field-2 opening", async () => {

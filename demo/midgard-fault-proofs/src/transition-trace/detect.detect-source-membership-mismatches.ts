@@ -3,7 +3,6 @@ import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import {
   detection,
-  maybeUnsupported,
   type OrderedTrace,
   type TransitionTraceDetection,
 } from "./detect.detect-count-faults.js";
@@ -135,76 +134,49 @@ export const detectSourceMembershipMismatches = async (
       reconstruction.transitionTrace[Number(mapped.value.step_index)];
     if (source === undefined && trace !== undefined) {
       detections.push(
-        await maybeUnsupported(
-          async () =>
-            detection({
-              reconstruction,
-              kind: "sourceMembershipMismatch",
-              invariant: "mapped_event_has_source_member",
-              diagnostic: `event_to_step maps event key ${fingerprint}, but the source root for phase ${mapped.value.phase} has no matching member.`,
-              fault: await buildMappedEventMissingFromSourceFault({
-                reconstruction,
-                stepIndex: mapped.value.step_index,
-                eventKey: mapped.key,
-              }),
-            }),
-          {
-            kind: "sourceMembershipMismatch",
-            invariant: "mapped_event_has_source_member",
-            diagnostic: `event_to_step maps event key ${fingerprint}, but the source root for phase ${mapped.value.phase} has no matching member.`,
-            reason: "",
-          },
-        ),
+        detection({
+          reconstruction,
+          kind: "sourceMembershipMismatch",
+          invariant: "mapped_event_has_source_member",
+          diagnostic: `event_to_step maps event key ${fingerprint}, but the source root for phase ${mapped.value.phase} has no matching member.`,
+          fault: await buildMappedEventMissingFromSourceFault({
+            reconstruction,
+            stepIndex: mapped.value.step_index,
+            eventKey: mapped.key,
+          }),
+        }),
       );
     }
   }
   for (const source of reconstruction.sourceEvents) {
     if (!reconstruction.eventToStepByFingerprint.has(source.fingerprint)) {
       detections.push(
-        await maybeUnsupported(
-          async () =>
-            detection({
-              reconstruction,
-              kind: "sourceMembershipMismatch",
-              invariant: "source_event_has_event_to_step_member",
-              diagnostic: `Source event ${source.fingerprint} is committed in ${source.phase}, but event_to_step has no matching member.`,
-              fault: await buildSourceEventMissingTraceFault({
-                reconstruction,
-                eventKey: source.eventKey,
-              }),
-            }),
-          {
-            kind: "sourceMembershipMismatch",
-            invariant: "source_event_has_event_to_step_member",
-            diagnostic: `Source event ${source.fingerprint} is committed in ${source.phase}, but event_to_step has no matching member.`,
-            reason: "",
-          },
-        ),
+        detection({
+          reconstruction,
+          kind: "sourceMembershipMismatch",
+          invariant: "source_event_has_event_to_step_member",
+          diagnostic: `Source event ${source.fingerprint} is committed in ${source.phase}, but event_to_step has no matching member.`,
+          fault: await buildSourceEventMissingTraceFault({
+            reconstruction,
+            eventKey: source.eventKey,
+          }),
+        }),
       );
     }
   }
   for (const { step, source } of steps) {
     if (source !== undefined && source.phase !== step.phase) {
       detections.push(
-        await maybeUnsupported(
-          async () =>
-            detection({
-              reconstruction,
-              kind: "sourceMembershipMismatch",
-              invariant: "source_phase_matches_trace_phase",
-              diagnostic: `Trace step ${step.step_index.toString()} phase ${step.phase} does not match source phase ${source.phase}.`,
-              fault: await buildSourcePhaseMismatchFault({
-                reconstruction,
-                stepIndex: step.step_index,
-              }),
-            }),
-          {
-            kind: "sourceMembershipMismatch",
-            invariant: "source_phase_matches_trace_phase",
-            diagnostic: `Trace step ${step.step_index.toString()} phase ${step.phase} does not match source phase ${source.phase}.`,
-            reason: "",
-          },
-        ),
+        detection({
+          reconstruction,
+          kind: "sourceMembershipMismatch",
+          invariant: "source_phase_matches_trace_phase",
+          diagnostic: `Trace step ${step.step_index.toString()} phase ${step.phase} does not match source phase ${source.phase}.`,
+          fault: await buildSourcePhaseMismatchFault({
+            reconstruction,
+            stepIndex: step.step_index,
+          }),
+        }),
       );
     }
   }

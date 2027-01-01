@@ -244,10 +244,6 @@ export type LinearFamilyApplicationRecord<
   ManifestBoundFamilyWorkflow<Category, boolean>
 >;
 
-export const outRefLabel = (utxo: UTxO): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
-/** What a host must tell the shared loop about the run it is applying. */
 /**
  * The one identity check a constructed manifest-bound workflow passes before
  * it may act: it must be the workflow the invocation admitted, and — for a

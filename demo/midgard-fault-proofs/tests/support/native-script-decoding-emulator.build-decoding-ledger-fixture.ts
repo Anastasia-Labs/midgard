@@ -220,13 +220,6 @@ export const entry = (key: Buffer, value: Buffer): SDKDa.DaPayloadEntry => [
   value.toString("hex"),
 ];
 
-export const sorted = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
-
 export const bufferEntries = (entries: readonly SDKDa.DaPayloadEntry[]) =>
   entries.map(([key, value]) => ({
     key: Buffer.from(key, "hex"),

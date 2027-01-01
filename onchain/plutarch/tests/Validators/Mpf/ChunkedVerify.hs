@@ -34,9 +34,6 @@ chunkRef = TxOutRef (TxId (toBuiltin (BS.replicate 32 0x40)))
 chunkWith :: OutputDatum -> Integer -> TxInInfo
 chunkWith datum index = TxInInfo (chunkRef index) (TxOut holder (adaValue 2_000_000) datum Nothing)
 
-inline :: Data -> OutputDatum
-inline = OutputDatum . Datum . dataToBuiltinData
-
 chunks :: [[Step]] -> [TxInInfo]
 chunks parts = [chunkWith (inline (chunkDatum steps)) index | (index, steps) <- zip [0 ..] parts]
 

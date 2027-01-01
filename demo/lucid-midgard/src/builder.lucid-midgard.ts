@@ -227,14 +227,7 @@ export class LucidMidgard {
     });
     await validateSelectedWalletForConfig(this.selectedWallet, config);
     this.#providerSnapshot = snapshot;
-    this.#config = buildConfigSnapshot({
-      input: this.#baseConfig,
-      protocolInfo: snapshot.protocolInfo,
-      diagnostics: snapshot.diagnostics,
-      providerGeneration: snapshot.generation,
-      utxoOverrideGeneration: this.#utxoOverrideGeneration,
-      hasUtxoOverrides: this.#utxoOverrides !== undefined,
-    });
+    this.refreshConfigSnapshot();
     return this;
   }
 

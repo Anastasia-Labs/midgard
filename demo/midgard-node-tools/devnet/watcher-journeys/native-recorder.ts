@@ -104,21 +104,6 @@ export const startJourneyNativeRecorder = async (input: {
         return undefined;
       return transactions.has(txHash);
     },
-    tip: () => {
-      assertHealthy();
-      const authority = watcherNativeChainSyncAuthorityDetails(
-        native.authority,
-      );
-      if (authority === null)
-        throw new Error("Native recorder timing authority is inactive");
-      const tip = latestTip ?? authority.currentTip;
-      if (tip.kind === "origin")
-        throw new Error("Native recorder timing tip is still origin");
-      const blockNo = Number(tip.blockNo);
-      if (!Number.isSafeInteger(blockNo) || blockNo < 0)
-        throw new Error("Native recorder timing tip exceeds safe block bounds");
-      return { blockNo, blockHash: tip.blockHash, slot: tip.slot };
-    },
     transaction: async (txHash: string) => {
       // The recorder replays from origin, so a transaction a resumed stage
       // already submitted is only missing once the replay has reached the tip.

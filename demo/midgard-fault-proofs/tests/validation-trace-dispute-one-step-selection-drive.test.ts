@@ -45,8 +45,10 @@ import type { FraudProofFamilyWorkflowAdapter } from "../src/workflow/orchestrat
 import { network } from "./support/emulator/blueprints.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { expectWithinWalletMoveShape } from "./support/validation-trace-dispute-move-fees.js";
+import { outRefsOf } from "./support/validation-trace-dispute-observe-copies.js";
 import {
   defendTwoThreads,
+  place,
   SELECTION_STEP_FROM,
   threadClosed,
   type TwoThreadCase,
@@ -54,7 +56,7 @@ import {
 import {
   playThreads,
   type PreparedMove,
-  threadPlace,
+  threadOutputIndex,
 } from "./support/validation-trace-dispute-one-step-play.js";
 
 const RECEIPT_LOVELACE = BigInt(
@@ -79,24 +81,10 @@ const lovelaceAt = (outRef: string) => {
 };
 
 /** The index of the output of `cbor` that carries the successor's thread. */
-const threadOutput = (cbor: string) => {
-  const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
-  for (let index = 0; index < outputs.len(); index += 1)
-    if (coreToTxOutput(outputs.get(index)).assets[dispute.b.unit] === 1n)
-      return index;
-  return undefined;
-};
+const threadOutput = (cbor: string) => threadOutputIndex(cbor, dispute.b.unit);
 
 /** The successor's thread where it stands. */
-const placeOfB = async () => {
-  const found = await threadPlace(
-    dispute.scene,
-    dispute.deployment,
-    dispute.b.unit,
-  );
-  if (found === undefined) throw new Error("the thread is not live");
-  return found;
-};
+const placeOfB = async () => await place(dispute, dispute.b.unit);
 
 /** Our plan of the selection, by the successor hash the holder keeps. */
 const selectionPlan = async (
@@ -226,14 +214,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
       ...validationTraceMoveWindow(lucid),
     }).complete({ localUPLCEval: true });
     const body = CML.Transaction.from_cbor_hex(built.toCBOR()).body();
-    const read = new Set<string>();
-    const references = body.reference_inputs()!;
-    for (let index = 0; index < references.len(); index += 1) {
-      const input = references.get(index);
-      read.add(
-        `${input.transaction_id().to_hex()}#${input.index().toString()}`,
-      );
-    }
+    const read = new Set(outRefsOf(body.reference_inputs()));
     expect(read).toStrictEqual(
       new Set(
         [reference, ...reads.yields.references, reads.record!].map(outRefLabel),
@@ -389,14 +370,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
     expect(coreToTxOutput(award).address).toBe(
       scene.chain.award.spendingScriptAddress,
     );
-    const read = new Set<string>();
-    const references = body.reference_inputs()!;
-    for (let index = 0; index < references.len(); index += 1) {
-      const input = references.get(index);
-      read.add(
-        `${input.transaction_id().to_hex()}#${input.index().toString()}`,
-      );
-    }
+    const read = new Set(outRefsOf(body.reference_inputs()));
     const record = await findScriptDecodeRecord({
       lucid: scene.h.proverLucid,
       deployment: deployment.scriptDecode!,

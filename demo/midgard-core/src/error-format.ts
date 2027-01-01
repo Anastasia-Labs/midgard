@@ -1,16 +1,8 @@
-/**
- * Minimal shared fallback formatting for opaque errors.
- * This keeps logs and operator-facing failure messages consistent without
- * spreading ad hoc stringification logic across the codebase.
- */
 type FormatUnknownErrorOptions = {
   readonly includeCause?: boolean;
   readonly includeStack?: boolean;
 };
 
-/**
- * Converts unknown thrown values into a stable human-readable string.
- */
 export const formatUnknownError = (
   error: unknown,
   options: FormatUnknownErrorOptions = {},

@@ -3,12 +3,10 @@
  * spent together, the case's tokens and computation thread burn, the bond
  * goes to the protocol treasury and the case's lovelace to its claimant.
  * Anyone may send it; the src builds only the convicting close. */
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
-  Constr,
   credentialToAddress,
   Data,
   fromUnit,
@@ -21,17 +19,8 @@ import {
 import { validationTraceMoveWindow } from "../../src/validation-trace-dispute/move-builders.js";
 import { witnessMintingPolicyCarriage } from "../../src/witness-reference-scripts.js";
 import { network } from "./emulator/blueprints.js";
+import { tagOf } from "./validation-game-scene.js";
 import type { Scene } from "./validation-trace-dispute-open-scene.js";
-
-/** The protocol treasury a forfeited bond goes to. */
-export const protocolTreasury = (): string =>
-  SDKDa.protocolTreasuryAddress(
-    network,
-    SELECTED_DEPLOYMENT_PROFILE.protocol_treasury_native_script,
-  );
-
-const tagOf = (utxo: UTxO): string =>
-  Data.to(new Constr(0, [utxo.txHash, BigInt(utxo.outputIndex)]));
 
 /** The units of `policyId` `utxo` holds, each negated. */
 const burnOf = (utxo: UTxO, policyId: string): Record<string, bigint> =>

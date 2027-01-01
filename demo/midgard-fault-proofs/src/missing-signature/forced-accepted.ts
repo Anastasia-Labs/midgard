@@ -147,7 +147,3 @@ export const prepareMissingSignatureForcedAccepted = async ({
     },
   };
 };
-
-export type PreparedMissingSignatureForcedAccepted = Awaited<
-  ReturnType<typeof prepareMissingSignatureForcedAccepted>
->;

@@ -92,8 +92,6 @@ describe(
 
         await attestQueuedStateQueueHeader({
           fixture,
-          lucidService,
-          globals,
           headerHash: queuedHeaderHash,
         });
 
@@ -156,25 +154,8 @@ describe(
           burnedHeaderUnit,
         );
         expect(burnedHeaderUtxos).toHaveLength(0);
-
-        const confirmedQueueAfter = await Effect.runPromise(
-          SDK.fetchSortedStateQueueUTxOsProgram(
-            fixture.operatorLucid,
-            stateQueueFetchConfig(fixture.contracts),
-          ),
-        );
-        expect(confirmedQueueAfter).toHaveLength(1);
-        const confirmedAfter = await Effect.runPromise(
-          SDK.getConfirmedStateFromStateQueueDatum(
-            confirmedQueueAfter[0]!.datum,
-          ),
-        );
-        expect(confirmedAfter.data.headerHash).toEqual(queuedHeaderHash);
-        expect(confirmedAfter.data.utxoRoot).toEqual(
-          queuedHeaderBeforeMerge.utxosRoot,
-        );
-        expect(confirmedAfter.data.eventBlocksCount).toEqual(0n);
-        expect(confirmedAfter.data.mmrRoot).toEqual(SDK.MMR_EMPTY_ROOT);
+        expect(confirmedAfterMerge.data.eventBlocksCount).toEqual(0n);
+        expect(confirmedAfterMerge.data.mmrRoot).toEqual(SDK.MMR_EMPTY_ROOT);
       } finally {
         await closeLifecycle(h);
       }
@@ -184,7 +165,6 @@ describe(
       const h = await openProductionLifecycle();
       const { fixture, lucidService, globals, production } = h;
       try {
-        const nodeConfig = production.nodeConfig;
         const harness = { fixture, lucidService, globals, production };
 
         const queuedHeaders: SDK.Header[] = [];
@@ -210,8 +190,6 @@ describe(
           // pauses every later commit.
           await attestQueuedStateQueueHeader({
             fixture,
-            lucidService,
-            globals,
             headerHash: await Effect.runPromise(SDK.hashBlockHeader(header)),
           });
           queuedHeaders.push(header);
@@ -250,10 +228,7 @@ describe(
           return { queueLength: queue.length - 1, confirmed: confirmed.data };
         };
 
-        const tail = await runMergeUntilMerged({
-          ...harness,
-          nodeConfig,
-        });
+        const tail = await runMergeUntilMerged(harness);
         if (tail.status !== "merged") throw new Error("unreachable");
         expect(tail.trigger).toBe("mature");
         expect(tail.headerHash).toBe(queuedHeaderHashes[0]);

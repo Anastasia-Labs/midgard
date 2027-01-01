@@ -237,9 +237,8 @@ export const deriveTransitionTraceReplayEvidence = async ({
           "representable_field_shape",
         );
       const valid =
-        source.phase === "L2Transaction"
-          ? source.entry.validity === "TxIsValid"
-          : source.entry.value.verdict === "ForcedTxValid";
+        source.phase === "L2Transaction" ||
+        source.entry.value.verdict === "ForcedTxValid";
       if (valid) {
         const full =
           source.phase === "ForcedTransaction"

@@ -45,7 +45,6 @@ import {
 } from "./landed-state-queue.reads.js";
 
 export {
-  findLandedBlock,
   findLandedStateQueueHeaderOutRef,
   isLandedStateQueueHeaderLive,
   landedStateQueueTail,

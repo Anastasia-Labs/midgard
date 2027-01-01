@@ -121,7 +121,7 @@ const failureOutcome = (
 });
 
 /**
- * Handles Wave 6b-Part1 O(1) semantic failures (`59n/66n`, `56n/63n`, `87n`),
+ * Handles O(1) semantic failures (`59n/66n`, `56n/63n`, `87n`),
  * `87n` `stagedExpModGcd` success/GCD-failure when any arg is compacted or
  * doesn't fit direct, and reveals small compacted bytes/scalars for direct
  * BLS builtins (`59n/66n`, `56n/63n`).

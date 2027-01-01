@@ -238,7 +238,7 @@ const POOL_FIXTURE = readFixture<{
 /** `{ kind, ...fields }` as a Lucid enum value: a literal or `{ Kind: {...} }`. */
 const enumValueOf = (
   tagged: Tagged,
-  field: (name: string, value: string) => bigint | string,
+  field: (value: string) => bigint | string,
 ): unknown => {
   const { kind, ...fields } = tagged;
   const entries = Object.entries(fields);
@@ -246,14 +246,14 @@ const enumValueOf = (
     ? kind
     : {
         [kind]: Object.fromEntries(
-          entries.map(([name, value]) => [snake(name), field(name, value)]),
+          entries.map(([name, value]) => [snake(name), field(value)]),
         ),
       };
 };
 
-const integerField = (_name: string, value: string): bigint => BigInt(value);
+const integerField = (value: string): bigint => BigInt(value);
 
-const statusField = (_name: string, value: string): string => value;
+const statusField = (value: string): string => value;
 
 const parametersOf = (golden: ParametersGolden): DaAvailabilityParameters => {
   const { responseGeometry, ...amounts } = golden;

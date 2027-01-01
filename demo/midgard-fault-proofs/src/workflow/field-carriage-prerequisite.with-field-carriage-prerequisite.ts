@@ -7,8 +7,10 @@ import { sameJson } from "./identity.js";
 import {
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAction,
+  type FraudProofWorkflowAdapterContext,
   type FraudProofWorkflowPreflight,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
+import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
   bindWorkflowPreflightTransaction,
@@ -17,9 +19,6 @@ import {
   requireReferenceOnlyScriptWitnesses,
   submitCapturedTransaction,
 } from "./transaction-boundary.js";
-
-const cacheKey = (workflowId: string, actionId: string): string =>
-  `${workflowId}\u0000${actionId}`;
 
 type CarriageLayer = Readonly<{
   prerequisite: FieldCarriagePrerequisitePort<FraudProofCatalogueCategoryName>;
@@ -86,6 +85,19 @@ export const withFieldCarriagePrerequisite = <
     Readonly<{ transaction: LocallyEvaluatedTransaction }>
   >();
   const delegatedCarriageKeys = new Set<string>();
+  const stepFor = (
+    context: FraudProofWorkflowAdapterContext,
+    baseAction: FraudProofWorkflowAction,
+  ) => ({
+    headerHash: context.identity.target.headerHash,
+    holder: holderOf(
+      context.workflowId,
+      category,
+      context.identity.target.headerHash,
+    ),
+    baseAction,
+    artifact: context.artifact,
+  });
   const adapter: FraudProofFamilyWorkflowAdapter = {
     category,
     prepare: async (input) => await rootBase.prepare(input),
@@ -110,16 +122,7 @@ export const withFieldCarriagePrerequisite = <
       ) {
         return observed;
       }
-      const step = {
-        headerHash: context.identity.target.headerHash,
-        holder: holderOf(
-          context.workflowId,
-          category,
-          context.identity.target.headerHash,
-        ),
-        baseAction: observed.action,
-        artifact: context.artifact,
-      };
+      const step = stepFor(context, observed.action);
       for (const layer of layers) {
         const inspection = await layer.prerequisite.inspect(step);
         if (inspection.kind === "required") {
@@ -133,16 +136,7 @@ export const withFieldCarriagePrerequisite = <
     },
     preflight: async (context) => {
       if (!isAnyCarriagePrerequisiteAction(context.action)) {
-        const step = {
-          headerHash: context.identity.target.headerHash,
-          holder: holderOf(
-            context.workflowId,
-            category,
-            context.identity.target.headerHash,
-          ),
-          baseAction: context.action,
-          artifact: context.artifact,
-        };
+        const step = stepFor(context, context.action);
         for (const layer of layers) {
           const inspection = await layer.prerequisite.inspect(step);
           if (inspection.kind === "required" || inspection.kind === "pending") {
@@ -168,16 +162,7 @@ export const withFieldCarriagePrerequisite = <
           `${category} field prerequisite has no base action`,
         );
       }
-      const step = {
-        headerHash: context.identity.target.headerHash,
-        holder: holderOf(
-          context.workflowId,
-          category,
-          context.identity.target.headerHash,
-        ),
-        baseAction: observed.action,
-        artifact: context.artifact,
-      };
+      const step = stepFor(context, observed.action);
       let targetLayer: CarriageLayer | undefined;
       for (const layer of layers) {
         const inspection = await layer.prerequisite.inspect(step);

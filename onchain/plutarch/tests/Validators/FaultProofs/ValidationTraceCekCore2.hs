@@ -45,11 +45,6 @@ blsExprHash tag l r =
 blsMlValH :: ByteString -> ByteString
 blsMlValH e = valueHash ("\x82\x05" <> cborItem e)
 
--- BLS12-381 G1/G2 generator constants (matching CekMachine2.hs:409-413)
-g1GenBS, g2GenBS :: ByteString
-g1GenBS = hexBS "97f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb"
-g2GenBS = hexBS "93e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc51051c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8"
-
 g1GenWit, g2GenWit :: Data
 g1GenWit = Constr 0 [B (hexBS "9f09ff"), B (hexBS "583097f1d3a73197d7942695638c4fa9ac0fc3688c4f9774b905a14e3a3f171bac586c55e83ff97a1aeffb3af00adb22c6bb")]
 g2GenWit = Constr 0 [B (hexBS "9f0aff"), B (hexBS "5f584093e02b6052719f607dacd3a088274f65596bd0d09920b61ab5da61bbdc7f5049334cf11213945d57e5ac7d055d042b7e024aa2b2f08f0a91260805272dc510515820c6e47ad4fa403b02b4510b647ae3d1770bac0326a805bbefd48056c8c121bdb8ff")]

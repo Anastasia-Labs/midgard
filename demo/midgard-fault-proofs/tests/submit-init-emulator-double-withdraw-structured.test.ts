@@ -6,7 +6,6 @@
 import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,7 +15,6 @@ import {
   deriveDoubleWithdrawMembership,
   planDoubleWithdrawStructuredEvidence,
 } from "../src/double-withdraw/index.js";
-import type { ResolvedProverSigner } from "../src/runtime.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import {
   FIRST_ID,
@@ -36,75 +34,11 @@ import {
 import { makeHeader } from "./support/emulator/header-fixtures.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
-import { buildAndSubmit } from "./support/submit-steps.js";
-
-const oversizedWithdrawalInfo = (
-  outRef: SDK.OutputReference,
-  saltByte: string,
-): SDK.WithdrawalInfo => {
-  const tokenAssets = new Map<string, Map<string, bigint>>(
-    Array.from({ length: 100 }, (_, i) => [
-      `${i.toString(16).padStart(4, "0")}${saltByte.repeat(26)}`,
-      new Map([[i.toString(16).padStart(64, "0"), BigInt(i + 1)]]),
-    ]),
-  );
-  const payoutDatumBytes = 12_000;
-  return {
-    body: {
-      l2_outref: outRef,
-      l2_owner: "21".repeat(28),
-      l2_value: new Map([["", new Map([["", 100_000_000n]])], ...tokenAssets]),
-      l1_address: {
-        paymentCredential: { PublicKeyCredential: ["41".repeat(28)] },
-        stakeCredential: null,
-      },
-      l1_datum: {
-        InlineDatum: {
-          data: Array.from(
-            { length: Math.ceil(payoutDatumBytes / 64) },
-            (_, i) => saltByte.repeat(Math.min(64, payoutDatumBytes - i * 64)),
-          ),
-        },
-      },
-    },
-    signature: ["51".repeat(32), "61".repeat(64)],
-    validity: "WithdrawalIsValid",
-  };
-};
-
-const publishStructuredDatums = async ({
-  lucid,
-  signer,
-  datums,
-}: {
-  readonly lucid: LucidEvolution;
-  readonly signer: ResolvedProverSigner;
-  readonly datums: readonly string[];
-}): Promise<UTxO[]> => {
-  const published: UTxO[] = [];
-  for (const datum of datums) {
-    signer.selectWallet(lucid);
-    const unsigned = await lucid
-      .newTx()
-      .pay.ToAddressWithData(
-        signer.proofMaterialsAddress,
-        { kind: "inline", value: datum },
-        { lovelace: 100_000_000n },
-      )
-      .complete({ localUPLCEval: true });
-    const signed = await unsigned.sign.withWallet().complete();
-    const txHash = await signed.submit();
-    await lucid.awaitTx(txHash);
-    const utxo = (await lucid.utxosAt(signer.proofMaterialsAddress)).find(
-      (candidate) => candidate.txHash === txHash && candidate.datum === datum,
-    );
-    if (utxo === undefined) {
-      throw new Error("published structured evidence datum disappeared");
-    }
-    published.push(utxo);
-  }
-  return published;
-};
+import { oversizedWithdrawalInfo } from "./support/structured-withdrawal-evidence.js";
+import {
+  buildAndSubmit,
+  publishStructuredDatums,
+} from "./support/submit-steps.js";
 
 describe("double-withdraw steps 01 & 02 StructuredEvidence / InlineEvidence", () => {
   it("convicts via StructuredEvidence on two oversized >16 KB payable leaves and supports InlineEvidence", async () => {

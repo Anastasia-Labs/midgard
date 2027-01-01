@@ -11,16 +11,12 @@ import {
   type AvailabilityFixture,
 } from "./helpers/availability-challenge-emulator.js";
 
-// ---------------------------------------------------------------------------
-// File-local helpers.
-// ---------------------------------------------------------------------------
-
 /** The ledger and budget bounds every submitted transaction meets. */
-export const MAX_SIGNED_BYTES = 15_872;
+const MAX_SIGNED_BYTES = 15_872;
 
-export const MAX_MEMORY = 13_200_000n;
+const MAX_MEMORY = 13_200_000n;
 
-export const MAX_STEPS = 8_000_000_000n;
+const MAX_STEPS = 8_000_000_000n;
 
 export type Measurement = {
   readonly signedBytes: number;

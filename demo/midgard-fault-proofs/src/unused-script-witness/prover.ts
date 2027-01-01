@@ -17,8 +17,11 @@ import {
   allPurposesWalkTransitions,
   isAllPurposesPagedRole,
 } from "../direct-purpose-family/all-purposes-walk.js";
-import { allPurposesFieldPlans } from "../direct-purpose-family/all-purposes-walk.support.js";
-import type { DirectPurposeTransition } from "../direct-purpose-family/custody.js";
+import { ALL_PURPOSES_FIELDS } from "../direct-purpose-family/all-purposes-walk.support.js";
+import {
+  directPurposeFieldPlans,
+  type DirectPurposeTransition,
+} from "../direct-purpose-family/custody.js";
 import type {
   DirectPurposeContracts,
   DirectPurposeRole,
@@ -103,11 +106,12 @@ const chooseWitness = (
     return null;
   const reached = new Set(hashes);
   const recorded = recordedScriptIndex(material);
-  const count = BigInt(material.fields[6]!.length);
   const candidates = [
     ...new Set([
       ...(recorded === null ? [] : [recorded]),
-      ...Array.from({ length: Number(count) }, (_, index) => BigInt(index)),
+      ...Array.from({ length: material.fields[6]!.length }, (_, index) =>
+        BigInt(index),
+      ),
     ]),
   ].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
   for (const scriptIndex of candidates) {
@@ -129,7 +133,7 @@ const chooseWitness = (
 
 export type UnusedScriptWitnessProofPlan = {
   readonly evidence: DirectPurposeSourceEvidence;
-  readonly plan: ReturnType<typeof allPurposesFieldPlans>;
+  readonly plan: ReturnType<typeof directPurposeFieldPlans>;
   readonly scriptIndex: bigint;
   /** The bind and source custody as the shared kit plans it, for paging. */
   readonly source: readonly DirectPurposeTransition[];
@@ -162,10 +166,11 @@ export const prepareUnusedScriptWitnessProof = async ({
 }): Promise<UnusedScriptWitnessProofPlan> => {
   const roles = unusedScriptWitnessContractRoles(contracts);
   const evidence = await buildDirectSourceIndexEvidence(material);
-  const plan = allPurposesFieldPlans(
-    UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL,
+  const plan = directPurposeFieldPlans(
     material,
     prover,
+    ALL_PURPOSES_FIELDS,
+    UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL,
   );
   const chosen =
     scriptIndex ??

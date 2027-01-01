@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   definitiveCliFailure,
-  drained,
   drainResidue,
   FatalJourneyError,
   type WithdrawalRecord,
@@ -13,6 +12,7 @@ import {
   exited,
   fakeContext,
   flush,
+  idle,
   json,
   makeJourney,
   removeFakeContexts,
@@ -50,11 +50,7 @@ describe("journey transfers never spend an output their withdrawals claimed", ()
     const first = makeJourney(context, { runCli: scriptedCli(crash).runCli });
     first.journey.journal.set("withdrawal:W3", withdrawal("userC", "cc#0"));
     first.journey.journal.set("withdrawal:W1", withdrawal("userA", "aa#0"));
-    // Journaled before withdrawal intents recorded their user.
-    first.journey.journal.set("withdrawal:W0", {
-      l2OutRef: "dd#1",
-      l1Address: "addr_test1",
-    });
+    first.journey.journal.set("withdrawal:W0", withdrawal("userC", "dd#1"));
     const firstCli = scriptedCli(crash);
     void makeJourney(context, { runCli: firstCli.runCli }).journey.transfer(
       "T7",
@@ -90,24 +86,6 @@ describe("journey transfers never spend an output their withdrawals claimed", ()
     }).journey;
     await waiting.waitTransfer(record, "committed");
     expect(resubmit.calls[0]!.args).toEqual(firstCli.calls[0]!.args);
-  });
-
-  it("resumes a transfer journaled before exclusions with none", async () => {
-    const context = fakeContext();
-    const cli = scriptedCli(() => exited(0, transferResult));
-    const { journey } = makeJourney(context, { runCli: cli.runCli });
-    journey.journal.set("withdrawal:W3", withdrawal("userC", "cc#0"));
-    journey.journal.set("transfer:T7", {
-      submissionId: "run1-T7",
-      from: "userC",
-      to: "userB",
-      value: { lovelace: "5000000" },
-    });
-    const record = await journey.transfer("T7", "userC", "userB", {
-      lovelace: 5_000_000n,
-    });
-    expect(excludedIn(cli.calls[0]!.args)).toEqual([]);
-    expect(record).not.toHaveProperty("excludeOutRefs");
   });
 });
 
@@ -207,25 +185,8 @@ describe("journey waits know every status", () => {
 });
 
 describe("journey drain and payout name the settlement worker's state", () => {
-  const idle = {
-    pendingPool: { txs: "0" },
-    localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
-    stateQueue: {
-      queueLength: 0,
-      unconfirmedSubmittedBlockTxHash: null,
-    },
-    pendingBlockFinalizations: { oldestActive: null },
-    settlement: {
-      state: "waiting",
-      inFlightTxs: "0",
-      readyWithdrawals: "0",
-      readyDeposits: "0",
-    },
-  };
-
   it("is drained only once no stateless settlement work remains", () => {
     expect(drainResidue(idle)).toEqual([]);
-    expect(drained(idle)).toBe(true);
     const { settlement: _settlement, ...withoutSettlement } = idle;
     expect(drainResidue(withoutSettlement)).toEqual([
       "settlement.inFlightTxs is missing",
@@ -241,7 +202,6 @@ describe("journey drain and payout name the settlement worker's state", () => {
         readyDeposits: "0",
       },
     };
-    expect(drained(busy)).toBe(false);
     expect(drainResidue(busy)).toEqual([
       'settlement.inFlightTxs is "2"',
       'settlement.readyWithdrawals is "1"',

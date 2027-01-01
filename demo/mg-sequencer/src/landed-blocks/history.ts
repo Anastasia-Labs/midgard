@@ -12,7 +12,6 @@ import type { FactStore, View } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
-import type { StateQueueProjectionConfig } from "../l1-state-queue/config.js";
 import {
   type LandedStateQueueElement,
   stateQueueHistoryIn,
@@ -86,7 +85,6 @@ export type QueueHistory = Readonly<{
 /** The retained queue elements at `view`; fails `ViewMoved` if the follower left it. */
 export const readQueueHistory = (
   store: Pick<FactStore, "dialect" | "transaction">,
-  _config: StateQueueProjectionConfig,
   view: View,
 ) =>
   Effect.gen(function* () {

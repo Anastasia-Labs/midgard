@@ -312,7 +312,6 @@ export const startDaTestMember = async (input: {
     node,
     peerId: node.peerId,
     signerIndex: input.signerIndex,
-    topics,
     /** Queues what the step would do until `release`. */
     hold(step: DaTestMemberStep): void {
       modes[step] = "held";

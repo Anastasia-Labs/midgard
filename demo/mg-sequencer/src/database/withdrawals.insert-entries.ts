@@ -97,7 +97,6 @@ const projectedEventsTable = {
   awaitingStatus: Status.Awaiting,
   projectedStatus: Status.Projected,
   terminalStatus: Status.Finalized,
-  entitySingular: "withdrawal",
   entityPlural: "withdrawals",
   idLabel: "event_id",
   touchUpdatedAt: true,

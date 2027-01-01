@@ -2,9 +2,7 @@
  * `input-set-uniqueness` thread init.
  *
  * Delegates to the shared `buildResolvedInit` in `src/submit-init.ts` with
- * the family's explicit contracts record and catalogue category: the
- * `inputSetUniqueness` entry in the production `buildInit` category union is
- * parent-owned and lands at registration.
+ * the family's explicit contracts record and catalogue category.
  */
 import type {
   ResolvedInitBuild,

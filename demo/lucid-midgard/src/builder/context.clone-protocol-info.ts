@@ -16,6 +16,7 @@ import type {
   ProviderDiagnostics,
 } from "../provider.js";
 import { isKnownNetwork, knownNetworkId } from "../provider/convenience.js";
+import { cloneSupportedScriptLanguages } from "../provider/payload.js";
 import type { MidgardWallet } from "../wallet.js";
 
 export type BuilderState = {
@@ -137,11 +138,6 @@ export const stateNetworkId = (state: BuilderState): bigint => {
   }
   return state.networkId;
 };
-
-export const cloneSupportedScriptLanguages = (
-  languages: readonly ProtocolScriptLanguage[],
-): readonly ProtocolScriptLanguage[] =>
-  languages.map(({ name, tag }) => ({ name, tag }));
 
 export const cloneProtocolInfo = (
   info: MidgardProtocolInfo,

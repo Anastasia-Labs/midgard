@@ -28,7 +28,6 @@ type received struct {
 
 type harness struct {
 	t      *testing.T
-	node   *mocknode.Node
 	socket string
 	in     *io.PipeWriter
 	frames chan received
@@ -49,12 +48,12 @@ func startNode(t *testing.T) (*mocknode.Node, string) {
 }
 
 // startSidecar runs one session in-process over pipes.
-func startSidecar(t *testing.T, node *mocknode.Node, socket string) *harness {
+func startSidecar(t *testing.T, socket string) *harness {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	h := &harness{
-		t: t, node: node, socket: socket, in: inW,
+		t: t, socket: socket, in: inW,
 		frames: make(chan received, 1024), status: make(chan int, 1), stop: make(chan struct{}),
 	}
 	go func() {
@@ -89,14 +88,7 @@ func startSidecar(t *testing.T, node *mocknode.Node, socket string) *harness {
 
 func (h *harness) sendRaw(header any, payload []byte) {
 	h.t.Helper()
-	encoded, err := cbor.Marshal(header)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	var lengths [8]byte
-	binary.BigEndian.PutUint32(lengths[0:4], uint32(len(encoded)))
-	binary.BigEndian.PutUint32(lengths[4:8], uint32(len(payload)))
-	if _, err := h.in.Write(append(append(lengths[:], encoded...), payload...)); err != nil {
+	if _, err := h.in.Write(mustFrame(h.t, header, payload)); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -212,8 +204,8 @@ func extend(t *testing.T, node *mocknode.Node, count int, branch uint64) []mockn
 }
 
 func TestHelloRefusesUnsupportedVersionAndMalformedFirstFrame(t *testing.T) {
-	node, socket := startNode(t)
-	h := startSidecar(t, node, socket)
+	_, socket := startNode(t)
+	h := startSidecar(t, socket)
 	// Version 2 is the frame protocol before the mempool listing: an old
 	// client is refused at hello.
 	h.sendRaw(map[string]any{"type": "hello", "version": protocolVersion - 1, "socketPath": socket, "networkMagic": testMagic}, nil)
@@ -225,14 +217,14 @@ func TestHelloRefusesUnsupportedVersionAndMalformedFirstFrame(t *testing.T) {
 	}
 	h.status <- 0
 
-	h2 := startSidecar(t, node, socket)
+	h2 := startSidecar(t, socket)
 	h2.sendRaw(map[string]any{"type": "cs_ack", "stream": 1, "seq": 0}, nil)
 	if f := h2.expect("fatal"); f.header["code"] != "malformed_frame" {
 		t.Fatalf("got %v", f.header)
 	}
 	h2.status <- <-h2.status
 
-	h3 := startSidecar(t, node, socket)
+	h3 := startSidecar(t, socket)
 	h3.sendRaw(map[string]any{"type": "hello", "version": protocolVersion, "socketPath": socket, "networkMagic": testMagic, "requestDeadlineMs": testDeadlineMs, "extra": 1}, nil)
 	if f := h3.expect("fatal"); f.header["code"] != "malformed_frame" {
 		t.Fatalf("unknown hello key admitted: %v", f.header)
@@ -240,7 +232,7 @@ func TestHelloRefusesUnsupportedVersionAndMalformedFirstFrame(t *testing.T) {
 	h3.status <- <-h3.status
 
 	for _, deadline := range []any{nil, 0} {
-		h4 := startSidecar(t, node, socket)
+		h4 := startSidecar(t, socket)
 		hello := map[string]any{"type": "hello", "version": protocolVersion, "socketPath": socket, "networkMagic": testMagic}
 		if deadline != nil {
 			hello["requestDeadlineMs"] = deadline
@@ -255,7 +247,7 @@ func TestHelloRefusesUnsupportedVersionAndMalformedFirstFrame(t *testing.T) {
 
 func TestHelloReportsUnreachableNode(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), "absent.socket")
-	h := startSidecar(t, nil, socket)
+	h := startSidecar(t, socket)
 	h.sendRaw(map[string]any{"type": "hello", "version": protocolVersion, "socketPath": socket, "networkMagic": testMagic, "requestDeadlineMs": testDeadlineMs}, nil)
 	if f := h.expect("fatal"); f.header["code"] != "node_unreachable" {
 		t.Fatalf("got %v", f.header)
@@ -275,7 +267,7 @@ func TestHelloReportsARefusedHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(node.Close)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.sendRaw(map[string]any{"type": "hello", "version": protocolVersion, "socketPath": socket, "networkMagic": testMagic, "requestDeadlineMs": testDeadlineMs}, nil)
 	if f := h.expect("fatal"); f.header["code"] != "node_handshake_failed" {
 		t.Fatalf("got %v", f.header)
@@ -304,7 +296,7 @@ func TestHelloReportsAConnectionDroppedDuringTheHandshake(t *testing.T) {
 			_ = conn.Close()
 		}
 	}()
-	h := startSidecar(t, nil, socket)
+	h := startSidecar(t, socket)
 	h.sendRaw(map[string]any{"type": "hello", "version": protocolVersion, "socketPath": socket, "networkMagic": testMagic, "requestDeadlineMs": testDeadlineMs}, nil)
 	if f := h.expect("fatal"); f.header["code"] != "node_connection_lost" {
 		t.Fatalf("got %v", f.header)
@@ -338,7 +330,7 @@ func TestHandshakeFailureCodeSeparatesRefusalsFromConnectionDrops(t *testing.T) 
 func TestIntersectsOnTheFirstKnownPointOfTheList(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 5, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	unknown := []any{uint64(999), bytes.Repeat([]byte{1}, 32)}
 	opened := h.open(1, []any{unknown, point(blocks[2]), []any{}}, 0, 10)
@@ -374,7 +366,7 @@ func TestIntersectsOnTheFirstKnownPointOfTheList(t *testing.T) {
 func TestInitialRollbackIsDeliveredUnlessTheFirstPointIsTheIntersection(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 6, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	if f := h.open(1, []any{point(blocks[3]), point(blocks[1])}, 7, 10); f.header["type"] != "cs_opened" {
 		t.Fatalf("got %v", f.header)
@@ -411,7 +403,7 @@ func TestNonConformantFirstReplyIsAProtocolViolation(t *testing.T) {
 			node, socket := startNode(t)
 			blocks := extend(t, node, 4, 0)
 			node.SetFirstReply(first)
-			h := startSidecar(t, node, socket)
+			h := startSidecar(t, socket)
 			h.hello()
 			if f := h.open(1, []any{point(blocks[1])}, 0, 10); f.header["type"] != "cs_opened" {
 				t.Fatalf("got %v", f.header)
@@ -430,7 +422,7 @@ func TestNonConformantFirstReplyIsAProtocolViolation(t *testing.T) {
 func TestCreditWindowBoundsRequestsAndFrames(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 40, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	if f := h.open(1, []any{[]any{}}, 100, 5); f.header["type"] != "cs_opened" {
 		t.Fatalf("got %v", f.header)
@@ -472,7 +464,7 @@ func TestCreditWindowBoundsRequestsAndFrames(t *testing.T) {
 func TestSustainedPipelinedCatchUpDeliversEveryBlock(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 600, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	if f := h.open(1, []any{[]any{}}, 0, maxWindow); f.header["type"] != "cs_opened" {
 		t.Fatalf("got %v", f.header)
@@ -486,7 +478,7 @@ func TestSustainedPipelinedCatchUpDeliversEveryBlock(t *testing.T) {
 func TestRollbackIsOrderedInTheSequence(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 10, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	h.open(1, []any{[]any{}}, 0, 50)
 	for i, block := range blocks {
@@ -511,7 +503,7 @@ func TestRollbackIsOrderedInTheSequence(t *testing.T) {
 func TestCloseAnswersOkAndNothingFollows(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 30, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	h.open(1, []any{[]any{}}, 0, 3)
 	for i := range 3 {
@@ -535,7 +527,7 @@ func TestCloseAnswersOkAndNothingFollows(t *testing.T) {
 func TestConcurrentStreamsUseAuxiliaryConnections(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 6, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	h.open(1, []any{[]any{}}, 0, 1)
 	h.forward(1, 1, blocks[0])
@@ -554,7 +546,7 @@ func TestConcurrentStreamsUseAuxiliaryConnections(t *testing.T) {
 func TestResumeAfterRestartHasNoGapAndNoDuplicate(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 12, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	h.open(1, []any{[]any{}}, 0, 4)
 	for i := range 4 {
@@ -567,7 +559,7 @@ func TestResumeAfterRestartHasNoGapAndNoDuplicate(t *testing.T) {
 	close(h.stop)
 	<-h.status
 	h.status <- 0
-	r := startSidecar(t, node, socket)
+	r := startSidecar(t, socket)
 	r.hello()
 	opened := r.open(1, []any{point(blocks[5]), point(blocks[1]), []any{}}, 6, 4)
 	samePoint(t, opened.header["point"], blocks[5])
@@ -582,7 +574,7 @@ func TestResumeAfterRestartHasNoGapAndNoDuplicate(t *testing.T) {
 	r.status <- 0
 	node.Rollback(8)
 	fork := extend(t, node, 2, 1)
-	q := startSidecar(t, node, socket)
+	q := startSidecar(t, socket)
 	q.hello()
 	opened = q.open(1, []any{point(blocks[9]), point(blocks[7]), []any{}}, 10, 4)
 	samePoint(t, opened.header["point"], blocks[7])
@@ -636,7 +628,7 @@ func TestBlockBodyMustMatchItsHeader(t *testing.T) {
 func TestLocalStateQueryReturnsRawAnswers(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 3, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	query := func(name string, extra map[string]any) received {
 		header := map[string]any{"type": "lsq_query", "id": h.id(), "query": name}
@@ -693,7 +685,7 @@ func TestLocalStateQueryReturnsRawAnswers(t *testing.T) {
 func TestSlowLedgerRequestsTimeOutAndTheSessionLivesOn(t *testing.T) {
 	node, socket := startNode(t)
 	blocks := extend(t, node, 3, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.helloWithDeadline(300)
 	h.open(1, []any{[]any{}}, 0, 10)
 	for i, block := range blocks {
@@ -760,7 +752,7 @@ func TestSlowLedgerRequestsTimeOutAndTheSessionLivesOn(t *testing.T) {
 
 func TestSubmitAndMonitor(t *testing.T) {
 	node, socket := startNode(t)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	tx, txID, err := mocknode.SampleTx()
 	if err != nil {
@@ -797,7 +789,7 @@ func TestSubmitAndMonitor(t *testing.T) {
 
 func TestMempoolListing(t *testing.T) {
 	node, socket := startNode(t)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	var payload []byte
 	list := func() [][]byte {
@@ -842,7 +834,7 @@ func TestMempoolListing(t *testing.T) {
 func TestNodeLossIsFatal(t *testing.T) {
 	node, socket := startNode(t)
 	extend(t, node, 2, 0)
-	h := startSidecar(t, node, socket)
+	h := startSidecar(t, socket)
 	h.hello()
 	node.DropConnections()
 	if f := h.expect("fatal"); f.header["code"] != "node_connection_lost" {
@@ -866,8 +858,8 @@ func TestMalformedFramesAreRefused(t *testing.T) {
 		"invalid window": mustFrame(t, map[string]any{"type": "cs_open", "id": 1, "stream": 1, "points": []any{[]any{}}, "startSeq": 0, "window": 101}, nil),
 	} {
 		t.Run(name, func(t *testing.T) {
-			node, socket := startNode(t)
-			h := startSidecar(t, node, socket)
+			_, socket := startNode(t)
+			h := startSidecar(t, socket)
 			h.hello()
 			if _, err := h.in.Write(frame); err != nil {
 				t.Fatal(err)

@@ -14,20 +14,11 @@ import {
   headerFixture,
   observation,
 } from "./fault-decision-bridge.observation.js";
-import { operations } from "./fault-decision-bridge.released-fixture.js";
-
-const detectorFailures = (observability: ReturnType<typeof operations>) =>
-  observability.api
-    .status()
-    .activeAlerts.filter(({ code }) => code === "fault_detector_failed")
-    .map(({ subjectDigest }) => subjectDigest);
-
-const detectorFailureRecords = (observability: ReturnType<typeof operations>) =>
-  observability.api
-    .diagnostics({ kind: "alert" })
-    .records.filter(
-      (record) => "code" in record && record.code === "fault_detector_failed",
-    );
+import {
+  detectorFailureRecords,
+  detectorFailures,
+  operations,
+} from "./fault-decision-bridge.released-fixture.js";
 
 /** A queue of two headers, and the same queue after a rollback dropped the
  * second. A detector failed on both, and neither is decided: replaying the

@@ -12,7 +12,7 @@ import {
   stringArray,
 } from "mg-sequencer/artifact-schema";
 
-import { parseLowerHex64 } from "./summary-artifact.assert-environment-fingerprint.js";
+import { parseLowerHex64 } from "../../e2e/runner.parse-child-process-cleanup.js";
 import { type E2EL2StressTransaction } from "./types.js";
 
 const assertCorpusRow = (value: unknown, label: string): void => {

@@ -20,9 +20,6 @@ Optimisations over the Aiken source:
   and builds the @DataSummaryV1@ with 'pintegerNode'.
 * 'pprevalidatedDefiniteStep' links no measure-stage code and
   'pprevalidatedGrammarStep' links no blob-streaming or Blake2b code.
-
-K116 slice 2 of 3 for @cek-data@; K117 builds @cek-data-traverse-v1@ over
-this module, "Midgard.Lib.CekData.Bytes", and "Midgard.Lib.CekData.Frame".
 -}
 module Midgard.Lib.CekData.Integer (
   version,

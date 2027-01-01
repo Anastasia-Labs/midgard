@@ -10,9 +10,6 @@ for the @direct_script_derivation@ families:
 * @onchain/aiken/lib/midgard/fraud-proofs/direct-script-derivation/redeemer-scan.ak@
   (@scan_batch@, @is_redeemer_bearing_language_v1@, @initial_scan_v1@,
   @certify_v1@, @advance_v1@, @decision_v1@)
-
-Reused by @P037-unused_redeemer@, @P038-missing_redeemer@, and downstream DSD
-claim/scan lanes.
 -}
 module Midgard.FaultProof.DirectScriptDerivation.RedeemerScan (
   -- * Constants

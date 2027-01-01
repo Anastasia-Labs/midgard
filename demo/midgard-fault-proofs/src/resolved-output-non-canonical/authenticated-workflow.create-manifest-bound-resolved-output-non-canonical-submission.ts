@@ -1,4 +1,3 @@
-import { type FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import {
   PROOF_THREAD_SOURCE_KIND_ACCEPTED,
   PROOF_THREAD_SOURCE_KIND_FORCED,
@@ -6,9 +5,6 @@ import {
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
-import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
-import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import {
   required,
@@ -29,23 +25,17 @@ import { buildResolvedOutputNonCanonicalStep03 } from "./submit-step-03.js";
 import { buildResolvedOutputNonCanonicalStep04 } from "./submit-step-04.js";
 import { buildResolvedOutputNonCanonicalStep04Datum } from "./submit-step-04-datum.js";
 import { buildResolvedOutputNonCanonicalStep05 } from "./submit-step-05.js";
-import { type ResolvedOutputStage } from "./workflow.js";
 
 export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
   config,
-  observe,
   resolveStage,
-  stateQueueMutationLeaseCoordinator,
   materials,
 }: {
   readonly config: ManifestBoundResolvedOutputNonCanonicalConfig;
-  readonly observe: (identity: string) => Promise<ResolvedOutputStage>;
   readonly resolveStage: ResolvedOutputNonCanonicalRuntimeLoader["resolveStage"];
-  readonly stateQueueMutationLeaseCoordinator?: StateQueueMutationLeaseCoordinator;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => ({
-  observe,
   submit: async (
     action:
       | "submitInit"
@@ -55,8 +45,7 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
       | "submitStep03"
       | "submitReconstruction"
       | "submitStep04Datum"
-      | "submitStep05"
-      | "removeDescendants",
+      | "submitStep05",
     evidence: ResolvedOutputWorkflowEvidence,
   ) => {
     if (evidence.subject.transaction_id.length !== 64)
@@ -176,8 +165,6 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
         ),
         publishCarriage:
           resolvedOutputOpenedField(evidence)?.carriage === "RawUtxo",
-        publishedCarriageUtxos: stage.publishedCarriageUtxos,
-        certificateUtxo: stage.certificateUtxo,
         certificateReferenceScriptUtxo:
           config.referenceScripts.fieldPreimageCertificateMint,
         referenceScriptUtxo: config.referenceScripts.step02,
@@ -248,98 +235,19 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
         outputReference: result.nextThreadOutRef,
       };
     }
-    if (action === "submitStep05") {
-      const result = await buildResolvedOutputNonCanonicalStep05({
-        lucid: config.lucid,
-        contracts: config.contracts,
-        categoryId: config.binding.resolvedContracts.category.categoryId,
-        signer: config.signer,
-        threadOutRef: required(stage.threadOutRef, "step05 thread out-ref"),
-        evidence,
-        referenceScriptUtxo: config.referenceScripts.step05,
-        witnessReferenceScripts: config.referenceScripts.witnesses,
-      });
-      return {
-        transaction: result.transaction,
-        stage: "proven" as const,
-        txHash: result.transaction.txHash,
-        outputReference: null,
-      };
-    }
-    const result = await buildRemoveFraudulentBlock({
+    const result = await buildResolvedOutputNonCanonicalStep05({
       lucid: config.lucid,
-      blueprint: config.binding.blueprint,
-      deploymentInfo: config.binding.deploymentInfo,
-      network: config.binding.network,
-      signer: config.signer,
-      fraudCategory:
-        "resolvedOutputNonCanonical" as FraudProofCatalogueCategoryName,
-      fraudulentHeaderHash: config.binding.definition.headerHash,
-      requireReferenceScripts: true,
-      stateQueueMutationLeaseCoordinator:
-        stateQueueMutationLeaseCoordinator ??
-        (() => {
-          throw new Error(
-            "resolvedOutputNonCanonical production removal requires a state-queue mutation lease coordinator",
-          );
-        })(),
-      validFrom: stage.validFrom,
-      validTo: stage.validTo,
-    });
-    return {
-      transaction: result.transaction,
-      stateQueueMutationLease: result.stateQueueMutationLease,
-      // A removal of a successor leaves the fraud proof in place.
-      stage:
-        result.kind === "remove-target"
-          ? ("removed" as const)
-          : ("proven" as const),
-      txHash: result.transaction.txHash,
-      outputReference: null,
-    };
-  },
-  cancel: async (
-    current:
-      | "step01"
-      | "step01PreState"
-      | "step02"
-      | "step03"
-      | "reconstructing"
-      | "step04Datum",
-    evidence: ResolvedOutputWorkflowEvidence,
-  ) => {
-    const stage = await resolveStage({ action: "cancel", evidence });
-    const index = (
-      [
-        "step01",
-        "step01PreState",
-        "step02",
-        "step03",
-        "reconstructing",
-        "step04Datum",
-      ] as const
-    ).indexOf(current);
-    const result = await buildLinearFaultCancel({
-      lucid: config.lucid,
-      family: "resolved-output-non-canonical",
-      steps: config.contracts.steps,
-      computationThread: config.contracts.computationThread,
+      contracts: config.contracts,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
-      threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),
-      referenceScriptUtxo: [
-        config.referenceScripts.step01,
-        config.referenceScripts.step01PreState,
-        config.referenceScripts.step02,
-        config.referenceScripts.step03,
-        config.referenceScripts.step04,
-        config.referenceScripts.step04Datum,
-      ][index]!,
+      threadOutRef: required(stage.threadOutRef, "step05 thread out-ref"),
+      evidence,
+      referenceScriptUtxo: config.referenceScripts.step05,
       witnessReferenceScripts: config.referenceScripts.witnesses,
     });
     return {
       transaction: result.transaction,
-      stage: "cancelled" as const,
+      stage: "proven" as const,
       txHash: result.transaction.txHash,
       outputReference: null,
     };

@@ -1,13 +1,13 @@
 import { unlinkSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { compose } from "./chain.js";
+import { compose, L1_SERVICES } from "./chain.js";
 import { readJsonIfPresent, writeDurableJson } from "./durable.js";
 import type { ExecResult } from "./exec.js";
 import type { Layout, RunEnv } from "./layout.js";
 
 /** L1 containers of this run's compose project a drill may touch. */
-export type L1Service = "cardano-node" | "ogmios" | "kupo" | "postgres";
+export type L1Service = (typeof L1_SERVICES)[number];
 
 /** The compose calls a drill, and the restore it may owe, make. */
 export type ComposeDeps = {
@@ -29,19 +29,14 @@ export const composeDeps = (layout: Layout, run: RunEnv): ComposeDeps => ({
 });
 
 const COMPOSE_VERBS = new Set(["stop", "start", "pause", "unpause", "restart"]);
-const L1_SERVICES = new Set<string>([
-  "cardano-node",
-  "ogmios",
-  "kupo",
-  "postgres",
-]);
+const DRILL_SERVICES = new Set<string>(L1_SERVICES);
 
 /**
  * The only compose calls a drill makes: one lifecycle verb on one of this
  * project's L1 services. Never `down`, never a volume flag.
  */
 export const assertComposeAction = (verb: string, service: string) => {
-  if (!COMPOSE_VERBS.has(verb) || !L1_SERVICES.has(service))
+  if (!COMPOSE_VERBS.has(verb) || !DRILL_SERVICES.has(service))
     throw new Error(`refusing docker compose ${verb} ${service}`);
 };
 

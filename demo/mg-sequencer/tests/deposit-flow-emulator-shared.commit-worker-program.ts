@@ -215,9 +215,6 @@ export const makeGlobalsService = () =>
     }).pipe(Effect.provide(Globals.Default)),
   );
 
-/**
- * Extracts the end time from a state-queue datum fixture.
- */
 export const getStateQueueDatumEndTime = (datum: SDK.LinkedListNodeView) =>
   Effect.runPromise(
     Effect.gen(function* () {

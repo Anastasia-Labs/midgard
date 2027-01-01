@@ -12,9 +12,6 @@ export type WorkerHeartbeats = {
   readonly txQueueProcessor: number;
 };
 
-/**
- * Inputs required to evaluate node readiness.
- */
 export type ReadinessInput = {
   readonly nowMillis: number;
   readonly maxHeartbeatAgeMs: number;
@@ -46,9 +43,6 @@ export type ReadinessInput = {
   };
 };
 
-/**
- * Readiness outcome returned by the readiness endpoint/command.
- */
 export type ReadinessResult = {
   readonly ready: boolean;
   readonly reasons: readonly string[];

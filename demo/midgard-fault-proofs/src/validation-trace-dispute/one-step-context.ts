@@ -58,27 +58,9 @@ export type CekContextRoute = (typeof CEK_CONTEXT_ROUTES)[number];
  * authenticate, whose step the finalize it routes to (spend, mint, withdraw
  * or midgard) finalizes (one-step-context-followers.ts).
  */
-export const DRIVEN_CEK_CONTEXT_STAGES = [
-  "redeemerBegin",
-  "itemBind",
-  "reference",
-  "spend",
-  "output",
-  "signer",
-  "observerAuthenticate",
-  "mintInit",
-  "mintItem",
-  "redeemerSelectAuthenticate",
-  "finalizeAuthenticate",
-  "assemble",
-  "txInfo",
-  "seed",
-] as const;
+export const DRIVEN_CEK_CONTEXT_STAGES = CEK_CONTEXT_ROUTES;
 
 export type DrivenCekContextStage = (typeof DRIVEN_CEK_CONTEXT_STAGES)[number];
-
-const isDriven = (route: CekContextRoute): route is DrivenCekContextStage =>
-  (DRIVEN_CEK_CONTEXT_STAGES as readonly string[]).includes(route);
 
 /** A context step's resolution: each holder's datum state, as Data CBOR. */
 export type ValidationTraceContextStep = Readonly<{
@@ -317,7 +299,6 @@ export const planValidationTraceContextStep = ({
       ? planValidationTraceContextFinalization({ auxiliaryCbor, context })
       : undefined;
   if (
-    !isDriven(stage) ||
     (carried !== undefined && stage !== "observerAuthenticate") ||
     (stage === "observerAuthenticate" && observerOpeningCbor === undefined) ||
     (stage === "finalizeAuthenticate" && finalization === undefined)
@@ -339,7 +320,7 @@ export const planValidationTraceContextStep = ({
     nativeFactsCbor,
     executionCursor: integer(witness[2]),
     successorCbor: Data.to(
-      (stage as CekContextRoute) === "seed"
+      stage === "seed"
         ? new Constr(1, [
             bytes(successor[5]),
             integer(successor[7]),

@@ -8,7 +8,6 @@ import {
   midgardFieldCommitment,
   SCRIPT_BUDGET_BASIS,
 } from "@al-ft/midgard-core";
-import { encodeMidgardForcedTxCanonical } from "@al-ft/midgard-core/codec/forced";
 import { materializeMidgardForcedTxFromCanonical } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
@@ -16,7 +15,7 @@ import {
   forcedVerdictSubject,
   Proof,
 } from "@al-ft/midgard-sdk";
-import { Data, type RedeemerContext, type UTxO } from "@lucid-evolution/lucid";
+import { Data, type RedeemerContext } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { buildCommittedFieldShapeInit } from "../src/committed-field-shape/submit-committed-field-shape-init.js";
@@ -58,6 +57,7 @@ import {
   nativeTxWith,
   PHYSICAL_STEPS,
   protectedOutputCbor,
+  publishFamilyReferences,
   REASON,
   registeredContracts,
   signerCredentialHex,
@@ -73,7 +73,6 @@ import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { l2TransactionSourceCbor } from "./support/emulator/native-tx.js";
-import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.js";
 import { submitRawSignerWitnessScanTurn } from "./support/emulator/signer-witness-scan-raw-turn.js";
 import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
@@ -188,10 +187,8 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
         contracts: harness.contracts,
         anchorBlockUnit: predecessor.stateQueueBlockUnit,
         header: targetHeader,
-        hubOracle: predecessor.hubOracle,
         scheduler: predecessor.scheduler,
         activeOperatorNode: predecessor.activeOperatorNode,
-        activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
       });
       const setup = {
         fraudulentBlockOutRef: target.successorOutRef,
@@ -200,36 +197,20 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       const evidence = prepareProtectedOutputSignerMissingEvidence({
         subject: acceptedVerdictSubject(nativeTxId),
         outputIndex: 0n,
-        canonicalTransactionCbor:
-          "validity" in nativeTx
-            ? encodeMidgardNativeTxCanonical(nativeTx)
-            : encodeMidgardForcedTxCanonical(nativeTx),
+        canonicalTransactionCbor: encodeMidgardNativeTxCanonical(nativeTx),
       });
       expect(evidence.witnessCarriage).toBe("Certified");
       expect(evidence.signerPresent).toBe(false);
       coverage.scenario("maximum_supported_evidence");
 
-      const references: UTxO[] = [];
-      for (const [index, step] of steps.entries()) {
-        references.push(
-          (
-            await publishPlainReferenceScriptUtxo({
-              lucid: harness.funderLucid,
-              script: step.spendingScript,
-              label: `protected-output-signer-missing-${index.toString()}`,
-            })
-          ).utxo,
+      const { refs: references, certificateRef: certificateReference } =
+        await publishFamilyReferences(
+          harness,
+          steps,
+          "protected-output-signer-missing",
         );
-      }
-      const certificateReference = (
-        await publishPlainReferenceScriptUtxo({
-          lucid: harness.funderLucid,
-          script: harness.contracts.fieldPreimageCertificate.mintingScript,
-          label: "protected-output-signer-missing-certificate",
-        })
-      ).utxo;
-      const initThread = async () => {
-        const init = await captureEmulatorSubmission(harness.emulator, () =>
+      const initThread = () =>
+        captureEmulatorSubmission(harness.emulator, () =>
           buildAndSubmit(buildCommittedFieldShapeInit, {
             lucid: harness.proverLucid,
             blueprint: harness.realBlueprint,
@@ -247,8 +228,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
             witnessReferenceScripts: harness.witnessReferenceScripts,
           }),
         );
-        return init;
-      };
       const cancelInit = await initThread();
       await submitFamilyCancel("protected-output-signer-missing", {
         lucid: harness.proverLucid,

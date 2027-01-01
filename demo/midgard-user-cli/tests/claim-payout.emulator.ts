@@ -325,7 +325,6 @@ export const bootstrapClaimEmulator = async (options?: {
   };
 
   return {
-    deployer,
     user,
     recipient,
     refundTarget,
@@ -338,7 +337,6 @@ export const bootstrapClaimEmulator = async (options?: {
     funding,
     issuer,
     hubPolicy,
-    hubAddress,
     stateQueueScript,
     stateQueuePolicy,
     stateQueueAddress,

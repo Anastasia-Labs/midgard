@@ -170,23 +170,19 @@ export const buildLinearFaultFinalize = async ({
   }) satisfies BuildTxWithRedeemer;
   const funding = await fundStep(lucid, { signer, excluding: carriageUtxos });
   const signed = await completeStep(
-    proofMint.attach(
-      threadBurn.attach(
-        funding.tx
-          .collectFrom([threadUtxo], spendRedeemer)
-          .readFrom(referenceInputs)
-          .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
-          .mintAssets({ [fraudProofUnit]: 1n }, proofMintRedeemer)
-          .pay.ToContract(
-            fraudProof.spendingScriptAddress,
-            { kind: "inline", value: fraudProofDatum },
-            {
-              lovelace: threadUtxo.assets.lovelace ?? 0n,
-              [fraudProofUnit]: 1n,
-            },
-          ),
+    funding.tx
+      .collectFrom([threadUtxo], spendRedeemer)
+      .readFrom(referenceInputs)
+      .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
+      .mintAssets({ [fraudProofUnit]: 1n }, proofMintRedeemer)
+      .pay.ToContract(
+        fraudProof.spendingScriptAddress,
+        { kind: "inline", value: fraudProofDatum },
+        {
+          lovelace: threadUtxo.assets.lovelace ?? 0n,
+          [fraudProofUnit]: 1n,
+        },
       ),
-    ),
     funding,
   );
   if (spendLayout === undefined || threadMintRedeemerIndex === undefined) {

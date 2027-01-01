@@ -6,7 +6,6 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { witnessSetCompactCborOfL2Source } from "../field-opening.certify-fault-proof-field-carriage.js";
-import { parseContractDeploymentReferenceScriptAuthPolicyId } from "../inspect-contracts.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { MIN_ADA_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { MEMBERSHIP_WITNESS_ROLES } from "../workflow/family-definition.family-adapter-arm.js";
@@ -61,11 +60,6 @@ const boundFor = (context: AssemblyContext): BoundConfig => {
     hubOraclePolicyId: binding.resolvedContracts.hubOraclePolicyId,
     stateQueuePolicyId,
     fieldPreimageCertificatePolicyId: certificate.policyId,
-    referenceScriptAuthPolicyId:
-      parseContractDeploymentReferenceScriptAuthPolicyId(
-        binding.deploymentInfo,
-        "reference-script-auth minting",
-      ),
   });
   const references: MinAdaWorkflowReferenceScripts = {
     ...context.references,

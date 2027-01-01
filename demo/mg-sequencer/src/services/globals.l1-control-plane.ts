@@ -270,24 +270,22 @@ export const runRegisteredL1ControlPlaneHold = <A, E, R>(
       const watchdog = yield* Effect.forkDaemon(
         Effect.interruptible(holderOverrunWatchdog(scope, deadline)),
       );
-      const body = Effect.gen(function* () {
-        return yield* raceL1ControlPlaneHold(
-          effect,
-          awaitDeadline(deadline).pipe(
-            Effect.zipRight(
-              Effect.suspend(() =>
-                Ref.get(deadline).pipe(
-                  Effect.flatMap((deadline) =>
-                    Effect.fail(
-                      new L1ControlPlaneTimeoutError(scope, deadline.budgetMs),
-                    ),
+      const body = raceL1ControlPlaneHold(
+        effect,
+        awaitDeadline(deadline).pipe(
+          Effect.zipRight(
+            Effect.suspend(() =>
+              Ref.get(deadline).pipe(
+                Effect.flatMap((deadline) =>
+                  Effect.fail(
+                    new L1ControlPlaneTimeoutError(scope, deadline.budgetMs),
                   ),
                 ),
               ),
             ),
           ),
-        );
-      }).pipe(
+        ),
+      ).pipe(
         Effect.locally(CurrentL1ControlPlaneHold, {
           globals,
           scope,

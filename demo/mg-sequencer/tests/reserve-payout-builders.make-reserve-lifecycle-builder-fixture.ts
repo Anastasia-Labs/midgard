@@ -34,22 +34,19 @@ import {
 export const makeReserveLifecycleBuilderFixture = async ({
   settlementWithdrawalValidity = "WithdrawalIsValid",
   externalKind,
-  structuralLovelace = 2_000_000n,
   confirmedEnd = 1n,
   protectedUntil = 0n,
   scriptOwner = false,
   seedReserveLovelace,
-  plantedDatumReserve = false,
 }: {
   readonly settlementWithdrawalValidity?: SDK.WithdrawalValidity;
   readonly externalKind?: "Deposit" | "Withdrawal";
-  readonly structuralLovelace?: bigint;
   readonly confirmedEnd?: bigint;
   readonly protectedUntil?: bigint;
   readonly scriptOwner?: boolean;
   readonly seedReserveLovelace?: bigint;
-  readonly plantedDatumReserve?: boolean;
 } = {}) => {
+  const structuralLovelace = 2_000_000n;
   const operator = generateEmulatorAccount({
     lovelace: 30_000_000_000n,
   });
@@ -337,15 +334,6 @@ export const makeReserveLifecycleBuilderFixture = async ({
         assets: { lovelace: 3_000_000n, [withdrawalUnit]: 1n },
         inlineDatum: withdrawalDatumCbor,
       }),
-      ...(plantedDatumReserve
-        ? [
-            makeSeededScriptAccount({
-              address: contracts.reserve.spendingScriptAddress,
-              assets: { lovelace: 20_000_000n },
-              inlineDatum: Data.void(),
-            }),
-          ]
-        : []),
       ...(seedReserveLovelace !== undefined
         ? [
             makeSeededScriptAccount({

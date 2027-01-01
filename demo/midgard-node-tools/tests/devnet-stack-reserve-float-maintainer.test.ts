@@ -176,7 +176,7 @@ const emulatorChain = async () => {
       (sum, utxo) => sum + (utxo.assets.lovelace ?? 0n),
       0n,
     );
-  return { emulator, deps, state, drain, reserveOutputs, payerLovelace };
+  return { deps, state, drain, reserveOutputs, payerLovelace };
 };
 
 /** The production maintainer's shape: a fresh journal per read, one lock. */

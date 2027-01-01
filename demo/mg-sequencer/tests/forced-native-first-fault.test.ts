@@ -1,4 +1,3 @@
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   nativeFaultContext,
@@ -10,7 +9,10 @@ import { expect, it } from "vitest";
 
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
-import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
+import {
+  FORCED_VALIDATION,
+  forcedEntry,
+} from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
 import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
@@ -47,14 +49,7 @@ it.each([
           fixture.entries.map((e) => [e.outRef, e.output] as const),
         ),
         blockTime: new Date(nativeFaultContext.blockTimeMs),
-        validation: {
-          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
-          bucketConcurrency: 1,
-          slotForUnixTime: () => 100n,
-        },
+        validation: FORCED_VALIDATION,
       }),
     );
     expect(result!.rejectionCode).toBe(fixture.trace.rejectionCode);

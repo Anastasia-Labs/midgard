@@ -16,7 +16,6 @@ export * as ProcessedMempoolDB from "./processedMempool.js";
 export * as NodeSchema from "./schema.js";
 export * as StateQueueMutationLeasesDB from "./stateQueueMutationLeases.js";
 export * as TxRejectionsDB from "./txRejections.js";
-export * as CommonUtils from "./utils/common.js";
 export * as LedgerUtils from "./utils/ledger.js";
 export * as TxUtils from "./utils/tx.js";
 export * as UserEventsUtils from "./utils/user-events.js";

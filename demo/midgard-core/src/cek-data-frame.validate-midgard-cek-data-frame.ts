@@ -1,3 +1,4 @@
+import { uint32, uint64 } from "./cek-semantic.decode-midgard-cek-data-node.js";
 import {
   emptyMidgardCekDataListSummary,
   emptyMidgardCekDataPairSummary,
@@ -17,8 +18,6 @@ const FRAME_DOMAIN = Buffer.from("MidgardCekDataFrameV1", "ascii");
 const CHILD_DOMAIN = Buffer.from("MidgardCekDataFrameChildV1", "ascii");
 
 const UINT32_MAX = 0xffff_ffffn;
-
-const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 
 export type Bytes = Uint8Array;
 
@@ -66,19 +65,6 @@ const MidgardCekDataFrameTags = Object.freeze({
 const hash32 = (domain: Bytes, preimage: Bytes): Hash32 =>
   midgardBlake2b256([domain, preimage]);
 
-const boundedBigInt = (
-  value: bigint,
-  maximum: bigint,
-  fieldName: string,
-): bigint => {
-  if (value < 0n || value > maximum) {
-    throw new RangeError(
-      `${fieldName} must be between 0 and ${maximum.toString(10)}`,
-    );
-  }
-  return value;
-};
-
 export const boundedCount = (value: number, fieldName: string): number => {
   if (!Number.isSafeInteger(value) || value < 0 || value > Number(UINT32_MAX)) {
     throw new RangeError(`${fieldName} must fit uint32`);
@@ -99,8 +85,8 @@ export const exactSummary = (
   fieldName: string,
 ): void => {
   ensureHash32(summary.root, `${fieldName}.root`);
-  boundedBigInt(summary.cborLength, UINT64_MAX, `${fieldName}.cbor_length`);
-  boundedBigInt(summary.memory, UINT64_MAX, `${fieldName}.memory`);
+  uint64(summary.cborLength, `${fieldName}.cbor_length`);
+  uint64(summary.memory, `${fieldName}.memory`);
   if (summary.cborLength === 0n || summary.memory < 4n) {
     throw new RangeError(
       `${fieldName} must describe a nonempty canonical Data item`,
@@ -191,16 +177,11 @@ export const validateMidgardCekDataFrame = (
       frame.constructorCborRoot,
       "cek_data_frame.constructor_cbor_root",
     );
-    boundedBigInt(
+    uint32(
       frame.constructorCborLength,
-      UINT32_MAX,
       "cek_data_frame.constructor_cbor_length",
     );
-    boundedBigInt(
-      frame.constructorMemory,
-      UINT64_MAX,
-      "cek_data_frame.constructor_memory",
-    );
+    uint64(frame.constructorMemory, "cek_data_frame.constructor_memory");
     if (frame.constructorCborLength === 0n || frame.constructorMemory < 5n) {
       throw new RangeError("large-constructor frame summary is not canonical");
     }
@@ -231,21 +212,12 @@ export const validateMidgardCekDataFrame = (
     );
   }
   ensureHash32(frame.sequence.root, "cek_data_frame.sequence.root");
-  boundedBigInt(
-    frame.sequence.length,
-    UINT32_MAX,
-    "cek_data_frame.sequence.length",
-  );
-  boundedBigInt(
+  uint32(frame.sequence.length, "cek_data_frame.sequence.length");
+  uint64(
     frame.sequence.payloadCborLength,
-    UINT64_MAX,
     "cek_data_frame.sequence.payload_cbor_length",
   );
-  boundedBigInt(
-    frame.sequence.memory,
-    UINT64_MAX,
-    "cek_data_frame.sequence.memory",
-  );
+  uint64(frame.sequence.memory, "cek_data_frame.sequence.memory");
   if (frame.sequence.length !== BigInt(foldCursor)) {
     throw new Error(
       "cek_data_frame sequence length does not match fold_cursor",

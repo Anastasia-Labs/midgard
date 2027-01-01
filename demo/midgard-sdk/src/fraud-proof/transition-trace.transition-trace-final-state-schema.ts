@@ -15,14 +15,12 @@ import {
   faultProofStepRedeemerSchema,
 } from "./native.js";
 import {
-  SourceMembershipMismatchWitness,
-  TraceBoundarySide,
-} from "./transition-trace.invalid-one-step-transition-witness-schema.js";
-import {
   type LedgerDeleteWitness,
   LedgerDeleteWitnessSchema,
   type LedgerInsertWitness,
   LedgerInsertWitnessSchema,
+  SourceMembershipMismatchWitness,
+  TraceBoundarySide,
 } from "./transition-trace.invalid-one-step-transition-witness-schema.js";
 import {
   InvalidOneStepTransitionWitness,
@@ -268,13 +266,7 @@ export const TransitionTraceOutputSummaryClaim =
   );
 
 export const TransitionTraceOutputSummariesSchema = Data.Object({
-  summaries: Data.Array(
-    Data.Tuple([
-      TransitionTraceDataSummarySchema,
-      TransitionTraceDataSummarySchema,
-      TransitionTraceDataSummarySchema,
-    ]),
-  ),
+  summaries: Data.Array(TransitionTraceSummaryTripleSchema),
 });
 
 export type TransitionTraceOutputSummaries = Data.Static<

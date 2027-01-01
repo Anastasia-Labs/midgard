@@ -5,15 +5,6 @@
  * `known_builtin_failure_v1` (`onchain/aiken/lib/midgard/cek-builtin-v1.ak`)
  * must judge alike. The off-chain twin must match the on-chain rule.
  *
- * Driven from two sides. The generator
- * (`scripts/generate-known-builtin-failure-conformance-goldens.mjs`) runs the
- * twin from the built `dist/` over every case and writes the JSON fixture and
- * the Aiken module
- * `onchain/aiken/lib/midgard/known-builtin-failure-conformance-golden.test.ak`,
- * which holds `known_builtin_failure_v1` to each verdict. The vitest
- * (`tests/known-builtin-failure-conformance.golden.test.ts`) runs the twin
- * from `src/` over the same cases and compares with the fixture.
- *
  * A verdict is `known` (the twin returns true), `not-known` (false) or
  * `refused` (the twin throws, where the Aiken predicate fails the script).
  *

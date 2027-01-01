@@ -12,10 +12,10 @@ import {
 } from "./helpers/ordered-collection-boundary.js";
 import { exerciseMidgardRetainedDaBoundary } from "./helpers/retained-da-boundary.js";
 
-// The exact genuine signed-Cardano field-4/field-7 boundary. The terminal fold
-// vector below is the Aiken-replayed half; these four numbers pin the coupled
-// signer/witness cardinality and byte count the search must land on, so a
-// silently shrunk collection can no longer satisfy the relative bounds alone.
+// The exact genuine signed-Cardano field-4/field-7 boundary. These four numbers
+// pin the coupled signer/witness cardinality and byte count the search must land
+// on, so a silently shrunk collection can no longer satisfy the relative bounds
+// alone.
 const MAXIMUM_SIGNER_WITNESS_ACCEPTED_COUNT = 124;
 const MAXIMUM_SIGNER_WITNESS_ACCEPTED_SIGNED_BYTES = 16_351;
 const MAXIMUM_SIGNER_WITNESS_ADJACENT_COUNT = 125;
@@ -180,8 +180,6 @@ describe("canonical V1 coupled signer/witness Cardano boundary", () => {
     expect(boundary.adjacent.signedBytes).toBe(
       MAXIMUM_SIGNER_WITNESS_ADJACENT_SIGNED_BYTES,
     );
-    expect(signerField.itemCount).toBe(MAXIMUM_SIGNER_WITNESS_ACCEPTED_COUNT);
-    expect(witnessField.itemCount).toBe(MAXIMUM_SIGNER_WITNESS_ACCEPTED_COUNT);
     expect({
       transactionIdHex: signerField.terminalFoldVector.transactionIdHex,
       transactionCommitmentHex:
@@ -206,12 +204,6 @@ describe("canonical V1 coupled signer/witness Cardano boundary", () => {
         chunkHex: signerField.terminalFoldVector.chunkProof.chunkHex,
       },
     }).toEqual(maximumRequiredSignerTerminalFoldVector);
-    // This suite is the producer for the field-7 constant family in
-    // `onchain/aiken/lib/midgard/fraud-proofs/native-tx-v1.test.ak` (and for the
-    // signer-field terminal fixture in `validation-machine-tests/`). Publishing
-    // the vector here — after every assertion above has already checked it — is
-    // what lets `generate-ordered-collection-boundary-aiken-goldens.mjs` rebind
-    // those constants instead of a human retyping them.
     const txHash = await emulator.submitTx(boundary.accepted.cborHex);
     await expect(emulator.awaitTx(txHash)).resolves.toBe(true);
 

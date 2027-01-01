@@ -123,15 +123,12 @@ describe("the output a staged block is committed on after its parent", () => {
     const node = nodeOutput(headerHash, null);
     const point = appendPoint([rootOutput(olderHash, headerHash), node]);
     expect(await point.tailOutput(parent)).toBe(node);
-    expect(await point.queueHead()).toBe(node);
   });
 
   it("is the root once the parent merged and nothing follows it", async () => {
     const root = rootOutput(headerHash, null);
     const point = appendPoint([root]);
     expect(await point.tailOutput(parent)).toBe(root);
-    // A commit on the root takes no head.
-    expect(await point.queueHead()).toBeUndefined();
   });
 
   it("is absent for a root holding the hash when the block's header does not hash to it", async () => {

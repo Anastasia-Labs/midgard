@@ -22,7 +22,7 @@ import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCase, finalizeCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
+import Validators.FaultProofs.StepCases (Closing (..), Roles (..), bytes, cancelCases, continueCases, finalizeCase, finalizeCases, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
 
 -- Bytes -----------------------------------------------------------------------
 

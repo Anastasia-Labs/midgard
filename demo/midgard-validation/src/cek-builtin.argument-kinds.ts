@@ -196,11 +196,9 @@ export const matchesKind = (
     case "blsG2":
     case "array":
     case "value":
-      return type.kind === kind;
     case "list":
-      return type.kind === "list";
     case "pair":
-      return type.kind === "pair";
+      return type.kind === kind;
     case "listData":
       return type.kind === "list" && type.element.kind === "data";
     case "listInteger":

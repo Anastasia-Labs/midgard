@@ -5,8 +5,8 @@ semantic step builders (K079-vt-core): ports
 * @onchain/aiken/lib/midgard/validation-resolver-v1.ak@ (100%);
 * @onchain/aiken/lib/midgard/validation-semantic-v1.ak@ (100%).
 
-Both 'pprepareSelected' and 'pcontinueWinning' route through
-'pcontinueValidationTrace', which uses "Midgard.FaultProof.Thread"'s
+Both 'prepareSelectedValidator' and 'pcontinueWinningState' route through
+'pcontinueValidationTraceUnpacked', which uses "Midgard.FaultProof.Thread"'s
 'pthreadInput' so the D2 same-name thread-token uniqueness invariant is
 enforced on every validation-trace step script.
 -}
@@ -28,15 +28,12 @@ module Midgard.FaultProof.ValidationTrace.Resolution (
   pcontinueValidationTraceUnpacked,
   pcontinueValidationTraceOpenerFull,
   pcontinueValidationTraceFull,
-  pcontinueValidationTrace,
   pwithVtSpendUnpacked,
 
   -- * Phase prepare & semantic winning (@validation_resolver_v1@, @validation_semantic_v1@)
   pcontinueAction,
-  pprepareSelected,
   prepareSelectedValidator,
-  pcontinueWinning,
-  semanticWinningValidator,
+  pcontinueWinningState,
   semanticWinningActionValidator,
   semanticWinningNoAuxWith,
   semanticWinningNoAuxValidator,
@@ -370,29 +367,6 @@ pcontinueValidationTraceFull env mover threadPolicy stepDatum inputIndex outputI
         k inAddr tokenName prover inStateOpt outHash outState
     _ -> \_ -> error "pfieldsN 3 binds three fields"
 
-{- | Port of @fraud_proofs/common.continue_validation_trace@ for 3-field
-validation-trace dispute threads: enforces mover authorization ('ProverOnly' or
-'Anyone'), 'pthreadInput' (including D2 same-name sibling-thread uniqueness),
-the @thread_fee@ lovelace rule at @env.maxDisputeMoveFeeLovelace@, continued
-script output, thread token, absence of reference script, and exact 3-field
-@StepDatum { fraud_prover, data: Some(output_state), expiry_header }@ with
-verbatim @expiry_header@ preservation.
--}
-pcontinueValidationTrace ::
-  Env ->
-  Mover ->
-  Term s PByteString ->
-  Term s PData ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  (Term s PData -> Term s PByteString -> Term s PData -> Term s PBool) ->
-  Term s PBool
-pcontinueValidationTrace env mover threadPolicy stepDatum inputIndex outputIndex ownOutRef txFields k =
-  pcontinueValidationTraceFull env mover threadPolicy stepDatum inputIndex outputIndex ownOutRef txFields $ \_ _ _ inState outHash outState ->
-    k inState outHash outState
-
 {- | Single-unpack spend wrapper for validation-trace resolution, staging, and
 CEK spend validators. Unpacks the 3-field @StepDatum@ once before branching on
 the redeemer tag:
@@ -442,49 +416,6 @@ pwithVtSpendUnpacked threadPolicy ctx k =
       ]
 
 -- Phase prepare (@validation_resolver_v1@) ------------------------------------
-
-{- | @validation_resolver_v1.prepare_selected@. Matches Aiken's lazy binding of
-@expected_output_state = prepare_semantic_resolution(...)@: evaluates it only
-after @state.pre_state.phase == expected_phase@ and
-@output_script_hash == semantic_resolver_script_hash@ pass.
--}
-pprepareSelected ::
-  Env ->
-  Term s PInteger ->
-  Term s (PBuiltinList PData) ->
-  Term s PByteString ->
-  Term s PData ->
-  Term s PData ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s PBool
-pprepareSelected env expectedPhase resolverHashes threadPolicy datumOpt redeemer ownOutRef txFields =
-  pconstr redeemer $ \rTag rFs ->
-    pguard (rTag #== 1) $
-      pnonEmpty rFs $ \action moreR ->
-        pnoMore moreR $
-          pfieldsN 5 (pconstrFields action) $ \case
-            [inIdxD, outIdxD, resolverIdxD, transition, auxiliary] -> \_ ->
-              pconstr datumOpt $ \dOptTag dOptFs ->
-                pguard (dOptTag #== 0) $
-                  plet (pasByteStr # pindexFrom0 (pasInt # resolverIdxD) resolverHashes) $ \selectedResolverHash ->
-                    pcontinueValidationTrace
-                      env
-                      ProverOnly
-                      threadPolicy
-                      (pat 0 dOptFs)
-                      (pasInt # inIdxD)
-                      (pasInt # outIdxD)
-                      ownOutRef
-                      txFields
-                      $ \inStateOpt outHash outState ->
-                        pconstr inStateOpt $ \sTag sFs ->
-                          pguard (sTag #== 0) $
-                            plet (pat 0 sFs) $ \state ->
-                              pconstrTag (pat 7 (pconstrFields (pat 1 (pconstrFields state)))) #== expectedPhase
-                                #&& outHash #== selectedResolverHash
-                                #&& outState #== pprepareSemanticResolution # state # transition # auxiliary
-            _ -> \_ -> error "pfieldsN 5 binds five fields"
 
 {- | Validator builder for all 13 phase-prepare validators
 (@validation_trace/{compact_binding,input_sets,script_sources,cek,...}_v1.main@).
@@ -556,92 +487,6 @@ pcontinueWinningState env expectedPhase awardHash threadPolicy proverD expiryHea
               #&& outHash #== awardHash
               #&& pisWinningResolution outState
         _ -> \_ -> error "pfieldsN 3 binds three fields"
-
--- | @validation_semantic_v1.continue_winning@.
-pcontinueWinning ::
-  Env ->
-  Term s PInteger ->
-  Term s PByteString ->
-  Term s PByteString ->
-  Term s PData ->
-  Term s PInteger ->
-  Term s PInteger ->
-  Term s PData ->
-  Term s PData ->
-  (Term s PData -> Term s PBool) ->
-  Term s PData ->
-  Term s (PBuiltinList PData) ->
-  Term s PBool
-pcontinueWinning env expectedPhase awardHash threadPolicy datumOpt inputIndex outputIndex transition auxiliary semanticPred ownOutRef txFields =
-  pconstr datumOpt $ \dOptTag dOptFs ->
-    pguard (dOptTag #== 0) $
-      pfieldsN 3 (pconstrFields (pat 0 dOptFs)) $ \case
-        [proverD, inStateOpt, expiryHeaderD] -> \_ ->
-          pconstr inStateOpt $ \sTag sFs ->
-            pguard (sTag #== 0) $
-              pcontinueWinningState
-                env
-                expectedPhase
-                awardHash
-                threadPolicy
-                proverD
-                expiryHeaderD
-                (pat 0 sFs)
-                inputIndex
-                outputIndex
-                transition
-                auxiliary
-                semanticPred
-                ownOutRef
-                txFields
-        _ -> \_ -> error "pfieldsN 3 binds three fields"
-
-{- | Validator builder for semantic winning validators that take
-@(award_script_hash, computation_thread_policy_id)@ and unpack their own
-@Continue@ redeemer before delegating to 'pcontinueWinningState'.
--}
-semanticWinningValidator ::
-  Env ->
-  Integer ->
-  (Term s PData -> Term s (PBuiltinList PData) -> (Term s PInteger -> Term s PInteger -> Term s PData -> Term s PData -> (Term s PData -> Term s PBool) -> Term s PBool) -> Term s PBool) ->
-  Term s (PData :--> PData :--> PData :--> PUnit)
-semanticWinningValidator env expectedPhase runAction = plam $ \awardHashData threadPolicyData ctx ->
-  plet (pasByteStr # threadPolicyData) $ \threadPolicy ->
-    pscriptContext ctx $ \txFields redeemer purpose purposeFields ->
-      pcaseInt
-        purpose
-        [ perror
-        , pnonEmpty purposeFields $ \ownOutRef afterRef ->
-            pcheck $
-              pconstr (pat 0 afterRef) $ \dOptTag dOptFs ->
-                pguard (dOptTag #== 0) $
-                  pfieldsN 3 (pconstrFields (pat 0 dOptFs)) $ \case
-                    [proverD, stateOptD, expiryHeaderD] -> \_ ->
-                      pconstr redeemer $ \rTag _ ->
-                        pif
-                          (rTag #== 0)
-                          (pholderReleasesToExpiryUnpacked # threadPolicy # expiryHeaderD # ownOutRef # txFields)
-                          ( pconstr stateOptD $ \sTag sFs ->
-                              pguard (sTag #== 0) $
-                                runAction redeemer txFields $ \inIdx outIdx transition auxiliary semanticPred ->
-                                  pcontinueWinningState
-                                    env
-                                    (pconstant expectedPhase)
-                                    (pasByteStr # awardHashData)
-                                    threadPolicy
-                                    proverD
-                                    expiryHeaderD
-                                    (pat 0 sFs)
-                                    inIdx
-                                    outIdx
-                                    transition
-                                    auxiliary
-                                    semanticPred
-                                    ownOutRef
-                                    txFields
-                          )
-                    _ -> \_ -> error "pfieldsN 3 binds three fields"
-        ]
 
 runSemanticWinning ::
   Env ->

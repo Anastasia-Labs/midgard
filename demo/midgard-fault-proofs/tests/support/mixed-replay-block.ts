@@ -90,6 +90,7 @@ const mixedScenarios = [
   "fabricated deposit",
   "fabricated withdrawal",
   "invalid withdrawal signature",
+  "withdrawal with map keys of different lengths",
   "unconfirmed order",
 ] as const;
 type MixedScenario = (typeof mixedScenarios)[number];
@@ -109,7 +110,19 @@ export const mixedReplayBlock = async (scenario: MixedScenario) => {
     l2_owner: CHRONOLOGY_OWNER_KEY_HASH,
     l2_value: new Map([["", new Map([["", CHRONOLOGY_SEED_VALUE]])]]),
     l1_address: first.event.info.l2_address,
-    l1_datum: "NoDatum",
+    // The payload hash commits to L1's pair order, which is by key bytes.
+    // Canonical CBOR would put the shorter key first.
+    l1_datum:
+      scenario === "withdrawal with map keys of different lengths"
+        ? {
+            InlineDatum: {
+              data: new Map([
+                ["aabb", 1n],
+                ["bb", 2n],
+              ]),
+            },
+          }
+        : "NoDatum",
   };
   const otherAddress: SDK.AddressData = {
     paymentCredential: { PublicKeyCredential: ["b2".repeat(28)] },

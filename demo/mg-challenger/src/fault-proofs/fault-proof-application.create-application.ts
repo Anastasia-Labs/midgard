@@ -65,6 +65,14 @@ import {
 import { sweepProofMaterialsFrom } from "./fault-proof-application.sweep-proof-materials.js";
 import { createWatcherProofMaterialsViews } from "./proof-materials-views.js";
 
+const resolveCategoryReferences: Parameters<
+  typeof resolveWatcherStartupReadiness
+>[0]["resolveCategoryReferences"] = (category, resolveReferenceScript) =>
+  resolveFamilyApplicationReferences({
+    record: FAMILY_APPLICATION_REGISTRY[category],
+    resolveReferenceScript,
+  });
+
 export function createApplication(
   input: ApplicationConstruction &
     Readonly<{ unsafeExposeRuntimeLoaderForTest: true }>,
@@ -359,11 +367,7 @@ export function createApplication({
         infrastructure,
         l1,
         dependencies,
-        resolveCategoryReferences: (category, resolveReferenceScript) =>
-          resolveFamilyApplicationReferences({
-            record: FAMILY_APPLICATION_REGISTRY[category],
-            resolveReferenceScript,
-          }),
+        resolveCategoryReferences,
       });
       return readiness!;
     },
@@ -378,11 +382,7 @@ export function createApplication({
         infrastructure,
         l1,
         dependencies,
-        resolveCategoryReferences: (category, resolveReferenceScript) =>
-          resolveFamilyApplicationReferences({
-            record: FAMILY_APPLICATION_REGISTRY[category],
-            resolveReferenceScript,
-          }),
+        resolveCategoryReferences,
       });
     },
     verifyCompleted: async (input) => {

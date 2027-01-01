@@ -297,7 +297,9 @@ impl Harness {
             let hashes = self.need_nodes(id, &frame);
             assert!(!hashes.is_empty());
             assert!(hashes.windows(2).all(|pair| pair[0] < pair[1]));
-            assert!(hashes.iter().all(|hash| !self.owner.cache.contains(hash)));
+            assert!(hashes
+                .iter()
+                .all(|hash| !self.owner.cache.contains_hash(hash)));
             assert!(self.rounds.len() < 66, "apply did not terminate");
             self.rounds.push(hashes.clone());
             self.provide(&hashes)?;
@@ -501,7 +503,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
     );
     assert_eq!(owner.commit(generation_id).unwrap(), candidate_hash);
     assert_eq!(owner.marker, Some(candidate_hash));
-    assert!(owner.cache.contains(&candidate_hash));
+    assert!(owner.cache.contains_hash(&candidate_hash));
     assert!(
         owner.generations.is_empty(),
         "the sibling generation is stale"
@@ -710,7 +712,6 @@ fn apply_on_a_deep_path_terminates_within_its_depth() {
         "rounds={} depth={depth}",
         harness.rounds.len()
     );
-    assert!(harness.rounds.len() < 65);
 }
 
 #[test]

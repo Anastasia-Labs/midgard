@@ -406,10 +406,8 @@ modelVectors =
     -- A script payment with a key stake part, protected, network 2 (header 0x1a).
     (addressD <$> addressPayload ("\x1a" <> bs 28 7 <> bs 28 8) 0 57) @?= Just (Constr 0 [boolD True, I 2, Constr 1 [B (bs 28 7)], Constr 0 [Constr 0 [B (bs 28 8)]]])
     (encodeOutput (Output keyAddress 2 [] Nothing Nothing)) @?= Just ("\xa2\x00\x58\x1d\x61" <> bs 28 7 <> "\x01\x82\x02\xa0")
-    (decodeOutput ("\xa2\x00\x58\x1d\x61" <> bs 28 7 <> "\x01\x82\x02\xa0") <&&> (.oLovelace)) @?= Just 2
+    ((.oLovelace) <$> decodeOutput ("\xa2\x00\x58\x1d\x61" <> bs 28 7 <> "\x01\x82\x02\xa0")) @?= Just 2
     decodeMintItem ("\x82\x58\x1c" <> bs 28 9 <> "\xa1\x41\x61\x20") @?= Just (bs 28 9, [("a", -1)])
-  where
-    (<&&>) = flip fmap
 
 bs :: Int -> Word8 -> Bytes
 bs = BS.replicate

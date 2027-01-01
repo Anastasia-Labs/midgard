@@ -156,24 +156,24 @@ export const assertDaHashPreimageFailClosed = async (
   if (!readiness.ready) {
     throw new Error("daHashPreimage startup readiness did not report ready");
   }
-  let caught: unknown;
+  let decision: HeaderDecision;
   try {
-    const decision = await classifyFromObs(app, obs);
-    throw new Error(
-      `Expected da_hash_preimage_raw rootMismatch, got ${decision.decision}`,
-    );
+    decision = await classifyFromObs(app, obs);
   } catch (error) {
-    caught = error;
+    const hasCode =
+      error instanceof TransitionTraceChallengerError &&
+      error.code === "rootMismatch";
+    const detail = error instanceof Error ? error.message : String(error);
+    if (!hasCode && !/rootMismatch|Payload roots do not match/iu.test(detail)) {
+      throw new Error(
+        `Expected da_hash_preimage_raw rootMismatch, got: ${detail}`,
+      );
+    }
+    return;
   }
-  const hasCode =
-    caught instanceof TransitionTraceChallengerError &&
-    caught.code === "rootMismatch";
-  const detail = caught instanceof Error ? caught.message : String(caught);
-  if (!hasCode && !/rootMismatch|Payload roots do not match/iu.test(detail)) {
-    throw new Error(
-      `Expected da_hash_preimage_raw rootMismatch, got: ${detail}`,
-    );
-  }
+  throw new Error(
+    `Expected da_hash_preimage_raw rootMismatch, got ${decision.decision}`,
+  );
 };
 
 export const assertHonestBlocksHealthy = async ({

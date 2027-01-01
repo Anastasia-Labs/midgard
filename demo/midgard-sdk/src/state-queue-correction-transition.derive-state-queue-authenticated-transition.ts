@@ -28,7 +28,6 @@ import {
   type StateQueueAuthenticatedTransition,
   type StateQueueAuthenticatedTransitionKind,
   type StateQueueCorrectionTransition,
-  withoutDigest,
 } from "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
 
 export const deriveStateQueueAuthenticatedTransition = (
@@ -281,7 +280,7 @@ export const parseStateQueueCorrectionTransition = (
     continuedQueueOutRefs: canonicalContinued,
     removedHeaderHashes: record.removedHeaderHashes as string[],
   } satisfies Omit<StateQueueCorrectionTransition, "transitionDigest">;
-  return digest(withoutDigest(canonical)) === record.transitionDigest
+  return digest(canonical as unknown as Json) === record.transitionDigest
     ? Object.freeze({
         ...canonical,
         transitionDigest: record.transitionDigest as string,

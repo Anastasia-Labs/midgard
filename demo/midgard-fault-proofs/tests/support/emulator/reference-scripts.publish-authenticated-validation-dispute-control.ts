@@ -191,32 +191,24 @@ export const publishMinAdaYieldReferenceScripts = async ({
   readonly lucid: Awaited<ReturnType<typeof Lucid>>;
   readonly contracts: ReferenceScriptPublishingContracts;
 }): Promise<MinAdaYieldReferenceScripts> => {
-  const targets = [
-    {
-      key: "tx" as const,
+  const name = "V1 fraud-proof min-ada step-02 tx yield" as const;
+  const published = await publishAuthenticatedValidationDisputeControl({
+    lucid,
+    target: {
       control: "min-ada step-02 tx yield",
-      name: "V1 fraud-proof min-ada step-02 tx yield" as const,
+      name,
       script: contracts.fraudProofContracts.minAda.yields.tx.withdrawalScript,
     },
-  ];
-  const publications = {} as Record<
-    (typeof targets)[number]["key"],
-    MinAdaYieldReferenceScripts[(typeof targets)[number]["key"]]
-  >;
-  for (const target of targets) {
-    const published = await publishAuthenticatedValidationDisputeControl({
-      lucid,
-      target,
-      publisher: contracts.referenceScriptPublisher,
-      authPolicy: contracts.referenceScriptAuth as Awaited<
-        ReturnType<typeof createReferenceScriptAuthPolicy>
-      >,
-    });
-    publications[target.key] = {
-      name: target.name,
+    publisher: contracts.referenceScriptPublisher,
+    authPolicy: contracts.referenceScriptAuth as Awaited<
+      ReturnType<typeof createReferenceScriptAuthPolicy>
+    >,
+  });
+  return {
+    tx: {
+      name,
       utxo: published.utxo,
       publicationMeasurement: published.publicationMeasurement,
-    };
-  }
-  return publications;
+    },
+  };
 };

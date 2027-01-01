@@ -43,6 +43,7 @@ import {
   BLS_SCALAR_BOUND,
   outsideSignedBound,
 } from "./cek-machine.verify-semantic-failures.js";
+import { hex, NONE, some } from "./cek-pv11-value-shared.js";
 import {
   type MidgardCekPlannedLoopHop,
   plannedLoopHop,
@@ -61,10 +62,6 @@ export const MIDGARD_CEK_DIRECT_MSM_MAX_SCALARS = 32;
 const G1_BATCH_SIZE = 8;
 const G2_BATCH_SIZE = 4;
 const FAILURE_SKIP_BATCH = 32;
-
-const NONE: Data = new Constr(1, []);
-const some = (d: Data): Data => new Constr(0, [d]);
-const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
 
 const seqSummaryData = (s: MidgardCekDataSequenceSummary): Data =>
   new Constr(0, [hex(s.root), s.length, s.payloadCborLength, s.memory]);

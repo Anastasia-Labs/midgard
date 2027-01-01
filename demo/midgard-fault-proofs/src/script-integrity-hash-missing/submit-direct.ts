@@ -137,24 +137,17 @@ export const buildScriptIntegrityHashMissingStep02Binding = async ({
   readonly forcedMembership: RootMembershipProof<
     OutputReference,
     ForcedInclusionTxV1
-  > | null;
+  >;
   readonly witnessSetHash: string;
 }) => {
-  const subject =
-    forcedMembership === null
-      ? (() => {
-          throw new Error(
-            "accepted step-02 requires subject supplied by use of accepted helper",
-          );
-        })()
-      : forcedVerdictSubject({
-          transactionId: forcedMembership.value.tx_id,
-          sourceKey: forcedMembership.key,
-          rejectionReason:
-            forcedMembership.value.verdict === "ForcedTxValid"
-              ? null
-              : forcedMembership.value.verdict.ForcedTxInvalid.reason,
-        });
+  const subject = forcedVerdictSubject({
+    transactionId: forcedMembership.value.tx_id,
+    sourceKey: forcedMembership.key,
+    rejectionReason:
+      forcedMembership.value.verdict === "ForcedTxValid"
+        ? null
+        : forcedMembership.value.verdict.ForcedTxInvalid.reason,
+  });
   const nextDatum = Data.to(
     {
       fraud_prover: args.signer.paymentKeyHash,
@@ -169,10 +162,7 @@ export const buildScriptIntegrityHashMissingStep02Binding = async ({
       input_index,
       output_index,
       header,
-      forced_membership:
-        forcedMembership === null
-          ? null
-          : forcedLeafMembershipV1(forcedMembership),
+      forced_membership: forcedLeafMembershipV1(forcedMembership),
     }),
   });
 };

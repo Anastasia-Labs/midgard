@@ -23,8 +23,9 @@ module Validators.FaultProofs.StepCases (
   walletIn,
   walletOut,
   lateIn,
-  inline,
   stepDatum,
+  threadLovelace,
+  blueprintOrder,
   withThread,
 ) where
 
@@ -109,9 +110,6 @@ walletOut = TxOut wallet (adaValue 3_000_000) NoOutputDatum Nothing
 lateIn :: TxInInfo
 lateIn = TxInInfo lateRef (TxOut (Address (ScriptCredential otherScript) Nothing) (adaValue 2_000_000) NoOutputDatum Nothing)
 
-inline :: Data -> OutputDatum
-inline = OutputDatum . Datum . dataToBuiltinData
-
 some :: Data -> Data
 some x = Constr 0 [x]
 
@@ -121,6 +119,12 @@ none = Constr 1 []
 -- | @StepDatum { fraud_prover, data }@
 stepDatum :: Data -> Data
 stepDatum option = Constr 0 [proverBytes, option]
+
+-- | A finalizer's parameters: the proof policy, the proof address, the thread policy.
+blueprintOrder :: Roles -> [Data]
+blueprintOrder r = [symbol r.proofPolicy, toData (r.proofAddress :: Address), symbol r.threadPolicy]
+  where
+    symbol (CurrencySymbol b) = B (fromBuiltin b)
 
 threadLovelace :: Integer
 threadLovelace = 5_000_000

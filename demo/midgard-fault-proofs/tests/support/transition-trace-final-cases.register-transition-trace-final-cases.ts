@@ -417,7 +417,7 @@ export const transitionTraceFinalCaseRunner = (
                 5_000_000n +
                 (datumBytes > 0
                   ? 90_000_000n
-                  : kind === "deposit" && assetCount > 0
+                  : assetCount > 0
                     ? 30_000_000n
                     : 2_000_000n),
               [unit]: 1n,
@@ -665,7 +665,7 @@ export const transitionTraceFinalCaseRunner = (
     const forged = {
       lucid: proverLucid,
       submitProof,
-      finish: (threadOutRef: string) => finalFrom(threadOutRef),
+      finish: finalFrom,
       threadUnit: initResult.computationThreadUnit,
       fraudProofAddress: contracts.fraudProof.spendingScriptAddress,
       fraudProofUnit,

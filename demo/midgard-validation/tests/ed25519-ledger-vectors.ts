@@ -268,14 +268,12 @@ export const namedEd25519Vectors = (message: Buffer): Ed25519Vector[] => {
     ["S = L - 1", ED25519_L - 1n],
     ["S = 2^256 - 1", (1n << 256n) - 1n],
   ] as const) {
-    if (value < 1n << 256n) {
-      vectors.push({
-        label: `honest R, ${label}`,
-        vkey,
-        message,
-        signature: withS(honest, value),
-      });
-    }
+    vectors.push({
+      label: `honest R, ${label}`,
+      vkey,
+      message,
+      signature: withS(honest, value),
+    });
   }
   for (const torsionHex of ED25519_TORSION_SUBGROUP.slice(1)) {
     vectors.push(mixedOrderVector(seed, message, torsionHex));

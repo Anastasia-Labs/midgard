@@ -1,31 +1,15 @@
-import { readFileSync } from "node:fs";
-
 import {
-  applyDoubleCborEncoding,
   CML,
   Data,
   Emulator,
   generateEmulatorAccountFromPrivateKey,
   Lucid,
   type LucidEvolution,
-  mintingPolicyToId,
-  type Network,
   PROTOCOL_PARAMETERS_DEFAULT,
-  type Script,
-  validatorToAddress,
-  validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import {
-  availabilityResponseGeometry,
-  DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
-  DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
-  DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
-  daAvailabilityParameters,
-} from "../src/availability-challenge.js";
-import type { AuthenticatedValidator } from "../src/common.js";
 import { DaParamsDatum } from "../src/da-attestation.js";
 import { daBondPoolUnit } from "../src/da-bond-pool.js";
 import {
@@ -34,69 +18,16 @@ import {
   DaBondPoolBuildError,
   type DaBondPoolBuildFailureReason,
 } from "../src/da-bond-pool-transactions.js";
+import {
+  NETWORK,
+  parameters,
+  parkingAddress,
+  standInPool,
+} from "./da-bond-pool-transactions.setup-scene.js";
 
 const ADA = 1_000_000n;
 
-const NETWORK: Network = "Custom";
-
 const WITHDRAW_DELAY_MS = 60_000n;
-
-const parameters = daAvailabilityParameters({
-  responseGeometry: availabilityResponseGeometry(
-    DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
-  ),
-  ...DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
-  challengerBondLovelace:
-    DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
-  maxOpenFeeLovelace: 500_000n,
-  maxPublicationFeeLovelace: 500_000n,
-  maxSettlementFeeLovelace: 500_000n,
-  maxCloseFeeLovelace: 1_000_000n,
-  maxTimeoutFeeLovelace: 1_200_000n,
-});
-
-export const alwaysSucceedsBlueprint = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as {
-  readonly validators: readonly {
-    readonly title: string;
-    readonly compiledCode: string;
-  }[];
-};
-
-const alwaysSucceedsScript = (title: string): Script => {
-  const validator = alwaysSucceedsBlueprint.validators.find(
-    (entry) => entry.title === title,
-  );
-  if (validator === undefined) {
-    throw new Error(`always-succeeds blueprint has no ${title}`);
-  }
-  return {
-    type: "PlutusV3",
-    script: applyDoubleCborEncoding(validator.compiledCode),
-  };
-};
-
-const standInPool = (): AuthenticatedValidator => {
-  const script = alwaysSucceedsScript(
-    alwaysSucceedsBlueprint.validators[0]!.title,
-  );
-  return {
-    policyId: mintingPolicyToId(script),
-    spendingScriptAddress: validatorToAddress(NETWORK, script),
-    spendingScriptHash: validatorToScriptHash(script),
-    spendingScriptCBOR: script.script,
-    mintingScriptCBOR: script.script,
-    spendingScript: script,
-    mintingScript: script,
-  };
-};
 
 type Key = { readonly bech32: string; readonly keyHash: string };
 
@@ -168,10 +99,7 @@ export const setupScene = async (): Promise<Scene> => {
     emulator.awaitBlock(1);
     return hash;
   };
-  const parking = validatorToAddress(
-    NETWORK,
-    alwaysSucceedsScript("midgard.always_fail.else"),
-  );
+  const parking = parkingAddress();
   const paramsHash = await submit(
     await (
       await lucid

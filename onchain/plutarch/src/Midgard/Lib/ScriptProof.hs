@@ -126,8 +126,7 @@ languageTag tag =
 
 {- | @encode_midgard_tx_input@: @82 58 20@, the 32-byte tx-id, @19@ and the
 index in two bytes. A tx-id of another length fails; an index outside 0 to
-65,535 fails in @consByteString@, its high byte being no byte. It belongs in
-"Midgard.Lib.NativeTx.Components".
+65,535 fails in @consByteString@, its high byte being no byte.
 -}
 pencodeMidgardTxInput :: Term s PByteString -> Term s PInteger -> Term s PByteString
 pencodeMidgardTxInput txId outputIndex =

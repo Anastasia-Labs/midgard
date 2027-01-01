@@ -276,7 +276,6 @@ describe("transactions-root inclusion authentication", () => {
     const recomputed = await authenticateTransactionsInclusionRoots({
       header: fixture.header,
       reconstruction: evidence.reconstruction,
-      transactions: evidence.transactions,
     });
     expect(recomputed).toEqual(evidence.inclusionRootAuthentication);
   });

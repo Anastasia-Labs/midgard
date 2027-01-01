@@ -669,7 +669,6 @@ describe("the DA bond pool is read every reconciliation and never blocks", () =>
   const withdrawing: SDK.DaBondPoolDatum = {
     Withdrawing: { unlock_at: 1_900_000_000_000n },
   };
-  /** A 64-hex deployment id, as the operations sink requires. */
   const MANIFEST = "ab".repeat(28);
   /** The watcher's operations status with every other readiness input healthy. */
   const operationsFixture = () => {

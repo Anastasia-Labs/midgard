@@ -56,6 +56,16 @@ const captureWith = async (proofRetention: WatcherProofRetention) => {
   };
 };
 
+const ownRetention = (
+  store: Parameters<typeof createWatcherProofRetention>[0],
+) =>
+  createWatcherProofRetention(store, {
+    unitHistoryPolicies: watcherUnitHistoryPolicies(D),
+    stateQueuePolicyId: D.stateQueueMint,
+    roster: createWatcherProofRosterRetention(),
+    fraudProofSpend: D.fraudProofSpend,
+  });
+
 const answering = (result: WatcherProofUnitHoldResult) => {
   const holds: (readonly [string, readonly string[]])[] = [];
   const retention: WatcherProofRetention = {
@@ -99,12 +109,7 @@ describe("fault-proof L1 source: unit hold results", () => {
 
   it("over the follower's own retention: captures unpinned, and pinned", async () => {
     const fx = await fixture();
-    const retention = createWatcherProofRetention(fx.store, {
-      unitHistoryPolicies: watcherUnitHistoryPolicies(D),
-      stateQueuePolicyId: D.stateQueueMint,
-      roster: createWatcherProofRosterRetention(),
-      fraudProofSpend: D.fraudProofSpend,
-    });
+    const retention = ownRetention(fx.store);
     const source = createWatcherFaultProofL1Source({
       store: fx.store,
       rawReads: fx.reads(),
@@ -130,12 +135,7 @@ describe("fault-proof L1 source: unit hold results", () => {
 
   it("over the follower's own retention: a block's depth, until a rollback replaces it", async () => {
     const fx = await fixture();
-    const retention = createWatcherProofRetention(fx.store, {
-      unitHistoryPolicies: watcherUnitHistoryPolicies(D),
-      stateQueuePolicyId: D.stateQueueMint,
-      roster: createWatcherProofRosterRetention(),
-      fraudProofSpend: D.fraudProofSpend,
-    });
+    const retention = ownRetention(fx.store);
     expect(await retention.blockDepth(fx.points.p5)).toBe(1);
     expect(await retention.blockDepth(fx.points.p4)).toBe(2);
     await fx.forward([]);
@@ -147,12 +147,7 @@ describe("fault-proof L1 source: unit hold results", () => {
 
   it("over the follower's own retention, after a prune: a pinned header's state-queue node unit holds and its capture reads", async () => {
     const fx = await fixture();
-    const retention = createWatcherProofRetention(fx.store, {
-      unitHistoryPolicies: watcherUnitHistoryPolicies(D),
-      stateQueuePolicyId: D.stateQueueMint,
-      roster: createWatcherProofRosterRetention(),
-      fraudProofSpend: D.fraudProofSpend,
-    });
+    const retention = ownRetention(fx.store);
     expect(
       await retention.pin({ category: "doubleSpend", headerHash: fx.header }),
     ).toEqual({ kind: "pinned" });
@@ -183,12 +178,7 @@ describe("fault-proof L1 source: unit hold results", () => {
 
   it("over the follower's own retention, after a prune: captures a pinned header's unminted proof token as an empty history, and refuses it unpinned", async () => {
     const fx = await fixture();
-    const retention = createWatcherProofRetention(fx.store, {
-      unitHistoryPolicies: watcherUnitHistoryPolicies(D),
-      stateQueuePolicyId: D.stateQueueMint,
-      roster: createWatcherProofRosterRetention(),
-      fraudProofSpend: D.fraudProofSpend,
-    });
+    const retention = ownRetention(fx.store);
     await pruneFixture(fx);
     const source = createWatcherFaultProofL1Source({
       store: fx.store,

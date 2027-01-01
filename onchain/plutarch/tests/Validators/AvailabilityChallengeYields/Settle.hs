@@ -83,9 +83,6 @@ recordRef = TxOutRef (txIdOf 0x60) 0
 recordUtxo :: Data -> TxOut
 recordUtxo d = TxOut availAddr (value 27_000_000 [(availCs, tok challengeName, 1)]) (inline d) Nothing
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 -- * SettleTranche transactions
 
 data Settle = Settle
@@ -292,6 +289,17 @@ onPublication f = onCarrier (onDatum f)
 onWritten :: (Data -> Data) -> Tx -> Tx
 onWritten f = onOutput 0 (onDatum f)
 
+-- | Moves the carrier, and its redeemer, to another transaction.
+carrierElsewhere :: Tx -> Tx
+carrierElsewhere tx =
+  tx {inputs = [if txInInfoOutRef i == carrierRef 1 then i {txInInfoOutRef = TxOutRef (txIdOf 0x42) 1} else i | i <- tx.inputs], redeemers = [(if p == Spending (carrierRef 1) then Spending (TxOutRef (txIdOf 0x42) 1) else p, d) | (p, d) <- tx.redeemers]}
+
+-- | Pays a fee of @f@, out of what @published 0@'s terminal would keep.
+withFee :: Integer -> Tx -> Tx
+withFee f tx =
+  let left = outLovelace (published 0) + settleFee - f
+   in onOutput 0 (withValue (terminalValue left)) (onWritten (setField 8 (I left)) tx {fee = f})
+
 -- | The spent terminal's flags and the written ones set together.
 flagged :: Data -> Data -> Settle -> Settle
 flagged timed detached s = s {sTimed = timed, sDetached = detached}
@@ -325,7 +333,7 @@ settleCases =
       "SettleTranche fee at the maximum"
       Accept
       (published 0)
-      (\tx -> onOutput 0 (withValue (terminalValue (outLovelace (published 0) + settleFee - 300_000))) (onWritten (setField 8 (I (outLovelace (published 0) + settleFee - 300_000))) tx {fee = 300_000}))
+      (withFee 300_000)
   , -- The redeemer.
     settleCaseTx
       "SettleTranche mint redeemer is OpenChallenge, SettleTranche under another policy"
@@ -399,7 +407,7 @@ settleCases =
       "SettleTranche carrier from another transaction"
       Reject
       (published 0)
-      (\tx -> tx {inputs = [if txInInfoOutRef i == carrierRef 1 then i {txInInfoOutRef = TxOutRef (txIdOf 0x42) 1} else i | i <- tx.inputs], redeemers = [(if p == Spending (carrierRef 1) then Spending (TxOutRef (txIdOf 0x42) 1) else p, d) | (p, d) <- tx.redeemers]})
+      carrierElsewhere
   , settleCaseTx "SettleTranche carrier at another script" Reject (published 0) (onCarrier (withAddress (scriptAddr otherH)))
   , settleCaseTx "SettleTranche carrier with a stake credential" Reject (published 0) (onCarrier (withAddress stakedAvail))
   , settleCaseTx "SettleTranche carrier with a reference script" Reject (published 0) (onCarrier withScript)
@@ -442,12 +450,12 @@ settleCases =
   , settleCaseTx "SettleTranche terminal output index 1" Reject (published 0) (onRedeemer (setField 3 (I 1)))
   , settleCaseTx "SettleTranche terminal output index -1" Reject (published 0) (onRedeemer (setField 3 (I (-1))))
   , -- The fee and the mint.
-    settleCaseTx "SettleTranche zero fee" Reject (published 0) (\tx -> onOutput 0 (withValue (terminalValue (outLovelace (published 0) + settleFee))) (onWritten (setField 8 (I (outLovelace (published 0) + settleFee))) tx {fee = 0}))
+    settleCaseTx "SettleTranche zero fee" Reject (published 0) (withFee 0)
   , settleCaseTx
       "SettleTranche fee one above the maximum"
       Reject
       (published 0)
-      (\tx -> onOutput 0 (withValue (terminalValue (outLovelace (published 0) + settleFee - 300_001))) (onWritten (setField 8 (I (outLovelace (published 0) + settleFee - 300_001))) tx {fee = 300_001}))
+      (withFee 300_001)
   , settleCaseTx "SettleTranche burns the next tranche's token" Reject (published 0) (\tx -> tx {mint = [(availCs, tok (trancheName 1), -1)]})
   , settleCaseTx "SettleTranche burns two" Reject (published 0) (\tx -> tx {mint = [(availCs, tok (trancheName 0), -2)]})
   , settleCaseTx
@@ -484,7 +492,7 @@ settleCases =
       "SettleTranche thread's latest carrier from another transaction"
       Reject
       partial
-      (\tx -> tx {inputs = [if txInInfoOutRef i == carrierRef 1 then i {txInInfoOutRef = TxOutRef (txIdOf 0x42) 1} else i | i <- tx.inputs], redeemers = [(if p == Spending (carrierRef 1) then Spending (TxOutRef (txIdOf 0x42) 1) else p, d) | (p, d) <- tx.redeemers]})
+      carrierElsewhere
   , settleCaseTx "SettleTranche thread's latest carrier holds a token" Reject partial (onCarrier (withValue (value carrierLovelace [(otherCs, tok "x", 1)])))
   ]
 

@@ -1,6 +1,6 @@
 import type { EventBlockProof } from "./mmr.js";
+import { HEX_32_BYTES_REGEX } from "./mmr-primitives.js";
 
-const HEX_32_BYTES_REGEX = /^[0-9a-f]{64}$/u;
 const NON_NEGATIVE_INT_REGEX = /^(?:0|[1-9][0-9]*)$/u;
 
 export type EventBlockProofJson = Readonly<{

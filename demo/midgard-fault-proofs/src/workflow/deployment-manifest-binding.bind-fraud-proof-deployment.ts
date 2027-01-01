@@ -151,19 +151,18 @@ const bindFraudProofDeployment = async <
   const retiredMint = manifestContract(manifest, "retiredOperatorsMint");
   const schedulerSpend = manifestContract(manifest, "schedulerSpend");
   const policies = releasePolicies(manifest);
-  const fieldPreimageCertificateCandidate =
+  const fieldPreimageCertificate =
     "fieldPreimageCertificate" in resolvedContracts.contracts
       ? resolvedContracts.contracts.fieldPreimageCertificate
       : undefined;
   if (
-    fieldPreimageCertificateCandidate !== undefined &&
-    !isFieldPreimageCertificateContract(fieldPreimageCertificateCandidate)
+    fieldPreimageCertificate !== undefined &&
+    !isFieldPreimageCertificateContract(fieldPreimageCertificate)
   ) {
     throw new Error(
       "resolved field-preimage certificate contract has an invalid shape",
     );
   }
-  const fieldPreimageCertificate = fieldPreimageCertificateCandidate;
   if (fieldPreimageCertificate !== undefined) {
     const deployed = manifestContract(manifest, "fieldPreimageCertificateMint");
     if (

@@ -114,6 +114,23 @@ const fixtureEvidence = async () => {
   });
 };
 
+const preparedMistagArtifact = async () => {
+  const evidence = await fixtureEvidence();
+  const replay = await L2_TX_MISTAG_COMPLETE_CANONICAL_REPLAY.replay(evidence);
+  const classification = await classifyCanonicalBlockViolations({
+    evidence,
+    detections: replay.detections,
+  });
+  if (!isL2TxMistagClassification(classification)) {
+    throw new Error("fixture did not classify as l2TxMistag");
+  }
+  const artifact = await prepareL2TxMistagArtifact({
+    evidence,
+    classification,
+  });
+  return { classification, artifact };
+};
+
 describe("production l2-tx-mistag public-evidence workflow V1", () => {
   it("reads the mistagged leaf as committed, equal to the source its preimage derives", async () => {
     const mistagged = mistaggedTransaction();
@@ -142,20 +159,7 @@ describe("production l2-tx-mistag public-evidence workflow V1", () => {
   });
 
   it("selects the exact code-1 source leaf and replays its counted-root proof", async () => {
-    const evidence = await fixtureEvidence();
-    const replay =
-      await L2_TX_MISTAG_COMPLETE_CANONICAL_REPLAY.replay(evidence);
-    const classification = await classifyCanonicalBlockViolations({
-      evidence,
-      detections: replay.detections,
-    });
-    if (!isL2TxMistagClassification(classification)) {
-      throw new Error("fixture did not classify as l2TxMistag");
-    }
-    const artifact = await prepareL2TxMistagArtifact({
-      evidence,
-      classification,
-    });
+    const { classification, artifact } = await preparedMistagArtifact();
     expect(artifact).toMatchObject({
       transactionIndex: Number(classification.selected.position),
       detectionId: `l2-tx-mistag:${classification.selected.position.toString()}:${artifact.nativeTxId}:1`,
@@ -166,20 +170,7 @@ describe("production l2-tx-mistag public-evidence workflow V1", () => {
   });
 
   it("rejects forged roots, proof bytes, detection positions, and transaction counts", async () => {
-    const evidence = await fixtureEvidence();
-    const replay =
-      await L2_TX_MISTAG_COMPLETE_CANONICAL_REPLAY.replay(evidence);
-    const classification = await classifyCanonicalBlockViolations({
-      evidence,
-      detections: replay.detections,
-    });
-    if (!isL2TxMistagClassification(classification)) {
-      throw new Error("fixture did not classify as l2TxMistag");
-    }
-    const artifact = await prepareL2TxMistagArtifact({
-      evidence,
-      classification,
-    });
+    const { artifact } = await preparedMistagArtifact();
     await expect(
       admitL2TxMistagArtifact({
         ...artifact,

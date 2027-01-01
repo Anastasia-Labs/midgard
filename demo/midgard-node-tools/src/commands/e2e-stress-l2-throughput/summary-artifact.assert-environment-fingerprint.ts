@@ -14,15 +14,8 @@ import {
   stringArray,
 } from "mg-sequencer/artifact-schema";
 
+import { parseLowerHex64 } from "../../e2e/runner.parse-child-process-cleanup.js";
 import { roundMetric } from "../stress-stage-metrics.compute-metric-window.js";
-
-export const parseLowerHex64 = (value: unknown, label: string): string => {
-  const parsed = nonEmptyString(value, label);
-  if (!/^[0-9a-f]{64}$/u.test(parsed)) {
-    throw new Error(`${label} must be 64 lowercase hexadecimal characters`);
-  }
-  return parsed;
-};
 
 const assertStressMetricWindow = (value: unknown, label: string): void => {
   const input = exactRecord(value, label, [

@@ -2,8 +2,6 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
   forcedLeafMembershipV1,
   type ForcedTransactionSourceMembershipProof,
-} from "@al-ft/midgard-sdk/core";
-import {
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,

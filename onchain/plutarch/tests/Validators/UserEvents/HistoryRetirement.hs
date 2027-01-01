@@ -10,7 +10,6 @@ module Validators.UserEvents.HistoryRetirement (
   bytes,
   hash28,
   bData,
-  inline,
   refAt,
   scriptAddress,
   keyAddress,
@@ -18,18 +17,9 @@ module Validators.UserEvents.HistoryRetirement (
   hubIn,
   hubOut,
   hubDatum,
-  hubCs,
-  hubName,
-  depositHash,
-  withdrawalHash,
   ownerHash,
   linkData,
-  optionData,
-  positionData,
-  keyOf,
-  eventId,
   complete,
-  closed,
   kindData,
   ListKind (..),
   listAddress,
@@ -68,9 +58,6 @@ hash28 = bytes 28
 
 bData :: BuiltinByteString -> Data
 bData = B . fromBuiltin
-
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
 
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))

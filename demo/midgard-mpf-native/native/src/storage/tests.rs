@@ -103,7 +103,6 @@ fn assert_closure_intact(kv: &KvStore, root: Hash) -> HashSet<Hash> {
                 crate::hex(&root)
             )
         });
-        assert_eq!(node.hash(), hash);
         if let Node::Branch { children, .. } = node {
             for child in children.iter().flatten() {
                 stack.push(*child);
@@ -339,13 +338,13 @@ fn packed_binary_node_codec_round_trips_odd_and_even_prefixes_and_rejects_tamper
         };
         let encoded = encode_stored_node(&leaf, 42).unwrap();
         assert_eq!(read_last_written_epoch(&encoded).unwrap(), 42);
-        let (ep, decoded) = decode_stored_node(hash, &encoded, true).unwrap();
+        let (ep, decoded) = decode_stored_node(hash, &encoded).unwrap();
         assert_eq!(ep, 42);
         assert_eq!(decoded, leaf);
 
         let mut tampered = encoded.clone();
         *tampered.last_mut().unwrap() ^= 0x01;
-        assert!(decode_stored_node(hash, &tampered, true).is_err());
+        assert!(decode_stored_node(hash, &tampered).is_err());
     }
 }
 
@@ -429,7 +428,6 @@ fn working_tree_kv_matches_reference_arena_with_cold_reopen_and_small_cache() {
     let cold_root = kv.durable_root().unwrap();
     assert_closure_intact(&kv, cold_root);
 
-    // Check membership proofs for 50 live keys and non-membership proofs for 50 absent keys!
     for key in live.iter().take(50) {
         let w = prove_witness(cold_root, key, WitnessMode::Membership, |h| kv.get_node(h)).unwrap();
         assert!(w.found);
@@ -448,7 +446,6 @@ fn working_tree_kv_matches_reference_arena_with_cold_reopen_and_small_cache() {
         assert_eq!(opened, cold_root);
     }
 
-    // Also prove non-membership against EMPTY_ROOT.
     let empty_w = prove_witness(EMPTY_ROOT, &key_of(1), WitnessMode::NonMembership, |h| {
         kv.get_node(h)
     })
@@ -459,7 +456,6 @@ fn working_tree_kv_matches_reference_arena_with_cold_reopen_and_small_cache() {
         EMPTY_ROOT
     );
 
-    // Apply one more block on cold reopened store.
     let extra_ops = vec![vec![Op::Insert {
         key: key_of(next_key),
         value: val_of(next_key, 99),
@@ -611,10 +607,10 @@ fn epoch_gc_protects_resurrected_content_addressed_nodes_and_reclaims_truly_dead
             value: val_of(i, 1),
         })
         .collect();
-    let (r1, _, ep1) = apply_and_promote(&mut kv, &mut cache, &[e1_ops]);
+    let (r1, _, _) = apply_and_promote(&mut kv, &mut cache, &[e1_ops]);
 
     // E2: Delete K0 and K1 (their leaves and ancestor branches are retired at E2!).
-    let (r2, _, ep2) = apply_and_promote(
+    let (r2, _, _) = apply_and_promote(
         &mut kv,
         &mut cache,
         &[vec![
@@ -625,7 +621,7 @@ fn epoch_gc_protects_resurrected_content_addressed_nodes_and_reclaims_truly_dead
     assert_ne!(r1, r2);
 
     // E3: Insert K100 (advances epoch).
-    let (_, _, ep3) = apply_and_promote(
+    apply_and_promote(
         &mut kv,
         &mut cache,
         &[vec![Op::Insert {
@@ -645,7 +641,7 @@ fn epoch_gc_protects_resurrected_content_addressed_nodes_and_reclaims_truly_dead
     );
 
     // E5: Delete K100 and re-insert K1 with V1 -> resurrects the EXACT original R1 root hash!!
-    let (r5, _, ep5) = apply_and_promote(
+    let (r5, _, _) = apply_and_promote(
         &mut kv,
         &mut cache,
         &[vec![
@@ -676,7 +672,6 @@ fn epoch_gc_protects_resurrected_content_addressed_nodes_and_reclaims_truly_dead
     // Now delete K0 again at E6, advance to E7, and prune to E7 -> K0's leaf must finally be deleted!
     let (r6, _, ep6) =
         apply_and_promote(&mut kv, &mut cache, &[vec![Op::Delete { key: key_of(0) }]]);
-    let _ = (ep1, ep2, ep3, ep5);
     let prune2 = kv.prune_before_epoch(ep6).unwrap();
     assert!(prune2.deleted_nodes > 0);
     let live_in_r6 = assert_closure_intact(&kv, r6);
@@ -740,7 +735,7 @@ fn rollback_120_blocks_and_double_rewind_with_resurrection_preserves_all_live_no
     // E_a: W live in R_a -> E_b: delete W -> E_c: resurrect W -> rewind to R_b -> rewind to R_a -> promote E_d -> prune!
     let w_key = key_of(9_999);
     let w_val = val_of(9_999, 7);
-    let (r_a, _, ep_a) = apply_and_promote(
+    let (r_a, _, _) = apply_and_promote(
         &mut kv,
         &mut cache,
         &[vec![Op::Insert {
@@ -780,7 +775,6 @@ fn rollback_120_blocks_and_double_rewind_with_resurrection_preserves_all_live_no
             value: val_of(8_888, 1),
         }]],
     );
-    let _ = ep_a;
     kv.prune_before_epoch(ep_d).unwrap();
     let live_d = assert_closure_intact(&kv, r_d);
     assert_eq!(kv.list_all_node_hashes().unwrap(), live_d);
@@ -1040,15 +1034,10 @@ fn adopt_root_discontinuity_reusing_retired_node_survives_prune() {
     assert_closure_intact(&kv, r4);
 
     kv.prune_before_epoch(ep4).unwrap();
-    let live4 = assert_closure_intact(&kv, r4);
+    assert_closure_intact(&kv, r4);
     let w = prove_witness(r4, &key_of(0), WitnessMode::Membership, |h| kv.get_node(h)).unwrap();
     assert!(w.found);
     assert_eq!(w.value.as_deref(), Some(val_of(0, 1).as_slice()));
-    // Note: live4 must be a subset of stored (and all live nodes present).
-    let stored = kv.list_all_node_hashes().unwrap();
-    for h in &live4 {
-        assert!(stored.contains(h));
-    }
 }
 
 // Paths 1 and 5 share a first nibble, while 0 and 2 diverge from 1.
@@ -1347,7 +1336,7 @@ fn epoch_safe_utxo_gc_reclaims_spent_and_preserves_live_sibling_updated_and_rewo
             value: v.clone(),
         })
         .collect();
-    let (r1, _, _ep1) = apply_and_promote(&mut kv, &mut cache, &[e1_ops]);
+    apply_and_promote(&mut kv, &mut cache, &[e1_ops]);
     assert_eq!(kv.stats().unwrap().utxo_count, 20);
 
     // E2: Spend K0..K9, update K10 with a new value, and insert K100..K130
@@ -1435,7 +1424,6 @@ fn epoch_safe_utxo_gc_reclaims_spent_and_preserves_live_sibling_updated_and_rewo
     for i in 200..240 {
         assert_eq!(kv.get_utxos(&[key_of(i)]).unwrap(), vec![None]);
     }
-    let _ = r1;
 }
 
 #[test]

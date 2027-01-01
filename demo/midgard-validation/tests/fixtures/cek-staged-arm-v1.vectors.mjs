@@ -15,9 +15,7 @@
  *
  * The rows live in `cek-staged-arm-v1.bytes-rows.mjs`,
  * `cek-staged-arm-v1.integer-rows.mjs` and
- * `cek-staged-arm-v1.product-rows.mjs`. Authored as plain ESM so the
- * generator loads them on bare `node`; the vitest suite drives the same rows
- * through `src/` and the generator through `dist/`.
+ * `cek-staged-arm-v1.product-rows.mjs`.
  */
 
 import {

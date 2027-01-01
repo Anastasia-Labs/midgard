@@ -6,7 +6,6 @@ import {
   decodeNativeAddrWitnessesToCardano,
   decodeNativeInputsToCardano,
   decodeNativeOutputsToCardano,
-  decodeNativeRedeemersToCardano,
   decodeNativeScriptsToCardano,
   type MidgardToCardanoTxEncodingOptions,
 } from "./native.decode-midgard-native-mint.js";
@@ -21,6 +20,7 @@ import {
   EMPTY_NULL_ROOT,
   MIDGARD_POSIX_TIME_NONE,
 } from "./native-constants.js";
+import { midgardRedeemersToCardano } from "./native-redeemer.js";
 
 export const midgardNativeTxFullToCardanoTxEncoding = (
   tx: MidgardNativeTxFull,
@@ -113,7 +113,7 @@ export const midgardNativeTxFullToCardanoTxEncoding = (
     witnessSet.set_plutus_v3_scripts(scripts.plutusV3Scripts);
   }
 
-  const redeemers = decodeNativeRedeemersToCardano(
+  const redeemers = midgardRedeemersToCardano(
     tx.witnessSet.redeemerTxWitsPreimageCbor,
   );
   if (redeemers !== undefined) {

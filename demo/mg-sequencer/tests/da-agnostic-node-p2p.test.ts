@@ -7,9 +7,6 @@
  * - `ledger-snapshot` serving AND fetching via `configuredLedgerSnapshotPeers`,
  * - ephemeral libp2p identity fallback and fail-closed `P2P_*` validation.
  */
-import { generateKeyPairSync, sign } from "node:crypto";
-
-import { computeHash28 } from "@al-ft/midgard-core/codec";
 import { peerIdFromSeedHexSync } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
   DaRequestResponseProtocol,
@@ -20,7 +17,6 @@ import {
   decodeSoftFeedBatchCbor,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   softFeedGossipTopic,
-  type SoftFeedSigner,
   verifySoftFeedBatch,
 } from "@al-ft/midgard-core/soft-feed";
 import {
@@ -51,27 +47,12 @@ import {
 import { configuredLedgerSnapshotPeers } from "../src/services/ledger-snapshot-peers.js";
 import { createSoftFeedPublisher } from "../src/soft-feed/publisher.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
+import { makeOperatorSigner } from "./helpers/soft-feed-signer.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
 
 const POLICY_ID = "7a".repeat(28);
 const SERVER_SEED_HEX = "11".repeat(32);
 const CLIENT_SEED_HEX = "22".repeat(32);
-
-const makeOperatorSigner = (): Readonly<{
-  signer: SoftFeedSigner;
-  operatorKeyHash: string;
-}> => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const spki = publicKey.export({ format: "der", type: "spki" });
-  const rawPub = Buffer.from(spki.subarray(spki.length - 32));
-  return {
-    operatorKeyHash: computeHash28(rawPub).toString("hex"),
-    signer: {
-      verificationKeyHex: rawPub.toString("hex"),
-      sign: (msg) => Buffer.from(sign(null, msg, privateKey)).toString("hex"),
-    },
-  };
-};
 
 describe("DA-agnostic sequencer libp2p host (celestia-v1 / no DA manifest)", () => {
   it("serves inbound L2 peer gossip, publishes soft-feed GossipSub, and serves+fetches ledger snapshots without MIDGARD_DEPLOYMENT_MANIFEST_PATH", async () => {

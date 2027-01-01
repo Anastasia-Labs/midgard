@@ -1,6 +1,7 @@
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import { CML, Constr } from "@lucid-evolution/lucid";
 
+import { makeOutRefCbor } from "./midgard-output-helpers.js";
 import {
   attachComputedScriptIntegrityHash,
   type BaseLedgerOutRefs,
@@ -20,7 +21,6 @@ import {
   ALWAYS_SUCCEEDS_MINT_SCRIPT_HEX,
   ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX,
   makeOutput,
-  makeOutRef,
   makePubKeyOutput,
   makeRawUplcWitness,
   makeSingleAssetValue,
@@ -105,7 +105,6 @@ type MidgardContextProbeRedeemerOverrides = Partial<{
 }>;
 
 export const runMidgardContextProbeScenario = async (opts?: {
-  readonly marker?: number;
   readonly redeemerOverrides?: MidgardContextProbeRedeemerOverrides;
 }) => {
   const signerKey = CML.PrivateKey.generate_ed25519();
@@ -114,10 +113,10 @@ export const runMidgardContextProbeScenario = async (opts?: {
   const observerHash = midgardV1Hash(MIDGARD_OBSERVE_GUARD_SCRIPT_HEX);
   const receiveHash = midgardV1Hash(MIDGARD_RECEIVE_GUARD_SCRIPT_HEX);
   const secondOutputHash = midgardV1Hash(ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX);
-  const scriptSpendOutRef = makeOutRef(0x10, 0n);
-  const pubkeySpendOutRef = makeOutRef(0x30, 0n);
-  const firstReferenceOutRef = makeOutRef(0x41, 0n);
-  const secondReferenceOutRef = makeOutRef(0x42, 0n);
+  const scriptSpendOutRef = makeOutRefCbor(0x10, 0n);
+  const pubkeySpendOutRef = makeOutRefCbor(0x30, 0n);
+  const firstReferenceOutRef = makeOutRefCbor(0x41, 0n);
+  const secondReferenceOutRef = makeOutRefCbor(0x42, 0n);
   const assetName = Buffer.from("10", "hex");
   const mintPolicyId = Buffer.from(mintHash, "hex");
   const emptyRedeemer = new Constr(0, []);

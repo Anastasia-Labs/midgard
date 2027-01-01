@@ -2,15 +2,13 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import type { SqlClient } from "@effect/sql";
 import { LucidEvolution } from "@lucid-evolution/lucid";
-import { Effect, Ref } from "effect";
+import { Effect } from "effect";
 
 import {
   poisonedHeaderHold,
   readPoisonedOwnHeaders,
 } from "../../database/poisoned-own-headers.js";
-import { emitQueueStateMetrics } from "../../fibers/queue-metrics.js";
 import { l1NowUnixTimeMs } from "../../l1-heads.js";
-import { Globals } from "../../services/globals.globals.js";
 import {
   requireLandedStateQueueBoundary,
   stateQueueContractOf,
@@ -67,7 +65,6 @@ const firstBlockOutRef = (
 export const fetchCanonicalMergeCandidateReadiness = (
   lucid: LucidEvolution,
   fetchConfig: SDKStateQueue.StateQueueFetchConfig,
-  _contracts: SDK.MidgardValidators,
 ): Effect.Effect<
   CanonicalMergeCandidateReadiness,
   | SDK.DataCoercionError
@@ -179,25 +176,6 @@ export const mergeSemanticSkipResult = (
   readyAfterUnixTime: readiness.readyAfterUnixTime,
   nowUnixTime: readiness.nowUnixTime,
 });
-
-/** Blocks in the healthy landed queue, published to the queue gauges (O(1)). */
-export const getStateQueueLength = (
-  fetchConfig: SDKStateQueue.StateQueueFetchConfig,
-): Effect.Effect<
-  number,
-  SDKStateQueue.StateQueueError,
-  Globals | SqlClient.SqlClient
-> =>
-  Effect.gen(function* () {
-    const globals = yield* Globals;
-    const queue = yield* requireLandedStateQueueBoundary(
-      stateQueueContractOf(fetchConfig),
-      "merge",
-    );
-    yield* Ref.set(globals.BLOCKS_IN_QUEUE, queue.blockCount);
-    yield* emitQueueStateMetrics;
-    return queue.blockCount;
-  });
 
 export const slotFromUnixTime = (
   lucid: LucidEvolution,

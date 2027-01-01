@@ -149,18 +149,13 @@ export const CARRIAGE_BOUNDARY_LENGTHS = [
 ];
 
 /**
- * §2.4's nine field-preimage lengths. Pairwise distinct on purpose: the wire
+ * A canonical body/witness-set pair whose nine field preimages have pairwise
+ * distinct lengths, used to drive the §2.4 vector through the function that
+ * actually performs the transposition
+ * (`midgardNativeTxProofFieldPreimageLengths`). Distinct on purpose: the wire
  * order places `script_witnesses` at position 6 and `address_witnesses` at 7,
  * transposed relative to the record declaration, and equal lengths would let a
  * transposition hide.
- */
-export const FIELD_PREIMAGE_LENGTHS = [11, 22, 33, 44, 55, 66, 77, 88, 99];
-
-/**
- * A canonical body/witness-set pair whose nine field preimages have the nine
- * distinct lengths above, used to drive the §2.4 vector through the function
- * that actually performs the transposition
- * (`midgardNativeTxProofFieldPreimageLengths`).
  *
  * Driving that function rather than handing a pre-ordered array to the encoder
  * is the whole point: an array of nine numbers re-serialised in array order
@@ -399,14 +394,12 @@ export const FIELD_VECTORS = [
         items: [
           mintPolicy(5, [asset("41", 1)]),
           mintPolicy(6, [asset("42", 2)]),
-        ]
-          .slice()
-          .sort((left, right) =>
-            Buffer.compare(
-              Buffer.from(left.policyId),
-              Buffer.from(right.policyId),
-            ),
+        ].sort((left, right) =>
+          Buffer.compare(
+            Buffer.from(left.policyId),
+            Buffer.from(right.policyId),
           ),
+        ),
       },
     ],
   },

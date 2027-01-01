@@ -131,7 +131,7 @@ export const setup = async (
         minimumConfirmationDepth: policy.confirmationDepth,
       }),
   };
-  return { replayer, classifierInput, classifyInput, transitionBinding };
+  return { classifierInput, classifyInput };
 };
 
 // These cases construct retained evidence and replay the complete catalogue.

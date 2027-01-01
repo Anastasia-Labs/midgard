@@ -1,10 +1,9 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { buildObserversForbiddenOnUntaggedNetworkChain } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+
+import { appliedStepContract } from "../applied-step-contract.js";
 
 export const OBSERVERS_FORBIDDEN_BLUEPRINT_TITLES = Object.freeze([
   "fraud_proofs/observers_forbidden_on_untagged_network/step_01.main.spend",
@@ -73,11 +72,5 @@ export const applyObserversForbiddenScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
-  return [adapt(steps[0]), adapt(steps[1])];
+  return [appliedStepContract(steps[0]), appliedStepContract(steps[1])];
 };

@@ -106,11 +106,7 @@ export const buildAndSubmitMergeTx = (
             Effect.logInfo(
               "🔸 Fetching confirmed state and the first block in queue from L1...",
             ),
-            fetchCanonicalMergeCandidateReadiness(
-              lucid,
-              fetchConfig,
-              contracts,
-            ),
+            fetchCanonicalMergeCandidateReadiness(lucid, fetchConfig),
           );
     if (candidate.status === "candidate") {
       const {

@@ -55,7 +55,6 @@ const resolveXForwardedFor = (
     if (normalized === undefined) return undefined;
     ips.push(normalized);
   }
-  if (ips.length === 0) return undefined;
   for (let i = ips.length - 1; i >= 0; i -= 1) {
     if (!isTrustedHttpProxy(ips[i]!, trustedProxyPeers)) {
       return ips[i];

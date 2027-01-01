@@ -44,6 +44,7 @@ import type {
   FraudProofFamilyWorkflowAdapter,
   FraudProofWorkflowObservation,
 } from "./orchestrator.js";
+import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import {
   assertProofMaterialsSweepOutput,
   isProofMaterialsSweepAction,
@@ -134,8 +135,6 @@ export const withProofMaterialsSweep = ({
   readonly final: (depth: number) => boolean;
 }): FraudProofFamilyWorkflowAdapter => {
   const pages = new Map<string, readonly UTxO[]>();
-  const keyOf = (workflowId: string, actionId: string) =>
-    `${workflowId}\u0000${actionId}`;
   const required = (): ProofMaterialsSweepPort => {
     const sweeping = port();
     if (sweeping === undefined)
@@ -180,7 +179,7 @@ export const withProofMaterialsSweep = ({
     // through and a later sweep takes these materials.
     if (context.unbuiltActionIds?.has(action.actionId) === true)
       return undefined;
-    pages.set(keyOf(context.workflowId, action.actionId), page);
+    pages.set(cacheKey(context.workflowId, action.actionId), page);
     return { kind: "action_required", action };
   };
   const atEnd = async (
@@ -203,7 +202,7 @@ export const withProofMaterialsSweep = ({
         final(resolution.confirmationDepth) ? await sweep(context) : undefined,
       build: async (context, action) => {
         const sweeping = required();
-        const page = pages.get(keyOf(context.workflowId, action.actionId));
+        const page = pages.get(cacheKey(context.workflowId, action.actionId));
         if (page === undefined)
           throw new Error(`${action.actionId} has no observed page`);
         if (

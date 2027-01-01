@@ -1,9 +1,5 @@
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 
-import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.certify-fault-proof-field-carriage.js";
-import type { FaultProofFieldOpeningPlan } from "../field-opening.plan-fault-proof-field-opening.js";
-import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { WithdrawnReferenceInputContracts } from "../withdrawn-reference-input/contracts.js";
@@ -17,19 +13,12 @@ import {
   type LinearFamilyAssemblyContext,
   type LinearFamilyReferenceScripts,
 } from "./family-definition.js";
+import { fieldFamilyPort } from "./field-family-port.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { exactArtifactRecord } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
-import {
-  type ProofMaterialsAccess,
-  proofMaterialsAccess,
-} from "./proof-materials-view.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
+import { proofMaterialsAccess } from "./proof-materials-view.js";
 import { workflowStepTransaction } from "./step-transaction.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 import {
   admitWithdrawnReferenceInputArtifact,
   prepareWithdrawnReferenceInputArtifact,
@@ -81,80 +70,10 @@ export const actionInput = (action: FraudProofWorkflowAction) => {
   return input;
 };
 
-const stringField = (
-  input: Readonly<Record<string, unknown>>,
-  field: string,
-): string => {
-  const value = input[field];
-  if (typeof value !== "string") {
-    throw new Error(`withdrawn-reference-input action omitted ${field}`);
-  }
-  return value;
-};
-
-const resolveField = async (
-  config: BoundConfig,
-  plan: FaultProofFieldOpeningPlan,
-  materials: ProofMaterialsAccess,
-) => {
-  const publications = await resolveFaultProofFieldCarriagePublications({
-    materials,
-    lucid: config.lucid,
-    publisherAddress: config.signer.proofMaterialsAddress,
-    planned: plan,
-  });
-  if (publications === undefined) {
-    throw new Error("withdrawn-reference-input publications disappeared");
-  }
-  const certificate = await resolveFaultProofFieldPreimageCertificate({
-    lucid: config.lucid,
-    network: config.network,
-    planned: plan,
-    certificatePolicyId: config.certificate.policyId,
-  });
-  if (plan.plan.tier === "Certified" && certificate === undefined) {
-    throw new Error("withdrawn-reference-input certificate disappeared");
-  }
-  return Object.freeze({ publications, certificate });
-};
-
-const captureRemoval = async (
-  config: BoundConfig,
-  input: Readonly<Record<string, unknown>>,
-) => {
-  const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
-  const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
-      lucid: config.lucid,
-      blueprint: config.blueprint,
-      deploymentInfo: config.deploymentInfo,
-      network: config.network,
-      signer: config.signer,
-      fraudCategory: "withdrawnReferenceInput",
-      fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
-      stateQueueMutationLeaseCoordinator:
-        config.stateQueueMutationLeaseCoordinator,
-      fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "withdrawn-reference-input removal changed authenticated inputs",
-        );
-      }
-    },
-  );
-};
+const { stringField, resolveField, captureRemoval } = fieldFamilyPort({
+  category: "withdrawnReferenceInput",
+  name: "withdrawn-reference-input",
+});
 
 export const createTransactionPort = (
   config: BoundConfig,

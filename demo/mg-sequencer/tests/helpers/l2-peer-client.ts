@@ -127,14 +127,13 @@ export const peerRawRequest = async (
   peerMultiaddr: string,
   protocolId: string,
   rawFrame: Uint8Array,
-  timeoutMs = 15_000,
 ): Promise<PeerResponseEnvelope> => {
   const client = await getSharedTestClient();
   const replyBytes = await client.request(
     peerMultiaddr,
     protocolId,
     rawFrame,
-    timeoutMs,
+    15_000,
   );
   return decodePeerResponse(replyBytes);
 };

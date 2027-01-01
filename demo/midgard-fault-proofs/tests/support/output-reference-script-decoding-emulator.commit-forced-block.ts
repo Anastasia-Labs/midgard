@@ -17,14 +17,16 @@ import {
   TransitionStepSchema,
 } from "@al-ft/midgard-sdk/core";
 import { decodeDaBlockView } from "@al-ft/midgard-sdk/da";
+import { forcedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type DaBlock,
   daBlockEnvelope,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import { Data, getAddressDetails, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { prepareOutputReferenceScriptDecodingEvidence } from "../../src/output-reference-script-decoding/output-reference-script-decoding.js";
 import {
   buildCountedRoot,
   keyValuePhasRootWithCount,
@@ -33,6 +35,7 @@ import { reconstructDaPayload } from "../../src/transition-trace/reconstruct.rec
 import { buildForcedTransactionLeafMembershipProof } from "../../src/transition-trace/witnesses.build-source-membership-proof.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./emulator/emulator-context.js";
 import {
+  countedRootOfHexEntries,
   h32,
   makeHeader,
   transitionTraceDaEntry,
@@ -49,7 +52,6 @@ import {
 import {
   outputReferenceCbor,
   sortedDaEntries,
-  transitionTraceRawEntry,
 } from "./submit-init/transaction-material.js";
 
 /**
@@ -60,9 +62,7 @@ export const commitForcedBlock = async (
   { harness, catalogue }: OutputReferenceContext,
   leaves: readonly ForcedLeafSpec[],
 ) => {
-  const funderCredential = (
-    await import("@lucid-evolution/lucid")
-  ).getAddressDetails(
+  const funderCredential = getAddressDetails(
     await harness.funderLucid.wallet().address(),
   ).paymentCredential;
   if (funderCredential?.type !== "Key")
@@ -72,12 +72,12 @@ export const commitForcedBlock = async (
       harness.funderLucid,
       harness.emulator.now() + 120_000,
     ) - 1;
-  const finalUtxo = transitionTraceRawEntry(
+  const finalUtxo: [string, string] = [
     outputReferenceCbor({ transactionId: h32("01"), outputIndex: 0n }).toString(
       "hex",
     ),
     "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
-  );
+  ];
   const descriptor = buildCanonicalMidgardLedgerEntryOutputMaterial({
     outRef: Buffer.from(finalUtxo[0], "hex"),
     outputCbor: Buffer.from(finalUtxo[1], "hex"),
@@ -102,8 +102,6 @@ export const commitForcedBlock = async (
       verdict: { ForcedTxInvalid: { reason } },
     } as const;
     return {
-      index,
-      txOrderId,
       eventKey,
       nativeTx,
       transaction,
@@ -138,17 +136,6 @@ export const commitForcedBlock = async (
       canonicalHex: encodeMidgardForcedTxCanonical(nativeTx).toString("hex"),
     };
   });
-  const counted = async (
-    domain: Parameters<typeof buildCountedRoot>[0],
-    entries: readonly (readonly [string, string])[],
-  ) =>
-    await buildCountedRoot(
-      domain,
-      entries.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    );
   const forcedEntries = built.map((leaf) => leaf.forcedEntry);
   const canonicalByKey = new Map(
     built.map((leaf) => [leaf.forcedEntry[0], leaf.canonicalHex]),
@@ -156,9 +143,9 @@ export const commitForcedBlock = async (
   const transitionEntries = built.map((leaf) => leaf.transitionEntry);
   const eventEntries = built.map((leaf) => leaf.eventEntry);
   const [forcedRoot, transitionRoot, eventRoot] = await Promise.all([
-    counted(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
-    counted(ROOT_DOMAINS.transitionTrace, transitionEntries),
-    counted(ROOT_DOMAINS.eventToStep, eventEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.forcedTransactionsV1, forcedEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.transitionTrace, transitionEntries),
+    countedRootOfHexEntries(ROOT_DOMAINS.eventToStep, eventEntries),
   ]);
   const count = BigInt(leaves.length);
   const counts = {
@@ -231,6 +218,24 @@ export const commitForcedBlock = async (
 export type ForcedLeaf = Awaited<
   ReturnType<typeof commitForcedBlock>
 >["leaves"][number];
+
+export const forcedEvidence = (leaf: ForcedLeaf, admitHonestVerdict = false) =>
+  prepareOutputReferenceScriptDecodingEvidence({
+    subject: forcedVerdictSubject({
+      transactionId: leaf.transaction.tx_id,
+      sourceKey: leaf.membership.key,
+      rejectionReason: leaf.reason,
+    }),
+    outputIndex: 0n,
+    canonicalTransactionCbor: leaf.canonicalCbor,
+    admitHonestVerdict,
+  });
+
+export const forcedSourceOf = (leaf: ForcedLeaf) => ({
+  compactCborHex: leaf.transaction.submitted_source.compact_cbor,
+  witnessSetCompactCborHex:
+    leaf.transaction.submitted_source.witness_set_compact_cbor,
+});
 
 /**
  * A forced root that carries the same leaf but which the header never

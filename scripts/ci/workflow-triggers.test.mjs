@@ -11,11 +11,11 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { loadYaml } from "./lint-workflows.mjs";
 import { matchesFilter } from "./workflow-path-filters.mjs";
 
 const repositoryRoot = resolve(
@@ -24,14 +24,7 @@ const repositoryRoot = resolve(
 );
 const workflowsDir = join(repositoryRoot, ".github/workflows");
 
-const loadYaml = () => {
-  try {
-    return createRequire(join(repositoryRoot, "demo/package.json"))("yaml");
-  } catch {
-    return undefined;
-  }
-};
-const yaml = loadYaml();
+const yaml = loadYaml(repositoryRoot);
 const skip =
   yaml === undefined && process.env.GITHUB_ACTIONS !== "true"
     ? "could not check: yaml absent (run `pnpm --dir demo install`)"

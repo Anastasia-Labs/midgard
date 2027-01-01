@@ -34,14 +34,6 @@ export {
   DEFAULT_MAX_SOFT_OUTPUTS,
   DEFAULT_MAX_SOFT_TXS,
   type LandedBlockRebaseInput,
-  type MgNodeSoftOverlayOptions,
-  type SoftFeedApplyResult,
-  type SoftFeedRejectReason,
-  type SoftHeadStatus,
-  type SoftOverlayContext,
-  type SoftOverlayRebaseResult,
-  type SoftOverlayStats,
-  type SoftTxEntry,
 } from "./overlay.helpers.js";
 
 /** Ephemeral operator-signed state above the landed projection. */
@@ -50,7 +42,6 @@ export class MgNodeSoftOverlay {
   private readonly maxSoftOutputs: number;
   private readonly maxSoftBytes: number;
   private readonly nowMs: () => number;
-  private readonly onMetrics?: (stats: SoftOverlayStats) => void;
 
   private parentHeaderHash: string | undefined;
   private operatorKey: string | undefined;
@@ -189,7 +180,6 @@ export class MgNodeSoftOverlay {
       options.maxSoftBytes ?? DEFAULT_MAX_SOFT_BYTES,
     );
     this.nowMs = options.nowMs ?? (() => Date.now());
-    this.onMetrics = options.onMetrics;
   }
 
   get active(): boolean {
@@ -205,10 +195,6 @@ export class MgNodeSoftOverlay {
   }
 
   stats(): SoftOverlayStats {
-    const rejected: Record<string, number> = {};
-    for (const [reason, count] of this.rejectedByReason) {
-      rejected[reason] = count;
-    }
     return {
       overlayTxs: this.store?.count ?? 0,
       overlayOutputs: this.store?.outputs ?? 0,
@@ -220,7 +206,7 @@ export class MgNodeSoftOverlay {
       acceptedBatches: this.acceptedBatches,
       appliedTxsTotal: this.appliedTxsTotal,
       droppedBatches: this.droppedBatches,
-      rejectedByReason: rejected,
+      rejectedByReason: Object.fromEntries(this.rejectedByReason),
       rebasedBlocks: this.rebasedBlocks,
       partialRebases: this.partialRebases,
       clears: this.clears,
@@ -237,10 +223,8 @@ export class MgNodeSoftOverlay {
       reason,
       (this.rejectedByReason.get(reason) ?? 0) + 1,
     );
-    this.emitMetrics();
   }
 
-  /** Renders Prometheus exposition metrics for this overlay. */
   formatPrometheusMetrics(): string {
     return formatSoftOverlayPrometheusMetrics(this.stats());
   }
@@ -262,7 +246,6 @@ export class MgNodeSoftOverlay {
     this.held = undefined;
     if (hadState) {
       this.clears += 1;
-      this.emitMetrics();
     }
   }
 
@@ -329,7 +312,6 @@ export class MgNodeSoftOverlay {
     this.requiredSeq = this.lastSeq;
     this.live = caughtUp;
     this.partialRebases += 1;
-    this.emitMetrics();
     return {
       action: "rebased_partial",
       evictedTxs: prefixLen,
@@ -417,7 +399,6 @@ export class MgNodeSoftOverlay {
     this.appliedTxsTotal += appliedTxs;
     this.lastLagMs = Math.max(0, this.nowMs() - Number(batch.publishedAtMs));
     this.releaseHeld();
-    this.emitMetrics();
     return { accepted: true, appliedTxs, seq: batch.seq };
   }
 
@@ -429,19 +410,8 @@ export class MgNodeSoftOverlay {
   }
 
   private reject(reason: SoftFeedRejectReason): SoftFeedApplyResult {
-    this.droppedBatches += 1;
-    this.rejectedByReason.set(
-      reason,
-      (this.rejectedByReason.get(reason) ?? 0) + 1,
-    );
-    this.emitMetrics();
+    this.recordExternalDrop(reason);
     return { accepted: false, reason };
-  }
-
-  private emitMetrics(): void {
-    if (this.onMetrics !== undefined) {
-      this.onMetrics(this.stats());
-    }
   }
 
   isSpent(outRef: Buffer): boolean {

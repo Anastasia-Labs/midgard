@@ -158,7 +158,7 @@ export const prepareNativeTxInclusionCarriage = ({
               membershipProofCbor: txInclusion.txMembershipProofCbor,
             }),
           );
-      return witness.attach(withWithdrawal);
+      return withWithdrawal;
     },
     referenceScriptCandidates: [
       {

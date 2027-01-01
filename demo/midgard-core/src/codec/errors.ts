@@ -21,9 +21,6 @@ export const MidgardTxCodecErrorCodes = {
 export type MidgardTxCodecErrorCode =
   (typeof MidgardTxCodecErrorCodes)[keyof typeof MidgardTxCodecErrorCodes];
 
-/**
- * Rich codec error carrying both a stable code and optional low-level detail.
- */
 export class MidgardTxCodecError extends Error {
   readonly code: MidgardTxCodecErrorCode;
   readonly detail: string | null;

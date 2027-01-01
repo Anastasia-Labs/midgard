@@ -3,6 +3,7 @@ module Validators.FieldPreimageCertificate (tests) where
 import Data.Bits (shiftR)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.Function ((&))
 import Data.Maybe (fromMaybe)
 import Data.Word (Word8)
 import Midgard.Scripts (compiled)
@@ -70,9 +71,6 @@ pkh = PubKeyHash . toBuiltin
 
 tid :: Word8 -> TxId
 tid = TxId . toBuiltin . bs 32
-
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
 
 walletIn :: TxOutRef -> TxInInfo
 walletIn ref = TxInInfo ref (TxOut wallet (adaValue 5_000_000) NoOutputDatum Nothing)
@@ -307,11 +305,6 @@ acceptCases =
         , outputs = [walletOut, TxOut certAddr (value 2_000_000 [(certCs, certName, 1), (otherCs, otherName, 1)]) (inline (datumOf c)) Nothing]
         , redeemers = [(Minting certCs, certify c [3, 1, 2] 1)]
         }
-
-(&) :: a -> (a -> b) -> b
-x & f = f x
-
-infixl 1 &
 
 twoFull :: ByteString
 twoFull = let half = filler [0x5a, 0x01, 0xfe] k in half <> half

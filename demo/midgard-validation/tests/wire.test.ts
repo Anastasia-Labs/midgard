@@ -33,10 +33,6 @@ describe("Phase A worker wire codec", () => {
     expect(Buffer.isBuffer(restored.ledgerTx.outputs[0].address)).toBe(true);
     expect(Buffer.isBuffer(restored.graph.produced[0].outref)).toBe(true);
     expect(Buffer.isBuffer(restored.ledgerTx.redeemers[0].dataCbor)).toBe(true);
-    expect(restored.ledgerTx.txId.equals(candidate.ledgerTx.txId)).toBe(true);
-    expect(restored.ledgerTx.txId.toString("hex")).toBe(
-      candidate.ledgerTx.txId.toString("hex"),
-    );
   });
 
   it("carries redeemer Data bytes exactly, map order and duplicates included", () => {

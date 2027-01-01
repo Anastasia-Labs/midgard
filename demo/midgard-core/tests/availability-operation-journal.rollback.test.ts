@@ -10,6 +10,7 @@ import {
   openAvailabilityOperationJournal,
 } from "../src/availability-operation-journal.js";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "../src/deployment-manifest-identity.js";
+import { rows } from "./availability-operation-journal.rows.js";
 
 const RECOVERY = DEPLOYMENT_MANIFEST_L1_FINALITY.automaticRecoveryMaxDepth;
 const dirs: string[] = [];
@@ -41,17 +42,6 @@ const intent = (
   completesWorkflow: false,
   ...overrides,
 });
-const rows = (database: string, sql: string) => {
-  const db = new DatabaseSync(database);
-  try {
-    return db
-      .prepare(sql)
-      .all()
-      .map((row) => ({ ...row }));
-  } finally {
-    db.close();
-  }
-};
 const CLOSE = {
   openIntentId: "open",
   reason: "challenge-closed" as const,

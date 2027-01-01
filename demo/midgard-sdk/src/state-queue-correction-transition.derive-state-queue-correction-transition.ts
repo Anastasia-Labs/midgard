@@ -18,7 +18,6 @@ import {
   STATE_QUEUE_CORRECTION_TRANSITION_SCHEMA_VERSION,
   type StateQueueCorrectionLockWitness,
   type StateQueueCorrectionTransition,
-  withoutDigest,
 } from "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
 
 export const deriveStateQueueCorrectionTransition = (
@@ -110,7 +109,7 @@ export const deriveStateQueueCorrectionTransition = (
   } satisfies Omit<StateQueueCorrectionTransition, "transitionDigest">;
   return Object.freeze({
     ...canonical,
-    transitionDigest: digest(withoutDigest(canonical)),
+    transitionDigest: digest(canonical as unknown as Json),
   });
 };
 

@@ -23,11 +23,6 @@
  * Reused, not re-exported: both keep their own module as their single export
  * site, for the barrel reason spelled out at the import block below.
  *
- * The rest are new here because the flat reversion changed them: fields 0/1
- * gained the fixed 3-byte output index, fields 3/4 gained an asserted 28-byte
- * width, field 5 moved from a raw map to enveloped per-policy items, and fields
- * 7/8 moved from raw concatenation into the §5.1 envelope.
- *
  * **This module is a producer, not an access idiom.** Reading a *committed*
  * field goes through `authenticatedMidgardFieldView`; what is here builds the
  * bytes that get committed.

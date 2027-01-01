@@ -28,7 +28,6 @@ import {
   requireSafePositiveInteger,
   stressWalletEnvName,
   stressWalletId,
-  walletIndexLabel,
   walletPath,
 } from "./options.js";
 import {
@@ -64,7 +63,7 @@ const deriveStressWalletRecord = ({
   );
   return {
     schemaVersion: STRESS_WALLET_RECORD_SCHEMA_VERSION,
-    walletId: `stress-wallet-${walletIndexLabel(index)}`,
+    walletId: stressWalletId(index),
     index,
     envName,
     network,

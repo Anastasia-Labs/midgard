@@ -1,5 +1,3 @@
-import "./operations-observability.production-operations-observability-v1.js";
-
 import { describe, expect, it } from "vitest";
 
 import type { WatcherDaBondPoolObservation } from "../../src/availability/pool-observation.js";

@@ -8,17 +8,11 @@
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
 import type { LucidEvolution, Provider } from "@lucid-evolution/lucid";
 
-import {
-  type L1Access,
-  type L1ViewPoint,
-  openL1Access,
-} from "../../src/l1-access.js";
+import { type L1Access, openL1Access } from "../../src/l1-access.js";
 
 export type TestL1Tip = {
   /** Sets the ledger tip slot the next read returns. */
   setTipSlot(slot: number): void;
-  /** Moves the monotonic clock forward. */
-  advanceMs(ms: number): void;
   /** How many reads the source has served. */
   reads(): number;
   /** The attached access. */
@@ -29,7 +23,6 @@ export type TestL1AccessOptions = Readonly<{
   /** The tip read; defaults to the slot `setTipSlot` sets. */
   tipSlot?: () => Promise<number>;
   submitSlotSnapshot?: () => Promise<SubmitSlotSnapshot>;
-  viewPoint?: () => Promise<L1ViewPoint>;
   monotonicNowMs?: () => number;
 }>;
 
@@ -66,7 +59,7 @@ export const attachTestL1Access = (
   let slot = tipSlot;
   let nowMs = 0;
   let reads = 0;
-  const viewPoint = options.viewPoint ?? unused("view point");
+  const viewPoint = unused("view point");
   const access = openL1Access(
     {
       kind: "node",
@@ -96,9 +89,6 @@ export const attachTestL1Access = (
       slot = next;
       // Past the refresh window, so the next `l1SlotNow` reads it.
       nowMs += 1_000;
-    },
-    advanceMs: (ms) => {
-      nowMs += ms;
     },
     reads: () => reads,
     access,

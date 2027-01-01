@@ -619,7 +619,6 @@ describe("network-id forced (§5.2) production workflow", () => {
       artifact: harness.artifact,
       action: observation.action,
     });
-    expect(workflowPreflightTransaction(preflight)).toBeDefined();
     expect(workflowPreflightTransaction(preflight)).toBe(capturedSigned);
     expect(preflight).toMatchObject({
       actionId: observation.action.actionId,

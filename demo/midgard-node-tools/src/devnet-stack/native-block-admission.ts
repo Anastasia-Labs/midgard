@@ -129,7 +129,7 @@ export const admitWatcherNativeRollForwardBlock = (
         }
       }
     }
-    const admitted = Object.freeze({
+    return Object.freeze({
       schemaVersion: WATCHER_NATIVE_BLOCK_ADMISSION_SCHEMA_VERSION,
       blockType,
       protocolMajor,
@@ -142,7 +142,6 @@ export const admitWatcherNativeRollForwardBlock = (
       transactionIds: Object.freeze(transactionIds),
       transactionCbors: Object.freeze(transactionCbors),
     });
-    return admitted;
   } catch (error) {
     throw new Error("native chain-sync block admission failed", {
       cause: error,

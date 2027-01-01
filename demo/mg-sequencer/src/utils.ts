@@ -6,7 +6,7 @@ import {
   midgardOutRefToCbor,
 } from "@al-ft/midgard-validation/validation-candidate";
 import * as chalk_ from "chalk";
-import { Data, Effect, pipe } from "effect";
+import { Data, Effect } from "effect";
 
 import * as Ledger from "./database/utils/ledger.js";
 
@@ -108,34 +108,6 @@ export const breakDownTx = (
       produced,
     };
   });
-
-/**
- * Given a batch size and a total count, the required continuation will be
- * provided with start and end indices.
- */
-export const batchProgram = <A, E, C>(
-  batchSize: number,
-  totalCount: number,
-  opName: string,
-  effectMaker: (startIndex: number, endIndex: number) => Effect.Effect<A, E, C>,
-  concurrencyOverride?: number,
-) => {
-  const batchIndices = Array.from(
-    { length: Math.ceil(totalCount / batchSize) },
-    (_, i) => i * batchSize,
-  );
-  return Effect.forEach(
-    batchIndices,
-    (startIndex) => {
-      const endIndex = startIndex + batchSize;
-      return pipe(
-        effectMaker(startIndex, endIndex),
-        Effect.withSpan(`batch-${opName}-${startIndex}-${endIndex}`),
-      );
-    },
-    { concurrency: concurrencyOverride ?? "unbounded" },
-  );
-};
 
 export const ENV_VARS_GUIDE = `
 Make sure you first have set the environment variable for your seed phrase:

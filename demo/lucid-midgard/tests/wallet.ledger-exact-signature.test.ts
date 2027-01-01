@@ -52,22 +52,12 @@ const LEDGER_REFUSED: readonly (readonly [string, string, string])[] = [
     `${IDENTITY_R}${ZERO_S}`,
   ],
   [
-    "key ee..7f, R identity, S 0",
+    "key ee..7f (y = p+1), R identity, S 0",
     `ee${"ff".repeat(30)}7f`,
     `${IDENTITY_R}${ZERO_S}`,
   ],
   [
-    "key ee..ff, R identity, S 0",
-    `ee${"ff".repeat(31)}`,
-    `${IDENTITY_R}${ZERO_S}`,
-  ],
-  [
-    "key y = p+1, R identity, S 0",
-    `ee${"ff".repeat(30)}7f`,
-    `${IDENTITY_R}${ZERO_S}`,
-  ],
-  [
-    "key y = p+1, sign set, R identity, S 0",
+    "key ee..ff (y = p+1, sign set), R identity, S 0",
     `ee${"ff".repeat(31)}`,
     `${IDENTITY_R}${ZERO_S}`,
   ],

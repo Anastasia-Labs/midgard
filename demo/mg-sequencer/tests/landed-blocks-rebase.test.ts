@@ -18,7 +18,7 @@
 
 import type { View } from "@al-ft/midgard-l1-follower";
 import { Effect, Ref } from "effect";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { foldToRoot } from "../src/landed-blocks/fold.js";
 import { LANDED_BLOCK_REBASE_FAILED } from "../src/landed-blocks/holds.js";
@@ -58,10 +58,6 @@ import {
   sqlRun,
 } from "./landed-blocks-rebase.fixture.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
-
-beforeEach(() => {
-  vi.restoreAllMocks();
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

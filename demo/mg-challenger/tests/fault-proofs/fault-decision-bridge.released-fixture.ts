@@ -46,6 +46,29 @@ export const records = (observability: ReturnType<typeof operations>) =>
   observability.api.diagnostics({ kind: "verification" })
     .records as WatcherVerificationDiagnostic[];
 
+export const outcomes = (observability: ReturnType<typeof operations>) =>
+  records(observability).map(({ headerHash, outcome }) => ({
+    headerHash,
+    outcome,
+  }));
+
+export const detectorFailures = (
+  observability: ReturnType<typeof operations>,
+) =>
+  observability.api
+    .status()
+    .activeAlerts.filter(({ code }) => code === "fault_detector_failed")
+    .map(({ subjectDigest }) => subjectDigest);
+
+export const detectorFailureRecords = (
+  observability: ReturnType<typeof operations>,
+) =>
+  observability.api
+    .diagnostics({ kind: "alert" })
+    .records.filter(
+      (record) => "code" in record && record.code === "fault_detector_failed",
+    );
+
 export const proof = (headerHash: string): WatcherMergedHeaderProof =>
   Object.freeze({
     headerHash,

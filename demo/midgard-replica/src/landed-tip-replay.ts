@@ -329,7 +329,6 @@ export const replayCanonicalBlock = async (
       },
     };
   }
-  if (source.epoch() !== startEpoch) return { kind: "rewound" };
   await store.persist(postLedger, { current: true });
   const { spent, produced } = reduceBlockDelta(blockMutations);
   return {

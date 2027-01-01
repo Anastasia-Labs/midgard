@@ -85,8 +85,7 @@ export const inputExistenceTransactionPort = <
       const stepIndex = (
         ["step_01", "step_02", "step_03", "step_04"] as const
       ).findIndex((stage) => stage === input.stage);
-      if (stepIndex < 0 || stepIndex > 3)
-        throw new Error(`${name}: unknown physical step`);
+      if (stepIndex < 0) throw new Error(`${name}: unknown physical step`);
       const { categoryId, contracts } = await resolveInputExistenceDeployment(
         fieldIndex,
         {

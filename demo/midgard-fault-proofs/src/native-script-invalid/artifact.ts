@@ -10,6 +10,7 @@ import type { WorkflowJsonObject } from "../workflow/identity.js";
 import {
   admitNativeInclusionArtifact,
   canonicalHex,
+  canonicalHexList,
   canonicalNaturalString,
   EVEN_HEX,
   exactArtifactRecord,
@@ -45,15 +46,6 @@ export type AdmittedNativeScriptInvalidArtifact = Readonly<{
   artifact: NativeScriptInvalidArtifact;
   prepared: PreparedNativeScriptInvalid;
 }>;
-
-const canonicalHexList = (value: unknown, label: string): readonly string[] => {
-  if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
-  return Object.freeze(
-    value.map((item, index) =>
-      canonicalHex(item, EVEN_HEX, `${label}[${index.toString()}]`),
-    ),
-  );
-};
 
 export const nativeScriptInvalidDetectionId = ({
   txId,

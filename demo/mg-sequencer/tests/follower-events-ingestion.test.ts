@@ -20,10 +20,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import {
-  followerIngestedView,
-  type FollowerIngestionOutcome,
-} from "../src/database/follower-events.js";
+import { followerIngestedView } from "../src/database/follower-events.js";
 import {
   EVENT_IDENTITY_CONFLICT,
   type IngestionPlan,
@@ -35,6 +32,8 @@ import {
 import { Globals } from "../src/services/globals.globals.js";
 import {
   admitFollowerKeys,
+  applied,
+  identityOf,
   orphansAwaitingRecovery,
   reconcileOverDead,
   rewindFollowerKey,
@@ -183,11 +182,6 @@ const ingest = (plan: IngestionPlan, cutoffMs = 0) =>
     }),
   ).pipe(Effect.provideService(FollowerWriteFixture, true));
 
-const applied = (outcome: FollowerIngestionOutcome) => {
-  if (outcome.kind !== "applied") throw new Error(`outcome ${outcome.kind}`);
-  return outcome.ingestion;
-};
-
 const eventRows = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const deposits = yield* sql<{
@@ -210,13 +204,6 @@ const eventRows = Effect.gen(function* () {
     source_event_id: Buffer;
   }>`SELECT source_event_id FROM mempool_ledger WHERE source_event_id IS NOT NULL`;
   return { deposits, withdrawals, mempool };
-});
-
-/** The identity the follower's key set records (its own outref encoding). */
-const identityOf = (event: ProjectedEvent) => ({
-  event_id: Buffer.from(event.idCbor, "hex"),
-  l1_event_key: Buffer.from(event.key, "hex"),
-  l1_origin_outref: encodeOutRef(event.admission.outRef),
 });
 
 /** `event` readmitted at another output (its key's admission after a rewind). */

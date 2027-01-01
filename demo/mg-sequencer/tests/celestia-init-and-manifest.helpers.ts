@@ -138,7 +138,6 @@ export const buildFinalizedCelestiaTestManifest = async (params: {
   readonly refDeployAddr: string;
   readonly nonceUtxo: Pick<UTxO, "txHash" | "outputIndex">;
   readonly initTxHash: string;
-  readonly authorityKeyHash?: string;
   readonly publishedUtxos?: readonly UTxO[];
 }) => {
   const deploymentInfo = buildContractDeploymentInfoFromContracts(
@@ -169,8 +168,7 @@ export const buildFinalizedCelestiaTestManifest = async (params: {
     da: {
       scheme: "celestia-v1",
       namespaceHex: TEST_NAMESPACE_HEX,
-      authorityKeyHash:
-        params.authorityKeyHash ?? TEST_CELESTIA_AUTHORITY_KEY_HASH,
+      authorityKeyHash: TEST_CELESTIA_AUTHORITY_KEY_HASH,
       maxBlobBytes: 1_800_000,
       envelopeEncoding: "zstd",
       zstdLevel: 3,

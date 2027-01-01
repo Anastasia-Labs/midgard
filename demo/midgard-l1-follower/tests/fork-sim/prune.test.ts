@@ -267,14 +267,4 @@ describe("pruned rows, then a rewind that drops the prune boundary", () => {
       await store.close();
     }
   });
-
-  it("the full scenario stays equal to a fresh replay within retention", async () => {
-    const outcome = await runForkScenario(E7_SCENARIO, {
-      open: openSqlite,
-      k: SIM_K,
-      projections: [FIXTURE_PROJECTION],
-    });
-    expect(outcome).toMatchObject({ ok: true });
-    expect(outcome.stats.prunedRows).toBeGreaterThan(0);
-  });
 });

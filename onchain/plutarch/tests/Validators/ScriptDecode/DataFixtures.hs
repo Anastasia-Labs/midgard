@@ -4,12 +4,10 @@ model of the summaries @cek_data_v1@ commits to a @Data@ value, CBOR and
 Flat builders for Data constants, walks that reveal only the frames a
 segment can pop, and the replay of golden rows walk by walk.
 
-Owed after landing: 'walkData' folds into @StakeFixtures.walkSegments@ (it
-reveals only the frames a segment can pop). The model (from 'Summ' to
-'summary') is copied from @tests/Kernels/CekData.hs@,
-where it is checked against the goldens of @cek-data-v1.test.ak@ and the
-@serialiseData@ builtin; it shares nothing with the port but the record
-layouts, the domains and the hash.
+The model (from 'Summ' to 'summary') is copied from
+@tests/Kernels/CekData.hs@, where it is checked against the goldens of
+@cek-data-v1.test.ak@ and the @serialiseData@ builtin; it shares nothing with
+the port but the record layouts, the domains and the hash.
 -}
 module Validators.ScriptDecode.DataFixtures (
   -- * The prover
@@ -31,7 +29,6 @@ module Validators.ScriptDecode.DataFixtures (
   -- * Flat and runs
   chunked,
   splitAt255,
-  dataFlat,
   dataRun,
   zeroAt,
   rootFrame,
@@ -53,24 +50,13 @@ import Data.Bits (shiftR)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Maybe (listToMaybe)
-import Midgard.Lib.Data (pconstrOf)
-import Midgard.Lib.ScriptDecode.Bulk (pcompile, pshapeOf)
-import Midgard.Lib.ScriptDecode.Exec (Env (..), penv)
-import Midgard.Scripts (compiled)
-import Plutarch.Evaluate (applyArguments, evalScript')
-import Plutarch.Prelude (PData, PInteger, Term, pasByteStr, pasInt, pconstant, plam, (#))
-import Plutarch.Script (Script (Script))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
-import Midgard.Lib.ScriptDecode.BytesStep (pbytesTick)
 import Midgard.Lib.ScriptDecode.DataStep (pdataTick)
-import Midgard.Lib.ScriptDecode.TermStep (ptermTick)
-import PlutusLedgerApi.V3 (Data (..), ExBudget (..), ExCPU (..), ExMemory (..))
-import UntypedPlutusCore qualified as UPLC
+import PlutusLedgerApi.V3 (Data (..))
 import PlutusTx.Builtins qualified as Builtins
 import Validators.ScriptDecode.DataGolden qualified as G
-import Validators.ScriptDecode.ListFixtures (listStepper)
+import Validators.ScriptDecode.ListFixtures (descendLists, listStepper, pathOf)
 import Validators.ScriptDecode.StakeFixtures
+import Validators.ScriptDecode.ValueFixtures (bytesProver, controlIndex, initialMachine, termProver)
 
 dataProver :: Stepper
 dataProver = stepper pdataTick
@@ -326,11 +312,6 @@ ending name wanted segs = case segs of
 -- | A machine, the frames revealed above the Walk's base, and the frames under it.
 type St = (Data, [Data], [Data])
 
-controlIndex :: Data -> Integer
-controlIndex m = case controlOf m of
-  Constr i _ -> i
-  _ -> -1
-
 -- | The machine with another cursor, stack and control.
 reset :: Data -> Integer -> [Data] -> Data -> Data
 reset m cursor frames control = case m of
@@ -356,8 +337,8 @@ candidates below, which only a golden hash confirms; none for the fold class.
 tickOnce :: Run -> St -> [(St, Maybe (Seg, Data), Bool)]
 tickOnce r st@(m, above, hidden)
   | i `elem` [18, 19] = [(st, Nothing, True)]
-  | i <= 7 || i == 17 = ported ptermStepper False
-  | i == 13 || i == 14 = ported pbytesStepper False
+  | i <= 7 || i == 17 = ported termProver False
+  | i == 13 || i == 14 = ported bytesProver False
   | i `elem` [10, 11, 12] = ported listStepper False
   | i == 16 = ported dataProver True
   | i == 8 = case controlOf m of
@@ -386,10 +367,6 @@ tickOnce r st@(m, above, hidden)
       let seg = Seg m above (stackRoot hidden emptyRoot) 1
           (m', above') = step p r seg
        in [((m', above', hidden), if isData then Just (seg, m') else Nothing, True)]
-
-ptermStepper, pbytesStepper :: Stepper
-ptermStepper = stepper ptermTick
-pbytesStepper = stepper pbytesTick
 
 {- | The ends of one Walk of up to @fuel@ ticks, a tick at a time, with the
 Data segments on the way and whether every tick was a ported class's.
@@ -425,9 +402,6 @@ replayGolden g r = go initialMachine [] g.walks 0
               let (more, n') = go m' (above <> hidden) rest (n + 1)
                in (segs <> more, n')
 
-initialMachine :: Data
-initialMachine = machineAt 0 0 0 0 False [] (Constr 0 [Constr 0 [I 0], I 0, I 0, I 0, I 1, false])
-
 {- | A whole program walked a tick at a time, through the first Data constant
 to its end: the Data segments. Value ticks take the first candidate, which
 no hash confirms here; the Data ticks are checked by the staker's cases.
@@ -443,41 +417,3 @@ replayProgram r = go (5_000 :: Int) (initialMachine, [], []) False
             Just s -> s : go (n - 1) next True
             Nothing -> if seen then [] else go (n - 1) next False
       [] -> []
-
--- Copied from @tests/Validators/ScriptDecode/List.hs@ ('valueTick'); owed:
--- move to "Validators.ScriptDecode.ListFixtures" and share. The value tick at
--- a list constant whose bulk decode stops, for a path of lists alone.
-
--- | @descend@ along the stop path of lists: the cursor, the frames above the base and the control.
-descendLists :: Integer -> [Data] -> Data -> [Data] -> Maybe (Integer, [Data], Data)
-descendLists c fs ty path = case (ty, path) of
-  (Constr t [e], Constr 0 [I count, I memory, I units, I at'] : rest)
-    | t == 5 || t == 11 ->
-        let held = frame 10 [e, bool (t == 11), I count, I memory] : (if count > 0 then frame 20 [I c, I count, I units] : fs else fs)
-         in if null rest then Just (at', held, ctl 10 [e]) else descendLists (at' + 1) held e rest
-  _ -> Nothing
-
--- | The stop path of the port's scan decoder of a type at a bit, with a tick's units.
-pathOf :: Run -> Data -> Integer -> Maybe [Data]
-pathOf r ty origin =
-  case evalScript' limit (applyArguments pathScript [B r.script, I r.flatStart, I r.flatLength, I (toInteger (BS.length r.script)), ty, I origin]) of
-    (Right (Script (UPLC.Program _ _ (UPLC.Constant _ (PLC.Some (PLC.ValueOf PLC.DefaultUniData d))))), _, _) -> case d of
-      Constr 1 [List path] -> Just path
-      _ -> Nothing
-    _ -> Nothing
-  where
-    limit = ExBudget (ExCPU 10_000_000_000) (ExMemory 10_000_000_000)
-
-pathScript :: Script
-pathScript = compiled $ plam $ \bytes flatStart flatLength byteLength ty origin ->
-  penv (pasByteStr # bytes) (pasInt # flatStart) (pasInt # flatLength) (pasInt # byteLength) $ \env ->
-    pcompile
-      # env.window
-      # env.flatBits
-      # env.flatLength
-      # (pshapeOf # ty)
-      # (pasInt # origin)
-      # (pasInt # origin)
-      # (512 :: Term s PInteger)
-      # plam (\_ _ _ -> pconstant (Constr 0 []) :: Term s PData)
-      # plam (\path -> pconstrOf 1 [punsafeBuiltin PLC.ListData # path])

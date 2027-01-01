@@ -209,7 +209,6 @@ export const submitObserverOrderInvalidStep02Raw = async ({
       evidence,
       nativeTxCompactCbor,
       stepReference,
-      extraReferenceInputs: [],
       mutateOpening,
       label: `${FAMILY} raw field 3`,
     });

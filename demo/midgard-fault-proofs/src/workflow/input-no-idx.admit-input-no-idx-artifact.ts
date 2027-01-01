@@ -29,12 +29,11 @@ import {
   type AdmittedArtifact,
   INPUT_NO_IDX_ARTIFACT,
   type InputNoIdxArtifact,
-  parseInclusion,
   parseInputs,
   parseOutputCbors,
-  record,
 } from "./input-no-idx.parse-inclusion.js";
 import {
+  admitNativeInclusionArtifact,
   canonicalHex,
   canonicalNaturalString,
   exactArtifactRecord,
@@ -44,6 +43,7 @@ import {
   safeNaturalNumber,
 } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
+import { stringKeyedRecord } from "./plain-record.js";
 import type { ProofMaterialsAccess } from "./proof-materials-view.js";
 
 export const admitInputNoIdxArtifact = (
@@ -90,8 +90,11 @@ export const admitInputNoIdxArtifact = (
     parsed.badInputOutputIndex,
     "artifact bad input output index",
   );
-  const bad = parseInclusion(parsed.badTx, "input-no-idx bad transaction");
-  const producing = parseInclusion(
+  const bad = admitNativeInclusionArtifact(
+    parsed.badTx,
+    "input-no-idx bad transaction",
+  );
+  const producing = admitNativeInclusionArtifact(
     parsed.producingTx,
     "input-no-idx producing transaction",
   );
@@ -287,7 +290,7 @@ export type BoundConfig = Readonly<{
 export const actionInput = (
   action: FraudProofWorkflowAction,
 ): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "input-no-idx workflow action");
+  const input = stringKeyedRecord(action.input, "input-no-idx workflow action");
   if (
     input.schemaVersion !== "midgard-production-linear-family-action-v1" ||
     input.category !== "nonExistentInputNoIndex" ||

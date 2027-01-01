@@ -1,5 +1,3 @@
-import "./provider.protocol-info.js";
-
 import { describe, expect, it } from "vitest";
 
 import {

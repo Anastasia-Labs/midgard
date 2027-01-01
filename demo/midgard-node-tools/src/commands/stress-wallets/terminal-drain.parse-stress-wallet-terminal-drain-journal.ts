@@ -6,6 +6,7 @@ import {
 } from "@al-ft/midgard-core/codec/native";
 
 import {
+  artifactDecimal,
   asObject,
   assertExactKeys,
   requiredPositiveInteger,
@@ -16,10 +17,8 @@ import { fileExists, sha256Bytes } from "./files.js";
 import { parseStressWalletNetwork } from "./options.js";
 import { parseStressWalletOperationScope } from "./scope.js";
 import {
-  terminalDecimal,
   type TerminalDrainEntry,
   type TerminalDrainState,
-  terminalExactString,
   terminalScopeHash,
   terminalSnapshotHash,
 } from "./terminal-drain.terminal-snapshot-hash.js";
@@ -105,14 +104,14 @@ export const parseStressWalletTerminalDrainJournal = (
       transactionFields.some((field) => field === undefined)
     )
       throw new Error("Terminal drain prepared/committed entry is incomplete.");
-    const walletId = terminalExactString(e.walletId, "walletId");
-    const address = terminalExactString(e.address, "address");
+    const walletId = requiredString(e.walletId, "walletId");
+    const address = requiredString(e.address, "address");
     if (walletIds.has(walletId) || addresses.has(address))
       throw new Error("Terminal drain wallet identities must be unique.");
     walletIds.add(walletId);
     addresses.add(address);
     const beforeOutrefs = e.beforeOutrefs.map((x) =>
-      terminalExactString(x, "beforeOutref"),
+      requiredString(x, "beforeOutref"),
     );
     if (
       beforeOutrefs.some(
@@ -124,8 +123,8 @@ export const parseStressWalletTerminalDrainJournal = (
       throw new Error(
         "Terminal drain beforeOutrefs must be unique sorted canonical outrefs.",
       );
-    const beforeLovelace = terminalDecimal(e.beforeLovelace, "beforeLovelace");
-    const beforeValueSha256 = terminalExactString(
+    const beforeLovelace = artifactDecimal(e.beforeLovelace, "beforeLovelace");
+    const beforeValueSha256 = requiredString(
       e.beforeValueSha256,
       "beforeValueSha256",
     );
@@ -142,30 +141,30 @@ export const parseStressWalletTerminalDrainJournal = (
       status,
       ...(e.txHash === undefined
         ? {}
-        : { txHash: terminalExactString(e.txHash, "txHash") }),
+        : { txHash: requiredString(e.txHash, "txHash") }),
       ...(e.signedTxCbor === undefined
         ? {}
         : {
-            signedTxCbor: terminalExactString(e.signedTxCbor, "signedTxCbor"),
+            signedTxCbor: requiredString(e.signedTxCbor, "signedTxCbor"),
           }),
       ...(e.selectedInputs === undefined
         ? {}
         : {
             selectedInputs: e.selectedInputs.map((x) =>
-              terminalExactString(x, "selectedInput"),
+              requiredString(x, "selectedInput"),
             ),
           }),
       ...(e.requestedLovelace === undefined
         ? {}
         : {
-            requestedLovelace: terminalDecimal(
+            requestedLovelace: artifactDecimal(
               e.requestedLovelace,
               "requestedLovelace",
             ),
           }),
       ...(e.feeLovelace === undefined
         ? {}
-        : { feeLovelace: terminalDecimal(e.feeLovelace, "feeLovelace") }),
+        : { feeLovelace: artifactDecimal(e.feeLovelace, "feeLovelace") }),
       ...(e.signedTxBytes === undefined
         ? {}
         : {
@@ -240,7 +239,7 @@ export const parseStressWalletTerminalDrainJournal = (
       );
     return parsed;
   });
-  const scopeSha256 = terminalExactString(raw.scopeSha256, "scopeSha256");
+  const scopeSha256 = requiredString(raw.scopeSha256, "scopeSha256");
   if (
     !/^[0-9a-f]{64}$/.test(scopeSha256) ||
     scopeSha256 !== terminalScopeHash(scope)
@@ -252,22 +251,19 @@ export const parseStressWalletTerminalDrainJournal = (
     schemaVersion: STRESS_WALLET_TERMINAL_DRAIN_JOURNAL_SCHEMA_VERSION,
     scope,
     scopeSha256,
-    nodeEndpoint: terminalExactString(raw.nodeEndpoint, "nodeEndpoint"),
+    nodeEndpoint: requiredString(raw.nodeEndpoint, "nodeEndpoint"),
     network: parseStressWalletNetwork(
       requiredString(raw.network, "network"),
       {},
     ),
-    treasuryAddress: terminalExactString(
-      raw.treasuryAddress,
-      "treasuryAddress",
-    ),
-    treasuryBeforeLovelace: terminalDecimal(
+    treasuryAddress: requiredString(raw.treasuryAddress, "treasuryAddress"),
+    treasuryBeforeLovelace: artifactDecimal(
       raw.treasuryBeforeLovelace,
       "treasuryBeforeLovelace",
     ),
-    minFeeA: terminalDecimal(raw.minFeeA, "minFeeA"),
-    minFeeB: terminalDecimal(raw.minFeeB, "minFeeB"),
-    feeCapLovelace: terminalDecimal(raw.feeCapLovelace, "feeCapLovelace"),
+    minFeeA: artifactDecimal(raw.minFeeA, "minFeeA"),
+    minFeeB: artifactDecimal(raw.minFeeB, "minFeeB"),
+    feeCapLovelace: artifactDecimal(raw.feeCapLovelace, "feeCapLovelace"),
     maxFeeIterations: requiredPositiveInteger(
       raw.maxFeeIterations,
       "maxFeeIterations",

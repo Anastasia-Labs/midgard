@@ -13,7 +13,6 @@ import {
   LedgerRootMismatchError,
 } from "../../src/ledger-at.js";
 import {
-  createLedgerStore,
   EMPTY_LEDGER_ROOT,
   LedgerNotRetained,
   LedgerSnapshotRefused,
@@ -24,6 +23,7 @@ import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import {
   expectLedgerMatches,
   type OpenLedgerStorage,
+  storeRunner,
   testLedgerEntries,
   testLedgerEntry,
 } from "./ledger-store-conformance.js";
@@ -57,16 +57,7 @@ export const describeLedgerStoreAdmitConformance = (
   adapter: string,
   open: OpenLedgerStorage,
 ): void => {
-  const withStore = async (
-    run: (store: LedgerStore, storage: LedgerStorage) => Promise<void>,
-  ) => {
-    const opened = await open();
-    try {
-      await run(createLedgerStore(opened.storage), opened.storage);
-    } finally {
-      await opened.close();
-    }
-  };
+  const withStore = storeRunner(open);
 
   /** The store retains no root and, after a `retain`, holds nothing. */
   const expectNothingLeft = async (

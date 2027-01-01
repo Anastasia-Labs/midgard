@@ -64,7 +64,6 @@ export type SoftFeedSubscriberOptions = Readonly<{
   nowMs?: () => number;
   /** Optional shared `mg-node` libp2p host (with GossipSub enabled) to avoid spawning a second host. */
   existingHost?: Libp2p;
-  listenMultiaddrs?: readonly string[];
 }>;
 
 export type SoftFeedSubscriberStats = Readonly<{
@@ -88,8 +87,6 @@ export type SoftFeedSubscriber = Readonly<{
   multiaddrs: readonly string[];
   /** Reactively pushes a new L1 active operator key into memory (zero hot-path await). */
   setActiveOperatorKey(operatorKey: string | undefined): void;
-  /** Marks the cached active operator key stale so the next lookup refreshes it. */
-  invalidateActiveOperatorKey(): void;
   /** Asks a peer for batches signed on the new landed parent. */
   resync(): void;
   /** Dials an additional relay/sequencer peer multiaddr. */
@@ -122,7 +119,7 @@ export const startMgNodeSoftFeedSubscriber = async (
   const node: Libp2p =
     options.existingHost ??
     (await createLibp2p({
-      addresses: { listen: [...(options.listenMultiaddrs ?? [])] },
+      addresses: { listen: [] },
       transports: [tcp()],
       connectionEncrypters: [noise()],
       streamMuxers: [
@@ -423,12 +420,6 @@ export const startMgNodeSoftFeedSubscriber = async (
       cacheUpdatedAtMs = nowMs();
       options.overlay.onOperatorShiftChanged(normalized);
     },
-    invalidateActiveOperatorKey(): void {
-      inFlightOperatorRefresh = undefined;
-      cachedOperatorKey = undefined;
-      cachePopulated = false;
-      cacheUpdatedAtMs = 0;
-    },
     resync(): void {
       landed = true;
       catchUp();
@@ -439,13 +430,11 @@ export const startMgNodeSoftFeedSubscriber = async (
       catchUp();
     },
     stats(): SoftFeedSubscriberStats {
-      const reasons: Record<string, number> = {};
-      for (const [reason, count] of droppedByReason) reasons[reason] = count;
       return {
         receivedMessages,
         appliedMessages,
         droppedMessages,
-        droppedByReason: reasons,
+        droppedByReason: Object.fromEntries(droppedByReason),
         totalWireBytes,
         totalUncompressedBytes,
         queuedCount,

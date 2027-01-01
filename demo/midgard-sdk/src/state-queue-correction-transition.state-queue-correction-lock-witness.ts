@@ -197,10 +197,6 @@ export const stableJson = (value: Json): string => {
 export const digest = (value: Json): string =>
   toHex(sha256(new TextEncoder().encode(stableJson(value))));
 
-export const withoutDigest = (
-  value: Omit<StateQueueCorrectionTransition, "transitionDigest">,
-): Json => value as Json;
-
 export const exactRecord = (
   value: unknown,
   keys: readonly string[],

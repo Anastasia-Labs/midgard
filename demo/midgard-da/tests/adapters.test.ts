@@ -206,7 +206,6 @@ describe("CelestiaDaBackend + HttpCelestiaRpcAdapter + MockCelestiaServer", () =
       daCommitment: proof.daCommitment,
     });
     expect(fetched.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
-    expect(fetched.payloadEnvelopeCbor.equals(envelopeCbor)).toBe(true);
 
     // Fault injection: corrupt blob on Celestia mock -> local NMT share-commitment check catches it.
     const corrupted = Buffer.from(envelopeCbor);

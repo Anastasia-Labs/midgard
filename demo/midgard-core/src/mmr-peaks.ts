@@ -18,7 +18,6 @@ export type MmrPeakState = Readonly<{
   readonly peaks: readonly string[];
 }>;
 
-/** Empty MMR peak state (`eventBlocksCount = 0n`, `peaks = []`). */
 export const EMPTY_MMR_PEAK_STATE: MmrPeakState = Object.freeze({
   eventBlocksCount: 0n,
   peaks: Object.freeze([]),

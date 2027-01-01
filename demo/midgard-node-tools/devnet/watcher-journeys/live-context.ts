@@ -176,9 +176,6 @@ export const loadJourneyContext = async (runDirectory: string) => {
     runDirectory,
     runEnv,
     customNetwork,
-    genesisIdentitySha256: createHash("sha256")
-      .update(genesisBytes)
-      .digest("hex"),
     kupoUrl,
     ogmiosUrl,
     provider,

@@ -44,12 +44,10 @@ import {
   type CommittedFieldShapeRawSuccessor,
   submitRawCommittedFieldShapeStep01,
 } from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step01.js";
-import {
-  expectCommittedFieldShapeOnchainRefusal,
-  submitRawCommittedFieldShapeStep02,
-} from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step02.js";
+import { submitRawCommittedFieldShapeStep02 } from "./support/committed-field-shape-emulator.submit-raw-committed-field-shape-step02.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
@@ -259,7 +257,7 @@ describe("committed-field-shape at the consensus field bound", () => {
           MIDGARD_FIELD_SHAPE_VERDICT_FIELD_BYTE_BOUND,
           MIDGARD_FIELD_SHAPE_VERDICT_WRONG_STRIDE,
         ]) {
-          await expectCommittedFieldShapeOnchainRefusal(() =>
+          await expectOnchainRefusal(() =>
             raw(threadOutRef, {
               step: 2,
               state: { ...transition.state, verdict: BigInt(forged) },
@@ -283,7 +281,7 @@ describe("committed-field-shape at the consensus field bound", () => {
       }
       if (previous === null) {
         // Before any batch is read, a convicting verdict is refused too.
-        await expectCommittedFieldShapeOnchainRefusal(() =>
+        await expectOnchainRefusal(() =>
           raw(threadOutRef, {
             step: 2,
             state: {
@@ -318,7 +316,7 @@ describe("committed-field-shape at the consensus field bound", () => {
     expect(await threadsAt(harness, 1, unit)).toBe(1);
 
     // Verdict 0 finalizes nothing.
-    await expectCommittedFieldShapeOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawCommittedFieldShapeStep02({
         harness,
         threadOutRef,
@@ -360,7 +358,7 @@ describe("committed-field-shape at the consensus field bound", () => {
         carriageReferenceInputs: certified.referenceInputs,
       });
 
-    await expectCommittedFieldShapeOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       forward(MIDGARD_FIELD_SHAPE_VERDICT_WRONG_STRIDE),
     );
     expect(await threadsAt(harness, 0, unit)).toBe(1);
@@ -375,7 +373,7 @@ describe("committed-field-shape at the consensus field bound", () => {
     expect(await threadsAt(harness, 0, unit)).toBe(0);
     expect(await threadsAt(harness, 1, unit)).toBe(1);
 
-    await expectCommittedFieldShapeOnchainRefusal(() =>
+    await expectOnchainRefusal(() =>
       submitRawCommittedFieldShapeStep02({
         harness,
         threadOutRef: truthful.result.nextThreadOutRef,

@@ -229,15 +229,13 @@ describe.each(["sqlite", "postgres"] as const)(
       );
 
       // Merge head (node 0): root advances to hashes[1], node 0 burned.
-      const preMergeRootRef = rootRef;
-      const [mergeTx] = await chain.forward([
+      await chain.forward([
         {
           inputs: [rootRef, refs[0]!],
           outputs: [queueOutput(ROOT, rootDatum(hashes[0]!, hashes[1]!))],
           nonce: nonce(),
         },
       ]);
-      rootRef = { txHash: mergeTx!, index: 0 };
 
       // Splice out a middle node (node 3): node 2 now points to node 4.
       await chain.forward([
@@ -284,7 +282,6 @@ describe.each(["sqlite", "postgres"] as const)(
 
       // Roll back the middle removal and merge -> blockCount returns to 10, head is hashes[0].
       await chain.backward(2);
-      rootRef = preMergeRootRef;
       const afterRollback = await readTx(store, (tx) =>
         readStateQueueBoundaryIn(tx, store.dialect),
       );

@@ -28,7 +28,7 @@ export const commitInitializedProvedFixtureHeader = async ({
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   const units = setupUnits(contracts, header, headerHash);
   const snapshot = await Effect.runPromise(
-    SDKOperators.fetchOperatorDirectorySnapshotProgram(lucid, contracts),
+    SDKOperators.fetchOperatorDirectoryTargetedProgram(lucid, contracts),
   );
   const get = (address: string, unit: string) =>
     requireUtxoWithUnit(lucid, address, unit, "canonical initialized setup");
@@ -93,7 +93,7 @@ export const commitInitializedProvedFixtureHeader = async ({
     activeOperatorsRootUnit: units.activeOperatorsRoot,
     retiredOperatorsRoot,
     retiredOperatorsRootUnit: units.retiredOperatorsRoot,
-    activeOperatorNode: committed.continuedActiveOperatorNode,
+    activeOperatorNode,
     activeOperatorNodeUnit: units.activeOperatorNode,
     registeredOperatorsRoot,
   };

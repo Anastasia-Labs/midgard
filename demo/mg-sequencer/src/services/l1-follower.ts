@@ -141,8 +141,6 @@ const followL1 = <R>(
     const globals = yield* Globals;
     const finality =
       identity.manifest?.l1Finality ?? DEPLOYMENT_MANIFEST_L1_FINALITY;
-    const unconfigured = (detail: string) =>
-      recordUnconfigured(globals, detail);
     if (plan.contentSources.length === 0)
       yield* Effect.logWarning(`L1 follower: ${NO_CONTENT_SOURCE}`);
     const journal = yield* IntentJournal;
@@ -200,7 +198,8 @@ const followL1 = <R>(
         }),
     ).pipe(Effect.either);
     if (opened._tag === "Left")
-      return yield* unconfigured(
+      return yield* recordUnconfigured(
+        globals,
         `the follower store or transport did not open: ${message(opened.left.error)}`,
       );
     const { transport, store, abort } = opened.right;
@@ -262,7 +261,6 @@ const followL1 = <R>(
       hooks: {
         landedStateQueue: landedStateQueueHook({
           store,
-          config: plan.stateQueue,
           publish: (change, read) =>
             Runtime.runPromise(runtime)(
               Effect.gen(function* () {
@@ -315,7 +313,6 @@ const followL1 = <R>(
       },
       log: (line) => log(`driver: ${line}`),
     });
-    const slotClock = (yield* Lucid).api;
     const intents = createNodeIntentStage({
       store,
       transport,
@@ -328,7 +325,7 @@ const followL1 = <R>(
           operatorSet.ownKey === undefined
             ? null
             : { config: plan.operatorSet, ownKey: operatorSet.ownKey },
-        slotToPosixMs: (slot) => slotClock.slotToUnixTime(slot),
+        slotToPosixMs: (slot) => lucid.slotToUnixTime(slot),
         commitEventDepth: config.COMMIT_EVENT_DEPTH,
       }),
       log: (line) => log(`intents: ${line}`),
@@ -380,7 +377,7 @@ const followL1 = <R>(
       signal: abort.signal,
       log,
       nodeBehind: {
-        slotTime: (slot) => slotClock.slotToUnixTime(slot),
+        slotTime: (slot) => lucid.slotToUnixTime(slot),
         boundMs: config.L1_NODE_BEHIND_MAX_MS,
       },
       onStatus: (next) => {

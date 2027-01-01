@@ -7,7 +7,7 @@ tail-splicing: ports 100% of
 
 * 'ResolveInputsControlRaw', 'PendingRaw';
 * 'pcontrolRawFromWitness', 'pencodeControlRaw', 'pcontrolNoPendingFromWitness',
-  'pcontrolNoPendingIsBound', 'pcontrolNoPendingIsBoundWithPrefix';
+  'pcontrolNoPendingIsBoundWithPrefix';
 * 'pencodePendingRaw', 'pencodePending', 'ppendingRawFromCbor';
 * 'pcontrolRawIsBound', 'pcontrolRawIsBoundWithDescriptor',
   'pcontrolRawIsBoundWithPrefixAndDescriptor';

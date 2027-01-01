@@ -37,7 +37,6 @@ import Validators.FaultProofs.StepCases (
   cancelCases,
   continueCases,
   finalizeCases,
-  inline,
   none,
   purposeCases,
   refAt,

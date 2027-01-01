@@ -47,18 +47,8 @@ describe("e2e service error classification", () => {
     });
   });
 
-  it("allows recent submitted tx 404 as transient only when tracked", () => {
+  it("does not restart on a provider 404 for a tx", () => {
     const txHash = "aa".repeat(32);
-
-    expect(
-      classifyServiceError({
-        text: `/txs/${txHash} returned 404 Not Found`,
-        recentTxHashes: new Set([txHash]),
-      }),
-    ).toMatchObject({
-      class: "transient_provider",
-      restartable: true,
-    });
 
     expect(
       classifyServiceError({

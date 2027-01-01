@@ -1,6 +1,5 @@
 {- | Direct builtin execution, PV11 builtins, and shared leaf readers of
-@onchain/aiken/lib/midgard/cek-builtin-v1.ak@ (slice 3 of 5, K143, paired with
-"Midgard.Lib.Cek.Builtin.Bls"):
+@onchain/aiken/lib/midgard/cek-builtin-v1.ak@:
 
 * leaf helpers and readers: @unit_data@ (:749), @pair_data@ (:753),
   @data_is_constr@ (:757), @data_is_map@ (:761), @data_is_list@ (:765),
@@ -34,22 +33,6 @@ single-piece @ScalarResultV1@ lists through @bytes_relation_v1@ and
 "Midgard.Lib.Cek.Builtin.Bls"'s 'presultIsBool', 'presultIsBytes',
 'presultIsBlsG1', 'presultIsBlsG2') compare canonical type CBOR directly
 without @equalsData@ on @ConstantTypeV1@ or @pencodeConstantType@.
-
-Where this slice (K143, together with "Midgard.Lib.Cek.Builtin.Bls") ends and
-K144 starts:
-
-* Direct builtin execution (all 101 tags), BLS expressions and shared leaf
-  readers: COMPLETE.
-* Remaining in @cek-builtin-v1.ak@ for K144 and K145:
-  1. Failure predicates (~675 lines): @verify_builtin_type_failure_v1@ (:3852),
-     UTF-8 / integerToBytes / wrong_data_variant / secp256k1 / ECDSA / PV10 /
-     PV11 failure predicates and verifiers (:3874-:4676, excluding BLS
-     uncompress done in K142).
-  2. Semantic builtin verification and case-constant selection (~1,689 lines):
-     @semantic_constant_parts_v1@ and accessors (:534-:655, :673-:737),
-     semantic Data / list / pair verifiers and helpers (:1426-:1974,
-     :2370-:2552, :3349-:3470, :4749-:4980, :5022-:5085), and
-     @case_constant_selection_v1@ (:2024-:2369).
 -}
 module Midgard.Lib.Cek.Builtin.Direct (
   -- * Phantom UPLC Value type and PV11 builtins

@@ -30,7 +30,6 @@ import {
   type TrafficStats,
 } from "./landed-blocks-sim.traffic.js";
 import { hasDeposit, type SimUniverse } from "./landed-blocks-sim.universe.js";
-import { SIM_QUEUE_CONFIG } from "./state-queue-sim.fixtures.js";
 import { isQueueOutput } from "./state-queue-sim.model.js";
 
 const hex = (value: Uint8Array) => Buffer.from(value).toString("hex");
@@ -212,7 +211,7 @@ export const simPorts = (
   requested: { value: boolean },
 ): LandedBlockPorts<never> => ({
   confirmView: (view) => Effect.promise(() => store.viewValid(view)),
-  queueHistory: (view) => readQueueHistory(store, SIM_QUEUE_CONFIG, view),
+  queueHistory: (view) => readQueueHistory(store, view),
   write: (work) => withFollowerWrite(work),
   replay: (input) =>
     Effect.gen(function* () {

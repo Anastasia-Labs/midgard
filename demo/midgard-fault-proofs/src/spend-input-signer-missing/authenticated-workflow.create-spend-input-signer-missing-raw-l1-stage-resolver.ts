@@ -33,14 +33,6 @@ export const createSpendInputSignerMissingRawL1StageResolver =
       }
       return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
     }
-    if (action === "removeDescendants") {
-      if (stage.kind !== "proof_token") {
-        throw new Error(
-          "spendInputSignerMissing removal requires raw-L1 proof token",
-        );
-      }
-      return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
-    }
     const expectedStep =
       action === "submitStep01"
         ? 1

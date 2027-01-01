@@ -38,11 +38,13 @@ import {
   priorLedgerFor,
   registeredContracts,
   signedNativeTx,
-  witnessSetCompactHex,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
 import { registerChunkedVerifyRewardAccount } from "./support/emulator/emulator-context.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { makeNativeTx } from "./support/emulator/native-tx.js";
+import {
+  makeNativeTx,
+  witnessSetCompactCborHex,
+} from "./support/emulator/native-tx.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import {
   EMULATOR_HEADER_CLOCK_HEADROOM_MS,
@@ -264,10 +266,8 @@ describe("spendInputSignerMissing Wave-2 emulator lifecycles", () => {
       contracts: harness.contracts,
       anchorBlockUnit: predecessor.stateQueueBlockUnit,
       header,
-      hubOracle: predecessor.hubOracle,
       scheduler: predecessor.scheduler,
       activeOperatorNode: predecessor.activeOperatorNode,
-      activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
     });
     const preState = await eventPreState(
       blockFixture.reconstruction,
@@ -394,7 +394,7 @@ describe("spendInputSignerMissing Wave-2 emulator lifecycles", () => {
       nativeTxCompactCbor: encodeMidgardNativeTxCompact(
         nativeTx.compact,
       ).toString("hex"),
-      witnessSetCompactCbor: witnessSetCompactHex(nativeTx),
+      witnessSetCompactCbor: witnessSetCompactCborHex(nativeTx),
       referenceScriptUtxo: references[2]!,
       certificateReferenceScriptUtxo: certificateReference,
       membershipReferenceScriptUtxo:
@@ -410,7 +410,7 @@ describe("spendInputSignerMissing Wave-2 emulator lifecycles", () => {
       step02.nextThreadOutRef,
       evidence,
       encodeMidgardNativeTxCompact(nativeTx.compact).toString("hex"),
-      witnessSetCompactHex(nativeTx),
+      witnessSetCompactCborHex(nativeTx),
     );
     const minted = await run.terminal(scanned.threadOutRef, evidence);
     expect(minted.fraudProofUnit).toContain(family.category.categoryId);

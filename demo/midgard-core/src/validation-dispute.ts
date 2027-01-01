@@ -80,21 +80,6 @@ const requireSafeUnsigned = (value: number, field: string): number => {
   return value;
 };
 
-const requireDescriptor = (
-  descriptor: MidgardValidationTraceDescriptor,
-  field: string,
-): void => {
-  try {
-    encodeMidgardValidationTraceDescriptor(descriptor);
-  } catch (cause) {
-    throw new Error(
-      `${field} is not a valid V1 descriptor: ${
-        cause instanceof Error ? cause.message : String(cause)
-      }`,
-    );
-  }
-};
-
 const hashesEqual = (left: Uint8Array, right: Uint8Array): boolean =>
   Buffer.from(left).equals(Buffer.from(right));
 
@@ -156,8 +141,8 @@ const midgardValidationDescriptorsCanDispute = (
   challenger: MidgardValidationTraceDescriptor,
 ): boolean => {
   try {
-    requireDescriptor(operator, "operatorDescriptor");
-    requireDescriptor(challenger, "challengerDescriptor");
+    encodeMidgardValidationTraceDescriptor(operator);
+    encodeMidgardValidationTraceDescriptor(challenger);
     return (
       operator.machineVersion === challenger.machineVersion &&
       operator.stepCount === challenger.stepCount &&

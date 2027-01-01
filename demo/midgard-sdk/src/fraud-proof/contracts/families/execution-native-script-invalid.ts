@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -19,6 +17,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -101,25 +100,13 @@ export type ExecutionNativeScriptInvalidRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const executionNativeScriptInvalidRoles = (
   chain: FraudProofChain,
-): ExecutionNativeScriptInvalidRoles => {
-  checkFamilyRoleOrder(
+): ExecutionNativeScriptInvalidRoles =>
+  familyRoles(
     "execution-native-script-invalid",
     EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS,
-    deploymentFamilyStepNames("executionNativeScriptInvalid"),
+    "executionNativeScriptInvalid",
+    chain,
   );
-  if (chain.steps.length !== EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.length)
-    throw new Error(
-      `execution-native-script-invalid chain has ${chain.steps.length} steps; expected ${EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<ExecutionNativeScriptInvalidRole, SpendingValidator>,
-  );
-};
 
 export type ExecutionNativeScriptInvalidFaultProofContracts = {
   readonly computationThread: MintingValidator;

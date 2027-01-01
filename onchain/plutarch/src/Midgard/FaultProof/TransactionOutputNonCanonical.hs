@@ -36,7 +36,6 @@ module Midgard.FaultProof.TransactionOutputNonCanonical (
   outcomeNonCanonical,
   outcomeAbsent,
   scanChunkBytes,
-  scanWindowBytes,
   outputNonCanonicalReasonTag,
 
   -- * Rule helpers (also reused by @min_ada@)
@@ -113,9 +112,8 @@ outcomeCanonical = 1
 outcomeNonCanonical = 2
 outcomeAbsent = 3
 
-scanChunkBytes, scanWindowBytes :: Integer
+scanChunkBytes :: Integer
 scanChunkBytes = 4_095
-scanWindowBytes = 8_190
 
 -- | Constructor index of @RejectionReasonV1.OutputNonCanonical { output_index }@.
 outputNonCanonicalReasonTag :: Integer

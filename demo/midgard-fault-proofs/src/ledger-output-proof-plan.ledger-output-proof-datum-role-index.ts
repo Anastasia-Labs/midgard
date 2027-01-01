@@ -244,10 +244,9 @@ export const ledgerOutputProofAttestationRoles = (
 
 /**
  * The scalar claim of one shared LOP step, exactly the value the scalar
- * attestation yield of `roleIndex` verifies. Span claims are gone: the span
- * window is attested once by the span-attach step (role 23) and every later
- * consumer binds its redeemer bytes to the recorded window commitment
- * inline.
+ * attestation yield of `roleIndex` verifies. The span window is attested once
+ * by the span-attach step (role 23) and every later consumer binds its redeemer
+ * bytes to the recorded window commitment inline.
  */
 export const deriveLedgerOutputProofStepClaims = ({
   control,

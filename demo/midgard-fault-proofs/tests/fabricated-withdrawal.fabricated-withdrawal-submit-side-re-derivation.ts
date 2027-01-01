@@ -1,5 +1,3 @@
-import "./fabricated-withdrawal.fabricated-withdrawal-l1-witness-authentication.js";
-
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";

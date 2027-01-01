@@ -1,9 +1,6 @@
 /**
  * Every node-runtime reference script fits a real L1 publication transaction.
  *
- * Every parameterized hub/control validator fits a real 16,384-byte
- * publication transaction.
- *
  *   - the roster is re-derived from `nodeRuntimeReferenceScriptTargets`, never
  *     hardcoded, so a validator added to or removed from the node's runtime
  *     reference-script set changes this check automatically;
@@ -45,12 +42,7 @@ import { Emulator, generateEmulatorAccount } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-// `ReferenceScriptTarget` is the SDK's type, re-exported by the node's own
-// reference-scripts module; `@lucid-evolution/lucid` does not export it.
-import {
-  nodeRuntimeReferenceScriptTargets,
-  type ReferenceScriptTarget,
-} from "../src/transactions/reference-scripts.js";
+import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
 import {
   createMainnetEmulatorLucid,
   MAINNET_PROTOCOL_PARAMETERS,
@@ -140,7 +132,7 @@ describe.skipIf(!blueprintPresent)(
       // Sequential on purpose: each publication's funding selection must see
       // the previous one's confirmed change, the way a real deployment run
       // publishes one target at a time.
-      for (const target of targets as readonly ReferenceScriptTarget[]) {
+      for (const target of targets) {
         const selectedFundingInputs = selectPlainFundingUtxos(
           await lucid.wallet().getUtxos(),
           referenceScriptPublicationFundingTarget(1),

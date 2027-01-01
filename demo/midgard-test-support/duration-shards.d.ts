@@ -26,13 +26,6 @@ export declare const planDurationShards: (input: {
   readonly table: ShardDurationTable;
 }) => Map<string, number>;
 
-/** Projected seconds of each shard, shard 1 first; see duration-plan.js. */
-export declare const projectShardSeconds: (input: {
-  readonly entries: readonly { readonly id: string; readonly file: string }[];
-  readonly count: number;
-  readonly table: ShardDurationTable;
-}) => number[];
-
 export declare const durationShardSequencer: (options: {
   readonly tablePath: string;
 }) => TestSequencerConstructor;

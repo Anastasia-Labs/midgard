@@ -8,7 +8,7 @@ module Validators.FaultProofs.MintItemNonCanonical (tests) where
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Word (Word8)
-import Kernels.NativeTxSupport (be, blake)
+import Kernels.NativeTxSupport (blake)
 import Midgard.FaultProof.MintItemNonCanonical (
   mintItemMalformedReasonTag,
   outcomeCanonical,
@@ -22,6 +22,7 @@ import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
+import Validators.FaultProofs.ScriptDecodingModel (mintItemM)
 import Validators.FaultProofs.StepCases (
   Closing (..),
   Roles (..),
@@ -52,38 +53,16 @@ wrongReason = Constr 30 [I 0] -- MintDeclaredAssetLimit
 
 -- CBOR mint-item builders -----------------------------------------------------
 
-cborHead :: Word8 -> Integer -> ByteString
-cborHead major n
-  | n < 24 = BS.singleton (major * 32 + fromInteger n)
-  | n < 256 = BS.pack [major * 32 + 24, fromInteger n]
-  | n < 65_536 = BS.singleton (major * 32 + 25) <> be 2 n
-  | otherwise = BS.singleton (major * 32 + 26) <> be 4 n
-
-cborInt :: Integer -> ByteString
-cborInt n
-  | n >= 0 = cborHead 0 n
-  | otherwise = cborHead 1 (-1 - n)
-
-cborBytes :: ByteString -> ByteString
-cborBytes bs = cborHead 2 (toInteger (BS.length bs)) <> bs
-
-mintItem :: ByteString -> [(ByteString, Integer)] -> ByteString
-mintItem pol entries =
-  "\x82\x58\x1c"
-    <> pol
-    <> cborHead 5 (toInteger (length entries))
-    <> mconcat [cborBytes nm <> cborInt qty | (nm, qty) <- entries]
-
 polA, polB :: ByteString
 polA = hash28 0x11
 polB = hash28 0x22
 
 canonItemA, canonItemB, badZeroQtyItem, badDupAssetItem, badOrderPolItem, badHeaderItem :: ByteString
-canonItemA = mintItem polA [("\x01", 1), ("\x02", -5)]
-canonItemB = mintItem polB [("\x01", 2)]
-badZeroQtyItem = mintItem polB [("\x01", 0)]
-badDupAssetItem = mintItem polB [("\x02", 1), ("\x01", 1)]
-badOrderPolItem = mintItem polA [("\x01", 1)] -- when prevPolicy = polB
+canonItemA = mintItemM polA [("\x01", 1), ("\x02", -5)]
+canonItemB = mintItemM polB [("\x01", 2)]
+badZeroQtyItem = mintItemM polB [("\x01", 0)]
+badDupAssetItem = mintItemM polB [("\x02", 1), ("\x01", 1)]
+badOrderPolItem = mintItemM polA [("\x01", 1)] -- when prevPolicy = polB
 badHeaderItem = "\x82\x58\x1b" <> BS.take 27 polB <> "\xa1\x41\x01\x01"
 
 -- Multi-asset item (> 32 entries, exercises 32-entry cap in step_03)
@@ -91,7 +70,7 @@ manyEntries :: [(ByteString, Integer)]
 manyEntries = [(BS.pack [fromIntegral i], 1) | i <- [0 .. 34 :: Int]]
 
 item35 :: ByteString
-item35 = mintItem polA manyEntries
+item35 = mintItemM polA manyEntries
 
 chunkHashesOf :: ByteString -> [ByteString]
 chunkHashesOf bs = go 0

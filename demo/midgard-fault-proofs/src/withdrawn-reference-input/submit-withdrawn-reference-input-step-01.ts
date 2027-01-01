@@ -80,12 +80,6 @@ import {
 } from "./contracts.js";
 import { withdrawnReferenceInputSubmitError } from "./submit-common.js";
 
-// The withdrawn-reference-input proof commits the bad transaction by the node's native
-// transaction root (the same inclusion path as double-spend and
-// non-existent-input), so the tx-inclusion material is identical to
-// `submit-step-01`'s and to what `prepareWithdrawnReferenceInputV1` returns.
-export type WithdrawnReferenceInputStep01TxInclusion = SubmitStep01TxInclusion;
-
 export type WithdrawnReferenceInputStep01Build = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly walletSource: string;
@@ -143,7 +137,7 @@ export const buildWithdrawnReferenceInputStep01 = async ({
   readonly signer: ResolvedProverSigner;
   readonly threadOutRef: string;
   readonly stateQueueBlockOutRef: string;
-  readonly txInclusion: WithdrawnReferenceInputStep01TxInclusion;
+  readonly txInclusion: SubmitStep01TxInclusion;
   /** Present -> `PublishedChunkInclusion` via `mpf_chunked_verify`; absent -> `RedeemerCarriedInclusion`. */
   readonly publishedProofChunks?: readonly PublishedProofChunk[];
   readonly referenceScriptUtxo: UTxO;

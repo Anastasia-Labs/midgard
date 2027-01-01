@@ -66,14 +66,12 @@ export const referenceScriptPublicationFundingTarget = (
 
 const lovelaceOf = (utxo: UTxO): bigint => utxo.assets.lovelace ?? 0n;
 
-const isPlainAdaOnlyUtxo = isPlainPositiveAdaOnlyUtxo;
-
 export const orderReferenceScriptFundingUtxos = (
   utxos: readonly UTxO[],
 ): readonly UTxO[] =>
   [...utxos].sort((left, right) => {
-    const leftIsPlain = isPlainAdaOnlyUtxo(left);
-    const rightIsPlain = isPlainAdaOnlyUtxo(right);
+    const leftIsPlain = isPlainPositiveAdaOnlyUtxo(left);
+    const rightIsPlain = isPlainPositiveAdaOnlyUtxo(right);
     if (leftIsPlain !== rightIsPlain) {
       return leftIsPlain ? -1 : 1;
     }

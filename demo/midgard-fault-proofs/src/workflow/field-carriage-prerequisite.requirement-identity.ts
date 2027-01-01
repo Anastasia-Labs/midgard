@@ -10,6 +10,7 @@ import {
   decodeMidgardForcedTxCompact,
   encodeMidgardForcedTxCompact,
 } from "@al-ft/midgard-core/codec/forced";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX,
   type FraudProofCatalogueCategoryName,
@@ -21,18 +22,16 @@ import {
 import { validatorToScriptHash } from "@lucid-evolution/lucid";
 
 import {
-  exact,
   FIELD_CARRIAGE_PREREQUISITE,
   type FieldCarriageRequirement,
-  outRef,
   type PreimageCarriageRequirement,
   RAW_DATUM_PREIMAGE_PREREQUISITE,
-  record,
   type Requirement,
   sha256,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import type { WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { exactArtifactRecord, stringKeyedRecord } from "./plain-record.js";
 import { rawDatumPreimagePublicationPlan } from "./raw-datum-preimage.js";
 
 export const requirementIdentity = (
@@ -145,7 +144,7 @@ export const requirementIdentity = (
       publicationDigests,
       certificateDatumCbor: certification?.datumCbor ?? null,
       certificatePolicyId: requirement.certificate.policyId,
-      certificateReferenceOutRef: outRef(
+      certificateReferenceOutRef: outRefLabel(
         requirement.certificate.referenceScriptUtxo,
       ),
       certificateReferenceScriptHash: validatorToScriptHash(
@@ -268,13 +267,16 @@ export const parseBaseAction = (
   value: unknown,
   label: string,
 ): FraudProofWorkflowAction => {
-  const parsed = exact(value, ["actionId", "input"], label);
+  const parsed = exactArtifactRecord(value, ["actionId", "input"], label);
   if (typeof parsed.actionId !== "string") {
     throw new Error(`${label} actionId is malformed`);
   }
   return {
     actionId: parsed.actionId,
-    input: record(parsed.input, `${label} input`) as WorkflowJsonObject,
+    input: stringKeyedRecord(
+      parsed.input,
+      `${label} input`,
+    ) as WorkflowJsonObject,
   };
 };
 

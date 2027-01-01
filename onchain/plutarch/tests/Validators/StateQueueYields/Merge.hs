@@ -103,9 +103,6 @@ sqAddress, wallet :: Address
 sqAddress = scriptAddress sqHash
 wallet = Address (PubKeyCredential (PubKeyHash (h28 0x07))) Nothing
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 -- MMR (lib/midgard/common/mmr.ak) ------------------------------------------------
 
 tagged :: Integer -> BuiltinByteString -> BuiltinByteString -> BuiltinByteString
@@ -247,7 +244,7 @@ createCredit :: Integer -> Data
 createCredit m = Constr 1 [I m]
 
 witnessOf :: [BuiltinByteString] -> BuiltinByteString -> Data
-witnessOf peaks tailBag = some (Constr 0 [List (bData <$> peaks), bData tailBag])
+witnessOf peaks tailBag = some (appendWitness peaks tailBag)
 
 mergeRedeemer :: BS.ByteString -> Integer -> Integer -> Data -> [Data] -> Data
 mergeRedeemer indices rootIn rootOut witness credits =
@@ -358,7 +355,7 @@ standardRedeemer m tx0 =
     (m.credits tx0)
 
 withMintRedeemer :: Data -> Tx -> Tx
-withMintRedeemer r tx = tx {redeemers = [(p, if p == Minting sqCs then r else d) | (p, d) <- tx.redeemers]}
+withMintRedeemer = withRedeemer (Minting sqCs)
 
 withRedeemer :: ScriptPurpose -> Data -> Tx -> Tx
 withRedeemer purpose r tx = tx {redeemers = [(p, if p == purpose then r else d) | (p, d) <- tx.redeemers]}

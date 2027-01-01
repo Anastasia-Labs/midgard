@@ -54,6 +54,7 @@ import {
   expectWithinWalletMoveShape,
   landedMoveFee,
 } from "./support/validation-trace-dispute-move-fees.js";
+import { outRefsOf } from "./support/validation-trace-dispute-observe-copies.js";
 import { revealAsDefender } from "./support/validation-trace-dispute-scripted-defender.js";
 
 const RECEIPT_LOVELACE = BigInt(
@@ -77,11 +78,7 @@ const hashesOf = (kind: string) =>
 /** Each input of `txHash`'s signed bytes, as out-refs. */
 const inputsOf = (txHash: string) => {
   const move = journey.moves.find(({ signed }) => signed.toHash() === txHash);
-  const inputs = move!.signed.toTransaction().body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  });
+  return outRefsOf(move!.signed.toTransaction().body().inputs());
 };
 
 describe("validation-trace dispute wallet-paid thread moves under the prover funding", () => {

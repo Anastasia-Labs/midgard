@@ -2,13 +2,12 @@ import {
   ledgerEd25519SignatureReady,
   verifyLedgerEd25519Signature,
 } from "@al-ft/midgard-core";
-import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import { CML, Constr, Data } from "@lucid-evolution/lucid";
-import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { WithdrawalBody } from "../src/ledger-state.js";
 import { verifyWithdrawalSignatureCbor } from "../src/withdrawal-signature.js";
+import { chainMessage } from "./support/withdrawal-chain-message.js";
 
 /**
  * The withdrawal signature is checked over a withdrawal body only: Data of
@@ -20,19 +19,6 @@ beforeAll(() => ledgerEd25519SignatureReady());
 const key = CML.PrivateKey.from_normal_bytes(new Uint8Array(32).fill(9));
 const publicKey = Buffer.from(key.to_public().to_raw_bytes());
 const owner = key.to_public().hash().to_hex();
-
-/** `blake2b_256("MidgardWithdrawalV1" ++ cbor.serialise(body))`. */
-const chainMessage = (bodyCbor: string): Uint8Array =>
-  blake2b(
-    Buffer.concat([
-      Buffer.from("MidgardWithdrawalV1", "utf8"),
-      Buffer.from(
-        aikenSerialisedPlutusDataCborPreservingMapOrder(bodyCbor),
-        "hex",
-      ),
-    ]),
-    { dkLen: 32 },
-  );
 
 const signed = (bodyCbor: string): [string, string] => [
   publicKey.toString("hex"),

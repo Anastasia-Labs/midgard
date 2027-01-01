@@ -23,6 +23,7 @@ import {
   run,
 } from "./workflow.make-adapter.js";
 
+/** Past rollback recovery: the depth a completed terminal needs. */
 export const FINAL_DEPTH =
   RELEASE_FINALITY_POLICY.automaticRecoveryMaxDepth + 2;
 export const OUR_THREAD = `${"d7".repeat(32)}#1`;

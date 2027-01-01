@@ -132,9 +132,8 @@ export const runBalance = async (
   const wantL1 =
     options.l1Only === true ||
     (options.l2Only !== true && hasL1AccessConfigured(options, deps.env));
-  const resolvedNodeEndpoint =
-    options.nodeEndpoint ?? deps.env.MIDGARD_READ_URL;
-  if (!wantL1 && !resolvedNodeEndpoint) {
+  const nodeEndpoint = options.nodeEndpoint ?? deps.env.MIDGARD_READ_URL;
+  if (!wantL1 && !nodeEndpoint) {
     refuse(
       "Pass --node-endpoint <url> (or MIDGARD_READ_URL) for L2 balance, or configure --l1 with --l1-only for L1 balance.",
     );
@@ -146,7 +145,6 @@ export const runBalance = async (
   let address: string;
   const manifestPath = options.manifest ?? deps.env.MIDGARD_DEPLOYMENT_MANIFEST;
   if (wantL2) {
-    const nodeEndpoint = resolvedNodeEndpoint;
     if (!nodeEndpoint) {
       return refuse(
         "--node-endpoint <url> (or MIDGARD_READ_URL) is required to read L2 balance (or pass --l1-only).",

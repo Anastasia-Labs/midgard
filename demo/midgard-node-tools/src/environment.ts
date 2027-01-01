@@ -30,11 +30,7 @@ type StressNetwork = "Mainnet" | "Preprod";
  * The network the L2 throughput stress run reports itself as targeting.
  *
  * Only `Mainnet` is recognized; every other value, including `Preview` and
- * `Custom`, reads as `Preprod`. That is the behaviour this had when it was
- * inlined, and it is preserved here rather than tightened, because the value
- * only labels a stress summary. It is stated explicitly so the narrowing is a
- * decision on the page instead of a silent `?:` in the middle of an options
- * object.
+ * `Custom`, reads as `Preprod`: the value only labels a stress summary.
  */
 export const stressNetworkFromEnvironment = (
   env: NodeJS.ProcessEnv = process.env,

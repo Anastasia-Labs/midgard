@@ -1,5 +1,4 @@
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -9,6 +8,7 @@ import {
   publicKeyHashFromWithdrawalSignature,
   verifyWithdrawalSignatureCbor,
 } from "../src/withdrawal-signature.js";
+import { chainMessage } from "./support/withdrawal-chain-message.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
 // asynchronously; production entry points await it, and so does this file.
@@ -19,20 +19,6 @@ const publicKeyHex = Buffer.from(key.to_public().to_raw_bytes()).toString(
   "hex",
 );
 const owner = key.to_public().hash().to_hex();
-
-/** The chain's signed message (`withdrawal_signature_is_valid_v1`):
- * `blake2b_256("MidgardWithdrawalV1" ++ cbor.serialise(body))`. */
-const chainMessage = (bodyCbor: string): Uint8Array =>
-  blake2b(
-    Buffer.concat([
-      Buffer.from("MidgardWithdrawalV1", "utf8"),
-      Buffer.from(
-        aikenSerialisedPlutusDataCborPreservingMapOrder(bodyCbor),
-        "hex",
-      ),
-    ]),
-    { dkLen: 32 },
-  );
 
 const signChainMessage = (bodyCbor: string): [string, string] => [
   publicKeyHex,

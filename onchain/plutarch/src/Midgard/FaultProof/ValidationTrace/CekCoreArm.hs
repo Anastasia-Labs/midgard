@@ -1,4 +1,4 @@
-{- | Validation-trace CEK core arm validators (P148, 4 validators / 8 handlers):
+{- | Validation-trace CEK core arm validators:
 
 * @fraud_proofs/validation_trace/cek_core_arm_case_constant.main@ ('vtCekCoreArmCaseConstant')
 * @fraud_proofs/validation_trace/cek_core_arm_compute.main@ ('vtCekCoreArmCompute')

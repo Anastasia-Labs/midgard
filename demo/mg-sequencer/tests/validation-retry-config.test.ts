@@ -1,16 +1,8 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SUBMIT_INGRESS_MIN_IN_FLIGHT_BYTES } from "../src/services/config.ingress.js";
-import { NodeConfig } from "../src/services/config.make-config.js";
-
-const loadNodeConfig = () =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* NodeConfig;
-    }).pipe(Effect.provide(NodeConfig.layer)),
-  );
+import { loadNodeConfig } from "./helpers/test-node-config.js";
 
 describe("validation retry configuration", () => {
   afterEach(() => {

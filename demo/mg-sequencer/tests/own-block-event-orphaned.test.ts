@@ -203,7 +203,7 @@ const arrangeDeposit = async (relands: boolean) => {
       }),
     ),
   );
-  return { globals, plan, view, deposit, depositOutRef };
+  return { globals, plan, depositOutRef };
 };
 
 /**

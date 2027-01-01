@@ -284,11 +284,7 @@ const runAvailabilityOnAccess = async (
         buildAvailabilityCommandTransaction(
           lucid,
           deployment,
-          availabilityCommandBuildContext(
-            manifest,
-            undefined,
-            source.resolveUnitMintTx,
-          ),
+          availabilityCommandBuildContext(manifest, source.resolveUnitMintTx),
           snapshot,
           operation,
           options,

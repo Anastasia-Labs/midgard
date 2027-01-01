@@ -13,6 +13,7 @@ import {
   openDaBlobHaveSender,
 } from "@al-ft/midgard-da/blob-net";
 import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
+import { streamClosed } from "@al-ft/midgard-test-support/libp2p-nodes";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { identify } from "@libp2p/identify";
@@ -26,7 +27,6 @@ import {
   FINGERPRINT,
   notify,
   until,
-  untilClosed,
   untilConnections,
   untilMeshed,
   untilSubscribed,
@@ -136,7 +136,7 @@ describe("connections", () => {
     const second = await p.node.dial(multiaddr(m0.peer.address), {
       force: true,
     });
-    await untilClosed(p.requests[0]);
+    await streamClosed(p.requests[0]);
     await untilConnections(m0.network.node, producer.peerId, 1);
     openDaBlobHaveSender(second, FINGERPRINT).announce([blob.id]);
     await until(() => p.requests.length === 2);

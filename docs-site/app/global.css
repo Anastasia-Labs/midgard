@@ -37,10 +37,6 @@
   --mid-infra: #9ca3af;
 }
 
-.font-display {
-  font-family: var(--font-display);
-}
-
 /* Tighter tracking on display headings for a precise, engineered feel. */
 #nd-page h1,
 #nd-page h2 {

@@ -16,7 +16,6 @@ import {
 import type { CanonicalBlockClassification } from "./classification.js";
 import {
   admitAcceptedInputSetUniquenessArtifact,
-  type AdmittedAcceptedArtifact,
   type AdmittedArtifact,
   type AdmittedForcedArtifact,
   INPUT_SET_UNIQUENESS_FORCED_ARTIFACT,
@@ -213,13 +212,6 @@ export const admitAnyInputSetUniquenessArtifact = (
     ? admitInputSetUniquenessForcedArtifact(value, carriageOwner)
     : admitAcceptedInputSetUniquenessArtifact(value, carriageOwner);
 };
-
-/** Backwards-compatible accepted-invalid artifact admission. */
-export const admitInputSetUniquenessArtifact = (
-  value: unknown,
-  carriageOwner = "00".repeat(28),
-): AdmittedAcceptedArtifact =>
-  admitAcceptedInputSetUniquenessArtifact(value, carriageOwner);
 
 export const selectedIdentity = (
   classification: Extract<

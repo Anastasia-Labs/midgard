@@ -41,13 +41,13 @@ import { type MidgardCekDataSummary } from "./cek-semantic.js";
 import { finalizeValidatedMidgardCekSourceBlob } from "./cek-source-blob.js";
 import { buildMidgardValidationMerkleMembershipIndex } from "./validation-merkle.js";
 
-const buildDataTrace = ({
+export const buildMidgardCekDataTraverseTrace = ({
   sourceStart,
   source,
 }: {
   readonly sourceStart: number;
   readonly source: Uint8Array;
-}) => {
+}): MidgardCekDataTraverseTrace => {
   const bytes = Buffer.from(source);
   const nodes = parseMidgardCekDataNodes(bytes);
   const initial = initialMidgardCekDataTraverseControl({
@@ -339,18 +339,6 @@ const buildDataTrace = ({
   return Object.freeze({
     initial,
     steps: Object.freeze(steps),
-    control,
-  });
-};
-
-export const buildMidgardCekDataTraverseTrace = (input: {
-  readonly sourceStart: number;
-  readonly source: Uint8Array;
-}): MidgardCekDataTraverseTrace => {
-  const trace = buildDataTrace(input);
-  return Object.freeze({
-    initial: trace.initial,
-    steps: trace.steps,
-    terminal: trace.control,
+    terminal: control,
   });
 };

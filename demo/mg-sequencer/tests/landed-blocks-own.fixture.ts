@@ -30,6 +30,7 @@ import {
   type OwnJournal,
 } from "../src/landed-blocks/ports.js";
 import type {
+  Replayed,
   ReplayInput,
   ReplayOutcome,
 } from "../src/landed-blocks/replay.js";
@@ -65,6 +66,7 @@ export const G0 = entry("g0", 2_000_000n);
 export const G1 = entry("g1", 2_000_001n);
 export const A1 = entry("a1", 3_000_000n);
 export const F1 = entry("f1", 4_000_000n);
+const B1 = entry("b1", 5_000_000n);
 export const GENESIS = [G0, G1];
 export const AFTER_A = [G1, A1];
 export const AFTER_F = [A1, F1];
@@ -114,7 +116,7 @@ export const localFaultAlarms = (
 export const sortedKeys = (entries: readonly Ledger.MinimalEntry[]) =>
   entries.map((item) => `${hex(item.outref)}=${hex(item.output)}`).sort();
 
-export const VIEW: View = {
+const VIEW: View = {
   generation: 1,
   point: { slot: 1, hash: Buffer.alloc(32) },
   height: 1,
@@ -149,6 +151,12 @@ export const element = (
   problems: [],
   created: null,
 });
+
+/** A queue output as the history retains it, created at `slot`. */
+export const createdAt = (
+  element: LandedStateQueueElement,
+  slot: number,
+): LandedStateQueueElement => ({ ...element, created: { slot, txIndex: 0 } });
 
 export type Block = Readonly<{ hash: string; header: SDK.Header }>;
 
@@ -247,6 +255,36 @@ export const harness = (): Harness => ({
   ledgers: ledgerStoreOf(GENESIS),
 });
 
+/** A replay ending at `after` by the delta `spent`/`produced`, naming no
+ * event or transaction. */
+export const replayedOutcome = (
+  after: Replayed["after"],
+  spent: readonly Buffer[],
+  produced: readonly Ledger.MinimalEntry[],
+): Replayed => ({
+  kind: "replayed",
+  after,
+  spent,
+  produced,
+  depositIds: [],
+  withdrawals: [],
+  forcedIds: [],
+  named: { events: [], forced: [] },
+  txIds: [],
+  scriptChecks: {
+    context: {
+      blockTimeMs: 0,
+      blockSlot: 0n,
+      expectedNetworkId: 0n,
+      minFeeA: 0n,
+      minFeeB: 0n,
+      l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1_000 },
+    },
+    checks: [],
+    outputs: new Map(),
+  },
+});
+
 export const ports = (state: Harness): LandedBlockPorts<never> => ({
   confirmView: () => Effect.sync(() => state.viewHeld),
   queueHistory: () => Effect.sync(() => state.history),
@@ -269,29 +307,7 @@ export const ports = (state: Harness): LandedBlockPorts<never> => ({
           })),
         ]),
       );
-      return {
-        kind: "replayed",
-        after,
-        spent: [G1.outref],
-        produced,
-        depositIds: [],
-        withdrawals: [],
-        forcedIds: [],
-        named: { events: [], forced: [] },
-        txIds: [],
-        scriptChecks: {
-          context: {
-            blockTimeMs: 0,
-            blockSlot: 0n,
-            expectedNetworkId: 0n,
-            minFeeA: 0n,
-            minFeeB: 0n,
-            l1SlotConfig: { zeroTime: 0, zeroSlot: 0, slotLength: 1_000 },
-          },
-          checks: [],
-          outputs: new Map(),
-        },
-      } as const;
+      return replayedOutcome(after, [G1.outref], produced);
     }),
   retainedLedger: (root) =>
     Effect.tryPromise({
@@ -354,6 +370,33 @@ export const fixture = async (): Promise<Fixture> => {
   };
 };
 
+/** `a`, own block `b` on it with its journal, and a harness that holds
+ * both journals. */
+export const ownBlockOnA = async ({
+  a,
+  journalA,
+}: Pick<Fixture, "a" | "journalA">) => {
+  const b = block(
+    3,
+    { hash: a.hash, root: a.header.utxosRoot, endTime: a.header.endTime },
+    await rootOf([G1, B1]),
+  );
+  const state = harness();
+  state.journals.set(a.hash, journalA);
+  state.journals.set(b.hash, {
+    baseTailHeaderHash: a.hash,
+    baseUtxosRoot: a.header.utxosRoot,
+    expectedUtxosRoot: b.header.utxosRoot,
+    spent: [A1.outref],
+    produced: [B1],
+    depositIds: [],
+    withdrawals: [],
+    forcedIds: [],
+    txIds: [simDigest("own:tx-b")],
+  });
+  return { b, state };
+};
+
 export const inNode = <A>(
   work: Effect.Effect<A, unknown, Database | NodeConfig>,
 ) =>
@@ -372,7 +415,7 @@ export const inNode = <A>(
  * takes it in from a snapshot peer: both ledgers hold it, the frontier and
  * the anchor are at genesis.
  */
-export const installGenesis = (state: Pick<Harness, "ledgers">) =>
+const installGenesis = (state: Pick<Harness, "ledgers">) =>
   Effect.gen(function* () {
     yield* installLedger({
       headerHash: SDK.GENESIS_HEADER_HASH,

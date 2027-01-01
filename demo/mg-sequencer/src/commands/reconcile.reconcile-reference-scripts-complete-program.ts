@@ -1,4 +1,5 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Effect, Option } from "effect";
@@ -99,9 +100,8 @@ export const reconcileReferenceScriptsCompleteProgram = ({
         evidence: [
           evidence("reference_scripts", {
             count: verified.right.length,
-            outRefs: verified.right.map(
-              (resolved) =>
-                `${resolved.utxo.txHash}#${resolved.utxo.outputIndex.toString()}`,
+            outRefs: verified.right.map((resolved) =>
+              outRefLabel(resolved.utxo),
             ),
           }),
         ],
@@ -143,10 +143,7 @@ export const reconcileReferenceScriptsCompleteProgram = ({
       evidence: [
         evidence("reference_scripts", {
           count: repaired.length,
-          outRefs: repaired.map(
-            (resolved) =>
-              `${resolved.utxo.txHash}#${resolved.utxo.outputIndex.toString()}`,
-          ),
+          outRefs: repaired.map((resolved) => outRefLabel(resolved.utxo)),
         }),
       ],
       repairActions: ["ensure_node_runtime_reference_scripts"],

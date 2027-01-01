@@ -10,11 +10,13 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import {
   admitCanonicalDecodabilityArtifact,
   type AssemblyContext,
-  record,
   WITNESS_ROLES,
 } from "./canonical-decodability.admit-canonical-decodability-artifact.js";
 import { type CursorFamilyTransactionPort } from "./cursor-family-adapter.admit-reference-scripts.js";
-import { CURSOR_FAMILY_ACTION } from "./cursor-family-state.js";
+import {
+  cursorFamilyActionInput,
+  cursorStringField,
+} from "./cursor-family-runtime.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import {
   type FamilyReferenceScripts,
@@ -27,7 +29,6 @@ import {
   type FieldCarriagePrerequisitePort,
   type PreimageCarriageRequirement,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
-import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
@@ -60,31 +61,6 @@ type BoundConfig = Readonly<{
   fraudProverRewardLovelace: bigint;
 }>;
 
-const actionInput = (
-  action: FraudProofWorkflowAction,
-): Readonly<Record<string, unknown>> => {
-  const input = record(action.input, "canonical-decodability workflow action");
-  if (
-    input.schemaVersion !== CURSOR_FAMILY_ACTION ||
-    input.category !== "canonicalDecodability" ||
-    typeof input.stage !== "string"
-  ) {
-    throw new Error("canonical-decodability workflow action changed identity");
-  }
-  return input;
-};
-
-const stringField = (
-  input: Readonly<Record<string, unknown>>,
-  key: string,
-): string => {
-  const value = input[key];
-  if (typeof value !== "string") {
-    throw new Error(`canonical-decodability workflow action omitted ${key}`);
-  }
-  return value;
-};
-
 export const createTransactionPort = (
   config: BoundConfig,
 ): CursorFamilyTransactionPort<"canonicalDecodability"> => ({
@@ -101,7 +77,10 @@ export const createTransactionPort = (
         "canonical-decodability artifact changed header identity",
       );
     }
-    const input = actionInput(action);
+    const input = cursorFamilyActionInput({
+      category: "canonicalDecodability",
+      action,
+    });
     if (input.stage === "init") {
       return Object.freeze({
         transaction: (
@@ -114,7 +93,7 @@ export const createTransactionPort = (
               category: config.category,
               catalogue: config.catalogue,
               signer: config.signer,
-              fraudulentBlockOutRef: stringField(
+              fraudulentBlockOutRef: cursorStringField(
                 input,
                 "stateQueueBlockOutRef",
               ),
@@ -155,8 +134,8 @@ export const createTransactionPort = (
               categoryId: config.category.categoryId,
               network: config.network,
               signer: config.signer,
-              threadOutRef: stringField(input, "threadOutRef"),
-              stateQueueBlockOutRef: stringField(
+              threadOutRef: cursorStringField(input, "threadOutRef"),
+              stateQueueBlockOutRef: cursorStringField(
                 input,
                 "stateQueueBlockOutRef",
               ),
@@ -192,7 +171,7 @@ export const createTransactionPort = (
               contracts: config.contracts,
               categoryId: config.category.categoryId,
               signer: config.signer,
-              threadOutRef: stringField(input, "threadOutRef"),
+              threadOutRef: cursorStringField(input, "threadOutRef"),
               referenceScriptUtxo: config.referenceScripts.steps[1],
               witnessReferenceScripts: config.referenceScripts.witnesses,
             }),
@@ -202,8 +181,8 @@ export const createTransactionPort = (
       });
     }
     if (input.stage === "remove") {
-      const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
-      const fraudProofOutRef = stringField(input, "fraudProofOutRef");
+      const nextRemovalOutRef = cursorStringField(input, "nextRemovalOutRef");
+      const fraudProofOutRef = cursorStringField(input, "fraudProofOutRef");
       return await admitRemovalTransaction(
         await buildRemoveFraudulentBlock({
           fraudProofOutRef,

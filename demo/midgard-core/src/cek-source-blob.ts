@@ -16,6 +16,7 @@ import {
   type MidgardCekBlobFrontier,
   validateMidgardCekBlobFrontier,
 } from "./cek-blob-frontier.js";
+import { BLOB_CHUNK_DOMAIN } from "./cek-proof.encode-midgard-cek-term-node.js";
 import { MIDGARD_CEK_BLOB_CHUNK_BYTES } from "./cek-proof.js";
 import { encodeCbor, encodeCborArrayRaw } from "./codec/cbor.js";
 import { MIDGARD_VALIDATION_MERKLE_MAX_LEAF_COUNT } from "./validation-merkle.js";
@@ -48,8 +49,6 @@ export type MidgardCekSourceBlobSpan = {
   readonly absoluteStart: number;
   readonly length: number;
 };
-
-const BLOB_CHUNK_DOMAIN = Buffer.from("MidgardCekBlobChunkV1", "ascii");
 
 const exactNonNegativeSafeInteger = (value: number, field: string): number => {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -230,6 +229,18 @@ export const encodeValidatedMidgardCekSourceBlobControl = (
     encodeMidgardCekBlobFrontier(control.frontier),
     optionalActiveHashDataCbor(control.activeHash),
   ]);
+
+/** Package-internal; see `encodeValidatedMidgardCekSourceBlobControl`. */
+export const optionalBlobDataCbor = (
+  blob: MidgardCekSourceBlobControl | null,
+): Buffer =>
+  blob === null
+    ? Buffer.from("d87a80", "hex")
+    : Buffer.concat([
+        Buffer.from("d8799f", "hex"),
+        encodeValidatedMidgardCekSourceBlobControl(blob),
+        Buffer.from([0xff]),
+      ]);
 
 export const nextMidgardCekSourceBlobSpan = (
   control: MidgardCekSourceBlobControl,

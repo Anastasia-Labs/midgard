@@ -1,6 +1,7 @@
 /** What the chain own view (own-view.chain.ts) decodes from the captured
  * transactions of our resolve moves: who signed one, and what it read at
  * our staging address. */
+import { canonicalPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   midgardCekStagingRunChunks,
   midgardCekStagingRunDatumCbor,
@@ -41,15 +42,10 @@ export const validationTraceReferenced = (
 
 /** Whether the datums `left` and `right` are one datum, however encoded. */
 export const sameDatum = (left: string, right: string): boolean => {
-  const canonical = (cbor: string) => {
-    const data = CML.PlutusData.from_cbor_hex(cbor);
-    try {
-      return data.to_canonical_cbor_hex();
-    } finally {
-      data.free();
-    }
-  };
-  return left === right || canonical(left) === canonical(right);
+  return (
+    left === right ||
+    canonicalPlutusDataCbor(left) === canonicalPlutusDataCbor(right)
+  );
 };
 
 /** Whether the key `keyHash` signed `transaction`. */

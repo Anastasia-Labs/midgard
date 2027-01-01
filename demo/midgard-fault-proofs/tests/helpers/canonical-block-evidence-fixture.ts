@@ -4,11 +4,11 @@
  * By default its header commits the block the way the production node does:
  * `transactions_root` is the counted root over the leaves each transaction's
  * bytes derive (`daBlockTransactionLeaf`), which is what
- * `encodeTransactionRootValue` (src/block-replay.encoding.ts) commits and what
- * `reconstructDaPayload` re-derives. The native-compact root mode is a
- * test-only fixture for exercising the proof builder against the on-chain
- * inclusion convention; its root is still derived from the actual compact CBOR
- * leaves produced for each transaction.
+ * `encodeTransactionRootValue` commits and what `reconstructDaPayload`
+ * re-derives. The native-compact root mode is a test-only fixture for
+ * exercising the proof builder against the on-chain inclusion convention; its
+ * root is still derived from the actual compact CBOR leaves produced for each
+ * transaction.
  */
 import {
   computeMidgardNativeTxId,

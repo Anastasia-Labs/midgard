@@ -1,5 +1,3 @@
-import "./native-tx-field-access.8-4-tier-3-view-straddle-aware-lazy-chunk-verify.js";
-
 import { describe, expect, it } from "vitest";
 
 import { MidgardTxCodecError } from "../src/codec/errors.js";

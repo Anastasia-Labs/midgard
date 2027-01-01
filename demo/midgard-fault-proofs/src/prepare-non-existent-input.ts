@@ -34,21 +34,12 @@ export type NeInputPreimageEntry = {
   readonly index: bigint;
 };
 import { predecessorNonMembershipProof } from "./predecessor-non-membership.js";
-import { type NodeTransactionPayload } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
+import type {
+  NodeTransactionPayload,
+  PreparedTxInclusionJson,
+} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
 import { ledgerKeyBytesHex } from "./step-support.js";
-
-/** step-01 material: the bad tx and its membership proof in the txs trie. */
-export type PreparedNeTxInclusionJson = {
-  readonly nativeTxId: string;
-  readonly nativeTx: NativeTxCompactData;
-  readonly nativeTxCompactCbor: string;
-  readonly l2TransactionSourceCbor: string;
-  // Raw transactions MPF root the membership proof opens; authenticated on-chain
-  // against the header's counted `transactions_root`.
-  readonly transactionsPhasRoot: string;
-  readonly txMembershipProofCbor: string;
-};
 
 export type PreparedNonExistentInputOutput = {
   readonly headerHash: string;
@@ -65,7 +56,7 @@ export type PreparedNonExistentInputOutput = {
     readonly value: string;
     readonly matches: boolean;
   };
-  readonly txInclusion: PreparedNeTxInclusionJson;
+  readonly txInclusion: PreparedTxInclusionJson;
   readonly inputsPreimage: readonly NeInputPreimageEntry[];
   readonly ledgerNonMembershipProofCbor: string;
   readonly txsNonMembershipProofCbor: string;

@@ -1,3 +1,4 @@
+import { protectMidgardOutputCbor } from "@al-ft/lucid-midgard";
 import {
   decodeMidgardAddressBytes,
   decodeMidgardTxOutput,
@@ -41,7 +42,6 @@ import {
   hashPlutusV3Script,
   makeMidgardTxOutput,
   makeOutRefCbor,
-  protectOutputAddressBytes,
 } from "./midgard-output-helpers.js";
 
 describe("Midgard local script evaluation primitives", () => {
@@ -143,7 +143,7 @@ describe("Midgard local script evaluation primitives", () => {
       CML.Value.from_coin(2_000_000n),
     );
 
-    const protectedBytes = protectOutputAddressBytes(output.to_cbor_bytes());
+    const protectedBytes = protectMidgardOutputCbor(output.to_cbor_bytes());
     const decoded = decodeMidgardTxOutput(protectedBytes);
 
     const address = decodeMidgardAddressBytes(decoded.address);
@@ -230,7 +230,7 @@ describe("Midgard local script evaluation primitives", () => {
     );
 
     const decoded = decodeMidgardTxOutput(
-      protectOutputAddressBytes(output.to_cbor_bytes()),
+      protectMidgardOutputCbor(output.to_cbor_bytes()),
     );
 
     expect(decodeMidgardAddressBytes(decoded.address).protected).toBe(true);
@@ -315,7 +315,7 @@ describe("Midgard local script evaluation primitives", () => {
       CML.Value.from_coin(2_000_000n),
     );
     const protectedOutput = decodeMidgardTxOutput(
-      protectOutputAddressBytes(unprotectedOutput.to_cbor_bytes()),
+      protectMidgardOutputCbor(unprotectedOutput.to_cbor_bytes()),
     );
     const receivePurpose = {
       kind: "receive" as const,

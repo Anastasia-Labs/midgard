@@ -60,8 +60,7 @@ import {
   type ResolvedProverSigner,
   resolveFraudulentHeaderHash,
 } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import {
   PHAS_MEMBERSHIP_WITHDRAW_TITLE,
   requireInitialStepDatum,
@@ -328,12 +327,11 @@ export const buildMintAuthorizationStep01 = async ({
           membershipProofCbor: txInclusion.txMembershipProofCbor,
         }),
       );
-  const paid = withCarriage.pay.ToContract(
+  const completedTx = withCarriage.pay.ToContract(
     contracts.steps[1].spendingScriptAddress,
     { kind: "inline", value: step02Datum },
     threadAssets,
   );
-  const completedTx = inclusionCarriage.attach(stepCarriage.attach(paid));
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

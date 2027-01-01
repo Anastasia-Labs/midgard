@@ -127,10 +127,4 @@ export const registerDatabaseSetup = () => {
 
 export const databaseTestDirectory = path.resolve(__dirname, "..");
 
-export const isolatedDb = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  provideDatabaseLayers(
-    Effect.gen(function* () {
-      yield* resetApplicationTables;
-      return yield* effect;
-    }),
-  );
+export { isolatedDb } from "../helpers/own-journal-fixture.js";

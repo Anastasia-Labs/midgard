@@ -2,90 +2,26 @@ module Validators.FaultProofs.CommittedFieldShape (tests) where
 
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
-import Data.Word (Word8)
-import Kernels.NativeTxSupport (Source (..), arrayHeader, certDatum, certIn, encItem, fieldOf, fpH, split)
+import Kernels.NativeTxSupport (Source (..), arrayHeader, blake, certDatum, certIn, encItem, fieldOf, fpH, split)
 import Midgard.Env (Env (..), preprodTesting)
 import Midgard.Scripts (compiled)
 import Midgard.Validators.FaultProofs.CommittedFieldShape (committedFieldShapeStep01)
 import PlutusLedgerApi.V3
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase)
 import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, units)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, wallet)
+import Validators.FaultProofs.FieldWalkFixture (Leaf (..), Walk (..), blockInOf, blockRef, certRef, firstBatch, headerHash, hubHash, hubIn, hubRef, itemsBatch, leafOf, ownScript, phasRoot, rawIn, rawRef, sourceOf, step02Hash, successorNamed, t0, threadAtNamed, verdictState, walkState)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum)
+import Validators.FaultProofs.SubjectFixture (hash28, serialise)
 
 -- Independent rule model, from committed-field-shape/rule.ak and canonical-decodability/rule.ak
-
-data Walk = Verdict Integer | Items Integer Integer
-  deriving stock (Eq, Show)
-
-stoppedBase :: Integer
-stoppedBase = 4_294_967_296
 
 maxFieldBytes :: Integer
 maxFieldBytes = 32_768
 
 strides :: [Integer]
 strides = [40, 40, 0, 30, 30, 0, 0, 103, 0]
-
-sliced :: Integer -> Int -> BS.ByteString -> Integer
-sliced offset n p
-  | offset >= toInteger (BS.length p) = 0
-  | otherwise = BS.foldl' (\acc b -> acc * 256 + toInteger b) 0 (BS.take n (BS.drop (fromInteger (max 0 offset)) p))
-
-itemHead :: BS.ByteString -> Integer -> Integer
-itemHead p offset
-  | hd < 0x5800 = if hd >= 0x4000 then offset + hd `quot` 256 - 63 else atEnd
-  | hd < 0x5900 = if hd < 0x5818 then stoppedBase + 7 else offset + hd - 0x57fe
-  | hd < 0x5a00 = if wide < 0x590100 then (if wide < 0x10000 then stoppedBase + 8 else stoppedBase + 7) else offset + wide - 0x58fffd
-  | otherwise = atEnd
-  where
-    total = toInteger (BS.length p)
-    hd = sliced offset 2 p
-    wide = sliced offset 3 p
-    atEnd
-      | offset + 1 == total =
-          let tag = toInteger (BS.index p (fromInteger offset))
-           in if tag < 64 then stoppedBase + 6 else if tag < 88 then offset + tag - 63 else if tag < 90 then stoppedBase + 8 else stoppedBase + 6
-      | offset < total = stoppedBase + 6
-      | offset == total = stoppedBase + 5
-      | offset < stoppedBase = stoppedBase + 9
-      | otherwise = offset
-
-itemHeads :: BS.ByteString -> Integer -> Integer -> Integer
-itemHeads p offset count
-  | count >= 8 = continue (iterate (itemHead p) offset !! 8) 8
-  | count == 0 = offset
-  | otherwise = continue (itemHead p offset) 1
-  where
-    continue reached n = if reached > toInteger (BS.length p) then reached else itemHeads p reached (count - n)
-
-stoppedVerdict :: Integer -> Integer
-stoppedVerdict reached = if reached >= stoppedBase then reached - stoppedBase else 9
-
-envelopeItemsBatch :: BS.ByteString -> Integer -> Integer -> Walk
-envelopeItemsBatch p remaining offset
-  | remaining > 1000 =
-      let reached = itemHeads p offset 1000
-       in if reached < total then Items (remaining - 1000) reached else if reached == total then Verdict 5 else Verdict (stoppedVerdict reached)
-  | otherwise =
-      let reached = itemHeads p offset remaining
-       in if reached == total then Verdict 0 else if reached < total then Verdict 10 else Verdict (stoppedVerdict reached)
-  where
-    total = toInteger (BS.length p)
-
-envelopeFirstBatch :: BS.ByteString -> Walk
-envelopeFirstBatch p
-  | total == 0 = Verdict 1
-  | tag >= 128 && tag <= 151 = envelopeItemsBatch p (tag - 128) 1
-  | tag == 152 = if total < 2 then Verdict 4 else if at 1 < 24 then Verdict 3 else envelopeItemsBatch p (at 1) 2
-  | tag == 153 = if total < 3 then Verdict 4 else let count = at 1 * 256 + at 2 in if count <= 0xff then Verdict 3 else envelopeItemsBatch p count 3
-  | otherwise = Verdict 2
-  where
-    total = toInteger (BS.length p)
-    at = toInteger . BS.index p
-    tag = at 0
 
 minimalArrayHeader :: BS.ByteString -> Maybe (Integer, Integer)
 minimalArrayHeader p
@@ -118,22 +54,7 @@ shapeWalk fieldIndex p = \case
   Verdict v -> Verdict (shapeVerdictAfterWalk fieldIndex p v)
   items -> items
 
--- Bytes & parameters ----------------------------------------------------------
-
-hash28 :: Word8 -> BS.ByteString
-hash28 = bytes 28
-
-blake :: BS.ByteString -> BS.ByteString
-blake = fromBuiltin . Builtins.blake2b_256 . toBuiltin
-
-serialise :: Data -> BS.ByteString
-serialise = fromBuiltin . Builtins.serialiseData . dataToBuiltinData
-
-step02Hash, hubHash, sqHash, ownScript :: BS.ByteString
-step02Hash = hash28 0x52
-hubHash = hash28 0x11
-sqHash = hash28 0x22
-ownScript = hash28 0x5c
+-- Parameters and scripts ------------------------------------------------------
 
 threadCs :: CurrencySymbol
 threadCs = roles.threadPolicy
@@ -141,48 +62,17 @@ threadCs = roles.threadPolicy
 stepParams :: CurrencySymbol -> [Data]
 stepParams (CurrencySymbol thread) = [B step02Hash, B (fromBuiltin thread), B hubHash, B fpH]
 
-cs :: BS.ByteString -> CurrencySymbol
-cs = CurrencySymbol . toBuiltin
-
-tn :: BS.ByteString -> TokenName
-tn = TokenName . toBuiltin
-
 scriptCredential :: BS.ByteString -> Credential
 scriptCredential = ScriptCredential . ScriptHash . toBuiltin
-
-scriptAddress :: BS.ByteString -> Address
-scriptAddress h = Address (scriptCredential h) Nothing
 
 phasCredential :: Credential
 phasCredential = scriptCredential preprodTesting.phasValidatorHash
 
--- Leaf, block, thread ---------------------------------------------------------
+-- Thread ----------------------------------------------------------------------
 
-h32 :: BS.ByteString -> BS.ByteString
-h32 b = "\x58\x20" <> b
-
-data Leaf = Leaf {leafId :: BS.ByteString, compact :: BS.ByteString, commitments :: Integer -> BS.ByteString}
-
-leafOf :: [(Integer, BS.ByteString)] -> Word8 -> Leaf
-leafOf fields code = Leaf (blake ("MidgardNativeTxBodyV1\x01" <> body)) ("\x84\x01" <> body <> h32 (blake (witnessOf commitment)) <> BS.singleton code) commitment
-  where
-    commitment i = maybe (bytes 32 (0x30 + fromInteger i)) blake (lookup i fields)
-    body =
-      "\x8c" <> foldMap (h32 . commitment) [0, 1, 2] <> "\x18\xc8\x20\x20" <> foldMap (h32 . commitment) [3, 4, 5] <> foldMap (h32 . bytes 32) [0x3a, 0x3b] <> "\x00"
-
-witnessOf :: (Integer -> BS.ByteString) -> BS.ByteString
-witnessOf commitment = "\x83" <> foldMap (h32 . commitment) [7, 6, 8]
-
-sourceOf :: Leaf -> BS.ByteString
-sourceOf l = serialise (Constr 0 [B l.leafId, Constr 0 [B l.compact, B (witnessOf l.commitments), B ("\x89" <> BS.replicate 9 0)]])
-
-phasRoot, headerHash, threadName :: BS.ByteString
-phasRoot = bytes 32 0x7a
-headerHash = bytes 28 0x5a
+-- | This family's category id, then the disputed header's hash.
+threadName :: BS.ByteString
 threadName = BS.pack [0, 0, 0, 0x12] <> headerHash
-
-t0 :: Integer
-t0 = 1_700_000_000_000
 
 header :: [Data]
 header =
@@ -194,44 +84,11 @@ header =
   where
     r31 = B (bytes 32 0x31)
 
-hubRef, blockRef, rawRef, certRef :: TxOutRef
-hubRef = refAt 0x02 0
-blockRef = refAt 0x03 0
-rawRef = refAt 0x45 0
-certRef = refAt 0x40 0
-
-hubIn, blockIn :: TxInInfo
-hubIn = TxInInfo hubRef (TxOut (scriptAddress hubHash) (value 2_000_000 [(cs hubHash, tn "MIDGARD_HUB_ORACLE", 1)]) (inline (Constr 0 fields)) Nothing)
-  where
-    misc = hash28 0x58
-    fields = fmap B [misc, misc, misc, misc, sqHash, misc, misc, misc, misc, misc] <> replicate 11 (toData (scriptAddress misc)) <> [B misc, B misc, toData (scriptAddress misc)]
-blockIn =
-  TxInInfo blockRef $
-    TxOut
-      (scriptAddress sqHash)
-      (value 2_000_000 [(cs sqHash, tn ("MBLC" <> headerHash), 1)])
-      (inline (Constr 0 [Constr 1 [Constr 0 [Constr 0 header, I t0, B (bytes 32 0xdc), none, none]], none]))
-      Nothing
-
-rawIn :: TxOutRef -> Data -> TxInInfo
-rawIn ref d = TxInInfo ref (TxOut wallet (adaValue 2_000_000) (inline d) Nothing)
-
-token :: [(CurrencySymbol, TokenName, Integer)]
-token = [(threadCs, tn threadName, 1)]
-
 threadAt :: BS.ByteString -> Data -> TxOut
-threadAt at d = TxOut (scriptAddress at) (value 5_000_000 token) (inline d) Nothing
-
-walkState :: BS.ByteString -> Integer -> Integer -> Integer -> Data
-walkState txId index remaining offset = Constr 0 [B txId, I index, I remaining, I offset]
-
-verdictState :: BS.ByteString -> Integer -> Integer -> Data
-verdictState txId index verdict = Constr 0 [B txId, I index, I verdict]
+threadAt = threadAtNamed threadName
 
 successor :: BS.ByteString -> Integer -> Walk -> TxOut
-successor txId index = \case
-  Verdict v -> threadAt step02Hash (stepDatum (some (verdictState txId index v)))
-  Items remaining offset -> threadAt ownScript (stepDatum (some (walkState txId index remaining offset)))
+successor = successorNamed threadName
 
 -- Scenarios -------------------------------------------------------------------
 
@@ -282,7 +139,7 @@ setup index p =
     , claim = claimOf l index (inlineC p)
     , carriageRefs = []
     , spent = none
-    , next = successor l.leafId index (shapeWalk index p (envelopeFirstBatch p))
+    , next = successor l.leafId index (shapeWalk index p (firstBatch p))
     }
   where
     l = leafOf [(index, p)] 0
@@ -291,7 +148,7 @@ resumed :: Integer -> BS.ByteString -> Integer -> Integer -> Setup
 resumed index p remaining offset =
   (setup index p)
     { spent = some (walkState l.leafId index remaining offset)
-    , next = successor l.leafId index (shapeWalk index p (envelopeItemsBatch p remaining offset))
+    , next = successor l.leafId index (shapeWalk index p (itemsBatch p remaining offset))
     }
   where
     l = leafOf [(index, p)] 0
@@ -300,7 +157,7 @@ txOf :: Setup -> Tx
 txOf s =
   emptyTx
     { inputs = [TxInInfo ownRef (threadAt ownScript (stepDatum s.spent))]
-    , referenceInputs = [hubIn, blockIn] <> s.carriageRefs
+    , referenceInputs = [hubIn, blockInOf header] <> s.carriageRefs
     , outputs = [s.next]
     , signatories = [prover]
     , withdrawals = [(phasCredential, 0)]
@@ -382,7 +239,6 @@ fabricated = \case
   Verdict 0 -> Verdict 3
   Verdict 1 -> Verdict 3
   Verdict 2 -> Verdict 3
-  Verdict 3 -> Verdict 0
   Verdict _ -> Verdict 0
   Items _ _ -> Verdict 3
 
@@ -395,7 +251,7 @@ shapeCases =
       ]
     | (label, idx, p) <- vectors
     , let s = setup idx p
-          w = shapeWalk idx p (envelopeFirstBatch p)
+          w = shapeWalk idx p (firstBatch p)
     ]
     <> [ -- Reject the raw envelope verdict (e.g. 10 trailing bytes) in place of shape verdict 1.
          let s = setup 0 "\x80\x00"
@@ -468,7 +324,7 @@ walkCases =
         , ("1001 declared, 1000 present (ends at once -> 1)", 0, arrayHeader 1001 <> empties 1000)
         ]
     , let s = setup idx p
-          w = shapeWalk idx p (envelopeFirstBatch p)
+          w = shapeWalk idx p (firstBatch p)
     ]
     <> concat
       [ [ on ("walk resume: " <> label <> " -> " <> show w) Accept s
@@ -493,7 +349,7 @@ walkCases =
           , ("resumed at cursor 2^63 - 1 -> 1", 0, wrongStrideBody, 1, 2 ^ (63 :: Int) - 1)
           ]
       , let s = resumed idx p rem' off
-            w = shapeWalk idx p (envelopeItemsBatch p rem' off)
+            w = shapeWalk idx p (itemsBatch p rem' off)
       ]
     <> [ -- Mismatched resume state and wrong successor script.
          let s = resumed 0 (oneByteItems 1001) 1 1003
@@ -582,25 +438,12 @@ oversizedCertifiedTests =
     script = compiled (committedFieldShapeStep01 preprodTesting)
     env32769 = singleItemOfTotal 32_769
     env45444 = singleItemOfTotal 45_444
-    certWalkSetup idx p =
-      let s = setup idx p
-       in s
-            { claim = claimOf s.leaf idx (certifiedC p)
-            , carriageRefs = certifiedRefs s.leaf idx p
-            }
-    certResumedSetup idx p rem' off =
-      let s = resumed idx p rem' off
-       in s
-            { claim = claimOf s.leaf idx (certifiedC p)
-            , carriageRefs = certifiedRefs s.leaf idx p
-            }
+    certify idx p s = s {claim = claimOf s.leaf idx (certifiedC p), carriageRefs = certifiedRefs s.leaf idx p}
+    certWalkSetup idx p = certify idx p (setup idx p)
+    certResumedSetup idx p rem' off = certify idx p (resumed idx p rem' off)
     certSetup idx p =
-      let s = setup idx p
-       in s
-            { claim = claimOf s.leaf idx (certifiedC p)
-            , carriageRefs = certifiedRefs s.leaf idx p
-            , next = successor s.leaf.leafId idx (Verdict 2)
-            }
+      let s = certWalkSetup idx p
+       in s {next = successor s.leaf.leafId idx (Verdict 2)}
     assertStepAccept s = do
       let tx = txOf s
           red = redeemerOf s id tx

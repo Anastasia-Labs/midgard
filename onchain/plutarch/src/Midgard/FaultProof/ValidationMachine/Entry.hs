@@ -1,8 +1,7 @@
 {- | Validation-trace entry phase verifiers and validators (P083 + P084): ports
 
 * @onchain/aiken/lib/midgard/validation-machine/canonical-decode.ak@ (lines
-  548-609 — 'pverifyCompactBinding'; the remaining 455 lines of canonical-decode
-  field scanning belong to @K085-vm-decode@);
+  548-609 — 'pverifyCompactBinding');
 * @onchain/aiken/lib/midgard/validation-machine/static-rules.ak@ (100% —
   'pverifyStaticRules');
 * @onchain/aiken/lib/midgard/validation-machine/one-step.ak@ (lines 127-145 —
@@ -26,7 +25,7 @@ string (both fail and @False@ reject the validator) without linking
 @cbor_deserialise@ into @compact_binding_semantic_v1@ or re-encoding the witness.
 
 All 4 validators route through 'prepareSelectedValidator' /
-'semanticWinningValidator' ("Midgard.FaultProof.ValidationTrace.Resolution"),
+'semanticWinningActionValidator' ("Midgard.FaultProof.ValidationTrace.Resolution"),
 enforcing D2 same-name sibling-thread uniqueness via 'pthreadInput'.
 -}
 module Midgard.FaultProof.ValidationMachine.Entry (

@@ -389,11 +389,6 @@ export const stepVector = (
   };
 };
 
-/** The stopping step as on-chain one-step input, each part as CBOR hex. */
-export const stoppingStepVector = (
-  trace: DeterministicValidationMachineTrace,
-) => stepVector(trace, stoppingStep(trace));
-
 /** The producer's verdict; returns its reason. */
 export const expectProducerVerdict = async (row: Row) => {
   const { rejection, route } = await producer(row);

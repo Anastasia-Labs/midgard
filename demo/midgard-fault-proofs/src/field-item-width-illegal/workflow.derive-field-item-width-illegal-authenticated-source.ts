@@ -201,7 +201,6 @@ export const deriveFieldItemWidthIllegalAuthenticatedSource = async ({
       reconstruction: block.reconstruction,
       eventKey,
     }),
-    forcedDirection: evidence.subject.direction,
   });
 };
 

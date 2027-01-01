@@ -20,6 +20,7 @@ import {
 } from "./cek-builtin.argument-kinds.js";
 import {
   isMidgardCekPv11BuiltinTag,
+  literalSize,
   midgardCekPv11BuiltinCostSizes,
 } from "./cek-builtin.pv11.js";
 import {
@@ -244,17 +245,6 @@ const directListLength = (value: MidgardCekDirectValueWitness): number => {
 const widthCostSize = (width: bigint): bigint =>
   width <= 0n ? 0n : (width - 1n) / 8n + 1n;
 
-const MAX_SIGNED_64 = 9_223_372_036_854_775_807n;
-
-/**
- * Cardano costs a shift or rotation amount by its absolute value, saturated
- * to the largest signed 64-bit integer.
- */
-const literalCostSize = (literal: bigint): bigint => {
-  const magnitude = literal < 0n ? -literal : literal;
-  return magnitude > MAX_SIGNED_64 ? MAX_SIGNED_64 : magnitude;
-};
-
 export const midgardCekDirectBuiltinCostSizes = (
   tag: bigint,
   arguments_: readonly MidgardCekDirectValueWitness[],
@@ -356,7 +346,7 @@ export const midgardCekDirectBuiltinCostSizes = (
     }
     return Object.freeze([
       directValueMemorySize(arguments_[0]!, memoryOf),
-      literalCostSize(directInteger(arguments_[1]!)),
+      literalSize(directInteger(arguments_[1]!)),
     ]);
   }
   return Object.freeze(

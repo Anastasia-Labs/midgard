@@ -2,6 +2,11 @@
  * Contracts shared by every family and the spending-step builder.
  */
 
+import {
+  checkFamilyRoleOrder,
+  type DeploymentContract,
+  deploymentFamilyStepNames,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -28,7 +33,10 @@ import {
   type ScriptDecodeValidator,
 } from "./script-decode.js";
 import { FAULT_PROOF_SHARED_TITLES } from "./titles.js";
-import { type BuildFaultProofContractsParams } from "./types.js";
+import {
+  type BuildFaultProofContractsParams,
+  type FraudProofChain,
+} from "./types.js";
 
 /** Inputs needed to link a family to already-derived deployment identities. */
 export type FaultProofChainInputs = Pick<
@@ -173,3 +181,22 @@ export const buildFaultProofSpendingStep = (
       applyBlueprintParams(context.blueprint, title, params),
     ),
   );
+
+/** A chain's spending steps by role name, in deployment step order. */
+export const familyRoles = <Role extends string>(
+  label: string,
+  members: readonly (readonly [Role, DeploymentContract])[],
+  family: Parameters<typeof deploymentFamilyStepNames>[0],
+  chain: FraudProofChain,
+): Readonly<Record<Role, SpendingValidator>> => {
+  checkFamilyRoleOrder(label, members, deploymentFamilyStepNames(family));
+  if (chain.steps.length !== members.length)
+    throw new Error(
+      `${label} chain has ${chain.steps.length} steps; expected ${members.length}`,
+    );
+  return Object.freeze(
+    Object.fromEntries(
+      members.map(([role], index) => [role, chain.steps[index]!]),
+    ) as Record<Role, SpendingValidator>,
+  );
+};

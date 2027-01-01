@@ -119,9 +119,6 @@ const setup = async (
 ) => {
   const requests: string[] = [];
   const refusals: ReplayedLedgerRefusal[] = [];
-  const node: { binding: RetainedPayloadDaBinding } = {
-    binding: initialBinding,
-  };
   const sources: RetainedDaPayloadSource[] = served.map(([id, bytes]) => ({
     sourceId: id,
     fetchPayloadByHeaderHash: async () => {
@@ -157,7 +154,7 @@ const setup = async (
     const retained = retainedPayloadReplaySource({
       sources: via,
       availability: {
-        binding: async () => node.binding,
+        binding: async () => initialBinding,
         authority: () => AUTHORITY,
       },
     });
@@ -176,7 +173,7 @@ const setup = async (
       }),
     })(headerHash);
   };
-  return { node, read, sources, requests, refusals };
+  return { read, sources, requests, refusals };
 };
 
 /** The root of the ledger a read served. */

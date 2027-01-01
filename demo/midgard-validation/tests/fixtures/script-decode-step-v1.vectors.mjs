@@ -2,20 +2,11 @@
  * The scripts behind the script-decode step golden vectors, and the walk each
  * one is driven through.
  *
- * Driven from two sides. The generator
- * (`scripts/generate-script-decode-step-v1-goldens.mjs`) walks every row
- * through the built `dist/` port of the step machine and emits the JSON
- * fixture and the Aiken module
- * `onchain/aiken/lib/midgard/script-decode-v1-golden.test.ak`, which replays
- * each walk with `step_with_frames_v1` and checks the hash of every run datum
- * and the record. The vitest suite
- * (`tests/script-decode-step-v1.golden.test.ts`) walks the same rows through
- * `src/` and compares them with the checked-in fixture.
- *
- * The synthetic rows mirror the walks in
- * `onchain/aiken/lib/midgard/script-decode-v1.test.ak`, written with the same
- * Flat writer. The blueprint rows are compiled validators frozen as hex, with
- * the script hash the blueprint gave each.
+ * Driven from two sides:
+ * `scripts/generate-script-decode-haskell-v1-vectors.mjs` loads the scripts
+ * on bare `node` for the Haskell probe, and the vitest suite
+ * (`tests/script-decode-step-v1.golden.test.ts`) walks the rows through
+ * `src/`.
  *
  * This module imports nothing from the package, so either side can load it.
  */

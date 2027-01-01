@@ -228,7 +228,6 @@ export const interactiveTests = [
   "./tests/validation-trace-dispute-funded-one-step-canonical-decode-copy.test.ts",
   "./tests/validation-trace-dispute-funded-one-step-context-item.test.ts",
   "./tests/validation-trace-dispute-funded-one-step-context.test.ts",
-  "./tests/validation-trace-dispute-funded-one-step-decode-records.test.ts",
   "./tests/validation-trace-dispute-funded-one-step-restarts.test.ts",
   "./tests/validation-trace-dispute-funded-one-step-selection.test.ts",
   "./tests/validation-trace-dispute-funded-one-step-staging.test.ts",

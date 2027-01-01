@@ -272,11 +272,10 @@ export const stateReconciliationProgram = (
         new Error("state reconciliation took no snapshot"),
       );
     }
-    const final = last;
-    const { l1, native } = final;
+    const { l1, native, sql } = last;
     return evaluateStateReconciliation({
       l1,
-      sql: final.sql,
+      sql,
       native,
       allowInFlight: options.allowInFlight === true,
       attempts,

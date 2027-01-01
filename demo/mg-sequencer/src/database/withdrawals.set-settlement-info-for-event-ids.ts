@@ -232,7 +232,7 @@ export const setSettlementInfoForEventIds = (
             existingValidity !== null &&
             !validityDetailEquals(
               current[Columns.VALIDITY_DETAIL],
-              assignment.validityDetail ?? {},
+              assignment.validityDetail,
             )
           ) {
             return yield* Effect.fail(

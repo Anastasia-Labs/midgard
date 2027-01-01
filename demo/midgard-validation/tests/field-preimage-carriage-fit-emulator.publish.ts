@@ -242,13 +242,11 @@ export const rawPublicationOutput = (
 type PublicationResult = {
   readonly utxo: UTxO;
   readonly signedBytes: number;
-  readonly minAdaLovelace: bigint;
-  readonly feeLovelace: bigint;
 };
 
 /**
- * Builds, signs and submits one raw carriage publication, and reports what it
- * cost.
+ * Builds, signs and submits one raw carriage publication, and reports its
+ * signed size.
  *
  * The builder under test really is the SDK's —
  * {@link buildUnsignedFieldPreimagePublicationProgram} — and nothing here
@@ -292,7 +290,6 @@ export const publish = async ({
   const signed = await unsigned.sign.withWallet().complete();
   const signedCbor = signed.toCBOR();
   const signedBytes = signedCbor.length / 2;
-  const feeLovelace = CML.Transaction.from_cbor_hex(signedCbor).body().fee();
   if (!submit) {
     return {
       utxo: {
@@ -303,8 +300,6 @@ export const publish = async ({
         datum: publication.datumCbor,
       },
       signedBytes,
-      minAdaLovelace,
-      feeLovelace,
     };
   }
   const txHash = await signed.submit();
@@ -315,5 +310,5 @@ export const publish = async ({
   if (published === undefined) {
     throw new Error("published carriage UTxO was not found");
   }
-  return { utxo: published, signedBytes, minAdaLovelace, feeLovelace };
+  return { utxo: published, signedBytes };
 };

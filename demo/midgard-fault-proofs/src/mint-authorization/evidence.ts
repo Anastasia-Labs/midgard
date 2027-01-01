@@ -10,14 +10,12 @@
  *   builders (`buildEventToStepMembershipProof`, `buildIndexedTraceProof`);
  * - the subject's field openings ride the §8.8 door builders in
  *   `field-opening.ts` — nothing here re-implements the door;
- * - what THIS module owns: the reference-input outpoint's trie key (twin of
- *   `encode_midgard_tx_input`) and the pre-state ledger-trie membership
- *   proof behind an injected trie handle (the evidence module never owns
- *   ledger reconstruction).
+ * - what THIS module owns: the pre-state ledger-trie membership proof behind
+ *   an injected trie handle (the evidence module never owns ledger
+ *   reconstruction).
  *
  * Everything here refuses early what the validator would abort on: a trie
- * whose root is not the thread's `prior_ledger_root`, an outpoint tx id that
- * is not 32 bytes.
+ * whose root is not the thread's `prior_ledger_root`.
  */
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Proof } from "@al-ft/midgard-sdk/core";
@@ -32,8 +30,6 @@ import { MINT_AUTHORIZATION_CATEGORY_LABEL } from "./contracts.js";
 
 const evidenceError = (message: string): Error =>
   new Error(`${MINT_AUTHORIZATION_CATEGORY_LABEL} evidence: ${message}`);
-
-// ## The scanned reference input's ledger-trie key
 
 // ## Pre-state ledger membership (injected trie handle)
 

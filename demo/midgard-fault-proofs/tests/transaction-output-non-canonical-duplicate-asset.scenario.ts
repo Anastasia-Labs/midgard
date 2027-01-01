@@ -155,8 +155,6 @@ const openAndScan = async ({
         ...step,
         threadOutRef: current,
         evidence,
-        nativeTxCompactCbor,
-        witnessSetCompactCbor,
         referenceScriptUtxo: references[2]!,
       },
     );

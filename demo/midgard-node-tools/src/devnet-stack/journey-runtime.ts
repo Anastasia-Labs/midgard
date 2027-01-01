@@ -47,12 +47,7 @@ import { servicePorts } from "./layout.js";
 import type { HubOracleOneShot } from "./node-env.js";
 import { reserveAddressFromManifest } from "./reserve-float-chain.js";
 
-export {
-  DEFAULT_DEADLINES,
-  type JourneyDeadlines,
-  type JourneyOptions,
-  type SettlementWatch,
-};
+export { type JourneyOptions, type SettlementWatch };
 
 /**
  * The journey's plumbing: the node CLI and `midgard-user` with retries under a

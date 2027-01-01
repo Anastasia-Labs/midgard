@@ -203,13 +203,6 @@ describe("retention-days floor and deployment binding", () => {
       /da\.transportProfile must be an object/u,
     );
   });
-
-  it("keeps the >=15-day manifest floor in verifyDeploymentManifestV1Identity", () => {
-    // Mutation guard: the manifest surface must reject 14 even though 14 days
-    // still covers the derived 11-day horizon.
-    expect(retentionDaysCoverWindow(14)).toBe(true);
-    expect(DA_TRANSPORT_LIMITS.minimumRetentionDays).toBe(15);
-  });
 });
 
 describe("retentionDeadlineForBlockV1", () => {

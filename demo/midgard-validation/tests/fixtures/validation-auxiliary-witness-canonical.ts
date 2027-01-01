@@ -26,9 +26,6 @@ const signerProof = { kind: "none" } as const;
  * deliberate: this corpus pins the frozen constructor **arities and tags**, and
  * keeping every entry inside the tier-1 domain is what keeps the corpus bytes —
  * and the `auxiliary_corpus_blake2b_256` the Aiken side pins — stable.
- * The tier-2 and tier-3 wire forms are pinned by their own cross-language
- * vectors in `generate-validation-one-step-aiken-fixture.mjs`, against carriage
- * resolved by content from a real reference-input set.
  */
 const carriagePlan = {
   fieldIndex: 0,

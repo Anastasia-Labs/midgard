@@ -165,13 +165,8 @@ describe("deposit replay prerequisites", () => {
 
   it("lets only the fabricated-deposit finding at the exact leaf cover an absent or mismatched origin", () => {
     const { evidence, eventKey, depositId } = depositEvidence();
-    const fabricated = (position: bigint): CanonicalViolationDetection => ({
-      ...depositSubject(depositId(Number(position))),
-      headerHash: evidence.headerHash,
-      detectionId: `${FABRICATED_DEPOSIT_VIOLATION_ID}:${position.toString()}`,
-      violationId: FABRICATED_DEPOSIT_VIOLATION_ID,
-      position,
-    });
+    const fabricated = (position: bigint) =>
+      fabricatedDepositFinding(evidence, depositId, position);
     for (const prerequisite of [
       "present_source_origin",
       "matching_source_origin",

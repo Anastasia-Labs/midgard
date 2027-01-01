@@ -8,13 +8,12 @@ import {
 import type { ResolvedProverSigner } from "../runtime.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { exactArtifactRecord, stringKeyedRecord } from "./plain-record.js";
 import {
-  exact,
   PROOF_CHUNK_PREREQUISITE,
   type ProofChunkPrerequisitePort,
   type ProofChunkRequirement,
   publicationAction,
-  record,
   requirementFor,
   sha256,
 } from "./proof-chunk-prerequisite.route-action-identity.js";
@@ -101,7 +100,7 @@ export const createAuthenticatedProofChunkPrerequisitePort = <
     readonly action: FraudProofWorkflowAction;
     readonly artifact: WorkflowJsonObject;
   }): Promise<{ readonly requirement: ProofChunkRequirement }> => {
-    const input = exact(
+    const input = exactArtifactRecord(
       action.input,
       [
         "schemaVersion",
@@ -120,7 +119,7 @@ export const createAuthenticatedProofChunkPrerequisitePort = <
     ) {
       throw new Error(`${category} proof-chunk action changed identity`);
     }
-    const parsedBaseAction = exact(
+    const parsedBaseAction = exactArtifactRecord(
       input.forAction,
       ["actionId", "input"],
       `${category} proof-chunk base action`,
@@ -130,7 +129,7 @@ export const createAuthenticatedProofChunkPrerequisitePort = <
     }
     const baseAction: FraudProofWorkflowAction = {
       actionId: parsedBaseAction.actionId,
-      input: record(
+      input: stringKeyedRecord(
         parsedBaseAction.input,
         `${category} proof-chunk base action input`,
       ) as WorkflowJsonObject,

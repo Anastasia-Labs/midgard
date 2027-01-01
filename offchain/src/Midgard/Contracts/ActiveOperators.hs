@@ -78,7 +78,6 @@ initActiveOperators
   MidgardRefScripts {activeOperatorsPolicyRef} = do
     let C.PolicyId policyId = mintingPolicyId activeOperatorsPolicy
     addReference activeOperatorsPolicyRef
-    -- The active operators token should be minted.
     mintPlutusRefWithRedeemerFn
       activeOperatorsPolicyRef
       (plutusVersion activeOperatorsPolicy)
@@ -86,7 +85,6 @@ initActiveOperators
       (\txBody -> ActiveOperators.Init {outputIndex = toInteger $ nextOutIx txBody})
       ActiveOperators.rootAssetName
       1
-    -- And sent to the active operators validator.
     let datum :: ActiveOperators.Datum =
           LinkedList.Element
             { elementData = LinkedList.Root mempty

@@ -162,7 +162,7 @@ export const buildAvailabilitySettlement = (
     f.reference("availability-challenge minting"),
     f.reference("availability-challenge settle withdrawal"),
   ];
-  let tx = f.lucid
+  const tx = f.lucid
     .newTx()
     .setMinFee(fee)
     .validFrom(Number(lower))
@@ -204,8 +204,7 @@ export const buildAvailabilitySettlement = (
       ),
       { lovelace: settlement.nextTerminalLovelace, [open.terminalUnit]: 1n },
     );
-  tx = yieldTx(f, tx, "settle");
-  return tx;
+  return yieldTx(f, tx, "settle");
 };
 
 /**
@@ -245,7 +244,7 @@ export const buildAvailabilityClose = (
       },
     }) as SDK.LinkedListNodeView["data"],
   });
-  let tx = f.lucid
+  const tx = f.lucid
     .newTx()
     .setMinFee(fee)
     .collectFrom([record, terminal], coordinate(open.policy))
@@ -285,6 +284,5 @@ export const buildAvailabilityClose = (
           f.parameters.challenge_record_lovelace,
       },
     );
-  tx = yieldTx(f, tx, "close");
-  return tx;
+  return yieldTx(f, tx, "close");
 };

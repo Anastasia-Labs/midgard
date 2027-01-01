@@ -1,5 +1,3 @@
-import "./redeemer-canonicity-lifecycle.redeemer-canonicity-accepted-lifecycle.js";
-
 import {
   decodeMidgardForcedTxCompact,
   midgardFieldCommitment,

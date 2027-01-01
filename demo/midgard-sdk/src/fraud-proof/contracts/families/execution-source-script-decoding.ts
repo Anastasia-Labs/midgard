@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -15,6 +13,7 @@ import type { FaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -54,25 +53,13 @@ export type ExecutionSourceScriptDecodingRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const executionSourceScriptDecodingRoles = (
   chain: FraudProofChain,
-): ExecutionSourceScriptDecodingRoles => {
-  checkFamilyRoleOrder(
+): ExecutionSourceScriptDecodingRoles =>
+  familyRoles(
     "execution-source-script-decoding",
     EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS,
-    deploymentFamilyStepNames("executionSourceScriptDecoding"),
+    "executionSourceScriptDecoding",
+    chain,
   );
-  if (chain.steps.length !== EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER.length)
-    throw new Error(
-      `execution-source-script-decoding chain has ${chain.steps.length} steps; expected ${EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<ExecutionSourceScriptDecodingRole, SpendingValidator>,
-  );
-};
 
 export type ExecutionSourceScriptDecodingFaultProofContracts = {
   readonly computationThread: MintingValidator;

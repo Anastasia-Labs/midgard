@@ -15,7 +15,7 @@ import {
 } from "@al-ft/midgard-core/da-stream-codec";
 import { describe, expect, it } from "vitest";
 
-import { writeSharedFrameChunks } from "../src/da/libp2p-producer.create-da-libp2p-producer-transport.js";
+import { writeSharedFrameChunks } from "../src/da/libp2p-node-transport.js";
 import {
   createDaLibp2pRetainedPayloadRequestHandlers,
   type DaProducerProbeTransport,
@@ -88,9 +88,6 @@ describe("libp2p DA producer", () => {
   });
   it("rejects an oversized retained-payload request at its length prefix", async () => {
     const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
     const handlers = createDaLibp2pRetainedPayloadRequestHandlers({
       manifest,
       retrieveByHeaderHash: async () => undefined,
@@ -150,9 +147,6 @@ describe("libp2p DA producer", () => {
 
   it("preflights committee reachability with manifest-by-header probes", async () => {
     const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
     const requests: {
       readonly peerId: string;
       readonly protocolId: string;
@@ -193,9 +187,6 @@ describe("libp2p DA producer", () => {
 
   it("fails below the threshold, naming the member it could not reach", async () => {
     const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
     const transport: DaProducerProbeTransport = {
       localPeerId: () => PEER_C,
       request: async (peer) => {
@@ -231,9 +222,6 @@ describe("libp2p DA producer", () => {
 
   it("fails closed when an injected preflight transport has the wrong peer id", async () => {
     const manifest = parseManifestFixture();
-    if (manifest === null) {
-      throw new Error("expected libp2p publication manifest");
-    }
     const transport: DaProducerProbeTransport = {
       localPeerId: () => "producer-peer",
       request: async () => {

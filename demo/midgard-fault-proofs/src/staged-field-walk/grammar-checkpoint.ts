@@ -72,9 +72,6 @@ export const assertBudget = (budget: number): number => {
   return budget;
 };
 
-export const canonicalPreimage = (items: readonly Uint8Array[]): Buffer =>
-  encodeMidgardFieldPreimage(items);
-
 export const offsetAt = (
   items: readonly Uint8Array[],
   itemIndex: number,
@@ -178,7 +175,7 @@ export const initialFieldGrammarCheckpoint = ({
   readonly txId: string;
   readonly items: readonly Uint8Array[];
 }): FieldGrammarCheckpoint => {
-  const preimage = canonicalPreimage(items);
+  const preimage = encodeMidgardFieldPreimage(items);
   return {
     txId: assertHash32(txId, "grammar tx id"),
     fieldIndex: SCRIPT_WITNESS_FIELD_INDEX,

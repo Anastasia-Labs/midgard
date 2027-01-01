@@ -1,7 +1,4 @@
-import { expect } from "vitest";
-
 import { MIDGARD_ABSENT_SCRIPT_INTEGRITY_HASH } from "../src/observers-forbidden-on-untagged-network/family.js";
-import { type CompleteSignedTransactionMeasurement } from "./support/emulator/measurement.js";
 import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
 
 export const network = "Custom" as const;
@@ -50,14 +47,4 @@ export const CANCELLABLE_STEPS = ["step-01", "step-02"] as const;
 
 export const coverage = createLifecycleCoverageRecorder();
 
-export const record = (
-  name: string,
-  measurement: CompleteSignedTransactionMeasurement,
-): void => {
-  // Chunk publications and reference-script publications run no script; every
-  // transaction that does must have been evaluated locally.
-  if (measurement.redeemerCount > 0) {
-    expect(measurement.executionMemory, name).toBeGreaterThan(0n);
-    expect(measurement.executionSteps, name).toBeGreaterThan(0n);
-  }
-};
+export { record } from "./support/lifecycle-coverage.js";

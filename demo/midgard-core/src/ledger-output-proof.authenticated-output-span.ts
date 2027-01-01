@@ -63,10 +63,10 @@ export const authenticatedOutputSpan = ({
   ) {
     return null;
   }
+  const localStart =
+    absoluteStart - firstChunkIndex * MIDGARD_BOUNDED_ITEM_CHUNK_BYTES;
   if (lastChunkIndex === firstChunkIndex) {
     if (witness.nextChunkProof !== null) return null;
-    const localStart =
-      absoluteStart - firstChunkIndex * MIDGARD_BOUNDED_ITEM_CHUNK_BYTES;
     return Buffer.from(
       witness.chunkProof.chunk.subarray(localStart, localStart + length),
     );
@@ -81,8 +81,6 @@ export const authenticatedOutputSpan = ({
   ) {
     return null;
   }
-  const localStart =
-    absoluteStart - firstChunkIndex * MIDGARD_BOUNDED_ITEM_CHUNK_BYTES;
   return Buffer.from(
     Buffer.concat([
       witness.chunkProof.chunk,

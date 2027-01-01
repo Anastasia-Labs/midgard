@@ -72,13 +72,7 @@ export const makeFinalizedDeploymentManifestFixture = async (
   options: {
     readonly contracts?: MidgardValidators;
     readonly authPolicy?: ReferenceScriptAuthPolicyDeploymentInfo;
-    readonly outRefs?: ReadonlyMap<
-      string,
-      { readonly txHash: string; readonly outputIndex: number }
-    >;
-    readonly blueprintHash?: string;
     readonly nonce?: { readonly txHash: string; readonly outputIndex: number };
-    readonly deployAddress?: string;
     readonly initProtocol?: DeploymentManifest["steps"]["initProtocol"];
   } = {},
 ): Promise<DeploymentManifest> => {
@@ -102,19 +96,17 @@ export const makeFinalizedDeploymentManifestFixture = async (
       tokenNames: REFERENCE_SCRIPT_AUTH_TOKEN_NAMES,
       postTimelockAudit: { required: true, rule: "test fixture" },
     };
-  const referenceScriptOutRefs =
-    options.outRefs ??
-    new Map(
-      Object.values(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE).map(
-        (contractName, index) => [
-          contractName,
-          {
-            txHash: h32ForOrdinal(index + 1),
-            outputIndex: 0,
-          },
-        ],
-      ),
-    );
+  const referenceScriptOutRefs = new Map(
+    Object.values(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE).map(
+      (contractName, index) => [
+        contractName,
+        {
+          txHash: h32ForOrdinal(index + 1),
+          outputIndex: 0,
+        },
+      ],
+    ),
+  );
   const catalogue = await Effect.runPromise(
     buildFraudProofCatalogueDeploymentInfo(
       fraudProofsToIndexedValidators(contracts.fraudProofs),
@@ -131,12 +123,7 @@ export const makeFinalizedDeploymentManifestFixture = async (
       {
         network: "Preprod",
         ...IDENTITY,
-        artifacts: {
-          blueprintHash:
-            options.blueprintHash ?? IDENTITY.artifacts.blueprintHash,
-        },
-        referenceScriptDeployAddress:
-          options.deployAddress ?? "addr_test1reference",
+        referenceScriptDeployAddress: "addr_test1reference",
         hubOracleOneShotTxHash: nonce.txHash,
         hubOracleOneShotOutputIndex: nonce.outputIndex,
         hubOracleOneShotStatus: "consumed_by_init",

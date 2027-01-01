@@ -8,6 +8,7 @@ import {
   type Header as HeaderType,
   StateQueueNode,
 } from "@al-ft/midgard-sdk/core";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
@@ -15,6 +16,17 @@ import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../../src/fault-proofs/fa
 export const DEPLOYMENT = "dd".repeat(28);
 
 export const OBSERVATION_DIGEST = "11".repeat(32);
+
+export const TEST_AVAILABILITY_AUTHORITY = {
+  deploymentIdentity: "c7".repeat(28),
+  responseGeometry: SDKDa.availabilityResponseGeometry({
+    chunkByteLength: 4096,
+    trancheByteLength: 64 * 1024,
+    maxTrancheCount: 1024,
+  }),
+} as const;
+
+export const testAvailabilityAuthority = () => TEST_AVAILABILITY_AUTHORITY;
 
 export const headerFixture = (suffix = "00"): HeaderType => ({
   prevUtxosRoot: "00".repeat(32),
@@ -128,7 +140,6 @@ export const observation = (
 export const decision = (
   headerHash: string,
   category: (typeof WATCHER_INSTALLED_WORKFLOW_CATEGORIES)[number],
-  decisionDigest = `${FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[category]}${headerHash}`,
 ) =>
   Object.freeze({
     schemaVersion: "midgard-production-header-decision-v1" as const,
@@ -143,7 +154,7 @@ export const decision = (
     launchScope: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
     launchScopeDigest: "29".repeat(32),
     classificationDigest: "2a".repeat(32),
-    decisionDigest,
+    decisionDigest: `${FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[category]}${headerHash}`,
     decision: "fault_detected" as const,
     category,
     violationId: `${category}_v1`,

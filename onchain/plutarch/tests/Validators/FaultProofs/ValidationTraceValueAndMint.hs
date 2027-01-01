@@ -150,18 +150,15 @@ yieldParams = [B replayDispH, B outputDispH, B mintDispH]
 yieldCred :: Credential
 yieldCred = ScriptCredential (ScriptHash (toBuiltin yieldH))
 
+trd :: (a, b, c) -> c
+trd (_, _, t) = t
+
 validYieldRefIn :: TxInInfo
 validYieldRefIn = mkYieldRefIn authPolicy assetFoldRole (Just yieldH)
 
 mkNoAuxSemCase :: String -> Expect -> (StateSpec, StateSpec, Data) -> [TxInInfo] -> Case
-mkNoAuxSemCase label expect (pre, post, trans) extra =
-  let res = resolutionStateD (stateD pre) opHighOther (hashState post)
-      prep = preparedStateD res (hashOneStepEvidence trans noAuxD)
-      red = Constr 1 [Constr 0 [I 0, I 0, trans]]
-      inLov = 2_000_000
-      outLov = if null extra then inLov - preprodTesting.maxDisputeMoveFeeLovelace else inLov
-      tx = mkSpendTx (Just (stepDatumD proverVkh (Just prep))) awardH (Just (stepDatumD proverVkh (Just winningStateD))) red inLov outLov preprodTesting.maxDisputeMoveFeeLovelace [] extra []
-   in spendCase sem2Params label expect tx
+mkNoAuxSemCase label expect tr extra =
+  mkAuxSem2Case label expect tr noAuxD [] extra
 
 mkAuxSem2Case :: String -> Expect -> (StateSpec, StateSpec, Data) -> Data -> [Data] -> [TxInInfo] -> Case
 mkAuxSem2Case label expect (pre, post, trans) aux extraFields extraIns =
@@ -663,8 +660,6 @@ replayAssetCases =
       , mkAssetDispCase "wrong yield role NFT refused" Reject tr1 aux1 act1 [] [wrongRoleRef] wdrlOk redOk
       , mkAssetDispCase "D2: sibling same-name thread spent alongside" Reject tr1 aux1 act1 [siblingIn] [validYieldRefIn] wdrlOk redOk
       ]
-  where
-    trd (_, _, t) = t
 
 -- 11. value_and_mint_output_asset_semantic_v1 ---------------------------------
 
@@ -741,8 +736,6 @@ outputAssetCases =
       , mkAssetDispCase "missing yield withdrawal refused" Reject tr1 aux1 act1 [] [validYieldRefIn] [] []
       , mkAssetDispCase "D2: sibling same-name thread spent alongside" Reject tr1 aux1 act1 [siblingIn] [validYieldRefIn] wdrlOk redOk
       ]
-  where
-    trd (_, _, t) = t
 
 -- 12. value_and_mint_mint_asset_semantic_v1 -----------------------------------
 
@@ -823,8 +816,6 @@ mintAssetCases =
       , mkAssetDispCase "missing yield withdrawal refused" Reject tr0 aux0 act0 [] [validYieldRefIn] [] []
       , mkAssetDispCase "D2: sibling same-name thread spent alongside" Reject tr0 aux0 act0 [siblingIn] [validYieldRefIn] wdrlOk redOk
       ]
-  where
-    trd (_, _, t) = t
 
 -- 13. value_and_mint_asset_fold_yield (withdraw-only!) ------------------------
 

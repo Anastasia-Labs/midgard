@@ -6,12 +6,10 @@ validators (24 handlers @.withdraw@ + @.else@).
 -}
 module Validators.FaultProofs.ValidationTraceLoRest (tests) where
 
-import Data.Bits (shiftR, xor, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Word (Word64)
 import Kernels.LoProof1Model (
   SeqM (..),
   SumM (..),
@@ -45,6 +43,7 @@ import Kernels.LoProof1Model (
   noRefFixture,
   noRefOutput,
   peaksOfM,
+  shortBytesSumM,
   smallDatumFixture,
   smallDatumOutput,
   smallRefFixture,
@@ -70,6 +69,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
+import Testing.Blake2b (initWorkingM)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx (
   Tx (..),
@@ -224,15 +224,6 @@ yieldGroup baseTitle withdrawCases =
 
 -- Small local model helpers for value_fold & blake224 working value ------------
 
-shortBytesSumLocal :: ByteString -> SumM
-shortBytesSumLocal bs =
-  let n = toInteger (BS.length bs)
-      cl = (if n < 24 then 1 else 2) + n
-      m = 4 + if n == 0 then 1 else (n - 1) `div` 8 + 1
-      chunkR = blake256 ("MidgardCekBlobChunkV1" <> cborBytes bs)
-      r = blake256 ("MidgardCekDataNodeV1\x85\x05\x58\x20" <> chunkR <> cborUint n <> cborUint cl <> cborUint m)
-   in SumM r cl m
-
 uintSumLocal :: Integer -> SumM
 uintSumLocal n =
   let cbor = cborUint n
@@ -262,37 +253,6 @@ prependPairLocal k v q =
               <> cborUint m
           )
    in SeqM r l c m
-
-ivWords :: [Word64]
-ivWords =
-  [ 0x6a09e667f3bcc908
-  , 0xbb67ae8584caa73b
-  , 0x3c6ef372fe94f82b
-  , 0xa54ff53a5f1d36f1
-  , 0x510e527fade682d1
-  , 0x9b05688c2b3e6c1f
-  , 0x1f83d9abfb41bd6b
-  , 0x5be0cd19137e2179
-  ]
-
-putLE64 :: Word64 -> ByteString
-putLE64 w = BS.pack [fromIntegral ((w `shiftR` (8 * i)) .&. 0xff) | i <- [0 .. 7]]
-
-blake224InitWorking :: ByteString -> Integer -> Bool -> ByteString
-blake224InitWorking cv compressed isFinal =
-  let t0 = fromInteger (compressed .&. 0xffffffffffffffff) :: Word64
-      t1 = fromInteger (compressed `shiftR` 64) :: Word64
-      tailWords =
-        [ ivWords !! 0
-        , ivWords !! 1
-        , ivWords !! 2
-        , ivWords !! 3
-        , (ivWords !! 4) `xor` t0
-        , (ivWords !! 5) `xor` t1
-        , if isFinal then (ivWords !! 6) `xor` 0xffffffffffffffff else ivWords !! 6
-        , ivWords !! 7
-        ]
-   in cv <> mconcat (fmap putLE64 tailWords)
 
 -- 4 Descriptor yield test groups -----------------------------------------------
 
@@ -442,7 +402,7 @@ stageTests =
 
       -- value_fold: (a) asset fold step on multiAssetOutput; (b) terminal -> stage 6 (noRef); (c) terminal -> stage 2 (smallDatum)
       maValInit = mkValueCtrl 0 1 "" emptyPairSeqM emptyPairSeqM Nothing
-      maCurAssets1 = prependPairLocal (shortBytesSumLocal "abc") (uintSumLocal 5) emptyPairSeqM
+      maCurAssets1 = prependPairLocal (shortBytesSumM "abc") (uintSumLocal 5) emptyPairSeqM
       maValAfter1 = mkValueCtrl 0 0 assetPol1 maCurAssets1 emptyPairSeqM Nothing
       (_, _, maValStepPre) = mkProofCtrl 1 0 maLen maComm maScanTerm (Just maValInit) Nothing 0 [] Nothing Nothing Nothing Nothing Nothing Nothing Nothing
       (_, _, maValStepNext) = mkProofCtrl 1 0 maLen maComm maScanTerm (Just maValAfter1) Nothing 0 [] Nothing Nothing Nothing Nothing Nothing Nothing Nothing
@@ -474,7 +434,7 @@ stageTests =
           initChaining224
           (srHashMsg <> BS.replicate (128 - BS.length srHashMsg) 0)
           4
-          (blake224InitWorking initChaining224 4 True)
+          (initWorkingM initChaining224 4 True)
           0
       (_, _, srHashRound0Cbor) = mkProofCtrl 4 0 srLen srComm srScanTerm (Just nrValTerm) Nothing 1 srRefPeaks (Just srHashRound0) Nothing (Just winSr) Nothing Nothing Nothing Nothing
       srHashTerm = mkBlake224Ctrl 3 4 4 (blake224FinalCV srHashMsg) "" 0 "" 0

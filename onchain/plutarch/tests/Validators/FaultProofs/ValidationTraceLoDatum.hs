@@ -40,12 +40,12 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Test.Tasty (TestTree, testGroup)
+import Testing.Blake2b (initChaining256, initWorkingM)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Validators.FaultProofs.ValidationTraceLoDatumModel (
   DataFrameM (..),
   appendChildM,
   blake256FinalCV,
-  blake256InitWorking,
   blobChunkHashM,
   bytesDatumOut,
   bytesSumM,
@@ -63,7 +63,6 @@ import Validators.FaultProofs.ValidationTraceLoDatumModel (
   hashFrameM,
   indefBignumDatumOut,
   indefBytesDatumOut,
-  initChaining256,
   initialLargeConstrFrameM,
   initialListFrameM,
   initialMapFrameM,
@@ -547,7 +546,7 @@ advanceBytesTests =
           initChaining256
           (msgEmpty <> BS.replicate (128 - BS.length msgEmpty) 0)
           22
-          (blake256InitWorking initChaining256 22 True)
+          (initWorkingM initChaining256 22 True)
           0
       blobEmptyPre = mkSourceBlobCtrl 0 0 0 (mkBlobFrontier 0 0 []) (Just hEmptyReady)
       blobEmptyNext = mkSourceBlobCtrl 0 0 0 (mkBlobFrontier 0 0 []) (Just hEmptyRound0)
@@ -598,7 +597,7 @@ largeConstructorTests =
           initChaining256
           (msgTag <> BS.replicate (128 - BS.length msgTag) 0)
           31
-          (blake256InitWorking initChaining256 31 True)
+          (initWorkingM initChaining256 31 True)
           0
       blobRound0 = mkSourceBlobCtrl 0 42 9 (mkBlobFrontier 0 0 []) (Just hRound0)
       (_, intBlobR0W) = mkIntScalarCtrl 1 42 9 5 (Just blobRound0)

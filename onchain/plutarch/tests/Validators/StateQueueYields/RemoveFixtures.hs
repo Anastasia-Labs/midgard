@@ -25,7 +25,6 @@ module Validators.StateQueueYields.RemoveFixtures (
   targetKey,
   childKey,
   grandKey,
-  confirmedHash,
   stranger,
   refAt,
   rootRef,
@@ -164,9 +163,6 @@ wallet = Address (PubKeyCredential (PubKeyHash (h28 0x07))) Nothing
 staked :: Address -> Address
 staked a = a {addressStakingCredential = Just (StakingHash (PubKeyCredential (PubKeyHash stranger)))}
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 walletIn :: TxOutRef -> TxInInfo
 walletIn r = TxInInfo r (TxOut wallet (adaValue 5_000_000) NoOutputDatum Nothing)
 
@@ -251,9 +247,7 @@ onMint f tx = tx {redeemers = [(p, if p == Minting sqCs then f d else d) | (p, d
 
 -- | Replaces a field of the state queue's mint redeemer.
 mintField :: Int -> Data -> Tx -> Tx
-mintField i d = onMint $ \case
-  Constr t fs -> Constr t (take i fs <> [d] <> drop (i + 1) fs)
-  other -> other
+mintField i d = onMintField i (const d)
 
 -- | Edits a field of the state queue's mint redeemer.
 onMintField :: Int -> (Data -> Data) -> Tx -> Tx

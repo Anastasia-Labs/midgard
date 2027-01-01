@@ -87,7 +87,6 @@ export const createWatcherRuntimeReplayHost = (
         store: follower.store,
         rawReads: follower.rawReads,
         proofRetention: follower.proofRetention,
-        identity,
         scripts,
       });
       const source = createWatcherFollowerReplaySource({

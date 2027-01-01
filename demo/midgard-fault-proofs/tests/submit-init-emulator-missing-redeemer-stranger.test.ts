@@ -34,6 +34,7 @@ import {
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
+  roleReferenceLookup,
 } from "./support/direct-walk-emulator.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -95,11 +96,7 @@ const scene = async () => {
   expect(strangerSigner.paymentKeyHash).not.toBe(
     harness.proverSigner.paymentKeyHash,
   );
-  const reference = (role: DirectPurposeRole) => {
-    const found = references.get(role);
-    if (found === undefined) throw new Error(`${role} reference absent`);
-    return found.utxo;
-  };
+  const reference = roleReferenceLookup(references);
   return {
     harness,
     references,

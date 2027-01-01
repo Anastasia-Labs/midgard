@@ -23,7 +23,6 @@ import {
   getCompiledScript,
   phasMembershipRewardAddress,
 } from "../runtime.js";
-import { PEXCLUDES_EXCLUSION_WITHDRAW_TITLE } from "../step-support.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessWithdrawalValidatorCarriage,
@@ -166,7 +165,7 @@ export const prepareInputExistenceStepCarriage = ({
           type: "PlutusV3" as const,
           script: getCompiledScript(
             blueprint,
-            PEXCLUDES_EXCLUSION_WITHDRAW_TITLE,
+            SDK.PEXCLUDES_EXCLUSION_WITHDRAW_TITLE,
           ),
         };
     const reference = absencePublished
@@ -192,28 +191,26 @@ export const prepareInputExistenceStepCarriage = ({
       expectedScript: script,
     });
     attach = (tx) =>
-      validator.attach(
-        absencePublished
-          ? tx.withdraw(address, 0n, ((ctx) =>
-              chunkedNonMembershipClaimRedeemer({
-                merkleRoot: prepared.transitionMembership.value.pre_utxos_root,
-                keyBytes,
-                orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
-                  ctx,
-                  chunks: publishedProofChunks,
-                  label: family,
-                }),
-              })) satisfies BuildTxWithRedeemer)
-          : tx.withdraw(
-              address,
-              0n,
-              encodeRawPexcludesProofRedeemer({
-                root: prepared.transitionMembership.value.pre_utxos_root,
-                keyBytes,
-                nonMembershipProofCbor: proofCbor,
+      absencePublished
+        ? tx.withdraw(address, 0n, ((ctx) =>
+            chunkedNonMembershipClaimRedeemer({
+              merkleRoot: prepared.transitionMembership.value.pre_utxos_root,
+              keyBytes,
+              orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
+                ctx,
+                chunks: publishedProofChunks,
+                label: family,
               }),
-            ),
-      );
+            })) satisfies BuildTxWithRedeemer)
+        : tx.withdraw(
+            address,
+            0n,
+            encodeRawPexcludesProofRedeemer({
+              root: prepared.transitionMembership.value.pre_utxos_root,
+              keyBytes,
+              nonMembershipProofCbor: proofCbor,
+            }),
+          );
   } else if (publishedProofChunks.length > 0) {
     throw new Error(`${family}: this step has no delegated proof claim`);
   }

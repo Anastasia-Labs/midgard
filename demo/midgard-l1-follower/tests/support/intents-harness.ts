@@ -118,11 +118,10 @@ export const open = async (
       ),
     statuses: async () =>
       new Map(
-        (
-          await store.transaction("read", (sql) =>
-            deriveIntentStatusesIn(sql, store.dialect),
-          )
-        ).states.map((s) => [s.intent.txHash.toString("hex"), s.status]),
+        [...(await harness.states())].map(([hash, state]) => [
+          hash,
+          state.status,
+        ]),
       ),
     fund: async () => {
       const funding: SimTx = {

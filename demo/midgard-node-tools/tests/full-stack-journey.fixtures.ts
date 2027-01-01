@@ -39,7 +39,6 @@ export async function journey() {
   const recipient = walletFromSeed(env[config.wallets.recipient!.seedEnv]!, {
     network: "Preprod",
   }).address;
-  const reads: string[] = [];
   const sent: { cbor: string; txId: string }[] = [];
   let submit = async (): Promise<unknown> => {
     throw new Error("response lost");
@@ -50,7 +49,6 @@ export async function journey() {
   ]);
   const ledger: JourneyLedger = {
     utxos: async (address) => {
-      reads.push(address);
       return (holdings.get(address) ?? []).map(({ txHash, lovelace }) => {
         const assets = { lovelace };
         return {
@@ -104,7 +102,6 @@ export async function journey() {
     hold: (address: string, outputs: { txHash: string; lovelace: bigint }[]) =>
       holdings.set(address, outputs),
     processes,
-    reads,
     recipient,
     sent,
     setSubmit: (next: typeof submit) => (submit = next),

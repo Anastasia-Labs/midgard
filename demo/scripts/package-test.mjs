@@ -50,7 +50,7 @@ if (
   const db = process.env.POSTGRES_DB ?? "postgres";
   if (
     (host === "127.0.0.1" || host === "localhost") &&
-    (process.env.POSTGRES_PORT === undefined || port === "5433") &&
+    port === "5433" &&
     !(await tcpListening(host, Number(port)))
   ) {
     const start = spawnSync(

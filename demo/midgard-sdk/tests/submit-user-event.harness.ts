@@ -37,9 +37,9 @@ import { Effect, type Either } from "effect";
 // scene deploys and initializes both lists before the first case.
 export const SCENE_TIMEOUT_MS = 300_000;
 export const CASE_TIMEOUT_MS = 300_000;
-export const HOUR_MS = 3_600_000;
+const HOUR_MS = 3_600_000;
 
-export type Kind = "Deposit" | "Withdrawal";
+type Kind = "Deposit" | "Withdrawal";
 
 export type User = {
   readonly account: EmulatorAccount;
@@ -106,10 +106,10 @@ export const newUser = async (
   };
 };
 
-export const addressData = (address: string) =>
+const addressData = (address: string) =>
   Effect.runSync(addressDataFromBech32(address));
 
-export const depositConfig = (
+const depositConfig = (
   scene: UserHistoryScene,
   user: User,
   lovelace: bigint,
@@ -121,7 +121,7 @@ export const depositConfig = (
   referenceScripts: { depositMinting: scene.referenceScripts.depositMinting },
 });
 
-export const withdrawalConfig = (
+const withdrawalConfig = (
   scene: UserHistoryScene,
   account: EmulatorAccount,
   lovelace: bigint,

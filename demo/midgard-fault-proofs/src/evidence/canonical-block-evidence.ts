@@ -66,7 +66,6 @@ export const authenticateTransactionsInclusionRoots = async ({
 }: {
   readonly header: Header;
   readonly reconstruction: TransitionTraceReconstruction;
-  readonly transactions: readonly CanonicalBlockTransaction[];
 }): Promise<TransactionsInclusionRootAuthentication> => {
   const source = reconstruction.rootData.transactions;
   return {
@@ -143,7 +142,6 @@ export const canonicalBlockEvidenceFromOwnedPayload = async (
     await authenticateTransactionsInclusionRoots({
       header: admittedObservation.header,
       reconstruction,
-      transactions,
     });
 
   return {

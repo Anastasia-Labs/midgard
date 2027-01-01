@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { alive } from "../src/devnet-stack/lock.js";
 import { abortableSleep } from "../src/devnet-stack/reserve-float-chain.js";
 import {
   DEFAULT_POLICY,
@@ -43,15 +44,6 @@ const events = (paths: SupervisorPaths) =>
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line) as Record<string, unknown>);
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /** Polls `condition` every 20 ms; fails the test after `ms`, never hangs it. */
 const until = async (condition: () => boolean, what: string, ms = 10_000) => {

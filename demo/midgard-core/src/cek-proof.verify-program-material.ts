@@ -13,16 +13,9 @@ export const verifyMidgardCekProgramMaterial = (
   options: MidgardCekProgramMaterialVerificationOptions = {},
 ): MidgardCekProgramMaterialVerification => {
   const material = normalizeProgramMaterial(entries);
-  const verified = verifyOneProgramMaterial(
-    termRoot,
-    material,
-    { materializedBlobs: new Map(), validatedConstants: new Map() },
-    {
-      includeConstants: true,
-      onBlobMaterialized: options.onBlobMaterialized,
-      onConstantMaterialized: options.onConstantMaterialized,
-    },
-  );
+  const verified = verifyOneProgramMaterial(termRoot, material, {
+    materializedBlobs: new Map(),
+  });
   if (
     options.allowUnreachable !== true &&
     verified.reachableRoots.size !== material.size

@@ -12,45 +12,21 @@ import { expect, it } from "vitest";
 import { LANDED_BLOCK_REBASE_PENDING } from "../src/landed-blocks/holds.js";
 import { processLandedQueue } from "../src/landed-blocks/process.js";
 import { markApplied, retrieveRows } from "../src/landed-blocks/store.js";
-import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
 import {
-  A1,
   type Block,
-  block,
-  entry,
   fixture,
-  G1,
-  harness,
   inInstalledNode,
   localFaultAlarms,
   opening,
+  ownBlockOnA,
   ports,
   queueOf,
-  rootOf,
 } from "./landed-blocks-own.fixture.js";
 
-const B1 = entry("b1", 5_000_000n);
-
 it("processes an own block and its relanded parent in one run after a retain dropped the parent's ledger, with no local fault", async () => {
-  const { a, genesisRoot, genesisState, journalA } = await fixture();
-  const b = block(
-    3,
-    { hash: a.hash, root: a.header.utxosRoot, endTime: a.header.endTime },
-    await rootOf([G1, B1]),
-  );
-  const state = harness();
-  state.journals.set(a.hash, journalA);
-  state.journals.set(b.hash, {
-    baseTailHeaderHash: a.hash,
-    baseUtxosRoot: a.header.utxosRoot,
-    expectedUtxosRoot: b.header.utxosRoot,
-    spent: [A1.outref],
-    produced: [B1],
-    depositIds: [],
-    withdrawals: [],
-    forcedIds: [],
-    txIds: [simDigest("own:tx-b")],
-  });
+  const fx = await fixture();
+  const { a, genesisRoot, genesisState } = fx;
+  const { b, state } = await ownBlockOnA(fx);
   await inInstalledNode(state)(
     Effect.gen(function* () {
       const process = (nodes: readonly Block[]) =>

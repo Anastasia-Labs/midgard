@@ -17,12 +17,6 @@ import {
   keyValuePhasRootWithCount,
 } from "../src/workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
 
-export const TRACE_PERSIST_DB = `test-transition-trace-builder-${process.pid}`;
-
-export const TRACE_DIRECT_DB = `${TRACE_PERSIST_DB}-direct`;
-
-export const TRACE_OVERLAY_DB = `${TRACE_PERSIST_DB}-overlay`;
-
 export const outRef = (byte: number) => Buffer.from([byte]);
 
 export const output = (byte: number) => Buffer.from([byte, byte]);

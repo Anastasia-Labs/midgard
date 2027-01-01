@@ -19,7 +19,7 @@ import {
 } from "./service-readiness.js";
 export { probe } from "./service-readiness.js";
 import { writeDurableJson } from "./durable.js";
-import { alive } from "./lock.js";
+import { alive, signalGroup } from "./lock.js";
 import { holdService, serviceHeld } from "./service-hold.js";
 import {
   recoveryScope,
@@ -90,18 +90,6 @@ export const sleep = (ms: number, signal?: AbortSignal) =>
     const timer = setTimeout(done, ms);
     signal?.addEventListener("abort", done, { once: true });
   });
-/** Signals the child's whole process group (it is spawned as a leader). */
-const signalGroup = (pid: number, signal: NodeJS.Signals) => {
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // Already gone.
-    }
-  }
-};
 export type SupervisorPaths = {
   readonly runtimeCodeStamp?: () => string;
   serviceSpecs?: readonly ServiceSpec[];

@@ -15,10 +15,7 @@
  * hundred bytes, far under the 14,336-byte tier-1 cap, so both step-03
  * carriages ride `Inline` — selected by size alone.
  */
-import {
-  MIDGARD_MAX_TIER1_REDEEMER_PREIMAGE_BYTES,
-  outRefLabel,
-} from "@al-ft/midgard-core";
+import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -79,9 +76,6 @@ describe("value-not-preserved emulator lifecycle (tier-1 token claim)", () => {
     });
     // Genuinely small tier-1 data: nowhere near the 14,336-byte cap.
     expect(fixture.outputsPreimageCbor.length).toBeLessThan(512);
-    expect(fixture.outputsPreimageCbor.length).toBeLessThanOrEqual(
-      MIDGARD_MAX_TIER1_REDEEMER_PREIMAGE_BYTES,
-    );
 
     const { setup } = await setupValueNotPreservedScenario({
       harness,

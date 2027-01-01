@@ -59,6 +59,7 @@ import {
   expectRealMoveFee,
   landedMoveFee,
 } from "./support/validation-trace-dispute-move-fees.js";
+import { awaitLastSlotAtOrBefore } from "./support/validation-trace-dispute-one-step-case.js";
 import {
   failingMaterial,
   type Scene,
@@ -153,16 +154,6 @@ const gameMove = (
           validTo,
         }),
     });
-};
-
-/** Moves the emulator to the last slot whose time is not past `time`. */
-const awaitLastSlotAtOrBefore = (time: number) => {
-  const lucid = scene.h.proverLucid;
-  let slot = lucid.unixTimeToSlot(time);
-  while (lucid.slotToUnixTime(slot) > time) slot -= 1;
-  while (lucid.slotToUnixTime(slot + 1) <= time) slot += 1;
-  scene.h.emulator.awaitSlot(slot - lucid.currentSlot());
-  expect(lucid.currentSlot()).toBe(slot);
 };
 
 describe("validation-trace dispute runner: timing out a silent defender", () => {
@@ -260,6 +251,7 @@ describe("validation-trace dispute runner: timing out a silent defender", () => 
     expect(isTurn(threadOf(revealedB), "AwaitingChallenger")).toBe(true);
     const silent = await live(unitA);
     awaitLastSlotAtOrBefore(
+      scene,
       validationTraceDefenderDeadlineMs(threadOf(silent)),
     );
     const timeout = { kind: "EnterChallengerTimeout" } as const;
@@ -291,7 +283,7 @@ describe("validation-trace dispute runner: timing out a silent defender", () => 
     expect(ourDeadline).toBeGreaterThan(
       validationTraceDefenderDeadlineMs(threadOf(await live(unitA))),
     );
-    awaitLastSlotAtOrBefore(ourDeadline + 1_000);
+    awaitLastSlotAtOrBefore(scene, ourDeadline + 1_000);
     // The reveal's whole validity range, from its lower bound on, is past it.
     expect(
       validationTraceMoveWindow(scene.h.proverLucid).validFrom,

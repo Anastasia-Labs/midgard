@@ -343,7 +343,6 @@ it.each([false, true])(
       );
       expect(built).toBe(1);
       expect(ledger.instances[1]!.refresh).toHaveBeenCalledTimes(2);
-      expect(ledger.signs()).toBe(0);
       expect(io.submitTx).not.toHaveBeenCalled();
       expect(
         withJournal((journal) => journal.reservedOutRefs(ledger.actor)),

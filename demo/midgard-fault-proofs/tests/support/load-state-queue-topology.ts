@@ -12,7 +12,6 @@ import {
   nodeKeyValue,
   requireStateQueueHeaderHash,
 } from "../../src/remove-fraudulent-block.load-state-queue-topology.js";
-import { type StateQueueTopology } from "../../src/remove-fraudulent-block.remove-fraudulent-block-explicit-category.js";
 import { outRefLabel } from "../../src/runtime.js";
 
 /**
@@ -27,7 +26,7 @@ export const loadStateQueueTopology = async ({
   readonly lucid: LucidEvolution;
   readonly stateQueueAddress: string;
   readonly stateQueuePolicyId: string;
-}): Promise<StateQueueTopology> => {
+}) => {
   const config = { stateQueueAddress, stateQueuePolicyId };
   const confirmed = await Effect.runPromise(
     fetchConfirmedStateUTxOProgram(lucid, config),

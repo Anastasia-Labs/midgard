@@ -1,10 +1,3 @@
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
-import {
-  ForcedInclusionTxV1Schema,
-  OutputReference,
-  Proof,
-  ROOT_DOMAINS,
-} from "@al-ft/midgard-sdk/core";
 import {
   forcedVerdictSubject,
   InputSetUniquenessVerdictSubjectSchema,
@@ -13,13 +6,13 @@ import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { INPUT_SET_UNIQUENESS_WRONGFUL_REJECTION_VIOLATION_ID } from "../src/input-set-uniqueness/replay.js";
-import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import {
   INPUT_SET_UNIQUENESS_FORCED_ARTIFACT,
   InputSetUniquenessForcedSourceSchema,
 } from "../src/workflow/input-set-uniqueness.admit-accepted-input-set-uniqueness-artifact.js";
 import { admitInputSetUniquenessForcedArtifact } from "../src/workflow/input-set-uniqueness.admit-input-set-uniqueness-forced-artifact.js";
 import { makeHeader } from "./support/emulator/header-fixtures.js";
+import { singleForcedLeafMembership } from "./support/forced-leaf-membership.js";
 import {
   buildInputSetUniquenessFixture,
   isuOutRef,
@@ -45,19 +38,7 @@ const makeArtifact = async () => {
     submitted_source: fixture.forcedSource,
     verdict: { ForcedTxInvalid: { reason } },
   } as const;
-  const keyBytes = Buffer.from(Data.to(key, OutputReference), "hex");
-  const valueBytes = Buffer.from(
-    Data.to(leaf as never, ForcedInclusionTxV1Schema as never),
-    "hex",
-  );
-  const root = await buildCountedRoot(ROOT_DOMAINS.forcedTransactionsV1, [
-    { key: keyBytes, value: valueBytes },
-  ]);
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  await trie.insert(keyBytes, valueBytes);
-  const proof = await trie.prove(keyBytes);
+  const { root, membership } = await singleForcedLeafMembership(key, leaf);
   const header = {
     ...makeHeader("44".repeat(28), 1_000),
     forcedTransactionsRoot: root.root,
@@ -84,15 +65,7 @@ const makeArtifact = async () => {
     forcedSourceCbor: Data.to(
       {
         header,
-        membership: {
-          domain: root.domain,
-          root: root.root,
-          phas_root: root.phasRoot,
-          count: root.count,
-          key,
-          value: leaf,
-          proof: Data.from(proof.toCBOR().toString("hex"), Proof),
-        },
+        membership,
       } as never,
       InputSetUniquenessForcedSourceSchema as never,
     ),

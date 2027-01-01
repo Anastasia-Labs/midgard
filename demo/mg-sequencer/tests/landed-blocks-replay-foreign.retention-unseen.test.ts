@@ -20,7 +20,7 @@ import type {
 } from "@al-ft/midgard-l1-follower";
 import type { EventKind } from "@al-ft/midgard-l1-follower/events";
 import type { SimOutput } from "@al-ft/midgard-l1-follower/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { db } from "./helpers/forced-orders-node-store.js";
 import {
@@ -32,20 +32,17 @@ import {
 import type { ChainDriver } from "./helpers/l1-events-store.js";
 import {
   clock,
-  emptyBlock,
   followChain,
-  idKey,
   K,
-  naming,
   nonceRef,
 } from "./landed-blocks-replay-foreign.fixture.js";
 import {
+  namingBlock,
   originSlot,
   reach,
   replayAt,
   SLOT_MS,
   startFor,
-  windowed,
 } from "./landed-blocks-replay-foreign.window.js";
 import { resetApplicationTables } from "./utils.js";
 
@@ -61,7 +58,6 @@ beforeEach(async () => {
   await db(resetApplicationTables);
 });
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(opened.splice(0).map((store) => store.close()));
 });
 
@@ -102,15 +98,6 @@ const admitReferencing = async (
   ]);
   return { nonce, admittedAt: chain.tip.point.slot };
 };
-
-/** A block over the window starting at `start` naming the `kind` event of `nonce`. */
-const namingBlock = async (kind: EventKind, nonce: OutRef, start: bigint) =>
-  windowed(
-    await naming(await emptyBlock(), {
-      [kind === "deposit" ? "deposits" : "withdrawals"]: [[idKey(nonce), "00"]],
-    }),
-    start,
-  );
 
 /** The follower's refusals of the `kind` order of `nonce`, as (reason, detail). */
 const refusalsOf = (store: FactStore, nonce: OutRef) =>

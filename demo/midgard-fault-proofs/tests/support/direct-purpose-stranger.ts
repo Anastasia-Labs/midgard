@@ -7,10 +7,13 @@ import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type BuildTxWithRedeemer,
   Data,
+  generateEmulatorAccount,
+  Lucid,
   type LucidEvolution,
   type Script,
   type UTxO,
 } from "@lucid-evolution/lucid";
+import { expect } from "vitest";
 
 import type { DirectPurposeTransition } from "../../src/direct-purpose-family/custody.js";
 import {
@@ -23,13 +26,16 @@ import {
   getCompiledScript,
   phasMembershipRewardAddress,
   type ResolvedProverSigner,
+  resolveProverSigner,
 } from "../../src/runtime.js";
 import { PHAS_MEMBERSHIP_WITHDRAW_TITLE } from "../../src/step-support.js";
 import { buildForcedTransactionLeafMembershipProof } from "../../src/transition-trace/witnesses.build-source-membership-proof.js";
 import { computationThreadOutputPredicate } from "../../src/tx-layout.js";
-import type {
-  DirectWalkHarness,
-  DirectWalkScenario,
+import {
+  type DirectWalkHarness,
+  type DirectWalkScenario,
+  type RoleReference,
+  roleReferenceLookup,
 } from "./direct-walk-emulator.js";
 import { network } from "./emulator/blueprints.js";
 
@@ -41,6 +47,42 @@ type StrangerScene = {
   readonly reference: (role: DirectPurposeRole) => UTxO;
   readonly strangerLucid: LucidEvolution;
   readonly strangerSigner: ResolvedProverSigner;
+};
+
+const STRANGER_FUNDING_LOVELACE = 1_000_000_000n;
+
+/** A funded wallet other than the prover's, and the role reference lookup. */
+export const fundedStranger = async (
+  harness: DirectWalkHarness,
+  references: ReadonlyMap<DirectPurposeRole, RoleReference>,
+) => {
+  const stranger = generateEmulatorAccount({ lovelace: 0n });
+  const strangerLucid = await Lucid(harness.emulator, "Custom");
+  const strangerSigner = resolveProverSigner({
+    network,
+    walletSeedPhrase: stranger.seedPhrase,
+  });
+  strangerSigner.selectWallet(strangerLucid);
+  const funding = await harness.funderLucid
+    .newTx()
+    .pay.ToAddress(strangerSigner.address, {
+      lovelace: STRANGER_FUNDING_LOVELACE,
+    })
+    .pay.ToAddress(strangerSigner.address, {
+      lovelace: STRANGER_FUNDING_LOVELACE,
+    })
+    .complete();
+  await harness.funderLucid.awaitTx(
+    await (await funding.sign.withWallet().complete()).submit(),
+  );
+  expect(strangerSigner.paymentKeyHash).not.toBe(
+    harness.proverSigner.paymentKeyHash,
+  );
+  return {
+    reference: roleReferenceLookup(references),
+    strangerLucid,
+    strangerSigner,
+  };
 };
 
 /**

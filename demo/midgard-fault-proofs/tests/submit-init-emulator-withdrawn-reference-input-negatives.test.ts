@@ -120,7 +120,6 @@ describe("withdrawn-reference-input cancel, restart, resume and outsider negativ
     // and immutable evidence; each submitter re-reads state from the thread.
     const restarted = await initThread();
     const bound = await step01(restarted.nextThreadOutRef);
-    await Promise.resolve();
     const opened = await step02(bound.nextThreadOutRef);
     const finalized = await buildAndSubmit(buildWithdrawnReferenceInputStep03, {
       lucid: harness.proverLucid,

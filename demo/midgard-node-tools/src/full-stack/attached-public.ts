@@ -7,12 +7,12 @@ import {
 } from "mg-sequencer/commands/listen-public-http";
 
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
+import { inside } from "./celestia.js";
 import type { StackConfig } from "./config.js";
 import {
   assertOperatorWallets,
   assertPublicNodeEnvFile,
   assertPublicNodeLimits,
-  inside,
   loadPublicNodeSecrets,
 } from "./public-node.js";
 

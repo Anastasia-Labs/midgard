@@ -99,7 +99,7 @@ describe("production fault decision journal", () => {
     expect(await reader.readAll()).toEqual([]);
     const first =
       await writer.unsafeAppendDecisionEnvelopeForTest(faultDecision());
-    expect(await reader.read(first.decision.decisionDigest)).toEqual(first);
+    expect(await reader.readAll()).toEqual([first]);
     const second =
       await writer.unsafeAppendDecisionEnvelopeForTest(healthyDecision());
     expect(await reader.readAll()).toEqual([first, second]);

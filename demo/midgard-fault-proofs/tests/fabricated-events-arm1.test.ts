@@ -28,7 +28,6 @@ import {
   HEADER_END_TIME,
   HEADER_START_TIME,
   KEY_AUTHENTIC_DEPOSIT_ID,
-  syntheticUtxo as depSyntheticUtxo,
 } from "./fabricated-deposit.build-deposits-block-fixture.js";
 import { presentEventWitness as depPresentWitness } from "./fabricated-deposit.fabricated-deposit-evidence-admission.js";
 import {
@@ -40,6 +39,7 @@ import {
 } from "./fabricated-withdrawal.build-withdrawals-block-fixture.js";
 import { presentEventWitness as wdrPresentWitness } from "./fabricated-withdrawal.fabricated-withdrawal-evidence-admission.js";
 import { h28 } from "./helpers/canonical-block-evidence-fixture.js";
+import { syntheticUtxo } from "./helpers/fabricated-event-fixture.js";
 
 describe("fabricated_deposit & fabricated_withdrawal Arm 1 preparation and handoff", () => {
   it("classifies an oversized 16,385 B deposit leaf with '' sentinel and derives Arm 1 handoff", async () => {
@@ -86,7 +86,7 @@ describe("fabricated_deposit & fabricated_withdrawal Arm 1 preparation and hando
       splitFabricatedEventRawBytesIntoChunkDatums(oversizedValue);
     expect(chunkDatums).toHaveLength(5);
     const chunkUtxos = chunkDatums.map((datum, idx) =>
-      depSyntheticUtxo({
+      syntheticUtxo({
         txIdByte: 0x61 + idx,
         outputIndex: idx,
         datum,
@@ -200,7 +200,7 @@ describe("fabricated_deposit & fabricated_withdrawal Arm 1 preparation and hando
     expect(plan.challengedLeaf.requiresCarriedStep01).toBe(true);
 
     // RefInlineData validates exact serialiseData match on canonical WithdrawalInfo.
-    const dataUtxo = depSyntheticUtxo({
+    const dataUtxo = syntheticUtxo({
       txIdByte: 0x71,
       outputIndex: 0,
       datum: VALUE_AUTHENTIC_WITHDRAWAL_INFO,

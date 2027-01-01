@@ -11,10 +11,12 @@ import {
   followChain,
   type FollowChainOptions,
   type FollowStatus,
+  openSqliteFactStore,
   type OriginConfig,
   type OutRef,
 } from "../../src/index.js";
-import { SIM_ORIGIN } from "../../src/testing/index.js";
+import { SIM_ORIGIN, simStoreOptions } from "../../src/testing/index.js";
+import { FIXTURE_PROJECTION, SIM_K } from "./fork-sim.js";
 
 /** An outref no scenario spends: the protocol-init spend never comes (R3). */
 export const UNSPENT: OutRef = { txHash: Buffer.alloc(32, 0xee), index: 0 };
@@ -194,3 +196,19 @@ export const appliedAll =
   (s: Script) =>
   (status: FollowStatus): boolean =>
     status.events >= s.events.length && status.state === "following";
+
+export const lastTip = (events: readonly ChainSyncEvent[]) =>
+  events[events.length - 1]!.tip;
+
+/** The events as a lagging follower sees them: every tip is the final one. */
+export const behind = (events: readonly ChainSyncEvent[]): ChainSyncEvent[] =>
+  events.map((event) => ({ ...event, tip: lastTip(events) }));
+
+export const openStore = (): FactStore =>
+  openSqliteFactStore({
+    ...simStoreOptions([FIXTURE_PROJECTION], SIM_K, "sqlite"),
+    path: ":memory:",
+  });
+
+export const reasons = (status: FollowStatus): string[] =>
+  status.readiness.map((r) => r.reason);

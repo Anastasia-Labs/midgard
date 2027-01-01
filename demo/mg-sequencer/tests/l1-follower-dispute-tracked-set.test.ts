@@ -129,10 +129,11 @@ describe("the node follower's tracked set and the validation-trace dispute", () 
   it("replays from the origin when it gains the dispute's holders and the case configuration's address, and then holds their outputs", async () => {
     const connectionString = await databases.create();
     const current = protocolPaymentCredentials(contracts);
-    const disputeHashes = new Set([
+    const credentials = [
       ...DISPUTE_HOLDERS.map(disputeHolder),
       caseConfigPolicy,
-    ]);
+    ];
+    const disputeHashes = new Set(credentials);
     const before = openStore(
       connectionString,
       current.filter((credential) => !disputeHashes.has(credential)),
@@ -142,10 +143,6 @@ describe("the node follower's tracked set and the validation-trace dispute", () 
 
     // One block pays every holder of the dispute, and the case
     // configuration's address.
-    const credentials = [
-      ...DISPUTE_HOLDERS.map(disputeHolder),
-      caseConfigPolicy,
-    ];
     const chain = new SimChain(simUniverse(), SIM_ORIGIN);
     const { event, encoded } = chain.forward([
       {

@@ -1,5 +1,3 @@
-import "./fault-proof.fault-proof-abi.js";
-
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 

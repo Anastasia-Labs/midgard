@@ -26,6 +26,10 @@ import {
   transportFactory,
 } from "../storage/retained-da-runtime.fixtures.js";
 import { makeWatcherDeploymentAuthorityFixture } from "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
+import {
+  TEST_AVAILABILITY_AUTHORITY,
+  testAvailabilityAuthority,
+} from "./fault-decision-bridge.observation.js";
 import type { operations } from "./fault-decision-bridge.released-fixture.js";
 
 export const AUTHORITY = makeWatcherDeploymentAuthorityFixture();
@@ -45,22 +49,6 @@ export type Block = ReplayedLedgerChainBlock;
  * (`replayedLedgerChain`). */
 export const chainOf = (length: number, forks: readonly number[] = []) =>
   replayedLedgerChain(length, forks);
-
-/**
- * The watcher's replayed ledger, its checkpoint moving to `confirmed`, over a
- * store holding the ledger below `chain`'s first block. The follower shows
- * the headers of `shown()` and keeps no block inside the ledger window.
- */
-const TEST_AVAILABILITY_AUTHORITY = {
-  deploymentIdentity: "c7".repeat(28),
-  responseGeometry: SDKDa.availabilityResponseGeometry({
-    chunkByteLength: 4096,
-    trancheByteLength: 64 * 1024,
-    maxTrancheCount: 1024,
-  }),
-} as const;
-
-export const testAvailabilityAuthority = () => TEST_AVAILABILITY_AUTHORITY;
 
 export const chainDaBinding = (
   blocks: readonly Readonly<{
@@ -86,6 +74,11 @@ export const chainDaBinding = (
   });
 };
 
+/**
+ * The watcher's replayed ledger, its checkpoint moving to `confirmed`, over a
+ * store holding the ledger below `chain`'s first block. The follower shows
+ * the headers of `shown()` and keeps no block inside the ledger window.
+ */
 export const replayKeeper = async (
   chain: Awaited<ReturnType<typeof chainOf>>,
   confirmed: () => Block,

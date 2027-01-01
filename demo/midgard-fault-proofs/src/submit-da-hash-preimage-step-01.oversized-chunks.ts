@@ -175,7 +175,7 @@ export const prepareMembershipByHash = ({
           membership_proof: txInclusion.txMembershipProof,
         },
       }),
-      attachWithdrawal: <T>(tx: T): T => tx,
+      attachWithdrawal: (tx: ReturnType<LucidEvolution["newTx"]>) => tx,
     };
   }
   const chunkedVerifyScript = chunkedVerifyWithdrawalScript(blueprint);
@@ -214,19 +214,17 @@ export const prepareMembershipByHash = ({
       ],
     }),
     attachWithdrawal: (tx: ReturnType<LucidEvolution["newTx"]>) =>
-      chunkedCarriage.attach(
-        tx.withdraw(rewardAddress, 0n, ((ctx) =>
-          chunkedMembershipClaimRedeemer({
-            merkleRoot: txInclusion.transactionsPhasRoot,
-            keyBytes: txInclusion.committedTxId,
-            valueBytes: txInclusion.committedLeafValueCbor,
-            orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
-              ctx,
-              chunks: publishedProofChunks,
-              label,
-            }),
-          })) satisfies BuildTxWithRedeemer),
-      ),
+      tx.withdraw(rewardAddress, 0n, ((ctx) =>
+        chunkedMembershipClaimRedeemer({
+          merkleRoot: txInclusion.transactionsPhasRoot,
+          keyBytes: txInclusion.committedTxId,
+          valueBytes: txInclusion.committedLeafValueCbor,
+          orderedChunkReferenceInputIndices: builtChunkReferenceIndices({
+            ctx,
+            chunks: publishedProofChunks,
+            label,
+          }),
+        })) satisfies BuildTxWithRedeemer),
   };
 };
 
@@ -335,9 +333,7 @@ export const buildDaHashPreimageStep01OversizedChunks = async (
       { kind: "inline", value: step02Datum },
       threadAssets,
     );
-  const completedTx = common.stepScriptCarriage.attach(
-    membership.attachWithdrawal(baseTx),
-  );
+  const completedTx = membership.attachWithdrawal(baseTx);
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {
     throw new Error(

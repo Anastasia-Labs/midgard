@@ -1,6 +1,6 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 
-{- | Shared fixtures for Wave-7/8+ fault-proof families built on
+{- | Shared fixtures for fault-proof families built on
 @proof_thread_substrate_v1@ (@AcceptedSource | ForcedSource@, canonical
 @VerdictSubjectV1@, single-leaf forced-transaction MPF membership, field
 openings, field-grammar certificates, and a real Ed25519 signature over the
@@ -21,6 +21,8 @@ module Validators.FaultProofs.SubjectFixture (
   singleLeafRoot,
   countedRoot,
   boolD,
+  merkle16Branch,
+  nibAt,
 
   -- * Crypto vectors for 'baseBody'
   baseTxIdExpected,
@@ -69,6 +71,10 @@ module Validators.FaultProofs.SubjectFixture (
   threadOut,
   threadIn,
   nextOut,
+  mkContTx,
+  contEdit,
+  phasPurpose,
+  chunkPurpose,
   position,
   inputAt,
   outputAtAddr,
@@ -96,6 +102,7 @@ module Validators.FaultProofs.SubjectFixture (
   finalizeChecks,
 ) where
 
+import Data.Bits (testBit)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
@@ -112,7 +119,6 @@ import Testing.Tx
 import Validators.FaultProofs.StepCases (
   Roles (..),
   bytes,
-  inline,
   lateIn,
   none,
   ownRef,
@@ -121,6 +127,7 @@ import Validators.FaultProofs.StepCases (
   roles,
   some,
   stepDatum,
+  threadLovelace,
   wallet,
   walletIn,
   walletOut,
@@ -172,6 +179,24 @@ countedRoot dom r n
 
 boolD :: Bool -> Data
 boolD b = Constr (if b then 1 else 0) []
+
+nibAt :: ByteString -> Int -> Int
+nibAt bs i =
+  let b = fromIntegral (BS.index bs (i `div` 2))
+   in if even i then b `div` 16 else b `mod` 16
+
+merkle16Branch :: Int -> ByteString -> ByteString -> ByteString
+merkle16Branch nibble node neighbors =
+  let s8 = BS.take 32 neighbors
+      s4 = BS.take 32 (BS.drop 32 neighbors)
+      s2 = BS.take 32 (BS.drop 64 neighbors)
+      s1 = BS.take 32 (BS.drop 96 neighbors)
+      comb a b = blake (a <> b)
+      side b n s = if b then comb s n else comb n s
+      pair = side (testBit nibble 0) node s1
+      four = side (testBit nibble 1) pair s2
+      eight = side (testBit nibble 2) four s4
+   in side (testBit nibble 3) eight s8
 
 -- Crypto vectors for 'baseBody' -----------------------------------------------
 
@@ -259,7 +284,6 @@ data TxFixture = TxFixture
   { tfSpec :: BodySpec
   , tfFields :: [ByteString]
   -- ^ all 9 §5.1 field preimages in index order 0..8
-  , tfBodyCbor :: ByteString
   , tfBodyData :: Data
   , tfTxId :: ByteString
   , tfWitnessSetCbor :: ByteString
@@ -328,7 +352,6 @@ mkTxFixture s =
    in TxFixture
         { tfSpec = s
         , tfFields = fs
-        , tfBodyCbor = bodyCbor
         , tfBodyData = bodyData
         , tfTxId = tid
         , tfWitnessSetCbor = wsCbor
@@ -355,9 +378,6 @@ grammarPolicy = hash28 0x34
 
 threadCs :: CurrencySymbol
 threadCs = roles.threadPolicy
-
-threadLovelace :: Integer
-threadLovelace = 5_000_000
 
 hubRef, blockRef, rawRef, grammarRef :: TxOutRef
 hubRef = refAt 0x02 0
@@ -395,6 +415,19 @@ threadIn name = TxInInfo ownRef . threadOut ownScript name
 
 nextOut :: ByteString -> ByteString -> Data -> TxOut
 nextOut at name = threadOut at name
+
+mkContTx :: ByteString -> ByteString -> Data -> Data -> Tx
+mkContTx dest name inSt outSt =
+  emptyTx
+    { inputs = [threadIn name (stepDatum (some inSt))]
+    , outputs = [nextOut dest name (stepDatum (some outSt))]
+    , signatories = [prover]
+    }
+
+contEdit :: ByteString -> (Integer -> Integer -> Data) -> ((Integer, Integer) -> (Integer, Integer)) -> Tx -> Data
+contEdit targetH mk edit tx =
+  let (i, o) = edit (inputAt tx, outputAtAddr (scriptAddress targetH) tx)
+   in mk i o
 
 position :: Eq a => a -> [a] -> Integer
 position x xs = maybe (error "not in the list") toInteger (elemIndex x xs)

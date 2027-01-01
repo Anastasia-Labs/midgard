@@ -387,9 +387,3 @@ export const expectOnChainRefusal = async (
   expect(message).toMatch(/failed script execution (Spend|Mint)\[\d+\]/);
   return message;
 };
-
-export const fetchRetiredNodes = async (
-  lucid: LucidEvolution,
-  contracts: SDK.MidgardValidators,
-): Promise<readonly SDKOperators.RetiredOperatorNode[]> =>
-  (await fetchDirectorySnapshot(lucid, contracts)).retired;

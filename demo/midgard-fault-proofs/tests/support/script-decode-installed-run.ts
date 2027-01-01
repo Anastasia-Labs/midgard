@@ -122,7 +122,6 @@ export const runInstalled = async (
 ) => {
   const recorder = recordCrossBlockRawEmulator();
   let clock: ReturnType<typeof installApplicationClock> | undefined;
-  let close: (() => Promise<void>) | undefined;
   let cleanup: (() => void) | undefined;
   try {
     // Each capture is an observation of the application's clock.
@@ -160,7 +159,6 @@ export const runInstalled = async (
         hooks.binding = binding;
       },
     });
-    close = application.close;
     expect(application.decision).toMatchObject({
       decision: "fault_detected",
       category: scenario.definition.category,
@@ -255,7 +253,6 @@ export const runInstalled = async (
     cleanup?.();
     clock?.restore();
     recorder.restore();
-    await close?.();
   }
 };
 

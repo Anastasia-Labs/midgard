@@ -12,6 +12,7 @@ import {
   signDeploymentRelease,
   SIGNED_RELEASE_FILES,
 } from "../src/sign-deployment-release.js";
+import { ROLE_IMAGES } from "./full-stack-public-release.fixtures.js";
 
 // Runs in the `preprod-public-release` project, which compiles the
 // preprod-public profile against a blueprint built for it.
@@ -23,14 +24,6 @@ let directory: string;
 let inputs: { deploymentInfo: string; blueprint: string };
 
 const SOURCE_REVISION = "a1".repeat(20);
-const image = (name: string, byte: string) =>
-  `registry.example/midgard/${name}@sha256:${byte.repeat(32)}`;
-const ROLE_IMAGES = {
-  node: image("node", "01"),
-  postgres: image("postgres", "02"),
-  ingress: image("ingress", "03"),
-  read: image("mg-node", "04"),
-};
 
 /**
  * Release provenance for the fixture deployment, as the release build writes

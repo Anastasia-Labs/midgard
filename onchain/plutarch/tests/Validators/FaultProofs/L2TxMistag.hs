@@ -3,24 +3,22 @@ module Validators.FaultProofs.L2TxMistag (tests) where
 import Data.ByteString qualified as BS
 import Data.List (elemIndex, findIndex)
 import Data.Word (Word8)
+import Kernels.NativeTxSupport (blake)
 import Midgard.Env (Env (..), preprodTesting)
 import PlutusLedgerApi.V3
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
-
--- Bytes -----------------------------------------------------------------------
-
-hash28 :: Word8 -> BS.ByteString
-hash28 = bytes 28
-
-blake :: BS.ByteString -> BS.ByteString
-blake = fromBuiltin . Builtins.blake2b_256 . toBuiltin
-
-serialise :: Data -> BS.ByteString
-serialise = fromBuiltin . Builtins.serialiseData . dataToBuiltinData
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, ownRef, prover, purposeCases, refAt, roles, some, stepDatum, withThread)
+import Validators.FaultProofs.SubjectFixture (
+  cs,
+  emptyRoot,
+  h32,
+  hash28,
+  scriptAddress,
+  serialise,
+  tn,
+ )
 
 -- Parameters and scripts ------------------------------------------------------
 
@@ -39,17 +37,8 @@ threadCs = roles.threadPolicy
 stepParams :: CurrencySymbol -> [Data]
 stepParams (CurrencySymbol thread) = [B step02Hash, B (fromBuiltin thread), B hubHash]
 
-cs :: BS.ByteString -> CurrencySymbol
-cs = CurrencySymbol . toBuiltin
-
-tn :: BS.ByteString -> TokenName
-tn = TokenName . toBuiltin
-
 scriptCredential :: BS.ByteString -> Credential
 scriptCredential = ScriptCredential . ScriptHash . toBuiltin
-
-scriptAddress :: BS.ByteString -> Address
-scriptAddress h = Address (scriptCredential h) Nothing
 
 phasCredential, chunkCredential, otherCredential :: Credential
 phasCredential = scriptCredential preprodTesting.phasValidatorHash
@@ -57,9 +46,6 @@ chunkCredential = scriptCredential preprodTesting.mpfChunkedVerifyValidatorHash
 otherCredential = scriptCredential (hash28 0x01)
 
 -- The native transaction ------------------------------------------------------
-
-h32 :: BS.ByteString -> BS.ByteString
-h32 b = "\x58\x20" <> b
 
 -- | A compact body: three hashes, the fee, two validity bounds, five hashes, network 0.
 bodyWith :: BS.ByteString -> BS.ByteString -> BS.ByteString -> BS.ByteString
@@ -95,9 +81,6 @@ sourceOf :: Leaf -> BS.ByteString
 sourceOf l = serialise (Constr 0 [B l.leafId, Constr 0 [B l.compact, B l.witnessSet, B l.lengths]])
 
 -- The block ---------------------------------------------------------------------
-
-emptyRoot :: BS.ByteString
-emptyRoot = blake ""
 
 countedRoot :: BS.ByteString -> Integer -> BS.ByteString
 countedRoot r n

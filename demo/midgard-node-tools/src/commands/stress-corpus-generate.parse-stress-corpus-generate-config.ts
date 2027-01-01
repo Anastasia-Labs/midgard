@@ -11,13 +11,15 @@ import { DEFAULT_STRESS_WALLET_DIR } from "./stress-wallets/constants.js";
 import { parseStressWalletRecord } from "./stress-wallets/records.js";
 import { type StressWalletRecord } from "./stress-wallets/types.js";
 
+const toNumber = (value: unknown): number =>
+  typeof value === "number"
+    ? value
+    : typeof value === "string"
+      ? Number(value)
+      : NaN;
+
 const parsePositiveNumber = (value: unknown, fieldName: string): number => {
-  const parsed =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? Number(value)
-        : NaN;
+  const parsed = toNumber(value);
   if (!Number.isFinite(parsed) || parsed <= 0) {
     throw new Error(`${fieldName} must be positive.`);
   }
@@ -39,12 +41,7 @@ export const parsePositiveInteger = (
   value: unknown,
   fieldName: string,
 ): number => {
-  const parsed =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? Number(value)
-        : NaN;
+  const parsed = toNumber(value);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) {
     throw new Error(`${fieldName} must be a positive safe integer.`);
   }
@@ -52,12 +49,7 @@ export const parsePositiveInteger = (
 };
 
 const parseNonNegativeInteger = (value: unknown, fieldName: string): number => {
-  const parsed =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? Number(value)
-        : NaN;
+  const parsed = toNumber(value);
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw new Error(`${fieldName} must be a non-negative safe integer.`);
   }
@@ -260,7 +252,7 @@ export const readWalletRecords = async (
       ),
     ),
   );
-  return [...records].sort((left, right) => left.index - right.index);
+  return records.sort((left, right) => left.index - right.index);
 };
 
 export const fundingUtxoForRecord = (

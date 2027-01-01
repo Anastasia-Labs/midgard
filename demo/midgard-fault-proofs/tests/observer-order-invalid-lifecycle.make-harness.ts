@@ -63,11 +63,17 @@ import {
   publishFieldCarriage,
 } from "./support/submit-steps.js";
 
-export let publicationsRecorded = false;
-
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
+
+const compactFor = (
+  evidence: ObserverOrderInvalidEvidence,
+  shape: ObserverFieldShape,
+) =>
+  evidence.subject.source_kind === 1n
+    ? forcedCompact(forcedView(shape.nativeTx).compact).toString("hex")
+    : compactCborHex(shape.nativeTx);
 
 /**
  * The registered chain is the deployed identity: the harness folds its first
@@ -82,7 +88,6 @@ export const makeHarness = async () => {
       alwaysStateQueue: true,
     },
   });
-  // The carriage this harness publishes, read back by its steps.
   const addressData = await Effect.runPromise(
     addressDataFromBech32(
       harness.contracts.fraudProof.spendingScriptAddress,
@@ -132,19 +137,13 @@ export const makeHarness = async () => {
   const publishReferences = async () => {
     if (references.length > 0) return;
     for (const [index, step] of steps.entries()) {
-      const published = await captureEmulatorSubmission(harness.emulator, () =>
-        publishPlainReferenceScriptUtxo({
-          lucid: harness.funderLucid,
-          script: step.spendingScript,
-          label: `observer-order-step-${(index + 1).toString()}`,
-        }),
-      );
-      if (!publicationsRecorded) {
-        record(`publish-step0${(index + 1).toString()}`, published.measurement);
-      }
-      references.push(published.result.utxo);
+      const { utxo } = await publishPlainReferenceScriptUtxo({
+        lucid: harness.funderLucid,
+        script: step.spendingScript,
+        label: `observer-order-step-${(index + 1).toString()}`,
+      });
+      references.push(utxo);
     }
-    publicationsRecorded = true;
     certificateReference = (
       await publishPlainReferenceScriptUtxo({
         lucid: harness.funderLucid,
@@ -263,14 +262,6 @@ export const makeHarness = async () => {
     if (threadUtxo === undefined) throw new Error("init thread absent");
     return threadUtxo;
   };
-  /** The thread output a raw continuation left at `address`. */
-  const threadAfter = async (txHash: string, address: string) => {
-    const next = (await harness.proverLucid.utxosAt(address)).find(
-      (utxo) => utxo.txHash === txHash,
-    );
-    if (next === undefined) throw new Error("raw continuation output absent");
-    return `${next.txHash}#${next.outputIndex.toString()}`;
-  };
   const step01Accepted = async (
     initialized: Initialized,
     finding: ObserverOrderInvalidFinding,
@@ -344,10 +335,7 @@ export const makeHarness = async () => {
         signer: harness.proverSigner,
         threadOutRef,
         evidence,
-        nativeTxCompactCbor:
-          evidence.subject.source_kind === 1n
-            ? forcedCompact(forcedView(shape.nativeTx).compact).toString("hex")
-            : compactCborHex(shape.nativeTx),
+        nativeTxCompactCbor: compactFor(evidence, shape),
         staged,
         action: { kind: "authenticate" },
         referenceScriptUtxo: references[1]!,
@@ -369,10 +357,7 @@ export const makeHarness = async () => {
       signer: harness.proverSigner,
       threadOutRef,
       evidence,
-      nativeTxCompactCbor:
-        evidence.subject.source_kind === 1n
-          ? forcedCompact(forcedView(shape.nativeTx).compact).toString("hex")
-          : compactCborHex(shape.nativeTx),
+      nativeTxCompactCbor: compactFor(evidence, shape),
       staged,
       referenceScriptUtxo: references[1]!,
       mutateOpening,
@@ -392,10 +377,7 @@ export const makeHarness = async () => {
         signer: harness.proverSigner,
         threadOutRef,
         evidence,
-        nativeTxCompactCbor:
-          evidence.subject.source_kind === 1n
-            ? forcedCompact(forcedView(shape.nativeTx).compact).toString("hex")
-            : compactCborHex(shape.nativeTx),
+        nativeTxCompactCbor: compactFor(evidence, shape),
         staged,
         walkOrdinal,
         referenceScriptUtxo: references[2]!,
@@ -429,10 +411,7 @@ export const makeHarness = async () => {
       signer: harness.proverSigner,
       threadOutRef,
       evidence,
-      nativeTxCompactCbor:
-        evidence.subject.source_kind === 1n
-          ? forcedCompact(forcedView(shape.nativeTx).compact).toString("hex")
-          : compactCborHex(shape.nativeTx),
+      nativeTxCompactCbor: compactFor(evidence, shape),
       staged,
       walkOrdinal,
       referenceScriptUtxo: references[2]!,
@@ -545,7 +524,6 @@ export const makeHarness = async () => {
     recordCarriage,
     init,
     threadOf,
-    threadAfter,
     step01Accepted,
     step01Forced,
     step01ForcedRaw,

@@ -99,8 +99,6 @@ export const buildMintAuthorizationSubject = ({
   };
 };
 
-// Harness, committed header, reference scripts, removal category
-
 export const makeMintAuthorizationEmulatorHarness = async ({
   useScalusEvaluator = true,
 }: {
@@ -238,8 +236,6 @@ export const publishMintAuthorizationReferenceScripts = async ({
     UTxO,
   ];
 };
-
-// The step-04 ResolveNext pre-state ledger trie (one reference input)
 
 /**
  * A pre-state ledger trie holding one scanned outpoint's descriptor under its

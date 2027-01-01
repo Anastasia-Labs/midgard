@@ -1,5 +1,3 @@
-import "./native-script-decoding-envelope.step-02-redeemer-envelope-chart-the-escalation-capable-check-2-3.js";
-
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   buildMidgardBoundedItem,
@@ -17,8 +15,8 @@ import {
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
+import { nativeScriptDecodingChunkProofData } from "../src/native-script-decoding/evidence.js";
 import {
-  chunkProofToData,
   dataBytes,
   L1_ENVELOPE_BYTES,
   proofFromCbor,
@@ -67,10 +65,10 @@ describe("step-03 redeemer envelope chart (windows, frames, tier frontier)", () 
   }));
 
   it("fits the worst AdvanceOrClose window and its small closing form", () => {
-    const midChunk = chunkProofToData(
+    const midChunk = nativeScriptDecodingChunkProofData(
       buildMidgardBoundedItemChunkProof(item, 3),
     );
-    const nextChunk = chunkProofToData(
+    const nextChunk = nativeScriptDecodingChunkProofData(
       buildMidgardBoundedItemChunkProof(item, 4),
     );
     expect(dataBytes(midChunk.chunk)).toBe(MIDGARD_BOUNDED_ITEM_CHUNK_BYTES);
@@ -145,7 +143,7 @@ describe("step-03 redeemer envelope chart (windows, frames, tier frontier)", () 
     const ledgerProof = proofFromCbor(
       Buffer.from((await trie.prove(accusedKey)).toCBOR()).toString("hex"),
     );
-    const firstChunk = chunkProofToData(
+    const firstChunk = nativeScriptDecodingChunkProofData(
       buildMidgardBoundedItemChunkProof(item, 0),
     );
     const compactTx = makeNativeTx({

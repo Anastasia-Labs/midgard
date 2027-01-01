@@ -24,11 +24,7 @@ import {
 } from "./native.validate-midgard-native-tx-canonical.js";
 import { cardanoTxBytesToMidgardNativeTxCanonical } from "./native-cardano-conversion.js";
 import { verifiedNativeTxWitnessSetCbor } from "./native-consistency.js";
-import {
-  MIDGARD_NATIVE_NETWORK_ID_NONE,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
-} from "./native-constants.js";
+import { MIDGARD_NATIVE_NETWORK_ID_NONE } from "./native-constants.js";
 import { decodeMidgardFieldPreimage } from "./native-tx-field-access.js";
 import {
   decodeMidgardNativeTxWitnessSetCompact,
@@ -50,13 +46,6 @@ const proofSourceFromMaterial = (
 export const deriveMidgardNativeTxProofSource = (
   tx: MidgardNativeTxFull,
 ): MidgardNativeTxProofSource => {
-  if (tx.version !== MIDGARD_NATIVE_TX_VERSION) {
-    throw new MidgardTxCodecError(
-      MidgardTxCodecErrorCodes.SchemaMismatch,
-      "V1 transaction sources require native transaction version 1",
-      `actual=${tx.version.toString()}`,
-    );
-  }
   const witnessSetCompactCbor = verifiedNativeTxWitnessSetCbor(tx);
   return proofSourceFromMaterial(tx, tx.compact, witnessSetCompactCbor);
 };
@@ -153,13 +142,6 @@ export const verifyMidgardNativeTxProofSource = ({
       "V1 compact transaction source is not canonical",
     );
   }
-  if (compact.version !== MIDGARD_NATIVE_TX_VERSION) {
-    throw new MidgardTxCodecError(
-      MidgardTxCodecErrorCodes.SchemaMismatch,
-      "V1 compact transaction source has an unsupported native version",
-      `actual=${compact.version.toString()}`,
-    );
-  }
   const witnessSetCompact = decodeMidgardNativeTxWitnessSetCompact(
     source.witnessSetCompactCbor,
   );
@@ -225,11 +207,7 @@ export const decodeMidgardNativeByteListPreimage = (
 export const cardanoTxBytesToMidgardNativeTxFull = (
   cardanoTxBytes: Uint8Array,
 ): MidgardNativeTxFull => {
-  const canonical = cardanoTxBytesToMidgardNativeTxCanonical(cardanoTxBytes, {
-    nativeTxVersion: MIDGARD_NATIVE_TX_VERSION,
-    posixTimeNone: MIDGARD_POSIX_TIME_NONE,
-    networkIdNone: MIDGARD_NATIVE_NETWORK_ID_NONE,
-  });
+  const canonical = cardanoTxBytesToMidgardNativeTxCanonical(cardanoTxBytes);
   return materializeMidgardNativeTxFromCanonical(canonical);
 };
 
@@ -237,11 +215,7 @@ export const cardanoTxBytesToMidgardNativeTxCanonicalCbor = (
   cardanoTxBytes: Uint8Array,
 ): Buffer =>
   encodeMidgardNativeTxCanonical(
-    cardanoTxBytesToMidgardNativeTxCanonical(cardanoTxBytes, {
-      nativeTxVersion: MIDGARD_NATIVE_TX_VERSION,
-      posixTimeNone: MIDGARD_POSIX_TIME_NONE,
-      networkIdNone: MIDGARD_NATIVE_NETWORK_ID_NONE,
-    }),
+    cardanoTxBytesToMidgardNativeTxCanonical(cardanoTxBytes),
   );
 
 const decodeNativeCredentialObserver = (

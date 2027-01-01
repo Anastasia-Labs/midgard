@@ -80,6 +80,10 @@ datumOutput :: ByteString -> ByteString
 datumOutput datumBytes =
   "\xa3" <> BS.drop 1 canonicalOutput <> "\x02" <> encItem datumBytes
 
+-- | Datum large enough to make @datumOutput bigDatum@ a two-chunk output.
+bigDatum :: ByteString
+bigDatum = "\x9f" <> BS.replicate 4198 0x00 <> "\xff"
+
 -- | Offset of the datum payload bytes inside @datumOutput datumBytes@.
 datumOffsetOf :: ByteString -> Integer
 datumOffsetOf datumBytes =
@@ -525,7 +529,6 @@ step03Cases =
       stDTermScan = scanState forRejSub 0 dOut (datumEnvelopeTerminal dBytes) outcomeCanonical
       stDOpened = datumScanState stDTermScan (datumOffsetOf dBytes) ""
       -- Multi-chunk datum output (> 4095 bytes: 4200-byte datum -> total 4245B, 2 chunks!)
-      bigDatum = "\x9f" <> BS.replicate 4198 0x00 <> "\xff"
       bigOut = datumOutput bigDatum
       bigDOff = datumOffsetOf bigDatum
       bigDLen = toInteger (BS.length bigDatum)
@@ -759,7 +762,6 @@ step03DatumCases =
       scanBadNon = scanState accSub 0 outBad (datumEnvelopeTerminal dBad) outcomeNonCanonical
       openedBad = datumScanState scanBad offBad ""
       -- Multi-chunk datum (> 4095B, spans chunk 0 and chunk 1): 9f (00 * 4198) ff -> 4200B, total output = 4245B
-      bigDatum = "\x9f" <> BS.replicate 4198 0x00 <> "\xff"
       bigOut = datumOutput bigDatum
       bigOff = datumOffsetOf bigDatum
       bigScan = scanState forRejSub 0 bigOut (datumEnvelopeTerminal bigDatum) outcomeCanonical
@@ -832,7 +834,6 @@ step4Params r = [B (symbolBytes r.proofPolicy), toData r.proofAddress, B (symbol
 step04Cases :: [Case]
 step04Cases =
   let name = BS.pack cat4 <> hash28 0x5d
-      bigDatum = "\x9f" <> BS.replicate 4198 0x00 <> "\xff"
       bigOut = datumOutput bigDatum
       badSubject = Constr 0 [I 2, I 0, I 0, B txBasic.tfTxId, B "", none]
       badDirSubject = Constr 0 [I 1, I 1, I 0, B txBasic.tfTxId, B "", none]

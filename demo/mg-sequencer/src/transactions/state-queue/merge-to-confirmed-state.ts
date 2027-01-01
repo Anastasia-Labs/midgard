@@ -18,10 +18,7 @@
  */
 
 export { buildAndSubmitMergeTx } from "./merge-to-confirmed-state.build-and-submit-merge-tx.js";
-export {
-  captureMergeLocalLedgerGate,
-  mergeNoInlineSubmitDueWorkFromDefer,
-} from "./merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
+export { captureMergeLocalLedgerGate } from "./merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
 export {
   type CanonicalMergeCandidateReadiness,
   fetchCanonicalMergeCandidateReadiness,
@@ -29,4 +26,3 @@ export {
   type MergeTxResult,
   slotFromUnixTime,
 } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
-export { MERGE_CONFIRMATION_PROVIDER_RETRIES } from "./merge-to-confirmed-state.merge-options.js";

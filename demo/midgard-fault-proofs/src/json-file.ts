@@ -28,20 +28,6 @@ type ParseStrictIntegerOptions = {
   readonly invalidError: string;
 };
 
-const parseJsonText = (
-  text: string,
-  invalidError?: (cause: unknown) => string,
-): unknown => {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch (cause) {
-    if (invalidError === undefined) {
-      throw cause;
-    }
-    throw new Error(invalidError(cause));
-  }
-};
-
 export const stringifyJson = (value: unknown): string =>
   `${JSON.stringify(
     value,
@@ -50,8 +36,7 @@ export const stringifyJson = (value: unknown): string =>
   )}\n`;
 
 export const readJsonFile = async (path: string): Promise<unknown> => {
-  const raw = await readFile(path, "utf8");
-  return parseJsonText(raw);
+  return JSON.parse(await readFile(path, "utf8")) as unknown;
 };
 
 export const parseStrictHex = (

@@ -351,7 +351,6 @@ export const makeStages = (
     cancel,
     remove,
     assertFit,
-    measurements,
   };
 };
 

@@ -11,19 +11,18 @@ import { completeCanonicalReplayPredecessorStoreLedger } from "../src/workflow/c
 import { sparseTrace } from "./support/validation-game-deep-traces.js";
 import {
   type Defender,
-  defendersProofFor,
-  defendTx,
+  defendWith,
   type DefenseTrace,
   sceneOperator,
 } from "./support/validation-trace-dispute-defend.js";
 import {
-  failingMaterial,
-  initAndOpen,
+  falseClaimMaterial,
+  openFalseClaim,
+} from "./support/validation-trace-dispute-defender-moves.js";
+import {
   type Scene,
   setUpScene,
-  verifySource,
 } from "./support/validation-trace-dispute-open-scene.js";
-import { passingTrace } from "./support/validation-trace-dispute-passing-trace.js";
 
 /** 2^32 - 1 steps: a 32-level trace tree, the deepest the case admits. */
 const MAX_STEP_COUNT = 2 ** 32 - 1;
@@ -33,68 +32,22 @@ const MAX_UINT64 = 2n ** 64n - 1n;
 describe("validation-trace dispute Defend at the deepest case", () => {
   let scene: Scene;
   let operator: Defender;
-  let honest: Awaited<ReturnType<typeof passingTrace>>;
-  let claimedTerminal: MidgardValidationMachineState;
+  let claim: Awaited<ReturnType<typeof falseClaimMaterial>>;
 
   /** A case at the deepest step count, opened with a Terminal Rejected claim. */
-  const openDeepest = async () => {
-    const trace = sparseTrace(
-      [
-        { from: 0, state: honest.initialState },
-        { from: MAX_STEP_COUNT, state: claimedTerminal },
-      ],
-      MAX_STEP_COUNT,
-    );
-    const { opener } = await initAndOpen(scene, scene.passing, {
-      claimWitness: honest.claim.claimWitness,
-      challengerRoot: trace.descriptor.traceRoot.toString("hex"),
-      stepCount: BigInt(MAX_STEP_COUNT),
-    });
-    const signed = await (
-      await verifySource(scene, opener, {
-        terminal: claimedTerminal,
-        terminalProof: trace.proofAt(MAX_STEP_COUNT),
-        initialState: honest.initialState,
-      }).build()
-    ).sign
-      .withWallet()
-      .complete();
-    const txHash = await signed.submit();
-    await scene.h.proverLucid.awaitTx(txHash);
-    const [caseUtxo] = await scene.h.proverLucid.utxosByOutRef([
-      { txHash, outputIndex: 0 },
-    ]);
-    return caseUtxo!;
-  };
+  const openDeepest = async () =>
+    (await openFalseClaim(scene, claim, MAX_STEP_COUNT)).caseUtxo;
 
   /** Lands the Defend of a new deepest case with `defense`. */
   const defendDeepest = async (defense: DefenseTrace) => {
     expect(defense.lastStateProof.siblings).toHaveLength(32);
-    const caseUtxo = await openDeepest();
-    const { tx } = await defendTx(
-      scene,
-      caseUtxo,
-      operator,
-      defense,
-      await defendersProofFor(caseUtxo, operator),
-    );
-    const signed = await (await tx.complete({ localUPLCEval: true })).sign
-      .withWallet()
-      .complete();
-    const txHash = await signed.submit();
-    await operator.lucid.awaitTx(txHash);
+    await defendWith(scene, await openDeepest(), operator, defense);
   };
 
   beforeAll(async () => {
     scene = await setUpScene();
     operator = sceneOperator(scene);
-    honest = await passingTrace(scene);
-    claimedTerminal = {
-      ...honest.terminal,
-      verdict: "rejected",
-      rejectionCodeHash: (await failingMaterial(scene)).terminal
-        .rejectionCodeHash,
-    };
+    claim = await falseClaimMaterial(scene);
   }, 900_000);
 
   it("lands the Defend of its own honest trace at the deepest step count", async () => {
@@ -114,7 +67,7 @@ describe("validation-trace dispute Defend at the deepest case", () => {
 
   it("lands the Defend of a state whose every field is at its largest encoding at the deepest step count", async () => {
     const largest: MidgardValidationMachineState = {
-      ...honest.initialState,
+      ...claim.honest.initialState,
       // The non-terminal phase with the largest constructor index.
       phase: "valueAndMint",
       programCounter: MAX_STEP_COUNT,
@@ -124,7 +77,7 @@ describe("validation-trace dispute Defend at the deepest case", () => {
     };
     const trace = sparseTrace(
       [
-        { from: 0, state: honest.initialState },
+        { from: 0, state: claim.honest.initialState },
         { from: MAX_STEP_COUNT, state: largest },
       ],
       MAX_STEP_COUNT,

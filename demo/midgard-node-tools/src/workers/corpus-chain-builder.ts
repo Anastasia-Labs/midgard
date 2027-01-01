@@ -114,9 +114,8 @@ export const runCorpusChainWorker = async (
     );
     if (
       retainedParentTxHash !== undefined &&
-      (rows[0]?.selectedInputOutref !==
-        `${retainedParentTxHash.trim().toLowerCase()}#1` ||
-        rows[0]?.parentTxHash !== retainedParentTxHash.trim().toLowerCase())
+      rows[0]?.selectedInputOutref !==
+        `${retainedParentTxHash.trim().toLowerCase()}#1`
     ) {
       throw new Error(
         `first continuation for ${wallet.walletId} does not spend and name its exact retained terminal parent.`,

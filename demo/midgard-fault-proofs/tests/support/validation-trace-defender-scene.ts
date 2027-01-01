@@ -18,6 +18,7 @@ export { filler } from "../helpers/trie-leaves.js";
 export { network } from "./emulator/blueprints.js";
 export { publishAuthenticatedValidationDisputeControl } from "./emulator/reference-scripts.js";
 export { enrollSuccessor } from "./rotated-successor-operator.js";
+export { treasuryAddress as protocolTreasury } from "./validation-case-scene.js";
 export { l1SlotConfig } from "./validation-trace-claim-material.js";
 export {
   type Defender,
@@ -32,10 +33,7 @@ export {
   openFalseClaim,
   publishExpiryReferences,
 } from "./validation-trace-dispute-defender-moves.js";
-export {
-  defenderWonCaseClose,
-  protocolTreasury,
-} from "./validation-trace-dispute-defender-won-close.js";
+export { defenderWonCaseClose } from "./validation-trace-dispute-defender-won-close.js";
 export {
   type Block,
   failingClaim,

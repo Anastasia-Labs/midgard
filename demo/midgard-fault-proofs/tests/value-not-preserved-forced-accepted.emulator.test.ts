@@ -1,5 +1,3 @@
-import { inspect } from "node:util";
-
 import { decodeMidgardFieldPreimage } from "@al-ft/midgard-core";
 import {
   encodeMidgardForcedTxCanonical as forcedFullBytes,
@@ -41,8 +39,7 @@ import {
   alignUnixTimeToEmulatorSlotBoundary,
   funderPaymentKeyHash,
 } from "./support/emulator/emulator-context.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
-import { expectProofFit } from "./support/emulator/proof-fit.js";
+import { proofFitRecorder } from "./support/emulator/proof-fit.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
@@ -102,30 +99,7 @@ const runForcedAcceptedScenario = async ({
   const harness = await makeValueNotPreservedEmulatorHarness({
     alwaysFraudProofCatalogue: false,
   });
-  const record = async <T>(
-    label: string,
-    operation: () => Promise<T>,
-  ): Promise<T> => {
-    const capture = await captureEmulatorSubmission(
-      harness.emulator,
-      async () => {
-        try {
-          return await operation();
-        } catch (cause) {
-          throw new Error(`${label}: ${inspect(cause, { depth: 10 })}`);
-        }
-      },
-    );
-    for (const measurement of capture.measurements) {
-      expectProofFit({
-        stage: label,
-        measurement,
-        maxTxExMem: harness.emulator.protocolParameters.maxTxExMem,
-        maxTxExSteps: harness.emulator.protocolParameters.maxTxExSteps,
-      });
-    }
-    return capture.result;
-  };
+  const record = proofFitRecorder(harness.emulator);
 
   // Verify wire tag of ConservationClaim.ForcedAcceptedImbalance is Constr 2 [asset, direction].
   const encodedClaim = Data.from(
@@ -356,6 +330,18 @@ const runForcedAcceptedScenario = async ({
     fieldsReady.set(fieldIndex, { planned, carriageUtxos: [] });
   }
 
+  const holdsProofToken = async () => {
+    const proofUnit =
+      harness.family.fraudProof.policyId +
+      harness.category.categoryId +
+      setup.headerHash;
+    return (
+      await harness.proverLucid.utxosAt(
+        harness.family.fraudProof.spendingScriptAddress,
+      )
+    ).some((utxo) => utxo.assets[proofUnit] === 1n);
+  };
+
   let threadOutRef = init.nextThreadOutRef;
   for (let index = 0; index < actions.length; index++) {
     const action = actions[index]!;
@@ -384,17 +370,7 @@ const runForcedAcceptedScenario = async ({
           witnessReferenceScripts: harness.witnessReferenceScripts,
         }),
       );
-      const proofUnit =
-        harness.family.fraudProof.policyId +
-        harness.category.categoryId +
-        setup.headerHash;
-      expect(
-        (
-          await harness.proverLucid.utxosAt(
-            harness.family.fraudProof.spendingScriptAddress,
-          )
-        ).some((utxo) => utxo.assets[proofUnit] === 1n),
-      ).toBe(false);
+      expect(await holdsProofToken()).toBe(false);
       return;
     }
     const result = await record(`${index}:${action.position}`, async () =>
@@ -443,17 +419,7 @@ const runForcedAcceptedScenario = async ({
     }),
   );
   expect(removal.transactions).toHaveLength(1);
-  const proofUnit =
-    harness.family.fraudProof.policyId +
-    harness.category.categoryId +
-    setup.headerHash;
-  expect(
-    (
-      await harness.proverLucid.utxosAt(
-        harness.family.fraudProof.spendingScriptAddress,
-      )
-    ).some((utxo) => utxo.assets[proofUnit] === 1n),
-  ).toBe(true);
+  expect(await holdsProofToken()).toBe(true);
 };
 
 describe("value_not_preserved ForcedAcceptedImbalance (ForcedTxValid) emulator", () => {

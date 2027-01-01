@@ -16,9 +16,9 @@ import { ensureAtomicProtocolInitReferenceScriptsProgram } from "../src/transact
 import { buildAtomicProtocolInitTxProgram } from "../src/transactions/initialization.fetch-protocol-deployment-status.js";
 import { ensureEventHistoryRewardAccountsRegisteredProgram } from "../src/transactions/script-reward-registration.js";
 import {
-  type CaptureSnapshot,
-  restoreCapture,
-  snapshotCapture,
+  cloneEmulator,
+  type EmulatorFields,
+  snapshotEmulator,
 } from "./helpers/emulator-chain-capture.js";
 import { emulatorGenesisLucid } from "./helpers/emulator-genesis-lucid.js";
 import { followerEmulatorInstalled } from "./helpers/follower-emulator.js";
@@ -47,14 +47,6 @@ export const EMULATOR_REQUIRED_BOND_LOVELACE = 900_000_000n;
 const EMPTY_FRAUD_PROOF_CATALOGUE_ROOT = "00".repeat(32);
 
 export const EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS = 24 * 60 * 60 * 1000;
-
-export const loadOperatorContracts = (
-  oneShotOutRef: {
-    txHash: string;
-    outputIndex: number;
-  },
-  referenceScriptAuth: SDK.MintingValidator,
-) => loadRealMidgardContractsForTest(oneShotOutRef, referenceScriptAuth);
 
 const buildOperatorAwareInitializationTx = async (
   lucid: Awaited<ReturnType<typeof Lucid>>,
@@ -97,59 +89,10 @@ const buildOperatorAwareInitializationTx = async (
 type OperatorLifecycleSnapshot = {
   readonly operatorSeedPhrase: string;
   readonly referenceScriptsSeedPhrase: string;
-  readonly emulatorState: Pick<
-    Emulator,
-    | "ledger"
-    | "mempool"
-    | "chain"
-    | "blockHeight"
-    | "slot"
-    | "time"
-    | "protocolParameters"
-    | "datumTable"
-    | "treasury"
-    | "transactionHistory"
-  > &
-    CaptureSnapshot;
+  readonly emulatorState: EmulatorFields;
   readonly contracts: SDK.MidgardValidators;
   readonly operatorKeyHash: string;
   readonly activeNodeUnit: string;
-};
-
-const snapshotEmulator = (
-  emulator: Emulator,
-): OperatorLifecycleSnapshot["emulatorState"] => ({
-  ledger: structuredClone(emulator.ledger),
-  mempool: structuredClone(emulator.mempool),
-  chain: structuredClone(emulator.chain),
-  blockHeight: emulator.blockHeight,
-  slot: emulator.slot,
-  time: emulator.time,
-  protocolParameters: structuredClone(emulator.protocolParameters),
-  datumTable: structuredClone(emulator.datumTable),
-  treasury: emulator.treasury,
-  transactionHistory: structuredClone(emulator.transactionHistory),
-  ...snapshotCapture(emulator),
-});
-
-const cloneEmulator = (
-  snapshot: OperatorLifecycleSnapshot["emulatorState"],
-): Emulator => {
-  const emulator = new Emulator(
-    [],
-    structuredClone(snapshot.protocolParameters),
-    snapshot.treasury,
-  );
-  emulator.ledger = structuredClone(snapshot.ledger);
-  emulator.mempool = structuredClone(snapshot.mempool);
-  emulator.chain = structuredClone(snapshot.chain);
-  emulator.blockHeight = snapshot.blockHeight;
-  emulator.slot = snapshot.slot;
-  emulator.time = snapshot.time;
-  emulator.datumTable = structuredClone(snapshot.datumTable);
-  emulator.transactionHistory = structuredClone(snapshot.transactionHistory);
-  restoreCapture(emulator, snapshot);
-  return emulator;
 };
 
 /**
@@ -186,7 +129,7 @@ const buildOperatorLifecycleSnapshot =
       emulator.now(),
       EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
     );
-    const contracts = await loadOperatorContracts(
+    const contracts = await loadRealMidgardContractsForTest(
       {
         txHash: nonceUtxo.txHash,
         outputIndex: nonceUtxo.outputIndex,
@@ -227,7 +170,7 @@ const buildOperatorLifecycleSnapshot =
     };
   };
 
-export let operatorLifecycleSnapshotPromise:
+let operatorLifecycleSnapshotPromise:
   | Promise<OperatorLifecycleSnapshot>
   | undefined;
 

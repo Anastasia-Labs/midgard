@@ -6,7 +6,6 @@ export {
   type StressCorpusFundingSource,
   type StressCorpusGenerateConfig,
   type StressCorpusGenerateResult,
-  type StressCorpusGenerationArtifact,
 } from "./stress-corpus-generate.stress-corpus-generate-config.js";
 
 export { verifyStressCorpus };

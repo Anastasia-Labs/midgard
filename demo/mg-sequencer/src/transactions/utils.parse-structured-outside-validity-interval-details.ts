@@ -7,13 +7,6 @@ import {
   rejectedValidityInterval,
 } from "@al-ft/midgard-l1-follower/provider";
 
-/**
- * Shared transaction signing, submission, confirmation, and recovery helpers.
- *
- * These utilities centralize the messy provider-facing parts of transaction
- * handling so higher-level transaction builders can stay focused on protocol
- * logic.
- */
 export const RETRY_ATTEMPTS = 1;
 
 export const INIT_RETRY_AFTER_MILLIS = 2_000;

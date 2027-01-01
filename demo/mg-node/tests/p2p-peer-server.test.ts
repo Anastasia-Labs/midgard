@@ -106,7 +106,6 @@ describe("mg-node libp2p peer server (#1004)", () => {
       expect((await runtime.sync()).status).toBe("synced");
       await peerClient.start();
 
-      const expectedPayloadBytes = b1.payloadEnvelopeCbor;
       const peer = {
         identity: "local-mg-node",
         peerId: runtime.peerServer!.peerId,
@@ -143,7 +142,8 @@ describe("mg-node libp2p peer server (#1004)", () => {
       });
       const fetched = await source.fetchPayloadByHeaderHash(b1.headerHash);
       expect(
-        fetched.ok && fetched.payloadEnvelopeCbor.equals(expectedPayloadBytes),
+        fetched.ok &&
+          fetched.payloadEnvelopeCbor.equals(b1.payloadEnvelopeCbor),
       ).toBe(true);
       const missing = await source.fetchPayloadByHeaderHash("03".repeat(28));
       expect(missing).toMatchObject({

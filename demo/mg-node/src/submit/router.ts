@@ -23,6 +23,16 @@ export const V1_SUBMISSION_MEDIA_TYPE = "application/vnd.midgard.v1+cbor";
 export const SUBMIT_RETRY_AFTER_SECONDS = 5;
 export const DEFAULT_SUBMIT_POOL_CONNECTIONS = 128;
 const DEFAULT_ACTIVE_OPERATOR_CACHE_TTL_MS = 500;
+const NO_ENDPOINTS_BODY = Object.freeze({
+  error: "No sequencer submit endpoints are configured",
+});
+const NO_ENDPOINTS_RESULT = Object.freeze({
+  status: 503,
+  bodyObject: NO_ENDPOINTS_BODY,
+  bodyText: JSON.stringify(NO_ENDPOINTS_BODY),
+  contentType: "application/json",
+  retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
+} satisfies CoalescedForwardResult);
 
 export type SequencerEndpoint = Readonly<{
   /** Base URL of `mg-sequencer` (e.g. `http://127.0.0.1:3000`). */
@@ -300,16 +310,7 @@ export const createMultiOperatorSubmitRouter = (
     headers: Record<string, string>,
     body: Buffer,
   ): Promise<ForwardedSubmitResult> => {
-    if (endpoints.length === 0) {
-      return {
-        status: 503,
-        bodyText: JSON.stringify({
-          error: "No sequencer submit endpoints are configured",
-        }),
-        contentType: "application/json",
-        retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
-      };
-    }
+    if (endpoints.length === 0) return NO_ENDPOINTS_RESULT;
     const candidates = await orderedEndpoints();
     let lastRetryable: ForwardedSubmitResult | undefined;
     for (const candidate of candidates) {
@@ -378,16 +379,7 @@ export const createMultiOperatorSubmitRouter = (
         clientIp?: string;
       }>,
     ): Promise<ForwardedSubmitResult> {
-      if (endpoints.length === 0) {
-        return {
-          status: 503,
-          bodyText: JSON.stringify({
-            error: "No sequencer submit endpoints are configured",
-          }),
-          contentType: "application/json",
-          retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
-        };
-      }
+      if (endpoints.length === 0) return NO_ENDPOINTS_RESULT;
       if (batchingEnabled) {
         let txCbor: Buffer;
         if (input.txCbor !== undefined) {
@@ -445,17 +437,7 @@ export const createMultiOperatorSubmitRouter = (
     ): Promise<readonly CoalescedForwardResult[]> {
       if (input.transactions.length === 0) return [];
       if (endpoints.length === 0) {
-        const bodyObject = {
-          error: "No sequencer submit endpoints are configured",
-        };
-        const empty: CoalescedForwardResult = {
-          status: 503,
-          bodyObject,
-          bodyText: JSON.stringify(bodyObject),
-          contentType: "application/json",
-          retryAfter: SUBMIT_RETRY_AFTER_SECONDS.toString(),
-        };
-        return input.transactions.map(() => empty);
+        return input.transactions.map(() => NO_ENDPOINTS_RESULT);
       }
       return coalescer.enqueueMany(
         input.transactions.map(toBuf),

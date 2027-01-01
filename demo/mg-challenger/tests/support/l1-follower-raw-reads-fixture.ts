@@ -56,7 +56,8 @@ const U = simUniverse();
 export const T = U.trackedAddress;
 export const C = U.credentialAddress;
 export const X = U.untrackedAddress;
-const UNIT_DATUM = Buffer.from("d87980", "hex");
+/** Canonical CBOR would put the shorter key first; reads keep the L1 order. */
+const MAP_DATUM = Buffer.from("a242aabb0141bb02", "hex");
 
 export const hex = (bytes: Buffer): string => bytes.toString("hex");
 export const bech32 = (bytes: Buffer): string => {
@@ -85,7 +86,7 @@ export const expected = (
         : (body.collateral_return() as CML.TransactionOutput);
     return {
       outRef: `${txHash}#${index.toString()}`,
-      outputCbor: output.to_canonical_cbor_hex(),
+      outputCbor: output.to_cbor_hex(),
       datumCbor: sim.datum === undefined ? null : hex(sim.datum),
       referenceScriptCbor: null,
     };
@@ -199,7 +200,7 @@ export const fixture = async () => {
   const A: SimTx = {
     inputs: [h.chain.outsideInput()],
     outputs: [
-      { address: T, lovelace: 2_000_000n, datum: UNIT_DATUM },
+      { address: T, lovelace: 2_000_000n, datum: MAP_DATUM },
       { address: X, lovelace: 1_000_000n },
       { address: C, lovelace: 3_000_000n },
     ],

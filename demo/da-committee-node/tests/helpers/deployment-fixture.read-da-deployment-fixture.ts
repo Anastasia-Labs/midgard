@@ -17,9 +17,8 @@ export const readDaDeploymentFixture = async (): Promise<
 export const loadDaDeploymentFixture = async (
   network: string,
 ): Promise<MidgardNodeDeployment> => {
-  const deployment = parseMidgardNodeDeploymentInfo(
+  return parseMidgardNodeDeploymentInfo(
     await readDaDeploymentFixture(),
     network,
   );
-  return deployment;
 };

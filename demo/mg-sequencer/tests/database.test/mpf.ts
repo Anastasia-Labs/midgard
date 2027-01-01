@@ -3,7 +3,7 @@ import type { View } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk";
 import { SqlClient } from "@effect/sql";
 import { it } from "@effect/vitest";
-import { CML, Data as LucidData } from "@lucid-evolution/lucid";
+import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
@@ -24,15 +24,14 @@ import { CONFIRMED_LEDGER_BASE_MISMATCH } from "../../src/landed-blocks/holds.js
 import { Frontier, insertRow } from "../../src/landed-blocks/store.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../../src/mpf/ledger-hydration.js";
 import { resolvePendingJournalLedgerState } from "../../src/workers/commit-block-header/pending-journal.js";
-import {
-  makeMidgardTxOutput,
-  makeOutRefCbor,
-} from ".././midgard-output-helpers.js";
+import { makeOutRefCbor } from ".././midgard-output-helpers.js";
 import { insertDeposits } from "../helpers/event-rows.js";
 import { foldPorts, ownFoldRow } from "../helpers/fold-ports.js";
 import { materializeJournalLedger } from "../helpers/materialize-journal-ledger.js";
 import { prepareUnderTestLease } from "../helpers/mutation-lease.js";
-import { address1, isolatedDb, makeDepositEntry } from "./fixtures.js";
+import { isolatedDb } from "./fixtures.environment.js";
+import { makeDepositEntry } from "./fixtures.events.js";
+import { ledgerEntryAt } from "./fixtures.ledger.js";
 
 export const registerMpfTests = () => {
   describe("MPF durable state", () => {
@@ -128,19 +127,9 @@ export const registerMpfTests = () => {
         isolatedDb(
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient;
-            const address = CML.Address.from_bech32(address1);
-            const entry = (byte: number): LedgerUtils.Entry => ({
-              [LedgerUtils.Columns.TX_ID]: Buffer.alloc(32, byte),
-              [LedgerUtils.Columns.OUTREF]: makeOutRefCbor(byte, 0),
-              [LedgerUtils.Columns.OUTPUT]: Buffer.from(
-                makeMidgardTxOutput(
-                  address,
-                  CML.Value.from_coin(1_000_000n + BigInt(byte)),
-                ).to_cbor_bytes(),
-              ),
-              [LedgerUtils.Columns.ADDRESS]: address1,
-            });
-            const [a, untouched, c, d, e] = [1, 2, 3, 4, 5].map(entry) as [
+            const [a, untouched, c, d, e] = [1, 2, 3, 4, 5].map(
+              ledgerEntryAt,
+            ) as [
               LedgerUtils.Entry,
               LedgerUtils.Entry,
               LedgerUtils.Entry,

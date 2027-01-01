@@ -30,8 +30,8 @@ import {
   processBlock,
   REJECTED,
   scriptedEvaluator,
+  useCheckerDatabase,
 } from "./import-check.checker.fixture.js";
-import { useCheckerDatabase } from "./import-check.checker.fixture.js";
 
 useCheckerDatabase();
 

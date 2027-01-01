@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
-import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   ALICE_ADDR_BYTES,
   buildTestBlock,
@@ -23,7 +22,10 @@ import {
   makeOutRef,
   MutableTestChainSource,
 } from "./support/chain-fixture.js";
-import { makeOperatorSigner } from "./support/soft-feed-fixture.js";
+import {
+  CONFIRMED_GENESIS,
+  makeOperatorSigner,
+} from "./support/soft-feed-fixture.js";
 
 type Entry = {
   readonly txId: string;
@@ -76,16 +78,10 @@ it("lists transactions newest first with their block, for everyone and for one a
 
   const chain = new MutableTestChainSource();
   for (const block of [b1, b2, b3]) chain.addBlock(block);
-  const genesis = {
-    headerHash: SDK.GENESIS_HEADER_HASH,
-    utxosRoot: EMPTY_LEDGER_ROOT,
-    endTimeMs: 0n,
-    isFinal: true,
-  };
   chain.setCanonical({
     tipHeight: 100,
     tipSlot: 1_000,
-    confirmed: genesis,
+    confirmed: CONFIRMED_GENESIS,
     queue: [
       queuedFrom(b1, "safe", 900, 90),
       queuedFrom(b2, "landed", 950, 95),
@@ -219,7 +215,7 @@ it("lists transactions newest first with their block, for everyone and for one a
       {
         tipHeight: 105,
         tipSlot: 1_050,
-        confirmed: genesis,
+        confirmed: CONFIRMED_GENESIS,
         queue: [queuedFrom(b1, "safe", 900, 90)],
       },
       true,

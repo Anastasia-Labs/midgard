@@ -1,15 +1,16 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
-import { percentileOfSorted } from "mg-sequencer/percentile";
+import { percentileOfSorted as percentile } from "mg-sequencer/percentile";
 
 import {
   collectEnvironmentFingerprint,
   type EnvironmentFingerprint,
 } from "./stress-environment-fingerprint.js";
-
-/** Nearest-rank percentile over an already-sorted sample set. */
-export const percentile = percentileOfSorted;
+import {
+  isoFromEpochMs,
+  normalizeHash,
+} from "./stress-stage-metrics.compute-metric-window.js";
 
 /**
  * An own block's journal columns the commit metrics read, for the journal
@@ -104,14 +105,11 @@ type PendingStatusRow = {
 
 const ms = (date: Date): number => date.getTime();
 
-const isoFromEpochMs = (
-  value: bigint | number | string | null | undefined,
-): string | null => {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+const commitLatencyMs = (row: L1CommitWindowRow): number | null => {
+  const confirmedAt = isoFromEpochMs(row.observed_confirmed_at_ms);
+  return confirmedAt === null
+    ? null
+    : Date.parse(confirmedAt) - ms(row.created_at);
 };
 
 const percentiles = (values: readonly number[]): StagePercentiles => {
@@ -212,8 +210,6 @@ export const buildSteadyStateStageResult = <A>({
     notes,
   };
 };
-
-const normalizeHash = (value: string): string => value.toLowerCase();
 
 export const collectGroundTruthMetricsFromSql = (
   query: StageWindowQuery,
@@ -336,12 +332,7 @@ export const collectGroundTruthMetricsFromSql = (
           offeredCount: commitRowsByHeader.length,
           trimFraction: query.trimFraction,
           timestamp: (row) => row.created_at,
-          latencyMs: (row) => {
-            const confirmedAt = isoFromEpochMs(row.observed_confirmed_at_ms);
-            return confirmedAt === null
-              ? null
-              : Date.parse(confirmedAt) - ms(row.created_at);
-          },
+          latencyMs: commitLatencyMs,
           notes: ["capped_by_node_design_see_THROUGHPUT-2500-TPS-PLAN"],
         }),
         l1CommitConfirm: buildSteadyStateStageResult({
@@ -353,12 +344,7 @@ export const collectGroundTruthMetricsFromSql = (
             isoFromEpochMs(row.observed_confirmed_at_ms) === null
               ? null
               : new Date(isoFromEpochMs(row.observed_confirmed_at_ms)!),
-          latencyMs: (row) => {
-            const confirmedAt = isoFromEpochMs(row.observed_confirmed_at_ms);
-            return confirmedAt === null
-              ? null
-              : Date.parse(confirmedAt) - ms(row.created_at);
-          },
+          latencyMs: commitLatencyMs,
           notes: ["capped_by_node_design_see_THROUGHPUT-2500-TPS-PLAN"],
         }),
         immutableObservation: buildSteadyStateStageResult({

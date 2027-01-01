@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { Data } from "@lucid-evolution/lucid";
@@ -17,6 +15,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -80,27 +79,13 @@ export type DistinctAssetAccumulationLimitRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const distinctAssetAccumulationLimitRoles = (
   chain: FraudProofChain,
-): DistinctAssetAccumulationLimitRoles => {
-  checkFamilyRoleOrder(
+): DistinctAssetAccumulationLimitRoles =>
+  familyRoles(
     "distinct-asset-accumulation-limit",
     DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS,
-    deploymentFamilyStepNames("distinctAssetAccumulationLimit"),
+    "distinctAssetAccumulationLimit",
+    chain,
   );
-  if (
-    chain.steps.length !== DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.length
-  )
-    throw new Error(
-      `distinct-asset-accumulation-limit chain has ${chain.steps.length} steps; expected ${DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<DistinctAssetAccumulationLimitRole, SpendingValidator>,
-  );
-};
 
 export type DistinctAssetAccumulationLimitFaultProofContracts = {
   readonly computationThread: MintingValidator;

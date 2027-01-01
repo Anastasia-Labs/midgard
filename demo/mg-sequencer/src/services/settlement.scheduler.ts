@@ -31,7 +31,6 @@ import {
 } from "./settlement.read.js";
 import {
   MAX_IN_FLIGHT_SETTLEMENT_TXS,
-  SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
   SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
 } from "./settlement.types.js";
 import { settlementCall } from "./settlement-call.js";
@@ -64,7 +63,6 @@ export type SettlementTickEnv = Readonly<{
   proofs: SettlementTickProofs;
   refCache: SettlementReferenceCache;
   maxInFlight?: number;
-  coinsPerUtxoByte?: bigint;
 }>;
 
 export type SettlementTickOutcome = Readonly<{
@@ -241,8 +239,7 @@ export const settlementTick = (
 ): Effect.Effect<SettlementTickOutcome, unknown> =>
   Effect.gen(function* () {
     const maxInFlight = env.maxInFlight ?? MAX_IN_FLIGHT_SETTLEMENT_TXS;
-    const coinsPerUtxoByte =
-      env.coinsPerUtxoByte ?? BigInt(MIDGARD_CONSENSUS_LIMITS.coinsPerUtxoByte);
+    const coinsPerUtxoByte = BigInt(MIDGARD_CONSENSUS_LIMITS.coinsPerUtxoByte);
     const history = SDKUsers.requireEventHistoryContracts(env.contracts);
     const submittedTxHashes: string[] = [];
     let lastAction: PlannedSettlementAction["kind"] = "idle";
@@ -383,8 +380,6 @@ export const settlementTick = (
         liveReadyDeposits: liveDeposits,
         reserveUtxos,
         coinsPerUtxoByte,
-        maxWithdrawalsPerBatch: SETTLEMENT_MAX_WITHDRAWALS_PER_BATCH,
-        maxDepositsPerBatch: SETTLEMENT_MAX_DEPOSITS_PER_BATCH,
       });
       lastAction = action.kind;
       if (action.kind === "idle") break;

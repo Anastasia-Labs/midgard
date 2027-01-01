@@ -1,7 +1,5 @@
 import {
-  checkFamilyRoleOrder,
   type DeploymentContract,
-  deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Effect } from "effect";
@@ -18,6 +16,7 @@ import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
   buildFaultProofSpendingStep,
   buildSharedFaultProofContracts,
+  familyRoles,
 } from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
@@ -101,25 +100,13 @@ export type ScriptIntegrityHashMismatchRoles = Readonly<
 /** Named roles of a built or manifest-restored chain. */
 export const scriptIntegrityHashMismatchRoles = (
   chain: FraudProofChain,
-): ScriptIntegrityHashMismatchRoles => {
-  checkFamilyRoleOrder(
+): ScriptIntegrityHashMismatchRoles =>
+  familyRoles(
     "script-integrity-hash-mismatch",
     SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS,
-    deploymentFamilyStepNames("scriptIntegrityHashMismatch"),
+    "scriptIntegrityHashMismatch",
+    chain,
   );
-  if (chain.steps.length !== SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_ORDER.length)
-    throw new Error(
-      `script-integrity-hash-mismatch chain has ${chain.steps.length} steps; expected ${SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_ORDER.length}`,
-    );
-  return Object.freeze(
-    Object.fromEntries(
-      SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_ORDER.map((role, index) => [
-        role,
-        chain.steps[index]!,
-      ]),
-    ) as Record<ScriptIntegrityHashMismatchRole, SpendingValidator>,
-  );
-};
 
 export type ScriptIntegrityHashMismatchFaultProofContracts = {
   readonly computationThread: MintingValidator;

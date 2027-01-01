@@ -64,7 +64,6 @@ const fakeSpawner = (
 ) => {
   const spawned: Spawned[] = [];
   const kills: (NodeJS.Signals | number | undefined)[] = [];
-  let child: EventEmitter | undefined;
   const spawner: Spawner = (command, args, options) => {
     spawned.push({
       command,
@@ -74,7 +73,6 @@ const fakeSpawner = (
       lockHeld: lockPath !== undefined && lockOwner(lockPath) !== undefined,
     });
     const emitter = new EventEmitter();
-    child = emitter;
     setImmediate(() => emitter.emit("exit", outcome.code, outcome.signal));
     return Object.assign(emitter, {
       kill: (signal?: NodeJS.Signals | number) => {
@@ -83,7 +81,7 @@ const fakeSpawner = (
       },
     }) as unknown as ControllerChild;
   };
-  return { spawner, spawned, kills, child: () => child };
+  return { spawner, spawned, kills };
 };
 
 const launch = (

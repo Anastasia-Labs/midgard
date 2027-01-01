@@ -27,11 +27,6 @@ export type MaxDepthCmlRequest =
       readonly depth: number;
     }
   | {
-      readonly operation: "transactionParse";
-      readonly cmlMainPath: string;
-      readonly signedTxHex: string;
-    }
-  | {
       readonly operation: "emulatorAdmission";
       readonly signedTxHex: string;
       readonly expectedDatumHex: string;
@@ -66,10 +61,7 @@ const encodeBigints = (value: unknown): unknown => {
 
 export const runMaxDepthCmlOperation = (
   request: MaxDepthCmlRequest,
-  {
-    stackSizeKb,
-    timeoutMs = 300_000,
-  }: { readonly stackSizeKb?: number; readonly timeoutMs?: number } = {},
+  { stackSizeKb }: { readonly stackSizeKb?: number } = {},
 ): MaxDepthCmlResult => {
   const scratch = mkdtempSync(join(tmpdir(), "midgard-maxdepth-"));
   const requestPath = join(scratch, "request.json");
@@ -81,7 +73,7 @@ export const runMaxDepthCmlOperation = (
   ];
   const stdout = execFileSync(process.execPath, nodeArgs, {
     encoding: "utf8",
-    timeout: timeoutMs,
+    timeout: 300_000,
     maxBuffer: 64 * 1024 * 1024,
   });
   return JSON.parse(stdout) as MaxDepthCmlResult;

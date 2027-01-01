@@ -26,7 +26,7 @@ import Midgard.Lib.TransitionTrace (eventToStepRootDomain, transitionTraceRootDo
 import PlutusLedgerApi.V3 (Data (..), TxInInfo (..), TxOut (..))
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
-import Testing.Tx (Tx (..), emptyTx, value)
+import Testing.Tx (Tx (..), emptyTx, inline, value)
 import Validators.FaultProofs.ScriptDecodingModel (
   FrameM (..),
   boundedItemCommM,
@@ -43,7 +43,6 @@ import Validators.FaultProofs.StepCases (
   bytes,
   cancelCases,
   continueCases,
-  inline,
   none,
   prover,
   purposeCases,
@@ -133,15 +132,6 @@ cborMapHead n
   | n < 24 = BS.singleton (fromIntegral (0xa0 + n))
   | n < 256 = BS.pack [0xb8, fromIntegral n]
   | otherwise = BS.pack [0xb9, fromIntegral (n `div` 256), fromIntegral (n `mod` 256)]
-
-cborArrayHead :: Integer -> ByteString
-cborArrayHead n
-  | n < 24 = BS.singleton (fromIntegral (0x80 + n))
-  | n < 256 = BS.pack [0x98, fromIntegral n]
-  | otherwise = BS.pack [0x99, fromIntegral (n `div` 256), fromIntegral (n `mod` 256)]
-
-encodeFieldPreimageM :: [ByteString] -> ByteString
-encodeFieldPreimageM items = cborArrayHead (toInteger (length items)) <> mconcat (fmap encItem items)
 
 outpointKeyM :: ByteString -> Integer -> ByteString
 outpointKeyM txId outIdx = "\x82\x58\x20" <> txId <> "\x19" <> be 2 outIdx
@@ -429,7 +419,7 @@ step02Tests =
     (hdrM, evMembM, stepMembM) = claimHeaderAndProofs tfMany.tfTxId priorRoot
     nameM = threadNameFor cat4 hdrM
     inStM = step02StateD tfMany.tfTxId tfMany.tfWitnessSetHash 10 20
-    manyPreimage = encodeFieldPreimageM manyItems
+    manyPreimage = fieldOf manyItems
     manyFieldHash = blake manyPreimage
     openMany = bodyOpening tfMany.tfCompactNormal (inlineItems manyItems)
     -- 34 items -> header is 2 bytes (98 22); first 32 items each have encItem len
@@ -521,8 +511,7 @@ step03Tests =
     -- Field 6 has one native script (sig(validVkeyHash)) and one PlutusV3 script
     inlineNativePayload = sigScript validVkeyHash
     inlineNativeItem = "\x82\x00" <> cborBytesM inlineNativePayload
-    inlinePlutusItem = plutusV3Item
-    field6Items = [inlineNativeItem, inlinePlutusItem]
+    field6Items = [inlineNativeItem, plutusV3Item]
     field7Items = [witnessItem validVkey validSig]
 
     tf = mkTxFixture baseBody {bStart = 10, bEnd = 20, bScriptWits = field6Items, bAddrWits = field7Items}
@@ -532,8 +521,8 @@ step03Tests =
     stAbs = step03StateD accusedPolicy directionScriptAbsent tf.tfTxId tf.tfWitnessSetHash 10 20 priorRoot
     out04 = step04StateD accusedPolicy tf.tfTxId priorRoot 1 0
     txAbs = mkContTx name nextHash stAbs out04 []
-    openF6 items = witnessOpening tf.tfCompactNormal tf.tfWitnessSetData (inlineItems items)
-    redAbs items = Constr 1 [Constr 0 [I (inputAt txAbs), I (outputAtAddr (scriptAddress nextHash) txAbs), openF6 items]]
+    openWits items = witnessOpening tf.tfCompactNormal tf.tfWitnessSetData (inlineItems items)
+    redAbs items = Constr 1 [Constr 0 [I (inputAt txAbs), I (outputAtAddr (scriptAddress nextHash) txAbs), openWits items]]
 
     stAbsNativeHit = step03StateD (nativePolicyOf inlineNativePayload) directionScriptAbsent tf.tfTxId tf.tfWitnessSetHash 10 20 priorRoot
     txAbsNativeHit = mkContTx name nextHash stAbsNativeHit (step04StateD (nativePolicyOf inlineNativePayload) tf.tfTxId priorRoot 1 0) []
@@ -545,12 +534,11 @@ step03Tests =
     txAbsWrongDir = mkContTx name nextHash stAbsWrongDir out04 []
 
     -- Arm 1: EvaluateUnsatisfied
-    openF7 items = witnessOpening tf.tfCompactNormal tf.tfWitnessSetData (inlineItems items)
     mkEvalCase sBytes pol dir vStart vEnd wItems =
       let st = step03StateD pol dir tf.tfTxId tf.tfWitnessSetHash vStart vEnd priorRoot
           out = step05StateD pol directionScriptUnsatisfied
           tx = mkContTx name terminalHash st out []
-          red = Constr 1 [Constr 1 [I (inputAt tx), I (outputAtAddr (scriptAddress terminalHash) tx), B sBytes, openF7 wItems]]
+          red = Constr 1 [Constr 1 [I (inputAt tx), I (outputAtAddr (scriptAddress terminalHash) tx), B sBytes, openWits wItems]]
        in (tx, red)
 
     unsatSig = sigScript otherVkeyHash
@@ -581,7 +569,7 @@ step03Tests =
     (txEvWrongDir, redEvWrongDir) = mkEvalCase unsatSig (nativePolicyOf unsatSig) directionScriptAbsent (-1) (-1) field7Items
 
     -- Arm 2: StartUnsatisfied (script_length is field 0, input_index field 1, output_index field 2!)
-    f7Preimage = encodeFieldPreimageM field7Items
+    f7Preimage = fieldOf field7Items
     rawUnsat = unsatSig <> f7Preimage
     rawP1 = BS.take 20 rawUnsat
     rawP2 = BS.drop 20 rawUnsat
@@ -614,7 +602,7 @@ step03Tests =
             , I (inputAt txStartUnsat1)
             , I (outputAtAddr (scriptAddress evalHash) txStartUnsat1)
             , List [I 0]
-            , openF7 field7Items
+            , openWits field7Items
             ]
         ]
     outStartUnsat2 =
@@ -644,7 +632,7 @@ step03Tests =
             , I (inputAt txStartUnsat2)
             , I (outputAtAddr (scriptAddress evalHash) txStartUnsat2)
             , List [I 0, I 1]
-            , openF7 field7Items
+            , openWits field7Items
             ]
         ]
     redStartUnsatZeroLen =
@@ -656,12 +644,12 @@ step03Tests =
             , I (inputAt txStartUnsat1)
             , I (outputAtAddr (scriptAddress evalHash) txStartUnsat1)
             , List [I 0]
-            , openF7 field7Items
+            , openWits field7Items
             ]
         ]
 
     -- Arm 3: StartAbsence -> witness_scan.State
-    f6Preimage = encodeFieldPreimageM field6Items
+    f6Preimage = fieldOf field6Items
     f6P1 = BS.take 10 f6Preimage
     f6P2 = BS.drop 10 f6Preimage
     outStartAbs1 = witScanStateD accusedPolicy tf.tfTxId priorRoot (toInteger (BS.length f6Preimage)) [blake f6Preimage] 1 0 2
@@ -674,7 +662,7 @@ step03Tests =
             [ I (inputAt txStartAbs1)
             , I (outputAtAddr (scriptAddress witScanHash) txStartAbs1)
             , List [I 0]
-            , openF6 field6Items
+            , openWits field6Items
             ]
         ]
     outStartAbs2 = witScanStateD accusedPolicy tf.tfTxId priorRoot (toInteger (BS.length f6Preimage)) [blake f6P1, blake f6P2] 1 0 2
@@ -687,7 +675,7 @@ step03Tests =
             [ I (inputAt txStartAbs2)
             , I (outputAtAddr (scriptAddress witScanHash) txStartAbs2)
             , List [I 0, I 1]
-            , openF6 field6Items
+            , openWits field6Items
             ]
         ]
     txStartAbsBadChunk = mkContTx name witScanHash stAbs outStartAbs1 [chunkRefIn 0x62 0 (f6Preimage <> "\x00")]
@@ -722,7 +710,7 @@ step03Tests =
       , spendTx params "D2: sibling same-name thread spent alongside" Reject (mkSiblingTx name txAbs) (redAbs field6Items)
       ]
         <> cancelCases psFor name (some stAbs)
-        <> continueCases "WitnessAbsence" params threadCs name txAbs (reIndexDest nextHash 0 [openF6 field6Items])
+        <> continueCases "WitnessAbsence" params threadCs name txAbs (reIndexDest nextHash 0 [openWits field6Items])
 
 -- =============================================================================
 -- 4. step_04 (params: step_05_hash, thread_policy, cert_policy)
@@ -832,7 +820,7 @@ evaluateTests =
 
     -- Signer + Token over 2 chunks (sig(otherVkeyHash) with validVkey signed -> result = 0)
     unsatSig = sigScript otherVkeyHash
-    f7Pre = encodeFieldPreimageM [witnessItem validVkey validSig]
+    f7Pre = fieldOf [witnessItem validVkey validSig]
     rawSig = unsatSig <> f7Pre
     rawS1 = BS.take 40 rawSig
     rawS2 = BS.drop 40 rawSig
@@ -902,7 +890,7 @@ witnessScanTests =
     -- 2 non-matching witnesses (PlutusV3 + Native) across 2 chunks
     natItem = "\x82\x00" <> cborBytesM sigNativePayload
     items2 = [plutusV3Item, natItem]
-    pre2 = encodeFieldPreimageM items2
+    pre2 = fieldOf items2
     p1 = BS.take 12 pre2
     p2 = BS.drop 12 pre2
     len2 = toInteger (BS.length pre2)
@@ -914,7 +902,7 @@ witnessScanTests =
 
     -- Batch boundary: 18 items -> first Advance processes 16, second processes remaining 2
     items18 = replicate 18 plutusV3Item
-    pre18 = encodeFieldPreimageM items18
+    pre18 = fieldOf items18
     len18 = toInteger (BS.length pre18)
     cur16 = 1 + 16 * toInteger (BS.length (encItem plutusV3Item))
     st18_0 = witScanStateD accusedPolicy badTxId priorRoot len18 [blake pre18] 1 0 18

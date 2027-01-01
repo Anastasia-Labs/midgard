@@ -68,7 +68,7 @@ export const exactDecimal = (value) => {
 
 // The most L1 blocks the chain-growth bound guarantees within spanMs:
 // floor(spanMs * f / (3 * slot_length_ms)), rounded toward negative infinity.
-export const guaranteedBlocksWithinMs = (l1Finality, spanMs) => {
+const guaranteedBlocksWithinMs = (l1Finality, spanMs) => {
   const f = exactDecimal(l1Finality.active_slot_coeff);
   const numerator = BigInt(spanMs) * f.numerator;
   const denominator = 3n * BigInt(l1Finality.slot_length_ms) * f.denominator;

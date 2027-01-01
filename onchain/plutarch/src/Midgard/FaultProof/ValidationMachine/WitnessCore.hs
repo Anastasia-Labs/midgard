@@ -1,20 +1,6 @@
-{- | Validation-machine core witness codecs and stage control helpers
-(K086-vm-shared): ports
-
-* @onchain/aiken/lib/midgard/validation-machine/witness.ak@ (K086 slice —
-  'pdecodeFrontierPeaks' [lines 1678-1700], 'NativeScriptsControl' +
-  'pnativeScriptsControlFromWitness' [lines 2835-2884],
-  'pencodeNativeScriptsControlV1' [lines 2886-2935],
-  'pnativeResolvedContextIsWellFormed' [lines 2937-2948],
-  'pnativeScriptsControlIsWellFormed' [lines 2950-2995],
-  'pencodeScriptIntegrityWitnessV1', 'pencodeScriptIntegrityCompactWitnessV1',
-  'pencodeScriptIntegrityWitnessSetWitnessV1',
-  'pencodeScriptIntegrityFinalizeWitnessV1' [lines 2997-3047], and
-  'pencodeCekWitnessV1' [lines 3581-3626]; the remaining witness codecs belong
-  to @K089-vm-witness@ and @K090-vm-witness@);
-* @onchain/aiken/lib/midgard/validation-machine/native-scripts.ak@ (K086 base
-  slice, lines 25-38 — 'pscriptIntegrityControlAndStage'; the remaining 490
-  live lines of @native-scripts.ak@ belong to @K102-vm-native@).
+{- | Validation-machine core witness codecs and stage control helpers, ported
+from @validation-machine/witness.ak@ and
+@validation-machine/native-scripts.ak@.
 
 Also exports pre-encoded-control builders ('pencodeScriptIntegrityWitnessRaw',
 'pencodeScriptIntegrityCompactWitnessRaw',

@@ -19,6 +19,7 @@ import {
   type Bytes,
   rootHex,
 } from "./cek-executor.build-midgard-cek-execution-graph.js";
+import { isUtf8 } from "./cek-staged-builtin.failure.js";
 
 /**
  * A constant's size under a type: its ExMemory (null where sizing it under
@@ -79,17 +80,6 @@ export const midgardCekConstantTypeKey = (
   }
 };
 
-const isUtf8 = (bytes: Buffer): boolean => {
-  try {
-    return Buffer.from(
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
-      "utf8",
-    ).equals(bytes);
-  } catch {
-    return false;
-  }
-};
-
 /**
  * Typed sizes of installed Data payloads, memoized per type and root, so a
  * value built from sized parts is sized by its new nodes only.
@@ -98,18 +88,6 @@ export class MidgardCekSemanticSizing {
   private readonly sizes = new Map<string, MidgardCekTypedSize>();
 
   constructor(private readonly source: MidgardCekSizingSource) {}
-
-  private node(root: Bytes): MidgardCekDataNode {
-    return this.source.node(root);
-  }
-
-  private link(root: Bytes): MidgardCekDataListNode {
-    return this.source.link(root);
-  }
-
-  private blob(root: Bytes): Buffer {
-    return this.source.blob(root);
-  }
 
   /** Records a size already computed from the decoded payload. */
   public seed(
@@ -127,7 +105,7 @@ export class MidgardCekSemanticSizing {
    * link costs one new entry.
    */
   public sized(type: MidgardCekConstantType, root: Bytes): MidgardCekTypedSize {
-    const node = this.node(root);
+    const node = this.source.node(root);
     switch (type.kind) {
       case "data":
         return { memory: node.memory, exact: true };
@@ -181,7 +159,7 @@ export class MidgardCekSemanticSizing {
         node.kind === "bytes"
           ? {
               memory: midgardCekStringMemoryWords(node.bytesLength),
-              exact: isUtf8(this.blob(node.bytesRoot)),
+              exact: isUtf8(this.source.blob(node.bytesRoot)),
             }
           : REFUSED;
     } else if (type.kind === "list") {
@@ -212,8 +190,8 @@ export class MidgardCekSemanticSizing {
       node.constructor === 0n &&
       node.fieldsCount === 2n
     ) {
-      const first = this.link(node.fieldsRoot);
-      const second = this.link(first.tail);
+      const first = this.source.link(node.fieldsRoot);
+      const second = this.source.link(first.tail);
       size = addSizes(
         this.sized(type.first, first.head),
         this.sized(type.second, second.head),
@@ -232,7 +210,7 @@ export class MidgardCekSemanticSizing {
   ): MidgardCekTypedSize {
     if (count === 0n) return { memory: 0n, exact: true };
     if (element.kind === "data") {
-      return { memory: this.link(root).memory, exact: true };
+      return { memory: this.source.link(root).memory, exact: true };
     }
     const prefix = `${midgardCekConstantTypeKey(element)}|L|`;
     const pending: MidgardCekDataListNode[] = [];
@@ -245,7 +223,7 @@ export class MidgardCekSemanticSizing {
         size = known;
         break;
       }
-      const link = this.link(cursor);
+      const link = this.source.link(cursor);
       pending.push(link);
       cursor = link.tail;
       remaining -= 1n;
@@ -268,8 +246,8 @@ export class MidgardCekSemanticSizing {
     let cursor = root;
     for (let remaining = count; remaining > 0n; remaining -= 1n) {
       const pair = this.source.pairLink(cursor);
-      const policyNode = this.node(pair.key);
-      const tokensNode = this.node(pair.value);
+      const policyNode = this.source.node(pair.key);
+      const tokensNode = this.source.node(pair.value);
       if (tokensNode.kind !== "map") return REFUSED;
       total += tokensNode.entriesCount;
       if (exact) {
@@ -280,7 +258,7 @@ export class MidgardCekSemanticSizing {
         ) {
           exact = false;
         } else {
-          const policyBytes = this.blob(policyNode.bytesRoot);
+          const policyBytes = this.source.blob(policyNode.bytesRoot);
           if (
             prevPolicy !== undefined &&
             compareBytes(prevPolicy, policyBytes) >= 0
@@ -299,8 +277,8 @@ export class MidgardCekSemanticSizing {
           tokRem -= 1n
         ) {
           const tokPair = this.source.pairLink(tokCursor);
-          const tokNode = this.node(tokPair.key);
-          const qtyNode = this.node(tokPair.value);
+          const tokNode = this.source.node(tokPair.key);
+          const qtyNode = this.source.node(tokPair.value);
           if (
             tokNode.kind !== "bytes" ||
             tokNode.bytesLength > BigInt(MIDGARD_CEK_MAX_VALUE_KEY_BYTES) ||
@@ -308,7 +286,7 @@ export class MidgardCekSemanticSizing {
           ) {
             exact = false;
           } else {
-            const tokBytes = this.blob(tokNode.bytesRoot);
+            const tokBytes = this.source.blob(tokNode.bytesRoot);
             const qty = this.source.integer(tokPair.value);
             if (
               (prevToken !== undefined &&

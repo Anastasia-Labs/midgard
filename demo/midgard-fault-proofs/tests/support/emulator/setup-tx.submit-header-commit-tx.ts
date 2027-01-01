@@ -172,7 +172,6 @@ export const submitHeaderCommitTx = async ({
   readonly blockTime?: bigint;
 }): Promise<{
   readonly fraudulentBlockUtxo: UTxO;
-  readonly continuedActiveOperatorNode: UTxO;
 }> => {
   await registerStateQueueYieldRewardAccounts(lucid, contracts);
   const commitYieldReference = await findStateQueueYieldReferenceScript({
@@ -299,6 +298,5 @@ export const submitHeaderCommitTx = async ({
   });
   return {
     fraudulentBlockUtxo,
-    continuedActiveOperatorNode: activeOperatorNode,
   };
 };

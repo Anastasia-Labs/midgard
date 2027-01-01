@@ -1,21 +1,3 @@
-import "./support/emulator/blueprints.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/expect-onchain-refusal.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/reference-scripts.js";
-import "./support/emulator/registered-chain.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/setup-tx.js";
-import "./support/field-item-width-illegal-shapes.build-accepted-width-inclusions.js";
-import "./support/field-item-width-illegal-shapes.submit-width-step02-raw.js";
-import "./support/field-item-width-illegal-shapes.build-width-forced-fixture.js";
-import "./support/submit-init/removal.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./field-item-width-illegal-lifecycle.record.js";
-import "./field-item-width-illegal-lifecycle.make-harness.js";
-import "./field-item-width-illegal-lifecycle.forced-block.js";
-
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,

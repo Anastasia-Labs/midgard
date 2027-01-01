@@ -195,7 +195,7 @@ describe.each(["sqlite", "postgres"] as const)(
         APPLIED,
       ]);
       const log: string[] = [];
-      let failing = true;
+      let failing = false;
       const intentHold: DriverHold = {
         reason: "intent_pending",
         detail: "signed intent awaits landing",
@@ -215,7 +215,6 @@ describe.each(["sqlite", "postgres"] as const)(
                 : undefined,
         ),
       });
-      failing = false;
       await driver.run();
       const first = driver.applied()!;
       failing = true;

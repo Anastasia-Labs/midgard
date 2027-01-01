@@ -148,7 +148,6 @@ export const prepareNativeScriptDecodingReplay = async ({
         !nativeScriptDecodingCompoundFaultAdmitted(reason, bodyNetworkMismatch)
       )
         failure("wrong forced reason");
-      scanReasonClass = null;
     }
   }
   const raw = forced?.fullTransactionCbor ?? normal!.fullTransactionCbor;

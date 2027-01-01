@@ -9,15 +9,10 @@ import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { ValidationTraceStopped } from "@al-ft/midgard-validation/validation-machine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  VALIDATION_TRACE_REPLAY_HELD,
-  ValidationTraceReplayHeldError,
-} from "../src/validation-trace-dispute/replay-hold.js";
-import { classifyCanonicalBlockViolations } from "../src/workflow/classification.classify-canonical-block-violations.js";
+import { VALIDATION_TRACE_REPLAY_HELD } from "../src/validation-trace-dispute/replay-hold.js";
 import {
   createCompleteCanonicalReplayUnion,
   createValidationTraceDisputeCompleteCanonicalReplay,
-  requireCompleteCanonicalReplayDecision,
 } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { MISSING_SIGNATURE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
 import type { CompleteCanonicalReplay } from "../src/workflow/complete-replay.replay-context-identity.js";
@@ -25,6 +20,11 @@ import {
   type EventSpend,
   plutusExecutionEventsBlockFixture,
 } from "./helpers/plutus-execution-events-fixture.js";
+import {
+  cborAt,
+  decide,
+  heldBy,
+} from "./support/validation-trace-replay-decision.js";
 
 type Fault = { stage: "verdict" | "trace"; error: Error };
 
@@ -64,17 +64,6 @@ type Block = Awaited<ReturnType<typeof plutusExecutionEventsBlockFixture>>;
 
 const blockOf = async (spends: readonly EventSpend[]) =>
   await plutusExecutionEventsBlockFixture(spends);
-
-const cborAt = (block: Block, position: number) => {
-  const event = block.evidence.reconstruction.sourceEvents.find(
-    (source) =>
-      source.phase === "L2Transaction" &&
-      source.entry.txId === block.txs[position]!.txId,
-  );
-  if (event?.phase !== "L2Transaction")
-    throw new Error(`block commits no transaction at ${position.toString()}`);
-  return Buffer.from(event.entry.fullTransactionCbor).toString("hex");
-};
 
 /** The `position`th transaction's verdict replay ends without a verdict. */
 const holdAt = (block: Block, position: number) => {
@@ -117,30 +106,6 @@ const unionOf = (...others: readonly CompleteCanonicalReplay[]) => {
       ...others,
     ]),
   };
-};
-
-const decide = async (union: CompleteCanonicalReplay, block: Block) => {
-  const decision = await union.replay(block.evidence, block.context);
-  return await classifyCanonicalBlockViolations({
-    evidence: block.evidence,
-    detections: requireCompleteCanonicalReplayDecision({
-      evidence: block.evidence,
-      replayer: union,
-      decision,
-      context: block.context,
-    }),
-  });
-};
-
-const heldBy = async (union: CompleteCanonicalReplay, block: Block) => {
-  const error: unknown = await decide(union, block).then(
-    (classification) => {
-      throw new Error(`replay decided ${classification.decision}`);
-    },
-    (rejection: unknown) => rejection,
-  );
-  expect(error).toBeInstanceOf(ValidationTraceReplayHeldError);
-  return error as ValidationTraceReplayHeldError;
 };
 
 const txIdOf = ({ detectionId }: { readonly detectionId: string }) =>

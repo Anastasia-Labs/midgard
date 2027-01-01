@@ -193,7 +193,7 @@ export const buildValueNotPreservedStep02Fold = async ({
     label: `${STEP_LABEL} fold spending validator`,
   });
 
-  const base = lucid
+  const tx = lucid
     .newTx()
     .collectFrom([feeInput])
     .collectFrom([threadUtxo], redeemer)
@@ -204,7 +204,6 @@ export const buildValueNotPreservedStep02Fold = async ({
     )
     .addSignerKey(signer.paymentKeyHash)
     .readFrom([...stepCarriage.referenceInputs]);
-  const tx = stepCarriage.attach(base);
 
   const unsigned = await tx.complete({ localUPLCEval: true });
   if (resolvedLayout === undefined) {
@@ -371,7 +370,7 @@ export const buildValueNotPreservedStep02Finish = async ({
     label: `${STEP_LABEL} finish spending validator`,
   });
 
-  const base = lucid
+  const tx = lucid
     .newTx()
     .collectFrom([feeInput])
     .collectFrom([threadUtxo], redeemer)
@@ -382,7 +381,6 @@ export const buildValueNotPreservedStep02Finish = async ({
     )
     .addSignerKey(signer.paymentKeyHash)
     .readFrom([...stepCarriage.referenceInputs]);
-  const tx = stepCarriage.attach(base);
 
   const unsigned = await tx.complete({ localUPLCEval: true });
   if (resolvedLayout === undefined) {

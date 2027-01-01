@@ -26,7 +26,17 @@ import {
 } from "../src/database/index.js";
 import { Columns as TxColumns } from "../src/database/utils/tx.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "../src/workers/commit-block-header/transition-roots.js";
+import { makeHistoryWithdrawalEntry } from "./database.test/fixtures.events.js";
 import { journalFixture } from "./helpers/own-journal-fixture.js";
+
+export const WITHDRAWAL = makeHistoryWithdrawalEntry();
+export const WITHDRAWAL_ID = WITHDRAWAL[WithdrawalsDB.Columns.ID];
+export const SETTLEMENT = Buffer.from("d87980", "hex");
+export const ADMISSION_KEY = Buffer.alloc(32, 0x5a);
+export const ADMISSION_ORIGIN = Buffer.concat([
+  Buffer.alloc(32, 0x5b),
+  Buffer.alloc(2),
+]);
 
 const emptyList = Buffer.from([0x80]);
 

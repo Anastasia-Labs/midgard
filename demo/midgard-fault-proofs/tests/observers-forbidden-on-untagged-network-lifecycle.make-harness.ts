@@ -54,8 +54,6 @@ import {
   publishFieldCarriage,
 } from "./support/submit-steps.js";
 
-export let publicationsRecorded = false;
-
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -73,7 +71,6 @@ export const makeHarness = async () => {
       alwaysStateQueue: true,
     },
   });
-  // The carriage this harness publishes, read back by its steps.
   const addressData = await Effect.runPromise(
     addressDataFromBech32(
       harness.contracts.fraudProof.spendingScriptAddress,
@@ -125,19 +122,13 @@ export const makeHarness = async () => {
   const publishReferences = async () => {
     if (references.length > 0) return;
     for (const [index, step] of steps.entries()) {
-      const published = await captureEmulatorSubmission(harness.emulator, () =>
-        publishPlainReferenceScriptUtxo({
-          lucid: harness.funderLucid,
-          script: step.spendingScript,
-          label: `observers-step-${(index + 1).toString()}`,
-        }),
-      );
-      if (!publicationsRecorded) {
-        record(`publish-step0${(index + 1).toString()}`, published.measurement);
-      }
-      references.push(published.result.utxo);
+      const { utxo } = await publishPlainReferenceScriptUtxo({
+        lucid: harness.funderLucid,
+        script: step.spendingScript,
+        label: `observers-step-${(index + 1).toString()}`,
+      });
+      references.push(utxo);
     }
-    publicationsRecorded = true;
     certificateReference = (
       await publishPlainReferenceScriptUtxo({
         lucid: harness.funderLucid,

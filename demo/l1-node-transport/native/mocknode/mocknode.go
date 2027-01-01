@@ -262,9 +262,6 @@ func (n *Node) Chain() []Block {
 func (n *Node) SetRejectReason(reason []byte) {
 	n.mu.Lock()
 	n.reject = append([]byte(nil), reason...)
-	if reason == nil {
-		n.reject = nil
-	}
 	n.mu.Unlock()
 }
 

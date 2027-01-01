@@ -31,3 +31,11 @@ export const workflowStepTransaction = async <
   await check?.(built.transaction);
   return built;
 };
+
+export const capturedStepTransaction = async (
+  built: FaultProofTurn<{ readonly transaction: LocallyEvaluatedTransaction }>,
+  label: string,
+): Promise<Readonly<{ transaction: LocallyEvaluatedTransaction }>> =>
+  Object.freeze({
+    transaction: (await workflowStepTransaction(built, label)).transaction,
+  });

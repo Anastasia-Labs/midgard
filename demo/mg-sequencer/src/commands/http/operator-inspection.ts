@@ -190,7 +190,7 @@ export const getOperatorStatusHandler = Effect.gen(function* () {
   );
   if (report._tag === "Left") {
     yield* Effect.logWarning(
-      `GET /${OPERATOR_STATUS_ENDPOINT} failed: ${"Operator status is unavailable"}`,
+      `GET /${OPERATOR_STATUS_ENDPOINT} failed: Operator status is unavailable`,
     );
     return yield* HttpServerResponse.json(
       { error: "Operator status is unavailable" },
@@ -238,10 +238,10 @@ export const getLogGlobalsHandler = Effect.gen(function* () {
   COMMIT_PIPELINE_PHASE ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${COMMIT_PIPELINE_PHASE}
   AVAILABLE_CONFIRMED_BLOCK ⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${AVAILABLE_CONFIRMED_BLOCK === "" ? "unavailable" : "available"}
   UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH ⋅⋅⋅⋅⋅⋅⋅ ${UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH}
-  UNCONFIRMED_SUBMITTED_BLOCK_SINCE ⋅⋅⋅⋅⋅⋅⋅ ${UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS > 0 ? new Date(Number(UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS)).toLocaleString() : "N/A"} (${unconfirmedSubmittedBlockAgeMs}ms)
-  HEARTBEAT_BLOCK_COMMITMENT ⋅⋅ ${new Date(Number(HEARTBEAT_BLOCK_COMMITMENT)).toLocaleString()}
-  HEARTBEAT_MERGE ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${new Date(Number(HEARTBEAT_MERGE)).toLocaleString()}
-  HEARTBEAT_TX_QUEUE_PROCESSOR ⋅ ${new Date(Number(HEARTBEAT_TX_QUEUE_PROCESSOR)).toLocaleString()}
+  UNCONFIRMED_SUBMITTED_BLOCK_SINCE ⋅⋅⋅⋅⋅⋅⋅ ${UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS > 0 ? new Date(UNCONFIRMED_SUBMITTED_BLOCK_SINCE_MS).toLocaleString() : "N/A"} (${unconfirmedSubmittedBlockAgeMs}ms)
+  HEARTBEAT_BLOCK_COMMITMENT ⋅⋅ ${new Date(HEARTBEAT_BLOCK_COMMITMENT).toLocaleString()}
+  HEARTBEAT_MERGE ⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅⋅ ${new Date(HEARTBEAT_MERGE).toLocaleString()}
+  HEARTBEAT_TX_QUEUE_PROCESSOR ⋅ ${new Date(HEARTBEAT_TX_QUEUE_PROCESSOR).toLocaleString()}
 `);
   return yield* HttpServerResponse.json({
     message: `Global variables logged!`,

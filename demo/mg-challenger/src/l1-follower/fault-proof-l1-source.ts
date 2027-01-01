@@ -1,5 +1,6 @@
 import {
   FRAUD_PROOF_L1_SOURCE,
+  FraudProofL1CheckpointChangedError,
   type FraudProofL1Source,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import {
@@ -21,12 +22,12 @@ import { isTrackedAddress } from "@al-ft/midgard-replica/l1-follower";
 import {
   type FollowerRawReads,
   rawPointOf,
+  samePoint,
 } from "@al-ft/midgard-replica/l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
 import {
   blockAtDepth,
-  chainMoved,
   required,
   tipPointOf,
   WatcherFaultProofL1RefusedError,
@@ -62,15 +63,6 @@ const observationMinimumDepth = (
     : observationDepth === "recovery_finality"
       ? releaseFinality.policy.automaticRecoveryMaxDepth + 2
       : releaseFinality.policy.confirmationDepth;
-
-const samePoint = (
-  left: FraudProofRawL1Point,
-  right: FraudProofRawL1Point,
-): boolean =>
-  left.slot === right.slot &&
-  left.blockHash === right.blockHash &&
-  left.blockNo === right.blockNo &&
-  left.pointId === right.pointId;
 
 type SnapshotSource = Readonly<{
   store: FactStore;
@@ -232,7 +224,9 @@ const captureOnce = async (
   }
   // The view's point still stored keeps every block under it, the boundary included.
   if (!(await store.viewValid(view)))
-    throw chainMoved("the follower rolled back during the snapshot capture");
+    throw new FraudProofL1CheckpointChangedError(
+      "the follower rolled back during the snapshot capture",
+    );
   const value = {
     schemaVersion: FRAUD_PROOF_RAW_L1_SNAPSHOT_SCHEMA_VERSION,
     hubOraclePolicyId: request.hubOraclePolicyId,

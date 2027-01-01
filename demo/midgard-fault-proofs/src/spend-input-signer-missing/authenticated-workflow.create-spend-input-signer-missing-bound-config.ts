@@ -15,7 +15,6 @@ import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment
 import { type SpendInputSignerMissingContracts } from "./contracts.js";
 import { type SpendInputSignerMissingEvidence } from "./spend-input-signer-missing.js";
 import { type SpendInputSignerPreStateSource } from "./submit-step-01-pre-state.js";
-import { type SpendInputSignerStage } from "./workflow.js";
 
 export const SPEND_INPUT_SIGNER_MISSING_WORKFLOW =
   "midgard-spend-input-signer-missing-production-workflow-v1" as const;
@@ -119,15 +118,9 @@ export type SpendInputSignerMissingStage = Readonly<{
   preState?: SpendInputSignerPreStateSource;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
-  publishedCarriageUtxos?: readonly UTxO[];
   publishedProofChunks?: readonly PublishedProofChunk[];
-  stagedPreState?: boolean;
-  certificateUtxo?: UTxO;
-  validFrom?: bigint;
-  validTo?: bigint;
 }>;
 
-/** Derives the only admissible family evidence from L1-bound public retained DA. */
 export type SpendInputSignerMissingAuthenticatedSource = Readonly<{
   nativeTxCompactCbor: string;
   witnessSetCompactCbor: string;
@@ -138,10 +131,7 @@ export type SpendInputSignerMissingAuthenticatedSource = Readonly<{
   preState: SpendInputSignerPreStateSource;
 }>;
 
-/** Complete replay member: scans accepted spends and the exact forced rejection. */
 export type SpendInputSignerMissingRuntimeLoader = Readonly<{
-  config: LoadManifestBoundSpendInputSignerMissingConfig;
-  observe: (identity: string) => Promise<SpendInputSignerStage>;
   resolveStage: (input: {
     readonly action:
       | "submitInit"
@@ -149,9 +139,7 @@ export type SpendInputSignerMissingRuntimeLoader = Readonly<{
       | "submitStep01PreState"
       | "submitStep02"
       | "submitScan"
-      | "submitTerminal"
-      | "removeDescendants"
-      | "cancel";
+      | "submitTerminal";
     readonly evidence: SpendInputSignerMissingEvidence;
   }) => Promise<SpendInputSignerMissingStage>;
 }>;

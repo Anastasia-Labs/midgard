@@ -27,7 +27,6 @@ import {
   DaHashPreimageStep01CountedRootBlake2bStepSpendRedeemer,
   DaHashPreimageStep01CountedRootChunksSpendRedeemer,
   DaHashPreimageStep01CountedRootInlineDataSpendRedeemer,
-  FieldPreimageLengthStep02ForcedOversizedStartRedeemerSchema,
   FieldPreimageLengthStep02ForcedOversizedStepRedeemerSchema,
   forcedVerdictSubject,
   minFeeTerminalContradiction,
@@ -46,10 +45,7 @@ import {
   classifyResolvedOutputNonCanonicalFinding,
   resolvedOutputEvidenceCloses,
 } from "../src/resolved-output-non-canonical/resolved-output-non-canonical.js";
-import {
-  ResolvedOutputStep01PreStateEitherDatumSchema,
-  ResolvedOutputStep01PreStateStagedRedeemerSchema,
-} from "../src/resolved-output-non-canonical/schemas.js";
+import { ResolvedOutputStep01PreStateEitherDatumSchema } from "../src/resolved-output-non-canonical/schemas.js";
 import {
   classifyTransactionOutputFinding,
   prepareTransactionOutputEvidence,
@@ -296,7 +292,6 @@ describe("Slice 1 off-chain parity (NIFP-05, Arm 3 counted-root, staged pre-stat
     ).fields[0] as Constr<unknown>;
     expect(inner.index).toBe(1);
     expect(inner.fields).toHaveLength(4);
-    expect(ResolvedOutputStep01PreStateStagedRedeemerSchema).toBeDefined();
 
     expect(() =>
       classifyResolvedOutputNonCanonicalFinding({
@@ -312,7 +307,7 @@ describe("Slice 1 off-chain parity (NIFP-05, Arm 3 counted-root, staged pre-stat
     ).toBe(false);
   });
 
-  it("field_preimage_length_mismatch step_02_forced Arm 3: encodes Constr 3 Start (7 fields) and Step (3 fields)", () => {
+  it("field_preimage_length_mismatch step_02_forced Arm 3: encodes Constr 3 Step (3 fields)", () => {
     const stepCbor = Data.to(
       {
         Continue: [
@@ -329,9 +324,6 @@ describe("Slice 1 off-chain parity (NIFP-05, Arm 3 counted-root, staged pre-stat
       .fields[0] as Constr<unknown>;
     expect(stepInner.index).toBe(3);
     expect(stepInner.fields).toHaveLength(3);
-    expect(
-      FieldPreimageLengthStep02ForcedOversizedStartRedeemerSchema,
-    ).toBeDefined();
   });
 
   it("network_id, min_fee, invalid_range, and transaction_output_non_canonical Dir-B exits and compound faults align", () => {
@@ -468,6 +460,5 @@ describe("Slice 1 off-chain parity (NIFP-05, Arm 3 counted-root, staged pre-stat
       committedFieldHashHex: midgardFieldCommitment(field2).toString("hex"),
     });
     expect(transactionOutputEvidenceCloses(outEvidence)).toBe(true);
-    expect(preimage.length).toBeGreaterThan(0);
   });
 });

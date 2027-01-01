@@ -29,7 +29,6 @@ export const CANONICAL_DECODABILITY_BLUEPRINT_TITLES = {
   step02: "fraud_proofs/canonical_decodability/step_02.main.spend",
 } as const;
 
-/** One deployed step of the `canonical-decodability` chain. */
 /**
  * The already-resolved contracts a `canonical-decodability` submission needs.
  *

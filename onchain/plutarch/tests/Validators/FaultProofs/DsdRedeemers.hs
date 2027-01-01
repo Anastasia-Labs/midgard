@@ -41,7 +41,6 @@ import Validators.FaultProofs.StepCases (
   bytes,
   cancelCases,
   continueCases,
-  inline,
   none,
   purposeCases,
   refAt,

@@ -23,16 +23,10 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
-import { observation } from "./fault-decision-bridge.observation.js";
-
-const availabilityAuthority = () => ({
-  deploymentIdentity: "c7".repeat(28),
-  responseGeometry: SDKDa.availabilityResponseGeometry({
-    chunkByteLength: 4096,
-    trancheByteLength: 64 * 1024,
-    maxTrancheCount: 1024,
-  }),
-});
+import {
+  observation,
+  testAvailabilityAuthority as availabilityAuthority,
+} from "./fault-decision-bridge.observation.js";
 
 /** A memory ledger store whose writes fail while `failing` is set. */
 const ledgerStore = () => {
@@ -388,7 +382,7 @@ describe(
       });
       const node = {
         daCommitment: SDKDa.daAvailabilityCommitmentHash(commitment),
-        availabilityChallenge: null as SDK.DaAvailabilityChallengeStatus | null,
+        availabilityChallenge: null,
       };
       const requests: string[] = [];
       const served: readonly (readonly [string, Uint8Array])[] = [
@@ -421,7 +415,6 @@ describe(
       });
       return {
         block,
-        node,
         requests,
         statuses,
         sources,

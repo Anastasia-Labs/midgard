@@ -125,24 +125,11 @@ export const resolveLiveContractDeploymentInfoProgram = (
 ): Effect.Effect<ContractDeploymentInfo, Error, Lucid | MidgardContracts> =>
   Effect.gen(function* () {
     const contracts = yield* MidgardContracts;
-    const descriptors = collectScriptDescriptors(
-      contracts,
-      referenceScriptAuthPolicy,
-    );
     const referenceScriptWalletUtxos = yield* fetchLiveReferenceScriptUtxos();
-    const referenceScriptOutRefs = buildReferenceScriptOutRefMap(
-      referenceScriptWalletUtxos,
-      descriptors,
-      referenceScriptAuthPolicy,
-    );
-    const fraudProofCatalogue = yield* buildFraudProofCatalogueDeploymentInfo(
-      fraudProofsToIndexedValidators(contracts.fraudProofs),
-    );
-    return buildContractDeploymentInfoFromContracts(
+    return yield* buildContractDeploymentInfoProgram(
       contracts,
+      referenceScriptWalletUtxos,
       referenceScriptAuthPolicy,
-      referenceScriptOutRefs,
-      fraudProofCatalogue,
     );
   });
 

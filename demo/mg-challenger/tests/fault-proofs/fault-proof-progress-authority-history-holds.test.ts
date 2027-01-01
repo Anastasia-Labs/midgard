@@ -103,12 +103,9 @@ const authorityOver = (journalRoot: string, retention: WatcherProofRetention) =>
   });
 
 /** An admission over an observation of a block the follower does not hold. */
-const admitOffChain = (
-  authority: ReturnType<typeof authorityOver>,
-  revision = 1,
-) =>
+const admitOffChain = (authority: ReturnType<typeof authorityOver>) =>
   authority.admit({
-    observation: progressObservation({ hubOraclePolicyId, revision }),
+    observation: progressObservation({ hubOraclePolicyId }),
     rollbackGeneration: "0",
   });
 

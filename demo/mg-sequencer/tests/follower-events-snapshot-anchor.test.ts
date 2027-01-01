@@ -174,12 +174,7 @@ describe("follower event ingestion on a node started from a snapshot", () => {
           yield* installEmptyLedger(ANCHOR_END_MS);
           const plan = yield* writeFollowerView(VIEW_SLOT, around.events);
           yield* reconcileAt(plan);
-          const deposits = yield* sql<{
-            event_id: Buffer;
-          }>`SELECT event_id FROM deposits_utxos`;
-          const withdrawals = yield* sql<{
-            event_id: Buffer;
-          }>`SELECT event_id FROM withdrawal_utxos`;
+          const { deposits, withdrawals } = yield* eventRows;
           const mempool = yield* sql<{
             event_id: Buffer;
           }>`SELECT source_event_id AS event_id FROM mempool_ledger
@@ -203,8 +198,8 @@ describe("follower event ingestion on a node started from a snapshot", () => {
         }),
       ),
     );
-    expect(hexIds(result.deposits)).toEqual([around.depositAfter]);
-    expect(hexIds(result.withdrawals)).toEqual([around.withdrawalAfter]);
+    expect(result.deposits).toEqual([around.depositAfter]);
+    expect(result.withdrawals).toEqual([around.withdrawalAfter]);
     // Only the deposit after the anchor enters the working ledger.
     expect(hexIds(result.mempool)).toEqual([around.depositAfter]);
     expect(planned(result.plannedDeposits)).toEqual([around.depositAfter]);

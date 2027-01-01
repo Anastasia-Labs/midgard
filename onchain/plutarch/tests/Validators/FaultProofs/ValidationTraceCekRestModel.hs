@@ -53,9 +53,11 @@ module Validators.FaultProofs.ValidationTraceCekRestModel (
   mkSelSpendTx,
   mkSelYieldTx,
   mkCoreSpendTx,
+  mkE2eCekFrame,
 ) where
 
 import Data.ByteString (ByteString)
+import Data.ByteString qualified as BS
 import Kernels.VmWitness1Model (
   blake2b256,
   cborInt,
@@ -64,8 +66,10 @@ import Kernels.VmWitness1Model (
   h32,
   hashWorkWitness,
  )
+import Kernels.VmWitness1Model qualified as VmW
 import Midgard.FaultProof.ValidationTrace.Core (
   noRejectionCodeHash,
+  phaseCek,
   phaseTerminal,
   verdictPending,
   verdictRejected,
@@ -73,7 +77,6 @@ import Midgard.FaultProof.ValidationTrace.Core (
 import PlutusLedgerApi.V3 (
   Credential (..),
   Data (..),
-  PubKeyHash (..),
   ScriptHash (..),
   ScriptPurpose (..),
   TxId (..),
@@ -83,6 +86,7 @@ import PlutusLedgerApi.V3 (
   toBuiltin,
  )
 import Testing.Tx (Tx (..), emptyTx)
+import Validators.FaultProofs.SubjectFixture qualified as SF
 import Validators.FaultProofs.ValidationTraceCekContextBatch1Model (
   CekContextSpec (..),
   defaultCekContextSpec,
@@ -107,6 +111,7 @@ import Validators.FaultProofs.ValidationTraceNativeScriptsModel (
   winningStateD,
   yieldH,
  )
+import Validators.FaultProofs.ValidationTraceNativeScriptsModel qualified as NsM
 
 -- Identities & refs -----------------------------------------------------------
 
@@ -442,5 +447,54 @@ mkCoreSpendTx ::
   [TxInInfo] ->
   Tx
 mkCoreSpendTx inDat outSh outDat red sigs extraIns =
-  let base = mkSpendTx inDat outSh outDat red 5_000_000 5_000_000 200_000 sigs extraIns []
-   in base {signatories = PubKeyHash . toBuiltin <$> sigs}
+  mkSpendTx inDat outSh outDat red 5_000_000 5_000_000 200_000 sigs extraIns []
+
+mkE2eCekFrame ::
+  MachineStateSpec ->
+  MachineStateSpec ->
+  Data ->
+  Bool ->
+  (Data, Data, Data, Data)
+mkE2eCekFrame mPre mPost armWit isHaltError =
+  let nt = NsM.mkNtTx 0 SF.baseBody
+      shPlutusV3 = BS.replicate 28 0x32
+      dummyLeaf = h32 0x71
+      baseNc =
+        (NsM.mkBaseNativeCtrl nt [BS.replicate 28 0x11])
+          { VmW.ncPurposeCount = 2
+          , VmW.ncPurposePeaks = VmW.buildPeaks [dummyLeaf, dummyLeaf]
+          , VmW.ncExecutionCount = 2
+          , VmW.ncExecutionPeaks = VmW.buildPeaks [dummyLeaf, dummyLeaf]
+          , VmW.ncExecutionCursor = 2
+          , VmW.ncLanguageBitmap = 3
+          }
+      coreSpec =
+        VmW.CekWitnessSpec
+          { VmW.ckNatCtrl = baseNc
+          , VmW.ckCtxCtrl = ""
+          , VmW.ckExecCur = 0
+          , VmW.ckCompCpu = 1_000
+          , VmW.ckCompMem = 500
+          , VmW.ckActiveHash = hashMachineStateModel mPre
+          , VmW.ckProgHash = shPlutusV3
+          , VmW.ckCpuLim = 10_000_000_000
+          , VmW.ckMemLim = 14_000_000
+          , VmW.ckPurpKind = 0
+          , VmW.ckPurpIdx = 1
+          }
+      coreW = VmW.encodeCekWitnessModel coreSpec
+      preS = mkCekState nt phaseCek 30 coreW (1_000 + mPre.msCpu) (500 + mPre.msMem)
+      postS =
+        if isHaltError
+          then mkCekRejectPost preS (Constr 41 [I 0, I 1]) (1_000 + mPost.msCpu) (500 + mPost.msMem)
+          else
+            let nextW = VmW.encodeCekWitnessModel (coreSpec {VmW.ckActiveHash = hashMachineStateModel mPost})
+             in mkCekState nt phaseCek 31 nextW (1_000 + mPost.msCpu) (500 + mPost.msMem)
+      preMD = machineStateD mPre
+      postMD = machineStateD mPost
+      stepD = Constr 0 [preMD, postMD, armWit]
+      aux = Constr 12 [stepD]
+      trans = VmW.transitionD coreW (cekStateD postS)
+      resS = NsM.resolutionStateD (cekStateD preS) NsM.opHighOther (hashCekState postS)
+      prepS = NsM.preparedStateD resS (NsM.hashOneStepEvidence trans aux)
+   in (prepS, preMD, postMD, trans)

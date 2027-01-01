@@ -10,6 +10,7 @@
 import { CML, validatorToScriptHash } from "@lucid-evolution/lucid";
 
 import { proofMaterialsScript } from "../funding/proof-materials-address.js";
+import { inputOutRefs } from "./raw-l1-snapshot.units-touched.js";
 
 /** The deployment's governed contracts, as the signed manifest names them. */
 export type WorkflowTransactionRoster = Readonly<{
@@ -40,24 +41,6 @@ export type WorkflowTransactionParts = Readonly<{
   embeddedScriptHashes: readonly string[];
   fee: bigint;
 }>;
-
-const outRefsOf = (inputs: CML.TransactionInputList | undefined): string[] => {
-  if (inputs === undefined) return [];
-  try {
-    return Array.from({ length: inputs.len() }, (_, index) => {
-      const input = inputs.get(index);
-      const id = input.transaction_id();
-      try {
-        return `${id.to_hex()}#${input.index().toString()}`;
-      } finally {
-        id.free();
-        input.free();
-      }
-    });
-  } finally {
-    inputs.free();
-  }
-};
 
 /** `output`'s address in bech32; frees what it reads. */
 const addressOf = (output: CML.TransactionOutput): string => {
@@ -106,8 +89,8 @@ export const workflowTransactionParts = (
   const collateralReturn = body.collateral_return();
   try {
     return Object.freeze({
-      inputs: outRefsOf(body.inputs()),
-      collateralInputs: outRefsOf(body.collateral_inputs()),
+      inputs: inputOutRefs(body.inputs()),
+      collateralInputs: inputOutRefs(body.collateral_inputs()),
       collateralReturnAddress:
         collateralReturn === undefined
           ? undefined

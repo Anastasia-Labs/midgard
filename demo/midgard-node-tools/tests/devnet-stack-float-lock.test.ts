@@ -110,11 +110,10 @@ describe("withFloatLock", () => {
 });
 
 describe("provisionReserveFloat", () => {
-  it("journals the next sequence after one the caller's journal never saw", async () => {
+  it("journals the next sequence after one already recorded", async () => {
     const state = tempDir();
     const layout = layoutAt(state);
-    // up opened the journal; the maintainer then recorded sequence 1.
-    const callers = new Journal(layout.journal);
+    // The maintainer already recorded sequence 1.
     const earlier: FloatRecord = {
       sequence: 1,
       reserveAddress: "addr_reserve",
@@ -145,12 +144,7 @@ describe("provisionReserveFloat", () => {
       now: Date.now,
       log: () => {},
     };
-    const outcome = await provisionReserveFloat(
-      layout,
-      {} as RunEnv,
-      callers,
-      deps,
-    );
+    const outcome = await provisionReserveFloat(layout, {} as RunEnv, deps);
     expect(outcome).toEqual({
       action: "topped-up",
       txId: "paid-2",

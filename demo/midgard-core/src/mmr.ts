@@ -57,24 +57,6 @@ const decomposePeakRangesLsbFirst = (leafCount: number): PeakRange[] => {
   return rangesMsbFirst;
 };
 
-const computePeakRootBytes = (
-  leaves: readonly MmrLeafInput[],
-  range: PeakRange,
-): Buffer => {
-  let level: Buffer[] = new Array<Buffer>(range.size);
-  for (let i = 0; i < range.size; i += 1) {
-    level[i] = leafInputToBytes(leaves[range.startIndex + i]!);
-  }
-  while (level.length > 1) {
-    const next: Buffer[] = new Array<Buffer>(level.length / 2);
-    for (let j = 0; j < next.length; j += 1) {
-      next[j] = nodeHashBytes(level[2 * j]!, level[2 * j + 1]!);
-    }
-    level = next;
-  }
-  return level[0]!;
-};
-
 const computePeakRootAndSiblings = (
   leaves: readonly MmrLeafInput[],
   range: PeakRange,
@@ -246,19 +228,13 @@ export const buildEventBlockProofs = (
   const peakRoots = new Array<Buffer>(ranges.length);
   const siblingsByPeak = new Map<number, Map<number, readonly string[]>>();
   for (let i = 0; i < ranges.length; i += 1) {
-    const range = ranges[i]!;
-    const wanted = localIndicesByPeak.get(i);
-    if (wanted === undefined) {
-      peakRoots[i] = computePeakRootBytes(leaves, range);
-    } else {
-      const { root, siblingsByLocalIndex } = computePeakRootAndSiblings(
-        leaves,
-        range,
-        wanted,
-      );
-      peakRoots[i] = root;
-      siblingsByPeak.set(i, siblingsByLocalIndex);
-    }
+    const { root, siblingsByLocalIndex } = computePeakRootAndSiblings(
+      leaves,
+      ranges[i]!,
+      localIndicesByPeak.get(i) ?? [],
+    );
+    peakRoots[i] = root;
+    siblingsByPeak.set(i, siblingsByLocalIndex);
   }
 
   // Precompute suffix tail bags in O(log N) so every peak gets its exact tailBag in O(1).

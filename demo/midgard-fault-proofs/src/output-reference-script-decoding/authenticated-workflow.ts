@@ -11,7 +11,6 @@ export {
 export { createOutputReferenceScriptDecodingRawL1StageResolver } from "./authenticated-workflow.create-output-reference-script-decoding-raw-l1-stage-resolver.js";
 export {
   deriveOutputReferenceScriptDecodingAuthenticatedSource,
-  outputReferenceScriptDecodingStageFromL1,
   prepareOutputReferenceScriptDecodingRecoveryMaterial,
 } from "./authenticated-workflow.derive-output-reference-script-decoding-authenticated-source.js";
 export {

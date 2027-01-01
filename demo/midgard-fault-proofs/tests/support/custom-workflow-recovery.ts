@@ -210,7 +210,6 @@ export const customWorkflowRecoveryFixture = async (
     controller,
     workflowId,
     built,
-    stage,
     advance,
     forbidden,
     observeHeader,

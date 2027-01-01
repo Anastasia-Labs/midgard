@@ -184,12 +184,8 @@ export const readDeploymentMembers = (root) => {
         );
       }
       if (
-        !Array.isArray(familyPaths) ||
         !familyPaths.every(
-          (parts) =>
-            Array.isArray(parts) &&
-            parts.length > 0 &&
-            parts.every((part) => typeof part === "string" && part.length > 0),
+          (parts) => parts.length > 0 && parts.every((part) => part.length > 0),
         )
       )
         throw new CannotLook(

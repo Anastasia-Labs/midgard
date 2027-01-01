@@ -205,11 +205,6 @@ export const BoundedItemChunkProof = asDataType<BoundedItemChunkProof>(
 
 /**
  * Twin of `midgard/ledger_state.TxOrderPayload`.
- *
- * **No `terminal_receipt_reference`.** The §8 re-expression of the availability
- * role it served is not in this datum; `verify_order_material` on the Aiken side
- * carries the `field_carriage_availability` note that says what the mint checks
- * today and which issue owns the rest.
  */
 export const ForcedTxProofSourceSchema = Data.Object({
   compact_cbor: Data.Bytes(),
@@ -263,9 +258,8 @@ export const L2TransactionSource = asDataType<L2TransactionSource>(
 );
 
 /**
- * Twin of `midgard/ledger_state.ForcedInclusionTxV1`. It shed
- * `transaction_commitment` for the same reason and in the same change — see
- * {@link L2TransactionSourceSchema}.
+ * Twin of `midgard/ledger_state.ForcedInclusionTxV1`. No
+ * `transaction_commitment`, as in {@link L2TransactionSourceSchema}.
  */
 export const ForcedInclusionTxV1Schema = Data.Object({
   tx_id: H32Schema,

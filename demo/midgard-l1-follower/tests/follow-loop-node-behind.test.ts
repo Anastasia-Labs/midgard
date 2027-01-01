@@ -1,19 +1,19 @@
-import type { ChainSyncEvent } from "@al-ft/l1-node-transport";
 import { describe, expect, it } from "vitest";
 
 import {
-  type FactStore,
   FOLLOWER_NODE_BEHIND,
   type FollowStatus,
-  openSqliteFactStore,
   slotTimeOnceRead,
 } from "../src/index.js";
+import { buildForkSteps, forkCorpus } from "../src/testing/index.js";
 import {
-  buildForkSteps,
-  forkCorpus,
-  simStoreOptions,
-} from "../src/testing/index.js";
-import { appliedAll, follow, script } from "./support/follow-loop.js";
+  appliedAll,
+  behind,
+  follow,
+  lastTip,
+  openStore,
+  script,
+} from "./support/follow-loop.js";
 import { FIXTURE_PROJECTION, SIM_K } from "./support/fork-sim.js";
 
 /** A short fork scenario, as a lagging follower sees it: every tip is the final one. */
@@ -21,16 +21,6 @@ const corpusEntry = forkCorpus(SIM_K)[0]!;
 const short = buildForkSteps(corpusEntry.scenario, [
   FIXTURE_PROJECTION,
 ]).steps.map((step) => step.event);
-const lastTip = (events: readonly ChainSyncEvent[]) =>
-  events[events.length - 1]!.tip;
-const behind = (events: readonly ChainSyncEvent[]): ChainSyncEvent[] =>
-  events.map((event) => ({ ...event, tip: lastTip(events) }));
-
-const openStore = (): FactStore =>
-  openSqliteFactStore({
-    ...simStoreOptions([FIXTURE_PROJECTION], SIM_K, "sqlite"),
-    path: ":memory:",
-  });
 
 describe("followChain: a node behind wall-clock time", () => {
   /** Slot time in ms: slot N starts at N seconds. */

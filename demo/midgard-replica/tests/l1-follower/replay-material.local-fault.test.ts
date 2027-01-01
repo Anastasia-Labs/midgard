@@ -4,10 +4,7 @@ import {
   midgardAddressFromText,
 } from "@al-ft/midgard-core/codec";
 import { isReplayLocalFault } from "@al-ft/midgard-fault-proofs/block-replay";
-import {
-  createLedgerStore,
-  createMemoryLedgerStorage,
-} from "@al-ft/midgard-fault-proofs/ledger-store";
+import { memoryLedger } from "@al-ft/midgard-fault-proofs/test-support/fixture-ledger";
 import { oracleLedgerRoot } from "@al-ft/midgard-fault-proofs/test-support/ledger-root-oracle";
 import { watcherReplayMaterial } from "@al-ft/midgard-replica/l1-follower";
 import type { WatcherUserEvent } from "@al-ft/midgard-replica/user-event";
@@ -59,15 +56,6 @@ const ledger = new Map([
     }),
   ],
 ]);
-/** A ledger holding exactly `entries`. */
-const ledgerOf = async (
-  entries: readonly { readonly outRef: Buffer; readonly output: Buffer }[],
-) =>
-  createLedgerStore(createMemoryLedgerStorage()).admit(
-    entries,
-    await oracleLedgerRoot(entries),
-  );
-
 const eventId = Data.to(
   { transactionId: "01".repeat(32), outputIndex: 0n },
   SDK.OutputReference,
@@ -115,8 +103,12 @@ const withdrawalEvent = async (depth?: number): Promise<WatcherUserEvent> => {
   };
 };
 
-const replayed = async (read: WatcherUserEvent, settlement: string) =>
-  Effect.runPromiseExit(
+const replayed = async (read: WatcherUserEvent, settlement: string) => {
+  const entries = [...ledger].map(([key, output]) => ({
+    outRef: Buffer.from(key, "hex"),
+    output,
+  }));
+  return Effect.runPromiseExit(
     watcherReplayMaterial({
       network: "Preprod",
       header: { startTime: 0n, endTime: 10n } as SDK.Header,
@@ -125,14 +117,10 @@ const replayed = async (read: WatcherUserEvent, settlement: string) =>
     }).replayUserEvent({
       step: { phase: "Withdrawal" } as unknown as SDK.TransitionStep,
       source: [eventId, settlement],
-      ledger: await ledgerOf(
-        [...ledger].map(([key, output]) => ({
-          outRef: Buffer.from(key, "hex"),
-          output,
-        })),
-      ),
+      ledger: await memoryLedger(entries, await oracleLedgerRoot(entries)),
     }),
   );
+};
 
 const localFaults = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit)

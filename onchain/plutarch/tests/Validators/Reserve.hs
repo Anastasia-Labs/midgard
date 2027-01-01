@@ -59,9 +59,6 @@ observerCred = ScriptCredential (ScriptHash observerHash)
 retireCred = ScriptCredential (ScriptHash retireHash)
 reserveCred = ScriptCredential (ScriptHash reserveHash)
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 refAt :: Word8 -> Integer -> TxOutRef
 refAt w = TxOutRef (TxId (bytes 32 w))
 

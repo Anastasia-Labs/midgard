@@ -12,7 +12,7 @@
  * committed once the store retains that root.
  */
 
-import { Effect, Metric } from "effect";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { isRetriedHold, localFaultSubject } from "../src/l1-events/driver.js";
@@ -23,7 +23,6 @@ import {
   LANDED_BLOCK_VERIFIER_UNAVAILABLE,
 } from "../src/landed-blocks/holds.js";
 import { processLandedQueue } from "../src/landed-blocks/process.js";
-import { landedBlockLocalFaultCounter } from "../src/landed-blocks/replay-outcome-hold.js";
 import { retrieveRows } from "../src/landed-blocks/store.js";
 import { localFaultProgress } from "../src/services/l1-follower.coalesced-runner.js";
 import {
@@ -34,6 +33,7 @@ import {
   harness,
   inInstalledNode,
   ledgerStoreOf,
+  localFaultAlarms,
   ports,
   queueOf,
 } from "./landed-blocks-own.fixture.js";
@@ -142,10 +142,7 @@ describe("processing reports the blocks it commits", () => {
     const committed: string[] = [];
     await inInstalledNode(state)(
       Effect.gen(function* () {
-        const alarms = Metric.value(
-          Metric.tagged(landedBlockLocalFaultCounter, "kind", "local_fault"),
-        ).pipe(Effect.map(({ count }) => count));
-        const before = yield* alarms;
+        const before = yield* localFaultAlarms();
         // The store dropped the installed ledger.
         yield* Effect.promise(() => store.retain(new Set()));
         const process = () =>
@@ -157,7 +154,7 @@ describe("processing reports the blocks it commits", () => {
         expect(isRetriedHold(held!)).toBe(true);
         expect(localFaultSubject(held!)).toBe(a.hash);
         expect(held?.detail).toContain(genesisState.utxoRoot);
-        expect((yield* alarms) - before).toBe(1n);
+        expect((yield* localFaultAlarms()) - before).toBe(1n);
         expect(committed).toEqual([]);
         expect(yield* retrieveRows).toHaveLength(0);
 

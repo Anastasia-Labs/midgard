@@ -4,30 +4,18 @@ const hooks = vi.hoisted(() => ({
   binding: undefined as unknown,
   authority: undefined as unknown,
 }));
-vi.mock("../src/workflow/deployment-manifest-binding.js", async (load) => ({
-  ...(await load<
-    typeof import("../src/workflow/deployment-manifest-binding.js")
-  >()),
-  bindFraudProofWorkflowDeployment: async () => hooks.binding,
-}));
-vi.mock("../src/workflow/family-l1-observation.js", async (load) => {
-  const actual =
-    await load<typeof import("../src/workflow/family-l1-observation.js")>();
-  return {
-    ...actual,
-    createFraudProofFamilyL1ObservationPort: (
-      input: Parameters<
-        typeof actual.createFraudProofFamilyL1ObservationPort
-      >[0],
-    ) =>
-      actual.createFraudProofFamilyRawL1ObservationPort({
-        ...input,
-        authority: hooks.authority as Parameters<
-          typeof actual.createFraudProofFamilyRawL1ObservationPort
-        >[0]["authority"],
-      }),
-  };
-});
+vi.mock("../src/workflow/deployment-manifest-binding.js", async (load) =>
+  (await import("./support/installed-application-mocks.js")).mockBinding(
+    await load(),
+    hooks,
+  ),
+);
+vi.mock("../src/workflow/family-l1-observation.js", async (load) =>
+  (await import("./support/installed-application-mocks.js")).mockObservation(
+    await load(),
+    hooks,
+  ),
+);
 
 import {
   kindOf,

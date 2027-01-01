@@ -1,6 +1,7 @@
 import {
   encodeMidgardFieldPreimage,
   midgardFieldCommitment,
+  midgardFieldItemWidthIsLegal,
 } from "@al-ft/midgard-core";
 import {
   acceptedVerdictSubject,
@@ -13,10 +14,8 @@ import {
   classifyFieldItemWidthFinding,
   encodeFieldItemWidthAuthenticatedItem,
   encodeFieldItemWidthBoundCoordinate,
-  FIELD_ITEM_WIDTH_ILLEGAL_MAX_OUTPUT_BYTES,
   FieldItemWidthAuthenticatedItemSchema,
   fieldItemWidthEvidenceCloses,
-  fieldItemWidthIsIllegal,
   prepareFieldItemWidthEvidence,
 } from "../src/field-item-width-illegal/field-item-width-illegal.js";
 import { FieldItemWidthStep02ArgsSchema } from "../src/field-item-width-illegal/schemas.js";
@@ -43,7 +42,7 @@ const rejected = (fieldIndex: number, itemIndex: number) =>
 const evidence = ({
   subject = accepted,
   fieldIndex = 2n,
-  item = Buffer.alloc(FIELD_ITEM_WIDTH_ILLEGAL_MAX_OUTPUT_BYTES + 1, 7),
+  item = Buffer.alloc(16_385, 7),
 }: {
   readonly subject?: typeof accepted;
   readonly fieldIndex?: bigint;
@@ -59,12 +58,12 @@ const evidence = ({
 
 describe("fieldItemWidthIllegal V1 semantics and evidence", () => {
   it("matches both decisive arms and their adjacent boundaries", () => {
-    expect(fieldItemWidthIsIllegal(2, 16_384)).toBe(false);
-    expect(fieldItemWidthIsIllegal(2, 16_385)).toBe(true);
-    expect(fieldItemWidthIsIllegal(5, 0)).toBe(true);
-    expect(fieldItemWidthIsIllegal(5, 1)).toBe(false);
-    expect(fieldItemWidthIsIllegal(4, 28)).toBe(false);
-    expect(fieldItemWidthIsIllegal(4, 27)).toBe(true);
+    expect(midgardFieldItemWidthIsLegal(2, 16_384)).toBe(true);
+    expect(midgardFieldItemWidthIsLegal(2, 16_385)).toBe(false);
+    expect(midgardFieldItemWidthIsLegal(5, 0)).toBe(false);
+    expect(midgardFieldItemWidthIsLegal(5, 1)).toBe(true);
+    expect(midgardFieldItemWidthIsLegal(4, 28)).toBe(true);
+    expect(midgardFieldItemWidthIsLegal(4, 27)).toBe(false);
   });
 
   it("proves wrongful acceptance and wrongful forced rejection", () => {

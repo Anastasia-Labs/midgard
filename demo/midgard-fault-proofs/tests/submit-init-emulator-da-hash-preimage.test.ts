@@ -221,7 +221,6 @@ describe("da-hash-preimage fault-proof emulator lifecycle", () => {
     expect(step01Result.committedLeafByteCount).toBe(
       fixture.committedLeafValueCbor.length / 2,
     );
-    expect(step01Result.committedLeafByteCount).toBeGreaterThan(0);
     await expect(
       proverLucid.utxosAtWithUnit(
         initResult.firstStepAddress,

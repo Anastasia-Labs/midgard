@@ -53,12 +53,14 @@ import {
   REASON,
   registeredContracts,
   signedNativeTx,
-  witnessSetCompactHex,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
 import { submitScanWithForeignCertificate } from "./spend-input-signer-missing-lifecycle.submit-scan-with-foreign-certificate.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { transitionTraceOutRef } from "./support/emulator/header-fixtures.js";
-import { makeNativeTx } from "./support/emulator/native-tx.js";
+import {
+  makeNativeTx,
+  witnessSetCompactCborHex,
+} from "./support/emulator/native-tx.js";
 import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 
 describe("spendInputSignerMissing registered-chain lifecycle", () => {
@@ -428,7 +430,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
           nativeTxCompactCbor: encodeMidgardNativeTxCompact(
             foreignTx.compact,
           ).toString("hex"),
-          witnessSetCompactCbor: witnessSetCompactHex(foreignTx),
+          witnessSetCompactCbor: witnessSetCompactCborHex(foreignTx),
         },
         referenceScriptUtxo: references[3]!,
         certificateReference,

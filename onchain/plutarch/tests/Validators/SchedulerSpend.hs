@@ -74,9 +74,6 @@ upperOf a = a + 59_999
 
 -- Data builders ----------------------------------------------------------------------
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 activeOperator :: BuiltinByteString -> Integer -> Data
 activeOperator op t = Constr 1 [bData op, I t]
 

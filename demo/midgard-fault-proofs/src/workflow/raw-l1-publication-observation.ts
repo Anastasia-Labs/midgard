@@ -1,6 +1,8 @@
+import { canonicalPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 
 import { nextViewOf } from "./next-state.js";
+import { mintQuantity } from "./raw-l1-family-derivation.state-queue-topology.js";
 import type { FraudProofRawL1SnapshotAuthority } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
@@ -26,13 +28,6 @@ export interface FraudProofAuthenticatedPublicationObserver {
     readonly expectedReferenceOutRef?: string;
   }): Promise<FraudProofAuthenticatedPublicationObservation>;
 }
-
-const mintQuantity = (body: CML.TransactionBody, unit: string): bigint => {
-  const assets = body
-    .mint()
-    ?.get_assets(CML.ScriptHash.from_hex(unit.slice(0, 56)));
-  return assets?.get(CML.AssetName.from_hex(unit.slice(56))) ?? 0n;
-};
 
 /**
  * Authenticates one content publication at an authenticated canonical Kupo/Ogmios point.
@@ -85,10 +80,9 @@ export const createFraudProofAuthenticatedPublicationObserver = ({
       const output = CML.TransactionOutput.from_cbor_hex(candidate.outputCbor);
       const decoded = coreToTxOutput(output);
       if (
-        candidate.datumCbor !==
-          CML.PlutusData.from_cbor_hex(
-            input.expectedDatumCbor,
-          ).to_canonical_cbor_hex() ||
+        candidate.datumCbor === null ||
+        canonicalPlutusDataCbor(candidate.datumCbor) !==
+          canonicalPlutusDataCbor(input.expectedDatumCbor) ||
         output.datum_hash() !== undefined ||
         candidate.referenceScriptCbor !== null ||
         (input.expectedUnit === undefined

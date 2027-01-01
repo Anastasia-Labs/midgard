@@ -18,31 +18,26 @@ import "./helpers/follower-emulator-installed.js";
 import { eventProjectionConfigFromContracts } from "@al-ft/midgard-l1-follower/events";
 import * as SDK from "@al-ft/midgard-sdk/operators";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import { generateSeedPhrase, walletFromSeed } from "@lucid-evolution/lucid";
-import { Effect, Layer, Ref } from "effect";
+import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { operatorWatchdogTick } from "../src/fibers/operator-watchdog.js";
 import { clearSlotAwareDueWork } from "../src/fibers/slot-aware-due-work.js";
 import { forcedOrderConfigFromContracts } from "../src/forced-orders/config.js";
 import { neglectedEventSourcesOf } from "../src/l1-operator-set/neglected-event.js";
-import { NodeConfig } from "../src/services/config.make-config.js";
-import { Database } from "../src/services/database.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { Lucid } from "../src/services/lucid.js";
-import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import { planTakeoverProgram } from "../src/transactions/operators/takeover.js";
 import { awaitEmulatorTipPastDeadline } from "./helpers/emulator-observed-tip.js";
 import { publishEmulatorOperatorSet } from "./helpers/emulator-operator-set.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
 import {
   appointFirstSchedulerOperator,
-  fetchSchedulerDatum,
   initOperatorInactivityFixture,
+  shiftHolder,
   submitNeglectedDeposit,
   submitUnauthenticatedHistoryNodeCopy,
 } from "./helpers/operator-inactivity.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import { watchdogNodeLayer } from "./helpers/watchdog-node-layer.js";
 import { resetApplicationTables } from "./utils.js";
 
 describe("operator watchdog strike evidence", () => {
@@ -78,12 +73,6 @@ describe("operator watchdog strike evidence", () => {
     // Due at the observed tip: the strike's lower bound is past the
     // threshold, and submit admits it once the tip is the margin past that.
     awaitEmulatorTipPastDeadline(fixture.emulator, early.plan.thresholdMs);
-    const shiftHolder = async (): Promise<string | null> => {
-      const datum = await fetchSchedulerDatum(fixture);
-      return datum === "NoActiveOperators"
-        ? null
-        : datum.ActiveOperator.operator;
-    };
 
     const citationOf = SDK.neglectedUserEventCitationId;
     clearSlotAwareDueWork("operator_watchdog", "takeover");
@@ -125,7 +114,9 @@ describe("operator watchdog strike evidence", () => {
         });
         yield* operatorWatchdogTick;
         const refused = (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record;
-        const holderAfterRefusal = yield* Effect.promise(shiftHolder);
+        const holderAfterRefusal = yield* Effect.promise(() =>
+          shiftHolder(fixture),
+        );
         yield* operatorWatchdogTick;
         const struck = (yield* Ref.get(globals.OPERATOR_WATCHDOG)).record;
         return {
@@ -136,38 +127,7 @@ describe("operator watchdog strike evidence", () => {
           holderAfterRefusal,
           struck,
         };
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            Globals.Default,
-            // The follower facts the operator set reads.
-            Database.layer,
-            Layer.succeed(Lucid, {
-              api: fixture.lucid,
-              operatorMainAddress: successor.address,
-              operatorMergeAddress: walletFromSeed(generateSeedPhrase(), {
-                network: "Custom",
-              }).address,
-              referenceScriptsAddress: fixture.referenceScriptsAddress,
-              switchToOperatorsMainWallet: Effect.sync(() =>
-                fixture.lucid.selectWallet.fromSeed(successor.seedPhrase),
-              ),
-              switchToOperatorsMergingWallet: Effect.void,
-            } as unknown as Lucid),
-            Layer.succeed(
-              MidgardContracts,
-              fixture.contracts as unknown as MidgardContracts,
-            ),
-            Layer.succeed(
-              NodeConfig,
-              makeTestNodeConfig({
-                OPERATOR_WATCHDOG_ENABLED: true,
-                OPERATOR_WATCHDOG_PATIENCE_MS: 120_000,
-              }),
-            ),
-          ),
-        ),
-      ),
+      }).pipe(Effect.provide(watchdogNodeLayer(fixture, successor))),
     );
 
     // The later deposit's insertion re-created the first one's node, so the
@@ -190,9 +150,9 @@ describe("operator watchdog strike evidence", () => {
     ]);
     expect(outcome.struck.lastTakeoverKind).toBe("strike");
     expect(outcome.struck.lastTakeoverTxHash).not.toBeNull();
-    expect(await shiftHolder()).toBe(successor.keyHash);
+    expect(await shiftHolder(fixture)).toBe(successor.keyHash);
     const snapshot = await Effect.runPromise(
-      SDK.fetchOperatorDirectorySnapshotProgram(
+      SDK.fetchOperatorDirectoryTargetedProgram(
         fixture.lucid,
         fixture.contracts,
       ),

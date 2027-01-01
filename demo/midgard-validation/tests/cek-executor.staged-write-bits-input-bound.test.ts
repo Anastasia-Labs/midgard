@@ -1,7 +1,5 @@
 import { describe, it } from "vitest";
 
-import { constT, UPLCConst } from "../src/uplc-constant.js";
-import type { UPLCTerm } from "../src/uplc-term.js";
 import {
   builtBytes,
   bytesConstant,
@@ -14,6 +12,7 @@ import {
   type Operand,
 } from "./helpers/cek-staged-failure-rows.js";
 import { call } from "./helpers/cek-staged-route-terms.js";
+import { indicesConstant } from "./helpers/cek-write-bits-runs.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -27,11 +26,7 @@ const WRITE_BITS = 80n;
 const LONGEST = 65_536;
 
 const indices = (values: readonly bigint[]): Operand =>
-  constant(
-    UPLCConst.listOf(constT.int)(
-      values.map((value) => UPLCConst.int(value).value as never),
-    ) as UPLCTerm,
-  );
+  constant(indicesConstant(values));
 
 /** 131,072 bytes: protocol version 11 bounds appendByteString's arguments
  * at 65,536 bytes, so the input appends two halves. */

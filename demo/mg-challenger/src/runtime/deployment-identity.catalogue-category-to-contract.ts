@@ -1,5 +1,5 @@
 import {
-  DEPLOYMENT_MANIFEST_FRAUD_PROOF_CONTRACT_BY_CATEGORY,
+  type DEPLOYMENT_MANIFEST_FRAUD_PROOF_CONTRACT_BY_CATEGORY,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
@@ -7,11 +7,7 @@ import {
   recordKeyMismatch,
 } from "@al-ft/midgard-core/narrowing";
 
-export {
-  DEPLOYMENT_RELEASE_SIGNATURE_DOMAIN as WATCHER_DEPLOYMENT_IDENTITY_SIGNATURE_DOMAIN,
-  DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION as WATCHER_DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION,
-  SIGNED_DEPLOYMENT_RELEASE_SCHEMA_VERSION as WATCHER_SIGNED_DEPLOYMENT_IDENTITY_SCHEMA_VERSION,
-} from "@al-ft/midgard-core/deployment-release";
+export { SIGNED_DEPLOYMENT_RELEASE_SCHEMA_VERSION as WATCHER_SIGNED_DEPLOYMENT_IDENTITY_SCHEMA_VERSION } from "@al-ft/midgard-core/deployment-release";
 
 export const WATCHER_DEPLOYMENT_PROTOCOL_SCRIPT_AUTHORITY_SCHEMA_VERSION =
   "midgard-watcher-deployment-protocol-script-authority-v1" as const;
@@ -28,9 +24,6 @@ export const HEX_64 = /^[0-9a-f]{128}$/u;
 export const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
 
 const COMMITMENT_NAME = /^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$/u;
-
-export const CATALOGUE_CATEGORY_TO_CONTRACT =
-  DEPLOYMENT_MANIFEST_FRAUD_PROOF_CONTRACT_BY_CATEGORY;
 
 export const REFERENCE_SCRIPT_ROLES = Object.freeze(
   Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE),
@@ -158,7 +151,7 @@ export type WatcherFraudProofCatalogueIdentity = Readonly<{
   categories: Readonly<
     Partial<
       Record<
-        keyof typeof CATALOGUE_CATEGORY_TO_CONTRACT,
+        keyof typeof DEPLOYMENT_MANIFEST_FRAUD_PROOF_CONTRACT_BY_CATEGORY,
         Readonly<{ categoryId: string; scriptHash: string }>
       >
     >

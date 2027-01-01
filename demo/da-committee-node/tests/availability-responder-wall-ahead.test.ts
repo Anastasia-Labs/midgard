@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { runPlainAvailabilityResponderOperation } from "../src/availability/plain-response-run.js";
@@ -14,6 +13,11 @@ import {
   withResponseDeadline,
 } from "./helpers/availability-challenge.js";
 import { l1ClockAt } from "./helpers/l1-clock.js";
+import {
+  responderContext,
+  responderDeployment as deployment,
+  responderLucid,
+} from "./helpers/plain-responder.js";
 
 /**
  * The plain responder's deadline is decided on the committee's L1 clock
@@ -55,31 +59,7 @@ const ZERO_TIME = 1_700_000_000_000;
 const TIP_SLOT = 10_000;
 const TIP_MS = ZERO_TIME + TIP_SLOT * 1_000;
 
-const lucid = {
-  config: () => ({
-    slotConfig: { zeroTime: ZERO_TIME, zeroSlot: 0, slotLength: 1_000 },
-    protocolParameters: { collateralPercentage: 150 },
-  }),
-  unixTimeToSlot: (ms: number) => Math.floor((ms - ZERO_TIME) / 1_000),
-  slotToUnixTime: (slot: number) => ZERO_TIME + slot * 1_000,
-  wallet: () => ({ address: async () => "addr_test1responder" }),
-  utxosAt: async (): Promise<UTxO[]> => [
-    {
-      txHash: "77".repeat(32),
-      outputIndex: 0,
-      address: "addr_test1responder",
-      assets: { lovelace: 50_000_000n },
-    },
-  ],
-} as unknown as LucidEvolution;
-
-const deployment = {
-  parameters: {
-    max_publication_fee_lovelace: 500_000n,
-    max_settlement_fee_lovelace: 500_000n,
-    max_close_fee_lovelace: 1_000_000n,
-  },
-} as unknown as SDK.DaAvailabilityDeployment;
+const lucid = responderLucid(ZERO_TIME);
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -113,23 +93,7 @@ describe("plain responder deadline with the wall clock ahead of L1", () => {
     const dir = mkdtempSync(join(tmpdir(), "availability-wall-ahead-"));
     dirs.push(dir);
     const journal = openAvailabilityOperationJournal(join(dir, "ops.sqlite"));
-    const context: SDK.DaAvailabilityOperationContext = {
-      actor: "44".repeat(28),
-      hubOraclePolicyId: "55".repeat(28),
-      stateQueuePolicyId: "66".repeat(28),
-      journal,
-      minimumConfirmationDepth: 10,
-      transactionLimits: {
-        maxTxSize: 16_384,
-        maxTxExMem: 14_000_000n,
-        maxTxExSteps: 10_000_000_000n,
-        coinsPerUtxoByte: 4310n,
-        feeCeilings: {},
-      },
-      assertActuationCurrent: vi.fn(async () => {}),
-      observe: vi.fn(async () => ({ status: "unknown" as const, reason: "-" })),
-      submit: vi.fn(async () => "00".repeat(32)),
-    };
+    const context = responderContext(journal);
     try {
       await expect(
         runPlainAvailabilityResponderOperation(

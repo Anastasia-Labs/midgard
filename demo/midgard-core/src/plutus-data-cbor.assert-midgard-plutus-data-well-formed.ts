@@ -1,9 +1,9 @@
 import {
   encodeCborNodeWithDefiniteMaps,
-  isMidgardPlutusDataConstrTag,
   MIDGARD_PLUTUS_DATA_MAX_BYTES_CHUNK,
   type MidgardPlutusDataHead,
 } from "./plutus-data-cbor.encode-cbor-node-with-definite-maps.js";
+import { isMidgardPlutusDataConstrTag } from "./plutus-data-cbor.parse-array-item-ranges.js";
 import { parseCborNode } from "./plutus-data-cbor.parse-cbor-node.js";
 
 const readMidgardPlutusDataHead = (

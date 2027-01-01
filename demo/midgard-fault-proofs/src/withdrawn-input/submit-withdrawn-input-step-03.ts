@@ -258,12 +258,12 @@ export const buildWithdrawnInputStep03 = async ({
 
   const computationThreadMintCarriage = witnessMintingPolicyCarriage({
     script: contracts.computationThread.mintingScript,
-    referenceUtxo: witnessReferenceScripts?.computationThreadMint,
+    referenceUtxo: witnessReferenceScripts.computationThreadMint,
     label: "withdrawn-input step-03 computation-thread mint",
   });
   const fraudProofMintCarriage = witnessMintingPolicyCarriage({
     script: contracts.fraudProof.mintingScript,
-    referenceUtxo: witnessReferenceScripts?.fraudProofMint,
+    referenceUtxo: witnessReferenceScripts.fraudProofMint,
     label: "withdrawn-input step-03 fraud-proof mint",
   });
   const referenceInputs = uniqueUtxos([
@@ -272,7 +272,7 @@ export const buildWithdrawnInputStep03 = async ({
     ...computationThreadMintCarriage.referenceInputs,
     ...fraudProofMintCarriage.referenceInputs,
   ]);
-  const base = funding.tx
+  const tx = funding.tx
     .collectFrom([threadUtxo], spendRedeemer)
     .readFrom([...referenceInputs])
     .mintAssets({ [threadToken.unit]: -1n }, threadBurnRedeemer)
@@ -285,9 +285,6 @@ export const buildWithdrawnInputStep03 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(base),
-  );
   const signed = await completeStep(tx, funding);
   if (
     layout === undefined ||
@@ -304,12 +301,12 @@ export const buildWithdrawnInputStep03 = async ({
       },
       {
         role: "V1 fraud-proof computation-thread minting",
-        utxo: witnessReferenceScripts?.computationThreadMint,
+        utxo: witnessReferenceScripts.computationThreadMint,
         expectedScript: contracts.computationThread.mintingScript,
       },
       {
         role: "V1 fraud-proof token minting",
-        utxo: witnessReferenceScripts?.fraudProofMint,
+        utxo: witnessReferenceScripts.fraudProofMint,
         expectedScript: contracts.fraudProof.mintingScript,
       },
     ],

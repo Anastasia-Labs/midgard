@@ -4,11 +4,7 @@
 
 A control is 'PTraverseControl': the 9-element @PBuiltinList PData@ of
 @[version, stage, source_start, source_length, offset, frame_root, integer,
-bytes, result]@, giving O(1) conversion from/to @Constr 0 [9 items]@ and
-completing slice 3 of 3 of the @cek-data@ kernel alongside
-"Midgard.Lib.CekData.BlobFrontier", "Midgard.Lib.CekData.SourceBlob",
-"Midgard.Lib.CekData.Frame", "Midgard.Lib.CekData.Bytes", and
-"Midgard.Lib.CekData.Integer".
+bytes, result]@, giving O(1) conversion from/to @Constr 0 [9 items]@.
 
 Optimisations over the Aiken source:
 

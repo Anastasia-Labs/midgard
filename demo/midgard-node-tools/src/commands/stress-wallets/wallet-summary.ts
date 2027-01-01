@@ -1,6 +1,5 @@
 import {
   artifactDecimal,
-  artifactExactString,
   artifactHash32,
   artifactInteger,
   artifactIsoTimestamp,
@@ -51,20 +50,20 @@ export const parseStressWalletSummaryArtifact = (
     );
   }
   const index = artifactInteger(raw.index, `${label}.index`, 1);
-  const walletId = artifactExactString(raw.walletId, `${label}.walletId`);
+  const walletId = requiredString(raw.walletId, `${label}.walletId`);
   if (walletId !== stressWalletId(index)) {
     throw new Error(`${label}.walletId must bind index.`);
   }
-  const envName = artifactExactString(raw.envName, `${label}.envName`);
+  const envName = requiredString(raw.envName, `${label}.envName`);
   if (
     !ENV_NAME_PATTERN.test(envName) ||
     !envName.endsWith(`_${walletIndexLabel(index)}`)
   ) {
     throw new Error(`${label}.envName must be canonical and bind index.`);
   }
-  const networkText = artifactExactString(raw.network, `${label}.network`);
+  const networkText = requiredString(raw.network, `${label}.network`);
   const network = parseStressWalletNetwork(networkText, {});
-  const paymentKeyHash = artifactExactString(
+  const paymentKeyHash = requiredString(
     raw.paymentKeyHash,
     `${label}.paymentKeyHash`,
   );
@@ -83,7 +82,7 @@ export const parseStressWalletSummaryArtifact = (
       latestFunding.lovelacePerWallet,
       `${label}.latestFunding.lovelacePerWallet`,
     );
-    artifactExactString(
+    requiredString(
       latestFunding.nodeEndpoint,
       `${label}.latestFunding.nodeEndpoint`,
     );
@@ -126,10 +125,10 @@ export const parseStressWalletSummaryArtifact = (
     index,
     envName,
     network,
-    l2Address: artifactExactString(raw.l2Address, `${label}.l2Address`),
+    l2Address: requiredString(raw.l2Address, `${label}.l2Address`),
     paymentKeyHash,
     createdAt: artifactIsoTimestamp(raw.createdAt, `${label}.createdAt`),
-    path: artifactExactString(raw.path, `${label}.path`),
+    path: requiredString(raw.path, `${label}.path`),
     ...(latestFunding === undefined ? {} : { latestFunding }),
   };
 };

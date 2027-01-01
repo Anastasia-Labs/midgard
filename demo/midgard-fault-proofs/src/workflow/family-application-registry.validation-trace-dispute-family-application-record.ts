@@ -15,8 +15,6 @@ import {
 } from "./family-application-registry.resolve-roster-parts.js";
 import { CORE_WITNESS_ROLES } from "./family-definition.family-adapter-arm.js";
 
-const WITNESS_ROLES = CORE_WITNESS_ROLES;
-
 const REQUIRES = Object.freeze(["replayContext"] as const);
 
 /**
@@ -39,7 +37,7 @@ export const VALIDATION_TRACE_DISPUTE_FAMILY_APPLICATION_RECORD =
     category: "validationTraceDispute",
     roster: Object.freeze({
       ...VALIDATION_TRACE_DISPUTE_REFERENCE_SCRIPTS,
-      ...Object.fromEntries(WITNESS_ROLES.map((role) => [role, role])),
+      ...Object.fromEntries(CORE_WITNESS_ROLES.map((role) => [role, role])),
       ...VALIDATION_TRACE_ONE_STEP_REFERENCE_SCRIPTS,
     }),
     requires: REQUIRES,
@@ -52,7 +50,7 @@ export const VALIDATION_TRACE_DISPUTE_FAMILY_APPLICATION_RECORD =
             references,
             rolesOf(VALIDATION_TRACE_DISPUTE_REFERENCE_SCRIPTS),
           ),
-          witnesses: resolvedRoles(references, WITNESS_ROLES),
+          witnesses: resolvedRoles(references, CORE_WITNESS_ROLES),
           oneStep: resolvedRoles(
             references,
             rolesOf(VALIDATION_TRACE_ONE_STEP_REFERENCE_SCRIPTS),

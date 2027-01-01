@@ -279,12 +279,11 @@ export const buildNativeScriptDecodingStep01BindNormal = async ({
           membershipProofCbor: txInclusion.txMembershipProofCbor,
         }),
       );
-  const paid = withCarriage.pay.ToContract(
+  const completedTx = withCarriage.pay.ToContract(
     contracts.steps[1].spendingScriptAddress,
     { kind: "inline", value: step02Datum },
     threadAssets,
   );
-  const completedTx = inclusionCarriage.attach(paid);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

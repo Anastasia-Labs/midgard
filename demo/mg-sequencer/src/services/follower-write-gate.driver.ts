@@ -62,7 +62,7 @@ export const drainFollowerWriters = (timeout: Duration.DurationInput) =>
     const globals = yield* Globals;
     const local = yield* Ref.get(globals.FOLLOWER_WRITE_GATE);
     const producers = [...local.producers];
-    const drained = yield* Effect.all(producers.map(Deferred.await), {
+    return yield* Effect.all(producers.map(Deferred.await), {
       concurrency: "unbounded",
       discard: true,
     }).pipe(
@@ -72,7 +72,6 @@ export const drainFollowerWriters = (timeout: Duration.DurationInput) =>
         onTimeout: () => false,
       }),
     );
-    return drained;
   });
 
 /** Keeps the recompute pending, with why it cannot finish yet. */

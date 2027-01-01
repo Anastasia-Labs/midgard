@@ -29,6 +29,7 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { H32Schema } from "../common.js";
 import { L2TransactionSource } from "../ledger-state.js";
+import { indexedConstructorObject } from "./indexed-constructor-object.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
@@ -340,17 +341,6 @@ export const daHashPreimageEvidenceFromCommittedLeaf = ({
 };
 
 // ## On-chain schemas (positional agreement with Plutarch step modules)
-
-const indexedConstructorObject = <T extends ReturnType<typeof Data.Object>>(
-  index: number,
-  schema: T,
-): T =>
-  ({
-    ...schema,
-    anyOf: [
-      { ...(schema.anyOf as readonly Record<string, unknown>[])[0], index },
-    ],
-  }) as unknown as T;
 
 const oversizedStep01CommonFields = {
   input_index: Data.Integer(),

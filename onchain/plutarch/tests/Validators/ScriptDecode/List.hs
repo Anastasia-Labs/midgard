@@ -3,21 +3,12 @@ module Validators.ScriptDecode.List (tests) where
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Char8 qualified as BC
-import Midgard.Lib.Data (pconstrOf)
-import Midgard.Lib.ScriptDecode.Bulk (emptyListSummary, emptyPairSummary, pcompile, pshapeOf)
+import Midgard.Lib.ScriptDecode.Bulk (emptyListSummary, emptyPairSummary)
 import Midgard.Lib.ScriptDecode.BytesStep (pbytesTick)
-import Midgard.Lib.ScriptDecode.Exec (Env (..), penv)
 import Midgard.Lib.ScriptDecode.TermStep (ptermTick)
-import Midgard.Scripts (compiled)
-import Plutarch.Evaluate (applyArguments, evalScript')
-import Plutarch.Prelude (PData, PInteger, Term, pasByteStr, pasInt, pconstant, plam, (#))
-import Plutarch.Script (Script (Script))
-import Plutarch.Unsafe (punsafeBuiltin)
-import PlutusCore qualified as PLC
 import PlutusLedgerApi.V3
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
-import UntypedPlutusCore qualified as UPLC
 import Validators.ScriptDecode.ListFixtures
 import Validators.ScriptDecode.ListGolden qualified as G
 import Validators.ScriptDecode.StakeFixtures
@@ -459,28 +450,3 @@ valueTick r m frames = case (m, controlOf m) of
             let held = listFrame e (t == 11) count memory : (if count > 0 then frame 20 [I c, I count, I units] : fs else fs)
              in if null rest then Just (at', held, Constr 10 [e]) else descendLists (at' + 1) held e rest
       _ -> Nothing
-
--- | The stop path of the port's scan decoder of a type at a bit, with a tick's units.
-pathOf :: Run -> Data -> Integer -> Maybe [Data]
-pathOf r ty origin =
-  case evalScript' limit (applyArguments pathScript [B r.script, I r.flatStart, I r.flatLength, I (toInteger (BS.length r.script)), ty, I origin]) of
-    (Right (Script (UPLC.Program _ _ (UPLC.Constant _ (PLC.Some (PLC.ValueOf PLC.DefaultUniData d))))), _, _) -> case d of
-      Constr 1 [List path] -> Just path
-      _ -> Nothing
-    _ -> Nothing
-  where
-    limit = ExBudget (ExCPU 10_000_000_000) (ExMemory 10_000_000_000)
-
-pathScript :: Script
-pathScript = compiled $ plam $ \bytes flatStart flatLength byteLength ty origin ->
-  penv (pasByteStr # bytes) (pasInt # flatStart) (pasInt # flatLength) (pasInt # byteLength) $ \env ->
-    pcompile
-      # env.window
-      # env.flatBits
-      # env.flatLength
-      # (pshapeOf # ty)
-      # (pasInt # origin)
-      # (pasInt # origin)
-      # (512 :: Term s PInteger)
-      # plam (\_ _ _ -> pconstant (Constr 0 []) :: Term s PData)
-      # plam (\path -> pconstrOf 1 [punsafeBuiltin PLC.ListData # path])

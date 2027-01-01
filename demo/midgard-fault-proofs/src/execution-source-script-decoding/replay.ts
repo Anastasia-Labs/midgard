@@ -7,7 +7,6 @@ import { computeMidgardNativeTxId } from "@al-ft/midgard-core";
 import { decodeMidgardForcedTxCompact } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
 import { directPurposeArtifactFamily } from "../direct-purpose-family/artifact-family.js";
 import {
@@ -66,7 +65,6 @@ export const prepareExecutionSourceScriptDecodingReplay = async ({
   coordinate,
 }: {
   readonly current: TransitionTraceReconstruction;
-  readonly predecessor?: Ledger;
   readonly coordinate: ExecutionSourceScriptDecodingCoordinate;
 }) => {
   if (coordinate.sourceKind !== 1) return null;
@@ -141,7 +139,6 @@ export const prepareExecutionSourceScriptDecodingReplay = async ({
         }),
       }),
       fields: [],
-      eventKeyCbor: Data.to(eventKey, SDK.EventKey),
     };
     return executionSourceScriptDecodingDetection(material) === null
       ? null
@@ -160,7 +157,6 @@ export const prepareExecutionSourceScriptDecodingReplay = async ({
 
 export const detectExecutionSourceScriptDecodingReplay = async ({
   block,
-  predecessor,
 }: {
   readonly block: CanonicalBlockEvidence;
   readonly predecessor?: Ledger;
@@ -174,7 +170,6 @@ export const detectExecutionSourceScriptDecodingReplay = async ({
     const prepared = await prepareExecutionSourceScriptDecodingReplay({
       current,
       coordinate,
-      ...(predecessor === undefined ? {} : { predecessor }),
     });
     return prepared === null
       ? null

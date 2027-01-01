@@ -41,12 +41,10 @@ import {
   createHttpRateLimiter,
   type HttpRateRefusal,
 } from "./listen-http-rate-limit.js";
-export { HTTP_RESPONSE_MAX_BYTES } from "../services/http-resource-limits.js";
 export {
   httpClientIdentity,
   httpPeerIdentity,
   type HttpRequestHeaders,
-  isTrustedProxyRequest,
 } from "./listen-http-ingress.identity.js";
 
 export const HTTP_QUERY_MAX_BYTES = 2_048;

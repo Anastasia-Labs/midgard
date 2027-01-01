@@ -18,7 +18,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as family from "../src/missing-signature/index.js";
 import { buildRemoveFraudulentBlock } from "../src/remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { normalizeWorkflowJson } from "../src/workflow/identity.js";
-import { unsafeCreateMissingSignatureTransactionPortForTest } from "../src/workflow/missing-signature.create-manifest-bound-missing-signature-workflow.js";
+import { createBoundTransactionPort } from "../src/workflow/missing-signature.create-bound-transaction-port.js";
 import { createMissingSignatureFieldPrerequisite } from "../src/workflow/missing-signature.create-missing-signature-field-prerequisite.js";
 import { MISSING_SIGNATURE_ARTIFACT } from "../src/workflow/missing-signature.parse-artifact.js";
 import { missingSignatureObservation } from "../src/workflow/missing-signature-state.js";
@@ -113,7 +113,7 @@ describe("missing-signature accepted-path field carriage", () => {
     harness.emulator.awaitBlock(1);
     /** A new watcher process: its port and prerequisite, nothing else. */
     const process = () => ({
-      port: unsafeCreateMissingSignatureTransactionPortForTest({
+      port: createBoundTransactionPort({
         config: {
           lucid: harness.proverLucid,
           blueprint: harness.realBlueprint,

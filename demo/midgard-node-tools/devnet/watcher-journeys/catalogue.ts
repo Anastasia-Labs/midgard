@@ -1,5 +1,3 @@
-import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
-
 import type { JourneyCategory, JourneyFixture } from "./fixture.js";
 import { JOURNEY_HISTORY_FIXTURES } from "./history-fixtures.js";
 import { JOURNEY_SCRIPT_FIXTURES } from "./script-fixtures.js";
@@ -66,9 +64,6 @@ export const JOURNEY_FIXTURE_OWNERS = {
   doubleWithdraw: "history",
   withdrawnInput: "history",
 } as const satisfies Record<JourneyCategory, JourneyFixtureOwner>;
-
-export const JOURNEY_CATEGORIES: readonly JourneyCategory[] =
-  FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER;
 
 // Registration is separate from assignment: an assigned family is not evidence
 // that its fixture or automatic live journey has passed.

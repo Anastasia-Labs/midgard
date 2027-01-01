@@ -2,15 +2,14 @@
  * The follower write gate's row (`node_follower_write_gate`) as
  * the follower-change driver leaves it, for tests whose subject reads it
  * (the settlement fence) or writes under a producer's permit: open at an
- * applied view, or held by a pending recompute. A test of the driver's own
- * writes runs a driver instead (`driver-recompute.ts`).
+ * applied view. A test of the driver's own writes runs a driver instead
+ * (`driver-recompute.ts`).
  */
 import type { View } from "@al-ft/midgard-l1-follower";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import {
-  DRIVER_RECOMPUTE_PENDING,
   type FollowerDriverPermit,
   type FollowerWritePermit,
   gateViewOf,
@@ -37,16 +36,6 @@ export const openFollowerWriteGate = openFollowerWriteGateAt({
   point: { slot: 10, hash: new Uint8Array(32).fill(0xb1) },
   height: 1,
 } as View);
-
-/** Marks a driver recompute pending, as the driver's next recompute does. */
-export const holdFollowerWriteGate = (detail: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE node_follower_write_gate
-      SET epoch = epoch + 1, pending_reason = ${DRIVER_RECOMPUTE_PENDING},
-        pending_detail = ${detail}, updated_at = NOW()
-      WHERE singleton`;
-  });
 
 /**
  * Two follower-change drivers' capabilities at one follower view: `stale`

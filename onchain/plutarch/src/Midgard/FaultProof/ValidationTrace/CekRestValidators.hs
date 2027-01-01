@@ -18,7 +18,7 @@ spend redeemers and read/update output datums (@CoreBound@, @WinningResolution@,
 @PreparedValidationResolutionStateV1@); they never decode spend redeemers. All
 output datums match Aiken's wire layout byte for byte, all 5 spend validators
 enforce D2 same-name sibling-thread uniqueness through
-'pcontinueValidationTrace' / 'pthreadInput', and both yield withdrawals in
+'pcontinueValidationTraceUnpacked' / 'pthreadInput', and both yield withdrawals in
 'vtCekExecutionSelectionSemanticV1' are strictly forced with 'pevaluated'.
 -}
 module Midgard.FaultProof.ValidationTrace.CekRestValidators (

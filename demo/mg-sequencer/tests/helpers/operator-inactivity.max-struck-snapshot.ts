@@ -7,6 +7,7 @@
  */
 import { loadOrCreateRunSharedFixture } from "@al-ft/midgard-test-support/run-shared-fixtures";
 
+import { snapshotEmulator } from "./emulator-chain-capture.js";
 import { followerEmulatorInstalled } from "./follower-emulator.js";
 import {
   type DeploymentSnapshot,
@@ -14,7 +15,6 @@ import {
   initOperatorInactivityFixture,
   type OperatorInactivityFixture,
   restoreOperatorInactivityFixture,
-  snapshotEmulator,
 } from "./operator-inactivity.build-deployment-snapshot.js";
 import { appointFirstSchedulerOperator } from "./operator-inactivity.prepare-inactivity-strike.js";
 import { strikeOperatorToMaxStrikes } from "./operator-inactivity.strike-operator-to-max-strikes.js";

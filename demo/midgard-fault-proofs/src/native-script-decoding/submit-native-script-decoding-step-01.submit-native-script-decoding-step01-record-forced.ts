@@ -44,7 +44,6 @@ export const buildNativeScriptDecodingStep01RecordForced = async ({
   readonly categoryId: string;
   readonly signer: ResolvedProverSigner;
   readonly threadOutRef: string;
-  /** 0 (wrongful acceptance) or 1 (wrongful rejection); fixed for the thread's life. */
   readonly referenceScriptUtxo: UTxO;
 }): Promise<NativeScriptDecodingStep01Build> => {
   const { threadUtxo, threadToken } =

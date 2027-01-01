@@ -57,7 +57,7 @@ import {
   ForcedTransactionsDB,
   WithdrawalsDB,
 } from "../database/index.js";
-import type { ForcedOrderConfig } from "../forced-orders/index.js";
+import type { ForcedOrderConfig } from "../forced-orders/config.js";
 import { readUserEvent } from "../l1-events/entries.js";
 import {
   canonicalSlotConfigForLucid,
@@ -460,7 +460,6 @@ export const foreignBlockReplayer = (deps: {
     replay,
     bind: bindRetainedForeignPayloads({
       fetchDa,
-
       authority: deps.availability,
       ...(deps.readNodeDatum === undefined
         ? {}

@@ -57,9 +57,6 @@ export const fakeClock = (start = T0) => {
     sleep: async (ms: number) => {
       t += ms;
     },
-    advance: (ms: number) => {
-      t += ms;
-    },
   };
 };
 

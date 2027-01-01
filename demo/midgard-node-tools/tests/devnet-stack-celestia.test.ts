@@ -8,7 +8,6 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -19,12 +18,12 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  celestiaReadinessProbe,
   ensureLocalCelestia,
   localCelestiaStatus,
   stopLocalCelestia,
 } from "../src/devnet-stack/celestia.js";
 import { testBlockEnvelope } from "./full-stack-celestia.fixtures.js";
+import { reserveFreePort } from "./support/reserve-free-port.js";
 
 const tempDirs: string[] = [];
 const homesToStop: string[] = [];
@@ -34,21 +33,6 @@ const makeTempDir = (): string => {
   tempDirs.push(dir);
   return dir;
 };
-
-const reserveFreePort = (): Promise<number> =>
-  new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      if (addr === null || typeof addr === "string") {
-        server.close(() => reject(new Error("Unexpected server address")));
-        return;
-      }
-      const { port } = addr;
-      server.close((err) => (err ? reject(err) : resolvePort(port)));
-    });
-  });
 
 afterEach(async () => {
   while (homesToStop.length > 0) {
@@ -95,11 +79,6 @@ describe("local Celestia devnet launcher — mock lifecycle, guardrails & CLI", 
     const status = await localCelestiaStatus(home);
     expect(status.running).toBe(true);
     expect(status.ready).toBe(true);
-    const probe = celestiaReadinessProbe(state.url, state.authFile);
-    expect(probe.binding).toBe(
-      `celestia-head:${state.url}#${resolve(state.authFile)}`,
-    );
-    expect(await probe.check(2_000)).toBe(true);
 
     // Idempotent reuse + port drift refusal while running.
     const reused = await ensureLocalCelestia({

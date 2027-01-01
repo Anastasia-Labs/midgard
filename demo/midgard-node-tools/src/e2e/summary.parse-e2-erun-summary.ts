@@ -4,7 +4,6 @@ import {
   type E2ERunSummary,
   type NextSafeAction,
   type RunVerdict,
-  stepTxObservations,
   type TransactionEvidence,
 } from "./summary.parse-step-retry-summary.js";
 
@@ -72,7 +71,7 @@ const stepHasUnresolvedTxObservation = (
   step: StepSummary,
   transactions: readonly TransactionEvidence[],
 ): boolean =>
-  stepTxObservations(step).some(
+  step.txObservations.some(
     (observation) =>
       unresolvedTransactionStatuses.has(observation.role) &&
       !hasReconciledTransactionHash(transactions, observation.txHash),

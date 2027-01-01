@@ -11,6 +11,5 @@ export {
   localUtxoAt,
   localUtxosFromTx,
   referenceOutputsByOutRef,
-  type ResolvedReferenceInputContext,
   resolveImportedReferenceInputs,
 } from "./imported-tx.resolve-imported-reference-inputs.js";

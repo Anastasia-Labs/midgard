@@ -1,28 +1,4 @@
-import { readFileSync } from "node:fs";
-
 import { CML } from "@lucid-evolution/lucid";
-
-type BlueprintValidator = {
-  readonly title: string;
-  readonly compiledCode: string;
-};
-
-const alwaysSucceedsBlueprint = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as {
-  readonly validators: readonly BlueprintValidator[];
-};
-
-export const alwaysSucceedsCompiledCode =
-  alwaysSucceedsBlueprint.validators.find(
-    (validator) => validator.title === "midgard.deposit_spend.else",
-  )?.compiledCode;
 
 export const optionalCborHex = (
   value: { readonly to_cbor_bytes: () => Uint8Array } | undefined,

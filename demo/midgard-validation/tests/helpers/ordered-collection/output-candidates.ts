@@ -1,6 +1,7 @@
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core";
 import { CML } from "@lucid-evolution/lucid";
 
+import { convergeFee } from "./fee-convergence.js";
 import { type SignedCardanoCollectionCandidate } from "./parameters.js";
 
 export const buildSignedCardanoOutputsCandidate = async ({
@@ -82,23 +83,13 @@ export const buildSignedCardanoOutputsCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_no_script_fee(signed.transaction, linearFee);
-    if (nextFee === fee) {
-      return {
-        requestedItemCount: requestedOutputCount,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Cardano outputs candidate ${requestedOutputCount.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) => CML.min_no_script_fee(transaction, linearFee),
+    requestedItemCount: requestedOutputCount,
+    label: "Cardano outputs",
+  });
 };
 
 const buildSignedCardanoInlineDataCandidate = async ({
@@ -177,23 +168,13 @@ const buildSignedCardanoInlineDataCandidate = async ({
     };
   };
 
-  let fee = BigInt(minFeeB);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const signed = makeSigned(fee);
-    const nextFee = CML.min_no_script_fee(signed.transaction, linearFee);
-    if (nextFee === fee) {
-      return {
-        requestedItemCount,
-        cborHex: signed.cborHex,
-        signedBytes: signed.cborHex.length / 2,
-        fee,
-      };
-    }
-    fee = nextFee;
-  }
-  throw new Error(
-    `Cardano ${diagnosticKind} candidate ${requestedItemCount.toString()} fee did not converge`,
-  );
+  return convergeFee({
+    minFeeB,
+    makeSigned,
+    nextFee: (transaction) => CML.min_no_script_fee(transaction, linearFee),
+    requestedItemCount,
+    label: `Cardano ${diagnosticKind}`,
+  });
 };
 
 /**

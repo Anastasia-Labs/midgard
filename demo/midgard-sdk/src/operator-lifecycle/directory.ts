@@ -110,9 +110,6 @@ export type OperatorDirectoryValidators = Pick<
   | "stateQueue"
 >;
 
-/**
- * Where an operator key currently lives in the directory.
- */
 const decodeNodeData = <TDatum>(
   view: LinkedListNodeView,
   schema: unknown,
@@ -355,20 +352,6 @@ export const fetchOperatorDirectoryTargetedProgram = (
     };
   });
 
-/**
- * Fetches the whole operator directory in one pass.
- *
- * Legacy alias retained for test callers; production callers should use
- * `fetchOperatorDirectoryCoreProgram` (when `stateQueueTail` is unused),
- * `fetchOperatorDirectoryWithTailProgram` (with an O(1) follower DB tail), or
- * `fetchOperatorDirectoryTargetedProgram`.
- */
-export const fetchOperatorDirectorySnapshotProgram = (
-  lucid: LucidEvolution,
-  validators: OperatorDirectoryValidators,
-): Effect.Effect<OperatorDirectorySnapshot, OperatorDirectorySnapshotError> =>
-  fetchOperatorDirectoryTargetedProgram(lucid, validators);
-
 // Node-key helpers
 
 /**
@@ -416,9 +399,6 @@ export const findTailNode = <TNode extends NodeWithDatum>(
   nodes: readonly TNode[],
 ): TNode | undefined => nodes.find((node) => node.datum.next === "Empty");
 
-/**
- * Returns the node whose own key equals `keyHex`.
- */
 export const findNodeByKey = <TNode extends NodeWithDatum>(
   nodes: readonly TNode[],
   keyHex: string,

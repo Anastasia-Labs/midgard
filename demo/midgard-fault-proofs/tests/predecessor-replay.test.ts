@@ -18,6 +18,12 @@ import {
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { singleLedgerAt } from "./support/predecessor-ledger.js";
 
+const DA_PROVENANCE = {
+  trustClass: "public_or_permissionless_da",
+  sourceId: "libp2p/predecessor-replay-test",
+  grade: "security",
+} as const;
+
 const evidenceFor = async () => {
   const transaction = buildFixtureTransaction({
     spendInputs: [outRefCbor(12, 0n)],
@@ -45,11 +51,7 @@ const evidenceFor = async () => {
   return await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation(fixture),
     payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-    daProvenance: {
-      trustClass: "public_or_permissionless_da",
-      sourceId: "libp2p/predecessor-replay-test",
-      grade: "security",
-    },
+    daProvenance: DA_PROVENANCE,
   });
 };
 
@@ -61,15 +63,10 @@ describe("production predecessor-relative complete replay V1", () => {
       prevHeaderHash: predecessor.headerHash,
       prevUtxosRoot: predecessor.header.utxosRoot,
     });
-    const daProvenance = {
-      trustClass: "public_or_permissionless_da",
-      sourceId: "libp2p/predecessor-replay-test",
-      grade: "security",
-    } as const;
     const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
       observation: authenticatedHeaderObservation(current),
       payloadEnvelopeCbor: current.payloadEnvelopeCbor,
-      daProvenance,
+      daProvenance: DA_PROVENANCE,
     });
     const context = {
       predecessor: await admitCompleteCanonicalReplayPredecessor({
@@ -110,11 +107,7 @@ describe("production predecessor-relative complete replay V1", () => {
     const currentEvidence = await canonicalBlockEvidenceFromVerifiedPayload({
       observation: authenticatedHeaderObservation(current),
       payloadEnvelopeCbor: current.payloadEnvelopeCbor,
-      daProvenance: {
-        trustClass: "public_or_permissionless_da",
-        sourceId: "libp2p/predecessor-replay-test",
-        grade: "security",
-      },
+      daProvenance: DA_PROVENANCE,
     });
     const admit = (
       entries: { outRef: Buffer; output: Buffer }[],
@@ -207,11 +200,7 @@ describe("production predecessor-relative complete replay V1", () => {
     const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
       observation: authenticatedHeaderObservation(current),
       payloadEnvelopeCbor: current.payloadEnvelopeCbor,
-      daProvenance: {
-        trustClass: "public_or_permissionless_da",
-        sourceId: "libp2p/predecessor-replay-test",
-        grade: "security",
-      },
+      daProvenance: DA_PROVENANCE,
     });
     const decision = await NON_EXISTENT_INPUT_COMPLETE_CANONICAL_REPLAY.replay(
       evidence,

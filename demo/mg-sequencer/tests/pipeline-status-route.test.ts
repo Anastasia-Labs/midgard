@@ -159,9 +159,6 @@ describe("GET /pipeline-status pending-finalization reporting", () => {
       [S.Applied]: "1",
       [S.Folded]: "1",
     });
-    expect(
-      Object.values(counts).reduce((sum, count) => sum + Number(count), 0),
-    ).toBe(4);
     expect(result.body.pendingBlockFinalizations.live).toBe("1");
     const oldestActive = result.body.pendingBlockFinalizations.oldestActive;
     expect(oldestActive).toMatchObject({

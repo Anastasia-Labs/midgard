@@ -13,8 +13,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { type BuildTxWithRedeemer, Data, toUnit } from "@lucid-evolution/lucid";
 
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import { witnessMintingPolicyCarriage } from "../witness-reference-scripts.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
@@ -145,10 +144,7 @@ export const buildFieldPreimageLengthTerminal = async ({
       ...ctCarriage.referenceInputs,
       ...proofCarriage.referenceInputs,
     ]);
-  const signed = await completeStep(
-    proofCarriage.attach(ctCarriage.attach(base)),
-    funding,
-  );
+  const signed = await completeStep(base, funding);
   if (layout === undefined || threadMintIndex === undefined)
     throw new Error(`${LABEL}: terminal layout did not resolve`);
   const resolved = layout;

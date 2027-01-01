@@ -299,10 +299,8 @@ export const setUpScene = async (
         SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + previous.headerHash,
       ),
       header: block.evidence.header,
-      hubOracle: setup.hubOracle,
       scheduler: setup.scheduler,
       activeOperatorNode,
-      activeOperatorNodeUnit: setup.activeOperatorNodeUnit,
     });
     expect(committed.successorHeaderHash).toBe(block.evidence.headerHash);
     activeOperatorNode = committed.activeOperatorNode;

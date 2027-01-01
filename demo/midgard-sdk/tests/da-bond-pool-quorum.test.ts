@@ -6,8 +6,6 @@
  * made with only their own key; the assembled transaction is then submitted
  * to the emulator, which checks every signature and required signer.
  */
-import "./da-bond-pool-quorum.setup-scene.js";
-
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";

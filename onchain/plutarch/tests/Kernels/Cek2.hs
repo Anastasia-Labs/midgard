@@ -174,21 +174,6 @@ rBuiltin t f n r = Constr 5 [I t, I f, I n, B r]
 rML :: ByteString -> Data
 rML r = Constr 6 [B r]
 
--- Independent blob root model for cek_proof_v1.bounded_blob_root_v1 (0..9215)
-branchHash :: ByteString -> ByteString -> Integer -> ByteString
-branchHash l r len = blake ("MidgardCekBlobBranchV1\x83" <> item l <> item r <> uint len)
-
-proofBlobRoot :: ByteString -> ByteString
-proofBlobRoot bs
-  | len <= 4095 = chunkHash bs
-  | len <= 8190 = branchHash (chunkHash (BS.take 4095 bs)) (chunkHash (BS.drop 4095 bs)) len
-  | len <= 9215 =
-      let left = branchHash (chunkHash (BS.take 4095 bs)) (chunkHash (BS.take 4095 (BS.drop 4095 bs))) 8190
-       in branchHash left (chunkHash (BS.drop 8190 bs)) len
-  | otherwise = error "proofBlobRoot: over 9215"
-  where
-    len = toInteger (BS.length bs)
-
 -- Independent Data summary model for leaf values
 leafBytesSummary :: ByteString -> Data
 leafBytesSummary b =

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  classifyLikelyBottleneck,
   classifyLikelyBottleneckWithEvidence,
   createPhaseRecorder,
   gaugeSlopePerSec,
@@ -87,7 +86,7 @@ describe("throughput benchmark utilities", () => {
 
   it("classifies benchmark client limits before node limits", () => {
     expect(
-      classifyLikelyBottleneck({
+      classifyLikelyBottleneckWithEvidence({
         submitted: 100,
         submitErrors: 0,
         acceptedDelta: 100,
@@ -104,7 +103,7 @@ describe("throughput benchmark utilities", () => {
         endCounters: {},
         waitForCommit: false,
         waitForMerge: false,
-      }),
+      }).label,
     ).toBe("benchmark-client limited");
   });
 
@@ -132,7 +131,7 @@ describe("throughput benchmark utilities", () => {
 
   it("classifies queue backlog separately from HTTP submission errors", () => {
     expect(
-      classifyLikelyBottleneck({
+      classifyLikelyBottleneckWithEvidence({
         submitted: 100,
         submitErrors: 0,
         acceptedDelta: 40,
@@ -145,11 +144,11 @@ describe("throughput benchmark utilities", () => {
         endCounters: { validationQueueDepth: 60 },
         waitForCommit: false,
         waitForMerge: false,
-      }),
+      }).label,
     ).toBe("queue scheduling limited");
 
     expect(
-      classifyLikelyBottleneck({
+      classifyLikelyBottleneckWithEvidence({
         submitted: 100,
         submitErrors: 1,
         acceptedDelta: 99,
@@ -162,7 +161,7 @@ describe("throughput benchmark utilities", () => {
         endCounters: {},
         waitForCommit: false,
         waitForMerge: false,
-      }),
+      }).label,
     ).toBe("HTTP ingress limited");
   });
 

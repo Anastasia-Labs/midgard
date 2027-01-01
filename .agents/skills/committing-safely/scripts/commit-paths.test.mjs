@@ -668,10 +668,4 @@ describe("negative self-tests: the assertions above can fail", () => {
       "a.txt",
     );
   });
-
-  test("the script's own refusal path is reachable: a no-op commit fails", () => {
-    const repo = makeRepo({ "a.txt": "a\n" });
-    const result = repo.commitPaths(["-m", "Nothing changed", "--", "a.txt"]);
-    assert.notEqual(result.code, 0);
-  });
 });

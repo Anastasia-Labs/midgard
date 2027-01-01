@@ -33,12 +33,12 @@ import {
 import {
   type Family,
   type Harness,
-  witnessSetCompactHex,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
 import {
   commitSlotForBlockTime,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
+import { witnessSetCompactCborHex } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
@@ -138,10 +138,8 @@ export const commitAcceptedBlock = async (
     contracts: harness.contracts,
     anchorBlockUnit: predecessor.stateQueueBlockUnit,
     header,
-    hubOracle: predecessor.hubOracle,
     scheduler: predecessor.scheduler,
     activeOperatorNode: predecessor.activeOperatorNode,
-    activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
   });
   const txInclusion = acceptedBlock.txInclusion;
   if (txInclusion === null)
@@ -149,7 +147,7 @@ export const commitAcceptedBlock = async (
   return {
     nativeTxId,
     compactCbor: acceptedBlock.nativeTxCompactCbor,
-    witnessSetCompactCbor: witnessSetCompactHex(nativeTx),
+    witnessSetCompactCbor: witnessSetCompactCborHex(nativeTx),
     txInclusion,
     preState: await eventPreState(acceptedBlock.reconstruction, target.header, {
       L2TransactionEventKey: { tx_id: nativeTxId },
@@ -218,10 +216,8 @@ export const commitForcedBlock = async (
     contracts: harness.contracts,
     anchorBlockUnit: predecessor.stateQueueBlockUnit,
     header,
-    hubOracle: predecessor.hubOracle,
     scheduler: predecessor.scheduler,
     activeOperatorNode: predecessor.activeOperatorNode,
-    activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
   });
   expect(setup.successorHeaderHash).toBe(
     await Effect.runPromise(hashBlockHeader(setup.header)),
@@ -290,10 +286,8 @@ export const commitEventChainBlock = async (
     contracts: harness.contracts,
     anchorBlockUnit: predecessor.stateQueueBlockUnit,
     header: block.evidence.header,
-    hubOracle: predecessor.hubOracle,
     scheduler: predecessor.scheduler,
     activeOperatorNode: predecessor.activeOperatorNode,
-    activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
   });
   // The queued header is the one the evidence authenticates.
   expect(setup.successorHeaderHash).toBe(block.evidence.headerHash);

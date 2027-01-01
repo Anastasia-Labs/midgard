@@ -3,7 +3,6 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
-import { sameBytes } from "./bytes.js";
 import { constrIndexIsOutOfRange } from "./cek-builtin.constr-data-index.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import { evaluateExpModBigInt } from "./cek-executor.semantic-failures.js";
@@ -328,9 +327,7 @@ export const verifySemanticBuiltinFailure = (
   if (tag === 43n) return node.kind !== "map";
   if (tag === 44n) return node.kind !== "list";
   if (tag === 45n) return node.kind !== "integer";
-  return node.kind === "bytes"
-    ? false
-    : sameBytes(source.payload.root, source.payload.root);
+  return node.kind !== "bytes";
 };
 
 export const verifyExpModSuccess = (

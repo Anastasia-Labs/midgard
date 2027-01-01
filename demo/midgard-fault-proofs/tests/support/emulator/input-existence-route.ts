@@ -1,12 +1,12 @@
 /** The registered four-step input-existence route on the emulator: publish
  * the family's step scripts, open the thread with `buildInit`, run the steps
- * before the decisive one, then either convict at step 04 or hand the refused
- * step (step 04 unless `atStep` names step 03) to the caller's refusal check
- * and confirm the thread is kept and no proof minted. The caller runs
- * `expectOnchainRefusal` itself so a traced pin is checked against the file
- * that declares it. `submitStep` replaces the local submitter, for a prover
- * that carries evidence the local submitter would not admit. `carriage`
- * names published, certified field bytes for a field too large to inline.
+ * before step 04, then either convict at step 04 or hand the refused step 04
+ * to the caller's refusal check and confirm the thread is kept and no proof
+ * minted. The caller runs `expectOnchainRefusal` itself so a traced pin is
+ * checked against the file that declares it. `submitStep` replaces the local
+ * submitter, for a prover that carries evidence the local submitter would not
+ * admit. `carriage` names published, certified field bytes for a field too
+ * large to inline.
  * Returns the measurement of every transaction the route submitted. */
 import type { UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
@@ -17,10 +17,8 @@ import { buildInit } from "../../../src/submit-init.submit-init.js";
 import { buildAndSubmit, type SubmittedStep } from "../submit-steps.js";
 import { network } from "./blueprints.js";
 import type { makeFaultProofEmulatorHarness } from "./harness.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./measurement.js";
+import { captureEmulatorSubmission } from "./measurement.js";
+import { checkStepFit } from "./proof-fit.js";
 import { publishPlainReferenceScriptUtxo } from "./reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./removal-deployment.build-removal-deployment-info.js";
 
@@ -28,12 +26,6 @@ type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 
 export const inputExistenceCategory = (field: 0 | 1) =>
   field === 0 ? "nonExistentInput" : "noReferenceInput";
-
-const checkFit = (measurement: CompleteSignedTransactionMeasurement) => {
-  expect(measurement.completeSignedBytes).toBeLessThanOrEqual(16_384);
-  expect(measurement.executionMemory).toBeLessThanOrEqual(13_200_000n);
-  expect(measurement.executionSteps).toBeLessThanOrEqual(8_000_000_000n);
-};
 
 export const runInputExistenceRoute = async ({
   h,
@@ -64,7 +56,6 @@ export const runInputExistenceRoute = async ({
     | Readonly<{ kind: "conviction" }>
     | Readonly<{
         kind: "refusal";
-        atStep?: 2 | 3;
         refuse: (step: () => Promise<unknown>) => Promise<unknown>;
       }>;
 }) => {
@@ -109,7 +100,7 @@ export const runInputExistenceRoute = async ({
       witnessReferenceScripts: h.witnessReferenceScripts,
     }),
   );
-  checkFit(init.measurement);
+  checkStepFit(init.measurement);
   const measurements = [init.measurement];
   let threadOutRef = `${init.result.txHash}#${init.result.firstStepOutputIndex}`;
   const send = (stepIndex: 0 | 1 | 2 | 3) =>
@@ -137,19 +128,16 @@ export const runInputExistenceRoute = async ({
       witnessReferenceScripts: h.witnessReferenceScripts,
       ...carriage,
     });
-  const decisive = outcome.kind === "refusal" ? (outcome.atStep ?? 3) : 3;
-  for (const index of decisive === 2
-    ? ([0, 1] as const)
-    : ([0, 1, 2] as const)) {
+  for (const index of [0, 1, 2] as const) {
     const submitted = await captureEmulatorSubmission(h.emulator, () =>
       send(index),
     );
-    checkFit(submitted.measurement);
+    checkStepFit(submitted.measurement);
     measurements.push(submitted.measurement);
     threadOutRef = submitted.result.nextThreadOutRef;
   }
   if (outcome.kind === "refusal") {
-    await outcome.refuse(() => send(decisive));
+    await outcome.refuse(() => send(3));
     // A refusal must preserve the refused step's thread and mint no proof.
     const [txHash, index] = threadOutRef.split("#");
     expect(
@@ -160,7 +148,7 @@ export const runInputExistenceRoute = async ({
     return measurements;
   }
   const final = await captureEmulatorSubmission(h.emulator, () => send(3));
-  checkFit(final.measurement);
+  checkStepFit(final.measurement);
   measurements.push(final.measurement);
   expect(final.result.fraudProofOutRef).toBe(final.result.nextThreadOutRef);
   const [txHash, index] = final.result.fraudProofOutRef!.split("#");

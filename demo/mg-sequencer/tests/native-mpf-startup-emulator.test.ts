@@ -220,8 +220,6 @@ it("restarts the production native initializer after withdrawal empties an unmer
     await restart();
     await attestQueuedStateQueueHeader({
       fixture,
-      lucidService,
-      globals,
       headerHash: unmerged.tailCommitBase.headerHash!,
     });
     await advanceEmulatorPastUnixTime(

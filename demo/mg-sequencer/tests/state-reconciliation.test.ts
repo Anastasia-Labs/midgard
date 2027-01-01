@@ -20,7 +20,6 @@ import {
   orderOf,
   OUT_A,
   OUT_C,
-  OUT_P,
   R1,
   ROOTS,
   statuses,
@@ -561,27 +560,13 @@ describe("state reconciliation evaluator", () => {
   });
 
   it("ledger-cache accepts a projected deposit row not yet in a block and skips on an undecodable pending tx", () => {
+    const row = unassignedDeposit("e1", "projected");
     const projected = evaluateStateReconciliation(
       input(({ sql }) => ({
         sql: {
           ...sql,
-          deposits: [
-            ...sql.deposits,
-            {
-              payload: {
-                ...depositPayload,
-                eventId: "e1",
-                ledgerOutput: OUT_P,
-              },
-              status: "projected",
-              projectedHeaderHash: null,
-              ledgerOutref: "0d",
-            },
-          ],
-          mempoolLedger: [
-            ...sql.mempoolLedger,
-            { outref: "0d", output: OUT_P, sourceEventId: "e1" },
-          ],
+          deposits: [...sql.deposits, row],
+          mempoolLedger: [...sql.mempoolLedger, cacheRowOf(row)],
         },
       })),
     );

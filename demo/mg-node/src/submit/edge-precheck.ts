@@ -31,6 +31,33 @@ export type EdgePreCheckTxVerdict =
       retryAfter?: string;
     }>;
 
+const INVALID_CANONICAL_TX: Extract<
+  EdgePreCheckTxVerdict,
+  { readonly ok: false }
+> = {
+  ok: false,
+  status: 400,
+  reason: "invalid_canonical_tx",
+  body: { error: "Invalid canonical transaction CBOR payload" },
+};
+const VERIFIER_UNAVAILABLE: Extract<
+  EdgePreCheckTxVerdict,
+  { readonly ok: false }
+> = {
+  ok: false,
+  status: 503,
+  reason: "signature_verifier_unavailable",
+  body: { error: "Signature verification is unavailable" },
+  retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
+};
+const NO_VERDICT: Extract<EdgePreCheckTxVerdict, { readonly ok: false }> = {
+  ok: false,
+  status: 503,
+  reason: "edge_precheck_unavailable",
+  body: { error: "Edge stateless pre-check returned no verdict" },
+  retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
+};
+
 export type EdgePreCheckEnvelopeVerdict =
   | Readonly<{ ok: true; txCbor: Buffer }>
   | Extract<EdgePreCheckTxVerdict, { readonly ok: false }>;
@@ -85,13 +112,7 @@ export const wrapBatchStatelessPreCheck = (
       }
       const [verdict] = await checkBatchStatelessAsync([txCbor]);
       if (verdict === undefined) {
-        return {
-          ok: false,
-          status: 503,
-          reason: "edge_precheck_unavailable",
-          body: { error: "Edge stateless pre-check returned no verdict" },
-          retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
-        };
+        return NO_VERDICT;
       }
       return verdict.ok ? { ok: true, txCbor } : verdict;
     },
@@ -138,12 +159,7 @@ export const createDefaultEdgeStatelessPreCheck = (
     txBytes: Uint8Array,
   ): Extract<EdgePreCheckTxVerdict, { readonly ok: false }> | undefined => {
     if (txBytes.byteLength === 0) {
-      return {
-        ok: false,
-        status: 400,
-        reason: "invalid_canonical_tx",
-        body: { error: "Invalid canonical transaction CBOR payload" },
-      };
+      return INVALID_CANONICAL_TX;
     }
     if (txBytes.byteLength > maxTxBytes) {
       return {
@@ -172,12 +188,7 @@ export const createDefaultEdgeStatelessPreCheck = (
     try {
       decoded = decodeMidgardSubmittedNativeTxFromCanonicalCbor(txBytes);
     } catch {
-      return {
-        ok: false,
-        status: 400,
-        reason: "invalid_canonical_tx",
-        body: { error: "Invalid canonical transaction CBOR payload" },
-      };
+      return INVALID_CANONICAL_TX;
     }
     const violation = validateMidgardConsensusTx(
       decoded.nativeTx,
@@ -222,13 +233,7 @@ export const createDefaultEdgeStatelessPreCheck = (
       if (!(cause instanceof LedgerSignatureVerifierUnavailableError)) {
         throw cause;
       }
-      return {
-        ok: false,
-        status: 503,
-        reason: "signature_verifier_unavailable",
-        body: { error: "Signature verification is unavailable" },
-        retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
-      };
+      return VERIFIER_UNAVAILABLE;
     }
     if ("code" in verdict) {
       return {
@@ -280,13 +285,7 @@ export const createDefaultEdgeStatelessPreCheck = (
           const idx = nativeIndices[k]!;
           const res = nativeResults[k];
           if (res === undefined) {
-            verdicts[idx] = {
-              ok: false,
-              status: 503,
-              reason: "edge_precheck_unavailable",
-              body: { error: "Edge stateless pre-check returned no verdict" },
-              retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
-            };
+            verdicts[idx] = NO_VERDICT;
           } else if (!res.ok) {
             verdicts[idx] = {
               ok: false,
@@ -315,13 +314,7 @@ export const createDefaultEdgeStatelessPreCheck = (
         if (!(cause instanceof LedgerSignatureVerifierUnavailableError)) {
           throw cause;
         }
-        return txs.map(() => ({
-          ok: false,
-          status: 503,
-          reason: "signature_verifier_unavailable",
-          body: { error: "Signature verification is unavailable" },
-          retryAfter: SIGNATURE_UNAVAILABLE_RETRY_AFTER,
-        }));
+        return txs.map(() => VERIFIER_UNAVAILABLE);
       }
     }
     return txs.map((tx) => checkOneJs(tx, currentMs, pastSlot, fees));

@@ -1,8 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 {- | CEK context witness codecs and well-formedness predicates from
-@onchain/aiken/lib/midgard/validation-machine/witness.ak:3049-3580@ (completing
-the final non-K090 slice of @witness.ak@):
+@onchain/aiken/lib/midgard/validation-machine/witness.ak:3049-3580@:
 
 * 'pemptyDataSummaryV1', 'pdataSequenceSummaryIsWellFormed',
   'poptionalDataSummaryIsWellFormed'

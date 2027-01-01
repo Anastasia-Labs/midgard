@@ -74,31 +74,6 @@ export type DeployContext = {
   readonly referenceScriptDeployAddress?: string;
 };
 
-const runNodeCommand = (
-  context: DeployContext,
-  args: readonly string[],
-  label: string,
-  options: {
-    readonly oneShot?: HubOracleOneShot;
-    readonly timeoutMs: number;
-    readonly extraEnv?: Readonly<Record<string, string>>;
-  },
-) =>
-  execLogged(process.execPath, ["dist/index.js", ...args], {
-    cwd: context.layout.nodeRoot,
-    env: {
-      ...nodeEnvironment({
-        ...context,
-        oneShot: options.oneShot,
-        role: "command",
-      }),
-      ...options.extraEnv,
-    },
-    logDir: context.layout.stepLogs,
-    label,
-    timeoutMs: options.timeoutMs,
-  });
-
 /** A node command in the run's node environment. */
 export const nodeCli = async (
   context: DeployContext,
@@ -108,10 +83,15 @@ export const nodeCli = async (
   timeoutMs = 1_800_000,
   extraEnv?: Readonly<Record<string, string>>,
 ) =>
-  runNodeCommand(context, args, label, {
-    oneShot,
+  execLogged(process.execPath, ["dist/index.js", ...args], {
+    cwd: context.layout.nodeRoot,
+    env: {
+      ...nodeEnvironment({ ...context, oneShot, role: "command" }),
+      ...extraEnv,
+    },
+    logDir: context.layout.stepLogs,
+    label,
     timeoutMs,
-    extraEnv,
   });
 
 type RunState = {

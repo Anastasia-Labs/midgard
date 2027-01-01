@@ -1,8 +1,4 @@
-import {
-  compareOutRefs,
-  type OutRefLike,
-  parseOutRefLabel,
-} from "@al-ft/midgard-core/out-ref";
+import { type OutRefLike, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   CML,
   credentialToAddress,
@@ -20,10 +16,6 @@ import type { ProofMaterialsView } from "./workflow/proof-materials-view.js";
 const DEFAULT_WALLET_SEED_ENV = "USER_WALLET";
 
 export const DEFAULT_CONFIRMATION_POLL_MS = 5_000;
-
-// The prover CLI's external submit provider (`makeLucidForSubmit`) lives in
-// `runtime.make-lucid-for-submit.ts`, the one module allowed to construct
-// one.
 
 export type ProverSignerConfig = {
   readonly network: Network;
@@ -200,19 +192,6 @@ export const parseOutRef = (value: string, label: string): ParsedOutRef => {
   } catch {
     throw new Error(`${label} must use the format <txHash>#<outputIndex>.`);
   }
-};
-
-export const compareUtxoOutRefs = compareOutRefs;
-
-export const requireDeploymentScriptHash = (
-  deploymentInfo: ContractDeploymentInfo,
-  name: string,
-): string => {
-  const entry = deploymentInfo[name];
-  if (entry === undefined) {
-    throw new Error(`Deployment info is missing "${name}"`);
-  }
-  return entry.scriptHash;
 };
 
 export const requireDeploymentReferenceScriptOutRef = (

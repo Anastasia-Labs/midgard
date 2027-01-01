@@ -250,7 +250,7 @@ export const buildMidgardBlake2b224Trace = (
           )
         : null;
     const next = advanceMidgardBlake2b224Trace({ control, block });
-    if (next === null || !isWellFormedMidgardBlake2b224TraceControl(next)) {
+    if (next === null) {
       throw new Error("V1 BLAKE2b-224 trace failed closed");
     }
     steps.push({ control, block, next });

@@ -20,6 +20,7 @@ import { sha256Hex } from "mg-sequencer/sha256";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/config.parse-e2-el2-stress-config.js";
+import { type StressSubmitTransfer } from "../src/commands/e2e-stress-l2-throughput/types.js";
 import { type OpenLoopCorpusRow } from "../src/commands/stress-open-loop.js";
 
 export const TEST_SEED =
@@ -49,6 +50,25 @@ export const responseJson = (body: unknown, status = 200): Response =>
 
 export const jsonClone = <Value>(value: Value): Value =>
   JSON.parse(JSON.stringify(value)) as Value;
+
+export const fakeSubmitResponse = (
+  request: Parameters<StressSubmitTransfer>[0],
+  txId: string,
+  selectedInput: string,
+  amounts = {
+    requestedAssets: { lovelace: 1_000_000n },
+    changeAssets: { lovelace: 9_000_000n },
+  },
+): Awaited<ReturnType<StressSubmitTransfer>> => ({
+  txId,
+  status: "queued",
+  senderAddress: request.walletAddress,
+  destinationAddress: request.destinationAddress,
+  selectedInputs: [selectedInput],
+  ...amounts,
+  walletSeedSource: request.walletSeedSource,
+  nodeEndpoint: request.config.nodeEndpoint,
+});
 
 export const corpusRow = (index: number): OpenLoopCorpusRow => {
   const nativeTransaction = materializeMidgardNativeTxFromCanonical({

@@ -308,13 +308,11 @@ const analyze = ({ packageDirectory, testFiles, setupRoots }) => {
       }
   }
   return {
-    self: self.name,
     sourceRoot,
     bundleable: [...bundledPackages].sort(),
     entries: new Map(
       [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     ),
-    unbundled,
     sourceRouted,
   };
 };

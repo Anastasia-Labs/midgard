@@ -119,8 +119,6 @@ const waitForShutdown = async (
             ? error
             : new Error("Failed to stop retained DA runtime", { cause: error }),
         );
-      } finally {
-        stopping = true;
       }
     };
     process.once("SIGINT", () => void shutdown());

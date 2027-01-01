@@ -122,17 +122,6 @@ export const parseManifestFixture = () =>
     DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_PRIVATE_KEY_SOURCE,
   });
 
-export const parseThreeCommitteePeerManifest = () => {
-  const fixture = manifestFixture();
-  const committee = fixture.da_committee as Record<string, unknown>;
-  const members = committee.members as Record<string, unknown>[];
-  members[2] = { ...members[2], roles: ["committee", "watcher"] };
-  const parsed = parseDaProducerPublicationManifest(fixture, {
-    DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_PRIVATE_KEY_SOURCE,
-  });
-  return parsed;
-};
-
 export const listenOnLoopback = (): Promise<Server> =>
   new Promise((resolve, reject) => {
     const server = createServer();

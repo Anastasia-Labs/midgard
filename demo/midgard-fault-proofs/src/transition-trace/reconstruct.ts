@@ -10,7 +10,6 @@ export {
   type PayloadCountSet,
   type PayloadRootSet,
   type ReconstructDaPayloadOptions,
-  sourceEventKey,
   type SourceEventRecord,
   type TransitionTraceReconstruction,
 } from "./reconstruct.transition-trace-reconstruction.js";

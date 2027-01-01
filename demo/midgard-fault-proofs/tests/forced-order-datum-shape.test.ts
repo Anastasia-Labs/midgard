@@ -22,6 +22,7 @@ import {
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { seeded } from "./helpers/event-ledger-seeded-blocks.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -298,18 +299,6 @@ type RefundShape = {
     | "pointer"
     | { readonly script: boolean; readonly length: number };
   readonly datum: null | "inline" | { readonly hashLength: number };
-};
-
-/** Mulberry32: a fixed seed gives the same shapes on every run. */
-const seeded = (seed: number) => {
-  let state = seed >>> 0;
-  return (bound: number) => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) % bound >>> 0;
-  };
 };
 
 const HASH_LENGTHS = [28, 28, 28, 28, 28, 27, 29, 0, 32] as const;

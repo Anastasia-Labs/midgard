@@ -17,7 +17,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, testCase)
 import Testing.Differential (Case (..), Expect (..), differentialPort, evaluated, preprodScripts, units)
 import Testing.Tx
-import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, inline, none, purposeCases, refAt, roles, some, stepDatum)
+import Validators.FaultProofs.StepCases (Roles (..), bytes, cancelCases, continueCases, none, purposeCases, refAt, roles, some, stepDatum)
 import Validators.FaultProofs.SubjectFixture
 
 cat4 :: [Word8]

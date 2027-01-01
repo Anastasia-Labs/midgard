@@ -94,7 +94,6 @@ describe("complete foreign block import", () => {
     });
     const result = await verdict(merged);
     expect(result._tag).toBe("Right");
-    if (result._tag === "Left") throw result.left;
   });
   it.each(["transition", "mapping"] as const)(
     "refuses a self-consistent %s forgery with the same ledger root",

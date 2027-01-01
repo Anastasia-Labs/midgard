@@ -29,8 +29,7 @@ import {
   requireLinearFaultThreadUtxo,
 } from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
-import { completeStep, fundStep } from "../step-completion.js";
-import { finishStep } from "../step-completion.js";
+import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
@@ -231,12 +230,7 @@ export const buildCanonicalDecodabilityStep02 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const signed = await completeStep(
-    fraudProofMintCarriage.attach(
-      computationThreadMintCarriage.attach(chainedTx),
-    ),
-    funding,
-  );
+  const signed = await completeStep(chainedTx, funding);
   if (
     spendLayout === undefined ||
     computationThreadMintRedeemerIndex === undefined

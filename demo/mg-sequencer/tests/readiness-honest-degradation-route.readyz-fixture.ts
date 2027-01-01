@@ -28,43 +28,16 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/protocol.js";
 import { PendingPool } from "../src/services/pending-pool.js";
 import { parseReadinessLine } from "../src/services/readiness-catalogue.js";
 import { ValidationPool } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 import { seedCaughtUpL1Follower } from "./readiness-l1-follower.fixture.js";
+import {
+  readinessNodeConfig,
+  responsiveOwner,
+} from "./readiness-route.fixture.js";
 import { withFailingStatements } from "./sql-fault-injection.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
-
-// Only the settings /readyz reads. Provider evidence is always published
-// before the request, so the handler never probes a real provider.
-const nodeConfig = makeTestNodeConfig({
-  READINESS_L1_PROVIDER_EVIDENCE_MAX_AGE_MS: 60_000,
-  L1_PROVIDER_PREFLIGHT_TIMEOUT_MS: 1_000,
-  READINESS_MAX_HEARTBEAT_AGE_MS: 60_000,
-  READINESS_PENDING_POOL_MAX_TXS: 1_000,
-  READINESS_PENDING_POOL_MAX_AGE_MS: 60_000,
-  UNCONFIRMED_BLOCK_MAX_AGE_MS: 60_000,
-  VALIDATION_WORKER_JOB_TIMEOUT_MS: 60_000,
-  STATE_QUEUE_MUTATION_LEASE_MAX_HOLD_MS: 600_000,
-});
-
-const responsiveOwner = {
-  diagnostics: () =>
-    Promise.resolve({
-      ownerEpoch: Buffer.alloc(16, 1),
-      durableRoot: "ab".repeat(32),
-      cachedNodes: 0,
-      cachedBytes: 0,
-      activeGenerations: 0,
-      generatedNodes: 0,
-      generatedBytes: 0,
-      rssBytes: 0,
-      peakRssBytes: 0,
-      childRestarts: 0,
-    }),
-} as unknown as NativeMpfOwnerService;
 
 export type ProviderObservation = {
   readonly healthy: boolean;
@@ -182,6 +155,8 @@ export const readyz = ({
           const globals = yield* Globals;
           yield* globalsSetup(globals);
           yield* seedCaughtUpL1Follower(globals, l1Follower);
+          // Provider evidence is always published before the request, so the
+          // handler never probes a real provider.
           for (const observation of provider)
             yield* Ref.update(globals.L1_PROVIDER_HEALTH, (current) =>
               nextL1ProviderHealthEvidence({
@@ -300,7 +275,7 @@ export const readyz = ({
       }).pipe(
         Effect.scoped,
         Effect.provideService(NodeConfig, {
-          ...nodeConfig,
+          ...readinessNodeConfig,
           ...(nodeBehindMaxMs === undefined
             ? {}
             : { L1_NODE_BEHIND_MAX_MS: nodeBehindMaxMs }),

@@ -3,6 +3,7 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import {
   applySingleCborEncoding,
   type Assets,
+  type CML,
   type Script,
   type UTxO,
 } from "@lucid-evolution/lucid";
@@ -149,6 +150,16 @@ export const positiveUnitsUnderPolicy = (
         unit !== "lovelace" && amount > 0n && unitPolicyId(unit) === policyId,
     )
     .map(([unit]) => unit);
+
+export const transactionInputOutRefs = (
+  tx: CML.Transaction,
+): readonly string[] => {
+  const inputs = tx.body().inputs();
+  return Array.from({ length: inputs.len() }, (_, index) => {
+    const input = inputs.get(index);
+    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
+  }).sort();
+};
 
 /**
  * Bytes the ledger charges for a script carried by a spent or referenced

@@ -135,8 +135,8 @@ export function journeySteps(
   const recipient = walletFromSeed(env[config.wallets.recipient!.seedEnv]!, {
     network,
   });
-  const utxos = (address: string) => ledger.utxos(address);
-  const balance = async (address: string) => lovelaceOf(await utxos(address));
+  const balance = async (address: string) =>
+    lovelaceOf(await ledger.utxos(address));
   /** The transfer as the read node knows it: undefined before it does. */
   const transferStatus = async (txId: string) => {
     const status = (await getJson(
@@ -257,7 +257,7 @@ export function journeySteps(
         // Done at commit: the settlement step checks the merge.
         if ((await readJsonIfPresent(file("transfer-balance"))) === undefined) {
           const actual = await balance(user.address);
-          const recipientUtxos = await utxos(recipient.address);
+          const recipientUtxos = await ledger.utxos(recipient.address);
           const recipientBalanceAfter = lovelaceOf(recipientUtxos);
           assertTransferDeltas({
             amount: BigInt(config.journey.transferLovelace),
@@ -284,7 +284,7 @@ export function journeySteps(
           | TransferIntent
           | undefined;
         if (!intent) {
-          const available = await utxos(user.address);
+          const available = await ledger.utxos(user.address);
           const built = await buildTransferTxWithMinFee({
             senderAddress: user.address,
             destinationAddress: recipient.address,
@@ -349,7 +349,7 @@ export function journeySteps(
                 intent.address,
                 intent.assets,
               );
-        const available = await utxos(recipient.address);
+        const available = await ledger.utxos(recipient.address);
         if (
           available.some(
             (utxo) => `${utxo.txHash}#${utxo.outputIndex}` === intent.l2OutRef,
@@ -382,7 +382,7 @@ export function journeySteps(
           const transfer = (await readJsonIfPresent(
             file("transfer"),
           )) as TransferIntent;
-          const selected = (await utxos(recipient.address)).filter(
+          const selected = (await ledger.utxos(recipient.address)).filter(
             (utxo) => utxo.txHash === transfer.txId,
           );
           if (selected.length !== 1)

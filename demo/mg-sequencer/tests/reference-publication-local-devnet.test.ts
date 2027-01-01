@@ -7,6 +7,7 @@ import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { CML, Kupmios, Lucid } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
+import preprod from "../../midgard-node-tools/devnet/preprod/configuration.json" with { type: "json" };
 import { ensureReferenceScriptTargetsProgram } from "../src/transactions/reference-scripts.js";
 import { runWithoutFollower } from "./helpers/intent-journal.js";
 import { synchronizePublicationIndexer } from "./helpers/publication-indexer-barrier.js";
@@ -41,7 +42,7 @@ it.skipIf(runDirectory === undefined)(
     expect(genesis).toMatchObject({
       networkMagic: 424242,
       slotLength: 1,
-      activeSlotsCoeff: 0.05,
+      activeSlotsCoeff: preprod.isolatedChain.consensus.activeSlotsCoeff,
       securityParam: 2160,
     });
     const env = Object.fromEntries(

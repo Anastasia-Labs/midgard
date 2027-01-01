@@ -49,24 +49,24 @@ export const maximumUntaggedShape = () =>
   });
 
 /** Accepted by the machine: no Plutus evaluation, so the arm is unreachable. */
-export const nativeOnlyShape = (fee = 11n) =>
+export const nativeOnlyShape = () =>
   observerShape({
     label:
       "1 observer on scalar 255 under the absent integrity hash (native-only, inline field)",
     observerCount: 1,
     networkId: 255,
     scriptIntegrityHash: ABSENT_HASH,
-    fee,
+    fee: 11n,
   });
 
-export const emptyUntaggedShape = (fee = 13n) =>
+export const emptyUntaggedShape = () =>
   observerShape({
     label:
       "0 observers on scalar 255 under a present integrity hash (inline field)",
     observerCount: 0,
     networkId: 255,
     scriptIntegrityHash: PRESENT_HASH,
-    fee,
+    fee: 13n,
   });
 
 export const maximumTaggedShape = () =>
@@ -115,12 +115,11 @@ export const forcedFinding = (
   shape: ObserverShape,
   leaf: ForcedObserverLeaf,
   sourceKey: { transactionId: string; outputIndex: bigint },
-  rejectionReason: RejectionReason = REASON_ARM,
 ): ObserversForbiddenFinding => ({
   subject: forcedVerdictSubject({
     transactionId: leaf.transactionId,
     sourceKey,
-    rejectionReason,
+    rejectionReason: REASON_ARM,
   }),
   networkId: shape.networkId,
   scriptIntegrityHash: shape.scriptIntegrityHash,

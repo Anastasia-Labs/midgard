@@ -65,9 +65,6 @@ poolAddress = scriptAddress poolHash
 stakedPoolAddress = Address (ScriptCredential (ScriptHash poolHash)) (Just (StakingHash (PubKeyCredential owner1)))
 wallet = Address (PubKeyCredential (PubKeyHash (hash28 0x77))) Nothing
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 walletOut :: TxOut
 walletOut = TxOut wallet (adaValue 3_000_000) NoOutputDatum Nothing
 
@@ -492,20 +489,17 @@ spendCases =
        , spendCase
           "slash names lock index -1 with the lock first"
           Reject
-          ( withPoolRedeemer
-              (slash 0 3 (-1) 0)
-              ( replaceInput
-                  lockRef
-                  (TxInInfo earlyRef (lockOut idle))
-                  (slashTx 150_000_000 bonded daBond)
-                    { redeemers =
-                        [ (Spending poolRef, slash 0 3 (-1) 0)
-                        , (Spending earlyRef, Constr 0 [I 0])
-                        , (Spending nodeRef, Constr 0 [])
-                        , (Minting stateQueueCs, removeUnavailable)
-                        ]
-                    }
-              )
+          ( replaceInput
+              lockRef
+              (TxInInfo earlyRef (lockOut idle))
+              (slashTx 150_000_000 bonded daBond)
+                { redeemers =
+                    [ (Spending poolRef, slash 0 3 (-1) 0)
+                    , (Spending earlyRef, Constr 0 [I 0])
+                    , (Spending nodeRef, Constr 0 [])
+                    , (Minting stateQueueCs, removeUnavailable)
+                    ]
+                }
           )
        , spendCase "slash lock is Locked" Reject (replaceInput lockRef (TxInInfo lockRef (lockOut locked)) (slashTx 150_000_000 bonded daBond))
        , spendCase

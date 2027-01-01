@@ -320,13 +320,6 @@ export class CborReader {
     return this.#length(this.#argument(initial & 0x1f));
   }
 
-  /** Reads a map head; null for an indefinite map. */
-  readMapHeader(): number | null {
-    const initial = this.#byte();
-    if (initial >> 5 !== 5) throw new CborError("CBOR item is not a map");
-    return this.#length(this.#argument(initial & 0x1f));
-  }
-
   /** For an indefinite container: whether its break comes next (consumed). */
   atBreak(): boolean {
     return this.#isBreak();

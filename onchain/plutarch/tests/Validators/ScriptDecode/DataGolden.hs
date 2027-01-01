@@ -2,18 +2,12 @@
 that reach the Data class, transcribed: the language, the script, the fuel,
 and for each of the first Walks (at most 250) the frames it reveals and the
 hash of the run datum it writes. Row 23 is the list suite's
-("Validators.ScriptDecode.ListGolden"), whose 'Golden' this module shares;
-owed: share 'hex' too.
+("Validators.ScriptDecode.ListGolden"), whose 'Golden' and 'hex' this module shares.
 -}
 module Validators.ScriptDecode.DataGolden (Golden (..), goldenRows) where
 
-import Data.ByteString (ByteString)
-import Data.ByteString.Base16 qualified as Base16
-import Validators.ScriptDecode.ListGolden (Golden (..))
+import Validators.ScriptDecode.ListGolden (Golden (..), hex)
 import Validators.ScriptDecode.ListGolden qualified as List
-
-hex :: ByteString -> ByteString
-hex = either error id . Base16.decode
 
 goldenRows :: [Golden]
 goldenRows =

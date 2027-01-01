@@ -192,7 +192,6 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect(childHeader.endTime).toBeGreaterThan(accepted.header.endTime);
     expect(childNode.datum.next).toBe("Empty");
     const afterChild = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(afterChild, accepted.txHash, accepted.signedCbor);
     expect(afterChild).toEqual(recordedAtTtl);
     expect((await nativeBefore!.diagnostics()).durableRoot).toBe(
       nativeBeforeContinuation.durableRoot,
@@ -212,11 +211,9 @@ it("retains the original signed intent through landing and an accepted queue poi
       accepted.header.utxosRoot,
     );
 
-    const finalRow = await readSignedCommitJournal(accepted.txHash);
-    expectSignedCommit(finalRow, accepted.txHash, accepted.signedCbor);
     // The lost response never recorded the submission, and the recreated
     // outref names the child: the journal keeps its intended hash only.
-    expect(finalRow.status).toBe(Pending.OwnBlockStatus.Applied);
+    expect(recordedAtTtl.status).toBe(Pending.OwnBlockStatus.Applied);
     expect(
       h.receipts.filter(
         ({ transaction }) => transaction.txHash === accepted.txHash,

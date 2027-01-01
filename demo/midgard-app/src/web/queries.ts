@@ -19,12 +19,12 @@ const NEW_BLOCKS_MS = 8_000;
 const NEW_TRANSACTIONS_MS = 2_000;
 
 /** The time, moving, so ages and countdowns stay true. */
-export const useNow = (everyMs = 5_000): number => {
+export const useNow = (): number => {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
+    const timer = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(timer);
-  }, [everyMs]);
+  }, []);
   return now;
 };
 

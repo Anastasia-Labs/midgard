@@ -1,4 +1,5 @@
 import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
+export { requireDeploymentScriptHash } from "./inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
 export { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "./runtime.fraud-proof-deployment-entries-by-category.js";
 export {
   makeLucidForSubmit,
@@ -23,7 +24,6 @@ export {
   type SupportedFaultProofCategoryName,
 } from "./runtime.require-fault-proof-step-reference-script.js";
 export {
-  faultProofCategoryLabel,
   requireSingletonUtxo,
   resolveDaHashPreimageDeploymentContracts,
   resolveInputNoIdxDeploymentContracts,
@@ -49,13 +49,11 @@ export {
   resolveFraudulentHeaderHash,
 } from "./runtime.resolve-fraudulent-header-hash.js";
 export {
-  compareUtxoOutRefs,
   DEFAULT_CONFIRMATION_POLL_MS,
   type ParsedOutRef,
   parseOutRef,
   type ProverSignerConfig,
   requireDeploymentReferenceScriptOutRef,
-  requireDeploymentScriptHash,
   requireMatchingScriptHash,
   type ResolvedProverSigner,
   resolveProverSigner,

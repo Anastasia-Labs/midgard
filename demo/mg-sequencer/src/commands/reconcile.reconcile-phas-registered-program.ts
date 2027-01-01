@@ -1,4 +1,5 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
@@ -24,9 +25,6 @@ type CanonicalStateQueueHeader = {
   readonly utxo: SDKStateQueue.StateQueueUTxO;
 };
 
-const stateQueueOutRef = (utxo: SDKStateQueue.StateQueueUTxO): string =>
-  `${utxo.utxo.txHash}#${utxo.utxo.outputIndex.toString()}`;
-
 /** The landed queue's blocks, root excluded, in list order. */
 export const fetchCanonicalStateQueueHeaders = Effect.gen(function* () {
   const contracts = yield* MidgardContracts;
@@ -40,7 +38,7 @@ export const fetchCanonicalStateQueueHeaders = Effect.gen(function* () {
       : [
           {
             headerHash: utxo.datum.key.Key.key,
-            outRef: stateQueueOutRef(utxo),
+            outRef: outRefLabel(utxo.utxo),
             utxo,
           },
         ],
@@ -77,6 +75,25 @@ export const reconcilePhasRegisteredProgram = ({
         }),
     });
 
+    const repairFailed = (error: unknown) =>
+      result({
+        milestone: "phas-registered",
+        target: {
+          rewardAddress: identity.rewardAddress,
+          scriptHash: identity.scriptHash,
+        },
+        status: "failed",
+        safeToRetryOriginalStep: false,
+        evidence: [
+          evidence("phas_registration_error", {
+            error: formatUnknownError(error, { includeCause: true }),
+          }),
+        ],
+        repairActions: ["register_phas_membership_reward_account"],
+        nextAction:
+          "Registration repair failed; inspect provider and transaction error before retrying.",
+      });
+
     const registeredAttempt = yield* Effect.either(
       queryPhasMembershipRewardAccountRegisteredProgram(
         lucid.api,
@@ -108,25 +125,7 @@ export const reconcilePhasRegisteredProgram = ({
         ensurePhasMembershipRewardAccountRegisteredProgram(lucid.api),
       );
       if (repairAttempt._tag === "Left") {
-        return result({
-          milestone: "phas-registered",
-          target: {
-            rewardAddress: identity.rewardAddress,
-            scriptHash: identity.scriptHash,
-          },
-          status: "failed",
-          safeToRetryOriginalStep: false,
-          evidence: [
-            evidence("phas_registration_error", {
-              error: formatUnknownError(repairAttempt.left, {
-                includeCause: true,
-              }),
-            }),
-          ],
-          repairActions: ["register_phas_membership_reward_account"],
-          nextAction:
-            "Registration repair failed; inspect provider and transaction error before retrying.",
-        });
+        return repairFailed(repairAttempt.left);
       }
       return result({
         milestone: "phas-registered",
@@ -182,25 +181,7 @@ export const reconcilePhasRegisteredProgram = ({
       ensurePhasMembershipRewardAccountRegisteredProgram(lucid.api),
     );
     if (repairedAttempt._tag === "Left") {
-      return result({
-        milestone: "phas-registered",
-        target: {
-          rewardAddress: identity.rewardAddress,
-          scriptHash: identity.scriptHash,
-        },
-        status: "failed",
-        safeToRetryOriginalStep: false,
-        evidence: [
-          evidence("phas_registration_error", {
-            error: formatUnknownError(repairedAttempt.left, {
-              includeCause: true,
-            }),
-          }),
-        ],
-        repairActions: ["register_phas_membership_reward_account"],
-        nextAction:
-          "Registration repair failed; inspect provider and transaction error before retrying.",
-      });
+      return repairFailed(repairedAttempt.left);
     }
     const repaired = repairedAttempt.right;
     return result({

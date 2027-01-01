@@ -74,11 +74,10 @@ describe("mint-authorization direction-A emulator lifecycle", () => {
     const subject = buildMintAuthorizationSubject({
       mintItemCbors: smallMintItemCbors(),
     });
-    const scenario = await setupMintAuthorizationScenario({
+    const { block, setup } = await setupMintAuthorizationScenario({
       harness,
       subject,
     });
-    const { block, setup } = scenario;
     if (block.txInclusion === null) {
       throw new Error("normal mint-authorization fixture has no inclusion");
     }
@@ -356,12 +355,11 @@ describe("mint-authorization direction-A emulator lifecycle", () => {
           }),
         ],
       });
-      const scenario = await setupMintAuthorizationScenario({
+      const { block, setup } = await setupMintAuthorizationScenario({
         harness,
         subject,
         priorLedgerRoot: ledger.rootHex,
       });
-      const { block, setup } = scenario;
       if (block.txInclusion === null) {
         throw new Error("normal mint-authorization fixture has no inclusion");
       }

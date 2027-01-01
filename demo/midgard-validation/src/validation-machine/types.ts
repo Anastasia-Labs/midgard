@@ -94,8 +94,8 @@ export type ValidationMachineWorkWitness = {
          * prover chooses neither.
          *
          * `fieldPreimage` is the plan input, not wire: it is replaced by the §8
-         * carriage §8.4 admits for its length when the auxiliary is encoded
-         *. See {@link ValidationMachineFieldCarriagePlanInputV1}.
+         * carriage §8.4 admits for its length when the auxiliary is encoded.
+         * See {@link ValidationMachineFieldCarriagePlanInput}.
          */
         readonly kind: "transactionFieldChunk";
         readonly fieldIndex: number;

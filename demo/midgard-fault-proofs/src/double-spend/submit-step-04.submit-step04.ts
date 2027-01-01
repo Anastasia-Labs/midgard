@@ -151,9 +151,6 @@ export const buildStep04 = async ({
       `doubleSpentInputIndex ${doubleSpentInputIndex.toString()} is out of bounds for ${tx2SpendInputCbors.length.toString()} tx2 inputs.`,
     );
   }
-  if (doubleSpentInputIndex > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error("doubleSpentInputIndex exceeds the safe integer range.");
-  }
   const tx2SpendInputsWitness = spendInputsWitnessFromCbors(
     tx2SpendInputCbors,
     "--tx2-inputs",
@@ -275,12 +272,7 @@ export const buildStep04 = async ({
       { kind: "inline", value: fraudProofDatum },
       fraudProofAssets,
     );
-  const signed = await completeStep(
-    fraudProofMintCarriage.attach(
-      computationThreadMintCarriage.attach(stepScriptCarriage.attach(chained)),
-    ),
-    funding,
-  );
+  const signed = await completeStep(chained, funding);
   if (
     spendLayout === undefined ||
     computationThreadMintRedeemerIndex === undefined

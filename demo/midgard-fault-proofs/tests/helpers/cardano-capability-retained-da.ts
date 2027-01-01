@@ -15,16 +15,15 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
   type DaBlock,
   daBlockEnvelope,
+  sortedByKey,
 } from "@al-ft/midgard-sdk/test-support/da-block-bytes";
+import { h28 as hash28 } from "@al-ft/midgard-test-support/hex";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { keyValuePhasRootWithCount } from "../../src/transition-trace/phas.js";
 import { countedEntriesRoot } from "./canonical-block-evidence-fixture.js";
-
-const hash28 = (byte: number): string =>
-  byte.toString(16).padStart(2, "0").repeat(28);
 
 const encodedEntry = <K, V>({
   key,
@@ -40,13 +39,6 @@ const encodedEntry = <K, V>({
   Data.to(key as never, keySchema as never),
   Data.to(value as never, valueSchema as never),
 ];
-
-const sorted = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): SDKDa.DaPayloadEntry[] =>
-  [...entries].sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
 
 export type StrictRetainedDaPairFixture = {
   readonly block: DaBlock;
@@ -119,7 +111,7 @@ export const buildStrictRetainedDaPairFixture = async ({
       tx_id: transactionIdHex,
     },
   };
-  const utxos = sorted(resolvedReferenceUtxos ?? []);
+  const utxos = sortedByKey(resolvedReferenceUtxos ?? []);
   const utxoRoot = await keyValuePhasRootWithCount(
     utxos.map(([outRefHex, outputHex]) => ({
       key: Buffer.from(outRefHex, "hex"),

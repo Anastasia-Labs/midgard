@@ -25,7 +25,6 @@ export type DueWorkFromSubmitTimingInput = {
   readonly callerLabel: string;
   readonly reason: string;
   readonly plan: SubmitTimingNotDuePlanWithDueWorkEvidence;
-  readonly nowMs?: number;
 };
 
 export const slotAwareDueWorkFromSubmitTiming = ({

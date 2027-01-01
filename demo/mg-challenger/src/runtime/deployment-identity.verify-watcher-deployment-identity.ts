@@ -7,6 +7,7 @@ import {
   parseDeploymentManifestEconomics,
   parseDeploymentManifestEventHistoryRecipe,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { makeDeploymentReleaseSignaturePayload } from "@al-ft/midgard-core/deployment-release";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
   FRAUD_PROOF_RELEASE_ECONOMICS_AUTHORITY,
@@ -41,7 +42,6 @@ import {
 import {
   parsePolicy,
   parseReleaseBindings,
-  signaturePayload,
 } from "./deployment-identity.parse-policy.js";
 import {
   appliedScriptHashesByDeploymentIdentity,
@@ -112,7 +112,7 @@ export const verifyWatcherDeploymentIdentity = (input: {
   try {
     signatureValid = verifySignature(
       null,
-      signaturePayload(manifest, bindings),
+      makeDeploymentReleaseSignaturePayload(manifest, bindings),
       createPublicKey({
         key: trustRoot.publicKeySpkiDer,
         format: "der",

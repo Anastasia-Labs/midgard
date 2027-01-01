@@ -131,7 +131,6 @@ const setup = async (previouslyMarked = false) => {
     build,
     proofAsset,
     prepare,
-    emulator,
     proofIssuer,
     proofPolicy,
     header,

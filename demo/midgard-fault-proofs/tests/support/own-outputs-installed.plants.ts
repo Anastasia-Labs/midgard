@@ -147,7 +147,12 @@ export const plantCopies = async (
 export const plantCopyBefore = async (
   watch: LedgerWatch,
   lucid: LucidEvolution,
-  { address, datum, below }: { address: string; datum: string; below: string },
+  {
+    address,
+    datum,
+    below,
+    lovelace = 20_000_000n,
+  }: { address: string; datum: string; below: string; lovelace?: bigint },
 ) => {
   lucid.clearUTxOOverride();
   for (let attempt = 0; attempt < 4_096; attempt += 1) {
@@ -156,7 +161,7 @@ export const plantCopyBefore = async (
       .pay.ToAddressWithData(
         address,
         { kind: "inline", value: datum },
-        { lovelace: 20_000_000n + BigInt(attempt) },
+        { lovelace: lovelace + BigInt(attempt) },
       )
       .complete();
     const signed = await unsigned.sign.withWallet().complete();

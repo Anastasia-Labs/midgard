@@ -10,7 +10,6 @@
  * an ingestion failure. A row the processing of a landed block writes first
  * is screened as it is written, and the intake then raises nothing again.
  */
-import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
@@ -37,6 +36,7 @@ import { forcedOrdersAt } from "../src/forced-orders/reads.js";
 import { processRow } from "../src/landed-blocks/settlements.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import { l1FollowerReadiness } from "../src/services/l1-follower.readiness.js";
+import { FORCED_VALIDATION } from "./forced-transactions.make-signed-effectful-transaction.js";
 import {
   FORCED_CONFIG,
   spendingTransactionCbor,
@@ -127,14 +127,7 @@ const classifiedReason = async () => {
       entries,
       ledger: await ledgerOf([]),
       blockTime: new Date(Number(10_000n)),
-      validation: {
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        expectedNetworkId: 0n,
-        minFeeA: 0n,
-        minFeeB: 0n,
-        bucketConcurrency: 1,
-        slotForUnixTime: () => 100n,
-      },
+      validation: FORCED_VALIDATION,
     }),
   );
   const leaf = Data.from(

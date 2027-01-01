@@ -20,12 +20,12 @@ import {
 import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
-import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
 } from "../helpers/canonical-block-evidence-fixture.js";
+import { countedRootOfHexEntries } from "./emulator/header-fixtures.js";
 import { makeReferenceNativeTx } from "./no-reference-input-native.js";
 import { ledgerAfter, ledgerAtAfter } from "./predecessor-ledger.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./submit-init/forced-transitions.js";
@@ -171,20 +171,18 @@ export const absentInputForcedReplayFixture =
         ),
       ]);
     }
-    const rootFor = async (domain: SDK.RootDomain, rows: DaBlockEntry[]) =>
-      buildCountedRoot(
-        domain,
-        rows.map(([key, value]) => ({
-          key: Buffer.from(key, "hex"),
-          value: Buffer.from(value, "hex"),
-        })),
-      );
-    const root = await rootFor(
+    const root = await countedRootOfHexEntries(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       forcedTransactions.map(({ key, value }) => [key, value]),
     );
-    const traceRoot = await rootFor(SDK.ROOT_DOMAINS.transitionTrace, traces);
-    const eventRoot = await rootFor(SDK.ROOT_DOMAINS.eventToStep, events);
+    const traceRoot = await countedRootOfHexEntries(
+      SDK.ROOT_DOMAINS.transitionTrace,
+      traces,
+    );
+    const eventRoot = await countedRootOfHexEntries(
+      SDK.ROOT_DOMAINS.eventToStep,
+      events,
+    );
     const count = BigInt(forcedTransactions.length);
     const header = {
       ...base.header,

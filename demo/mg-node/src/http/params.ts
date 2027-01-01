@@ -7,7 +7,7 @@ import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { DepositLookupQuery } from "../projection/l1-events.js";
+import type { EventLookupQuery } from "../projection/l1-events.js";
 import type { MgNodeProjectionReadView } from "../projection/reader.js";
 import {
   decodeRecentBlockCursor,
@@ -220,7 +220,7 @@ export const parseRecentBlocksPage = (params: URLSearchParams) => {
 
 export const parseEventStatusLookup = (
   params: URLSearchParams,
-): DepositLookupQuery => {
+): EventLookupQuery => {
   const eventIdParam = params.get("event_id") ?? params.get("eventId");
   const cardanoTxHashParam =
     params.get("cardano_tx_hash") ?? params.get("cardanoTxHash");

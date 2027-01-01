@@ -1,12 +1,12 @@
 module Validators.FieldGrammarCertificate (tests) where
 
-import Data.Bits (shiftR)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.Function ((&))
 import Data.Maybe (fromMaybe)
 import Data.Word (Word8)
+import Kernels.NativeTxSupport (arrayHeader, be, blake, bs, encItem, fieldOf, k, split, zero32)
 import PlutusLedgerApi.V3
-import PlutusTx.Builtins qualified as Builtins
 import Test.Tasty (TestTree, testGroup)
 import Testing.Differential (Case (..), Expect (..), differentialPort)
 import Testing.Tx
@@ -22,21 +22,8 @@ tests =
 
 -- * Bytes, hashes and names
 
-bs :: Int -> Word8 -> ByteString
-bs = BS.replicate
-
-blake :: ByteString -> ByteString
-blake = Builtins.fromBuiltin . Builtins.blake2b_256 . Builtins.toBuiltin
-
 len :: ByteString -> Integer
 len = toInteger . BS.length
-
--- | Big-endian, @w@ bytes.
-be :: Int -> Integer -> ByteString
-be w n = BS.pack [fromInteger ((n `shiftR` (8 * i)) `mod` 256) | i <- [w - 1, w - 2 .. 0]]
-
-zero32 :: ByteString
-zero32 = bs 32 0
 
 certH, fpH, otherH, publisherKey, healerKey, walletKey :: ByteString
 certH = bs 28 0x22
@@ -76,9 +63,6 @@ pkh = PubKeyHash . toBuiltin
 tid :: Word8 -> TxId
 tid = TxId . toBuiltin . bs 32
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 walletIn :: TxOutRef -> TxInInfo
 walletIn ref = TxInInfo ref (TxOut wallet (adaValue 5_000_000) NoOutputDatum Nothing)
 
@@ -105,29 +89,7 @@ onBytes :: (ByteString -> ByteString) -> Data -> Data
 onBytes f (B b) = B (f b)
 onBytes _ d = d
 
-(&) :: a -> (a -> b) -> b
-x & f = f x
-
-infixl 1 &
-
 -- * §5.1 fields
-
-encItem :: ByteString -> ByteString
-encItem b
-  | n < 24 = BS.cons (fromIntegral (64 + n)) b
-  | n < 256 = BS.pack [0x58, fromIntegral n] <> b
-  | otherwise = BS.cons 0x59 (be 2 (toInteger n)) <> b
-  where
-    n = BS.length b
-
-arrayHeader :: Int -> ByteString
-arrayHeader n
-  | n < 24 = BS.singleton (fromIntegral (128 + n))
-  | n < 256 = BS.pack [0x98, fromIntegral n]
-  | otherwise = BS.cons 0x99 (be 2 (toInteger n))
-
-fieldOf :: [ByteString] -> ByteString
-fieldOf items = arrayHeader (length items) <> mconcat (encItem <$> items)
 
 smallItems, mediumItems, bigItems, wideItems :: [ByteString]
 smallItems = [bs 5 0x01, bs 24 0x02, bs 300 0x03]
@@ -233,14 +195,6 @@ reach c from batch = if batch <= 0 then from else min (declared c) (from + batch
 -- * Carriage
 
 data Carry = Inline | Raw | Chunked
-
-k :: Int
-k = 15_148
-
-split :: ByteString -> [ByteString]
-split b
-  | BS.length b <= k = [b]
-  | otherwise = BS.take k b : split (BS.drop k b)
 
 carriageOf :: Carry -> W -> Data
 carriageOf Inline c = Constr 0 [B (preimage c)]

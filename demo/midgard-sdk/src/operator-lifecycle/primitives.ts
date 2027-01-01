@@ -1,6 +1,5 @@
 export {
   ActiveOperatorMintRedeemer,
-  ActiveOperatorSpendRedeemer,
   castActiveOperatorDatumToData,
 } from "../active-operators.js";
 export type { MidgardValidators } from "../common.js";

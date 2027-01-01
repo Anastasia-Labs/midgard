@@ -160,7 +160,7 @@ type EraSummary = Readonly<{
  * (picoseconds), slot, epoch]`, params `[epochSize, slotLength (ms), ...]`.
  */
 export const decodeEraHistory = (bytes: Uint8Array): readonly EraSummary[] => {
-  const eras = array(decodeCbor(bytes), "era history", 1).map((era, index) => {
+  return array(decodeCbor(bytes), "era history", 1).map((era, index) => {
     const [start, , params] = array(era, `era ${index}`, 3);
     const bound = array(start!, `era ${index} start`, 3);
     const slotLengthMs = safeNumber(
@@ -174,7 +174,6 @@ export const decodeEraHistory = (bytes: Uint8Array): readonly EraSummary[] => {
       slotLengthMs,
     };
   });
-  return eras;
 };
 
 /**

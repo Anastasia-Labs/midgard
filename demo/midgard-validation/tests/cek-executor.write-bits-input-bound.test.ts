@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import { constT, UPLCConst } from "../src/uplc-constant.js";
+import { UPLCConst } from "../src/uplc-constant.js";
 import type { UPLCTerm } from "../src/uplc-term.js";
 import { evaluatorCharge } from "./helpers/cek-staged-failure-charge.js";
 import { bytes, call, run } from "./helpers/cek-staged-route-terms.js";
+import { indicesConstant } from "./helpers/cek-write-bits-runs.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -18,16 +19,11 @@ import { builtin } from "./helpers/uplc-builtins.js";
 const WRITE_BITS = 80n;
 const UNCHARGED = { cpu: 0n, memory: 0n };
 
-const indices = (values: readonly bigint[]): UPLCTerm =>
-  UPLCConst.listOf(constT.int)(
-    values.map((value) => UPLCConst.int(value).value as never),
-  );
-
 const writeBits = (length: number, at: readonly bigint[]): UPLCTerm =>
   call(
     builtin("writeBits"),
     bytes(length, 1),
-    indices(at),
+    indicesConstant(at),
     UPLCConst.bool(true),
   );
 

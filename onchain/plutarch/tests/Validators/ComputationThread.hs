@@ -94,9 +94,6 @@ blockName h = tn ("MBLC" <> h)
 
 -- Datums ----------------------------------------------------------------------
 
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
-
 someHash :: DatumHash
 someHash = DatumHash (toBuiltin (bytes 32 0x5d))
 

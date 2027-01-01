@@ -22,8 +22,7 @@ afterEach(async () => {
 describe("the watcher's tracked-set record", () => {
   it("holds none of the watcher's wallets: they are seeded, not tracked", async () => {
     const events = chainEvents(2);
-    const wallet = WALLET;
-    const details = getAddressDetails(wallet);
+    const details = getAddressDetails(WALLET);
     const follower = openWatcherFollowerRuntime({
       deployment: D,
       storePath: ":memory:",
@@ -38,7 +37,7 @@ describe("the watcher's tracked-set record", () => {
         networkMagic: 42,
         requestTimeoutMs: 1_000,
       },
-      walletAddresses: [wallet],
+      walletAddresses: [WALLET],
       unsafeTransportForTest: scriptedTransport(events, { acked: 0 }),
     });
     opened.push(() => follower.close());

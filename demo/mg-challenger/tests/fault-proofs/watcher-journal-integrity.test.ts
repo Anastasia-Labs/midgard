@@ -28,7 +28,6 @@ import {
 type ProbeBody = {
   ready?: boolean;
   reasons?: string[];
-  error?: string;
   supervisor?: { journalIntegrity: string | null };
 };
 

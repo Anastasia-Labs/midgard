@@ -17,7 +17,6 @@ import {
 } from "./retention-window.midgard-retention-window-v1-derived-arithmetic-f04.js";
 
 describe("daRetentionPruneDecisionV1", () => {
-  const HORIZON = HORIZON_MS;
   const decide = (
     nowMs: number,
     headerStatus: Parameters<
@@ -60,7 +59,7 @@ describe("daRetentionPruneDecisionV1", () => {
       for (const terminalRecoveryFinal of [undefined, false]) {
         expect(
           daRetentionPruneDecision({
-            nowMs: BLOCK_END + HORIZON + 1,
+            nowMs: BLOCK_END + HORIZON_MS + 1,
             blockTimeMs: BLOCK_END,
             headerStatus,
             queueReference: "none",
@@ -82,13 +81,13 @@ describe("daRetentionPruneDecisionV1", () => {
   });
 
   it("retains through challengeability and the longer declared history window", () => {
-    expect(decide(BLOCK_END + HORIZON)).toMatchObject({
+    expect(decide(BLOCK_END + HORIZON_MS)).toMatchObject({
       decision: "retain",
       reasonCode: "still_challengeable",
-      challengeableUntilMs: BLOCK_END + HORIZON,
+      challengeableUntilMs: BLOCK_END + HORIZON_MS,
       remainingMs: 0,
     });
-    expect(decide(BLOCK_END + HORIZON + 1)).toMatchObject({
+    expect(decide(BLOCK_END + HORIZON_MS + 1)).toMatchObject({
       decision: "retain",
       reasonCode: "within_deployment_retention",
       remainingMs: -1,
@@ -130,7 +129,7 @@ describe("daRetentionPruneDecisionV1", () => {
     expect(decide(BLOCK_END)).toMatchObject({
       decision: "retain",
       retainUntilMs: BLOCK_END + 15 * RETENTION_MS_PER_DAY,
-      remainingMs: HORIZON,
+      remainingMs: HORIZON_MS,
     });
   });
 
@@ -186,7 +185,7 @@ describe("daRetentionPruneDecisionV1", () => {
           Math.floor(next() * statuses.length)
         ] as never;
         const inside =
-          now <= blockTimeMs + Math.max(HORIZON, 15 * RETENTION_MS_PER_DAY);
+          now <= blockTimeMs + Math.max(HORIZON_MS, 15 * RETENTION_MS_PER_DAY);
         const decision = daRetentionPruneDecision({
           nowMs: now,
           blockTimeMs,

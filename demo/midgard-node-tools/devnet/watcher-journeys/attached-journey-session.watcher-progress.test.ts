@@ -29,6 +29,19 @@ const STAGE = "healthy processing after correction";
 
 type Stack = Awaited<ReturnType<typeof runningStackWatcher>>;
 
+// A starting watcher's status, at `stage`, with its latest report.
+const starting = (stage: string, error?: string) => ({
+  liveness: "live",
+  readiness: "not_ready",
+  readinessReasons: [`startup:${stage}`],
+  l1Readiness: [],
+  startup: {
+    stage,
+    outcome: "pending",
+    ...(error === undefined ? {} : { error }),
+  },
+});
+
 /**
  * A family's healthy-processing wait on the stack watcher, once `serve` has
  * set how the watcher answers, with a stall bound of 2.5 s: it polls once a
@@ -169,18 +182,6 @@ describe("a wait budgeted by the stack watcher's progress", () => {
   });
 
   describe("a restarted watcher's startup", () => {
-    // A starting watcher's status, at `stage`, with its latest report.
-    const starting = (stage: string, error?: string) => ({
-      liveness: "live",
-      readiness: "not_ready",
-      readinessReasons: [`startup:${stage}`],
-      l1Readiness: [],
-      startup: {
-        stage,
-        outcome: "pending",
-        ...(error === undefined ? {} : { error }),
-      },
-    });
     // Its L1 follower held below the node's tip, as startup reports it.
     const catchingUp = (cursorHeight: number, tipHeight: number) =>
       starting(
@@ -226,17 +227,6 @@ describe("a wait budgeted by the stack watcher's progress", () => {
   });
 
   it("counts each startup stage the watcher begins, not a stage retrying with new error text", async () => {
-    const starting = (stage: string, error?: string) => ({
-      liveness: "live",
-      readiness: "not_ready",
-      readinessReasons: [`startup:${stage}`],
-      l1Readiness: [],
-      startup: {
-        stage,
-        outcome: "pending",
-        ...(error === undefined ? {} : { error }),
-      },
-    });
     const advancing = healthyWait(
       await runningStackWatcher(liveStatus()),
       (served) => {

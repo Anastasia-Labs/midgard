@@ -1,9 +1,10 @@
 import { CML } from "@lucid-evolution/lucid";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { RejectCodes } from "../src/index.js";
 import { MidgardRedeemerTag } from "../src/midgard-redeemers.js";
 import {
+  FOREIGN_ADDRESS_BYTES,
   phaseARejection,
   phaseBRejection,
   scriptAddressBytes,
@@ -31,17 +32,6 @@ import { TEST_PRIVATE_KEY } from "./validation-fixtures.make-min-ada-funded-exac
  * puts the fault at a non-zero ordinal so a writer that ignored the subject
  * (and wrote ordinal zero) is caught.
  */
-
-const foreignKey = CML.PrivateKey.generate_ed25519();
-const foreignAddress = CML.EnterpriseAddress.new(
-  0,
-  CML.Credential.new_pub_key(foreignKey.to_public().hash()),
-).to_address();
-const FOREIGN_ADDRESS_BYTES = Buffer.from(foreignAddress.to_raw_bytes());
-afterAll(() => {
-  foreignAddress.free();
-  foreignKey.free();
-});
 
 const funded = makeOutput(FUNDED_OUTPUT_LOVELACE);
 

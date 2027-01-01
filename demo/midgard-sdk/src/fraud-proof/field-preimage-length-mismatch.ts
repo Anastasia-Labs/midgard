@@ -5,23 +5,13 @@ import { H32Schema } from "../common.js";
 import { HeaderSchema } from "../ledger-state.js";
 import { ForcedLeafMembershipV1Schema } from "../transition-trace.js";
 import { CommittedFieldClaimSchema } from "./canonical-decodability.js";
+import { indexedConstructorObject } from "./indexed-constructor-object.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   NativeTxInclusionCarriageSchema,
 } from "./native.js";
 import { VerdictSubjectSchema } from "./proof-thread-substrate.js";
-
-const indexedConstructorObject = <T extends ReturnType<typeof Data.Object>>(
-  index: number,
-  schema: T,
-): T =>
-  ({
-    ...schema,
-    anyOf: [
-      { ...(schema.anyOf as readonly Record<string, unknown>[])[0], index },
-    ],
-  }) as unknown as T;
 
 export const FieldPreimageLengthVerdictSubjectSchema = VerdictSubjectSchema;
 

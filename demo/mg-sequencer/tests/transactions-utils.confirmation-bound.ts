@@ -9,6 +9,7 @@
  * the node's wait runs as is, on the production confirmation options.
  */
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { makeFuzzRng } from "@al-ft/midgard-test-support/plutus-data-fuzz";
 import type { OutRef } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -29,14 +30,7 @@ const preprodBlockSlots = (
   untilSlot: number,
   stall: Readonly<{ from: number; to: number }>,
 ): number[] => {
-  let state = seed >>> 0;
-  const random = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
+  const { next: random } = makeFuzzRng(seed);
   const slots: number[] = [];
   for (let slot = 1; slot <= untilSlot; slot++)
     if (random() < 0.05 && (slot < stall.from || slot > stall.to))

@@ -29,6 +29,7 @@ import {
   int,
   run,
   staged,
+  stagedSteps,
 } from "./helpers/cek-staged-route-terms.js";
 import { app, ifThenElse, lam, mkCons, v } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
@@ -86,15 +87,6 @@ const verdictAmount = (tag: bigint, amount: bigint, size: number): bigint =>
 
 const builtinOf = (tag: bigint): Builtin =>
   tag === SHIFT ? builtin("shiftByteString") : builtin("rotateByteString");
-
-const stagedSteps = (
-  outcome: ReturnType<typeof run>,
-  tag: bigint,
-): MidgardCekExecutionStep[] =>
-  (outcome.execution?.steps ?? []).filter(
-    ({ witness }) =>
-      witness.kind === "executeBuiltinStaged" && witness.tag === tag,
-  );
 
 const UNCHARGED = { cpu: 0n, memory: 0n };
 

@@ -4,10 +4,8 @@ import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxWitnessSetCompact,
   encodeCbor,
   encodeMidgardAddressWitnessItem,
-  encodeMidgardNativeTxWitnessSetCompact,
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
   ledgerEd25519SignatureReady,
@@ -196,11 +194,6 @@ export const signedNativeTx = ({
   expect(computeMidgardNativeTxId(nativeTx)).toEqual(txId);
   return nativeTx;
 };
-
-export const witnessSetCompactHex = (nativeTx: MidgardNativeTxFull): string =>
-  encodeMidgardNativeTxWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
-  ).toString("hex");
 
 /**
  * The registered chain is the deployed identity: the harness folds its first

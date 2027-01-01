@@ -23,6 +23,7 @@ import { createLibp2p } from "libp2p";
 
 import { HUB_ORACLE_POLICY_ID } from "./chain-fixture.js";
 
+// (program 1.1.0 (lam context (con unit ()))): valid PlutusV3 always-succeeds script.
 export const PLUTUS_V3_ALWAYS_SUCCEEDS = Buffer.from("450101002499", "hex");
 const PLUTUS_V3_SCRIPT_HASH = hashMidgardVersionedScript({
   language: "PlutusV3",
@@ -83,6 +84,14 @@ export const waitFor = async (
     if (Date.now() > deadline) throw new Error("Timed out waiting");
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
+};
+
+export const makeTxId = (index: number): Buffer => {
+  const buf = Buffer.alloc(32);
+  buf.writeUInt32BE(index + 1, 0);
+  buf.fill(0x5a, 4, 28);
+  buf.writeUInt32BE((index * 2654435761) >>> 0, 28);
+  return buf;
 };
 
 export const SOFT_FEED_PROTOCOL_INFO = {

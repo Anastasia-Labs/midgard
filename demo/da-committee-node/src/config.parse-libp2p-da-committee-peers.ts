@@ -8,6 +8,7 @@ import {
   type Libp2pDaRole,
 } from "./config.committee-config.js";
 import { optionalNonEmpty } from "./config.operational-provider-identity.js";
+import { peerIdFromMultiaddr } from "./da/libp2p/DaPeerRegistry.js";
 import { normalizeHex } from "./utils/hex.js";
 import { isRecord } from "./utils/record.js";
 
@@ -245,12 +246,7 @@ const normalizeMultiaddr = (
   } catch (cause) {
     throw new Error(`${fieldName} must be a valid multiaddr`, { cause });
   }
-  const peerIds = parsed
-    .getComponents()
-    .filter((component) => component.name === "p2p")
-    .map((component) => component.value)
-    .filter((peerId): peerId is string => peerId !== undefined);
-  const peerId = peerIds.at(-1);
+  const peerId = peerIdFromMultiaddr(parsed);
   if (requirePeerId && peerId === undefined) {
     throw new Error(`${fieldName} must include a /p2p/<peer-id> component`);
   }

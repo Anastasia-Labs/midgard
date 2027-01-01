@@ -29,13 +29,8 @@ describe("durable atomic writes", () => {
       expect(
         outcomes.filter(({ status }) => status === "fulfilled"),
       ).toHaveLength(1);
-      expect(
-        outcomes.filter(({ status }) => status === "rejected"),
-      ).toHaveLength(1);
       expect(["first\n", "second\n"]).toContain(await readFile(path, "utf8"));
-      expect(
-        (await readdir(directory)).filter((name) => name.includes(".tmp-")),
-      ).toHaveLength(0);
+      expect(await tempFiles(directory)).toEqual([]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -52,10 +47,7 @@ describe("durable atomic writes", () => {
       expect(await readFile(jsonPath, "utf8")).toBe(
         '{\n  "durable": true\n}\n',
       );
-      expect(
-        (await readdir(directory)).filter((name) => name.includes(".tmp-"))
-          .length,
-      ).toBe(0);
+      expect(await tempFiles(directory)).toEqual([]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

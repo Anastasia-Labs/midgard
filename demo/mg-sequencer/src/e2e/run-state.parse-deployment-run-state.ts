@@ -130,12 +130,8 @@ export const parseDeploymentRunState = (value: unknown): DeploymentRunState => {
   };
   const createdAtMs = Date.parse(parsed.createdAt);
   const updatedAtMs = Date.parse(parsed.updatedAt);
-  const identityPolicyId = parsed.identity.referenceScriptAuthPolicy?.policyId;
   if (
     createdAtMs > updatedAtMs ||
-    (parsed.identity.referenceScriptAuthPolicyId !== undefined &&
-      identityPolicyId !== undefined &&
-      parsed.identity.referenceScriptAuthPolicyId !== identityPolicyId) ||
     parsed.events.length === 0 ||
     parsed.events[0]?.kind !== "created" ||
     parsed.events[0]?.at !== parsed.createdAt ||
@@ -145,7 +141,7 @@ export const parseDeploymentRunState = (value: unknown): DeploymentRunState => {
     parsed.events.at(-1)?.at !== parsed.updatedAt
   ) {
     throw new RunStateError(
-      "run state identity, timestamps, or creation event are inconsistent.",
+      "run state timestamps or creation event are inconsistent.",
     );
   }
   let previousEventAtMs = createdAtMs;

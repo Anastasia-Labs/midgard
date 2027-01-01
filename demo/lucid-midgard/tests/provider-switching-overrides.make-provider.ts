@@ -18,11 +18,6 @@ import {
   walletFromExternalSigner,
 } from "../src/index.js";
 
-export const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
-
 export const addressFromKeyHash = (
   keyHash: CML.Ed25519KeyHash,
   networkId = 0,

@@ -121,9 +121,12 @@ export const createWatcherAvailabilityRuntime = async (input: {
       "Watcher availability runtime requires availability configuration",
     );
   const secret = await loadWatcherSecretText(availabilityConfig.keySource);
-  if (secret.startsWith("ed25519_sk"))
-    lucid.selectWallet.fromPrivateKey(secret);
-  else lucid.selectWallet.fromSeed(secret, { addressType: "Enterprise" });
+  const selectWallet = (target: typeof lucid): void => {
+    if (secret.startsWith("ed25519_sk"))
+      target.selectWallet.fromPrivateKey(secret);
+    else target.selectWallet.fromSeed(secret, { addressType: "Enterprise" });
+  };
+  selectWallet(lucid);
   const walletAddress = await lucid.wallet().address();
   const actor = paymentCredentialOf(walletAddress).hash;
   if (actor === paymentCredentialOf(input.proverWalletAddress).hash) {
@@ -298,14 +301,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
           baseLucid: lucid,
           scope: trackScope(scope),
           assertCurrent: () => assertCurrent(epoch),
-          selectWallet: (attemptLucid) => {
-            if (secret.startsWith("ed25519_sk"))
-              attemptLucid.selectWallet.fromPrivateKey(secret);
-            else
-              attemptLucid.selectWallet.fromSeed(secret, {
-                addressType: "Enterprise",
-              });
-          },
+          selectWallet,
         });
       const readScope = (deadlineEpochMs?: number) => {
         const scope = SDK.createDaAvailabilityReadScope({

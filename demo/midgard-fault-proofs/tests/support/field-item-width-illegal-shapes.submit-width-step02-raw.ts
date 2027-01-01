@@ -66,8 +66,6 @@ export const submitWidthStep02Raw = async ({
   certificateReferenceScriptUtxo,
   mutateOpening = (opening) => opening,
   nextStepIndex = 2,
-  publishedCarriageUtxos,
-  certificateUtxo: suppliedCertificateUtxo,
 }: {
   readonly lucid: LucidEvolution;
   readonly contracts: FieldItemWidthIllegalContracts;
@@ -84,8 +82,6 @@ export const submitWidthStep02Raw = async ({
     referenceInputs: readonly UTxO[],
   ) => FieldOpening;
   readonly nextStepIndex?: 1 | 2;
-  readonly publishedCarriageUtxos?: readonly UTxO[];
-  readonly certificateUtxo?: UTxO;
 }) => {
   const stepIndex = 1;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
@@ -136,18 +132,15 @@ export const submitWidthStep02Raw = async ({
     label: "field-item-width-illegal raw field opening",
   });
   signer.selectWallet(lucid);
-  const carriageUtxos =
-    publishedCarriageUtxos ??
-    (await publishFieldCarriage({
-      lucid,
-      signer,
-      planned,
-      publisherAddress: signer.proofMaterialsAddress,
-      label: "field-item-width-illegal raw field opening",
-    }));
+  const carriageUtxos = await publishFieldCarriage({
+    lucid,
+    signer,
+    planned,
+    publisherAddress: signer.proofMaterialsAddress,
+    label: "field-item-width-illegal raw field opening",
+  });
   const certificateUtxo =
-    suppliedCertificateUtxo ??
-    (planned.plan.tier === "Certified"
+    planned.plan.tier === "Certified"
       ? (
           await certifyFieldCarriage({
             lucid,
@@ -169,7 +162,7 @@ export const submitWidthStep02Raw = async ({
             witnessSetCompactCbor,
           })
         ).certificateUtxo
-      : undefined);
+      : undefined;
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,

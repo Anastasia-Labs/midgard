@@ -200,11 +200,6 @@ export const retrieveByTxId = (
     sqlErrorToDatabaseError(tableName, "Failed to retrieve tx rejection"),
   );
 
-export const pruneOlderThan = (
-  cutoff: Date,
-): Effect.Effect<PrunedRejectionPartitions, DatabaseError, Database> =>
-  prunePartitionsOlderThan(cutoff);
-
 export const clear: Effect.Effect<void, DatabaseError, Database> = Effect.gen(
   function* () {
     const sql = yield* SqlClient.SqlClient;

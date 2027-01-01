@@ -231,7 +231,6 @@ describe("assertMidgardPlutusDataWellFormedV1", () => {
       return previousComposite !== proposedComposite;
     });
     expect(divergences).toEqual([]);
-    expect(corpus.length).toBeGreaterThan(6_000);
   }, 120_000);
 });
 

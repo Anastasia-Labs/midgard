@@ -82,15 +82,8 @@ const TxOrderDatumAsReadSchema = Data.Object({
 
 const TxOrderDatumAsRead = asDataType<TxOrderDatum>(TxOrderDatumAsReadSchema);
 
-type PlutusDataSchema = Parameters<typeof Data.Nullable>[0];
-
-const encodeCanonicalPlutusData = <A>(
-  value: A,
-  schema: PlutusDataSchema,
-): Buffer => Buffer.from(Data.to(value as never, schema as never), "hex");
-
 export const encodeTxOrderDatumCbor = (datum: TxOrderDatum): Buffer =>
-  encodeCanonicalPlutusData(datum, TxOrderDatumSchema);
+  Buffer.from(Data.to(datum, TxOrderDatum), "hex");
 
 /** An order datum's CBOR read as the chain reads it, in any encoding. */
 export const decodeTxOrderDatumCbor = (bytes: Uint8Array): TxOrderDatum =>

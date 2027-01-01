@@ -6,6 +6,10 @@ module Validators.ScriptDecode.ListFixtures (
   -- * The prover
   listStepper,
 
+  -- * The value tick at a list constant
+  descendLists,
+  pathOf,
+
   -- * Types
   tInt,
   tBytes,
@@ -33,40 +37,25 @@ module Validators.ScriptDecode.ListFixtures (
 
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Midgard.Lib.Data (pcaseList, pconstrOf, punpair)
-import Midgard.Lib.ScriptDecode.Exec (Ex (..), penv, pmachineOfEx, prunTicks)
+import Midgard.Lib.Data (pconstrOf)
+import Midgard.Lib.ScriptDecode.Bulk (pcompile, pshapeOf)
+import Midgard.Lib.ScriptDecode.Exec (Env (..), penv)
 import Midgard.Lib.ScriptDecode.ListStep (plistTick, pnoDecoder)
 import Midgard.Scripts (compiled)
+import Plutarch.Evaluate (applyArguments, evalScript')
 import Plutarch.Prelude
-import Plutarch.Script (Script)
+import Plutarch.Script (Script (Script))
 import Plutarch.Unsafe (punsafeBuiltin)
 import PlutusCore qualified as PLC
-import PlutusLedgerApi.V3 (Data (..))
-import Unsafe.Coerce (unsafeCoerce)
-import Validators.ScriptDecode.StakeFixtures (Bit, Stepper, bitsOf, bool, frame, machineAt, word)
+import PlutusLedgerApi.V3 (Data (..), ExBudget (..), ExCPU (..), ExMemory (..))
+import UntypedPlutusCore qualified as UPLC
+import Validators.ScriptDecode.StakeFixtures (Bit, Run (..), Stepper, bitsOf, bool, frame, machineAt, stepperWith, word)
 
 -- The prover ------------------------------------------------------------------
 
--- | The representation of 'Stepper', whose constructor is not exported.
-newtype ListStepper = ListStepper Script
-
-{- | The port's segment of the list class with its decoder carried, returning
-the machine and the frames above the base after it, as 'stepper' of
-"Validators.ScriptDecode.StakeFixtures" does for a class that carries nothing.
-That module's @stepper@ takes a tick of no part and its @Stepper@ has no
-exported constructor, so this one is built here and given its type.
--}
+-- | The port's segment of the list class with its decoder carried.
 listStepper :: Stepper
-listStepper = unsafeCoerce (ListStepper script)
-  where
-    script = compiled $ plam $ \bytes flatStart flatLength byteLength machine reveals base fuel ->
-      penv (pasByteStr # bytes) (pasInt # flatStart) (pasInt # flatLength) (pasInt # byteLength) $ \env ->
-        prunTicks plistTick done pnoDecoder env machine (pasList # reveals) (pasByteStr # base) (pasInt # fuel)
-    done ex = pconstrOf 0 [pmachineOfEx ex, punsafeBuiltin PLC.ListData # (pframes # ex.mem # ex.revealed)]
-    pframes :: Term s (PBuiltinList PData :--> PBuiltinList (PBuiltinPair PData PData) :--> PBuiltinList PData)
-    pframes = pfix $ \self -> plam $ \m r ->
-      pcaseList m (pcaseList r (pcon PNil) (\p rest -> punpair p $ \f _ -> pconsBuiltin # f # (self # m # rest))) $ \f rest ->
-        pconsBuiltin # f # (self # rest # r)
+listStepper = stepperWith plistTick pnoDecoder
 
 -- Types -----------------------------------------------------------------------
 
@@ -158,3 +147,39 @@ outerFrame count previous invalid total = frame 14 [I count, previous, bool inva
 -- | @FAssetInner { currency, count, previous, invalid }@.
 innerFrame :: ByteString -> Integer -> Data -> Bool -> Data
 innerFrame currency count previous invalid = frame 15 [B currency, I count, previous, bool invalid]
+
+-- The value tick at a list constant --------------------------------------------
+
+-- | @descend@ along the stop path of lists: the cursor, the frames above the base and the control.
+descendLists :: Integer -> [Data] -> Data -> [Data] -> Maybe (Integer, [Data], Data)
+descendLists c fs ty path = case (ty, path) of
+  (Constr t [e], Constr 0 [I count, I memory, I units, I at'] : rest)
+    | t == 5 || t == 11 ->
+        let held = listFrame e (t == 11) count memory : (if count > 0 then frame 20 [I c, I count, I units] : fs else fs)
+         in if null rest then Just (at', held, Constr 10 [e]) else descendLists (at' + 1) held e rest
+  _ -> Nothing
+
+-- | The stop path of the port's scan decoder of a type at a bit, with a tick's units.
+pathOf :: Run -> Data -> Integer -> Maybe [Data]
+pathOf r ty origin =
+  case evalScript' limit (applyArguments pathScript [B r.script, I r.flatStart, I r.flatLength, I (toInteger (BS.length r.script)), ty, I origin]) of
+    (Right (Script (UPLC.Program _ _ (UPLC.Constant _ (PLC.Some (PLC.ValueOf PLC.DefaultUniData d))))), _, _) -> case d of
+      Constr 1 [List path] -> Just path
+      _ -> Nothing
+    _ -> Nothing
+  where
+    limit = ExBudget (ExCPU 10_000_000_000) (ExMemory 10_000_000_000)
+
+pathScript :: Script
+pathScript = compiled $ plam $ \bytes flatStart flatLength byteLength ty origin ->
+  penv (pasByteStr # bytes) (pasInt # flatStart) (pasInt # flatLength) (pasInt # byteLength) $ \env ->
+    pcompile
+      # env.window
+      # env.flatBits
+      # env.flatLength
+      # (pshapeOf # ty)
+      # (pasInt # origin)
+      # (pasInt # origin)
+      # (512 :: Term s PInteger)
+      # plam (\_ _ _ -> pconstant (Constr 0 []) :: Term s PData)
+      # plam (\path -> pconstrOf 1 [punsafeBuiltin PLC.ListData # path])

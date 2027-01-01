@@ -16,7 +16,6 @@ import {
   encodeTransitionIntegerCbor,
   encodeTransitionPhaseCbor,
   encodeTransitionStepCbor,
-  estimateMpfStoredValueBytes,
   keyValuePhasNonMembershipProof,
   keyValuePhasProof,
   keyValuePhasRoot,
@@ -62,30 +61,6 @@ const makeDecodedMempoolTx = ({
 });
 
 describe("Midgard scratch MPF wrapper and PHAS proofs", () => {
-  it("conservatively estimates raw path-cache nodes without JSON encoding", () => {
-    const values = [
-      {
-        __kind: "Leaf",
-        prefix: "abc",
-        key: "01".repeat(32),
-        value: "ff".repeat(4_096),
-      },
-      {
-        __kind: "Branch",
-        prefix: "",
-        children: Array.from({ length: 16 }, (_, index) =>
-          index % 3 === 0 ? index.toString(16).repeat(64) : null,
-        ),
-        size: 1_000_000,
-      },
-    ];
-    for (const value of values) {
-      expect(estimateMpfStoredValueBytes(value)).toBeGreaterThanOrEqual(
-        Buffer.byteLength(JSON.stringify(value)),
-      );
-    }
-  });
-
   it("matches Lucid canonical Plutus CBOR for every transition variant and integer boundary", () => {
     const lucidEncode = (value: unknown, schema: unknown): string =>
       LucidData.to(value as never, schema as never);

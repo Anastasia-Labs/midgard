@@ -44,7 +44,7 @@ export const pointId = (
   slot: string,
 ): string => computeFraudProofRawL1PointId({ blockHash, blockNo, slot });
 
-/** The two header depths the old cursor recorded. */
+/** 1 until the block is release-final, then releaseDepth. */
 export const anchoredDepth = (
   tipHeight: number,
   anchorHeight: number,

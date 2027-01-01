@@ -438,11 +438,7 @@ describe("scheduler refresh witness selection", () => {
     const startTime = resolveRefreshedSchedulerStartTime({
       selection: {
         kind: "AppointFirst",
-        activeNode: mkNode("22".repeat(32), 0, {
-          key: { Key: { key: "bb" } },
-          next: "Empty",
-          data: "00" as SDK.LinkedListNodeView["data"],
-        }),
+        activeNode: activeTail,
         registeredWitnessNode: mkNode("33".repeat(32), 0, {
           key: "Empty",
           next: "Empty",

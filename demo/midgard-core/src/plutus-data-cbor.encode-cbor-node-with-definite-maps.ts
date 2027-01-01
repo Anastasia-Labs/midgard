@@ -272,9 +272,6 @@ export const canonicalPlutusDataCbor = (cbor: string): string => {
 
 export const MIDGARD_PLUTUS_DATA_MAX_BYTES_CHUNK = 64;
 
-export const isMidgardPlutusDataConstrTag = (tag: bigint): boolean =>
-  (tag >= 121n && tag <= 127n) || (tag >= 1_280n && tag <= 1_400n);
-
 export type MidgardPlutusDataHead = {
   readonly major: number;
   readonly value: bigint | null;

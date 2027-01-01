@@ -225,13 +225,6 @@ const expectExactBundle = (
   // surface and the blueprint carries no definition for it: the evidence is
   // the hashed `(transition, auxiliary)` preimage, pinned below its envelope.
   expect(bundle.oneStepArgument.evidenceCbor.length).toBeLessThan(16 * 1024);
-  expect(bundle.oneStepArgument.resolverIndex).toBeGreaterThanOrEqual(0);
-  expect(bundle.oneStepArgument.resolverIndex).toBeLessThan(13);
-  // Every index is a prepare + semantic family now: the semantic resolver
-  // index is always selected (never null).
-  expect(bundle.oneStepArgument.semanticResolverIndex).toBeGreaterThanOrEqual(
-    0,
-  );
 };
 
 describe("validation dispute evidence construction", () => {

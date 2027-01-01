@@ -310,7 +310,6 @@ it.each(RAW_HISTORY_ROWS)(
       signer: h.proverSigner,
       witnessReferenceScripts: h.witnessReferenceScripts,
     };
-    // Our chunk publications, claimed as we make them.
     const init = await submitInit({
       ...common,
       fraudCategory: "transitionTrace",

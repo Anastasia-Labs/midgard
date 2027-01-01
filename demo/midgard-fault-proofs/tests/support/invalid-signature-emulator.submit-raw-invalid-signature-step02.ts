@@ -10,6 +10,8 @@ import {
 import { planFaultProofFieldOpening } from "../../src/field-opening.plan-fault-proof-field-opening.js";
 import { faultProofFieldOpening } from "../../src/field-opening.publish-fault-proof-field-carriage.js";
 import {
+  fetchUtxoByOutRef,
+  parseOutRef,
   requireFaultProofStepReferenceScript,
   resolveInvalidSignatureDeploymentContracts,
 } from "../../src/runtime.js";
@@ -63,16 +65,11 @@ export const submitRawInvalidSignatureStep02 = async ({
       network,
       requireFraudProofSpend: true,
     });
-  const [txHashPart, outputIndexPart] = threadOutRef.split("#");
-  if (txHashPart === undefined || outputIndexPart === undefined) {
-    throw new Error(`Malformed thread out-ref ${threadOutRef}`);
-  }
-  const [threadUtxo] = await lucid.utxosByOutRef([
-    { txHash: txHashPart, outputIndex: Number(outputIndexPart) },
-  ]);
-  if (threadUtxo === undefined) {
-    throw new Error(`Raw step-02 thread UTxO ${threadOutRef} is not live`);
-  }
+  const threadUtxo = await fetchUtxoByOutRef({
+    lucid,
+    outRef: parseOutRef(threadOutRef, "raw step-02 thread"),
+    label: "raw step-02 thread UTxO",
+  });
   const threadToken = requireComputationThreadToken({
     utxo: threadUtxo,
     computationThreadPolicyId: contracts.computationThread.policyId,
@@ -221,9 +218,7 @@ export const submitRawInvalidSignatureStep02 = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const unsigned = await fraudProofCarriage
-    .attach(computationThreadCarriage.attach(base))
-    .complete({ localUPLCEval: true });
+  const unsigned = await base.complete({ localUPLCEval: true });
   const signed = await unsigned.sign.withWallet().complete();
   const txHash = await signed.submit();
   await lucid.awaitTx(txHash);

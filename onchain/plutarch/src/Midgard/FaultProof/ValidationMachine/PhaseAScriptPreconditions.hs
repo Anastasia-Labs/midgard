@@ -3,7 +3,6 @@ ports 100% of
 @onchain/aiken/lib/midgard/validation-machine/phase-a-script-preconditions.ak@
 (349/349 lines):
 
-* 'pverifyPhaseAScriptPreconditions'
 * 'pverifyPhaseAScriptPreconditionsFinalizeSemanticsV1'
 * 'pverifyPhaseAScriptPreconditionsItemSemanticsV1'
 

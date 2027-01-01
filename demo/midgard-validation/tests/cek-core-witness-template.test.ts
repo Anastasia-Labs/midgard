@@ -83,7 +83,6 @@ const activeStateHash = (): Uint8Array => {
 
 describe("CEK core witness template", () => {
   it("builds every core-step witness as the full encoding does, and never changes one it handed out", () => {
-    let executions = 0;
     let witnesses = 0;
     for (let index = 0; index < 400; index++) {
       const at: CekWitnessAt = {
@@ -131,9 +130,7 @@ describe("CEK core witness template", () => {
           witnesses++;
         }
       }
-      executions++;
     }
-    expect(executions).toBe(400);
     expect(witnesses).toBeGreaterThan(4_000);
   });
 });

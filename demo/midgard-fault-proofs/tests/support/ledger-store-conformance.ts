@@ -94,16 +94,6 @@ export const testLedgerEntry = (n: number): LedgerEntry => ({
         : makeOutput(BigInt(2_000_000 + n)),
 });
 
-/**
- * Resolves `testOutRef` for adapters that use an external output provider.
- */
-export const testOutputOf = (outRef: string): Buffer | undefined => {
-  const bytes = Buffer.from(outRef, "hex");
-  if (bytes.length < 7) return undefined;
-  const n = bytes.readUInt32BE(3);
-  return testOutRef(n).equals(bytes) ? testLedgerEntry(n).output : undefined;
-};
-
 export const testLedgerEntries = (from: number, count: number): LedgerEntry[] =>
   Array.from({ length: count }, (_, index) => testLedgerEntry(from + index));
 
@@ -232,6 +222,20 @@ const openMemory: OpenLedgerStorage = async () => ({
   },
 });
 
+/** Runs a case over a store on a freshly opened storage, then closes it. */
+export const storeRunner =
+  (open: OpenLedgerStorage) =>
+  async (
+    run: (store: LedgerStore, storage: LedgerStorage) => Promise<void>,
+  ) => {
+    const opened = await open();
+    try {
+      await run(createLedgerStore(opened.storage), opened.storage);
+    } finally {
+      await opened.close();
+    }
+  };
+
 /**
  * Registers the conformance cases for one adapter. `reference` opens the
  * storage the random run builds its comparison stores on: memory, unless the
@@ -242,16 +246,7 @@ export const describeLedgerStoreConformance = (
   open: OpenLedgerStorage,
   reference: OpenLedgerStorage = openMemory,
 ): void => {
-  const withStore = async (
-    run: (store: LedgerStore, storage: LedgerStorage) => Promise<void>,
-  ) => {
-    const opened = await open();
-    try {
-      await run(createLedgerStore(opened.storage), opened.storage);
-    } finally {
-      await opened.close();
-    }
-  };
+  const withStore = storeRunner(open);
 
   describe(`ledger store conformance: ${adapter}`, () => {
     it("admits a snapshot with the oracle's root and proofs, and retains it", async () => {

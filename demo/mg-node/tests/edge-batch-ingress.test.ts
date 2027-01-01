@@ -57,18 +57,13 @@ const buildSignedTx = (seed: number, fee = 200_000n) => {
   });
 };
 
-const startBatchSequencerStub = async (options?: {
-  readonly perIpBurst?: number;
-  readonly perIpPerSecond?: number;
-  readonly failWith503?: () => boolean;
-}) => {
+const startBatchSequencerStub = async () => {
   let batchRequests = 0;
   let totalTxsReceived = 0;
   let zstdRequests = 0;
-  const seenClientIps = new Map<string, number>();
   const buckets = new Map<string, { tokens: number; updatedAt: number }>();
-  const burst = options?.perIpBurst ?? 200;
-  const perSec = options?.perIpPerSecond ?? 50;
+  const burst = 200;
+  const perSec = 50;
 
   const consumeToken = (ip: string): boolean => {
     const now = performance.now();
@@ -90,14 +85,6 @@ const startBatchSequencerStub = async (options?: {
     req.on("data", (c: Buffer) => chunks.push(c));
     req.once("end", () => {
       void (async () => {
-        if (options?.failWith503?.() === true) {
-          res.writeHead(503, {
-            "content-type": "application/json",
-            "retry-after": "5",
-          });
-          res.end('{"error":"sequencer overloaded"}');
-          return;
-        }
         batchRequests += 1;
         const raw = Buffer.concat(chunks);
         const enc = req.headers["content-encoding"];
@@ -111,10 +98,6 @@ const startBatchSequencerStub = async (options?: {
         totalTxsReceived += decoded.entries.length;
         const results: SubmitBatchItemResult[] = decoded.entries.map(
           (entry, index) => {
-            seenClientIps.set(
-              entry.clientIp,
-              (seenClientIps.get(entry.clientIp) ?? 0) + 1,
-            );
             if (!consumeToken(entry.clientIp)) {
               return {
                 index,
@@ -168,7 +151,6 @@ const startBatchSequencerStub = async (options?: {
       batchRequests,
       totalTxsReceived,
       zstdRequests,
-      seenClientIps,
     }),
   };
 };
@@ -254,7 +236,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
     expect(spamBatchJson.acceptedCount).toBe(0);
     expect(spamBatchJson.rejectedCount).toBe(200);
 
-    // ZERO spam ever reached mg-sequencer!
     expect(upstream.stats().batchRequests).toBe(0);
     expect(upstream.stats().totalTxsReceived).toBe(0);
 
@@ -341,10 +322,7 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
   });
 
   it("coalesces traffic across 3 mg-node replicas with zstd, zero proxy 503s, and fair 50 tx/s per-IP rate limits", async () => {
-    const upstream = await startBatchSequencerStub({
-      perIpBurst: 200,
-      perIpPerSecond: 50,
-    });
+    const upstream = await startBatchSequencerStub();
     const routers = Array.from({ length: 3 }, () =>
       createMultiOperatorSubmitRouter({
         endpoints: [{ url: upstream.url }],
@@ -361,7 +339,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
       transactionCbor: sampleTx,
     });
 
-    const t0 = performance.now();
     const honestPromises = Array.from({ length: 350 }, (_, i) => {
       const router = routers[i % 3]!;
       const clientIp = `198.51.${(Math.floor(i / 10) + 1).toString()}.1`;
@@ -384,7 +361,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
       Promise.all(honestPromises),
       Promise.all(abusivePromises),
     ]);
-    const elapsedMs = performance.now() - t0;
 
     // Zero proxy-level 503s; every honest client gets 202.
     expect(honestResults.every((r) => r.status === 202)).toBe(true);
@@ -414,10 +390,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
       0,
     );
     expect(totalCompressed).toBeLessThan(totalUncompressed);
-    const tps = Math.round((600 / Math.max(1, elapsedMs)) * 1_000);
-    console.info(
-      `[edge-batch-coalescer] 600 txs across 3 mg-node routers in ${elapsedMs.toFixed(1)}ms (~${tps} tx/s), batches=${upStats.batchRequests}, zstd=${totalCompressed}/${totalUncompressed}B`,
-    );
   });
 
   it("fails over cleanly to standby operator when active sequencer dies mid-load", async () => {
@@ -452,7 +424,6 @@ describe("mg-node edge stateless pre-check, coalesced batching & failover", () =
     expect(active.stats().totalTxsReceived).toBe(16);
     expect(standby.stats().totalTxsReceived).toBe(0);
 
-    // Kill active sequencer endpoint mid-load!
     await active.close();
 
     // Second wave + batch seamlessly fail over to standby with zero dropped txs.

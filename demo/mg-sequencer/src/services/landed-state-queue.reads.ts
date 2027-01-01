@@ -22,7 +22,6 @@ import {
   type LandedStateQueue,
   type LandedStateQueueBoundary,
   type LandedStateQueueBoundaryRead,
-  type LandedStateQueueElement,
   landedStateQueueIn,
   type LandedStateQueueRead,
   readConfirmedMmrLeafByHeaderIn,
@@ -325,10 +324,3 @@ export const isLandedStateQueueHeaderLive = (
     findLandedStateQueueHeaderOutRef(headerHash, purpose),
     (outRef) => outRef !== null,
   );
-
-/** The live node whose header hash is `headerHash`, if it is in the healthy queue. */
-export const findLandedBlock = (
-  queue: LandedStateQueue,
-  headerHash: string,
-): LandedStateQueueElement | undefined =>
-  queue.nodes.find((node) => node.headerHash === headerHash.toLowerCase());

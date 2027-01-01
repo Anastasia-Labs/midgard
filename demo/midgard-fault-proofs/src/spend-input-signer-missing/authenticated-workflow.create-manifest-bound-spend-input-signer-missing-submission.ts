@@ -5,9 +5,6 @@ import {
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
-import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
-import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { buildSignerWitnessScan } from "../signer-witness-scan/submit-scan.js";
 import { buildSignerWitnessTerminal } from "../signer-witness-scan/submit-terminal.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
@@ -22,23 +19,17 @@ import { buildSpendInputSignerMissingStep01Accepted } from "./submit-step-01-acc
 import { buildSpendInputSignerMissingStep01Forced } from "./submit-step-01-forced.js";
 import { buildSpendInputSignerMissingStep01PreState } from "./submit-step-01-pre-state.js";
 import { buildSpendInputSignerMissingStep02 } from "./submit-step-02.js";
-import { type SpendInputSignerStage } from "./workflow.js";
 
 export const createManifestBoundSpendInputSignerMissingSubmission = ({
   config,
-  observe,
   resolveStage,
-  stateQueueMutationLeaseCoordinator,
   materials,
 }: {
   readonly config: ManifestBoundSpendInputSignerMissingConfig;
-  readonly observe: (identity: string) => Promise<SpendInputSignerStage>;
   readonly resolveStage: SpendInputSignerMissingRuntimeLoader["resolveStage"];
-  readonly stateQueueMutationLeaseCoordinator?: StateQueueMutationLeaseCoordinator;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => ({
-  observe,
   submit: async (
     action:
       | "submitInit"
@@ -46,8 +37,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
       | "submitStep01PreState"
       | "submitStep02"
       | "submitScan"
-      | "submitTerminal"
-      | "removeDescendants",
+      | "submitTerminal",
     evidence: SpendInputSignerMissingEvidence,
   ) => {
     if (evidence.subject.transaction_id.length !== 64)
@@ -138,7 +128,6 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
         evidence,
         preState: required(stage.preState, "subject event pre-state openings"),
         publishedProofChunks: stage.publishedProofChunks,
-        staged: stage.stagedPreState,
         referenceScriptUtxo: config.referenceScripts.step01PreState,
         witnessReferenceScripts: config.referenceScripts.witnesses,
       });
@@ -217,89 +206,21 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
         outputReference: result.nextThreadOutRef,
       };
     }
-    if (action === "submitTerminal") {
-      const result = await buildSignerWitnessTerminal({
-        lucid: config.lucid,
-        family: "spend-input-signer-missing",
-        stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
-        contracts: config.contracts,
-        categoryId: config.binding.resolvedContracts.category.categoryId,
-        signer: config.signer,
-        threadOutRef: required(stage.threadOutRef, "terminal thread out-ref"),
-        evidence,
-        referenceScriptUtxo: config.referenceScripts.step04,
-        witnessReferenceScripts: config.referenceScripts.witnesses,
-      });
-      return {
-        transaction: result.transaction,
-        stage: "proven" as const,
-        txHash: result.transaction.txHash,
-        outputReference: null,
-      };
-    }
-    const result = await buildRemoveFraudulentBlock({
-      lucid: config.lucid,
-      blueprint: config.binding.blueprint,
-      deploymentInfo: config.binding.deploymentInfo,
-      network: config.binding.network,
-      signer: config.signer,
-      fraudCategory: "spendInputSignerMissing",
-      fraudulentHeaderHash: config.binding.definition.headerHash,
-      requireReferenceScripts: true,
-      stateQueueMutationLeaseCoordinator:
-        stateQueueMutationLeaseCoordinator ??
-        (() => {
-          throw new Error(
-            "spendInputSignerMissing production removal requires a state-queue mutation lease coordinator",
-          );
-        })(),
-      validFrom: stage.validFrom,
-      validTo: stage.validTo,
-    });
-    return {
-      transaction: result.transaction,
-      stateQueueMutationLease: result.stateQueueMutationLease,
-      // A removal of a successor leaves the fraud proof in place.
-      stage:
-        result.kind === "remove-target"
-          ? ("removed" as const)
-          : ("proven" as const),
-      txHash: result.transaction.txHash,
-      outputReference: null,
-    };
-  },
-  cancel: async (
-    current: "step01" | "step01PreState" | "step02" | "scanning" | "terminal",
-    evidence: SpendInputSignerMissingEvidence,
-  ) => {
-    const stage = await resolveStage({ action: "cancel", evidence });
-    const index = {
-      step01: 0,
-      step01PreState: 1,
-      step02: 2,
-      scanning: 3,
-      terminal: 4,
-    }[current];
-    const result = await buildLinearFaultCancel({
+    const result = await buildSignerWitnessTerminal({
       lucid: config.lucid,
       family: "spend-input-signer-missing",
-      steps: config.contracts.steps,
-      computationThread: config.contracts.computationThread,
+      stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
+      contracts: config.contracts,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
-      threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),
-      referenceScriptUtxo: [
-        config.referenceScripts.step01,
-        config.referenceScripts.step01PreState,
-        config.referenceScripts.step02,
-        config.referenceScripts.step03,
-        config.referenceScripts.step04,
-      ][index]!,
+      threadOutRef: required(stage.threadOutRef, "terminal thread out-ref"),
+      evidence,
+      referenceScriptUtxo: config.referenceScripts.step04,
       witnessReferenceScripts: config.referenceScripts.witnesses,
     });
     return {
       transaction: result.transaction,
-      stage: "cancelled" as const,
+      stage: "proven" as const,
       txHash: result.transaction.txHash,
       outputReference: null,
     };

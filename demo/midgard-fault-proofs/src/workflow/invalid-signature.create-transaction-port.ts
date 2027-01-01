@@ -2,7 +2,6 @@ import { resolveFaultProofFieldPreimageCertificate } from "../field-opening.cert
 import { resolveFaultProofFieldCarriagePublications } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { prepareInvalidSignatureForcedArtifact } from "../invalid-signature/artifact.js";
 import { buildInvalidSignatureStep01Forced } from "../invalid-signature/submit.js";
-import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import { resolveInvalidSignatureDeploymentContracts } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import { buildInvalidSignatureStep01 } from "../submit-invalid-signature-step-01.js";
@@ -20,12 +19,8 @@ import {
   type ProofMaterialsAccess,
   proofMaterialsAccess,
 } from "./proof-materials-view.js";
-import { admitRemovalTransaction } from "./removal-admission.js";
+import { captureFamilyRemoval } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
-import {
-  workflowTransactionInputOutRefs,
-  workflowTransactionReferenceInputOutRefs,
-} from "./transaction-boundary.js";
 
 const stringField = (
   input: Readonly<Record<string, unknown>>,
@@ -44,9 +39,9 @@ const captureRemoval = async (
 ) => {
   const nextRemovalOutRef = stringField(input, "nextRemovalOutRef");
   const fraudProofOutRef = stringField(input, "fraudProofOutRef");
-  return await admitRemovalTransaction(
-    await buildRemoveFraudulentBlock({
-      fraudProofOutRef,
+  return await captureFamilyRemoval({
+    name: "invalid-signature",
+    build: {
       lucid: config.lucid,
       blueprint: config.blueprint,
       deploymentInfo: config.deploymentInfo,
@@ -54,26 +49,13 @@ const captureRemoval = async (
       signer: config.signer,
       fraudCategory: "invalidSignature",
       fraudulentHeaderHash: config.headerHash,
-      requireReferenceScripts: true,
       stateQueueMutationLeaseCoordinator:
         config.stateQueueMutationLeaseCoordinator,
       fraudProverRewardLovelace: config.fraudProverRewardLovelace,
-    }),
-    async (built) => {
-      if (
-        !workflowTransactionInputOutRefs(built.signed).includes(
-          nextRemovalOutRef,
-        ) ||
-        !workflowTransactionReferenceInputOutRefs(built.signed).includes(
-          fraudProofOutRef,
-        )
-      ) {
-        throw new Error(
-          "invalid-signature removal changed its authenticated queue/proof inputs",
-        );
-      }
     },
-  );
+    nextRemovalOutRef,
+    fraudProofOutRef,
+  });
 };
 
 const resolveFieldCarriage = async (
@@ -224,7 +206,7 @@ export const createTransactionPort = (
                 input,
                 "stateQueueBlockOutRef",
               ),
-              txInclusion: admitted.inclusion!,
+              txInclusion: admitted.inclusion,
               badTxWitnessSetCompact: admitted.witnessSet,
               publishedProofChunks: chunks,
               referenceScriptUtxo: config.referenceScripts.steps[0],

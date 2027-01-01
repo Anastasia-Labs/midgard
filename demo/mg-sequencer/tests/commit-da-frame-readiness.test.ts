@@ -14,8 +14,10 @@ import {
   COMMIT_DA_FRAME_SOURCE,
   FIBER_HALT_SOURCES,
 } from "../src/services/liveness-halt.js";
-import { submitDepositOnlyCommit } from "../src/workers/commit-block-header/submission.submit-deposit-only-commit.js";
-import { submitTxBackedCommit } from "../src/workers/commit-block-header/submission.submit-tx-backed-commit.js";
+import {
+  submitDepositOnlyCommit,
+  submitTxBackedCommit,
+} from "../src/workers/commit-block-header/submission.submit-tx-backed-commit.js";
 import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import {
   COMMIT_DA_FRAME_FITS_NOTICE,
@@ -360,26 +362,25 @@ describe("commit DA frame readiness", () => {
       ]);
     },
   );
-  it.each([["events_overflow", COMMIT_DA_FRAME_EVENTS_OVERFLOW]] as const)(
-    "raises %s on a refused block and clears it on the next fitting tick",
-    (status, reason) => {
-      const globals = node();
-      const notice = refused();
-      expect(notice.status).toBe(status);
-      // The notice is consumed, not handed on as the worker's output.
-      expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();
-      expect(reasonsOf(globals)).toEqual([
-        { source: COMMIT_DA_FRAME_SOURCE, reason },
-      ]);
-      // Every tick that refuses again keeps the one reason.
-      takeCommitWorkerOutput(globals, notice);
-      expect(reasonsOf(globals)).toHaveLength(1);
-      expect(
-        takeCommitWorkerOutput(globals, COMMIT_DA_FRAME_FITS_NOTICE),
-      ).toBeUndefined();
-      expect(reasonsOf(globals)).toEqual([]);
-    },
-  );
+  it("raises events_overflow on a refused block and clears it on the next fitting tick", () => {
+    const globals = node();
+    const notice = refused();
+    // The notice is consumed, not handed on as the worker's output.
+    expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();
+    expect(reasonsOf(globals)).toEqual([
+      {
+        source: COMMIT_DA_FRAME_SOURCE,
+        reason: COMMIT_DA_FRAME_EVENTS_OVERFLOW,
+      },
+    ]);
+    // Every tick that refuses again keeps the one reason.
+    takeCommitWorkerOutput(globals, notice);
+    expect(reasonsOf(globals)).toHaveLength(1);
+    expect(
+      takeCommitWorkerOutput(globals, COMMIT_DA_FRAME_FITS_NOTICE),
+    ).toBeUndefined();
+    expect(reasonsOf(globals)).toEqual([]);
+  });
 
   it("keeps the reason through a nothing-to-commit output", () => {
     const globals = node();

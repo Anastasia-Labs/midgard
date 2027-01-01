@@ -202,7 +202,7 @@ export const commitForcedBlock = async (
     header: requestedHeader,
   });
   const header = setup.header;
-  return { base, header, setup, root, memberships };
+  return { header, setup, memberships };
 };
 
 /** The prepared artifact the planner would build, from retained payload only. */

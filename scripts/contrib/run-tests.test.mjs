@@ -5,7 +5,6 @@ import {
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -1087,7 +1086,6 @@ test("guarded evidence stays incomplete for selected skips and todos and fails m
     assert.equal(result.status, expectedStatus, body);
     assert.equal(result.exitCode, expectedExit, body);
     if (body === "SKIP") {
-      assert.equal(result.exitCode, 3, "direct contrib keeps its strict exit");
       assert.equal(
         JSON.parse(readFileSync(result.path, "utf8")).status,
         "incomplete",

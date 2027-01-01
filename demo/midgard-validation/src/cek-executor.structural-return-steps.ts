@@ -260,17 +260,17 @@ export abstract class StructuralReturnSteps extends StructuralBuiltinSteps {
         );
         return;
       case "constr": {
+        const nextValuesCount = frame.valuesCount + 1n;
+        const nextValuesRoot = this.addSequence({
+          head: Buffer.from(pre.focusRoot) as Hash32,
+          tail: Buffer.from(frame.valuesRoot) as Hash32,
+          length: nextValuesCount,
+        });
         if (frame.remainingTermsCount > 0n) {
           const next = this.sequence(
             frame.remainingTermsRoot,
             frame.remainingTermsCount,
           );
-          const nextValuesCount = frame.valuesCount + 1n;
-          const nextValuesRoot = this.addSequence({
-            head: Buffer.from(pre.focusRoot) as Hash32,
-            tail: Buffer.from(frame.valuesRoot) as Hash32,
-            length: nextValuesCount,
-          });
           const continuation = this.addContinuation({
             ...frame,
             remainingTermsCount: frame.remainingTermsCount - 1n,
@@ -300,12 +300,6 @@ export abstract class StructuralReturnSteps extends StructuralBuiltinSteps {
           );
           return;
         }
-        const nextValuesCount = frame.valuesCount + 1n;
-        const nextValuesRoot = this.addSequence({
-          head: Buffer.from(pre.focusRoot) as Hash32,
-          tail: Buffer.from(frame.valuesRoot) as Hash32,
-          length: nextValuesCount,
-        });
         const constr = this.addValue({
           kind: "constr",
           tag: frame.tag,
@@ -350,18 +344,19 @@ export abstract class StructuralReturnSteps extends StructuralBuiltinSteps {
           );
           return;
         }
+        const witness: MidgardCekCoreStepWitness = {
+          kind: "returnCaseConstr",
+          tag: value.tag,
+          valuesCount: value.valuesCount,
+          valuesRoot: value.valuesRoot,
+          branchesCount: frame.branchesCount,
+          branchesRoot: frame.branchesRoot,
+          capturedEnvironment: frame.environment,
+          tail: frame.tail,
+        };
         if (value.tag >= frame.branchesCount) {
           this.record(
-            {
-              kind: "returnCaseConstr",
-              tag: value.tag,
-              valuesCount: value.valuesCount,
-              valuesRoot: value.valuesRoot,
-              branchesCount: frame.branchesCount,
-              branchesRoot: frame.branchesRoot,
-              capturedEnvironment: frame.environment,
-              tail: frame.tail,
-            },
+            witness,
             errorSuccessor(pre, MidgardCekErrorCodes.CaseBranchMissing),
           );
           return;
@@ -373,16 +368,7 @@ export abstract class StructuralReturnSteps extends StructuralBuiltinSteps {
           valuesCount: value.valuesCount,
         });
         this.record(
-          {
-            kind: "returnCaseConstr",
-            tag: value.tag,
-            valuesCount: value.valuesCount,
-            valuesRoot: value.valuesRoot,
-            branchesCount: frame.branchesCount,
-            branchesRoot: frame.branchesRoot,
-            capturedEnvironment: frame.environment,
-            tail: frame.tail,
-          },
+          witness,
           exactState(pre, {
             mode: "caseSelect",
             focusRoot: frame.branchesRoot,

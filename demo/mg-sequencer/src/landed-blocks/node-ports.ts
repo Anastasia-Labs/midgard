@@ -16,12 +16,11 @@ import { Effect, Ref } from "effect";
 
 import type { ForeignDaCommitmentAuthority } from "../da/foreign-retained-da.js";
 import { followerViewValid } from "../database/follower-schema.js";
-import type { ForcedOrderConfig } from "../forced-orders/index.js";
+import type { ForcedOrderConfig } from "../forced-orders/config.js";
 import type { DriverHold } from "../l1-events/driver.js";
 import {
   readStateQueueNodeDatumIn,
   retainedQueueLedgerRootsIn,
-  type StateQueueProjectionConfig,
 } from "../l1-state-queue/index.js";
 import { configureMpfScratch } from "../mpf/engine-config.js";
 import { NodeConfig } from "../services/config.js";
@@ -36,8 +35,6 @@ import {
   type replayForeignBlock,
 } from "./replay-foreign.js";
 import { heldReplays } from "./replay-held.js";
-
-const confirmView = followerViewValid;
 
 /** The started native MPF owner, which holds the ledger store; fails while
  * the owner is not started. */
@@ -76,7 +73,6 @@ export const nodeLandedBlockPorts = (
   plan: {
     readonly projection: EventProjectionConfig;
     readonly forcedOrders: ForcedOrderConfig;
-    readonly stateQueue: StateQueueProjectionConfig;
     readonly origin?: Pick<OriginConfig, "hubOracleOneShot">;
   },
   rebase: (reason: string) => Effect.Effect<DriverHold | undefined>,
@@ -97,8 +93,7 @@ export const nodeLandedBlockPorts = (
     hubOracleOneShot: plan.origin?.hubOracleOneShot,
     readNodeDatum,
   });
-  const queueHistory = (view: View) =>
-    readQueueHistory(store, plan.stateQueue, view);
+  const queueHistory = (view: View) => readQueueHistory(store, view);
   const retainedQueueRoots = (view: View, minBlockTimeMs: number) =>
     Effect.gen(function* () {
       const read = yield* Effect.tryPromise(() =>
@@ -124,7 +119,7 @@ export const nodeLandedBlockPorts = (
       }),
     );
   return {
-    confirmView,
+    confirmView: followerViewValid,
     queueHistory,
     readNodeDatum,
     write: (work) => withFollowerWrite(work),

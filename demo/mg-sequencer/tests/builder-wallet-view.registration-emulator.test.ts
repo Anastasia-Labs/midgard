@@ -20,6 +20,7 @@ import {
   causeTrail,
   holdWholeWallet,
   inputsOf,
+  lastAccepted,
   refOf,
   viewOf,
 } from "./helpers/builder-wallet-view.js";
@@ -56,10 +57,6 @@ const registerPhas = (env: IntentEmulator, lucid: LucidEvolution) =>
 
 const statusOf = (env: IntentEmulator, hash: string) =>
   env.stage.lastReport()!.entry(Buffer.from(hash, "hex"))?.status;
-
-/** The tx the emulator accepted last, as hex. */
-const lastAccepted = (env: IntentEmulator): string =>
-  [...env.accepted.values()].at(-1)!.toString("hex");
 
 const expectLandsFromView = async (
   env: IntentEmulator,

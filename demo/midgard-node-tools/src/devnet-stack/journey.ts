@@ -28,15 +28,10 @@ export { runScenario } from "./journey-scenario.js";
 export {
   addValues,
   type DepositRecord,
-  drained,
   drainResidue,
   expectedHoldings,
-  type L2Utxo,
-  negate,
   sameValue,
-  toValue,
   type TransferRecord,
-  type Value,
   type WithdrawalRecord,
 } from "./journey-values.js";
 
@@ -112,9 +107,7 @@ export class Journey extends JourneyUserSubmissions {
       // to the same address under the same submission id.
       this.journal.set(key, intent);
     } else this.requireSameIntent(`withdrawal ${id}`, intent, { user });
-    const submissionId = intent.submissionId ?? this.submissionId(id);
-    const l2Value =
-      intent.l2Value ?? (await this.readWithdrawalL2Value(user, intent));
+    const { submissionId, l2Value } = intent;
     const { result, transcript } = await this.submit(
       `withdrawal ${id}`,
       submissionId,
@@ -157,24 +150,6 @@ export class Journey extends JourneyUserSubmissions {
       `withdrawal ${id} submitted ${record.txHash} for ${record.l2OutRef}`,
     );
     return record;
-  }
-
-  /**
-   * The value of an intent's output journaled before intents recorded it.
-   * The output stays in the ledger view until its withdrawal is projected.
-   */
-  private async readWithdrawalL2Value(
-    user: UserRole,
-    intent: WithdrawalIntent,
-  ) {
-    const selected = (await this.l2Utxos(user)).find(
-      (utxo) => utxo.outRef === intent.l2OutRef,
-    );
-    if (selected === undefined)
-      throw new FatalJourneyError(
-        `withdrawal of ${intent.l2OutRef} was journaled without its value and the output is gone from the L2 ledger view`,
-      );
-    return jsonValue(selected.value);
   }
 
   withdrawals() {

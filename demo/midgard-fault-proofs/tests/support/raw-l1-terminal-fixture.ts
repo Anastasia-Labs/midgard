@@ -1,5 +1,6 @@
 export { fixture } from "./raw-l1-terminal-fixture.fixture.js";
 export {
+  genesisRootUtxo,
   hash32,
   OPERATOR,
   output,

@@ -61,14 +61,6 @@ export const verifyOneProgramMaterial = (
   termRoot: Uint8Array,
   material: NormalizedProgramMaterial,
   cache: ProgramMaterialCache,
-  options: {
-    readonly includeConstants: boolean;
-    readonly onBlobMaterialized?: (rootHex: string, byteLength: bigint) => void;
-    readonly onConstantMaterialized?: (
-      valueRootHex: string,
-      payloadByteLength: bigint,
-    ) => void;
-  },
 ): MidgardCekProgramMaterialVerification => {
   const reachable = new Set<string>();
   const dependencies = new Map<string, readonly string[]>();
@@ -646,11 +638,6 @@ export const verifyOneProgramMaterial = (
     }
     const materialized = Buffer.concat(leaves, Number(shape.byteLength));
     cache.materializedBlobs.set(key, materialized);
-    try {
-      options.onBlobMaterialized?.(key, shape.byteLength);
-    } catch {
-      // Allocation observability must not change verification semantics.
-    }
     return materialized;
   };
 
@@ -810,110 +797,65 @@ export const verifyOneProgramMaterial = (
     materializeBlob,
   });
 
-  const retainedConstants = new Map<
-    string,
-    {
-      readonly typeCbor: Buffer;
-      readonly payloadMemory: bigint;
-      readonly payloadCbor: Buffer | undefined;
-    }
-  >();
+  const constants: MidgardCekProgramConstantMaterial[] = [];
   for (const [valueKey, value] of decodedValues) {
-    let validated = cache.validatedConstants.get(valueKey);
-    if (validated === undefined) {
-      const typeCbor = materializeBlob(
-        value.typeRoot,
-        BigInt(MIDGARD_CEK_MAX_CONSTANT_TYPE_CBOR_BYTES),
-        `CEK constant value ${valueKey} type`,
+    const typeCbor = materializeBlob(
+      value.typeRoot,
+      BigInt(MIDGARD_CEK_MAX_CONSTANT_TYPE_CBOR_BYTES),
+      `CEK constant value ${valueKey} type`,
+    );
+    // The semantic root is a Data node (rebuilding refuses any other), and
+    // its node commits its CBOR length: this binds the payload length.
+    const declaredRoot = decodedDataNodes.get(rootKey(value.semanticRoot));
+    if (
+      declaredRoot !== undefined &&
+      declaredRoot.cborLength !== value.payloadLength
+    ) {
+      throw new Error(payloadLengthMismatch(valueKey));
+    }
+    const decodedPayload = reconstructData(value.semanticRoot);
+    // Committing first checks every node's length, so the encode below is
+    // bounded by the payload length even when subtrees are shared.
+    const semantic = commitSemanticData(decodedPayload);
+    // A payload holding a committed leaf is not encoded: its leaf's bytes
+    // are not materialised.
+    const payloadCbor = encodeSemanticDataWithBytes(decodedPayload);
+    if (!Buffer.from(semantic.root).equals(value.semanticRoot)) {
+      throw new Error(
+        `CEK constant value ${valueKey} semantic root does not match its canonical payload`,
       );
-      // The semantic root is a Data node (rebuilding refuses any other), and
-      // its node commits its CBOR length: this binds the payload length.
-      const declaredRoot = decodedDataNodes.get(rootKey(value.semanticRoot));
-      if (
-        declaredRoot !== undefined &&
-        declaredRoot.cborLength !== value.payloadLength
-      ) {
-        throw new Error(payloadLengthMismatch(valueKey));
-      }
-      const decodedPayload = reconstructData(value.semanticRoot);
-      // Committing first checks every node's length, so the encode below is
-      // bounded by the payload length even when subtrees are shared.
-      const semantic = commitSemanticData(decodedPayload);
-      // A payload holding a committed leaf is not encoded: its leaf's bytes
-      // are not materialised.
-      const payloadCbor = encodeSemanticDataWithBytes(decodedPayload);
-      if (!Buffer.from(semantic.root).equals(value.semanticRoot)) {
-        throw new Error(
-          `CEK constant value ${valueKey} semantic root does not match its canonical payload`,
-        );
-      }
-      const constantType = decodeSemanticConstantType(typeCbor);
-      if (!semanticConstantPayloadMatchesType(constantType, decodedPayload)) {
-        throw new Error(
-          `CEK constant value ${valueKey} payload does not match its semantic type`,
-        );
-      }
-      const memory = semanticConstantMemory(constantType, decodedPayload);
-      if (memory !== value.memory) {
-        throw new Error(
-          `CEK constant value ${valueKey} memory does not match its semantic payload`,
-        );
-      }
-      validated = {
+    }
+    const constantType = decodeSemanticConstantType(typeCbor);
+    if (!semanticConstantPayloadMatchesType(constantType, decodedPayload)) {
+      throw new Error(
+        `CEK constant value ${valueKey} payload does not match its semantic type`,
+      );
+    }
+    const memory = semanticConstantMemory(constantType, decodedPayload);
+    if (memory !== value.memory) {
+      throw new Error(
+        `CEK constant value ${valueKey} memory does not match its semantic payload`,
+      );
+    }
+    constants.push(
+      Object.freeze({
+        valueRoot: Buffer.from(valueKey, "hex") as Hash32,
+        typeRoot: value.typeRoot,
+        payloadRoot: value.payloadRoot,
+        semanticRoot: value.semanticRoot,
+        memory: value.memory,
         typeCbor: Buffer.from(typeCbor),
+        payloadLength: value.payloadLength,
         payloadMemory: semantic.memory,
-        payloadCbor:
-          payloadCbor === undefined ? undefined : Buffer.from(payloadCbor),
-      };
-      cache.validatedConstants.set(valueKey, validated);
-      if (payloadCbor !== undefined) {
-        try {
-          options.onConstantMaterialized?.(
-            valueKey,
-            BigInt(payloadCbor.length),
-          );
-        } catch {
-          // Allocation observability must not change verification semantics.
-        }
-      }
-    }
-    if (options.includeConstants) {
-      retainedConstants.set(valueKey, {
-        typeCbor: Buffer.from(validated.typeCbor),
-        payloadMemory: validated.payloadMemory,
-        payloadCbor:
-          validated.payloadCbor === undefined
-            ? undefined
-            : Buffer.from(validated.payloadCbor),
-      });
-    }
+        payloadCbor,
+      }),
+    );
   }
 
   const materialByteLength = [...reachable].reduce(
     (total, key) => total + BigInt(material.get(key)!.preimage.length),
     0n,
   );
-  const constants = options.includeConstants
-    ? [...decodedValues.entries()].map(
-        ([valueKey, value]): MidgardCekProgramConstantMaterial => {
-          const retained = retainedConstants.get(valueKey);
-          if (retained === undefined) {
-            throw new Error(`CEK constant value ${valueKey} was not retained`);
-          }
-          return Object.freeze({
-            valueRoot: Buffer.from(valueKey, "hex") as Hash32,
-            typeRoot: value.typeRoot,
-            payloadRoot: value.payloadRoot,
-            semanticRoot: value.semanticRoot,
-            memory: value.memory,
-            typeCbor: retained.typeCbor,
-            payloadLength: value.payloadLength,
-            payloadMemory: retained.payloadMemory,
-            payloadCbor: retained.payloadCbor,
-          });
-        },
-      )
-    : [];
   return Object.freeze({
     reachableRoots: reachable,
     nodeCount: BigInt(reachable.size),

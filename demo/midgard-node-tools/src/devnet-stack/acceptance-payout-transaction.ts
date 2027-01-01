@@ -131,9 +131,6 @@ export const decodeAcceptanceTransaction = (
       inputs,
       outputs,
       mint,
-      policies: [
-        ...new Set(Object.keys(mint).map((unit) => unit.slice(0, 56))),
-      ].sort(),
       withdrawals: withdrawalEntries.map((entry) => entry.scriptHash),
       redeemers,
     };

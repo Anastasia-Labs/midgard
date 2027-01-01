@@ -221,7 +221,6 @@ describe("30,000-UTxO StateQueue targeted lookups", () => {
         }
         if (address === LOCK_ADDRESS) return [lockUtxo];
         if (address === POOL_ADDRESS) return [poolUtxo];
-        if (address === AVAIL_ADDRESS) return [];
         return [];
       },
       utxosAtWithUnit: async (

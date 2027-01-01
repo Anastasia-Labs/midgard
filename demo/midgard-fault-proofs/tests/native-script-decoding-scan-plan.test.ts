@@ -25,27 +25,13 @@ import {
   NativeScriptDecodingPlanRoutes,
   type NativeScriptDecodingScanPlan,
 } from "../src/native-script-decoding/scan-plan.native-script-decoding-plan-costs.js";
+import { decodingItemFromPayload } from "./support/native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 
 const DIRECTION_A = MidgardNativeScriptDecodingDirections.WrongfulAcceptance;
 const DIRECTION_B = MidgardNativeScriptDecodingDirections.WrongfulRejection;
 
 const signerKey = Buffer.alloc(28, 0x55);
 const signatureNodeHex = `8200581c${signerKey.toString("hex")}`;
-
-/** Wrap a payload as the versioned tag-0 item (`[0, payload-bytes]`). */
-const itemFromPayload = (payload: Buffer): Buffer => {
-  const head =
-    payload.length <= 23
-      ? Buffer.from([0x40 + payload.length])
-      : payload.length < 256
-        ? Buffer.from([0x58, payload.length])
-        : Buffer.from([
-            0x59,
-            (payload.length >> 8) & 0xff,
-            payload.length & 0xff,
-          ]);
-  return Buffer.concat([Buffer.from("8200", "hex"), head, payload]);
-};
 
 /** `all(all(...all(sig)))` with `depth` container nodes. */
 const deepChainScript = (depth: number): MidgardNativeScript => {
@@ -57,7 +43,7 @@ const deepChainScript = (depth: number): MidgardNativeScript => {
 };
 
 const deepChainItem = (depth: number): Buffer =>
-  itemFromPayload(encodeMidgardNativeScript(deepChainScript(depth)));
+  decodingItemFromPayload(encodeMidgardNativeScript(deepChainScript(depth)));
 
 /**
  * Replay every plan entry from the outside, using only what the plan
@@ -182,7 +168,7 @@ describe("native-script-decoding scan planner", () => {
     // `all` of a valid signature node and an undecodable child: the machine
     // advances three steps (container token, leaf token, frame) and refuses
     // the fourth token.
-    const midScanItem = itemFromPayload(
+    const midScanItem = decodingItemFromPayload(
       Buffer.from(`820182${signatureNodeHex}820700`, "hex"),
     );
     const midScanPlan = buildNativeScriptDecodingScanPlan({
@@ -240,7 +226,7 @@ describe("native-script-decoding scan planner", () => {
         keyHash: signerKey,
       })),
     });
-    const item = itemFromPayload(payload);
+    const item = decodingItemFromPayload(payload);
     expect(item.length).toBeGreaterThan(2 * MIDGARD_BOUNDED_ITEM_CHUNK_BYTES);
     const plan = buildNativeScriptDecodingScanPlan({
       itemBytes: item,
@@ -350,7 +336,9 @@ describe("native-script-decoding scan planner", () => {
 
     // Machine-route polarity: a canonical item has no direction-A fault, a
     // refusing item has no direction-B fault.
-    const canonicalItem = itemFromPayload(Buffer.from(signatureNodeHex, "hex"));
+    const canonicalItem = decodingItemFromPayload(
+      Buffer.from(signatureNodeHex, "hex"),
+    );
     expect(() =>
       buildNativeScriptDecodingScanPlan({
         itemBytes: canonicalItem,
@@ -359,7 +347,7 @@ describe("native-script-decoding scan planner", () => {
     ).toThrow(/no wrongful acceptance/);
     expect(() =>
       buildNativeScriptDecodingScanPlan({
-        itemBytes: itemFromPayload(
+        itemBytes: decodingItemFromPayload(
           Buffer.from(`820182${signatureNodeHex}820700`, "hex"),
         ),
         direction: DIRECTION_B,

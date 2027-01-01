@@ -1,13 +1,12 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import {
   buildFieldGrammarCertificateValidator,
   buildTransactionOutputNonCanonicalChain,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+
+import { appliedStepContract } from "../applied-step-contract.js";
 
 export const TRANSACTION_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES = {
   step01: "fraud_proofs/transaction_output_non_canonical/step_01.main.spend",
@@ -94,17 +93,11 @@ export const applyTransactionOutputNonCanonicalScripts = ({
       }).policyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
   return [
-    adapt(steps[0]),
-    adapt(steps[1]),
-    adapt(steps[2]),
-    adapt(steps[3]),
-    adapt(steps[4]),
+    appliedStepContract(steps[0]),
+    appliedStepContract(steps[1]),
+    appliedStepContract(steps[2]),
+    appliedStepContract(steps[3]),
+    appliedStepContract(steps[4]),
   ];
 };

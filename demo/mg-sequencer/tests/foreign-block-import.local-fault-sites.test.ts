@@ -96,21 +96,14 @@ import {
 import { rebind, verdict } from "./helpers/foreign-block.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import {
-  committedBlock,
   forcedBlock,
   fundedBy,
   type LedgerEntry,
+  oneSpend,
 } from "./import-check.fixture.js";
 
-type Block = Awaited<ReturnType<typeof committedBlock>>;
+type Block = Awaited<ReturnType<typeof oneSpend>>;
 type Site = "replay" | "encode";
-
-const oneSpend = async (byte: number): Promise<Block> => {
-  const parent = [fundedBy(byte, "accept")];
-  return committedBlock(parent, [
-    { input: parent[0]!.outRef, body: "accept", next: "accept" },
-  ]);
-};
 
 const siteFault = () => new Error("site fault injected by the test");
 

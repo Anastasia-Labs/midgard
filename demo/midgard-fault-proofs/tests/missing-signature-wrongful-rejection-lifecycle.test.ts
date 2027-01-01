@@ -11,7 +11,7 @@ import {
 import * as family from "../src/missing-signature/index.js";
 import { buildMissingSignatureForcedCancel } from "../src/missing-signature/submit-forced.js";
 import { buildRemoveFraudulentBlock } from "../src/remove-fraudulent-block.build-remove-fraudulent-block.js";
-import { unsafeCreateMissingSignatureTransactionPortForTest } from "../src/workflow/missing-signature.create-manifest-bound-missing-signature-workflow.js";
+import { createBoundTransactionPort } from "../src/workflow/missing-signature.create-bound-transaction-port.js";
 import { createMissingSignatureFieldPrerequisite } from "../src/workflow/missing-signature.create-missing-signature-field-prerequisite.js";
 import { missingSignatureObservation } from "../src/workflow/missing-signature-state.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../src/workflow/raw-l1-publication-observation.js";
@@ -48,14 +48,9 @@ vi.mock(
     ).recordingFieldCarriagePrerequisite(await importOriginal()),
 );
 beforeEach(resetCarriagePlanRecord);
-const setupScenario = (
-  shape?: Parameters<typeof transactionFor>[0],
-  signerIndex?: bigint,
-) => setupMissingSignatureForcedScenario(shape, signerIndex);
-
 describe("missingSignature wrongful rejection real lifecycle", () => {
   it("restores the forced artifact and captures each installed runner stage across restarts, refusing mutated source and witness evidence", async () => {
-    const s = await setupScenario();
+    const s = await setupMissingSignatureForcedScenario();
     const artifact = missingSignatureForcedArtifact(
       s.prepared,
       s.transactionCbor,
@@ -87,7 +82,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
         (await admitMissingSignatureForcedArtifact(prepared.artifact))
           .transactionId,
       ).toBe(s.prepared.transactionId);
-      const port = unsafeCreateMissingSignatureTransactionPortForTest({
+      const port = createBoundTransactionPort({
         config: {
           lucid: s.harness.proverLucid,
           blueprint: s.harness.realBlueprint,
@@ -175,7 +170,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
     await s.remove();
   }, 600_000);
   it("runs registered Init, cancels every position, restarts by out-ref, proves a real signature and removes", async () => {
-    const s = await setupScenario();
+    const s = await setupMissingSignatureForcedScenario();
     for (let position = 0; position < 4; position++) {
       let thread = await s.init();
       for (let i = 0; i < position; i++) thread = await s.advance(thread, i);
@@ -204,7 +199,10 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
   ])(
     "proves maximum $tier field $field and removes",
     async (shape) => {
-      const s = await setupScenario(shape, BigInt(shape.signerCount - 1));
+      const s = await setupMissingSignatureForcedScenario(
+        shape,
+        BigInt(shape.signerCount - 1),
+      );
       const planned = await s.certify(shape.field as 2 | 3);
       expect(planned.plan.tier).toBe(shape.tier);
       expect(planned.preimage.length).toBeLessThanOrEqual(
@@ -231,7 +229,10 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
   ])(
     "automatically publishes and certifies installed maximum $witnessCount witnesses/$signerCount signers across restarts",
     async ({ coverage, ...shape }) => {
-      const s = await setupScenario(shape, BigInt(shape.signerCount - 1));
+      const s = await setupMissingSignatureForcedScenario(
+        shape,
+        BigInt(shape.signerCount - 1),
+      );
       const artifact = missingSignatureForcedArtifact(
         s.prepared,
         s.transactionCbor,
@@ -351,7 +352,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
     600_000,
   );
   it("refuses an honest RequiredSignerUnsigned rejection on chain even when the prover claims a real signature", async () => {
-    const s = await setupScenario({ forged: true });
+    const s = await setupMissingSignatureForcedScenario({ forged: true });
     const valid = transactionFor();
     const lying = {
       ...s.prepared,
@@ -364,7 +365,7 @@ describe("missingSignature wrongful rejection real lifecycle", () => {
   it.each([1n, -1n])(
     "proves impossible signer coordinate %s",
     async (index) => {
-      const s = await setupScenario({}, index);
+      const s = await setupMissingSignatureForcedScenario({}, index);
       let thread = await s.init();
       for (let i = 0; i < 3; i++) thread = await s.advance(thread, i);
       expect((await s.action(thread, 3)).kind).toBe("proven");

@@ -83,17 +83,13 @@ it("audits the native MPF root at the committed tip, and merges only under an in
   type RunOverrides = {
     readonly globals?: Globals;
     readonly nodeConfig?: NodeConfigDep;
-    readonly lucid?: unknown;
   };
   const provideProduction = <A, E>(
     effect: Effect.Effect<A, E, any>,
     overrides: RunOverrides = {},
   ) =>
     effect.pipe(
-      Effect.provideService(
-        LucidService,
-        (overrides.lucid ?? lucidService) as any,
-      ),
+      Effect.provideService(LucidService, lucidService as any),
       Effect.provideService(MidgardContracts, fixture.contracts as any),
       Effect.provideService(
         ContractDeploymentIdentity,
@@ -216,8 +212,6 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     // every later commit.
     await attestQueuedStateQueueHeader({
       fixture,
-      lucidService,
-      globals,
       headerHash: tail.headerHash!,
     });
     const node = await Effect.runPromise(
@@ -591,9 +585,6 @@ it("audits the native MPF root at the committed tip, and merges only under an in
         mergeAction().pipe(
           Effect.provideService(IntentJournal, production.journal),
         ),
-        {
-          nodeConfig: production.nodeConfig,
-        },
       );
     expect(
       await untilMergeSubmitted(mergeOnNode, (result) => result.status),

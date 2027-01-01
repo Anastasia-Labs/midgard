@@ -1,9 +1,7 @@
 /**
  * The writeBits steps the writeBits loop (`cek_write_bits_loop_v1`) is driven
- * over: an input, an index list and the value written. The vitest suite runs
- * their hops through the TypeScript twin, and
- * `scripts/generate-cek-write-bits-loop-v1-goldens.mjs` renders the same hops
- * as Aiken rows the loop validator must accept with the same states.
+ * over: an input, an index list and the value written.
+ * The vitest suite runs their hops through the TypeScript twin.
  *
  * A step with an index outside its input is a failure, whose walk ends on the
  * hop that opens that index.

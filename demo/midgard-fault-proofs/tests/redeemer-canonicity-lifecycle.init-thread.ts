@@ -9,10 +9,7 @@ import { RedeemerCanonicityStep03RedeemerSchema } from "../src/redeemer-canonici
 import { buildRedeemerCanonicityStep02Data } from "../src/redeemer-canonicity/submit-step-02-data.js";
 import { network } from "./support/emulator/blueprints.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./support/emulator/measurement.js";
+import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -87,7 +84,7 @@ export const initThread = async ({
 
 /**
  * Drives the data step from `threadOutRef` until it hands its verdict to the
- * terminal step; each step's capture goes to `onStep`.
+ * terminal step.
  */
 export const readRedeemerData = async ({
   harness,
@@ -96,7 +93,6 @@ export const readRedeemerData = async ({
   threadOutRef,
   evidence,
   referenceScriptUtxo,
-  onStep,
 }: {
   readonly harness: Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
   readonly contracts: RedeemerCanonicityContracts;
@@ -104,10 +100,6 @@ export const readRedeemerData = async ({
   readonly threadOutRef: string;
   readonly evidence: RedeemerCanonicityEvidence;
   readonly referenceScriptUtxo: UTxO;
-  readonly onStep?: (
-    measurement: CompleteSignedTransactionMeasurement,
-    index: number,
-  ) => void;
 }): Promise<{ readonly threadOutRef: string; readonly steps: number }> => {
   let current = threadOutRef;
   for (let steps = 0; ; ) {
@@ -122,7 +114,6 @@ export const readRedeemerData = async ({
         referenceScriptUtxo,
       }),
     );
-    onStep?.(captured.measurement, steps);
     steps += 1;
     current = captured.result.nextThreadOutRef;
     if (captured.result.finished) return { threadOutRef: current, steps };

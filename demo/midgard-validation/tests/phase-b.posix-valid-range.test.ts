@@ -10,11 +10,6 @@ import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  type MidgardCekBuiltinName,
-  midgardCekBuiltinTagOfName,
-} from "../src/cek-builtin.cardano-tags.js";
-import { midgardCekBuiltinForceCount } from "../src/cek-machine.js";
 import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import {
   evaluateMidgardCekVerdict,
@@ -26,16 +21,20 @@ import {
 } from "../src/index.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import {
-  Application,
-  Builtin,
-  Delay,
   ErrorUPLC,
-  Force,
   Lambda,
   UPLCProgram,
   type UPLCTerm,
   UPLCVar,
 } from "../src/uplc-term.js";
+import {
+  app,
+  headList,
+  ifThenElse,
+  sndPair,
+  tailList,
+} from "./helpers/cek-uplc-terms.js";
+import { builtin } from "./helpers/uplc-builtins.js";
 import { buildCekProgramFromRawFlat } from "./validation-fixtures.flat-program.js";
 import {
   FUNDED_OUTPUT_LOVELACE,
@@ -52,26 +51,12 @@ import {
 // lower bound slot falls at or after that instant, and must not pass over a
 // context that carries the committed slot numbers themselves.
 
-const builtin = (name: MidgardCekBuiltinName): UPLCTerm => {
-  const tag = midgardCekBuiltinTagOfName(name);
-  let term: UPLCTerm = new Builtin(tag);
-  for (
-    let force = 0n;
-    force < midgardCekBuiltinForceCount(BigInt(tag));
-    force += 1n
-  ) {
-    term = new Force(term);
-  }
-  return term;
-};
-const apply = (fn: UPLCTerm, ...args: UPLCTerm[]): UPLCTerm =>
-  args.reduce<UPLCTerm>((term, arg) => new Application(term, arg), fn);
 const firstField = (data: UPLCTerm, index = 0): UPLCTerm => {
-  let rest = apply(builtin("sndPair"), apply(builtin("unConstrData"), data));
+  let rest = sndPair(app(builtin("unConstrData"), data));
   for (let step = 0; step < index; step += 1) {
-    rest = apply(builtin("tailList"), rest);
+    rest = tailList(rest);
   }
-  return apply(builtin("headList"), rest);
+  return headList(rest);
 };
 
 const LOWER_BOUND_SLOT = 200_000n;
@@ -85,22 +70,19 @@ const LOCK_POSIX_MS = 1_655_883_200_000n;
  */
 const lockedAfterPosixInstant = (() => {
   const context = new UPLCVar(0);
-  const lowerTime = apply(
+  const lowerTime = app(
     builtin("unIData"),
     firstField(firstField(firstField(firstField(firstField(context), 7)))),
   );
   const body = new Lambda(
-    new Force(
-      apply(
-        builtin("ifThenElse"),
-        apply(
-          builtin("lessThanEqualsInteger"),
-          UPLCConst.int(LOCK_POSIX_MS),
-          lowerTime,
-        ),
-        new Delay(UPLCConst.unit),
-        new Delay(new ErrorUPLC()),
+    ifThenElse(
+      app(
+        builtin("lessThanEqualsInteger"),
+        UPLCConst.int(LOCK_POSIX_MS),
+        lowerTime,
       ),
+      UPLCConst.unit,
+      new ErrorUPLC(),
     ),
   );
   return Buffer.from(

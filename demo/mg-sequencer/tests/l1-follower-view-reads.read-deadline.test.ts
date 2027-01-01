@@ -14,6 +14,7 @@ import {
   SIM_ORIGIN,
   simStoreOptions,
 } from "@al-ft/midgard-l1-follower/testing";
+import { within } from "@al-ft/midgard-test-support/within";
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -32,25 +33,6 @@ afterAll(async () => {
 
 const READ_DEADLINE_MS = 500;
 const DEADLINE_PASSED = `the read had no answer within ${String(READ_DEADLINE_MS)} ms`;
-
-/** `promise`'s outcome, or a failure naming `what` after `ms`. */
-const within = <T>(what: string, ms: number, promise: Promise<T>) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`${what} did not settle within ${String(ms)} ms`)),
-      ms,
-    );
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error as Error);
-      },
-    );
-  });
 
 /**
  * Runs `read` against a store whose one connection is open and then goes
@@ -114,7 +96,7 @@ describe("the node's view-checked reads on a store connection that goes silent",
 
   it("ends the landed state queue read at the store's read deadline", async () => {
     const { outcome, next } = await onSilentConnection((store) =>
-      readLandedStateQueueFrom(store, SIM_QUEUE_CONFIG, VIEW),
+      readLandedStateQueueFrom(store, VIEW),
     );
     expect(outcome).toHaveProperty("message", DEADLINE_PASSED);
     expect(next).toBe("answered on a fresh connection");
@@ -122,9 +104,9 @@ describe("the node's view-checked reads on a store connection that goes silent",
 
   it("ends the queue history read at the store's read deadline", async () => {
     const { outcome, next } = await onSilentConnection((store) =>
-      Effect.runPromise(
-        Effect.flip(readQueueHistory(store, SIM_QUEUE_CONFIG, VIEW)),
-      ).then((error) => Promise.reject(error)),
+      Effect.runPromise(Effect.flip(readQueueHistory(store, VIEW))).then(
+        (error) => Promise.reject(error),
+      ),
     );
     expect(outcome).toHaveProperty("cause.message", DEADLINE_PASSED);
     expect(next).toBe("answered on a fresh connection");

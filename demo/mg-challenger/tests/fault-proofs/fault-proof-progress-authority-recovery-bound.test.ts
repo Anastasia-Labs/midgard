@@ -38,14 +38,6 @@ vi.mock(
         journalState.headers.map((headerHash) => ({
           decision: decisionOf(headerHash),
         })),
-      read: async (digest: string) => {
-        const headerHash = journalState.headers.find(
-          (header) => digestOf(header) === digest,
-        );
-        return headerHash === undefined
-          ? undefined
-          : { decision: decisionOf(headerHash) };
-      },
     }),
   }),
 );

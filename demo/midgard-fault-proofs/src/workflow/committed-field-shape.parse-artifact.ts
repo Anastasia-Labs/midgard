@@ -28,6 +28,7 @@ import {
   HEX_28,
   HEX_32,
 } from "./native-index-artifact.js";
+import { exactKeys, naturalNumber, plainRecord } from "./plain-record.js";
 
 export const COMMITTED_FIELD_SHAPE_ARTIFACT =
   "midgard-production-committed-field-shape-artifact-v1" as const;
@@ -54,44 +55,7 @@ export type CommittedFieldShapeArtifact = WorkflowJsonObject &
     readonly txMembershipProofCbor: string;
   };
 
-export const record = (
-  value: unknown,
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.getPrototypeOf(value) !== Object.prototype
-  ) {
-    throw new Error(`${label} must be a plain object`);
-  }
-  return value as Readonly<Record<string, unknown>>;
-};
-
-const exactKeys = (
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[],
-  label: string,
-): void => {
-  const actual = Object.keys(value).sort();
-  const canonical = [...expected].sort();
-  if (
-    actual.length !== canonical.length ||
-    actual.some((key, index) => key !== canonical[index])
-  ) {
-    throw new Error(`${label} has unknown or missing fields`);
-  }
-};
-
-const natural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} is not a non-negative safe integer`);
-  }
-  return value as number;
-};
-
-export const artifactFields = [
+const artifactFields = [
   "schemaVersion",
   "headerHash",
   "committedTransactionsRoot",
@@ -104,7 +68,7 @@ export const artifactFields = [
 ] as const;
 
 const parseArtifact = (value: unknown): CommittedFieldShapeArtifact => {
-  const artifact = record(value, "committed-field-shape artifact");
+  const artifact = plainRecord(value, "committed-field-shape artifact");
   exactKeys(artifact, artifactFields, "committed-field-shape artifact");
   if (artifact.schemaVersion !== COMMITTED_FIELD_SHAPE_ARTIFACT) {
     throw new Error("committed-field-shape artifact version changed");
@@ -117,7 +81,7 @@ const parseArtifact = (value: unknown): CommittedFieldShapeArtifact => {
   }
   const transactions = Object.freeze(
     artifact.transactions.map((value, index) => {
-      const transaction = record(
+      const transaction = plainRecord(
         value,
         `committed-field-shape transaction ${index.toString()}`,
       );
@@ -145,7 +109,7 @@ const parseArtifact = (value: unknown): CommittedFieldShapeArtifact => {
       });
     }),
   );
-  const l2TransactionCount = natural(
+  const l2TransactionCount = naturalNumber(
     artifact.l2TransactionCount,
     "committed-field-shape transaction count",
   );
@@ -172,11 +136,11 @@ const parseArtifact = (value: unknown): CommittedFieldShapeArtifact => {
       HEX_32,
       "transactions PHAS root",
     ),
-    selectedTransactionIndex: natural(
+    selectedTransactionIndex: naturalNumber(
       artifact.selectedTransactionIndex,
       "selected transaction index",
     ),
-    selectedFieldIndex: natural(
+    selectedFieldIndex: naturalNumber(
       artifact.selectedFieldIndex,
       "selected field index",
     ),

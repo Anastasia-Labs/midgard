@@ -70,19 +70,15 @@ export type BlobCheckReasonCode =
  * refusal `checkBlob` throws; anything else it throws is a bug. */
 export class BlobCheckRefusal extends Error {
   readonly reasonCode: BlobCheckReasonCode;
-  readonly cause?: unknown;
 
   constructor(
     reasonCode: BlobCheckReasonCode,
     message: string,
     options?: { readonly cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
     this.name = "BlobCheckRefusal";
     this.reasonCode = reasonCode;
-    if (options?.cause !== undefined) {
-      this.cause = options.cause;
-    }
   }
 }
 

@@ -82,7 +82,6 @@ pairFirst second = frame 12 [second]
 pairSecond :: Data -> Integer -> Data
 pairSecond first memory = frame 13 [first, I memory]
 
--- | The control's constructor index.
 controlIndex :: Data -> Integer
 controlIndex m = case controlOf m of
   Constr i _ -> i

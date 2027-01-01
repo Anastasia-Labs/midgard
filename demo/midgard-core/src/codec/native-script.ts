@@ -6,7 +6,9 @@ import {
   readCborBytes,
   readCborUnsigned,
 } from "./cbor.js";
+import { encodeCborArrayHeader } from "./cbor.skip-cbor-item.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 
 export type MidgardNativeScript =
   | { readonly type: "sig"; readonly keyHash: Buffer }
@@ -36,14 +38,6 @@ type MidgardCompositeNativeScript = Extract<
   { readonly scripts: readonly MidgardNativeScript[] }
 >;
 
-const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
-};
-
 const KEY_HASH_LENGTH = 28;
 
 /**
@@ -61,34 +55,6 @@ const assertSupportedNativeScriptDepth = (depth: number): void => {
       `${depth.toString()} > ${MIDGARD_NATIVE_SCRIPT_MAX_DEPTH.toString()}`,
     );
   }
-};
-
-const encodeCborArrayHeader = (length: number): Buffer => {
-  if (!Number.isSafeInteger(length) || length < 0) {
-    fail("Native script child count must be a safe non-negative integer");
-  }
-  if (length < 24) {
-    return Buffer.from([0x80 | length]);
-  }
-  if (length <= 0xff) {
-    return Buffer.from([0x98, length]);
-  }
-  if (length <= 0xffff) {
-    const header = Buffer.alloc(3);
-    header[0] = 0x99;
-    header.writeUInt16BE(length, 1);
-    return header;
-  }
-  if (length <= 0xffff_ffff) {
-    const header = Buffer.alloc(5);
-    header[0] = 0x9a;
-    header.writeUInt32BE(length, 1);
-    return header;
-  }
-  const header = Buffer.alloc(9);
-  header[0] = 0x9b;
-  header.writeBigUInt64BE(BigInt(length), 1);
-  return header;
 };
 
 export const encodeMidgardNativeScript = (

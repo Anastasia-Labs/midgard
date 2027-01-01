@@ -2,15 +2,12 @@ module Validators.AvailabilityChallengeYields.Open (
   tests,
 
   -- * Fixtures shared with the settle tests
-  P (..),
   Desc (..),
   defaultP,
   paramsData,
   canonical,
   descData,
   commitmentData,
-  initialLovelaces,
-  reserveOf,
   bs,
   blake,
   hashData,
@@ -21,28 +18,24 @@ module Validators.AvailabilityChallengeYields.Open (
   walletKey,
   availCs,
   otherCs,
-  cs,
   tok,
   scriptAddr,
   availAddr,
   stakedAvail,
-  wallet,
   txIdOf,
-  inline,
   none,
   some,
   false,
   true,
   headerHash,
   challengeName,
-  challengerRef,
   trancheName,
   terminalName,
   startAcc,
-  terminalStart,
   closedRange,
   walletIn,
   walletOut,
+  hubDatum,
   onInput,
   onOutput,
   withDatum,
@@ -55,7 +48,6 @@ module Validators.AvailabilityChallengeYields.Open (
   retag,
   onField,
   onDatum,
-  datumOf,
   yieldCredential,
 ) where
 
@@ -128,9 +120,6 @@ wallet = keyAddr walletKey
 
 txIdOf :: Word8 -> TxId
 txIdOf = TxId . toBuiltin . bs 32
-
-inline :: Data -> OutputDatum
-inline d = OutputDatum (Datum (dataToBuiltinData d))
 
 none :: Data
 none = Constr 1 []

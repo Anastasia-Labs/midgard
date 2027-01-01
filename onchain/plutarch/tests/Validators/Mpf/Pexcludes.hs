@@ -1,7 +1,7 @@
 {-# OPTIONS_GHC -O0 #-}
 
 -- | Cases for @pexcludes.exclusion@.
-module Validators.Mpf.Pexcludes (tests, Absence (..), absence, absenceOf) where
+module Validators.Mpf.Pexcludes (tests, Absence (..), absence) where
 
 import Data.Bits (xor)
 import Data.ByteString qualified as BS

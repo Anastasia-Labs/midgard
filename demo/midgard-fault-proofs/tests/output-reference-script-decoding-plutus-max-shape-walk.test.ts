@@ -24,15 +24,16 @@ import {
 } from "./support/output-reference-script-decoding-emulator.commit-accepted-block.js";
 import {
   commitForcedBlock,
+  forcedSourceOf,
   publishFamilyReferences,
 } from "./support/output-reference-script-decoding-emulator.commit-forced-block.js";
 import { makeOutputReferenceStages } from "./support/output-reference-script-decoding-emulator.make-output-reference-stages.js";
 import { scriptDecodeDeploymentOf } from "./support/script-decode-emulator.js";
+import { MAX_RECORD_AUTH_TIMELOCK_MS } from "./support/script-decode-plutus-max-shape.js";
 import {
-  MAX_RECORD_AUTH_TIMELOCK_MS,
+  costliestNestedLists,
   WALK_CEILING,
-} from "./support/script-decode-plutus-max-shape.js";
-import { costliestNestedLists } from "./support/script-decode-walk-shapes.js";
+} from "./support/script-decode-walk-shapes.js";
 
 const MAX_WALK_INNER = 31;
 const MAX_TX_BYTES = 16_384;
@@ -139,11 +140,7 @@ describe("outputReferenceScriptDecoding Plutus maximum-walk shape", () => {
       leaf,
       block.header,
     );
-    const forcedSource = {
-      compactCborHex: leaf.transaction.submitted_source.compact_cbor,
-      witnessSetCompactCborHex:
-        leaf.transaction.submitted_source.witness_set_compact_cbor,
-    };
+    const forcedSource = forcedSourceOf(leaf);
     const s2 = await stages.step02(
       s1.result.nextThreadOutRef,
       evidence,

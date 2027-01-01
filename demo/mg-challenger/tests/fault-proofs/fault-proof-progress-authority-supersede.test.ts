@@ -1,5 +1,5 @@
 import { createWorkflowActuationPermitController } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { openWatcherFaultDecisionJournal } from "../../src/fault-proofs/fault-decision-journal.create-journal.js";
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
@@ -19,10 +19,7 @@ import { storelessProofRetention } from "../support/proof-retention.js";
 // observation no longer reproduces is superseded once no job of it is
 // queued or active: its rows and its decision row are forgotten, and the
 // fresh fault is recorded. A job of it holds it unchanged.
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await cleanupClassifiedFaultFixtures();
-});
+afterEach(cleanupClassifiedFaultFixtures);
 
 const setup = async () => {
   const fixture = await setupClassifiedFaultFixture();
@@ -45,10 +42,6 @@ const setup = async () => {
       headerHash: fixture.old.headerHash,
     },
   });
-  const objective = {
-    category: "doubleSpend",
-    headerHash: fixture.old.headerHash,
-  } as const;
   const decisions = async () =>
     (
       await (
@@ -77,11 +70,9 @@ const setup = async () => {
   });
   return {
     fixture,
-    hubOraclePolicyId,
     authority,
     start,
     observation,
-    objective,
     decisions,
     objectiveRows,
     faultOf,

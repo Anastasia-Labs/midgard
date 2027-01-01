@@ -5,10 +5,7 @@
  * cannot finish, is followed, and the next block spending its output
  * imports; an honest block imports as before.
  */
-import {
-  evaluateMidgardCekVerdict,
-  type MidgardCekVerdictRequest,
-} from "@al-ft/midgard-validation/phase-b";
+import { evaluateMidgardCekVerdict } from "@al-ft/midgard-validation/phase-b";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -25,10 +22,6 @@ const imported = async (
   return result.right;
 };
 
-/** The local evaluator's verdict on one run, as the checker gets it. */
-const localVerdict = async (run: MidgardCekVerdictRequest) =>
-  evaluateMidgardCekVerdict(run);
-
 describe("foreign import by committed verdict", () => {
   it("follows a transaction the local evaluator rejects, and imports the next block spending its output", async () => {
     const parent = [fundedBy(0x31, "reject")];
@@ -41,7 +34,7 @@ describe("foreign import by committed verdict", () => {
     const [check] = result.scriptChecks.checks;
     expect(check!.transactionId).toEqual(first.txIds[0]);
     expect(check!.runs).toBe(1);
-    expect((await localVerdict(first.runs[0]![0]!)).kind).toBe(
+    expect(evaluateMidgardCekVerdict(first.runs[0]![0]!).kind).toBe(
       "script_invalid",
     );
 
@@ -65,7 +58,7 @@ describe("foreign import by committed verdict", () => {
     ]);
     const result = await imported(first);
     expect(result.scriptChecks.checks).toHaveLength(1);
-    const local = await localVerdict(first.runs[0]![0]!);
+    const local = evaluateMidgardCekVerdict(first.runs[0]![0]!);
     // The run stops at its budget: it never finishes within what it declared.
     expect(
       local.kind === "script_invalid" ||
@@ -95,7 +88,7 @@ describe("foreign import by committed verdict", () => {
     ]);
     for (const runs of block.runs)
       for (const run of runs)
-        expect((await localVerdict(run)).kind).toBe("accepted");
+        expect(evaluateMidgardCekVerdict(run).kind).toBe("accepted");
   });
 
   it("keeps each transaction once, and each output its checks spend or reference once per block", async () => {

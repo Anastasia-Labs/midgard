@@ -80,7 +80,7 @@ import {
 import { commonBoundConfigFields } from "./family-application-registry.linear-family-application-record.js";
 import {
   type CursorFamilyRequirements,
-  requiredInfrastructureFields,
+  optionalReplayContext,
   type ResolvedRosterParts,
   resolveRosterParts,
 } from "./family-application-registry.resolve-roster-parts.js";
@@ -160,7 +160,6 @@ export const authenticatedCertificateFamilyApplicationRecord = <
 ): FamilyApplicationRecord<Category, Config, Workflow> => {
   const { category } = definition;
   const requires = family.requires ?? [];
-  const infrastructureFields = requiredInfrastructureFields({ requires });
   if (!definition.fieldPreimageCertificate) {
     throw new Error(
       `${category} is on the authenticated certificate shape but its definition does not bind the certificate`,
@@ -200,11 +199,10 @@ export const authenticatedCertificateFamilyApplicationRecord = <
               ).auxiliary,
             }
           : {}),
-        ...infrastructureFields(infrastructure),
+        ...optionalReplayContext(requires, infrastructure),
       }) as Config,
     constructWorkflow: family.constructWorkflow,
-    execute: async ({ workflow, sources, run }) =>
-      await family.execute({ workflow, sources, run }),
+    execute: family.execute,
     bindsDecisionDigest: true,
   });
 };
@@ -328,7 +326,6 @@ export const cursorFamilyApplicationRecord = <
   const { category } = definition;
   const roster = familyDefinitionRoster(definition);
   assertFamilyDefinitionRoster(definition, roster);
-  const infrastructureFields = requiredInfrastructureFields(family);
   return defineFamilyApplication<Category, Config, Workflow>({
     category,
     roster,
@@ -338,7 +335,7 @@ export const cursorFamilyApplicationRecord = <
       family.bindConfig({
         common: Object.freeze({
           ...commonBoundConfigFields(infrastructure),
-          ...infrastructureFields(infrastructure),
+          ...optionalReplayContext(family.requires, infrastructure),
         }),
         roster,
         references,

@@ -14,8 +14,6 @@ module Validators.FaultProofs.ValidationTraceLoDatumModel (
   mkElseCases,
 
   -- * Blake2b-256 & SourceBlob / scalar control builders
-  initChaining256,
-  blake256InitWorking,
   blake256FinalCV,
   blobChunkHashM,
   mkBlake256Ctrl,
@@ -67,10 +65,8 @@ module Validators.FaultProofs.ValidationTraceLoDatumModel (
   datumWithRefOut,
 ) where
 
-import Data.Bits (rotateR, shiftL, shiftR, xor, (.&.))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
-import Data.Word (Word64)
 import Kernels.LoProof1Model (
   SeqM (..),
   SumM (..),
@@ -91,6 +87,7 @@ import Kernels.LoProof1Model (
   mkValueCtrl,
   optD,
   peaksOfM,
+  prependListM,
   sumWireD,
  )
 import PlutusLedgerApi.V3 (
@@ -110,6 +107,7 @@ import PlutusLedgerApi.V3 (
   dataToBuiltinData,
   toBuiltin,
  )
+import Testing.Blake2b (compressBlock, initChaining256)
 import Testing.Differential (Case (..), Expect (..))
 import Testing.Tx (
   Tx (..),
@@ -189,121 +187,18 @@ mkElseCases =
 
 -- Independent Blake2b-256 compression oracle -----------------------------------
 
-ivWords :: [Word64]
-ivWords =
-  [ 0x6a09e667f3bcc908
-  , 0xbb67ae8584caa73b
-  , 0x3c6ef372fe94f82b
-  , 0xa54ff53a5f1d36f1
-  , 0x510e527fade682d1
-  , 0x9b05688c2b3e6c1f
-  , 0x1f83d9abfb41bd6b
-  , 0x5be0cd19137e2179
-  ]
-
-sigmaM :: [[Int]]
-sigmaM =
-  [ [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-  , [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3]
-  , [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4]
-  , [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8]
-  , [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13]
-  , [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9]
-  , [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11]
-  , [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10]
-  , [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5]
-  , [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0]
-  ]
-
-putLE64 :: Word64 -> ByteString
-putLE64 w = BS.pack [fromIntegral ((w `shiftR` (8 * i)) .&. 0xff) | i <- [0 .. 7]]
-
-getLE64 :: ByteString -> Int -> Word64
-getLE64 bs idx = foldr (\i acc -> (acc `shiftL` 8) + fromIntegral (BS.index bs (idx * 8 + i))) 0 [0 .. 7]
-
-wordsToBS :: [Word64] -> ByteString
-wordsToBS = mconcat . fmap putLE64
-
-bsToWords :: ByteString -> [Word64]
-bsToWords bs = [getLE64 bs i | i <- [0 .. BS.length bs `div` 8 - 1]]
-
-initChaining256 :: ByteString
-initChaining256 =
-  let p0 = 0x01010000 + 32 :: Word64
-   in wordsToBS ((head ivWords `xor` p0) : tail ivWords)
-
-mixG :: Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> Word64 -> (Word64, Word64, Word64, Word64)
-mixG a0 b0 c0 d0 x y =
-  let a1 = a0 + b0 + x
-      d1 = rotateR (d0 `xor` a1) 32
-      c1 = c0 + d1
-      b1 = rotateR (b0 `xor` c1) 24
-      a2 = a1 + b1 + y
-      d2 = rotateR (d1 `xor` a2) 16
-      c2 = c1 + d2
-      b2 = rotateR (b1 `xor` c2) 63
-   in (a2, b2, c2, d2)
-
-setIdx :: Int -> a -> [a] -> [a]
-setIdx i v xs = take i xs <> [v] <> drop (i + 1) xs
-
-applyRoundM :: [Word64] -> [Word64] -> Int -> [Word64]
-applyRoundM v0 m rnd =
-  let s = sigmaM !! (rnd `mod` 10)
-      step (ia, ib, ic, id', ix, iy) v =
-        let (na, nb, nc, nd) = mixG (v !! ia) (v !! ib) (v !! ic) (v !! id') (m !! (s !! ix)) (m !! (s !! iy))
-         in setIdx ia na (setIdx ib nb (setIdx ic nc (setIdx id' nd v)))
-   in foldl
-        (flip step)
-        v0
-        [ (0, 4, 8, 12, 0, 1)
-        , (1, 5, 9, 13, 2, 3)
-        , (2, 6, 10, 14, 4, 5)
-        , (3, 7, 11, 15, 6, 7)
-        , (0, 5, 10, 15, 8, 9)
-        , (1, 6, 11, 12, 10, 11)
-        , (2, 7, 8, 13, 12, 13)
-        , (3, 4, 9, 14, 14, 15)
-        ]
-
-blake256InitWorking :: ByteString -> Integer -> Bool -> ByteString
-blake256InitWorking cv compressed isFinal =
-  let h = bsToWords cv
-      t0 = fromInteger (compressed .&. 0xffffffffffffffff) :: Word64
-      t1 = fromInteger (compressed `shiftR` 64) :: Word64
-   in wordsToBS $
-        h
-          <> [ ivWords !! 0
-             , ivWords !! 1
-             , ivWords !! 2
-             , ivWords !! 3
-             , (ivWords !! 4) `xor` t0
-             , (ivWords !! 5) `xor` t1
-             , if isFinal then (ivWords !! 6) `xor` 0xffffffffffffffff else ivWords !! 6
-             , ivWords !! 7
-             ]
-
-compressBlock256 :: ByteString -> ByteString -> Integer -> Bool -> ByteString
-compressBlock256 cv paddedBlock compressed isFinal =
-  let h = bsToWords cv
-      m = bsToWords paddedBlock
-      vInit = bsToWords (blake256InitWorking cv compressed isFinal)
-      vFinal = foldl (\v r -> applyRoundM v m r) vInit [0 .. 11]
-      hOut = [h !! i `xor` (vFinal !! i) `xor` (vFinal !! (i + 8)) | i <- [0 .. 7]]
-   in wordsToBS hOut
-
 blake256FinalCV :: ByteString -> ByteString
 blake256FinalCV msg
-  | BS.null msg = compressBlock256 initChaining256 (BS.replicate 128 0) 0 True
+  | BS.null msg = compressBlock initChaining256 (BS.replicate 128 0) 0 True
   | otherwise = go initChaining256 0 msg
   where
     go cv acc remBs
       | BS.length remBs <= 128 =
           let padded = remBs <> BS.replicate (128 - BS.length remBs) 0
-           in compressBlock256 cv padded (acc + toInteger (BS.length remBs)) True
+           in compressBlock cv padded (acc + toInteger (BS.length remBs)) True
       | otherwise =
           let (blk, rest) = BS.splitAt 128 remBs
-              nextCv = compressBlock256 cv blk (acc + 128) False
+              nextCv = compressBlock cv blk (acc + 128) False
            in go nextCv (acc + 128) rest
 
 -- SourceBlob & scalar control builders -----------------------------------------
@@ -393,25 +288,6 @@ largeConstrSumM cRoot cLen cMem q =
               <> cborUint mem
           )
    in SumM root cl mem
-
-prependListM' :: SumM -> SeqM -> SeqM
-prependListM' s q =
-  let l = sqLen q + 1
-      c = smCbor s + sqCbor q
-      m = smMem s + sqMem q
-      r =
-        blake256
-          ( "MidgardCekDataListNodeV1\x87\x58\x20"
-              <> smRoot s
-              <> cborUint (smCbor s)
-              <> cborUint (smMem s)
-              <> "\x58\x20"
-              <> sqRoot q
-              <> cborUint l
-              <> cborUint c
-              <> cborUint m
-          )
-   in SeqM r l c m
 
 prependPairM :: SumM -> SumM -> SeqM -> SeqM
 prependPairM k v q =
@@ -527,7 +403,7 @@ appendChildM df s =
 
 foldListChildM :: DataFrameM -> SumM -> DataFrameM
 foldListChildM df s =
-  df {dfCursor = dfCursor df + 1, dfSeq = prependListM' s (dfSeq df)}
+  df {dfCursor = dfCursor df + 1, dfSeq = prependListM s (dfSeq df)}
 
 foldMapPairM :: DataFrameM -> SumM -> SumM -> DataFrameM
 foldMapPairM df k v =

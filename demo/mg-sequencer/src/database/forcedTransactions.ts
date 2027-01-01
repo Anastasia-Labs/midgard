@@ -24,7 +24,6 @@ export {
   tableName,
 } from "./forcedTransactions.exact-forced-transaction-journal-member.js";
 export {
-  clear,
   markFinalizedByEventIds,
   toRootKeyValue,
 } from "./forcedTransactions.mark-finalized-by-event-ids.js";

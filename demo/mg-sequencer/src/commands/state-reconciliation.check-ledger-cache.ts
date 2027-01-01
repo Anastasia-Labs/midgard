@@ -1,5 +1,3 @@
-import { type UTxO } from "@lucid-evolution/lucid";
-
 import { DepositsDB, WithdrawalsDB } from "../database/index.js";
 import {
   checkDeposits,
@@ -221,9 +219,6 @@ export const formatStateReconciliationReport = (
   );
   return lines.join("\n");
 };
-
-export const outRefOf = (utxo: UTxO): string =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 export const depositPayloadOf = (
   entry: Omit<DepositsDB.Entry, DepositsDB.Columns.DEPOSIT_L1_TX_HASH>,

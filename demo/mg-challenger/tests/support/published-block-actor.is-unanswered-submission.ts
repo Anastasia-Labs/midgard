@@ -150,16 +150,5 @@ export const EXPIRY_GRACE_MS = 60_000;
  */
 export const FRESH_TIP_MS = 30_000;
 
-/** Bound on an unbounded-validity DA transaction reaching the chain. */
-export const DA_SUBMISSION_TIMEOUT_MS = 600_000;
-
 /** Bound on the indexer publishing the spend of a target it already reports absent. */
 export const CONSUMPTION_INDEX_GRACE_MS = 120_000;
-
-/**
- * How long a missing target may precede our own transaction's outputs before
- * it counts as consumed by someone else. A block-indexed provider flips both
- * at once; the emulator marks spent inputs at submission and publishes the
- * outputs at its next block, at most twenty slots later.
- */
-export const OWN_SPEND_VISIBILITY_GRACE_MS = 30_000;

@@ -76,7 +76,6 @@ export const transactionPort = (
       signer: config.signer,
       witnessSet: witnessSet(admitted),
       nativeTxCompactCbor: admitted.prepared.nativeTxCompactCbor,
-      awaitConfirmation: false,
     } as const;
     if (stage === "init") {
       return Object.freeze({

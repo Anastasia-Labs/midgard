@@ -30,7 +30,6 @@ import {
 } from "vitest";
 
 import { SETTLEMENT_WORKER_HEAP_MB } from "../src/fibers/settlement.js";
-import { REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT } from "../src/transactions/reference-scripts.fetch-reference-script-utxos-program.js";
 import { fetchReferenceScriptUtxosProgram } from "../src/transactions/reference-scripts.js";
 import type {
   SettlementHeapProbeInput,
@@ -277,14 +276,16 @@ describe("reference-script resolution reads the wallet once for a large target s
   };
 
   it("reads each role token for a set up to the limit", async () => {
-    expect(await resolve(REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT)).toEqual({
+    expect(await resolve(SDK.REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT)).toEqual({
       wallet: 0,
-      unit: REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT,
+      unit: SDK.REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT,
     });
   });
 
   it("reads the wallet once for a set above it", async () => {
-    expect(await resolve(REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT + 1)).toEqual({
+    expect(
+      await resolve(SDK.REFERENCE_SCRIPT_PER_TARGET_READ_LIMIT + 1),
+    ).toEqual({
       wallet: 1,
       unit: 0,
     });

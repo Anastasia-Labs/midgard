@@ -129,9 +129,6 @@ const objectiveKey = ({ category, headerHash }: ProofMaterialsObjective) =>
 const utxoLabel = (utxo: UTxO): string =>
   outRefLabel({ txHash: utxo.txHash, outputIndex: utxo.outputIndex });
 
-const byOutRef = (left: UTxO, right: UTxO): number =>
-  compareOutRefs(left, right);
-
 /**
  * Whether `utxo` has the strict shape of a proof material: only ada, no
  * datum hash and no reference script. Only such an output is found or
@@ -168,7 +165,7 @@ export const lucidProofMaterialsReader = (
           isPlainProofMaterialsOutput(utxo) &&
           !skip.has(utxoLabel(utxo)),
       )
-      .sort(byOutRef);
+      .sort(compareOutRefs);
   };
   return Object.freeze({
     byDatum: async (requests) => {
@@ -289,6 +286,16 @@ export const createProofMaterialsView = ({
     needs.set(workflowId, entry);
   };
 
+  const isUnneeded = (
+    utxo: UTxO,
+    needed: ReadonlySet<string>,
+    pins: ReadonlySet<string>,
+  ): boolean =>
+    utxo.address === address &&
+    isPlainProofMaterialsOutput(utxo) &&
+    !pins.has(utxoLabel(utxo)) &&
+    (typeof utxo.datum !== "string" || !needed.has(utxo.datum.toLowerCase()));
+
   return Object.freeze({
     address,
     find: async (datums, holder) => {
@@ -305,7 +312,7 @@ export const createProofMaterialsView = ({
         async () => await reader.byDatum(requests),
       );
       const copies = new Map<string, UTxO[]>();
-      for (const utxo of [...read.utxos].sort(byOutRef)) {
+      for (const utxo of [...read.utxos].sort(compareOutRefs)) {
         if (
           utxo.address !== address ||
           !isPlainProofMaterialsOutput(utxo) ||
@@ -346,15 +353,8 @@ export const createProofMaterialsView = ({
       const needed = new Set(datums);
       return Object.freeze(
         [...read.utxos]
-          .filter(
-            (utxo) =>
-              utxo.address === address &&
-              isPlainProofMaterialsOutput(utxo) &&
-              !pins.has(utxoLabel(utxo)) &&
-              (typeof utxo.datum !== "string" ||
-                !needed.has(utxo.datum.toLowerCase())),
-          )
-          .sort(byOutRef)
+          .filter((utxo) => isUnneeded(utxo, needed, pins))
+          .sort(compareOutRefs)
           .slice(0, limit),
       );
     },
@@ -362,14 +362,7 @@ export const createProofMaterialsView = ({
       const needed = new Set(neededDatums());
       const pins = pinned();
       return Object.freeze(
-        page.filter(
-          (utxo) =>
-            utxo.address === address &&
-            isPlainProofMaterialsOutput(utxo) &&
-            !pins.has(utxoLabel(utxo)) &&
-            (typeof utxo.datum !== "string" ||
-              !needed.has(utxo.datum.toLowerCase())),
-        ),
+        page.filter((utxo) => isUnneeded(utxo, needed, pins)),
       );
     },
   });

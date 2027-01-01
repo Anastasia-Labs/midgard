@@ -1,23 +1,16 @@
 /**
  * The **row definitions** behind the ledger output proof replay golden
- * vectors — one source of truth, driven from two sides.
+ * vectors.
  *
- * The generator (`scripts/generate-ledger-output-proof-replay-goldens.mjs`)
- * drives these rows through the built `dist/` twins to rebind the named
- * constants of `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak`;
- * the vitest suites (`tests/ledger-output-proof-empty-span.test.ts`,
+ * The vitest suites (`tests/ledger-output-proof-empty-span.test.ts`,
  * `tests/ledger-output-proof-split-span.test.ts` and
- * `tests/ledger-output-proof-long-asset-names.test.ts`) drive the same rows
- * through `src/` and check each row's claims. The Aiken tests
- * replay each row's witness list through the typed and split on-chain steps to
- * the same terminal control, feeding the step planner's scalar claims to the
- * scalar attestation and the split stage yields on the way.
+ * `tests/ledger-output-proof-long-asset-names.test.ts`) drive these rows
+ * through `src/` and check each row's claims.
  *
  * A row is an output (a datum, and optionally a reference script, an asset or
  * a value of long asset names) plus the claims that make it worth having: its step count, how many datum
  * steps read an empty span and, for the datum-scalar rows, the shape of each
- * datum-stage span attach. The claims are written here by hand; the generator
- * refuses to emit a row whose producer no longer exhibits them.
+ * datum-stage span attach. The claims are written here by hand.
  *
  * This module imports nothing from the package, so it can be loaded by either
  * side without deciding which build of the trace builder is under test: the
@@ -325,6 +318,11 @@ const datumScalarWitness = (twins, output, { control, witness }) => {
   return twins.witnessData(witness);
 };
 
+const blobShape = (control) => {
+  const blob = control.datum.integer?.blob ?? control.datum.bytes?.blob ?? null;
+  return blob === null ? 0 : blob.activeHash === null ? 10 : 11;
+};
+
 /**
  * Each datum-stage span attach as `100 * traverse stage + 10 * (blob present)
  * + (blob hash present)`.
@@ -336,12 +334,7 @@ const attachShapes = (twins, trace) =>
         witness?.kind === "spanAttach" &&
         control.stage === twins.MidgardLedgerOutputProofStages.DatumTraversal,
     )
-    .map(({ control }) => {
-      const blob =
-        control.datum.integer?.blob ?? control.datum.bytes?.blob ?? null;
-      const blobShape = blob === null ? 0 : blob.activeHash === null ? 10 : 11;
-      return 100 * control.datum.stage + blobShape;
-    });
+    .map(({ control }) => 100 * control.datum.stage + blobShape(control));
 
 const emptySpanSteps = (twins, trace) =>
   trace.steps.filter(
@@ -374,9 +367,7 @@ const plannerScalarClaims = (twins, trace) => {
       twins.witnessData(witness).fields[0],
     );
     if (!SCALAR_ROLES.includes(roleIndex)) return [];
-    const blob =
-      control.datum.integer?.blob ?? control.datum.bytes?.blob ?? null;
-    const shape = blob === null ? 0 : blob.activeHash === null ? 10 : 11;
+    const shape = blobShape(control);
     const key = `${roleIndex}/${shape}`;
     if (seen.has(key)) return [];
     seen.add(key);

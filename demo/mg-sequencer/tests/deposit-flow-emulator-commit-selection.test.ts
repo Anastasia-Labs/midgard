@@ -94,8 +94,6 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       await fixture.operatorLucid.awaitTx(baseCommit.submittedTxHash);
       await retainAndAttestSubmittedHeader({
         fixture,
-        lucidService,
-        globals,
         headerHash: baseCommit.submittedHeaderHash,
         submittedTxHash: baseCommit.submittedTxHash,
       });
@@ -371,8 +369,6 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         await h.applyLanded(fundingCommit.submittedHeaderHash);
         await attestQueuedStateQueueHeader({
           fixture,
-          lucidService,
-          globals,
           headerHash: fundingCommit.submittedHeaderHash,
         });
         await advanceEmulatorPastUnixTime(

@@ -16,7 +16,7 @@ import "./deposit-flow-emulator-shared.submit-with-wallet.js";
 import "./deposit-flow-emulator-shared.commit-worker-program.js";
 import "./deposit-flow-emulator-shared.chain-helpers.js";
 
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,20 +30,15 @@ import {
   deploymentManifestHubOraclePolicyId,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk";
-import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
-import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
-import type { QueuedTx } from "@al-ft/midgard-validation/types";
-import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
 import { SqlClient } from "@effect/sql";
 import {
   CML,
   Data,
-  Lucid as makeLucid,
   paymentCredentialOf,
   toUnit,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
-import { Effect, Metric, Option, Queue, Ref } from "effect";
+import { Effect, Metric, Option, Ref } from "effect";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 
 import {
@@ -54,7 +49,6 @@ import { resolveEventSettlementProofProgram } from "../src/commands/event-settle
 import { reserveUtxosProgram } from "../src/commands/reserve-inspection.js";
 import {
   absorbConfirmedDepositToReserveProgram,
-  consolidateReserveProgram,
   settleWithdrawalProgram,
 } from "../src/commands/reserve-payout.retry-after-retirement-protection.js";
 import { buildTransferTx } from "../src/commands/transfer-build-core.build-terminal-drain-tx.js";
@@ -70,7 +64,6 @@ import {
   NodeSchema,
   PendingBlockFinalizationsDB,
   StateQueueMutationLeasesDB,
-  TxUtils,
   UserEventsUtils,
   WithdrawalsDB,
 } from "../src/database/index.js";
@@ -83,7 +76,6 @@ import {
   commitTxDeltaCacheHitCounter,
   commitTxDeltaFallbackDecodedCounter,
 } from "../src/mpf/commit-rejection.js";
-import { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import type { NodeConfigDep } from "../src/services/config.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { Database } from "../src/services/database.js";
@@ -121,13 +113,7 @@ import {
   type WorkerOutput as CommitWorkerOutput,
 } from "../src/workers/utils/commit-block-header.js";
 import {
-  COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-  commitTimingBudget,
-} from "../src/workers/utils/commit-end-time.js";
-import { resolveCurrentOperatorSchedulerWindow } from "../src/workers/utils/scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
-import {
   fetchLatestCommittedBlock,
-  findUtxoWithUnit,
   retainSubmittedHeaderPayload,
   stateQueueFetchConfig,
   withEmulatorExtraneousScriptRetry,
@@ -161,7 +147,6 @@ import {
   emulatorStateQueueSnapshot,
   ingestEmulatorEventsUnowned,
   syncEmulatorChain,
-  syncEmulatorFollower,
   withEmulatorChain,
 } from "./helpers/emulator-l1-follower.js";
 import { materializeJournalLedger } from "./helpers/materialize-journal-ledger.js";
@@ -169,6 +154,7 @@ import {
   nativeOwnerBinaryPath,
   nativeOwnerBinarySha256,
 } from "./helpers/native-owner-binary.js";
+import { findUtxoWithUnit } from "./reserve-payout-builders.submit-with-wallet.js";
 import { resetApplicationTables } from "./utils.js";
 
 // `EMULATOR_DEPLOYMENT_IDENTITY` is a `derived` identity with no finalized
@@ -230,15 +216,7 @@ export const EMULATOR_DA_SECOND_COMMITTEE_PEER_ID =
 
 export const EMULATOR_DA_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
 
-export const TEST_DA_PRIVATE_KEY_SOURCE = `seed:${"00".repeat(31)}01`;
-
 export { EMULATOR_DA_COSIGNER_SEED_PHRASE };
-
-export const TEST_DA_PRODUCER_PEER_ID =
-  "12D3KooWEyoppNCUx8Yx66oV9fJnriXwCcXwDDUA2kj6vnc6iDEp";
-
-export const TEST_DA_COMMITTEE_PEER_ID =
-  "12D3KooWJzVqLz7QpLdfW6M5G2X1L8L6GQ9QJ3uCHZP8X8J6BC8u";
 
 export const TEST_DA_DEPLOYMENT_ID = "ab".repeat(28);
 
@@ -278,14 +256,14 @@ beforeAll(async () => {
   daManifestTempDir = await mkdtemp(join(tmpdir(), "midgard-deposit-flow-da-"));
   const manifestPath = join(daManifestTempDir, "runtime-manifest.json");
   const producerIdentity = await loadDaLibp2pIdentity(
-    TEST_DA_PRIVATE_KEY_SOURCE,
+    EMULATOR_DA_PRIVATE_KEY_SOURCE,
   );
   const producerTopology = {
     target: "producer",
     profile: "public",
-    producer_peer_id: TEST_DA_PRODUCER_PEER_ID,
+    producer_peer_id: EMULATOR_DA_PRODUCER_PEER_ID,
   } as const;
-  const producerAnnounceMultiaddr = `/dns4/producer.example/tcp/4001/p2p/${TEST_DA_PRODUCER_PEER_ID}`;
+  const producerAnnounceMultiaddr = `/dns4/producer.example/tcp/4001/p2p/${EMULATOR_DA_PRODUCER_PEER_ID}`;
   expect(producerTopology.producer_peer_id).toBe(producerIdentity.peerId);
   expect(producerAnnounceMultiaddr).toContain(
     `/p2p/${producerIdentity.peerId}`,
@@ -305,7 +283,7 @@ beforeAll(async () => {
         listen_multiaddrs: ["/ip4/127.0.0.1/tcp/0"],
         announce_multiaddrs: [producerAnnounceMultiaddr],
         bootstrap_multiaddrs: [
-          `/dns4/da.example/tcp/4001/p2p/${TEST_DA_COMMITTEE_PEER_ID}`,
+          `/dns4/da.example/tcp/4001/p2p/${EMULATOR_DA_COMMITTEE_PEER_ID}`,
         ],
         gossip: {
           strict_sign: true,
@@ -331,9 +309,9 @@ beforeAll(async () => {
           {
             signer_index: 0,
             da_vkey: "01".repeat(32),
-            peer_id: TEST_DA_COMMITTEE_PEER_ID,
+            peer_id: EMULATOR_DA_COMMITTEE_PEER_ID,
             multiaddrs: [
-              `/dns4/da.example/tcp/4001/p2p/${TEST_DA_COMMITTEE_PEER_ID}`,
+              `/dns4/da.example/tcp/4001/p2p/${EMULATOR_DA_COMMITTEE_PEER_ID}`,
             ],
             roles: ["committee", "retrieval"],
           },
@@ -351,7 +329,7 @@ beforeAll(async () => {
     }),
   );
   process.env.MIDGARD_DEPLOYMENT_MANIFEST_PATH = manifestPath;
-  process.env.DA_LIBP2P_PRIVATE_KEY_SOURCE = TEST_DA_PRIVATE_KEY_SOURCE;
+  process.env.DA_LIBP2P_PRIVATE_KEY_SOURCE = EMULATOR_DA_PRIVATE_KEY_SOURCE;
 });
 
 afterAll(async () => {
@@ -456,9 +434,6 @@ export const initializeProtocol = async ({
   );
 };
 
-/**
- * Initializes the runtime used by the deposit-flow emulator tests.
- */
 export const initializeNodeRuntime = async () => {
   await runNodeDatabaseEffect(NodeSchema.ensure);
   // Every file on a worker shares its database and restarts its chain from
@@ -956,8 +931,6 @@ export const attestQueuedStateQueueHeader = async ({
   headerHash,
 }: {
   readonly fixture: EmulatorFixture;
-  readonly lucidService: Awaited<ReturnType<typeof makeLucidRuntimeService>>;
-  readonly globals: Globals;
   readonly headerHash: string;
 }) => {
   const queue = await Effect.runPromise(
@@ -970,7 +943,6 @@ export const attestQueuedStateQueueHeader = async ({
     (entry) =>
       entry.datum.key !== "Empty" && entry.datum.key.Key.key === headerHash,
   );
-  expect(attested).toBeDefined();
   if (attested === undefined)
     throw new Error(`Missing attested header ${headerHash}`);
   const node = await Effect.runPromise(
@@ -982,22 +954,16 @@ export const attestQueuedStateQueueHeader = async ({
 
 export const retainAndAttestSubmittedHeader = async ({
   fixture,
-  lucidService,
-  globals,
   headerHash,
   submittedTxHash,
 }: {
   readonly fixture: EmulatorFixture;
-  readonly lucidService: Awaited<ReturnType<typeof makeLucidRuntimeService>>;
-  readonly globals: Globals;
   readonly headerHash: string;
   readonly submittedTxHash: string;
 }) => {
   await retainSubmittedHeaderPayload({ fixture, headerHash, submittedTxHash });
   await attestQueuedStateQueueHeader({
     fixture,
-    lucidService,
-    globals,
     headerHash,
   });
 };
@@ -1023,11 +989,12 @@ export const submitDepositAndRefreshBarriers = async ({
     additionalAssets: {},
   });
   const visibleDeposits = await Effect.runPromise(
-    SDK.fetchDepositUTxOsProgram(fixture.depositorLucid, {
-      ...SDK.eventHistoryDeploymentFromContracts(
+    SDK.fetchDepositUTxOsProgram(
+      fixture.depositorLucid,
+      SDK.eventHistoryDeploymentFromContracts(
         SDK.requireEventHistoryContracts(fixture.contracts).deposit,
       ),
-    }),
+    ),
   );
   const latestInclusionTimeMs = Math.max(
     ...visibleDeposits.map((deposit) => Number(deposit.facts.inclusion_time)),
@@ -1107,8 +1074,6 @@ export const commitLandAndMerge = async ({
 
   await attestQueuedStateQueueHeader({
     fixture,
-    lucidService,
-    globals,
     headerHash: queuedHeaderHash,
   });
 
@@ -1285,10 +1250,8 @@ export {
   expectedAuthenticatedEventRoot,
   fetchLatestCommittedBlock,
   fetchSchedulerDatum,
-  findUtxoWithUnit,
   retainSubmittedHeaderPayload,
   stateQueueFetchConfig,
-  withEmulatorExtraneousScriptRetry,
 } from "./deposit-flow-emulator-shared.chain-helpers.js";
 export {
   advanceEmulatorToDueWork,
@@ -1301,18 +1264,8 @@ export {
   submitWithdrawalWithDiagnostics,
 } from "./deposit-flow-emulator-shared.commit-worker-program.js";
 export {
-  type DepositFlowReferenceScripts,
-  describeProviderOutRefStates,
-  EMULATOR_DEPLOYMENT_IDENTITY,
-  EMULATOR_PROTOCOL_PARAMETERS,
-  EMULATOR_REFERENCE_SCRIPT_AUTH_TIMELOCK_MS,
   type EmulatorFixture,
-  isEmulatorProvider,
-  isProviderVisibleUnspent,
-  loadContracts,
   makeFixture,
-  makeRuntimePaths,
-  publishDepositFlowReferenceScripts,
   readKeyHash,
   REGISTRATION_ACTIVATION_DELAY_SLOTS,
   REQUIRED_BOND_LOVELACE,
@@ -1322,11 +1275,7 @@ export {
   advanceEmulatorPastUnixTime,
   advanceHistoryAdmissionClock,
   ensureSeparateCollateralUtxo,
-  isPlainPureAdaUtxo,
-  providerVisibleWalletUtxos,
-  stripPlutusV3WitnessByHash,
   submitDepositWithDiagnostics,
-  submitWithWallet,
 } from "./deposit-flow-emulator-shared.submit-with-wallet.js";
 
 // Re-exported so the split `deposit-flow-emulator-*.test.ts` files can pull
@@ -1336,16 +1285,11 @@ export {
   assetsToValue,
   buildTransferTx,
   CML,
-  COMMIT_MINIMUM_FUTURE_BUFFER_MS,
   commitExplicitBlockHeaderProgram,
-  commitTimingBudget,
   commitTxDeltaCacheHitCounter,
   commitTxDeltaFallbackDecodedCounter,
   confirmedLedgerFullScanCounter,
-  consolidateReserveProgram,
   ContractDeploymentIdentity,
-  createHash,
-  DA_TRANSPORT_LIMITS,
   Data,
   Database,
   decodeNodeUtxo,
@@ -1354,10 +1298,8 @@ export {
   emulatorStateQueueSnapshot,
   ForcedTransactionsDB,
   Globals,
-  ingestEmulatorEventsUnowned,
   Ledger,
   LucidService,
-  makeLucid,
   materializeJournalLedger,
   MempoolDB,
   MempoolLedgerDB,
@@ -1365,28 +1307,18 @@ export {
   Metric,
   MIDGARD_CONSENSUS_PROFILE,
   MidgardContracts,
-  MidgardMpf,
   NodeConfig,
   Option,
   paymentCredentialOf,
   PendingBlockFinalizationsDB,
-  processedTxFromValidatedTx,
-  Queue,
-  randomUUID,
   Ref,
   reserveUtxosProgram,
-  resolveCurrentOperatorSchedulerWindow,
   resolveEventSettlementProofProgram,
-  runPhaseAValidation,
-  runPhaseBValidationWithPatch,
   SDK,
   serializeStateQueueUTxO,
   settleWithdrawalProgram,
   SqlClient,
-  StateQueueMutationLeasesDB,
-  syncEmulatorFollower,
   toUnit,
-  TxUtils,
   UserEventsUtils,
   utxosProgram,
   walletFromSeed,
@@ -1394,4 +1326,4 @@ export {
   withdrawalStatusProgram,
 };
 
-export type { NodeConfigDep, NodeUtxo, QueuedTx };
+export type { NodeConfigDep, NodeUtxo };

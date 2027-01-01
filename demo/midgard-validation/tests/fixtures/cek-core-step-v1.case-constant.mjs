@@ -9,7 +9,6 @@ import {
   Case,
   Constr,
   constT,
-  DataB,
   ErrorUPLC,
   Lambda,
   UPLCConst,
@@ -72,10 +71,9 @@ export const caseConstantPrograms = (context) => [
     note: "returnCaseConstant: error_invalid_case_scrutinee",
     term: () =>
       new Lambda(
-        new Case(
-          UPLCConst.byteString(new DataB(Buffer.from("00", "hex")).bytes),
-          [UPLCConst.int(7)],
-        ),
+        new Case(UPLCConst.byteString(Buffer.from("00", "hex")), [
+          UPLCConst.int(7),
+        ]),
       ),
     context,
     maxSteps: 32,

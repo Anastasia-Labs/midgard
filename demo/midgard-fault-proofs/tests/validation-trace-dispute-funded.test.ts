@@ -48,6 +48,7 @@ import {
   TIMEOUT,
   verifySourceSends,
 } from "./support/validation-trace-dispute-funded-verify-source.js";
+import { outRefsOf } from "./support/validation-trace-dispute-observe-copies.js";
 import {
   BOND_LOVELACE,
   type Scene,
@@ -85,12 +86,9 @@ describe("validation-trace dispute VerifySource under the prover funding", () =>
       )
         .body()
         .inputs();
-      expect(
-        Array.from({ length: inputs.len() }, (_, index) => {
-          const input = inputs.get(index);
-          return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-        }),
-      ).toContain(`${opener.txHash}#${opener.outputIndex.toString()}`);
+      expect(outRefsOf(inputs)).toContain(
+        `${opener.txHash}#${opener.outputIndex.toString()}`,
+      );
       const openerLovelace = opener.assets.lovelace;
       expect(bond.address).toBe(scene.chain.disputeBond.spendingScriptAddress);
       expect(bond.assets).toStrictEqual({

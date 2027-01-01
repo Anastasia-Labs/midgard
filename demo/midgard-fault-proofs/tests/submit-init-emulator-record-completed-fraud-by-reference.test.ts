@@ -29,10 +29,7 @@ import {
   RECORD_REFUSED_AT as AT,
   refuseRecord,
 } from "./support/completed-fraud-raw-record.js";
-import {
-  buildOldestQueueHeaderMerge,
-  publishOldestQueueHeaderDa,
-} from "./support/cross-block-settlement-emulator.js";
+import { buildOldestQueueHeaderMerge } from "./support/cross-block-settlement-emulator.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import type { ReferenceScriptPublishingContracts } from "./support/emulator/reference-script-publisher.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
@@ -48,8 +45,7 @@ const tokenHome = validatorToAddress(
 
 type Queue = Awaited<ReturnType<typeof setupCompletedFraudQueue>>;
 
-const setup = async (previouslyMarked = false) =>
-  setupCompletedFraudQueue({ previouslyMarked });
+const setup = async () => setupCompletedFraudQueue({});
 
 const deadlineOf = (h: Queue) =>
   Number(h.node.block_time + SDK.MATURITY_DURATION_MS);
@@ -419,7 +415,6 @@ describe("token-only finalize front-run", () => {
         );
         expect(await markerOf()).toBe(fixture.step04Result.fraudProofAssetName);
       }
-      await publishOldestQueueHeaderDa(fixture);
       // Fund the deployment's reference-script publisher for the merge yield.
       const publisher =
         (contracts as ReferenceScriptPublishingContracts)

@@ -109,7 +109,6 @@ export type ForkRunStats = SeedStats & {
   events: number;
   rollbacks: number;
   checkpoints: number;
-  rowsChecked: number;
   /** Prunes run to completion (`ForkStep.prune`), and the rows they deleted. */
   prunes: number;
   prunedRows: number;
@@ -232,7 +231,6 @@ export const runForkScenario = async (
     events: 0,
     rollbacks: 0,
     checkpoints: 0,
-    rowsChecked: 0,
     prunes: 0,
     prunedRows: 0,
     ...zeroSeedStats(),
@@ -359,8 +357,6 @@ export const runForkScenario = async (
       const diff = await compare(expectedDump);
       if (diff !== null)
         throw new ForkFailure(`state differs from a fresh replay: ${diff}`);
-      for (const rows of Object.values(expectedDump))
-        stats.rowsChecked += rows.length;
       const report = await store.checkInvariants();
       if (!report.ok)
         throw new ForkFailure(

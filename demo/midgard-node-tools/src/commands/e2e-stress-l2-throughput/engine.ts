@@ -49,7 +49,7 @@ export const openLoopRouteEngineEnv = (
   return { STRESS_SUBMIT_SOCKET_PATH: "" };
 };
 
-export const runCanonicalEngineProcess = async ({
+export const runCanonicalEngineProcess = ({
   config,
   paths,
   signal,
@@ -58,7 +58,7 @@ export const runCanonicalEngineProcess = async ({
   readonly paths: CanonicalEngineArtifactPaths;
   readonly signal?: AbortSignal;
 }): Promise<CanonicalEngineRunResult> =>
-  await new Promise((resolve, reject) => {
+  new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
       ["scripts/throughput-valid-stress.mjs"],

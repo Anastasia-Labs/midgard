@@ -15,7 +15,6 @@ validators (14 handlers @.spend@/@.withdraw@ + @.else@) directly against
 -}
 module Validators.FaultProofs.ValidationTraceCekRest (tests) where
 
-import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -187,9 +186,9 @@ tests =
       pLeaf3 = purposeLeafHashModel 0 1 shPlutusV3 subSpend
       purpLeaves = [pLeaf0, pLeaf1, pLeaf2, pLeaf3]
 
-      sLeaf0 = inlineSourceLeafHashModel 0 0 shNative (toInteger (lengthC bytesNat)) commNat
-      sLeaf1 = referenceSourceLeafHashModel srcKeyV3 3 shPlutusV3 (toInteger (lengthC bytesV3)) commV3
-      sLeaf2 = inlineSourceLeafHashModel 1 128 shMidgard (toInteger (lengthC bytesMid)) commMid
+      sLeaf0 = inlineSourceLeafHashModel 0 0 shNative (toInteger (BS.length bytesNat)) commNat
+      sLeaf1 = referenceSourceLeafHashModel srcKeyV3 3 shPlutusV3 (toInteger (BS.length bytesV3)) commV3
+      sLeaf2 = inlineSourceLeafHashModel 1 128 shMidgard (toInteger (BS.length bytesMid)) commMid
       srcLeaves = [sLeaf0, sLeaf1, sLeaf2]
 
       eLeaf0 = executionLeafHashModel 0 pLeaf0 sLeaf0 ""
@@ -235,27 +234,27 @@ tests =
       auxNat0 =
         selAuxD
           0 0 0 0 shNative subSpend (merkleSiblings purpLeaves 0)
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) commNat (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) commNat (merkleSiblings srcLeaves 0)
           "" (merkleSiblings execLeaves 0) cpNat
       auxNat0OneExec =
         selAuxD
           0 0 0 0 shNative subSpend []
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) commNat (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) commNat (merkleSiblings srcLeaves 0)
           "" [] cpNat
       auxV3Recv1 =
         selAuxD
           1 3 3 0 shPlutusV3 subRecv (merkleSiblings purpLeaves 1)
-          1 1 srcKeyV3 (toInteger (lengthC bytesV3)) commV3 (merkleSiblings srcLeaves 1)
+          1 1 srcKeyV3 (toInteger (BS.length bytesV3)) commV3 (merkleSiblings srcLeaves 1)
           redLeafV3 (merkleSiblings execLeaves 1) cpV3
       auxMidRecv2 =
         selAuxD
           2 128 3 1 shMidgard subMidRecv (merkleSiblings purpLeaves 2)
-          2 0 srcKeyMid (toInteger (lengthC bytesMid)) commMid (merkleSiblings srcLeaves 2)
+          2 0 srcKeyMid (toInteger (BS.length bytesMid)) commMid (merkleSiblings srcLeaves 2)
           redLeafMid (merkleSiblings execLeaves 2) cpMid
       auxV3Spend3 =
         selAuxD
           3 3 0 1 shPlutusV3 subSpend (merkleSiblings purpLeaves 3)
-          1 1 srcKeyV3 (toInteger (lengthC bytesV3)) commV3 (merkleSiblings srcLeaves 1)
+          1 1 srcKeyV3 (toInteger (BS.length bytesV3)) commV3 (merkleSiblings srcLeaves 1)
           redLeafV3 (merkleSiblings execLeaves 3) cpV3
 
       -- Witness helpers
@@ -306,11 +305,7 @@ tests =
       finPost1 = mkCekState nt phaseValueAndMint 13 vamW1 50_000 300
       finTrans1 = transitionD finW1 (cekStateD finPost1)
 
-      mkFinTx preS trans act =
-        let resS = resolutionStateD (cekStateD preS) opHighOther (hashCekState finPost1)
-            inD = Just (stepDatumD proverVkh (Just (preparedStateD resS (hashOneStepEvidence trans noAuxD))))
-            outD = Just (stepDatumD proverVkh (Just winningStateD))
-         in mkSpendTx inD awardH outD act 5_000_000 5_000_000 200_000 [] [] []
+      mkFinTx preS = mkFinTxExact preS finPost1
 
       mkFinTxExact preS postS trans act =
         let resS = resolutionStateD (cekStateD preS) opHighOther (hashCekState postS)
@@ -393,24 +388,24 @@ tests =
       auxBadLang =
         selAuxD
           0 128 0 0 shNative subSpend (merkleSiblings purpLeaves 0)
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) commNat (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) commNat (merkleSiblings srcLeaves 0)
           "" (merkleSiblings execLeaves 0) cpNat
       -- Bad chunk proof field index (field 2 instead of 6 for origin 0)
       cpWrongField = chunkProofD 2 0 bytesNat 0
       auxWrongField =
         selAuxD
           0 0 0 0 shNative subSpend (merkleSiblings purpLeaves 0)
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) commNat (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) commNat (merkleSiblings srcLeaves 0)
           "" (merkleSiblings execLeaves 0) cpWrongField
       auxBadExecSib =
         selAuxD
           0 0 0 0 shNative subSpend (merkleSiblings purpLeaves 0)
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) commNat (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) commNat (merkleSiblings srcLeaves 0)
           "" [h32 0xff, h32 0xfe] cpNat
       auxBadComm =
         selAuxD
           0 0 0 0 shNative subSpend (merkleSiblings purpLeaves 0)
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) (h32 0xee) (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) (h32 0xee) (merkleSiblings srcLeaves 0)
           "" (merkleSiblings execLeaves 0) cpNat
 
       -- 5. cek_execution_selection_yields.successor fixtures -----------------
@@ -421,9 +416,6 @@ tests =
             inD = Just (stepDatumD proverVkh (Just prepS))
             act = verifySelectionActionD 0 0 trans aux [0, 1] recIdx
          in mkSelYieldTx [(ownRef, dispH, inD, continueR act)] refs
-
-      -- 5a: native advancing cursor (0 -> 1, Cek)
-      -- uses selPre0, selTrans0, auxNat0, recIdx = -1
 
       -- 5b: native final execution (0 -> 1 == count 1, ValueAndMint)
       selOneSpec = mkSelSpec ncOneExec 0 200 100
@@ -471,7 +463,7 @@ tests =
       auxNatBadRed =
         selAuxD
           0 0 0 0 shNative subSpend (merkleSiblings purpLeaves 0)
-          0 0 srcKeyNat (toInteger (lengthC bytesNat)) commNat (merkleSiblings srcLeaves 0)
+          0 0 srcKeyNat (toInteger (BS.length bytesNat)) commNat (merkleSiblings srcLeaves 0)
           (h32 0xaa) (merkleSiblings execLeaves 0) cpNat
 
       -- 6 & 7. cek_core_step_semantic_v1 & cek_core_settle fixtures ----------
@@ -896,6 +888,3 @@ tests =
                 mkCoreSpendTx cs0In armHash0 cs0Out (continueR cs0Act) [proverVkh] [siblingIn]
             ]
         ]
-
-lengthC :: ByteString -> Int
-lengthC = BS.length

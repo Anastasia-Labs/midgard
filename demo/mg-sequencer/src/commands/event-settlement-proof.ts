@@ -104,7 +104,7 @@ export const parseEventSettlementProofLookup = ({
     );
   }
   return {
-    kind: normalizedKind as EventKind,
+    kind: normalizedKind,
     eventId: parseEventId(eventId, "--event-id"),
   };
 };
@@ -155,7 +155,6 @@ const resolveConfirmedBlockProof = (
 ): Effect.Effect<
   {
     readonly confirmedStateRefInput: UTxO;
-    readonly confirmedState: SDK.ConfirmedState;
     readonly blockProof: SDK.EventBlockProof;
   },
   EventSettlementProofError | SDK.LucidError,
@@ -201,7 +200,6 @@ const resolveConfirmedBlockProof = (
     }
     return {
       confirmedStateRefInput: confirmed.utxo,
-      confirmedState: confirmed.state,
       blockProof,
     };
   });

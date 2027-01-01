@@ -327,19 +327,5 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
     }
   };
 
-  return Object.freeze({
-    precheck,
-    evaluatePrechecked,
-    async evaluateHttpRequest(
-      input: Readonly<{
-        contentType: string | undefined;
-        body: Buffer;
-        head?: MgNodeHeadParam;
-      }>,
-    ): Promise<EvaluateHttpResult> {
-      const checked = precheck(input);
-      if (!checked.ok) return checked.response;
-      return evaluatePrechecked(checked.mediaType, input.body, checked.mode);
-    },
-  });
+  return Object.freeze({ precheck, evaluatePrechecked });
 };

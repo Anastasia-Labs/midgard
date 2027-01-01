@@ -24,7 +24,7 @@ import {
 } from "@al-ft/midgard-l1-follower";
 import { depth, levelAtDepth } from "@al-ft/midgard-l1-follower/heads";
 
-import type { DriverHold, DriverHook } from "../l1-events/driver.js";
+import type { DriverHook } from "../l1-events/driver.js";
 import type { OperatorActivityRecord, RecordedActivity } from "./activity.js";
 import {
   classifyOperatorMembership,
@@ -149,9 +149,7 @@ export const operatorSetHook =
       rowsRead: read.rowsRead,
       loaded: read.loaded,
     });
-    const hold: DriverHold | undefined =
-      read.set.unhealthy === null
-        ? undefined
-        : { reason: OPERATOR_SET_UNHEALTHY, detail: read.set.unhealthy };
-    return hold;
+    return read.set.unhealthy === null
+      ? undefined
+      : { reason: OPERATOR_SET_UNHEALTHY, detail: read.set.unhealthy };
   };

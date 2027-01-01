@@ -57,10 +57,6 @@ export class FixedValidationWorkerPool {
     return this.startPromise;
   }
 
-  isClosed(): boolean {
-    return this.closed;
-  }
-
   private async startOnce(): Promise<void> {
     try {
       for (let index = 0; index < this.size; index += 1) {

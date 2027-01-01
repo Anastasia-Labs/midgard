@@ -40,6 +40,7 @@ import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deploymen
 import { expectStateQueueHeaderOrder } from "./support/submit-init/queue-assertions.js";
 import {
   buildValueNotPreservedFixture,
+  paddedOutputs,
   vnpOutput,
   vnpOutRef,
   vnpValue,
@@ -50,20 +51,6 @@ import {
   runValueNotPreservedThread,
   setupValueNotPreservedScenario,
 } from "./support/value-not-preserved-emulator.run-value-not-preserved-thread.js";
-
-/**
- * Ten datum-padded outputs: three at 23 chunks and seven at 21 push the
- * outputs preimage to ~14.8KB — inside (14,336, 15,148] with margin on both
- * edges, so the §8.4 partition lands squarely on tier 2.
- */
-const paddedOutputs = () =>
-  [23, 23, 23, 21, 21, 21, 21, 21, 21, 21].map((datumChunks, index) =>
-    vnpOutput({
-      value: vnpValue(1_000_000n),
-      datumChunks,
-      seed: index * 29,
-    }),
-  );
 
 describe("value-not-preserved emulator lifecycle (tier-2 ADA claim)", () => {
   it("proves inflated ADA through a size-forced RawUtxo outputs carriage, mints the permanent token, and removes the fraudulent commitment", async () => {

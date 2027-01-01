@@ -1,15 +1,13 @@
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { StateQueueMutationLease } from "../remove-fraudulent-block.js";
 import type { CanonicalBlockClassification } from "./classification.js";
-import {
-  cacheKey,
-  preflightOf,
-} from "./cursor-family-adapter.admit-reference-scripts.js";
+import { preflightOf } from "./cursor-family-adapter.admit-reference-scripts.js";
 import { type FraudProofFamilyL1ObservationPort } from "./family-l1-observation.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import { missingSignatureObservation } from "./missing-signature-state.js";
 import { type FraudProofFamilyWorkflowAdapter } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
+import { cacheKey } from "./proof-chunk-prerequisite.cache-key.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
   type LocallyEvaluatedTransaction,
@@ -67,14 +65,11 @@ export const createMissingSignatureWorkflowAdapter = ({
   const prepared = new Map<string, MissingSignatureCapturedAction>();
   const current = async (headerHash: string) => {
     const observed = await l1.observe({ headerHash });
-    return {
-      observed,
-      workflow: missingSignatureObservation({
-        headerHash,
-        provenance: observed.provenance,
-        stage: observed.stage,
-      }),
-    };
+    return missingSignatureObservation({
+      headerHash,
+      provenance: observed.provenance,
+      stage: observed.stage,
+    });
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
@@ -99,7 +94,7 @@ export const createMissingSignatureWorkflowAdapter = ({
           "missingSignature adapter received another workflow identity",
         );
       }
-      return (await current(identity.target.headerHash)).workflow;
+      return await current(identity.target.headerHash);
     },
     preflight: async ({ identity, workflowId, artifact, action }) => {
       if (identity.category !== CATEGORY) {
@@ -107,8 +102,8 @@ export const createMissingSignatureWorkflowAdapter = ({
       }
       const snapshot = await current(identity.target.headerHash);
       if (
-        snapshot.workflow.kind !== "action_required" ||
-        !sameJson(snapshot.workflow.action, action)
+        snapshot.kind !== "action_required" ||
+        !sameJson(snapshot.action, action)
       ) {
         throw new Error(
           "missingSignature preflight action differs from authenticated current L1 state",

@@ -22,12 +22,17 @@ import {
 } from "@lucid-evolution/lucid";
 
 import type { ValidationTraceClaimMaterial } from "../../src/validation-trace-dispute/claim-material.js";
-import type { ValidationTraceArmHolder } from "../../src/validation-trace-dispute/one-step-holders.js";
+import {
+  type ValidationTraceArmHolder,
+  type ValidationTraceOneStepHolder,
+  validationTraceOneStepHolder,
+} from "../../src/validation-trace-dispute/one-step-holders.js";
 import {
   planValidationTraceOneStep,
   type ValidationTraceCoreStepPlan,
 } from "../../src/validation-trace-dispute/one-step-plan.js";
 import type { FraudProofWorkflowRunResult } from "../../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
+import { outRefsOf } from "./validation-trace-dispute-observe-copies.js";
 import {
   playThreads,
   threadPlace,
@@ -231,16 +236,9 @@ export const landedSpenderOf = async (
   emulator: Emulator,
   outRef: string,
 ): Promise<string | undefined> =>
-  (await landed(signedCbors, emulator)).find(({ body }) => {
-    const inputs = body.inputs();
-    return Array.from({ length: inputs.len() }, (_, index) =>
-      inputs.get(index),
-    ).some(
-      (input) =>
-        `${input.transaction_id().to_hex()}#${input.index().toString()}` ===
-        outRef,
-    );
-  })?.hash;
+  (await landed(signedCbors, emulator)).find(({ body }) =>
+    outRefsOf(body.inputs()).includes(outRef),
+  )?.hash;
 
 /**
  * The drive of the successor's thread through the staged step of the
@@ -321,9 +319,42 @@ export const stagedDrive = ({
     return (await coreStagedWitnessAt(material, await from(material)))!;
   };
 
+  const stagingAddress = () => {
+    const { proverLucid, proverSigner } = drive.dispute().scene.h;
+    return midgardCekStagingAddress(
+      proverLucid.config().network!,
+      proverSigner.paymentKeyHash,
+    );
+  };
+
   return {
     ...drive,
     placeOfB,
+
+    /** Where both threads stand. */
+    places: async () => {
+      const { scene, deployment, a, b } = drive.dispute();
+      return await Promise.all(
+        [a.unit, b.unit].map(
+          async (unit) => (await threadPlace(scene, deployment, unit))?.holder,
+        ),
+      );
+    },
+
+    /** The moves the runner landed whose thread output pays to `holder`. */
+    movesTo: (holder: ValidationTraceOneStepHolder) => {
+      const { scene, deployment, prepared } = drive.dispute();
+      const address = validationTraceOneStepHolder(deployment, holder).address;
+      return prepared.filter(({ stage, hash, cbor }) => {
+        if (stage !== "resolve" || !scene.l1.signedCbors.has(hash))
+          return false;
+        const outputs = CML.Transaction.from_cbor_hex(cbor).body().outputs();
+        return Array.from(
+          { length: outputs.len() },
+          (_, index) => coreToTxOutput(outputs.get(index)).address,
+        ).includes(address);
+      });
+    },
 
     /** The witness of the staged step. */
     witness,
@@ -336,16 +367,7 @@ export const stagedDrive = ({
       planMidgardCekStaging(stagedBytesOf(await stepWitness())),
 
     /** Our staging address. */
-    stagingAddress: () => {
-      const { lucid, signer } = {
-        lucid: drive.dispute().scene.h.proverLucid,
-        signer: drive.dispute().scene.h.proverSigner,
-      };
-      return midgardCekStagingAddress(
-        lucid.config().network!,
-        signer.paymentKeyHash,
-      );
-    },
+    stagingAddress,
 
     /** Plays the runner one block at a time until `until` holds over the
      * run; the history of its runs. */
@@ -373,10 +395,7 @@ export const stagedDrive = ({
      * it and its transaction's signed bytes. */
     stagings: async () => {
       const { scene } = drive.dispute();
-      const address = midgardCekStagingAddress(
-        scene.h.proverLucid.config().network!,
-        scene.h.proverSigner.paymentKeyHash,
-      );
+      const address = stagingAddress();
       const found: {
         actionId: string;
         txHash: string;
@@ -417,10 +436,7 @@ export const stagedDrive = ({
       readonly Readonly<{ outRef: string; datumCbor: string | undefined }>[]
     > => {
       const { scene } = drive.dispute();
-      const address = midgardCekStagingAddress(
-        scene.h.proverLucid.config().network!,
-        scene.h.proverSigner.paymentKeyHash,
-      );
+      const address = stagingAddress();
       return (await landed(scene.l1.signedCbors, scene.h.emulator)).flatMap(
         ({ hash, body }) => {
           const outputs = body.outputs();
@@ -468,17 +484,14 @@ export const stagedDrive = ({
     },
 
     /** The out-refs the landed transaction `hash` reads, in ledger order. */
-    readsOf: (hash: string): readonly string[] => {
-      const references = CML.Transaction.from_cbor_hex(
-        drive.dispute().scene.l1.signedCbors.get(hash)!,
-      )
-        .body()
-        .reference_inputs();
-      return Array.from({ length: references?.len() ?? 0 }, (_, index) => {
-        const input = references!.get(index);
-        return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-      });
-    },
+    readsOf: (hash: string): readonly string[] =>
+      outRefsOf(
+        CML.Transaction.from_cbor_hex(
+          drive.dispute().scene.l1.signedCbors.get(hash)!,
+        )
+          .body()
+          .reference_inputs(),
+      ),
 
     /** The live output at `outRef`, if any. */
     live: async (outRef: string): Promise<UTxO | undefined> => {

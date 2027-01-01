@@ -13,7 +13,6 @@ Ledger invariants relied on:
 module Midgard.FaultProof.ValidationTrace.Expiry (
   pthreadHeaderOf,
   pholderReleasesToExpiry,
-  pholderReleasesToExpiryFromDatum,
   pholderReleasesToExpiryUnpacked,
   pexpires,
   threadExpiryValidator,
@@ -71,24 +70,6 @@ pthreadHeaderOf :: Term s (PData :--> PData)
 pthreadHeaderOf = phoistAcyclic $ plam $ \datum ->
   pfieldsN 3 (pconstrFields datum) $ \case
     [_, _, header] -> \more -> pnoMore more header
-    _ -> \_ -> error "pfieldsN 3 binds three fields"
-
-{- | Release an expired validation-trace thread held at any resolution, staging,
-or CEK spend validator by reading @thread_expiry_v1@ (field 2) from the
-3-field @StepDatum@'s @ThreadExpiryHeaderV1@ (field 2) and delegating to
-'pholderReleasesToExpiry'.
--}
-pholderReleasesToExpiryFromDatum ::
-  Term s (PByteString :--> PData :--> PData :--> PBuiltinList PData :--> PBool)
-pholderReleasesToExpiryFromDatum = phoistAcyclic $ plam $ \threadPolicy stepDatum ownOutRef txFields ->
-  pfieldsN 3 (pconstrFields stepDatum) $ \case
-    [_, _, header] -> \more ->
-      pnoMore more $
-        pholderReleasesToExpiry
-          # threadPolicy
-          # (pasByteStr # pat 2 (pconstrFields header))
-          # ownOutRef
-          # txFields
     _ -> \_ -> error "pfieldsN 3 binds three fields"
 
 {- | Fast expiry release check taking the already-unpacked @ThreadExpiryHeaderV1@

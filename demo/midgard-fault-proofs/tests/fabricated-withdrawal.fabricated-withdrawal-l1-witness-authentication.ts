@@ -1,5 +1,3 @@
-import "./fabricated-withdrawal.fabricated-withdrawal-proof-plan.js";
-
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDK from "@al-ft/midgard-sdk/users";
@@ -27,7 +25,6 @@ import {
   HEADER_START_TIME,
   historyWitness,
   KEY_AUTHENTIC_WITHDRAWAL_ID,
-  l1Observation,
   MM_LEAF,
   VALUE_AUTHENTIC_WITHDRAWAL_INFO,
   type WithdrawalLeafEntry,
@@ -35,12 +32,12 @@ import {
 import {
   absentIdentityWitness,
   authenticWithdrawalInfo,
-  eventDatumBytes,
   presentEventWitness,
   withdrawalEventDatum,
   withdrawalEventUtxoFixture,
 } from "./fabricated-withdrawal.fabricated-withdrawal-evidence-admission.js";
 import { h28, h32 } from "./helpers/canonical-block-evidence-fixture.js";
+import { l1Observation } from "./helpers/fabricated-event-fixture.js";
 
 describe("fabricated-withdrawal L1 witness authentication", () => {
   const leafOf = async (
@@ -111,7 +108,7 @@ describe("fabricated-withdrawal L1 witness authentication", () => {
         headerStartTime: HEADER_START_TIME,
         headerEndTime: HEADER_END_TIME,
         witness: presentEventWitness({
-          eventDatumCbor: eventDatumBytes(
+          eventDatumCbor: SDKFraudProof.withdrawalEventDatumBytes(
             withdrawalEventDatum({ id: FABRICATED_WITHDRAWAL_ID }),
           ),
         }),
@@ -188,7 +185,7 @@ describe("fabricated-withdrawal L1 witness authentication", () => {
           headerStartTime: HEADER_START_TIME,
           headerEndTime: HEADER_END_TIME,
           witness: presentEventWitness({
-            eventDatumCbor: eventDatumBytes(
+            eventDatumCbor: SDKFraudProof.withdrawalEventDatumBytes(
               withdrawalEventDatum({ inclusionTime }),
             ),
           }),

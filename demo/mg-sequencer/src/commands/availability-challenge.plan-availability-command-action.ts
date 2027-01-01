@@ -322,13 +322,11 @@ export type AvailabilityCommandBuildContext = Readonly<{
 
 export const availabilityCommandBuildContext = (
   manifest: DeploymentManifest,
-  fetchTransactionCbor?: (txHash: string) => Promise<string | undefined>,
   resolveUnitMintTx?: AvailabilityUnitMintTxResolver,
 ): AvailabilityCommandBuildContext => ({
   daChallengeWindowMs: BigInt(
     manifest.deploymentProfile.timing.da_challenge_window_ms,
   ),
   daVerifierScriptHash: manifest.contracts.daVerifierWithdraw?.scriptHash,
-  ...(fetchTransactionCbor === undefined ? {} : { fetchTransactionCbor }),
   ...(resolveUnitMintTx === undefined ? {} : { resolveUnitMintTx }),
 });

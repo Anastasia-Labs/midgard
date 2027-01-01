@@ -25,17 +25,14 @@ import { createHttpIngress } from "../../src/commands/listen-http-ingress.js";
 import { MempoolDB } from "../../src/database/index.js";
 import type { NodeConfigDep } from "../../src/services/config.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
-import { BatchSql } from "../../src/services/database.js";
 import { Globals } from "../../src/services/globals.globals.js";
 import { DEFAULT_HTTP_RATE_LIMITS } from "../../src/services/http-rate-limits.js";
 import { Lucid } from "../../src/services/lucid.js";
-import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import { PendingPool } from "../../src/services/pending-pool.js";
 import {
   createSubmitCheckPool,
   type SubmitCheckPool,
 } from "../../src/services/submit-check-pool.js";
-import { ValidationPool } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { makeCardanoSignedMapOutputTxBytes } from "../helpers/cardano-native-fixtures.js";
 import { submittedTxRules } from "../helpers/protocol-fees.js";
 
@@ -44,14 +41,6 @@ type SubmitHttpResult = {
   readonly body: Record<string, unknown>;
   readonly retryAfter?: string;
 };
-
-export type TxQueueWakeRequirements =
-  | BatchSql
-  | NodeConfig
-  | Globals
-  | Lucid
-  | ValidationPool
-  | MempoolLedgerCache;
 
 /** A Lucid service holding only the Preprod slot mapping. */
 const PREPROD_SLOT_LUCID = {
@@ -299,9 +288,6 @@ export const makeScriptProofSubmitTx = (
     txId,
     txIdHex: txId.toString("hex"),
     txCanonicalCbor,
-    proofEnvelope: encodeMidgardProofSubmission({
-      transactionCbor: txCanonicalCbor,
-    }),
   };
 };
 

@@ -41,9 +41,7 @@ type ExecuteMidgardCekStructuralProgramInput = {
 /**
  * Executes every structural CEK rule. In `proof` mode (the default) each
  * generated transition is proved through the same verifier mirrored on L1 and
- * retained; in `verdict` mode only the terminal outcome is produced. Builtin
- * mode remains fail-closed here until semantic success/failure witnesses are
- * generated.
+ * retained; in `verdict` mode only the terminal outcome is produced.
  */
 export function executeMidgardCekStructuralProgram(
   input: ExecuteMidgardCekStructuralProgramInput & { readonly mode: "verdict" },

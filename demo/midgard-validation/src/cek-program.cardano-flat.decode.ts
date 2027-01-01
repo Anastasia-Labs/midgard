@@ -212,7 +212,12 @@ export type CardanoFlatDecodeResult =
       readonly detail: string;
     };
 
-const readProgram = (flat: Uint8Array): UPLCProgram => {
+/**
+ * Reads a Flat program as Cardano does, or throws the `CardanoFlatRefusal`.
+ */
+export const decodeCardanoFlatProgramOrThrow = (
+  flat: Uint8Array,
+): UPLCProgram => {
   const reader = new CardanoFlatReader(flat);
   let firstGap: ProfileGap | undefined;
   const gap = (found: ProfileGap): void => {
@@ -246,7 +251,7 @@ export const decodeCardanoFlatProgram = (
   flat: Uint8Array,
 ): CardanoFlatDecodeResult => {
   try {
-    return { ok: true, program: readProgram(flat) };
+    return { ok: true, program: decodeCardanoFlatProgramOrThrow(flat) };
   } catch (error) {
     if (!(error instanceof CardanoFlatRefusal)) throw error;
     return {
@@ -257,10 +262,3 @@ export const decodeCardanoFlatProgram = (
     };
   }
 };
-
-/**
- * Reads a Flat program as Cardano does, or throws the `CardanoFlatRefusal`.
- */
-export const decodeCardanoFlatProgramOrThrow = (
-  flat: Uint8Array,
-): UPLCProgram => readProgram(flat);

@@ -155,8 +155,7 @@ export const unclaimed = (tree, table, files) => {
         `${file} looks like a ledger but no channel claims it (add it to channels.json)`,
       );
     } else if (
-      (looksGeneratedByName(file) ||
-        (tree.exists(file) && carriesMarker(tree, file))) &&
+      (looksGeneratedByName(file) || carriesMarker(tree, file)) &&
       !claimed.isOutput(file) &&
       !claimed.generators.has(file)
     ) {

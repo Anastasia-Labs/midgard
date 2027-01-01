@@ -1,14 +1,6 @@
-import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { NodeConfig } from "../src/services/config.make-config.js";
-
-const loadConfig = () =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* NodeConfig;
-    }).pipe(Effect.provide(NodeConfig.layer)),
-  );
+import { loadNodeConfig } from "./helpers/test-node-config.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -25,14 +17,14 @@ const HASH = "ab".repeat(32);
 describe("L1_ORIGIN config", () => {
   it("is null when unset or empty", async () => {
     vi.stubEnv("L1_ORIGIN", undefined);
-    expect((await loadConfig()).L1_ORIGIN).toBeNull();
+    expect((await loadNodeConfig()).L1_ORIGIN).toBeNull();
     vi.stubEnv("L1_ORIGIN", "");
-    expect((await loadConfig()).L1_ORIGIN).toBeNull();
+    expect((await loadNodeConfig()).L1_ORIGIN).toBeNull();
   });
 
   it("parses <slot>.<block hash>", async () => {
     vi.stubEnv("L1_ORIGIN", `86400.${HASH}`);
-    expect((await loadConfig()).L1_ORIGIN).toEqual({
+    expect((await loadNodeConfig()).L1_ORIGIN).toEqual({
       slot: 86_400,
       blockHash: HASH,
     });
@@ -42,7 +34,7 @@ describe("L1_ORIGIN config", () => {
     "refuses %s, naming the key",
     async (value) => {
       vi.stubEnv("L1_ORIGIN", value);
-      await expect(loadConfig()).rejects.toThrow(/L1_ORIGIN/u);
+      await expect(loadNodeConfig()).rejects.toThrow(/L1_ORIGIN/u);
     },
   );
 });

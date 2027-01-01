@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { midgardAddressFromText } from "@al-ft/midgard-core/codec";
-import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { openSqliteFactStore } from "@al-ft/midgard-l1-follower";
 import {
   eventKeyOfId,
@@ -28,6 +27,7 @@ import {
   makeOutRef,
   MutableTestChainSource,
 } from "./support/chain-fixture.js";
+import { CONFIRMED_GENESIS } from "./support/soft-feed-fixture.js";
 import {
   buildEventBlock,
   sampleDepositInfoCbor,
@@ -143,13 +143,6 @@ const PAID = CML.EnterpriseAddress.new(
   .to_address()
   .to_bech32();
 
-const GENESIS = {
-  headerHash: SDK.GENESIS_HEADER_HASH,
-  utxosRoot: EMPTY_LEDGER_ROOT,
-  endTimeMs: 0n,
-  isFinal: true,
-};
-
 it("lists an address's deposits from L1 to the block that credits them", async () => {
   const [credited, waiting, unreadable, someoneElses] = [
     "b1",
@@ -195,7 +188,7 @@ it("lists an address's deposits from L1 to the block that credits them", async (
   chain.setCanonical({
     tipHeight: 100,
     tipSlot: 1_000,
-    confirmed: GENESIS,
+    confirmed: CONFIRMED_GENESIS,
     queue: [queuedFrom(block, "safe", 900, 90)],
   });
   expect((await runtime.sync()).status).toBe("synced");
@@ -279,7 +272,7 @@ it("skips no deposit when a block credits it between two pages", async () => {
   chain.setCanonical({
     tipHeight: 100,
     tipSlot: 1_000,
-    confirmed: GENESIS,
+    confirmed: CONFIRMED_GENESIS,
     queue: [queuedFrom(block, "safe", 900, 90)],
   });
   expect((await runtime.sync()).status).toBe("synced");
@@ -311,7 +304,7 @@ it("lists the withdrawals an address signed until they are paid, and none it did
   chain.setCanonical({
     tipHeight: 90,
     tipSlot: 900,
-    confirmed: GENESIS,
+    confirmed: CONFIRMED_GENESIS,
     queue: [queuedFrom(funding, "safe", 800, 80)],
   });
   expect((await runtime.sync()).status).toBe("synced");
@@ -374,7 +367,7 @@ it("lists the withdrawals an address signed until they are paid, and none it did
   chain.setCanonical({
     tipHeight: 100,
     tipSlot: 1_000,
-    confirmed: GENESIS,
+    confirmed: CONFIRMED_GENESIS,
     queue: [
       queuedFrom(funding, "safe", 800, 80),
       queuedFrom(block, "safe", 900, 90),

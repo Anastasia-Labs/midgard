@@ -1,4 +1,4 @@
-import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
+import { failField as fail } from "./native-tx-field-access.encode-midgard-definite-bytes.js";
 
 // Midgard uses the otherwise-reserved Shelley network-nibble bit 3 for output
 // protection while preserving the Cardano Shelley address-family high nibble.
@@ -27,14 +27,6 @@ export type DecodedMidgardAddress = {
   readonly networkId: number;
   readonly paymentCredential: MidgardCredential;
   readonly stakeCredential?: MidgardCredential;
-};
-
-const fail = (message: string, detail?: string): never => {
-  throw new MidgardTxCodecError(
-    MidgardTxCodecErrorCodes.InvalidFieldType,
-    message,
-    detail,
-  );
 };
 
 const validateNetworkForHrp = (hrp: string, networkId: number): void => {
@@ -275,7 +267,4 @@ export const protectMidgardAddress = (address: Uint8Array): Buffer => {
 
 export const paymentCredentialFromMidgardAddress = (
   address: Uint8Array,
-): MidgardCredential => {
-  const decoded = decodeMidgardAddressBytes(address);
-  return decoded.paymentCredential;
-};
+): MidgardCredential => decodeMidgardAddressBytes(address).paymentCredential;

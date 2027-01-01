@@ -78,7 +78,6 @@ export const replayOutcomeHold = (
         : hold;
 };
 
-/** Foreign-block imports that failed locally, by outcome kind. */
 export const landedBlockLocalFaultCounter = Metric.counter(
   "landed_block_local_fault_total",
   {

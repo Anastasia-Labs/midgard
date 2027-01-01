@@ -1,7 +1,4 @@
-import {
-  parseFaultProofBlueprint,
-  type SpendingValidator,
-} from "@al-ft/midgard-sdk/core";
+import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import {
   buildFieldGrammarCertificateValidator,
   buildScriptDecodeValidator,
@@ -10,6 +7,7 @@ import {
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { appliedStepContract } from "../applied-step-contract.js";
 import type { LinearFaultStepContract } from "../linear-fault-family.js";
 
 export const WITNESS_SCRIPT_DECODING_CATEGORY_LABEL = "witness-script-decoding";
@@ -91,11 +89,10 @@ export const applyWitnessScriptDecodingScripts = ({
         .policyId,
     }),
   );
-  const adapt = (step: SpendingValidator) =>
-    Object.freeze({
-      spendingScript: step.spendingScript,
-      spendingScriptHash: step.spendingScriptHash,
-      spendingScriptAddress: step.spendingScriptAddress,
-    });
-  return [adapt(steps[0]), adapt(steps[1]), adapt(steps[2]), adapt(steps[3])];
+  return [
+    appliedStepContract(steps[0]),
+    appliedStepContract(steps[1]),
+    appliedStepContract(steps[2]),
+    appliedStepContract(steps[3]),
+  ];
 };

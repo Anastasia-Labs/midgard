@@ -289,15 +289,13 @@ export const withFloatLock = async <T>(
 /**
  * The controller step: one float step at a time per run (up, the journey and
  * the maintainer all take the lock), retried through L1 outages, with what it
- * did printed. The run's journal is read again under the lock, not taken
- * from the caller's instance, so a record the maintainer wrote since the
- * caller opened it is settled, never overwritten. `deps` is the devnet's
- * chain unless a test supplies its own.
+ * did printed. The run's journal is opened under the lock, so a record the
+ * maintainer wrote before then is settled, never overwritten. `deps` is the
+ * devnet's chain unless a test supplies its own.
  */
 export const provisionReserveFloat = async (
   layout: Layout,
   run: RunEnv,
-  _journal: Journal,
   deps?: FloatDeps,
   signal?: AbortSignal,
 ): Promise<FloatOutcome> => {
@@ -317,7 +315,6 @@ export const provisionReserveFloat = async (
   return outcome;
 };
 
-/** Every endurance reason of a running stack, for status and readiness. */
 type EnduranceInputs = {
   readonly layout: Layout;
   readonly run: RunEnv;

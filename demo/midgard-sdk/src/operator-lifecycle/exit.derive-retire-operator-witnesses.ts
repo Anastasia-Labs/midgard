@@ -65,11 +65,8 @@ import {
  * where `retire_valid_to = validTo - 1n` is Aiken's inclusive upper bound for
  * Lucid's exclusive slot-aligned `validTo`.
  */
-export const retirementBondUnlockTimeOfValidTo = (
-  validTo: bigint,
-  maturityDurationMs: bigint = MATURITY_DURATION_MS,
-  maxValidityRangeLengthMs: bigint = MAX_VALIDITY_RANGE_LENGTH_MS,
-): bigint => validTo - 1n + maturityDurationMs + maxValidityRangeLengthMs;
+export const retirementBondUnlockTimeOfValidTo = (validTo: bigint): bigint =>
+  validTo - 1n + MATURITY_DURATION_MS + MAX_VALIDITY_RANGE_LENGTH_MS;
 
 /**
  * Resolves everything the retirement builder needs from a directory snapshot,

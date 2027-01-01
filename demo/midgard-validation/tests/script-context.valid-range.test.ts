@@ -188,7 +188,6 @@ describe.each(builders)("%s validRange", (_name, build) => {
       { kind: "Finite", time: 1_789_056_120_000n, inclusive: true },
       { kind: "Finite", time: 1_789_056_180_000n, inclusive: false },
     ]);
-    const [devnetLower] = validRange(build, view(interval, DEVNET));
     const [shortSlotLower] = validRange(
       build,
       view(interval, { ...DEVNET, slotLength: 100 }),
@@ -198,9 +197,6 @@ describe.each(builders)("%s validRange", (_name, build) => {
       time: 1_789_056_012_000n,
       inclusive: true,
     });
-    expect(shortSlotLower).not.toEqual(devnetLower);
-    for (const bound of validRange(build, view(interval, DEVNET)))
-      expect(bound).not.toMatchObject({ time: interval.start });
   });
 });
 

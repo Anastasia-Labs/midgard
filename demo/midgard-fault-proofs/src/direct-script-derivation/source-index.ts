@@ -15,7 +15,7 @@ import {
   directWitnessSource,
 } from "./sources.js";
 
-const rootHex = (hash: Uint8Array | null | undefined): string =>
+export const rootHex = (hash: Uint8Array | null | undefined): string =>
   hash === null ||
   hash === undefined ||
   Buffer.from(hash).equals(Buffer.alloc(32))

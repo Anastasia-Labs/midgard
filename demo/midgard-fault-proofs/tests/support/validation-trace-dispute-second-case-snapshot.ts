@@ -56,7 +56,7 @@ export const withSecondCase = (
     }
     return {
       ...transaction,
-      bodyCbor: rebodied(body, { outputs }).to_canonical_cbor_hex(),
+      bodyCbor: rebodied(body, outputs).to_canonical_cbor_hex(),
     };
   });
   expect(carried).toBeGreaterThan(0);

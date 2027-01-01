@@ -113,9 +113,6 @@ export declare const preprodRehearsalSourceTransform: WorkspaceSourceTransform;
 /** CI seconds at which a file belongs to the slow tier; see vitest.js. */
 export declare const SLOW_TIER_FILE_SECONDS: number;
 
-/** The tier `MIDGARD_TEST_TIER` selects. */
-export declare const selectedTestTier: () => "fast" | "slow" | "all";
-
 /**
  * The projects restricted to the tier `MIDGARD_TEST_TIER` selects, by the
  * CI seconds in the package's duration table; unchanged without a tier.

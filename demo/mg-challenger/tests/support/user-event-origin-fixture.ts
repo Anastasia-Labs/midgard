@@ -1,7 +1,3 @@
-import "./deployment-authority-fixture.js";
-import "./user-event-origin-fixture.make-config.js";
-import "./user-event-origin-fixture.build-block.js";
-import "./user-event-origin-fixture.create-synthetic-user-event-origin-fixture.js";
 export {
   type SyntheticNativeQuery,
   type SyntheticNativeTip,

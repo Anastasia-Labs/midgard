@@ -1,5 +1,3 @@
-import "./da-bond-pool-live-port.da-bond-pool-live-port-availability-inclusion-wait.test-support.js";
-
 import { OgmiosJsonRpcError, TxSubmitError } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import {
@@ -113,7 +111,6 @@ describe("DA bond pool live port: header commit validity", () => {
     );
     expect(calls).toEqual(["fresh", "submit 1"]);
     expect(lines[0]).toContain("All inputs are spent");
-    expect(calls).not.toContain(expect.stringMatching(/^settle/u));
   });
 
   it("does not retry an error raised outside the submission", async () => {

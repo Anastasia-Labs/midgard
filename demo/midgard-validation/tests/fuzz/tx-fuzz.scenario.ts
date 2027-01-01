@@ -45,12 +45,8 @@ export type TxFuzzScenario = {
   readonly label: string;
   /** The script as `(program 1.1.0 term)` Cardano Flat. */
   readonly scriptFlat: Buffer;
-  /** The script's term as generated, before it was written to `scriptFlat`. */
-  readonly scriptTerm: UPLCTerm;
   /** The declared ex-units of the spend redeemer. */
   readonly exUnits: { readonly memory: bigint; readonly steps: bigint };
-  readonly returnsUnit: boolean;
-  readonly redeemer: Data;
   readonly event: ValidationMachineEventReplayInput;
 };
 
@@ -155,10 +151,7 @@ export const txFuzzScenario = async (seed: number): Promise<TxFuzzScenario> => {
   return {
     label: `tx seed ${seed.toString()} (${program.label})`,
     scriptFlat,
-    scriptTerm: term,
     exUnits,
-    returnsUnit,
-    redeemer,
     event: {
       eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
       canonicalTransactionCbor: transaction.txCbor,

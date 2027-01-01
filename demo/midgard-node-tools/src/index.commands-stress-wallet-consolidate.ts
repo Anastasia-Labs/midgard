@@ -50,11 +50,15 @@ export const registerStressWalletConsolidateCommand = (
       "mg-node endpoint used for /tx-status and /utxos (default: MIDGARD_READ_URL, then --endpoint)",
     )
     .option("--start-index <index>", "First wallet index to use", "1")
-    .option("--out-dir <path>", "Stress wallet directory", ".stress-wallets")
+    .option(
+      "--out-dir <path>",
+      "Stress wallet directory",
+      StressWalletsCommand.DEFAULT_STRESS_WALLET_DIR,
+    )
     .option(
       "--env-prefix <prefix>",
       "Environment variable prefix recorded by the stress wallets",
-      "STRESS_WALLET_SEED_PHRASE",
+      StressWalletsCommand.DEFAULT_STRESS_WALLET_ENV_PREFIX,
     )
     .option("--network <network>", "Wallet network; defaults to NETWORK env")
     .option(
@@ -132,7 +136,15 @@ export const registerStressWalletConsolidateCommand = (
           failCli("stress-wallets:consolidate", error);
           return;
         }
+        const readEndpoint =
+          options.readEndpoint ??
+          process.env.MIDGARD_READ_URL ??
+          options.endpoint;
         try {
+          const requestTimeoutMs = StressWalletsCommand.parseStressWalletCount(
+            options.requestTimeoutMs,
+            "--request-timeout-ms",
+          );
           const result = await Effect.runPromise(
             StressWalletsCommand.runWithSharedFanoutContext<
               Awaited<
@@ -192,10 +204,7 @@ export const registerStressWalletConsolidateCommand = (
                       options.verificationTimeoutMs,
                       "--verification-timeout-ms",
                     ),
-                  requestTimeoutMs: StressWalletsCommand.parseStressWalletCount(
-                    options.requestTimeoutMs,
-                    "--request-timeout-ms",
-                  ),
+                  requestTimeoutMs,
                   pollInitialIntervalMs:
                     StressWalletsCommand.parseStressWalletCount(
                       options.pollInitialIntervalMs,
@@ -219,20 +228,9 @@ export const registerStressWalletConsolidateCommand = (
                         lovelace: lovelace.toString(10),
                         assetSpecs: [],
                         nodeEndpoint: options.endpoint,
-                        readEndpoint:
-                          options.readEndpoint ??
-                          process.env.MIDGARD_READ_URL ??
-                          options.endpoint,
-                        submitRequestTimeoutMs:
-                          StressWalletsCommand.parseStressWalletCount(
-                            options.requestTimeoutMs,
-                            "--request-timeout-ms",
-                          ),
-                        utxoRequestTimeoutMs:
-                          StressWalletsCommand.parseStressWalletCount(
-                            options.requestTimeoutMs,
-                            "--request-timeout-ms",
-                          ),
+                        readEndpoint,
+                        submitRequestTimeoutMs: requestTimeoutMs,
+                        utxoRequestTimeoutMs: requestTimeoutMs,
                       });
                     return runShared(
                       Effect.gen(function* () {
@@ -274,10 +272,7 @@ export const registerStressWalletConsolidateCommand = (
                         nodeEndpoint,
                         signedTxCbor,
                         txHash,
-                        StressWalletsCommand.parseStressWalletCount(
-                          options.requestTimeoutMs,
-                          "--request-timeout-ms",
-                        ),
+                        requestTimeoutMs,
                         SubmitL2Transfer.FANOUT_NATIVE_TRANSFER_SUBMIT_RETRY_POLICY,
                       ),
                     );
@@ -287,29 +282,11 @@ export const registerStressWalletConsolidateCommand = (
                     };
                   },
                   fetchUtxos: (_nodeEndpoint, address) =>
-                    fetchNodeUtxosByAddress(
-                      options.readEndpoint ??
-                        process.env.MIDGARD_READ_URL ??
-                        options.endpoint,
-                      address,
-                      {
-                        timeoutMs: StressWalletsCommand.parseStressWalletCount(
-                          options.requestTimeoutMs,
-                          "--request-timeout-ms",
-                        ),
-                      },
-                    ),
+                    fetchNodeUtxosByAddress(readEndpoint, address, {
+                      timeoutMs: requestTimeoutMs,
+                    }),
                   fetchTxStatus: (_nodeEndpoint, txHash) =>
-                    fetchNodeTxStatus(
-                      options.readEndpoint ??
-                        process.env.MIDGARD_READ_URL ??
-                        options.endpoint,
-                      txHash,
-                      StressWalletsCommand.parseStressWalletCount(
-                        options.requestTimeoutMs,
-                        "--request-timeout-ms",
-                      ),
-                    ),
+                    fetchNodeTxStatus(readEndpoint, txHash, requestTimeoutMs),
                 },
               ),
             ).pipe(

@@ -220,7 +220,7 @@ const judgeWithdrawal = (
             const payable = yield* Effect.try({
               try: () =>
                 withdrawalMistagPayable({
-                  bodyCbor: plutusConstrFieldCbor(input.eventInfoCbor, [0]),
+                  bodyCbor,
                   lovelace: ledger.value.lovelace,
                   cardanoValueSize,
                 }),

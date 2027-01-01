@@ -227,7 +227,7 @@ export const ensureFunded = async (
     journal.set("funding", record);
   }
 
-  if (!(await fundingConfirmed(layout, run, record.txId))) {
+  if (!(await fundingConfirmed(run, record.txId))) {
     if (!existsSync(record.signedTx))
       throw new Error(
         `journaled funding transaction ${record.signedTx} is missing`,
@@ -251,7 +251,7 @@ export const ensureFunded = async (
     if (submitted.code !== 0)
       console.log(`funding submit: ${submitted.stderr.trim()}`);
     const deadline = Date.now() + 300_000;
-    while (!(await fundingConfirmed(layout, run, record.txId))) {
+    while (!(await fundingConfirmed(run, record.txId))) {
       if (Date.now() > deadline)
         throw new Error(`funding transaction ${record.txId} did not confirm`);
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -262,7 +262,6 @@ export const ensureFunded = async (
 
 /** Confirmed once Kupo indexes the transaction's first output. */
 const fundingConfirmed = async (
-  _layout: Layout,
   run: RunEnv,
   txId: string,
 ): Promise<boolean> => {

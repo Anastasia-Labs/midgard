@@ -27,8 +27,6 @@ import {
 
 export const FEE_ACCOUNTS_ROOT_ASSET_NAME = fromText("MIDGARD_FEE_ACCOUNTS");
 
-export { FEE_ACCOUNT_NODE_ASSET_NAME_PREFIX };
-
 export const FeeAccountDatumSchema = Data.Object({
   accrued_lovelace: Data.Integer(),
 });
@@ -36,9 +34,6 @@ export type FeeAccountDatum = Data.Static<typeof FeeAccountDatumSchema>;
 export const FeeAccountDatum = asDataType<FeeAccountDatum>(
   FeeAccountDatumSchema,
 );
-
-export const castFeeAccountDatumToData = (datum: FeeAccountDatum): unknown =>
-  Data.castTo(datum, FeeAccountDatum);
 
 export const FeeAccountsSpendRedeemerSchema = Data.Enum([
   Data.Literal("ListStateTransition"),
@@ -298,9 +293,10 @@ export const encodeFeeAccountNodeDatum = (
   encodeLinkedListNodeView({
     key: { Key: { key: operatorKeyHash.toLowerCase() } },
     next,
-    data: castFeeAccountDatumToData({
-      accrued_lovelace: accruedLovelace,
-    }) as LinkedListNodeView["data"],
+    data: Data.castTo(
+      { accrued_lovelace: accruedLovelace },
+      FeeAccountDatum,
+    ) as LinkedListNodeView["data"],
   });
 
 export const encodeContinuedFeeAccountElementDatum = (

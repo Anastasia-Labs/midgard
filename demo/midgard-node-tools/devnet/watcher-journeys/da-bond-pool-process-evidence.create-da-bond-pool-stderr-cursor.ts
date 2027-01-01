@@ -21,7 +21,6 @@ export const createDaBondPoolStderrCursor = (
 ) => {
   let consumed = 0;
   return {
-    pid,
     /** The byte offset read up to. */
     offset: () => consumed,
     take: (captured: Uint8Array): readonly DaBondPoolStderrEvent[] => {

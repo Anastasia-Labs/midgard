@@ -385,7 +385,7 @@ export const buildCanonicalDecodabilityStep01 = async ({
           membershipProofCbor: txInclusion.txMembershipProofCbor,
         }),
       );
-  const paid = withCarriage.pay.ToContract(
+  const completedTx = withCarriage.pay.ToContract(
     nextOutput.address,
     { kind: "inline", value: nextOutput.datum },
     {
@@ -393,7 +393,6 @@ export const buildCanonicalDecodabilityStep01 = async ({
       [threadToken.unit]: 1n,
     },
   );
-  const completedTx = inclusionCarriage.attach(paid);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

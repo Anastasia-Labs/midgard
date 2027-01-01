@@ -8,7 +8,6 @@ import {
   hashMidgardCekValueNode,
   prependMidgardCekDataListSummary,
   summarizeMidgardCekListData,
-  summarizeMidgardCekSmallConstrData,
 } from "@al-ft/midgard-core";
 
 import { general, leafOf, type Within } from "./script-decode.step-bulk.js";
@@ -26,6 +25,7 @@ import {
   to,
 } from "./script-decode.step-exec.js";
 import {
+  emptyConstr,
   type Fixed,
   PAIR_UNITS,
   pairSummary,
@@ -40,12 +40,6 @@ import type {
 } from "./script-decode.step-types.js";
 
 // ## Constant values
-
-const emptyConstr = (constructor: number): Summary =>
-  summarizeMidgardCekSmallConstrData(
-    BigInt(constructor),
-    emptyMidgardCekDataListSummary(),
-  );
 
 export const bitsOf = (env: DecodeEnv) => ({
   window: env.window,
@@ -260,14 +254,14 @@ const nodeValue = (env: DecodeEnv, ex: Exec, ty: ConstantType): Tick => {
     case "data":
       return to(ex, { k: "filler", purpose: "data" });
     case "unit":
-      return to(ex, { k: "valueReturn", summary: emptyConstr(0), memory: 1n });
+      return to(ex, { k: "valueReturn", summary: emptyConstr(0n), memory: 1n });
     case "boolean":
       if (!have(env, cursor, 1)) {
         return refuse(env, ex, ScriptDecodeClass.flatTruncated, cursor);
       }
       return at(ex, cursor + 1, {
         k: "valueReturn",
-        summary: emptyConstr(read(env, cursor, 1)),
+        summary: emptyConstr(BigInt(read(env, cursor, 1))),
         memory: 1n,
       });
     case "list":

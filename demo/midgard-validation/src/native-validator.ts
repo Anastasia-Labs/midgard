@@ -173,6 +173,17 @@ export const extractBatchOutRefsAsync = async (
   return unpackExtractedOutRefs(await addon.extractBatchOutRefsAsync(packed));
 };
 
+const toStatelessNapiParams = (
+  params: NativeStatelessBatchParams,
+  includeOutrefs: boolean,
+) => ({
+  expectedNetworkId: toNetworkIdU32(params.expectedNetworkId),
+  minFeeA: params.minFeeA,
+  minFeeB: params.minFeeB,
+  skipConsensusCheck: params.skipConsensusCheck,
+  includeOutrefs,
+});
+
 /**
  * Synchronous coarse-grained parallel Phase-A stateless batch check.
  * Accepts either a pre-packed buffer or a list of `NativeTxInput` records.
@@ -184,13 +195,10 @@ export const checkBatchStateless = (
   const addon = requireNativeAddon();
   const packed = txs instanceof Uint8Array ? txs : packTxBatch(txs);
   const includeOutrefs = params.includeOutrefs ?? false;
-  const raw = addon.checkBatchStateless(packed, {
-    expectedNetworkId: toNetworkIdU32(params.expectedNetworkId),
-    minFeeA: params.minFeeA,
-    minFeeB: params.minFeeB,
-    skipConsensusCheck: params.skipConsensusCheck,
-    includeOutrefs,
-  });
+  const raw = addon.checkBatchStateless(
+    packed,
+    toStatelessNapiParams(params, includeOutrefs),
+  );
   return unpackStatelessResults(raw, includeOutrefs);
 };
 
@@ -205,13 +213,10 @@ export const checkBatchStatelessAsync = async (
   const addon = requireNativeAddon();
   const packed = txs instanceof Uint8Array ? txs : packTxBatch(txs);
   const includeOutrefs = params.includeOutrefs ?? false;
-  const raw = await addon.checkBatchStatelessAsync(packed, {
-    expectedNetworkId: toNetworkIdU32(params.expectedNetworkId),
-    minFeeA: params.minFeeA,
-    minFeeB: params.minFeeB,
-    skipConsensusCheck: params.skipConsensusCheck,
-    includeOutrefs,
-  });
+  const raw = await addon.checkBatchStatelessAsync(
+    packed,
+    toStatelessNapiParams(params, includeOutrefs),
+  );
   return unpackStatelessResults(raw, includeOutrefs);
 };
 

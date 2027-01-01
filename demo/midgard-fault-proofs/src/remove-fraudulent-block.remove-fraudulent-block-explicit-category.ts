@@ -3,10 +3,7 @@ import {
   type LinkedListNodeView,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
-import {
-  incompleteRemoveLastFraudulentBlockHeaderTxProgram,
-  type StateQueueUTxO,
-} from "@al-ft/midgard-sdk/state-queue";
+import { incompleteRemoveLastFraudulentBlockHeaderTxProgram } from "@al-ft/midgard-sdk/state-queue";
 import {
   type Script,
   type TxOutput,
@@ -48,14 +45,6 @@ export type OperatorListRemovalPlan = {
   readonly anchor: OperatorListEntry;
   readonly node: OperatorListEntry;
   readonly lastNodeAfterRemoval?: OperatorListEntry;
-};
-
-export type StateQueueTopology = {
-  readonly root: StateQueueUTxO;
-  readonly ordered: readonly StateQueueUTxO[];
-  readonly nodeByHeaderHash: ReadonlyMap<string, StateQueueUTxO>;
-  readonly predecessorByHeaderHash: ReadonlyMap<string, StateQueueUTxO>;
-  readonly successorByHeaderHash: ReadonlyMap<string, StateQueueUTxO>;
 };
 
 export type RemoveTransactionKind = "remove-successor" | "remove-target";
@@ -114,7 +103,6 @@ export type RemoveFraudulentBlockSlashing = Parameters<
 export type OperatorSlashingLayoutContext =
   | {
       readonly operatorDirectoryAnchor: UTxO;
-      readonly operatorDirectoryNode: UTxO;
       readonly scheduler: UTxO;
       readonly schedulerPlan: SchedulerRemovalPlan;
       readonly hubOracle: UTxO;
@@ -128,7 +116,6 @@ export type OperatorSlashingLayoutContext =
     }
   | {
       readonly operatorDirectoryAnchor: UTxO;
-      readonly operatorDirectoryNode: UTxO;
       readonly hubOracle: UTxO;
       readonly operatorDirectoryAnchorUnit: string;
       readonly slashedOperatorDirectory: "retired";

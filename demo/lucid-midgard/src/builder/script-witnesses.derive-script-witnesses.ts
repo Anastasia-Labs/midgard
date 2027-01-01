@@ -13,6 +13,7 @@ import { compareOutRefs, outRefLabel } from "../core/out-ref.js";
 import {
   outputAddressPaymentScriptHash,
   outputAddressProtected,
+  redeemerDataCbor,
 } from "../core/output.js";
 import type { Redeemer } from "../core/scripts.js";
 import { mintDeltaAssets } from "./balancing.js";
@@ -21,7 +22,6 @@ import {
   assertAllRedeemerIntentsConsumed,
   collectKnownScriptSources,
   effectiveMints,
-  findMintRedeemer,
   findObserverRedeemer,
   findReceiveRedeemer,
   findSpendRedeemer,
@@ -37,7 +37,6 @@ import {
   type DerivedRedeemer,
   type KnownScriptSource,
   normalizeExUnits,
-  redeemerDataBytes,
   type RedeemerPointer,
   RedeemerTags,
 } from "./script-witnesses.known-script-source.js";
@@ -128,7 +127,7 @@ const encodeRedeemers = (redeemers: readonly DerivedRedeemer[]): Buffer => {
       return {
         purpose: midgardRedeemerPurposeFromTag(entry.pointer.tag),
         index: entry.pointer.index,
-        redeemerCbor: redeemerDataBytes(entry.redeemer),
+        redeemerCbor: redeemerDataCbor(entry.redeemer.data),
         executionUnits: { memory: exUnits.mem, steps: exUnits.steps },
       };
     }),
@@ -174,10 +173,8 @@ export const deriveScriptWitnesses = (state: BuilderState): ScriptWitnesses => {
     }
   }
 
-  const policyIds = effective.map((mint) => mint.policyId);
-  for (let index = 0; index < policyIds.length; index += 1) {
-    const policyId = policyIds[index]!;
-    const redeemer = findMintRedeemer(effective, policyId);
+  for (let index = 0; index < effective.length; index += 1) {
+    const { policyId, redeemer } = effective[index]!;
     addRequiredExecution({
       scriptHash: policyId,
       purpose: "mint",

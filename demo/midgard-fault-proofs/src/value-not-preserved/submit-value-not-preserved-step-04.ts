@@ -265,11 +265,8 @@ export const buildValueNotPreservedStep04 = async ({
       },
     )
     .addSignerKey(signer.paymentKeyHash);
-  const withReferences =
+  const tx =
     referenceInputs.length === 0 ? base : base.readFrom(referenceInputs);
-  const tx = fraudProofMintCarriage.attach(
-    computationThreadMintCarriage.attach(stepCarriage.attach(withReferences)),
-  );
 
   const unsigned = await tx.complete({ localUPLCEval: true });
   if (

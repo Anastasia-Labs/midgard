@@ -1,5 +1,6 @@
 import {
-  computeHash32,
+  EMPTY_CBOR_LIST,
+  EMPTY_NULL_ROOT,
   encodeCbor,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
@@ -20,10 +21,6 @@ import {
   inputCbor,
   payloadFromTx,
 } from "./prepare-input-no-idx.make-native-tx.js";
-
-const EMPTY_CBOR_LIST = encodeCbor([]);
-const EMPTY_CBOR_NULL = encodeCbor(null);
-const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
 
 const makeNativeTx = (
   inputs: readonly Buffer[],

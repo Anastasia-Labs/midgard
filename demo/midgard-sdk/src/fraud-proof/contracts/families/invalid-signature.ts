@@ -1,5 +1,4 @@
 import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { Data, Network } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -7,13 +6,11 @@ import {
   MintingValidator,
   SpendingValidator,
 } from "../../../common.js";
+import type { CertifiedFaultProofChainInputs } from "../shared.js";
 import {
-  applyBlueprintParams,
-  type FaultProofBlueprint,
-  makeSpendingValidator,
-  tryBuild,
-} from "../blueprint.js";
-import { buildSharedFaultProofContracts } from "../shared.js";
+  buildFaultProofSpendingStep,
+  buildSharedFaultProofContracts,
+} from "../shared.js";
 import {
   type BuildFaultProofContractsParams,
   type FraudProofChain,
@@ -44,52 +41,32 @@ export const buildInvalidSignatureChain = ({
   fraudProof,
   fraudProofTokenAddressData,
   fieldPreimageCertificatePolicyId,
-}: {
-  readonly blueprint: FaultProofBlueprint;
-  readonly network: Network;
-  readonly hubOraclePolicyId: string;
-  readonly computationThread: MintingValidator;
-  readonly fraudProof: AuthenticatedValidator;
-  readonly fraudProofTokenAddressData: Data;
-  readonly fieldPreimageCertificatePolicyId: string;
-}): Effect.Effect<
+}: CertifiedFaultProofChainInputs): Effect.Effect<
   InvalidSignatureFaultProofContracts["invalidSignature"],
   Error
 > =>
   Effect.gen(function* () {
-    const invalidSignatureStep02 = yield* tryBuild(
+    const invalidSignatureStep02 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      INVALID_SIGNATURE_FAULT_PROOF_TITLES.step02,
+      [
+        computationThread.policyId,
+        fraudProof.policyId,
+        fraudProofTokenAddressData,
+        fieldPreimageCertificatePolicyId,
+      ],
       "Failed to build invalid-signature step 02",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            INVALID_SIGNATURE_FAULT_PROOF_TITLES.step02,
-            [
-              computationThread.policyId,
-              fraudProof.policyId,
-              fraudProofTokenAddressData,
-              fieldPreimageCertificatePolicyId,
-            ],
-          ),
-        ),
     );
 
-    const invalidSignatureStep01 = yield* tryBuild(
+    const invalidSignatureStep01 = yield* buildFaultProofSpendingStep(
+      { blueprint, network },
+      INVALID_SIGNATURE_FAULT_PROOF_TITLES.step01,
+      [
+        invalidSignatureStep02.spendingScriptHash,
+        computationThread.policyId,
+        hubOraclePolicyId,
+      ],
       "Failed to build invalid-signature step 01",
-      () =>
-        makeSpendingValidator(
-          network,
-          applyBlueprintParams(
-            blueprint,
-            INVALID_SIGNATURE_FAULT_PROOF_TITLES.step01,
-            [
-              invalidSignatureStep02.spendingScriptHash,
-              computationThread.policyId,
-              hubOraclePolicyId,
-            ],
-          ),
-        ),
     );
 
     return {

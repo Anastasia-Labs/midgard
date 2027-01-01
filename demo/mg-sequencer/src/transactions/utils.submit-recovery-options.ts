@@ -199,10 +199,6 @@ type SubmitTimingPositiveWaitPlan = Extract<
   }
 >;
 
-const noInlineSubmitDeferEvidence = (
-  options: NoInlineSubmitRecoveryOptions,
-): NoInlineSubmitDeferEvidence => options.noInlineSubmitDefer;
-
 export const noInlineSubmitDeferFromTimingPlan = (
   kind: NoInlineSubmitDeferKind,
   txHash: string,
@@ -225,7 +221,7 @@ export const noInlineSubmitDeferFromTimingPlan = (
     return undefined;
   }
   const positiveWaitPlan = plan as SubmitTimingPositiveWaitPlan;
-  const deferEvidence = noInlineSubmitDeferEvidence(options);
+  const deferEvidence = options.noInlineSubmitDefer;
   return new NoInlineSubmitDefer({
     callerLabel: positiveWaitPlan.callerLabel,
     kind,
@@ -269,7 +265,7 @@ export const noInlineSubmitProviderSlotDefer = ({
   if (options.inlineWaitPolicy !== "defer_positive_wait" || waitMs <= 0) {
     return undefined;
   }
-  const deferEvidence = noInlineSubmitDeferEvidence(options);
+  const deferEvidence = options.noInlineSubmitDefer;
   return new NoInlineSubmitDefer({
     callerLabel,
     kind,

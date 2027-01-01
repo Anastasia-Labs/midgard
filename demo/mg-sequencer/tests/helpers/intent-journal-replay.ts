@@ -139,7 +139,6 @@ export const replayJournaledOnFollower = async (input: {
   readonly slotToPosixMs: (slot: number) => number;
   /** The operator key hash the operator-set predicates read as "ours". */
   readonly operatorKeyHash: string;
-  readonly securityParameter?: number;
   /**
    * The journaled intents to replay; by default those handed to the
    * no-follower journal since the last drain. Several operators' nodes
@@ -150,7 +149,7 @@ export const replayJournaledOnFollower = async (input: {
   readonly anchorEmulatorHeight?: AnchorEmulatorHeight;
 }): Promise<readonly ReplayedIntent[]> => {
   const { emulator, contracts, config } = input;
-  const k = input.securityParameter ?? 2160;
+  const k = 2160;
   const chain = capturedChainOf(emulator);
   const journaled = [
     ...new Map(

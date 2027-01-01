@@ -18,7 +18,6 @@ import {
   deriveIntentStatusesIn,
   type DialectName,
   type FactStore,
-  type FactStoreOptions,
   type FollowerProjection,
   intentJournalProjection,
   openPostgresBackend,
@@ -440,7 +439,7 @@ describe.each(adapters)("prune hooks by kind ($name)", (adapter) => {
             path: join(scratch, `${String(Math.random()).slice(2)}.db`),
           })
         : openPostgresFactStore({
-            ...(options as FactStoreOptions),
+            ...options,
             connection: { connectionString: (await databases.create()).url },
           });
     try {

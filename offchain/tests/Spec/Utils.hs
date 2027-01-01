@@ -45,10 +45,8 @@ midgardTestCase ms str act = testCase str . mockchainSucceeds . failOnError $ do
           , activeOperatorsPolicyRef
           , registeredOperatorsPolicyRef
           }
-  -- Initialize protocol.
   txBody <- withExceptT TxBuildingError $ initProtocol ms refScripts
   void $ balanceAndSubmit' Wallet.w1 txBody TrailingChange []
-  -- Run the user action.
   act refScripts
 
 {- | Saner version of balanceAndSubmit' that actually handles the SendTxError in a typed manner.

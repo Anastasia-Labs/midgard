@@ -25,9 +25,9 @@ import {
 } from "./min-fee.capture-removal.js";
 import {
   type AdmittedMinFeeArtifact,
-  record,
   witnessSetCore,
 } from "./min-fee.parse-artifact.js";
+import { stringKeyedRecord } from "./plain-record.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import {
   type ProofMaterialsAccess,
@@ -270,7 +270,10 @@ export const fieldCarriageForField = (
   true
 > => ({
   requirementForAction: async (context, { action, artifact }) => {
-    const input = record(action.input, "min-fee prerequisite action");
+    const input = stringKeyedRecord(
+      action.input,
+      "min-fee prerequisite action",
+    );
     if (input.stage !== "step_02") return null;
     const admitted = await admitWorkflowArtifact(
       artifact,

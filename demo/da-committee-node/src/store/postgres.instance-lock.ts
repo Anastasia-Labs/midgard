@@ -1,6 +1,4 @@
 import {
-  INSTANCE_LOCK_RECONNECT_INITIAL_MS,
-  INSTANCE_LOCK_RECONNECT_MAX_MS,
   isInstanceLockHeldElsewhere,
   PostgresInstanceLock,
   type PostgresInstanceLockEvents,
@@ -8,11 +6,7 @@ import {
   type PostgresInstanceLockTimers,
 } from "@al-ft/midgard-l1-follower";
 
-export {
-  INSTANCE_LOCK_RECONNECT_INITIAL_MS,
-  INSTANCE_LOCK_RECONNECT_MAX_MS,
-  isInstanceLockHeldElsewhere,
-};
+export { isInstanceLockHeldElsewhere };
 
 /**
  * The instance lock's events. The follower writer lease is unavailable

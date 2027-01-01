@@ -7,6 +7,7 @@ import { type DoubleSpendFaultProofContracts } from "@al-ft/midgard-sdk/fraud-pr
 import { type Network } from "@lucid-evolution/lucid";
 
 import type { ContractDeploymentInfo } from "./inspect-contracts.inspect-contracts-output.js";
+import { requireDeploymentScriptHash } from "./inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
 import {
   assertFraudProofCatalogueCategoryReady,
   parseContractDeploymentCaseConfigInitializationNonce,
@@ -26,10 +27,7 @@ import {
   type ResolvedDoubleSpendDeploymentContracts,
   type SupportedFaultProofCategoryName,
 } from "./runtime.require-fault-proof-step-reference-script.js";
-import {
-  requireDeploymentScriptHash,
-  requireMatchingScriptHash,
-} from "./runtime.resolve-prover-signer.js";
+import { requireMatchingScriptHash } from "./runtime.resolve-prover-signer.js";
 import { TRANSITION_TRACE_YIELD_REFERENCES } from "./transition-trace/yield-references.js";
 
 export const resolveFaultProofDeploymentContracts = async ({

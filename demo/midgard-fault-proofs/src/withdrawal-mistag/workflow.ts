@@ -266,8 +266,6 @@ export type ManifestBoundWithdrawalMistagWorkflowConfig = Readonly<{
   stateQueueMutationLeaseCoordinator: StateQueueMutationLeaseCoordinator;
 }>;
 
-const WITNESS_ROLES = CORE_WITNESS_ROLES;
-
 export const WITHDRAWAL_MISTAG_FAMILY_DEFINITION = defineFamily({
   category: "withdrawalMistag",
   stepDatumSchemas: [
@@ -277,7 +275,7 @@ export const WITHDRAWAL_MISTAG_FAMILY_DEFINITION = defineFamily({
     SDK.WithdrawalMistagStep04Datum,
     SDK.WithdrawalMistagStep05Datum,
   ],
-  witnessRoles: WITNESS_ROLES,
+  witnessRoles: CORE_WITNESS_ROLES,
   fieldPreimageCertificate: false,
   replayer: () => WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY,
   adapter: {

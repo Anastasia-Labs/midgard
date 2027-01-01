@@ -40,7 +40,6 @@ import {
   detectResolvedOutputNonCanonicalCompleteReplay,
   resolvedOutputOpenedField,
 } from "./resolved-output-non-canonical.js";
-import { type ResolvedOutputStage } from "./workflow.js";
 
 export type ManifestBoundResolvedOutputNonCanonicalWorkflowConfig =
   LoadManifestBoundResolvedOutputNonCanonicalConfig &
@@ -63,38 +62,6 @@ export type ManifestBoundResolvedOutputNonCanonicalInstallation = Readonly<{
   decisionDigest: string;
   replayContext?: CompleteCanonicalReplayContext;
 }>;
-
-export const resolvedOutputStageFromL1 = (
-  stage: Awaited<
-    ReturnType<
-      FraudProofFamilyL1ObservationPort<FraudProofCatalogueCategoryName>["observe"]
-    >
-  >["stage"],
-): ResolvedOutputStage => {
-  switch (stage.kind) {
-    case "not_started":
-      return "none";
-    case "step":
-      if (stage.step === 1) return "step01";
-      if (stage.step === 2) return "step01PreState";
-      if (stage.step === 3) return "step02";
-      if (stage.step === 4) return "step03";
-      if (stage.step === 5) return "reconstructing";
-      if (stage.step === 6) return "step04Datum";
-      if (stage.step === 7) return "step05";
-      throw new Error(
-        "resolvedOutputNonCanonical L1 stage exceeds seven-step topology",
-      );
-    case "pending":
-      throw new Error(
-        `resolvedOutputNonCanonical L1 stage requires no action: ${stage.reason}`,
-      );
-    case "proof_token":
-      return "proven";
-    case "removed":
-      return "removed";
-  }
-};
 
 /** Material re-derived from admitted canonical evidence before durable encoding. */
 export const prepareResolvedOutputNonCanonicalRecoveryMaterial = async (
@@ -184,14 +151,6 @@ export const createResolvedOutputNonCanonicalRecoveryPorts = (
             holder,
           }),
           config,
-          observe: async () =>
-            resolvedOutputStageFromL1(
-              (
-                await l1.observe({
-                  headerHash: binding.definition.headerHash,
-                })
-              ).stage,
-            ),
           resolveStage: createResolvedOutputNonCanonicalRawL1StageResolver({
             config,
             l1,

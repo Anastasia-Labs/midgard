@@ -98,13 +98,11 @@ const setup = async () => {
   };
   return {
     lucid,
-    emulator,
     wallet,
     submit,
     nonce,
     contracts,
     funding,
-    scripts,
     params,
     register,
   };

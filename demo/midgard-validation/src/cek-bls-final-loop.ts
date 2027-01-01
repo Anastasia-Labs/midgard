@@ -268,6 +268,10 @@ export const evaluateAndPlanBlsFinalStaged = (
 
   const hops: MidgardCekPlannedLoopHop[] = [];
   let cursor = 0;
+  const budget = midgardCekDirectBuiltinBudget(70n, [
+    { kind: "blsMillerLoop", expressionRoot: left.root },
+    { kind: "blsMillerLoop", expressionRoot: right.root },
+  ]);
 
   // Phase 0: expand multiply nodes (highest depth first so shared sub-DAGs collapse).
   for (;;) {
@@ -311,10 +315,6 @@ export const evaluateAndPlanBlsFinalStaged = (
       ),
     );
     if (settled) {
-      const budget = midgardCekDirectBuiltinBudget(70n, [
-        { kind: "blsMillerLoop", expressionRoot: left.root },
-        { kind: "blsMillerLoop", expressionRoot: right.root },
-      ]);
       return {
         result: builtinValueToDirectWitness(UPLCConst.bool(true), false),
         budget,
@@ -322,11 +322,6 @@ export const evaluateAndPlanBlsFinalStaged = (
       };
     }
   }
-
-  const budget = midgardCekDirectBuiltinBudget(70n, [
-    { kind: "blsMillerLoop", expressionRoot: left.root },
-    { kind: "blsMillerLoop", expressionRoot: right.root },
-  ]);
 
   // Phase 1a: <= 20 distinct leaves -> 1-hop native BLS finish.
   if (frontier.length <= MIDGARD_CEK_DIRECT_BLS_FINAL_MAX_LEAVES) {

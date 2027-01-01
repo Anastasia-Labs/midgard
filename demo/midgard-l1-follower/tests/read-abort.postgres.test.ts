@@ -1,3 +1,4 @@
+import { within } from "@al-ft/midgard-test-support/within";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -22,25 +23,6 @@ const databases = testDatabases();
 afterAll(async () => {
   await databases.dropAll();
 });
-
-/** `promise`'s outcome, or a failure naming `what` after `ms`. */
-const within = <T>(what: string, ms: number, promise: Promise<T>) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`${what} did not settle within ${String(ms)} ms`)),
-      ms,
-    );
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
 
 const pause = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));

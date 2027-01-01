@@ -22,12 +22,10 @@ import {
 
 export const MISSING_REDEEMER_VIOLATION_ID = "redeemer-missing";
 
-export type MissingRedeemerCoordinate = DirectPurposeSourceCoordinate;
-
 /** `<source kind>:<source index>:` then the observed purpose's
  * `<kind>:<index>`, or `claim` for a rejection's claim verdict. */
 export const missingRedeemerDetectionId = (
-  coordinate: MissingRedeemerCoordinate,
+  coordinate: DirectPurposeSourceCoordinate,
   observed: SDK.DirectPurposeCoordinate | null,
 ): string =>
   `${MISSING_REDEEMER_VIOLATION_ID}:${coordinate.sourceKind.toString()}:${coordinate.sourceIndex.toString()}:${observed === null ? "claim" : `${observed.kind.toString()}:${observed.index.toString()}`}`;

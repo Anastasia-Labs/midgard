@@ -1,8 +1,8 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 
 {- | Minimum-Ada fault-proof family (P063):
-ports all four remaining validators of @onchain/aiken/validators/fraud-proofs/min-ada/@
-(@step-04.ak@ is already landed in "Midgard.Validators.FaultProofs.Finalizers"):
+ports steps 01 to 03 and the step-02 yield of @onchain/aiken/validators/fraud-proofs/min-ada/@
+(@step-04.ak@ is in "Midgard.Validators.FaultProofs.Finalizers"):
 
 * @step_01.main@: binds an accepted normal transaction (direct PHAS or
   published-chunk carriage) or a forced leaf (@ForcedTxValid@ or

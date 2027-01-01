@@ -212,7 +212,7 @@ export const buildReferenceInputNoIdxStep02 = async ({
   // Without a published witness this step reads nothing, and `readFrom([])`
   // is an error rather than a no-op, so the branch is on whether the carriage
   // produced reference inputs at all.
-  const tx = (
+  const completedTx = (
     referenceInputs.length === 0
       ? collected
       : collected.readFrom([...referenceInputs])
@@ -221,7 +221,6 @@ export const buildReferenceInputNoIdxStep02 = async ({
     { kind: "inline", value: step03Datum },
     threadAssets,
   );
-  const completedTx = stepScriptCarriage.attach(tx);
 
   const signed = await completeStep(completedTx, funding);
   if (resolvedLayout === undefined) {

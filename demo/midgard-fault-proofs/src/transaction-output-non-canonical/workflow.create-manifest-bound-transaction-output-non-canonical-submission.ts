@@ -16,10 +16,7 @@ import { buildTransactionOutputNonCanonicalStep02 } from "./submit-step-02.js";
 import { buildTransactionOutputNonCanonicalStep03 } from "./submit-step-03.js";
 import { buildTransactionOutputNonCanonicalStep03Datum } from "./submit-step-03-datum.js";
 import { buildTransactionOutputNonCanonicalStep04 } from "./submit-step-04.js";
-import {
-  type TransactionOutputEvidence,
-  type TransactionOutputStage,
-} from "./transaction-output-non-canonical.js";
+import { type TransactionOutputEvidence } from "./transaction-output-non-canonical.js";
 import {
   required,
   type TransactionOutputNonCanonicalRuntimeLoader,
@@ -28,19 +25,16 @@ import { type ManifestBoundTransactionOutputNonCanonicalConfig } from "./workflo
 
 export const createManifestBoundTransactionOutputNonCanonicalSubmission = ({
   config,
-  observe,
   resolveStage,
   stateQueueMutationLeaseCoordinator,
   materials,
 }: {
   readonly config: ManifestBoundTransactionOutputNonCanonicalConfig;
-  readonly observe: (identity: string) => Promise<TransactionOutputStage>;
   readonly resolveStage: TransactionOutputNonCanonicalRuntimeLoader["resolveStage"];
   readonly stateQueueMutationLeaseCoordinator?: StateQueueMutationLeaseCoordinator;
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => ({
-  observe,
   submit: async (
     action:
       | "submitInit"
@@ -168,19 +162,6 @@ export const createManifestBoundTransactionOutputNonCanonicalSubmission = ({
         signer: config.signer,
         threadOutRef: required(stage.threadOutRef, "step03 thread out-ref"),
         evidence,
-        nativeTxCompactCbor: required(
-          stage.nativeTxCompactCbor,
-          "native transaction compact CBOR",
-        ),
-        witnessSetCompactCbor: required(
-          stage.witnessSetCompactCbor,
-          "witness-set compact CBOR",
-        ),
-        publishCarriage: evidence.carriage === "RawUtxo",
-        publishedCarriageUtxos: stage.publishedCarriageUtxos,
-        certificateUtxo: stage.certificateUtxo,
-        certificateReferenceScriptUtxo:
-          config.referenceScripts.fieldPreimageCertificateMint,
         referenceScriptUtxo: config.referenceScripts.step03,
       });
       return {

@@ -209,7 +209,7 @@ export type ValidationGameSpendRedeemer = Data.Static<
 export const ValidationGameSpendRedeemer =
   asDataType<ValidationGameSpendRedeemer>(ValidationGameSpendRedeemerSchema);
 
-// Gap A: the successor hashes come from the dispute datum, so the evidence is
+// The successor hashes come from the dispute datum, so the evidence is
 // the agreed pre-state alone.
 export const ValidationBoundaryEvidenceSchema = Data.Object({
   pre_state: ValidationMachineStateSchema,

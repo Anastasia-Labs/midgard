@@ -58,25 +58,3 @@ export type StressCorpusGenerateResult = {
     };
   };
 };
-
-type SerializedStressCorpusPlan = Omit<
-  StressCorpusPlan,
-  | "amountLovelace"
-  | "estimatedFeePerTxLovelace"
-  | "perWalletFundingLovelace"
-  | "totalFundingLovelace"
-  | "estimatedCorpusBytes"
-> & {
-  readonly amountLovelace: string;
-  readonly estimatedFeePerTxLovelace: string;
-  readonly perWalletFundingLovelace: string;
-  readonly totalFundingLovelace: string;
-  readonly estimatedCorpusBytes: string;
-};
-
-export type StressCorpusGenerationArtifact = Omit<
-  StressCorpusGenerateResult,
-  "plan"
-> & {
-  readonly plan: SerializedStressCorpusPlan;
-};

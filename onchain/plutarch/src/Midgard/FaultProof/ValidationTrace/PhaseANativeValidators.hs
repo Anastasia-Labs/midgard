@@ -26,7 +26,7 @@
 Off-chain decoder audit:
 @demo/midgard-fault-proofs/src/validation-trace-dispute/@ never decodes spend
 redeemers for @phase_a_native_scripts_*@. All 15 spend validators enforce D2
-same-name sibling-thread uniqueness via 'pcontinueValidationTrace' /
+same-name sibling-thread uniqueness via 'pcontinueValidationTraceUnpacked' /
 'pthreadInput'; the item dispatcher authenticates the native or foreign withdraw
 yield via 'prequireSemanticYieldV1' (L3/L8/L17).
 -}

@@ -14,7 +14,6 @@ import type {
   DriverHook,
   FollowerChange,
 } from "../l1-events/driver.js";
-import type { StateQueueProjectionConfig } from "./config.js";
 import {
   formatLandedStateQueue,
   type LandedStateQueueBoundaryRead,
@@ -31,7 +30,6 @@ export const STATE_QUEUE_UNHEALTHY = "state_queue_unhealthy";
 /** The full landed queue at the store's view `at` (the current one by default). */
 export const readLandedStateQueueFrom = (
   store: Pick<FactStore, "dialect" | "transaction">,
-  _config?: StateQueueProjectionConfig,
   at?: FollowerChange["view"],
 ): Promise<LandedStateQueueRead> =>
   store.transaction("read", (tx) => landedStateQueueIn(tx, store.dialect, at));
@@ -70,7 +68,6 @@ export const landedStateQueueHold = (
 export const landedStateQueueHook =
   (options: {
     readonly store: Pick<FactStore, "dialect" | "transaction">;
-    readonly config?: StateQueueProjectionConfig;
     /** Publishes the O(1) boundary read (queue length, head signal); runs before the hold is returned. */
     readonly publish: (
       change: FollowerChange,

@@ -43,11 +43,7 @@ describe("unusedRedeemer installed replay", () => {
 
   it("detects nothing in the node's own rejection of an admitted forced transaction", async () => {
     const h = await makeDirectWalkHarness(UNUSED_REDEEMER_DIRECT_WALK);
-    const shape = {
-      ...honestForcedObserverShape(5),
-      observers: [{ script: plutusScript(5), witness: false, redeemer: false }],
-      reference: [],
-    };
+    const shape = FORCED_SOURCELESS;
     const verdict = scriptSourceMissingVerdict(2n, 0n);
     await expect(machineForcedVerdict(shape)).resolves.toStrictEqual(verdict);
     const scenario = await setupMissingRedeemerScenario({
